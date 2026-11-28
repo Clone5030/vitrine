@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 5170)
-Total output lines: 350
-
 // Player redesign: the lyrics come to the player itself, the way the Music app shows them. The player
 // is one screen and does not scroll (PlayerScroll.x), so the footer's lyrics glyph is the only way to
 // them: it shrinks the cover into a thumbnail at the top of the artwork band, lifts the track's title
@@ -148,7 +145,53 @@ static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: th
 
 @end
 
-static SGR…670 tokens truncated…row);
+static SGRPlayerLyricsOverlay *overlayIn(UIView *host) {
+    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
+    if (!overlay) {
+        overlay = [[SGRPlayerLyricsOverlay alloc] initWithFrame:host.bounds];
+        objc_setAssociatedObject(host, &kOverlayKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // On top of the player: it reaches from under the header row down to the progress bar, so it is over
+    // the covers and the gradients and clear of every control. Under them instead, the mixing background
+    // Spotify keeps between the two (01.txt:72) would be free to draw over the lines.
+    // Kept on top here and in replace(): Spotify adds Mix's transition cards later, over the lines.
+    if (overlay.superview != host) [host addSubview:overlay];
+    else if (host.subviews.lastObject != overlay) [host bringSubviewToFront:overlay];
+    return overlay;
+}
+
+#pragma mark - the measurements
+
+typedef struct {
+    BOOL ok;
+    CGRect cover;     // where Spotify draws the cover now, in the player
+    CGRect thumb;     // where it goes
+    CGRect stage;     // where the lines go
+    CGFloat lift;     // how far the title row rises
+    CGFloat shift;    // how far the title slides right to clear the thumbnail, 0 when it sits under it
+} SGRLyricsLayout;
+
+// What a view's frame would be with the translation this file put on it left out.
+static CGRect untransformed(UIView *view, UIView *host) {
+    CGRect frame = SGFrameIn(view, host);
+    CGAffineTransform t = view.transform;
+    return CGRectOffset(frame, -t.tx, -t.ty);
+}
+
+static SGRLyricsLayout layoutIn(UIView *host) {
+    SGRLyricsLayout l = {0};
+    UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
+    if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
+    CGRect area = SGRPlayerArtworkAreaIn(host), cover = SGRPlayerCoverFrameIn(host);
+    if (CGRectIsNull(area) || CGRectIsNull(cover)) return l;
+    CGRect row = untransformed(info, host), bar = untransformed(duration, host);
+    // The thumbnail takes the title's own leading edge, so the two line up down the page.
+    CGFloat leading = title ? CGRectGetMinX(untransformed(title, host)) : CGRectGetMinX(area) + SGRSideMargin;
+    l.cover = cover;
+    l.thumb = CGRectMake(leading, CGRectGetMinY(area) + kThumbTop, kThumbSide, kThumbSide);
+    // Beside the thumbnail when the title can be moved clear of it, under it when it cannot be found.
+    CGFloat top = title ? CGRectGetMidY(l.thumb) - row.size.height / 2 : CGRectGetMaxY(l.thumb) + SGRGrid;
+    l.lift = top - CGRectGetMinY(row);
     l.shift = title ? kThumbSide + kThumbGap : 0;
     CGFloat lines = MAX(CGRectGetMaxY(l.thumb), top + row.size.height) + kLyricsTop;
     l.stage = CGRectMake(CGRectGetMinX(area), lines, area.size.width, CGRectGetMinY(bar) - kLyricsBottom - lines);
@@ -305,7 +348,6 @@ static NSArray<UIView *> *fadingViews(void) {
     static NSArray<NSString *> *names;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-
         names = @[@"InformationElementsUnit", @"DurationElementUnit", @"PlaybackControlsElementsUnit", @"FooterElementsUnit"];
     });
     // A unit's view answers to its controller as its next responder, wherever the unit sits in the tree.
@@ -656,7 +698,6 @@ static void replace(void) {
 %hook _TtC19NowPlaying_ViewImpl24NowPlayingViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-
     UIView *host = ((UIViewController *)self).viewIfLoaded;
     if (!host || host.bounds.size.height < kLivingHeight) return;
     sg_player = (UIViewController *)self;
@@ -896,4 +937,3 @@ BOOL SGRPlayerLyricsNone(void) {
         @"_TtC20NowPlaying_ModesImpl18HeaderElementsUnit",
     ]);
 }
-
