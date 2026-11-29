@@ -80,6 +80,7 @@ static NSArray<NSString *> *contentMarkers(void) {
              @"DevicePredictability_",
              @"YourLibrary_YourLibraryXImpl25BottomSheetViewController",
              @"AIPlaylist_PlaylistCreationPageImpl25BottomSheetViewController",
+             @"Share_MenuImpl",
              @"Upsells_SheetPageImpl",
              @"EReader_EReaderPageImpl",
              @"VersionSunsetting_DialogPageImpl",
@@ -271,6 +272,212 @@ static void pickerChrome(UIViewController *controller) {
     glassNamed(controller, @"PlayModePickerView");
 }
 
+// On Spotify 9.1.90 the track's Share action opens
+// Share_MenuImpl.NativeShareMenuViewController, *not* ShareMenuViewControllerV2.
+// The old hook therefore never ran. Attach the queue-style glass to the
+// real Navigation sheet before its first visible frame, then darken its pane.
+static char kNativeShareActionGlass, kNativeShareActionDim;
+static char kShareFirstAction, kShareThirdAction, kShareCopyLink, kShareMore;
+
+// Identify the row *within the native Share sheet*, not other SwiftUI
+// graphics with the same runtime classes elsewhere in the application.
+static BOOL inNativeShareSection(UIView *view, BOOL onPlatform) {
+    NSString *target = onPlatform ? @"OnPlatformSectionElement" : @"OffPlatformSectionElement";
+    for (UIView *v = view.superview; v; v = v.superview) {
+        NSString *name = NSStringFromClass(v.class);
+        if ([name containsString:target]) return YES;
+        if ([name containsString:onPlatform ? @"OffPlatformSectionElement" : @"OnPlatformSectionElement"]) return NO;
+    }
+    return NO;
+}
+
+static BOOL isShareActionRow(UIView *row) {
+    return [NSStringFromClass(row.class) containsString:@"PlatformGroupContainer"] &&
+           row.bounds.size.width >= 300 && row.bounds.size.height >= 90 && row.bounds.size.height < 130;
+}
+
+static BOOL shareActionGraphicsReady(UIView *row) {
+    if (!row.window || !isShareActionRow(row)) return NO;
+    BOOL onPlatform = inNativeShareSection(row, YES);
+    BOOL offPlatform = inNativeShareSection(row, NO);
+    if (!onPlatform && !offPlatform) return NO;
+    const CGFloat positionsOn[] = {32, 112};
+    const CGFloat positionsOff[] = {16, 96, 176, 256};
+    const CGFloat *positions = onPlatform ? positionsOn : positionsOff;
+    NSUInteger expected = onPlatform ? 2 : 4;
+    CGFloat width = onPlatform ? 24 : 56;
+    CGFloat y = onPlatform ? 16 : 8;
+    NSUInteger mask = 0;
+    for (UIView *child in row.subviews) {
+        if (![NSStringFromClass(child.class) containsString:@"_UIGraphicsView"] ||
+            child.hidden || child.alpha < 0.5 || fabs(child.bounds.size.width - width) > 2 ||
+            fabs(child.bounds.size.height - width) > 2 || fabs(child.frame.origin.y - y) > 2)
+            continue;
+        for (NSUInteger i = 0; i < expected; i++) {
+            if (fabs(child.frame.origin.x - positions[i]) <= 2) mask |= (1U << i);
+        }
+    }
+    return mask == ((1U << expected) - 1U);
+}
+
+static UIView *backingInShareRow(UIView *row, const void *key, CGRect frame) {
+    UIView *scroll = row.superview;
+    if (!scroll || ![NSStringFromClass(scroll.class) containsString:@"HostingScrollView"])
+        return nil;
+    UIView *backing = objc_getAssociatedObject(row, key);
+    if (!backing) {
+        backing = [UIView new];
+        backing.userInteractionEnabled = NO;
+        backing.accessibilityElementsHidden = YES;
+        objc_setAssociatedObject(row, key, backing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGRect inScroll = [row convertRect:frame toView:scroll];
+    if (!CGRectEqualToRect(backing.frame, inScroll)) backing.frame = inScroll;
+    if (backing.superview != scroll) [scroll insertSubview:backing belowSubview:row];
+    else if ([scroll.subviews indexOfObject:backing] > [scroll.subviews indexOfObject:row])
+        [scroll insertSubview:backing belowSubview:row];
+    // Glass stays behind the native SwiftUI ImageLayer and cannot consume
+    // touches. Only our backdrop view is under the row; the original glyph
+    // is neither moved nor hidden, even on the very first Share presentation.
+    UIView *glass = SGRGlassFlatBox(backing, key, NO);
+    if (glass) SGRDarkenGlass(glass, &kNativeShareActionDim, frame.size.height / 2, 0.38);
+    // SwiftUI can create the hosting row well before its image views.
+    // Withhold the glass until those native graphics have been laid out.
+    backing.hidden = !shareActionGraphicsReady(row);
+    return backing;
+}
+
+static void shareRowChrome(UIView *row);
+
+// The off-platform More is the fourth SwiftUI graphics item at x256, y8.
+// Its bitmap must be left alone; attach the underlay to the parent scroller,
+// never to PlatformGroupContainer's dynamically reconciled subview array.
+static void shareMoreGraphicsGlass(UIView *image) {
+    UIView *row = image.superview;
+    // SwiftUI's glyph layouts arrive individually, after their hosting row
+    // was first measured. Once both Search and Create-group images exist,
+    // re-run the first row's chrome to reveal its already-created glass.
+    if (isShareActionRow(row) && inNativeShareSection(row, YES)) {
+        shareRowChrome(row);
+        return;
+    }
+    if (!isShareActionRow(row) || !inNativeShareSection(row, NO) ||
+        ![NSStringFromClass(image.class) containsString:@"_UIGraphicsView"] ||
+        fabs(CGRectGetMinX(image.frame) - 256) > 3 ||
+        fabs(CGRectGetMinY(image.frame) - 8) > 3 ||
+        fabs(image.bounds.size.width - 56) > 3 ||
+        fabs(image.bounds.size.height - 56) > 3) return;
+    backingInShareRow(row, &kShareMore, image.frame);
+    // The fourth icon is installed last on a cold sheet. At that moment the
+    // Copy link backing may still be hidden from the row's early layout pass:
+    // re-evaluate it without touching any SwiftUI-managed subviews.
+    if (objc_getAssociatedObject(row, &kShareCopyLink))
+        backingInShareRow(row, &kShareCopyLink, CGRectMake(16, 8, 56, 56));
+}
+
+static void shareActionGlass(UIView *circle) {
+    // The size checks first: this runs for every SwiftUI hit-testing view in the app.
+    if (fabs(circle.bounds.size.width - 56) > 2 || fabs(circle.bounds.size.height - 56) > 2 ||
+        (fabs(circle.frame.origin.x - 16) > 2 && fabs(circle.frame.origin.x - 96) > 2) ||
+        !isShareActionRow(circle.superview) || !inNativeShareSection(circle, YES)) return;
+    // Search (x16) and Create group (x96) are *real* SwiftUI hit-test
+    // buttons. Glass these native circles instead of placing a duplicate
+    // plate behind Search's opaque #333 fill. Their glyphs stay on top.
+    UIView *glass = SGRGlassFlatBox(circle, &kNativeShareActionGlass, NO);
+    if (glass) {
+        SGRDarkenGlass(glass, &kNativeShareActionDim, 28, 0.38);
+        glass.hidden = !shareActionGraphicsReady(circle.superview);
+    }
+    circle.backgroundColor = UIColor.clearColor;
+    circle.layer.backgroundColor = NULL;
+    SGRHoldClear(circle);
+}
+
+static void shareRowChrome(UIView *row) {
+    if (!isShareActionRow(row)) return;
+    if (inNativeShareSection(row, YES)) {
+        // Round 11 had a second underlay under Search, while the SwiftUI
+        // button was drawing its own solid fill above it. Discard the old
+        // underlay and glass the actual x16 and x96 hit-test circles.
+        UIView *duplicate = objc_getAssociatedObject(row, &kShareFirstAction);
+        if (duplicate) {
+            [duplicate removeFromSuperview];
+            objc_setAssociatedObject(row, &kShareFirstAction, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        for (UIView *child in row.subviews) shareActionGlass(child);
+        // Andrew (you) is rendered as a UIImage-backed glyph, not a
+        // UIShapeHitTestingView. Keep a single 56pt backing under its image.
+        backingInShareRow(row, &kShareThirdAction, CGRectMake(176, 0, 56, 56));
+    } else if (inNativeShareSection(row, NO)) {
+        // The off-platform row is 328pt wide and its fourth, last graphic
+        // (More) begins at x256. Only the real action-row ancestor may own
+        // these backings; other SwiftUI graphics remain untouched.
+        backingInShareRow(row, &kShareCopyLink, CGRectMake(16, 8, 56, 56));
+        // The graphics for More can be installed after the first row pass.
+        // When present, put the backdrop immediately below that glyph.
+        BOOL foundMore = NO;
+        // Keep the original SwiftUI row untouched; the backing lives in its
+        // scrolling parent and cannot replace a native graphics view.
+        for (UIView *sub in row.subviews) {
+            if ([NSStringFromClass(sub.class) containsString:@"_UIGraphicsView"] &&
+                fabs(CGRectGetMinX(sub.frame) - 256) < 3 &&
+                fabs(CGRectGetMinY(sub.frame) - 8) < 3) {
+                shareMoreGraphicsGlass(sub);
+                foundMore = YES;
+                break;
+            }
+        }
+        if (!foundMore) backingInShareRow(row, &kShareMore, CGRectMake(256, 8, 56, 56));
+    }
+}
+
+// The sheet's view is built before the inner controller finishes its first
+// layout. Glass the root ElementView as soon as it is attached so the first
+// Share presentation does not briefly show Spotify's grey/white sheet.
+static void shareElementChrome(UIView *view) {
+    UIView *pane = SGRSheetPaneOf(view);
+    if (!pane) return;
+    UIView *glass = SGRGlassSheetChrome(view);
+    if (glass) SGRDimSheetGlass(glass, 0.52);
+}
+
+static void shareMenuChrome(UIViewController *controller) {
+    UIView *root = controller.viewIfLoaded;
+    if (!root) return;
+    UIView *pane = SGRSheetPaneOf(root);
+    // On the first opening the SwiftUI content is loaded asynchronously;
+    // its initial white backing is briefly presented before the sheet view
+    // attaches. Use a dark placeholder for that short pre-attachment phase.
+    if (!pane) {
+        root.backgroundColor = [UIColor colorWithWhite:0.10 alpha:1];
+        return;
+    }
+    root.backgroundColor = UIColor.clearColor;
+    root.opaque = NO;
+    UIView *glass = SGRGlassSheetChrome(root);
+    if (glass) SGRDimSheetGlass(glass, 0.52);
+    UIView *scroller = sheetNamed(root, @"BottomAutoScrollingScrollView", 5);
+    if (scroller) {
+        if (scroller.backgroundColor && CGColorGetAlpha(scroller.backgroundColor.CGColor) > 0.05)
+            scroller.backgroundColor = UIColor.clearColor;
+        if (scroller.opaque) scroller.opaque = NO;
+        SGForEachView(scroller, ^(UIView *view) { shareRowChrome(view); });
+    }
+}
+
+// The Share content is built lazily on first invocation. Its own scroll view
+// can arrive after the controller's viewWillAppear without another controller
+// layout: give the sheet a first-frame pass as soon as this view is attached.
+static void shareScrollChrome(UIView *scroll) {
+    UIView *pane = SGRSheetPaneOf(scroll);
+    if (!pane || !scroll.window) return;
+    UIView *glass = SGRGlassSheetChrome(scroll);
+    if (glass) SGRDimSheetGlass(glass, 0.52);
+    scroll.backgroundColor = UIColor.clearColor;
+    if (scroll.opaque) scroll.opaque = NO;
+    SGForEachView(scroll, ^(UIView *view) { shareRowChrome(view); });
+}
+
 #pragma mark - the library's Sort by
 
 // The Recents button opens SPTSortingFilteringPickerViewController as a card under its own presentation
@@ -445,6 +652,31 @@ static void connectMenuChrome(UIViewController *controller) {
     clearSaveInPaint(view);
 }
 
+// ViewDidLoad is the earliest predictable point before a lazily built
+// native Share menu can draw Spotify's temporary light root backing.
+// This is intentionally scoped to NativeShareMenuViewController only.
+@interface SGRNativeShareController : UIViewController @end
+%group SGRNativeSharePrefill
+%hook SGRNativeShareController
+- (void)viewDidLoad {
+    %orig;
+    UIView *root = ((UIViewController *)self).viewIfLoaded;
+    if (root && !SGRSheetPaneOf(root)) {
+        root.backgroundColor = [UIColor colorWithWhite:0.10 alpha:1];
+        root.opaque = NO;
+    }
+}
+- (void)viewWillAppear:(BOOL)animated {
+    UIView *root = ((UIViewController *)self).viewIfLoaded;
+    if (root && !SGRSheetPaneOf(root)) {
+        root.backgroundColor = [UIColor colorWithWhite:0.10 alpha:1];
+        root.opaque = NO;
+    }
+    %orig;
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
     %init(SGRSheetShadow);
@@ -457,6 +689,23 @@ static void connectMenuChrome(UIViewController *controller) {
     SGRPassSwiftController(@"Ratings_CommonImpl", @"RatingsAndReviewsRatePodcastViewController", ^(UIViewController *c) { rateChrome(c); });
     SGRPassSwiftController(@"Tome_PageLoaderViewImpl", @"SPTMusicClientPageLoaderView", ^(UIViewController *c) { loaderChrome(c); });
     SGRPassSwiftController(@"Share_MenuImpl", @"ShareMenuViewControllerV2", ^(UIViewController *c) { glassNamed(c, @"ShareMenuSheetView"); });
+    Class nativeShare = SGRSwiftClass(@"Share_MenuImpl", @"NativeShareMenuViewController");
+    if (nativeShare) {
+        %init(SGRNativeSharePrefill, SGRNativeShareController = nativeShare);
+        SGRPassController(nativeShare, ^(UIViewController *c) { shareMenuChrome(c); });
+    }
+    // Explicit current-build class names are grounded in the Share view tree.
+    Class shareElement = NSClassFromString(@"_TtGC13Element_UIKit11ElementViewVV14Share_MenuImpl16ShareMenuElement5PropsVS1_14ShareMenuModelOS1_14ShareMenuEvent_");
+    if (shareElement) SGRPassView(shareElement, ^(UIView *v) { shareElementChrome(v); });
+    Class actionCircle = NSClassFromString(@"_TtC7SwiftUIP33_A34643117F00277B93DEBAB70EC0697122_UIShapeHitTestingView");
+    if (actionCircle) SGRPassView(actionCircle, ^(UIView *v) { shareActionGlass(v); });
+    Class actionRow = NSClassFromString(@"_TtCC7SwiftUI17HostingScrollView22PlatformGroupContainer");
+    if (actionRow) SGRPassView(actionRow, ^(UIView *v) { shareRowChrome(v); });
+    // More is created independently by SwiftUI. Inspect its native graphics
+    // view but never add siblings to that view's managed row.
+    Class graphics = SGRSwiftClass(@"SwiftUI", @"_UIGraphicsView");
+    if (graphics) SGRPassView(graphics, ^(UIView *v) { shareMoreGraphicsGlass(v); });
+    SGRPassView(SGRSwiftClass(@"Share_MenuImpl", @"BottomAutoScrollingScrollView"), ^(UIView *view) { shareScrollChrome(view); });
     Class saveIn = SGRSwiftClass(@"PlaylistCuration_AddToPlaylistImpl", @"ATPContainerViewController");
     if (saveIn) {
         SGRPassController(saveIn, ^(UIViewController *c) { saveInChrome(c); });

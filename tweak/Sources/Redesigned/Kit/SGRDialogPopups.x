@@ -396,6 +396,15 @@ static void abandon(UIWindow *window) {
 // The view that carries the card: the white ScrollView itself, or for the location dialog the element view that holds the card and Cancel.
 static UIView *hostOf(UIView *view) {
     NSString *ident = view.accessibilityIdentifier;
+    // Only the edit-card confirmation gets this Encore Dialog treatment; other
+    // Encore alerts may use different button layouts or actions.
+    if ([ident isEqualToString:@"Encore.Dialog"]) {
+        __block BOOL discarding = NO;
+        SGForEachView(view, ^(UIView *sub) {
+            if ([sub isKindOfClass:UILabel.class] && [((UILabel *)sub).text isEqualToString:@"Are you sure?"]) discarding = YES;
+        });
+        return discarding ? view : nil;
+    }
     if ([ident isEqualToString:@"PopUp.Dialog"] || [ident isEqualToString:@"PlaylistsProfileVisibility.MakePublicDialog"]) return view;
     if ([ident isEqualToString:@"PopUpConfirmationDialog"]) {
         UIView *parent = view.superview;

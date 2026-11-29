@@ -144,3 +144,5 @@ BOOL SGRIsSheetCard(UIView *view);
 // and whether `view` is such a card.
 CGColorRef SGRSheetCardFill(void);
 BOOL SGRIsSwiftUICard(UIView *view);
+
+void SGRGlassPickerSearch(UIView *search, const void *fieldKey, const void *cancelKey);
