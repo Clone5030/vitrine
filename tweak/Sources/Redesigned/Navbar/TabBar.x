@@ -130,6 +130,10 @@ static UIImage *glyphOf(UIView *item, BOOL active) {
     return drawGlyph(live, icon, active);
 }
 
+UIImage *SGRNavbarSourceGlyph(UIView *source, BOOL active) {
+    return glyphOf(source, active);
+}
+
 // For the Tab bar page's list and preview: a tab of Spotify's drawn from its item on the bar, hidden or not,
 // found by the label its entry is named after; a tab of the mod's own drawn from its entry, as Navbar.x
 // draws it on the bar. Nil while Spotify's item has not been built.

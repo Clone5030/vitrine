@@ -2,9 +2,13 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
+#import "TabBarGeometry.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Shared/Navigation/AddTabSheet.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Pages/Pages.h"
 
 // What "Add a tab" offers: URIs Spotify's own router resolves to a page of its own, each with the
 // name of the SPTEncoreIcon class method that draws its glyph. Playlists was spotify:collection:playlists
@@ -327,7 +331,23 @@ static NSArray<NSDictionary *> *stockEntries(void) {
 }
 
 static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
-    return SGRNavbarGlyph(entry, active) ?: [UIImage systemImageNamed:@"square.dashed"];
+    UIImage *image = SGRNavbarGlyph(entry, active);
+    if (image) return image;
+    NSString *ident = entry[SGRNavbarTitle] ?: entry[SGRNavbarID];
+    for (NSDictionary *preset in tabPresets()) {
+        if (![preset[SGTabTitle] isEqualToString:ident]) continue;
+        NSDictionary *sample = @{SGRNavbarURI: @"preview",
+                                 SGRNavbarIcon: preset[SGTabIcon],
+                                 SGRNavbarIconSet: preset[SGTabIconSet] ?: @"encore"};
+        image = SGRNavbarGlyph(sample, active);
+        if (image) return image;
+        break;
+    }
+    NSDictionary<NSString *, NSString *> *symbols = @{
+        @"Home": @"house.fill", @"Search": @"magnifyingglass",
+        @"Your Library": @"books.vertical", @"Create": @"plus"
+    };
+    return [UIImage systemImageNamed:symbols[ident] ?: @"music.note"];
 }
 
 static UITabBar *previewBar(void) {
@@ -336,6 +356,22 @@ static UITabBar *previewBar(void) {
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     bar.userInteractionEnabled = NO;
     bar.tintColor = SGRAccent();
+    if (SGRLegacyTabBarOn()) {
+        UITabBarAppearance *clear = [UITabBarAppearance new];
+        [clear configureWithTransparentBackground];
+        clear.backgroundColor = UIColor.clearColor;
+        for (UITabBarItemAppearance *layout in @[clear.stackedLayoutAppearance, clear.inlineLayoutAppearance, clear.compactInlineLayoutAppearance]) {
+            layout.normal.iconColor = UIColor.whiteColor;
+            layout.normal.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+            layout.selected.iconColor = SGRAccent();
+            layout.selected.titleTextAttributes = @{NSForegroundColorAttributeName: SGRAccent()};
+        }
+        bar.standardAppearance = clear;
+        bar.scrollEdgeAppearance = clear;
+        bar.backgroundColor = UIColor.clearColor;
+        bar.barTintColor = UIColor.clearColor;
+        bar.translucent = YES;
+    }
     return bar;
 }
 
@@ -350,19 +386,62 @@ static const CGFloat kPlatterInset = 21, kApartItemWidth = 62, kPlatterGap = 12;
 - (void)showEntries:(NSArray<NSDictionary *> *)entries;
 @end
 
+static char kPreviewMainGlassKey, kPreviewApartGlassKey, kPreviewMainDimKey, kPreviewApartDimKey;
+
 @implementation SGRTabBarPreview {
     UITabBar *_main, *_apart;
+    UIView *_mainPlate, *_apartPlate;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _main = previewBar();
     _apart = previewBar();
+    if (SGRLegacyTabBarOn()) {
+        _mainPlate = SGGlassFor(self, &kPreviewMainGlassKey);
+        _apartPlate = SGGlassFor(self, &kPreviewApartGlassKey);
+        // The preview deliberately has no resting selection pill; the
+        // selected glyph and caption show the accent by themselves.
+    }
     [self addSubview:_main];
     [self addSubview:_apart];
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = @"Tab bar preview";
     return self;
+}
+
+// Pre-iOS 26 UITabBar uses 86 x 61pt buttons and pushes captions down to
+// y=47.33. The running Legacy bar corrects those to Apple's measured 100.33
+// x 54pt buttons, icon y=8 and title y=35. Keep this *preview* on the same
+// visual metrics; don't let the stock UITabBar layout undo the comparison.
+static void alignLegacyPreviewContents(UITabBar *bar) {
+    NSUInteger count = bar.items.count;
+    if (!count || count > 4) return;
+    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+    for (UIView *view in bar.subviews) {
+        if ([NSStringFromClass(view.class) isEqualToString:@"UITabBarButton"]) [buttons addObject:view];
+    }
+    if (buttons.count != count) return;
+    [buttons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        CGFloat dx = CGRectGetMinX(a.frame) - CGRectGetMinX(b.frame);
+        return dx < 0 ? NSOrderedAscending : dx > 0 ? NSOrderedDescending : NSOrderedSame;
+    }];
+    CGFloat slotWidth = SGRTabNativeSlotWidth(bar.bounds.size.width, count);
+    if (slotWidth <= 0) return;
+    for (NSUInteger i = 0; i < count; i++) {
+        UIView *button = buttons[i];
+        CGFloat center = SGRTabNativeSlotCenter(bar.bounds.size.width, count, i);
+        CGRect frame = CGRectMake(center - slotWidth / 2, 4, slotWidth, 54);
+        if (!CGRectEqualToRect(button.frame, frame)) button.frame = frame;
+        [button layoutIfNeeded];
+        for (UIView *sub in button.subviews) {
+            if ([sub isKindOfClass:UIImageView.class] && sub.bounds.size.width <= 36 && sub.bounds.size.height <= 36) {
+                sub.center = CGPointMake(slotWidth / 2, [bar.items[i].title length] ? 20 : 27);
+            } else if ([sub isKindOfClass:UILabel.class] && sub.bounds.size.height > 0) {
+                sub.center = CGPointMake(slotWidth / 2, 35 + sub.bounds.size.height / 2);
+            }
+        }
+    }
 }
 
 static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL names) {
@@ -415,13 +494,30 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeMake(size.width, [_main sizeThatFits:CGSizeMake(size.width, 49)].height);
+    return CGSizeMake(size.width, SGRLegacyTabBarOn() ? 62 :
+                      [_main sizeThatFits:CGSizeMake(size.width, 49)].height);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds, main = bounds, apart = CGRectZero;
-    if (!_apart.hidden) {
+    if (SGRLegacyTabBarOn()) {
+        CGFloat circle = 62;
+        CGFloat apartRoom = _apart.hidden ? 0 : circle + kPlatterGap;
+        CGFloat mainWidth = SGRTabPlatterWidth(bounds.size.width, apartRoom, _main.items.count);
+        CGFloat left = floor((bounds.size.width - mainWidth - apartRoom) / 2);
+        main = CGRectMake(left, 0, mainWidth, circle);
+        if (!_apart.hidden) apart = CGRectMake(CGRectGetMaxX(main) + kPlatterGap, 0, circle, circle);
+        _mainPlate.frame = main;
+        SGShapeGlass(_mainPlate, circle / 2, YES);
+        SGRDarkenGlass(_mainPlate, &kPreviewMainDimKey, circle / 2, 0.63);
+        _apartPlate.hidden = _apart.hidden;
+        if (!_apart.hidden) {
+            _apartPlate.frame = apart;
+            SGShapeGlass(_apartPlate, circle / 2, YES);
+            SGRDarkenGlass(_apartPlate, &kPreviewApartDimKey, circle / 2, 0.63);
+        }
+    } else if (!_apart.hidden) {
         CGFloat width = MIN(bounds.size.width / 2, _apart.items.count * kApartItemWidth + 2 * kPlatterInset);
         CGRectDivide(bounds, &apart, &main, width, CGRectMaxXEdge);
         main.size.width += 2 * kPlatterInset - kPlatterGap;
@@ -431,6 +527,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     for (UITabBar *bar in @[_main, _apart]) {
         [bar layoutIfNeeded];
         SGRShrinkTabTitles(bar);
+        if (SGRLegacyTabBarOn() && bar == _main) alignLegacyPreviewContents(bar);
     }
 }
 
@@ -778,7 +875,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
             if (path.row == 1) {
-                SGFillCell(cell, @"Tabs in the accent", @"Every tab's icon and name; white when off", nil, nil);
+                SGFillCell(cell, @"Tabs in the accent", @"Icons and names glow only inside the tab lens; white outside", nil, nil);
                 UISwitch *toggle = [UISwitch new];
                 toggle.onTintColor = SGGreen();
                 toggle.on = SGFlag(SGRKeyTabAccent, NO);
