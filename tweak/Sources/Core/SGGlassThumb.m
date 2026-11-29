@@ -11,7 +11,7 @@ static const CGFloat kLiftWidth = 58.0 / 37, kLiftHeight = 38.333 / 24;
 static const NSTimeInterval kLiftDuration = 0.4, kDropDuration = 0.6;
 static const CGFloat kLiftDamping = 0.6, kDropDamping = 0.7;
 // How much of the measured lens the held glass takes: the bend of the band at the rim, round the switch's lens's middle.
-static const CGFloat kHeldLensScale = 0.6;
+static const CGFloat kHeldLensScale = 0.68;
 // iOS 26's held switch thumb (its own Settings in the dark) shrinks what is under it: inside the drop the track shows
 // smaller than it is, a green (or grey) pill about the drop's middle on the card's dark, and the drop reaches past the
 // track's end. There is no white outline: the rim is the glass's bend and its light, with a soft shadow under it. The
@@ -58,6 +58,10 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     CAShapeLayer *_flareLeft, *_flareRight;
     CAGradientLayer *_glare;
     CAShapeLayer *_glareRing;
+    CAGradientLayer *_sideRefractionMask;
+    CAGradientLayer *_sideAccent;
+    CAShapeLayer *_sideAccentClip;
+    CAGradientLayer *_miniEdgeFade;
     CGRect _track;
     BOOL _hasTrack;
     BOOL _lifted;
@@ -80,8 +84,11 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     if ([_pane isKindOfClass:SGLegacyGlassView.class]) {
         SGLegacyGlassView *glass = (SGLegacyGlassView *)_pane;
         glass.clear = YES;
-        glass.blurRadius = 0;
-        glass.lensScale = kHeldLensScale;
+        glass.blurRadius = 1.55;
+        glass.lensScale = kHeldLensScale * 1.30;
+        // The native switch's held centre is clear: only the LEFT/RIGHT
+        // crescents blur and refract. The white specular ring is separate.
+        glass.lateralRefraction = YES;
         // At the screen's scale: a 1x backdrop under a lens this small showed the track soft, and the thumb is small enough
         // for the cost.
         glass.sharp = YES;
@@ -111,17 +118,61 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     _mini.userInteractionEnabled = NO;
     _mini.layer.cornerCurve = kCACornerCurveContinuous;
     [_miniClip addSubview:_mini];
+    // The manufactured 0.70x track is only the *central* backdrop sample.
+    // Fade its two abrupt endpoints into the real backdrop/refraction band.
+    _miniEdgeFade = [CAGradientLayer layer];
+    _miniEdgeFade.startPoint = CGPointMake(0, 0.5);
+    _miniEdgeFade.endPoint = CGPointMake(1, 0.5);
+    _miniEdgeFade.locations = @[@0, @0.10, @0.27, @0.73, @0.90, @1];
+    _miniEdgeFade.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.04].CGColor,
+                             (id)[UIColor colorWithWhite:1 alpha:0.35].CGColor,
+                             (id)UIColor.whiteColor.CGColor,
+                             (id)UIColor.whiteColor.CGColor,
+                             (id)[UIColor colorWithWhite:1 alpha:0.35].CGColor,
+                             (id)[UIColor colorWithWhite:1 alpha:0.04].CGColor];
+    _miniClip.layer.mask = _miniEdgeFade;
     _flareLeft = [CAShapeLayer layer];
     _flareRight = [CAShapeLayer layer];
     [_miniClip.layer addSublayer:_flareLeft];
     [_miniClip.layer addSublayer:_flareRight];
     [self addSubview:_inner];
+    // SGGlassFor assigns zPosition=-1 to ordinary panes globally. That is
+    // correct for sheets but overrides insertSubview:aboveSubview: here: the
+    // held thumb requires the *backdrop* ABOVE its synthetic reduced track.
+    _inner.layer.zPosition = 0;
+    _pane.layer.zPosition = 1;
+    [self insertSubview:_pane aboveSubview:_inner];
+    _sideRefractionMask = [CAGradientLayer layer];
+    // A HORIZONTAL mask: not a radial blur ring. Widen the side lobes
+    // just enough to dissolve the reduced track's abrupt endpoints; the
+    // middle and the top/bottom middle of the switch remain tack-sharp.
+    _sideRefractionMask.startPoint = CGPointMake(0, 0.5);
+    _sideRefractionMask.endPoint = CGPointMake(1, 0.5);
+    _sideRefractionMask.locations = @[@0, @0.09, @0.31, @0.42, @0.58, @0.69, @0.91, @1];
+    _sideRefractionMask.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.92].CGColor,
+                                   (id)[UIColor colorWithWhite:1 alpha:0.88].CGColor,
+                                   (id)[UIColor colorWithWhite:1 alpha:0.25].CGColor,
+                                   (id)UIColor.clearColor.CGColor,
+                                   (id)UIColor.clearColor.CGColor,
+                                   (id)[UIColor colorWithWhite:1 alpha:0.25].CGColor,
+                                   (id)[UIColor colorWithWhite:1 alpha:0.88].CGColor,
+                                   (id)[UIColor colorWithWhite:1 alpha:0.92].CGColor];
+    _pane.layer.mask = _sideRefractionMask;
     _ring = [CAShapeLayer layer];
-    _ring.fillColor = [UIColor colorWithRed:0.9 green:0.95 blue:1 alpha:0.06].CGColor;
-    _ring.strokeColor = UIColor.clearColor.CGColor;
+    _ring.fillColor = UIColor.clearColor.CGColor;
+    _ring.strokeColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    _ring.lineWidth = 0.88;
     _rim = [UIView new];
     _rim.userInteractionEnabled = NO;
     _rim.alpha = _pane.alpha;
+    _sideAccent = [CAGradientLayer layer];
+    _sideAccent.startPoint = CGPointMake(0, 0.5);
+    _sideAccent.endPoint = CGPointMake(1, 0.5);
+    _sideAccent.locations = @[@0, @0.10, @0.30, @0.43, @0.57, @0.70, @0.90, @1];
+    _sideAccentClip = [CAShapeLayer layer];
+    _sideAccentClip.fillColor = UIColor.whiteColor.CGColor;
+    _sideAccent.mask = _sideAccentClip;
+    [_rim.layer addSublayer:_sideAccent];
     [_rim.layer addSublayer:_ring];
     _glare = [CAGradientLayer layer];
     _glare.startPoint = CGPointMake(0, 0);
@@ -135,6 +186,7 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     _glareRing.lineWidth = kGlareWidth;
     _glare.mask = _glareRing;
     [_rim.layer addSublayer:_glare];
+    _rim.layer.zPosition = 2;
     [self addSubview:_rim];
     _pill = [UIView new];
     _pill.backgroundColor = UIColor.whiteColor;
@@ -144,6 +196,7 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     _pill.layer.shadowOpacity = 0.18;
     _pill.layer.shadowRadius = 3;
     _pill.layer.shadowOffset = CGSizeMake(0, 1);
+    _pill.layer.zPosition = 3;  // Resting white thumb, invisible while lifted.
     [self addSubview:_pill];
     return self;
 }
@@ -163,6 +216,25 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     _hasTrack = YES;
     _inner.hidden = NO;
     _mini.backgroundColor = color;
+    // A thin accent-coloured perimeter belongs to the held glass; the dark
+    // shadow from earlier stages did not. Keep the white specular streak as
+    // a separate highlight (it is not a filled green glow).
+    UIColor *tint = color ?: UIColor.whiteColor;
+    NSArray *sideColors = @[(id)[tint colorWithAlphaComponent:0.54].CGColor,
+                            (id)[tint colorWithAlphaComponent:0.47].CGColor,
+                            (id)[tint colorWithAlphaComponent:0.16].CGColor,
+                            (id)UIColor.clearColor.CGColor,
+                            (id)UIColor.clearColor.CGColor,
+                            (id)[tint colorWithAlphaComponent:0.16].CGColor,
+                            (id)[tint colorWithAlphaComponent:0.47].CGColor,
+                            (id)[tint colorWithAlphaComponent:0.54].CGColor];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _sideAccent.colors = sideColors;
+    [CATransaction commit];
+    UIColor *rimColor = [tint colorWithAlphaComponent:0.78];
+    if (!CGColorEqualToColor(_ring.strokeColor, rimColor.CGColor))
+        [self setLayer:_ring value:(__bridge id)rimColor.CGColor forKey:@"strokeColor"];
     CGColorRef fill = color.CGColor;
     for (CAShapeLayer *flare in @[_flareLeft, _flareRight]) {
         if (!CGColorEqualToColor(flare.fillColor, fill)) [self setLayer:flare value:(__bridge id)fill forKey:@"fillColor"];
@@ -246,6 +318,10 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     if (!CGRectEqualToRect(_pane.bounds, held)) _pane.bounds = held;
     _pane.center = middle;
     SGShapeGlass(_pane, held.size.height / 2, YES);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _sideRefractionMask.frame = (CGRect){CGPointZero, held.size};
+    [CATransaction commit];
     _rim.bounds = held;
     _rim.center = middle;
     CGRect inner = CGRectInset(held, kLensBand, kLensBand);
@@ -255,12 +331,19 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     CGRect clip = (CGRect){CGPointZero, inner.size};
     _miniClip.frame = clip;
     _miniClip.layer.cornerRadius = clip.size.height / 2;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _miniEdgeFade.frame = (CGRect){CGPointZero, clip.size};
+    [CATransaction commit];
     [self placeMini];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     CGFloat heldRadius = held.size.height / 2;
     _ring.frame = held;
     _ring.path = [UIBezierPath bezierPathWithRoundedRect:held cornerRadius:heldRadius].CGPath;
+    _sideAccent.frame = held;
+    _sideAccentClip.frame = held;
+    _sideAccentClip.path = [UIBezierPath bezierPathWithRoundedRect:held cornerRadius:heldRadius].CGPath;
     _glare.frame = held;
     _glareRing.frame = _glare.bounds;
     CGRect line = CGRectInset(held, kGlareWidth / 2, kGlareWidth / 2);
@@ -304,9 +387,10 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
     // A layer's shadow is not a view's animatable property: it fades in its own animation, as long as the swell.
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
     fade.fromValue = @(_shade.presentationLayer ? _shade.presentationLayer.shadowOpacity : _shade.shadowOpacity);
-    fade.toValue = @(lifted ? 0.35f : 0.0f);
+    CGFloat shadow = lifted && !_hasTrack ? 0.35f : 0.0f;
+    fade.toValue = @(shadow);
     fade.duration = lifted ? 0.2 : 0.3;
-    _shade.shadowOpacity = lifted ? 0.35f : 0.0f;
+    _shade.shadowOpacity = shadow;
     [_shade addAnimation:fade forKey:@"fade"];
 }
 

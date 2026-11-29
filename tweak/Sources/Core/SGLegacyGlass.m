@@ -1,4 +1,5 @@
 #import "SGLegacyGlass.h"
+#import "SGLegacyGlassRim.h"
 #import "SGRuntime.h"
 #import "SGLog.h"
 #import <objc/runtime.h>
@@ -104,7 +105,37 @@ static id SGMakeMeshTransform(SGMeshVertex *vertices, NSUInteger vertexCount, SG
     return transform;
 }
 
-#pragma mark - displacement field (after Telegram's GenerateMesh.swift, with the lens of adaptive_liquid_glass)
+// The menu content needs a different mesh from the backdrop. A regular
+// destination grid with an inward sampling field magnifies and bends glyphs
+// as they approach the oval rim. The field is continuous and does not fold.
+id SGLegacyPlayerContentMesh(CGFloat amount) {
+    if (!SGLegacyGlassAvailable()) return nil;
+    amount = MAX(0, MIN(1, amount));
+    enum { cols = 16, rows = 20 };
+    SGMeshVertex vertices[(cols+1)*(rows+1)];
+    SGMeshFace faces[cols*rows];
+    for (NSUInteger j = 0; j <= rows; j++) {
+        for (NSUInteger i = 0; i <= cols; i++) {
+            CGFloat u = (CGFloat)i/cols, v = (CGFloat)j/rows;
+            CGFloat x = 2*u-1, y = 2*v-1;
+            CGFloat r2 = x*x+y*y;
+            CGFloat sx = x/(1+amount*0.20*r2);
+            CGFloat sy = y/(1+amount*0.36*r2);
+            vertices[j*(cols+1)+i] = (SGMeshVertex){
+                CGPointMake(0.5+0.5*sx, 0.5+0.5*sy), {u,v,0}};
+        }
+    }
+    for (NSUInteger j = 0; j < rows; j++) {
+        for (NSUInteger i = 0; i < cols; i++) {
+            uint32_t a = (uint32_t)(j*(cols+1)+i), b = a+1;
+            uint32_t c = b+cols+1, d = a+cols+1;
+            faces[j*cols+i] = (SGMeshFace){{a,b,c,d},{0,0,0,0}};
+        }
+    }
+    return SGMakeMeshTransform(vertices, (cols+1)*(rows+1), faces, cols*rows);
+}
+
+#pragma mark - displacement field (classic mesh reference, with the lens of adaptive_liquid_glass)
 
 // How the system's glass bends what is behind it, as adaptive_liquid_glass measured it against SwiftUI's own
 // `.glassEffect` (github.com/AymanOmara/adaptive_liquid_glass, MIT; shaders/liquid_glass.frag, "Lens v3", and
@@ -334,7 +365,7 @@ static SGMeshTemplate *SGBuildTemplate(CGFloat radius, BOOL classic) {
 }
 
 // The mesh for `size`, from the cached template of its corner radius.
-static id SGMakeGlassMesh(CGSize size, CGFloat radius, CGFloat magnification, CGFloat lensScale, BOOL classic) {
+static id SGMakeGlassMesh(CGSize size, CGFloat radius, CGFloat magnification, CGFloat lensScale, BOOL classic, BOOL lateral, CGFloat verticalReach, CGFloat compactAmount) {
     radius = MIN(radius, MIN(size.width, size.height) / 2);
     if (radius <= 0 || size.width < 1 || size.height < 1) return nil;
 
@@ -354,6 +385,11 @@ static id SGMakeGlassMesh(CGSize size, CGFloat radius, CGFloat magnification, CG
     // The rim's shift in points: the measured strength over the band, the whole lens scaled down on a small pane.
     CGFloat shift = (classic ? kClassicShift : kLensStrength * SGEdgeBand(radius) * MIN(1, MIN(W, H) / 2 / kLensSizeRef)) * lensScale;
     CGFloat dU = shift / W, dV = shift / H;
+    // A morph uses one classic topology throughout but blends the adaptive
+    // compact displacement into the sheet displacement. The settled path
+    // passes zero and retains its original calculation.
+    CGFloat compactShift = kLensStrength * SGEdgeBand(radius) * MIN(1, MIN(W,H)/2/kLensSizeRef) * lensScale;
+    CGFloat ref = MAX(4 * radius, 100);
 
     NSUInteger vertexCount = tmpl.vertices.length / sizeof(SGTemplateVertex);
     const SGTemplateVertex *templates = tmpl.vertices.bytes;
@@ -364,7 +400,30 @@ static id SGMakeGlassMesh(CGSize size, CGFloat radius, CGFloat magnification, CG
         CGFloat w = insetV + (v.baseY + v.scaleY * H) / H * usableV;
         // Magnified about the middle: the point samples nearer the middle, by the magnification, then bends as usual.
         CGFloat su = 0.5 + (u - 0.5) / magnification, sw = 0.5 + (w - 0.5) / magnification;
-        CGPoint from = CGPointMake(MAX(0.0, MIN(1.0, su + v.dispX * dU)), MAX(0.0, MIN(1.0, sw + v.dispY * dV)));
+        // The tab and switch lenses have no upper/lower rim refraction. Keep
+        // the middle strongest, but let the side crescents taper out with a
+        // small tail instead of ending as flat vertical cuts.
+        CGFloat envelope = 1;
+        if (lateral) {
+            CGFloat y = fabs(2 * w - 1);
+            CGFloat body = pow(MAX(0, 1 - y * y), 1.32);
+            CGFloat tails = pow(MAX(0, 1 - y / 0.985), 5.0) * 0.18;
+            // A tab-bar border can run along the very top/bottom of this
+            // enlarged lens. Without a nonzero rim tail, no amount of
+            // widening the horizontal mask can bend that border there.
+            envelope = MIN(1, body + tails + verticalReach * 0.42);
+        }
+        CGFloat vertical = lateral ? verticalReach * pow(fabs(2 * u - 1), 2.0) : 1;
+        CGFloat du = v.dispX * dU, dv = v.dispY * dV;
+        if (compactAmount > 0) {
+            CGFloat ax, ay, sdf;
+            SGDisplacement(v.baseX + v.scaleX * ref, v.baseY + v.scaleY * ref,
+                           ref, ref, radius, SGEdgeBand(radius), NO, &ax, &ay, &sdf);
+            du = du * (1-compactAmount) + ax * compactShift/W * compactAmount;
+            dv = dv * (1-compactAmount) + ay * compactShift/H * compactAmount;
+        }
+        CGPoint from = CGPointMake(MAX(0.0, MIN(1.0, su + du * envelope)),
+                                   MAX(0.0, MIN(1.0, sw + dv * vertical)));
         vertices[i] = (SGMeshVertex){from, {u, w, v.depth}};
     }
     id transform = SGMakeMeshTransform(vertices, vertexCount, (SGMeshFace *)tmpl.faces.bytes, tmpl.faces.length / sizeof(SGMeshFace));
@@ -372,151 +431,204 @@ static id SGMakeGlassMesh(CGSize size, CGFloat radius, CGFloat magnification, CG
     return transform;
 }
 
-#pragma mark - the rim's light
-
-// The light the system's glass draws along its rim, as adaptive_liquid_glass measured it (shaders/liquid_glass.frag,
-// regularDark): a white line kRimWidth wide whose brightness follows which way the rim faces, kRimIntensity times
-// max(n . L, 0) where the rim faces the light, top left (lightAngle -3 pi / 4), and kRimBack of that where it faces
-// away, so the sides are lit by their slant and the corners across the light are dark. No colour fringe: the measured
-// glass has none (dispersion 0), and ours, with a brighter glare, drew the sides as a frosted white outline.
-//
-// The brightness is a small picture of the rim's normal at every point (the normal changes slowly, so a point per
-// pixel is enough), cached by size, under a mask of the line itself, which stays sharp.
-static const CGFloat kRimWidth = 1.36, kRimIntensity = 0.33, kRimBack = 0.35;
-static NSString *const kSpecularName = @"sg.specular";
-
-static CGPathRef rimPath(CGRect bounds, CGFloat inset, CGFloat radius) {
-    CGRect rect = CGRectInset(bounds, inset, inset);
-    CGFloat r = MAX(0, MIN(radius - inset, MIN(rect.size.width, rect.size.height) / 2));
-    return [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:r].CGPath;
+static CGFloat SGTabOldCrescentWeight(CGFloat u, CGFloat left, CGFloat right) {
+    CGFloat d = u <= 0.5 ? u : 1-u;
+    CGFloat guard = u <= 0.5 ? left : right;
+    if (d <= 0.09) return guard;
+    if (d <= 0.19) return guard*(1-0.45*(d-0.09)/0.10);
+    if (d < 0.25) return guard*0.55*(0.25-d)/0.06;
+    return 0;
 }
 
-static CAShapeLayer *stroke(CGColorRef color, CGFloat width) {
-    CAShapeLayer *line = [CAShapeLayer layer];
-    line.fillColor = nil;
-    line.strokeColor = color;
-    line.lineWidth = width;
-    return line;
+static CGPoint SGTabArtworkSample(CGPoint point, CGRect lens, CGSize opticalSize,
+                                  CGFloat leftGuard, CGFloat rightGuard, CGFloat amount,
+                                  CGFloat gridStep) {
+    // The old pane was meshed in its unscaled bounds and then transformed
+    // by the lens spring. Undo that transform before evaluating the optics.
+    CGFloat W=opticalSize.width, H=opticalSize.height;
+    CGFloat sx=lens.size.width/W, sy=lens.size.height/H;
+    CGFloat x=(point.x-CGRectGetMinX(lens))/sx;
+    CGFloat y=(point.y-CGRectGetMinY(lens))/sy;
+    CGFloat sideWeight=SGTabOldCrescentWeight(x/W,leftGuard,rightGuard);
+    CGFloat radius=MIN(W,H)/2;
+    CGFloat band=SGEdgeBand(radius);
+    if (band <= 0 || amount <= 0) return point;
+    // Evaluate the original optical profile against the actual capsule,
+    // not against independent horizontal/vertical artwork bands. The
+    // same contour normal now bends both components around the end caps.
+    CGFloat localX=(x-kInsetPoints)/(1-2*kInsetPoints/W);
+    CGFloat localY=(y-kInsetPoints)/(1-2*kInsetPoints/H);
+    CGFloat nx,ny;
+    CGFloat sdf=SGRoundedRectSDF(localX,localY,W,H,radius,&nx,&ny);
+    if (sdf <= -band) return point;
+    CGFloat exterior=MAX(0,sdf)*MAX(sx,sy);
+    if (exterior >= gridStep) return point;
+    CGFloat edgeFade=1-MAX(0,MIN(1,exterior/MAX(0.001,gridStep)));
+    CGFloat v=fabs(2*y/H-1);
+    CGFloat envelope=MIN(1,pow(MAX(0,1-v*v),1.32)+
+        0.18*pow(MAX(0,1-v/0.985),5.0));
+    CGFloat shift=kLensStrength*band*MIN(1,radius/kLensSizeRef)*0.86;
+    CGFloat side=sideWeight*envelope;
+    CGFloat railLimit=0.78*(kLensDecay*band/kLensBand)*(1-exp(-kLensBand/kLensDecay));
+    CGFloat railWeight=MIN(0.18,railLimit/MAX(0.001,shift));
+    CGFloat weight=MAX(side,railWeight*ny*ny)*edgeFade*amount;
+    CGFloat distance=shift*SGLensProfile(-sdf,band)*weight;
+    // A nonuniform spring scale turns a circular end into an ellipse.
+    // Transform its normal by inverse transpose, not by scaling an
+    // independent X/Y displacement. Preserve the old horizontal shift
+    // at a pure side normal and keep the result in artwork coordinates.
+    CGFloat gx=nx/sx, gy=ny/sy;
+    CGFloat normal2=gx*gx+gy*gy;
+    if (normal2 <= 0) return point;
+    // The full artwork texture (not the optical rect) is the sampling
+    // domain. The mesh builder clamps that domain; the capsule mask owns
+    // visibility. No extra clamping at the rim that would flatten a glyph.
+    // Keep the upper/lower excursions of artwork at the rounded ends
+    // closer to the centreline. Pure horizontal normals are unaffected,
+    // and the straight top/bottom rails retain their existing profile.
+    CGFloat corner = MIN(1.0, fabs(nx)*1.5);
+    CGFloat verticalGain = 1.0-0.40*corner*corner*(3.0-2.0*corner);
+    return CGPointMake(point.x-gx*distance/normal2,
+                       point.y-gy*distance/normal2*verticalGain);
 }
 
-// White at the rim's brightness for its normal at each point, a point per pixel.
-// An object, so the caller holds it however soon the cache lets it go.
-static id SGRimLight(CGSize size, CGFloat radius) {
-    static NSCache<NSString *, id> *cache;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ cache = [NSCache new]; cache.countLimit = 32; });
-    size_t w = (size_t)MAX(2, ceil(size.width)), h = (size_t)MAX(2, ceil(size.height));
-    radius = MIN(radius, MIN(size.width, size.height) / 2);
-    NSString *key = [NSString stringWithFormat:@"%zu %zu %.1f", w, h, radius];
-    id cached = [cache objectForKey:key];
-    if (cached) return cached;
-
-    const CGFloat lx = -M_SQRT1_2, ly = -M_SQRT1_2;   // towards the light, top left, in the layer's y-down space
-    uint8_t *pixels = calloc(w * h, 4);
-    for (size_t y = 0; y < h; y++) {
-        for (size_t x = 0; x < w; x++) {
-            CGFloat nx, ny;
-            SGRoundedRectSDF(x + 0.5, y + 0.5, size.width, size.height, radius, &nx, &ny);
-            CGFloat facing = nx * lx + ny * ly;
-            CGFloat a = kRimIntensity * (MAX(facing, 0) + kRimBack * MAX(-facing, 0));
-            uint8_t v = (uint8_t)lround(MIN(1, a) * 255);
-            uint8_t *p = pixels + (y * w + x) * 4;
-            p[0] = p[1] = p[2] = p[3] = v;   // premultiplied white
+id SGLegacyTabArtworkMesh(CGSize size, CGRect lens, CGSize opticalSize, CGFloat leftGuard,
+                          CGFloat rightGuard, CGFloat amount) {
+    if (!SGLegacyGlassAvailable() || size.width < 1 || size.height < 1 ||
+        lens.size.width < 1 || lens.size.height < 1 ||
+        opticalSize.width < 1 || opticalSize.height < 1) return nil;
+    amount = MAX(0, MIN(1, amount));
+    leftGuard = MAX(0, MIN(1, leftGuard));
+    rightGuard = MAX(0, MIN(1, rightGuard));
+    // Concentrate the grid on the moving lens, not the whole tab row.
+    // Two cells on either side cover the unchanged artwork. The optical
+    // cells are finer than the old 96-wide uniform grid at normal lens
+    // widths, with substantially fewer vertices to send to QuartzCore.
+    // Discrete mesh keyframes can share topology with different positions.
+    enum { cols = 52, rows = 24, guardCols = 2 };
+    static SGMeshFace faces[cols*rows];
+    static dispatch_once_t topologyOnce;
+    dispatch_once(&topologyOnce, ^{
+        for (NSUInteger j=0; j<rows; j++) for (NSUInteger i=0; i<cols; i++) {
+            uint32_t a=(uint32_t)(j*(cols+1)+i), b=a+1, c=b+cols+1, d=a+cols+1;
+            faces[j*cols+i]=(SGMeshFace){{a,b,c,d},{0,0,0,0}};
         }
+    });
+    SGMeshVertex vertices[(cols+1)*(rows+1)];
+    CGFloat gridStep=MAX(size.width/96.0,size.height/28.0);
+    CGFloat margin=2*gridStep+2*MAX(lens.size.width/opticalSize.width,
+                                     lens.size.height/opticalSize.height);
+    CGFloat edge=MIN(0.5,size.width/8);
+    CGFloat lo=MAX(edge,MIN(size.width-2*edge,CGRectGetMinX(lens)-margin));
+    CGFloat hi=MAX(lo+edge,MIN(size.width-edge,CGRectGetMaxX(lens)+margin));
+    CGFloat xs[cols+1];
+    for (NSUInteger i=0; i<=cols; i++) {
+        if (i<=guardCols) xs[i]=lo*i/guardCols;
+        else if (i>=cols-guardCols)
+            xs[i]=hi+(size.width-hi)*(i-(cols-guardCols))/guardCols;
+        else xs[i]=lo+(hi-lo)*(i-guardCols)/(cols-2*guardCols);
     }
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(pixels, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGImageRef image = context ? CGBitmapContextCreateImage(context) : NULL;
-    if (context) CGContextRelease(context);
-    CGColorSpaceRelease(space);
-    free(pixels);
-    if (!image) return nil;
-    id object = (__bridge_transfer id)image;
-    [cache setObject:object forKey:key];
-    return object;
+    for (NSUInteger j=0; j<=rows; j++) for (NSUInteger i=0; i<=cols; i++) {
+        CGFloat u=xs[i]/size.width, v=(CGFloat)j/rows;
+        CGPoint point=CGPointMake(xs[i],v*size.height);
+        CGPoint sample=point;
+        if (amount>0 && point.x>=CGRectGetMinX(lens)-margin &&
+            point.x<=CGRectGetMaxX(lens)+margin &&
+            point.y>=CGRectGetMinY(lens)-margin && point.y<=CGRectGetMaxY(lens)+margin)
+            sample=SGTabArtworkSample(point,lens,opticalSize,leftGuard,rightGuard,amount,gridStep);
+        // Keep the rectangular texture boundary fixed. The parent supplies
+        // the independently animated capsule clipping path.
+        if (i==0 || i==cols) sample.x=point.x;
+        if (j==0 || j==rows) sample.y=point.y;
+        vertices[j*(cols+1)+i] = (SGMeshVertex){
+            CGPointMake(MAX(0,MIN(1,sample.x/size.width)),MAX(0,MIN(1,sample.y/size.height))),
+            {u,v,0}};
+    }
+    return SGMakeMeshTransform(vertices,(cols+1)*(rows+1),faces,cols*rows);
 }
 
-// The classic pane's rim: the glare it first had, a one point line bright at the top-left and the bottom-right corners
-// and gone along the rest.
-static NSString *const kClassicSpecularName = @"sg.specular.classic";
 
-void SGLegacyGlassClassicSpecular(CALayer *host, CGRect bounds, CGFloat radius) {
-    if (@available(iOS 26.0, *)) return;
-    if (!host || bounds.size.width < 2 || bounds.size.height < 2) return;
-    CAGradientLayer *rim = nil;
-    for (CALayer *sub in host.sublayers) {
-        if ([sub.name isEqualToString:kClassicSpecularName]) rim = (CAGradientLayer *)sub;
-        if ([sub.name isEqualToString:kSpecularName]) sub.hidden = YES;
-    }
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    if (!rim) {
-        rim = [CAGradientLayer layer];
-        rim.name = kClassicSpecularName;
-        rim.startPoint = CGPointMake(0, 0);
-        rim.endPoint = CGPointMake(1, 1);
-        rim.locations = @[@0, @0.28, @0.72, @1];
-        rim.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.75].CGColor,
-                       (id)[UIColor colorWithWhite:1 alpha:0].CGColor,
-                       (id)[UIColor colorWithWhite:1 alpha:0].CGColor,
-                       (id)[UIColor colorWithWhite:1 alpha:0.55].CGColor];
-        rim.zPosition = 100;
-        rim.mask = stroke(UIColor.whiteColor.CGColor, 1);
-        [host addSublayer:rim];
-    }
-    rim.hidden = NO;
-    rim.frame = bounds;
-    CAShapeLayer *line = (CAShapeLayer *)rim.mask;
-    line.frame = rim.bounds;
-    line.path = rimPath(rim.bounds, 0.5, radius);
-    [CATransaction commit];
+#pragma mark - common directional specular
+
+static NSString *const kSpecularName = @"sg.specular";
+static NSString *const kGlareName = @"sg.specular.glare";
+static NSString *const kPerimeterName = @"sg.specular.perimeter";
+static NSString *const kLongSpecularName = @"sg.specular.long";
+
+static const float kPaneSpecularExposure = 0.56f;
+
+static CALayer *subWithName(CALayer *host, NSString *name) {
+    for (CALayer *sub in host.sublayers) if ([sub.name isEqualToString:name]) return sub;
+    return nil;
+}
+
+// Used by host-backed controls (whose normal pane can be hidden during a
+// capsule-to-circle transition) and by other callers that need a rim only.
+void SGLegacyGlassSetSpecularHidden(CALayer *host, BOOL hidden) {
+    CALayer *rim = subWithName(host, kSpecularName);
+    if (rim && rim.hidden != hidden) rim.hidden = hidden;
 }
 
 void SGLegacyGlassSpecular(CALayer *host, CGRect bounds, CGFloat radius) {
     if (@available(iOS 26.0, *)) return;
     if (!host || bounds.size.width < 2 || bounds.size.height < 2) return;
-    CALayer *rim = nil;
-    for (CALayer *sub in host.sublayers) {
-        if ([sub.name isEqualToString:kSpecularName]) rim = sub;
-        // A pane that has grown out of the big panes' size draws this rim instead of theirs.
-        if ([sub.name isEqualToString:kClassicSpecularName]) sub.hidden = YES;
-    }
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    CALayer *rim = subWithName(host, kSpecularName);
     if (!rim) {
         rim = [CALayer layer];
         rim.name = kSpecularName;
-        rim.contentsGravity = kCAGravityResize;
-        // Over everything else in the host: a thin line, and the film or content under it must not hide it.
         rim.zPosition = 100;
-        rim.mask = stroke(UIColor.whiteColor.CGColor, kRimWidth);
+        rim.masksToBounds = YES;
+        rim.cornerCurve = kCACornerCurveCircular;
+        CAGradientLayer *glare = [CAGradientLayer layer];
+        glare.name = kGlareName;
+        CAShapeLayer *perimeter = [CAShapeLayer layer];
+        perimeter.name = kPerimeterName;
+        CAGradientLayer *longSpecular = [CAGradientLayer layer];
+        longSpecular.name = kLongSpecularName;
+        CAShapeLayer *glareMask = [CAShapeLayer layer];
+        CAShapeLayer *specularMask = [CAShapeLayer layer];
+        SGLegacyConfigureDirectionalRim(glare, glareMask, perimeter,
+                                        longSpecular, specularMask);
+        [rim addSublayer:perimeter];
+        [rim addSublayer:glare];
+        [rim addSublayer:longSpecular];
         [host addSublayer:rim];
     }
     rim.hidden = NO;
     rim.frame = bounds;
-    id light = SGRimLight(bounds.size, radius);
-    if (light != rim.contents) rim.contents = light;
-    CAShapeLayer *line = (CAShapeLayer *)rim.mask;
-    line.frame = rim.bounds;
-    line.path = rimPath(rim.bounds, kRimWidth / 2, radius);
+    rim.cornerRadius = MAX(0, MIN(radius, MIN(bounds.size.width, bounds.size.height) / 2));
+    CAGradientLayer *glare = (CAGradientLayer *)subWithName(rim, kGlareName);
+    CAShapeLayer *perimeter = (CAShapeLayer *)subWithName(rim, kPerimeterName);
+    CAGradientLayer *longSpecular = (CAGradientLayer *)subWithName(rim, kLongSpecularName);
+    if (glare && perimeter && longSpecular) {
+        SGLegacyLayoutDirectionalRim((CGRect){CGPointZero, bounds.size}, radius,
+                                     glare, (CAShapeLayer *)glare.mask, perimeter,
+                                     longSpecular, (CAShapeLayer *)longSpecular.mask);
+    }
     [CATransaction commit];
 }
 
+// Classic large sheets and small controls share the same light, not a separate
+// "classic" gradient: one consistent Legacy glass optical signature.
 #pragma mark - SGLegacyGlassView
 
 // A pane resized again this soon after the last time is being resized frame by frame (a bar's stand-in following the
-// player as it closes, BarTransition.x): the mesh is made for the pane's proportions rather than its points, and the rim's
-// light stretches with its layer, so in between only frames move and both are made again once the size has stood still
-// for kSettle. Made on every frame, the light's bitmap (every pixel worked out on the CPU) and the mesh dropped frames on
-// an iPhone 11.
+// During this burst the common directional rim tracks the bounds, while the expensive mesh rebuild waits for
+// kSettle. Rebuilding the mesh on every frame dropped frames on an iPhone 11.
 static const CFTimeInterval kResizeBurst = 0.05, kSettle = 0.1;
 
 @implementation SGLegacyGlassView {
     CALayer *_backdropLayer;
+    CAGradientLayer *_backdropOuterGuard;
+    BOOL _backdropGuardLeft, _backdropGuardRight;
     SGNoActionsDelegate *_backdropDelegate;
     CGSize _meshSize;
     CGFloat _meshRadius;
     CFTimeInterval _lastResize;
+    NSArray *_geometryTransitionMeshes;
+    NSUInteger _geometryTransitionMeshIndex;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -559,8 +671,56 @@ static const CFTimeInterval kResizeBurst = 0.05, kSettle = 0.1;
     _backdropLayer.filters = filters.count ? filters : nil;
 }
 
+- (void)setLateralRefraction:(BOOL)lateralRefraction {
+    if (_lateralRefraction == lateralRefraction) return;
+    _lateralRefraction = lateralRefraction;
+    _meshSize = CGSizeZero;
+    [self setNeedsLayout];
+}
+
+// Only the outer crescent of a detached compact tab is guarded. The
+// refraction fade shares the full tab lens's 22%-wide edge profile but lives
+// on the backdrop itself: a mask on self.layer would erase the glass rim and
+// its diagonal highlights along with the unwanted background reflection.
+- (void)setBackdropOuterEdgeGuardLeft:(BOOL)left right:(BOOL)right {
+    if (_backdropGuardLeft == left && _backdropGuardRight == right &&
+        (!left && !right ? _backdropLayer.mask != _backdropOuterGuard :
+         _backdropLayer.mask == _backdropOuterGuard)) return;
+    _backdropGuardLeft = left;
+    _backdropGuardRight = right;
+    if (!left && !right) {
+        if (_backdropLayer.mask == _backdropOuterGuard) _backdropLayer.mask = nil;
+        return;
+    }
+    if (!_backdropOuterGuard) {
+        _backdropOuterGuard = [CAGradientLayer layer];
+        _backdropOuterGuard.startPoint = CGPointMake(0, 0.5);
+        _backdropOuterGuard.endPoint = CGPointMake(1, 0.5);
+        _backdropOuterGuard.locations = @[@0, @0.22, @0.78, @1];
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _backdropOuterGuard.frame = self.bounds;
+    _backdropOuterGuard.colors = @[(id)[UIColor colorWithWhite:1 alpha:left ? 0 : 1].CGColor,
+                                  (id)UIColor.whiteColor.CGColor,
+                                  (id)UIColor.whiteColor.CGColor,
+                                  (id)[UIColor colorWithWhite:1 alpha:right ? 0 : 1].CGColor];
+    if (_backdropLayer.mask != _backdropOuterGuard) _backdropLayer.mask = _backdropOuterGuard;
+    [CATransaction commit];
+}
+
+- (void)setLateralVerticalReach:(CGFloat)lateralVerticalReach {
+    lateralVerticalReach = MAX(0, MIN(0.5, lateralVerticalReach));
+    if (_lateralVerticalReach == lateralVerticalReach) return;
+    _lateralVerticalReach = lateralVerticalReach;
+    _meshSize = CGSizeZero;
+    [self setNeedsLayout];
+}
+
 - (void)setMagnification:(CGFloat)magnification {
-    magnification = MAX(1, magnification);
+    // The tab lens requests 0.92. Other panes request 1 or greater;
+    // keep their existing displacement unchanged.
+    magnification = MAX(0.92, magnification);
     if (_magnification == magnification) return;
     _magnification = magnification;
     _meshSize = CGSizeZero;   // the mesh is made again on the next pass
@@ -595,10 +755,69 @@ static const CFTimeInterval kResizeBurst = 0.05, kSettle = 0.1;
     [self setNeedsLayout];
 }
 
+- (void)setGeometryTransitionActive:(BOOL)active {
+    if (_geometryTransitionActive == active) return;
+    _geometryTransitionActive = active;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settle) object:nil];
+    if (!active) {
+        _geometryTransitionMeshes = nil;
+        _geometryTransitionMeshIndex = NSNotFound;
+        _lastResize = 0;
+        _meshSize = CGSizeZero;
+        [self setNeedsLayout];
+    }
+}
+
+- (void)prepareGeometryTransitionSizes:(NSArray<NSValue *> *)sizes
+                                 radii:(NSArray<NSNumber *> *)radii
+                        compactAmounts:(NSArray<NSNumber *> *)compactAmounts {
+    _geometryTransitionMeshes = nil;
+    _geometryTransitionMeshIndex = NSNotFound;
+    if (!sizes.count || sizes.count != radii.count || sizes.count != compactAmounts.count) return;
+    NSMutableArray *meshes = [NSMutableArray arrayWithCapacity:sizes.count];
+    for (NSUInteger i = 0; i < sizes.count; i++) {
+        CGFloat compact = MAX(0, MIN(1, compactAmounts[i].doubleValue));
+
+        CGFloat gain = self.geometryTransitionLensMultiplier > 0
+            ? self.geometryTransitionLensMultiplier : 1;
+        CGFloat compactGain = 1 + (0.38 - MAX(0, MIN(1, self.geometryTransitionCompactGainReduction))) * compact;
+        id mesh = SGMakeGlassMesh(sizes[i].CGSizeValue, radii[i].doubleValue,
+                                  _magnification * (1 + 0.06 * compact), _lensScale * gain * compactGain,
+                                  YES, _lateralRefraction, _lateralVerticalReach, compact);
+        [meshes addObject:mesh ?: NSNull.null];
+    }
+    _geometryTransitionMeshes = [meshes copy];
+}
+
+- (void)applyGeometryTransitionMeshAtIndex:(NSUInteger)index {
+    if (!_geometryTransitionActive || index >= _geometryTransitionMeshes.count ||
+        index == _geometryTransitionMeshIndex) return;
+    id mesh = _geometryTransitionMeshes[index];
+    if (mesh == NSNull.null) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [_backdropLayer setValue:mesh forKey:@"meshTransform"];
+    [CATransaction commit];
+    _geometryTransitionMeshIndex = index;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
+    if (_backdropLayer.mask == _backdropOuterGuard) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _backdropOuterGuard.frame = self.bounds;
+        [CATransaction commit];
+    }
     CGFloat radius = _capsule ? MIN(size.width, size.height) / 2 : _cornerRadius;
+    // The owner has already laid out the destination mesh. Even on crossing
+    // the 100pt classic threshold, keep the live backdrop and moving rim;
+    // do not switch lens families or allocate a mesh mid-transition.
+    if (_geometryTransitionActive && _meshSize.width >= 1 && _meshSize.height >= 1) {
+        [self followSize:size radius:radius];
+        return;
+    }
     if (CGSizeEqualToSize(size, _meshSize) && radius == _meshRadius) return;
     BOOL classic = self.classic;
     CFTimeInterval now = CACurrentMediaTime();
@@ -613,13 +832,16 @@ static const CFTimeInterval kResizeBurst = 0.05, kSettle = 0.1;
     }
     if (_rimless) {
         for (CALayer *sub in self.layer.sublayers) {
-            if ([sub.name isEqualToString:kSpecularName] || [sub.name isEqualToString:kClassicSpecularName]) sub.hidden = YES;
+            if ([sub.name isEqualToString:kSpecularName]) sub.hidden = YES;
         }
-    } else if (classic) {
-        SGLegacyGlassClassicSpecular(self.layer, self.bounds, radius);
     } else {
         SGLegacyGlassSpecular(self.layer, self.bounds, radius);
     }
+    // Both classic sheets and smaller controls use one exposure. The
+    // separately hosted leading compact rim remains at full strength.
+    CALayer *paneRim = subWithName(self.layer, kSpecularName);
+    if (paneRim && !paneRim.hidden && paneRim.opacity != kPaneSpecularExposure)
+        paneRim.opacity = kPaneSpecularExposure;
     _meshSize = size;
     _meshRadius = radius;
 
@@ -627,26 +849,32 @@ static const CFTimeInterval kResizeBurst = 0.05, kSettle = 0.1;
     [CATransaction setDisableActions:YES];
     self.layer.cornerRadius = radius;
     _backdropLayer.frame = self.bounds;
-    id mesh = SGMakeGlassMesh(size, radius, _magnification, _lensScale, classic);
+    id mesh = SGMakeGlassMesh(size, radius, _magnification, _lensScale, classic,
+                              _lateralRefraction, _lateralVerticalReach, 0);
     // No mesh (a radius of 0): the last one goes rather than staying for a shape it was not made for.
     [_backdropLayer setValue:mesh forKey:@"meshTransform"];
     [CATransaction commit];
 }
 
-// The frames alone, mid-resize: the mesh and the rim's light keep the size they were made for.
+// During resize bursts, keep the rim path aligned without rebuilding the mesh.
 - (void)followSize:(CGSize)size radius:(CGFloat)radius {
     CGRect bounds = self.bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     self.layer.cornerRadius = radius;
     _backdropLayer.frame = bounds;
+    if (_backdropLayer.mask == _backdropOuterGuard) _backdropOuterGuard.frame = bounds;
     for (CALayer *sub in self.layer.sublayers) {
-        BOOL light = [sub.name isEqualToString:kSpecularName], classic = [sub.name isEqualToString:kClassicSpecularName];
-        if ((!light && !classic) || sub.hidden) continue;
+        if (![sub.name isEqualToString:kSpecularName] || sub.hidden) continue;
         sub.frame = bounds;
-        CAShapeLayer *line = (CAShapeLayer *)sub.mask;
-        line.frame = sub.bounds;
-        line.path = rimPath(sub.bounds, light ? kRimWidth / 2 : 0.5, radius);
+        sub.cornerRadius = radius;
+        CAGradientLayer *glare = (CAGradientLayer *)subWithName(sub, kGlareName);
+        CAShapeLayer *perimeter = (CAShapeLayer *)subWithName(sub, kPerimeterName);
+        CAGradientLayer *longSpecular = (CAGradientLayer *)subWithName(sub, kLongSpecularName);
+        if (glare && perimeter && longSpecular)
+            SGLegacyLayoutDirectionalRim((CGRect){CGPointZero, bounds.size}, radius,
+                                         glare, (CAShapeLayer *)glare.mask, perimeter,
+                                         longSpecular, (CAShapeLayer *)longSpecular.mask);
     }
     [CATransaction commit];
 }
