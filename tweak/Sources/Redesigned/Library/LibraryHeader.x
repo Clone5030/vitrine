@@ -61,7 +61,7 @@ static char kRecentsKey, kSearchKey, kPlusKey, kHeaderTitleKey;
 static char kRoundGlassKey;
 static char kBackKey, kMenuKey, kFolderPlusKey, kPlayKey, kPauseKey, kFolderTitleKey;
 static char kChipsKey, kChipGlassKey;
-static char kContentKey, kListKey, kInsetKey;
+static char kHeaderFadeKey;
 
 static void vanish(UIView *view) {
     if (!view) return;
@@ -78,7 +78,54 @@ static UIView *childNamed(UIView *host, NSString *marker) {
 }
 
 void SGRLibraryClearScrim(UIView *header) {
-    vanish(childNamed(header, @"GradientView"));
+    if (!SGBelowiOS26()) {
+        // Preserve the existing native/26+ path exactly as before.
+        vanish(childNamed(header, @"GradientView"));
+        return;
+    }
+    // The old scrim sometimes survived as an opaque black top band. Replace
+    // it with a single transparent-to-black fade behind the toolbar controls.
+    // With the list now running under the entire header, scrolling content is
+    // visible at the lower end instead of a hard line above the chips.
+    UIView *spotify = childNamed(header, @"GradientView");
+    if (spotify) SGRConceal(spotify);
+    UIView *fade = objc_getAssociatedObject(header, &kHeaderFadeKey);
+    if (!fade) {
+        fade = [UIView new];
+        fade.userInteractionEnabled = NO;
+        fade.accessibilityElementsHidden = YES;
+        fade.backgroundColor = UIColor.clearColor;
+        CAGradientLayer *gradient = [CAGradientLayer layer];
+        // The title starts around y=62 in Spotify's header and the chips
+        // start around y=110. The old fade had already lost much of its
+        // opacity where "Your Library" was drawn. Keep the top dark through
+        // the beginning of the title, then dissolve across its lower half.
+        // The fade's frame is still clipped at the REAL chip-row origin.
+        // Reduce the heavy black cap, but let the softer darkening last
+        // farther through the title. Opacity still reaches zero at the
+        // actual top of the filter chips (fade.frame's bottom boundary).
+        gradient.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.90].CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:0.86].CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:0.65].CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:0].CGColor];
+        gradient.locations = @[@0, @0.53, @0.75, @0.93, @1];
+        gradient.startPoint = CGPointMake(0.5, 0);
+        gradient.endPoint = CGPointMake(0.5, 1);
+        [fade.layer addSublayer:gradient];
+        objc_setAssociatedObject(header, &kHeaderFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // Only the navigation title/control row has a fade. The filters start
+    // below it (at y=95 in the current library tree) and must have *no*
+    // backdrop, including none from our own gradient.
+    UIView *filters = childNamed(header, @"YourLibraryHeaderContentFiltersView");
+    CGFloat endY = filters ? CGRectGetMinY(filters.frame) : MIN(95, header.bounds.size.height);
+    endY = MIN(MAX(endY, 0), header.bounds.size.height);
+    fade.frame = CGRectMake(0, 0, header.bounds.size.width, endY);
+    CAGradientLayer *gradient = (CAGradientLayer *)fade.layer.sublayers.firstObject;
+    gradient.frame = fade.bounds;
+    if (fade.superview != header) [header insertSubview:fade atIndex:0];
+    else if (header.subviews.firstObject != fade) [header sendSubviewToBack:fade];
 }
 
 #pragma mark - the controls
@@ -366,37 +413,131 @@ void SGRLibraryChipPainted(UIView *chip) {
 // YourLibraryHeaderContentFiltersView {0, 95} 390x52 of the 390x147 header.
 static void clearBacking(UIView *header) {
     if (header.layer.backgroundColor) header.layer.backgroundColor = NULL;
+    if (header.opaque) header.opaque = NO;
+    // The title row contains two full-width wrapper views flagged opaque in
+    // the current Spotify tree. Even without a background color, they can
+    // flatten the fade over the scrolling library into a black rectangle.
+    for (UIView *sub in header.subviews) {
+        if (![sub isMemberOfClass:UIView.class] || sub.bounds.size.width < header.bounds.size.width - 2) continue;
+        for (UIView *v in @[sub, sub.subviews.firstObject ?: sub]) {
+            if (![v isMemberOfClass:UIView.class]) continue;
+            if (v.bounds.size.height > 0 && v.bounds.size.height <= 55) {
+                v.backgroundColor = UIColor.clearColor;
+                v.layer.backgroundColor = NULL;
+                v.opaque = NO;
+                v.layer.opaque = NO;
+            }
+        }
+    }
 }
 
-// The list's page view moved up to the chips row and made taller by as much, and the list's top inset
-// raised by the same: Spotify's own is read off the list and kept, and put back on whenever Spotify sets
-// the inset again (told by the value not being the one written here). A list at its top stays at its top.
-static void raiseList(UIView *page, UIView *header, UIView *filters) {
-    CGFloat edge = CGRectGetMinY(filters.frame);
-    CGFloat extra = header.bounds.size.height - edge;
-    if (edge < 1 || extra < 1) return;
-    UIView *content = SGRFindByIdentifier(page, @"YourLibraryContent.collectionView", &kContentKey).superview;
+// The previous attempt removed the black header paint but left the entire
+// collection *below* the 147pt header. A transparent fade then showed only
+// the window's black canvas, looking like a solid bar. Put the collection
+// behind the header while preserving Recents' original screen position:
+// compensate the moved viewport with the same amount of content inset and
+// content offset. Do not move the sort row independently of its list.
+static char kUnderHeaderKey, kListKey, kReserveKey, kWrittenInsetKey, kWrittenIndicatorKey;
+static void showListBehindHeader(UIView *page, UIView *header) {
+    UIView *content = childNamed(page, @"YourLibraryContentView");
     if (!content || ![NSStringFromClass(content.class) hasSuffix:@"YourLibraryContentView"]) return;
+    UIView *candidate = SGRFindByIdentifier(content, SGRLibraryListIdentifier, &kListKey);
+    if (![candidate isKindOfClass:UIScrollView.class]) return;
+    UIScrollView *list = (UIScrollView *)candidate;
+    NSNumber *raised = objc_getAssociatedObject(list, &kUnderHeaderKey);
+    CGFloat shift = raised ? raised.doubleValue : content.frame.origin.y;
+    if (shift < 1 || shift > 200) return;
 
-    CGRect frame = CGRectMake(0, edge, page.bounds.size.width, page.bounds.size.height - edge);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    CGFloat reserve = shift;
+    UIView *filters = childNamed(header, @"YourLibraryHeaderContentFiltersView");
+    if (filters && filters.bounds.size.height > 1) {
+        CGRect filtersInPage = [filters convertRect:filters.bounds toView:page];
+        CGFloat chipBottom = CGRectGetMaxY(filtersInPage);
+        if (chipBottom > shift && chipBottom < 260) reserve = chipBottom;
+    }
+    // A measured header is also a valid bound if its chip wrapper has not
+    // been attached yet. Never use a zero-height placeholder as evidence.
+    if (reserve <= shift && header.bounds.size.height > shift && header.bounds.size.height < 260)
+        reserve = header.bounds.size.height;
 
-    UIView *found = SGRFindByIdentifier(content, SGRLibraryListIdentifier, &kListKey);
-    if (![found isKindOfClass:UIScrollView.class]) return;
-    UIScrollView *list = (UIScrollView *)found;
-    NSNumber *written = objc_getAssociatedObject(list, &kInsetKey);
+    NSNumber *saved = objc_getAssociatedObject(list, &kReserveKey);
+    NSNumber *written = objc_getAssociatedObject(list, &kWrittenInsetKey);
     UIEdgeInsets inset = list.contentInset;
-    if (written && fabs(inset.top - written.doubleValue) < 0.5) return;
+    BOOL ownsInset = written && fabs(inset.top - written.doubleValue) <= 0.5;
+    BOOL atRest = list.contentOffset.y <= -list.adjustedContentInset.top + 1.5;
+    if (!ownsInset || (atRest && fabs(reserve - saved.doubleValue) > 0.5)) {
+        CGFloat previousReserve = ownsInset ? saved.doubleValue : 0;
+        CGFloat delta = reserve - previousReserve;
+        inset.top += delta;
+        objc_setAssociatedObject(list, &kReserveKey, @(reserve), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(list, &kWrittenInsetKey, @(inset.top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [UIView performWithoutAnimation:^{
+            list.contentInset = inset;
+            if (atRest) list.contentOffset = CGPointMake(list.contentOffset.x, -list.adjustedContentInset.top);
+        }];
+    }
+    UIEdgeInsets indicators = list.verticalScrollIndicatorInsets;
+    NSNumber *writtenIndicator = objc_getAssociatedObject(list, &kWrittenIndicatorKey);
+    if (!writtenIndicator || fabs(indicators.top - writtenIndicator.doubleValue) > 0.5 || indicators.top < reserve) {
+        indicators.top = MAX(indicators.top, reserve);
+        objc_setAssociatedObject(list, &kWrittenIndicatorKey, @(indicators.top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!UIEdgeInsetsEqualToEdgeInsets(indicators, list.verticalScrollIndicatorInsets))
+            list.verticalScrollIndicatorInsets = indicators;
+    }
+    if (!raised) objc_setAssociatedObject(list, &kUnderHeaderKey, @(shift), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (content.frame.origin.y > 0.5) {
+        CGRect frame = content.frame;
+        frame.origin.y = 0;
+        frame.size.height += shift;
+        content.frame = frame;
+    }
+    if (list.frame.size.height < content.bounds.size.height - 1) {
+        CGRect frame = list.frame;
+        frame.size.height = content.bounds.size.height;
+        list.frame = frame;
+    }
+}
 
-    BOOL atTop = list.contentOffset.y <= -list.adjustedContentInset.top + 1;
-    inset.top += extra;
-    // Noted before it is written, so that a pass inside the write reads the inset as ours.
-    objc_setAssociatedObject(list, &kInsetKey, @(inset.top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    list.contentInset = inset;
-    UIEdgeInsets bar = list.verticalScrollIndicatorInsets;
-    if (bar.top < extra) { bar.top += extra; list.verticalScrollIndicatorInsets = bar; }
-    if (atTop) list.contentOffset = CGPointMake(list.contentOffset.x, -list.adjustedContentInset.top);
-    SGLog(@"redesign library: list raised under the chips by %.0fpt, top inset %.1f", extra, inset.top);
+// Spotify reserves its old full-width tab-bar gutter at the bottom of the
+// library page even though Vitrine floats separate circles and mini-player
+// above the content. The content/list stop 52pt early on a 402x874 device
+// (822pt vs. 874pt); the uncovered region is the black "chin". Extend only
+// the library's scroll viewport into that existing gap, not the chrome or
+// the page's safe area, and leave Spotify's adjusted insets unchanged.
+static void showListUnderFloatingBar(UIView *page) {
+    UIView *content = childNamed(page, @"YourLibraryContentView");
+    if (!content || ![NSStringFromClass(content.class) hasSuffix:@"YourLibraryContentView"]) return;
+    UIScrollView *list = (UIScrollView *)SGRFindByIdentifier(content, SGRLibraryListIdentifier, &kListKey);
+    if (![list isKindOfClass:UIScrollView.class]) return;
+
+    CGFloat gap = CGRectGetHeight(page.bounds) - CGRectGetMaxY(content.frame);
+    // Only the reserved bottom bar gap, never force an arbitrary full-screen
+    // list if Spotify is showing a short sheet or a transition-sized page.
+    if (gap <= 0.5 || gap > 100 || content.frame.origin.y > 0.5) return;
+    CGRect frame = content.frame;
+    frame.size.height += gap;
+    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    CGRect listFrame = list.frame;
+    if (CGRectGetMaxY(listFrame) < CGRectGetHeight(content.bounds) - 0.5) {
+        listFrame.size.height += CGRectGetHeight(content.bounds) - CGRectGetMaxY(listFrame);
+        if (!CGRectEqualToRect(list.frame, listFrame)) list.frame = listFrame;
+    }
+}
+
+// Spotify's filter wrappers are marked opaque even with a nil background:
+// on an overlaid scroller that opaque promise can render as a black sheet.
+// Clear only the wrappers, never the actual chips or their glass capsules.
+static void clearFilterStripe(UIView *header) {
+    UIView *filters = childNamed(header, @"YourLibraryHeaderContentFiltersView");
+    if (!filters) return;
+    UIView *wrapper = filters.subviews.firstObject;
+    for (UIView *v in @[filters, wrapper ?: filters]) {
+        if (v == nil) continue;
+        if (v.backgroundColor != UIColor.clearColor) v.backgroundColor = UIColor.clearColor;
+        if (v.layer.backgroundColor) v.layer.backgroundColor = NULL;
+        if (v.opaque) v.opaque = NO;
+        if (v.layer.opaque) v.layer.opaque = NO;
+    }
 }
 
 // How far a group's capsule reaches past its first and last control: the 48pt buttons hold their glyphs well inside.
@@ -412,8 +553,10 @@ static void layoutRoot(UIView *page) {
         UIView *filters = childNamed(header, @"YourLibraryHeaderContentFiltersView");
         if (filters && header.bounds.size.height > 1) {
             clearBacking(header);
-            raiseList(page, header, filters);
+            clearFilterStripe(header);
+            showListBehindHeader(page, header);
         }
+        showListUnderFloatingBar(page);
     }
 
     NSArray<UIView *> *trailing = placeRoot(header);
@@ -460,8 +603,10 @@ static void layoutFolder(UIView *page) {
         UIView *filters = childNamed(header, @"YourLibraryHeaderContentFiltersView");
         if (filters && header.bounds.size.height > 1) {
             clearBacking(header);
-            raiseList(page, header, filters);
+            clearFilterStripe(header);
+            showListBehindHeader(page, header);
         }
+        showListUnderFloatingBar(page);
     }
 
     NSArray<UIView *> *placed = placeFolder(header);
