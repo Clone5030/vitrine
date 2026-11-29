@@ -7,6 +7,31 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
 
+static char kActionGlassKey, kActionDimKey;
+
+static void glassActionChip(UIView *button) {
+    if (!button.window) return;
+    BOOL isToolbarChip = NO;
+    for (UIView *view = button.superview; view; view = view.superview) {
+        NSString *name = NSStringFromClass(view.class);
+        if ([name isEqualToString:@"Toolbar_Core.ToolbarChipCell"] ||
+            [view.accessibilityIdentifier isEqualToString:SGRPlaylistCurationIdentifier]) {
+            isToolbarChip = YES;
+            break;
+        }
+        if ([view isKindOfClass:UIWindow.class]) break;
+    }
+    if (!isToolbarChip || !SGRPlaylistHeaderOf(button)) return;
+    UIView *pane = SGRGlassEncoreButton(button, &kActionGlassKey, NO);
+    if (!pane) return;
+    for (UIView *part in button.subviews) {
+        if (part == pane || !CGSizeEqualToSize(part.bounds.size, button.bounds.size)) continue;
+        for (CALayer *layer in part.layer.sublayers)
+            if ([NSStringFromClass(layer.class) hasSuffix:@"BackgroundLayer"]) layer.hidden = YES;
+    }
+    SGRDarkenGlass(pane, &kActionDimKey, button.bounds.size.height / 2, SGRBarDim);
+}
+
 static BOOL isChipsCell(UIView *cell) {
     for (UIView *sub in cell.subviews) {
         if ([NSStringFromClass(sub.class) containsString:@"CSNestedChipsElement"]) return YES;
@@ -37,6 +62,8 @@ static BOOL isChipsCell(UIView *cell) {
     if (!SGRedesignedUI()) return;
     if (!SGBelowiOS26()) return;
     %init;
+    Class actionButton = NSClassFromString(@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button7Primary");
+    SGRPassView(actionButton, ^(UIView *button) { glassActionChip(button); });
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell",
                        @"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView"]);
 }

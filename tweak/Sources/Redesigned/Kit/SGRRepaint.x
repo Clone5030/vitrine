@@ -93,6 +93,63 @@ static BOOL isLibraryHeader(UIView *view) {
     return [name hasSuffix:@"YourLibraryHeaderView"] || [name hasSuffix:@"FolderHeaderView"];
 }
 
+// The Spotify Code page is pushed into a sheet that can still contain the
+// previous context menu. Its own backing must not depend on which sheet
+// last assigned sgr_sheetChromeRoot, or on the generic card-width heuristic.
+static __weak UIView *codeContentRoot;
+static __weak UIView *codeSheetPane;
+
+static BOOL codeBackingView(UIView *view) {
+    UIView *root = codeContentRoot, *pane = codeSheetPane;
+    if (!root || !pane || !view || pane.bounds.size.width < 1 ||
+        !SGIsInside(root, pane) || view.bounds.size.height <= 4 ||
+        view.bounds.size.width < pane.bounds.size.width * 0.85) return NO;
+    // Never strip artwork, controls or the mod's glass and their descendants.
+    for (UIView *up = view; up; up = up.superview) {
+        if ([up isKindOfClass:UIVisualEffectView.class] ||
+            [up isKindOfClass:SGLegacyGlassView.class] ||
+            [up isKindOfClass:UIControl.class] ||
+            [up isKindOfClass:UIImageView.class] ||
+            [up isKindOfClass:UILabel.class]) return NO;
+        if (up == pane) return YES;
+    }
+    return NO;
+}
+
+static void clearCodeBacking(UIView *view, NSUInteger depth) {
+    if (!view || depth > 24 || [view isKindOfClass:UIVisualEffectView.class] ||
+        [view isKindOfClass:SGLegacyGlassView.class] ||
+        [view isKindOfClass:UIControl.class] ||
+        [view isKindOfClass:UIImageView.class] ||
+        [view isKindOfClass:UILabel.class]) return;
+    if (codeBackingView(view)) {
+        CGColorRef color = view.layer.backgroundColor;
+        if (SGRIsSheetSurface(color)) view.backgroundColor = UIColor.clearColor;
+        // Clear an opaque backing as well as its paint, but not coloured
+        // content. A transparent wrapper marked opaque can still draw black.
+        color = view.layer.backgroundColor;
+        if (!color || CGColorGetAlpha(color) < 0.05) {
+            if (view.opaque) view.opaque = NO;
+            if (view.layer.opaque) view.layer.opaque = NO;
+        }
+    }
+    for (UIView *sub in view.subviews) clearCodeBacking(sub, depth + 1);
+}
+
+void SGRKeepCodeSheetClear(UIView *content, UIView *pane) {
+    if (!SGBelowiOS26() || !content || !pane || !SGIsInside(content, pane)) return;
+    codeContentRoot = content;
+    codeSheetPane = pane;
+    clearCodeBacking(pane, 0);
+}
+
+void SGRStopKeepingCodeSheetClear(UIView *content) {
+    if (content && content == codeContentRoot) {
+        codeContentRoot = nil;
+        codeSheetPane = nil;
+    }
+}
+
 // One walk up from the view says which roots it is inside, the way SGIsInside would for each: not past a
 // visual effect view. The roots are then taken in their order, not in the order the walk meets them.
 enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
@@ -104,6 +161,16 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
         return;
     }
     BOOL legacyLook = SGBelowiOS26();
+    // The Code page can paint after its controller's first pass without
+    // laying out the outer sheet. Suppress only its dark full-width backing
+    // at write time, independently of the generic sheet/card detection.
+    if (legacyLook && codeContentRoot && NSThread.isMainThread && SGRIsSheetSurface(color)) {
+        UIView *owner = (UIView *)self.delegate;
+        if ([owner isKindOfClass:UIView.class] && owner.layer == self && codeBackingView(owner)) {
+            %orig(NULL);
+            return;
+        }
+    }
     if (legacyLook && color && CGColorGetAlpha(color) > 0.5) {
         UIView *header = (UIView *)self.delegate;
         if ([header isKindOfClass:UIView.class] && header.layer == self && isLibraryHeader(header)) color = NULL;

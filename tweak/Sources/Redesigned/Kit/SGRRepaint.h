@@ -27,6 +27,9 @@ extern __weak UIView *sgr_sheetChromeRoot;
 // That sheet watched from now on: its own layouts and those of the lists in it clear the grey Spotify paints on views
 // it puts in later, before their first frame. Called by SGRGlassSheetChrome as it glasses the sheet.
 void SGRWatchSheetPaint(UIView *root);
+// Spotify Code: preserve the pane under its late-built full-width navigation/content backing.
+void SGRKeepCodeSheetClear(UIView *content, UIView *pane);
+void SGRStopKeepingCodeSheetClear(UIView *content);
 
 // Search/SearchHeader.x, iOS < 26: the view of the search results header (Spotify's #1F1F1F backing, which the page
 // puts back on its own passes) and the grey capsule inside its field. Both are kept clear while they are set.

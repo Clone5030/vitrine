@@ -10,11 +10,9 @@
 // Spotify's type and its spacing are left alone: the row is 64pt for a title of 18pt, and a larger font of
 // the Kit's would be cut off by the box the element framework measured for it.
 //
-// The pills over the first row (own-playlist/01.txt:33) are a cell of the list: Add, Mix, Notes, Video,
-// Edit, Sort and Name & details. The row is closed up -- ListUXPlatform_LayoutKit.ListLayout gives every
-// item its height, so the cell can only close up where the layout asks it how tall it wants to be -- and
-// Sort and Mix are put on the ⋯ sheet instead (PlaylistMenu.x), where the rest of the row already is. The
-// cell is handed over as it lays out, so the sheet has Spotify's own buttons to fire.
+// The playlist action row keeps its measured height below iOS 26 so its glass chips can draw and respond
+// to taps. On iOS 26 and later it collapses, with the actions available from the playlist's ⋯ menu.
+// The menu uses Spotify's own controls on both paths.
 //
 // Not every cell of the list is a track row. Under the tracks Spotify puts the extender -- Recommended
 // songs, its rows and Refresh (ListUXPlatformConsumers_PlaylistExtenderImpl) -- and its heading and its
@@ -132,6 +130,7 @@ static BOOL applyRow(UIView *cell) {
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewLayoutAttributes *result = %orig;
+    if (SGBelowiOS26()) return result;
     if (!SGRFindByIdentifier((UIView *)self, SGRPlaylistCurationIdentifier, &kToolbarKey)) return result;
     result.size = CGSizeMake(result.size.width, 0);
     ((UIView *)self).clipsToBounds = YES;

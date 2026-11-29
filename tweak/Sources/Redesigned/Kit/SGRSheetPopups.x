@@ -59,6 +59,7 @@ static NSArray<NSString *> *contentMarkers(void) {
              @"GatedContent_GatedContentBottomSheetPageImpl",
              @"ModalReactionPickerViewController",
              @"PodcastInteractivity_CommentsImpl",
+             @"ScannablesImageViewController",
              @"ReactionSheetViewController",
              @"ReactionSheetPageViewController",
              @"PodcastInteractivity_TermsSheetPageImpl",

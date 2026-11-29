@@ -136,6 +136,13 @@ static void dressSnake(UIViewController *page) {
 
 static void dressCode(UIViewController *page) {
     UIView *root = page.viewIfLoaded;
+    if (!root || page.isMovingFromParentViewController || page.isBeingDismissed ||
+        page.navigationController.isBeingDismissed) return;
+    // The outer sheet may already exist before the code view is attached to
+    // a window. Dress it on the earliest available pass, not after its first
+    // visible frame. Outside a Navigation sheet this is a no-op.
+    UIView *pane = SGRSheetPaneOf(root);
+    if (SGRGlassSheetChrome(root)) SGRKeepCodeSheetClear(root, pane);
     if (!root.window) return;
     SGForEachView(root, ^(UIView *v) {
         if (nameHasSuffix(v, @"Button7Primary")) glassCapsule(v, whiteFilm(), nil);
@@ -165,7 +172,11 @@ static void dressCoverArt(UIView *page) {
     // Again as Spotify builds the screen: the Try again button only exists once the game is lost, and the bar's
     // buttons are laid out after the controller's own pass.
     SGRPassSwiftController(@"PlaylistCuration_CoverArtSnakeImpl", @"SnakeViewController", ^(UIViewController *c) { dressSnake(c); });
-    SGRPassSwiftController(@"Scannables_ScannablesImpl", @"ScannablesImageViewController", ^(UIViewController *c) { dressCode(c); });
+    Class code = SGRSwiftClass(@"Scannables_ScannablesImpl", @"ScannablesImageViewController");
+    if (code) {
+        SGRPassController(code, ^(UIViewController *c) { dressCode(c); });
+        SGRPassControllerGoing(code, ^(UIViewController *c) { SGRStopKeepingCodeSheetClear(c.viewIfLoaded); });
+    }
     Class cover = SGRSwiftClass(@"PlaylistArtwork_EditPlaylistCoverArtPageImpl", @"EditPlaylistCoverArtView");
     if (cover) {
         SGRPassView(cover, ^(UIView *v) { dressCoverArt(v); });
