@@ -13,6 +13,7 @@
 // The item says under its name what is not as Spotify plays it, so the menu reads as a settings summary.
 #import "Core/SGCore.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/ContextMenu/SGRDropdownController.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -50,8 +51,14 @@ static UIAction *soundMenu(void) {
     if (SGPlayerSpeedAllowed() && fabs(SGPlayerSpeed() - 1) >= 0.01) [changed addObject:speedText(SGPlayerSpeed())];
     if (SGPlayerPitchAvailable() && !pitchFollowing() && SGPlayerPitch() != 0) [changed addObject:semitonesText(SGPlayerPitch())];
     if (SGPlayerReverb() > 0) [changed addObject:[NSString stringWithFormat:@"Reverb %.0f%%", SGPlayerReverb()]];
-    UIAction *open = [UIAction actionWithTitle:@"Speed, Pitch & Reverb" image:symbol(@"slider.horizontal.3") identifier:nil
-                                       handler:^(UIAction *action) { SGPlayerShowSpeedPitchPanel(sg_moreButton); }];
+    UIAction *open = [UIAction actionWithTitle:@"Speed, Pitch & Reverb" image:symbol(@"slider.horizontal.3") identifier:SGRDropdownSpeedAction
+                                       handler:^(UIAction *action) {
+        if (SGBelowiOS26()) {
+            UIViewController *panel = SGPlayerSpeedPitchPanelController();
+            if (SGRDropdownPresentContent(sg_moreButton, panel, panel.preferredContentSize)) return;
+        }
+        SGPlayerShowSpeedPitchPanel(sg_moreButton);
+    }];
     open.subtitle = changed.count ? [changed componentsJoinedByString:@", "] : @"Normal";
     return open;
 }
@@ -74,6 +81,52 @@ static NSString *timingText(NSArray<SGKaraokeLine *> *lines) {
 
 @implementation SGRSourceRow
 @end
+
+static NSArray<SGRSourceRow *> *sourceRows(NSString *track) {
+    NSArray<NSString *> *asking = nil;
+    NSDictionary<NSString *, SGLyricsResult *> *offers = SGLyricsOffersSoFar(track, &asking);
+    NSString *current = SGLyricsChosenSource(track);
+    SGRSourceRow *automatic = [SGRSourceRow new];
+    automatic.title = @"Automatic";
+    automatic.subtitle = current ? @"As the order chooses" : SGLyricsCreditFor(track);
+    automatic.picked = !current;
+    NSMutableArray<SGRSourceRow *> *rows = [NSMutableArray arrayWithObject:automatic];
+    for (NSString *key in SGLyricsOrder()) {
+        SGLyricsResult *offer = offers[key];
+        BOOL out = [asking containsObject:key];
+        if (!offer && !out) continue;
+        SGRSourceRow *row = [SGRSourceRow new];
+        row.key = key;
+        row.title = SGLyricsProviderFor(key).name;
+        row.subtitle = offer ? timingText(offer.karaokeLines) : @"Asking…";
+        row.asking = !offer;
+        row.picked = offer && [key isEqualToString:current];
+        [rows addObject:row];
+    }
+    if (rows.count == 1) {
+        SGRSourceRow *none = [SGRSourceRow new];
+        none.title = @"No Source Has Lyrics";
+        none.note = YES;
+        [rows addObject:none];
+    }
+    return rows;
+}
+
+static UIMenu *ownedLyricsSourceRows(NSString *track) {
+    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    for (SGRSourceRow *row in sourceRows(track)) {
+        NSString *key = row.key;
+        UIAction *action = [UIAction actionWithTitle:row.title image:nil identifier:nil handler:^(__unused UIAction *selected) {
+            if (key) SGLyricsChooseSource(track,key);
+            else SGLyricsChooseAutomatic(track);
+        }];
+        action.subtitle = row.subtitle;
+        action.attributes = (row.asking || row.note) ? UIMenuElementAttributesDisabled : 0;
+        action.state = row.picked ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:action];
+    }
+    return [UIMenu menuWithTitle:@"Lyrics Source" children:actions];
+}
 
 // The Lyrics Source panel, a popover from the ⋯ like Speed, Pitch & Reverb's: a menu's submenu ran its rows
 // under its own title when scrolled, and could not take a source that answered after it opened. Here the title
@@ -127,36 +180,16 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
 // Automatic, checked while nothing is picked and naming what the order chose, then the sources in the order:
 // those with lines for the track, the one picked checked, and those still asked with a spinner.
 - (void)rebuild {
-    NSArray<NSString *> *asking = nil;
-    NSDictionary<NSString *, SGLyricsResult *> *offers = SGLyricsOffersSoFar(_track, &asking);
-    NSString *current = SGLyricsChosenSource(_track);
-    SGRSourceRow *automatic = [SGRSourceRow new];
-    automatic.title = @"Automatic";
-    automatic.subtitle = current ? @"As the order chooses" : SGLyricsCreditFor(_track);
-    automatic.picked = !current;
-    NSMutableArray<SGRSourceRow *> *rows = [NSMutableArray arrayWithObject:automatic];
-    for (NSString *key in SGLyricsOrder()) {
-        SGLyricsResult *offer = offers[key];
-        BOOL out = [asking containsObject:key];
-        if (!offer && !out) continue;
-        SGRSourceRow *row = [SGRSourceRow new];
-        row.key = key;
-        row.title = SGLyricsProviderFor(key).name;
-        row.subtitle = offer ? timingText(offer.karaokeLines) : @"Asking…";
-        row.asking = !offer;
-        row.picked = offer && [key isEqualToString:current];
-        [rows addObject:row];
-    }
-    if (rows.count == 1) {
-        SGRSourceRow *none = [SGRSourceRow new];
-        none.title = @"No Source Has Lyrics";
-        none.note = YES;
-        [rows addObject:none];
-    }
-    _rows = rows;
+    _rows = sourceRows(_track);
     [self.tableView reloadData];
     [self.tableView layoutIfNeeded];
-    self.preferredContentSize = CGSizeMake(kSourcePanelWidth, MIN(self.tableView.contentSize.height, kSourcePanelMaxHeight));
+    // Every responding provider can add or remove a row. The hosted Legacy
+    // dropdown follows this intrinsic table height, rather than fixing it to
+    // the first response or truncating it at an arbitrary 440pt. iOS 26's popover keeps its 440pt limit.
+    CGFloat height = MAX(1, self.tableView.contentSize.height);
+    if (!SGBelowiOS26()) height = MIN(height, kSourcePanelMaxHeight);
+    self.preferredContentSize = CGSizeMake(kSourcePanelWidth, height);
+    if (SGBelowiOS26()) SGRDropdownRefreshContentSize(self);
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
@@ -196,17 +229,24 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
     SGRSourceRow *row = _rows[path.row];
     if (row.key) SGLyricsChooseSource(_track, row.key);
     else SGLyricsChooseAutomatic(_track);
-    [self dismissViewControllerAnimated:YES completion:nil];
+    if (self.presentingViewController) [self dismissViewControllerAnimated:YES completion:nil];
+    else SGRDropdownDismissHosted(self);
 }
 @end
 
 static UIAction *lyricsSourceItem(void) {
     NSString *track = SGKaraokePlayingTrack();
     if (!SGLyricsEnabled() || !track.length || [sheetKind() isEqualToString:@"episode"]) return nil;
-    UIAction *open = [UIAction actionWithTitle:@"Lyrics Source" image:symbol(@"quote.bubble") identifier:nil handler:^(UIAction *action) {
+    UIAction *open = [UIAction actionWithTitle:@"Lyrics Source" image:symbol(@"quote.bubble") identifier:SGRDropdownLyricsAction handler:^(UIAction *action) {
+        if (SGBelowiOS26() && SGUseLegacyGlass()) {
+            SGLyricsAskOffers(track);
+            if (SGRDropdownPresentLiveRows(sg_moreButton, ^UIMenu *{ return ownedLyricsSourceRows(track); },
+                                          SGLyricsOffersDidChangeNotification, track)) return;
+        }
         SGRLyricsSourcePanel *panel = [SGRLyricsSourcePanel new];
         panel.track = track;
         panel.preferredContentSize = CGSizeMake(kSourcePanelWidth, 200);
+        if (SGBelowiOS26() && SGRDropdownPresentAdaptiveContent(sg_moreButton, panel, panel.preferredContentSize)) return;
         SGPresentPopover(panel, sg_moreButton);
     }];
     open.subtitle = SGLyricsCreditFor(track);

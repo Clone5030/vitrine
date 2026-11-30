@@ -32,8 +32,3 @@ void SGRGlassMorphFromLeaving(UIView *to, SGRGlassMaker glass);
 // `bar` coming in as iOS 26's toolbars do when they take another's place: each of its controls grows in from a
 // little smaller, blurred into view by its opacity, one a moment after the other.
 void SGRGlassBarAppear(UIView *bar);
-
-// The bubble, from the control touched last (its frame in the window, or a drop at the touch when what was touched is
-// bigger than a control) into `target`, the menu that is opening, which is itself cut to the bubble's shape by a mask
-// for the length of it; `targetRadius` is its corners. Nothing when nothing was touched in the last second.
-void SGRGlassBubbleOpen(UIView *target, CGFloat targetRadius);

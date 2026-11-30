@@ -563,27 +563,12 @@ Redesigned:
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
                   Follow the cover (Player/PlayerCoverAccent.x) paints the card's lit device and like buttons too
-    ContextMenu/  the ⋯ of the player and the ⋯ pinned over the playlist, album and artist pages open the system menu,
-                  always (ContextMenu.h); below iOS 26 it wears the mod's glass and opens out of a drop (ContextMenuGlass.x).
-                  The player's ⋯ is a pull-down button of the mod's over Spotify's: the menu
-                  opens on touch down with the quick row (Spotify's items 9, 19 and 11), the player's items and More,
-                  waiting on nothing of Spotify's (the button holds a stand-in menu from the start, since UIKit opens
-                  a button's menu on touch down only while it holds one, and the session's replaces it as the touch
-                  asks); Spotify's ⋯ action is then run from code and its sheet presented
-                  in a window of the mod's under the app's (the menu, a presentation of UIKit's from the player,
-                  leaves no room for another there), read, and used to run a pick. More shows the last complete set
-                  of rows stored for that kind of track (spotifyglass.redesign.player.menuRows.<kind>), or the
-                  system's loading row the first time, and is put right in place as the live rows come. A page's ⋯
-                  works the other way round: its tap opens Spotify's sheet, presented unanimated in a container hidden
-                  from the presented controller's viewWillAppear: on, and the menu comes from an invisible button
-                  inside the ⋯ that takes touches only while it is up, opened with -performPrimaryAction (else
-                  UIContextMenuInteraction's private _presentMenuAtLocation:). Spotify's rows, read off the sheet's
-                  cells (words, glyph, grayed out), and the mod's own rows in its header and footer (Sort, Mix, Edit
-                  info) are fired on the hidden sheet once the menu is gone, through the row's own control (scrolled
-                  to when it is below the fold); a row that pushes a page shows the sheet on that page, one that
-                  presents a sheet of its own (Sleep timer) leaves that sheet as Spotify's and the card goes unseen,
-                  and a close with no pick dismisses the hidden sheet. Checked in the simulator against
-                  harness/system-menu/
+    ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
+                  Earlier versions use the redesign's own dropdown for button-triggered menus, including an
+                  anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
+                  glyphs, enabled states and actions. The player's menu opens immediately and fills More from
+                  cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's

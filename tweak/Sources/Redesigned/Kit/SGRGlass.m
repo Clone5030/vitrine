@@ -497,17 +497,68 @@ void SGRThickenSheetGlass(UIView *glass, CGFloat cornerRadius) {
     if (rim.superview == host && host.subviews.lastObject != rim) [host bringSubviewToFront:rim];
 }
 
-void SGRDimSheetGlass(UIView *glass, CGFloat alpha) {
+void SGRDimSheetGlassTint(UIView *glass, UIColor *color) {
+    if (!glass) return;
     UIView *host = glassContent(glass);
     UIView *dim = bodyLayer(host, &kSheetDimKey);
-    UIColor *tint = SGRReduceTransparency() ? UIColor.blackColor : [UIColor colorWithWhite:0 alpha:alpha];
+    UIColor *tint = SGRReduceTransparency() ? UIColor.blackColor : color;
     if (![dim.backgroundColor isEqual:tint]) dim.backgroundColor = tint;
-    // Over the body, under the rim.
+    // Keep the fill above the material body but BELOW the continuous rim.
+    // A dark fill outside the pane would also dim its specular reflection.
     UIView *body = objc_getAssociatedObject(host, &kSheetBodyKey);
     if (dim.superview != host) [host addSubview:dim];
     if (body.superview == host) [host insertSubview:dim aboveSubview:body];
     UIView *rim = objc_getAssociatedObject(host, &kSheetRimKey);
     if (rim.superview == host) [host bringSubviewToFront:rim];
+}
+
+// A single material for every owned Legacy dropdown, including receded
+// parents, nested menus and the root's travelling lens. The live backdrop
+// supplies the local colour: no screen-specific album tint or opaque fill.
+void SGRStyleLegacyDropdownGlass(UIView *glass, CGFloat cornerRadius, CGFloat compact) {
+    if (![glass isKindOfClass:SGLegacyGlassView.class]) return;
+    SGLegacyGlassView *legacy = (SGLegacyGlassView *)glass;
+    compact = round(MAX(0, MIN(1, compact))*8.0)/8.0;
+    legacy.clear = YES;
+    // Keep every legacy dropdown as one soft sheet of glass rather than a
+    // dark flat slab. More blur and a brighter body also hide controls
+    // behind the root without turning the pane opaque.
+    legacy.blurRadius = 8.6 - 3.1*compact;
+    legacy.lensScale = 1.18;
+    SGRSoftenLegacyDropdownRim(glass);
+    UIView *host = glassContent(glass);
+    UIView *body = bodyLayer(host, &kSheetBodyKey);
+    BOOL solid = SGRReduceTransparency();
+    UIColor *bodyTint = solid ? SGRSolidGlassFill() :
+        [UIColor colorWithWhite:1 alpha:0.17 - 0.10*compact];
+    if (![body.backgroundColor isEqual:bodyTint]) body.backgroundColor = bodyTint;
+    if (host.subviews.firstObject != body) [host sendSubviewToBack:body];
+
+    // The common SGRDropdownPanel draws the visible outline above the
+    // backdrop. Keep this internal rim as a hidden ordering sentinel so
+    // the sheet dimming helper cannot stack a second outline.
+    UIView *rim = bodyLayer(host, &kSheetRimKey);
+    rim.alpha = 0;
+    rim.layer.borderWidth = 0;
+
+    UIColor *dimTint = [UIColor colorWithWhite:0.20 alpha:0.32 - 0.05*compact];
+    UIColor *effectiveDim = solid ? UIColor.blackColor : dimTint;
+    UIView *dim = objc_getAssociatedObject(host,&kSheetDimKey);
+    if (!dim || ![dim.backgroundColor isEqual:effectiveDim] ||
+        host.subviews.lastObject != rim)
+        SGRDimSheetGlassTint(glass,dimTint);
+    else if (!CGRectEqualToRect(dim.frame,host.bounds)) dim.frame = host.bounds;
+}
+
+void SGRSoftenLegacyDropdownRim(UIView *glass) {
+    if (!SGBelowiOS26() || ![glass isKindOfClass:SGLegacyGlassView.class]) return;
+    SGLegacyGlassView *legacy = (SGLegacyGlassView *)glass;
+    legacy.rimless = YES;
+    SGLegacyGlassSetSpecularHidden(legacy.layer, YES);
+}
+
+void SGRDimSheetGlass(UIView *glass, CGFloat alpha) {
+    SGRDimSheetGlassTint(glass, [UIColor colorWithWhite:0 alpha:alpha]);
 }
 
 UIView *SGRGlassPaneIn(UIView *host, const void *key, CGFloat radius) {
