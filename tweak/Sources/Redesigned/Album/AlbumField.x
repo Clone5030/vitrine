@@ -28,6 +28,7 @@
 // Transcript, See all episodes -- and only the paint is taken off it; AlbumHeader.x and AlbumSections.x
 // look for the album's own elements and find none of them there.
 #import "Core/SGCore.h"
+#import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Album.h"
 
@@ -143,6 +144,7 @@ static SGRArtworkField *fieldIn(UIView *page) {
     if (field.superview != page) [page insertSubview:field atIndex:0];
     else if (page.subviews.firstObject != field) [page sendSubviewToBack:field];
     if (!CGRectEqualToRect(field.frame, page.bounds)) field.frame = page.bounds;
+    SGRAlbumClearNavigationBar(page);
 }
 %end
 
@@ -280,6 +282,27 @@ static void dressEpisodeComments(UIView *cell) {
 }
 %end
 
+// A header the list pins above its rows is a supplementary view, not a cell: a show's "Newest • All Episodes"
+// filter (Components.UI.SortAndFilterHeading, #000000) stayed a black band across the field. Cleared the same
+// way a cell is.
+%hook _TtC12Element_List21SupplementaryItemView
+- (void)layoutSubviews {
+    %orig;
+    UIView *view = (UIView *)self;
+    if (isPageCell(view)) SGRClearCellPaint(view);
+}
+%end
+
+void SGRAlbumClearNavigationBar(UIView *page) {
+    UIResponder *responder = page;
+    while (responder && !([responder isKindOfClass:UIViewController.class]
+                          && [((UIViewController *)responder).parentViewController isKindOfClass:UINavigationController.class]))
+        responder = responder.nextResponder;
+    UIViewController *host = (UIViewController *)responder;
+    if (!host) return;
+    SGRClearPageNavigationAppearance(host);
+}
+
 %ctor {
     // Registered whatever the switch says: the flag rows elsewhere lock to these while it is on.
     SGRedesignForceFlags(@"album", @{
@@ -308,5 +331,6 @@ static void dressEpisodeComments(UIView *cell) {
         @"_TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView",
         @"_TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView",
         @"_TtC12Element_List18CollectionViewCell",
+        @"_TtC12Element_List21SupplementaryItemView",
     ]);
 }

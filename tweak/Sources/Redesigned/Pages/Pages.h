@@ -99,3 +99,4 @@ void SGRDressBarPagesFound(SGRBarPageFind find, SGRBarStyle style);
 void SGRAIPlaylistDressChat(UIView *page);
 
 void SGRChatComposerFollowTabBar(void);
+void SGRClearPageNavigationAppearance(UIViewController *page);

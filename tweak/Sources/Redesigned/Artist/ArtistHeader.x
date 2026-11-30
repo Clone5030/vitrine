@@ -109,6 +109,11 @@ static UIView *containerOf(UIView *header) {
 // the status bar. Pulled down past the top, it grows upward by as much, so the photo stays one piece with the
 // name and the list under it and zooms in, as the Music app's does, rather than sliding down and leaving the
 // field showing above it (issue #169). The photo fills the hero's content, so a pull only resizes it.
+// The Kit's placement, overridden below to start the hero above the page's top.
+@interface SGRStretchHero (ArtistTopOverscan)
+- (void)sgr_placeForPull:(CGFloat)pull;
+@end
+
 @interface SGRArtistHero : SGRStretchHero
 @property (nonatomic, readonly) UIImageView *picture;
 // The photo in Spotify's artwork view, and every photo it puts there afterward: the hero keeps itself
@@ -130,6 +135,20 @@ static UIView *containerOf(UIView *header) {
     _picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.content addSubview:_picture];
     return self;
+}
+
+// The hero starts up to 36pt higher than the Kit places it, under the status bar, and is as much taller; its lower
+// edge stays where the Kit puts it, so nothing new covers the list. Placed in one write: the Kit's frame then ours
+// would be two frame changes, and a hero taller than its rest height is placed on every step of the scroll.
+- (void)sgr_placeForPull:(CGFloat)pull {
+    UIView *host = self.superview;
+    CGFloat overhang = self.window ? MIN(36, MAX(0, self.window.safeAreaInsets.top)) : 0;
+    if (overhang < 1 || !host || self.restHeight < 1 || host.bounds.size.width < 1) {
+        [super sgr_placeForPull:pull];
+        return;
+    }
+    CGRect placed = CGRectMake(0, -pull - overhang, host.bounds.size.width, self.restHeight + pull + overhang);
+    if (!CGRectEqualToRect(self.frame, placed)) self.frame = placed;
 }
 
 - (void)followArtwork:(UIImageView *)source {
