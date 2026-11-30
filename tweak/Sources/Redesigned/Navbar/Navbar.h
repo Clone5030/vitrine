@@ -100,3 +100,5 @@ void SGRShrinkTabTitles(UIView *bar);
 
 UIViewController *SGRNavbarSettingsPage(void);   // the tab editor, in Mod Settings
 UIViewController *SGRNavbarEditorPage(void);     // the tab editor alone, for the welcome tour
+
+NSArray<NSString *> *SGRNavbarSearchTerms(void);

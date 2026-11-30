@@ -303,7 +303,7 @@ UIViewController *SGSponsorBlockSettingsPage(void) {
     }), @"arrow.counterclockwise");
     [categories addObject:resetCategoriesRow];
 
-    SGModRow *advancedNav = SGWithSymbol(SGPageRow(@"Advanced", ^UIViewController *{ return sponsorBlockAdvancedPage(); }), @"gearshape.2");
+    SGModRow *advancedNav = SGWithSymbol(SGIndexedPageRow(@"Advanced", ^UIViewController *{ return sponsorBlockAdvancedPage(); }), @"gearshape.2");
 
     SGModRow *statRow = SGWithSymbol(SGStatRow(@"Segments skipped", ^NSString *{
         return @(SGSponsorBlockSkipCount()).stringValue;

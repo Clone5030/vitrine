@@ -1054,3 +1054,11 @@ UIViewController *SGRNavbarSettingsPage(void) {
 UIViewController *SGRNavbarEditorPage(void) {
     return [SGRNavbarPage new];
 }
+
+NSArray<NSString *> *SGRNavbarSearchTerms(void) {
+    NSMutableArray<NSString *> *terms = [NSMutableArray arrayWithArray:@[
+        @"Custom tab bar", @"Icons and names", @"Icons only", @"Add a tab", @"Split tabs", @"Use Spotify's tabs"
+    ]];
+    if (SGRLegacyTabBarOn()) [terms addObject:@"Tabs in the accent"];
+    return terms;
+}

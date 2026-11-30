@@ -39,7 +39,7 @@ static UIViewController *libraryPage(void) {
 
 UIViewController *SGHomeSettingsPage(void) {
     // The row reads its own state out, so the section says which color is set without being opened.
-    SGModRow *gradient = SGPageRow(@"Gradient", ^UIViewController *{ return SGHomeGradientPage(); });
+    SGModRow *gradient = SGIndexedPageRow(@"Gradient", ^UIViewController *{ return SGHomeGradientPage(); });
     gradient.value = ^NSString *{
         if (!SGFlag(SGKeyHomeGradient, NO)) return @"Off";
         return SGHomeChoiceNames(SGHomeChoiceTint)[(NSUInteger)SGHomeChoiceValue(SGHomeChoiceTint)];
@@ -47,10 +47,10 @@ UIViewController *SGHomeSettingsPage(void) {
 
     NSArray<SGModSection *> *sections = @[
         SGSection(nil, @[
-            SGWithSymbol(SGPageRow(@"Playlists", ^UIViewController *{ return SGPlaylistSettingsPage(); }), @"music.note.list"),
-            SGWithSymbol(SGPageRow(@"Library", ^UIViewController *{ return libraryPage(); }), @"books.vertical"),
-            SGWithSymbol(SGPageRow(@"Album", ^UIViewController *{ return SGAlbumSettingsPage(); }), @"square.stack"),
-            SGWithSymbol(SGPageRow(@"Artist", ^UIViewController *{ return SGArtistSettingsPage(); }), @"music.mic"),
+            SGWithSymbol(SGIndexedPageRow(@"Playlists", ^UIViewController *{ return SGPlaylistSettingsPage(); }), @"music.note.list"),
+            SGWithSymbol(SGIndexedPageRow(@"Library", ^UIViewController *{ return libraryPage(); }), @"books.vertical"),
+            SGWithSymbol(SGIndexedPageRow(@"Album", ^UIViewController *{ return SGAlbumSettingsPage(); }), @"square.stack"),
+            SGWithSymbol(SGIndexedPageRow(@"Artist", ^UIViewController *{ return SGArtistSettingsPage(); }), @"music.mic"),
         ]),
         SGSection(@"Home", @[
             SGWithSymbol(gradient, @"rectangle.tophalf.inset.filled"),

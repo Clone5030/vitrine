@@ -152,6 +152,18 @@ static NSArray<SGDSPEffect *> *effects(void) {
     ];
 }
 
+// Read the effect descriptors only; searching must not open the DSP page or enable an effect.
+NSArray<NSString *> *SGDSPSettingsSearchTerms(void) {
+    NSMutableArray *terms = [NSMutableArray arrayWithArray:@[@"Presets", @"Headphones", @"AutoEq"]];
+    for (SGDSPEffect *effect in effects()) {
+        [terms addObject:effect.title];
+        for (SGDSPRow *row in effect.rows) if (row.title.length) {
+            [terms addObject:[NSString stringWithFormat:@"%@ — %@", effect.title, row.title]];
+        }
+    }
+    return terms;
+}
+
 // The effects whose last change can fail, each reporting why under its own switch key.
 static NSSet<NSString *> *reportingEffects(void) {
     return [NSSet setWithArray:@[SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC, SGKeyDSPLiveprog]];

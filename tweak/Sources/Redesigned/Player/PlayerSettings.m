@@ -251,6 +251,12 @@ static NSArray<NSString *> *backgroundNotes(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.showcase = [[SGRPlayerShowcase alloc] initWithFrame:CGRectMake(0, 0, 320, kCardMinHeight)];
+    self.backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
+    self.backgrounds.selectedSegmentIndex = SGRPlayerBackground();
+    self.backgrounds.accessibilityLabel = @"Background";
+    self.backgrounds.apportionsSegmentWidthsByContent = YES;
+    [self.backgrounds addTarget:self action:@selector(backgroundPicked) forControlEvents:UIControlEventValueChanged];
     _header = [UIView new];
     [_header addSubview:self.showcase];
     [_header addSubview:self.backgrounds];
@@ -333,12 +339,6 @@ SGModRow *SGRLyricsHideRow(void) {
 }
 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
-    SGRPlayerShowcase *showcase = [[SGRPlayerShowcase alloc] initWithFrame:CGRectMake(0, 0, 320, kCardMinHeight)];
-    UISegmentedControl *backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
-    backgrounds.selectedSegmentIndex = SGRPlayerBackground();
-    backgrounds.accessibilityLabel = @"Background";
-    backgrounds.apportionsSegmentWidthsByContent = YES;
-
     SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Up to about 7 MB a song", SGKeyMotionLowData);
     lowData.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
     SGModRow *sources = SGMotionSourcesRow();
@@ -374,8 +374,5 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     NSString *footer = @"Fluid, Animated and Visualizer change with the next song. Still, Colors, Hide on the player and Spotify's icons apply after you restart Spotify.";
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:footer];
     weakPage = page;
-    page.showcase = showcase;
-    page.backgrounds = backgrounds;
-    [backgrounds addTarget:page action:@selector(backgroundPicked) forControlEvents:UIControlEventValueChanged];
     return page;
 }

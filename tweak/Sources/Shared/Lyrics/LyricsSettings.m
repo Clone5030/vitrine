@@ -8,6 +8,9 @@
 
 SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     SGModRow *sources = SGPageRow(@"Sources", ^UIViewController *{ return SGLyricsSourcesPage(); });
+    NSMutableArray<NSString *> *providerNames = [NSMutableArray array];
+    for (SGLyricsProvider *provider in SGLyricsAllProviders()) if (provider.name.length) [providerNames addObject:provider.name];
+    sources.searchAliases = providerNames;
     sources.value = ^NSString *{
         // The first one asked and how many follow it, short enough to sit beside the title.
         NSArray<NSString *> *order = SGLyricsOrder();

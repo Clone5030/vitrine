@@ -19,6 +19,7 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
+#import "ModSearchPage.h"
 #import "Native/Home/Home.h"
 #import "Redesigned/Home/Home.h"
 #import "Shared/AdBlock/AdBlock.h"
@@ -35,6 +36,8 @@
 #import "App/Onboarding/Onboarding.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
+#import "Redesigned/Search/Search.h"
+#import "Redesigned/Navbar/Navbar.h"
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
@@ -42,7 +45,7 @@ static char kRowKey, kInsetKey;
 
 // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
 static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIViewController *(^page)(void)) {
-    return SGWithTile(SGPageRow(title, page), symbol, color);
+    return SGWithTile(SGIndexedPageRow(title, page), symbol, color);
 }
 
 static UIViewController *modSettingsPage(void) {
@@ -131,7 +134,25 @@ static UIViewController *modSettingsPage(void) {
         ]),
         SGSection(nil, @[mod]),
     ]];
-    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Vitrine" intro:nil sections:sections footer:nil];
+    // These pages own their own data model, rather than SGModPage rows. Index their named controls
+    // without instantiating the editors, loading data or enumerating Spotify's full flag table.
+    for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
+        if ([row.title isEqualToString:@"Audio effects"]) {
+            row.searchChildren = NO;
+            row.searchAliases = SGDSPSettingsSearchTerms();
+        } else if ([row.title isEqualToString:@"Tab bar"]) {
+            row.searchChildren = NO;
+            row.searchAliases = SGRedesignedUIStored()
+                ? SGRNavbarSearchTerms()
+                : @[@"Custom navbar", @"Add a tab", @"Split tabs", @"Use Spotify's order"];
+        } else if ([row.title isEqualToString:@"All flags"]) {
+            row.searchChildren = NO;
+            row.searchAliases = @[@"Flag overrides", @"Remote config"];
+        } else if ([row.title isEqualToString:@"Player"] && SGRedesignedUIStored()) {
+            row.searchAliases = @[@"Background", @"Fluid", @"Animated", @"Visualizer", @"Still", @"Colors"];
+        }
+    }
+    SGModPage *page = [[SGModSearchPage alloc] initWithTitle:@"Vitrine" intro:nil sections:sections footer:nil];
     page.tiles = YES;
     return page;
 }

@@ -93,6 +93,12 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     return row;
 }
 
+SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
+    SGModRow *row = SGPageRow(title, page);
+    row.searchChildren = YES;
+    return row;
+}
+
 // The list a choice row opens: the names it was given, each over its note where it has one, a green
 // checkmark against the one set. Picking one writes the index, tells the row, and goes back, where the row
 // it came from reads the new name out and the page it sits on rebuilds around it.
@@ -180,6 +186,7 @@ SGModRow *SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArra
     SGModRow *row = [SGModRow new];
     row.title = title;
     row.subtitle = subtitle;
+    row.searchTerms = choices;
     row.value = ^NSString *{
         NSInteger index = SGInt(key, fallback);
         return index >= 0 && index < (NSInteger)choices.count ? choices[(NSUInteger)index] : choices.firstObject;
@@ -744,6 +751,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     UIView *_footer;
     NSTimer *_ticker;
     BOOL _live;
+    SGModRow *_searchFocus;
     NSIndexPath *_nudgeAfterScroll;   // the switch a waiting row's tap is scrolling to
 }
 
@@ -759,6 +767,46 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     // by itself (a download that finished brings its Remove row), and a Reset row can move a slider.
     for (SGModSection *s in sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number || row.segments.count > 0;
     return self;
+}
+
+- (NSArray<SGModSection *> *)settingsSections { return _sections; }
+
+- (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections {
+    _sections = [sections copy];
+    _shown = [self rowsToShow];
+    _nudgeAfterScroll = nil;
+    [self.tableView reloadData];
+}
+
+- (void)showSearchFocus {
+    SGModRow *row = _searchFocus;
+    _searchFocus = nil;
+    if (!row) return;
+    NSIndexPath *path = [self pathOfRow:row];
+    if (!path) return;
+    UITableView *table = self.tableView;
+    [table layoutIfNeeded];
+    [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
+    [table layoutIfNeeded];
+    UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+    if (!cell) return;
+    // Do not invoke didSelectRow or change a setting. A transient overlay points out the actual row.
+    UIView *mark = [[UIView alloc] initWithFrame:cell.contentView.bounds];
+    mark.backgroundColor = [SGGreen() colorWithAlphaComponent:0.14];
+    mark.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    mark.userInteractionEnabled = NO;
+    [cell.contentView addSubview:mark];
+    [UIView animateWithDuration:0.30 delay:0.55 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        mark.alpha = 0;
+    } completion:^(BOOL finished) { [mark removeFromSuperview]; }];
+    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, cell);
+}
+
+- (void)revealSettingRow:(SGModRow *)row {
+    _searchFocus = row;
+    if (self.isViewLoaded && self.view.window && self.navigationController.topViewController == self) {
+        [self showSearchFocus];
+    }
 }
 
 - (NSArray<NSArray<SGModRow *> *> *)rowsToShow {
@@ -839,26 +887,31 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     [self showRowsThen:nil];
 }
 
-// The switch row a row waits on, among this page's rows.
-- (SGModRow *)switchFor:(SGModRow *)row {
+static SGModRow *switchForRow(SGModRow *row, NSArray<SGModSection *> *sections) {
     if (!row.waitsOn) return nil;
-    for (SGModSection *s in _sections) for (SGModRow *other in s.rows) {
-        if (other != row && [other.key isEqualToString:row.waitsOn]) return other;
+    for (SGModSection *section in sections) for (SGModRow *candidate in section.rows) {
+        if (candidate != row && [candidate.key isEqualToString:row.waitsOn]) return candidate;
     }
     return nil;
 }
 
-// Waiting through the switch it waits on too: a row under a switch that itself waits on another (Music Haptics >
-// Everywhere > On the lock screen) is grayed while either is off, not only its own (On the lock screen stayed
-// live with Music Haptics off). A few steps at most, so a loop of rows cannot hang the page.
-- (BOOL)isWaiting:(SGModRow *)row {
+- (SGModRow *)switchFor:(SGModRow *)row {
+    return switchForRow(row, _sections);
+}
+
+// Follow chained switches, with a depth limit for cycles.
+BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     SGModRow *at = row;
     for (int step = 0; step < 4 && at.waitsOn; step++) {
-        SGModRow *on = [self switchFor:at];
+        SGModRow *on = switchForRow(at, sections);
         if (!SGFlag(at.waitsOn, on.defaultOn)) return YES;
         at = on;
     }
     return NO;
+}
+
+- (BOOL)isWaiting:(SGModRow *)row {
+    return SGModRowIsWaiting(row, _sections);
 }
 
 // Whether `row` waits on `key`, directly or through a switch it waits on.
@@ -951,9 +1004,11 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    SGInsetForBars(self.tableView);
+    [self updateSettingsInsets];
     SGDressPageBar(self);
 }
+
+- (void)updateSettingsInsets { SGInsetForBars(self.tableView); }
 
 // The page is its own table, so the glass Back pinned to it is a subview of what scrolls: it is put back at the
 // top of the screen as the table moves. Only placed: the bar was dressed by the page's passes.
@@ -994,6 +1049,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    [self showSearchFocus];
     // UIKit makes the bar's Back and title once the push has settled.
     __weak SGModPage *weak = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

@@ -135,6 +135,7 @@ SGModRow *SGMotionSourcesRow(void) {
                                  allSources(), ^NSArray<NSString *> * { return SGMotionSourceOrder(); },
                                  ^(NSArray<NSString *> *keys) { [NSUserDefaults.standardUserDefaults setObject:keys forKey:SGKeyMotionSources]; });
     });
+    row.searchAliases = @[@"Canvas", @"Apple Music artwork"];
     row.value = ^NSString * {
         NSArray<NSString *> *order = SGMotionSourceOrder();
         if (!order.count) return @"Off";

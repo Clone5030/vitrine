@@ -164,21 +164,20 @@ static SGModRow *strengthRow(NSString *key, void (^changed)(void)) {
 
 // The cards, `preview` told when something it reads out changes and shown the slider's taps, `explain` run by a
 // tap on the row that says iOS's Music Haptics is off.
-static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^explain)(void)) {
+static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), void (^explain)(void)) {
     SGMigrateMusicHaptics();
-    __weak SGVibrationsPreview *weakPreview = preview;
     SGModRow *controls = SGSwitchRow(@"Controls", nil, SGKeyControlHaptics);
-    controls.changed = ^(BOOL on) { [weakPreview reload]; };
+    controls.changed = ^(BOOL on) { [preview() reload]; };
     SGModRow *controlStrength = strengthRow(SGKeyControlStrength, ^{
         // Felt as it is set, and seen: a tap at the new strength with each step, and its ripple.
         SGPlayFeedback(SGFeedbackAdd);
-        [weakPreview rippleAt:SGHapticsStrength(SGKeyControlStrength)];
+        [preview() rippleAt:SGHapticsStrength(SGKeyControlStrength)];
     });
     controlStrength.waitsOn = SGKeyControlHaptics;
 
     void (^switched)(BOOL) = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGMusicHapticsSwitchesChangedNotification object:nil];
-        [weakPreview reload];
+        [preview() reload];
     };
     SGModRow *music = SGOptionRow(@"Music Haptics", nil, SGKeyMusicHaptics);
     music.info = kMusicInfo;
@@ -187,7 +186,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^ex
         // As Controls' Strength: a kick at the new strength with each step, and its ripple.
         SGMusicHapticsSettingsChanged();
         SGMusicHapticsPreview();
-        [weakPreview rippleAt:SGHapticsStrength(SGKeyMusicStrength) / 2];
+        [preview() rippleAt:SGHapticsStrength(SGKeyMusicStrength) / 2];
     });
     musicStrength.waitsOn = SGKeyMusicHaptics;
     SGModRow *follows = SGChoiceRow(@"Follows", nil, SGKeyMusicFollows, followsNames(), SGMusicFollowsEverything);
@@ -254,6 +253,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^ex
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.preview = [SGVibrationsPreview new];
     self.tableView.tableHeaderView = self.preview;
     // Music Haptics turned on or off in Accessibility, or its status updated, while the page is open.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(systemMusicHapticsChanged:) name:SGSystemMusicHapticsChangedNotification object:nil];
@@ -313,11 +313,9 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *preview, void (^ex
 @end
 
 UIViewController *SGVibrationsSettingsPage(void) {
-    SGVibrationsPreview *preview = [SGVibrationsPreview new];
     __block __weak SGVibrationsPage *weakPage;
-    NSArray<SGModSection *> *cards = sections(preview, ^{ [weakPage explainBackground]; });
+    NSArray<SGModSection *> *cards = sections(^SGVibrationsPreview *{ return weakPage.preview; }, ^{ [weakPage explainBackground]; });
     SGVibrationsPage *page = [[SGVibrationsPage alloc] initWithTitle:@"Vibrations" intro:nil sections:cards footer:nil];
-    page.preview = preview;
     weakPage = page;
     return page;
 }

@@ -12,6 +12,7 @@
 #import "AudioEffects.h"
 
 UIViewController *SGDSPSettingsPage(void);
+NSArray<NSString *> *SGDSPSettingsSearchTerms(void);
 // What the Mod Settings row reads out: Off, On, or how many effects are on.
 NSString *SGDSPSummary(void);
 

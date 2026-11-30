@@ -45,7 +45,7 @@ static UIViewController *martiniPage(void) {
 UIViewController *SGLabsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Labs" intro:@"Unreleased features; some do nothing on your version. Changes apply after you restart Spotify." sections:known(@[
         SGSection(nil, @[
-            SGWithSymbol(SGPageRow(@"AI Chat (Martini)", ^UIViewController *{ return martiniPage(); }), @"bubble.left.and.bubble.right"),
+            SGWithSymbol(SGIndexedPageRow(@"AI Chat (Martini)", ^UIViewController *{ return martiniPage(); }), @"bubble.left.and.bubble.right"),
         ]),
         SGSection(@"Library", @[
             SGFlagRow(@"Local files from the Files app", @"ios-feature-localfiles.documents_enabled"),
