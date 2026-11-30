@@ -48,7 +48,7 @@
 // Those buffers are in the unit's output format, the hardware's, not the one Spotify hands the unit
 // (harness/audio-effects/sim), so the fallback's unit is made for that one.
 //
-// Speed and pitch last until Spotify quits.
+// Explicit speed and pitch choices survive relaunch unless disabled.
 //
 // The music's render notify also scales each finished buffer by the gain SGPlayerSetGain asks for (the sleep
 // timer's fade), in the chain or not.
@@ -83,6 +83,23 @@ enum { kMaxOutputs = 8, kMaxWatchers = 4 };
 #pragma mark - shared between the threads
 
 static float sg_speed = 1, sg_semitones;     // main thread
+static float sg_restoreSpeed = 1;           // pending until a connected mixer is available
+static NSString *const kSavedSpeed = @"spotifyglass.speed.savedRate";
+static NSString *const kSavedPitch = @"spotifyglass.speed.savedPitch";
+
+static float savedValue(NSString *key, float fallback, float low, float high) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
+    if (![value isKindOfClass:NSNumber.class]) return fallback;
+    float number = [value floatValue];
+    return isfinite(number) ? MAX(low, MIN(high, number)) : fallback;
+}
+
+static void saveValue(NSString *key, float value) {
+    if (!SGEnabled(SGKeyRememberSpeedPitch) || !isfinite(value)) return;
+    SGPrefsWriteUnmemoized(^{
+        [NSUserDefaults.standardUserDefaults setFloat:value forKey:key];
+    });
+}
 static atomic_uint sg_speedBits;             // sg_speed for SPTPlayerState, read on any thread
 
 typedef struct {
@@ -1009,7 +1026,14 @@ static void apply(void) {
 // a change of output took it out.
 static void applyToFormat(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (sg_speed != 1 || sg_semitones != 0) apply();
+        // Do not change Spotify's playback clock until the mixer can really
+        // apply the saved rate. The ordinary setter arms the clock correctly.
+        if (sg_restoreSpeed != 1 && tapped()) {
+            float rate = sg_restoreSpeed;
+            sg_restoreSpeed = 1;
+            if (SGEnabled(SGKeyRememberSpeedPitch)) SGSetPlayerSpeed(rate);
+            else if (sg_speed != 1 || sg_semitones != 0) apply();
+        } else if (sg_speed != 1 || sg_semitones != 0) apply();
     });
 }
 
@@ -1127,6 +1151,29 @@ void SGSetPlayerPitch(float semitones) {
     if (!sg_reachable && !tapped()) return;
     sg_semitones = semitones;
     apply();
+}
+
+void SGRememberPlayerSpeed(void) {
+    if (!tapped()) return;
+    sg_restoreSpeed = 1;
+    saveValue(kSavedSpeed, sg_speed);
+}
+
+void SGRememberPlayerPitch(void) {
+    if (SGPlayerPitchAvailable()) saveValue(kSavedPitch, sg_semitones);
+}
+
+void SGPlayerRememberSpeedPitchChanged(BOOL on) {
+    if (on) {
+        saveValue(kSavedSpeed, sg_restoreSpeed != 1 ? sg_restoreSpeed : sg_speed);
+        saveValue(kSavedPitch, sg_semitones);
+    } else {
+        sg_restoreSpeed = 1;
+        SGPrefsWriteUnmemoized(^{
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:kSavedSpeed];
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:kSavedPitch];
+        });
+    }
 }
 
 BOOL SGPlayerPitchFollowsSpeed(void) {
@@ -1323,6 +1370,10 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
 @end
 
 %ctor {
+    if (SGEnabled(SGKeyRememberSpeedPitch)) {
+        sg_restoreSpeed = savedValue(kSavedSpeed, 1, 0.5f, 2);
+        sg_semitones = savedValue(kSavedPitch, 0, -12, 12);
+    }
     storeFloat(&sg_speedBits, 1);
     storeFloat(&sg_gainBits, 1);
     rebind();

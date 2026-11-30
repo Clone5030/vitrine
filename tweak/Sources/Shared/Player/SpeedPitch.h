@@ -8,7 +8,7 @@
 //                        Spotify's outputs kept apart, one of them the music's (SGPlayerMusicOutput)
 //     SGTimePitch.m      Apple's time and pitch unit, pulling the mixer or working in place
 //
-// Speed and pitch last until Spotify quits; neither is stored.
+// Explicit slider choices can survive relaunch; temporary hold-to-speed is not stored.
 // Threading: main thread only, except what SGTimePitch.h says runs on the render thread.
 #import <UIKit/UIKit.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -31,6 +31,11 @@ void SGSetPlayerSpeed(double speed);
 // Semitones Spotify's output is moved by, 0 when it is not.
 float SGPlayerPitch(void);
 void SGSetPlayerPitch(float semitones);
+#define SGKeyRememberSpeedPitch @"spotifyglass.speed.remember"
+// Only explicit slider choices (not a temporary artwork hold) are persisted.
+void SGRememberPlayerSpeed(void);
+void SGRememberPlayerPitch(void);
+void SGPlayerRememberSpeedPitchChanged(BOOL on);
 // Speed and pitch move together, like a record, by resampling rather than the time stretch. On until
 // switched off, from the switch under the two sliders.
 #define SGKeyPitchFollowsSpeed @"spotifyglass.speed.pitchFollows"

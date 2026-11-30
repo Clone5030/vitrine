@@ -450,6 +450,7 @@ static NSString *pitchText(float pitch) {
     _speedPending = NO;
     _speedSentAt = CACurrentMediaTime();
     SGSetPlayerSpeed(_shownSpeed);
+    SGRememberPlayerSpeed();
 }
 
 - (void)sliderMoved:(UISlider *)slider {
@@ -480,6 +481,7 @@ static NSString *pitchText(float pitch) {
         if (pitch == 0 || _shownPitch == 0) SGPlayFeedback(SGFeedbackDetent);
         _shownPitch = pitch;
         SGSetPlayerPitch(pitch);
+        SGRememberPlayerPitch();
     }
     [self showValues];
 }
@@ -523,6 +525,7 @@ static NSString *pitchText(float pitch) {
 - (void)resetPitch {
     _shownPitch = 0;
     SGSetPlayerPitch(0);
+    SGRememberPlayerPitch();
     [_pitch setValue:0 animated:YES];
     [self showValues];
 }
