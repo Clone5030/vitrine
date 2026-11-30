@@ -831,7 +831,10 @@ UIView *SGRGlassTitleCapsule(UIView *holder, const void *key, CGFloat content, C
     if (!holder || content < 1) return nil;
     CGFloat width = MIN(MAX(content + 2 * SGRTitlePadding, SGRGlassCircleSize), room);
     if (isLast) SGRUnclipUpTo(holder, isLast);
-    return SGRGlassCapsuleInside(holder, key, CGSizeMake(width, SGRGlassCircleSize), NO);
+    static char kTitleDimKey;
+    UIView *pane = SGRGlassCapsuleInside(holder, key, CGSizeMake(width, SGRGlassCircleSize), NO);
+    SGRDarkenGlass(pane, &kTitleDimKey, SGRGlassCircleSize / 2, SGRBarDim);
+    return pane;
 }
 
 #pragma mark - a sheet's pane

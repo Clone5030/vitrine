@@ -1005,20 +1005,12 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [self updateSettingsInsets];
-    SGDressPageBar(self);
 }
 
 - (void)updateSettingsInsets { SGInsetForBars(self.tableView); }
 
-// The page is its own table, so the glass Back pinned to it is a subview of what scrolls: it is put back at the
-// top of the screen as the table moves. Only placed: the bar was dressed by the page's passes.
-- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
-    SGPlacePageBar(self);
-}
-
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    SGDressPageBar(self);
     // Reloaded whether or not anything ticks: a choice row is showing whatever was picked on the
     // page it opened, which is gone by the time this one comes back, and may bring rows or take them.
     _shown = [self rowsToShow];
@@ -1050,16 +1042,6 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     [self showSearchFocus];
-    // UIKit makes the bar's Back and title once the push has settled.
-    __weak SGModPage *weak = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (weak) SGDressPageBar(weak);
-    });
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    SGUndressPageBar(self);
 }
 
 - (void)viewDidDisappear:(BOOL)animated {

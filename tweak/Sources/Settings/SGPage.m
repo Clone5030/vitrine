@@ -23,6 +23,32 @@ static BOOL sg_pagesConform;
     self.tableView.sectionHeaderTopPadding = 0;
 }
 
+// Every pushed settings page shares the same navigation chrome, not only
+// the pages built from SGModSection rows. The helpers gate the platform/look.
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    SGDressPageBar(self);
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    SGDressPageBar(self);
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    SGDressPageBar(self);
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    SGUndressPageBar(self);
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    SGPlacePageBar(self);
+}
+
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
     if (![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory])

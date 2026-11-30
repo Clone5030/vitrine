@@ -405,6 +405,7 @@ static UIView *hostOf(UIView *view) {
         });
         return discarding ? view : nil;
     }
+    if ([ident isEqualToString:@"GenAlpha.KidAccountCreation.CloseConfirmationDialog"]) return view;
     if ([ident isEqualToString:@"PopUp.Dialog"] || [ident isEqualToString:@"PlaylistsProfileVisibility.MakePublicDialog"]) return view;
     if ([ident isEqualToString:@"PopUpConfirmationDialog"]) {
         UIView *parent = view.superview;

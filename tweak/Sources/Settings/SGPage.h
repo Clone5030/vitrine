@@ -13,7 +13,8 @@ void SGOpenModSettings(UIView *source);
 
 // The redesign's bar over a page of the mod's that is on Spotify's own stack (Redesigned/Pages/ModPageBar.x): Spotify's blur
 // behind the bar gone, Back on glass and the title on a glass capsule. Declared here and defined there, so Settings needs
-// nothing of the redesign; both do nothing under the native look, on iOS 26 and for a page presented in a stack of its own.
+// nothing of the redesign; these do nothing under the native look, on iOS 26 and for a page presented in a stack of its own.
+// Legacy Glass extends this chrome to all SGPage subclasses on Spotify's stack.
 // A page calls the first as it appears and lays out, and the second as it goes. Cheap to call again.
 void SGDressPageBar(UIViewController *page);
 void SGUndressPageBar(UIViewController *page);
