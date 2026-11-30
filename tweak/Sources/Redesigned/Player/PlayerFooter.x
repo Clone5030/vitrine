@@ -292,6 +292,19 @@ static UIView *connectGlyphIn(UIView *holder) {
     return glyph;
 }
 
+// Compact now-playing bar only, on iOS 18 Legacy Glass: draw Apple's AirPlay
+// glyph when "Spotify's icons" is OFF, just like the full player. Preserve
+// Spotify's original Connect graphic when the preference is ON. The original
+// button, action, device status and accessibility remain untouched.
+void SGRPlayerAppleMiniConnectIn(UIView *bar) {
+    if (!bar || !SGBelowiOS26() || !SGUseLegacyGlass() || SGRPlayerSpotifyIcons()) return;
+    static char kMiniConnectKey;
+    UIView *connect = SGRFindByIdentifier(bar, @"Components.ConnectButtonOutputSwitcher", &kMiniConnectKey);
+    if (!connect) return;
+    UIImageView *image = (UIImageView *)connectGlyphIn(connect);
+    if ([image isKindOfClass:UIImageView.class]) standInForConnect(image);
+}
+
 // Connect is Spotify's control as wide as the device's name, with the glyph near its leading edge. With the
 // name hidden and the glyph in the middle, its touches would reach far past the glyph, over the queue, and
 // hardly before it. So the row's view that holds it takes touches only in a square over the glyph, the size

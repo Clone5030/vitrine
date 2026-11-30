@@ -51,6 +51,7 @@ BOOL SGRLegacyTabBarOn(void);
 // to them where SGRLegacyTabBarOn() says that bar is the one in place. SGRLegacyApplyTabBarMinimized makes the change
 // at once; SGRSetTabBarMinimized decides when it is made, for both bars.
 BOOL SGRLegacyTabBarMinimized(void);
+BOOL SGRLegacyNowPlayingHeld(void);
 void SGRLegacyApplyTabBarMinimized(BOOL minimized, BOOL animated);
 CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height);
 
