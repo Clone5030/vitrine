@@ -30,12 +30,12 @@ static BOOL sg_translating;
 
 static UIWindow *normalAppWindow(UIWindow *preferred) {
     if (preferred && !preferred.hidden && preferred.windowLevel == UIWindowLevelNormal &&
-        ![NSStringFromClass(preferred.class) isEqualToString:@"SGRSheetWindow"]) {
+        ![NSStringFromClass(preferred.class) isEqualToString:@"SGR26SheetWindow"]) {
         return preferred;
     }
     for (UIWindow *w in preferred.windowScene.windows) {
         if (!w.hidden && w.windowLevel == UIWindowLevelNormal &&
-            ![NSStringFromClass(w.class) isEqualToString:@"SGRSheetWindow"]) {
+            ![NSStringFromClass(w.class) isEqualToString:@"SGR26SheetWindow"]) {
             return w;
         }
     }
@@ -45,7 +45,7 @@ static UIWindow *normalAppWindow(UIWindow *preferred) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
         for (UIWindow *w in ((UIWindowScene *)scene).windows) {
             if (!w.hidden && w.windowLevel == UIWindowLevelNormal &&
-                ![NSStringFromClass(w.class) isEqualToString:@"SGRSheetWindow"]) {
+                ![NSStringFromClass(w.class) isEqualToString:@"SGR26SheetWindow"]) {
                 return w;
             }
         }
