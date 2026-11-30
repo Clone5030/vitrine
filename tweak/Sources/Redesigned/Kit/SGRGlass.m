@@ -693,7 +693,7 @@ CGFloat SGRSheetCornerRadius(void) {
 
 // The pane, the corners and the stripped grey of one sheet view `v`: what SGRGlassSheetChrome does once it has
 // found the sheet by its identifier, and what a sheet with no such identifier (the share menu's) gets by name.
-static char kSheetChromeGlassKey, kSheetOriginalKey, kShadowHeldKey;
+static char kSheetChromeGlassKey, kSheetOriginalKey, kShadowHeldKey, kQueueSheetKey, kQueueDimFollowerKey;
 
 // UIKit's shadow round a presented sheet: the UIDropShadowView the pane sits in, a few plain views up.
 static UIView *dropShadowOf(UIView *v) {
@@ -719,14 +719,156 @@ BOOL SGRSheetShadowHeld(CALayer *layer) {
     return objc_getAssociatedObject(layer, &kShadowHeldKey) != nil;
 }
 
+// A detent animation may move the presentation-layer opacity and fill after
+// the controller's last layout. Reading the model alone races the backdrop.
+// Track only the active Queue's dimming film, without restyling the sheet or
+// installing a global observer. All other sheets retain their previous policy.
+static UIView *sheetDimmer(UIView *shadow) {
+    for (UIView *sibling in shadow.superview.subviews) {
+        if ([sibling.accessibilityIdentifier isEqualToString:@"Components.UI.SheetPresentation.Dimming"]) return sibling;
+    }
+    return nil;
+}
+
+@interface SGRQueueDimFollower : NSObject
+@property (nonatomic, weak) UIView *pane;
+@property (nonatomic, weak) UIView *glass;
+@property (nonatomic, strong) CADisplayLink *link;
+@property (nonatomic) CGFloat lastFilm;
+@property (nonatomic) CFTimeInterval lastMotion;
+@property (nonatomic, strong) NSHashTable<UIPanGestureRecognizer *> *pans;
+- (void)wake;
+- (void)watchPans;
+- (void)detach;
+@end
+
+@implementation SGRQueueDimFollower
+- (BOOL)isAttached {
+    return self.pane.window && self.glass.superview == self.pane &&
+        objc_getAssociatedObject(self.pane, &kQueueSheetKey) != nil;
+}
+
+- (void)applyDimmer:(CALayer *)dimmer {
+    UIView *glass = self.glass;
+    CALayer *drawn = dimmer.presentationLayer ?: dimmer;
+    CGColorRef fill = drawn.backgroundColor;
+    CGFloat external = drawn && !drawn.hidden && fill ? CGColorGetAlpha(fill) * drawn.opacity : 0;
+    external = MAX(0, MIN(1, external));
+    CGFloat film = external >= kUndimmedSheetDim ? 0 :
+        (kUndimmedSheetDim - external) / (1 - external);
+    // Quantization avoids writing an identical tint every frame at rest.
+    if (fabs(film - self.lastFilm) < 0.002 && objc_getAssociatedObject(glassContent(glass), &kSheetDimKey)) return;
+    self.lastFilm = film;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [UIView performWithoutAnimation:^{ SGRDimSheetGlass(glass, film); }];
+    UIView *dim = objc_getAssociatedObject(glassContent(glass), &kSheetDimKey);
+    dim.accessibilityIdentifier = @"Vitrine.Queue.DimmingFilm";
+    [CATransaction commit];
+}
+- (void)stop {
+    [self.link invalidate];
+    self.link = nil;
+}
+
+- (void)tick:(CADisplayLink *)link {
+    if (![self isAttached]) {
+        [self detach];
+        return;
+    }
+    if (SGRReduceTransparency()) {
+        SGRDimSheetGlass(self.glass, 1);
+        self.lastFilm = -1;
+        [self stop];
+        return;
+    }
+    CALayer *dimmer = sheetDimmer(dropShadowOf(self.pane)).layer;
+    [self applyDimmer:dimmer];
+    for (UIPanGestureRecognizer *pan in self.pans) {
+        if (pan.state == UIGestureRecognizerStateBegan || pan.state == UIGestureRecognizerStateChanged)
+            return;
+    }
+
+    CALayer *paneLayer = self.pane.layer;
+    CALayer *drawnPane = paneLayer.presentationLayer;
+    CALayer *drawnDimmer = dimmer.presentationLayer;
+    CGColorRef drawnFill = drawnDimmer.backgroundColor, modelFill = dimmer.backgroundColor;
+    CGFloat drawnAlpha = drawnFill ? CGColorGetAlpha(drawnFill) : 0;
+    CGFloat modelAlpha = modelFill ? CGColorGetAlpha(modelFill) : 0;
+    CGRect drawnFrame = drawnPane.frame, frame = paneLayer.frame;
+    BOOL paneMoving = drawnPane && (fabs(CGRectGetMinY(drawnFrame) - CGRectGetMinY(frame)) > 0.25 ||
+        fabs(CGRectGetHeight(drawnFrame) - CGRectGetHeight(frame)) > 0.25);
+    BOOL moving = paneMoving ||
+        (drawnDimmer && (fabs(drawnDimmer.opacity - dimmer.opacity) > 0.002 ||
+            fabs(drawnAlpha - modelAlpha) > 0.002));
+    CFTimeInterval now = CACurrentMediaTime();
+    if (moving) self.lastMotion = now;
+    // Allow the animation transaction or the drag's settling animation to begin.
+    if (now - self.lastMotion >= 0.10) [self stop];
+}
+
+- (void)wake {
+    if (![self isAttached]) return;
+    if (SGRReduceTransparency()) {
+        SGRDimSheetGlass(self.glass, 1);
+        self.lastFilm = -1;
+        [self stop];
+        return;
+    }
+    self.lastMotion = CACurrentMediaTime();
+    [self applyDimmer:sheetDimmer(dropShadowOf(self.pane)).layer];
+    if (self.link) return;
+    self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+    [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+
+- (void)panChanged:(UIPanGestureRecognizer *)pan {
+    [self wake];
+}
+
+- (void)watchPans {
+    if (!self.pans) self.pans = [NSHashTable weakObjectsHashTable];
+    for (UIView *view = self.pane; view && view != view.window; view = view.superview) {
+        for (UIGestureRecognizer *gesture in view.gestureRecognizers) {
+            if (![gesture isKindOfClass:UIPanGestureRecognizer.class]) continue;
+            UIPanGestureRecognizer *pan = (UIPanGestureRecognizer *)gesture;
+            if ([self.pans containsObject:pan]) continue;
+            [pan addTarget:self action:@selector(panChanged:)];
+            [self.pans addObject:pan];
+        }
+    }
+}
+
+- (void)detach {
+    [self stop];
+    for (UIPanGestureRecognizer *pan in self.pans) [pan removeTarget:self action:@selector(panChanged:)];
+    [self.pans removeAllObjects];
+}
+@end
+
 static void fitSheetSurroundings(UIView *v, UIView *glass) {
     UIView *shadow = dropShadowOf(v);
     if (shadow && !SGRSheetShadowHeld(shadow.layer)) objc_setAssociatedObject(shadow.layer, &kShadowHeldKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (shadow.layer.shadowOpacity > 0) shadow.layer.shadowOpacity = 0;
-    UIView *dimming = nil;
-    for (UIView *sibling in shadow.superview.subviews) {
-        if ([sibling.accessibilityIdentifier isEqualToString:@"Components.UI.SheetPresentation.Dimming"]) dimming = sibling;
+    if (objc_getAssociatedObject(v, &kQueueSheetKey)) {
+        SGRQueueDimFollower *follower = objc_getAssociatedObject(v, &kQueueDimFollowerKey);
+        if (!follower) {
+            follower = [SGRQueueDimFollower new];
+            follower.pane = v;
+            follower.lastFilm = -1;
+            SGRWatchLayout(v, ^(UIView *pane) {
+                SGRQueueDimFollower *current = objc_getAssociatedObject(pane, &kQueueDimFollowerKey);
+                [current watchPans];
+                [current wake];
+            });
+            objc_setAssociatedObject(v, &kQueueDimFollowerKey, follower, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        follower.glass = glass;
+        [follower watchPans];
+        [follower wake];
+        return;
     }
+    UIView *dimming = sheetDimmer(shadow);
     if (!dimming || SGRReduceTransparency()) return;
     CGColorRef fill = dimming.layer.backgroundColor;
     BOOL undimmed = !fill || CGColorGetAlpha(fill) < 0.05;
@@ -787,6 +929,15 @@ UIView *SGRGlassSheetChrome(UIView *content) {
     return pane ? chromeSheetView(pane) : nil;
 }
 
+UIView *SGRGlassQueueSheetChrome(UIView *content) {
+    if (@available(iOS 26.0, *)) return nil;
+    UIView *pane = SGRSheetPaneOf(content);
+    if (!pane) return nil;
+    if (SGUseLegacyGlass() && !objc_getAssociatedObject(pane, &kQueueSheetKey))
+        objc_setAssociatedObject(pane, &kQueueSheetKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return SGRGlassSheetChrome(content);
+}
+
 UIView *SGRGlassSheetView(UIView *sheet) {
     if (@available(iOS 26.0, *)) return nil;
     return sheet ? chromeSheetView(sheet) : nil;
@@ -794,6 +945,11 @@ UIView *SGRGlassSheetView(UIView *sheet) {
 
 void SGRRemoveSheetGlass(UIView *sheet) {
     if (!sheet) return;
+    SGRQueueDimFollower *follower = objc_getAssociatedObject(sheet, &kQueueDimFollowerKey);
+    [follower detach];
+    objc_setAssociatedObject(sheet, &kQueueDimFollowerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(sheet, &kQueueSheetKey))
+        objc_setAssociatedObject(sheet, &kQueueSheetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *glass = objc_getAssociatedObject(sheet, &kSheetChromeGlassKey);
     NSDictionary *original = objc_getAssociatedObject(sheet, &kSheetOriginalKey);
     if (!glass && !original) return;

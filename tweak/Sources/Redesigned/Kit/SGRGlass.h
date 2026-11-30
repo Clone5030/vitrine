@@ -96,6 +96,8 @@ UIView *SGRDarkenGlass(UIView *pane, const void *key, CGFloat radius, CGFloat al
 // at that list and leaves its rows alone. Also records the sheet in sgr_sheetChromeRoot (SGRRepaint.h), whose
 // hook keeps the fill clear when Spotify paints it back.
 UIView *SGRGlassSheetChrome(UIView *content);
+// Queue only: continuous compensation for the detent dimming transition.
+UIView *SGRGlassQueueSheetChrome(UIView *content);
 // The pane of the sheet `navigation` is presented in (its view's superview): a card at least 300pt wide with a gap
 // above it, never as tall as the screen. Nil for a navigation controller that is not in such a sheet.
 UIView *SGRSheetPaneOfNavigation(UINavigationController *navigation);
