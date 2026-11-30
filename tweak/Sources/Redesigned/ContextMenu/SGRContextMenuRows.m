@@ -1,3 +1,4 @@
+#import <objc/runtime.h>
 #import "SGRContextMenuRows.h"
 #import "Core/SGCore.h"
 
@@ -143,4 +144,75 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
     row.enabled = rowEnabled(table, path, cell, labels[0]);
     row.checked = SGRContextMenuChecked(cell);
     return row;
+}
+
+static __weak UIView *sg_libraryCreateSource;
+static CFTimeInterval sg_libraryCreateAt;
+
+@interface SGRLibraryCreateTouch : NSObject <UIGestureRecognizerDelegate>
+- (void)markSource:(UILongPressGestureRecognizer *)touch;
+@end
+
+@implementation SGRLibraryCreateTouch
+- (void)markSource:(UILongPressGestureRecognizer *)touch {
+    if (touch.state != UIGestureRecognizerStateBegan) return;
+    sg_libraryCreateSource = touch.view;
+    sg_libraryCreateAt = CACurrentMediaTime();
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture
+        shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YES;
+}
+@end
+
+void SGRWatchLibraryCreateMenu(UIView *source) {
+    if (![source isKindOfClass:UIControl.class]) return;
+    static char kWatched;
+    if (objc_getAssociatedObject(source, &kWatched)) return;
+    SGRLibraryCreateTouch *observer = [SGRLibraryCreateTouch new];
+    UILongPressGestureRecognizer *touch = [[UILongPressGestureRecognizer alloc] initWithTarget:observer action:@selector(markSource:)];
+    touch.minimumPressDuration = 0;
+    touch.cancelsTouchesInView = NO;
+    touch.delaysTouchesEnded = NO;
+    touch.delegate = observer;
+    [source addGestureRecognizer:touch];
+    objc_setAssociatedObject(source, &kWatched, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+UIView *SGRTakeLibraryCreateSource(void) {
+    UIView *source = sg_libraryCreateSource;
+    sg_libraryCreateSource = nil;
+    return source.window && CACurrentMediaTime() - sg_libraryCreateAt < 2 ? source : nil;
+}
+
+Class SGRLibraryCreateSheetClass(void) {
+    static Class sheetClass;
+    if (!sheetClass) sheetClass = NSClassFromString(@"_TtC30PlaylistCreation_SheetPageImpl35BICreatePlaylistSheetViewController");
+    return sheetClass;
+}
+
+NSArray<SGRSheetRow *> *SGRReadLibraryCreateRows(UIView *root) {
+    [root layoutIfNeeded];
+    NSMutableArray<SGRSheetRow *> *rows = [NSMutableArray array];
+    SGForEachView(root, ^(UIView *view) {
+        if (![view isKindOfClass:UIControl.class] ||
+            ![view.accessibilityIdentifier isEqualToString:@"Components.UI.CreateMenuItemRow"] ||
+            !SGRContextMenuShowsIn(view, root)) return;
+        // Skip promotional badges while choosing the action title.
+        NSArray<UILabel *> *labels = [SGRContextMenuLabels(view) filteredArrayUsingPredicate:
+            [NSPredicate predicateWithBlock:^BOOL(UILabel *label, NSDictionary *bindings) {
+                NSString *text = [label.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                return text.length && [text caseInsensitiveCompare:@"Beta"] != NSOrderedSame &&
+                       [text caseInsensitiveCompare:@"New"] != NSOrderedSame;
+            }]];
+        if (!labels.count) return;
+        SGRSheetRow *row = [SGRSheetRow new];
+        row.control = (UIControl *)view;
+        row.title = labels.firstObject.text;
+        row.image = SGRContextMenuGlyph(view, row.title);
+        row.enabled = row.control.enabled;
+        [rows addObject:row];
+    });
+    return rows;
 }

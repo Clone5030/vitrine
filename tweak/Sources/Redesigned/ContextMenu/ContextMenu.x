@@ -104,11 +104,11 @@ static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_quickSeen;
 static UIViewController *sheetIn(UIViewController *presented) {
     static Class sheetClass;
     if (!sheetClass) sheetClass = NSClassFromString(kSheetClass);
-    if (!presented || !sheetClass) return nil;
-    if ([presented isKindOfClass:sheetClass]) return presented;
+    if (!presented) return nil;
+    if ([presented isKindOfClass:sheetClass] || [presented isKindOfClass:SGRLibraryCreateSheetClass()]) return presented;
     if ([presented isKindOfClass:UINavigationController.class]) {
         UIViewController *root = ((UINavigationController *)presented).viewControllers.firstObject;
-        if ([root isKindOfClass:sheetClass]) return root;
+        if ([root isKindOfClass:sheetClass] || [root isKindOfClass:SGRLibraryCreateSheetClass()]) return root;
     }
     for (UIViewController *child in presented.childViewControllers) {
         UIViewController *sheet = sheetIn(child);
@@ -491,6 +491,10 @@ static void raiseHost(UIWindow *window) {
 // asked for, so the time they take is not the menu's.
 - (void)present {
     if (self.displayed || self.ended || self.revealed) return;
+    if ([self.sheet isKindOfClass:SGRLibraryCreateSheetClass()] && ![self readRows]) {
+        [self reveal];
+        return;
+    }
     if (!_whenRead) _whenRead = [NSMutableArray array];
     SGRMenuAnchor *anchor = self.anchor;
     if (!anchor.window || !self.presented.presentingViewController) {
@@ -809,7 +813,8 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
 // A row picked as a tap on it would be, on the hidden sheet.
 - (void)press:(SGRSheetRow *)row {
     if (row.control) {
-        [row.control sendActionsForControlEvents:UIControlEventTouchUpInside];
+        if ([self.sheet isKindOfClass:SGRLibraryCreateSheetClass()]) SGRActivate(row.control);
+        else [row.control sendActionsForControlEvents:UIControlEventTouchUpInside];
         return;
     }
     UITableView *table = _table;
@@ -1313,6 +1318,12 @@ static void rememberPage(NSString *kind) {
 // Reads the sheet's rows once it has them, and runs what waited for them. Whether they are read.
 - (BOOL)readRows {
     if (_groups) return YES;
+    if ([self.sheet isKindOfClass:SGRLibraryCreateSheetClass()]) {
+        NSArray<SGRSheetRow *> *rows = SGRReadLibraryCreateRows(self.sheet.viewIfLoaded);
+        if (!rows.count) return NO;
+        _groups = @[rows];
+        return YES;
+    }
     UITableView *table = tableIn(self.sheet.viewIfLoaded, 0);
     if (!table || rowCount(table) == 0) return NO;
     SGAlbumQueueInstall(self.sheet);
@@ -1796,7 +1807,8 @@ static void pageKinds(UIView *button, SGRMenuSession *session) {
 // `via` says which way in asked, for the log.
 static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     BOOL recent = claimRecent();
-    if (!sheetIn(presented)) {
+    UIViewController *sheet = sheetIn(presented);
+    if (!sheet) {
         if (recent) SGLog(@"system menu: %@ presented soon after a page's ⋯ touch holds no ⋯ sheet (%@)", NSStringFromClass(presented.class),
                           controllersIn(presented));
         return nil;
@@ -1808,7 +1820,8 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
         return nil;
     }
     if (sg_pageSheet && outermost(presented) == sg_pageSheet) return nil;
-    UIView *button = SGRPinnedMoreRecentButton();
+    BOOL library = [sheet isKindOfClass:SGRLibraryCreateSheetClass()];
+    UIView *button = library ? SGRTakeLibraryCreateSource() : SGRPinnedMoreRecentButton();
     CFTimeInterval touchedAt = 0;
     if (!button) {
         whyNot(via, recent, @"no page's ⋯ was touched");
@@ -1833,7 +1846,7 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     session.takenAt = CACurrentMediaTime();
     session.presented = presented;
     session.anchor = anchorIn(button);
-    pageKinds(button, session);
+    if (!library) pageKinds(button, session);
     objc_setAssociatedObject(presented, &kSessionKey, session, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLog(@"system menu: the ⋯ sheet taken over %@ (%@)", via, session.items ? @"the player's" : @"a page's");
     return session;
@@ -1999,5 +2012,15 @@ static void watchPinnedMore(SGRMirrorButton *button) {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
     %init;
     SGRPinnedMoreHook = watchPinnedMore;
+    SGRPassController(SGRLibraryCreateSheetClass(), ^(UIViewController *controller) {
+        SGRMenuSession *session = sessionFor(controller, NO);
+        if (!session) {
+            UIViewController *outer = outermost(controller);
+            if (!outer.isBeingPresented && !controller.viewIfLoaded.window) return;
+            session = takeOver(outer, @"as the create sheet appears");
+            if (session) openWhenUp(session, controller, 0);
+        }
+        if (session && !session.revealed) [session hide];
+    });
     SGRequireClasses(@[kSheetClass]);
 }
