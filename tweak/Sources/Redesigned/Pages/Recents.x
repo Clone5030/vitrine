@@ -30,8 +30,11 @@ static char kListKey, kHeaderKey;
 
 // What shares the stack with the list: the row of chips.
 static UIView *chipsBesides(UIView *list) {
+    // Find the FilterChipsElement beside the list. The plain 143pt header
+    // placeholder can precede it.
     for (UIView *sub in list.superview.subviews) {
-        if (sub != list) return sub;
+        if (sub != list && [NSStringFromClass(sub.class) containsString:@"FilterChipsElement"])
+            return sub;
     }
     return nil;
 }
@@ -76,6 +79,17 @@ static void watchChips(UIView *chips) {
 static void dress(UIViewController *page) {
     SGRDressBarPage(page);
     UIView *view = page.viewIfLoaded;
+    // Spotify adds a 143pt solid-black underlay (91pt navigation + 52pt
+    // filter row). Let the list scroll underneath the floating glass chips.
+    SGForEachView(view, ^(UIView *v) {
+        if (![v isMemberOfClass:UIView.class] || fabs(v.bounds.size.height - 143) > 1 ||
+            fabs(v.bounds.size.width - view.bounds.size.width) > 1) return;
+        if (SGIsBaseSurface(v.layer.backgroundColor)) {
+            v.backgroundColor = UIColor.clearColor;
+            v.layer.backgroundColor = NULL;
+            SGRHoldClear(v);
+        }
+    });
     if (!view.window) return;
     UICollectionView *list = SGRPageListIn(view, &kListKey);
     if (!list) return;

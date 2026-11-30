@@ -359,8 +359,7 @@ static void pinTrailing(UIView *view, UIView *more, UIView *extra) {
 static void punchBack(UINavigationBar *bar, UIView *back, BOOL clearEntireBackground) {
     UIView *background = SGRChildNamed(bar, @"_UIBarBackground");
     if (!background || !back.window) return;
-    // Legacy mod settings float over their own content: neither Spotify's
-    // external blur nor UIKit's scroll-edge background should cover it.
+    // Floating bars clear the entire UIKit background while their page owns the bar.
     // Track the full mask with the same ownership as the ordinary Back hole,
     // so a subsequent dressed Spotify page restores its normal background.
     BOOL owned = objc_getAssociatedObject(bar, &kBarBackgroundKey) == background;
@@ -389,7 +388,7 @@ static void punchBack(UINavigationBar *bar, UIView *back, BOOL clearEntireBackgr
     [CATransaction commit];
 }
 
-void SGRDressBarPage(UIViewController *page) {
+static void dressBarPage(UIViewController *page, BOOL clearBackground) {
     UIView *view = page.viewIfLoaded;
     UINavigationController *navigation = page.navigationController;
     if (!view.window || !navigation || !isOnScreen(page, navigation)) return;
@@ -414,7 +413,7 @@ void SGRDressBarPage(UIViewController *page) {
     // The bar is above the page and would take the touches meant for the buttons pinned to it.
     if (bar.userInteractionEnabled) bar.userInteractionEnabled = NO;
 
-    BOOL clearEntireBackground = SGUseLegacyGlass() && [page isKindOfClass:SGPage.class];
+    BOOL clearEntireBackground = clearBackground || (SGUseLegacyGlass() && [page isKindOfClass:SGPage.class]);
     UIView *back = SGRChildNamed(content, @"_UIButtonBarButton");
     UIView *item = back ? nil : leadingItemOf(content);
     conceal(back ?: item);
@@ -449,6 +448,14 @@ void SGRDressBarPage(UIViewController *page) {
         glassTitle(title);
         watchTitle(title);
     }
+}
+
+void SGRDressBarPage(UIViewController *page) {
+    dressBarPage(page, NO);
+}
+
+void SGRDressBarPageClearBackground(UIViewController *page) {
+    dressBarPage(page, YES);
 }
 
 void SGRDressBarPageBackOnly(UIViewController *page) {

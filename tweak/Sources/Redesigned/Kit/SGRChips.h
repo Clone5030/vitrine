@@ -13,6 +13,8 @@
 // Dresses every chip under `root` and watches each for its own layout, so a row laid out again at new widths (a
 // chip picked) sizes the glass again. Cheap to call on every pass.
 void SGRGlassChipsIn(UIView *root);
+// A single Encore_ChipsKit chip when the caller already walks the page.
+void SGRGlassEncoreChip(UIView *chip);
 
 // A selected chip is a solid colour of Spotify's (the library's green). Below iOS 26 it is glass with that colour as
 // its tint instead: the colour made translucent over the chip's glass capsule, so the glass shows through it.

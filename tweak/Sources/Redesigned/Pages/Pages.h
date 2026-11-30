@@ -48,6 +48,8 @@ UIView *SGRGalleryPageOf(UIView *view);
 // Dresses the bar of the navigation controller `page` is in, while `page` is the one on screen: from its layout
 // passes and as it appears. Cheap to call again.
 void SGRDressBarPage(UIViewController *page);
+// Pin the usual controls and mask the whole bar background until the page leaves.
+void SGRDressBarPageClearBackground(UIViewController *page);
 // The same for a page whose bar has no title (the profile's Add playlist page: an empty SwiftUI item in the title control):
 // Back is pinned and the blur is gone as above, and the title carries no capsule, however the control is laid out.
 // Given back with the rest, by SGRUndressBarPage.
