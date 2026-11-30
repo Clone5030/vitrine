@@ -225,11 +225,20 @@ static void dropDJHeading(UIView *content, BOOL isDJ) {
     }
 }
 
+static BOOL isNewMusicFridayBanner(UIView *root) {
+    if (!SGBelowiOS26() || !SGUseLegacyGlass()) return NO;
+    UIImageView *image = SGRHomeFridayBannerImageIn(root);
+    if (image.image) SGRHomeTintFridayBanner(root, image.image);
+    return image != nil;
+}
+
 static SGRHomeKind kindOf(UIView *content, NSString **rootName, BOOL isDJ) {
     UIView *root = content.subviews.firstObject.subviews.firstObject;
     if (!root) return SGRHomeKindPending;
     *rootName = NSStringFromClass(root.class);
     if (isDJ) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
+    if ([*rootName containsString:@"Discovery_BannerKit.FullBleedBannerElementView"] &&
+        isNewMusicFridayBanner(root)) return SGRHomeKindKeep;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     if (shelf && [root isKindOfClass:shelf]) return shelfKind(root);

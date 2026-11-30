@@ -24,6 +24,7 @@
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Home/Home.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Settings/SGPage.h"
 #import "Shared/Navigation/TabItems.h"
@@ -1404,6 +1405,7 @@ static void alignTabContent(UITabBar *bar) {
     self.lastRealItem = item;
     // Home tapped while on Home pops Spotify's stack, which would take Mod Settings straight off it.
     if (!self.holding) {
+        if (isHome(source, self.stockBar)) SGRHomeLegacyResetFilterSelection();
         forwardTap(source);
     }
     // Spotify repaints its labels a moment later; a tap it did not take snaps the selection back.
@@ -1429,6 +1431,7 @@ static void alignTabContent(UITabBar *bar) {
     }
     self.apartSelected = YES;
     self.selectedItem = nil;
+    if (isHome(source, stockBar)) SGRHomeLegacyResetFilterSelection();
     forwardTap(source);
     if (!stockBar) return;
     syncBar(stockBar);

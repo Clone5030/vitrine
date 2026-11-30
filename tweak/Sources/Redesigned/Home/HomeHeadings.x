@@ -177,6 +177,7 @@ static void restyleWhenReady(UIView *button) {
     CFTimeInterval began = SGRHomeProbeBegin();
     restyle((UIView *)self);
     restyleWhenReady((UIView *)self);
+    SGRHomeFridayHeadingChanged((UIView *)self);
     SGRHomeProbeEnd(SGRHomeProbeHeadings, began);
 }
 %end

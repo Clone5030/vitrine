@@ -28,6 +28,8 @@
 // (SGRHomeLook).
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 BOOL SGRHomeLook(void);
+// Legacy tab navigation invalidates a pending Home filter menu tap.
+void SGRHomeLegacyResetFilterSelection(void);
 // Top picks (HomeTopPicks.x): the shelf nearest the top drawn large above the shortcuts. On until switched off.
 #define SGRKeyHomeTopPicks @"spotifyglass.redesign.home.topPicks"
 // The shelf Top picks draws, by its identity (SGRHomeShelfIdentity); unset, the first shelf.
@@ -103,6 +105,11 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title);
 // The page's color from the first large card's cover (HomeHeader.x draws it behind the title, fading to black);
 // nil for none.
 void SGRHomeSetPageTint(UIColor *color);
+// Legacy Friday Music filter only: derive its gradient from the banner asset, never tint the parent Home feed.
+void SGRHomeTintFridayBanner(UIView *banner, UIImage *image);
+// Legacy NMF: actual artwork and heading callbacks, coalesced to the next main turn.
+void SGRHomeFridayCardChanged(UIView *card, UIImage *image);
+void SGRHomeFridayHeadingChanged(UIView *heading);
 
 // FLEX builds only (HomePerf.x): a hook takes the time as it starts and hands it back as it ends; outside
 // a FLEX build Begin returns 0 and End does nothing.
@@ -125,3 +132,5 @@ typedef NS_ENUM(NSUInteger, SGRHomeProbe) {
 };
 CFTimeInterval SGRHomeProbeBegin(void);
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began);
+
+UIImageView *SGRHomeFridayBannerImageIn(UIView *root);
