@@ -269,8 +269,24 @@ static const CFTimeInterval kFridayTurn = 6;
 
 static BOOL sg_glassShown = YES;
 
-static BOOL isFriday(void) {
-    return [NSCalendar.currentCalendar component:NSCalendarUnitWeekday fromDate:NSDate.date] == 6;
+static UIColor *sg_fridayAccent;
+static __weak UIImage *sg_fridayAccentImage;
+static NSUInteger sg_fridayAccentPriority;
+static NSDate *sg_fridayAccentDay;
+static char kFridayPaletteKey, kFridayProbeAtKey;
+
+static BOOL refreshFridayAccentDay(void) {
+    NSCalendar *calendar = NSCalendar.currentCalendar;
+    NSDate *now = NSDate.date;
+    NSDate *day = [calendar component:NSCalendarUnitWeekday fromDate:now] == 6
+        ? [calendar startOfDayForDate:now] : nil;
+    if (day != sg_fridayAccentDay && ![day isEqualToDate:sg_fridayAccentDay]) {
+        sg_fridayAccentDay = day;
+        sg_fridayAccent = nil;
+        sg_fridayAccentImage = nil;
+        sg_fridayAccentPriority = 0;
+    }
+    return day != nil;
 }
 
 // The ring's turn, on only while it can be seen: a ring faded out with the material keeps no endless animation going
@@ -295,7 +311,7 @@ static void turnRing(CALayer *ring, BOOL on) {
 
 static void layoutFriday(UIView *holder, CGSize size) {
     CALayer *ring = objc_getAssociatedObject(holder, &kFridayKey);
-    BOOL friday = isFriday() && size.width > 1;
+    BOOL friday = refreshFridayAccentDay() && size.width > 1;
     if (!friday) {
         [ring.sublayers.firstObject removeAnimationForKey:@"turn"];
         ring.hidden = YES;
@@ -308,9 +324,6 @@ static void layoutFriday(UIView *holder, CGSize size) {
         colors.type = kCAGradientLayerConic;
         colors.startPoint = CGPointMake(0.5, 0.5);
         colors.endPoint = CGPointMake(0.5, 0);
-        UIColor *pink = [UIColor colorWithRed:1 green:0.36 blue:0.72 alpha:1], *violet = [UIColor colorWithRed:0.62 green:0.36 blue:1 alpha:1];
-        UIColor *magenta = [UIColor colorWithRed:0.92 green:0.3 blue:1 alpha:1], *rose = [UIColor colorWithRed:1 green:0.55 blue:0.8 alpha:1];
-        colors.colors = @[(id)pink.CGColor, (id)violet.CGColor, (id)magenta.CGColor, (id)rose.CGColor, (id)pink.CGColor];
         [ring addSublayer:colors];
         CAShapeLayer *outline = [CAShapeLayer layer];
         outline.fillColor = nil;
@@ -318,12 +331,43 @@ static void layoutFriday(UIView *holder, CGSize size) {
         outline.lineWidth = kFridayRing;
         ring.mask = outline;
         ring.zPosition = 101;
-        ring.opacity = sg_glassShown ? 1 : 0;
+        UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
+        ring.opacity = title ? title.alpha : 1;
         objc_setAssociatedObject(holder, &kFridayKey, ring, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     colors = (CAGradientLayer *)ring.sublayers.firstObject;
+    UIColor *base = sg_fridayAccent;
+    id palette = base ?: (id)NSNull.null;
+    id previous = objc_getAssociatedObject(ring, &kFridayPaletteKey);
+    if (![previous isEqual:palette] && !base) {
+        UIColor *pink = [UIColor colorWithRed:1 green:0.36 blue:0.72 alpha:1], *violet = [UIColor colorWithRed:0.62 green:0.36 blue:1 alpha:1];
+        UIColor *magenta = [UIColor colorWithRed:0.92 green:0.3 blue:1 alpha:1], *rose = [UIColor colorWithRed:1 green:0.55 blue:0.8 alpha:1];
+        colors.colors = @[(id)pink.CGColor, (id)violet.CGColor, (id)magenta.CGColor, (id)rose.CGColor, (id)pink.CGColor];
+        objc_setAssociatedObject(ring, &kFridayPaletteKey, palette, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (![previous isEqual:palette]) {
+        CGFloat hue = 0, saturation = 0, brightness = 0, alpha = 0;
+        if (![base getHue:&hue saturation:&saturation brightness:&brightness alpha:&alpha]) {
+            hue = 0; saturation = 0; brightness = 1;
+        }
+        CGFloat bright = MAX(0.66, brightness), vivid = saturation > 0.08 ? MAX(0.42, saturation) : 0;
+        UIColor *primary = [base colorWithAlphaComponent:1];
+        UIColor *light = [UIColor colorWithHue:hue saturation:vivid * 0.55 brightness:MIN(1, bright * 1.16) alpha:1];
+        UIColor *deep = [UIColor colorWithHue:hue saturation:vivid brightness:MAX(0.42, bright * 0.74) alpha:1];
+        // A conic light/shade sweep of one hue, not a pink-violet rainbow.
+        colors.colors = @[(id)primary.CGColor, (id)light.CGColor,
+                          (id)primary.CGColor, (id)deep.CGColor, (id)primary.CGColor];
+        objc_setAssociatedObject(ring, &kFridayPaletteKey, palette, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     if (ring.superlayer != holder.layer) [holder.layer addSublayer:ring];
-    ring.hidden = NO;
+    if (ring.hidden) {
+        // The title may have scrolled while waiting for the NMF response.
+        UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        ring.opacity = title ? title.alpha : 1;
+        ring.hidden = NO;
+        [CATransaction commit];
+    }
     CGRect bounds = (CGRect){CGPointZero, size};
     if (!CGRectEqualToRect(ring.frame, bounds)) {
         [CATransaction begin];
@@ -339,7 +383,7 @@ static void layoutFriday(UIView *holder, CGSize size) {
         outline.path = [UIBezierPath bezierPathWithRoundedRect:line cornerRadius:line.size.height / 2].CGPath;
         [CATransaction commit];
     }
-    turnRing(ring, sg_glassShown);
+    turnRing(ring, ring.opacity > 0.01f);
 }
 
 static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
@@ -448,17 +492,6 @@ static void riseGlass(UIView *glass, CGAffineTransform transform, CGFloat alpha)
     sg_glassShown = shown;
     sg_glassFadeEnds = CACurrentMediaTime() + kGlassFade;
     [UIView animateWithDuration:kGlassFade animations:^{ SGRShowGlass(shape, shown); }];
-    // The Friday ring goes and comes back with the material, over the same time.
-    CALayer *ring = objc_getAssociatedObject(glass, &kFridayKey);
-    if (ring) {
-        if (shown) turnRing(ring, YES);
-        [CATransaction begin];
-        [CATransaction setAnimationDuration:kGlassFade];
-        // Faded out, it stops turning (turnRing), unless it has come back meanwhile.
-        if (!shown) [CATransaction setCompletionBlock:^{ if (!sg_glassShown) turnRing(ring, NO); }];
-        ring.opacity = shown ? 1 : 0;
-        [CATransaction commit];
-    }
 }
 
 static void insetFeed(UIScrollView *feed);
@@ -478,6 +511,15 @@ static void followScroll(UIScrollView *scroll) {
     SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
     BOOL menuOpen = SGRGlassGroupMenuOpen(buttons.filter);
     if (!menuOpen) riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
+    CALayer *ring = objc_getAssociatedObject(glass, &kFridayKey);
+    if (ring && !ring.hidden) {
+        if (!refreshFridayAccentDay()) layoutFriday(glass, glass.bounds.size);
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        ring.opacity = alpha;
+        [CATransaction commit];
+        turnRing(ring, !ring.hidden && alpha > 0.01);
+    }
     rise(buttons, up, alpha);
     if (!menuOpen && [sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
 }
@@ -728,11 +770,134 @@ static void layoutHeader(UIViewController *page) {
 // The feed can come after the header's last pass (its page loads while the header is laid out, a few seconds on
 // a slow account), and the page's view has no pass of its own after; a feed that replaces another (a filter) comes
 // while the old one is still in the window. The feed's own controller hands it the follower on each of its passes.
+static UIView *homePageNear(UIView *view, NSUInteger depth) {
+    if (!view) return nil;
+    if ([view.accessibilityIdentifier hasPrefix:@"HomePageView-"]) return view;
+    if (!depth) return nil;
+    for (UIView *sub in view.subviews) {
+        UIView *found = homePageNear(sub, depth - 1);
+        if (found) return found;
+    }
+    return nil;
+}
+
+// The Home carousel is nested inside an *outer* visible collection cell.
+// Resolve artwork from the actual NMF HomeCard button, not from an immediate
+// child of the outer cell (which is just another UICollectionView). The
+// button's accessibility label is present even when its Encore title is not.
+static BOOL fridayHeadingText(NSString *text) {
+    NSString *label = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return [label isEqualToString:@"It's New Music Friday!"] ||
+           [label isEqualToString:@"It’s New Music Friday!"];
+}
+
+static BOOL fridayHeadingIn(UIView *scope, BOOL *hasHeading) {
+    __block BOOL found = NO, any = NO;
+    SGForEachView(scope, ^(UIView *part) {
+        if (![part.accessibilityIdentifier isEqualToString:@"Components.UI.SectionHeadingHome"] &&
+            ![NSStringFromClass(part.class) containsString:@"SectionHeadingHome"]) return;
+        any = YES;
+        if (found) return;
+        // The wrapper is often a plain UIView. The heading text belongs to
+        // the nested button/Encore label, not to that wrapper's AX label.
+        SGForEachView(part, ^(UIView *node) {
+            if (fridayHeadingText(node.accessibilityLabel) ||
+                ([node isKindOfClass:UILabel.class] && fridayHeadingText(((UILabel *)node).text))) found = YES;
+        });
+    });
+    if (hasHeading) *hasHeading = any;
+    return found;
+}
+
+static UIImage *fridayHomeCoverIn(UIView *outerCellContent, BOOL *hasCard) {
+    __block BOOL found = NO;
+    __block UIImage *cover = nil;
+    SGForEachView(outerCellContent, ^(UIView *candidate) {
+        if (cover || candidate.hidden || candidate.alpha < 0.01 ||
+            ![candidate.accessibilityIdentifier isEqualToString:@"Components.UI.HomeCard"] ||
+            !([candidate.accessibilityLabel isEqualToString:@"New Music Friday"] ||
+              [candidate.accessibilityLabel hasPrefix:@"New Music Friday."] ||
+              [candidate.accessibilityLabel hasPrefix:@"New Music Friday,"])) return;
+        found = YES;
+        __block CGFloat largest = 0;
+        SGForEachView(candidate, ^(UIView *part) {
+            if (![part isKindOfClass:UIImageView.class] || part.hidden || part.alpha < 0.01) return;
+            UIImageView *imageView = (UIImageView *)part;
+            CGFloat area = imageView.bounds.size.width * imageView.bounds.size.height;
+            if (imageView.image && area > largest && area >= 72 * 72) {
+                largest = area;
+                cover = imageView.image;
+            }
+        });
+    });
+    if (hasCard) *hasCard = found;
+    return cover;
+}
+
+static void sampleFridayAccent(UIImage *image, NSUInteger priority) {
+    if (!image || priority < sg_fridayAccentPriority || sg_fridayAccentImage == image) return;
+    sg_fridayAccentImage = image;
+    sg_fridayAccentPriority = priority;
+    NSDate *day = sg_fridayAccentDay;
+    SGRHomeTintForCover(image, ^(UIColor *color) {
+        if (!refreshFridayAccentDay() || ![day isEqual:sg_fridayAccentDay] ||
+            sg_fridayAccentImage != image || sg_fridayAccentPriority != priority) return;
+        if (!color) {
+            sg_fridayAccentImage = nil;
+            sg_fridayAccentPriority = 0;
+            return;
+        }
+        sg_fridayAccent = color;
+        UIView *holder = objc_getAssociatedObject(sg_header, &kGlassKey);
+        if (holder.window) layoutFriday(holder, holder.bounds.size);
+    });
+}
+
+static UIImage *fridayBanner(UIView *root) {
+    if (![NSStringFromClass(root.class) containsString:@"Discovery_BannerKit.FullBleedBannerElementView"]) return nil;
+    __block UIImage *image = nil;
+    SGForEachView(root, ^(UIView *part) {
+        if (!image && [part isKindOfClass:UIImageView.class] &&
+            [part.accessibilityLabel isEqualToString:@"New Music Friday"]) image = ((UIImageView *)part).image;
+    });
+    return image;
+}
+
+static void probeFridayContent(UIView *host) {
+    if (!SGRHomeLook() || !host.window || !refreshFridayAccentDay() ||
+        (sg_fridayAccent && sg_fridayAccentPriority >= 2)) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - [objc_getAssociatedObject(host, &kFridayProbeAtKey) doubleValue] < 0.7) return;
+    objc_setAssociatedObject(host, &kFridayProbeAtKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *page = homePageNear(host, 10);
+    for (UIView *view in page.subviews) {
+        if (![view isKindOfClass:UICollectionView.class]) continue;
+        UICollectionView *collection = (UICollectionView *)view;
+        NSArray<UICollectionViewCell *> *cells = [collection.visibleCells sortedArrayUsingComparator:^NSComparisonResult(UICollectionViewCell *left, UICollectionViewCell *right) {
+            return [[collection indexPathForCell:left] compare:[collection indexPathForCell:right]];
+        }];
+        NSIndexPath *headingPath = nil;
+        for (UICollectionViewCell *cell in cells) {
+            if (cell.hidden || cell.contentView.hidden) continue;
+            NSIndexPath *path = [collection indexPathForCell:cell];
+            BOOL hasHeading = NO;
+            BOOL fridayHeading = fridayHeadingIn(cell.contentView, &hasHeading);
+            if (hasHeading) headingPath = fridayHeading ? path : nil;
+            BOOL adjacent = path && headingPath && path.section == headingPath.section &&
+                path.item == headingPath.item + 1;
+            UIImage *banner = fridayBanner(cell.contentView.subviews.firstObject.subviews.firstObject);
+            if (banner) { sampleFridayAccent(banner, 2); return; }
+            if (fridayHeading || adjacent) sampleFridayAccent(fridayHomeCoverIn(cell.contentView, NULL), 1);
+        }
+    }
+}
+
 %hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!sg_pageView || !view.window || ![view isDescendantOfView:sg_pageView]) return;
+    probeFridayContent(sg_pageView);
     for (UIView *sub in view.subviews) {
         if ([sub isKindOfClass:UICollectionView.class]) {
             if (sub != sg_feed) followFeed((UIScrollView *)sub);
