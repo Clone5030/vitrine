@@ -45,6 +45,14 @@ static CGAffineTransform dropdownExitingTransform(void) {
     return CGAffineTransformConcat(CGAffineTransformMakeScale(0.95, 0.95),
                                    CGAffineTransformMakeTranslation(0, 5));
 }
+// Offset the centre to keep the source-facing corner fixed during scaling.
+static CGAffineTransform chromeMenuTransform(CGSize size, CGPoint corner) {
+    if (UIAccessibilityIsReduceMotionEnabled()) return CGAffineTransformIdentity;
+    const CGFloat scale = 0.60;
+    return CGAffineTransformMake(scale, 0, 0, scale,
+                                 (1 - scale) * size.width * corner.x / 2,
+                                 (1 - scale) * size.height * corner.y / 2);
+}
 static char kOwnedGlassKey;
 // The real UIEvent owns the contact, not the UIControl which opened the
 // overlay. Scope the down candidate to the synchronous event dispatch.
@@ -660,6 +668,7 @@ static CGFloat contentHeight(UIMenu *menu, BOOL withHeader) {
 @property (nonatomic) BOOL liveSourceRows;
 @property (nonatomic) BOOL morphing;
 @property (nonatomic) CGRect submenuSource;
+@property (nonatomic) CGPoint chromeCorner;
 @property (nonatomic) CGFloat stackOffset;
 @property (nonatomic, weak) UIImageView *headerChevron;
 - (void)setStackDisplacement:(CGFloat)offset;
@@ -2173,6 +2182,7 @@ static __weak SGRDropdownPresentation *sg_hostedTransition;
 - (void)restoreAnchorHandoff;
 @property (nonatomic) BOOL homeFilterAnchor;
 @property (nonatomic) BOOL legacyMorph;
+@property (nonatomic) BOOL chrome;
 @property (nonatomic) BOOL deferInitialOpen;
 @property (nonatomic) BOOL morphPopping;
 @property (nonatomic) BOOL closeRootFlight;
@@ -2679,6 +2689,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     if (!anchor.window.windowScene || !menu) return NO;
     self.anchor = anchor;
     self.homeFilterAnchor = [anchor.accessibilityLabel isEqualToString:@"Filter Home"];
+    self.chrome = SGBelowiOS26() && !SGUseLegacyGlass();
     self.legacyMorph = SGBelowiOS26() && SGUseLegacyGlass() && !UIAccessibilityIsReduceMotionEnabled();
     self.rootMenu = menu;
     self.finish = finish;
@@ -2809,7 +2820,9 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
             top.bounds = CGRectMake(0,0,top.bounds.size.width*0.86,h);
             top.center = CGPointMake(CGRectGetMidX(under.frame),y+h/2);
             [top layoutIfNeeded];
-        } else top.transform = dropdownExitingTransform();
+        } else {
+            top.transform = self.chrome ? chromeMenuTransform(top.bounds.size, top.chromeCorner) : dropdownExitingTransform();
+        }
         under.alpha = 1;
         under.transform = CGAffineTransformIdentity;
     } completion:^(__unused BOOL finished) {
@@ -2952,7 +2965,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
         title = menu.title.length
             ? menu.title
             : NSLocalizedString(@"Back",nil);
-    if (self.legacyMorph && parent) {
+    if ((self.legacyMorph || self.chrome) && parent) {
         for (SGRDropdownPress *press in parent.allButtons) {
             UIMenuElement *item = press.element;
             if (item == menu || ([item isKindOfClass:UIMenu.class] &&
@@ -3010,7 +3023,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     [self.menuIDs addObject:menu.identifier ?: menu.title ?: @""];
     if (panel.homeFilterRoot) [self reflowPanel:panel];
     panel.alpha = 0;
-    panel.transform = self.legacyMorph ? CGAffineTransformIdentity : dropdownEnteringTransform();
+    panel.transform = (self.legacyMorph || self.chrome) ? CGAffineTransformIdentity : dropdownEnteringTransform();
     panel.waitingForDeferred = YES;
     [panel.resolution begin];
     if (![panel.resolution hasPending]) {
@@ -3156,8 +3169,18 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
         }
     }
     if (self.morphReversing) return;
+    if (self.chrome) {
+        CGRect source = parent ? panel.submenuSource : [self currentAnchorFrame];
+        if (CGRectIsEmpty(source) && parent) source = parent.frame;
+        BOOL valid = !CGRectIsEmpty(source);
+        CGPoint corner = CGPointMake(!valid || CGRectGetMidX(source) >= panel.center.x ? 1 : -1,
+                                     valid && CGRectGetMidY(source) > panel.center.y ? 1 : -1);
+        if (parent) corner.x = parent.chromeCorner.x;
+        panel.chromeCorner = corner;
+        panel.transform = chromeMenuTransform(panel.bounds.size, corner);
+    }
     [UIView animateWithDuration:parent ? kSubmenuTime : kOpenTime delay:0
-          usingSpringWithDamping:0.88 initialSpringVelocity:0
+          usingSpringWithDamping:self.chrome ? 1 : 0.88 initialSpringVelocity:0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
                      animations:^{
         panel.alpha = 1;
@@ -3769,6 +3792,10 @@ static UIMenu *matchingSubmenu(UIMenu *root, NSString *identifier) {
         [self animatePanelAppearance:panel over:nil];
         return;
     }
+    if (self.chrome) {
+        [self animatePanelAppearance:panel over:nil];
+        return;
+    }
     panel.transform = dropdownEnteringTransform();
     [UIView animateWithDuration:kOpenTime delay:0
           usingSpringWithDamping:0.88 initialSpringVelocity:0
@@ -3869,7 +3896,7 @@ static UIMenu *matchingSubmenu(UIMenu *root, NSString *identifier) {
         surface.alpha = 0;
         for (SGRDropdownPanel *panel in self.panels) {
             panel.alpha = 0;
-            panel.transform = dropdownExitingTransform();
+            panel.transform = self.chrome ? chromeMenuTransform(panel.bounds.size, panel.chromeCorner) : dropdownExitingTransform();
         }
     } completion:^(__unused BOOL finished) { [self finishDismiss:element]; }];
 }
@@ -3889,7 +3916,7 @@ static BOOL sgrDropdownPresentInternal(UIView *anchor, UIMenu *menu, SGRDropdown
         sg_currentDropdown = nil;
     }
     SGRDropdownPresentation *showing = [SGRDropdownPresentation new];
-    showing.deferInitialOpen = hosted && SGBelowiOS26() && SGUseLegacyGlass() && !UIAccessibilityIsReduceMotionEnabled();
+    showing.deferInitialOpen = hosted && SGBelowiOS26() && (!SGUseLegacyGlass() || !UIAccessibilityIsReduceMotionEnabled());
     __weak SGRDropdownPresentation *weakShowing = showing;
     if (![showing start:menu from:anchor finish:^(UIMenuElement *element) {
         if (sg_currentDropdown == weakShowing) sg_currentDropdown = nil;
