@@ -37,6 +37,11 @@ void SGResetAdBlock(void);
 // Premium account's. nil when the bytes do not parse.
 NSData *SGPatchCustomize(NSData *body);
 NSData *SGPatchBootstrap(NSData *body);
+// 9.2+ endpoints whose rewrite bypasses the UCS envelope.
+// SGPatchNebulaAttributes rewrites a bare AccountAttributesResponse proto.
+// SGPatchRemoteConfiguration rewrites a bare ResolveResponse proto.
+NSData *SGPatchNebulaAttributes(NSData *body);
+NSData *SGPatchRemoteConfiguration(NSData *body);
 
 // Feeds.m: a browsita, casita or scrollsita feed with its ad sections taken out; nil when there
 // were none, or the bytes were not the shape expected.
