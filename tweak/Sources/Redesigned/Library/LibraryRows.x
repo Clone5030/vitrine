@@ -20,7 +20,7 @@
 // starts at 76), and where the hairline starts with it.
 static const CGFloat kTextGap = 12;
 
-static char kThumbKey, kCoverKey, kLineKey;
+static char kThumbKey, kCoverKey, kLineKey, kAddRowGlassKey;
 
 // Spotify gives a cover a square corner and an artist's picture a circle. Only the square becomes the Kit's.
 static void roundCorners(UIView *artwork, CGFloat radius) {
@@ -31,6 +31,77 @@ static void roundCorners(UIView *artwork, CGFloat radius) {
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
+}
+
+
+static BOOL isLibraryActionRow(UIView *row) {
+    NSString *identifier = row.accessibilityIdentifier;
+    return [identifier isEqualToString:@"AddArtist.Row.Library"]
+        || [identifier isEqualToString:@"AddPodcast.Row.Library"]
+        || [identifier isEqualToString:@"AddEvent.Row.Library"]
+        || [identifier isEqualToString:@"ImportMusic.Row.Library"];
+}
+
+// The action row holding `thumb`, found up from the thumbnail rather than by walking the whole cell: every cell of
+// Library asks on every layout.
+static UIView *libraryActionRow(UIView *cell, UIView *thumb) {
+    for (UIView *v = thumb.superview; v && v != cell.superview; v = v.superview) {
+        if (isLibraryActionRow(v)) return v;
+    }
+    return nil;
+}
+
+static UIView *actionFillInThumb(UIView *thumb) {
+    for (UIView *child in thumb.subviews.reverseObjectEnumerator) {
+        if (![child isMemberOfClass:UIView.class]) continue;
+        if (fabs(child.bounds.size.width - thumb.bounds.size.width) > 1
+            || fabs(child.bounds.size.height - thumb.bounds.size.height) > 1) continue;
+        UIColor *color = child.backgroundColor;
+        if (!color && !child.layer.backgroundColor) continue;
+        CGFloat alpha = color ? CGColorGetAlpha(color.CGColor) : CGColorGetAlpha(child.layer.backgroundColor);
+        if (alpha < 0.05) continue;
+        return child;
+    }
+    return nil;
+}
+
+static void glassLibraryAction(UIView *cell, UIView *thumb) {
+    UIView *row = thumb ? libraryActionRow(cell, thumb) : nil;
+    if (!row) {
+        // A cell reused from an action row for an item: its artwork has no glass behind it.
+        UIView *left = thumb ? objc_getAssociatedObject(thumb, &kAddRowGlassKey) : nil;
+        if (left.superview) [left removeFromSuperview];
+        return;
+    }
+    if (!row.window || fabs(thumb.bounds.size.width - 64) > 2 || fabs(thumb.bounds.size.height - 64) > 2) return;
+
+    UIView *fill = actionFillInThumb(thumb);
+    for (UIView *sub in thumb.subviews) {
+        if (sub == fill || [NSStringFromClass(sub.class) hasSuffix:@"EncoreImageView"]) {
+            if (sub.backgroundColor) sub.backgroundColor = UIColor.clearColor;
+            if (sub.layer.backgroundColor) sub.layer.backgroundColor = NULL;
+            if (sub.opaque) sub.opaque = NO;
+            if (sub.layer.opaque) sub.layer.opaque = NO;
+        }
+    }
+    if (thumb.opaque) thumb.opaque = NO;
+    if (thumb.layer.opaque) thumb.layer.opaque = NO;
+    if (fill) SGRHoldClear(fill);
+
+    UIView *glass = SGGlassFor(thumb, &kAddRowGlassKey);
+    if (!glass) return;
+    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    if (!CGRectEqualToRect(glass.frame, thumb.bounds)) glass.frame = thumb.bounds;
+    CGFloat radius = thumb.layer.cornerRadius > 0 ? thumb.layer.cornerRadius
+                                                  : MIN(thumb.bounds.size.width, thumb.bounds.size.height) / 2;
+    SGShapeGlass(glass, radius, NO);
+    if (glass.layer.borderWidth > 0) glass.layer.borderWidth = 0;
+    SGRGlassSetFilm(glass, YES, radius);
+    // Keep the lens at the back of the holder, behind the native glyph.
+    // UIKit can reorder subviews during reuse; restore that order on layout.
+    if (glass.superview != thumb || thumb.subviews.firstObject != glass)
+        [thumb insertSubview:glass atIndex:0];
+    if (SGUseLegacyGlass()) SGRUnclipUpTo(thumb, ^BOOL(UIView *v) { return v == cell; });
 }
 
 // The line under a row, from its text's leading edge to the trailing edge of the page. A cell holding a card
@@ -68,6 +139,7 @@ static void style(UIView *cell) {
     if (thumb) roundCorners(thumb, SGRRadiusThumb);
     else roundCorners(SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey), SGRRadiusCover);
     hairline(cell, thumb);
+    glassLibraryAction(cell, thumb);
 
     // The first cell that held an artwork, so the line says what was found rather than what had not loaded yet.
     static BOOL logged;

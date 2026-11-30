@@ -8,6 +8,7 @@
 @property (nonatomic, strong) UIColor *activeForegroundColor;
 - (void)setIsActive:(BOOL)active;
 - (BOOL)isActive;
+- (void)setIcon:(id)icon;
 @end
 
 @interface NSObject (SPTEncoreIcon)

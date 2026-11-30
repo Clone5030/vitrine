@@ -21,7 +21,7 @@
 // lyrics in the player on and off (PlayerLyrics.x): filled while they are up, dimmed and dead for a
 // track that has none.
 // Spotify's icons (SGRKeyPlayerSpotifyIcons) leaves Connect's and the queue's glyphs Spotify's, and draws the Lyrics
-// glyph as Spotify's Encore "lyrics", lit in the primary color while the lyrics are up.
+// glyph as Spotify's Encore "quote" / "quoteActive", lit in the primary color while lyrics are up.
 //
 // The row sits lower than Spotify puts it, just over the home indicator the way the Music app's does
 // (issue #54): the footer unit's view is translated down, the controls follow it part of the way, and a
@@ -42,6 +42,9 @@
 #import <objc/message.h>
 
 static const CGFloat kLyricsGlyphSize = 20;
+// Only Spotify Encore quote glyphs need a smaller visual footprint. The
+// original Apple SF Symbol (and all other Encore glyphs) stays untouched.
+static const CGFloat kSpotifyQuoteVisualScale = 0.875;
 // Filled and at full strength while the lyrics are up, the way the Music app marks the control that is on.
 static NSString *const kLyricsSymbol = @"quote.bubble", *const kLyricsSymbolOpen = @"quote.bubble.fill";
 // Where the three glyphs sit, as parts of the footer's width.
@@ -67,7 +70,7 @@ static NSString *const kConnectSymbol = @"airplayaudio", *const kQueueSymbol = @
 // What the system shows for Shared Audio, a route split between two sets of headphones (MRUNowPlayingController).
 static NSString *const kSharedAudioSymbol = @"person.2.fill";
 
-static char kEncoreKey;
+static char kEncoreKey, kEncoreNameKey;
 static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kQueueIconKey, kLyricsGlyphKey, kReachKey, kRowKey;
 static __weak SGRGlyphButton *sg_lyricsGlyph;
 
@@ -104,31 +107,45 @@ BOOL SGRPlayerSpotifyIcons(void) {
 }
 
 UIView *SGRPlayerEncoreGlyphIn(SGRGlyphButton *button, NSString *name) {
-    if (!button) return nil;
+    if (!button || !name.length) return nil;
     SPTEncoreIconView *encore = objc_getAssociatedObject(button, &kEncoreKey);
-    if (!encore) {
+    NSString *oldName = objc_getAssociatedObject(button, &kEncoreNameKey);
+    if (!encore || ![oldName isEqualToString:name]) {
         Class icons = NSClassFromString(@"SPTEncoreIcon"), view = NSClassFromString(@"SPTEncoreIconView");
         SEL glyphSel = NSSelectorFromString(name);
         if (!icons || !view || ![icons respondsToSelector:glyphSel]) {
-            SGLog(@"redesign player: no Encore glyph %@, the Music app's stays", name);
-            return nil;
+            SGLog(@"redesign player: no Encore glyph %@, the existing glyph stays", name);
+            return encore;
         }
-        id glyph = ((id (*)(id, SEL))objc_msgSend)(icons, glyphSel);
-        encore = glyph ? [[view alloc] initWithIcon:glyph] : nil;
-        if (!encore) return nil;
-        encore.userInteractionEnabled = NO;
-        encore.isAccessibilityElement = NO;
-        CGSize size = encore.intrinsicContentSize;
-        encore.bounds = CGRectMake(0, 0, size.width > 0 ? size.width : 24, size.height > 0 ? size.height : 24);
-        encore.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin
-                                | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
-        encore.foregroundColor = button.glyph.tintColor ?: SGRPrimary();
-        objc_setAssociatedObject(button, &kEncoreKey, encore, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        id icon = ((id (*)(id, SEL))objc_msgSend)(icons, glyphSel);
+        if (!icon) return encore;
+        if (encore) {
+            if (![encore respondsToSelector:@selector(setIcon:)]) return encore;
+            [encore setIcon:icon];
+        } else {
+            encore = [[view alloc] initWithIcon:icon];
+            if (!encore) return nil;
+            encore.userInteractionEnabled = NO;
+            encore.isAccessibilityElement = NO;
+            CGSize size = encore.intrinsicContentSize;
+            encore.bounds = CGRectMake(0, 0, size.width > 0 ? size.width : 24, size.height > 0 ? size.height : 24);
+            encore.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin
+                                    | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+            objc_setAssociatedObject(button, &kEncoreKey, encore, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        objc_setAssociatedObject(button, &kEncoreNameKey, [name copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // Hidden rather than clear: the button puts its glyph's alpha back as it is pressed.
     button.glyph.hidden = YES;
     if (encore.superview != button) [button addSubview:encore];
     encore.center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
+    BOOL lyricsQuote = [name isEqualToString:@"quote"] || [name isEqualToString:@"quoteActive"];
+    encore.foregroundColor = lyricsQuote ? SGRPrimary() : (button.glyph.tintColor ?: SGRPrimary());
+    // Encore's quote icon is 24pt; match the neighbouring footer glyphs
+    // without resizing the button's hit target or the Apple fallback.
+    CGAffineTransform scale = lyricsQuote ? CGAffineTransformMakeScale(kSpotifyQuoteVisualScale, kSpotifyQuoteVisualScale)
+                                          : CGAffineTransformIdentity;
+    if (!CGAffineTransformEqualToTransform(encore.transform, scale)) encore.transform = scale;
     return encore;
 }
 
@@ -149,7 +166,10 @@ void SGRPlayerLyricsChanged(void) {
     void (^mark)(void) = ^{
         glyph.enabled = enabled;
         glyph.glyph.tintColor = open ? SGRPrimary() : SGRSecondary();
-        ((SPTEncoreIconView *)objc_getAssociatedObject(glyph, &kEncoreKey)).foregroundColor = glyph.glyph.tintColor;
+        // The Spotify symbols are opt-in. With the preference off, keep the
+        // original Apple quote.bubble / quote.bubble.fill glyph visible.
+        if (SGRPlayerSpotifyIcons())
+            SGRPlayerEncoreGlyphIn(glyph, open ? @"quoteActive" : @"quote");
     };
     if (animated) SGRAnimate(SGRMotionFade, mark, nil);
     else mark();
@@ -164,7 +184,19 @@ SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (glyph.superview != host) [host addSubview:glyph];
-    if (SGRPlayerSpotifyIcons()) SGRPlayerEncoreGlyphIn(glyph, @"lyrics");
+    // Match the same preference as the device and queue buttons. The default
+    // remains the original Apple Lyrics symbol, including its open state.
+    if (SGRPlayerSpotifyIcons()) {
+        SGRPlayerEncoreGlyphIn(glyph, SGRPlayerLyricsOpen() ? @"quoteActive" : @"quote");
+    } else {
+        UIView *encore = objc_getAssociatedObject(glyph, &kEncoreKey);
+        if (encore) {
+            [encore removeFromSuperview];
+            objc_setAssociatedObject(glyph, &kEncoreKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(glyph, &kEncoreNameKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        glyph.glyph.hidden = NO;
+    }
     sg_lyricsGlyph = glyph;
     return glyph;
 }
