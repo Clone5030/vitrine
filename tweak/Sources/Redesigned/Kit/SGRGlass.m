@@ -133,11 +133,118 @@ UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOO
 
 // How far apart two controls may stand and still share a group's capsule.
 static const CGFloat kGroupGap = 16;
+static char kGlassGroupKey;
+
+@interface SGRGlassGroup : NSObject
+@property (nonatomic, weak) UIView *holder, *pane, *source;
+@property (nonatomic, strong) NSHashTable<UIView *> *controls;
+@property (nonatomic, strong) NSMapTable<UIView *, NSNumber *> *peerAlphas;
+@end
+
+@implementation SGRGlassGroup
+@end
+
+static SGRGlassGroup *glassGroupForSource(UIView *source) {
+    for (UIView *view = source; view; view = view.superview) {
+        SGRGlassGroup *group = objc_getAssociatedObject(view, &kGlassGroupKey);
+        if ([group.controls containsObject:view]) return group;
+    }
+    return nil;
+}
+
+UIView *SGRGlassGroupPillInside(UIView *holder, NSArray<UIView *> *controls, const void *key, CGSize size) {
+    if (!holder) return nil;
+    SGRGlassGroup *group = objc_getAssociatedObject(holder, &kGlassGroupKey);
+    if (group.source) return group.pane;
+    if (!group) {
+        group = [SGRGlassGroup new];
+        group.holder = holder;
+        group.controls = [NSHashTable weakObjectsHashTable];
+        objc_setAssociatedObject(holder, &kGlassGroupKey, group, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    for (UIView *control in group.controls.allObjects) {
+        if (![controls containsObject:control] && objc_getAssociatedObject(control, &kGlassGroupKey) == group)
+            objc_setAssociatedObject(control, &kGlassGroupKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [group.controls removeAllObjects];
+    holder.hidden = !controls.count;
+    if (!controls.count) return nil;
+
+    UIView *pane = SGRGlassCapsuleInside(holder, key, size, NO);
+    group.pane = pane;
+    for (UIView *control in controls) {
+        [group.controls addObject:control];
+        objc_setAssociatedObject(control, &kGlassGroupKey, group, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (SGUseLegacyGlass() && controls.count > 1) SGGlassInteractiveViaPeers(control, holder, pane, controls);
+    }
+    return pane;
+}
+
+BOOL SGRGlassGroupMenuOpen(UIView *control) {
+    return glassGroupForSource(control).source != nil;
+}
+
+static void animateGroupReturn(CALayer *layer, NSString *keyPath, CGFloat from, CGFloat to, BOOL additive) {
+    CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:keyPath];
+    animation.fromValue = @(from);
+    animation.toValue = @(to);
+    animation.additive = additive;
+    animation.duration = 0.25;
+    animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [layer addAnimation:animation forKey:[@"SGRGlassGroup." stringByAppendingString:keyPath]];
+}
+
+void SGRGlassGroupMenuTransition(UIView *source, BOOL opening, id<UIContextMenuInteractionAnimating> animator, BOOL animated) {
+    SGRGlassGroup *group = glassGroupForSource(source);
+    UIView *holder = group.holder;
+    UIView *pane = group.pane;
+    if (!pane || group.controls.count < 2 || (opening && source.window != holder.window)) return;
+    if (opening ? group.source != nil : group.source != source) return;
+    if (opening) {
+        group.source = source;
+        group.peerAlphas = [NSMapTable weakToStrongObjectsMapTable];
+        for (UIView *control in group.controls) {
+            if (control != source && control.alpha > 0 && !control.hidden)
+                [group.peerAlphas setObject:@(control.alpha) forKey:control];
+        }
+    } else {
+        group.source = nil;
+    }
+    NSMapTable<UIView *, NSNumber *> *alphas = group.peerAlphas;
+    if (!opening) group.peerAlphas = nil;
+    BOOL expands = !opening && (animator || animated) && !UIAccessibilityIsReduceMotionEnabled();
+    void (^changes)(void) = ^{
+        // Keep the material installed so the returning shape still samples its backdrop.
+        holder.layer.hidden = opening;
+        CGPoint origin = CGPointMake(CGRectGetMidX(source.bounds), CGRectGetMidY(source.bounds));
+        if (expands) {
+            CGFloat x = [source convertPoint:origin toView:holder].x;
+            CGFloat scale = MIN(1, CGRectGetWidth(source.bounds) / MAX(1, CGRectGetWidth(pane.bounds)));
+            animateGroupReturn(pane.layer, @"transform.scale.x", scale, 1, NO);
+            animateGroupReturn(pane.layer, @"position.x", x - pane.center.x, 0, YES);
+        }
+        for (UIView *peer in alphas) {
+            peer.alpha = opening ? 0 : [alphas objectForKey:peer].doubleValue;
+            if (expands) {
+                CGFloat x = [source convertPoint:origin toView:peer.superview].x;
+                animateGroupReturn(peer.layer, @"position.x", x - CGRectGetMidX(peer.frame), 0, YES);
+            }
+        }
+    };
+    if (animator) [animator addAnimations:changes];
+    else if (animated) {
+        [UIView animateWithDuration:opening ? 0.15 : 0.25 delay:0
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionCurveEaseOut
+                         animations:changes completion:nil];
+    } else changes();
+}
 
 UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void *key, CGFloat height, CGFloat pad) {
-    if (@available(iOS 26.0, *)) return nil;
     if (!host || !key) return nil;
     UIView *holder = objc_getAssociatedObject(host, key);
+    SGRGlassGroup *group = objc_getAssociatedObject(holder, &kGlassGroupKey);
+    if (group.source) return group.pane;
+    if (!holder && !controls.count) return nil;
     if (!holder) {
         holder = [UIView new];
         holder.userInteractionEnabled = NO;
@@ -149,37 +256,33 @@ UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void 
     // capsule took the avatar alone), trailing first; the capsule takes the run of them that stand side by side from
     // the trailing one, so a control standing apart (the Library's Recents, parked at the row's leading edge while it
     // is hidden) does not stretch it across the title.
-    NSMutableArray<NSValue *> *spans = [NSMutableArray array];
+    NSMutableArray<UIView *> *visible = [NSMutableArray array];
     for (UIView *control in controls) {
         if (control.bounds.size.width < 1 || control.hidden || control.alpha < 0.01) continue;
-        CGRect drawn = [control.superview convertRect:control.frame toView:host];
-        [spans addObject:[NSValue valueWithCGRect:CGRectMake(CGRectGetMinX(drawn), CGRectGetMidY(drawn), drawn.size.width, 0)]];
+        [visible addObject:control];
     }
-    [spans sortUsingComparator:^NSComparisonResult(NSValue *a, NSValue *b) {
-        CGFloat ax = CGRectGetMaxX(a.CGRectValue), bx = CGRectGetMaxX(b.CGRectValue);
+    [visible sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        CGFloat ax = CGRectGetMaxX(SGFrameIn(a, host)), bx = CGRectGetMaxX(SGFrameIn(b, host));
         return ax > bx ? NSOrderedAscending : ax < bx ? NSOrderedDescending : NSOrderedSame;
     }];
     CGFloat minX = CGFLOAT_MAX, maxX = -CGFLOAT_MAX, midY = 0;
-    NSUInteger counted = 0;
-    for (NSValue *value in spans) {
-        CGRect span = value.CGRectValue;
-        if (counted && minX - CGRectGetMaxX(span) > kGroupGap) break;
+    NSMutableArray<UIView *> *grouped = [NSMutableArray array];
+    for (UIView *control in visible) {
+        CGRect span = SGFrameIn(control, host);
+        if (grouped.count && minX - CGRectGetMaxX(span) > kGroupGap) break;
         minX = MIN(minX, CGRectGetMinX(span));
         maxX = MAX(maxX, CGRectGetMaxX(span));
-        midY += span.origin.y;
-        counted++;
+        midY += CGRectGetMidY(span);
+        [grouped addObject:control];
     }
-    if (!counted) {
-        holder.hidden = YES;
-        return nil;
-    }
-    midY /= counted;
+    if (!grouped.count) return SGRGlassGroupPillInside(holder, @[], key, CGSizeZero);
+    midY /= grouped.count;
     if (holder.superview != host) [host insertSubview:holder atIndex:0];
     else if (host.subviews.firstObject != holder) [host sendSubviewToBack:holder];
     holder.hidden = NO;
     CGRect frame = CGRectMake(round(minX - pad), round(midY - height / 2), round(maxX - minX + 2 * pad), height);
     if (!CGRectEqualToRect(holder.frame, frame)) holder.frame = frame;
-    return SGRGlassCapsuleInside(holder, key, frame.size, NO);
+    return SGRGlassGroupPillInside(holder, grouped, key, frame.size);
 }
 
 // The dimming SGRDarkenGlass puts inside a pane's content.

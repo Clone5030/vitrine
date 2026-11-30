@@ -34,10 +34,27 @@ static const CGFloat kPillHeight = 44, kPillButton = 44, kPillPad = 6;
 // The page's color behind the title (SGRHomeSetPageTint), fading to black over this height.
 static const CGFloat kTintHeight = 480;
 
+@interface SGRHomeFilterButton : UIButton
+@end
+
+@implementation SGRHomeFilterButton
+- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
+                      animator:(id<UIContextMenuInteractionAnimating>)animator {
+    [super contextMenuInteraction:interaction willDisplayMenuForConfiguration:configuration animator:animator];
+    SGRGlassGroupMenuTransition(self, YES, animator, NO);
+}
+
+- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willEndForConfiguration:(UIContextMenuConfiguration *)configuration
+                      animator:(id<UIContextMenuInteractionAnimating>)animator {
+    [super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
+    SGRGlassGroupMenuTransition(self, NO, animator, NO);
+}
+@end
+
 // The pill's buttons sit above Spotify's stack, which would take every touch in the header otherwise; a touch
 // outside a button goes through to the avatar under them.
 @interface SGRHomePillButtons : UIView
-@property (nonatomic, strong) UIButton *filter;
+@property (nonatomic, strong) SGRHomeFilterButton *filter;
 @end
 @implementation SGRHomePillButtons
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
@@ -178,8 +195,8 @@ static UIControl *connectButton(UIView *window) {
     return button;
 }
 
-static UIButton *pillButton(NSString *symbol, NSString *label) {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+static SGRHomeFilterButton *pillButton(NSString *symbol, NSString *label) {
+    SGRHomeFilterButton *button = [SGRHomeFilterButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium];
     [button setImage:[UIImage systemImageNamed:symbol withConfiguration:config] forState:UIControlStateNormal];
     button.tintColor = SGRPrimary();
@@ -337,7 +354,7 @@ static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
     place(buttons, pill);
     CGRect filter = CGRectMake(kPillPad, 0, kPillButton, kPillHeight);
     if (!CGRectEqualToRect(buttons.filter.frame, filter)) buttons.filter.frame = filter;
-    SGRGlassCapsuleInside(glass, &kPillGlassKey, pill.size, NO);
+    SGRGlassGroupPillInside(glass, face ? @[buttons.filter, face] : @[buttons.filter], &kPillGlassKey, pill.size);
     layoutFriday(glass, pill.size);
     return CGRectGetMinX(pill);
 }
@@ -457,9 +474,12 @@ static void followScroll(UIScrollView *scroll) {
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, faded));
     BOOL glassFading = CACurrentMediaTime() < sg_glassFadeEnds || (alpha > 0.5) != sg_glassShown;
     rise(title, up, alpha);
-    riseGlass(objc_getAssociatedObject(sg_header, &kGlassKey), glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
-    rise(objc_getAssociatedObject(sg_header, &kButtonsKey), up, alpha);
-    if ([sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
+    UIView *glass = objc_getAssociatedObject(sg_header, &kGlassKey);
+    SGRHomePillButtons *buttons = objc_getAssociatedObject(sg_header, &kButtonsKey);
+    BOOL menuOpen = SGRGlassGroupMenuOpen(buttons.filter);
+    if (!menuOpen) riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
+    rise(buttons, up, alpha);
+    if (!menuOpen && [sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
 }
 
 // The feed: the page's outermost scroll view taller than the pills, found once. Not the tallest: a shelf can grow taller

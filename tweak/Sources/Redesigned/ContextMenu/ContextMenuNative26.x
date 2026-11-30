@@ -1,3 +1,4 @@
+#import "Redesigned/Kit/SGRGlass.h"
 #import "ContextMenuNative26.h"
 
 #import <objc/message.h>
@@ -333,6 +334,7 @@ static void fadeButton(UIView *button, BOOL away) {
 - (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
                       animator:(id<UIContextMenuInteractionAnimating>)animator {
     [super contextMenuInteraction:interaction willDisplayMenuForConfiguration:configuration animator:animator];
+    SGRGlassGroupMenuTransition(self, YES, animator, NO);
     [self.session shown];
     sg_dropdownMenuDepth++;
     // The ⋯ this anchor covers: the page's pinned one, or Spotify's for the player's (the mod's button sits inside it).
@@ -342,6 +344,7 @@ static void fadeButton(UIView *button, BOOL away) {
 - (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willEndForConfiguration:(UIContextMenuConfiguration *)configuration
                       animator:(id<UIContextMenuInteractionAnimating>)animator {
     [super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
+    SGRGlassGroupMenuTransition(self, NO, animator, NO);
     fadeButton(self.superview, NO);
     if (sg_dropdownMenuDepth) sg_dropdownMenuDepth--;
     SGR26MenuSession *session = self.session;

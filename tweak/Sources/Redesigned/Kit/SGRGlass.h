@@ -26,8 +26,12 @@ UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOO
 // Controls side by side on one glass capsule, as iOS 26 groups a bar's buttons, instead of a circle each: the capsule is
 // `height` tall, runs from the first control's leading edge to the last one's trailing edge with `pad` beyond each, and
 // sits in `host` (their common superview) behind all of them, under `key`. Controls with no size are left out; with
-// none it is hidden. Safe to call on every pass; nil on iOS 26.
+// none it is hidden. Safe to call on every pass.
 UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void *key, CGFloat height, CGFloat pad);
+// The same material and menu transition for a caller that lays out its own holder.
+UIView *SGRGlassGroupPillInside(UIView *holder, NSArray<UIView *> *controls, const void *key, CGSize size);
+BOOL SGRGlassGroupMenuOpen(UIView *control);
+void SGRGlassGroupMenuTransition(UIView *source, BOOL opening, id<UIContextMenuInteractionAnimating> animator, BOOL animated);
 
 // The views from `view` up stop clipping, through the first one `isLast` answers YES for (to the window when it never
 // does): a capsule wider than its control, or the legacy glass's press, which grows past it, would be cut off.

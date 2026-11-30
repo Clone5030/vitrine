@@ -233,6 +233,9 @@ static BOOL isFace(UIView *view) {
 
 // The root header's controls at its trailing edge, the avatar last, and the title before them. Answers what it
 // placed in the order it reads, nothing while the header has no control laid out.
+// How far a group's capsule reaches past its first and last control: the 48pt buttons hold their glyphs well inside.
+static const CGFloat kGroupPad = -2;
+
 static NSArray<UIView *> *placeRoot(UIView *header) {
     UIView *spotifyTitle = SGRFindByIdentifier(header, @"YourLibraryHeader.title", &kHeaderTitleKey);
     vanish(spotifyTitle);
@@ -248,6 +251,18 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     if (!trailing.count) return trailing;
 
     CGFloat leading = placeTrailing(header, trailing);
+    UIView *host = trailing.firstObject.superview;
+    BOOL shared = YES;
+    for (UIView *control in trailing) shared = shared && control.superview == host;
+    BOOL grouped = shared && trailing.count > 1;
+    UIView *pane = SGRGlassGroupPill(host, grouped ? trailing : @[], &kGroupGlassKey, 44, kGroupPad);
+    if (pane && SGUseLegacyGlass()) SGRUnclipUpTo(pane.superview, ^BOOL(UIView *v) { return v == header; });
+    for (UIView *control in trailing) {
+        UIView *round = objc_getAssociatedObject(control, &kRoundGlassKey);
+        if (pane) round.hidden = YES;
+        else if (SGBelowiOS26()) SGRGlassInside(control, &kRoundGlassKey, 44);
+    }
+
     CGRect row = SGFrameIn(trailing.firstObject, header);
     layoutTitle(header, spotifyTitle, SGRSideMargin, leading, CGRectGetMidY(row));
     for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
@@ -268,6 +283,23 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
     if (!placed.count && !back) return placed;
 
     CGFloat trailingEdge = placed.count ? placeTrailing(header, placed) : header.bounds.size.width - kRowInset;
+    if (SGBelowiOS26() && back.bounds.size.width >= 1) SGRGlassInside(back, &kRoundGlassKey, 44);
+    UIView *more = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.contextMenu", &kMenuKey);
+    UIView *plus = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.plus", &kFolderPlusKey);
+    NSMutableArray<UIView *> *pair = [NSMutableArray array];
+    for (UIView *control in placed) {
+        if ((control == more || control == plus) && !control.hidden && control.bounds.size.width >= 1)
+            [pair addObject:control];
+    }
+    UIView *host = more.superview ?: plus.superview;
+    BOOL grouped = pair.count > 1 && more.superview == plus.superview;
+    UIView *pane = SGRGlassGroupPill(host, grouped ? pair : @[], &kFolderGroupKey, 44, kGroupPad);
+    for (UIView *control in pair) {
+        UIView *round = objc_getAssociatedObject(control, &kRoundGlassKey);
+        if (pane) round.hidden = YES;
+        else if (SGBelowiOS26()) SGRGlassInside(control, &kRoundGlassKey, 44);
+    }
+
     if (back) [placed insertObject:back atIndex:0];
     CGRect rowFrame = SGFrameIn(placed.firstObject, header);
     CGFloat leading = back ? CGRectGetMaxX(rowFrame) + SGRGrid : SGRSideMargin;
@@ -540,9 +572,6 @@ static void clearFilterStripe(UIView *header) {
     }
 }
 
-// How far a group's capsule reaches past its first and last control: the 48pt buttons hold their glyphs well inside.
-static const CGFloat kGroupPad = -2;
-
 static void layoutRoot(UIView *page) {
     UIView *header = childNamed(page, @"YourLibraryHeaderView");
     if (!header) return;
@@ -561,25 +590,6 @@ static void layoutRoot(UIView *page) {
 
     NSArray<UIView *> *trailing = placeRoot(header);
     if (!trailing.count) return;
-
-    // Search, + and the avatar, side by side, stand on one 44pt glass capsule, as iOS 26 groups a bar's buttons and as
-    // Home's pill holds its own (a circle each read as three loose buttons).
-    if (SGBelowiOS26()) {
-        UIView *host = trailing.firstObject.superview;
-        BOOL shared = YES;
-        for (UIView *control in trailing) shared = shared && control.superview == host;
-        // The two looks are exclusive: switching from one to the other hides the glass the earlier passes made.
-        if (shared && trailing.count > 1) {
-            SGRGlassGroupPill(host, trailing, &kGroupGlassKey, 44, kGroupPad);
-            for (UIView *control in trailing) {
-                UIView *round = objc_getAssociatedObject(control, &kRoundGlassKey);
-                if (round && !round.hidden) round.hidden = YES;
-            }
-        } else {
-            if (host) SGRGlassGroupPill(host, @[], &kGroupGlassKey, 44, kGroupPad);
-            for (UIView *control in trailing) SGRGlassInside(control, &kRoundGlassKey, 44);
-        }
-    }
 
     // The first pass that laid the header out, not the first pass at all: a page appearing lays out before
     // its controls have a size, and a line off that pass would say the header was left as Spotify's.
@@ -611,24 +621,6 @@ static void layoutFolder(UIView *page) {
 
     NSArray<UIView *> *placed = placeFolder(header);
     if (!placed.count) return;
-
-    // Back, ⋯ and Create playlist (+) are plain buttons with nothing behind them; Play is left as Spotify's.
-    if (SGBelowiOS26()) {
-        UIView *back = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.back", &kBackKey);
-        UIView *more = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.contextMenu", &kMenuKey);
-        UIView *plus = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.plus", &kFolderPlusKey);
-        // Back alone on a circle; ⋯ and + beside each other on one capsule, as on the root header.
-        if (back.bounds.size.width >= 1) SGRGlassInside(back, &kRoundGlassKey, 44);
-        NSMutableArray<UIView *> *pair = [NSMutableArray array];
-        for (UIView *control in @[more ?: (id)NSNull.null, plus ?: (id)NSNull.null]) {
-            if ([control isKindOfClass:UIView.class] && control.bounds.size.width >= 1) [pair addObject:control];
-        }
-        if (pair.count > 1 && pair.firstObject.superview == pair.lastObject.superview) {
-            SGRGlassGroupPill(pair.firstObject.superview, pair, &kFolderGroupKey, 44, kGroupPad);
-        } else {
-            for (UIView *control in pair) SGRGlassInside(control, &kRoundGlassKey, 44);
-        }
-    }
 
     UIView *back = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.back", &kBackKey);
     NSUInteger trailing = placed.count - (back ? 1 : 0);

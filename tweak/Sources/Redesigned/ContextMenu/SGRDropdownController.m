@@ -1,5 +1,6 @@
 // Button dropdowns owned by Vitrine. UIKit UIMenu is only the source of commands.
 // Geometry, sections, hit testing and submenus do not use _UIContextMenu*.
+#import "Redesigned/Kit/SGRGlass.h"
 #import <objc/runtime.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
 #import <math.h>
@@ -2715,6 +2716,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     if (y+wanted > available) y = MAX(top, available-wanted);
     self.origin = CGRectMake(x, y, kWidth, wanted);
     [self pushMenu:menu title:nil];
+    SGRGlassGroupMenuTransition(anchor, YES, nil, YES);
     return YES;
 }
 // A submenu keeps the same lower edge as the menu stack, rather than a
@@ -3383,6 +3385,8 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
         }
 
         [CATransaction commit];
+        if (!self.morphPopping && t >= 0.82 && SGRGlassGroupMenuOpen(self.anchor))
+            SGRGlassGroupMenuTransition(self.anchor, NO, nil, YES);
         if (t >= 1) {
             if (self.morphPopping) {
                 [self.morphLink invalidate]; self.morphLink = nil; self.morphPanel = nil;
@@ -3807,6 +3811,7 @@ static UIMenu *matchingSubmenu(UIMenu *root, NSString *identifier) {
     [self refreshSourcePreview];
 }
 - (void)finishDismiss:(UIMenuElement *)element {
+    BOOL animateGroupReturn = self.closing;
     self.closing = YES;
     [self clearSourceTouch];
     self.reverseSelection = nil;
@@ -3818,6 +3823,7 @@ static UIMenu *matchingSubmenu(UIMenu *root, NSString *identifier) {
     self.window.hidden = YES;
     [self restoreAnchorHandoff];
     [CATransaction commit];
+    SGRGlassGroupMenuTransition(self.anchor, NO, nil, animateGroupReturn);
     [self.morphLink invalidate]; self.morphLink = nil;
     [self finishHostedOptics];
     // This filter belongs only to the closing fixed content. The panel can

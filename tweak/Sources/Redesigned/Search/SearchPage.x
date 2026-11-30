@@ -24,7 +24,7 @@
 // Layout passes without the header before that is logged.
 static const NSUInteger kMissesLogged = 60;
 
-static char kTitleKey, kFaceGlassKey, kFollowerKey, kScannablesGlassKey;
+static char kTitleKey, kFaceGlassKey, kFollowerKey, kHeaderGroupKey;
 
 static __weak UICollectionView *sg_list;
 static __weak UIStackView *sg_row;
@@ -143,6 +143,7 @@ static void clearStatusPlate(UIView *page) {
 // glass takes no alpha (SGRGlass.h): it goes once the row is half faded and comes back with it.
 static __weak UIView *sg_face;
 static BOOL sg_faceGlassShown = YES;
+static __weak UIView *sg_camera, *sg_headerPane;
 
 static void rise(UIView *view, CGAffineTransform transform, CGFloat alpha) {
     if (!view) return;
@@ -161,8 +162,15 @@ static void followScroll(UIScrollView *list) {
     UIView *face = sg_face;
     if (!face) return;
     rise(face, up, alpha);
+    UIView *camera = sg_camera;
+    if (camera) {
+        CGAffineTransform position = camera.transform;
+        position.ty = up.ty;
+        rise(camera, position, alpha);
+    }
     BOOL shown = alpha > 0.5;
-    UIView *glass = objc_getAssociatedObject(face, &kFaceGlassKey);
+    UIView *glass = sg_headerPane;
+    if (camera) glass.superview.transform = up;
     if (glass && shown != sg_faceGlassShown) {
         sg_faceGlassShown = shown;
         [UIView animateWithDuration:0.15 animations:^{ SGRShowGlass(glass, shown); }];
@@ -188,10 +196,11 @@ static void layoutHeader(UIStackView *row) {
         [row setNeedsLayout];
     }
     [row layoutIfNeeded];
-    // The avatar on a glass circle as large as the other pages' corner buttons, as Home's sits in its pill: bare, it was the
-    // one control of the header with nothing behind it.
-    if (face && SGBelowiOS26()) SGRGlassInside(face, &kFaceGlassKey, 44);
     sg_face = face;
+    if (SGBelowiOS26()) {
+        face.transform = CGAffineTransformIdentity;
+        if (face) face.alpha = 1;
+    }
 
     UILabel *title = titleIn(row);
     if (![title.text isEqualToString:text]) {
@@ -205,11 +214,10 @@ static void layoutHeader(UIStackView *row) {
     // the left edge after we reverse the row to put the avatar on the right;
     // translate the *button* beside the avatar without altering the stack.
     // A transform preserves hit testing and survives the next SwiftUI layout.
+    BOOL grouped = camera && codesEnabled && face;
     if (camera) {
-        if (codesEnabled && face) {
-            // Both glass circles are 44pt wide. The previous 8pt slot gap
-            // left their glass rims nearly touching (Stage 80 tree).
-            CGFloat x = CGRectGetMinX(face.frame) - 20 - camera.bounds.size.width;
+        if (grouped) {
+            CGFloat x = CGRectGetMinX(face.frame) - 4 - camera.bounds.size.width;
             // The arrangeable's own x remains stable before the transform.
             // A different transform from a previous pass is not included in center.
             CGFloat baseX = camera.center.x - camera.bounds.size.width / 2;
@@ -219,11 +227,24 @@ static void layoutHeader(UIStackView *row) {
             camera.hidden = NO;
             camera.userInteractionEnabled = YES;
             camera.accessibilityElementsHidden = NO;
-            if (SGBelowiOS26()) SGRGlassInside(camera, &kScannablesGlassKey, 44);
             [row bringSubviewToFront:camera];
         } else {
             camera.transform = CGAffineTransformIdentity;
         }
+    }
+    sg_camera = grouped ? camera : nil;
+    UIView *pane = SGRGlassGroupPill(row, grouped ? @[camera, face] : @[], &kHeaderGroupKey, 44, 4);
+    UIView *facePane = objc_getAssociatedObject(face, &kFaceGlassKey);
+    if (pane) {
+        facePane.hidden = YES;
+        pane.superview.transform = CGAffineTransformIdentity;
+    } else if (face && SGBelowiOS26()) {
+        pane = SGRGlassInside(face, &kFaceGlassKey, 44);
+    }
+    if (pane != sg_headerPane) {
+        sg_headerPane = pane;
+        sg_faceGlassShown = YES;
+        SGRShowGlass(pane, YES);
     }
     CGFloat trailing = face ? CGRectGetMinX(face.frame) - SGRGrid : row.bounds.size.width;
     if (camera && codesEnabled && face) trailing = MIN(trailing, CGRectGetMinX(camera.frame) - SGRGrid);
