@@ -1,21 +1,40 @@
-// Step 1 of lead/backing: a timing probe only. It touches nothing else in Sing.
+// Step 1 of lead/backing: a one-time timing probe. It changes nothing about how Sing sounds.
 //
-// Twenty seconds after Spotify launches (and only if the file is there), it loads a hand-placed karaoke model, feeds
-// it noise in the shape the model says it takes, and logs how long each prediction takes on the CPU alone and on the
-// CPU + Neural Engine. Sing's own windows come every 1.5 s, and the voice model needs part of that, so what matters is
-// how far under about 1000 ms the karaoke model's time is.
+// Once, 40 s after the first launch that has Wi-Fi, it downloads the karaoke model (anvuew's BS-RoFormer karaoke,
+// Core ML port by sunnymeadsound, GPL-3.0, 95 MB), checks its size and SHA-256, unzips it, compiles it, feeds it noise
+// in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + Neural Engine. The
+// result comes up as an alert with a Copy button (and goes to the system log as "karaoke probe:" lines). Then the
+// model is deleted again and the probe never runs again. If Spotify dies during it, the next launch says in which
+// step, once, and the probe is over.
 //
-// Put the model at (Spotify's container) Library/Application Support/Vitrine/Sing/dev/karaoke.mlpackage
-// (the unzipped .mlpackage folder, renamed), or karaoke.mlmodelc if you compiled it already. Nothing is downloaded.
+// Sing's windows come every 1.5 s and its own voice model takes part of that, so what matters is how far under about
+// 800 ms the karaoke model's time is on this phone.
 #import <CoreML/CoreML.h>
+#import <CommonCrypto/CommonDigest.h>
+#import <UIKit/UIKit.h>
 #import <mach/mach.h>
+#import <sys/utsname.h>
+#import <zlib.h>
 #import "Core/SGLog.h"
+
+static NSString *const kModelURL = @"https://huggingface.co/sunnymeadsound/stem-separation-models/resolve/main/karaoke-bs-roformer-anvuew/karaoke_bs_roformer_anvuew.mlpackage.zip";
+static const long long kModelSize = 95453628;
+static NSString *const kModelSHA = @"601c40c66b1c4d2ae9b657be605294a0e04904182f549c66415c3031f6b2ff75";
+static NSString *const kDoneKey = @"vitrine.karaokeProbe.done";
+static NSString *const kStageKey = @"vitrine.karaokeProbe.stage";
+
+static NSMutableString *sg_report;
+
+static void note(NSString *line) {
+    SGLog(@"karaoke probe: %@", line);
+    @synchronized(sg_report) { [sg_report appendFormat:@"%@\n", line]; }
+}
 
 static NSString *memoryText(void) {
     task_vm_info_data_t info;
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return @"memory unknown";
-    return [NSString stringWithFormat:@"footprint %.0f MB", info.phys_footprint / 1e6];
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return @"memory ?";
+    return [NSString stringWithFormat:@"%.0f MB", info.phys_footprint / 1e6];
 }
 
 static const char *thermalName(void) {
@@ -27,92 +46,367 @@ static const char *thermalName(void) {
     }
 }
 
-static void probeUnits(NSURL *compiled, MLComputeUnits units, NSString *label) {
+static void stage(NSString *name) {
+    [NSUserDefaults.standardUserDefaults setObject:name forKey:kStageKey];
+    [NSUserDefaults.standardUserDefaults synchronize];
+}
+
+#pragma mark - alert
+
+static UIViewController *topController(void) {
+    UIWindow *window = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
+        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
+            if (candidate.isKeyWindow) window = candidate;
+        }
+    }
+    UIViewController *controller = window.rootViewController;
+    while (controller.presentedViewController) controller = controller.presentedViewController;
+    return controller;
+}
+
+// Shown once Spotify is in the foreground with a window to show it in; tries for ten minutes.
+static void showAlert(NSString *title, NSString *full, NSString *shown) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __block int tries = 0;
+        __block void (^attempt)(void) = ^{
+            UIViewController *top = topController();
+            if (top && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:shown preferredStyle:UIAlertControllerStyleAlert];
+                [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+                    UIPasteboard.generalPasteboard.string = full;
+                }]];
+                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                [top presentViewController:alert animated:YES completion:nil];
+                attempt = nil;
+                return;
+            }
+            if (++tries > 120) {
+                attempt = nil;
+                return;
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (attempt) attempt(); });
+        };
+        attempt();
+    });
+}
+
+#pragma mark - download and unzip
+
+static NSURL *workFolder(void) {
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:@"Sing" isDirectory:YES]
+            URLByAppendingPathComponent:@"karaoke-probe" isDirectory:YES];
+}
+
+// The zip at `zip`, Wi-Fi only; NO and `why` when it did not come.
+static BOOL download(NSURL *to, NSString **why) {
+    NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    configuration.allowsCellularAccess = NO;
+    configuration.timeoutIntervalForRequest = 60;
+    configuration.timeoutIntervalForResource = 20 * 60;
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration];
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block NSURL *got = nil;
+    __block NSString *failure = nil;
+    NSURLSessionDownloadTask *task = [session downloadTaskWithURL:[NSURL URLWithString:kModelURL]
+                                                completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        if (error) failure = error.localizedDescription;
+        else if (status != 200) failure = [NSString stringWithFormat:@"HTTP %ld", (long)status];
+        else {
+            // The file is removed when this block returns, so it is moved here.
+            NSError *moveError = nil;
+            [NSFileManager.defaultManager removeItemAtURL:to error:nil];
+            if ([NSFileManager.defaultManager moveItemAtURL:location toURL:to error:&moveError]) got = to;
+            else failure = moveError.localizedDescription;
+        }
+        dispatch_semaphore_signal(done);
+    }];
+    [task resume];
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 25 * 60 * NSEC_PER_SEC)) != 0) {
+        [task cancel];
+        failure = @"download timed out";
+    }
+    [session invalidateAndCancel];
+    if (!got && why) *why = failure ?: @"download failed";
+    return got != nil;
+}
+
+static NSString *sha256Of(NSURL *url) {
+    NSFileHandle *handle = [NSFileHandle fileHandleForReadingFromURL:url error:nil];
+    if (!handle) return nil;
+    CC_SHA256_CTX context;
+    CC_SHA256_Init(&context);
+    for (;;) {
+        @autoreleasepool {
+            NSData *chunk = [handle readDataUpToLength:1 << 20 error:nil];
+            if (!chunk.length) break;
+            CC_SHA256_Update(&context, chunk.bytes, (CC_LONG)chunk.length);
+        }
+    }
+    [handle closeFile];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(digest, &context);
+    NSMutableString *hex = [NSMutableString string];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", digest[i]];
+    return hex;
+}
+
+static uint16_t rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+
+// Unzips `zipURL` into `folder` (stored and deflated entries, no zip64, no encryption); NO and `why` when it cannot.
+static BOOL unzip(NSURL *zipURL, NSURL *folder, NSString **why) {
+    NSData *data = [NSData dataWithContentsOfURL:zipURL options:NSDataReadingMappedIfSafe error:nil];
+    const uint8_t *base = data.bytes;
+    size_t size = data.length;
+    if (!base || size < 22) { *why = @"zip unreadable"; return NO; }
+    // End of central directory: the last 0x06054b50 in the final 64 KB.
+    long eocd = -1;
+    for (long i = (long)size - 22; i >= 0 && i >= (long)size - 22 - 65535; i--) {
+        if (rd32(base + i) == 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) { *why = @"zip has no directory"; return NO; }
+    uint32_t count = rd16(base + eocd + 10), dirOffset = rd32(base + eocd + 16);
+    if (count == 0xFFFF || dirOffset == 0xFFFFFFFFu || dirOffset >= size) { *why = @"zip64 not supported"; return NO; }
+    NSFileManager *fm = NSFileManager.defaultManager;
+    size_t at = dirOffset;
+    for (uint32_t n = 0; n < count; n++) {
+        if (at + 46 > size || rd32(base + at) != 0x02014b50) { *why = @"bad zip directory"; return NO; }
+        uint16_t method = rd16(base + at + 10), nameLength = rd16(base + at + 28), extraLength = rd16(base + at + 30), commentLength = rd16(base + at + 32);
+        uint32_t compressed = rd32(base + at + 20), uncompressed = rd32(base + at + 24), local = rd32(base + at + 42);
+        if (at + 46 + nameLength > size) { *why = @"bad zip name"; return NO; }
+        NSString *name = [[NSString alloc] initWithBytes:base + at + 46 length:nameLength encoding:NSUTF8StringEncoding];
+        at += 46 + nameLength + extraLength + commentLength;
+        if (!name.length || [name hasPrefix:@"__MACOSX"] || [name hasSuffix:@".DS_Store"]) continue;
+        if ([name hasPrefix:@"/"] || [name containsString:@".."]) { *why = @"unsafe zip path"; return NO; }
+        NSURL *target = [folder URLByAppendingPathComponent:name];
+        if ([name hasSuffix:@"/"]) {
+            [fm createDirectoryAtURL:target withIntermediateDirectories:YES attributes:nil error:nil];
+            continue;
+        }
+        [fm createDirectoryAtURL:target.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        if ((size_t)local + 30 > size || rd32(base + local) != 0x04034b50) { *why = @"bad zip entry"; return NO; }
+        size_t start = (size_t)local + 30 + rd16(base + local + 26) + rd16(base + local + 28);
+        if (start + compressed > size) { *why = @"zip entry runs past the end"; return NO; }
+        [fm removeItemAtURL:target error:nil];
+        if (![fm createFileAtPath:target.path contents:nil attributes:nil]) { *why = @"cannot write a model file"; return NO; }
+        NSFileHandle *out = [NSFileHandle fileHandleForWritingToURL:target error:nil];
+        if (!out) { *why = @"cannot open a model file"; return NO; }
+        if (method == 0) {
+            [out writeData:[NSData dataWithBytesNoCopy:(void *)(base + start) length:compressed freeWhenDone:NO]];
+        } else if (method == 8) {
+            z_stream stream;
+            memset(&stream, 0, sizeof stream);
+            if (inflateInit2(&stream, -15) != Z_OK) { *why = @"inflate failed to start"; return NO; }
+            stream.next_in = (Bytef *)(base + start);
+            stream.avail_in = compressed;
+            const uInt kChunk = 1 << 20;
+            uint8_t *buffer = malloc(kChunk);
+            int result = Z_OK;
+            unsigned long long total = 0;
+            while (result == Z_OK) {
+                stream.next_out = buffer;
+                stream.avail_out = kChunk;
+                result = inflate(&stream, Z_NO_FLUSH);
+                uInt produced = kChunk - stream.avail_out;
+                if (produced) {
+                    [out writeData:[NSData dataWithBytesNoCopy:buffer length:produced freeWhenDone:NO]];
+                    total += produced;
+                }
+            }
+            free(buffer);
+            inflateEnd(&stream);
+            if (result != Z_STREAM_END || total != uncompressed) { *why = [NSString stringWithFormat:@"inflate of %@ failed", name.lastPathComponent]; return NO; }
+        } else {
+            *why = [NSString stringWithFormat:@"zip method %u not supported", method];
+            return NO;
+        }
+        [out closeFile];
+    }
+    return YES;
+}
+
+#pragma mark - timing
+
+// Times 8 predictions on `compiled`; the average of runs 2 to 8 in ms, or -1.
+static double probeUnits(NSURL *compiled, MLComputeUnits units, NSString *label) {
     MLModelConfiguration *configuration = [MLModelConfiguration new];
     configuration.computeUnits = units;
     NSError *error = nil;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    stage([NSString stringWithFormat:@"loading on %@", label]);
     MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
     if (!model) {
-        SGLog(@"karaoke probe: %@ load failed: %@", label, error.localizedDescription);
-        return;
+        note([NSString stringWithFormat:@"%@: load failed: %@", label, error.localizedDescription]);
+        return -1;
     }
-    SGLog(@"karaoke probe: %@ loaded in %.1f s, %@", label, CFAbsoluteTimeGetCurrent() - began, memoryText());
+    note([NSString stringWithFormat:@"%@: loaded in %.1f s, memory %@", label, CFAbsoluteTimeGetCurrent() - began, memoryText()]);
 
     MLModelDescription *description = model.modelDescription;
     NSMutableDictionary *inputs = [NSMutableDictionary new];
     for (NSString *name in description.inputDescriptionsByName) {
-        MLFeatureDescription *feature = description.inputDescriptionsByName[name];
-        MLMultiArrayConstraint *constraint = feature.multiArrayConstraint;
+        MLMultiArrayConstraint *constraint = description.inputDescriptionsByName[name].multiArrayConstraint;
         if (!constraint) {
-            SGLog(@"karaoke probe: input %@ is not a multi-array, giving up", name);
-            return;
+            note([NSString stringWithFormat:@"input %@ is not a multi-array", name]);
+            return -1;
         }
-        SGLog(@"karaoke probe: input %@ shape %@ type %ld", name, constraint.shape, (long)constraint.dataType);
+        note([NSString stringWithFormat:@"input %@ shape %@", name, [constraint.shape componentsJoinedByString:@"x"]]);
         MLMultiArray *array = [[MLMultiArray alloc] initWithShape:constraint.shape dataType:constraint.dataType error:&error];
         if (!array) {
-            SGLog(@"karaoke probe: cannot make input %@: %@", name, error.localizedDescription);
-            return;
+            note([NSString stringWithFormat:@"cannot make input %@: %@", name, error.localizedDescription]);
+            return -1;
         }
         // Small noise, so the model does real work and not a silence shortcut.
-        for (NSInteger i = 0; i < array.count; i++) {
-            array[i] = @((arc4random_uniform(2001) / 1000.0f - 1.0f) * 0.1f);
-        }
+        for (NSInteger i = 0; i < array.count; i++) array[i] = @((arc4random_uniform(2001) / 1000.0f - 1.0f) * 0.1f);
         inputs[name] = array;
     }
     for (NSString *name in description.outputDescriptionsByName) {
-        SGLog(@"karaoke probe: output %@ shape %@", name, description.outputDescriptionsByName[name].multiArrayConstraint.shape);
+        MLMultiArrayConstraint *constraint = description.outputDescriptionsByName[name].multiArrayConstraint;
+        if (constraint) note([NSString stringWithFormat:@"output %@ shape %@", name, [constraint.shape componentsJoinedByString:@"x"]]);
     }
     MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:inputs error:&error];
     if (!features) {
-        SGLog(@"karaoke probe: cannot make features: %@", error.localizedDescription);
-        return;
+        note([NSString stringWithFormat:@"cannot make features: %@", error.localizedDescription]);
+        return -1;
     }
+    double sum = 0;
+    int counted = 0;
+    NSMutableArray<NSString *> *times = [NSMutableArray array];
     for (int run = 1; run <= 8; run++) {
+        stage([NSString stringWithFormat:@"predicting on %@, run %d", label, run]);
         @autoreleasepool {
             CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
             id<MLFeatureProvider> out = [model predictionFromFeatures:features error:&error];
             double ms = (CFAbsoluteTimeGetCurrent() - start) * 1000;
             if (!out) {
-                SGLog(@"karaoke probe: %@ run %d failed: %@", label, run, error.localizedDescription);
-                return;
+                note([NSString stringWithFormat:@"%@ run %d failed: %@", label, run, error.localizedDescription]);
+                return -1;
             }
-            SGLog(@"karaoke probe: %@ run %d took %.0f ms (run 1 includes warm-up), thermal %s, %@", label, run, ms, thermalName(), memoryText());
+            [times addObject:[NSString stringWithFormat:@"%.0f", ms]];
+            if (run > 1) { sum += ms; counted++; }
         }
     }
+    double average = counted ? sum / counted : -1;
+    note([NSString stringWithFormat:@"%@ ms per window, runs 1-8: %@ (run 1 is warm-up). Average of 2-8: %.0f ms. Thermal %s, memory %@",
+          label, [times componentsJoinedByString:@" "], average, thermalName(), memoryText()]);
+    return average;
+}
+
+// Everything after the download; returns where it stops, the caller cleans up.
+static void process(NSURL *folder, NSURL *zip, CFAbsoluteTime began) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *why = nil;
+    long long size = [[fm attributesOfItemAtPath:zip.path error:nil][NSFileSize] longLongValue];
+    note([NSString stringWithFormat:@"downloaded %lld bytes in %.0f s", size, CFAbsoluteTimeGetCurrent() - began]);
+
+    stage(@"checking the download");
+    NSString *sha = sha256Of(zip);
+    BOOL fileOK = size == kModelSize && [sha isEqualToString:kModelSHA];
+    if (!fileOK) {
+        note(@"the download did not match the expected size and SHA-256, stopping");
+        return;
+    }
+
+    stage(@"unzipping");
+    began = CFAbsoluteTimeGetCurrent();
+    NSURL *unzipped = [folder URLByAppendingPathComponent:@"unzipped" isDirectory:YES];
+    if (!unzip(zip, unzipped, &why)) {
+        note([NSString stringWithFormat:@"unzip failed: %@", why]);
+        return;
+    }
+    [fm removeItemAtURL:zip error:nil];
+    note([NSString stringWithFormat:@"unzipped in %.0f s", CFAbsoluteTimeGetCurrent() - began]);
+
+    NSURL *package = nil;
+    for (NSURL *url in [fm enumeratorAtURL:unzipped includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsSubdirectoryDescendants errorHandler:nil]) {
+        if ([url.pathExtension isEqualToString:@"mlpackage"]) { package = url; break; }
+    }
+    if (!package) {
+        note(@"no .mlpackage in the zip");
+        return;
+    }
+
+    stage(@"compiling");
+    began = CFAbsoluteTimeGetCurrent();
+    NSError *error = nil;
+    NSURL *compiled = [MLModel compileModelAtURL:package error:&error];
+    if (!compiled) {
+        note([NSString stringWithFormat:@"compile failed: %@", error.localizedDescription]);
+        return;
+    }
+    note([NSString stringWithFormat:@"compiled in %.1f s", CFAbsoluteTimeGetCurrent() - began]);
+
+    {
+        double cpu = probeUnits(compiled, MLComputeUnitsCPUOnly, @"CPU");
+        double ane = probeUnits(compiled, MLComputeUnitsCPUAndNeuralEngine, @"CPU+ANE");
+        [fm removeItemAtURL:compiled error:nil];
+        NSString *verdict = (ane > 0 && ane < 800) ? @"Looks fast enough to try." : (ane > 0 ? @"Probably too slow for live." : @"No Neural Engine result.");
+        note([NSString stringWithFormat:@"Summary: CPU %.0f ms, CPU+ANE %.0f ms per window (a window must finish well under 1500 ms, with Vitrine's voice model on top). %@", cpu, ane, verdict]);
+    }
+
 }
 
 static void runProbe(void) {
-    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *dev = [[[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:@"Sing" isDirectory:YES]
-                  URLByAppendingPathComponent:@"dev" isDirectory:YES];
-    NSURL *compiled = [dev URLByAppendingPathComponent:@"karaoke.mlmodelc" isDirectory:YES];
-    NSURL *package = [dev URLByAppendingPathComponent:@"karaoke.mlpackage" isDirectory:YES];
     NSFileManager *fm = NSFileManager.defaultManager;
-    if (![fm fileExistsAtPath:compiled.path]) {
-        if (![fm fileExistsAtPath:package.path]) return;   // nothing placed: stay silent
-        NSError *error = nil;
-        CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
-        NSURL *temp = [MLModel compileModelAtURL:package error:&error];
-        if (!temp) {
-            SGLog(@"karaoke probe: compile failed: %@", error.localizedDescription);
-            return;
-        }
-        [fm removeItemAtURL:compiled error:nil];
-        if (![fm moveItemAtURL:temp toURL:compiled error:&error]) {
-            SGLog(@"karaoke probe: cannot keep the compiled model: %@", error.localizedDescription);
-            return;
-        }
-        SGLog(@"karaoke probe: compiled in %.1f s", CFAbsoluteTimeGetCurrent() - began);
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSURL *folder = workFolder();
+    sg_report = [NSMutableString string];
+
+    struct utsname system;
+    uname(&system);
+    note([NSString stringWithFormat:@"device %s, iOS %@, thermal %s", system.machine, UIDevice.currentDevice.systemVersion, thermalName()]);
+
+    [fm removeItemAtURL:folder error:nil];
+    [fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    NSURL *zip = [folder URLByAppendingPathComponent:@"model.zip"];
+
+    stage(@"downloading");
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    NSString *why = nil;
+    if (!download(zip, &why)) {
+        // No Wi-Fi or a dropped connection: nothing was measured, so it will try again at the next launch.
+        SGLog(@"karaoke probe: download did not finish (%@), will retry at the next launch", why);
+        [fm removeItemAtURL:folder error:nil];
+        [defaults removeObjectForKey:kStageKey];
+        return;
     }
-    SGLog(@"karaoke probe: start, %@, thermal %s", memoryText(), thermalName());
-    probeUnits(compiled, MLComputeUnitsCPUOnly, @"CPU");
-    probeUnits(compiled, MLComputeUnitsCPUAndNeuralEngine, @"CPU+ANE");
-    SGLog(@"karaoke probe: done");
+    process(folder, zip, began);
+
+    [fm removeItemAtURL:folder error:nil];
+    [defaults setBool:YES forKey:kDoneKey];
+    [defaults removeObjectForKey:kStageKey];
+    [defaults synchronize];
+    NSString *full;
+    @synchronized(sg_report) { full = [sg_report copy]; }
+    // The alert shows the last lines (the summary); Copy puts all of it on the clipboard.
+    NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
+    NSUInteger from = lines.count > 9 ? lines.count - 9 : 0;
+    showAlert(@"Karaoke probe", full, [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"]);
+}
+
+static void start(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if ([defaults boolForKey:kDoneKey]) return;
+    NSString *crashed = [defaults stringForKey:kStageKey];
+    if (crashed.length) {
+        // The last run died in the middle of a step: that is the result, and the probe is over.
+        [defaults setBool:YES forKey:kDoneKey];
+        [defaults removeObjectForKey:kStageKey];
+        [defaults synchronize];
+        [NSFileManager.defaultManager removeItemAtURL:workFolder() error:nil];
+        NSString *text = [NSString stringWithFormat:@"Spotify stopped during the karaoke probe, while: %@. That is the result.", crashed];
+        SGLog(@"karaoke probe: %@", text);
+        showAlert(@"Karaoke probe", text, text);
+        return;
+    }
+    runProbe();
 }
 
 __attribute__((constructor)) static void SGSingKaraokeProbeInstall(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        @try { runProbe(); } @catch (NSException *e) { SGLog(@"karaoke probe: exception %@", e.reason); }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        @try { start(); } @catch (NSException *e) { SGLog(@"karaoke probe: exception %@", e.reason); }
     });
 }
