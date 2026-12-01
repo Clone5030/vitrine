@@ -72,6 +72,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Sing.h"
 #import "SGSingEngine.h"
+#import "SGSingKaraoke.h"
 #import "SGSingLoader.h"
 #import "SGSingSeparator.h"
 
@@ -476,6 +477,7 @@ static BOOL sg_resting;
 static BOOL restful(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
     return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
+           && fabsf(SGSingBalance() - 0.5f) <= 0.001f
            && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
 }
 
@@ -489,6 +491,7 @@ static void apply(void) {
             return;
         }
         SGSingEngineSetLevel(engine, SGSingLevel());
+        SGSingEngineSetBalance(engine, SGSingBalance());
         applySpatialSound(engine);
         atomic_store_explicit(&sg_engine, engine, memory_order_release);
     }
@@ -513,6 +516,9 @@ static void apply(void) {
     else if (sg_active && !standIn()) wantModel();
     if (!engine) return;
     SGSingEngineSetSeparator(engine, separatorNow());
+    SGSingEngineSetKaraoke(engine, SGSingKaraokeShared());
+    // The balance off the middle needs the lead/backing model: it downloads (Wi-Fi only) and loads once.
+    if (on && !held && !rest && fabsf(SGSingBalance() - 0.5f) > 0.001f) SGSingKaraokeEnsure();
     holdBudget(engine);
     SGSingEngineSetPaused(engine, held || rest || sg_interrupted);
     SGSingEngineSetOn(engine, on);
@@ -583,6 +589,21 @@ void SGSetSingLevel(float level) {
     updateRest();
 }
 
+float SGSingBalance(void) {
+    NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingBalance];
+    return stored ? fmaxf(0, fminf(stored.floatValue, 1)) : 0.5f;
+}
+
+void SGSetSingBalance(float balance) {
+    balance = fmaxf(0, fminf(balance, 1));
+    [NSUserDefaults.standardUserDefaults setFloat:balance forKey:SGKeySingBalance];
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    if (engine) SGSingEngineSetBalance(engine, balance);
+    if (fabsf(balance - 0.5f) > 0.001f && SGSingOn() && !sg_resting) SGSingKaraokeEnsure();
+    updateRest();
+    announce();
+}
+
 void SGSingComputeUnitsChanged(void) {
     // A choice made is a new try, the Neural Engine's included.
     sg_neuralFailed = nil;
@@ -650,7 +671,11 @@ NSString *SGSingStatusText(void) {
         case SGSingStateBuffering: return @"Listening ahead";
         case SGSingStateSinging: {
             SGSingSeparator *separator = SGSingLoaderSeparator();
-            return separator && [separator stats].fast ? @"On, Neural Engine" : @"On, CPU";
+            NSString *words = separator && [separator stats].fast ? @"On, Neural Engine" : @"On, CPU";
+            // The balance off the middle: how the lead/backing model is coming, until it separates.
+            if (fabsf(SGSingBalance() - 0.5f) > 0.001f && SGSingKaraokeModelCurrentState() != SGSingKaraokeModelReady)
+                words = [words stringByAppendingFormat:@" · lead/backing %@", SGSingKaraokeStatusText().lowercaseString];
+            return words;
         }
         // The Neural Engine copy on its way: the budget is held (holdBudget), so this is not yet Too slow.
         case SGSingStateBehind:
@@ -1276,6 +1301,12 @@ static void readHeat(void) {
         watcher = [SGSingTrackWatcher new];
         SGAddPlayerStateObserver(watcher);
         SGSingLoaderSetChanged(^{ loaderChanged(); });
+        // The lead/backing model in or gone: the karaoke separator into the engine, and the page told.
+        SGSingKaraokeSetChanged(^{
+            SGSingEngine *engine = atomic_load(&sg_engine);
+            if (engine) SGSingEngineSetKaraoke(engine, SGSingKaraokeShared());
+            announce();
+        });
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         // Posted on whichever thread saw the change: handed to main without waiting.
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -1348,3 +1379,4 @@ static void readHeat(void) {
         prepareAheadSoon();
     });
 }
+
