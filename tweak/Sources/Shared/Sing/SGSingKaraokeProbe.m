@@ -1,6 +1,6 @@
-// Step 1 of lead/backing: a one-time timing probe. It changes nothing about how Sing sounds.
+// Step 1 of lead/backing: a one-time timing probe (v3: a debug build, loud on screen). It changes nothing about how Sing sounds.
 //
-// Once, 40 s after the first launch that has Wi-Fi, it downloads the karaoke model (anvuew's BS-RoFormer karaoke,
+// Once, 8 s after launch, on Wi-Fi (it waits for Wi-Fi), it downloads the karaoke model (anvuew's BS-RoFormer karaoke,
 // Core ML port by sunnymeadsound, GPL-3.0, 95 MB), checks its size and SHA-256, unzips it, compiles it, feeds it noise
 // in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + Neural Engine. The
 // result comes up as an alert with a Copy button (and goes to the system log as "karaoke probe:" lines). Then the
@@ -14,6 +14,9 @@
 #import <UIKit/UIKit.h>
 #import <mach/mach.h>
 #import <sys/utsname.h>
+#import <ifaddrs.h>
+#import <net/if.h>
+#import <arpa/inet.h>
 #import <zlib.h>
 #import "Core/SGLog.h"
 
@@ -23,11 +26,34 @@ static NSString *const kModelSHA = @"601c40c66b1c4d2ae9b657be605294a0e04904182f5
 static NSString *const kDoneKey = @"vitrine.karaokeProbe.done";
 static NSString *const kStageKey = @"vitrine.karaokeProbe.stage";
 
-static NSMutableString *sg_report;
+static NSString *const kResultKey = @"vitrine.karaokeProbe.result";   // the finished report, kept until Copy is tapped
 
+static NSMutableString *sg_report;
+static NSString *sg_status = @"";
+static BOOL sg_alertUp, sg_overlayHidden;
+static __weak UILabel *sg_overlay;
+
+static NSMutableString *report(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ sg_report = [NSMutableString string]; });
+    return sg_report;
+}
+
+static void refreshOverlay(void);
+
+// A line for the log and the report, and the overlay's status line.
 static void note(NSString *line) {
     SGLog(@"karaoke probe: %@", line);
-    @synchronized(sg_report) { [sg_report appendFormat:@"%@\n", line]; }
+    @synchronized(report()) { [report() appendFormat:@"%@\n", line]; }
+    sg_status = line;
+    refreshOverlay();
+}
+
+// Only the overlay's status line (progress), not the report.
+static void status(NSString *line) {
+    SGLog(@"karaoke probe: %@", line);
+    sg_status = line;
+    refreshOverlay();
 }
 
 static NSString *memoryText(void) {
@@ -49,11 +75,12 @@ static const char *thermalName(void) {
 static void stage(NSString *name) {
     [NSUserDefaults.standardUserDefaults setObject:name forKey:kStageKey];
     [NSUserDefaults.standardUserDefaults synchronize];
+    status([NSString stringWithFormat:@"step: %@", name]);
 }
 
 #pragma mark - alert
 
-static UIViewController *topController(void) {
+static UIWindow *activeWindow(void) {
     UIWindow *window = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
@@ -61,35 +88,93 @@ static UIViewController *topController(void) {
             if (candidate.isKeyWindow) window = candidate;
         }
     }
-    UIViewController *controller = window.rootViewController;
+    return window;
+}
+
+static UIViewController *topController(void) {
+    UIViewController *controller = activeWindow().rootViewController;
     while (controller.presentedViewController) controller = controller.presentedViewController;
     return controller;
 }
 
-// Shown once Spotify is in the foreground with a window to show it in; tries for ten minutes.
-static void showAlert(NSString *title, NSString *full, NSString *shown) {
+// A green-on-black strip across the top of Spotify's window with the last report lines and the current step, so a test
+// build shows what the probe is doing without a log. Touches pass through it.
+static void refreshOverlay(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (sg_overlayHidden) {
+            [sg_overlay removeFromSuperview];
+            return;
+        }
+        UIWindow *window = activeWindow();
+        if (!window) return;
+        UILabel *label = sg_overlay;
+        if (!label) {
+            label = [UILabel new];
+            label.numberOfLines = 0;
+            label.font = [UIFont monospacedSystemFontOfSize:9 weight:UIFontWeightRegular];
+            label.textColor = UIColor.greenColor;
+            label.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.78];
+            label.userInteractionEnabled = NO;
+            sg_overlay = label;
+        }
+        if (label.superview != window) [window addSubview:label];
+        else [window bringSubviewToFront:label];
+        NSString *full;
+        @synchronized(report()) { full = [report() copy]; }
+        NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
+        NSUInteger from = lines.count > 8 ? lines.count - 8 : 0;
+        NSString *tail = [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"];
+        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v3\n%@\n> %@", tail, sg_status];
+        CGFloat width = window.bounds.size.width;
+        CGSize fit = [label sizeThatFits:CGSizeMake(width, 600)];
+        label.frame = CGRectMake(0, window.safeAreaInsets.top, width, fit.height);
+    });
+}
+
+// An alert with Copy (and a button that leaves it), shown once Spotify is in the foreground with a window to show it
+// in; tries for ten minutes. `onCopy` runs when Copy is tapped.
+static void showAlert(NSString *title, NSString *copyText, NSString *shown, NSString *dismiss, void (^onCopy)(void)) {
     dispatch_async(dispatch_get_main_queue(), ^{
         __block int tries = 0;
         __block void (^attempt)(void) = ^{
             UIViewController *top = topController();
-            if (top && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+            if (top && !sg_alertUp && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+                sg_alertUp = YES;
                 UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:shown preferredStyle:UIAlertControllerStyleAlert];
-                [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-                    UIPasteboard.generalPasteboard.string = full;
-                }]];
-                [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                if (copyText) {
+                    [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+                        sg_alertUp = NO;
+                        UIPasteboard.generalPasteboard.string = copyText;
+                        if (onCopy) onCopy();
+                    }]];
+                }
+                [alert addAction:[UIAlertAction actionWithTitle:dismiss style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) { sg_alertUp = NO; }]];
                 [top presentViewController:alert animated:YES completion:nil];
                 attempt = nil;
                 return;
             }
-            if (++tries > 120) {
+            if (++tries > 240) {
                 attempt = nil;
                 return;
             }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (attempt) attempt(); });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (attempt) attempt(); });
         };
         attempt();
     });
+}
+
+// Wi-Fi: en0 is up with an address that is not link-local. (No framework needed.)
+static BOOL wifiUp(void) {
+    struct ifaddrs *list = NULL;
+    if (getifaddrs(&list) != 0) return NO;
+    BOOL up = NO;
+    for (struct ifaddrs *p = list; p; p = p->ifa_next) {
+        if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET || strcmp(p->ifa_name, "en0") != 0 || !(p->ifa_flags & IFF_UP)) continue;
+        uint32_t address = ntohl(((struct sockaddr_in *)p->ifa_addr)->sin_addr.s_addr);
+        if ((address >> 16) != 0xA9FE) up = YES;
+    }
+    freeifaddrs(list);
+    return up;
 }
 
 #pragma mark - download and unzip
@@ -125,9 +210,17 @@ static BOOL download(NSURL *to, NSString **why) {
         dispatch_semaphore_signal(done);
     }];
     [task resume];
-    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 25 * 60 * NSEC_PER_SEC)) != 0) {
-        [task cancel];
-        failure = @"download timed out";
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    for (;;) {
+        if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)) == 0) break;
+        double seconds = CFAbsoluteTimeGetCurrent() - began;
+        status([NSString stringWithFormat:@"downloading %.1f of %.1f MB, %.0f s", task.countOfBytesReceived / 1e6,
+                (task.countOfBytesExpectedToReceive > 0 ? task.countOfBytesExpectedToReceive : kModelSize) / 1e6, seconds]);
+        if (seconds > 25 * 60) {
+            [task cancel];
+            failure = @"download timed out";
+            break;
+        }
     }
     [session invalidateAndCancel];
     if (!got && why) *why = failure ?: @"download failed";
@@ -349,11 +442,31 @@ static void process(NSURL *folder, NSURL *zip, CFAbsoluteTime began) {
 
 }
 
+// Saves the finished report so the alert comes back at every launch until Copy is tapped, and shows it.
+static void showResult(NSString *full) {
+    NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
+    NSUInteger from = lines.count > 12 ? lines.count - 12 : 0;
+    NSString *shown = [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"];
+    showAlert(@"Karaoke probe RESULT", full, shown, @"Later", ^{
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:kResultKey];
+        [NSUserDefaults.standardUserDefaults synchronize];
+        sg_overlayHidden = YES;
+        refreshOverlay();
+    });
+}
+
+static void finish(NSString *full) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setObject:full forKey:kResultKey];
+    [defaults setBool:YES forKey:kDoneKey];
+    [defaults removeObjectForKey:kStageKey];
+    [defaults synchronize];
+    showResult(full);
+}
+
 static void runProbe(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSURL *folder = workFolder();
-    sg_report = [NSMutableString string];
 
     struct utsname system;
     uname(&system);
@@ -363,50 +476,69 @@ static void runProbe(void) {
     [fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
     NSURL *zip = [folder URLByAppendingPathComponent:@"model.zip"];
 
-    stage(@"downloading");
-    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     NSString *why = nil;
-    if (!download(zip, &why)) {
-        // No Wi-Fi or a dropped connection: nothing was measured, so it will try again at the next launch.
-        SGLog(@"karaoke probe: download did not finish (%@), will retry at the next launch", why);
-        [fm removeItemAtURL:folder error:nil];
-        [defaults removeObjectForKey:kStageKey];
-        return;
+    BOOL got = NO;
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    for (int attempt = 1; attempt <= 3 && !got; attempt++) {
+        stage([NSString stringWithFormat:@"downloading, try %d of 3", attempt]);
+        began = CFAbsoluteTimeGetCurrent();
+        got = download(zip, &why);
+        if (!got) {
+            note([NSString stringWithFormat:@"download try %d failed: %@", attempt, why]);
+            if (attempt < 3) [NSThread sleepForTimeInterval:10];
+        }
     }
-    process(folder, zip, began);
+    if (got) process(folder, zip, began);
 
     [fm removeItemAtURL:folder error:nil];
-    [defaults setBool:YES forKey:kDoneKey];
-    [defaults removeObjectForKey:kStageKey];
-    [defaults synchronize];
     NSString *full;
-    @synchronized(sg_report) { full = [sg_report copy]; }
-    // The alert shows the last lines (the summary); Copy puts all of it on the clipboard.
-    NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
-    NSUInteger from = lines.count > 9 ? lines.count - 9 : 0;
-    showAlert(@"Karaoke probe", full, [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"]);
+    @synchronized(report()) { full = [report() copy]; }
+    finish(full);
 }
 
 static void start(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    if ([defaults boolForKey:kDoneKey]) return;
+    BOOL done = [defaults boolForKey:kDoneKey];
     NSString *crashed = [defaults stringForKey:kStageKey];
+    NSString *pending = [defaults stringForKey:kResultKey];
+    BOOL wifi = wifiUp();
+    NSString *state = [NSString stringWithFormat:@"probe v3 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
+                       wifi ? @"yes" : @"no", done ? @"yes" : @"no", crashed.length ? crashed : @"none", pending.length ? @"yes" : @"no"];
+    note(state);
+    // Proof on screen that the probe is in this build and running, with its state.
+    showAlert(@"Karaoke probe v3 loaded", nil, state, @"OK", nil);
+
     if (crashed.length) {
-        // The last run died in the middle of a step: that is the result, and the probe is over.
-        [defaults setBool:YES forKey:kDoneKey];
-        [defaults removeObjectForKey:kStageKey];
-        [defaults synchronize];
+        // The last run died in the middle of a step: that is the result.
         [NSFileManager.defaultManager removeItemAtURL:workFolder() error:nil];
         NSString *text = [NSString stringWithFormat:@"Spotify stopped during the karaoke probe, while: %@. That is the result.", crashed];
-        SGLog(@"karaoke probe: %@", text);
-        showAlert(@"Karaoke probe", text, text);
+        note(text);
+        NSString *full;
+        @synchronized(report()) { full = [report() copy]; }
+        finish([NSString stringWithFormat:@"%@\n%@", pending ?: @"", full]);
         return;
+    }
+    if (pending.length) {
+        // A finished report the user has not copied yet: show it again.
+        note(@"showing the earlier result again until Copy is tapped");
+        showResult(pending);
+        return;
+    }
+    if (done) {
+        note(@"already finished and copied, nothing to do");
+        return;
+    }
+    // Waits for Wi-Fi, looking every 15 s, so joining Wi-Fi while Spotify is open starts it.
+    while (!wifiUp()) {
+        status(@"waiting for Wi-Fi (data is not used), checking every 15 s");
+        [NSThread sleepForTimeInterval:15];
     }
     runProbe();
 }
 
 __attribute__((constructor)) static void SGSingKaraokeProbeInstall(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        @try { start(); } @catch (NSException *e) { SGLog(@"karaoke probe: exception %@", e.reason); }
+    SGLog(@"karaoke probe: constructor ran");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        @try { start(); } @catch (NSException *e) { note([NSString stringWithFormat:@"exception %@", e.reason]); }
     });
 }
