@@ -7,13 +7,14 @@
 // answered as if they succeeded, and past the first thirty seconds the re-fetches that could bring
 // the real state back are canceled before they leave. Feeds go through Feeds.m. Everything here is
 // EeveeSpotify's, less its Ably hooks, which it does not turn on for 9.1 either.
+// With Hide upsells on, an in-app message that links to the purchase page is answered empty; that rule is the mod's.
 #import "Core/SGSpotifyBuild.h"
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 
 void SGActivateProductStateForce(void);
 
-static BOOL ads, premium;
+static BOOL ads, premium, upsells;
 static NSDate *started;
 static NSObject *cacheLock;
 static NSData *cachedCustomize;         // the last rewritten customize body, for a 304 and re-fetches
@@ -49,6 +50,16 @@ static BOOL isLogout(NSString *path) {
     return has(path, @"logout") || has(path, @"sign-out") || has(path, @"session/purge") || has(path, @"token/revoke")
         || has(path, @"auth/expire") || (has(path, @"melody") && has(path, @"check")) || has(path, @"product-state")
         || (has(path, @"license") && has(path, @"check")) || has(path, @"deletetoken");
+}
+
+// One in-app message, fetched when Spotify decides to show it: a banner, sheet or tooltip built from
+// the HTML in the reply. The ones that sell Premium link to the purchase page (simulator 2026-11-30,
+// 9.1.78: "Get 2 months of Premium" over the open page, from pendragon's FetchMessage).
+static BOOL isMessage(NSString *path) { return [path hasSuffix:@"clientmessageservice/fetchmessage"]; }
+
+static BOOL sellsPremium(NSData *message) {
+    NSData *link = [@"spotify.com/purchase" dataUsingEncoding:NSASCIIStringEncoding];
+    return [message rangeOfData:link options:0 range:NSMakeRange(0, message.length)].location != NSNotFound;
 }
 
 static NSString *const adPaths[] = {
@@ -105,7 +116,7 @@ static unsigned kindOf(NSURL *url) {
          | (premium && isRefetch(path) ? kRefetch : 0)
          | ((premium && (isBootstrap(path) || isCustomize(path)
               || isNebulaAttributes(path) || isRemoteConfiguration(path)))
-             || (ads && isFeed(path)) ? kPatched : 0);
+             || (ads && isFeed(path)) || (upsells && isMessage(path)) ? kPatched : 0);
 }
 
 // The thirty seconds are read at each call, as the task's data and its end arrive.
@@ -148,6 +159,12 @@ static NSData *blockedReply(NSString *path) {
 static NSData *patched(NSURL *url, NSData *body) {
     NSString *path = url.path.lowercaseString ?: @"";
     if (isFeed(path)) return SGStripFeed(body);
+    if (isMessage(path)) {
+        if (!sellsPremium(body)) return body;
+        SGAdBlockCountOne(@"Requests");
+        SGLog(@"answered %@ empty: the message sells Premium", path);
+        return [NSData data];
+    }
     SGAdBlockSawOne(@"Config rewrites");
     NSData *result = nil;
     if (isBootstrap(path)) {
@@ -426,7 +443,8 @@ static Class checkedDelegate(NSString *name) {
 %ctor {
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
-    if (!ads && !premium) return;
+    upsells = SGHidden(SGKeyHideUpsells);
+    if (!ads && !premium && !upsells) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
     BOOL modern = SGSpotifyUses922Architecture();
