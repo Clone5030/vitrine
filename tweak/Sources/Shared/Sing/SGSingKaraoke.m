@@ -1,0 +1,628 @@
+// SGSingKaraoke.h says what this is and where the model comes from.
+#import <Accelerate/Accelerate.h>
+#import <CommonCrypto/CommonCrypto.h>
+#import <CoreML/CoreML.h>
+#import <os/lock.h>
+#import <zlib.h>
+#import "Core/SGLog.h"
+#import "SGSingKaraoke.h"
+#import "SGSingSeparator.h"   // kSGSingRate, SGSingThermalName, SGSingMemoryText
+#import "Sing.h"              // SGSingChangedNotification
+
+enum {
+    kPad = kSGKaraokeFFT / 2,                     // the centering's reflect padding on each side
+    kPadded = kSGKaraokeChunkFrames + 2 * kPad,
+    kHalf = kSGKaraokeFFT / 2,
+};
+
+static NSString *const kInput = @"mix", *const kOutput = @"backing";
+// UVR's compensation for this model: the lead is the vocals less this much of the backing.
+static const float kCompensate = 1.065f;
+
+// Where bin `bin` of channel `channel` (0 left real, 1 left imaginary, 2 right real, 3 right imaginary) at STFT
+// frame `frame` sits in the model's layout.
+static inline size_t at(int channel, int bin, int frame) {
+    return ((size_t)(channel * kSGKaraokeBins + bin) * kSGKaraokeSTFTFrames + frame);
+}
+
+@implementation SGSingKaraoke {
+    MLModel *_model;
+    os_unfair_lock _lock;
+    SGSingKaraokeStats _stats;   // the worker's; read whole under the lock
+    MLMultiArray *_input;
+    vDSP_DFT_Setup _forward, _inverse;
+    float _window[kSGKaraokeFFT];
+    float _envelope[kSGKaraokeChunkFrames];   // 1 / the squared window's overlap-add, per output frame
+    float _padded[kPadded];
+    float _frame[kSGKaraokeFFT];
+    float _real[kHalf], _imag[kHalf], _outReal[kHalf], _outImag[kHalf];
+    float _sum[kPadded];
+    float _norm[2][kSGKaraokeChunkFrames];    // the peak-normalized chunk
+    float *_spectrum, *_backing;
+}
+
+- (instancetype)initWithModel:(MLModel *)model {
+    if (!(self = [super init])) return nil;
+    _model = model;
+    _lock = OS_UNFAIR_LOCK_INIT;
+    _forward = vDSP_DFT_zrop_CreateSetup(NULL, kSGKaraokeFFT, vDSP_DFT_FORWARD);
+    _inverse = vDSP_DFT_zrop_CreateSetup(_forward, kSGKaraokeFFT, vDSP_DFT_INVERSE);
+    _spectrum = calloc(kSGKaraokeSpectrumFloats, sizeof(float));
+    _backing = calloc(kSGKaraokeSpectrumFloats, sizeof(float));
+    if (!_forward || !_inverse || !_spectrum || !_backing) return nil;
+    // torch.hann_window's default, periodic: the denominator is N, not N - 1.
+    for (int n = 0; n < kSGKaraokeFFT; n++) _window[n] = 0.5f * (1 - cosf(2 * (float)M_PI * n / kSGKaraokeFFT));
+    float squares[kSGKaraokeFFT];
+    vDSP_vsq(_window, 1, squares, 1, kSGKaraokeFFT);
+    memset(_sum, 0, sizeof _sum);
+    for (int t = 0; t < kSGKaraokeSTFTFrames; t++) vDSP_vadd(_sum + t * kSGKaraokeHop, 1, squares, 1, _sum + t * kSGKaraokeHop, 1, kSGKaraokeFFT);
+    for (int i = 0; i < kSGKaraokeChunkFrames; i++) _envelope[i] = 1 / _sum[i + kPad];
+    if (model) {
+        NSError *error;
+        _input = [[MLMultiArray alloc] initWithDataPointer:_spectrum shape:@[@1, @4, @(kSGKaraokeBins), @(kSGKaraokeSTFTFrames)]
+                                                  dataType:MLMultiArrayDataTypeFloat32
+                                                   strides:@[@(4 * kSGKaraokeBins * kSGKaraokeSTFTFrames), @(kSGKaraokeBins * kSGKaraokeSTFTFrames), @(kSGKaraokeSTFTFrames), @1]
+                                               deallocator:nil error:&error];
+        if (!_input) return nil;
+    }
+    return self;
+}
+
+- (void)dealloc {
+    if (_inverse) vDSP_DFT_DestroySetup(_inverse);
+    if (_forward) vDSP_DFT_DestroySetup(_forward);
+    free(_spectrum);
+    free(_backing);
+}
+
+#pragma mark - the STFT
+
+- (void)analyzeChannel:(const float *)samples channel:(int)channel into:(float *)spectrum {
+    // Reflect padding, the edge sample itself not repeated (torch's "reflect").
+    memcpy(_padded + kPad, samples, kSGKaraokeChunkFrames * sizeof(float));
+    for (int i = 1; i <= kPad; i++) {
+        _padded[kPad - i] = samples[i];
+        _padded[kPad + kSGKaraokeChunkFrames - 1 + i] = samples[kSGKaraokeChunkFrames - 1 - i];
+    }
+    DSPSplitComplex split = {_real, _imag};
+    for (int t = 0; t < kSGKaraokeSTFTFrames; t++) {
+        vDSP_vmul(_padded + t * kSGKaraokeHop, 1, _window, 1, _frame, 1, kSGKaraokeFFT);
+        vDSP_ctoz((const DSPComplex *)_frame, 2, &split, 1, kHalf);
+        vDSP_DFT_Execute(_forward, _real, _imag, _outReal, _outImag);
+        // vDSP's real transform comes out twice the DFT, with the Nyquist bin's real part where the DC
+        // bin's imaginary part would be. The model reads only the first kSGKaraokeBins bins.
+        float *re = spectrum + at(2 * channel, 0, t), *im = spectrum + at(2 * channel + 1, 0, t);
+        re[0] = _outReal[0] * 0.5f;
+        im[0] = 0;
+        for (int k = 1; k < kSGKaraokeBins; k++) {
+            re[k * kSGKaraokeSTFTFrames] = _outReal[k] * 0.5f;
+            im[k * kSGKaraokeSTFTFrames] = _outImag[k] * 0.5f;
+        }
+    }
+}
+
+- (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum {
+    [self analyzeChannel:left channel:0 into:spectrum];
+    [self analyzeChannel:right channel:1 into:spectrum];
+    // UVR zeroes the lowest three bins, to cut low-frequency noise.
+    for (int c = 0; c < 4; c++)
+        for (int f = 0; f < 3; f++)
+            memset(spectrum + at(c, f, 0), 0, kSGKaraokeSTFTFrames * sizeof(float));
+}
+
+- (void)synthesizeChannel:(int)channel from:(const float *)spectrum into:(float *)samples {
+    memset(_sum, 0, sizeof _sum);
+    DSPSplitComplex split = {_outReal, _outImag};
+    // The inverse of a true DFT comes out N times the signal, so 1/N with the window applied again.
+    float scale = 1.0f / kSGKaraokeFFT;
+    for (int t = 0; t < kSGKaraokeSTFTFrames; t++) {
+        const float *re = spectrum + at(2 * channel, 0, t), *im = spectrum + at(2 * channel + 1, 0, t);
+        _real[0] = re[0];
+        _imag[0] = 0;   // the Nyquist bin, past the model's 2048
+        for (int k = 1; k < kSGKaraokeBins; k++) {
+            _real[k] = re[k * kSGKaraokeSTFTFrames];
+            _imag[k] = im[k * kSGKaraokeSTFTFrames];
+        }
+        // Bins 2048 to 2560 are zero, as UVR pads them for the inverse.
+        memset(_real + kSGKaraokeBins, 0, (kHalf - kSGKaraokeBins) * sizeof(float));
+        memset(_imag + kSGKaraokeBins, 0, (kHalf - kSGKaraokeBins) * sizeof(float));
+        vDSP_DFT_Execute(_inverse, _real, _imag, _outReal, _outImag);
+        vDSP_ztoc(&split, 1, (DSPComplex *)_frame, 2, kHalf);
+        vDSP_vmul(_frame, 1, _window, 1, _frame, 1, kSGKaraokeFFT);
+        vDSP_vsma(_frame, 1, &scale, _sum + t * kSGKaraokeHop, 1, _sum + t * kSGKaraokeHop, 1, kSGKaraokeFFT);
+    }
+    vDSP_vmul(_sum + kPad, 1, _envelope, 1, samples, 1, kSGKaraokeChunkFrames);
+}
+
+#pragma mark - the model
+
+// The model's output into `into`, by its strides, whatever they are and whether it is float32 or 16.
+static BOOL readOutput(MLMultiArray *array, float *into) {
+    NSArray<NSNumber *> *shape = array.shape, *strides = array.strides;
+    if (shape.count != 4 || shape[1].intValue != 4 || shape[2].intValue != kSGKaraokeBins || shape[3].intValue != kSGKaraokeSTFTFrames) return NO;
+    MLMultiArrayDataType type = array.dataType;
+    if (type != MLMultiArrayDataTypeFloat32 && type != MLMultiArrayDataTypeFloat16) return NO;
+    NSInteger s1 = strides[1].integerValue, s2 = strides[2].integerValue, s3 = strides[3].integerValue;
+    __block BOOL ok = YES;
+    [array getBytesWithHandler:^(const void *bytes, NSInteger size) {
+        NSInteger elementSize = type == MLMultiArrayDataTypeFloat32 ? 4 : 2;
+        NSInteger last = ((4 - 1) * s1 + (kSGKaraokeBins - 1) * s2 + (kSGKaraokeSTFTFrames - 1) * s3) * elementSize;
+        if (last >= size) {
+            ok = NO;
+            return;
+        }
+        BOOL contiguous = s1 == kSGKaraokeBins * kSGKaraokeSTFTFrames && s2 == kSGKaraokeSTFTFrames && s3 == 1;
+        if (contiguous && type == MLMultiArrayDataTypeFloat32) {
+            memcpy(into, bytes, kSGKaraokeSpectrumFloats * sizeof(float));
+            return;
+        }
+        for (NSInteger c = 0; c < 4; c++) {
+            for (NSInteger bin = 0; bin < kSGKaraokeBins; bin++) {
+                for (NSInteger frame = 0; frame < kSGKaraokeSTFTFrames; frame++) {
+                    NSInteger index = c * s1 + bin * s2 + frame * s3;
+                    float value = type == MLMultiArrayDataTypeFloat32 ? ((const float *)bytes)[index] : (float)((const _Float16 *)bytes)[index];
+                    into[at((int)c, (int)bin, (int)frame)] = value;
+                }
+            }
+        }
+    }];
+    return ok;
+}
+
+// The backing's spectrum of `features` from `model` into `into`, NO and `error` when it failed.
+static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float *into, NSError **error) {
+    id<MLFeatureProvider> result = [model predictionFromFeatures:features error:error];
+    MLMultiArray *output = [result featureValueForName:kOutput].multiArrayValue;
+    if (output && readOutput(output, into)) return YES;
+    if (error && !*error) *error = [NSError errorWithDomain:@"SGSing" code:1 userInfo:@{NSLocalizedDescriptionKey: @"The lead/backing model answered in a shape Karaoke does not read"}];
+    return NO;
+}
+
++ (double)warmUp:(MLModel *)model error:(NSError **)error {
+    float *silence = calloc(kSGKaraokeSpectrumFloats, sizeof(float)), *out = malloc(kSGKaraokeSpectrumFloats * sizeof(float));
+    double took = -1;
+    MLMultiArray *input = silence && out ? [[MLMultiArray alloc] initWithDataPointer:silence shape:@[@1, @4, @(kSGKaraokeBins), @(kSGKaraokeSTFTFrames)]
+                                                                           dataType:MLMultiArrayDataTypeFloat32
+                                                                            strides:@[@(4 * kSGKaraokeBins * kSGKaraokeSTFTFrames), @(kSGKaraokeBins * kSGKaraokeSTFTFrames), @(kSGKaraokeSTFTFrames), @1]
+                                                                        deallocator:nil error:error] : nil;
+    MLDictionaryFeatureProvider *features = input ? [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kInput: input} error:error] : nil;
+    if (features) {
+        CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+        @autoreleasepool {
+            if (predict(model, features, out, error)) took = CFAbsoluteTimeGetCurrent() - began;
+        }
+        // Silence must come back as silence, not as the non-finite numbers a half-precision floor makes of it.
+        for (int i = 0; took >= 0 && i < kSGKaraokeSpectrumFloats; i++) {
+            if (!isfinite(out[i])) {
+                took = -1;
+                if (error) *error = [NSError errorWithDomain:@"SGSing" code:2 userInfo:@{NSLocalizedDescriptionKey: @"The lead/backing model turned silence into numbers that are not finite"}];
+            }
+        }
+    }
+    input = nil;   // before the memory it points into
+    free(silence);
+    free(out);
+    return took;
+}
+
+- (SGSingKaraokeStats)stats {
+    os_unfair_lock_lock(&_lock);
+    SGSingKaraokeStats stats = _stats;
+    os_unfair_lock_unlock(&_lock);
+    return stats;
+}
+
+- (BOOL)separateLeft:(const float *)left right:(const float *)right
+            leadLeft:(float *)leadLeft leadRight:(float *)leadRight
+         backingLeft:(float *)backingLeft backingRight:(float *)backingRight
+               error:(NSError **)error {
+    if (!_model) return NO;
+    // UVR peak-normalizes the chunk going in and scales the answer back by the peak.
+    float peakLeft = 0, peakRight = 0;
+    vDSP_maxmgv(left, 1, &peakLeft, kSGKaraokeChunkFrames);
+    vDSP_maxmgv(right, 1, &peakRight, kSGKaraokeChunkFrames);
+    float peak = fmaxf(peakLeft, peakRight);
+    float scale = peak > 1e-5f ? 1 / peak : 1;
+    vDSP_vsmul(left, 1, &scale, _norm[0], 1, kSGKaraokeChunkFrames);
+    vDSP_vsmul(right, 1, &scale, _norm[1], 1, kSGKaraokeChunkFrames);
+    [self analyzeLeft:_norm[0] right:_norm[1] into:_spectrum];
+    MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kInput: _input} error:error];
+    if (!features) return NO;
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    if (!predict(_model, features, _backing, error)) return NO;
+    double took = CFAbsoluteTimeGetCurrent() - began;
+    [self synthesizeChannel:0 from:_backing into:backingLeft];
+    [self synthesizeChannel:1 from:_backing into:backingRight];
+    if (peak > 1e-5f) {
+        vDSP_vsmul(backingLeft, 1, &peak, backingLeft, 1, kSGKaraokeChunkFrames);
+        vDSP_vsmul(backingRight, 1, &peak, backingRight, 1, kSGKaraokeChunkFrames);
+    }
+    // The lead is the vocals less the compensated backing (UVR).
+    float minus = -kCompensate;
+    vDSP_vsma(backingLeft, 1, &minus, left, 1, leadLeft, 1, kSGKaraokeChunkFrames);
+    vDSP_vsma(backingRight, 1, &minus, right, 1, leadRight, 1, kSGKaraokeChunkFrames);
+    os_unfair_lock_lock(&_lock);
+    unsigned long long n = ++_stats.chunks;
+    double ms = took * 1000;
+    _stats.averageMS = n == 1 ? ms : _stats.averageMS * 0.8 + ms * 0.2;
+    os_unfair_lock_unlock(&_lock);
+    if (n <= 5) SGLog(@"sing: karaoke chunk %llu took %.0f ms, thermal state %s", n, ms, SGSingThermalName());
+    if (n == 5) SGLog(@"sing: memory after %llu karaoke chunks: %@", n, SGSingMemoryText());
+    return YES;
+}
+
+@end
+
+#pragma mark - the model on the phone
+
+// The model's zip: the karaoke-probe release on the user's own repo. The size and SHA-256 below are of the zip as
+// converted for this stage (its notes say how); a download that does not match both is refused.
+static NSString *const kModelURL = @"https://github.com/Clone5030/vitrine/releases/download/kara2-model/kara2.mlpackage.zip";
+static const long long kModelSize = 24426722;
+static NSString *const kModelSHA = @"af1e4dec756d3ce0aad68b5468ce44fc19fc354e8c3d4e2bb99bf4d6d3e21763";
+
+static os_unfair_lock sg_karaokeLock = OS_UNFAIR_LOCK_INIT;
+static SGSingKaraokeModelState sg_karaokeState = SGSingKaraokeModelMissing;
+static double sg_karaokeProgress;
+static NSString *sg_karaokeError;
+static SGSingKaraoke *sg_karaokeShared;
+static void (^sg_karaokeChanged)(void);
+static BOOL sg_karaokeWorking;   // a download or load is on the queue
+
+static NSURL *karaokeFolder(void) {
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:@"Sing" isDirectory:YES]
+            URLByAppendingPathComponent:@"kara2" isDirectory:YES];
+}
+
+static void karaokeTell(void) {
+    void (^changed)(void);
+    os_unfair_lock_lock(&sg_karaokeLock);
+    changed = sg_karaokeChanged;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    if (!changed) return;
+    if (NSThread.isMainThread) changed();
+    else dispatch_async(dispatch_get_main_queue(), changed);
+}
+
+static void karaokeSetState(SGSingKaraokeModelState state, NSString *error) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    sg_karaokeState = state;
+    sg_karaokeError = error;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    karaokeTell();
+    // What Sing is doing may have changed with it.
+    if (NSThread.isMainThread) [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:SGSingChangedNotification object:nil]; });
+}
+
+SGSingKaraokeModelState SGSingKaraokeModelCurrentState(void) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    SGSingKaraokeModelState state = sg_karaokeState;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    return state;
+}
+
+double SGSingKaraokeModelProgress(void) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    double progress = sg_karaokeProgress;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    return progress;
+}
+
+NSString *SGSingKaraokeModelError(void) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    NSString *error = sg_karaokeError;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    return error;
+}
+
+SGSingKaraoke *SGSingKaraokeShared(void) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    SGSingKaraoke *shared = sg_karaokeShared;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    return shared;
+}
+
+void SGSingKaraokeSetChanged(void (^changed)(void)) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    sg_karaokeChanged = [changed copy];
+    os_unfair_lock_unlock(&sg_karaokeLock);
+}
+
+NSString *SGSingKaraokeStatusText(void) {
+    switch (SGSingKaraokeModelCurrentState()) {
+        case SGSingKaraokeModelMissing: return @"Not downloaded";
+        case SGSingKaraokeModelDownloading: return [NSString stringWithFormat:@"Downloading %.0f%%", SGSingKaraokeModelProgress() * 100];
+        case SGSingKaraokeModelLoading: return @"Loading";
+        case SGSingKaraokeModelReady: return @"Ready";
+        case SGSingKaraokeModelFailed: return SGSingKaraokeModelError() ?: @"Failed";
+    }
+    return @"";
+}
+
+NSString *SGSingKaraokeDebugText(void) {
+    SGSingKaraoke *shared = SGSingKaraokeShared();
+    if (!shared) return nil;
+    SGSingKaraokeStats stats = shared.stats;
+    if (!stats.chunks && !stats.failures) return @"Ready, no chunks yet";
+    return [NSString stringWithFormat:@"%llu chunks · %.0f ms each · %llu failed", stats.chunks, stats.averageMS, stats.failures];
+}
+
+static uint64_t folderBytes(NSURL *folder) {
+    uint64_t total = 0;
+    NSFileManager *fm = NSFileManager.defaultManager;
+    for (NSURL *url in [fm enumeratorAtURL:folder includingPropertiesForKeys:@[NSURLFileSizeKey] options:0 errorHandler:nil]) {
+        NSNumber *size;
+        if ([url getResourceValue:&size forKey:NSURLFileSizeKey error:nil]) total += size.unsignedLongLongValue;
+    }
+    return total;
+}
+
+long long SGSingKaraokeModelBytes(void) {
+    return (long long)folderBytes(karaokeFolder());
+}
+
+void SGSingKaraokeDeleteModel(void) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    sg_karaokeShared = nil;
+    BOOL working = sg_karaokeWorking;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    if (working) return;   // the work in flight ends in a state of its own
+    [NSFileManager.defaultManager removeItemAtURL:karaokeFolder() error:nil];
+    karaokeSetState(SGSingKaraokeModelMissing, nil);
+    SGLog(@"sing: the lead/backing model is removed from the iPhone");
+}
+
+static NSString *sha256Of(NSURL *url) {
+    NSFileHandle *handle = [NSFileHandle fileHandleForReadingFromURL:url error:nil];
+    if (!handle) return nil;
+    CC_SHA256_CTX context;
+    CC_SHA256_Init(&context);
+    for (;;) {
+        @autoreleasepool {
+            NSData *chunk = [handle readDataUpToLength:1 << 20 error:nil];
+            if (!chunk.length) break;
+            CC_SHA256_Update(&context, chunk.bytes, (CC_LONG)chunk.length);
+        }
+    }
+    [handle closeFile];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(digest, &context);
+    NSMutableString *hex = [NSMutableString string];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", digest[i]];
+    return hex;
+}
+
+static uint16_t rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+
+// Unzips `zipURL` into `folder` (stored and deflated entries, no zip64, no encryption); NO and `why` when it cannot.
+static BOOL unzip(NSURL *zipURL, NSURL *folder, NSString **why) {
+    NSData *data = [NSData dataWithContentsOfURL:zipURL options:NSDataReadingMappedIfSafe error:nil];
+    const uint8_t *base = data.bytes;
+    size_t size = data.length;
+    if (!base || size < 22) { *why = @"zip unreadable"; return NO; }
+    // End of central directory: the last 0x06054b50 in the final 64 KB.
+    long eocd = -1;
+    for (long i = (long)size - 22; i >= 0 && i >= (long)size - 22 - 65535; i--) {
+        if (rd32(base + i) == 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) { *why = @"zip has no directory"; return NO; }
+    uint32_t count = rd16(base + eocd + 10), dirOffset = rd32(base + eocd + 16);
+    if (count == 0xFFFF || dirOffset == 0xFFFFFFFFu || dirOffset >= size) { *why = @"zip64 not supported"; return NO; }
+    NSFileManager *fm = NSFileManager.defaultManager;
+    size_t at = dirOffset;
+    for (uint32_t n = 0; n < count; n++) {
+        if (at + 46 > size || rd32(base + at) != 0x02014b50) { *why = @"bad zip directory"; return NO; }
+        uint16_t method = rd16(base + at + 10), nameLength = rd16(base + at + 28), extraLength = rd16(base + at + 30), commentLength = rd16(base + at + 32);
+        uint32_t compressed = rd32(base + at + 20), uncompressed = rd32(base + at + 24), local = rd32(base + at + 42);
+        if (at + 46 + nameLength > size) { *why = @"bad zip name"; return NO; }
+        NSString *name = [[NSString alloc] initWithBytes:base + at + 46 length:nameLength encoding:NSUTF8StringEncoding];
+        at += 46 + nameLength + extraLength + commentLength;
+        if (!name.length || [name hasPrefix:@"__MACOSX"] || [name hasSuffix:@".DS_Store"]) continue;
+        if ([name hasPrefix:@"/"] || [name containsString:@".."]) { *why = @"unsafe zip path"; return NO; }
+        NSURL *target = [folder URLByAppendingPathComponent:name];
+        if ([name hasSuffix:@"/"]) {
+            [fm createDirectoryAtURL:target withIntermediateDirectories:YES attributes:nil error:nil];
+            continue;
+        }
+        [fm createDirectoryAtURL:target.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        if ((size_t)local + 30 > size || rd32(base + local) != 0x04034b50) { *why = @"bad zip entry"; return NO; }
+        size_t start = (size_t)local + 30 + rd16(base + local + 26) + rd16(base + local + 28);
+        if (start + compressed > size) { *why = @"zip entry runs past the end"; return NO; }
+        [fm removeItemAtURL:target error:nil];
+        if (![fm createFileAtPath:target.path contents:nil attributes:nil]) { *why = @"cannot write a model file"; return NO; }
+        NSFileHandle *out = [NSFileHandle fileHandleForWritingToURL:target error:nil];
+        if (!out) { *why = @"cannot open a model file"; return NO; }
+        if (method == 0) {
+            [out writeData:[NSData dataWithBytesNoCopy:(void *)(base + start) length:compressed freeWhenDone:NO]];
+        } else if (method == 8) {
+            z_stream stream;
+            memset(&stream, 0, sizeof stream);
+            if (inflateInit2(&stream, -15) != Z_OK) { *why = @"inflate failed to start"; return NO; }
+            stream.next_in = (Bytef *)(base + start);
+            stream.avail_in = compressed;
+            const uInt kChunk = 1 << 20;
+            uint8_t *buffer = malloc(kChunk);
+            int result = Z_OK;
+            unsigned long long total = 0;
+            while (result == Z_OK) {
+                stream.next_out = buffer;
+                stream.avail_out = kChunk;
+                result = inflate(&stream, Z_NO_FLUSH);
+                uInt produced = kChunk - stream.avail_out;
+                if (produced) {
+                    [out writeData:[NSData dataWithBytesNoCopy:buffer length:produced freeWhenDone:NO]];
+                    total += produced;
+                }
+            }
+            free(buffer);
+            inflateEnd(&stream);
+            if (result != Z_STREAM_END || total != uncompressed) { *why = [NSString stringWithFormat:@"inflate of %@ failed", name.lastPathComponent]; return NO; }
+        } else {
+            *why = [NSString stringWithFormat:@"zip method %u not supported", method];
+            return NO;
+        }
+        [out closeFile];
+    }
+    return YES;
+}
+
+// Downloads the zip (Wi-Fi only, as the voice model's download is by default), checks its size and SHA-256, unzips
+// it, compiles the mlpackage, loads the model and warms it. Runs on the queue `ensure` dispatches to; every state
+// change is announced on the main thread.
+static void karaokeWork(void) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *folder = karaokeFolder();
+    NSURL *zip = [folder URLByAppendingPathComponent:@"model.zip"];
+    NSURL *package = [folder URLByAppendingPathComponent:@"kara2.mlpackage" isDirectory:YES];
+    NSURL *compiled = [folder URLByAppendingPathComponent:@"kara2.mlmodelc" isDirectory:YES];
+    NSURL *marker = [folder URLByAppendingPathComponent:@"sha256.txt"];
+    NSString *why = nil;
+
+    BOOL haveModel = [fm fileExistsAtPath:package.path] && [fm fileExistsAtPath:compiled.path]
+                     && [[NSString stringWithContentsOfURL:marker encoding:NSUTF8StringEncoding error:nil] isEqualToString:kModelSHA];
+    if (!haveModel) {
+        // The download. A zip already there is checked first, so an interrupted load does not download again.
+        BOOL haveZip = [fm fileExistsAtPath:zip.path]
+                       && [[fm attributesOfItemAtPath:zip.path error:nil][NSFileSize] longLongValue] == kModelSize
+                       && [sha256Of(zip) isEqualToString:kModelSHA];
+        if (!haveZip) {
+            karaokeSetState(SGSingKaraokeModelDownloading, nil);
+            SGLog(@"sing: downloading the lead/backing model (%.1f MB, Wi-Fi only)", kModelSize / 1e6);
+            NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+            configuration.allowsCellularAccess = NO;
+            configuration.timeoutIntervalForRequest = 60;
+            configuration.timeoutIntervalForResource = 20 * 60;
+            NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration];
+            dispatch_semaphore_t done = dispatch_semaphore_create(0);
+            __block NSURL *got = nil;
+            __block NSString *failure = nil;
+            [fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+            NSURLSessionDownloadTask *task = [session downloadTaskWithURL:[NSURL URLWithString:kModelURL]
+                                                        completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
+                NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+                if (error) failure = error.localizedDescription;
+                else if (status != 200) failure = [NSString stringWithFormat:@"HTTP %ld", (long)status];
+                else {
+                    NSError *moveError = nil;
+                    [fm removeItemAtURL:zip error:nil];
+                    if ([fm moveItemAtURL:location toURL:zip error:&moveError]) got = zip;
+                    else failure = moveError.localizedDescription;
+                }
+                dispatch_semaphore_signal(done);
+            }];
+            [task resume];
+            CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+            for (;;) {
+                if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC)) == 0) break;
+                double seconds = CFAbsoluteTimeGetCurrent() - began;
+                os_unfair_lock_lock(&sg_karaokeLock);
+                sg_karaokeProgress = task.countOfBytesExpectedToReceive > 0 ? (double)task.countOfBytesReceived / task.countOfBytesExpectedToReceive
+                                                                            : (double)task.countOfBytesReceived / kModelSize;
+                os_unfair_lock_unlock(&sg_karaokeLock);
+                karaokeTell();
+                if (seconds > 25 * 60) {
+                    [task cancel];
+                    failure = @"the download timed out";
+                    break;
+                }
+            }
+            [session invalidateAndCancel];
+            if (!got) {
+                karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The download needs Wi-Fi (%@). Try again on Wi-Fi.",
+                                                           failure ?: @"no connection"]);
+                goto out;
+            }
+            long long size = [[fm attributesOfItemAtPath:zip.path error:nil][NSFileSize] longLongValue];
+            NSString *sha = sha256Of(zip);
+            if (size != kModelSize || ![sha isEqualToString:kModelSHA]) {
+                [fm removeItemAtURL:zip error:nil];
+                karaokeSetState(SGSingKaraokeModelFailed, @"The download did not match its checksum, so it was deleted. Try again.");
+                SGLog(@"sing: the lead/backing model's download failed its check (size %lld, sha %@)", size, sha);
+                goto out;
+            }
+            SGLog(@"sing: the lead/backing model is downloaded and checked");
+        }
+        karaokeSetState(SGSingKaraokeModelLoading, nil);
+        NSURL *unzipped = [folder URLByAppendingPathComponent:@"unzipped" isDirectory:YES];
+        [fm removeItemAtURL:unzipped error:nil];
+        if (!unzip(zip, unzipped, &why)) {
+            karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The download would not unzip (%@). Try again.", why]);
+            goto out;
+        }
+        NSURL *found = nil;
+        for (NSURL *url in [fm enumeratorAtURL:unzipped includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsSubdirectoryDescendants errorHandler:nil]) {
+            if ([url.pathExtension isEqualToString:@"mlpackage"]) { found = url; break; }
+        }
+        if (!found) {
+            karaokeSetState(SGSingKaraokeModelFailed, @"The download held no model. Try again.");
+            goto out;
+        }
+        [fm removeItemAtURL:package error:nil];
+        if (![fm moveItemAtURL:found toURL:package error:nil]) {
+            karaokeSetState(SGSingKaraokeModelFailed, @"The model would not move into place. Try again.");
+            goto out;
+        }
+        [fm removeItemAtURL:unzipped error:nil];
+        [fm removeItemAtURL:zip error:nil];
+        NSError *compileError = nil;
+        CFAbsoluteTime beganCompile = CFAbsoluteTimeGetCurrent();
+        NSURL *built = [MLModel compileModelAtURL:package error:&compileError];
+        if (!built) {
+            karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model would not compile: %@", compileError.localizedDescription]);
+            goto out;
+        }
+        [fm removeItemAtURL:compiled error:nil];
+        if (![fm moveItemAtURL:built toURL:compiled error:nil]) {
+            karaokeSetState(SGSingKaraokeModelFailed, @"The compiled model would not move into place. Try again.");
+            goto out;
+        }
+        [kModelSHA writeToURL:marker atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        SGLog(@"sing: the lead/backing model compiled in %.0f s", CFAbsoluteTimeGetCurrent() - beganCompile);
+    } else {
+        karaokeSetState(SGSingKaraokeModelLoading, nil);
+    }
+
+    MLModelConfiguration *configuration = [MLModelConfiguration new];
+    configuration.computeUnits = MLComputeUnitsAll;
+    NSError *error = nil;
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
+    if (!model) {
+        karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model would not load: %@", error.localizedDescription]);
+        goto out;
+    }
+    SGLog(@"sing: the lead/backing model loaded in %.1f s, memory %@", CFAbsoluteTimeGetCurrent() - began, SGSingMemoryText());
+    double warm = [SGSingKaraoke warmUp:model error:&error];
+    if (warm < 0) {
+        karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model failed its first run: %@", error.localizedDescription]);
+        goto out;
+    }
+    SGLog(@"sing: the lead/backing model is warm (%.0f ms for the first chunk)", warm * 1000);
+    os_unfair_lock_lock(&sg_karaokeLock);
+    sg_karaokeShared = [[SGSingKaraoke alloc] initWithModel:model];
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    karaokeSetState(SGSingKaraokeModelReady, nil);
+out:
+    os_unfair_lock_lock(&sg_karaokeLock);
+    sg_karaokeWorking = NO;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+}
+
+void SGSingKaraokeEnsure(void) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    if (sg_karaokeState == SGSingKaraokeModelReady || sg_karaokeWorking) {
+        os_unfair_lock_unlock(&sg_karaokeLock);
+        return;
+    }
+    sg_karaokeWorking = YES;
+    // A failure tries again from the top.
+    if (sg_karaokeState == SGSingKaraokeModelFailed) sg_karaokeState = SGSingKaraokeModelMissing;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("spotifyglass.sing.karaoke", DISPATCH_QUEUE_SERIAL); });
+    dispatch_async(queue, ^{ karaokeWork(); });
+}

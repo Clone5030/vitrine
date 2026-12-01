@@ -30,6 +30,7 @@
 #import <math.h>
 
 @class SGSingSeparator;
+@class SGSingKaraoke;
 
 enum {
     kSGSingEngineHop = 66150,   // 1.5 s between windows, so neighbors share half a second
@@ -47,6 +48,12 @@ SGSingEngine *SGSingEngineCreate(void);
 void SGSingEngineDestroy(SGSingEngine *engine);
 // The separator the worker runs, nil for none (what plays is then dry).
 void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator);
+// The karaoke separator (KARA 2, SGSingKaraoke.m) the worker runs on the separated vocals when the balance is off
+// the middle, nil for none (the balance then leaves the vocals exactly as the level has them).
+void SGSingEngineSetKaraoke(SGSingEngine *engine, SGSingKaraoke *karaoke);
+// The lead/backing balance, 0 (the lead only) through 0.5 (both, as separated: the middle, and the default) to 1
+// (the backing only). Applies within the vocals' level: the balance picks which part of the vocals is heard.
+void SGSingEngineSetBalance(SGSingEngine *engine, float balance);
 void SGSingEngineSetOn(SGSingEngine *engine, bool on);
 bool SGSingEngineOn(SGSingEngine *engine);
 // On, not held, with a separator and not given up: the lead is kept up for the vocals.
@@ -119,6 +126,9 @@ typedef struct {
     bool mixing;               // the vocals are turned down now (the hysteresis in SGSingEngine.m)
     double budgetSpent;        // seconds short of vocals since they were last in, of the 8 s it gives up after
     bool budgetHeld;           // none spent while a faster copy loads (SGSingEngineHoldBudget)
+    unsigned long long karaChunks, karaFailures;   // karaoke chunks split into lead and backing, and chunks that failed twice
+    double karaAverageMS;      // a chunk's karaoke separation, a running average
+    bool karaokeMixing;        // the lead/backing rings hold the song now (the balance is off the middle and the model in)
 } SGSingEngineStats;
 SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
 // The loudness (RMS) of the separated vocals and of the rest of the song, per tenth of a second, for the `count`
@@ -127,3 +137,6 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
 void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, int count);
 // The model's last error, nil when its last window went through.
 NSString *SGSingEngineError(SGSingEngine *engine);
+// The karaoke model's last error, nil when its last chunk went through.
+NSString *SGSingEngineKaraokeError(SGSingEngine *engine);
+

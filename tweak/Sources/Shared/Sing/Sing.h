@@ -40,6 +40,10 @@ extern NSNotificationName const SGSingButtonDidChangeNotification;
 BOOL SGSingButtonShown(void);
 // The vocals' level, 0 (gone) through 1 (as the song has them) to 2 (the vocals alone) at the slider's top.
 #define SGKeySingLevel @"spotifyglass.sing.level"
+// The lead/backing balance within the vocals, 0 (the lead only) through 0.5 (both, the middle and the default, which
+// leaves the vocals exactly as the level has them) to 1 (the backing only). Off the middle, a second model
+// (SGSingKaraoke.m) splits the separated vocals into lead and backing, downloading once first.
+#define SGKeySingBalance @"spotifyglass.sing.balance"
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
 // Keeps the model through iOS's memory warnings, which otherwise let it go and stop Karaoke until the next song.
@@ -93,6 +97,8 @@ BOOL SGSingOn(void);
 void SGSetSingOn(BOOL on);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
+float SGSingBalance(void);
+void SGSetSingBalance(float balance);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; NO, and nothing written, unless Sing is turning the vocals down now.
 // Reading them says a page shows them: with the vocals as sung and Spatial voice off, Sing separates only while
@@ -203,3 +209,4 @@ double SGSingSourcePosition(SPTPlayerState *state);
 // Whether the most recent stage call entered Sing's engine, rather than passing straight through.
 BOOL SGSingAnchorStageActive(void);
 #endif
+
