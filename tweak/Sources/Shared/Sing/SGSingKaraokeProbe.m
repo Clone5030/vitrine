@@ -1,7 +1,7 @@
-// Step 1 of lead/backing: a one-time timing probe (v5: a debug build, loud on screen). It changes nothing about how Sing sounds.
+// Step 1 of lead/backing: a one-time timing probe (v6: a debug build, loud on screen). It changes nothing about how Sing sounds.
 //
-// Once, 8 s after launch, on Wi-Fi (it waits for Wi-Fi), it downloads the karaoke model (anvuew's BS-RoFormer karaoke,
-// Core ML port by sunnymeadsound, GPL-3.0, 95 MB), checks its size and SHA-256, unzips it, compiles it, feeds it noise
+// Once, 8 s after launch, on Wi-Fi (it waits for Wi-Fi), it downloads the karaoke model (UVR-MDX-NET KARA 2,
+// MIT, 13.19M params, fp16 Core ML 24.4 MB, converted from the official UVR ONNX), checks its size and SHA-256, unzips it, compiles it, feeds it noise
 // in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + GPU, all on a background
 // thread. It then offers one optional Neural Engine attempt (that load crashed Spotify in v3, possibly during the
 // one-time compile), and by then the numbers are saved, so a crash loses nothing. The
@@ -22,14 +22,14 @@
 #import <zlib.h>
 #import "Core/SGLog.h"
 
-static NSString *const kModelURL = @"https://huggingface.co/sunnymeadsound/stem-separation-models/resolve/main/karaoke-bs-roformer-anvuew/karaoke_bs_roformer_anvuew.mlpackage.zip";
-static const long long kModelSize = 95453628;
-static NSString *const kModelSHA = @"601c40c66b1c4d2ae9b657be605294a0e04904182f549c66415c3031f6b2ff75";
-static NSString *const kDoneKey = @"vitrine.karaokeProbe.v5.done";
-static NSString *const kStageKey = @"vitrine.karaokeProbe.v5.stage";
+static NSString *const kModelURL = @"https://github.com/Clone5030/vitrine/releases/download/kara2-model/kara2.mlpackage.zip";
+static const long long kModelSize = 24426414;
+static NSString *const kModelSHA = @"9389d46e5f7e781c78a3f0c8735ebbff3225d02571c4848736153504668a4650";
+static NSString *const kDoneKey = @"vitrine.karaokeProbe.v6.done";
+static NSString *const kStageKey = @"vitrine.karaokeProbe.v6.stage";
 
-static NSString *const kResultKey = @"vitrine.karaokeProbe.v5.result";   // the finished report, kept until Copy is tapped
-static NSString *const kLogKey = @"vitrine.karaokeProbe.v5.log";   // every line as it is written, so a crash loses nothing
+static NSString *const kResultKey = @"vitrine.karaokeProbe.v6.result";   // the finished report, kept until Copy is tapped
+static NSString *const kLogKey = @"vitrine.karaokeProbe.v6.log";   // every line as it is written, so a crash loses nothing
 
 static NSMutableString *sg_report;
 static NSString *sg_status = @"";
@@ -153,7 +153,7 @@ static void refreshOverlay(void) {
         NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
         NSUInteger from = lines.count > 8 ? lines.count - 8 : 0;
         NSString *tail = [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"];
-        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v5\n%@\n> %@", tail, sg_status];
+        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v6\n%@\n> %@", tail, sg_status];
         CGFloat width = window.bounds.size.width;
         CGSize fit = [label sizeThatFits:CGSizeMake(width, 600)];
         label.frame = CGRectMake(0, window.safeAreaInsets.top, width, fit.height);
@@ -600,11 +600,11 @@ static void start(void) {
     NSString *crashed = [defaults stringForKey:kStageKey];
     NSString *pending = [defaults stringForKey:kResultKey];
     BOOL wifi = wifiUp();
-    NSString *state = [NSString stringWithFormat:@"probe v5 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
+    NSString *state = [NSString stringWithFormat:@"probe v6 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
                        wifi ? @"yes" : @"no", done ? @"yes" : @"no", crashed.length ? crashed : @"none", pending.length ? @"yes" : @"no"];
     note(state);
     // Proof on screen that the probe is in this build and running, with its state.
-    showAlert(@"Karaoke probe v5 loaded", nil, state, @"OK", nil);
+    showAlert(@"Karaoke probe v6 loaded", nil, state, @"OK", nil);
 
     if (crashed.length) {
         // The last run died in the middle of a step. The saved log already holds every line up to the crash (note()
