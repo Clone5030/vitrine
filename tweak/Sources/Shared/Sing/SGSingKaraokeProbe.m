@@ -1,9 +1,10 @@
-// Step 1 of lead/backing: a one-time timing probe (v4: a debug build, loud on screen). It changes nothing about how Sing sounds.
+// Step 1 of lead/backing: a one-time timing probe (v5: a debug build, loud on screen). It changes nothing about how Sing sounds.
 //
 // Once, 8 s after launch, on Wi-Fi (it waits for Wi-Fi), it downloads the karaoke model (anvuew's BS-RoFormer karaoke,
 // Core ML port by sunnymeadsound, GPL-3.0, 95 MB), checks its size and SHA-256, unzips it, compiles it, feeds it noise
-// in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + GPU. The Neural Engine config crashed Spotify in v3, so it is
-// skipped. The
+// in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + GPU, all on a background
+// thread. It then offers one optional Neural Engine attempt (that load crashed Spotify in v3, possibly during the
+// one-time compile), and by then the numbers are saved, so a crash loses nothing. The
 // result comes up as an alert with a Copy button (and goes to the system log as "karaoke probe:" lines). Then the
 // model is deleted again and the probe never runs again. Every line is saved as it is written, so a crash loses nothing: if Spotify dies during it, the next launch shows
 // everything up to the crash and the step it died in, once, and the probe is over.
@@ -24,11 +25,11 @@
 static NSString *const kModelURL = @"https://huggingface.co/sunnymeadsound/stem-separation-models/resolve/main/karaoke-bs-roformer-anvuew/karaoke_bs_roformer_anvuew.mlpackage.zip";
 static const long long kModelSize = 95453628;
 static NSString *const kModelSHA = @"601c40c66b1c4d2ae9b657be605294a0e04904182f549c66415c3031f6b2ff75";
-static NSString *const kDoneKey = @"vitrine.karaokeProbe.v4.done";
-static NSString *const kStageKey = @"vitrine.karaokeProbe.v4.stage";
+static NSString *const kDoneKey = @"vitrine.karaokeProbe.v5.done";
+static NSString *const kStageKey = @"vitrine.karaokeProbe.v5.stage";
 
-static NSString *const kResultKey = @"vitrine.karaokeProbe.v4.result";   // the finished report, kept until Copy is tapped
-static NSString *const kLogKey = @"vitrine.karaokeProbe.v4.log";   // every line as it is written, so a crash loses nothing
+static NSString *const kResultKey = @"vitrine.karaokeProbe.v5.result";   // the finished report, kept until Copy is tapped
+static NSString *const kLogKey = @"vitrine.karaokeProbe.v5.log";   // every line as it is written, so a crash loses nothing
 
 static NSMutableString *sg_report;
 static NSString *sg_status = @"";
@@ -60,6 +61,28 @@ static void status(NSString *line) {
     SGLog(@"karaoke probe: %@", line);
     sg_status = line;
     refreshOverlay();
+}
+
+// While a model load blocks the probe thread, a timer on the main thread shows it is still compiling and for how long.
+static CFAbsoluteTime sg_loadBegan;
+static dispatch_source_t sg_loadTimer;
+
+static void startLoadTicker(NSString *label) {
+    sg_loadBegan = CFAbsoluteTimeGetCurrent();
+    sg_loadTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(sg_loadTimer, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 5 * NSEC_PER_SEC, 0);
+    dispatch_source_set_event_handler(sg_loadTimer, ^{
+        status([NSString stringWithFormat:@"still loading on %@, %.0f s (a first compile can take a minute)", label,
+                CFAbsoluteTimeGetCurrent() - sg_loadBegan]);
+    });
+    dispatch_resume(sg_loadTimer);
+}
+
+static void stopLoadTicker(void) {
+    if (sg_loadTimer) {
+        dispatch_source_cancel(sg_loadTimer);
+        sg_loadTimer = nil;
+    }
 }
 
 static NSString *memoryText(void) {
@@ -130,7 +153,7 @@ static void refreshOverlay(void) {
         NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
         NSUInteger from = lines.count > 8 ? lines.count - 8 : 0;
         NSString *tail = [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"];
-        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v4\n%@\n> %@", tail, sg_status];
+        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v5\n%@\n> %@", tail, sg_status];
         CGFloat width = window.bounds.size.width;
         CGSize fit = [label sizeThatFits:CGSizeMake(width, 600)];
         label.frame = CGRectMake(0, window.safeAreaInsets.top, width, fit.height);
@@ -337,7 +360,9 @@ static double probeUnits(NSURL *compiled, MLComputeUnits units, NSString *label)
     NSError *error = nil;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     stage([NSString stringWithFormat:@"loading on %@", label]);
+    startLoadTicker(label);
     MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
+    stopLoadTicker();
     if (!model) {
         note([NSString stringWithFormat:@"%@: load failed: %@", label, error.localizedDescription]);
         return -1;
@@ -394,7 +419,42 @@ static double probeUnits(NSURL *compiled, MLComputeUnits units, NSString *label)
     return average;
 }
 
-// Everything after the download; returns where it stops, the caller cleans up.
+// Asks on screen whether to try the Neural Engine load, retrying until Spotify is foregrounded (about 12 min, then
+// treated as Skip). onChoice runs on the main thread.
+static void askANE(void (^onChoice)(BOOL)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __block int tries = 0;
+        __block void (^attempt)(void) = ^{
+            UIViewController *top = topController();
+            if (top && !sg_alertUp && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+                sg_alertUp = YES;
+                UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Karaoke probe: try Neural Engine?"
+                    message:@"CPU and GPU numbers are saved. The Neural Engine load crashed Spotify in v3, maybe during its one-time compile. Try it once? If it crashes, reopen Spotify and the saved numbers plus the step it died in show again."
+                    preferredStyle:UIAlertControllerStyleAlert];
+                [alert addAction:[UIAlertAction actionWithTitle:@"Try it" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+                    sg_alertUp = NO;
+                    onChoice(YES);
+                }]];
+                [alert addAction:[UIAlertAction actionWithTitle:@"Skip" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+                    sg_alertUp = NO;
+                    onChoice(NO);
+                }]];
+                [top presentViewController:alert animated:YES completion:nil];
+                attempt = nil;
+                return;
+            }
+            if (++tries > 240) {
+                attempt = nil;
+                onChoice(NO);
+                return;
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (attempt) attempt(); });
+        };
+        attempt();
+    });
+}
+
+// Everything after the download. Finishes (result alert and cleanup) after the Neural Engine choice.
 static void process(NSURL *folder, NSURL *zip, CFAbsoluteTime began) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *why = nil;
@@ -438,16 +498,39 @@ static void process(NSURL *folder, NSURL *zip, CFAbsoluteTime began) {
     }
     note([NSString stringWithFormat:@"compiled in %.1f s", CFAbsoluteTimeGetCurrent() - began]);
 
-    {
-        double cpu, gpu;
-        // One model alive at a time: each probe releases its model before the next config loads.
-        @autoreleasepool { cpu = probeUnits(compiled, MLComputeUnitsCPUOnly, @"CPU"); }
-        @autoreleasepool { gpu = probeUnits(compiled, MLComputeUnitsCPUAndGPU, @"CPU+GPU"); }
-        [fm removeItemAtURL:compiled error:nil];
-        NSString *verdict = (gpu > 0 && gpu < 800) ? @"Looks fast enough to try." : (gpu > 0 ? @"Probably too slow for live." : @"No GPU result.");
-        note([NSString stringWithFormat:@"Summary: CPU %.0f ms, CPU+GPU %.0f ms per window (a window must finish well under 1500 ms, with Vitrine's voice model on top). The Neural Engine config is skipped: it crashed Spotify in v3. %@", cpu, gpu, verdict]);
-    }
+    double cpu, gpu;
+    // One model alive at a time: each probe releases its model before the next config loads.
+    @autoreleasepool { cpu = probeUnits(compiled, MLComputeUnitsCPUOnly, @"CPU"); }
+    @autoreleasepool { gpu = probeUnits(compiled, MLComputeUnitsCPUAndGPU, @"CPU+GPU"); }
+    NSString *verdict = (gpu > 0 && gpu < 800) ? @"Looks fast enough to try." : (gpu > 0 ? @"Probably too slow for live." : @"No GPU result.");
+    note([NSString stringWithFormat:@"Summary: CPU %.0f ms, CPU+GPU %.0f ms per window (a window must finish well under 1500 ms, with Vitrine's voice model on top). %@", cpu, gpu, verdict]);
 
+    // Save everything so far BEFORE the risky Neural Engine attempt (not marked done yet: the stage below still
+    // reports a crash correctly if the app dies here).
+    stage(@"waiting: try Neural Engine?");
+    NSString *soFar;
+    @synchronized(report()) { soFar = [report() copy]; }
+    [NSUserDefaults.standardUserDefaults setObject:soFar forKey:kResultKey];
+    [NSUserDefaults.standardUserDefaults synchronize];
+
+    askANE(^(BOOL try) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            if (try) {
+                note(@"trying the Neural Engine once, as requested on screen");
+                double ane;
+                @autoreleasepool { ane = probeUnits(compiled, MLComputeUnitsCPUAndNeuralEngine, @"CPU+ANE"); }
+                note([NSString stringWithFormat:@"Summary addendum: CPU+ANE %.0f ms per window (negative means the load or a run failed cleanly).", ane]);
+            } else {
+                note(@"Neural Engine attempt skipped.");
+            }
+            NSFileManager *fm2 = NSFileManager.defaultManager;
+            [fm2 removeItemAtURL:compiled error:nil];
+            [fm2 removeItemAtURL:folder error:nil];
+            NSString *full;
+            @synchronized(report()) { full = [report() copy]; }
+            finish(full);
+        });
+    });
 }
 
 // Saves the finished report so the alert comes back at every launch until Copy is tapped, and shows it.
@@ -497,7 +580,11 @@ static void runProbe(void) {
             if (attempt < 3) [NSThread sleepForTimeInterval:10];
         }
     }
-    if (got) process(folder, zip, began);
+    if (got) {
+        // process() finishes (result alert and cleanup) after the Neural Engine choice.
+        process(folder, zip, began);
+        return;
+    }
 
     [fm removeItemAtURL:folder error:nil];
     NSString *full;
@@ -511,11 +598,11 @@ static void start(void) {
     NSString *crashed = [defaults stringForKey:kStageKey];
     NSString *pending = [defaults stringForKey:kResultKey];
     BOOL wifi = wifiUp();
-    NSString *state = [NSString stringWithFormat:@"probe v4 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
+    NSString *state = [NSString stringWithFormat:@"probe v5 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
                        wifi ? @"yes" : @"no", done ? @"yes" : @"no", crashed.length ? crashed : @"none", pending.length ? @"yes" : @"no"];
     note(state);
     // Proof on screen that the probe is in this build and running, with its state.
-    showAlert(@"Karaoke probe v4 loaded", nil, state, @"OK", nil);
+    showAlert(@"Karaoke probe v5 loaded", nil, state, @"OK", nil);
 
     if (crashed.length) {
         // The last run died in the middle of a step. The saved log already holds every line up to the crash (note()
