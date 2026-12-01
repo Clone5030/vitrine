@@ -419,6 +419,8 @@ static double probeUnits(NSURL *compiled, MLComputeUnits units, NSString *label)
     return average;
 }
 
+static void finish(NSString *full);
+
 // Asks on screen whether to try the Neural Engine load, retrying until Spotify is foregrounded (about 12 min, then
 // treated as Skip). onChoice runs on the main thread.
 static void askANE(void (^onChoice)(BOOL)) {
