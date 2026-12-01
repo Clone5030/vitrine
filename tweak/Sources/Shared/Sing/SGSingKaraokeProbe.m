@@ -1,11 +1,12 @@
-// Step 1 of lead/backing: a one-time timing probe (v3: a debug build, loud on screen). It changes nothing about how Sing sounds.
+// Step 1 of lead/backing: a one-time timing probe (v4: a debug build, loud on screen). It changes nothing about how Sing sounds.
 //
 // Once, 8 s after launch, on Wi-Fi (it waits for Wi-Fi), it downloads the karaoke model (anvuew's BS-RoFormer karaoke,
 // Core ML port by sunnymeadsound, GPL-3.0, 95 MB), checks its size and SHA-256, unzips it, compiles it, feeds it noise
-// in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + Neural Engine. The
+// in the shape the model says it takes, and times 8 predictions on the CPU alone and on the CPU + GPU. The Neural Engine config crashed Spotify in v3, so it is
+// skipped. The
 // result comes up as an alert with a Copy button (and goes to the system log as "karaoke probe:" lines). Then the
-// model is deleted again and the probe never runs again. If Spotify dies during it, the next launch says in which
-// step, once, and the probe is over.
+// model is deleted again and the probe never runs again. Every line is saved as it is written, so a crash loses nothing: if Spotify dies during it, the next launch shows
+// everything up to the crash and the step it died in, once, and the probe is over.
 //
 // Sing's windows come every 1.5 s and its own voice model takes part of that, so what matters is how far under about
 // 800 ms the karaoke model's time is on this phone.
@@ -23,10 +24,11 @@
 static NSString *const kModelURL = @"https://huggingface.co/sunnymeadsound/stem-separation-models/resolve/main/karaoke-bs-roformer-anvuew/karaoke_bs_roformer_anvuew.mlpackage.zip";
 static const long long kModelSize = 95453628;
 static NSString *const kModelSHA = @"601c40c66b1c4d2ae9b657be605294a0e04904182f549c66415c3031f6b2ff75";
-static NSString *const kDoneKey = @"vitrine.karaokeProbe.done";
-static NSString *const kStageKey = @"vitrine.karaokeProbe.stage";
+static NSString *const kDoneKey = @"vitrine.karaokeProbe.v4.done";
+static NSString *const kStageKey = @"vitrine.karaokeProbe.v4.stage";
 
-static NSString *const kResultKey = @"vitrine.karaokeProbe.result";   // the finished report, kept until Copy is tapped
+static NSString *const kResultKey = @"vitrine.karaokeProbe.v4.result";   // the finished report, kept until Copy is tapped
+static NSString *const kLogKey = @"vitrine.karaokeProbe.v4.log";   // every line as it is written, so a crash loses nothing
 
 static NSMutableString *sg_report;
 static NSString *sg_status = @"";
@@ -46,6 +48,10 @@ static void note(NSString *line) {
     SGLog(@"karaoke probe: %@", line);
     @synchronized(report()) { [report() appendFormat:@"%@\n", line]; }
     sg_status = line;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *log = [defaults stringForKey:kLogKey] ?: @"";
+    [defaults setObject:[log stringByAppendingFormat:@"%@\n", line] forKey:kLogKey];
+    [defaults synchronize];
     refreshOverlay();
 }
 
@@ -124,7 +130,7 @@ static void refreshOverlay(void) {
         NSArray<NSString *> *lines = [full componentsSeparatedByString:@"\n"];
         NSUInteger from = lines.count > 8 ? lines.count - 8 : 0;
         NSString *tail = [[lines subarrayWithRange:NSMakeRange(from, lines.count - from)] componentsJoinedByString:@"\n"];
-        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v3\n%@\n> %@", tail, sg_status];
+        label.text = [NSString stringWithFormat:@"KARAOKE PROBE v4\n%@\n> %@", tail, sg_status];
         CGFloat width = window.bounds.size.width;
         CGSize fit = [label sizeThatFits:CGSizeMake(width, 600)];
         label.frame = CGRectMake(0, window.safeAreaInsets.top, width, fit.height);
@@ -433,11 +439,13 @@ static void process(NSURL *folder, NSURL *zip, CFAbsoluteTime began) {
     note([NSString stringWithFormat:@"compiled in %.1f s", CFAbsoluteTimeGetCurrent() - began]);
 
     {
-        double cpu = probeUnits(compiled, MLComputeUnitsCPUOnly, @"CPU");
-        double ane = probeUnits(compiled, MLComputeUnitsCPUAndNeuralEngine, @"CPU+ANE");
+        double cpu, gpu;
+        // One model alive at a time: each probe releases its model before the next config loads.
+        @autoreleasepool { cpu = probeUnits(compiled, MLComputeUnitsCPUOnly, @"CPU"); }
+        @autoreleasepool { gpu = probeUnits(compiled, MLComputeUnitsCPUAndGPU, @"CPU+GPU"); }
         [fm removeItemAtURL:compiled error:nil];
-        NSString *verdict = (ane > 0 && ane < 800) ? @"Looks fast enough to try." : (ane > 0 ? @"Probably too slow for live." : @"No Neural Engine result.");
-        note([NSString stringWithFormat:@"Summary: CPU %.0f ms, CPU+ANE %.0f ms per window (a window must finish well under 1500 ms, with Vitrine's voice model on top). %@", cpu, ane, verdict]);
+        NSString *verdict = (gpu > 0 && gpu < 800) ? @"Looks fast enough to try." : (gpu > 0 ? @"Probably too slow for live." : @"No GPU result.");
+        note([NSString stringWithFormat:@"Summary: CPU %.0f ms, CPU+GPU %.0f ms per window (a window must finish well under 1500 ms, with Vitrine's voice model on top). The Neural Engine config is skipped: it crashed Spotify in v3. %@", cpu, gpu, verdict]);
     }
 
 }
@@ -460,6 +468,7 @@ static void finish(NSString *full) {
     [defaults setObject:full forKey:kResultKey];
     [defaults setBool:YES forKey:kDoneKey];
     [defaults removeObjectForKey:kStageKey];
+    [defaults removeObjectForKey:kLogKey];
     [defaults synchronize];
     showResult(full);
 }
@@ -502,20 +511,19 @@ static void start(void) {
     NSString *crashed = [defaults stringForKey:kStageKey];
     NSString *pending = [defaults stringForKey:kResultKey];
     BOOL wifi = wifiUp();
-    NSString *state = [NSString stringWithFormat:@"probe v3 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
+    NSString *state = [NSString stringWithFormat:@"probe v4 loaded\nWi-Fi up: %@\ndone flag: %@\nlast step before a crash: %@\nresult waiting for Copy: %@",
                        wifi ? @"yes" : @"no", done ? @"yes" : @"no", crashed.length ? crashed : @"none", pending.length ? @"yes" : @"no"];
     note(state);
     // Proof on screen that the probe is in this build and running, with its state.
-    showAlert(@"Karaoke probe v3 loaded", nil, state, @"OK", nil);
+    showAlert(@"Karaoke probe v4 loaded", nil, state, @"OK", nil);
 
     if (crashed.length) {
-        // The last run died in the middle of a step: that is the result.
+        // The last run died in the middle of a step. The saved log already holds every line up to the crash (note()
+        // persists as it writes), plus this launch's state and the line below: that is the result.
         [NSFileManager.defaultManager removeItemAtURL:workFolder() error:nil];
         NSString *text = [NSString stringWithFormat:@"Spotify stopped during the karaoke probe, while: %@. That is the result.", crashed];
         note(text);
-        NSString *full;
-        @synchronized(report()) { full = [report() copy]; }
-        finish([NSString stringWithFormat:@"%@\n%@", pending ?: @"", full]);
+        finish([NSUserDefaults.standardUserDefaults stringForKey:kLogKey] ?: @"");
         return;
     }
     if (pending.length) {
