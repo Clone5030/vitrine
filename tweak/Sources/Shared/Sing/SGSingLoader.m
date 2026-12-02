@@ -26,8 +26,10 @@ static const unsigned long long kNeuralRoom = 500ull * 1000 * 1000;
 // second copies' rooms: 0.4 GB and 0.65 GB. Its Neural Engine copy added 0.03-0.05 GB of footprint against the full
 // one's 0.08 GB; 0.25 GB is five times that, as the full one's is. An earlier export took 0.3 GB of footprint on an
 // iPhone 15 Pro with the CPU copy warm, so 0.4 GB still covers it, and leaves the Neural Engine copy its room after.
-static const unsigned long long kLightFirstRoom = 400ull * 1000 * 1000, kLightCopyRoom = 650ull * 1000 * 1000,
-                                kLightNeuralRoom = 250ull * 1000 * 1000;
+// The HyperACE test build sits in the light slot but is nearer the full model's size (144 MB against 209 MB), so
+// until its footprint is measured it keeps the full model's rooms.
+static const unsigned long long kLightFirstRoom = 1000ull * 1000 * 1000, kLightCopyRoom = 1600ull * 1000 * 1000,
+                                kLightNeuralRoom = 500ull * 1000 * 1000;
 static const int kStillEvery = 30;
 
 // The rooms of the model at `url`: the light model's by its folder's name, which its dev copy shares.
