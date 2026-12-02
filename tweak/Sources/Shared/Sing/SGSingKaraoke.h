@@ -35,6 +35,7 @@ enum {
 typedef struct {
     unsigned long long chunks, failures;
     double averageMS;
+    double vocalsRMS, backingRMS;   // the last chunks' vocals in and backing out (left channel), running averages
 } SGSingKaraokeStats;
 
 @interface SGSingKaraoke : NSObject
