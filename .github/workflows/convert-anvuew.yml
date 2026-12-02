@@ -1,0 +1,50 @@
+name: Convert anvuew BS-RoFormer
+
+on:
+  push:
+    branches: [karaoke-probe]
+    paths:
+      - scripts/convert-anvuew/**
+      - .github/workflows/convert-anvuew.yml
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install "numpy<2" torch==2.5.0 coremltools==8.1 einops rotary-embedding-torch beartype pyyaml packaging
+      - name: Fetch the model and its source
+        run: |
+          mkdir -p work && cd work
+          git clone --depth 1 https://github.com/ZFTurbo/Music-Source-Separation-Training msst
+          curl -fL -o model.ckpt https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt
+          curl -fL -o cfg.yaml https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.yaml
+          shasum -a 256 model.ckpt
+      - name: Convert
+        run: |
+          cd work
+          cp ../scripts/convert-anvuew/convert.py .
+          MSST=msst python convert.py 2>&1 | tee convert.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anvuew-coreml
+          path: |
+            work/anvuew.mlpackage.zip
+            work/convert.log
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          NOTES="anvuew karaoke BS-RoFormer (MIT code, fp16 Core ML) for the live big-model test. Input spec [1,4,1025,256]: left re, left im, right re, right im of an STFT with n_fft 2048, hop 512, periodic hann window, center. Output vocals: the masked lead-vocal spectrogram, same layout, DC zeroed."
+          gh release view anvuew-model >/dev/null 2>&1 || gh release create anvuew-model --target "$GITHUB_SHA" --title anvuew-model --notes "$NOTES"
+          gh release upload anvuew-model anvuew.mlpackage.zip --clobber
