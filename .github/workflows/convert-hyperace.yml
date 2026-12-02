@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [instrumental-hyperace]
-    paths:
-      - scripts/convert-hyperace-ane/**
-      - .github/workflows/convert-hyperace.yml
 
 permissions:
   contents: write
