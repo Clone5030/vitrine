@@ -301,6 +301,15 @@ UIViewController *SGSingSettingsPage(void) {
         }
     });
     SGModRow *karaokeDebug = SGStatRow(@"Lead/backing debug", ^NSString *{ return SGSingKaraokeDebugText() ?: @"Not run yet"; });
+    SGModRow *karaokeReport = SGActionRow(@"Lead/backing debug report", @"Counters, what the model and the lead are doing, and the last events: tap to read and copy", ^{
+        NSString *report = SGSingDebugReport();
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Debug report" message:report preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            UIPasteboard.generalPasteboard.string = report;
+        }]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+        [SGTopController() presentViewController:alert animated:YES completion:nil];
+    });
     SGModRow *karaokeRemove = SGActionRow(@"Remove lead/backing model", nil, ^{
         ask(@"Remove the lead/backing model?", [NSString stringWithFormat:@"It frees %@. The Lead / backing slider downloads it again when it leaves the middle.",
                                             bytes(SGSingKaraokeModelBytes())],
@@ -315,7 +324,7 @@ UIViewController *SGSingSettingsPage(void) {
 
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Lead / backing", @[balance, karaokeModel, karaokeDebug, karaokeRemove],
+        SGNotedSection(@"Lead / backing", @[balance, karaokeModel, karaokeDebug, karaokeReport, karaokeRemove],
                        @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB), "
                        @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
         SGNotedSection(@"Voice model", @[full, light, model, remove, other],
