@@ -23,12 +23,12 @@ static const float kCompensate = 1.065f;
 // A failed run: counted in the separator's stats, and its error kept (with the time) for the debug text.
 static os_unfair_lock sg_failureLock = OS_UNFAIR_LOCK_INIT;
 static NSString *sg_lastFailure;
-static void noteFailure(os_unfair_lock *lock, SGSingKaraokeStats *stats, NSError *error) {
+static void noteFailure(os_unfair_lock *lock, SGSingKaraokeStats *stats, NSError *error, NSString *context) {
     os_unfair_lock_lock(lock);
     stats->failures++;
     os_unfair_lock_unlock(lock);
-    NSString *text = [NSString stringWithFormat:@"%@ [%@ %ld] thermal %s at %.0f", error.localizedDescription ?: @"unknown", error.domain ?: @"-",
-                      (long)error.code, SGSingThermalName(), CFAbsoluteTimeGetCurrent() - kCFAbsoluteTimeIntervalSince1970];
+    NSString *text = [NSString stringWithFormat:@"%@ [%@ %ld] %@ thermal %s at %.0f", error.localizedDescription ?: @"unknown", error.domain ?: @"-",
+                      (long)error.code, context ?: @"", SGSingThermalName(), CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970];
     os_unfair_lock_lock(&sg_failureLock);
     sg_lastFailure = text;
     os_unfair_lock_unlock(&sg_failureLock);
@@ -249,7 +249,7 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
     if (!features) return NO;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (!predict(_model, features, _backing, error)) {
-        noteFailure(&_lock, &_stats, error ? *error : nil);
+        noteFailure(&_lock, &_stats, error ? *error : nil, nil);
         return NO;
     }
     double took = CFAbsoluteTimeGetCurrent() - began;
@@ -491,13 +491,27 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
         memset(backingRight, 0, kRFChunk * sizeof(float));
         return YES;
     }
+    // Audio that is not finite would fail the run for the whole chunk: pass it on as silence instead.
+    float energyLeft = 0, energyRight = 0;
+    vDSP_svesq(left, 1, &energyLeft, kRFChunk);
+    vDSP_svesq(right, 1, &energyRight, kRFChunk);
+    if (!isfinite(energyLeft) || !isfinite(energyRight)) {
+        SGLog(@"sing: a large karaoke chunk had audio that is not finite, passed on as silence");
+        memset(leadLeft, 0, kRFChunk * sizeof(float));
+        memset(leadRight, 0, kRFChunk * sizeof(float));
+        memset(backingLeft, 0, kRFChunk * sizeof(float));
+        memset(backingRight, 0, kRFChunk * sizeof(float));
+        return YES;
+    }
     [self analyzeChannel:left channel:0];
     [self analyzeChannel:right channel:1];
     MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kRFInput: _input} error:error];
     if (!features) return NO;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (!rfPredict(_model, features, _output, error)) {
-        noteFailure(&_lock, &_stats, error ? *error : nil);
+        // What went in, to tell a bad input from a run the GPU refused: the peak and the energy.
+        NSString *context = [NSString stringWithFormat:@"input peak %.4f energy %.2f/%.2f", fmaxf(peakLeft, peakRight), energyLeft, energyRight];
+        noteFailure(&_lock, &_stats, error ? *error : nil, context);
         return NO;
     }
     double took = CFAbsoluteTimeGetCurrent() - began;
