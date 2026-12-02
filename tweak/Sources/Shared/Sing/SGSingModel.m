@@ -23,7 +23,7 @@
 static NSString *const kRepo = @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing/resolve/main/";
 // The HyperACE test build in the light slot (this branch only): the conversion workflow's release, its five
 // files flat, "/" as "__".
-static NSString *const kLightRepo = @"https://github.com/Clone5030/vitrine/releases/download/hyperace-model/";
+static NSString *const kLightRepo = @"https://github.com/Clone5030/vitrine/releases/download/hyperace-model-w4/";
 static const int kRetries = 3;
 // Room the download leaves on the disk besides itself.
 static const long long kSpareSpace = 64ll * 1000 * 1000;
@@ -46,11 +46,11 @@ static const SGSingFile kFullFiles[kFileCount] = {
 };
 // unwa's BS-Roformer HyperACE v2 vocals in the light slot (this branch only), scripts/convert-hyperace-ane/ane.py (Neural Engine layout).
 static const SGSingFile kLightFiles[kFileCount] = {
-    {@"metadata.json", 2513, "0e9bae972eb030cda44819279b973bc452c7b90bf8b5c655d34ecdc4d65aa3b5"},
-    {@"coremldata.bin", 434, "5531ce6acb03ae24acea776886397ff84230fdfd4925e02048bf869a1fd41c92"},
-    {@"analytics/coremldata.bin", 243, "7e187df5e6060a5b3252b1ad743d8545879931b32859e69bebfc4f809c129842"},
-    {@"model.mil", 3134134, "df39879d0bbe30a2abbaf430088e88c3904269c61746cad4a71a3ac5c5ebe01a"},
-    {@"weights/weight.bin", 147446698, "5803bfb8464eab00055cdd94ab981bab9fab21b8a57c0a3f68dfbdf196608138"},
+    {@"metadata.json", 2513, "8fe6f27b1f6e7a3f42948161050d7fb5e94d8fcfaf8067072d7ceac475234453"},
+    {@"coremldata.bin", 434, "a76d69b5cbafaadb6e768d2e7d47fbe6e2bd534c2374cd766c886656ab219fe4"},
+    {@"analytics/coremldata.bin", 243, "9cdbcb1d56bdee60aec4a1f010c3d446c34918efe9b33a446ec35719fa63e5f3"},
+    {@"model.mil", 3134210, "edc6d4f82d083091baea1c9e5b68f7484768fd4b2cc64c53d7b6a72fd93ea863"},
+    {@"weights/weight.bin", 150955538, "17c1ae2ceb11871bd44531ad21a8d50aa5a0c48004a15e06a9422a1721ae67a8"},
 };
 
 typedef struct {
