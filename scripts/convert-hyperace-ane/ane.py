@@ -295,3 +295,4 @@ for rel, size, sha in files:
     print("FILE", rel, size, sha)
     shutil.copy(os.path.join(base, rel), os.path.join("assets", rel.replace("/", "__")))
 json.dump(files, open("assets/files.json", "w"))
+# trigger
