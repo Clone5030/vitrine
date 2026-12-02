@@ -23,6 +23,9 @@ static const float kCompensate = 1.065f;
 // A failed run: counted in the separator's stats, and its error kept (with the time) for the debug text.
 static os_unfair_lock sg_failureLock = OS_UNFAIR_LOCK_INIT;
 static NSString *sg_lastFailure;
+static NSString *sg_reloadNote;   // the last reload of a large model after failed runs in a row, and how it went
+static unsigned sg_reloads;
+static NSURL *compiledModelURL(void);
 static void noteFailure(os_unfair_lock *lock, SGSingKaraokeStats *stats, NSError *error, NSString *context) {
     os_unfair_lock_lock(lock);
     stats->failures++;
@@ -366,6 +369,10 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     float _real[kRFHalf], _imag[kRFHalf], _outReal[kRFHalf], _outImag[kRFHalf];
     float _sum[kRFPadded];
     float *_spectrum, *_output;
+    MLModel *_pending;   // a reloaded model, taken up by the next run
+    int _streak;
+    BOOL _reloading;
+    CFAbsoluteTime _lastReload;
 }
 
 - (instancetype)initWithModel:(MLModel *)model {
@@ -476,10 +483,51 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     return stats;
 }
 
+// Three runs in a row that Core ML refused: load the model afresh on the side and use it from the next run, at most once
+// in 30 s. The failures were seen with clean input, so what is refused is the loaded model's GPU run.
+- (void)failedRun {
+    os_unfair_lock_lock(&_lock);
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    BOOL reload = ++_streak >= 3 && !_reloading && now - _lastReload > 30;
+    if (reload) {
+        _reloading = YES;
+        _lastReload = now;
+    }
+    MLModel *old = _model;
+    os_unfair_lock_unlock(&_lock);
+    if (!reload) return;
+    __strong SGSingRoformer *me = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *reloadError = nil;
+        CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+        NSURL *url = compiledModelURL();
+        MLModel *fresh = url ? [MLModel modelWithContentsOfURL:url configuration:(old.configuration ?: [MLModelConfiguration new]) error:&reloadError] : nil;
+        double warm = fresh ? [SGSingRoformer warmUp:fresh error:&reloadError] : -1;
+        NSString *note = warm >= 0 ? [NSString stringWithFormat:@"loaded again in %.1f s", CFAbsoluteTimeGetCurrent() - began]
+                                   : [NSString stringWithFormat:@"did not work: %@", reloadError.localizedDescription ?: @"no model file"];
+        os_unfair_lock_lock(&me->_lock);
+        if (warm >= 0) me->_pending = fresh;
+        me->_streak = 0;
+        me->_reloading = NO;
+        os_unfair_lock_unlock(&me->_lock);
+        os_unfair_lock_lock(&sg_failureLock);
+        sg_reloads++;
+        sg_reloadNote = note;
+        os_unfair_lock_unlock(&sg_failureLock);
+        SGLog(@"sing: the large karaoke model, after failed runs in a row: %@", note);
+    });
+}
+
 - (BOOL)separateLeft:(const float *)left right:(const float *)right
             leadLeft:(float *)leadLeft leadRight:(float *)leadRight
          backingLeft:(float *)backingLeft backingRight:(float *)backingRight
                error:(NSError **)error {
+    os_unfair_lock_lock(&_lock);
+    if (_pending) {
+        _model = _pending;
+        _pending = nil;
+    }
+    os_unfair_lock_unlock(&_lock);
     if (!_model) return NO;
     float peakLeft = 0, peakRight = 0;
     vDSP_maxmgv(left, 1, &peakLeft, kRFChunk);
@@ -512,6 +560,7 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
         // What went in, to tell a bad input from a run the GPU refused: the peak and the energy.
         NSString *context = [NSString stringWithFormat:@"input peak %.4f energy %.2f/%.2f", fmaxf(peakLeft, peakRight), energyLeft, energyRight];
         noteFailure(&_lock, &_stats, error ? *error : nil, context);
+        [self failedRun];
         return NO;
     }
     double took = CFAbsoluteTimeGetCurrent() - began;
@@ -525,6 +574,7 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     double vocalsRMS = sqrt(vocalsPower), backingRMS = sqrt(backingPower);
     os_unfair_lock_lock(&_lock);
     unsigned long long n = ++_stats.chunks;
+    _streak = 0;
     double ms = took * 1000;
     _stats.averageMS = n == 1 ? ms : _stats.averageMS * 0.8 + ms * 0.2;
     _stats.vocalsRMS = n == 1 ? vocalsRMS : _stats.vocalsRMS * 0.8 + vocalsRMS * 0.2;
@@ -622,6 +672,12 @@ static NSURL *karaokeFolder(SGSingKaraokeKind kind) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     return [[[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:@"Sing" isDirectory:YES]
             URLByAppendingPathComponent:kindFolder(kind) isDirectory:YES];
+}
+
+// The compiled model of the chosen large model, which is the loaded one.
+static NSURL *compiledModelURL(void) {
+    SGSingKaraokeKind kind = chosenKind();
+    return [karaokeFolder(kind) URLByAppendingPathComponent:[kindFolder(kind) stringByAppendingString:@".mlmodelc"] isDirectory:YES];
 }
 
 static void karaokeTell(void) {
@@ -728,11 +784,12 @@ NSString *SGSingKaraokeDebugText(void) {
     double duty = stats.averageMS / ((double)advance / kSGSingRate * 1000) * 100;
     os_unfair_lock_lock(&sg_failureLock);
     NSString *last = sg_lastFailure;
+    NSString *reloaded = sg_reloads ? [NSString stringWithFormat:@" · reloaded %u time(s), last: %@", sg_reloads, sg_reloadNote] : @"";
     os_unfair_lock_unlock(&sg_failureLock);
     NSString *pace = duty > 100 ? @" · TOO SLOW: each run takes longer than the sound it covers, so it falls behind. Try another Large model runs on choice or the other model" : duty > 85 ? @" · little headroom: a warm phone may make it fall behind" : @"";
     return [NSString stringWithFormat:@"%@ on %@ · %llu chunks · %.0f ms each (%.0f%% of real time)%@ · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)%@",
             kindName(kind), where, stats.chunks, stats.averageMS, duty, pace, stats.failures, ratio, stats.backingRMS, stats.vocalsRMS,
-            last ? [@" · last failure: " stringByAppendingString:last] : @""];
+            [(last ? [@" · last failure: " stringByAppendingString:last] : @"") stringByAppendingString:reloaded]];
 }
 
 static uint64_t folderBytes(NSURL *folder) {
