@@ -1,3 +1,4 @@
+# (Window: WIN seconds, 4 by default; the app reads it from the model's input shape.)
 # HyperACE v2 vocals rewritten for the Neural Engine, same contract as convert.py (`spectrum` [1, 2050, 201, 2] in,
 # `vocals_spectrum` same shape out). The Kim export's recipe: every tensor is (1, channels, rows, columns), every
 # Linear a 1x1 convolution, attention one head at a time, each norm divides by the row's largest value first (fp16).
