@@ -191,6 +191,15 @@ static Placement placementAt(float angle) {
 
 // The heard vocals' middle at `position`: the balance's mix of lead and backing where the karaoke rings hold the
 // song (at and past `karaBase`, the balance off the middle), the separated vocals elsewhere.
+// The backing's boost at the slider's right end, and a limiter that leaves what is under 0.7 alone and rounds off what is over, so
+// the boost cannot clip.
+static const float kBackingBoost = 2.0f;
+static inline float softLimit(float x) {
+    float a = fabsf(x);
+    if (a <= 0.7f) return x;
+    return copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), x);
+}
+
 static inline float heardMiddleAt(SGSingEngine *engine, uint64_t position, uint64_t karaBase, bool engaged, float leadGain, float backGain) {
     uint64_t index = position % kRing;
     if (engaged && position >= karaBase) {
@@ -316,7 +325,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     // The balance: the lead's and the backing's gains glide like the level's. Off the middle with the karaoke
     // rings holding the song, the heard vocals are their mix; at the middle the separated vocals are heard exactly.
     float balanceTo = loadFloat(&engine->balanceBits);
-    float leadTo = balanceTo <= 0.5f ? 1 : 2 * (1 - balanceTo), backTo = balanceTo >= 0.5f ? 1 : 2 * balanceTo;
+    // The backing alone is thin next to the whole vocals, so it rises to kBackingBoost times toward the right end.
+    float leadTo = balanceTo <= 0.5f ? 1 : 2 * (1 - balanceTo), backTo = balanceTo >= 0.5f ? 1 + (kBackingBoost - 1) * 2 * (balanceTo - 0.5f) : 2 * balanceTo;
     float leadStep = (leadTo - engine->leadGain) / frames, backStep = (backTo - engine->backGain) / frames;
     uint64_t karaBase = atomic_load_explicit(&engine->karaBase, memory_order_acquire);
     bool karaEngaged = fabsf(balanceTo - 0.5f) > 0.001f && karaBase != UINT64_MAX;
@@ -342,8 +352,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             bool kara = karaEngaged && position >= karaBase;
             float hv = v, hw = w;
             if (kara) {
-                hv = engine->leadGain * engine->leadLeft[index] + engine->backGain * engine->backLeft[index];
-                hw = engine->leadGain * engine->leadRight[index] + engine->backGain * engine->backRight[index];
+                hv = softLimit(engine->leadGain * engine->leadLeft[index] + engine->backGain * engine->backLeft[index]);
+                hw = softLimit(engine->leadGain * engine->leadRight[index] + engine->backGain * engine->backRight[index]);
             }
             // The vocals where they are to sound: as separated straight ahead.
             float placedLeft = hv, placedRight = hw;
