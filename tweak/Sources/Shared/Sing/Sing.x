@@ -151,6 +151,8 @@ static atomic_bool sg_anchorStageActive;
 BOOL SGSingAnchorStageActive(void) { return atomic_load(&sg_anchorStageActive); }
 #endif
 
+static void debugEvent(NSString *text);   // the Karaoke page's debug report, further down
+
 static OSStatus stage(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context) {
     SGSingEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
     #if SG_DRIVER
@@ -191,7 +193,10 @@ static void musicOutputChanged(AudioUnit output) {
     lastFormat = format;
     // The sound held ahead is the old output's or the old format's: dropped before the next render plays any of it.
     SGSingEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
-    if (changed && engine) SGSingEngineFlush(engine);
+    if (changed && engine) {
+        SGSingEngineFlush(engine);
+        debugEvent(@"flush: Spotify's music output or its format changed");
+    }
     if (takes != atomic_exchange(&sg_formatTaken, takes) || (changed && !takes)) {
         SGLog(@"sing: Spotify hands the music's output %.0f Hz, %u channels, %u bits, flags 0x%x: %@", format.mSampleRate,
               (unsigned)format.mChannelsPerFrame, (unsigned)format.mBitsPerChannel, (unsigned)format.mFormatFlags,
@@ -906,6 +911,12 @@ static void debugNote(NSString *text) {
     if (sg_debugEvents.count > 40) [sg_debugEvents removeObjectAtIndex:0];
 }
 
+static void debugEvent(NSString *text) {
+    @synchronized (debugLock()) {
+        debugNote(text);
+    }
+}
+
 static void debugSample(SGSingEngine *engine) {
     static BOOL started, mixing, karaoke;
     static unsigned long long failures, karaFailures;
@@ -1057,6 +1068,7 @@ static void flush(NSString *why) {
     if (!engine || lead <= 0) return;
     sg_lastFlush = CFAbsoluteTimeGetCurrent();
     SGSingEngineFlush(engine);
+    debugEvent([NSString stringWithFormat:@"flush: %@ (%.1f s dropped)", why, lead]);
     SGLog(@"sing: %@, the %.1f s held ahead are dropped", why, lead);
 }
 
