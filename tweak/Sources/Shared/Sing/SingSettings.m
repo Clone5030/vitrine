@@ -87,8 +87,8 @@ static void modelTapped(UITableViewController *page) {
                                  SGSingModelSizeText()];
             if (untestedChip()) {
                 message = [message stringByAppendingString:SGSingChosenModel() == SGSingModelLight
-                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model."
-                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance."];
+                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the HyperACE test model."
+                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the HyperACE test model has a better chance."];
             }
             NSString *title = SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
                                                        : (update ? @"Download the update?" : @"Download the voice model?");
@@ -251,10 +251,10 @@ UIViewController *SGSingSettingsPage(void) {
         return row;
     };
     SGModRow *full = choice(@"Best quality", @"The full model, %@: the cleanest result, for recent iPhones", SGSingModelFull);
-    SGModRow *light = choice(@"Light", @"A small model, %@, for older iPhones: more of the voice is left in, and the music dips under it",
+    SGModRow *light = choice(@"HyperACE (test)", @"The HyperACE v2 vocals model, %@, on trial as the voice model: how it runs and sounds is in the debug report",
                              SGSingModelLight);
     SGModRow *other = SGStatActionRow(@"Remove the other model", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
-        NSString *name = SGSingChosenModel() == SGSingModelFull ? @"Light" : @"Best quality";
+        NSString *name = SGSingChosenModel() == SGSingModelFull ? @"HyperACE (test)" : @"Best quality";
         ask(@"Remove the other model?", [NSString stringWithFormat:@"%@ is not in use. Removing it frees %@, and choosing it again downloads it again.",
                                          name, bytes(SGSingOtherModelBytes())],
             @"Remove", YES, ^{
