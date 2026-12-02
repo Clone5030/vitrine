@@ -19,6 +19,17 @@ static const float kLevelStep = 0.05f;
 static const float kAsSungCatch = 0.08f;
 static const CGFloat kMarkWidth = 14;
 static char kButtonGlassKey, kPanelGlassKey;
+// The lead / backing slider's step, and its middle (both, as the song has them) as a detent like As sung.
+static const float kBalanceStep = 0.05f;
+static const float kBalanceCatch = 0.08f;
+
+// The balance as the slider reads it out: the middle is both, either side leans toward the lead or the backing.
+static NSString *balanceText(double balance) {
+    if (balance <= 0.001) return @"Lead only";
+    if (balance >= 0.999) return @"Backing only";
+    if (fabs(balance - 0.5) <= 0.001) return @"Lead and backing";
+    return [NSString stringWithFormat:@"Toward %@ %d%%", balance < 0.5 ? @"lead" : @"backing", (int)lround(fabs(balance - 0.5) * 200)];
+}
 
 @implementation SGRSingButton {
     UIButton *_button;   // holds no glass, so its alpha is free to fade
@@ -31,6 +42,10 @@ static char kButtonGlassKey, kPanelGlassKey;
     UISelectionFeedbackGenerator *_feedback;
     BOOL _caught;        // the thumb is held at As sung
     UILabel *_level;
+    UISlider *_balance;      // beside the vocals' slider: the lead only at the bottom, the backing only at the top
+    UIView *_balanceMark;    // across the track at the middle, both
+    UILabel *_balanceText;
+    BOOL _balanceCaught;     // the thumb is held at the middle
     NSTimer *_hide;
     BOOL _panelShown;
 }
@@ -277,6 +292,26 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
         _mark.backgroundColor = [UIColor colorWithWhite:1 alpha:0.35];
         _mark.userInteractionEnabled = NO;
         [_panel insertSubview:_mark belowSubview:_slider];
+        _balance = [UISlider new];
+        _balance.minimumValue = 0;
+        _balance.maximumValue = 1;
+        _balance.transform = CGAffineTransformMakeRotation(-M_PI_2);
+        _balance.accessibilityLabel = @"Lead and backing";
+        _balance.minimumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.35];
+        [_balance addTarget:self action:@selector(balanced) forControlEvents:UIControlEventValueChanged];
+        [_balance addTarget:self action:@selector(holdPanel) forControlEvents:UIControlEventTouchDown];
+        [_balance addTarget:self action:@selector(letPanelGo) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+        [_panel addSubview:_balance];
+        _balanceMark = [UIView new];
+        _balanceMark.backgroundColor = [UIColor colorWithWhite:1 alpha:0.35];
+        _balanceMark.userInteractionEnabled = NO;
+        [_panel insertSubview:_balanceMark belowSubview:_balance];
+        _balanceText = [UILabel new];
+        _balanceText.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        _balanceText.textColor = [UIColor colorWithWhite:1 alpha:0.8];
+        _balanceText.textAlignment = NSTextAlignmentRight;
+        _balanceText.isAccessibilityElement = NO;
+        [self addSubview:_balanceText];
         _feedback = [UISelectionFeedbackGenerator new];
         _level = [UILabel new];
         _level.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
@@ -286,11 +321,13 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
         [self addSubview:_panel];
         [self addSubview:_level];
         _slider.alpha = _mark.alpha = _level.alpha = 0;
+        _balance.alpha = _balanceMark.alpha = _balanceText.alpha = 0;
         SGRShowGlass([self placePanel], NO);
         if (!SGRReduceMotion()) _panel.transform = CGAffineTransformMakeScale(kPanelEnterScale, kPanelEnterScale);
     }
     _slider.minimumTrackTintColor = SGRAccentColor() ?: UIColor.systemGreenColor;
     _slider.value = SGSingLevel();
+    _balance.value = SGSingBalance();
     [self showLevel];
     UIView *glass = [self placePanel];
     _panelShown = YES;
@@ -298,28 +335,36 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
     SGRAnimate(SGRMotionRespond, ^{
         SGRShowGlass(glass, YES);
         self->_slider.alpha = self->_mark.alpha = self->_level.alpha = 1;
+        self->_balance.alpha = self->_balanceMark.alpha = self->_balanceText.alpha = 1;
     }, nil);
     SGRAnimateLayout(self, ^{ self->_panel.transform = CGAffineTransformIdentity; }, nil);
     [self letPanelGo];
 }
 
-// Bounds and a center rather than a frame, since the capsule can be under its entering scale.
+// Bounds and a center rather than a frame, since the capsule can be under its entering scale. It is two sliders wide,
+// the vocals' over the mic as before and the lead / backing slider on its left, so its right edge stays the mic's.
 - (UIView *)placePanel {
-    CGFloat width = self.bounds.size.width, top = -kPanelGap - kPanelHeight;
-    _panel.bounds = CGRectMake(0, 0, width, kPanelHeight);
-    _panel.center = CGPointMake(width / 2, -kPanelGap);
+    CGFloat width = self.bounds.size.width, top = -kPanelGap - kPanelHeight, panelWidth = 2 * width;
+    _panel.bounds = CGRectMake(0, 0, panelWidth, kPanelHeight);
+    _panel.center = CGPointMake(0, -kPanelGap);
     UIView *glass = SGRGlassCapsuleInside(_panel, &kPanelGlassKey, _panel.bounds.size, NO);
     _slider.bounds = CGRectMake(0, 0, kPanelHeight - 24, 31);
-    _slider.center = CGPointMake(width / 2, kPanelHeight / 2);
-    // The slider is centered, so As sung, the middle of its range, is the capsule's middle.
-    _mark.frame = CGRectMake((width - kMarkWidth) / 2, kPanelHeight / 2 - 0.5, kMarkWidth, 1);
+    _slider.center = CGPointMake(panelWidth * 0.75, kPanelHeight / 2);
+    _balance.bounds = _slider.bounds;
+    _balance.center = CGPointMake(panelWidth * 0.25, kPanelHeight / 2);
+    // Each slider is centered in its half, so As sung and both, the middles of their ranges, are the capsule's middle.
+    _mark.frame = CGRectMake(panelWidth * 0.75 - kMarkWidth / 2, kPanelHeight / 2 - 0.5, kMarkWidth, 1);
+    _balanceMark.frame = CGRectMake(panelWidth * 0.25 - kMarkWidth / 2, kPanelHeight / 2 - 0.5, kMarkWidth, 1);
     _level.frame = CGRectMake(width - kLevelWidth, top - kLevelHeight - 4, kLevelWidth, kLevelHeight);
+    _balanceText.frame = CGRectMake(width - kLevelWidth, top - 2 * kLevelHeight - 8, kLevelWidth, kLevelHeight);
     return glass;
 }
 
 - (void)showLevel {
     _level.text = SGSingLevelText(_slider.value);
     _slider.accessibilityValue = _level.text;
+    _balanceText.text = balanceText(_balance.value);
+    _balance.accessibilityValue = _balanceText.text;
 }
 
 // Near As sung the thumb holds there, with a tick as it catches; the finger drags it on out of the band.
@@ -332,10 +377,22 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
     [self showLevel];
 }
 
+// The lead / backing slider: the thumb holds at the middle, both, with a tick as it catches. Off the middle,
+// Sing downloads and loads the lead / backing model the first time (SGSetSingBalance).
+- (void)balanced {
+    BOOL caught = fabsf(_balance.value - 0.5f) <= kBalanceCatch;
+    if (caught) _balance.value = 0.5f;
+    if (caught && !_balanceCaught) [_feedback selectionChanged];
+    _balanceCaught = caught;
+    SGSetSingBalance(roundf(_balance.value / kBalanceStep) * kBalanceStep);
+    [self showLevel];
+}
+
 - (void)holdPanel {
     [_hide invalidate];
     _hide = nil;
     _caught = fabsf(_slider.value - 1) <= kAsSungCatch;
+    _balanceCaught = fabsf(_balance.value - 0.5f) <= kBalanceCatch;
     [_feedback prepare];
 }
 
@@ -360,6 +417,7 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
     _hide = nil;
     SGRShowGlass(SGRGlassCapsuleInside(_panel, &kPanelGlassKey, _panel.bounds.size, NO), NO);
     _slider.alpha = _mark.alpha = _level.alpha = 0;
+    _balance.alpha = _balanceMark.alpha = _balanceText.alpha = 0;
 }
 
 // The slider sits outside the button's bounds, above it, and takes touches while it shows.
