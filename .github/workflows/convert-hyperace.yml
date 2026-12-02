@@ -1,0 +1,53 @@
+name: Convert HyperACE v2
+
+on:
+  push:
+    branches: [instrumental-hyperace]
+    paths:
+      - scripts/convert-hyperace/**
+      - .github/workflows/convert-hyperace.yml
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install "numpy<2" torch==2.4.0 torchaudio==2.4.0 coremltools==8.1 librosa einops rotary-embedding-torch beartype pyyaml packaging
+      - name: Fetch the model and its source
+        run: |
+          mkdir -p work && cd work
+          git clone --depth 1 https://github.com/ZFTurbo/Music-Source-Separation-Training msst
+          REV=5b1f8283125d5e4a3614d0e3635a636e09c84059
+          curl -fL -o model.ckpt https://huggingface.co/pcunwa/BS-Roformer-HyperACE/resolve/$REV/v2_voc/bs_roformer_voc_hyperacev2.ckpt
+          curl -fL -o cfg.yaml https://huggingface.co/pcunwa/BS-Roformer-HyperACE/resolve/$REV/v2_voc/config.yaml
+          curl -fL -o msst/models/bs_roformer/bs_roformer_hyperace.py https://huggingface.co/pcunwa/BS-Roformer-HyperACE/resolve/$REV/v2_voc/bs_roformer.py
+          shasum -a 256 model.ckpt
+      - name: Convert
+        run: |
+          cd work
+          cp ../scripts/convert-hyperace/convert.py .
+          set -o pipefail
+          MSST=msst python convert.py 2>&1 | tee convert.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hyperace-coreml
+          path: |
+            work/assets
+            work/convert.log
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          NOTES="BS-Roformer HyperACE v2 vocals (unwa) as Sing's voice model: compiled Core ML, the five files of separator-light.mlmodelc with / written as __."
+          gh release view hyperace-model >/dev/null 2>&1 || gh release create hyperace-model --target "$GITHUB_SHA" --title hyperace-model --notes "$NOTES"
+          gh release upload hyperace-model assets/* --clobber
