@@ -241,10 +241,16 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
     float minus = -kCompensate;
     vDSP_vsma(backingLeft, 1, &minus, left, 1, leadLeft, 1, kSGKaraokeChunkFrames);
     vDSP_vsma(backingRight, 1, &minus, right, 1, leadRight, 1, kSGKaraokeChunkFrames);
+    float vocalsPower = 0, backingPower = 0;
+    vDSP_measqv(left, 1, &vocalsPower, kSGKaraokeChunkFrames);
+    vDSP_measqv(backingLeft, 1, &backingPower, kSGKaraokeChunkFrames);
+    double vocalsRMS = sqrt(vocalsPower), backingRMS = sqrt(backingPower);
     os_unfair_lock_lock(&_lock);
     unsigned long long n = ++_stats.chunks;
     double ms = took * 1000;
     _stats.averageMS = n == 1 ? ms : _stats.averageMS * 0.8 + ms * 0.2;
+    _stats.vocalsRMS = n == 1 ? vocalsRMS : _stats.vocalsRMS * 0.8 + vocalsRMS * 0.2;
+    _stats.backingRMS = n == 1 ? backingRMS : _stats.backingRMS * 0.8 + backingRMS * 0.2;
     os_unfair_lock_unlock(&_lock);
     if (n <= 5) SGLog(@"sing: karaoke chunk %llu took %.0f ms, thermal state %s", n, ms, SGSingThermalName());
     if (n == 5) SGLog(@"sing: memory after %llu karaoke chunks: %@", n, SGSingMemoryText());
@@ -346,7 +352,9 @@ NSString *SGSingKaraokeDebugText(void) {
     if (!shared) return nil;
     SGSingKaraokeStats stats = shared.stats;
     if (!stats.chunks && !stats.failures) return @"Ready, no chunks yet";
-    return [NSString stringWithFormat:@"%llu chunks · %.0f ms each · %llu failed", stats.chunks, stats.averageMS, stats.failures];
+    double ratio = stats.vocalsRMS > 1e-6 ? stats.backingRMS / stats.vocalsRMS * 100 : 0;
+    return [NSString stringWithFormat:@"%llu chunks · %.0f ms each · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)",
+            stats.chunks, stats.averageMS, stats.failures, ratio, stats.backingRMS, stats.vocalsRMS];
 }
 
 static uint64_t folderBytes(NSURL *folder) {
