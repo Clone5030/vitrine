@@ -44,13 +44,13 @@ static const SGSingFile kFullFiles[kFileCount] = {
     {@"model.mil", 1346642, "957024c1075fe331f7ca3410b8bf5e2f83a58c61763caf154729829ce0a92d08"},
     {@"weights/weight.bin", 209077208, "bb4a0effafb5121b9aaa5ea96371fa14d0d8dc30a5ae44a93e0c15a2f4077635"},
 };
-// unwa's BS-Roformer HyperACE v2 vocals in the light slot (this branch only), scripts/convert-hyperace/convert.py.
+// unwa's BS-Roformer HyperACE v2 vocals in the light slot (this branch only), scripts/convert-hyperace-ane/ane.py (Neural Engine layout).
 static const SGSingFile kLightFiles[kFileCount] = {
-    {@"metadata.json", 2468, "0a5262c32b2c8833c78ef73caa0c4541c937a8de73bf5a8f9d50f94bde76ade4"},
-    {@"coremldata.bin", 410, "654b00854f28c645d44eeb0421b8bfeb4f63422a4bca7812c2c5ed97f40a5e2e"},
-    {@"analytics/coremldata.bin", 243, "57ff6901e3a9458dc9c7b18cc5606c9fa9fe06973f1c9bc39c5d5b877150b95c"},
-    {@"model.mil", 1349509, "f7e4cb49870c087ef5ddf640ba5e1cbe8c0be054902e60262bc9d2110a782573"},
-    {@"weights/weight.bin", 144249040, "73758b4ef12b12254de1f9891d5ad2e4dc676975614b9503c5bbe0577db70d75"},
+    {@"metadata.json", 2513, "c937e24ae3f4df50d996c0766fc05b604f0f6c54ff5668184c4f5ab51156f355"},
+    {@"coremldata.bin", 434, "426a5121092ebf3225709293e161a766907e75cd57f540062c4cc7194d9d64d2"},
+    {@"analytics/coremldata.bin", 243, "84608af8f42a71cf19a17fbbc382a00f1015d9bfb821145f7a9cc9b7d1cb0076"},
+    {@"model.mil", 3104598, "50b28ac72643e110010052fb073dbba44da546b473b8f3be97abb98d6af38a68"},
+    {@"weights/weight.bin", 144247488, "7c60fae87039e9ee92e36faaa81961211d1ec6e5fec59a7b34d183292a74117c"},
 };
 
 typedef struct {
