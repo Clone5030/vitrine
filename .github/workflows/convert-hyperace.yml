@@ -47,5 +47,5 @@ jobs:
         run: |
           cd work
           NOTES="BS-Roformer HyperACE v2 vocals (unwa) as Sing's voice model: compiled Core ML, the five files of separator-light.mlmodelc with / written as __."
-          gh release view hyperace-ane-model >/dev/null 2>&1 || gh release create hyperace-ane-model --target "$GITHUB_SHA" --title hyperace-ane-model --notes "$NOTES"
-          gh release upload hyperace-ane-model assets/* --clobber
+          gh release view hyperace-model >/dev/null 2>&1 || gh release create hyperace-model --target "$GITHUB_SHA" --title hyperace-model --notes "$NOTES"
+          gh release upload hyperace-model assets/* --clobber
