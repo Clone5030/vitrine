@@ -585,17 +585,19 @@ static void karaokeWork(void) {
         karaokeSetState(SGSingKaraokeModelLoading, nil);
     }
 
+    {
     MLModelConfiguration *configuration = [MLModelConfiguration new];
     configuration.computeUnits = MLComputeUnitsAll;
     NSError *error = nil;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    double warm = -1;
     MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
     if (!model) {
         karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model would not load: %@", error.localizedDescription]);
         goto out;
     }
     SGLog(@"sing: the lead/backing model loaded in %.1f s, memory %@", CFAbsoluteTimeGetCurrent() - began, SGSingMemoryText());
-    double warm = [SGSingKaraoke warmUp:model error:&error];
+    warm = [SGSingKaraoke warmUp:model error:&error];
     if (warm < 0) {
         karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model failed its first run: %@", error.localizedDescription]);
         goto out;
@@ -605,6 +607,7 @@ static void karaokeWork(void) {
     sg_karaokeShared = [[SGSingKaraoke alloc] initWithModel:model];
     os_unfair_lock_unlock(&sg_karaokeLock);
     karaokeSetState(SGSingKaraokeModelReady, nil);
+    }
 out:
     os_unfair_lock_lock(&sg_karaokeLock);
     sg_karaokeWorking = NO;
