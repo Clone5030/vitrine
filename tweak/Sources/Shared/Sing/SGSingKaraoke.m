@@ -715,8 +715,9 @@ NSString *SGSingKaraokeDebugText(void) {
     os_unfair_lock_lock(&sg_failureLock);
     NSString *last = sg_lastFailure;
     os_unfair_lock_unlock(&sg_failureLock);
-    return [NSString stringWithFormat:@"%@ on %@ · %llu chunks · %.0f ms each (%.0f%% of real time) · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)%@",
-            kindName(kind), where, stats.chunks, stats.averageMS, duty, stats.failures, ratio, stats.backingRMS, stats.vocalsRMS,
+    NSString *pace = duty > 100 ? @" · TOO SLOW: each run takes longer than the sound it covers, so it falls behind. Try another Large model runs on choice or the other model" : duty > 85 ? @" · little headroom: a warm phone may make it fall behind" : @"";
+    return [NSString stringWithFormat:@"%@ on %@ · %llu chunks · %.0f ms each (%.0f%% of real time)%@ · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)%@",
+            kindName(kind), where, stats.chunks, stats.averageMS, duty, pace, stats.failures, ratio, stats.backingRMS, stats.vocalsRMS,
             last ? [@" · last failure: " stringByAppendingString:last] : @""];
 }
 
