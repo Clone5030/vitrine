@@ -1,0 +1,297 @@
+# HyperACE v2 vocals rewritten for the Neural Engine, same contract as convert.py (`spectrum` [1, 2050, 201, 2] in,
+# `vocals_spectrum` same shape out). The Kim export's recipe: every tensor is (1, channels, rows, columns), every
+# Linear a 1x1 convolution, attention one head at a time, each norm divides by the row's largest value first (fp16).
+# Rotary pairs are un-interleaved by permuting the q/k weight rows (q.k is unchanged), so the rotation is a slice swap.
+# The conv head (SegmModel) keeps its modules; only its pixel shuffle (a 5-D view) becomes a grouped transposed conv.
+import sys, os, shutil, subprocess, hashlib, time, json, math, collections
+import numpy as np, torch, yaml, coremltools as ct
+import torch.nn as nn
+import torch.nn.functional as F
+sys.path.insert(0, os.environ.get("MSST", "msst"))
+from models.bs_roformer import bs_roformer_hyperace as B
+from einops import rearrange
+
+T, BINS, HEADS, DH, DIM = 201, 1025, 8, 64, 256
+cfg = yaml.load(open("cfg.yaml"), Loader=yaml.FullLoader)
+mk = dict(cfg["model"])
+for k in ("multi_stft_resolution_loss_weight", "multi_stft_resolutions_window_sizes", "multi_stft_hop_size", "multi_stft_normalized"):
+    mk.pop(k, None)
+mk["flash_attn"] = False
+mk["use_torch_checkpoint"] = False
+model = B.BSRoformer(**mk)
+sd = torch.load("model.ckpt", map_location="cpu")
+sd = sd.get("state_dict", sd) if isinstance(sd, dict) else sd
+res = model.load_state_dict(sd, strict=False)
+assert not res.missing_keys and not res.unexpected_keys, "the checkpoint does not match the code"
+model.eval()
+
+
+def snr(a, b):
+    return 10 * math.log10(float(a.pow(2).sum()) / max(float((a - b).pow(2).sum()), 1e-30))
+
+
+# ---------------------------------------------------------------- the published path, float32 (reference)
+def reference(spectrum):
+    m = model
+    x = spectrum.permute(0, 2, 1, 3).reshape(1, T, 4 * BINS)
+    x = m.band_split(x)
+    for tt, ft in m.layers:
+        x = rearrange(x, "b t f d -> b f t d")
+        x, ps = B.pack([x], "* t d"); x = tt(x); x, = B.unpack(x, ps, "* t d")
+        x = rearrange(x, "b f t d -> b t f d")
+        x, ps = B.pack([x], "* f d"); x = ft(x); x, = B.unpack(x, ps, "* f d")
+    x = m.final_norm(x)
+    mask = m.mask_estimators[0](x).reshape(1, T, 2 * BINS, 2).permute(0, 2, 1, 3)
+    sr, si, mr, mi = spectrum[..., 0], spectrum[..., 1], mask[..., 0], mask[..., 1]
+    return torch.stack([sr * mr - si * mi, sr * mi + si * mr], dim=-1)
+
+
+# ---------------------------------------------------------------- the rewrite
+class PW(nn.Module):
+    """A Linear as a 1x1 convolution on (1, in, rows, columns); `rows` reorders/scales the output channels."""
+
+    def __init__(self, lin, rows=None, scale=None):
+        super().__init__()
+        w = lin.weight.detach().clone()
+        b = lin.bias.detach().clone() if lin.bias is not None else None
+        if rows is not None:
+            w = w[rows]
+            b = b[rows] if b is not None else None
+        if scale is not None:
+            w = w * scale[:, None]
+        self.conv = nn.Conv2d(w.shape[1], w.shape[0], 1, bias=b is not None)
+        self.conv.weight.data = w[:, :, None, None].contiguous()
+        if b is not None:
+            self.conv.bias.data = b.contiguous()
+
+    def forward(self, x):
+        return self.conv(x)
+
+
+def safe_norm(x, gamma, scale):
+    """RMSNorm over the channels (dim 1): x / max|x| first, so the squares cannot overflow in float16."""
+    m = x.abs().amax(dim=1, keepdim=True).clamp_min(1e-6)
+    y = x / m
+    n = y.pow(2).sum(dim=1, keepdim=True).sqrt().clamp_min(1e-6)
+    return y / n * (scale * gamma)
+
+
+def rotary_tables(rot, n):
+    """cos, sin per position and rotary pair, read off the library's own rotation of a vector of ones."""
+    o = rot.rotate_queries_or_keys(torch.ones(1, 1, n, DH))[0, 0]
+    even, odd = o[:, 0::2], o[:, 1::2]
+    cos, sin = (even + odd) / 2, (odd - even) / 2
+    return torch.cat([cos, cos], dim=-1), torch.cat([sin, sin], dim=-1)   # (n, 64) in the un-interleaved order
+
+
+PERM = torch.cat([torch.arange(0, DH, 2), torch.arange(1, DH, 2)])
+
+
+class Block(nn.Module):
+    """One Transformer (attention + feed forward, depth 1) of the time (axis 'T') or frequency (axis 'F') kind."""
+
+    def __init__(self, tr, axis, n, cos, sin):
+        super().__init__()
+        attn, ff = tr.layers[0]
+        self.axis = axis
+        rows = torch.arange(3 * HEADS * DH)
+        scale = torch.ones(3 * HEADS * DH)
+        for h in range(HEADS):
+            for part in (0, 1):                       # q and k: un-interleave the rotary pairs
+                rows[part * HEADS * DH + h * DH: part * HEADS * DH + (h + 1) * DH] = part * HEADS * DH + h * DH + PERM
+        scale[:HEADS * DH] = DH ** -0.5               # q carries the attention scale
+        self.qkv = PW(attn.to_qkv, rows, scale)
+        self.gate = PW(attn.to_gates)
+        self.out = PW(attn.to_out[0])
+        self.ff1, self.ff2 = PW(ff.net[1]), PW(ff.net[4])
+        self.register_buffer("g1", attn.norm.gamma.detach().reshape(1, -1, 1, 1).clone())
+        self.register_buffer("g2", ff.net[0].gamma.detach().reshape(1, -1, 1, 1).clone())
+        shape = (1, DH, 1, n) if axis == "T" else (1, DH, n, 1)
+        self.register_buffer("cos", cos.t().reshape(shape).contiguous())
+        self.register_buffer("sin", sin.t().reshape(shape).contiguous())
+
+    def rotate(self, q):
+        half = torch.cat([-q[:, DH // 2:], q[:, :DH // 2]], dim=1)
+        return q * self.cos + half * self.sin
+
+    def forward(self, x):
+        xn = safe_norm(x, self.g1, DIM ** 0.5)
+        qkv = self.qkv(xn)
+        gates = self.gate(xn).sigmoid()
+        outs = []
+        for h in range(HEADS):
+            q = self.rotate(qkv[:, h * DH:(h + 1) * DH])
+            k = self.rotate(qkv[:, (HEADS + h) * DH:(HEADS + h + 1) * DH])
+            v = qkv[:, (2 * HEADS + h) * DH:(2 * HEADS + h + 1) * DH]
+            if self.axis == "T":      # tokens are the columns, one sequence per row (band)
+                s = torch.matmul(q.permute(0, 2, 3, 1), k.permute(0, 2, 1, 3))      # (1, F, T, T)
+                o = torch.matmul(s.softmax(dim=-1), v.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)
+            else:                     # tokens are the rows, one sequence per column (frame)
+                s = torch.matmul(q.permute(0, 3, 2, 1), k.permute(0, 3, 1, 2))      # (1, T, F, F)
+                o = torch.matmul(s.softmax(dim=-1), v.permute(0, 3, 2, 1)).permute(0, 3, 2, 1)
+            outs.append(o * gates[:, h:h + 1])
+        x = x + self.out(torch.cat(outs, dim=1))
+        return x + self.ff2(F.gelu(self.ff1(safe_norm(x, self.g2, DIM ** 0.5))))
+
+
+def patch_head(segm, eps):
+    for m in segm.modules():
+        if isinstance(m, nn.InstanceNorm2d):
+            m.eps = eps
+        if type(m).__name__ == "FreqPixelShuffle":
+            out_c = m.out_conv.blocks[0].shortcut.out_channels
+            w = torch.zeros(out_c * m.scale, 1, 1, m.scale)
+            for c in range(out_c):
+                for s in range(m.scale):
+                    w[c * m.scale + s, 0, 0, s] = 1.0
+            if not hasattr(m, "ps_w"):
+                m.register_buffer("ps_w", w)
+            m.ps_groups = out_c
+
+            def fwd(self, x):
+                x = self.conv(x)
+                x = F.conv_transpose2d(x, self.ps_w, stride=(1, self.scale), groups=self.ps_groups)
+                return self.out_conv(x)
+            m.forward = fwd.__get__(m)
+
+
+class Ane(nn.Module):
+    def __init__(self, m):
+        super().__init__()
+        bs = m.band_split
+        self.sizes = list(bs.dim_inputs)
+        self.bs_conv = nn.ModuleList([PW(net[1]) for net in bs.to_features])
+        for i, net in enumerate(bs.to_features):
+            self.register_buffer(f"bg{i}", net[0].gamma.detach().reshape(1, -1, 1, 1).clone())
+        ct_ = rotary_tables(m.layers[0][0].layers[0][0].rotary_embed, T)
+        cf_ = rotary_tables(m.layers[0][1].layers[0][0].rotary_embed, len(self.sizes))
+        self.blocks = nn.ModuleList()
+        for tt, ft in m.layers:
+            self.blocks.append(Block(tt, "T", T, *ct_))
+            self.blocks.append(Block(ft, "F", len(self.sizes), *cf_))
+        self.register_buffer("fg", m.final_norm.gamma.detach().reshape(1, -1, 1, 1).clone())
+        est = m.mask_estimators[0]
+        self.m1 = nn.ModuleList([PW(mlp[0][0]) for mlp in est.to_freqs])
+        self.m2 = nn.ModuleList([PW(mlp[0][2]) for mlp in est.to_freqs])
+        self.segm = est.segm
+
+    def forward(self, spectrum):
+        xs = spectrum.permute(0, 1, 3, 2).reshape(1, 4 * BINS, 1, T)   # (2 * bin + channel, re/im) as channels
+        parts, off = [], 0
+        for i, n in enumerate(self.sizes):
+            s = xs[:, off:off + n]
+            off += n
+            m = s.abs().amax(dim=1, keepdim=True).clamp_min(1e-6)
+            y = s / m
+            y = y / y.pow(2).sum(dim=1, keepdim=True).sqrt().clamp_min(1e-6) * (n ** 0.5) * getattr(self, f"bg{i}")
+            parts.append(self.bs_conv[i](y))
+        h = torch.cat(parts, dim=2)                                    # (1, 256, 62, T)
+        for blk in self.blocks:
+            h = blk(h)
+        h = safe_norm(h, self.fg, DIM ** 0.5)
+        a = []
+        for i in range(len(self.sizes)):
+            z = self.m2[i](torch.tanh(self.m1[i](h[:, :, i:i + 1])))
+            u, g = z.chunk(2, dim=1)
+            a.append(u * g.sigmoid())
+        a = torch.cat(a, dim=1)                                        # (1, 4100, 1, T)
+        y = self.segm(h.permute(0, 1, 3, 2))                           # (1, 4, T, 1025)
+        y = y.permute(0, 3, 1, 2).reshape(1, 4 * BINS, 1, T)
+        mask = (a + y).reshape(1, 2 * BINS, 2, T).permute(0, 1, 3, 2)  # (1, 2050, T, 2)
+        sr, si, mr, mi = spectrum[..., 0], spectrum[..., 1], mask[..., 0], mask[..., 1]
+        return torch.stack([sr * mr - si * mi, sr * mi + si * mr], dim=-1)
+
+
+def spectrum_of(audio):
+    s = torch.stft(audio, 2048, 441, 2048, window=torch.hann_window(2048), center=True, return_complex=True)
+    return torch.view_as_real(s).permute(1, 0, 2, 3).reshape(1, 2 * BINS, T, 2).contiguous()
+
+
+rng = np.random.default_rng(0)
+n = 88200
+t = torch.arange(n) / 44100.0
+chords = sum(0.15 * torch.sin(2 * math.pi * f * t) for f in (110, 220, 277.2, 329.6))
+voice = 0.3 * torch.sin(2 * math.pi * 440 * t + 3 * torch.sin(2 * math.pi * 5 * t)) * (torch.sin(2 * math.pi * 0.7 * t) > 0)
+audio = torch.stack([chords + voice, chords + 0.8 * voice]) + torch.from_numpy((rng.standard_normal((2, n)) * 0.02).astype(np.float32))
+spec = spectrum_of(audio.float())
+
+with torch.no_grad():
+    t0 = time.time()
+    ref = reference(spec)
+    print("reference float32 s", time.time() - t0)
+    ane = Ane(model).eval()
+    out = ane(spec)
+    print("rewrite vs published, float32, original eps: %.1f dB" % snr(ref, out))
+    patch_head(ane.segm, 1e-8)
+    exact = snr(ref, ane(spec))
+    print("rewrite vs published, float32, pixel shuffle as transposed conv: %.1f dB" % exact)
+    patch_head(ane.segm, 1e-5)
+    out = ane(spec)
+    print("rewrite vs published, float32, instance-norm eps 1e-5: %.1f dB" % snr(ref, out))
+assert exact > 60, "the rewrite does not match the published model"
+
+traced = torch.jit.trace(ane, spec, strict=False)
+t0 = time.time()
+ml = ct.convert(traced, inputs=[ct.TensorType(name="spectrum", shape=(1, 2 * BINS, T, 2), dtype=np.float32)],
+                outputs=[ct.TensorType(name="vocals_spectrum", dtype=np.float16)], convert_to="mlprogram",
+                compute_precision=ct.precision.FLOAT16, minimum_deployment_target=ct.target.iOS18)
+print("convert s", time.time() - t0)
+ml.short_description = "BS-Roformer HyperACE v2 vocals (unwa), Neural Engine layout, exported by Vitrine for Sing's test branch"
+shutil.rmtree("separator-light.mlpackage", ignore_errors=True)
+ml.save("separator-light.mlpackage")
+subprocess.run(["xcrun", "coremlcompiler", "compile", "separator-light.mlpackage", "."], check=True)
+
+m2 = ct.models.MLModel("separator-light.mlpackage", compute_units=ct.ComputeUnit.CPU_ONLY)
+m2.predict({"spectrum": spec.numpy()})
+t0 = time.time()
+got = torch.from_numpy(m2.predict({"spectrum": spec.numpy()})["vocals_spectrum"].astype(np.float32))
+print("CPU predict s", time.time() - t0)
+print("Core ML float16 vs PyTorch float32 (published): %.1f dB, finite %s" % (snr(ref, got), bool(torch.isfinite(got).all())))
+
+# ---------------------------------------------------------------- where each operation would run
+try:
+    from coremltools.models.compute_plan import MLComputePlan
+    plan = MLComputePlan.load_from_path(path="separator-light.mlmodelc", compute_units=ct.ComputeUnit.ALL)
+    ops = plan.model_structure.program.functions["main"].block.operations
+    kinds = collections.defaultdict(lambda: [0, 0.0])
+    off_ane = collections.defaultdict(lambda: [0, 0.0])
+    total = 0.0
+    names = {}
+    for op in ops:
+        usage = plan.get_compute_device_usage_for_mlprogram_operation(op)
+        cost = plan.get_estimated_cost_for_mlprogram_operation(op)
+        w = cost.weight if cost is not None else 0.0
+        if usage is None:
+            continue
+        dev = type(usage.preferred_compute_device).__name__.replace("ComputeDevice", "").replace("ML", "")
+        sup = [type(d).__name__.replace("ComputeDevice", "").replace("ML", "") for d in usage.supported_compute_devices]
+        total += w
+        kinds[(op.operator_name, dev)][0] += 1
+        kinds[(op.operator_name, dev)][1] += w
+        if "NeuralEngine" not in sup:
+            off_ane[op.operator_name][0] += 1
+            off_ane[op.operator_name][1] += w
+            names.setdefault(op.operator_name, op.outputs[0].name if op.outputs else "")
+    print("PLAN ops", len(ops), "total weight", total)
+    for (name, dev), (c, w) in sorted(kinds.items(), key=lambda kv: -kv[1][1])[:25]:
+        print("PLAN %-28s %-14s count %5d weight %.3f" % (name, dev, c, w / max(total, 1e-12)))
+    for name, (c, w) in sorted(off_ane.items(), key=lambda kv: -kv[1][1]):
+        print("PLAN-NOT-ON-ANE %-28s count %5d weight %.3f e.g. %s" % (name, c, w / max(total, 1e-12), names[name]))
+    print("PLAN devices", [type(d).__name__ for d in ct.models.MLModel.get_all_compute_devices()] if hasattr(ct.models.MLModel, "get_all_compute_devices") else "n/a")
+except Exception as e:
+    import traceback
+    traceback.print_exc()
+    print("PLAN failed", repr(e))
+
+files = []
+base = "separator-light.mlmodelc"
+for root, _, names_ in os.walk(base):
+    for f in names_:
+        p = os.path.join(root, f)
+        files.append((os.path.relpath(p, base), os.path.getsize(p), hashlib.sha256(open(p, "rb").read()).hexdigest()))
+files.sort()
+os.makedirs("assets", exist_ok=True)
+for rel, size, sha in files:
+    print("FILE", rel, size, sha)
+    shutil.copy(os.path.join(base, rel), os.path.join("assets", rel.replace("/", "__")))
+json.dump(files, open("assets/files.json", "w"))
