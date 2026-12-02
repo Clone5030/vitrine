@@ -157,18 +157,19 @@ def patch_head(segm, eps):
 
 
 class Ane(nn.Module):
-    def __init__(self, m):
+    def __init__(self, m, TT=T):
         super().__init__()
+        self.T = TT
         bs = m.band_split
         self.sizes = list(bs.dim_inputs)
         self.bs_conv = nn.ModuleList([PW(net[1]) for net in bs.to_features])
         for i, net in enumerate(bs.to_features):
             self.register_buffer(f"bg{i}", net[0].gamma.detach().reshape(1, -1, 1, 1).clone())
-        ct_ = rotary_tables(m.layers[0][0].layers[0][0].rotary_embed, T)
+        ct_ = rotary_tables(m.layers[0][0].layers[0][0].rotary_embed, TT)
         cf_ = rotary_tables(m.layers[0][1].layers[0][0].rotary_embed, len(self.sizes))
         self.blocks = nn.ModuleList()
         for tt, ft in m.layers:
-            self.blocks.append(Block(tt, "T", T, *ct_))
+            self.blocks.append(Block(tt, "T", TT, *ct_))
             self.blocks.append(Block(ft, "F", len(self.sizes), *cf_))
         self.register_buffer("fg", m.final_norm.gamma.detach().reshape(1, -1, 1, 1).clone())
         est = m.mask_estimators[0]
@@ -177,6 +178,12 @@ class Ane(nn.Module):
         self.segm = est.segm
 
     def forward(self, spectrum):
+        mask = self.mask(spectrum)
+        sr, si, mr, mi = spectrum[..., 0], spectrum[..., 1], mask[..., 0], mask[..., 1]
+        return torch.stack([sr * mr - si * mi, sr * mi + si * mr], dim=-1)
+
+    def mask(self, spectrum):
+        T = self.T
         xs = spectrum.permute(0, 1, 3, 2).reshape(1, 4 * BINS, 1, T)   # (2 * bin + channel, re/im) as channels
         parts, off = [], 0
         for i, n in enumerate(self.sizes):
@@ -199,9 +206,63 @@ class Ane(nn.Module):
         dt = next(self.segm.parameters()).dtype
         y = self.segm(h.permute(0, 1, 3, 2).to(dt)).to(h.dtype)       # (1, 4, T, 1025)
         y = y.permute(0, 3, 1, 2).reshape(1, 4 * BINS, 1, T)
-        mask = (a + y).reshape(1, 2 * BINS, 2, T).permute(0, 1, 3, 2)  # (1, 2050, T, 2)
-        sr, si, mr, mi = spectrum[..., 0], spectrum[..., 1], mask[..., 0], mask[..., 1]
+        return (a + y).reshape(1, 2 * BINS, 2, T).permute(0, 1, 3, 2)  # (1, 2050, T, 2)
+
+
+# ---------------------------------------------------------------- hop 441 -> hop 512 and back, inside the model
+T2 = 173            # frames of two seconds at the model's own hop of 512
+
+
+def cubic_matrix(pos, n_in):
+    """(len(pos), n_in) Catmull-Rom interpolation weights for fractional input positions."""
+    W = torch.zeros(len(pos), n_in)
+    for r, p in enumerate(pos.tolist()):
+        i = int(math.floor(p))
+        f = p - i
+        w = [(-0.5 * f ** 3 + f ** 2 - 0.5 * f), (1.5 * f ** 3 - 2.5 * f ** 2 + 1), (-1.5 * f ** 3 + 2 * f ** 2 + 0.5 * f), (0.5 * f ** 3 - 0.5 * f ** 2)]
+        for d, wd in zip(range(-1, 3), w):
+            W[r, min(max(i + d, 0), n_in - 1)] += wd
+    return W
+
+
+class Hop(nn.Module):
+    def __init__(self, core):
+        super().__init__()
+        self.core = core
+        omega = 2 * math.pi * torch.arange(BINS).float() / 2048
+        def per_channel(a):                                    # (bins, frames) -> (1, 2050, frames) for 2*bin+channel
+            return a.repeat_interleave(2, dim=0)[None].contiguous()
+        m441 = torch.arange(T).float() * 441
+        m512 = torch.arange(T2).float() * 512
+        ph1 = omega[:, None] * m441[None]
+        ph2 = omega[:, None] * m512[None]
+        self.register_buffer("c1", per_channel(torch.cos(ph1)))
+        self.register_buffer("s1", per_channel(torch.sin(ph1)))
+        self.register_buffer("c2", per_channel(torch.cos(ph2)))
+        self.register_buffer("s2", per_channel(torch.sin(ph2)))
+        down = cubic_matrix(m512 / 441, T)                      # (173, 201)
+        up = cubic_matrix((torch.arange(T).float() * 441 / 512).clamp(max=T2 - 1), T2)   # (201, 173)
+        self.register_buffer("down", down.reshape(T2, T, 1, 1).contiguous())
+        self.register_buffer("up", up.reshape(T, T2, 1, 1).contiguous())
+
+    def forward(self, spectrum):
+        xr, xi = spectrum[..., 0], spectrum[..., 1]
+        yr = xr * self.c1 + xi * self.s1                       # remove the carrier exp(j w t)
+        yi = xi * self.c1 - xr * self.s1
+        y = torch.stack([yr, yi], dim=-1).permute(0, 2, 1, 3)  # (1, 201, 2050, 2)
+        z = F.conv2d(y, self.down).permute(0, 2, 1, 3)         # (1, 2050, 173, 2)
+        zr, zi = z[..., 0], z[..., 1]
+        x2 = torch.stack([zr * self.c2 - zi * self.s2, zr * self.s2 + zi * self.c2], dim=-1)
+        self.x512 = x2
+        m = self.core.mask(x2).permute(0, 2, 1, 3)             # (1, 173, 2050, 2)
+        m = F.conv2d(m, self.up).permute(0, 2, 1, 3)           # (1, 2050, 201, 2)
+        sr, si, mr, mi = xr, xi, m[..., 0], m[..., 1]
         return torch.stack([sr * mr - si * mi, sr * mi + si * mr], dim=-1)
+
+
+def spectrum_of_hop(audio, hop):
+    s = torch.stft(audio, 2048, hop, 2048, window=torch.hann_window(2048), center=True, return_complex=True)
+    return torch.view_as_real(s).permute(1, 0, 2, 3).reshape(1, 2 * BINS, s.shape[-1], 2).contiguous()
 
 
 def spectrum_of(audio):
@@ -231,6 +292,12 @@ with torch.no_grad():
     out = ane(spec)
     print("rewrite vs published, float32, instance-norm eps 1e-5: %.1f dB" % snr(ref, out))
 assert exact > 60, "the rewrite does not match the published model"
+core = Ane(model, T2).eval()
+final = Hop(core).eval()
+with torch.no_grad():
+    sp512 = spectrum_of_hop(audio.float(), 512)
+    _ = final(spec)
+    print("PROBE resampled 441->512 spectrogram vs a true hop-512 one (synthetic): %.1f dB" % snr(sp512, final.x512))
 
 # ---------------------------------------------------------------- a real clip, and where float16 loses precision
 import copy
@@ -314,6 +381,11 @@ with torch.no_grad():
             tv = voice8[:, 3 * 44100:3 * 44100 + L2]
             print("PROBE vocal SNR vs the true speech: contract(441,2s) %.1f dB, native(512,2s) %.1f dB, native(512,8s) %.1f dB, hop441 8s %.1f dB" % (snr(tv, A), snr(tv, B2), snr(tv, B8), snr(tv, A8)))
             print("PROBE music-in-vocal-stem rms (lower is better): contract %.4f native2s %.4f native8s %.4f" % tuple(float((x - tv).pow(2).mean().sqrt()) for x in (A, B2, B8)))
+        with torch.no_grad():
+            Fn = wave_h(final(spec_h(seg, 441)), 441, L2)
+            print("PROBE resampled spectrogram vs true hop-512 (real mix): %.1f dB" % snr(spec_h(seg, 512), (final(spec_h(seg, 441)), final.x512)[1]))
+            if voice8 is not None:
+                print("PROBE NEW hop-resampled model, fp32: vocal SNR vs true speech %.1f dB (old contract %.1f, native hop %.1f); music rms in vocal stem %.4f" % (snr(tv, Fn), snr(tv, A), snr(tv, B2), float((Fn - tv).pow(2).mean().sqrt())))
         print("PROBE vs native 8 s (the MVSEP-like answer): contract(441, 2s) %.1f dB, native hop 2 s %.1f dB, hop 441 with 8 s %.1f dB" % (snr(B8, A), snr(B8, B2), snr(B8, A8)))
         print("PROBE instrumental (input minus vocals) vs native 8 s: contract %.1f dB, native hop 2 s %.1f dB" % (snr(seg - B8, seg - A), snr(seg - B8, seg - B2)))
     for label, build in (("all half", lambda c: c.half()),
@@ -328,7 +400,7 @@ with torch.no_grad():
         except Exception as e:
             print("PROBE emulation failed", label, repr(e)[:200])
 
-traced = torch.jit.trace(ane, spec, strict=False)
+traced = torch.jit.trace(final, spec, strict=False)
 t0 = time.time()
 ml = ct.convert(traced, inputs=[ct.TensorType(name="spectrum", shape=(1, 2 * BINS, T, 2), dtype=np.float32)],
                 outputs=[ct.TensorType(name="vocals_spectrum", dtype=np.float16)], convert_to="mlprogram",
@@ -350,7 +422,7 @@ if real is not None:
     if voice8 is not None:
         gw = wave_h(got2, 441, L2)
         tv = voice8[:, 3 * 44100:3 * 44100 + L2]
-        print("PROBE Core ML fp16 vocal SNR vs true speech %.1f dB (fp32 contract %.1f dB)" % (snr(tv, gw), snr(tv, A)))
+        print("PROBE Core ML fp16 vocal SNR vs true speech %.1f dB (fp32 contract %.1f dB)" % (snr(tv, gw), snr(tv, Fn)))
     print("PROBE Core ML float16 vs published on the real clip: %.1f dB; vocal energy share fp32 %.3f, Core ML %.3f" % (snr(ref_p, got2), float(ref_p.pow(2).sum() / real.pow(2).sum()), float(got2.pow(2).sum() / real.pow(2).sum())))
 
 # ---------------------------------------------------------------- where each operation would run
