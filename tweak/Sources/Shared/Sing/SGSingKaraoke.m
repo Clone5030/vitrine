@@ -26,6 +26,18 @@ static NSString *sg_lastFailure;
 static NSString *sg_reloadNote;   // the last reload of a large model after failed runs in a row, and how it went
 static unsigned sg_reloads;
 static NSURL *compiledModelURL(void);
+
+// Whether the app is in the foreground. iOS refuses GPU work to an app in the background, so a large model's runs fail there
+// whatever is done, and loading one again from there is not safe.
+static volatile BOOL sg_foreground = YES;
+static void watchForeground(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserverForName:@"UIApplicationDidEnterBackgroundNotification" object:nil queue:nil usingBlock:^(__unused NSNotification *note) { sg_foreground = NO; }];
+        [center addObserverForName:@"UIApplicationDidBecomeActiveNotification" object:nil queue:nil usingBlock:^(__unused NSNotification *note) { sg_foreground = YES; }];
+    });
+}
 static void noteFailure(os_unfair_lock *lock, SGSingKaraokeStats *stats, NSError *error, NSString *context) {
     os_unfair_lock_lock(lock);
     stats->failures++;
@@ -371,12 +383,14 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     float *_spectrum, *_output;
     MLModel *_pending;   // a reloaded model, taken up by the next run
     int _streak;
-    BOOL _reloading;
+    BOOL _reloading, _needsReload;
+    MLModelConfiguration *_configuration;
     CFAbsoluteTime _lastReload;
 }
 
 - (instancetype)initWithModel:(MLModel *)model {
     if (!(self = [super init])) return nil;
+    watchForeground();
     _model = model;
     _lock = OS_UNFAIR_LOCK_INIT;
     _forward = vDSP_DFT_zrop_CreateSetup(NULL, kRFFFT, vDSP_DFT_FORWARD);
@@ -483,30 +497,39 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     return stats;
 }
 
-// Three runs in a row that Core ML refused: load the model afresh on the side and use it from the next run, at most once
-// in 30 s. The failures were seen with clean input, so what is refused is the loaded model's GPU run.
+// Three runs in a row that Core ML refused: the model is let go and loaded afresh on the side, at most once in 30 s. The
+// failures were seen with clean input, so what is refused is the loaded model's GPU run. The old model goes first, as two
+// copies of a large model at once would be too much memory; until the new one is in, runs are not separated.
 - (void)failedRun {
     os_unfair_lock_lock(&_lock);
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    BOOL reload = ++_streak >= 3 && !_reloading && now - _lastReload > 30;
+    if (!sg_foreground) _streak = 0;   // in the background the GPU is refused anyway, and a reload from there is not safe
+    BOOL reload = sg_foreground && ++_streak >= 3 && !_reloading && now - _lastReload > 30;
+    MLModelConfiguration *configuration = nil;
     if (reload) {
         _reloading = YES;
         _lastReload = now;
+        configuration = _model.configuration ?: [MLModelConfiguration new];
+        _configuration = configuration;
+        _model = nil;
     }
-    MLModel *old = _model;
     os_unfair_lock_unlock(&_lock);
-    if (!reload) return;
+    if (reload) [self reloadWith:configuration];
+}
+
+- (void)reloadWith:(MLModelConfiguration *)configuration {
     __strong SGSingRoformer *me = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError *reloadError = nil;
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
         NSURL *url = compiledModelURL();
-        MLModel *fresh = url ? [MLModel modelWithContentsOfURL:url configuration:(old.configuration ?: [MLModelConfiguration new]) error:&reloadError] : nil;
+        MLModel *fresh = url ? [MLModel modelWithContentsOfURL:url configuration:configuration error:&reloadError] : nil;
         double warm = fresh ? [SGSingRoformer warmUp:fresh error:&reloadError] : -1;
         NSString *note = warm >= 0 ? [NSString stringWithFormat:@"loaded again in %.1f s", CFAbsoluteTimeGetCurrent() - began]
                                    : [NSString stringWithFormat:@"did not work: %@", reloadError.localizedDescription ?: @"no model file"];
         os_unfair_lock_lock(&me->_lock);
-        if (warm >= 0) me->_pending = fresh;
+        me->_pending = warm >= 0 ? fresh : nil;
+        me->_needsReload = warm < 0;   // tried again by a later run, 30 s on at the soonest
         me->_streak = 0;
         me->_reloading = NO;
         os_unfair_lock_unlock(&me->_lock);
@@ -527,7 +550,15 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
         _model = _pending;
         _pending = nil;
     }
+    MLModelConfiguration *retryConfiguration = nil;
+    if (!_model && _needsReload && !_reloading && sg_foreground && CFAbsoluteTimeGetCurrent() - _lastReload > 30) {
+        _reloading = YES;
+        _needsReload = NO;
+        _lastReload = CFAbsoluteTimeGetCurrent();
+        retryConfiguration = _configuration;
+    }
     os_unfair_lock_unlock(&_lock);
+    if (retryConfiguration) [self reloadWith:retryConfiguration];
     if (!_model) return NO;
     float peakLeft = 0, peakRight = 0;
     vDSP_maxmgv(left, 1, &peakLeft, kRFChunk);
@@ -558,7 +589,8 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (!rfPredict(_model, features, _output, error)) {
         // What went in, to tell a bad input from a run the GPU refused: the peak and the energy.
-        NSString *context = [NSString stringWithFormat:@"input peak %.4f energy %.2f/%.2f", fmaxf(peakLeft, peakRight), energyLeft, energyRight];
+        NSString *context = [NSString stringWithFormat:@"input peak %.4f energy %.2f/%.2f, app in the %@", fmaxf(peakLeft, peakRight), energyLeft, energyRight,
+                             sg_foreground ? @"foreground" : @"background"];
         noteFailure(&_lock, &_stats, error ? *error : nil, context);
         [self failedRun];
         return NO;
