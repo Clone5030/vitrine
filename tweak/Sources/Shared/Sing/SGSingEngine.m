@@ -2,6 +2,7 @@
 #import <pthread.h>
 #import <stdatomic.h>
 #import "SGSingEngine.h"
+#import "Core/SGLog.h"
 #import "SGSingKaraoke.h"
 #import "SGSingSeparator.h"
 #import "Shared/AudioEffects/SGDSPEffects.h"
