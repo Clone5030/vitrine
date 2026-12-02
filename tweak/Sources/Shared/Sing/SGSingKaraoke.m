@@ -20,6 +20,21 @@ static NSString *const kInput = @"mix", *const kOutput = @"backing";
 // UVR's compensation for this model: the lead is the vocals less this much of the backing.
 static const float kCompensate = 1.065f;
 
+// A failed run: counted in the separator's stats, and its error kept (with the time) for the debug text.
+static os_unfair_lock sg_failureLock = OS_UNFAIR_LOCK_INIT;
+static NSString *sg_lastFailure;
+static void noteFailure(os_unfair_lock *lock, SGSingKaraokeStats *stats, NSError *error) {
+    os_unfair_lock_lock(lock);
+    stats->failures++;
+    os_unfair_lock_unlock(lock);
+    NSString *text = [NSString stringWithFormat:@"%@ [%@ %ld] thermal %s at %.0f", error.localizedDescription ?: @"unknown", error.domain ?: @"-",
+                      (long)error.code, SGSingThermalName(), CFAbsoluteTimeGetCurrent() - kCFAbsoluteTimeIntervalSince1970];
+    os_unfair_lock_lock(&sg_failureLock);
+    sg_lastFailure = text;
+    os_unfair_lock_unlock(&sg_failureLock);
+    SGLog(@"sing: a karaoke run failed: %@", text);
+}
+
 // Where bin `bin` of channel `channel` (0 left real, 1 left imaginary, 2 right real, 3 right imaginary) at STFT
 // frame `frame` sits in the model's layout.
 static inline size_t at(int channel, int bin, int frame) {
@@ -233,7 +248,10 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
     MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kInput: _input} error:error];
     if (!features) return NO;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
-    if (!predict(_model, features, _backing, error)) return NO;
+    if (!predict(_model, features, _backing, error)) {
+        noteFailure(&_lock, &_stats, error ? *error : nil);
+        return NO;
+    }
     double took = CFAbsoluteTimeGetCurrent() - began;
     [self synthesizeChannel:0 from:_backing into:backingLeft];
     [self synthesizeChannel:1 from:_backing into:backingRight];
@@ -478,7 +496,10 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kRFInput: _input} error:error];
     if (!features) return NO;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
-    if (!rfPredict(_model, features, _output, error)) return NO;
+    if (!rfPredict(_model, features, _output, error)) {
+        noteFailure(&_lock, &_stats, error ? *error : nil);
+        return NO;
+    }
     double took = CFAbsoluteTimeGetCurrent() - began;
     [self synthesizeChannel:0 into:leadLeft];
     [self synthesizeChannel:1 into:leadRight];
@@ -691,8 +712,12 @@ NSString *SGSingKaraokeDebugText(void) {
     // The model's share of real time: its average run over the sound one run moves the engine on by.
     int advance = [shared strideFrames] ?: kSGSingEngineHop;
     double duty = stats.averageMS / ((double)advance / kSGSingRate * 1000) * 100;
-    return [NSString stringWithFormat:@"%@ on %@ · %llu chunks · %.0f ms each (%.0f%% of real time) · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)",
-            kindName(kind), where, stats.chunks, stats.averageMS, duty, stats.failures, ratio, stats.backingRMS, stats.vocalsRMS];
+    os_unfair_lock_lock(&sg_failureLock);
+    NSString *last = sg_lastFailure;
+    os_unfair_lock_unlock(&sg_failureLock);
+    return [NSString stringWithFormat:@"%@ on %@ · %llu chunks · %.0f ms each (%.0f%% of real time) · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)%@",
+            kindName(kind), where, stats.chunks, stats.averageMS, duty, stats.failures, ratio, stats.backingRMS, stats.vocalsRMS,
+            last ? [@" · last failure: " stringByAppendingString:last] : @""];
 }
 
 static uint64_t folderBytes(NSURL *folder) {
