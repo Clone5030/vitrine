@@ -594,9 +594,21 @@ static void *work(void *argument) {
             uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
             karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
             atomic_store(&engine->karaAverageMicroseconds, karaAverage);
+            // How far the previous chunk sits before this one: its place in the overlap, for the weights below.
+            uint64_t shift = karaEnd > chunkStart ? (uint64_t)kSGKaraokeChunkFrames - (karaEnd - chunkStart) : 0;
             for (uint64_t i = 0; i < kSGKaraokeChunkFrames; i++) {
                 uint64_t position = chunkStart + i, index = position % kRing;
-                float a = position < karaEnd ? (float)(position - chunkStart) / (float)(karaEnd - chunkStart) : 1;
+                // Where the new chunk and the one before overlap, each counts by how far from its own edges the sound is
+                // (a squared sine, nothing at the edges), so the middle of each chunk, which the model heard with sound
+                // on both sides, decides. Past karaEnd the new chunk alone has it.
+                float a = 1;
+                if (position < karaEnd) {
+                    float wNew = sinf((float)M_PI * ((float)i + 0.5f) / (float)kSGKaraokeChunkFrames);
+                    float wOld = sinf((float)M_PI * ((float)(i + shift) + 0.5f) / (float)kSGKaraokeChunkFrames);
+                    wNew *= wNew;
+                    wOld *= wOld;
+                    a = wNew / (wNew + wOld + 1e-9f);
+                }
                 engine->leadLeft[index] = engine->leadLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
                 engine->leadRight[index] = engine->leadRight[index] * (1 - a) + engine->karaLead[1][i] * a;
                 engine->backLeft[index] = engine->backLeft[index] * (1 - a) + engine->karaBack[0][i] * a;
