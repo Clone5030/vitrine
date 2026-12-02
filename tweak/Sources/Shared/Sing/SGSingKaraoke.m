@@ -30,6 +30,10 @@ static NSURL *compiledModelURL(void);
 // Whether the app is in the foreground. iOS refuses GPU work to an app in the background, so a large model's runs fail there
 // whatever is done, and loading one again from there is not safe.
 static volatile BOOL sg_foreground = YES;
+BOOL SGSingKaraokeBackgrounded(void) {
+    return !sg_foreground;
+}
+
 // Large model runs by where the app was: [0] foreground, [1] background; ok and failed.
 static unsigned sg_runsOK[2], sg_runsFailed[2];
 static void noteRun(BOOL ok) {
@@ -819,6 +823,7 @@ NSString *SGSingKaraokeDebugText(void) {
     }
     SGSingKaraokeKind kind = chosenKind();
     NSString *where = kind == SGSingKaraokeKindKara2 ? @"the Neural Engine, GPU and CPU" : unitsName(chosenUnits());
+    if (kind != SGSingKaraokeKindKara2 && !sg_foreground) where = [where stringByAppendingString:@" (paused in the background: iOS gives the GPU to the app on screen, so lead and backing work only while Vitrine is open)"];
     SGSingKaraokeStats stats = [shared stats];
     if (!stats.chunks && !stats.failures) return [NSString stringWithFormat:@"%@ on %@ · ready, no chunks yet", kindName(kind), where];
     double ratio = stats.vocalsRMS > 1e-6 ? stats.backingRMS / stats.vocalsRMS * 100 : 0;
