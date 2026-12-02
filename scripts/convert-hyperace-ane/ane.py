@@ -388,6 +388,61 @@ with torch.no_grad():
                 print("PROBE NEW hop-resampled model, fp32: vocal SNR vs true speech %.1f dB (old contract %.1f, native hop %.1f); music rms in vocal stem %.4f" % (snr(tv, Fn), snr(tv, A), snr(tv, B2), float((Fn - tv).pow(2).mean().sqrt())))
         print("PROBE vs native 8 s (the MVSEP-like answer): contract(441, 2s) %.1f dB, native hop 2 s %.1f dB, hop 441 with 8 s %.1f dB" % (snr(B8, A), snr(B8, B2), snr(B8, A8)))
         print("PROBE instrumental (input minus vocals) vs native 8 s: contract %.1f dB, native hop 2 s %.1f dB" % (snr(seg - B8, seg - A), snr(seg - B8, seg - B2)))
+    try:
+        SR = 44100
+        yl, _ = librosa.load(librosa.example("choice"), sr=SR, mono=False, offset=10.0, duration=18.0)
+        yl = np.atleast_2d(yl)[:2]
+        if yl.shape[0] == 1:
+            yl = np.concatenate([yl, yl], axis=0)
+        sl, _ = librosa.load(librosa.example("libri1"), sr=SR, mono=True)
+        sl = np.resize(sl, yl.shape[1]).astype(np.float32)
+        sl = sl / (np.abs(sl).max() + 1e-9) * 0.5
+        # make the speech gappy like a song: on for 3 s, off for 1 s
+        gate = (((np.arange(len(sl)) // SR) % 4) != 3).astype(np.float32)
+        sl = sl * gate
+        mixL = torch.from_numpy(np.ascontiguousarray(yl)).float() + torch.from_numpy(np.stack([sl, sl])).float()
+        truth = torch.from_numpy(np.stack([sl, sl])).float()
+        NL = mixL.shape[1]
+        def run_win(a, b):
+            seg_ = mixL[:, a:b]
+            return wave_h(reference(spec_h(seg_, 512)), 512, b - a)
+        def scheme(W, H, mode):
+            out = torch.zeros(2, NL)
+            wsum = torch.zeros(1, NL)
+            prev_end = 0
+            s0 = 0
+            while s0 + W * SR <= NL:
+                v = run_win(s0, s0 + W * SR)
+                n_ = W * SR
+                if mode == "linear":
+                    a = torch.ones(n_)
+                    ov = prev_end - s0
+                    if ov > 0:
+                        a[:ov] = torch.arange(ov).float() / ov
+                    out[:, s0:s0 + n_] = out[:, s0:s0 + n_] * (1 - a) + v * a
+                    wsum[:, s0:s0 + n_] = 1
+                else:
+                    w = torch.sin(math.pi * (torch.arange(n_).float() + 0.5) / n_) ** 2 + 1e-4
+                    out[:, s0:s0 + n_] += v * w
+                    wsum[:, s0:s0 + n_] += w
+                prev_end = s0 + n_
+                s0 += int(H * SR)
+            return out / wsum.clamp_min(1e-9)
+        lo, hi = 4 * SR, NL - 4 * SR
+        def score(o):
+            t_, o_ = truth[:, lo:hi], o[:, lo:hi]
+            blocks = (hi - lo) // (SR // 2)
+            g = [10 * math.log10((o_[:, i * SR // 2:(i + 1) * SR // 2].pow(2).sum() + 1e-9) / (t_[:, i * SR // 2:(i + 1) * SR // 2].pow(2).sum() + 1e-9)) for i in range(blocks) if float(t_[:, i * SR // 2:(i + 1) * SR // 2].pow(2).sum()) > 1e-2]
+            return snr(t_, o_), float(np.std(g)) if g else -1.0, float((o_ - t_).pow(2).mean().sqrt())
+        for name_, W, H, mode in (("current: 2 s window, 1.5 s step, linear 0.5 s fade", 2, 1.5, "linear"), ("2 s window, 1 s step, middle-weighted", 2, 1, "sin2"), ("4 s window, 2 s step, middle-weighted", 4, 2, "sin2"), ("6 s window, 3 s step, middle-weighted", 6, 3, "sin2"), ("6 s window, 2 s step, middle-weighted", 6, 2, "sin2")):
+            t0_ = time.time()
+            sc = scheme(W, H, mode)
+            r_ = score(sc)
+            print("PROBE SCHEME %s: vocal SNR %.1f dB, level ripple (std of dB per 0.5 s) %.2f, error rms %.4f, cpu s %.0f" % (name_, r_[0], r_[1], r_[2], time.time() - t0_))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print("PROBE SCHEME failed", repr(e)[:300])
     for label, build in (("all half", lambda c: c.half()),
                          ("trunk half, head fp32", lambda c: (c.half(), c.segm.float())),
                          ("trunk fp32, head half", lambda c: c.segm.half())):
