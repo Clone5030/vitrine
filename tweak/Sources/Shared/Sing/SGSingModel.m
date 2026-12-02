@@ -21,6 +21,9 @@
 #import "Sing.h"
 
 static NSString *const kRepo = @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing/resolve/main/";
+// The HyperACE test build in the light slot (this branch only): the conversion workflow's release, its five
+// files flat, "/" as "__".
+static NSString *const kLightRepo = @"https://github.com/Clone5030/vitrine/releases/download/hyperace-model/";
 static const int kRetries = 3;
 // Room the download leaves on the disk besides itself.
 static const long long kSpareSpace = 64ll * 1000 * 1000;
@@ -41,13 +44,13 @@ static const SGSingFile kFullFiles[kFileCount] = {
     {@"model.mil", 1346642, "957024c1075fe331f7ca3410b8bf5e2f83a58c61763caf154729829ce0a92d08"},
     {@"weights/weight.bin", 209077208, "bb4a0effafb5121b9aaa5ea96371fa14d0d8dc30a5ae44a93e0c15a2f4077635"},
 };
-// Mini-BS-RoFormer-18M's vocals, harness/sing/export_light.py.
+// unwa's BS-Roformer HyperACE v2 vocals in the light slot (this branch only), scripts/convert-hyperace/convert.py.
 static const SGSingFile kLightFiles[kFileCount] = {
-    {@"metadata.json", 2383, "757200c870bd4c5e5b70130c9edbd60029bd81c779b504c57ddcd624597f30e9"},
-    {@"coremldata.bin", 484, "e533e0c22c3f185e5b8871d2b897111e64420736daa7dc7c239206ca2519d428"},
-    {@"analytics/coremldata.bin", 243, "205b1d1d16603c69b4abdfa54b29df71164a16ca4f16a1cf436e7e33ce0b1407"},
-    {@"model.mil", 715945, "d3b62a7972344d1a8eec5de8a21130a19272738bce1135871d8bab098585a841"},
-    {@"weights/weight.bin", 30040968, "ad460549f68898eab7fe946e9675efaa2551d37b93f73796958c73d4881897fc"},
+    {@"metadata.json", 2468, "0a5262c32b2c8833c78ef73caa0c4541c937a8de73bf5a8f9d50f94bde76ade4"},
+    {@"coremldata.bin", 410, "654b00854f28c645d44eeb0421b8bfeb4f63422a4bca7812c2c5ed97f40a5e2e"},
+    {@"analytics/coremldata.bin", 243, "57ff6901e3a9458dc9c7b18cc5606c9fa9fe06973f1c9bc39c5d5b877150b95c"},
+    {@"model.mil", 1349509, "f7e4cb49870c087ef5ddf640ba5e1cbe8c0be054902e60262bc9d2110a782573"},
+    {@"weights/weight.bin", 144249040, "73758b4ef12b12254de1f9891d5ad2e4dc676975614b9503c5bbe0577db70d75"},
 };
 
 typedef struct {
@@ -239,6 +242,11 @@ static NSUInteger sg_removals[2];
 }
 
 - (NSURL *)fileURL {
+    // The light slot's HyperACE test build comes from the repo's release, whose assets are flat, "/" as "__".
+    if (self.model->files == kLightFiles) {
+        NSString *flat = [self.model->files[self.file].path stringByReplacingOccurrencesOfString:@"/" withString:@"__"];
+        return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@", kLightRepo, flat]];
+    }
     return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", kRepo, self.model->folder, self.model->files[self.file].path]];
 }
 
