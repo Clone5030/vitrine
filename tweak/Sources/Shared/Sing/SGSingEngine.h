@@ -30,7 +30,7 @@
 #import <math.h>
 
 @class SGSingSeparator;
-@class SGSingKaraoke;
+@protocol SGSingLeadBacking;
 
 enum {
     kSGSingEngineHop = 66150,   // 1.5 s between windows, so neighbors share half a second
@@ -50,7 +50,9 @@ void SGSingEngineDestroy(SGSingEngine *engine);
 void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator);
 // The karaoke separator (KARA 2, SGSingKaraoke.m) the worker runs on the separated vocals when the balance is off
 // the middle, nil for none (the balance then leaves the vocals exactly as the level has them).
-void SGSingEngineSetKaraoke(SGSingEngine *engine, SGSingKaraoke *karaoke);
+void SGSingEngineSetKaraoke(SGSingEngine *engine, id<SGSingLeadBacking> karaoke);
+// How far the backing rises toward the right end of the balance (1 none, 2 doubled), from the Karaoke page; any thread.
+void SGSingEngineSetBackingBoost(float boost);
 // The lead/backing balance, 0 (the lead only) through 0.5 (both, as separated: the middle, and the default) to 1
 // (the backing only). Applies within the vocals' level: the balance picks which part of the vocals is heard.
 void SGSingEngineSetBalance(SGSingEngine *engine, float balance);
@@ -139,4 +141,5 @@ void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, in
 NSString *SGSingEngineError(SGSingEngine *engine);
 // The karaoke model's last error, nil when its last chunk went through.
 NSString *SGSingEngineKaraokeError(SGSingEngine *engine);
+
 
