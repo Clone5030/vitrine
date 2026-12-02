@@ -882,6 +882,106 @@ static void seekAnchor(double target) {
     sg_seekWritten = SGSingEngineReadStats(engine).written;
 }
 
+// The debug report on the Karaoke page (SGSingDebugReport): what the watch's ticks saw of the engine, and its last events.
+static NSObject *debugLock(void) {
+    static NSObject *lock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ lock = [NSObject new]; });
+    return lock;
+}
+
+static NSMutableArray<NSString *> *sg_debugEvents;
+static double sg_aheadMin, sg_aheadSum;
+static unsigned long long sg_aheadSamples, sg_fadeOuts;
+
+// With the lock held.
+static void debugNote(NSString *text) {
+    static NSDateFormatter *format;
+    if (!format) {
+        format = [NSDateFormatter new];
+        format.dateFormat = @"HH:mm:ss";
+    }
+    if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
+    [sg_debugEvents addObject:[NSString stringWithFormat:@"%@ %@", [format stringFromDate:NSDate.date], text]];
+    if (sg_debugEvents.count > 40) [sg_debugEvents removeObjectAtIndex:0];
+}
+
+static void debugSample(SGSingEngine *engine) {
+    static BOOL started, mixing, karaoke;
+    static unsigned long long failures, karaFailures;
+    static char thermal[32];
+    if (!engine) return;
+    SGSingEngineStats stats = SGSingEngineReadStats(engine);
+    const char *heat = SGSingThermalName();
+    @synchronized (debugLock()) {
+        if (!started) {
+            started = YES;
+            mixing = stats.mixing;
+            karaoke = stats.karaokeMixing;
+            failures = stats.failures;
+            karaFailures = stats.karaFailures;
+            snprintf(thermal, sizeof thermal, "%s", heat);
+        }
+        if (stats.windows && stats.lead > 0) {
+            if (!sg_aheadSamples || stats.ready < sg_aheadMin) sg_aheadMin = stats.ready;
+            sg_aheadSum += stats.ready;
+            sg_aheadSamples++;
+        }
+        if (stats.mixing != mixing) {
+            if (!stats.mixing) sg_fadeOuts++;
+            debugNote([NSString stringWithFormat:@"vocals %@: ready %.2f s ahead, window %.0f ms, karaoke %.0f ms",
+                       stats.mixing ? @"back in" : @"faded out", stats.ready, stats.averageMS, stats.karaAverageMS]);
+            mixing = stats.mixing;
+        }
+        if (stats.karaokeMixing != karaoke) {
+            debugNote([NSString stringWithFormat:@"lead/backing %@", stats.karaokeMixing ? @"on" : @"off"]);
+            karaoke = stats.karaokeMixing;
+        }
+        if (stats.failures != failures) {
+            debugNote([NSString stringWithFormat:@"voice model failed %llu window(s)", stats.failures - failures]);
+            failures = stats.failures;
+        }
+        if (stats.karaFailures != karaFailures) {
+            debugNote([NSString stringWithFormat:@"lead/backing model failed %llu chunk(s)", stats.karaFailures - karaFailures]);
+            karaFailures = stats.karaFailures;
+        }
+        if (strcmp(thermal, heat) != 0) {
+            debugNote([NSString stringWithFormat:@"thermal state %s to %s", thermal, heat]);
+            snprintf(thermal, sizeof thermal, "%s", heat);
+        }
+    }
+}
+
+NSString *SGSingDebugReport(void) {
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    SGSingSeparator *separator = SGSingLoaderSeparator();
+    NSMutableString *report = [NSMutableString stringWithFormat:@"Lead/backing slider %.0f%% (0 lead only, 100 backing only) · thermal %s · Runs on: %@\n",
+                               SGSingBalance() * 100, SGSingThermalName(), runsOnName()];
+    if (!engine) {
+        [report appendString:@"Sing has not run yet.\n"];
+        return report;
+    }
+    SGSingEngineStats stats = SGSingEngineReadStats(engine);
+    [report appendFormat:@"Voice model: %@ · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
+                         separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
+                         kSGSingEngineHop * 1000.0 / kSGSingRate, stats.failures];
+    [report appendFormat:@"Lead/backing model: %@ · compute units: all (Core ML picks among the Neural Engine, GPU and CPU)\n",
+                         SGSingKaraokeDebugText() ?: @"not run"];
+    [report appendFormat:@"Lead held %.2f s (target %.2f s) · separated ahead of what plays now %.2f s", stats.lead, stats.targetLead, stats.ready];
+    @synchronized (debugLock()) {
+        if (sg_aheadSamples) {
+            [report appendFormat:@" (min %.2f s, avg %.2f s over %llu samples)", sg_aheadMin, sg_aheadSum / (double)sg_aheadSamples, sg_aheadSamples];
+        }
+        [report appendFormat:@"\nVocals fade-outs seen: %llu · vocals in now: %@ · lead/backing mixing: %@\n", sg_fadeOuts,
+                             stats.mixing ? @"yes" : @"no", stats.karaokeMixing ? @"yes" : @"no"];
+        [report appendFormat:@"Played unseparated: %.1f s · reading ahead stopped %llu times · dropped %.1f s · short of vocals %.1f of 8 s\n",
+                             (double)stats.dryFrames / kSGSingRate, stats.aheadStops, stats.dropped, stats.budgetSpent];
+        [report appendString:@"Recent events:\n"];
+        [report appendString:sg_debugEvents.count ? [sg_debugEvents componentsJoinedByString:@"\n"] : @"none yet"];
+    }
+    return report;
+}
+
 // Every 5 s while a lead is held or was: Spotify's clock against what the engine pulled and played, for the state
 // Shared/Player reports and the one the lyrics read, so a phone's log says which clock Spotify keeps.
 static void logClock(SGSingEngine *engine) {
@@ -1091,6 +1191,7 @@ static void tick(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     logClock(engine);
     logAheadStops(engine);
+    debugSample(engine);
     if (state == SGSingStateSinging) sg_sangThisTrack = YES;
     // A Neural Engine copy that failed a window (Core ML's error) is given up on for the launch. One that is only slow
     // stays: falling behind is the budget's, as on any copy.
