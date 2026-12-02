@@ -189,21 +189,6 @@ static Placement placementAt(float angle) {
                     : (Placement){{gainLeft, gainRight}, {0, delay}, {1, shadow}};
 }
 
-// The vocals' middle at `position`.
-static inline float middleAt(SGSingEngine *engine, uint64_t position) {
-    uint64_t index = position % kRing;
-    return (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
-}
-
-// The vocals' middle `delay` frames before `position`, between two frames; at once where that is before the
-// rings started over at `base`, whose frames are a different moment's.
-static inline float middleBefore(SGSingEngine *engine, uint64_t position, uint64_t base, float delay) {
-    uint64_t whole = (uint64_t)delay;
-    float part = delay - (float)whole;
-    if (position < base + whole + 1) return middleAt(engine, position);
-    return middleAt(engine, position - whole) * (1 - part) + middleAt(engine, position - whole - 1) * part;
-}
-
 // The heard vocals' middle at `position`: the balance's mix of lead and backing where the karaoke rings hold the
 // song (at and past `karaBase`, the balance off the middle), the separated vocals elsewhere.
 static inline float heardMiddleAt(SGSingEngine *engine, uint64_t position, uint64_t karaBase, bool engaged, float leadGain, float backGain) {
