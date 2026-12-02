@@ -31,6 +31,7 @@ enum {
     kSGSingBins = kSGSingFFT / 2 + 1,
     kSGSingSTFTFrames = kSGSingWindowFrames / kSGSingHop + 1,
     kSGSingSpectrumFloats = kSGSingBins * 2 * kSGSingSTFTFrames * 2,
+    kSGSingMaxWindowFrames = kSGSingRate * 8,   // the longest window a model can have (a longer-context model asks for its own)
 };
 
 // The thermal state in a word, for the log.
@@ -52,6 +53,9 @@ typedef struct {
 // The faster copy, already warm, and the name the log gives it; nil takes it away.
 - (void)setFastModel:(MLModel *)model named:(NSString *)name;
 - (SGSingSeparatorStats)stats;
+// The window this model takes, from its `spectrum` input (hop 441: a model of N frames takes (N - 1) * 441 samples), and the
+// step the engine moves between windows: 1.5 s for a two-second window (neighbors share half a second), half a window for a longer one.
+@property (nonatomic, readonly) int windowFrames, hopFrames;
 // One prediction of silence on `model`, which Core ML spends allocating and specializing, so the first real window
 // does not; its time in seconds, or a negative number and `error` when the model failed or answered in a shape the
 // separator does not read.
