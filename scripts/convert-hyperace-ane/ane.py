@@ -11,7 +11,9 @@ sys.path.insert(0, os.environ.get("MSST", "msst"))
 from models.bs_roformer import bs_roformer_hyperace as B
 from einops import rearrange
 
-T, BINS, HEADS, DH, DIM = 201, 1025, 8, 64, 256
+WIN = float(os.environ.get("WIN", "4"))   # seconds of sound per window; the app reads the length off the model's input
+NSAMP = int(round(WIN * 44100))
+T, BINS, HEADS, DH, DIM = NSAMP // 441 + 1, 1025, 8, 64, 256
 cfg = yaml.load(open("cfg.yaml"), Loader=yaml.FullLoader)
 mk = dict(cfg["model"])
 for k in ("multi_stft_resolution_loss_weight", "multi_stft_resolutions_window_sizes", "multi_stft_hop_size", "multi_stft_normalized"):
@@ -210,7 +212,7 @@ class Ane(nn.Module):
 
 
 # ---------------------------------------------------------------- hop 441 -> hop 512 and back, inside the model
-T2 = 173            # frames of two seconds at the model's own hop of 512
+T2 = NSAMP // 512 + 1            # frames of the window at the model's own hop of 512 (173 for two seconds)
 
 
 def cubic_matrix(pos, n_in):
@@ -271,7 +273,7 @@ def spectrum_of(audio):
 
 
 rng = np.random.default_rng(0)
-n = 88200
+n = NSAMP
 t = torch.arange(n) / 44100.0
 chords = sum(0.15 * torch.sin(2 * math.pi * f * t) for f in (110, 220, 277.2, 329.6))
 voice = 0.3 * torch.sin(2 * math.pi * 440 * t + 3 * torch.sin(2 * math.pi * 5 * t)) * (torch.sin(2 * math.pi * 0.7 * t) > 0)
@@ -318,7 +320,7 @@ try:
     except Exception as e:
         voice8 = None
         print("PROBE speech load failed", repr(e)[:200])
-    real = spectrum_of(wav8[:, 3 * 44100:3 * 44100 + n])
+    real = spectrum_of(wav8[:, 22050:22050 + n])
     print("real clip loaded", tuple(y_.shape), "rms %.4f" % float(np.sqrt((y_ ** 2).mean())))
 except Exception as e:
     print("real clip failed", repr(e))
@@ -366,11 +368,11 @@ with torch.no_grad():
             c = torch.view_as_complex(sp.reshape(BINS, 2, Tn, 2).permute(1, 0, 2, 3).contiguous())
             return torch.istft(c, 2048, hop, 2048, window=torch.hann_window(2048), center=True, length=length)
         L2 = n
-        seg = wav8[:, 3 * 44100:3 * 44100 + L2]
+        seg = wav8[:, 22050:22050 + L2]
         A = wave_h(reference(spec_h(seg, 441)), 441, L2)             # the app's contract: hop 441, 2 s
         B2 = wave_h(reference(spec_h(seg, 512)), 512, L2)            # the model's own hop 512, 2 s
-        B8 = wave_h(reference(spec_h(wav8, 512)), 512, wav8.shape[1])[:, 3 * 44100:3 * 44100 + L2]   # hop 512, 8 s of context
-        A8 = wave_h(reference(spec_h(wav8, 441)), 441, wav8.shape[1])[:, 3 * 44100:3 * 44100 + L2]   # hop 441, 8 s of context
+        B8 = wave_h(reference(spec_h(wav8, 512)), 512, wav8.shape[1])[:, 22050:22050 + L2]   # hop 512, 8 s of context
+        A8 = wave_h(reference(spec_h(wav8, 441)), 441, wav8.shape[1])[:, 22050:22050 + L2]   # hop 441, 8 s of context
         try:
             mv = model(seg[None]).reshape(2, -1)[:, :L2]
             print("PROBE the model's own forward on the same 2 s vs my hop-512 path: %.1f dB (a mismatch here means my STFT layout differs)" % snr(mv, B2))
@@ -378,7 +380,7 @@ with torch.no_grad():
             print("PROBE own forward failed", repr(e)[:200])
         print("PROBE vocal rms: contract(441,2s) %.4f  native(512,2s) %.4f  native(512,8s) %.4f  hop441 8s %.4f  input %.4f" % tuple(float(x.pow(2).mean().sqrt()) for x in (A, B2, B8, A8, seg)))
         if voice8 is not None:
-            tv = voice8[:, 3 * 44100:3 * 44100 + L2]
+            tv = voice8[:, 22050:22050 + L2]
             print("PROBE vocal SNR vs the true speech: contract(441,2s) %.1f dB, native(512,2s) %.1f dB, native(512,8s) %.1f dB, hop441 8s %.1f dB" % (snr(tv, A), snr(tv, B2), snr(tv, B8), snr(tv, A8)))
             print("PROBE music-in-vocal-stem rms (lower is better): contract %.4f native2s %.4f native8s %.4f" % tuple(float((x - tv).pow(2).mean().sqrt()) for x in (A, B2, B8)))
         with torch.no_grad():
@@ -476,7 +478,7 @@ if real is not None:
     got2 = torch.from_numpy(m2.predict({"spectrum": real.numpy()})["vocals_spectrum"].astype(np.float32))
     if voice8 is not None:
         gw = wave_h(got2, 441, L2)
-        tv = voice8[:, 3 * 44100:3 * 44100 + L2]
+        tv = voice8[:, 22050:22050 + L2]
         print("PROBE Core ML fp16 vocal SNR vs true speech %.1f dB (fp32 contract %.1f dB)" % (snr(tv, gw), snr(tv, Fn)))
     print("PROBE (old reference, hop 441 published path; not comparable any more) Core ML float16 vs published on the real clip: %.1f dB; vocal energy share fp32 %.3f, Core ML %.3f" % (snr(ref_p, got2), float(ref_p.pow(2).sum() / real.pow(2).sum()), float(got2.pow(2).sum() / real.pow(2).sum())))
 
