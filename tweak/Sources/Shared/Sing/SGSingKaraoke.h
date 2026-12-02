@@ -93,6 +93,9 @@ id<SGSingLeadBacking> SGSingKaraokeShared(void);
 // boost's choice changed.
 void SGSingKaraokeSelectionChanged(void);
 void SGSingKaraokeBoostChanged(void);
+
+// Whether the app is in the background, where iOS refuses a large model its GPU: the engine leaves the lead/backing stage off then.
+BOOL SGSingKaraokeBackgrounded(void);
 // Run on the main thread whenever the state or the shared separator changes.
 void SGSingKaraokeSetChanged(void (^changed)(void));
 
