@@ -423,7 +423,7 @@ if real is not None:
         gw = wave_h(got2, 441, L2)
         tv = voice8[:, 3 * 44100:3 * 44100 + L2]
         print("PROBE Core ML fp16 vocal SNR vs true speech %.1f dB (fp32 contract %.1f dB)" % (snr(tv, gw), snr(tv, Fn)))
-    print("PROBE Core ML float16 vs published on the real clip: %.1f dB; vocal energy share fp32 %.3f, Core ML %.3f" % (snr(ref_p, got2), float(ref_p.pow(2).sum() / real.pow(2).sum()), float(got2.pow(2).sum() / real.pow(2).sum())))
+    print("PROBE (old reference, hop 441 published path; not comparable any more) Core ML float16 vs published on the real clip: %.1f dB; vocal energy share fp32 %.3f, Core ML %.3f" % (snr(ref_p, got2), float(ref_p.pow(2).sum() / real.pow(2).sum()), float(got2.pow(2).sum() / real.pow(2).sum())))
 
 # ---------------------------------------------------------------- where each operation would run
 try:
