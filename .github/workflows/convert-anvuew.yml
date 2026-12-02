@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
       - name: Install
         run: |
-          pip install "numpy<2" torch==2.5.0 coremltools==8.1 einops rotary-embedding-torch beartype pyyaml packaging
+          pip install "numpy<2" torch==2.4.0 coremltools==8.1 librosa einops rotary-embedding-torch beartype pyyaml packaging
       - name: Fetch the model and its source
         run: |
           mkdir -p work && cd work
@@ -33,6 +33,7 @@ jobs:
         run: |
           cd work
           cp ../scripts/convert-anvuew/convert.py .
+          set -o pipefail
           MSST=msst python convert.py 2>&1 | tee convert.log
       - uses: actions/upload-artifact@v4
         with:
