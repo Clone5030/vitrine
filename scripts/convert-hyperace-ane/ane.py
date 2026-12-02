@@ -33,6 +33,7 @@ def snr(a, b):
 # ---------------------------------------------------------------- the published path, float32 (reference)
 def reference(spectrum):
     m = model
+    T = spectrum.shape[2]
     x = spectrum.permute(0, 2, 1, 3).reshape(1, T, 4 * BINS)
     x = m.band_split(x)
     for tt, ft in m.layers:
@@ -195,7 +196,8 @@ class Ane(nn.Module):
             u, g = z.chunk(2, dim=1)
             a.append(u * g.sigmoid())
         a = torch.cat(a, dim=1)                                        # (1, 4100, 1, T)
-        y = self.segm(h.permute(0, 1, 3, 2))                           # (1, 4, T, 1025)
+        dt = next(self.segm.parameters()).dtype
+        y = self.segm(h.permute(0, 1, 3, 2).to(dt)).to(h.dtype)       # (1, 4, T, 1025)
         y = y.permute(0, 3, 1, 2).reshape(1, 4 * BINS, 1, T)
         mask = (a + y).reshape(1, 2 * BINS, 2, T).permute(0, 1, 3, 2)  # (1, 2050, T, 2)
         sr, si, mr, mi = spectrum[..., 0], spectrum[..., 1], mask[..., 0], mask[..., 1]
@@ -230,6 +232,73 @@ with torch.no_grad():
     print("rewrite vs published, float32, instance-norm eps 1e-5: %.1f dB" % snr(ref, out))
 assert exact > 60, "the rewrite does not match the published model"
 
+# ---------------------------------------------------------------- a real clip, and where float16 loses precision
+import copy
+real = None
+try:
+    import librosa
+    y_, _ = librosa.load(librosa.example("choice"), sr=44100, mono=False, offset=20.0, duration=8.0)
+    y_ = np.atleast_2d(y_)
+    y_ = np.concatenate([y_, y_], axis=0)[:2] if y_.shape[0] == 1 else y_[:2]
+    wav8 = torch.from_numpy(np.ascontiguousarray(y_)).float()
+    real = spectrum_of(wav8[:, 3 * 44100:3 * 44100 + n])
+    print("real clip loaded", tuple(y_.shape), "rms %.4f" % float(np.sqrt((y_ ** 2).mean())))
+except Exception as e:
+    print("real clip failed", repr(e))
+probe = real if real is not None else spec
+with torch.no_grad():
+    ref_p = reference(probe)
+    out32 = ane(probe)
+    print("PROBE rewrite fp32 vs published on the probe clip: %.1f dB" % snr(ref_p, out32))
+    stats = []
+    hooks = []
+    for name, m in ane.segm.named_modules():
+        if isinstance(m, nn.InstanceNorm2d):
+            def hk(mod, inp, outp, name=name):
+                v = inp[0].float().var(dim=(2, 3))
+                stats.append((name, float(v.min()), float((v < 1e-4).float().mean()), float((v < 1e-6).float().mean()), float(inp[0].abs().max())))
+            hooks.append(m.register_forward_hook(hk))
+    ane(probe)
+    for h_ in hooks:
+        h_.remove()
+    print("PROBE instance norms", len(stats), "with var<1e-4: %.3f of channels, var<1e-6: %.3f" % (sum(x[2] for x in stats) / len(stats), sum(x[3] for x in stats) / len(stats)))
+    for x in sorted(stats, key=lambda r: -r[3])[:6]:
+        print("PROBE worst IN %s minvar %.2e frac<1e-4 %.2f frac<1e-6 %.2f maxabs %.1f" % x)
+
+    if real is not None:
+        def spec_h(w, hop):
+            st = torch.stft(w, 2048, hop, 2048, window=torch.hann_window(2048), center=True, return_complex=True)
+            return torch.view_as_real(st).permute(1, 0, 2, 3).reshape(1, 2 * BINS, st.shape[-1], 2).contiguous()
+        def wave_h(sp, hop, length):
+            Tn = sp.shape[2]
+            c = torch.view_as_complex(sp.reshape(BINS, 2, Tn, 2).permute(1, 0, 2, 3).contiguous())
+            return torch.istft(c, 2048, hop, 2048, window=torch.hann_window(2048), center=True, length=length)
+        L2 = n
+        seg = wav8[:, 3 * 44100:3 * 44100 + L2]
+        A = wave_h(reference(spec_h(seg, 441)), 441, L2)             # the app's contract: hop 441, 2 s
+        B2 = wave_h(reference(spec_h(seg, 512)), 512, L2)            # the model's own hop 512, 2 s
+        B8 = wave_h(reference(spec_h(wav8, 512)), 512, wav8.shape[1])[:, 3 * 44100:3 * 44100 + L2]   # hop 512, 8 s of context
+        A8 = wave_h(reference(spec_h(wav8, 441)), 441, wav8.shape[1])[:, 3 * 44100:3 * 44100 + L2]   # hop 441, 8 s of context
+        try:
+            mv = model(seg[None]).reshape(2, -1)[:, :L2]
+            print("PROBE the model's own forward on the same 2 s vs my hop-512 path: %.1f dB (a mismatch here means my STFT layout differs)" % snr(mv, B2))
+        except Exception as e:
+            print("PROBE own forward failed", repr(e)[:200])
+        print("PROBE vocal rms: contract(441,2s) %.4f  native(512,2s) %.4f  native(512,8s) %.4f  hop441 8s %.4f  input %.4f" % tuple(float(x.pow(2).mean().sqrt()) for x in (A, B2, B8, A8, seg)))
+        print("PROBE vs native 8 s (the MVSEP-like answer): contract(441, 2s) %.1f dB, native hop 2 s %.1f dB, hop 441 with 8 s %.1f dB" % (snr(B8, A), snr(B8, B2), snr(B8, A8)))
+        print("PROBE instrumental (input minus vocals) vs native 8 s: contract %.1f dB, native hop 2 s %.1f dB" % (snr(seg - B8, seg - A), snr(seg - B8, seg - B2)))
+    for label, build in (("all half", lambda c: c.half()),
+                         ("trunk half, head fp32", lambda c: (c.half(), c.segm.float())),
+                         ("trunk fp32, head half", lambda c: c.segm.half())):
+        try:
+            c = copy.deepcopy(ane)
+            build(c)
+            xin = probe.half() if label != "trunk fp32, head half" else probe
+            o = c(xin).float()
+            print("PROBE emulated float16, %s: %.1f dB vs fp32 rewrite, finite %s" % (label, snr(out32, o), bool(torch.isfinite(o).all())))
+        except Exception as e:
+            print("PROBE emulation failed", label, repr(e)[:200])
+
 traced = torch.jit.trace(ane, spec, strict=False)
 t0 = time.time()
 ml = ct.convert(traced, inputs=[ct.TensorType(name="spectrum", shape=(1, 2 * BINS, T, 2), dtype=np.float32)],
@@ -247,6 +316,9 @@ t0 = time.time()
 got = torch.from_numpy(m2.predict({"spectrum": spec.numpy()})["vocals_spectrum"].astype(np.float32))
 print("CPU predict s", time.time() - t0)
 print("Core ML float16 vs PyTorch float32 (published): %.1f dB, finite %s" % (snr(ref, got), bool(torch.isfinite(got).all())))
+if real is not None:
+    got2 = torch.from_numpy(m2.predict({"spectrum": real.numpy()})["vocals_spectrum"].astype(np.float32))
+    print("PROBE Core ML float16 vs published on the real clip: %.1f dB; vocal energy share fp32 %.3f, Core ML %.3f" % (snr(ref_p, got2), float(ref_p.pow(2).sum() / real.pow(2).sum()), float(got2.pow(2).sum() / real.pow(2).sum())))
 
 # ---------------------------------------------------------------- where each operation would run
 try:
