@@ -291,6 +291,15 @@ UIViewController *SGSingSettingsPage(void) {
         double lead = value < 50 ? 100 : 2 * (100 - value), backing = value > 50 ? 100 : 2 * value;
         return [NSString stringWithFormat:@"Lead %.0f%% · backing %.0f%%", lead, backing];
     });
+    SGModRow *karaokePick = SGChoiceRow(@"Separator", @"KARA 2 is small and fast. The large ones are slower and cleaner, and download 95 MB once on Wi-Fi",
+                                        SGKeySingKaraokeModel, @[@"KARA 2 (default)", @"anvuew (large)", @"frazer (large)"], 0);
+    karaokePick.chosen = ^(NSInteger index) { SGSingKaraokeSelectionChanged(); [page.tableView reloadData]; };
+    SGModRow *karaokeUnits = SGChoiceRow(@"Large model runs on", @"The voice model keeps the Neural Engine, so the GPU is the default",
+                                         SGKeySingKaraokeUnits, @[@"GPU", @"Neural Engine", @"GPU and Neural Engine"], 0);
+    karaokeUnits.chosen = ^(NSInteger index) { SGSingKaraokeSelectionChanged(); [page.tableView reloadData]; };
+    SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: 2x with KARA 2, none with a large model",
+                                         SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
+    karaokeBoost.chosen = ^(NSInteger index) { SGSingKaraokeBoostChanged(); };
     SGModRow *karaokeModel = SGStatActionRow(@"Lead/backing model", nil, ^NSString *{ return SGSingKaraokeStatusText(); }, ^{
         SGSingKaraokeModelState state = SGSingKaraokeModelCurrentState();
         if (state == SGSingKaraokeModelMissing || state == SGSingKaraokeModelFailed) {
@@ -324,9 +333,9 @@ UIViewController *SGSingSettingsPage(void) {
 
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Lead / backing", @[balance, karaokeModel, karaokeDebug, karaokeReport, karaokeRemove],
-                       @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB), "
-                       @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
+        SGNotedSection(@"Lead / backing", @[balance, karaokePick, karaokeUnits, karaokeBoost, karaokeModel, karaokeDebug, karaokeReport, karaokeRemove],
+                       @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB, or a large "
+                       @"BS-RoFormer, 95 MB, which sounds cleaner and needs a lot more of the iPhone), downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
         SGNotedSection(@"Voice model", @[full, light, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
@@ -339,4 +348,5 @@ UIViewController *SGSingSettingsPage(void) {
     page = made;
     return made;
 }
+
 
