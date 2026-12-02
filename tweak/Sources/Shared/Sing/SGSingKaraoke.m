@@ -30,6 +30,15 @@ static NSURL *compiledModelURL(void);
 // Whether the app is in the foreground. iOS refuses GPU work to an app in the background, so a large model's runs fail there
 // whatever is done, and loading one again from there is not safe.
 static volatile BOOL sg_foreground = YES;
+// Large model runs by where the app was: [0] foreground, [1] background; ok and failed.
+static unsigned sg_runsOK[2], sg_runsFailed[2];
+static void noteRun(BOOL ok) {
+    int where = sg_foreground ? 0 : 1;
+    os_unfair_lock_lock(&sg_failureLock);
+    if (ok) sg_runsOK[where]++;
+    else sg_runsFailed[where]++;
+    os_unfair_lock_unlock(&sg_failureLock);
+}
 static void watchForeground(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -592,10 +601,12 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
         NSString *context = [NSString stringWithFormat:@"input peak %.4f energy %.2f/%.2f, app in the %@", fmaxf(peakLeft, peakRight), energyLeft, energyRight,
                              sg_foreground ? @"foreground" : @"background"];
         noteFailure(&_lock, &_stats, error ? *error : nil, context);
+        noteRun(NO);
         [self failedRun];
         return NO;
     }
     double took = CFAbsoluteTimeGetCurrent() - began;
+    noteRun(YES);
     [self synthesizeChannel:0 into:leadLeft];
     [self synthesizeChannel:1 into:leadRight];
     vDSP_vsub(leadLeft, 1, left, 1, backingLeft, 1, kRFChunk);
@@ -817,6 +828,10 @@ NSString *SGSingKaraokeDebugText(void) {
     os_unfair_lock_lock(&sg_failureLock);
     NSString *last = sg_lastFailure;
     NSString *reloaded = sg_reloads ? [NSString stringWithFormat:@" · reloaded %u time(s), last: %@", sg_reloads, sg_reloadNote] : @"";
+    if (kind != SGSingKaraokeKindKara2) {
+        reloaded = [reloaded stringByAppendingFormat:@" · runs in the foreground %u ok, %u failed; in the background %u ok, %u failed",
+                    sg_runsOK[0], sg_runsFailed[0], sg_runsOK[1], sg_runsFailed[1]];
+    }
     os_unfair_lock_unlock(&sg_failureLock);
     NSString *pace = duty > 100 ? @" · TOO SLOW: each run takes longer than the sound it covers, so it falls behind. Try another Large model runs on choice or the other model" : duty > 85 ? @" · little headroom: a warm phone may make it fall behind" : @"";
     return [NSString stringWithFormat:@"%@ on %@ · %llu chunks · %.0f ms each (%.0f%% of real time)%@ · %llu failed · backing is %.0f%% of the vocals (RMS %.4f of %.4f)%@",
