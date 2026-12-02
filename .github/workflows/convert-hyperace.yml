@@ -42,6 +42,7 @@ jobs:
             work/assets
             work/convert.log
       - name: Release
+        if: contains(github.event.head_commit.message, '[publish]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
