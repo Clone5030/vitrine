@@ -575,6 +575,9 @@ static id<SGSingLeadBacking> sg_karaokeShared;
 static NSInteger sg_karaokeLoadedKey = -1;   // the kind and units of the loaded model
 static void (^sg_karaokeChanged)(void);
 static BOOL sg_karaokeWorking;   // a download or load is on the queue
+static NSString *sg_karaokeStep;          // what a load is doing now, and since when
+static CFAbsoluteTime sg_karaokeStepAt;
+static NSString *sg_karaokeTimings = @"";   // the steps of the last load and how long each took
 
 static NSInteger karaokeKey(void) {
     return chosenKind() * 10 + (chosenKind() == SGSingKaraokeKindKara2 ? 0 : chosenUnits());
@@ -594,6 +597,20 @@ static void karaokeTell(void) {
     if (!changed) return;
     if (NSThread.isMainThread) changed();
     else dispatch_async(dispatch_get_main_queue(), changed);
+}
+
+// Starts the load step `step` (nil: none) and files the one before it, with its time, in the load's timings.
+static void karaokeStep(NSString *step) {
+    os_unfair_lock_lock(&sg_karaokeLock);
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (sg_karaokeStep) {
+        NSString *done = [NSString stringWithFormat:@"%@ %.0f s", sg_karaokeStep, now - sg_karaokeStepAt];
+        sg_karaokeTimings = sg_karaokeTimings.length ? [sg_karaokeTimings stringByAppendingFormat:@", %@", done] : done;
+    }
+    sg_karaokeStep = step;
+    sg_karaokeStepAt = now;
+    os_unfair_lock_unlock(&sg_karaokeLock);
+    karaokeTell();
 }
 
 static void karaokeSetState(SGSingKaraokeModelState state, NSString *error) {
@@ -645,7 +662,13 @@ NSString *SGSingKaraokeStatusText(void) {
     switch (SGSingKaraokeModelCurrentState()) {
         case SGSingKaraokeModelMissing: return @"Not downloaded";
         case SGSingKaraokeModelDownloading: return [NSString stringWithFormat:@"Downloading %.0f%%", SGSingKaraokeModelProgress() * 100];
-        case SGSingKaraokeModelLoading: return @"Loading";
+        case SGSingKaraokeModelLoading: {
+            os_unfair_lock_lock(&sg_karaokeLock);
+            NSString *step = sg_karaokeStep;
+            double seconds = CFAbsoluteTimeGetCurrent() - sg_karaokeStepAt;
+            os_unfair_lock_unlock(&sg_karaokeLock);
+            return step ? [NSString stringWithFormat:@"Loading: %@, %.0f s", step, seconds] : @"Loading";
+        }
         case SGSingKaraokeModelReady: return @"Ready";
         case SGSingKaraokeModelFailed: return SGSingKaraokeModelError() ?: @"Failed";
     }
@@ -654,7 +677,12 @@ NSString *SGSingKaraokeStatusText(void) {
 
 NSString *SGSingKaraokeDebugText(void) {
     id<SGSingLeadBacking> shared = SGSingKaraokeShared();
-    if (!shared) return nil;
+    if (!shared) {
+        os_unfair_lock_lock(&sg_karaokeLock);
+        NSString *timings = sg_karaokeTimings;
+        os_unfair_lock_unlock(&sg_karaokeLock);
+        return timings.length ? [NSString stringWithFormat:@"%@ not loaded · last load: %@", kindName(chosenKind()), timings] : nil;
+    }
     SGSingKaraokeKind kind = chosenKind();
     NSString *where = kind == SGSingKaraokeKindKara2 ? @"the Neural Engine, GPU and CPU" : unitsName(chosenUnits());
     SGSingKaraokeStats stats = [shared stats];
@@ -795,6 +823,10 @@ static void karaokeWork(void) {
     SGSingKaraokeKind kind = chosenKind();
     NSInteger units = chosenUnits(), key = karaokeKey();
     NSString *wantURL = kindURL(kind), *wantSHA = kindSHA(kind);
+    os_unfair_lock_lock(&sg_karaokeLock);
+    sg_karaokeTimings = @"";
+    sg_karaokeStep = nil;
+    os_unfair_lock_unlock(&sg_karaokeLock);
     long long wantSize = kindSize(kind);
     NSURL *folder = karaokeFolder(kind);
     NSURL *zip = [folder URLByAppendingPathComponent:@"model.zip"];
@@ -868,6 +900,7 @@ static void karaokeWork(void) {
             SGLog(@"sing: the lead/backing model is downloaded and checked");
         }
         karaokeSetState(SGSingKaraokeModelLoading, nil);
+        karaokeStep(@"unzipping");
         NSURL *unzipped = [folder URLByAppendingPathComponent:@"unzipped" isDirectory:YES];
         [fm removeItemAtURL:unzipped error:nil];
         if (!unzip(zip, unzipped, &why)) {
@@ -891,6 +924,7 @@ static void karaokeWork(void) {
         }
         [fm removeItemAtURL:unzipped error:nil];
         [fm removeItemAtURL:zip error:nil];
+        karaokeStep(@"compiling");
         NSError *compileError = nil;
         CFAbsoluteTime beganCompile = CFAbsoluteTimeGetCurrent();
         NSURL *built = [MLModel compileModelAtURL:package error:&compileError];
@@ -912,20 +946,39 @@ static void karaokeWork(void) {
     {
     MLModelConfiguration *configuration = [MLModelConfiguration new];
     configuration.computeUnits = computeUnitsFor(kind, units);
-    NSError *error = nil;
+    __block NSError *error = nil;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
-    double warm = -1;
-    MLModel *model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
+    __block double warm = -1;
+    __block MLModel *model = nil;
+    __block BOOL loaded = NO;
+    NSString *where = kind == SGSingKaraokeKindKara2 ? @"all units" : unitsName(units);
+    karaokeStep([NSString stringWithFormat:@"loading on %@", where]);
+    // The load and the first run on another thread, so one that never ends fails after five minutes with a message
+    // instead of leaving the page on Loading.
+    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        model = [MLModel modelWithContentsOfURL:compiled configuration:configuration error:&error];
+        loaded = model != nil;
+        if (model) {
+            karaokeStep(@"warming up");
+            warm = kind == SGSingKaraokeKindKara2 ? [SGSingKaraoke warmUp:model error:&error] : [SGSingRoformer warmUp:model error:&error];
+        }
+        dispatch_semaphore_signal(finished);
+    });
+    if (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_SEC)) != 0) {
+        karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model took over 5 minutes to %@ on %@. Try another choice under Large model runs on.",
+                                                   loaded ? @"run its first chunk" : @"load", where]);
+        goto out;
+    }
     if (!model) {
         karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model would not load: %@", error.localizedDescription]);
         goto out;
     }
-    SGLog(@"sing: the lead/backing model loaded in %.1f s, memory %@", CFAbsoluteTimeGetCurrent() - began, SGSingMemoryText());
-    warm = kind == SGSingKaraokeKindKara2 ? [SGSingKaraoke warmUp:model error:&error] : [SGSingRoformer warmUp:model error:&error];
     if (warm < 0) {
         karaokeSetState(SGSingKaraokeModelFailed, [NSString stringWithFormat:@"The model failed its first run: %@", error.localizedDescription]);
         goto out;
     }
+    SGLog(@"sing: the lead/backing model loaded and warmed in %.1f s, memory %@", CFAbsoluteTimeGetCurrent() - began, SGSingMemoryText());
     SGLog(@"sing: the lead/backing model (%@) is warm (%.0f ms for the first chunk)", kindName(kind), warm * 1000);
     id<SGSingLeadBacking> made = kind == SGSingKaraokeKindKara2 ? [[SGSingKaraoke alloc] initWithModel:model] : [[SGSingRoformer alloc] initWithModel:model];
     if (!made) {
@@ -940,6 +993,7 @@ static void karaokeWork(void) {
     karaokeSetState(SGSingKaraokeModelReady, nil);
     }
 out:
+    karaokeStep(nil);
     os_unfair_lock_lock(&sg_karaokeLock);
     sg_karaokeWorking = NO;
     os_unfair_lock_unlock(&sg_karaokeLock);
