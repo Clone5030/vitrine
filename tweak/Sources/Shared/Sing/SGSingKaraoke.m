@@ -556,6 +556,8 @@ static void karaokeWork(void) {
         for (NSURL *url in [fm enumeratorAtURL:unzipped includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsSubdirectoryDescendants errorHandler:nil]) {
             if ([url.pathExtension isEqualToString:@"mlpackage"]) { found = url; break; }
         }
+        // The zip is the package's own contents (Manifest.json and Data at its root), not a folder holding one.
+        if (!found && [fm fileExistsAtPath:[unzipped URLByAppendingPathComponent:@"Manifest.json"].path]) found = unzipped;
         if (!found) {
             karaokeSetState(SGSingKaraokeModelFailed, @"The download held no model. Try again.");
             goto out;
