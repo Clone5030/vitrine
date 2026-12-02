@@ -32,13 +32,36 @@ enum {
     kSGKaraokeSpectrumFloats = 4 * kSGKaraokeBins * kSGKaraokeSTFTFrames,
 };
 
+typedef NS_ENUM(NSInteger, SGSingKaraokeKind) {
+    SGSingKaraokeKindKara2,    // the small default
+    SGSingKaraokeKindAnvuew,   // anvuew's karaoke BS-RoFormer, large
+    SGSingKaraokeKindFrazer,   // frazer and becruily's karaoke BS-RoFormer, large
+};
+// The choices on the Karaoke page, as indexes: the model (SGSingKaraokeKind), where a large model runs (0 GPU, 1 Neural
+// Engine, 2 both) and the backing boost (0 Automatic: 2x with KARA 2 and none with a large model, 1 always 2x, 2 off).
+#define SGKeySingKaraokeModel @"spotifyglass.sing.karaokeModel"
+#define SGKeySingKaraokeUnits @"spotifyglass.sing.karaokeUnits"
+#define SGKeySingBackingBoost @"spotifyglass.sing.backingBoost"
+
 typedef struct {
     unsigned long long chunks, failures;
     double averageMS;
     double vocalsRMS, backingRMS;   // the last chunks' vocals in and backing out (left channel), running averages
 } SGSingKaraokeStats;
 
-@interface SGSingKaraoke : NSObject
+// What the engine's worker runs: a chunk of vocals in, the lead and the backing out. A model whose strideFrames is above
+// zero runs once per that many frames, with the chunks overlapping (KARA 2, at 0, runs at every window).
+@protocol SGSingLeadBacking <NSObject>
+- (int)chunkFrames;
+- (int)strideFrames;
+- (BOOL)separateLeft:(const float *)left right:(const float *)right
+            leadLeft:(float *)leadLeft leadRight:(float *)leadRight
+         backingLeft:(float *)backingLeft backingRight:(float *)backingRight
+               error:(NSError **)error;
+- (SGSingKaraokeStats)stats;
+@end
+
+@interface SGSingKaraoke : NSObject <SGSingLeadBacking>
 - (instancetype)initWithModel:(MLModel *)model;
 // One prediction of silence on `model`, which Core ML spends allocating and specializing; its time in seconds, or
 // a negative number and `error` when the model failed or answered in a shape the separator does not read.
@@ -65,7 +88,11 @@ typedef NS_ENUM(NSInteger, SGSingKaraokeModelState) {
 // middle with Karaoke on. Cheap to call often; the work happens once.
 void SGSingKaraokeEnsure(void);
 // The loaded separator, nil until SGSingKaraokeModelReady.
-SGSingKaraoke *SGSingKaraokeShared(void);
+id<SGSingLeadBacking> SGSingKaraokeShared(void);
+// The model or where it runs was changed on the Karaoke page: the loaded one goes and the chosen one loads. And the
+// boost's choice changed.
+void SGSingKaraokeSelectionChanged(void);
+void SGSingKaraokeBoostChanged(void);
 // Run on the main thread whenever the state or the shared separator changes.
 void SGSingKaraokeSetChanged(void (^changed)(void));
 
@@ -80,3 +107,4 @@ NSString *SGSingKaraokeDebugText(void);
 // The model's bytes on the iPhone (download, unzipped and compiled), and their removal.
 long long SGSingKaraokeModelBytes(void);
 void SGSingKaraokeDeleteModel(void);
+
