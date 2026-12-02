@@ -562,13 +562,18 @@ static void *work(void *argument) {
         bool engaged = fabsf(balance - 0.5f) > 0.001f;
         SGSingKaraoke *karaoke = engaged ? currentKaraoke(engine) : nil;
         uint64_t end = start + kSGSingEngineHop;
-        if (karaoke && end >= kSGKaraokeChunkFrames && end - kSGKaraokeChunkFrames >= base) {
+        if (karaoke && end >= kSGKaraokeChunkFrames) {
             uint64_t chunkStart = end - kSGKaraokeChunkFrames;
             for (int c = 0; c < 2; c++) {
                 const float *ring = c ? engine->vocalsRight : engine->vocalsLeft;
                 uint64_t index = chunkStart % kRing, run = MIN((uint64_t)kSGKaraokeChunkFrames, kRing - index);
                 memcpy(engine->karaIn[c], ring + index, run * sizeof(float));
                 memcpy(engine->karaIn[c] + run, ring, (kSGKaraokeChunkFrames - run) * sizeof(float));
+            }
+            // After a flush the song before `base` is gone: the chunk starts with silence there, so lead and backing come
+            // back with the first window instead of after a chunk's worth of sound.
+            if (chunkStart < base) {
+                for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN((uint64_t)kSGKaraokeChunkFrames, base - chunkStart) * sizeof(float));
             }
             NSError *karaError;
             BOOL split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
