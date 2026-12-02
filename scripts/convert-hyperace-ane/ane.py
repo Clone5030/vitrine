@@ -241,6 +241,16 @@ try:
     y_ = np.atleast_2d(y_)
     y_ = np.concatenate([y_, y_], axis=0)[:2] if y_.shape[0] == 1 else y_[:2]
     wav8 = torch.from_numpy(np.ascontiguousarray(y_)).float()
+    try:
+        sp_, _ = librosa.load(librosa.example("libri1"), sr=44100, mono=True)
+        sp_ = np.resize(sp_, wav8.shape[1]).astype(np.float32)
+        sp_ = sp_ / (np.abs(sp_).max() + 1e-9) * 0.5
+        voice8 = torch.from_numpy(np.stack([sp_, sp_])).float()
+        wav8 = wav8 + voice8
+        print("PROBE mix = choice (instrumental) + speech; speech rms %.4f, music rms %.4f" % (float(voice8.pow(2).mean().sqrt()), float(torch.from_numpy(np.ascontiguousarray(y_)).pow(2).mean().sqrt())))
+    except Exception as e:
+        voice8 = None
+        print("PROBE speech load failed", repr(e)[:200])
     real = spectrum_of(wav8[:, 3 * 44100:3 * 44100 + n])
     print("real clip loaded", tuple(y_.shape), "rms %.4f" % float(np.sqrt((y_ ** 2).mean())))
 except Exception as e:
@@ -265,6 +275,21 @@ with torch.no_grad():
     for x in sorted(stats, key=lambda r: -r[3])[:6]:
         print("PROBE worst IN %s minvar %.2e frac<1e-4 %.2f frac<1e-6 %.2f maxabs %.1f" % x)
 
+    mags = []
+    hk2 = []
+    for name, m in ane.named_modules():
+        if len(list(m.children())) == 0:
+            def hk3(mod, inp, outp, name=name):
+                if torch.is_tensor(outp):
+                    mags.append((name, float(outp.abs().max()), float(outp.float().pow(2).mean().sqrt())))
+            hk2.append(m.register_forward_hook(hk3))
+    ane(probe)
+    for h_ in hk2:
+        h_.remove()
+    for r in sorted(mags, key=lambda r: -r[1])[:8]:
+        print("PROBE biggest activation %s max %.1f rms %.3f" % r)
+    print("PROBE activations over 60000: %d of %d" % (sum(1 for r in mags if r[1] > 60000), len(mags)))
+
     if real is not None:
         def spec_h(w, hop):
             st = torch.stft(w, 2048, hop, 2048, window=torch.hann_window(2048), center=True, return_complex=True)
@@ -285,6 +310,10 @@ with torch.no_grad():
         except Exception as e:
             print("PROBE own forward failed", repr(e)[:200])
         print("PROBE vocal rms: contract(441,2s) %.4f  native(512,2s) %.4f  native(512,8s) %.4f  hop441 8s %.4f  input %.4f" % tuple(float(x.pow(2).mean().sqrt()) for x in (A, B2, B8, A8, seg)))
+        if voice8 is not None:
+            tv = voice8[:, 3 * 44100:3 * 44100 + L2]
+            print("PROBE vocal SNR vs the true speech: contract(441,2s) %.1f dB, native(512,2s) %.1f dB, native(512,8s) %.1f dB, hop441 8s %.1f dB" % (snr(tv, A), snr(tv, B2), snr(tv, B8), snr(tv, A8)))
+            print("PROBE music-in-vocal-stem rms (lower is better): contract %.4f native2s %.4f native8s %.4f" % tuple(float((x - tv).pow(2).mean().sqrt()) for x in (A, B2, B8)))
         print("PROBE vs native 8 s (the MVSEP-like answer): contract(441, 2s) %.1f dB, native hop 2 s %.1f dB, hop 441 with 8 s %.1f dB" % (snr(B8, A), snr(B8, B2), snr(B8, A8)))
         print("PROBE instrumental (input minus vocals) vs native 8 s: contract %.1f dB, native hop 2 s %.1f dB" % (snr(seg - B8, seg - A), snr(seg - B8, seg - B2)))
     for label, build in (("all half", lambda c: c.half()),
@@ -318,6 +347,10 @@ print("CPU predict s", time.time() - t0)
 print("Core ML float16 vs PyTorch float32 (published): %.1f dB, finite %s" % (snr(ref, got), bool(torch.isfinite(got).all())))
 if real is not None:
     got2 = torch.from_numpy(m2.predict({"spectrum": real.numpy()})["vocals_spectrum"].astype(np.float32))
+    if voice8 is not None:
+        gw = wave_h(got2, 441, L2)
+        tv = voice8[:, 3 * 44100:3 * 44100 + L2]
+        print("PROBE Core ML fp16 vocal SNR vs true speech %.1f dB (fp32 contract %.1f dB)" % (snr(tv, gw), snr(tv, A)))
     print("PROBE Core ML float16 vs published on the real clip: %.1f dB; vocal energy share fp32 %.3f, Core ML %.3f" % (snr(ref_p, got2), float(ref_p.pow(2).sum() / real.pow(2).sum()), float(got2.pow(2).sum() / real.pow(2).sum())))
 
 # ---------------------------------------------------------------- where each operation would run
