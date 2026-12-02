@@ -8,7 +8,7 @@
 #import "Shared/AudioEffects/SGDSPEffects.h"
 
 enum {
-    kRing = kSGSingRate * 16,        // what the rings hold: the longest lead (10 s with a large model) and a window, with room to spare
+    kRing = kSGSingRate * 20,        // what the rings hold: the longest lead (10 s with a large model) and the longest window (8 s), with room to spare
     kLongestLead = kSGSingRate * 6,
     kShortestLead = kSGSingRate * 5 / 2,
 };
@@ -261,7 +261,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     int64_t want = MIN(working ? target : (int64_t)held, cap) - (int64_t)held;
     int64_t count = (int64_t)frames + MAX(-(int64_t)frames / 2, MIN(want, (int64_t)frames));
     count = MAX(count, (int64_t)frames - (int64_t)held);
-    count = MIN(count, (int64_t)(kRing - kSGSingWindowFrames) - (int64_t)held);
+    count = MIN(count, (int64_t)(kRing - kSGSingMaxWindowFrames) - (int64_t)held);
     if (count > 0) {
         // What this render plays and the lead does not hold is pulled whatever it is. The rest reads ahead, and a part of
         // it the mixer marks silent is sound Spotify has not decoded yet: it is not taken into the lead, and reading ahead
@@ -463,9 +463,9 @@ static void setKaraokeError(SGSingEngine *engine, NSString *error) {
 // The lead that keeps the vocals in ahead of what plays: a window, then the model's time and some spare.
 // `extraSeconds` is a large model's: its time, and how far behind the vocals its coverage runs (up to a stride and a hop);
 // the lead then runs to 10 s.
-static void updateTarget(SGSingEngine *engine, double modelSeconds, double extraSeconds) {
-    double lead = kSGSingWindowFrames + (modelSeconds * kLeadPerModelTime + kLeadSpare + extraSeconds) * kSGSingRate;
-    double longest = extraSeconds > 0 ? 10.0 * kSGSingRate : (double)kLongestLead;
+static void updateTarget(SGSingEngine *engine, double windowFrames, double modelSeconds, double extraSeconds) {
+    double lead = windowFrames + (modelSeconds * kLeadPerModelTime + kLeadSpare + extraSeconds) * kSGSingRate;
+    double longest = extraSeconds > 0 ? 10.0 * kSGSingRate : fmin(fmax((double)kLongestLead, windowFrames + 4.0 * kSGSingRate), 10.0 * kSGSingRate);
     atomic_store(&engine->targetLead, (unsigned)fmax(kShortestLead, fmin(lead, longest)));
 }
 
@@ -515,7 +515,8 @@ static void *work(void *argument) {
             dispatch_semaphore_wait(engine->wake, DISPATCH_TIME_FOREVER);
             continue;
         }
-        if (written < start + kSGSingWindowFrames) {
+        uint64_t W = (uint64_t)[separator windowFrames], H = (uint64_t)[separator hopFrames];
+        if (written < start + W) {
             if (written != lastWritten) {
                 lastWritten = written;
                 still = 0;
@@ -531,12 +532,12 @@ static void *work(void *argument) {
         }
         // Fallen behind what plays: the next window starts where the sound is, with nothing to crossfade with.
         if (start < played) start = previousEnd = played;
-        if (written < start + kSGSingWindowFrames) continue;
+        if (written < start + W) continue;
         for (int c = 0; c < 2; c++) {
             const float *ring = c ? engine->right : engine->left;
-            uint64_t index = start % kRing, run = MIN((uint64_t)kSGSingWindowFrames, kRing - index);
+            uint64_t index = start % kRing, run = MIN(W, kRing - index);
             memcpy(engine->window[c], ring + index, run * sizeof(float));
-            memcpy(engine->window[c] + run, ring, (kSGSingWindowFrames - run) * sizeof(float));
+            memcpy(engine->window[c] + run, ring, (W - run) * sizeof(float));
         }
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
         NSError *error;
@@ -555,7 +556,7 @@ static void *work(void *argument) {
         setError(engine, nil);
         // A value the model got wrong is silence, not a click or a channel gone quiet.
         for (int c = 0; c < 2; c++) {
-            for (int i = 0; i < kSGSingWindowFrames; i++) {
+            for (uint64_t i = 0; i < W; i++) {
                 if (!isfinite(engine->vocals[c][i])) engine->vocals[c][i] = 0;
             }
         }
@@ -565,7 +566,7 @@ static void *work(void *argument) {
         atomic_store(&engine->averageMicroseconds, average);
         if (atomic_load(&engine->generation) != generation) continue;   // flushed meanwhile: the window is gone
         // The rings past `ready` are the worker's: the render thread reads only below it.
-        for (uint64_t i = 0; i < kSGSingWindowFrames; i++) {
+        for (uint64_t i = 0; i < W; i++) {
             uint64_t position = start + i, index = position % kRing;
             float a = position < previousEnd ? (float)(position - start) / (float)(previousEnd - start) : 1;
             engine->vocalsLeft[index] = engine->vocalsLeft[index] * (1 - a) + engine->vocals[0][i] * a;
@@ -577,17 +578,17 @@ static void *work(void *argument) {
         float balance = loadFloat(&engine->balanceBits);
         bool engaged = fabsf(balance - 0.5f) > 0.001f;
         id<SGSingLeadBacking> karaoke = engaged ? currentKaraoke(engine) : nil;
-        uint64_t end = start + kSGSingEngineHop;
+        uint64_t end = start + H;
         // A large model (a stride above zero) runs once per stride, the chunks overlapping, and the lead covers what it
         // has run on: lead and backing reach `karaEnd`, not `end`. KARA 2 (stride 0) runs at every window.
         uint64_t chunkN = karaoke ? (uint64_t)[karaoke chunkFrames] : (uint64_t)kSGKaraokeChunkFrames;
         uint64_t stride = karaoke ? (uint64_t)[karaoke strideFrames] : 0;
         double extraLead = 0;
-        if (stride) extraLead = (double)(stride + kSGSingEngineHop) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
-        updateTarget(engine, average / 1e6, extraLead);
+        if (stride) extraLead = (double)(stride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
+        updateTarget(engine, (double)W, average / 1e6, extraLead);
         // Another model than the one that made the rings, or one that fell behind past a stride and a window or two (the
         // worker skipped ahead to what plays): the coverage starts over.
-        if ((karaoke && (int64_t)stride != lastStride) || (stride && karaOn && end > karaEnd + stride + 2 * kSGSingEngineHop)) {
+        if ((karaoke && (int64_t)stride != lastStride) || (stride && karaOn && end > karaEnd + stride + 2 * H)) {
             lastStride = karaoke ? (int64_t)stride : lastStride;
             if (karaOn) {
                 karaOn = false;
@@ -678,9 +679,9 @@ static void *work(void *argument) {
         }
         uint64_t readyTo = stride && karaOn ? MIN(end, karaEnd) : end;
         if (atomic_load(&engine->generation) == generation) atomic_store_explicit(&engine->ready, readyTo, memory_order_release);
-        measureLevels(engine, start, start + kSGSingEngineHop);
-        previousEnd = start + kSGSingWindowFrames;
-        start += kSGSingEngineHop;
+        measureLevels(engine, start, start + H);
+        previousEnd = start + W;
+        start += H;
     }
     return NULL;
 }
@@ -701,8 +702,8 @@ SGSingEngine *SGSingEngineCreate(void) {
     engine->backLeft = calloc(kRing, sizeof(float));
     engine->backRight = calloc(kRing, sizeof(float));
     for (int c = 0; c < 2; c++) {
-        engine->window[c] = calloc(kSGSingWindowFrames, sizeof(float));
-        engine->vocals[c] = calloc(kSGSingWindowFrames, sizeof(float));
+        engine->window[c] = calloc(kSGSingMaxWindowFrames, sizeof(float));
+        engine->vocals[c] = calloc(kSGSingMaxWindowFrames, sizeof(float));
         engine->karaIn[c] = calloc(kSGKaraokeChunkFrames, sizeof(float));
         engine->karaLead[c] = calloc(kSGKaraokeChunkFrames, sizeof(float));
         engine->karaBack[c] = calloc(kSGKaraokeChunkFrames, sizeof(float));
@@ -724,7 +725,7 @@ SGSingEngine *SGSingEngineCreate(void) {
             engine->room = NULL;
         }
     }
-    updateTarget(engine, 1, 0);
+    updateTarget(engine, kSGSingWindowFrames, 1, 0);
     atomic_store(&engine->leadCap, UINT_MAX);
     atomic_store(&engine->alive, true);
     if (!engine->left || !engine->right || !engine->vocalsLeft || !engine->vocalsRight || !engine->leadLeft || !engine->leadRight
