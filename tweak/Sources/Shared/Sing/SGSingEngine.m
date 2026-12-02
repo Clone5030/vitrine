@@ -595,7 +595,10 @@ static void *work(void *argument) {
                 atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
             }
         }
-        if (karaoke && end >= chunkN && (!stride || !karaOn || end >= karaEnd + stride)) {
+        // In the background a large model gets no GPU from iOS: its stage stays off, and the vocals play as they are, until the app
+        // is back on screen. KARA 2 (stride 0) does not use the GPU alone and keeps running.
+        bool paused = karaoke && stride && SGSingKaraokeBackgrounded();
+        if (karaoke && !paused && end >= chunkN && (!stride || !karaOn || end >= karaEnd + stride)) {
             uint64_t chunkEnd = stride && karaOn ? karaEnd + stride : end;
             uint64_t chunkStart = chunkEnd - chunkN;
             for (int c = 0; c < 2; c++) {
@@ -668,7 +671,7 @@ static void *work(void *argument) {
                 karaOn = true;
                 atomic_store_explicit(&engine->karaBase, chunkStart, memory_order_release);
             }
-        } else if (karaOn && !(karaoke && stride)) {
+        } else if (karaOn && !(karaoke && stride && !paused)) {
             karaOn = false;
             karaEnd = 0;
             atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
