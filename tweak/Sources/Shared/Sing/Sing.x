@@ -586,8 +586,17 @@ float SGSingLevel(void) {
     return stored ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
 }
 
+static void flush(NSString *why);   // further down
+
+// The three stops the level sits at: the vocals gone (0), as the song has them (1) or the vocals alone (2), or none of them.
+static int levelStop(float level) {
+    return level < 0.05f ? 0 : fabsf(level - 1) < 0.05f ? 1 : level > 1.95f ? 2 : -1;
+}
+
 void SGSetSingLevel(float level) {
     level = fmaxf(0, fminf(level, 2));
+    int before = levelStop(SGSingLevel()), after = levelStop(level);
+    if (after >= 0 && before != after && SGSingOn()) flush(@"the mode changed");
     [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLevel(engine, level);
