@@ -1,14 +1,13 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
 // (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
 // level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (Best quality or Light, the chosen one's download and removal, and the other's removal), spatial voice's page (its preview, SGSpatialPreview.m, and its switch), and Runs on under
+// model (Best quality, Light or HyperACE (test), the chosen one's download and removal, and the others' removal), spatial voice's page (its preview, SGSpatialPreview.m, and its switch), and Runs on under
 // Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
 // the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
 // its slider sets are heard at once; popped, covered or in the background, the page no longer counts.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
-#import "SGSingKaraoke.h"
 #import "SGSingEngine.h"
 #import "Sing.h"
 #import <sys/utsname.h>
@@ -87,9 +86,11 @@ static void modelTapped(UITableViewController *page) {
                                  update ? @"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. " : @"",
                                  SGSingModelSizeText()];
             if (untestedChip()) {
-                message = [message stringByAppendingString:SGSingChosenModel() == SGSingModelLight
-                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the HyperACE test model."
-                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the HyperACE test model has a better chance."];
+                message = [message stringByAppendingString:SGSingChosenModel() == SGSingModelFull
+                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; a smaller model has a better chance."
+                    : SGSingChosenModel() == SGSingModelLight
+                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model."
+                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the HyperACE test model."];
             }
             NSString *title = SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
                                                        : (update ? @"Download the update?" : @"Download the voice model?");
@@ -235,7 +236,7 @@ UIViewController *SGSingSettingsPage(void) {
     });
     remove.color = SGRed();
     remove.visible = ^BOOL { return SGSingModelCurrentState() == SGSingModelReady || SGSingModelPausedBytes() > 0; };
-    // The two models, picked on the page: the rows below follow the one with the checkmark.
+    // The three models, picked on the page: the rows below follow the one with the checkmark.
     SGModRow *(^choice)(NSString *, NSString *, SGSingModelKind) = ^SGModRow *(NSString *title, NSString *format, SGSingModelKind kind) {
         SGModRow *row = SGActionRow(title, [NSString stringWithFormat:format, SGSingModelSizeTextOf(kind)], ^{
             if (SGSingChosenModel() == kind) return;
@@ -252,12 +253,13 @@ UIViewController *SGSingSettingsPage(void) {
         return row;
     };
     SGModRow *full = choice(@"Best quality", @"The full model, %@: the cleanest result, for recent iPhones", SGSingModelFull);
-    SGModRow *light = choice(@"HyperACE (test)", @"The HyperACE v2 vocals model, %@, on trial as the voice model: how it runs and sounds is in the debug report",
+    SGModRow *light = choice(@"Light", @"A small model, %@, for older iPhones: more of the voice is left in, and the music dips under it",
                              SGSingModelLight);
-    SGModRow *other = SGStatActionRow(@"Remove the other model", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
-        NSString *name = SGSingChosenModel() == SGSingModelFull ? @"HyperACE (test)" : @"Best quality";
-        ask(@"Remove the other model?", [NSString stringWithFormat:@"%@ is not in use. Removing it frees %@, and choosing it again downloads it again.",
-                                         name, bytes(SGSingOtherModelBytes())],
+    SGModRow *hyperace = choice(@"HyperACE (test)", @"The HyperACE v2 vocals model, %@, on trial as the voice model: how it runs and sounds is in the debug report",
+                                SGSingModelHyperACE);
+    SGModRow *other = SGStatActionRow(@"Remove the other models", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
+        ask(@"Remove the other models?", [NSString stringWithFormat:@"The models not in use go. Removing them frees %@, and choosing one again downloads it again.",
+                                          bytes(SGSingOtherModelBytes())],
             @"Remove", YES, ^{
                 SGSingDeleteOtherModel();
                 [page refreshVisibility];
@@ -280,69 +282,23 @@ UIViewController *SGSingSettingsPage(void) {
     units.chosen = ^(NSInteger index) { SGSingComputeUnitsChanged(); };
     SGModRow *prepare = SGSwitchRow(@"Prepare after updates",
                                     @"Readies the Neural Engine in the background after Vitrine or iOS updates, so Karaoke starts at full speed", SGKeySingPrepareAhead);
-    // The lead/backing balance within the vocals: the middle is both, as separated; left the lead only, right the
-    // backing only. Off the middle the lead/backing model downloads once (Wi-Fi only) and splits the vocals live.
-    SGModRow *balance = SGSliderRow(@"Lead / backing", @"The middle leaves the vocals as the song has them",
-                                    0, 100, 5, ^double { return SGSingBalance() * 100; }, ^(double value) {
-        SGSetSingBalance(value / 100);
-    }, ^NSString *(double value) {
-        if (value <= 0) return @"Lead only";
-        if (value >= 100) return @"Backing only";
-        if (value == 50) return @"Both, as sung";
-        double lead = value < 50 ? 100 : 2 * (100 - value), backing = value > 50 ? 100 : 2 * value;
-        return [NSString stringWithFormat:@"Lead %.0f%% · backing %.0f%%", lead, backing];
-    });
-    SGModRow *karaokePick = SGChoiceRow(@"Separator", @"KARA 2 is small and fast. The large ones are slower and cleaner, and download 95 MB once on Wi-Fi",
-                                        SGKeySingKaraokeModel, @[@"KARA 2 (default)", @"anvuew (large)", @"frazer (large)"], 0);
-    karaokePick.chosen = ^(NSInteger index) { SGSingKaraokeSelectionChanged(); [page.tableView reloadData]; };
-    SGModRow *karaokeUnits = SGChoiceRow(@"Large model runs on", @"The voice model keeps the Neural Engine, so the GPU is the default",
-                                         SGKeySingKaraokeUnits, @[@"GPU", @"Neural Engine", @"GPU and Neural Engine"], 0);
-    karaokeUnits.chosen = ^(NSInteger index) { SGSingKaraokeSelectionChanged(); [page.tableView reloadData]; };
-    SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: 2x with KARA 2, none with a large model",
-                                         SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
-    karaokeBoost.chosen = ^(NSInteger index) { SGSingKaraokeBoostChanged(); };
-    SGModRow *backingOnlyMix = SGOptionRow(@"Backing only skips the voice model", @"Past the middle, a large lead/backing model runs on the whole song and the voice model rests: cooler, and may sound rougher. KARA 2 ignores it", SGKeySingBackingOnlyMix);
-    SGModRow *karaokeModel = SGStatActionRow(@"Lead/backing model", nil, ^NSString *{ return SGSingKaraokeStatusText(); }, ^{
-        SGSingKaraokeModelState state = SGSingKaraokeModelCurrentState();
-        if (state == SGSingKaraokeModelMissing || state == SGSingKaraokeModelFailed) {
-            SGSingKaraokeEnsure();
-            [page.tableView reloadData];
-        } else if (state == SGSingKaraokeModelReady) {
-            tell(@"Lead/backing model", @"Downloaded and ready. The Lead / backing slider uses it as soon as it leaves the middle.");
-        }
-    });
-    SGModRow *karaokeDebug = SGStatRow(@"Lead/backing debug", ^NSString *{ return SGSingKaraokeDebugText() ?: @"Not run yet"; });
-    SGModRow *karaokeReport = SGActionRow(@"Lead/backing debug report", @"Counters, what the model and the lead are doing, and the last events: tap to read and copy", ^{
-        NSString *report = SGSingDebugReport();
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Debug report" message:report preferredStyle:UIAlertControllerStyleAlert];
+    SGModRow *report = SGActionRow(@"Debug report", @"Counters, what the model and the lead are doing, and the last events: tap to read and copy", ^{
+        NSString *text = SGSingDebugReport();
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Debug report" message:text preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"Copy" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
-            UIPasteboard.generalPasteboard.string = report;
+            UIPasteboard.generalPasteboard.string = text;
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
-    SGModRow *karaokeRemove = SGActionRow(@"Remove lead/backing model", nil, ^{
-        ask(@"Remove the lead/backing model?", [NSString stringWithFormat:@"It frees %@. The Lead / backing slider downloads it again when it leaves the middle.",
-                                            bytes(SGSingKaraokeModelBytes())],
-            @"Remove", YES, ^{
-                SGSingKaraokeDeleteModel();
-                [page.tableView reloadData];
-                [page refreshVisibility];
-            });
-    });
-    karaokeRemove.color = SGRed();
-    karaokeRemove.visible = ^BOOL { return SGSingKaraokeModelBytes() > 0; };
 
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Lead / backing", @[balance, karaokePick, karaokeUnits, karaokeBoost, backingOnlyMix, karaokeModel, karaokeDebug, karaokeReport, karaokeRemove],
-                       @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB, or a large "
-                       @"BS-RoFormer, 95 MB, which sounds cleaner and needs a lot more of the iPhone), downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
-        SGNotedSection(@"Voice model", @[full, light, model, remove, other],
+        SGNotedSection(@"Voice model", @[full, light, hyperace, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
         SGSection(nil, @[spatial]),
-        SGNotedSection(@"Advanced", @[units, prepare],
+        SGNotedSection(@"Advanced", @[units, prepare, report],
                        @"Karaoke turns a song's vocals down to sing over, or the rest down to hear the vocals alone, with a voice model that "
                        @"runs only on this iPhone: no audio leaves it. It listens a few seconds ahead of what plays, so the vocals change a "
                        @"few seconds after a song starts or after a seek."),
