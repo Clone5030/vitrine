@@ -1,6 +1,8 @@
 #import <Accelerate/Accelerate.h>
 #import <CoreML/CoreML.h>
 #import <mach/mach.h>
+#import <os/proc.h>
+#import <TargetConditionals.h>
 #import <os/lock.h>
 #import "Core/SGLog.h"
 #import "SGSingEngine.h"
@@ -30,7 +32,11 @@ NSString *SGSingMemoryText(void) {
     task_vm_info_data_t info;
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return @"footprint unknown";
-    return [NSString stringWithFormat:@"footprint %.2f GB, resident %.2f GB", info.phys_footprint / 1e9, info.resident_size / 1e9];
+    NSString *text = [NSString stringWithFormat:@"footprint %.2f GB, resident %.2f GB", info.phys_footprint / 1e9, info.resident_size / 1e9];
+#if TARGET_OS_IOS
+    text = [text stringByAppendingFormat:@", %.2f GB left before iOS ends the app", os_proc_available_memory() / 1e9];
+#endif
+    return [text stringByAppendingFormat:@", Low Power Mode %@", NSProcessInfo.processInfo.lowPowerModeEnabled ? @"on" : @"off"];
 }
 
 // Where bin `bin` of channel `channel` at STFT frame `frame` starts in the model's layout (its real part;
@@ -302,3 +308,4 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
 }
 
 @end
+
