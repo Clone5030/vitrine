@@ -30,6 +30,8 @@ enum { kHistory = 1024, kAsked = 8 };
 static const uint64_t kReserve = kSGSingRate * 12 / 100;
 static const uint64_t kReturn = kSGSingEngineHop;
 static const uint64_t kBudget = kSGSingRate * 8;
+// The RMS under which a chunk of the vocals stem counts as quiet (about -54 dBFS): the large model does not run on it.
+static const double kQuietChunk = 0.002;
 // The loudness the Sing page draws: per tenth of a second of the song, kept for the last kLevelSlots of them.
 enum { kLevelBlock = kSGSingRate / 10, kLevelSlots = 128 };
 // How often the worker looks for a new window; and after this many looks at a `written` that has not moved (0.5 s,
@@ -117,7 +119,8 @@ struct SGSingEngine {
     float *karaIn[2], *karaLead[2], *karaBack[2];   // a karaoke chunk and its split
 
     _Atomic uint64_t windows, failures, dryFrames, averageMicroseconds;
-    _Atomic uint64_t karaChunks, karaFailures, karaAverageMicroseconds;
+    _Atomic uint64_t karaChunks, karaFailures, karaAverageMicroseconds, karaSkipped;
+    atomic_bool karaHeld;
 
     // The worker's loudness of the vocals and the rest per block, the block's number written last; and the next
     // block it measures.
@@ -527,7 +530,8 @@ static void *karaWork(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.karaoke");
     uint64_t epoch = UINT64_MAX, karaEnd = 0;
-    bool karaOn = false;
+    bool karaOn = false, held = false;
+    CFAbsoluteTime cooldownUntil = 0;
     while (atomic_load(&engine->alive)) {
         uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
         if (seen != epoch) {
@@ -538,13 +542,23 @@ static void *karaWork(void *argument) {
         float balance = loadFloat(&engine->balanceBits);
         id<SGSingLeadBacking> karaoke = fabsf(balance - 0.5f) > 0.001f ? currentKaraoke(engine) : nil;
         uint64_t stride = karaoke ? (uint64_t)[karaoke strideFrames] : 0;
-        bool active = stride && !SGSingKaraokeBackgrounded();
-        SGSingSeparator *separator = currentSeparator(engine);
-        uint64_t H = separator ? (uint64_t)[separator hopFrames] : (uint64_t)kSGSingEngineHop;
+        // The heat holds the stage off from thermal serious until the phone is back to fair; a stage that fell behind what
+        // plays waits 20 s before it starts again, so it cannot bounce on and off.
+        NSProcessInfoThermalState heat = NSProcessInfo.processInfo.thermalState;
+        if (heat >= NSProcessInfoThermalStateSerious) held = true;
+        else if (heat <= NSProcessInfoThermalStateFair) held = false;
+        atomic_store(&engine->karaHeld, held && stride > 0);
         uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
-        // Off, in the background, or fallen behind past a stride and a window or two: the stage goes off and the vocals play
-        // as they are until a chunk covers the newest of them.
-        if (karaOn && (!active || end > karaEnd + stride + 2 * H)) {
+        uint64_t played = atomic_load_explicit(&engine->played, memory_order_relaxed);
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        // Behind: what the stage covers is about to be what plays, so the vocals would run out. Being behind the vocals
+        // is not that: they run up to the lead ahead of what plays.
+        bool behind = karaOn && karaEnd < played + kSGSingRate / 2;
+        if (behind) cooldownUntil = now + 20;
+        bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
+        // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
+        // the newest of them.
+        if (karaOn && (!active || behind)) {
             os_unfair_lock_lock(&engine->readyLock);
             if (atomic_load(&engine->karaEpoch) == epoch) {
                 atomic_store(&engine->karaOnShared, false);
@@ -574,9 +588,23 @@ static void *karaWork(void *argument) {
             for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN(chunkN, base - chunkStart) * sizeof(float));
         }
         NSError *karaError;
-        BOOL split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
-                                  leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
-                               backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
+        // A quiet chunk has nothing to split: the vocals are the stem, so what is left is silence in both.
+        double energy = 0;
+        for (int c = 0; c < 2; c++) {
+            for (uint64_t i = 0; i < chunkN; i++) energy += (double)engine->karaIn[c][i] * engine->karaIn[c][i];
+        }
+        BOOL split = YES;
+        if (sqrt(energy / (2.0 * (double)chunkN)) < kQuietChunk) {
+            for (int c = 0; c < 2; c++) {
+                memset(engine->karaLead[c], 0, chunkN * sizeof(float));
+                memset(engine->karaBack[c], 0, chunkN * sizeof(float));
+            }
+            atomic_fetch_add(&engine->karaSkipped, 1);
+        } else {
+            split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
+                                 leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
+                              backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
+        }
         if (!split) {   // no second try: the chunk passes as all lead and no backing
             atomic_fetch_add(&engine->karaFailures, 1);
             setKaraokeError(engine, karaError.localizedDescription ?: @"The lead/backing model failed");
@@ -1057,6 +1085,8 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
         .karaChunks = atomic_load(&engine->karaChunks),
         .karaFailures = atomic_load(&engine->karaFailures),
         .karaAverageMS = atomic_load(&engine->karaAverageMicroseconds) / 1000.0,
+        .karaSkipped = atomic_load(&engine->karaSkipped),
+        .karaHeld = atomic_load(&engine->karaHeld),
         .karaokeMixing = atomic_load(&engine->karaBase) != UINT64_MAX,
     };
 }
