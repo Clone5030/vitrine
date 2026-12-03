@@ -993,6 +993,7 @@ NSString *SGSingDebugReport(void) {
                          : stats.karaOffSeconds ? [NSString stringWithFormat:@"off for %llu more s: it fell behind the song", stats.karaOffSeconds]
                          : @"not held", stats.karaSkipped];
     [report appendFormat:@"Memory: %@ · thermal %s\n", SGSingMemoryText(), SGSingThermalName()];
+    [report appendFormat:@"Lead/backing model status: %@\n", SGSingKaraokeStatusText()];
     [report appendFormat:@"Lead/backing model: %@ · compute units: all (Core ML picks among the Neural Engine, GPU and CPU)\n",
                          SGSingKaraokeDebugText() ?: @"not run"];
     [report appendFormat:@"Lead held %.2f s (target %.2f s) · separated ahead of what plays now %.2f s", stats.lead, stats.targetLead, stats.ready];
@@ -1293,8 +1294,9 @@ static void watch(void) {
     // The queue's next track, up to a crossfade early, is reached: its lead is kept.
     static NSString *expected;
     double slack = kEndSlack + kWatchEvery + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
-    if (another && sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
-        flush(@"another track was played");
+    BOOL playedOut = sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack;
+    if (another && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
+        flush(playedOut ? @"another track was played" : @"another track began: the old track's held tail is dropped");
     }
     if (track) sg_lastTrack = track;
     expected = nextTrack(state);
