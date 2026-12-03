@@ -641,7 +641,7 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
 // Axis 1 is bin-major with the two channels interleaved (bin f of channel c at 2f + c), the last axis real then imaginary,
 // n_fft 2048, hop 441, a periodic Hann window, centered with reflect padding, T read off the model's input (201 frames for
 // two seconds). Stem 0 is the lead vocal (rows 0 to 2049); the backing is the vocals less the lead. The engine runs it
-// once per kANStride frames, the chunks overlapping by a tenth.
+// once per kANStride frames, the chunks overlapping by half.
 enum {
     kANFFT = 2048,
     kANHop = 441,
@@ -731,7 +731,7 @@ static BOOL anPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     _lock = OS_UNFAIR_LOCK_INIT;
     _frames = anFramesOf(model);
     _chunk = (_frames - 1) * kANHop;
-    _stride = _chunk * 9 / 10;
+    _stride = _chunk / 2;   // half a window: each sound is heard away from the edges of a window, where the model has least context
     _forward = vDSP_DFT_zrop_CreateSetup(NULL, kANFFT, vDSP_DFT_FORWARD);
     _inverse = vDSP_DFT_zrop_CreateSetup(_forward, kANFFT, vDSP_DFT_INVERSE);
     size_t padded = (size_t)_chunk + 2 * kANPad, floats = (size_t)2 * kANBins * _frames * 2;
