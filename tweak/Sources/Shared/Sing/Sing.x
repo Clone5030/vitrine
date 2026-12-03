@@ -976,7 +976,10 @@ NSString *SGSingDebugReport(void) {
     [report appendFormat:@"Voice model: %@ · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
                          separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
                          (separator ? (double)[separator hopFrames] : (double)kSGSingEngineHop) * 1000.0 / kSGSingRate, stats.failures];
-    [report appendFormat:@"Backing only skips the voice model: %@\n", [NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix] ? @"on (large model on the whole song, past the middle)" : @"off"];
+    [report appendFormat:@"Backing only skips the voice model: %@\n",
+                         ![NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix] ? @"off"
+                         : stats.karaMixOn ? @"on, the large model is on the whole song now"
+                         : @"on, not on the whole song now (the slider is not past the middle or the stage is off)"];
     [report appendFormat:@"Backing stage: %@ · %llu quiet chunks skipped\n",
                          stats.karaHeld ? @"held off while the phone is hot (thermal serious or worse)"
                          : stats.karaOffSeconds ? [NSString stringWithFormat:@"off for %llu more s: it fell behind the song", stats.karaOffSeconds]
