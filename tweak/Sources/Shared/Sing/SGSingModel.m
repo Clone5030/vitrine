@@ -21,9 +21,8 @@
 #import "Sing.h"
 
 static NSString *const kRepo = @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing/resolve/main/";
-// The HyperACE test build in the light slot (this branch only): the conversion workflow's release, its five
-// files flat, "/" as "__".
-static NSString *const kLightRepo = @"https://github.com/Clone5030/vitrine/releases/download/hyperace-model-w4/";
+// The HyperACE test build: the conversion workflow's release, its five files flat, "/" as "__".
+static NSString *const kHyperACERepo = @"https://github.com/Clone5030/vitrine/releases/download/hyperace-model-w4/";
 static const int kRetries = 3;
 // Room the download leaves on the disk besides itself.
 static const long long kSpareSpace = 64ll * 1000 * 1000;
@@ -44,8 +43,15 @@ static const SGSingFile kFullFiles[kFileCount] = {
     {@"model.mil", 1346642, "957024c1075fe331f7ca3410b8bf5e2f83a58c61763caf154729829ce0a92d08"},
     {@"weights/weight.bin", 209077208, "bb4a0effafb5121b9aaa5ea96371fa14d0d8dc30a5ae44a93e0c15a2f4077635"},
 };
-// unwa's BS-Roformer HyperACE v2 vocals in the light slot (this branch only), scripts/convert-hyperace-ane/ane.py (Neural Engine layout).
 static const SGSingFile kLightFiles[kFileCount] = {
+    {@"metadata.json", 2383, "757200c870bd4c5e5b70130c9edbd60029bd81c779b504c57ddcd624597f30e9"},
+    {@"coremldata.bin", 484, "e533e0c22c3f185e5b8871d2b897111e64420736daa7dc7c239206ca2519d428"},
+    {@"analytics/coremldata.bin", 243, "205b1d1d16603c69b4abdfa54b29df71164a16ca4f16a1cf436e7e33ce0b1407"},
+    {@"model.mil", 715945, "d3b62a7972344d1a8eec5de8a21130a19272738bce1135871d8bab098585a841"},
+    {@"weights/weight.bin", 30040968, "ad460549f68898eab7fe946e9675efaa2551d37b93f73796958c73d4881897fc"},
+};
+// unwa's BS-Roformer HyperACE v2 vocals, scripts/convert-hyperace-ane/ane.py (Neural Engine layout).
+static const SGSingFile kHyperACEFiles[kFileCount] = {
     {@"metadata.json", 2513, "8fe6f27b1f6e7a3f42948161050d7fb5e94d8fcfaf8067072d7ceac475234453"},
     {@"coremldata.bin", 434, "a76d69b5cbafaadb6e768d2e7d47fbe6e2bd534c2374cd766c886656ab219fe4"},
     {@"analytics/coremldata.bin", 243, "9cdbcb1d56bdee60aec4a1f010c3d446c34918efe9b33a446ec35719fa63e5f3"},
@@ -64,6 +70,7 @@ typedef struct {
 static const SGSingModelFiles kModels[] = {
     {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kFullFiles},
     {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles},
+    {@"separator-hyperace.mlmodelc", @"download-hyperace", @"spotifyglass.sing.hyperace.downloadPaused", kHyperACEFiles},
 };
 // The old model's, checked by size only: it was checked as it came in.
 static const SGSingFile kOldFiles[] = {
@@ -80,7 +87,8 @@ NSString *const SGSingChangedNotification = @"SGSingChangedNotification";
 static NSUInteger sg_modelGeneration;
 
 SGSingModelKind SGSingChosenModel(void) {
-    return [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel] == SGSingModelLight ? SGSingModelLight : SGSingModelFull;
+    NSInteger kind = [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel];
+    return kind >= SGSingModelFull && kind <= SGSingModelHyperACE ? (SGSingModelKind)kind : SGSingModelFull;
 }
 
 static const SGSingModelFiles *chosen(void) {
@@ -183,7 +191,7 @@ static BOOL sg_waitingForNetwork;   // offline, or on cellular unless allowed: t
 static BOOL sg_cellular;            // the download may use cellular and Low Data Mode networks
 static BOOL sg_checking;            // the weights' checksum is being read
 // Removals of each model (kModels' order), main thread: a stopped download's late resume data checks it.
-static NSUInteger sg_removals[2];
+static NSUInteger sg_removals[3];
 
 @implementation SGSingDownloader {
     NSURLSession *_session;
@@ -242,10 +250,10 @@ static NSUInteger sg_removals[2];
 }
 
 - (NSURL *)fileURL {
-    // The light slot's HyperACE test build comes from the repo's release, whose assets are flat, "/" as "__".
-    if (self.model->files == kLightFiles) {
+    // The HyperACE test build comes from the repo's release, whose assets are flat, "/" as "__".
+    if (self.model->files == kHyperACEFiles) {
         NSString *flat = [self.model->files[self.file].path stringByReplacingOccurrencesOfString:@"/" withString:@"__"];
-        return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@", kLightRepo, flat]];
+        return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@", kHyperACERepo, flat]];
     }
     return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", kRepo, self.model->folder, self.model->files[self.file].path]];
 }
@@ -572,10 +580,6 @@ static NSArray<NSURL *> *filesOf(const SGSingModelFiles *model) {
     return urls;
 }
 
-static const SGSingModelFiles *unchosen(void) {
-    return &kModels[SGSingChosenModel() == SGSingModelFull ? SGSingModelLight : SGSingModelFull];
-}
-
 static void removeModel(const SGSingModelFiles *model) {
     sg_removals[model - kModels]++;
     long long freed = 0;
@@ -593,16 +597,23 @@ void SGSingDeleteModel(void) {
 
 long long SGSingOtherModelBytes(void) {
     NSFileManager *files = NSFileManager.defaultManager;
+    const SGSingModelFiles *chosenOne = chosen();
     long long bytes = 0;
-    for (NSURL *url in filesOf(unchosen())) {
-        if ([files fileExistsAtPath:url.path]) bytes += bytesIn(url);
+    for (size_t i = 0; i < sizeof kModels / sizeof kModels[0]; i++) {
+        if (&kModels[i] == chosenOne) continue;
+        for (NSURL *url in filesOf(&kModels[i])) {
+            if ([files fileExistsAtPath:url.path]) bytes += bytesIn(url);
+        }
     }
     return bytes;
 }
 
-// No download of it runs: choosing the other model stopped it.
+// No download of them runs: choosing a model stopped the one before it.
 void SGSingDeleteOtherModel(void) {
-    removeModel(unchosen());
+    const SGSingModelFiles *chosenOne = chosen();
+    for (size_t i = 0; i < sizeof kModels / sizeof kModels[0]; i++) {
+        if (&kModels[i] != chosenOne) removeModel(&kModels[i]);
+    }
 }
 
 void SGSingRemoveOldModel(void) {
