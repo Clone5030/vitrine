@@ -152,6 +152,7 @@ BOOL SGSingAnchorStageActive(void) { return atomic_load(&sg_anchorStageActive); 
 #endif
 
 static void debugEvent(NSString *text);   // the Karaoke page's debug report, further down
+static void flush(NSString *why);   // further down
 
 static OSStatus stage(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context) {
     SGSingEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
@@ -543,6 +544,7 @@ BOOL SGSingOn(void) {
 }
 
 void SGSetSingOn(BOOL on) {
+    if (SGSingOn() != on) flush(on ? @"Karaoke switched on" : @"Karaoke switched off");
     SGSetEnabled(SGKeySing, on);
     sg_stopped = nil;
     sg_stopKind = SGSingStopNone;
@@ -582,8 +584,8 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
 }
 
 float SGSingLevel(void) {
-    NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingLevel];
-    return stored ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
+    (void)kDefaultLevel;   // this build has one mode: the level is always as the song has it
+    return 1;
 }
 
 static void flush(NSString *why);   // further down
@@ -594,7 +596,7 @@ static int levelStop(float level) {
 }
 
 void SGSetSingLevel(float level) {
-    level = fmaxf(0, fminf(level, 2));
+    level = 1;
     int before = levelStop(SGSingLevel()), after = levelStop(level);
     if (after >= 0 && before != after && SGSingOn()) flush(@"the mode changed");
     [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
@@ -604,12 +606,11 @@ void SGSetSingLevel(float level) {
 }
 
 float SGSingBalance(void) {
-    NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingBalance];
-    return stored ? fmaxf(0, fminf(stored.floatValue, 1)) : 0.5f;
+    return 1;   // this build has one mode: the backing only, the lead taken out
 }
 
 void SGSetSingBalance(float balance) {
-    balance = fmaxf(0, fminf(balance, 1));
+    balance = 1;
     [NSUserDefaults.standardUserDefaults setFloat:balance forKey:SGKeySingBalance];
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetBalance(engine, balance);
@@ -968,10 +969,7 @@ static void debugSample(SGSingEngine *engine) {
             debugNote([NSString stringWithFormat:@"lead/backing %@", stats.karaokeMixing ? @"on" : @"off"]);
             karaoke = stats.karaokeMixing;
         }
-        if (stats.failures != failures) {
-            debugNote([NSString stringWithFormat:@"voice model failed %llu window(s)", stats.failures - failures]);
-            failures = stats.failures;
-        }
+        failures = stats.failures;
         if (stats.karaFailures != karaFailures) {
             debugNote([NSString stringWithFormat:@"lead/backing model failed %llu chunk(s)", stats.karaFailures - karaFailures]);
             karaFailures = stats.karaFailures;
@@ -985,21 +983,13 @@ static void debugSample(SGSingEngine *engine) {
 
 NSString *SGSingDebugReport(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
-    SGSingSeparator *separator = SGSingLoaderSeparator();
-    NSMutableString *report = [NSMutableString stringWithFormat:@"Lead/backing slider %.0f%% (0 lead only, 100 backing only) · thermal %s · Runs on: %@\n",
-                               SGSingBalance() * 100, SGSingThermalName(), runsOnName()];
+    NSMutableString *report = [NSMutableString stringWithFormat:@"Karaoke: backing only, the lead taken out · thermal %s · Runs on: %@\n",
+                               SGSingThermalName(), runsOnName()];
     if (!engine) {
         [report appendString:@"Sing has not run yet.\n"];
         return report;
     }
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
-    [report appendFormat:@"Voice model: removed from this build (%@) · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
-                         separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
-                         (separator ? (double)[separator hopFrames] : (double)kSGSingEngineHop) * 1000.0 / kSGSingRate, stats.failures];
-    [report appendFormat:@"Backing only skips the voice model: %@\n",
-                         ![NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix] ? @"off"
-                         : stats.karaMixOn ? @"on, the large model is on the whole song now"
-                         : @"on, not on the whole song now (the slider is not past the middle or the stage is off)"];
     [report appendFormat:@"Backing stage: %@ · %llu quiet chunks skipped\n",
                          stats.karaHeld ? @"held off while the phone is hot (thermal serious or worse)"
                          : stats.karaOffSeconds ? [NSString stringWithFormat:@"off for %llu more s: it fell behind the song", stats.karaOffSeconds]
