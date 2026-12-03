@@ -939,7 +939,7 @@ static void debugEvent(NSString *text) {
 
 static void debugSample(SGSingEngine *engine) {
     static BOOL started, mixing, karaoke;
-    static unsigned long long failures, karaFailures;
+    static unsigned long long karaFailures;
     static char thermal[32];
     if (!engine) return;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
@@ -950,7 +950,6 @@ static void debugSample(SGSingEngine *engine) {
             started = YES;
             mixing = stats.mixing;
             karaoke = stats.karaokeMixing;
-            failures = stats.failures;
             karaFailures = stats.karaFailures;
             snprintf(thermal, sizeof thermal, "%s", heat);
         }
@@ -969,7 +968,6 @@ static void debugSample(SGSingEngine *engine) {
             debugNote([NSString stringWithFormat:@"lead/backing %@", stats.karaokeMixing ? @"on" : @"off"]);
             karaoke = stats.karaokeMixing;
         }
-        failures = stats.failures;
         if (stats.karaFailures != karaFailures) {
             debugNote([NSString stringWithFormat:@"lead/backing model failed %llu chunk(s)", stats.karaFailures - karaFailures]);
             karaFailures = stats.karaFailures;
