@@ -803,17 +803,37 @@ static void *karaWork(void *argument) {
         uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
         karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
         atomic_store(&engine->karaAverageMicroseconds, karaAverage);
-        uint64_t shift = karaOn && karaEnd > chunkStart ? chunkN - (karaEnd - chunkStart) : 0;
+        uint64_t overlap = karaOn && karaEnd > chunkStart ? karaEnd - chunkStart : 0;
+        uint64_t shift = overlap ? chunkN - overlap : 0;
+        // Quietest wins: where two chunks overlap, each 10 ms block takes the window that put less lead into the song, so a
+        // window that lets the lead leak through is overruled by the other. The pick glides between blocks. The inline
+        // karaoke path has always done this; the threaded path blended evenly and the lead leaked, most audible on a lone voice.
+        float quietA = -1, quietTarget = 1;
+        const uint64_t kQuietBlock = 441;
         for (uint64_t i = 0; i < chunkN; i++) {
             uint64_t position = chunkStart + i, index = position % kRing;
             // Where the new chunk and the one before overlap, each counts by how far from its own edges the sound is.
             float a = 1;
-            if (karaOn && position < karaEnd) {
+            if (overlap && position < karaEnd) {
                 float wNew = sinf((float)M_PI * ((float)i + 0.5f) / (float)chunkN);
                 float wOld = sinf((float)M_PI * ((float)(i + shift) + 0.5f) / (float)chunkN);
                 wNew *= wNew;
                 wOld *= wOld;
                 a = wNew / (wNew + wOld + 1e-9f);
+                if (i % kQuietBlock == 0 || quietA < 0) {
+                    double eNew = 0, eOld = 0;
+                    for (uint64_t k = i; k < MIN(chunkN, i + kQuietBlock) && chunkStart + k < karaEnd; k++) {
+                        uint64_t ringIndex = (chunkStart + k) % kRing;
+                        eNew += (double)engine->karaLead[0][k] * engine->karaLead[0][k] + (double)engine->karaLead[1][k] * engine->karaLead[1][k];
+                        eOld += (double)engine->leadLeft[ringIndex] * engine->leadLeft[ringIndex] + (double)engine->leadRight[ringIndex] * engine->leadRight[ringIndex];
+                    }
+                    float ratio = (float)(eNew / (eOld + 1e-9));   // energy ratio, 1 = the same
+                    float u = fminf(1, fmaxf(0, (ratio - 0.64f) / 0.9f));
+                    quietTarget = u < 0.5f ? 1 + (a - 1) * (u * 2) : a * (1 - (u - 0.5f) * 2);
+                    if (quietA < 0) quietA = quietTarget;
+                }
+                quietA += (quietTarget - quietA) * (1.0f / 220.0f);
+                a = quietA;
             }
             engine->leadLeft[index] = engine->leadLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
             engine->leadRight[index] = engine->leadRight[index] * (1 - a) + engine->karaLead[1][i] * a;
