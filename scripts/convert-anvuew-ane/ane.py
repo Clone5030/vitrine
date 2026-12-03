@@ -10,7 +10,7 @@
 # all blocks), the mask MLPs are two Linears deep with a GLU, and the model emits ONE stem (Vocals =
 # lead) so the backing is the complex residual. Only the dc-zero rule is folded into the last mask
 # Linear's rows, like HyperACE.
-import sys, os, shutil, subprocess, hashlib, time, json, math, collections
+import sys, os, copy, shutil, subprocess, hashlib, time, json, math, collections
 import numpy as np, torch, yaml, coremltools as ct
 import torch.nn as nn
 import torch.nn.functional as F
@@ -312,8 +312,9 @@ core = Ane(model, T2).eval()
 final = Hop(core).eval()
 with torch.no_grad():
     sp512 = spectrum_of_hop(audio.float(), 512)
-    o16 = final.half()(spec.half()).float()
-    print("PROBE resampled 441->512 spectrogram vs a true hop-512 one (synthetic): %.1f dB" % snr(sp512, final.x512))
+    final16 = copy.deepcopy(final).half()
+    o16 = final16(spec.half()).float()
+    print("PROBE resampled 441->512 spectrogram vs a true hop-512 one (synthetic): %.1f dB" % snr(sp512, final16.x512))
     print("PROBE emulated float16 vs float32 rewrite: %.1f dB, finite %s" % (snr(out[:, :2 * BINS], o16[:, :2 * BINS]), bool(torch.isfinite(o16).all())))
 
 traced = torch.jit.trace(final, spec, strict=False)
