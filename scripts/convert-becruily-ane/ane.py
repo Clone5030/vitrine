@@ -235,7 +235,7 @@ class Ane(nn.Module):
                 z = getattr(self, f"m{stem}_{i}_2")(torch.tanh(z))
                 z = getattr(self, f"m{stem}_{i}_3")(torch.tanh(z))     # (1, 2*dim_in, 1, T)
                 u, g = z.chunk(2, dim=1)
-                acc[:, BOFFS[i]:BOFFS[i + SIZES[i]]] += u * g.sigmoid()
+                acc[:, BOFFS[i]:BOFFS[i] + SIZES[i]] += u * g.sigmoid()
             acc = acc.reshape(1, 2 * BINS, 2, T).permute(0, 1, 3, 2)   # (1, 2050, T, 2) complex mask
             sr, si, mr, mi = spectrum[..., 0], spectrum[..., 1], acc[..., 0], acc[..., 1]
             out.append(torch.stack([sr * mr - si * mi, sr * mi + si * mr], dim=-1))
