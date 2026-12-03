@@ -27,6 +27,8 @@
 // Threading: SGSingEngineRender on the render thread only, allocation and lock free; the worker is the
 // engine's own; everything else from any thread.
 #import <Foundation/Foundation.h>
+// Backing only past the middle: the large lead/backing model runs on the whole song and the voice model rests.
+#define SGKeySingBackingOnlyMix @"spotifyglass.sing.backingOnlyMix"
 #import <math.h>
 
 @class SGSingSeparator;
