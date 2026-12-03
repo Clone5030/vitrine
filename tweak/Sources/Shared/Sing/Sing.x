@@ -1338,9 +1338,8 @@ static void watch(void) {
     // The queue's next track, up to a crossfade early, is reached: its lead is kept.
     static NSString *expected;
     double slack = kEndSlack + kWatchEvery + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
-    BOOL playedOut = sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack;
-    if (another && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
-        flush(playedOut ? @"another track was played" : @"another track began: the old track's held tail is dropped");
+    if (another && sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
+        flush(@"another track was played");
     }
     if (track) sg_lastTrack = track;
     expected = nextTrack(state);
