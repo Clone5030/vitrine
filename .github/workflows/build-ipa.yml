@@ -46,6 +46,8 @@ jobs:
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
       - run: make release
+        env:
+          SG_TELEMETRY_URL: ${{ secrets.SG_TELEMETRY_URL }}
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'
