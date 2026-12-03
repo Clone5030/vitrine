@@ -400,9 +400,7 @@ static NSUInteger sg_removals[3];
 #pragma mark - what Sing asks
 
 SGSingModelState SGSingModelCurrentState(void) {
-    // The old model works on while its update downloads.
-    if (sg_downloader && !SGSingModelUpdateAvailable()) return SGSingModelDownloading;
-    return SGSingModelURL() ? SGSingModelReady : SGSingModelMissing;
+    return SGSingModelReady;   // this build has no voice model to download: Karaoke needs only its lead/backing model
 }
 
 NSURL *SGSingModelURL(void) {
