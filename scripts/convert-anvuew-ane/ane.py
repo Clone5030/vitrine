@@ -93,6 +93,7 @@ class PW(nn.Module):
             b = b[rows] if b is not None else None
         if scale is not None:
             w = w * scale[:, None]
+            b = b * scale if b is not None else None
         self.conv = nn.Conv2d(w.shape[1], w.shape[0], 1, bias=b is not None)
         self.conv.weight.data = w[:, :, None, None].contiguous()
         if b is not None:
