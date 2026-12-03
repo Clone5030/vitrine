@@ -12,6 +12,11 @@ on:
         default: artifacts
         type: choice
         options: [artifacts, filebin, both]
+      telemetry_url:
+        description: "Debug report address (optional)"
+        required: false
+        default: ""
+        type: string
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -47,7 +52,7 @@ jobs:
 
       - run: make release
         env:
-          SG_TELEMETRY_URL: ${{ secrets.SG_TELEMETRY_URL }}
+          SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'
