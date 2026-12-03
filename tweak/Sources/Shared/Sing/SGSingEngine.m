@@ -555,6 +555,10 @@ NSArray<NSString *> *SGSingEngineDrainNotes(void) {
     return notes;
 }
 
+static _Atomic uint64_t sg_inflightChunk;   // the chunk the stage thread is inside the model for (0 when none)
+static _Atomic uint64_t sg_inflightSinceMS;   // when it began, in ms of CFAbsoluteTime
+static _Atomic bool sg_inflightBackground;    // the stage saw the app in the background when it began
+
 static void chunkLogAdd(NSString *text) {
     os_unfair_lock_lock(&sg_noteLock);
     if (!sg_chunkLog) sg_chunkLog = [NSMutableArray array];
@@ -565,8 +569,14 @@ static void chunkLogAdd(NSString *text) {
 
 NSString *SGSingEngineChunkLogText(void) {
     os_unfair_lock_lock(&sg_noteLock);
-    NSString *text = sg_chunkLog.count ? [sg_chunkLog componentsJoinedByString:@"\n"] : @"none yet";
+    NSMutableString *text = [NSMutableString stringWithString:sg_chunkLog.count ? [sg_chunkLog componentsJoinedByString:@"\n"] : @"none yet"];
     os_unfair_lock_unlock(&sg_noteLock);
+    uint64_t since = atomic_load(&sg_inflightSinceMS);
+    if (since) {
+        double running = CFAbsoluteTimeGetCurrent() - (double)since / 1000.0;
+        [text appendFormat:@"\nin the model now: chunk %llu has run %.1f s (began %@)", atomic_load(&sg_inflightChunk) + 1, running,
+                           atomic_load(&sg_inflightBackground) ? @"in the background" : @"in the foreground"];
+    }
     return text;
 }
 
@@ -585,6 +595,7 @@ static const char *heatName(NSProcessInfoThermalState state) {
 static void *karaWork(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.karaoke");
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     uint64_t epoch = UINT64_MAX, karaEnd = 0, levelNext = 0;
     bool karaOn = false, held = false, lastMix = false;
     CFAbsoluteTime cooldownUntil = 0, lastBehind = 0;
@@ -695,6 +706,9 @@ static void *karaWork(void *argument) {
         }
         NSError *karaError;
         CFAbsoluteTime chunkStarted = CFAbsoluteTimeGetCurrent();
+        atomic_store(&sg_inflightChunk, atomic_load(&engine->karaChunks));
+        atomic_store(&sg_inflightBackground, SGSingKaraokeBackgrounded());
+        atomic_store(&sg_inflightSinceMS, (uint64_t)(chunkStarted * 1000.0));
         // A quiet chunk has nothing to split: the vocals are the stem, so what is left is silence in both.
         double energy = 0;
         for (int c = 0; c < 2; c++) {
@@ -713,6 +727,7 @@ static void *karaWork(void *argument) {
                               backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
         }
         double chunkMS = (CFAbsoluteTimeGetCurrent() - chunkStarted) * 1000;
+        atomic_store(&sg_inflightSinceMS, 0);
         if (!split) {   // no second try: the chunk passes as all lead and no backing
             atomic_fetch_add(&engine->karaFailures, 1);
             setKaraokeError(engine, karaError.localizedDescription ?: @"The lead/backing model failed");
@@ -740,8 +755,18 @@ static void *karaWork(void *argument) {
         uint64_t chunks = atomic_fetch_add(&engine->karaChunks, 1);
         {
             uint64_t playedNow = atomic_load_explicit(&engine->played, memory_order_relaxed);
-            chunkLogAdd([NSString stringWithFormat:@"chunk %llu: %.0f ms, covers to %.2f s past what plays, stride %.2f s%s", chunks + 1, chunkMS,
-                         ((double)chunkEnd - (double)playedNow) / kSGSingRate, (double)stride / kSGSingRate, split ? "" : ", FAILED"]);
+            double eLead = 0, eBack = 0;
+            for (int c = 0; c < 2; c++) {
+                for (uint64_t i = 0; i < chunkN; i++) {
+                    eLead += (double)engine->karaLead[c][i] * engine->karaLead[c][i];
+                    eBack += (double)engine->karaBack[c][i] * engine->karaBack[c][i];
+                }
+            }
+            chunkLogAdd([NSString stringWithFormat:@"chunk %llu: %.0f ms, covers to %.2f s past what plays, stride %.2f s, lead %.0f%% and backing %.0f%% of the input, %s, Low Power Mode %s%s", chunks + 1, chunkMS,
+                         ((double)chunkEnd - (double)playedNow) / kSGSingRate, (double)stride / kSGSingRate,
+                         energy > 0 ? sqrt(eLead / energy) * 100 : 0.0, energy > 0 ? sqrt(eBack / energy) * 100 : 0.0,
+                         atomic_load(&sg_inflightBackground) ? "began in the background" : "began in the foreground",
+                         NSProcessInfo.processInfo.lowPowerModeEnabled ? "on" : "off", split ? "" : ", FAILED"]);
         }
         double karaMS = [karaoke stats].averageMS;
         uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
