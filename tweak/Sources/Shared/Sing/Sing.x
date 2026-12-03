@@ -675,8 +675,7 @@ NSString *SGSingStatusText(void) {
         case SGSingStateWaiting: return sg_resting ? @"As sung" : @"Ready";
         case SGSingStateBuffering: return @"Listening ahead";
         case SGSingStateSinging: {
-            SGSingSeparator *separator = SGSingLoaderSeparator();
-            NSString *words = separator && [separator stats].fast ? @"On, Neural Engine" : @"On, CPU";
+            NSString *words = @"On, anvuew";   // no voice model in this build: the lead/backing model is all there is
             // The balance off the middle: how the lead/backing model is coming, until it separates.
             if (fabsf(SGSingBalance() - 0.5f) > 0.001f && SGSingKaraokeModelCurrentState() != SGSingKaraokeModelReady)
                 words = [words stringByAppendingFormat:@" · lead/backing %@", SGSingKaraokeStatusText().lowercaseString];
