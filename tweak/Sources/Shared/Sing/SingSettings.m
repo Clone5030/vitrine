@@ -222,6 +222,7 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *memory = SGOptionRow(@"Ignore memory warnings", @"Keeps Karaoke going when iOS is low on memory, which may then close Spotify",
                                    SGKeySingIgnoreMemory);
     heat.changed = ^(BOOL on) { SGSetSingIgnoresHeat(on); };
+    SGModRow *telemetry = SGOptionRow(@"Send debug reports", @"Sends the Karaoke debug report, with the song playing but no account data, to the developer every 10 s, and at once on an event, while Sing runs", SGKeySingTelemetry);
     __block __weak SGModPage *page;
     SGModRow *model = SGStatActionRow(@"Voice model", nil, ^NSString *{ return modelValue(); }, ^{ modelTapped(page); });
     SGModRow *remove = SGActionRow(@"Remove voice model", nil, ^{
@@ -333,7 +334,7 @@ UIViewController *SGSingSettingsPage(void) {
 
     (void)@[full, light, hyperace, model, remove, other, units, prepare, spatial, karaokeDebug];   // karaokeDebug: one long line that ran out of its card; the Debug report has the same text   // the voice model is not in this build
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
-        SGSection(nil, @[sing, button, heat, memory]),
+        SGSection(nil, @[sing, button, heat, memory, telemetry]),
         SGNotedSection(@"Lead / backing", @[balance, karaokeBoost, karaokeModel, karaokeRemove],
                        @"Takes the lead vocal out of the whole song with anvuew's karaoke model (BS-RoFormer, about 97 MB), "
                        @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the song as it is."),
