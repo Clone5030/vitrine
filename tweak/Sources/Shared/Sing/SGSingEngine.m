@@ -98,6 +98,12 @@ struct SGSingEngine {
 
     // The worker's.
     pthread_t worker;
+    pthread_t karaWorker;         // runs a large lead/backing model (a stride above zero) apart from the vocal windows
+    os_unfair_lock readyLock;     // `ready` and what it is made of, one writer at a time
+    _Atomic uint64_t vocalEnd;    // where the vocals rings are final
+    _Atomic uint64_t karaEndShared;   // where the large model's lead and backing reach
+    _Atomic uint64_t karaEpoch;       // counts the worker's starts over: the karaoke thread's state is void when it moves
+    atomic_bool karaOnShared;         // the large model's lead and backing are in the rings
     atomic_bool alive;
     dispatch_semaphore_t wake;    // slept on while off, held or without a model; the setters and Destroy signal it
     atomic_bool sleeping;         // asleep on `wake` until `written` moves: the one render that moves it signals
@@ -489,6 +495,138 @@ static void measureLevels(SGSingEngine *engine, uint64_t start, uint64_t ready) 
     }
 }
 
+// `ready`: the vocals' end, held back to the large lead/backing model's end while its stage is on. readyLock held.
+static void publishReady(SGSingEngine *engine) {
+    uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
+    uint64_t to = atomic_load(&engine->karaOnShared) ? MIN(end, atomic_load(&engine->karaEndShared)) : end;
+    atomic_store_explicit(&engine->ready, to, memory_order_release);
+}
+
+// The worker starts over at `start`: the large model's coverage goes, and its thread learns of it by the epoch.
+static void startOver(SGSingEngine *engine, uint64_t start) {
+    os_unfair_lock_lock(&engine->readyLock);
+    atomic_fetch_add_explicit(&engine->karaEpoch, 1, memory_order_release);
+    atomic_store_explicit(&engine->vocalEnd, start, memory_order_release);
+    atomic_store(&engine->karaOnShared, false);
+    atomic_store(&engine->karaEndShared, 0);
+    atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
+    atomic_store_explicit(&engine->ready, start, memory_order_release);
+    os_unfair_lock_unlock(&engine->readyLock);
+}
+
+// The large lead/backing model, once per stride on its own thread: the vocal windows keep their pace while it runs, and a
+// chunk that fails passes as all lead without a second try. The vocals count as ready up to where its chunks reach.
+static void *karaWork(void *argument) {
+    SGSingEngine *engine = argument;
+    pthread_setname_np("spotifyglass.karaoke");
+    uint64_t epoch = UINT64_MAX, karaEnd = 0;
+    bool karaOn = false;
+    while (atomic_load(&engine->alive)) {
+        uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
+        if (seen != epoch) {
+            epoch = seen;
+            karaOn = false;
+            karaEnd = 0;
+        }
+        float balance = loadFloat(&engine->balanceBits);
+        id<SGSingLeadBacking> karaoke = fabsf(balance - 0.5f) > 0.001f ? currentKaraoke(engine) : nil;
+        uint64_t stride = karaoke ? (uint64_t)[karaoke strideFrames] : 0;
+        bool active = stride && !SGSingKaraokeBackgrounded();
+        SGSingSeparator *separator = currentSeparator(engine);
+        uint64_t H = separator ? (uint64_t)[separator hopFrames] : (uint64_t)kSGSingEngineHop;
+        uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
+        // Off, in the background, or fallen behind past a stride and a window or two: the stage goes off and the vocals play
+        // as they are until a chunk covers the newest of them.
+        if (karaOn && (!active || end > karaEnd + stride + 2 * H)) {
+            os_unfair_lock_lock(&engine->readyLock);
+            if (atomic_load(&engine->karaEpoch) == epoch) {
+                atomic_store(&engine->karaOnShared, false);
+                atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
+                publishReady(engine);
+            }
+            os_unfair_lock_unlock(&engine->readyLock);
+            karaOn = false;
+            karaEnd = 0;
+        }
+        uint64_t chunkN = active ? (uint64_t)[karaoke chunkFrames] : 0;
+        if (!active || end < chunkN || (karaOn && end < karaEnd + stride)) {
+            usleep(active ? 20000 : 50000);
+            continue;
+        }
+        uint64_t chunkEnd = karaOn ? karaEnd + stride : end;
+        uint64_t chunkStart = chunkEnd - chunkN;
+        uint64_t base = atomic_load_explicit(&engine->base, memory_order_acquire);
+        for (int c = 0; c < 2; c++) {
+            const float *ring = c ? engine->vocalsRight : engine->vocalsLeft;
+            uint64_t index = chunkStart % kRing, run = MIN(chunkN, kRing - index);
+            memcpy(engine->karaIn[c], ring + index, run * sizeof(float));
+            memcpy(engine->karaIn[c] + run, ring, (chunkN - run) * sizeof(float));
+        }
+        // After a flush the song before `base` is gone: the chunk starts with silence there.
+        if (chunkStart < base) {
+            for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN(chunkN, base - chunkStart) * sizeof(float));
+        }
+        NSError *karaError;
+        BOOL split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
+                                  leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
+                               backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
+        if (!split) {   // no second try: the chunk passes as all lead and no backing
+            atomic_fetch_add(&engine->karaFailures, 1);
+            setKaraokeError(engine, karaError.localizedDescription ?: @"The lead/backing model failed");
+            SGLog(@"sing: a karaoke chunk failed (%@), so it passes as all lead", karaError.localizedDescription);
+            memcpy(engine->karaLead[0], engine->karaIn[0], chunkN * sizeof(float));
+            memcpy(engine->karaLead[1], engine->karaIn[1], chunkN * sizeof(float));
+            memset(engine->karaBack[0], 0, chunkN * sizeof(float));
+            memset(engine->karaBack[1], 0, chunkN * sizeof(float));
+        } else {
+            setKaraokeError(engine, nil);
+        }
+        if (atomic_load_explicit(&engine->karaEpoch, memory_order_acquire) != epoch) continue;   // flushed meanwhile: the chunk is gone
+        for (int c = 0; c < 2; c++) {
+            for (uint64_t i = 0; i < chunkN; i++) {
+                if (!isfinite(engine->karaLead[c][i])) engine->karaLead[c][i] = 0;
+                if (!isfinite(engine->karaBack[c][i])) engine->karaBack[c][i] = 0;
+            }
+        }
+        uint64_t chunks = atomic_fetch_add(&engine->karaChunks, 1);
+        double karaMS = [karaoke stats].averageMS;
+        uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
+        karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
+        atomic_store(&engine->karaAverageMicroseconds, karaAverage);
+        uint64_t shift = karaOn && karaEnd > chunkStart ? chunkN - (karaEnd - chunkStart) : 0;
+        for (uint64_t i = 0; i < chunkN; i++) {
+            uint64_t position = chunkStart + i, index = position % kRing;
+            // Where the new chunk and the one before overlap, each counts by how far from its own edges the sound is.
+            float a = 1;
+            if (karaOn && position < karaEnd) {
+                float wNew = sinf((float)M_PI * ((float)i + 0.5f) / (float)chunkN);
+                float wOld = sinf((float)M_PI * ((float)(i + shift) + 0.5f) / (float)chunkN);
+                wNew *= wNew;
+                wOld *= wOld;
+                a = wNew / (wNew + wOld + 1e-9f);
+            }
+            engine->leadLeft[index] = engine->leadLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
+            engine->leadRight[index] = engine->leadRight[index] * (1 - a) + engine->karaLead[1][i] * a;
+            engine->backLeft[index] = engine->backLeft[index] * (1 - a) + engine->karaBack[0][i] * a;
+            engine->backRight[index] = engine->backRight[index] * (1 - a) + engine->karaBack[1][i] * a;
+        }
+        os_unfair_lock_lock(&engine->readyLock);
+        bool current = atomic_load(&engine->karaEpoch) == epoch;
+        if (current) {
+            if (!karaOn) atomic_store_explicit(&engine->karaBase, chunkStart, memory_order_release);
+            atomic_store(&engine->karaEndShared, chunkEnd);
+            atomic_store(&engine->karaOnShared, true);
+            publishReady(engine);
+        }
+        os_unfair_lock_unlock(&engine->readyLock);
+        if (current) {
+            karaEnd = chunkEnd;
+            karaOn = true;
+        }
+    }
+    return NULL;
+}
+
 static void *work(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.sing");
@@ -496,17 +634,15 @@ static void *work(void *argument) {
     uint64_t start = 0, previousEnd = 0, lastWritten = 0, base = 0;
     bool karaOn = false;
     uint64_t karaEnd = 0;
-    int64_t lastStride = -1;
     while (atomic_load(&engine->alive)) {
         unsigned now = atomic_load(&engine->generation);
         if (now != generation) {
             generation = now;
             start = previousEnd = base = atomic_load(&engine->base);
             engine->nextLevel = (start + kLevelBlock - 1) / kLevelBlock;
-            atomic_store_explicit(&engine->ready, start, memory_order_release);
             karaOn = false;
             karaEnd = 0;
-            atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
+            startOver(engine, start);
         }
         SGSingSeparator *separator = currentSeparator(engine);
         uint64_t written = atomic_load_explicit(&engine->written, memory_order_acquire);
@@ -572,35 +708,23 @@ static void *work(void *argument) {
             engine->vocalsLeft[index] = engine->vocalsLeft[index] * (1 - a) + engine->vocals[0][i] * a;
             engine->vocalsRight[index] = engine->vocalsRight[index] * (1 - a) + engine->vocals[1][i] * a;
         }
-        // The second stage, before `ready` moves: with the balance off the middle and the karaoke model in, the
-        // newest kSGKaraokeChunkFrames of the vocals rings (all final: the crossfade above just finished them)
-        // split into lead and backing, crossfaded into their rings over the stretch the chunks share.
+        atomic_store_explicit(&engine->vocalEnd, start + H, memory_order_release);
+        // The second stage: with the balance off the middle and the lead/backing model in, the newest chunk of the vocals rings
+        // (all final: the crossfade above just finished them) splits into lead and backing, crossfaded into their rings over
+        // the stretch the chunks share. A large model (a stride above zero) has its own thread (karaWork) and the lead covers
+        // what it has run on; KARA 2 (stride 0) runs here, at every window.
         float balance = loadFloat(&engine->balanceBits);
         bool engaged = fabsf(balance - 0.5f) > 0.001f;
         id<SGSingLeadBacking> karaoke = engaged ? currentKaraoke(engine) : nil;
         uint64_t end = start + H;
-        // A large model (a stride above zero) runs once per stride, the chunks overlapping, and the lead covers what it
-        // has run on: lead and backing reach `karaEnd`, not `end`. KARA 2 (stride 0) runs at every window.
-        uint64_t chunkN = karaoke ? (uint64_t)[karaoke chunkFrames] : (uint64_t)kSGKaraokeChunkFrames;
         uint64_t stride = karaoke ? (uint64_t)[karaoke strideFrames] : 0;
         double extraLead = 0;
         if (stride) extraLead = (double)(stride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
         updateTarget(engine, (double)W, average / 1e6, extraLead);
-        // Another model than the one that made the rings, or one that fell behind past a stride and a window or two (the
-        // worker skipped ahead to what plays): the coverage starts over.
-        if ((karaoke && (int64_t)stride != lastStride) || (stride && karaOn && end > karaEnd + stride + 2 * H)) {
-            lastStride = karaoke ? (int64_t)stride : lastStride;
-            if (karaOn) {
-                karaOn = false;
-                karaEnd = 0;
-                atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
-            }
-        }
-        // In the background a large model gets no GPU from iOS: its stage stays off, and the vocals play as they are, until the app
-        // is back on screen. KARA 2 (stride 0) does not use the GPU alone and keeps running.
-        bool paused = karaoke && stride && SGSingKaraokeBackgrounded();
-        if (karaoke && !paused && end >= chunkN && (!stride || !karaOn || end >= karaEnd + stride)) {
-            uint64_t chunkEnd = stride && karaOn ? karaEnd + stride : end;
+        id<SGSingLeadBacking> inlineKaraoke = stride ? nil : karaoke;
+        uint64_t chunkN = inlineKaraoke ? (uint64_t)[inlineKaraoke chunkFrames] : (uint64_t)kSGKaraokeChunkFrames;
+        if (inlineKaraoke && end >= chunkN) {
+            uint64_t chunkEnd = end;
             uint64_t chunkStart = chunkEnd - chunkN;
             for (int c = 0; c < 2; c++) {
                 const float *ring = c ? engine->vocalsRight : engine->vocalsLeft;
@@ -614,14 +738,14 @@ static void *work(void *argument) {
                 for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN(chunkN, base - chunkStart) * sizeof(float));
             }
             NSError *karaError;
-            BOOL split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
-                                      leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
-                                   backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
+            BOOL split = [inlineKaraoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
+                                            leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
+                                         backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
             if (!split) {   // once more, then the chunk passes as all lead and no backing
                 usleep(100000);
-                split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
-                                     leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
-                                  backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
+                split = [inlineKaraoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
+                                           leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
+                                        backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
             }
             if (!split) {
                 atomic_fetch_add(&engine->karaFailures, 1);
@@ -643,7 +767,7 @@ static void *work(void *argument) {
                 }
             }
             uint64_t chunks = atomic_fetch_add(&engine->karaChunks, 1);
-            double karaMS = [karaoke stats].averageMS;
+            double karaMS = [inlineKaraoke stats].averageMS;
             uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
             karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
             atomic_store(&engine->karaAverageMicroseconds, karaAverage);
@@ -651,9 +775,6 @@ static void *work(void *argument) {
             uint64_t shift = karaEnd > chunkStart ? chunkN - (karaEnd - chunkStart) : 0;
             for (uint64_t i = 0; i < chunkN; i++) {
                 uint64_t position = chunkStart + i, index = position % kRing;
-                // Where the new chunk and the one before overlap, each counts by how far from its own edges the sound is
-                // (a squared sine, nothing at the edges), so the middle of each chunk, which the model heard with sound
-                // on both sides, decides. Past karaEnd the new chunk alone has it.
                 float a = 1;
                 if (position < karaEnd) {
                     float wNew = sinf((float)M_PI * ((float)i + 0.5f) / (float)chunkN);
@@ -672,13 +793,14 @@ static void *work(void *argument) {
                 karaOn = true;
                 atomic_store_explicit(&engine->karaBase, chunkStart, memory_order_release);
             }
-        } else if (karaOn && !(karaoke && stride && !paused)) {
+        } else if (karaOn && !inlineKaraoke) {
             karaOn = false;
             karaEnd = 0;
             atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
         }
-        uint64_t readyTo = stride && karaOn ? MIN(end, karaEnd) : end;
-        if (atomic_load(&engine->generation) == generation) atomic_store_explicit(&engine->ready, readyTo, memory_order_release);
+        os_unfair_lock_lock(&engine->readyLock);
+        if (atomic_load(&engine->generation) == generation) publishReady(engine);
+        os_unfair_lock_unlock(&engine->readyLock);
         measureLevels(engine, start, start + H);
         previousEnd = start + W;
         start += H;
@@ -692,6 +814,7 @@ SGSingEngine *SGSingEngineCreate(void) {
     SGSingEngine *engine = calloc(1, sizeof *engine);
     if (!engine) return NULL;
     engine->lock = OS_UNFAIR_LOCK_INIT;
+    engine->readyLock = OS_UNFAIR_LOCK_INIT;
     engine->wake = dispatch_semaphore_create(0);
     engine->left = calloc(kRing, sizeof(float));
     engine->right = calloc(kRing, sizeof(float));
@@ -738,6 +861,12 @@ SGSingEngine *SGSingEngineCreate(void) {
         SGSingEngineDestroy(engine);
         return NULL;
     }
+    if (pthread_create(&engine->karaWorker, NULL, karaWork, engine) != 0) {
+        atomic_store(&engine->alive, false);
+        engine->karaWorker = NULL;
+        SGSingEngineDestroy(engine);
+        return NULL;
+    }
     return engine;
 }
 
@@ -748,6 +877,7 @@ void SGSingEngineDestroy(SGSingEngine *engine) {
         dispatch_semaphore_signal(engine->wake);
         pthread_join(engine->worker, NULL);
     }
+    if (engine->karaWorker) pthread_join(engine->karaWorker, NULL);
     engine->wake = nil;
     if (engine->separator) CFRelease(engine->separator);
     if (engine->karaoke) CFRelease(engine->karaoke);
@@ -948,5 +1078,6 @@ void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, in
         rest[k] = known ? loadFloat(&slot->rest) : 0;
     }
 }
+
 
 
