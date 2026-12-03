@@ -270,8 +270,7 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
 #pragma mark - the slider
 
 - (void)held:(UILongPressGestureRecognizer *)hold {
-    if (hold.state != UIGestureRecognizerStateBegan) return;
-    [self showPanel];
+    return;   // no panel in this build: the mic only turns Karaoke on and off
 }
 
 - (void)showPanel {
