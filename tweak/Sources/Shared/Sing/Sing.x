@@ -976,6 +976,7 @@ NSString *SGSingDebugReport(void) {
     [report appendFormat:@"Voice model: %@ · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
                          separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
                          (separator ? (double)[separator hopFrames] : (double)kSGSingEngineHop) * 1000.0 / kSGSingRate, stats.failures];
+    [report appendFormat:@"Memory: %@ · thermal %s\n", SGSingMemoryText(), SGSingThermalName()];
     [report appendFormat:@"Lead/backing model: %@ · compute units: all (Core ML picks among the Neural Engine, GPU and CPU)\n",
                          SGSingKaraokeDebugText() ?: @"not run"];
     [report appendFormat:@"Lead held %.2f s (target %.2f s) · separated ahead of what plays now %.2f s", stats.lead, stats.targetLead, stats.ready];
