@@ -9,6 +9,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "SGSingKaraoke.h"
+#import "SGSingEngine.h"
 #import "Sing.h"
 #import <sys/utsname.h>
 
@@ -300,6 +301,7 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: 2x with KARA 2, none with a large model",
                                          SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
     karaokeBoost.chosen = ^(NSInteger index) { SGSingKaraokeBoostChanged(); };
+    SGModRow *backingOnlyMix = SGSwitchRow(@"Backing only skips the voice model", @"Past the middle, a large lead/backing model runs on the whole song and the voice model rests: cooler, and may sound rougher. KARA 2 ignores it", SGKeySingBackingOnlyMix);
     SGModRow *karaokeModel = SGStatActionRow(@"Lead/backing model", nil, ^NSString *{ return SGSingKaraokeStatusText(); }, ^{
         SGSingKaraokeModelState state = SGSingKaraokeModelCurrentState();
         if (state == SGSingKaraokeModelMissing || state == SGSingKaraokeModelFailed) {
@@ -333,7 +335,7 @@ UIViewController *SGSingSettingsPage(void) {
 
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Lead / backing", @[balance, karaokePick, karaokeUnits, karaokeBoost, karaokeModel, karaokeDebug, karaokeReport, karaokeRemove],
+        SGNotedSection(@"Lead / backing", @[balance, karaokePick, karaokeUnits, karaokeBoost, backingOnlyMix, karaokeModel, karaokeDebug, karaokeReport, karaokeRemove],
                        @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB, or a large "
                        @"BS-RoFormer, 95 MB, which sounds cleaner and needs a lot more of the iPhone), downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
         SGNotedSection(@"Voice model", @[full, light, model, remove, other],
@@ -348,5 +350,6 @@ UIViewController *SGSingSettingsPage(void) {
     page = made;
     return made;
 }
+
 
 
