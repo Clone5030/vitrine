@@ -944,6 +944,22 @@ static void debugSample(SGSingEngine *engine) {
     if (!engine) return;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     const char *heat = SGSingThermalName();
+    // A song boundary: a one-line summary into the trace (its own lock), so each post can say how every song went.
+    static NSString *songNow, *artistNow;
+    static unsigned long long chunksAt, tripsAt, failsAt;
+    SPTPlayerState *playingNow = SGPlayerState();
+    NSString *title = playingNow.track.trackTitle ?: @"?", *artist = playingNow.track.artistName ?: @"?";
+    if (songNow && ![songNow isEqualToString:title]) {
+        SGSingEngineTrace([NSString stringWithFormat:@"song done: %@ · %@ · %llu chunks · %llu trips · %llu failed", songNow, artistNow,
+                           stats.karaChunks - chunksAt, stats.karaTrips - tripsAt, stats.karaFailures - failsAt]);
+    }
+    if (!songNow || ![songNow isEqualToString:title]) {
+        songNow = [title copy];
+        artistNow = [artist copy];
+        chunksAt = stats.karaChunks;
+        tripsAt = stats.karaTrips;
+        failsAt = stats.karaFailures;
+    }
     @synchronized (debugLock()) {
         drainEngineNotes();
         if (!started) {
@@ -1018,13 +1034,14 @@ NSString *SGSingDebugReport(void) {
 #endif
 
 // The opt-in debug report sender: the report text, a time, the build and a random install id, to the address the build
-// was made with (SG_TELEMETRY_URL, empty in a build made without one). Nothing is sent with the switch off.
+// was made with (SG_TELEMETRY_URL, empty in a build made without one). Nothing is sent with the switch off. The report
+// and the trace go in one post at most every 90 s, so a day of listening keeps the free store's daily write budget.
 static void telemetryTick(void) {
     static CFAbsoluteTime last;
     static NSURLSession *session;
     static NSString *install;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (now - last < (atomic_load(&sg_telemetryKick) ? 1.5 : 10)) return;
+    if (now - last < 90) return;
     NSString *address = @SG_TELEMETRY_URL;
     if (address.length == 0 || !SGHidden(SGKeySingTelemetry) || !SGSingOn()) return;
     if (!atomic_load(&sg_engine)) return;
@@ -1040,9 +1057,11 @@ static void telemetryTick(void) {
     }
     SPTPlayerState *playing = SGPlayerState();
     NSString *song = [NSString stringWithFormat:@"%@ · %@", playing.track.trackTitle ?: @"?", playing.track.artistName ?: @"?"];
-    NSString *body = [NSString stringWithFormat:@"install %@ · build %s · %@ · app %@ · now: %@\n%@", install, SG_VERSION,
+    NSMutableString *body = [NSMutableString stringWithFormat:@"install %@ · build %s · %@ · app %@ · now: %@\n%@", install, SG_VERSION,
                       [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone],
                       sg_active ? @"in front" : @"in the background", song, SGSingDebugReport()];
+    NSArray<NSString *> *trace = SGSingEngineDrainTrace();
+    [body appendFormat:@"\nTrace (since last post):\n%@", trace.count ? [trace componentsJoinedByString:@"\n"] : @"none"];
     NSURL *url = [NSURL URLWithString:address];
     if (!url) return;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
