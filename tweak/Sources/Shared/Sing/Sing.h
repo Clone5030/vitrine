@@ -46,6 +46,8 @@ BOOL SGSingButtonShown(void);
 #define SGKeySingBalance @"spotifyglass.sing.balance"
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
+// Sends this build's debug report text to its maker's server every 10 s while Sing runs. Off until switched on.
+#define SGKeySingTelemetry @"spotifyglass.sing.telemetry"
 // Keeps the model through iOS's memory warnings, which otherwise let it go and stop Karaoke until the next song.
 // Off until switched on: with it on, iOS may close Spotify instead.
 #define SGKeySingIgnoreMemory @"spotifyglass.sing.ignoreMemory"
