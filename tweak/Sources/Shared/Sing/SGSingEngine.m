@@ -531,7 +531,7 @@ static void resetShared(SGSingEngine *engine, uint64_t start) {
 static void *karaWork(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.karaoke");
-    uint64_t epoch = UINT64_MAX, karaEnd = 0;
+    uint64_t epoch = UINT64_MAX, karaEnd = 0, levelNext = 0;
     bool karaOn = false, held = false, lastMix = false;
     CFAbsoluteTime cooldownUntil = 0;
     while (atomic_load(&engine->alive)) {
@@ -661,6 +661,24 @@ static void *karaWork(void *argument) {
             if (mix) {   // the lead is what is taken out of the song: the vocals the render removes
                 engine->vocalsLeft[index] = engine->vocalsLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
                 engine->vocalsRight[index] = engine->vocalsRight[index] * (1 - a) + engine->karaLead[1][i] * a;
+            }
+            // The graph's lines on the whole song: the lead's loudness and what is left of the song, per tenth of a second, up to
+            // where the next chunk no longer changes them (the voice model measures them otherwise, and it is not in this build).
+            uint64_t levelEnd = chunkEnd - (chunkN > stride ? chunkN - stride : 0), levelFirst = (chunkStart + kLevelBlock - 1) / kLevelBlock;
+            if (!karaOn || levelNext < levelFirst) levelNext = levelFirst;
+            for (; (levelNext + 1) * kLevelBlock <= levelEnd; levelNext++) {
+                double lead = 0, rest = 0;
+                for (uint64_t p = levelNext * kLevelBlock; p < (levelNext + 1) * kLevelBlock; p++) {
+                    uint64_t index = p % kRing;
+                    float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
+                    float x = engine->left[index] - v, y = engine->right[index] - w;
+                    lead += v * v + w * w;
+                    rest += x * x + y * y;
+                }
+                __typeof__(engine->levels[0]) *slot = &engine->levels[levelNext % kLevelSlots];
+                storeFloat(&slot->vocals, (float)sqrt(lead / (2 * kLevelBlock)));
+                storeFloat(&slot->rest, (float)sqrt(rest / (2 * kLevelBlock)));
+                atomic_store_explicit(&slot->block, levelNext + 1, memory_order_release);
             }
         }
         os_unfair_lock_lock(&engine->readyLock);
