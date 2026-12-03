@@ -977,7 +977,10 @@ NSString *SGSingDebugReport(void) {
                          separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
                          (separator ? (double)[separator hopFrames] : (double)kSGSingEngineHop) * 1000.0 / kSGSingRate, stats.failures];
     [report appendFormat:@"Backing only skips the voice model: %@\n", [NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix] ? @"on (large model on the whole song, past the middle)" : @"off"];
-    [report appendFormat:@"Backing stage: %@ · %llu quiet chunks skipped\n", stats.karaHeld ? @"held off while the phone is hot (thermal serious or worse)" : @"not held", stats.karaSkipped];
+    [report appendFormat:@"Backing stage: %@ · %llu quiet chunks skipped\n",
+                         stats.karaHeld ? @"held off while the phone is hot (thermal serious or worse)"
+                         : stats.karaOffSeconds ? [NSString stringWithFormat:@"off for %llu more s: it fell behind the song", stats.karaOffSeconds]
+                         : @"not held", stats.karaSkipped];
     [report appendFormat:@"Memory: %@ · thermal %s\n", SGSingMemoryText(), SGSingThermalName()];
     [report appendFormat:@"Lead/backing model: %@ · compute units: all (Core ML picks among the Neural Engine, GPU and CPU)\n",
                          SGSingKaraokeDebugText() ?: @"not run"];
