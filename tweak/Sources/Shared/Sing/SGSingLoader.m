@@ -65,6 +65,8 @@ static void (^sg_changed)(void);
 static SGSingLoaderState sg_state;
 static NSString *sg_error;
 static SGSingSeparator *sg_separator;
+// This build has no voice model: the separator is the STFT alone, nothing is downloaded, loaded or compiled for it.
+static const BOOL kNoVoiceModel = YES;
 static SGSingLoad *sg_cpuLoad, *sg_fastLoad;   // the loads that count; abandoned ones are let go
 static unsigned sg_outstanding;                 // loads not come back yet, abandoned ones with them
 static unsigned sg_attempts;
@@ -170,6 +172,7 @@ static void fastLate(void) {
 }
 
 static void startFast(void) {
+    if (kNoVoiceModel) return;
     if (!sg_wanted || sg_state != SGSingLoaderReady || !sg_foreground || !sg_neural || sg_fastState != SGSingFastNone) return;
     // The compile running ahead of the mic is this copy's: a second load would compile it again beside it.
     if (sg_prepareLoad && [sg_prepareLoad.url isEqual:sg_url] && !sg_prepareLoad.finished && !sg_prepareLoad.abandoned) {
@@ -195,6 +198,7 @@ static void startFast(void) {
 }
 
 BOOL SGSingLoaderPrepareNeural(NSURL *url, void (^done)(BOOL loaded)) {
+    if (kNoVoiceModel) return NO;
     if (!url || sg_outstanding || sg_state != SGSingLoaderIdle || !sg_foreground || !roomFor(neuralRoom(url))) return NO;
     __block SGSingLoad *load = startLoad(url, YES, SGSingLoaderNeuralDeadline, ^(MLModel *model, NSError *error) {
         BOOL taken = sg_fastLoad == load;
@@ -212,6 +216,13 @@ BOOL SGSingLoaderPrepareNeural(NSURL *url, void (^done)(BOOL loaded)) {
 }
 
 static void startCPU(void) {
+    if (kNoVoiceModel) {
+        sg_separator = [[SGSingSeparator alloc] initWithModel:nil];
+        sg_state = sg_separator ? SGSingLoaderReady : SGSingLoaderFailed;
+        sg_error = sg_separator ? nil : @"Karaoke could not set aside memory for its STFT.";
+        changed();
+        return;
+    }
     if (!roomFor(sg_outstanding ? copyRoom(sg_url) : firstRoom(sg_url))) {
         sg_state = SGSingLoaderFailed;
         sg_error = sg_outstanding
