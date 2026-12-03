@@ -973,7 +973,7 @@ NSString *SGSingDebugReport(void) {
         return report;
     }
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
-    [report appendFormat:@"Voice model: %@ · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
+    [report appendFormat:@"Voice model: removed from this build (%@) · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
                          separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
                          (separator ? (double)[separator hopFrames] : (double)kSGSingEngineHop) * 1000.0 / kSGSingRate, stats.failures];
     [report appendFormat:@"Backing only skips the voice model: %@\n",
@@ -1487,7 +1487,7 @@ static void readHeat(void) {
             if (SGSingModelCurrentState() != SGSingModelReady) {
                 SGSingLoaderPurge(@"the voice model is gone from the iPhone");
             } else if (SGSingOn() && sg_active && !sg_resting && !(sg_hot && !SGHidden(SGKeySingIgnoreHeat))
-                       && (SGSingLoaderCurrentState() == SGSingLoaderIdle || ![SGSingLoaderURL() isEqual:SGSingModelURL()])) {
+                       && (SGSingLoaderCurrentState() == SGSingLoaderIdle || NO)) {
                 // A download finishing with the mic already on loads the model, or the update in place of the old one
                 // (whose files are gone; its copies in memory run until the new ones are in).
                 apply();
