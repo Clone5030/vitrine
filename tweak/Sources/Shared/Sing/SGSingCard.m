@@ -213,7 +213,6 @@ static CGFloat height(float rms) {
     ends.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     ends.locations = @[@0, @0.18, @0.92, @1];
     _graph.layer.mask = ends;
-    [_card addSubview:_graph];
 
     _play = [UIButton buttonWithType:UIButtonTypeSystem];
     _play.tintColor = UIColor.whiteColor;
@@ -226,16 +225,14 @@ static CGFloat height(float rms) {
 
     _column = [SGSingLevelColumn new];
     [_column addTarget:self action:@selector(levelMoved) forControlEvents:UIControlEventValueChanged];
-    [_card addSubview:_column];
 
     _stops = [[UISegmentedControl alloc] initWithItems:@[@"Sing along", @"Original", @"Vocals only"]];
     [_stops addTarget:self action:@selector(stopPicked) forControlEvents:UIControlEventValueChanged];
-    [self addSubview:_stops];
 
     _song = [[SGSingSongElement alloc] initWithAccessibilityContainer:_card];
     __weak typeof(self) weakSelf = self;
     _song.activate = ^{ [weakSelf explainState]; };
-    _card.accessibilityElements = @[_song, _play, _column];
+    _card.accessibilityElements = @[_song, _play];
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(stateTapped:)];
     [_card addGestureRecognizer:tap];
     // Spotify in the background plays on, and tick reads nothing there: the timer goes with the app and comes back with it.
@@ -252,19 +249,19 @@ static CGFloat height(float rms) {
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    CGFloat stops = MAX(36, [_stops sizeThatFits:CGSizeMake(size.width, 0)].height);
+    CGFloat stops = 0;
     CGFloat text = _title.font.lineHeight + _artist.font.lineHeight + _state.font.lineHeight;
-    return CGSizeMake(size.width, 12 + MAX(kCardHeight, text + 168) + 12 + stops + 8);
+    return CGSizeMake(size.width, 12 + MAX(kCardHeight - 60, text + 108) + 12 + stops + 8);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, side = 16;
-    CGFloat stopsHeight = MAX(36, [_stops sizeThatFits:CGSizeMake(width, 0)].height);
+    CGFloat stopsHeight = 0;
     CGFloat cardHeight = self.bounds.size.height - 12 - 12 - stopsHeight - 8;
     _card.frame = CGRectMake(side, 12, width - 2 * side, cardHeight);
     _stops.frame = CGRectMake(side, CGRectGetMaxY(_card.frame) + 12, width - 2 * side, stopsHeight);
-    CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset - kColumn - 12;
+    CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset;
     _column.frame = CGRectMake(inner - kInset - kColumn, kInset, kColumn, cardHeight - 2 * kInset);
     CGFloat y = kInset + 2;
     for (UIView *label in @[_title, _artist, _state]) {
@@ -320,8 +317,7 @@ static CGFloat height(float rms) {
     NSString *words = SGSingStatusText();
     float stored = SGSingLevel();
     if (state == SGSingStateSinging) {
-        words = stored > 0.001 && stored < 0.999 ? [NSString stringWithFormat:@"%@ · vocals at %@", words, SGSingLevelText(stored)]
-                                                 : [NSString stringWithFormat:@"%@ · %@", words, SGSingLevelText(stored)];
+        (void)stored;
     }
     if (SGSingStatusDetail()) words = [words stringByAppendingString:@"  ⓘ"];
     if (![_state.text isEqualToString:words]) _state.text = words;
