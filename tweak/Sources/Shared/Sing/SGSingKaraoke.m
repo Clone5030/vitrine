@@ -31,7 +31,7 @@ static NSURL *compiledModelURL(void);
 // whatever is done, and loading one again from there is not safe.
 static volatile BOOL sg_foreground = YES;
 BOOL SGSingKaraokeBackgrounded(void) {
-    return !sg_foreground;
+    return NO;   // the Neural Engine, unlike the GPU, still runs for an app that is not on screen
 }
 
 // Large model runs by where the app was: [0] foreground, [1] background; ok and failed.
@@ -634,12 +634,289 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
 
 @end
 
+#pragma mark - the Neural Engine models (karaoke BS/Mel-Band RoFormer, scripts/convert-*-ane in the repo)
+
+// anvuew's and becruily's karaoke RoFormers rewritten for the Neural Engine (the layout the HyperACE voice model uses):
+// the vocals' spectrum in, both stems' out, float [1, 2050, T, 2] in ("spectrum") and [1, 4100, T, 2] out ("stems_spectrum").
+// Axis 1 is bin-major with the two channels interleaved (bin f of channel c at 2f + c), the last axis real then imaginary,
+// n_fft 2048, hop 441, a periodic Hann window, centered with reflect padding, T read off the model's input (201 frames for
+// two seconds). Stem 0 is the lead vocal (rows 0 to 2049); the backing is the vocals less the lead. The engine runs it
+// once per kANStride frames, the chunks overlapping by a tenth.
+enum {
+    kANFFT = 2048,
+    kANHop = 441,
+    kANHalf = kANFFT / 2,
+    kANBins = kANHalf + 1,
+    kANPad = kANFFT / 2,
+    kANMaxFrames = 801,   // a window of up to 8 s
+};
+
+static NSString *const kANInput = @"spectrum", *const kANOutput = @"stems_spectrum";
+
+static inline size_t anAt(int bin, int channel, int frame, int frames) {
+    return ((size_t)(2 * bin + channel) * frames + frame) * 2;
+}
+
+// The STFT frames the model takes: its `spectrum` input's third axis, 201 (two seconds) when it does not say.
+static int anFramesOf(MLModel *model) {
+    MLFeatureDescription *input = model.modelDescription.inputDescriptionsByName[kANInput];
+    NSArray<NSNumber *> *shape = input.multiArrayConstraint.shape;
+    int frames = shape.count == 4 ? shape[2].intValue : 201;
+    return frames >= 3 && frames <= kANMaxFrames ? frames : 201;
+}
+
+// The model's answer into `into` ([4100][frames][2] floats), by its strides, float32 or 16.
+static BOOL anRead(MLMultiArray *array, float *into, int frames) {
+    NSArray<NSNumber *> *shape = array.shape, *strides = array.strides;
+    if (shape.count != 4 || shape[1].intValue != 4 * kANBins || shape[2].intValue != frames || shape[3].intValue != 2) return NO;
+    MLMultiArrayDataType type = array.dataType;
+    if (type != MLMultiArrayDataTypeFloat32 && type != MLMultiArrayDataTypeFloat16) return NO;
+    NSInteger rows = shape[1].integerValue;
+    NSInteger s1 = strides[1].integerValue, s2 = strides[2].integerValue, s3 = strides[3].integerValue;
+    __block BOOL ok = YES;
+    [array getBytesWithHandler:^(const void *bytes, NSInteger size) {
+        NSInteger elementSize = type == MLMultiArrayDataTypeFloat32 ? 4 : 2;
+        NSInteger last = ((rows - 1) * s1 + (frames - 1) * s2 + s3) * elementSize;
+        if (last >= size) {
+            ok = NO;
+            return;
+        }
+        BOOL contiguous = s3 == 1 && s2 == 2 && s1 == (NSInteger)frames * 2;
+        if (contiguous && type == MLMultiArrayDataTypeFloat32) {
+            memcpy(into, bytes, (size_t)rows * frames * 2 * sizeof(float));
+            return;
+        }
+        for (NSInteger row = 0; row < rows; row++) {
+            for (NSInteger frame = 0; frame < frames; frame++) {
+                for (NSInteger part = 0; part < 2; part++) {
+                    NSInteger index = row * s1 + frame * s2 + part * s3;
+                    float value = type == MLMultiArrayDataTypeFloat32 ? ((const float *)bytes)[index] : (float)((const _Float16 *)bytes)[index];
+                    into[(row * frames + frame) * 2 + part] = value;
+                }
+            }
+        }
+    }];
+    return ok;
+}
+
+static BOOL anPredict(MLModel *model, MLDictionaryFeatureProvider *features, float *into, int frames, NSError **error) {
+    id<MLFeatureProvider> result = [model predictionFromFeatures:features error:error];
+    MLMultiArray *output = [result featureValueForName:kANOutput].multiArrayValue;
+    if (output && anRead(output, into, frames)) return YES;
+    if (error && !*error) *error = [NSError errorWithDomain:@"SGSing" code:4 userInfo:@{NSLocalizedDescriptionKey: @"The lead/backing model answered in a shape Karaoke does not read"}];
+    return NO;
+}
+
+@interface SGSingAne : NSObject <SGSingLeadBacking>
+- (instancetype)initWithModel:(MLModel *)model;
++ (double)warmUp:(MLModel *)model error:(NSError **)error;
+@end
+
+@implementation SGSingAne {
+    MLModel *_model;
+    os_unfair_lock _lock;
+    SGSingKaraokeStats _stats;
+    MLMultiArray *_input;
+    vDSP_DFT_Setup _forward, _inverse;
+    float _window[kANFFT];
+    float _frame[kANFFT];
+    float _real[kANHalf], _imag[kANHalf], _outReal[kANHalf], _outImag[kANHalf];
+    int _frames, _chunk, _stride;
+    float *_envelope, *_padded, *_sum, *_spectrum, *_output;
+}
+
+- (instancetype)initWithModel:(MLModel *)model {
+    if (!(self = [super init])) return nil;
+    _model = model;
+    _lock = OS_UNFAIR_LOCK_INIT;
+    _frames = anFramesOf(model);
+    _chunk = (_frames - 1) * kANHop;
+    _stride = _chunk * 9 / 10;
+    _forward = vDSP_DFT_zrop_CreateSetup(NULL, kANFFT, vDSP_DFT_FORWARD);
+    _inverse = vDSP_DFT_zrop_CreateSetup(_forward, kANFFT, vDSP_DFT_INVERSE);
+    size_t padded = (size_t)_chunk + 2 * kANPad, floats = (size_t)2 * kANBins * _frames * 2;
+    _envelope = calloc(_chunk, sizeof(float));
+    _padded = calloc(padded, sizeof(float));
+    _sum = calloc(padded, sizeof(float));
+    _spectrum = calloc(floats, sizeof(float));
+    _output = calloc(floats * 2, sizeof(float));
+    if (!_forward || !_inverse || !_envelope || !_padded || !_sum || !_spectrum || !_output) return nil;
+    watchForeground();
+    // torch.hann_window's default, periodic: the denominator is N, not N - 1.
+    for (int n = 0; n < kANFFT; n++) _window[n] = 0.5f * (1 - cosf(2 * (float)M_PI * n / kANFFT));
+    float squares[kANFFT];
+    vDSP_vsq(_window, 1, squares, 1, kANFFT);
+    for (int t = 0; t < _frames; t++) vDSP_vadd(_sum + t * kANHop, 1, squares, 1, _sum + t * kANHop, 1, kANFFT);
+    for (int i = 0; i < _chunk; i++) _envelope[i] = 1 / _sum[i + kANPad];
+    NSError *error;
+    _input = [[MLMultiArray alloc] initWithDataPointer:_spectrum shape:@[@1, @(2 * kANBins), @(_frames), @2]
+                                              dataType:MLMultiArrayDataTypeFloat32
+                                               strides:@[@(2 * kANBins * _frames * 2), @(_frames * 2), @2, @1]
+                                           deallocator:nil error:&error];
+    if (!_input) return nil;
+    return self;
+}
+
+- (void)dealloc {
+    if (_inverse) vDSP_DFT_DestroySetup(_inverse);
+    if (_forward) vDSP_DFT_DestroySetup(_forward);
+    free(_envelope);
+    free(_padded);
+    free(_sum);
+    free(_spectrum);
+    free(_output);
+}
+
+- (int)chunkFrames { return _chunk; }
+- (int)strideFrames { return _stride; }
+
+- (void)analyzeChannel:(const float *)samples channel:(int)channel {
+    // Reflect padding, the edge sample itself not repeated (torch's "reflect").
+    memcpy(_padded + kANPad, samples, (size_t)_chunk * sizeof(float));
+    for (int i = 1; i <= kANPad; i++) {
+        _padded[kANPad - i] = samples[i];
+        _padded[kANPad + _chunk - 1 + i] = samples[_chunk - 1 - i];
+    }
+    DSPSplitComplex split = {_real, _imag};
+    for (int t = 0; t < _frames; t++) {
+        vDSP_vmul(_padded + t * kANHop, 1, _window, 1, _frame, 1, kANFFT);
+        vDSP_ctoz((const DSPComplex *)_frame, 2, &split, 1, kANHalf);
+        vDSP_DFT_Execute(_forward, _real, _imag, _outReal, _outImag);
+        // vDSP's real transform comes out twice the DFT, with the Nyquist bin's real part where the DC bin's imaginary part would be.
+        float *dc = _spectrum + anAt(0, channel, t, _frames), *nyquist = _spectrum + anAt(kANHalf, channel, t, _frames);
+        dc[0] = _outReal[0] * 0.5f;
+        dc[1] = 0;
+        nyquist[0] = _outImag[0] * 0.5f;
+        nyquist[1] = 0;
+        for (int k = 1; k < kANHalf; k++) {
+            float *bin = _spectrum + anAt(k, channel, t, _frames);
+            bin[0] = _outReal[k] * 0.5f;
+            bin[1] = _outImag[k] * 0.5f;
+        }
+    }
+}
+
+// Stem 0 (the lead) of the answer, one channel, through the inverse STFT: overlap-add of the windowed frames over the window's squared sum.
+- (void)synthesizeChannel:(int)channel into:(float *)samples {
+    memset(_sum, 0, ((size_t)_chunk + 2 * kANPad) * sizeof(float));
+    DSPSplitComplex split = {_outReal, _outImag};
+    float scale = 1.0f / kANFFT;
+    for (int t = 0; t < _frames; t++) {
+        _real[0] = _output[anAt(0, channel, t, _frames)];
+        _imag[0] = _output[anAt(kANHalf, channel, t, _frames)];
+        for (int k = 1; k < kANHalf; k++) {
+            const float *bin = _output + anAt(k, channel, t, _frames);
+            _real[k] = bin[0];
+            _imag[k] = bin[1];
+        }
+        vDSP_DFT_Execute(_inverse, _real, _imag, _outReal, _outImag);
+        vDSP_ztoc(&split, 1, (DSPComplex *)_frame, 2, kANHalf);
+        vDSP_vmul(_frame, 1, _window, 1, _frame, 1, kANFFT);
+        vDSP_vsma(_frame, 1, &scale, _sum + t * kANHop, 1, _sum + t * kANHop, 1, kANFFT);
+    }
+    vDSP_vmul(_sum + kANPad, 1, _envelope, 1, samples, 1, _chunk);
+}
+
++ (double)warmUp:(MLModel *)model error:(NSError **)error {
+    int frames = anFramesOf(model);
+    size_t floats = (size_t)2 * kANBins * frames * 2;
+    float *noise = calloc(floats, sizeof(float)), *out = malloc(floats * 2 * sizeof(float));
+    double took = -1;
+    // Low-level noise, not silence: a half-precision normalization of zeros can answer with numbers that are not finite.
+    for (size_t i = 0; noise && i < floats; i++) noise[i] = 0.05f * sinf((float)i * 0.37f);
+    MLMultiArray *input = noise && out ? [[MLMultiArray alloc] initWithDataPointer:noise shape:@[@1, @(2 * kANBins), @(frames), @2]
+                                                                          dataType:MLMultiArrayDataTypeFloat32
+                                                                           strides:@[@(2 * kANBins * frames * 2), @(frames * 2), @2, @1]
+                                                                       deallocator:nil error:error] : nil;
+    MLDictionaryFeatureProvider *features = input ? [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kANInput: input} error:error] : nil;
+    if (features) {
+        CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+        @autoreleasepool {
+            if (anPredict(model, features, out, frames, error)) took = CFAbsoluteTimeGetCurrent() - began;
+        }
+    }
+    input = nil;   // before the memory it points into
+    free(noise);
+    free(out);
+    return took;
+}
+
+- (SGSingKaraokeStats)stats {
+    os_unfair_lock_lock(&_lock);
+    SGSingKaraokeStats stats = _stats;
+    os_unfair_lock_unlock(&_lock);
+    return stats;
+}
+
+- (BOOL)separateLeft:(const float *)left right:(const float *)right
+            leadLeft:(float *)leadLeft leadRight:(float *)leadRight
+         backingLeft:(float *)backingLeft backingRight:(float *)backingRight
+               error:(NSError **)error {
+    float peakLeft = 0, peakRight = 0;
+    vDSP_maxmgv(left, 1, &peakLeft, (vDSP_Length)_chunk);
+    vDSP_maxmgv(right, 1, &peakRight, (vDSP_Length)_chunk);
+    size_t bytes = (size_t)_chunk * sizeof(float);
+    if (fmaxf(peakLeft, peakRight) < 1e-4f) {   // silence stays silence, without a run
+        memset(leadLeft, 0, bytes);
+        memset(leadRight, 0, bytes);
+        memset(backingLeft, 0, bytes);
+        memset(backingRight, 0, bytes);
+        return YES;
+    }
+    // Audio that is not finite would fail the run for the whole chunk: pass it on as silence instead.
+    float energyLeft = 0, energyRight = 0;
+    vDSP_svesq(left, 1, &energyLeft, (vDSP_Length)_chunk);
+    vDSP_svesq(right, 1, &energyRight, (vDSP_Length)_chunk);
+    if (!isfinite(energyLeft) || !isfinite(energyRight)) {
+        SGLog(@"sing: a karaoke chunk had audio that is not finite, passed on as silence");
+        memset(leadLeft, 0, bytes);
+        memset(leadRight, 0, bytes);
+        memset(backingLeft, 0, bytes);
+        memset(backingRight, 0, bytes);
+        return YES;
+    }
+    [self analyzeChannel:left channel:0];
+    [self analyzeChannel:right channel:1];
+    MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kANInput: _input} error:error];
+    if (!features) return NO;
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    if (!anPredict(_model, features, _output, _frames, error)) {
+        NSString *context = [NSString stringWithFormat:@"input peak %.4f energy %.2f/%.2f, app in the %@", fmaxf(peakLeft, peakRight), energyLeft, energyRight,
+                             sg_foreground ? @"foreground" : @"background"];
+        noteFailure(&_lock, &_stats, error ? *error : nil, context);
+        noteRun(NO);
+        return NO;
+    }
+    double took = CFAbsoluteTimeGetCurrent() - began;
+    noteRun(YES);
+    [self synthesizeChannel:0 into:leadLeft];
+    [self synthesizeChannel:1 into:leadRight];
+    vDSP_vsub(leadLeft, 1, left, 1, backingLeft, 1, (vDSP_Length)_chunk);
+    vDSP_vsub(leadRight, 1, right, 1, backingRight, 1, (vDSP_Length)_chunk);
+    float vocalsPower = 0, backingPower = 0;
+    vDSP_measqv(left, 1, &vocalsPower, (vDSP_Length)_chunk);
+    vDSP_measqv(backingLeft, 1, &backingPower, (vDSP_Length)_chunk);
+    double vocalsRMS = sqrt(vocalsPower), backingRMS = sqrt(backingPower);
+    os_unfair_lock_lock(&_lock);
+    unsigned long long n = ++_stats.chunks;
+    double ms = took * 1000;
+    _stats.averageMS = n == 1 ? ms : _stats.averageMS * 0.8 + ms * 0.2;
+    _stats.vocalsRMS = n == 1 ? vocalsRMS : _stats.vocalsRMS * 0.8 + vocalsRMS * 0.2;
+    _stats.backingRMS = n == 1 ? backingRMS : _stats.backingRMS * 0.8 + backingRMS * 0.2;
+    os_unfair_lock_unlock(&_lock);
+    if (n <= 5) SGLog(@"sing: Neural Engine karaoke chunk %llu took %.0f ms, thermal state %s", n, ms, SGSingThermalName());
+    if (n == 5) SGLog(@"sing: memory after %llu Neural Engine karaoke chunks: %@", n, SGSingMemoryText());
+    return YES;
+}
+
+@end
+
 #pragma mark - the choices
 
 static SGSingKaraokeKind chosenKind(void) {
-    // The KARA 2 build ships KARA 2 only: a pick from a probe build stays in the settings otherwise and loads its
-    // large model on the GPU, which iOS refuses in the background.
-    return SGSingKaraokeKindKara2;
+    // This build ships one karaoke model, anvuew's, on the Neural Engine (the Anvuew slot): a pick left in the
+    // settings by a probe build must not choose another.
+    return SGSingKaraokeKindAnvuew;
 }
 
 static NSInteger chosenUnits(void) {
@@ -652,38 +929,32 @@ static NSString *kindName(SGSingKaraokeKind kind) {
 }
 
 static NSString *kindFolder(SGSingKaraokeKind kind) {
-    return kind == SGSingKaraokeKindAnvuew ? @"anvuew" : kind == SGSingKaraokeKindFrazer ? @"frazer" : @"kara2";
+    return kind == SGSingKaraokeKindAnvuew ? @"anvuew-ane" : @"kara2";
 }
 
 static NSString *kindURL(SGSingKaraokeKind kind) {
-    NSString *release = kind == SGSingKaraokeKindAnvuew ? @"anvuew-model" : kind == SGSingKaraokeKindFrazer ? @"frazer-model" : @"kara2-model";
+    NSString *release = kind == SGSingKaraokeKindAnvuew ? @"anvuew-ane-model" : @"kara2-model";
     return [NSString stringWithFormat:@"https://github.com/Clone5030/vitrine/releases/download/%@/%@.mlpackage.zip", release, kindFolder(kind)];
 }
 
 static long long kindSize(SGSingKaraokeKind kind) {
-    return kind == SGSingKaraokeKindAnvuew ? 95453025 : kind == SGSingKaraokeKindFrazer ? 95456594 : 24426722;
+    return kind == SGSingKaraokeKindAnvuew ? 1 : 24426722;
 }
 
 static NSString *kindSHA(SGSingKaraokeKind kind) {
     switch (kind) {
-        case SGSingKaraokeKindAnvuew: return @"0288997ae95af88b7a067f0792ba247594c17318d947e64e8c18c4950a65b4e3";
-        case SGSingKaraokeKindFrazer: return @"6b63d5120767e7e50b87fac40fc42876c6a03b0e81ffdb9ef18fd9c1d1bb6d5c";
+        case SGSingKaraokeKindAnvuew: return @"0000";
+        case SGSingKaraokeKindFrazer: break;
         case SGSingKaraokeKindKara2: break;
     }
     return @"af1e4dec756d3ce0aad68b5468ce44fc19fc354e8c3d4e2bb99bf4d6d3e21763";
 }
 
-static NSString *unitsName(NSInteger units) {
-    return units == 1 ? @"the Neural Engine" : units == 2 ? @"the GPU and Neural Engine" : @"the GPU";
-}
-
 static MLComputeUnits computeUnitsFor(SGSingKaraokeKind kind, NSInteger units) {
     if (kind == SGSingKaraokeKindKara2 || units == 2) return MLComputeUnitsAll;
-    if (units == 1) {
-        if (@available(iOS 16.0, *)) return MLComputeUnitsCPUAndNeuralEngine;
-        return MLComputeUnitsAll;
-    }
-    return MLComputeUnitsCPUAndGPU;
+    // The Neural Engine models are laid out for it: units pick is ignored.
+    if (@available(iOS 16.0, *)) return MLComputeUnitsCPUAndNeuralEngine;
+    return MLComputeUnitsAll;
 }
 
 // The backing's boost toward the right end of the balance: Automatic is 2x with KARA 2 (its backing is thin) and none
@@ -823,8 +1094,7 @@ NSString *SGSingKaraokeDebugText(void) {
         return timings.length ? [NSString stringWithFormat:@"%@ not loaded · last load: %@", kindName(chosenKind()), timings] : nil;
     }
     SGSingKaraokeKind kind = chosenKind();
-    NSString *where = kind == SGSingKaraokeKindKara2 ? @"the Neural Engine, GPU and CPU" : unitsName(chosenUnits());
-    if (kind != SGSingKaraokeKindKara2 && !sg_foreground) where = [where stringByAppendingString:@" (paused in the background: iOS gives the GPU to the app on screen, so lead and backing work only while Vitrine is open)"];
+    NSString *where = kind == SGSingKaraokeKindKara2 ? @"the Neural Engine, GPU and CPU" : @"the Neural Engine and CPU";
     SGSingKaraokeStats stats = [shared stats];
     if (!stats.chunks && !stats.failures) return [NSString stringWithFormat:@"%@ on %@ · ready, no chunks yet", kindName(kind), where];
     double ratio = stats.vocalsRMS > 1e-6 ? stats.backingRMS / stats.vocalsRMS * 100 : 0;
@@ -1101,7 +1371,7 @@ static void karaokeWork(void) {
     __block double warm = -1;
     __block MLModel *model = nil;
     __block BOOL loaded = NO;
-    NSString *where = kind == SGSingKaraokeKindKara2 ? @"all units" : unitsName(units);
+    NSString *where = kind == SGSingKaraokeKindKara2 ? @"all units" : @"the Neural Engine";
     karaokeStep([NSString stringWithFormat:@"loading on %@", where]);
     // The load and the first run on another thread, so one that never ends fails after five minutes with a message
     // instead of leaving the page on Loading.
@@ -1111,7 +1381,7 @@ static void karaokeWork(void) {
         loaded = model != nil;
         if (model) {
             karaokeStep(@"warming up");
-            warm = kind == SGSingKaraokeKindKara2 ? [SGSingKaraoke warmUp:model error:&error] : [SGSingRoformer warmUp:model error:&error];
+            warm = kind == SGSingKaraokeKindKara2 ? [SGSingKaraoke warmUp:model error:&error] : [SGSingAne warmUp:model error:&error];
         }
         dispatch_semaphore_signal(finished);
     });
@@ -1130,7 +1400,7 @@ static void karaokeWork(void) {
     }
     SGLog(@"sing: the lead/backing model loaded and warmed in %.1f s, memory %@", CFAbsoluteTimeGetCurrent() - began, SGSingMemoryText());
     SGLog(@"sing: the lead/backing model (%@) is warm (%.0f ms for the first chunk)", kindName(kind), warm * 1000);
-    id<SGSingLeadBacking> made = kind == SGSingKaraokeKindKara2 ? [[SGSingKaraoke alloc] initWithModel:model] : [[SGSingRoformer alloc] initWithModel:model];
+    id<SGSingLeadBacking> made = kind == SGSingKaraokeKindKara2 ? [[SGSingKaraoke alloc] initWithModel:model] : [[SGSingAne alloc] initWithModel:model];
     if (!made) {
         karaokeSetState(SGSingKaraokeModelFailed, @"The separator would not start (out of memory?)");
         goto out;
