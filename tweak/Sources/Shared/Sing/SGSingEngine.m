@@ -503,7 +503,7 @@ static void publishReady(SGSingEngine *engine) {
 }
 
 // The worker starts over at `start`: the large model's coverage goes, and its thread learns of it by the epoch.
-static void startOver(SGSingEngine *engine, uint64_t start) {
+static void resetShared(SGSingEngine *engine, uint64_t start) {
     os_unfair_lock_lock(&engine->readyLock);
     atomic_fetch_add_explicit(&engine->karaEpoch, 1, memory_order_release);
     atomic_store_explicit(&engine->vocalEnd, start, memory_order_release);
@@ -642,7 +642,7 @@ static void *work(void *argument) {
             engine->nextLevel = (start + kLevelBlock - 1) / kLevelBlock;
             karaOn = false;
             karaEnd = 0;
-            startOver(engine, start);
+            resetShared(engine, start);
         }
         SGSingSeparator *separator = currentSeparator(engine);
         uint64_t written = atomic_load_explicit(&engine->written, memory_order_acquire);
