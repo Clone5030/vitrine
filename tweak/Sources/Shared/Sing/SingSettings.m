@@ -316,12 +316,12 @@ UIViewController *SGSingSettingsPage(void) {
             SGSingKaraokeEnsure();
             [page.tableView reloadData];
         } else if (state == SGSingKaraokeModelReady) {
-            tell(@"Lead/backing model", @"Downloaded and ready. The Lead / backing slider uses it as soon as it leaves the middle.");
+            tell(@"Lead/backing model", @"Downloaded and ready. Karaoke uses it as soon as it is on.");
         }
     });
     SGModRow *karaokeDebug = SGStatRow(@"Lead/backing debug", ^NSString *{ return SGSingKaraokeDebugText() ?: @"Not run yet"; });
     SGModRow *karaokeRemove = SGActionRow(@"Remove lead/backing model", nil, ^{
-        ask(@"Remove the lead/backing model?", [NSString stringWithFormat:@"It frees %@. The Lead / backing slider downloads it again when it leaves the middle.",
+        ask(@"Remove the lead/backing model?", [NSString stringWithFormat:@"It frees %@. Karaoke downloads it again when it is on.",
                                             bytes(SGSingKaraokeModelBytes())],
             @"Remove", YES, ^{
                 SGSingKaraokeDeleteModel();
@@ -332,12 +332,12 @@ UIViewController *SGSingSettingsPage(void) {
     karaokeRemove.color = SGRed();
     karaokeRemove.visible = ^BOOL { return SGSingKaraokeModelBytes() > 0; };
 
-    (void)@[full, light, hyperace, model, remove, other, units, prepare, spatial, karaokeDebug];   // karaokeDebug: one long line that ran out of its card; the Debug report has the same text   // the voice model is not in this build
+    (void)@[balance, full, light, hyperace, model, remove, other, units, prepare, spatial, karaokeDebug];   // karaokeDebug: one long line that ran out of its card; the Debug report has the same text   // the voice model is not in this build
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory, telemetry]),
-        SGNotedSection(@"Lead / backing", @[balance, karaokeBoost, karaokeModel, karaokeRemove],
+        SGNotedSection(@"Lead / backing", @[karaokeBoost, karaokeModel, karaokeRemove],
                        @"Takes the lead vocal out of the whole song with anvuew's karaoke model (BS-RoFormer, about 97 MB), "
-                       @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the song as it is."),
+                       @"downloaded once on Wi-Fi and run on this iPhone only. Turn Karaoke off for the song as it is."),
         SGNotedSection(@"Advanced", @[report],
                        @"Karaoke takes the lead vocal out of the song to sing over, with a model that runs only on this iPhone: no audio "
                        @"leaves it. It works a few seconds ahead of what plays, so the backing changes a few seconds after a song starts "
