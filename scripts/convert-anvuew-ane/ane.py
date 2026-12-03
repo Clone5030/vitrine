@@ -10,7 +10,8 @@
 # all blocks), the mask MLPs are two Linears deep with a GLU, and the model emits ONE stem (Vocals =
 # lead) so the backing is the complex residual. Only the dc-zero rule is folded into the last mask
 # Linear's rows, like HyperACE.
-import sys, os, copy, shutil, subprocess, hashlib, time, json, math, collections
+import sys, os, copy, gc, shutil, subprocess, hashlib, time, json, math, collections
+os.environ.setdefault("TQDM_DISABLE", "1")  # no tqdm monitor thread: it crashed a subprocess wait (run 47063799080)
 import numpy as np, torch, yaml, coremltools as ct
 import torch.nn as nn
 import torch.nn.functional as F
@@ -327,16 +328,19 @@ print("convert s", time.time() - t0)
 ml.short_description = "BS-RoFormer karaoke (anvuew), Neural Engine layout, exported by Vitrine for Sing's lead/backing stage"
 shutil.rmtree("karaoke-anvuew.mlpackage", ignore_errors=True)
 ml.save("karaoke-anvuew.mlpackage")
-# Predict from the .mlpackage (the convert-hyperace-ane recipe loads the package, not the
-# compiled bundle): validates the saved model and gives the accuracy number even if the
-# coremlcompiler step below flakes.
-m2 = ct.models.MLModel("karaoke-anvuew.mlpackage", compute_units=ct.ComputeUnit.CPU_ONLY)
-m2.predict({"spectrum": spec.numpy()})
 
-# coremlcompiler exited 0 on run 47053767689 but left a bundle with coremldata.bin and no
-# Manifest.json; that layout is normal on this runner (see below).
+# Free the torch graph and the in-RAM converted program before compiling and loading:
+# with all three resident the runner died silently or with a GIL/fork crash
+# (runs 47063839006, 47063799080).
+del traced, ml
+gc.collect()
+
 # This runners coremlcompiler does not write Manifest.json; the working HyperACE v2
 # conversion (run 46995417006) shipped the same layout (coremldata.bin, model.mil, weights/)
 # and it loads on device and in MLComputePlan. Compile once, no manifest check.
 shutil.rmtree("karaoke-anvuew.mlmodelc", ignore_errors=True)
 subprocess.run(["xcrun", "coremlcompiler", "compile", "karaoke-anvuew.mlpackage", "."], check=True)
+
+# Predict from the .mlpackage (the convert-hyperace-ane recipe loads the package, not the
+# compiled bundle).
+m2 = ct.models.MLModel("karaoke-anvuew.mlpackage", compute_units=ct.ComputeUnit.CPU_ONLY)
