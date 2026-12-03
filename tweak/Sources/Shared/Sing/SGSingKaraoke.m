@@ -938,12 +938,12 @@ static NSString *kindURL(SGSingKaraokeKind kind) {
 }
 
 static long long kindSize(SGSingKaraokeKind kind) {
-    return kind == SGSingKaraokeKindAnvuew ? 1 : 24426722;
+    return kind == SGSingKaraokeKindAnvuew ? 96624231 : 24426722;
 }
 
 static NSString *kindSHA(SGSingKaraokeKind kind) {
     switch (kind) {
-        case SGSingKaraokeKindAnvuew: return @"0000";
+        case SGSingKaraokeKindAnvuew: return @"b2ba750f047f3ca703c6fd69ce761765afec95d05e93235bc9b5231c8f4b82d6";
         case SGSingKaraokeKindFrazer: break;
         case SGSingKaraokeKindKara2: break;
     }
