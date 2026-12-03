@@ -89,6 +89,7 @@ struct SGSingEngine {
     bool running;                 // the rings are in use: Sing is on, or the lead is not given back yet
     float amount, vocalsGain, otherGain;
     float leadGain, backGain;     // the balance's, gliding to what balanceBits asks for
+    float karaMix;                // 0 to 1: how much of the heard vocals are lead and backing, gliding when the stage toggles
     bool established;             // the vocals have been in since the rings last started over or the work resumed
     bool wasWorking;              // the last render's: working resumed (after a heat hold, a new model) starts over
     uint64_t recovering, steady;  // frames short of vocals since they were in, and frames in with them since
@@ -150,6 +151,7 @@ static void startOver(SGSingEngine *engine) {
     atomic_store(&engine->base, written);
     atomic_fetch_add(&engine->generation, 1);
     engine->amount = 0;
+    engine->karaMix = 0;
     engine->established = false;
     atomic_store(&engine->mixing, false);
 }
@@ -219,23 +221,23 @@ static inline float softLimit(float x) {
     return copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), x);
 }
 
-static inline float heardMiddleAt(SGSingEngine *engine, uint64_t position, uint64_t karaBase, bool engaged, float leadGain, float backGain) {
+static inline float heardMiddleAt(SGSingEngine *engine, uint64_t position, float mix, float leadGain, float backGain) {
     uint64_t index = position % kRing;
-    if (engaged && position >= karaBase) {
-        return (leadGain * (engine->leadLeft[index] + engine->leadRight[index])
-                + backGain * (engine->backLeft[index] + engine->backRight[index])) * 0.5f;
-    }
-    return (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
+    float plain = (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
+    if (mix <= 0) return plain;
+    float split = (leadGain * (engine->leadLeft[index] + engine->leadRight[index])
+                   + backGain * (engine->backLeft[index] + engine->backRight[index])) * 0.5f;
+    return plain + mix * (split - plain);
 }
 
 // heardMiddleAt `delay` frames before `position`, as middleBefore is middleAt's.
 static inline float heardMiddleBefore(SGSingEngine *engine, uint64_t position, uint64_t base, float delay,
-                                      uint64_t karaBase, bool engaged, float leadGain, float backGain) {
+                                      float mix, float leadGain, float backGain) {
     uint64_t whole = (uint64_t)delay;
     float part = delay - (float)whole;
-    if (position < base + whole + 1) return heardMiddleAt(engine, position, karaBase, engaged, leadGain, backGain);
-    return heardMiddleAt(engine, position - whole, karaBase, engaged, leadGain, backGain) * (1 - part)
-           + heardMiddleAt(engine, position - whole - 1, karaBase, engaged, leadGain, backGain) * part;
+    if (position < base + whole + 1) return heardMiddleAt(engine, position, mix, leadGain, backGain);
+    return heardMiddleAt(engine, position - whole, mix, leadGain, backGain) * (1 - part)
+           + heardMiddleAt(engine, position - whole - 1, mix, leadGain, backGain) * part;
 }
 
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context) {
@@ -350,6 +352,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     uint64_t karaBase = atomic_load_explicit(&engine->karaBase, memory_order_acquire);
     bool karaEngaged = fabsf(balanceTo - 0.5f) > 0.001f && karaBase != UINT64_MAX;
 
+    float karaStep = 1.0f / (0.15f * (float)kSGSingRate);
     uint64_t dry = 0;
     for (UInt32 i = 0; i < frames; i++) {
         uint64_t position = played + i, index = position % kRing;
@@ -361,6 +364,9 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         engine->width += widthStep;
         engine->leadGain += leadStep;
         engine->backGain += backStep;
+        // The stage on or off glides: the heard vocals fade between the plain ones and the lead and backing mix.
+        float karaTarget = karaEngaged && position >= karaBase ? 1.0f : 0.0f;
+        engine->karaMix += fmaxf(-karaStep, fminf(karaTarget - engine->karaMix, karaStep));
         float voiceSend = 0;
         if (position < ready) {
             engine->amount += fmaxf(-fade, fminf(amountTo - engine->amount, fade));
@@ -368,20 +374,21 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
             // The vocals as the balance hears them: its mix of lead and backing where the karaoke rings hold the
             // song, the separated vocals themselves elsewhere. The removal below still takes the full vocals out.
-            bool kara = karaEngaged && position >= karaBase;
             float hv = v, hw = w;
-            if (kara) {
-                hv = softLimit(engine->leadGain * engine->leadLeft[index] + engine->backGain * engine->backLeft[index]);
-                hw = softLimit(engine->leadGain * engine->leadRight[index] + engine->backGain * engine->backRight[index]);
+            if (engine->karaMix > 0) {
+                float splitLeft = softLimit(engine->leadGain * engine->leadLeft[index] + engine->backGain * engine->backLeft[index]);
+                float splitRight = softLimit(engine->leadGain * engine->leadRight[index] + engine->backGain * engine->backRight[index]);
+                hv = v + engine->karaMix * (splitLeft - v);
+                hw = w + engine->karaMix * (splitRight - w);
             }
             // The vocals where they are to sound: as separated straight ahead.
             float placedLeft = hv, placedRight = hw;
             if (placed) {
                 float t = (float)(i + 1) / (float)frames, sides = (hv - hw) * 0.5f;
                 float leftIn = heardMiddleBefore(engine, position, base, from.delay[0] + (to.delay[0] - from.delay[0]) * t,
-                                                 karaBase, karaEngaged, engine->leadGain, engine->backGain);
+                                                 engine->karaMix, engine->leadGain, engine->backGain);
                 float rightIn = heardMiddleBefore(engine, position, base, from.delay[1] + (to.delay[1] - from.delay[1]) * t,
-                                                  karaBase, karaEngaged, engine->leadGain, engine->backGain);
+                                                  engine->karaMix, engine->leadGain, engine->backGain);
                 engine->shadowLeft += (from.shadow[0] + (to.shadow[0] - from.shadow[0]) * t) * (leftIn - engine->shadowLeft);
                 engine->shadowRight += (from.shadow[1] + (to.shadow[1] - from.shadow[1]) * t) * (rightIn - engine->shadowRight);
                 placedLeft = (from.gain[0] + (to.gain[0] - from.gain[0]) * t) * engine->shadowLeft + sides;
