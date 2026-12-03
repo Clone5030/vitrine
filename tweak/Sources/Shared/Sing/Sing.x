@@ -899,6 +899,14 @@ static double sg_aheadMin, sg_aheadSum;
 static unsigned long long sg_aheadSamples, sg_fadeOuts;
 
 // With the lock held.
+static void drainEngineNotes(void) {
+    for (NSString *note in SGSingEngineDrainNotes()) {
+        if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
+        [sg_debugEvents addObject:note];
+        if (sg_debugEvents.count > 60) [sg_debugEvents removeObjectAtIndex:0];
+    }
+}
+
 static void debugNote(NSString *text) {
     static NSDateFormatter *format;
     if (!format) {
@@ -907,7 +915,7 @@ static void debugNote(NSString *text) {
     }
     if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
     [sg_debugEvents addObject:[NSString stringWithFormat:@"%@ %@", [format stringFromDate:NSDate.date], text]];
-    if (sg_debugEvents.count > 40) [sg_debugEvents removeObjectAtIndex:0];
+    if (sg_debugEvents.count > 60) [sg_debugEvents removeObjectAtIndex:0];
 }
 
 static void debugEvent(NSString *text) {
@@ -924,6 +932,7 @@ static void debugSample(SGSingEngine *engine) {
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     const char *heat = SGSingThermalName();
     @synchronized (debugLock()) {
+        drainEngineNotes();
         if (!started) {
             started = YES;
             mixing = stats.mixing;
@@ -995,8 +1004,10 @@ NSString *SGSingDebugReport(void) {
                              stats.mixing ? @"yes" : @"no", stats.karaokeMixing ? @"yes" : @"no"];
         [report appendFormat:@"Played unseparated: %.1f s · reading ahead stopped %llu times · dropped %.1f s · short of vocals %.1f of 8 s\n",
                              (double)stats.dryFrames / kSGSingRate, stats.aheadStops, stats.dropped, stats.budgetSpent];
+        drainEngineNotes();
         [report appendString:@"Recent events:\n"];
         [report appendString:sg_debugEvents.count ? [sg_debugEvents componentsJoinedByString:@"\n"] : @"none yet"];
+        [report appendFormat:@"\nLast chunks (newest last):\n%@", SGSingEngineChunkLogText()];
     }
     return report;
 }
