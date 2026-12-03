@@ -8,7 +8,7 @@
 # is still a contiguous slice but the masks scatter-add back (the 1/num_bands_per_freq average and the
 # zero-dc rule are folded into the last mask Linear's rows), the mask MLPs are three Linears deep with a
 # GLU, and every Transformer ends in its own output RMSNorm (norm_output=True).
-import sys, os, shutil, subprocess, hashlib, time, json, math, collections
+import sys, os, copy, shutil, subprocess, hashlib, time, json, math, collections
 import numpy as np, torch, yaml, coremltools as ct
 import torch.nn as nn
 import torch.nn.functional as F
@@ -308,7 +308,8 @@ with torch.no_grad():
 assert exact > 60, "the rewrite does not match the published model"
 
 with torch.no_grad():
-    o16 = ane.half()(spec.half()).float()
+    ane16 = copy.deepcopy(ane).half()
+    o16 = ane16(spec.half()).float()
     print("PROBE emulated float16 vs float32 rewrite: %.1f dB, finite %s" % (snr(out, o16), bool(torch.isfinite(o16).all())))
 
 traced = torch.jit.trace(ane, spec, strict=False)
