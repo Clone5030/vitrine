@@ -277,7 +277,11 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
 
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error {
-    if (!_model) return NO;
+    if (!_model) {   // no voice model in this build: the song is what goes on
+        memcpy(vocalsLeft, left, (size_t)_windowFrames * sizeof(float));
+        memcpy(vocalsRight, right, (size_t)_windowFrames * sizeof(float));
+        return YES;
+    }
     [self analyzeLeft:left right:right into:_spectrum];
     MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kInput: _input} error:error];
     if (!features) return NO;
