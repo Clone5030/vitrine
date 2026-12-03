@@ -296,7 +296,7 @@ UIViewController *SGSingSettingsPage(void) {
 
     // The lead/backing balance within the vocals: the middle is both, as separated; left the lead only, right the
     // backing only. Off the middle the lead/backing model downloads once (Wi-Fi only) and splits the vocals live.
-    SGModRow *balance = SGSliderRow(@"Lead / backing", @"The middle leaves the vocals as the song has them",
+    SGModRow *balance = SGSliderRow(@"Lead / backing", @"Right of the middle takes the lead out of the song, to Backing only. The left half plays the song as it is",
                                     0, 100, 5, ^double { return SGSingBalance() * 100; }, ^(double value) {
         SGSetSingBalance(value / 100);
     }, ^NSString *(double value) {
@@ -306,7 +306,7 @@ UIViewController *SGSingSettingsPage(void) {
         double lead = value < 50 ? 100 : 2 * (100 - value), backing = value > 50 ? 100 : 2 * value;
         return [NSString stringWithFormat:@"Lead %.0f%% · backing %.0f%%", lead, backing];
     });
-    SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: 2x with KARA 2",
+    SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: none with anvuew",
                                          SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
     karaokeBoost.chosen = ^(NSInteger index) { SGSingKaraokeBoostChanged(); };
     SGModRow *karaokeModel = SGStatActionRow(@"Lead/backing model", nil, ^NSString *{ return SGSingKaraokeStatusText(); }, ^{
@@ -331,16 +331,16 @@ UIViewController *SGSingSettingsPage(void) {
     karaokeRemove.color = SGRed();
     karaokeRemove.visible = ^BOOL { return SGSingKaraokeModelBytes() > 0; };
 
-    (void)@[full, light, hyperace, model, remove, other, units, prepare, spatial];   // the voice model is not in this build
+    (void)@[full, light, hyperace, model, remove, other, units, prepare, spatial, karaokeDebug];   // karaokeDebug: one long line that ran out of its card; the Debug report has the same text   // the voice model is not in this build
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Lead / backing", @[balance, karaokeBoost, karaokeModel, karaokeDebug, karaokeRemove],
-                       @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB), "
-                       @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
+        SGNotedSection(@"Lead / backing", @[balance, karaokeBoost, karaokeModel, karaokeRemove],
+                       @"Takes the lead vocal out of the whole song with anvuew's karaoke model (BS-RoFormer, about 97 MB), "
+                       @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the song as it is."),
         SGNotedSection(@"Advanced", @[report],
-                       @"Karaoke turns a song's vocals down to sing over, or the rest down to hear the vocals alone, with a voice model that "
-                       @"runs only on this iPhone: no audio leaves it. It listens a few seconds ahead of what plays, so the vocals change a "
-                       @"few seconds after a song starts or after a seek."),
+                       @"Karaoke takes the lead vocal out of the song to sing over, with a model that runs only on this iPhone: no audio "
+                       @"leaves it. It works a few seconds ahead of what plays, so the backing changes a few seconds after a song starts "
+                       @"or after a seek."),
     ] footer:nil];
     page = made;
     return made;
