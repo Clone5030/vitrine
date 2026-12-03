@@ -322,9 +322,14 @@ print("convert s", time.time() - t0)
 ml.short_description = "Mel-Band RoFormer karaoke (becruily), Neural Engine layout, exported by Vitrine for Sing's lead/backing stage"
 shutil.rmtree("karaoke-becruily.mlpackage", ignore_errors=True)
 ml.save("karaoke-becruily.mlpackage")
-subprocess.run(["xcrun", "coremlcompiler", "compile", "karaoke-becruily.mlpackage", "."], check=True)
-
-m2 = ct.models.MLModel("karaoke-becruily.mlmodelc", compute_units=ct.ComputeUnit.CPU_ONLY)
+m2 = ct.models.MLModel("karaoke-becruily.mlpackage", compute_units=ct.ComputeUnit.CPU_ONLY)
+for _attempt in range(2):
+    shutil.rmtree("karaoke-becruily.mlmodelc", ignore_errors=True)
+    subprocess.run(["xcrun", "coremlcompiler", "compile", "karaoke-becruily.mlpackage", "."], check=True)
+    if os.path.exists("karaoke-becruily.mlmodelc/Manifest.json"):
+        break
+    print("COMPILE attempt %d: no Manifest.json; bundle: %s" % (_attempt, sorted(os.listdir("karaoke-becruily.mlmodelc")) if os.path.isdir("karaoke-becruily.mlmodelc") else "MISSING"), flush=True)
+assert os.path.exists("karaoke-becruily.mlmodelc/Manifest.json"), "coremlcompiler produced no Manifest.json after 2 attempts"
 m2.predict({"spectrum": spec.numpy()})
 t0 = time.time()
 got = torch.from_numpy(m2.predict({"spectrum": spec.numpy()})["stems_spectrum"].astype(np.float32))
