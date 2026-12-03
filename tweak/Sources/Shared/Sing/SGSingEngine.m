@@ -563,7 +563,7 @@ static void *karaWork(void *argument) {
         // the newest of them.
         // Backing only with the switch on: the model takes the whole song, not the vocals stem, and what it calls the lead is
         // taken out of the song as the vocals (the voice model rests). A change of mode starts the coverage over.
-        bool mix = active && balance > 0.501f && [NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix];
+        bool mix = active && balance > 0.501f && YES /* this build: the karaoke model always takes the whole song */;
         atomic_store(&engine->karaMixOn, mix);
         if (karaOn && (!active || behind || mix != lastMix)) {
             os_unfair_lock_lock(&engine->readyLock);
@@ -711,7 +711,7 @@ static void *work(void *argument) {
             float side = loadFloat(&engine->balanceBits);
             id<SGSingLeadBacking> wanted = side > 0.501f ? currentKaraoke(engine) : nil;
             uint64_t wantedStride = wanted ? (uint64_t)[wanted strideFrames] : 0;
-            if (wantedStride && [NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix]) {
+            if (wantedStride && YES /* this build: the karaoke model always takes the whole song */) {
                 double extra = (double)(wantedStride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
                 updateTarget(engine, (double)W, 0, extra);
                 atomic_store_explicit(&engine->vocalEnd, written, memory_order_release);
