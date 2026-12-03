@@ -122,6 +122,7 @@ struct SGSingEngine {
     _Atomic uint64_t karaChunks, karaFailures, karaAverageMicroseconds, karaSkipped;
     atomic_bool karaHeld;
     _Atomic uint64_t karaOffSeconds;    // the cooldown after the stage fell behind, counted down by karaWork
+    atomic_bool karaMixOn;              // the stage is on the whole song now (karaWork's mix)
 
     // The worker's loudness of the vocals and the rest per block, the block's number written last; and the next
     // block it measures.
@@ -558,6 +559,7 @@ static void *karaWork(void *argument) {
         if (behind) cooldownUntil = now + 20;
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
         atomic_store(&engine->karaOffSeconds, cooldownUntil > now ? (uint64_t)(cooldownUntil - now) + 1 : 0);
+        atomic_store(&engine->karaMixOn, mix);
         // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
         // the newest of them.
         // Backing only with the switch on: the model takes the whole song, not the vocals stem, and what it calls the lead is
@@ -1121,6 +1123,7 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
         .karaSkipped = atomic_load(&engine->karaSkipped),
         .karaHeld = atomic_load(&engine->karaHeld),
         .karaOffSeconds = atomic_load(&engine->karaOffSeconds),
+        .karaMixOn = atomic_load(&engine->karaMixOn),
         .karaokeMixing = atomic_load(&engine->karaBase) != UINT64_MAX,
     };
 }
