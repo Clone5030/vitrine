@@ -895,6 +895,7 @@ static NSObject *debugLock(void) {
 }
 
 static NSMutableArray<NSString *> *sg_debugEvents;
+static _Atomic bool sg_telemetryKick;   // an event happened: the next sender pass goes at once
 static double sg_aheadMin, sg_aheadSum;
 static unsigned long long sg_aheadSamples, sg_fadeOuts;
 
@@ -904,6 +905,7 @@ static void drainEngineNotes(void) {
         if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
         [sg_debugEvents addObject:note];
         if (sg_debugEvents.count > 60) [sg_debugEvents removeObjectAtIndex:0];
+        atomic_store(&sg_telemetryKick, true);
     }
 }
 
@@ -915,6 +917,7 @@ static void debugNote(NSString *text) {
     }
     if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
     [sg_debugEvents addObject:[NSString stringWithFormat:@"%@ %@", [format stringFromDate:NSDate.date], text]];
+    atomic_store(&sg_telemetryKick, true);
     if (sg_debugEvents.count > 60) [sg_debugEvents removeObjectAtIndex:0];
 }
 
@@ -1011,6 +1014,45 @@ NSString *SGSingDebugReport(void) {
         [report appendFormat:@"\nLast chunks (newest last):\n%@", SGSingEngineChunkLogText()];
     }
     return report;
+}
+
+#ifndef SG_TELEMETRY_URL
+#define SG_TELEMETRY_URL ""
+#endif
+
+// The opt-in debug report sender: the report text, a time, the build and a random install id, to the address the build
+// was made with (SG_TELEMETRY_URL, empty in a build made without one). Nothing is sent with the switch off.
+static void telemetryTick(void) {
+    static CFAbsoluteTime last;
+    static NSURLSession *session;
+    static NSString *install;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (now - last < (atomic_load(&sg_telemetryKick) ? 1.5 : 10)) return;
+    NSString *address = @SG_TELEMETRY_URL;
+    if (address.length == 0 || !SGHidden(SGKeySingTelemetry) || !SGSingOn()) return;
+    if (!atomic_load(&sg_engine)) return;
+    last = now;
+    if (!session) session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
+    if (!install) {
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        install = [defaults stringForKey:@"spotifyglass.sing.telemetryId"];
+        if (!install) {
+            install = [NSUUID.UUID.UUIDString substringToIndex:8];
+            [defaults setObject:install forKey:@"spotifyglass.sing.telemetryId"];
+        }
+    }
+    SPTPlayerState *playing = SGPlayerState();
+    NSString *song = [NSString stringWithFormat:@"%@ · %@", playing.track.trackTitle ?: @"?", playing.track.artistName ?: @"?"];
+    NSString *body = [NSString stringWithFormat:@"install %@ · build %s · %@ · app %@ · now: %@\n%@", install, SG_VERSION,
+                      [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone],
+                      sg_active ? @"in front" : @"in the background", song, SGSingDebugReport()];
+    NSURL *url = [NSURL URLWithString:address];
+    if (!url) return;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
+    request.HTTPMethod = @"POST";
+    request.HTTPBody = [body dataUsingEncoding:NSUTF8StringEncoding];
+    atomic_store(&sg_telemetryKick, false);
+    [[session dataTaskWithRequest:request] resume];
 }
 
 // Every 5 s while a lead is held or was: Spotify's clock against what the engine pulled and played, for the state
@@ -1224,6 +1266,7 @@ static void tick(void) {
     logClock(engine);
     logAheadStops(engine);
     debugSample(engine);
+    telemetryTick();
     if (state == SGSingStateSinging) sg_sangThisTrack = YES;
     // A Neural Engine copy that failed a window (Core ML's error) is given up on for the launch. One that is only slow
     // stays: falling behind is the budget's, as on any copy.
@@ -1291,6 +1334,7 @@ static void watch(void) {
     NSString *track = SGURIString(state.track.URI);
     BOOL another = track && sg_lastTrack && ![track isEqualToString:sg_lastTrack];
     if (another) sg_seekTarget = -1;
+    if (another) debugEvent([NSString stringWithFormat:@"track: %@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"]);
     // The queue's next track, up to a crossfade early, is reached: its lead is kept.
     static NSString *expected;
     double slack = kEndSlack + kWatchEvery + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
