@@ -589,6 +589,7 @@ static void *karaWork(void *argument) {
     bool karaOn = false, held = false, lastMix = false;
     CFAbsoluteTime cooldownUntil = 0, lastBehind = 0;
     int tripCount = 0, lastReason = -1;
+    CFAbsoluteTime waitSince = 0, lastWaitNote = 0;
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
@@ -633,11 +634,13 @@ static void *karaWork(void *argument) {
                               ((double)karaEnd - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
         }
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
-        int reason = !stride ? 1 : held ? 2 : now < cooldownUntil ? 3 : SGSingKaraokeBackgrounded() ? 4 : 0;
+        bool offMiddle = fabsf(balance - 0.5f) > 0.001f;
+        int reason = !stride ? (offMiddle && !karaoke ? 5 : 1) : held ? 2 : now < cooldownUntil ? 3 : SGSingKaraokeBackgrounded() ? 4 : 0;
         if (reason != lastReason) {
-            static const char *const names[] = {"stage active", "stage off: no model or the slider is at the middle", "stage off: held by the heat",
+            static const char *const names[] = {"stage active", "stage off: the slider is at the middle", "stage off: held by the heat",
                                                 "stage off: backing off after falling behind", "stage off: the app is in the background"};
-            SGSingEngineNote([NSString stringWithFormat:@"%s", names[reason]]);
+            if (reason == 5) SGSingEngineNote([NSString stringWithFormat:@"stage off: the slider is off the middle but the lead/backing model is not loaded (status: %@)", SGSingKaraokeStatusText()]);
+            else SGSingEngineNote([NSString stringWithFormat:@"%s", names[reason]]);
             lastReason = reason;
         }
         atomic_store(&engine->karaOffSeconds, cooldownUntil > now ? (uint64_t)(cooldownUntil - now) + 1 : 0);
@@ -660,11 +663,24 @@ static void *karaWork(void *argument) {
         }
         lastMix = mix;
         uint64_t chunkN = active ? (uint64_t)[karaoke chunkFrames] : 0;
-        if (!active || end < chunkN || (karaOn && end < karaEnd + stride)) {
+        // The next chunk reaches a stride past the last one; when the separated vocals end sooner than that (the lead held is
+        // capped, so they can sit a little short of it) it reaches as far as they do, if that is at least half a stride on.
+        uint64_t wantEnd = karaOn ? MIN(end, karaEnd + stride) : end;
+        if (!active || end < chunkN || (karaOn && wantEnd < karaEnd + stride / 2)) {
+            if (active && karaOn) {
+                if (!waitSince) waitSince = now;
+                if (now - waitSince > 2 && now - lastWaitNote > 5) {
+                    lastWaitNote = now;
+                    SGSingEngineNote([NSString stringWithFormat:@"stage waiting %.0f s for sound: separated vocals end %.2f s past what plays, coverage ends %.2f s past, a chunk needs at least %.2f s past",
+                                      now - waitSince, ((double)end - (double)played) / kSGSingRate, ((double)karaEnd - (double)played) / kSGSingRate,
+                                      ((double)karaEnd + (double)stride / 2 - (double)played) / kSGSingRate]);
+                }
+            }
             usleep(active ? 20000 : 50000);
             continue;
         }
-        uint64_t chunkEnd = karaOn ? karaEnd + stride : end;
+        waitSince = 0;
+        uint64_t chunkEnd = wantEnd;
         uint64_t chunkStart = chunkEnd - chunkN;
         uint64_t base = atomic_load_explicit(&engine->base, memory_order_acquire);
         for (int c = 0; c < 2; c++) {
