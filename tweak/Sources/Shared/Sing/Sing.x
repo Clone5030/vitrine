@@ -72,7 +72,6 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Sing.h"
 #import "SGSingEngine.h"
-#import "SGSingKaraoke.h"
 #import "SGSingLoader.h"
 #import "SGSingSeparator.h"
 
@@ -482,7 +481,6 @@ static BOOL sg_resting;
 static BOOL restful(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
     return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
-           && fabsf(SGSingBalance() - 0.5f) <= 0.001f
            && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
 }
 
@@ -496,7 +494,6 @@ static void apply(void) {
             return;
         }
         SGSingEngineSetLevel(engine, SGSingLevel());
-        SGSingEngineSetBalance(engine, SGSingBalance());
         applySpatialSound(engine);
         atomic_store_explicit(&sg_engine, engine, memory_order_release);
     }
@@ -521,9 +518,6 @@ static void apply(void) {
     else if (sg_active && !standIn()) wantModel();
     if (!engine) return;
     SGSingEngineSetSeparator(engine, separatorNow());
-    SGSingEngineSetKaraoke(engine, SGSingKaraokeShared());
-    // The balance off the middle needs the lead/backing model: it downloads (Wi-Fi only) and loads once.
-    if (on && !held && !rest && fabsf(SGSingBalance() - 0.5f) > 0.001f) SGSingKaraokeEnsure();
     holdBudget(engine);
     SGSingEngineSetPaused(engine, held || rest || sg_interrupted);
     SGSingEngineSetOn(engine, on);
@@ -594,21 +588,6 @@ void SGSetSingLevel(float level) {
     updateRest();
 }
 
-float SGSingBalance(void) {
-    NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingBalance];
-    return stored ? fmaxf(0, fminf(stored.floatValue, 1)) : 0.5f;
-}
-
-void SGSetSingBalance(float balance) {
-    balance = fmaxf(0, fminf(balance, 1));
-    [NSUserDefaults.standardUserDefaults setFloat:balance forKey:SGKeySingBalance];
-    SGSingEngine *engine = atomic_load(&sg_engine);
-    if (engine) SGSingEngineSetBalance(engine, balance);
-    if (fabsf(balance - 0.5f) > 0.001f && SGSingOn() && !sg_resting) SGSingKaraokeEnsure();
-    updateRest();
-    announce();
-}
-
 void SGSingComputeUnitsChanged(void) {
     // A choice made is a new try, the Neural Engine's included.
     sg_neuralFailed = nil;
@@ -677,9 +656,6 @@ NSString *SGSingStatusText(void) {
         case SGSingStateSinging: {
             SGSingSeparator *separator = SGSingLoaderSeparator();
             NSString *words = separator && [separator stats].fast ? @"On, Neural Engine" : @"On, CPU";
-            // The balance off the middle: how the lead/backing model is coming, until it separates.
-            if (fabsf(SGSingBalance() - 0.5f) > 0.001f && SGSingKaraokeModelCurrentState() != SGSingKaraokeModelReady)
-                words = [words stringByAppendingFormat:@" · lead/backing %@", SGSingKaraokeStatusText().lowercaseString];
             return words;
         }
         // The Neural Engine copy on its way: the budget is held (holdBudget), so this is not yet Too slow.
@@ -918,8 +894,8 @@ static void debugEvent(NSString *text) {
 }
 
 static void debugSample(SGSingEngine *engine) {
-    static BOOL started, mixing, karaoke;
-    static unsigned long long failures, karaFailures;
+    static BOOL started, mixing;
+    static unsigned long long failures;
     static char thermal[32];
     if (!engine) return;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
@@ -928,9 +904,7 @@ static void debugSample(SGSingEngine *engine) {
         if (!started) {
             started = YES;
             mixing = stats.mixing;
-            karaoke = stats.karaokeMixing;
             failures = stats.failures;
-            karaFailures = stats.karaFailures;
             snprintf(thermal, sizeof thermal, "%s", heat);
         }
         if (stats.windows && stats.lead > 0) {
@@ -940,21 +914,13 @@ static void debugSample(SGSingEngine *engine) {
         }
         if (stats.mixing != mixing) {
             if (!stats.mixing) sg_fadeOuts++;
-            debugNote([NSString stringWithFormat:@"vocals %@: ready %.2f s ahead, window %.0f ms, karaoke %.0f ms",
-                       stats.mixing ? @"back in" : @"faded out", stats.ready, stats.averageMS, stats.karaAverageMS]);
+            debugNote([NSString stringWithFormat:@"vocals %@: ready %.2f s ahead, window %.0f ms",
+                       stats.mixing ? @"back in" : @"faded out", stats.ready, stats.averageMS]);
             mixing = stats.mixing;
-        }
-        if (stats.karaokeMixing != karaoke) {
-            debugNote([NSString stringWithFormat:@"lead/backing %@", stats.karaokeMixing ? @"on" : @"off"]);
-            karaoke = stats.karaokeMixing;
         }
         if (stats.failures != failures) {
             debugNote([NSString stringWithFormat:@"voice model failed %llu window(s)", stats.failures - failures]);
             failures = stats.failures;
-        }
-        if (stats.karaFailures != karaFailures) {
-            debugNote([NSString stringWithFormat:@"lead/backing model failed %llu chunk(s)", stats.karaFailures - karaFailures]);
-            karaFailures = stats.karaFailures;
         }
         if (strcmp(thermal, heat) != 0) {
             debugNote([NSString stringWithFormat:@"thermal state %s to %s", thermal, heat]);
@@ -966,8 +932,8 @@ static void debugSample(SGSingEngine *engine) {
 NSString *SGSingDebugReport(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     SGSingSeparator *separator = SGSingLoaderSeparator();
-    NSMutableString *report = [NSMutableString stringWithFormat:@"Lead/backing slider %.0f%% (0 lead only, 100 backing only) · thermal %s · Runs on: %@\n",
-                               SGSingBalance() * 100, SGSingThermalName(), runsOnName()];
+    NSMutableString *report = [NSMutableString stringWithFormat:@"Thermal %s · Runs on: %@\n",
+                               SGSingThermalName(), runsOnName()];
     if (!engine) {
         [report appendString:@"Sing has not run yet.\n"];
         return report;
@@ -976,24 +942,14 @@ NSString *SGSingDebugReport(void) {
     [report appendFormat:@"Voice model: %@ · %llu windows · %.0f ms each (a hop is %.0f ms) · %llu failed\n",
                          separator && [separator stats].fast ? @"Neural Engine" : @"CPU", stats.windows, stats.averageMS,
                          (separator ? (double)[separator hopFrames] : (double)kSGSingEngineHop) * 1000.0 / kSGSingRate, stats.failures];
-    [report appendFormat:@"Backing only skips the voice model: %@\n",
-                         ![NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix] ? @"off"
-                         : stats.karaMixOn ? @"on, the large model is on the whole song now"
-                         : @"on, not on the whole song now (the slider is not past the middle or the stage is off)"];
-    [report appendFormat:@"Backing stage: %@ · %llu quiet chunks skipped\n",
-                         stats.karaHeld ? @"held off while the phone is hot (thermal serious or worse)"
-                         : stats.karaOffSeconds ? [NSString stringWithFormat:@"off for %llu more s: it fell behind the song", stats.karaOffSeconds]
-                         : @"not held", stats.karaSkipped];
     [report appendFormat:@"Memory: %@ · thermal %s\n", SGSingMemoryText(), SGSingThermalName()];
-    [report appendFormat:@"Lead/backing model: %@ · compute units: all (Core ML picks among the Neural Engine, GPU and CPU)\n",
-                         SGSingKaraokeDebugText() ?: @"not run"];
     [report appendFormat:@"Lead held %.2f s (target %.2f s) · separated ahead of what plays now %.2f s", stats.lead, stats.targetLead, stats.ready];
     @synchronized (debugLock()) {
         if (sg_aheadSamples) {
             [report appendFormat:@" (min %.2f s, avg %.2f s over %llu samples)", sg_aheadMin, sg_aheadSum / (double)sg_aheadSamples, sg_aheadSamples];
         }
-        [report appendFormat:@"\nVocals fade-outs seen: %llu · vocals in now: %@ · lead/backing mixing: %@\n", sg_fadeOuts,
-                             stats.mixing ? @"yes" : @"no", stats.karaokeMixing ? @"yes" : @"no"];
+        [report appendFormat:@"\nVocals fade-outs seen: %llu · vocals in now: %@\n", sg_fadeOuts,
+                             stats.mixing ? @"yes" : @"no"];
         [report appendFormat:@"Played unseparated: %.1f s · reading ahead stopped %llu times · dropped %.1f s · short of vocals %.1f of 8 s\n",
                              (double)stats.dryFrames / kSGSingRate, stats.aheadStops, stats.dropped, stats.budgetSpent];
         [report appendString:@"Recent events:\n"];
@@ -1423,12 +1379,6 @@ static void readHeat(void) {
         watcher = [SGSingTrackWatcher new];
         SGAddPlayerStateObserver(watcher);
         SGSingLoaderSetChanged(^{ loaderChanged(); });
-        // The lead/backing model in or gone: the karaoke separator into the engine, and the page told.
-        SGSingKaraokeSetChanged(^{
-            SGSingEngine *engine = atomic_load(&sg_engine);
-            if (engine) SGSingEngineSetKaraoke(engine, SGSingKaraokeShared());
-            announce();
-        });
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         // Posted on whichever thread saw the change: handed to main without waiting.
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
