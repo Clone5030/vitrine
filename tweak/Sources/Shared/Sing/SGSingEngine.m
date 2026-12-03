@@ -641,8 +641,8 @@ static void *karaWork(void *argument) {
             tripCount = again ? tripCount + 1 : 1;
             lastBehind = now;
             cooldownUntil = now + backoff;
-            SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), %llu chunks run, off %.0f s (trip %d within a minute)",
-                              ((double)karaEnd - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
+            SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), separated vocals end %.2f s past, %llu chunks run, off %.0f s (trip %d within a minute)",
+                              ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
         }
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
         bool offMiddle = fabsf(balance - 0.5f) > 0.001f;
@@ -675,16 +675,17 @@ static void *karaWork(void *argument) {
         lastMix = mix;
         uint64_t chunkN = active ? (uint64_t)[karaoke chunkFrames] : 0;
         // The next chunk reaches a stride past the last one; when the separated vocals end sooner than that (the lead held is
-        // capped, so they can sit a little short of it) it reaches as far as they do, if that is at least half a stride on.
+        // capped, so they can sit a little short of it) it reaches as far as they do, if that is a full stride on. Asking for
+        // less meant waiting for sound that never came once coverage neared the reader's cap: the stage starved there.
         uint64_t wantEnd = karaOn ? MIN(end, karaEnd + stride) : end;
-        if (!active || end < chunkN || (karaOn && wantEnd < karaEnd + stride / 2)) {
+        if (!active || end < chunkN || (karaOn && wantEnd < karaEnd + stride)) {
             if (active && karaOn) {
                 if (!waitSince) waitSince = now;
                 if (now - waitSince > 2 && now - lastWaitNote > 5) {
                     lastWaitNote = now;
                     SGSingEngineNote([NSString stringWithFormat:@"stage waiting %.0f s for sound: separated vocals end %.2f s past what plays, coverage ends %.2f s past, a chunk needs at least %.2f s past",
                                       now - waitSince, ((double)end - (double)played) / kSGSingRate, ((double)karaEnd - (double)played) / kSGSingRate,
-                                      ((double)karaEnd + (double)stride / 2 - (double)played) / kSGSingRate]);
+                                      ((double)karaEnd + (double)stride - (double)played) / kSGSingRate]);
                 }
             }
             usleep(active ? 20000 : 50000);
