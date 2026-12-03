@@ -3,7 +3,6 @@
 #import <stdatomic.h>
 #import "SGSingEngine.h"
 #import "Core/SGLog.h"
-#import "SGSingKaraoke.h"
 #import "SGSingSeparator.h"
 #import "Shared/AudioEffects/SGDSPEffects.h"
 
@@ -30,8 +29,6 @@ enum { kHistory = 1024, kAsked = 8 };
 static const uint64_t kReserve = kSGSingRate * 12 / 100;
 static const uint64_t kReturn = kSGSingEngineHop;
 static const uint64_t kBudget = kSGSingRate * 8;
-// The RMS under which a chunk of the vocals stem counts as quiet (about -54 dBFS): the large model does not run on it.
-static const double kQuietChunk = 0.002;
 // The loudness the Sing page draws: per tenth of a second of the song, kept for the last kLevelSlots of them.
 enum { kLevelBlock = kSGSingRate / 10, kLevelSlots = 128 };
 // How often the worker looks for a new window; and after this many looks at a `written` that has not moved (0.5 s,
@@ -55,16 +52,13 @@ static const float kRoomTailSeconds = 4;
 
 struct SGSingEngine {
     float *left, *right, *vocalsLeft, *vocalsRight;   // rings, a frame at position p at p % kRing
-    float *leadLeft, *leadRight, *backLeft, *backRight;   // the vocals split into lead and backing, same addressing
 
     // Positions in frames of Spotify's sound since the engine was made: what was pulled, what was played,
     // and up to where the vocals are in.
     _Atomic uint64_t written, played, ready;
     _Atomic uint64_t base;        // where the worker starts over, at the latest flush
-    _Atomic uint64_t karaBase;    // the first position the lead/backing rings hold (UINT64_MAX when none)
     atomic_uint generation;       // counts the flushes
-    atomic_bool flushAsked, on, paused, hasSeparator, hasKaraoke;
-    atomic_uint balanceBits;      // the lead/backing balance, 0 to 1, 0.5 the middle
+    atomic_bool flushAsked, on, paused, hasSeparator;
     atomic_bool mixing, gaveUp;   // the render's, for the stats and Sing.x
     atomic_bool freshBudget;      // switched on again: the render starts the budget over
     atomic_bool budgetHeld;       // a faster copy is on its way: falling behind spends no budget
@@ -90,8 +84,6 @@ struct SGSingEngine {
     // The render thread's own.
     bool running;                 // the rings are in use: Sing is on, or the lead is not given back yet
     float amount, vocalsGain, otherGain;
-    float leadGain, backGain;     // the balance's, gliding to what balanceBits asks for
-    float karaMix;                // 0 to 1: how much of the heard vocals are lead and backing, gliding when the stage toggles
     bool established;             // the vocals have been in since the rings last started over or the work resumed
     bool wasWorking;              // the last render's: working resumed (after a heat hold, a new model) starts over
     uint64_t recovering, steady;  // frames short of vocals since they were in, and frames in with them since
@@ -101,28 +93,17 @@ struct SGSingEngine {
 
     // The worker's.
     pthread_t worker;
-    pthread_t karaWorker;         // runs a large lead/backing model (a stride above zero) apart from the vocal windows
     os_unfair_lock readyLock;     // `ready` and what it is made of, one writer at a time
     _Atomic uint64_t vocalEnd;    // where the vocals rings are final
-    _Atomic uint64_t karaEndShared;   // where the large model's lead and backing reach
-    _Atomic uint64_t karaEpoch;       // counts the worker's starts over: the karaoke thread's state is void when it moves
-    atomic_bool karaOnShared;         // the large model's lead and backing are in the rings
     atomic_bool alive;
     dispatch_semaphore_t wake;    // slept on while off, held or without a model; the setters and Destroy signal it
     atomic_bool sleeping;         // asleep on `wake` until `written` moves: the one render that moves it signals
-    os_unfair_lock lock;          // the separator, the karaoke separator, the errors and `asked`
+    os_unfair_lock lock;          // the separator, the error and `asked`
     void *separator;              // retained
-    void *karaoke;                // retained
     NSString *error;
-    NSString *karaokeError;
     float *window[2], *vocals[2];
-    float *karaIn[2], *karaLead[2], *karaBack[2];   // a karaoke chunk and its split
 
     _Atomic uint64_t windows, failures, dryFrames, averageMicroseconds;
-    _Atomic uint64_t karaChunks, karaFailures, karaAverageMicroseconds, karaSkipped;
-    atomic_bool karaHeld;
-    _Atomic uint64_t karaOffSeconds;    // the cooldown after the stage fell behind, counted down by karaWork
-    atomic_bool karaMixOn;              // the stage is on the whole song now (karaWork's mix)
 
     // The worker's loudness of the vocals and the rest per block, the block's number written last; and the next
     // block it measures.
@@ -156,7 +137,6 @@ static void startOver(SGSingEngine *engine) {
     atomic_store(&engine->base, written);
     atomic_fetch_add(&engine->generation, 1);
     engine->amount = 0;
-    engine->karaMix = 0;
     engine->established = false;
     atomic_store(&engine->mixing, false);
 }
@@ -202,47 +182,19 @@ static Placement placementAt(float angle) {
                     : (Placement){{gainLeft, gainRight}, {0, delay}, {1, shadow}};
 }
 
-// The heard vocals' middle at `position`: the balance's mix of lead and backing where the karaoke rings hold the
-// song (at and past `karaBase`, the balance off the middle), the separated vocals elsewhere.
-// The backing's boost at the slider's right end, and a limiter that leaves what is under 0.7 alone and rounds off what is over, so
-// the boost cannot clip.
-// Stored less 2, so that zero, the start, is 2x; set from the Karaoke page.
-static atomic_uint sg_boostBits;
-static float backingBoost(void) {
-    uint32_t bits = atomic_load_explicit(&sg_boostBits, memory_order_relaxed);
-    float value;
-    memcpy(&value, &bits, sizeof value);
-    return value + 2.0f;
-}
-void SGSingEngineSetBackingBoost(float boost) {
-    float stored = boost - 2.0f;
-    uint32_t bits;
-    memcpy(&bits, &stored, sizeof bits);
-    atomic_store(&sg_boostBits, bits);
-}
-static inline float softLimit(float x) {
-    float a = fabsf(x);
-    if (a <= 0.7f) return x;
-    return copysignf(0.7f + 0.3f * tanhf((a - 0.7f) / 0.3f), x);
-}
-
-static inline float heardMiddleAt(SGSingEngine *engine, uint64_t position, float mix, float leadGain, float backGain) {
+// The heard vocals' middle at `position`: the separated vocals, left plus right halved.
+static inline float heardMiddleAt(SGSingEngine *engine, uint64_t position) {
     uint64_t index = position % kRing;
-    float plain = (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
-    if (mix <= 0) return plain;
-    float split = (leadGain * (engine->leadLeft[index] + engine->leadRight[index])
-                   + backGain * (engine->backLeft[index] + engine->backRight[index])) * 0.5f;
-    return plain + mix * (split - plain);
+    return (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
 }
 
-// heardMiddleAt `delay` frames before `position`, as middleBefore is middleAt's.
-static inline float heardMiddleBefore(SGSingEngine *engine, uint64_t position, uint64_t base, float delay,
-                                      float mix, float leadGain, float backGain) {
+// heardMiddleAt `delay` frames before `position`, linearly between the frames the delay falls between.
+static inline float heardMiddleBefore(SGSingEngine *engine, uint64_t position, uint64_t base, float delay) {
     uint64_t whole = (uint64_t)delay;
     float part = delay - (float)whole;
-    if (position < base + whole + 1) return heardMiddleAt(engine, position, mix, leadGain, backGain);
-    return heardMiddleAt(engine, position - whole, mix, leadGain, backGain) * (1 - part)
-           + heardMiddleAt(engine, position - whole - 1, mix, leadGain, backGain) * part;
+    if (position < base + whole + 1) return heardMiddleAt(engine, position);
+    return heardMiddleAt(engine, position - whole) * (1 - part)
+           + heardMiddleAt(engine, position - whole - 1) * part;
 }
 
 OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, float *right, SGSingPull pull, void *context) {
@@ -348,16 +300,6 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     bool placed = angleFrom != 0 || angle != 0;
     Placement from = placementAt(angleFrom), to = placementAt(angle);
     uint64_t base = atomic_load_explicit(&engine->base, memory_order_relaxed);
-    // The balance: the lead's and the backing's gains glide like the level's. Off the middle with the karaoke
-    // rings holding the song, the heard vocals are their mix; at the middle the separated vocals are heard exactly.
-    float balanceTo = loadFloat(&engine->balanceBits);
-    // The backing alone is thin next to the whole vocals, so it rises to kBackingBoost times toward the right end.
-    float leadTo = balanceTo <= 0.5f ? 1 : 2 * (1 - balanceTo), backTo = balanceTo >= 0.5f ? 1 + (backingBoost() - 1) * 2 * (balanceTo - 0.5f) : 2 * balanceTo;
-    float leadStep = (leadTo - engine->leadGain) / frames, backStep = (backTo - engine->backGain) / frames;
-    uint64_t karaBase = atomic_load_explicit(&engine->karaBase, memory_order_acquire);
-    bool karaEngaged = fabsf(balanceTo - 0.5f) > 0.001f && karaBase != UINT64_MAX;
-
-    float karaStep = 1.0f / (0.15f * (float)kSGSingRate);
     uint64_t dry = 0;
     for (UInt32 i = 0; i < frames; i++) {
         uint64_t position = played + i, index = position % kRing;
@@ -367,33 +309,18 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         engine->directGain += directStep;
         engine->sendGain += sendStep;
         engine->width += widthStep;
-        engine->leadGain += leadStep;
-        engine->backGain += backStep;
-        // The stage on or off glides: the heard vocals fade between the plain ones and the lead and backing mix.
-        float karaTarget = karaEngaged && position >= karaBase ? 1.0f : 0.0f;
-        engine->karaMix += fmaxf(-karaStep, fminf(karaTarget - engine->karaMix, karaStep));
         float voiceSend = 0;
         if (position < ready) {
             engine->amount += fmaxf(-fade, fminf(amountTo - engine->amount, fade));
             float a = engine->amount, otherGain = engine->otherGain - 1;
             float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
-            // The vocals as the balance hears them: its mix of lead and backing where the karaoke rings hold the
-            // song, the separated vocals themselves elsewhere. The removal below still takes the full vocals out.
             float hv = v, hw = w;
-            if (engine->karaMix > 0) {
-                float splitLeft = softLimit(engine->leadGain * engine->leadLeft[index] + engine->backGain * engine->backLeft[index]);
-                float splitRight = softLimit(engine->leadGain * engine->leadRight[index] + engine->backGain * engine->backRight[index]);
-                hv = v + engine->karaMix * (splitLeft - v);
-                hw = w + engine->karaMix * (splitRight - w);
-            }
             // The vocals where they are to sound: as separated straight ahead.
             float placedLeft = hv, placedRight = hw;
             if (placed) {
                 float t = (float)(i + 1) / (float)frames, sides = (hv - hw) * 0.5f;
-                float leftIn = heardMiddleBefore(engine, position, base, from.delay[0] + (to.delay[0] - from.delay[0]) * t,
-                                                 engine->karaMix, engine->leadGain, engine->backGain);
-                float rightIn = heardMiddleBefore(engine, position, base, from.delay[1] + (to.delay[1] - from.delay[1]) * t,
-                                                  engine->karaMix, engine->leadGain, engine->backGain);
+                float leftIn = heardMiddleBefore(engine, position, base, from.delay[0] + (to.delay[0] - from.delay[0]) * t);
+                float rightIn = heardMiddleBefore(engine, position, base, from.delay[1] + (to.delay[1] - from.delay[1]) * t);
                 engine->shadowLeft += (from.shadow[0] + (to.shadow[0] - from.shadow[0]) * t) * (leftIn - engine->shadowLeft);
                 engine->shadowRight += (from.shadow[1] + (to.shadow[1] - from.shadow[1]) * t) * (rightIn - engine->shadowRight);
                 placedLeft = (from.gain[0] + (to.gain[0] - from.gain[0]) * t) * engine->shadowLeft + sides;
@@ -432,8 +359,6 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     engine->width = widthTo;
     engine->vocalsGain = vocalsTo;
     engine->otherGain = otherTo;
-    engine->leadGain = leadTo;
-    engine->backGain = backTo;
     played += frames;
     atomic_store_explicit(&engine->played, played, memory_order_release);
     if (dry) atomic_fetch_add_explicit(&engine->dryFrames, dry, memory_order_relaxed);
@@ -465,22 +390,7 @@ static SGSingSeparator *currentSeparator(SGSingEngine *engine) {
     return separator;
 }
 
-static id<SGSingLeadBacking> currentKaraoke(SGSingEngine *engine) {
-    os_unfair_lock_lock(&engine->lock);
-    id<SGSingLeadBacking> karaoke = (__bridge id<SGSingLeadBacking>)engine->karaoke;
-    os_unfair_lock_unlock(&engine->lock);
-    return karaoke;
-}
-
-static void setKaraokeError(SGSingEngine *engine, NSString *error) {
-    os_unfair_lock_lock(&engine->lock);
-    engine->karaokeError = error;
-    os_unfair_lock_unlock(&engine->lock);
-}
-
 // The lead that keeps the vocals in ahead of what plays: a window, then the model's time and some spare.
-// `extraSeconds` is a large model's: its time, and how far behind the vocals its coverage runs (up to a stride and a hop);
-// the lead then runs to 10 s.
 static void updateTarget(SGSingEngine *engine, double windowFrames, double modelSeconds, double extraSeconds) {
     double lead = windowFrames + (modelSeconds * kLeadPerModelTime + kLeadSpare + extraSeconds) * kSGSingRate;
     double longest = extraSeconds > 0 ? 10.0 * kSGSingRate : fmin(fmax((double)kLongestLead, windowFrames + 4.0 * kSGSingRate), 10.0 * kSGSingRate);
@@ -507,194 +417,30 @@ static void measureLevels(SGSingEngine *engine, uint64_t start, uint64_t ready) 
     }
 }
 
-// `ready`: the vocals' end, held back to the large lead/backing model's end while its stage is on. readyLock held.
+// `ready`: the vocals' end. readyLock held.
 static void publishReady(SGSingEngine *engine) {
-    uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
-    uint64_t to = atomic_load(&engine->karaOnShared) ? MIN(end, atomic_load(&engine->karaEndShared)) : end;
-    atomic_store_explicit(&engine->ready, to, memory_order_release);
+    atomic_store_explicit(&engine->ready, atomic_load_explicit(&engine->vocalEnd, memory_order_acquire), memory_order_release);
 }
 
-// The worker starts over at `start`: the large model's coverage goes, and its thread learns of it by the epoch.
+// The worker starts over at `start`.
 static void resetShared(SGSingEngine *engine, uint64_t start) {
     os_unfair_lock_lock(&engine->readyLock);
-    atomic_fetch_add_explicit(&engine->karaEpoch, 1, memory_order_release);
     atomic_store_explicit(&engine->vocalEnd, start, memory_order_release);
-    atomic_store(&engine->karaOnShared, false);
-    atomic_store(&engine->karaEndShared, 0);
-    atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
     atomic_store_explicit(&engine->ready, start, memory_order_release);
     os_unfair_lock_unlock(&engine->readyLock);
-}
-
-// The large lead/backing model, once per stride on its own thread: the vocal windows keep their pace while it runs, and a
-// chunk that fails passes as all lead without a second try. The vocals count as ready up to where its chunks reach.
-static void *karaWork(void *argument) {
-    SGSingEngine *engine = argument;
-    pthread_setname_np("spotifyglass.karaoke");
-    uint64_t epoch = UINT64_MAX, karaEnd = 0;
-    bool karaOn = false, held = false, lastMix = false;
-    CFAbsoluteTime cooldownUntil = 0;
-    while (atomic_load(&engine->alive)) {
-        uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
-        if (seen != epoch) {
-            epoch = seen;
-            karaOn = false;
-            karaEnd = 0;
-        }
-        float balance = loadFloat(&engine->balanceBits);
-        id<SGSingLeadBacking> karaoke = fabsf(balance - 0.5f) > 0.001f ? currentKaraoke(engine) : nil;
-        uint64_t stride = karaoke ? (uint64_t)[karaoke strideFrames] : 0;
-        // The heat holds the stage off from thermal serious until the phone is back to fair; a stage that fell behind what
-        // plays waits 20 s before it starts again, so it cannot bounce on and off.
-        NSProcessInfoThermalState heat = NSProcessInfo.processInfo.thermalState;
-        if (heat >= NSProcessInfoThermalStateSerious) held = true;
-        else if (heat <= NSProcessInfoThermalStateFair) held = false;
-        atomic_store(&engine->karaHeld, held && stride > 0);
-        uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
-        uint64_t played = atomic_load_explicit(&engine->played, memory_order_relaxed);
-        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        // Behind: what the stage covers is about to be what plays, so the vocals would run out. Being behind the vocals
-        // is not that: they run up to the lead ahead of what plays.
-        bool behind = karaOn && karaEnd < played + kSGSingRate / 2;
-        if (behind) cooldownUntil = now + 20;
-        bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
-        atomic_store(&engine->karaOffSeconds, cooldownUntil > now ? (uint64_t)(cooldownUntil - now) + 1 : 0);
-        atomic_store(&engine->karaMixOn, mix);
-        // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
-        // the newest of them.
-        // Backing only with the switch on: the model takes the whole song, not the vocals stem, and what it calls the lead is
-        // taken out of the song as the vocals (the voice model rests). A change of mode starts the coverage over.
-        bool mix = active && balance > 0.501f && [NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix];
-        if (karaOn && (!active || behind || mix != lastMix)) {
-            os_unfair_lock_lock(&engine->readyLock);
-            if (atomic_load(&engine->karaEpoch) == epoch) {
-                atomic_store(&engine->karaOnShared, false);
-                atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
-                publishReady(engine);
-            }
-            os_unfair_lock_unlock(&engine->readyLock);
-            karaOn = false;
-            karaEnd = 0;
-        }
-        lastMix = mix;
-        uint64_t chunkN = active ? (uint64_t)[karaoke chunkFrames] : 0;
-        if (!active || end < chunkN || (karaOn && end < karaEnd + stride)) {
-            usleep(active ? 20000 : 50000);
-            continue;
-        }
-        uint64_t chunkEnd = karaOn ? karaEnd + stride : end;
-        uint64_t chunkStart = chunkEnd - chunkN;
-        uint64_t base = atomic_load_explicit(&engine->base, memory_order_acquire);
-        for (int c = 0; c < 2; c++) {
-            const float *ring = mix ? (c ? engine->right : engine->left) : (c ? engine->vocalsRight : engine->vocalsLeft);
-            uint64_t index = chunkStart % kRing, run = MIN(chunkN, kRing - index);
-            memcpy(engine->karaIn[c], ring + index, run * sizeof(float));
-            memcpy(engine->karaIn[c] + run, ring, (chunkN - run) * sizeof(float));
-        }
-        // After a flush the song before `base` is gone: the chunk starts with silence there.
-        if (chunkStart < base) {
-            for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN(chunkN, base - chunkStart) * sizeof(float));
-        }
-        NSError *karaError;
-        // A quiet chunk has nothing to split: the vocals are the stem, so what is left is silence in both.
-        double energy = 0;
-        for (int c = 0; c < 2; c++) {
-            for (uint64_t i = 0; i < chunkN; i++) energy += (double)engine->karaIn[c][i] * engine->karaIn[c][i];
-        }
-        BOOL split = YES;
-        if (!mix && sqrt(energy / (2.0 * (double)chunkN)) < kQuietChunk) {
-            for (int c = 0; c < 2; c++) {
-                memset(engine->karaLead[c], 0, chunkN * sizeof(float));
-                memset(engine->karaBack[c], 0, chunkN * sizeof(float));
-            }
-            atomic_fetch_add(&engine->karaSkipped, 1);
-        } else {
-            split = [karaoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
-                                 leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
-                              backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
-        }
-        if (!split) {   // no second try: the chunk passes as all lead and no backing
-            atomic_fetch_add(&engine->karaFailures, 1);
-            setKaraokeError(engine, karaError.localizedDescription ?: @"The lead/backing model failed");
-            SGLog(@"sing: a karaoke chunk failed (%@), so it passes as all lead", karaError.localizedDescription);
-            // On the whole song the lead is nothing taken out; on the vocals it is all of them.
-            for (int c = 0; c < 2; c++) {
-                if (mix) memset(engine->karaLead[c], 0, chunkN * sizeof(float));
-                else memcpy(engine->karaLead[c], engine->karaIn[c], chunkN * sizeof(float));
-                memset(engine->karaBack[c], 0, chunkN * sizeof(float));
-            }
-        } else {
-            setKaraokeError(engine, nil);
-            // The rest and the backing of a whole song are in the song itself: only the lead is taken out of it.
-            if (mix) {
-                for (int c = 0; c < 2; c++) memset(engine->karaBack[c], 0, chunkN * sizeof(float));
-            }
-        }
-        if (atomic_load_explicit(&engine->karaEpoch, memory_order_acquire) != epoch) continue;   // flushed meanwhile: the chunk is gone
-        for (int c = 0; c < 2; c++) {
-            for (uint64_t i = 0; i < chunkN; i++) {
-                if (!isfinite(engine->karaLead[c][i])) engine->karaLead[c][i] = 0;
-                if (!isfinite(engine->karaBack[c][i])) engine->karaBack[c][i] = 0;
-            }
-        }
-        uint64_t chunks = atomic_fetch_add(&engine->karaChunks, 1);
-        double karaMS = [karaoke stats].averageMS;
-        uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
-        karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
-        atomic_store(&engine->karaAverageMicroseconds, karaAverage);
-        uint64_t shift = karaOn && karaEnd > chunkStart ? chunkN - (karaEnd - chunkStart) : 0;
-        for (uint64_t i = 0; i < chunkN; i++) {
-            uint64_t position = chunkStart + i, index = position % kRing;
-            // Where the new chunk and the one before overlap, each counts by how far from its own edges the sound is.
-            float a = 1;
-            if (karaOn && position < karaEnd) {
-                float wNew = sinf((float)M_PI * ((float)i + 0.5f) / (float)chunkN);
-                float wOld = sinf((float)M_PI * ((float)(i + shift) + 0.5f) / (float)chunkN);
-                wNew *= wNew;
-                wOld *= wOld;
-                a = wNew / (wNew + wOld + 1e-9f);
-            }
-            engine->leadLeft[index] = engine->leadLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
-            engine->leadRight[index] = engine->leadRight[index] * (1 - a) + engine->karaLead[1][i] * a;
-            engine->backLeft[index] = engine->backLeft[index] * (1 - a) + engine->karaBack[0][i] * a;
-            engine->backRight[index] = engine->backRight[index] * (1 - a) + engine->karaBack[1][i] * a;
-            if (mix) {   // the lead is what is taken out of the song: the vocals the render removes
-                engine->vocalsLeft[index] = engine->vocalsLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
-                engine->vocalsRight[index] = engine->vocalsRight[index] * (1 - a) + engine->karaLead[1][i] * a;
-            }
-        }
-        os_unfair_lock_lock(&engine->readyLock);
-        bool current = atomic_load(&engine->karaEpoch) == epoch;
-        if (current) {
-            if (!karaOn) atomic_store_explicit(&engine->karaBase, chunkStart, memory_order_release);
-            atomic_store(&engine->karaEndShared, chunkEnd);
-            atomic_store(&engine->karaOnShared, true);
-            publishReady(engine);
-        }
-        os_unfair_lock_unlock(&engine->readyLock);
-        if (current) {
-            karaEnd = chunkEnd;
-            karaOn = true;
-        }
-    }
-    return NULL;
 }
 
 static void *work(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.sing");
     unsigned generation = UINT_MAX, still = 0;
-    uint64_t start = 0, previousEnd = 0, lastWritten = 0, base = 0;
-    bool karaOn = false;
-    uint64_t karaEnd = 0;
+    uint64_t start = 0, previousEnd = 0, lastWritten = 0;
     while (atomic_load(&engine->alive)) {
         unsigned now = atomic_load(&engine->generation);
         if (now != generation) {
             generation = now;
-            start = previousEnd = base = atomic_load(&engine->base);
+            start = previousEnd = atomic_load(&engine->base);
             engine->nextLevel = (start + kLevelBlock - 1) / kLevelBlock;
-            karaOn = false;
-            karaEnd = 0;
             resetShared(engine, start);
         }
         SGSingSeparator *separator = currentSeparator(engine);
@@ -705,23 +451,6 @@ static void *work(void *argument) {
             continue;
         }
         uint64_t W = (uint64_t)[separator windowFrames], H = (uint64_t)[separator hopFrames];
-        // Backing only with the large model and the switch on: the voice model rests, and the large model runs on the whole song
-        // (karaWork), so what is separated reaches as far as what was pulled.
-        {
-            float side = loadFloat(&engine->balanceBits);
-            id<SGSingLeadBacking> wanted = side > 0.501f ? currentKaraoke(engine) : nil;
-            uint64_t wantedStride = wanted ? (uint64_t)[wanted strideFrames] : 0;
-            if (wantedStride && [NSUserDefaults.standardUserDefaults boolForKey:SGKeySingBackingOnlyMix]) {
-                double extra = (double)(wantedStride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
-                updateTarget(engine, (double)W, 0, extra);
-                atomic_store_explicit(&engine->vocalEnd, written, memory_order_release);
-                os_unfair_lock_lock(&engine->readyLock);
-                if (atomic_load(&engine->generation) == generation) publishReady(engine);
-                os_unfair_lock_unlock(&engine->readyLock);
-                usleep(20000);
-                continue;
-            }
-        }
         if (written < start + W) {
             if (written != lastWritten) {
                 lastWritten = written;
@@ -779,95 +508,7 @@ static void *work(void *argument) {
             engine->vocalsRight[index] = engine->vocalsRight[index] * (1 - a) + engine->vocals[1][i] * a;
         }
         atomic_store_explicit(&engine->vocalEnd, start + H, memory_order_release);
-        // The second stage: with the balance off the middle and the lead/backing model in, the newest chunk of the vocals rings
-        // (all final: the crossfade above just finished them) splits into lead and backing, crossfaded into their rings over
-        // the stretch the chunks share. A large model (a stride above zero) has its own thread (karaWork) and the lead covers
-        // what it has run on; KARA 2 (stride 0) runs here, at every window.
-        float balance = loadFloat(&engine->balanceBits);
-        bool engaged = fabsf(balance - 0.5f) > 0.001f;
-        id<SGSingLeadBacking> karaoke = engaged ? currentKaraoke(engine) : nil;
-        uint64_t end = start + H;
-        uint64_t stride = karaoke ? (uint64_t)[karaoke strideFrames] : 0;
-        double extraLead = 0;
-        if (stride) extraLead = (double)(stride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
-        updateTarget(engine, (double)W, average / 1e6, extraLead);
-        id<SGSingLeadBacking> inlineKaraoke = stride ? nil : karaoke;
-        uint64_t chunkN = inlineKaraoke ? (uint64_t)[inlineKaraoke chunkFrames] : (uint64_t)kSGKaraokeChunkFrames;
-        if (inlineKaraoke && end >= chunkN) {
-            uint64_t chunkEnd = end;
-            uint64_t chunkStart = chunkEnd - chunkN;
-            for (int c = 0; c < 2; c++) {
-                const float *ring = c ? engine->vocalsRight : engine->vocalsLeft;
-                uint64_t index = chunkStart % kRing, run = MIN(chunkN, kRing - index);
-                memcpy(engine->karaIn[c], ring + index, run * sizeof(float));
-                memcpy(engine->karaIn[c] + run, ring, (chunkN - run) * sizeof(float));
-            }
-            // After a flush the song before `base` is gone: the chunk starts with silence there, so lead and backing come
-            // back with the first window instead of after a chunk's worth of sound.
-            if (chunkStart < base) {
-                for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN(chunkN, base - chunkStart) * sizeof(float));
-            }
-            NSError *karaError;
-            BOOL split = [inlineKaraoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
-                                            leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
-                                         backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
-            if (!split) {   // once more, then the chunk passes as all lead and no backing
-                usleep(100000);
-                split = [inlineKaraoke separateLeft:engine->karaIn[0] right:engine->karaIn[1]
-                                           leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
-                                        backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
-            }
-            if (!split) {
-                atomic_fetch_add(&engine->karaFailures, 1);
-                setKaraokeError(engine, karaError.localizedDescription ?: @"The lead/backing model failed");
-                SGLog(@"sing: a karaoke chunk failed twice (%@), so it passes as all lead", karaError.localizedDescription);
-                memcpy(engine->karaLead[0], engine->karaIn[0], chunkN * sizeof(float));
-                memcpy(engine->karaLead[1], engine->karaIn[1], chunkN * sizeof(float));
-                memset(engine->karaBack[0], 0, chunkN * sizeof(float));
-                memset(engine->karaBack[1], 0, chunkN * sizeof(float));
-            } else {
-                setKaraokeError(engine, nil);
-            }
-            if (atomic_load(&engine->generation) != generation) continue;   // flushed meanwhile: the chunk is gone
-            // A value the model got wrong is silence, not a click or a channel gone quiet.
-            for (int c = 0; c < 2; c++) {
-                for (uint64_t i = 0; i < chunkN; i++) {
-                    if (!isfinite(engine->karaLead[c][i])) engine->karaLead[c][i] = 0;
-                    if (!isfinite(engine->karaBack[c][i])) engine->karaBack[c][i] = 0;
-                }
-            }
-            uint64_t chunks = atomic_fetch_add(&engine->karaChunks, 1);
-            double karaMS = [inlineKaraoke stats].averageMS;
-            uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
-            karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
-            atomic_store(&engine->karaAverageMicroseconds, karaAverage);
-            // How far the previous chunk sits before this one: its place in the overlap, for the weights below.
-            uint64_t shift = karaEnd > chunkStart ? chunkN - (karaEnd - chunkStart) : 0;
-            for (uint64_t i = 0; i < chunkN; i++) {
-                uint64_t position = chunkStart + i, index = position % kRing;
-                float a = 1;
-                if (position < karaEnd) {
-                    float wNew = sinf((float)M_PI * ((float)i + 0.5f) / (float)chunkN);
-                    float wOld = sinf((float)M_PI * ((float)(i + shift) + 0.5f) / (float)chunkN);
-                    wNew *= wNew;
-                    wOld *= wOld;
-                    a = wNew / (wNew + wOld + 1e-9f);
-                }
-                engine->leadLeft[index] = engine->leadLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
-                engine->leadRight[index] = engine->leadRight[index] * (1 - a) + engine->karaLead[1][i] * a;
-                engine->backLeft[index] = engine->backLeft[index] * (1 - a) + engine->karaBack[0][i] * a;
-                engine->backRight[index] = engine->backRight[index] * (1 - a) + engine->karaBack[1][i] * a;
-            }
-            karaEnd = chunkEnd;
-            if (!karaOn) {
-                karaOn = true;
-                atomic_store_explicit(&engine->karaBase, chunkStart, memory_order_release);
-            }
-        } else if (karaOn && !inlineKaraoke) {
-            karaOn = false;
-            karaEnd = 0;
-            atomic_store_explicit(&engine->karaBase, UINT64_MAX, memory_order_release);
-        }
+        updateTarget(engine, (double)W, average / 1e6, 0);
         os_unfair_lock_lock(&engine->readyLock);
         if (atomic_load(&engine->generation) == generation) publishReady(engine);
         os_unfair_lock_unlock(&engine->readyLock);
@@ -890,23 +531,13 @@ SGSingEngine *SGSingEngineCreate(void) {
     engine->right = calloc(kRing, sizeof(float));
     engine->vocalsLeft = calloc(kRing, sizeof(float));
     engine->vocalsRight = calloc(kRing, sizeof(float));
-    engine->leadLeft = calloc(kRing, sizeof(float));
-    engine->leadRight = calloc(kRing, sizeof(float));
-    engine->backLeft = calloc(kRing, sizeof(float));
-    engine->backRight = calloc(kRing, sizeof(float));
     for (int c = 0; c < 2; c++) {
         engine->window[c] = calloc(kSGSingMaxWindowFrames, sizeof(float));
         engine->vocals[c] = calloc(kSGSingMaxWindowFrames, sizeof(float));
-        engine->karaIn[c] = calloc(kSGKaraokeChunkFrames, sizeof(float));
-        engine->karaLead[c] = calloc(kSGKaraokeChunkFrames, sizeof(float));
-        engine->karaBack[c] = calloc(kSGKaraokeChunkFrames, sizeof(float));
     }
     engine->vocalsGain = engine->otherGain = engine->directGain = engine->width = 1;
-    engine->leadGain = engine->backGain = 1;
     storeFloat(&engine->widthBits, 1);
     storeFloat(&engine->levelBits, 1);
-    storeFloat(&engine->balanceBits, 0.5f);
-    atomic_store(&engine->karaBase, UINT64_MAX);
     storeFloat(&engine->distanceBits, kNearest);
     engine->room = SGDSPReverbCreate(kSGSingRate, kRoomPreset, 0);
     if (engine->room) {
@@ -921,19 +552,11 @@ SGSingEngine *SGSingEngineCreate(void) {
     updateTarget(engine, kSGSingWindowFrames, 1, 0);
     atomic_store(&engine->leadCap, UINT_MAX);
     atomic_store(&engine->alive, true);
-    if (!engine->left || !engine->right || !engine->vocalsLeft || !engine->vocalsRight || !engine->leadLeft || !engine->leadRight
-        || !engine->backLeft || !engine->backRight || !engine->window[0] || !engine->window[1]
-        || !engine->vocals[0] || !engine->vocals[1] || !engine->karaIn[0] || !engine->karaIn[1]
-        || !engine->karaLead[0] || !engine->karaLead[1] || !engine->karaBack[0] || !engine->karaBack[1]
+    if (!engine->left || !engine->right || !engine->vocalsLeft || !engine->vocalsRight
+        || !engine->window[0] || !engine->window[1] || !engine->vocals[0] || !engine->vocals[1]
         || pthread_create(&engine->worker, NULL, work, engine) != 0) {
         atomic_store(&engine->alive, false);
         engine->worker = NULL;
-        SGSingEngineDestroy(engine);
-        return NULL;
-    }
-    if (pthread_create(&engine->karaWorker, NULL, karaWork, engine) != 0) {
-        atomic_store(&engine->alive, false);
-        engine->karaWorker = NULL;
         SGSingEngineDestroy(engine);
         return NULL;
     }
@@ -947,27 +570,17 @@ void SGSingEngineDestroy(SGSingEngine *engine) {
         dispatch_semaphore_signal(engine->wake);
         pthread_join(engine->worker, NULL);
     }
-    if (engine->karaWorker) pthread_join(engine->karaWorker, NULL);
     engine->wake = nil;
     if (engine->separator) CFRelease(engine->separator);
-    if (engine->karaoke) CFRelease(engine->karaoke);
     engine->error = nil;
-    engine->karaokeError = nil;
     for (int c = 0; c < 2; c++) {
         free(engine->window[c]);
         free(engine->vocals[c]);
-        free(engine->karaIn[c]);
-        free(engine->karaLead[c]);
-        free(engine->karaBack[c]);
     }
     free(engine->left);
     free(engine->right);
     free(engine->vocalsLeft);
     free(engine->vocalsRight);
-    free(engine->leadLeft);
-    free(engine->leadRight);
-    free(engine->backLeft);
-    free(engine->backRight);
     SGDSPReverbFree(engine->room);
     free(engine->send[0]);
     free(engine->send[1]);
@@ -984,22 +597,6 @@ void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator) 
     if ((old != NULL) != (retained != NULL)) dispatch_semaphore_signal(engine->wake);
     // Released outside the lock; the worker holds its own reference while it runs one.
     if (old) CFRelease(old);
-}
-
-void SGSingEngineSetKaraoke(SGSingEngine *engine, id<SGSingLeadBacking> karaoke) {
-    void *retained = karaoke ? (void *)CFBridgingRetain(karaoke) : NULL;
-    os_unfair_lock_lock(&engine->lock);
-    void *old = engine->karaoke;
-    engine->karaoke = retained;
-    os_unfair_lock_unlock(&engine->lock);
-    atomic_store(&engine->hasKaraoke, retained != NULL);
-    if ((old != NULL) != (retained != NULL)) dispatch_semaphore_signal(engine->wake);
-    // Released outside the lock; the worker holds its own reference while it runs one.
-    if (old) CFRelease(old);
-}
-
-void SGSingEngineSetBalance(SGSingEngine *engine, float balance) {
-    storeFloat(&engine->balanceBits, isfinite(balance) ? fminf(1, fmaxf(0, balance)) : 0.5f);
 }
 
 void SGSingEngineSetOn(SGSingEngine *engine, bool on) {
@@ -1117,27 +714,12 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
         .mixing = atomic_load(&engine->mixing),
         .budgetSpent = atomic_load(&engine->spent) / (double)kSGSingRate,
         .budgetHeld = atomic_load(&engine->budgetHeld),
-        .karaChunks = atomic_load(&engine->karaChunks),
-        .karaFailures = atomic_load(&engine->karaFailures),
-        .karaAverageMS = atomic_load(&engine->karaAverageMicroseconds) / 1000.0,
-        .karaSkipped = atomic_load(&engine->karaSkipped),
-        .karaHeld = atomic_load(&engine->karaHeld),
-        .karaOffSeconds = atomic_load(&engine->karaOffSeconds),
-        .karaMixOn = atomic_load(&engine->karaMixOn),
-        .karaokeMixing = atomic_load(&engine->karaBase) != UINT64_MAX,
     };
 }
 
 NSString *SGSingEngineError(SGSingEngine *engine) {
     os_unfair_lock_lock(&engine->lock);
     NSString *error = engine->error;
-    os_unfair_lock_unlock(&engine->lock);
-    return error;
-}
-
-NSString *SGSingEngineKaraokeError(SGSingEngine *engine) {
-    os_unfair_lock_lock(&engine->lock);
-    NSString *error = engine->karaokeError;
     os_unfair_lock_unlock(&engine->lock);
     return error;
 }
