@@ -148,5 +148,8 @@ NSString *SGSingEngineError(SGSingEngine *engine);
 // The karaoke model's last error, nil when its last chunk went through.
 NSString *SGSingEngineKaraokeError(SGSingEngine *engine);
 
-
-
+// The debug report's stage log: the engine notes why the stage stopped, started, stepped down or fell behind (each note
+// already carries its time), and the timing of its last chunks. Any thread.
+void SGSingEngineNote(NSString *text);
+NSArray<NSString *> *SGSingEngineDrainNotes(void);
+NSString *SGSingEngineChunkLogText(void);
