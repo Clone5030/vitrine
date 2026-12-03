@@ -119,7 +119,7 @@ struct SGSingEngine {
     float *karaIn[2], *karaLead[2], *karaBack[2];   // a karaoke chunk and its split
 
     _Atomic uint64_t windows, failures, dryFrames, averageMicroseconds;
-    _Atomic uint64_t karaChunks, karaFailures, karaAverageMicroseconds, karaSkipped;
+    _Atomic uint64_t karaChunks, karaFailures, karaAverageMicroseconds, karaSkipped, karaTrips;
     atomic_bool karaHeld;
     _Atomic uint64_t karaOffSeconds;    // the cooldown after the stage fell behind, counted down by karaWork
     atomic_bool karaMixOn;              // the stage is on the whole song now (karaWork's mix)
@@ -528,7 +528,7 @@ static void resetShared(SGSingEngine *engine, uint64_t start) {
 
 // The debug report's stage log (see SGSingEngine.h).
 static os_unfair_lock sg_noteLock = OS_UNFAIR_LOCK_INIT;
-static NSMutableArray<NSString *> *sg_notes, *sg_chunkLog;
+static NSMutableArray<NSString *> *sg_notes, *sg_chunkLog, *sg_trace;
 
 static NSString *noteTime(void) {
     static NSDateFormatter *format;
@@ -564,7 +564,26 @@ static void chunkLogAdd(NSString *text) {
     if (!sg_chunkLog) sg_chunkLog = [NSMutableArray array];
     [sg_chunkLog addObject:[NSString stringWithFormat:@"%@ %@", noteTime(), text]];
     if (sg_chunkLog.count > 12) [sg_chunkLog removeObjectAtIndex:0];
+    if (!sg_trace) sg_trace = [NSMutableArray array];
+    [sg_trace addObject:sg_chunkLog.lastObject];
+    if (sg_trace.count > 400) [sg_trace removeObjectAtIndex:0];
     os_unfair_lock_unlock(&sg_noteLock);
+}
+
+void SGSingEngineTrace(NSString *text) {
+    os_unfair_lock_lock(&sg_noteLock);
+    if (!sg_trace) sg_trace = [NSMutableArray array];
+    [sg_trace addObject:[NSString stringWithFormat:@"%@ %@", noteTime(), text]];
+    if (sg_trace.count > 400) [sg_trace removeObjectAtIndex:0];
+    os_unfair_lock_unlock(&sg_noteLock);
+}
+
+NSArray<NSString *> *SGSingEngineDrainTrace(void) {
+    os_unfair_lock_lock(&sg_noteLock);
+    NSArray<NSString *> *lines = sg_trace ? [sg_trace copy] : @[];
+    [sg_trace removeAllObjects];
+    os_unfair_lock_unlock(&sg_noteLock);
+    return lines;
 }
 
 NSString *SGSingEngineChunkLogText(void) {
@@ -639,6 +658,7 @@ static void *karaWork(void *argument) {
             bool again = now - lastBehind < 60;
             backoff = again ? fmin(backoff * 2, 20) : 3;
             tripCount = again ? tripCount + 1 : 1;
+            atomic_fetch_add(&engine->karaTrips, 1);
             lastBehind = now;
             cooldownUntil = now + backoff;
             SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), separated vocals end %.2f s past, %llu chunks run, off %.0f s (trip %d within a minute)",
@@ -1290,6 +1310,7 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
         .karaSkipped = atomic_load(&engine->karaSkipped),
         .karaHeld = atomic_load(&engine->karaHeld),
         .karaOffSeconds = atomic_load(&engine->karaOffSeconds),
+        .karaTrips = atomic_load(&engine->karaTrips),
         .karaMixOn = atomic_load(&engine->karaMixOn),
         .karaokeMixing = atomic_load(&engine->karaBase) != UINT64_MAX,
     };
