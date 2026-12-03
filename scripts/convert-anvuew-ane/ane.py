@@ -327,10 +327,22 @@ print("convert s", time.time() - t0)
 ml.short_description = "BS-RoFormer karaoke (anvuew), Neural Engine layout, exported by Vitrine for Sing's lead/backing stage"
 shutil.rmtree("karaoke-anvuew.mlpackage", ignore_errors=True)
 ml.save("karaoke-anvuew.mlpackage")
-subprocess.run(["xcrun", "coremlcompiler", "compile", "karaoke-anvuew.mlpackage", "."], check=True)
-
-m2 = ct.models.MLModel("karaoke-anvuew.mlmodelc", compute_units=ct.ComputeUnit.CPU_ONLY)
+# Predict from the .mlpackage (the convert-hyperace-ane recipe loads the package, not the
+# compiled bundle): validates the saved model and gives the accuracy number even if the
+# coremlcompiler step below flakes.
+m2 = ct.models.MLModel("karaoke-anvuew.mlpackage", compute_units=ct.ComputeUnit.CPU_ONLY)
 m2.predict({"spectrum": spec.numpy()})
+
+# coremlcompiler exited 0 on run 47053767689 but left a bundle with coremldata.bin and no
+# Manifest.json. Retry once with a clean bundle; fail loudly if it still has no manifest.
+for _attempt in range(2):
+    shutil.rmtree("karaoke-anvuew.mlmodelc", ignore_errors=True)
+    subprocess.run(["xcrun", "coremlcompiler", "compile", "karaoke-anvuew.mlpackage", "."], check=True)
+    if os.path.exists("karaoke-anvuew.mlmodelc/Manifest.json"):
+        break
+    print("COMPILE attempt %d: no Manifest.json; bundle contents: %s"
+          % (_attempt, sorted(os.listdir("karaoke-anvuew.mlmodelc")) if os.path.isdir("karaoke-anvuew.mlmodelc") else "MISSING"), flush=True)
+assert os.path.exists("karaoke-anvuew.mlmodelc/Manifest.json"), "coremlcompiler produced no Manifest.json after 2 attempts"
 t0 = time.time()
 got = torch.from_numpy(m2.predict({"spectrum": spec.numpy()})["stems_spectrum"].astype(np.float32))
 print("CPU predict s", time.time() - t0)
