@@ -10,6 +10,7 @@
 #import "Settings/SGPageStyle.h"
 #import "SGSingEngine.h"
 #import "Sing.h"
+#import "SGSingKaraoke.h"
 #import <sys/utsname.h>
 
 // Chips before the A14 (the iPhone XS, XR, 11 and SE 2: iPhone11,x and iPhone12,x) are untested and may not keep up.
@@ -292,8 +293,49 @@ UIViewController *SGSingSettingsPage(void) {
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
 
+
+    // The lead/backing balance within the vocals: the middle is both, as separated; left the lead only, right the
+    // backing only. Off the middle the lead/backing model downloads once (Wi-Fi only) and splits the vocals live.
+    SGModRow *balance = SGSliderRow(@"Lead / backing", @"The middle leaves the vocals as the song has them",
+                                    0, 100, 5, ^double { return SGSingBalance() * 100; }, ^(double value) {
+        SGSetSingBalance(value / 100);
+    }, ^NSString *(double value) {
+        if (value <= 0) return @"Lead only";
+        if (value >= 100) return @"Backing only";
+        if (value == 50) return @"Both, as sung";
+        double lead = value < 50 ? 100 : 2 * (100 - value), backing = value > 50 ? 100 : 2 * value;
+        return [NSString stringWithFormat:@"Lead %.0f%% · backing %.0f%%", lead, backing];
+    });
+    SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: 2x with KARA 2",
+                                         SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
+    karaokeBoost.chosen = ^(NSInteger index) { SGSingKaraokeBoostChanged(); };
+    SGModRow *karaokeModel = SGStatActionRow(@"Lead/backing model", nil, ^NSString *{ return SGSingKaraokeStatusText(); }, ^{
+        SGSingKaraokeModelState state = SGSingKaraokeModelCurrentState();
+        if (state == SGSingKaraokeModelMissing || state == SGSingKaraokeModelFailed) {
+            SGSingKaraokeEnsure();
+            [page.tableView reloadData];
+        } else if (state == SGSingKaraokeModelReady) {
+            tell(@"Lead/backing model", @"Downloaded and ready. The Lead / backing slider uses it as soon as it leaves the middle.");
+        }
+    });
+    SGModRow *karaokeDebug = SGStatRow(@"Lead/backing debug", ^NSString *{ return SGSingKaraokeDebugText() ?: @"Not run yet"; });
+    SGModRow *karaokeRemove = SGActionRow(@"Remove lead/backing model", nil, ^{
+        ask(@"Remove the lead/backing model?", [NSString stringWithFormat:@"It frees %@. The Lead / backing slider downloads it again when it leaves the middle.",
+                                            bytes(SGSingKaraokeModelBytes())],
+            @"Remove", YES, ^{
+                SGSingKaraokeDeleteModel();
+                [page.tableView reloadData];
+                [page refreshVisibility];
+            });
+    });
+    karaokeRemove.color = SGRed();
+    karaokeRemove.visible = ^BOOL { return SGSingKaraokeModelBytes() > 0; };
+
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
+        SGNotedSection(@"Lead / backing", @[balance, karaokeBoost, karaokeModel, karaokeDebug, karaokeRemove],
+                       @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB), "
+                       @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
         SGNotedSection(@"Voice model", @[full, light, hyperace, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
