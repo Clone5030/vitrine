@@ -331,16 +331,13 @@ UIViewController *SGSingSettingsPage(void) {
     karaokeRemove.color = SGRed();
     karaokeRemove.visible = ^BOOL { return SGSingKaraokeModelBytes() > 0; };
 
+    (void)@[full, light, hyperace, model, remove, other, units, prepare, spatial];   // the voice model is not in this build
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
         SGNotedSection(@"Lead / backing", @[balance, karaokeBoost, karaokeModel, karaokeDebug, karaokeRemove],
                        @"Splits the vocals into the lead and the backing with a second model (UVR-MDX-NET KARA 2, 24 MB), "
                        @"downloaded once on Wi-Fi and run on this iPhone only. Leave the slider in the middle for the vocals as they were."),
-        SGNotedSection(@"Voice model", @[full, light, hyperace, model, remove, other],
-                       @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
-                       @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
-        SGSection(nil, @[spatial]),
-        SGNotedSection(@"Advanced", @[units, prepare, report],
+        SGNotedSection(@"Advanced", @[report],
                        @"Karaoke turns a song's vocals down to sing over, or the rest down to hear the vocals alone, with a voice model that "
                        @"runs only on this iPhone: no audio leaves it. It listens a few seconds ahead of what plays, so the vocals change a "
                        @"few seconds after a song starts or after a seek."),
