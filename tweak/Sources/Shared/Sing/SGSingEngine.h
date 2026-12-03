@@ -135,6 +135,7 @@ typedef struct {
     unsigned long long karaSkipped;   // quiet chunks the large model skipped (nothing to split)
     bool karaHeld;             // the large model's stage is held off by the heat (thermal serious or worse)
     unsigned long long karaOffSeconds;   // seconds of the cooldown left after the stage fell behind the song
+    bool karaMixOn;              // the large model is on the whole song now (the switch, the slider past the middle, the stage on)
     bool karaokeMixing;        // the lead/backing rings hold the song now (the balance is off the middle and the model in)
 } SGSingEngineStats;
 SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
