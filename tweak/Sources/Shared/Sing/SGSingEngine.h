@@ -130,6 +130,8 @@ typedef struct {
     bool budgetHeld;           // none spent while a faster copy loads (SGSingEngineHoldBudget)
     unsigned long long karaChunks, karaFailures;   // karaoke chunks split into lead and backing, and chunks that failed twice
     double karaAverageMS;      // a chunk's karaoke separation, a running average
+    unsigned long long karaSkipped;   // quiet chunks the large model skipped (nothing to split)
+    bool karaHeld;             // the large model's stage is held off by the heat (thermal serious or worse)
     bool karaokeMixing;        // the lead/backing rings hold the song now (the balance is off the middle and the model in)
 } SGSingEngineStats;
 SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
@@ -141,5 +143,6 @@ void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, in
 NSString *SGSingEngineError(SGSingEngine *engine);
 // The karaoke model's last error, nil when its last chunk went through.
 NSString *SGSingEngineKaraokeError(SGSingEngine *engine);
+
 
 
