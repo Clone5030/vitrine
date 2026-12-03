@@ -533,7 +533,8 @@ static void *karaWork(void *argument) {
     pthread_setname_np("spotifyglass.karaoke");
     uint64_t epoch = UINT64_MAX, karaEnd = 0, levelNext = 0;
     bool karaOn = false, held = false, lastMix = false;
-    CFAbsoluteTime cooldownUntil = 0;
+    CFAbsoluteTime cooldownUntil = 0, lastBehind = 0;
+    double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
     while (atomic_load(&engine->alive)) {
         uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
         if (seen != epoch) {
@@ -556,7 +557,11 @@ static void *karaWork(void *argument) {
         // Behind: what the stage covers is about to be what plays, so the vocals would run out. Being behind the vocals
         // is not that: they run up to the lead ahead of what plays.
         bool behind = karaOn && karaEnd < played + kSGSingRate / 2;
-        if (behind) cooldownUntil = now + 20;
+        if (behind) {
+            backoff = now - lastBehind < 60 ? fmin(backoff * 2, 20) : 3;
+            lastBehind = now;
+            cooldownUntil = now + backoff;
+        }
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
         atomic_store(&engine->karaOffSeconds, cooldownUntil > now ? (uint64_t)(cooldownUntil - now) + 1 : 0);
         // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
