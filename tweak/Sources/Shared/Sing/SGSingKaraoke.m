@@ -768,7 +768,11 @@ static BOOL anPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
 }
 
 - (int)chunkFrames { return _chunk; }
-- (int)strideFrames { return _stride; }
+- (int)strideFrames {
+    // Half a window while the phone is cool; at thermal fair stride 3/4 of a window,
+    // a third fewer model runs. From thermal serious the engine holds the stage off altogether.
+    return NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateFair ? _chunk * 3 / 4 : _stride;
+}
 
 - (void)analyzeChannel:(const float *)samples channel:(int)channel {
     // Reflect padding, the edge sample itself not repeated (torch's "reflect").
