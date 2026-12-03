@@ -10,8 +10,10 @@
 // Both draw the Music app's glyphs, AirPlay audio and a bulleted list (issue #109): a stand-in inside each of
 // Spotify's glyph views, so it is hidden, faded and pulsed with Spotify's own, while Spotify's drawing goes
 // clear at its source. Connect's glyph is an image Spotify draws the color into: each new one is read once for
-// that color, so a device in use still lights it in the accent (or the cover's, PlayerCoverAccent.x), and is
-// swapped for a clear image of its size. The queue's is an SPTEncoreIconView: its foreground colors are kept
+// that color, and is swapped for a clear image of its size. With Color the device button (SGRKeyPlayerLitDevice, on
+// by default), a lit glyph lights in the accent (or the cover's, PlayerCoverAccent.x); when switched off, the stand-in
+// stays the uniform footer color like Apple Music's route button.
+// The queue's is an SPTEncoreIconView: its foreground colors are kept
 // for the stand-in and Spotify's drawn clear.
 // Connect's glyph follows what the audio plays through, as the Music app's route button does: the system's own name for
 // the active route (fetchAppleRouteSymbol, which asks in Apple's order: Shared Audio, the phone's speaker, then the devices),
@@ -203,7 +205,7 @@ SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
 
 #pragma mark - the Music app's glyphs
 
-static char kStandInKey, kClearKey, kQueueActiveColorKey, kConnectLitKey, kConnectInkKey, kConnectNameKey;
+static char kStandInKey, kClearKey, kQueueActiveColorKey, kConnectLitKey, kConnectShownLitKey, kConnectInkKey, kConnectNameKey;
 
 // The Kit's glyph centered inside `drawn`: it takes `drawn`'s hidden, alpha and animations with it.
 static SGRGlyphView *standIn(UIView *drawn, NSString *symbol) {
@@ -364,9 +366,10 @@ static NSString *connectTargetSymbol(BOOL lit) {
 
 static void applyConnectSymbol(UIImageView *drawn, SGRGlyphView *glyph, BOOL lit, UIColor *ink, BOOL animated, BOOL forceRedraw) {
     if (!glyph) return;
+    BOOL showLit = lit && SGEnabled(SGRKeyPlayerLitDevice);
     NSString *target = connectTargetSymbol(lit);
-    BOOL wasLit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
-    if (!forceRedraw && lit == wasLit && [glyph.symbol isEqualToString:target] && glyph.image) return;
+    NSNumber *shownLit = objc_getAssociatedObject(drawn, &kConnectShownLitKey);
+    if (!forceRedraw && shownLit && showLit == shownLit.boolValue && [glyph.symbol isEqualToString:target] && glyph.image) return;
     UIImage *symbol = routeGlyph(target, glyph.preferredSymbolConfiguration);
     if (!symbol) {
         target = kConnectSymbol;
@@ -375,11 +378,14 @@ static void applyConnectSymbol(UIImageView *drawn, SGRGlyphView *glyph, BOOL lit
     if (!symbol) return;
     BOOL changed = ![glyph.symbol isEqualToString:target];
     UIImage *before = glyph.image;
+    objc_setAssociatedObject(drawn, &kConnectShownLitKey, @(showLit), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [glyph setSymbol:target animated:NO];   // the Kit sets a public symbol's image at once and clears the image for any other
-    if (lit) {
+    if (showLit) {
         glyph.image = litImage(glyph, symbol, ink ?: SGRPrimary());
         SGRPlayerPaintCover(glyph);
     } else {
+        UIColor *footerColor = SGRSecondary();
+        if (![glyph.tintColor isEqual:footerColor]) glyph.tintColor = footerColor;
         if (@available(iOS 17.0, *)) {
             if (changed && animated && glyph.window && !SGRReduceMotion()) {
                 glyph.image = before;   // the old glyph back, for the transition to replace
@@ -397,6 +403,10 @@ static void reapplyRouteSymbols(BOOL animated) {
         BOOL lit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
         applyConnectSymbol(drawn, glyph, lit, objc_getAssociatedObject(drawn, &kConnectInkKey), animated, NO);
     }
+}
+
+void SGRPlayerRefreshConnect(void) {
+    reapplyRouteSymbols(NO);
 }
 
 // The order Apple's own route buttons ask in (MediaControls' MRUNowPlayingController, outputDevicesSymbolName, in iOS 27.2; the
@@ -465,8 +475,8 @@ static void ensureRouteObserver(void) {
     });
 }
 
-// Spotify's new Connect glyph: its color onto the stand-in, drawn into the stand-in's image so Follow the cover
-// repaints it the way it did Spotify's, and a clear image of the same size in its place, so nothing moves.
+// Spotify's new Connect glyph: its color kept on the view so SGRKeyPlayerLitDevice can toggle at once and
+// connectTargetSymbol picks a remote device glyph, and a clear image of the same size in its place so nothing moves.
 static BOOL takeConnectImage(UIImageView *drawn) {
     UIImage *image = drawn.image;
     UIImage *clear = objc_getAssociatedObject(drawn, &kClearKey);
@@ -474,9 +484,9 @@ static BOOL takeConnectImage(UIImageView *drawn) {
     SGRGlyphView *glyph = objc_getAssociatedObject(drawn, &kStandInKey);
     UIColor *ink = inkOf(drawn, image);
     BOOL lit = SGRPlayerAccentLike(ink);
-    applyConnectSymbol(drawn, glyph, lit, ink, NO, YES);
     objc_setAssociatedObject(drawn, &kConnectLitKey, @(lit), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(drawn, &kConnectInkKey, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    applyConnectSymbol(drawn, glyph, lit, ink, NO, YES);
     if (!clear || !CGSizeEqualToSize(clear.size, image.size) || clear.scale != image.scale) {
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
         format.scale = image.scale;
@@ -508,7 +518,7 @@ static void standInForConnect(UIImageView *drawn, NSString *connectName) {
     if (!handled && (!made || nameChanged)) {
         BOOL lit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
         UIColor *ink = objc_getAssociatedObject(drawn, &kConnectInkKey);
-        applyConnectSymbol(drawn, glyph, lit, ink, made && nameChanged, nameChanged && lit);
+        applyConnectSymbol(drawn, glyph, lit, ink, made && nameChanged, nameChanged && lit && SGEnabled(SGRKeyPlayerLitDevice));
     }
 }
 
