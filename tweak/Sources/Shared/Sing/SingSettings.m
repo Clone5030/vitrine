@@ -301,7 +301,7 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: 2x with KARA 2, none with a large model",
                                          SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
     karaokeBoost.chosen = ^(NSInteger index) { SGSingKaraokeBoostChanged(); };
-    SGModRow *backingOnlyMix = SGSwitchRow(@"Backing only skips the voice model", @"Past the middle, a large lead/backing model runs on the whole song and the voice model rests: cooler, and may sound rougher. KARA 2 ignores it", SGKeySingBackingOnlyMix);
+    SGModRow *backingOnlyMix = SGOptionRow(@"Backing only skips the voice model", @"Past the middle, a large lead/backing model runs on the whole song and the voice model rests: cooler, and may sound rougher. KARA 2 ignores it", SGKeySingBackingOnlyMix);
     SGModRow *karaokeModel = SGStatActionRow(@"Lead/backing model", nil, ^NSString *{ return SGSingKaraokeStatusText(); }, ^{
         SGSingKaraokeModelState state = SGSingKaraokeModelCurrentState();
         if (state == SGSingKaraokeModelMissing || state == SGSingKaraokeModelFailed) {
