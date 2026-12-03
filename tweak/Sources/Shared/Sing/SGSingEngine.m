@@ -655,14 +655,22 @@ static void *karaWork(void *argument) {
         // is not that: they run up to the lead ahead of what plays.
         bool behind = karaOn && karaEnd < played + kSGSingRate / 2;
         if (behind) {
-            bool again = now - lastBehind < 60;
-            backoff = again ? fmin(backoff * 2, 20) : 3;
-            tripCount = again ? tripCount + 1 : 1;
-            atomic_fetch_add(&engine->karaTrips, 1);
-            lastBehind = now;
-            cooldownUntil = now + backoff;
-            SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), separated vocals end %.2f s past, %llu chunks run, off %.0f s (trip %d within a minute)",
-                              ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
+            if (stride && end >= played + 2 * stride) {
+                // The separated sound is still seconds ahead: coverage only lapsed (this thread can be descheduled for
+                // seconds at a time), so it covers again at once instead of backing off. The reset below reopens coverage
+                // just past what plays.
+                SGSingEngineNote([NSString stringWithFormat:@"stage lapsed: covered %.2f s past what plays, separated vocals end %.2f s past, covering again at once",
+                                  ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate]);
+            } else {
+                bool again = now - lastBehind < 60;
+                backoff = again ? fmin(backoff * 2, 20) : 3;
+                tripCount = again ? tripCount + 1 : 1;
+                atomic_fetch_add(&engine->karaTrips, 1);
+                lastBehind = now;
+                cooldownUntil = now + backoff;
+                SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), separated vocals end %.2f s past, %llu chunks run, off %.0f s (trip %d within a minute)",
+                                  ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
+            }
         }
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
         bool offMiddle = fabsf(balance - 0.5f) > 0.001f;
@@ -694,11 +702,13 @@ static void *karaWork(void *argument) {
         }
         lastMix = mix;
         uint64_t chunkN = active ? (uint64_t)[karaoke chunkFrames] : 0;
-        // The next chunk reaches a stride past the last one; when the separated vocals end sooner than that (the lead held is
-        // capped, so they can sit a little short of it) it reaches as far as they do, if that is a full stride on. Asking for
-        // less meant waiting for sound that never came once coverage neared the reader's cap: the stage starved there.
-        uint64_t wantEnd = karaOn ? MIN(end, karaEnd + stride) : end;
-        if (!active || end < chunkN || (karaOn && wantEnd < karaEnd + stride)) {
+        // After a reset the first chunk covers what plays next, so the stage is heard again right away; later chunks reach a
+        // stride past the one before, up to where the separated vocals end (the lead held is capped, so they can sit a
+        // little short of that). A lapsed stage restarts at once: waiting out backoffs while the sound was there left the
+        // song untouched for seconds at a time.
+        uint64_t coverFrom = karaOn ? karaEnd : played + kSGSingRate / 4;
+        uint64_t wantEnd = MIN(end, coverFrom + (karaOn ? stride : chunkN));
+        if (!active || end < chunkN || wantEnd < coverFrom + (karaOn ? stride : kSGSingRate / 4)) {
             if (active && karaOn) {
                 if (!waitSince) waitSince = now;
                 if (now - waitSince > 2 && now - lastWaitNote > 5) {
