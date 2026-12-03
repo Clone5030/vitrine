@@ -526,6 +526,60 @@ static void resetShared(SGSingEngine *engine, uint64_t start) {
     os_unfair_lock_unlock(&engine->readyLock);
 }
 
+// The debug report's stage log (see SGSingEngine.h).
+static os_unfair_lock sg_noteLock = OS_UNFAIR_LOCK_INIT;
+static NSMutableArray<NSString *> *sg_notes, *sg_chunkLog;
+
+static NSString *noteTime(void) {
+    static NSDateFormatter *format;
+    if (!format) {
+        format = [NSDateFormatter new];
+        format.dateFormat = @"HH:mm:ss";
+    }
+    return [format stringFromDate:NSDate.date];
+}
+
+void SGSingEngineNote(NSString *text) {
+    os_unfair_lock_lock(&sg_noteLock);
+    if (!sg_notes) sg_notes = [NSMutableArray array];
+    [sg_notes addObject:[NSString stringWithFormat:@"%@ %@", noteTime(), text]];
+    if (sg_notes.count > 40) [sg_notes removeObjectAtIndex:0];
+    os_unfair_lock_unlock(&sg_noteLock);
+}
+
+NSArray<NSString *> *SGSingEngineDrainNotes(void) {
+    os_unfair_lock_lock(&sg_noteLock);
+    NSArray<NSString *> *notes = sg_notes ? [sg_notes copy] : @[];
+    [sg_notes removeAllObjects];
+    os_unfair_lock_unlock(&sg_noteLock);
+    return notes;
+}
+
+static void chunkLogAdd(NSString *text) {
+    os_unfair_lock_lock(&sg_noteLock);
+    if (!sg_chunkLog) sg_chunkLog = [NSMutableArray array];
+    [sg_chunkLog addObject:[NSString stringWithFormat:@"%@ %@", noteTime(), text]];
+    if (sg_chunkLog.count > 12) [sg_chunkLog removeObjectAtIndex:0];
+    os_unfair_lock_unlock(&sg_noteLock);
+}
+
+NSString *SGSingEngineChunkLogText(void) {
+    os_unfair_lock_lock(&sg_noteLock);
+    NSString *text = sg_chunkLog.count ? [sg_chunkLog componentsJoinedByString:@"\n"] : @"none yet";
+    os_unfair_lock_unlock(&sg_noteLock);
+    return text;
+}
+
+static const char *heatName(NSProcessInfoThermalState state) {
+    switch (state) {
+        case NSProcessInfoThermalStateNominal: return "nominal";
+        case NSProcessInfoThermalStateFair: return "fair";
+        case NSProcessInfoThermalStateSerious: return "serious";
+        case NSProcessInfoThermalStateCritical: return "critical";
+    }
+    return "unknown";
+}
+
 // The large lead/backing model, once per stride on its own thread: the vocal windows keep their pace while it runs, and a
 // chunk that fails passes as all lead without a second try. The vocals count as ready up to where its chunks reach.
 static void *karaWork(void *argument) {
@@ -534,11 +588,15 @@ static void *karaWork(void *argument) {
     uint64_t epoch = UINT64_MAX, karaEnd = 0, levelNext = 0;
     bool karaOn = false, held = false, lastMix = false;
     CFAbsoluteTime cooldownUntil = 0, lastBehind = 0;
+    int tripCount = 0, lastReason = -1;
+    uint64_t lastStrideNote = 0;
+    bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
     while (atomic_load(&engine->alive)) {
         uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
         if (seen != epoch) {
             epoch = seen;
+            if (karaOn) SGSingEngineNote(@"stage restarted: a flush cleared what it had covered");
             karaOn = false;
             karaEnd = 0;
         }
@@ -551,6 +609,14 @@ static void *karaWork(void *argument) {
         if (heat >= NSProcessInfoThermalStateSerious) held = true;
         else if (heat <= NSProcessInfoThermalStateFair) held = false;
         atomic_store(&engine->karaHeld, held && stride > 0);
+        if (held != lastHeldNote) {
+            SGSingEngineNote([NSString stringWithFormat:@"stage %s: thermal %s", held ? "held off" : "released", heatName(heat)]);
+            lastHeldNote = held;
+        }
+        if (stride && stride != lastStrideNote) {
+            SGSingEngineNote([NSString stringWithFormat:@"stride now %.2f s (thermal %s)", (double)stride / kSGSingRate, heatName(heat)]);
+            lastStrideNote = stride;
+        }
         uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
         uint64_t played = atomic_load_explicit(&engine->played, memory_order_relaxed);
         CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
@@ -558,11 +624,22 @@ static void *karaWork(void *argument) {
         // is not that: they run up to the lead ahead of what plays.
         bool behind = karaOn && karaEnd < played + kSGSingRate / 2;
         if (behind) {
-            backoff = now - lastBehind < 60 ? fmin(backoff * 2, 20) : 3;
+            bool again = now - lastBehind < 60;
+            backoff = again ? fmin(backoff * 2, 20) : 3;
+            tripCount = again ? tripCount + 1 : 1;
             lastBehind = now;
             cooldownUntil = now + backoff;
+            SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), %llu chunks run, off %.0f s (trip %d within a minute)",
+                              ((double)karaEnd - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
         }
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
+        int reason = !stride ? 1 : held ? 2 : now < cooldownUntil ? 3 : SGSingKaraokeBackgrounded() ? 4 : 0;
+        if (reason != lastReason) {
+            static const char *const names[] = {"stage active", "stage off: no model or the slider is at the middle", "stage off: held by the heat",
+                                                "stage off: backing off after falling behind", "stage off: the app is in the background"};
+            SGSingEngineNote([NSString stringWithFormat:@"%s", names[reason]]);
+            lastReason = reason;
+        }
         atomic_store(&engine->karaOffSeconds, cooldownUntil > now ? (uint64_t)(cooldownUntil - now) + 1 : 0);
         // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
         // the newest of them.
@@ -601,6 +678,7 @@ static void *karaWork(void *argument) {
             for (int c = 0; c < 2; c++) memset(engine->karaIn[c], 0, (size_t)MIN(chunkN, base - chunkStart) * sizeof(float));
         }
         NSError *karaError;
+        CFAbsoluteTime chunkStarted = CFAbsoluteTimeGetCurrent();
         // A quiet chunk has nothing to split: the vocals are the stem, so what is left is silence in both.
         double energy = 0;
         for (int c = 0; c < 2; c++) {
@@ -618,6 +696,7 @@ static void *karaWork(void *argument) {
                                  leadLeft:engine->karaLead[0] leadRight:engine->karaLead[1]
                               backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
         }
+        double chunkMS = (CFAbsoluteTimeGetCurrent() - chunkStarted) * 1000;
         if (!split) {   // no second try: the chunk passes as all lead and no backing
             atomic_fetch_add(&engine->karaFailures, 1);
             setKaraokeError(engine, karaError.localizedDescription ?: @"The lead/backing model failed");
@@ -643,6 +722,11 @@ static void *karaWork(void *argument) {
             }
         }
         uint64_t chunks = atomic_fetch_add(&engine->karaChunks, 1);
+        {
+            uint64_t playedNow = atomic_load_explicit(&engine->played, memory_order_relaxed);
+            chunkLogAdd([NSString stringWithFormat:@"chunk %llu: %.0f ms, covers to %.2f s past what plays, stride %.2f s%s", chunks + 1, chunkMS,
+                         ((double)chunkEnd - (double)playedNow) / kSGSingRate, (double)stride / kSGSingRate, split ? "" : ", FAILED"]);
+        }
         double karaMS = [karaoke stats].averageMS;
         uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
         karaAverage = chunks ? (uint64_t)(karaAverage * 0.8 + karaMS * 1000 * 0.2) : (uint64_t)(karaMS * 1000);
