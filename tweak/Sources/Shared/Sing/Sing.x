@@ -153,6 +153,7 @@ BOOL SGSingAnchorStageActive(void) { return atomic_load(&sg_anchorStageActive); 
 
 static void debugEvent(NSString *text);   // the Karaoke page's debug report, further down
 static void flush(NSString *why);   // further down
+static void dropLead(NSString *why, SPTPlayerState *state);   // further down
 
 static OSStatus stage(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context) {
     SGSingEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
@@ -544,7 +545,8 @@ BOOL SGSingOn(void) {
 }
 
 void SGSetSingOn(BOOL on) {
-    if (SGSingOn() != on) flush(on ? @"Karaoke switched on" : @"Karaoke switched off");
+    // As a seek or a skip: back to what was heard, so the song does not jump the seconds held ahead.
+    if (SGSingOn() != on) dropLead(on ? @"Karaoke switched on" : @"Karaoke switched off", SGPlayerState());
     SGSetEnabled(SGKeySing, on);
     sg_stopped = nil;
     sg_stopKind = SGSingStopNone;
