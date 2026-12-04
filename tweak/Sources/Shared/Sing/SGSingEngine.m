@@ -821,6 +821,10 @@ static void *karaWork(void *argument) {
                 }
                 karaOn = false;
                 karaEnd = 0;
+            } else if (end < played + 2 * (uint64_t)kSGSingRate) {
+                // Less than 2 s separated ahead: there is nothing to be behind on. The stage waits for the lead to fill (below), no trip, no backoff.
+                karaOn = false;
+                karaEnd = 0;
             } else {
                 bool again = now - lastBehind < 60;
                 backoff = again ? fmin(backoff * 2, 20) : 3;
@@ -885,7 +889,7 @@ static void *karaWork(void *argument) {
         // the catch-up chunks could). A lapsed stage restarts at once: waiting out backoffs while the sound was there
         // left the song untouched for seconds at a time.
         uint64_t wantEnd = karaOn ? MIN(end, karaEnd + stride) : end;
-        if (!active || end < chunkN || (karaOn && wantEnd < karaEnd + stride)) {
+        if (!active || end < chunkN || (!karaOn && end < played + 2 * (uint64_t)kSGSingRate) || (karaOn && wantEnd < karaEnd + stride)) {
             if (active && karaOn) {
                 if (!waitSince) waitSince = now;
                 if (now - waitSince > 2 && now - lastWaitNote > 5) {
