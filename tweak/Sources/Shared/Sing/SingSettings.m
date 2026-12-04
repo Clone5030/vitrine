@@ -1,10 +1,8 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
-// (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
-// level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (Best quality, Light or HyperACE (test), the chosen one's download and removal, and the others' removal), spatial voice's page (its preview, SGSpatialPreview.m, and its switch), and Runs on under
-// Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
-// the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
-// its slider sets are heard at once; popped, covered or in the background, the page no longer counts.
+// (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause), Sing's switch,
+// which turns the mic on and off at once, Ignore heat warnings, the lead/backing model's rows, spatial voice's page
+// (its preview, SGSpatialPreview.m, and its switch), and the debug report under Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
+// the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows is live; popped, covered or in the background, the page no longer counts.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -12,13 +10,6 @@
 #import "Sing.h"
 #import "SGSingKaraoke.h"
 #import <sys/utsname.h>
-
-// Chips before the A14 (the iPhone XS, XR, 11 and SE 2: iPhone11,x and iPhone12,x) are untested and may not keep up.
-static BOOL untestedChip(void) {
-    struct utsname name;
-    int major = 0;
-    return uname(&name) == 0 && sscanf(name.machine, "iPhone%d,", &major) == 1 && major < 13;
-}
 
 UIView *SGSingCardView(void);   // SGSingCard.m
 
@@ -36,86 +27,8 @@ static void ask(NSString *title, NSString *message, NSString *action, BOOL destr
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
-NSString *SGSingLevelText(double level) {
-    if (level <= 0.001) return @"Gone";
-    if (level < 0.999) return [NSString stringWithFormat:@"%.0f%%", level * 100];
-    if (level <= 1.001) return @"As sung";
-    if (level >= 1.999) return @"Vocals only";
-    return [NSString stringWithFormat:@"Backing %.0f%%", (2 - level) * 100];
-}
-
 static NSString *bytes(long long count) {
     return [NSByteCountFormatter stringFromByteCount:count countStyle:NSByteCountFormatterCountStyleFile];
-}
-
-// The row's state: with the old model, its update reads as the model's download, worded as an update.
-static SGSingModelState rowState(void) {
-    if (SGSingModelUpdateDownloading()) return SGSingModelDownloading;
-    if (SGSingModelUpdateAvailable()) return SGSingModelMissing;
-    return SGSingModelCurrentState();
-}
-
-static NSString *modelValue(void) {
-    if (!SGSingOSSupported()) return @"Unavailable";
-    BOOL update = SGSingModelUpdateAvailable();
-    switch (rowState()) {
-        case SGSingModelDownloading:
-            if (SGSingModelChecking()) return @"Checking…";
-            if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? @"Waiting for the network" : @"Waiting for Wi-Fi";
-            return [NSString stringWithFormat:@"%.0f%%", SGSingModelProgress() * 100];
-        case SGSingModelReady: return [NSString stringWithFormat:@"Downloaded · %@", SGSingModelSizeText()];
-        case SGSingModelMissing:
-            if (SGSingModelError()) return update ? @"Update failed, try again" : @"Failed, try again";
-            if (SGSingModelPausedBytes()) {
-                return [NSString stringWithFormat:@"%@ · %@ of %@", update ? @"Update paused" : @"Paused", bytes(SGSingModelPausedBytes()), SGSingModelSizeText()];
-            }
-            return [NSString stringWithFormat:update ? @"Update available · %@" : @"Download, %@", SGSingModelSizeText()];
-    }
-    return @"";
-}
-
-static void modelTapped(UITableViewController *page) {
-    if (!SGSingOSSupported()) {
-        tell(@"Voice model", SGSingMissing());
-        return;
-    }
-    switch (rowState()) {
-        case SGSingModelMissing: {
-            BOOL update = SGSingModelUpdateAvailable();
-            NSString *message = [NSString stringWithFormat:@"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it.",
-                                 SGSingModelError() ? [NSString stringWithFormat:@"The last try failed: %@\n\n", SGSingModelError()] : @"",
-                                 update ? @"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. " : @"",
-                                 SGSingModelSizeText()];
-            if (untestedChip()) {
-                message = [message stringByAppendingString:SGSingChosenModel() == SGSingModelFull
-                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; a smaller model has a better chance."
-                    : SGSingChosenModel() == SGSingModelLight
-                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model."
-                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the HyperACE test model."];
-            }
-            NSString *title = SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
-                                                       : (update ? @"Download the update?" : @"Download the voice model?");
-            ask(title, message, @"Download", NO, ^{ SGSingDownloadModel(); });
-            break;
-        }
-        case SGSingModelDownloading:
-            if (SGSingModelWaitingForNetwork() && !SGSingModelOverCellular()) {
-                ask(@"Download over cellular?", [NSString stringWithFormat:@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan.",
-                                                 SGSingModelSizeText()], @"Use cellular", NO, ^{ SGSingDownloadModelOverCellular(); });
-                break;
-            }
-            ask(@"Stop the download?", @"What has come in is kept, so the next download carries on from it.", @"Stop", YES, ^{ SGSingCancelModelDownload(); });
-            break;
-        case SGSingModelReady:
-            ask(@"Delete the voice model?", [NSString stringWithFormat:@"It frees %@. Karaoke needs it again to turn the vocals down.", SGSingModelInUseSizeText()],
-                @"Delete", YES, ^{
-                    SGSetSingOn(NO);
-                    SGSingDeleteModel();
-                    // Sing's switch goes off with it.
-                    [page.tableView reloadData];
-                });
-            break;
-    }
 }
 
 // Spatial voice's page, under Sing's: the preview at its top and the switch.
@@ -224,51 +137,6 @@ UIViewController *SGSingSettingsPage(void) {
     heat.changed = ^(BOOL on) { SGSetSingIgnoresHeat(on); };
     SGModRow *telemetry = SGOptionRow(@"Send debug reports", @"Sends the Karaoke debug report, with the song playing but no account data, to the developer every 10 s, and at once on an event, while Sing runs", SGKeySingTelemetry);
     __block __weak SGModPage *page;
-    SGModRow *model = SGStatActionRow(@"Voice model", nil, ^NSString *{ return modelValue(); }, ^{ modelTapped(page); });
-    SGModRow *remove = SGActionRow(@"Remove voice model", nil, ^{
-        BOOL partial = SGSingModelCurrentState() != SGSingModelReady;
-        ask(partial ? @"Remove the paused download?" : @"Remove the voice model?",
-            partial ? [NSString stringWithFormat:@"It frees %@. A new download starts from the beginning.", bytes(SGSingModelPausedBytes())]
-                    : [NSString stringWithFormat:@"It frees %@. Karaoke needs it again to turn the vocals down.", SGSingModelInUseSizeText()],
-            @"Remove", YES, ^{
-                SGSetSingOn(NO);
-                SGSingDeleteModel();
-                [page.tableView reloadData];
-            });
-    });
-    remove.color = SGRed();
-    remove.visible = ^BOOL { return SGSingModelCurrentState() == SGSingModelReady || SGSingModelPausedBytes() > 0; };
-    // The three models, picked on the page: the rows below follow the one with the checkmark.
-    SGModRow *(^choice)(NSString *, NSString *, SGSingModelKind) = ^SGModRow *(NSString *title, NSString *format, SGSingModelKind kind) {
-        SGModRow *row = SGActionRow(title, [NSString stringWithFormat:format, SGSingModelSizeTextOf(kind)], ^{
-            if (SGSingChosenModel() == kind) return;
-            void (^choose)(void) = ^{
-                SGSetSingChosenModel(kind);
-                [page.tableView reloadData];
-                [page refreshVisibility];
-            };
-            BOOL downloading = SGSingModelCurrentState() == SGSingModelDownloading || SGSingModelUpdateDownloading();
-            if (!downloading) choose();
-            else ask(@"Stop the download?", @"The voice model coming in stops, and what has come in is kept for when you choose it again.", @"Switch", NO, choose);
-        });
-        row.checked = ^BOOL { return SGSingChosenModel() == kind; };
-        return row;
-    };
-    SGModRow *full = choice(@"Best quality", @"The full model, %@: the cleanest result, for recent iPhones", SGSingModelFull);
-    SGModRow *light = choice(@"Light", @"A small model, %@, for older iPhones: more of the voice is left in, and the music dips under it",
-                             SGSingModelLight);
-    SGModRow *hyperace = choice(@"HyperACE (test)", @"The HyperACE v2 vocals model, %@, on trial as the voice model: how it runs and sounds is in the debug report",
-                                SGSingModelHyperACE);
-    SGModRow *other = SGStatActionRow(@"Remove the other models", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
-        ask(@"Remove the other models?", [NSString stringWithFormat:@"The models not in use go. Removing them frees %@, and choosing one again downloads it again.",
-                                          bytes(SGSingOtherModelBytes())],
-            @"Remove", YES, ^{
-                SGSingDeleteOtherModel();
-                [page refreshVisibility];
-            });
-    });
-    other.color = SGRed();
-    other.visible = ^BOOL { return SGSingOtherModelBytes() > 0; };
     SGModRow *spatial = SGIndexedPageRow(@"Spatial voice", ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
     spatial.subtitle = @"With AirPods, the voice stays in front of you as you turn your head";
     spatial.value = ^NSString *{ return SGSingSpatial() ? @"On" : @"Off"; };
@@ -332,7 +200,7 @@ UIViewController *SGSingSettingsPage(void) {
     karaokeRemove.color = SGRed();
     karaokeRemove.visible = ^BOOL { return SGSingKaraokeModelBytes() > 0; };
 
-    (void)@[balance, full, light, hyperace, model, remove, other, units, prepare, spatial, karaokeDebug];   // karaokeDebug: one long line that ran out of its card; the Debug report has the same text   // the voice model is not in this build
+    (void)@[balance, units, prepare, spatial, karaokeDebug];   // karaokeDebug: one long line that ran out of its card; the Debug report has the same text
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory, telemetry]),
         SGNotedSection(@"Lead / backing", @[karaokeBoost, karaokeModel, karaokeRemove],
