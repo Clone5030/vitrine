@@ -118,6 +118,8 @@ static SGSingSeparator *separatorNow(void) {
 static const float kDefaultLevel = 0.15f;
 // How often what Sing is doing is read while the mic is on.
 static const NSTimeInterval kWatchEvery = 0.5;
+// A track that changes within this many seconds of the last track's end (plus a watch step) has been reached, not jumped to.
+static const double kEndSlack = 2;
 // Spotify playing with its music output silent this long: it plays on another device.
 static const NSTimeInterval kNoOutputFor = 3;
 
@@ -1428,13 +1430,19 @@ static void watch(void) {
     // was picked, is a jump: the lead and what it covered were the last track's, so they are dropped.
     static NSString *expected;
     BOOL queuedNext = another && expected && [track isEqualToString:expected];
-    if (another && !queuedNext && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
+    // The last track played to its end: what is held ahead is its last seconds, which play out before the new track's
+    // sound. Dropping them cut the end of every song short by the held lead (about 9 s).
+    BOOL reachedEnd = another && sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw <= kEndSlack + kWatchEvery;
+    if (reachedEnd && SGSingHeldLead() > 0) {
+        debugEvent([NSString stringWithFormat:@"track changed at its end: the held %.1f s of the old track play out, no flush", SGSingHeldLead()]);
+    }
+    if (another && !queuedNext && !reachedEnd && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
         flush(@"another track was played");
     }
     // A jump the URI did not betray (the same track played again, or a seek no hook saw): the playhead moved by
     // other than playback.
     double rawNow = rawPosition(state);
-    if (!queuedNext && !state.isPaused && sg_lastRawAt && sg_lastRaw >= 0 && rawNow >= 0) {
+    if (!queuedNext && !reachedEnd && !state.isPaused && sg_lastRawAt && sg_lastRaw >= 0 && rawNow >= 0) {
         double moved = rawNow - sg_lastRaw, elapsed = CFAbsoluteTimeGetCurrent() - sg_lastRawAt;
         if ((moved < -1.0 || moved > elapsed + 2.0) && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
             flush(@"the playhead jumped");
