@@ -163,17 +163,14 @@ UIViewController *SGSingSettingsPage(void) {
     });
 
 
-    // The lead/backing balance within the vocals: the middle is both, as separated; left the lead only, right the
-    // backing only. Off the middle the lead/backing model downloads once (Wi-Fi only) and splits the vocals live.
-    SGModRow *balance = SGSliderRow(@"Lead / backing", @"Right of the middle takes the lead out of the song, to Backing only. The left half plays the song as it is",
-                                    0, 100, 5, ^double { return SGSingBalance() * 100; }, ^(double value) {
-        SGSetSingBalance(value / 100);
+    // The lead's volume: 0 takes the lead vocal out (the default), 100 plays the song as sung.
+    SGModRow *balance = SGSliderRow(@"Lead volume", @"How loud the lead vocal is. 0% takes it out of the song; 100% plays the song as it is",
+                                    0, 100, 5, ^double { return SGSingLeadVolume() * 100; }, ^(double value) {
+        SGSetSingLeadVolume(value / 100);
     }, ^NSString *(double value) {
-        if (value <= 0) return @"Lead only";
-        if (value >= 100) return @"Backing only";
-        if (value == 50) return @"Both, as sung";
-        double lead = value < 50 ? 100 : 2 * (100 - value), backing = value > 50 ? 100 : 2 * value;
-        return [NSString stringWithFormat:@"Lead %.0f%% · backing %.0f%%", lead, backing];
+        if (value <= 0) return @"Lead out";
+        if (value >= 100) return @"As sung";
+        return [NSString stringWithFormat:@"Lead %.0f%%", value];
     });
     SGModRow *karaokeBoost = SGChoiceRow(@"Backing boost", @"How far the backing rises toward Backing only. Automatic: none with anvuew",
                                          SGKeySingBackingBoost, @[@"Automatic", @"Always 2x", @"Off"], 0);
