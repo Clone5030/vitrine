@@ -1396,8 +1396,8 @@ static void readHeat(void) {
     // A cooler iPhone runs the model faster.
     if (cooler) retry([NSString stringWithFormat:@"the iPhone is cooler (%s)", SGSingThermalName()], NO);
     if (cooler) prepareAhead();
-    // Serious and Critical hold; Fair lets it run again.
-    BOOL hot = thermal >= NSProcessInfoThermalStateSerious;
+    // Only Critical holds; Serious runs on, paced by the engine (update 63+).
+    BOOL hot = thermal >= NSProcessInfoThermalStateCritical;
     if (hot == sg_hot) return;
     sg_hot = hot;
     SGLog(@"sing: the iPhone is %@ (thermal state %s)%@", hot ? @"hot" : @"cool again", SGSingThermalName(),
