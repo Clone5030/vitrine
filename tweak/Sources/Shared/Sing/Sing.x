@@ -1222,11 +1222,67 @@ static void logAheadStops(SGSingEngine *engine) {
 }
 
 
+#pragma mark - the in-app hold
+
+// What Spotify's own screens (the player, the mini player, the queue) are told while the last track's sound plays out
+// behind a held lead: the old track's last state, so its title, cover and time stay with what is heard, until the held
+// seconds are played (the lock screen has the same hold below). Spotify's now playing platform is told through
+// SGSetPlayerStateHoldLens. Released when the time is up, at once on a pause, and on every flush.
+static SPTPlayerState *sg_holdShown;       // the state the screens are told; nil when not holding
+static SPTPlayerState *sg_lastTold;        // the last state told as it was
+static NSString *sg_lastToldTrack;
+static CFAbsoluteTime sg_holdUntil;
+
+static void releaseHold(NSString *why) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!sg_holdShown) return;
+        sg_holdShown = nil;
+        debugEvent([NSString stringWithFormat:@"in-app hold: released (%@)", why]);
+        SGRetellPlayerState();
+    });
+}
+
+static SPTPlayerState *singHoldLens(SPTPlayerState *state) {
+    if (!NSThread.isMainThread) return nil;
+    if (sg_holdShown) {
+        if (!state.isPaused && CFAbsoluteTimeGetCurrent() < sg_holdUntil) return sg_holdShown;
+        sg_holdShown = nil;
+        debugEvent(state.isPaused ? @"in-app hold: released (a pause)" : @"in-app hold: released (time up)");
+    }
+    NSString *track = SGURIString(state.track.URI);
+    SPTPlayerState *last = sg_lastTold;
+    double lead = SGSingHeldLead();
+    // A track that follows the last one at its end, with its last seconds still held: the old state stays up. A track
+    // jumped to mid-song is not that (the watcher flushes it).
+    if (SGSingOn() && last && track && sg_lastToldTrack && ![track isEqualToString:sg_lastToldTrack] && !state.isPaused && lead > 1.0
+        && last.duration > 0) {
+        double left = last.duration - last.position;
+        if (left > -1.0 && left <= lead + 3.0) {
+            double delay = left >= 0.2 ? left : lead;
+            sg_holdShown = last;
+            sg_holdUntil = CFAbsoluteTimeGetCurrent() + delay;
+            debugEvent([NSString stringWithFormat:@"in-app hold: the old track's state kept %.1f s (its time reads %.1f of %.1f s)", delay, last.position, last.duration]);
+            SPTPlayerState *held = last;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (sg_holdShown != held) return;
+                sg_holdShown = nil;
+                debugEvent(@"in-app hold: released (time up)");
+                SGRetellPlayerState();
+            });
+            return held;
+        }
+    }
+    sg_lastTold = state;
+    sg_lastToldTrack = track;
+    return nil;
+}
+
 static void flush(NSString *why) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     double lead = SGSingHeldLead();
     if (!engine || lead <= 0) return;
     sg_lastFlush = CFAbsoluteTimeGetCurrent();
+    releaseHold(why);
     SGSingEngineFlush(engine);
     debugEvent([NSString stringWithFormat:@"flush: %@ (%.1f s dropped)", why, lead]);
     SGLog(@"sing: %@, the %.1f s held ahead are dropped", why, lead);
@@ -1318,11 +1374,58 @@ static void interrupted(BOOL began, NSString *why) {
 // The headphones Spotify played on are gone, and iOS has it pause: the lead is let go there with nothing heard lost, so
 // the song resumes in step on the new route whatever Spotify does with its output meanwhile. A route that plays on
 // keeps it, where a seek would be heard; spatial voice and AirPlay are read again for any.
+// The route-loss bookkeeping (build 75): the heard position at the loss and at the pause iOS puts on it, and the held
+// lead then, for the check on the first play after it (see the watcher).
+static BOOL sg_routeLost, sg_routePaused;
+static double sg_routeHeard = -1, sg_routeLead;
+static CFAbsoluteTime sg_routeLostAt;
+
 static void routeChanged(AVAudioSessionRouteChangeReason reason) {
     if (!atomic_load(&sg_engine)) return;
     NSArray *outputs = [AVAudioSession.sharedInstance.currentRoute.outputs valueForKey:@"portType"];
     SGLog(@"sing: the route changed (reason %lu), now %@", (unsigned long)reason, [outputs componentsJoinedByString:@", "]);
-    if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dropLead(@"the headphones it played on are gone", SGPlayerState());
+    if (reason != AVAudioSessionRouteChangeReasonOldDeviceUnavailable) return;
+    // The device it played on is gone and iOS pauses Spotify. The held lead is kept (build 75), unless Spotify's own
+    // output change flushes it; the first play after is checked against the heard position (the watcher).
+    SPTPlayerState *state = SGPlayerState();
+    double lead = SGSingHeldLead();
+    double raw = state ? rawPosition(state) : -1;
+    double heard = state ? (state.isPaused ? state.positionAsOfTimestamp : state.position) : -1;
+    sg_routeLost = YES;
+    sg_routePaused = state.isPaused;
+    sg_routeHeard = heard;
+    sg_routeLead = lead;
+    sg_routeLostAt = CFAbsoluteTimeGetCurrent();
+    debugEvent([NSString stringWithFormat:@"route loss: heard %.2f s, Spotify's own %.2f s, held lead %.2f s, %@; the held lead is kept", heard, raw, lead, state.isPaused ? @"paused" : @"not paused yet"]);
+}
+
+// The first state after a route loss that plays: Spotify's own position says where it resumed. It resumes where the
+// held sound left off (the heard position plus the held lead), or at the heard position (the held sound would play
+// again), or elsewhere. Only the first is left as it is; any other is flushed and Spotify is seeked to the heard
+// position, so no second repeats or is skipped.
+static void checkResume(SPTPlayerState *state) {
+    if (!sg_routeLost) return;
+    if (state.isPaused) {
+        sg_routePaused = YES;
+        double heard = state.positionAsOfTimestamp;
+        if (heard >= 0) sg_routeHeard = heard;
+        debugEvent([NSString stringWithFormat:@"route loss: paused %.1f s after it, at heard %.2f s, Spotify's own %.2f s, held lead %.2f s (it was %.2f s at the loss)",
+                    CFAbsoluteTimeGetCurrent() - sg_routeLostAt, sg_routeHeard, rawPosition(state), SGSingHeldLead(), sg_routeLead]);
+        return;
+    }
+    if (!sg_routePaused || !state.isPlaying) return;
+    sg_routeLost = NO;
+    double raw = rawPosition(state), lead = SGSingHeldLead(), heard = sg_routeHeard;
+    if (raw < 0 || heard < 0) return;
+    double expected = heard + lead;
+    if (fabs(raw - expected) <= 2.0) {
+        debugEvent([NSString stringWithFormat:@"route loss: resumed in step (Spotify's own %.2f s, heard %.2f s + held lead %.2f s), the held lead stays", raw, heard, lead]);
+        return;
+    }
+    debugEvent([NSString stringWithFormat:@"route loss: resumed OUT of step (Spotify's own %.2f s, heard %.2f s + held lead %.2f s = %.2f s; %.2f s from the heard position): flushed, seeked to %.2f s",
+                raw, heard, lead, expected, raw - heard, heard]);
+    if (lead > 0.05) flush(@"Spotify resumed away from the held sound");
+    SGKaraokeSeek((NSInteger)llround(heard * 1000));
 }
 
 static void tick(void) {
@@ -1427,6 +1530,7 @@ static void watch(void) {
     }
     updateSpatial();
     checkLanding(state);
+    checkResume(state);
     // Paused while not separating: the lead is dropped with nothing heard lost. Not through an interruption, which
     // holds the worker and keeps the lead for when Spotify plays again.
     SGSingEngine *engine = atomic_load(&sg_engine);
@@ -1717,6 +1821,8 @@ static double npLength(NSDictionary *info) {
         static SGSingTrackWatcher *watcher;
         watcher = [SGSingTrackWatcher new];
         SGAddPlayerStateObserver(watcher);
+        SGSetPlayerStateHoldLens(singHoldLens);
+        SGSingClockStart();
         SGSingLoaderSetChanged(^{ loaderChanged(); });
         // The lead/backing model in or gone: the karaoke separator into the engine, and the page told.
         SGSingKaraokeSetChanged(^{
