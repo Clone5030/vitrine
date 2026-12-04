@@ -185,6 +185,18 @@ static OSStatus pullInto(SGSingEngine *engine, uint64_t at, uint64_t count, SGSi
         UInt32 sounding = (UInt32)run;
         OSStatus status = pull(context, (UInt32)run, engine->left + index, engine->right + index, kept ? &sounding : NULL);
         if (status != noErr) return status;
+        if (kept && sounding == run) {
+            // Exact zeros at the far end of what was read ahead (10 ms or more, both channels) are sound Spotify has not
+            // decoded yet: they are not taken into the lead and reading ahead stops here until the next render. What
+            // Spotify delivered of them counts as dropped, as a flush's held sound does, so the heard clock stays true.
+            const UInt32 minZeros = (UInt32)(kSGSingRate / 100);
+            UInt32 zeros = 0;
+            while (zeros < run && engine->left[index + run - 1 - zeros] == 0 && engine->right[index + run - 1 - zeros] == 0) zeros++;
+            if (zeros >= minZeros) {
+                sounding = (UInt32)(run - zeros);
+                atomic_fetch_add_explicit(&engine->dropped, zeros, memory_order_relaxed);
+            }
+        }
         if (kept) *kept += sounding;
         if (sounding < run) return noErr;
         at += run;
