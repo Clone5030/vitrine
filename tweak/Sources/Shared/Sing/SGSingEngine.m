@@ -73,6 +73,12 @@ struct SGSingEngine {
     atomic_bool budgetSpent;      // the render's: the budget ran out; karaWork rests the stage and tries again, paced
     _Atomic double flushAskedAt;  // when the last flush was asked, until the first sound after it is heard
     atomic_int firstSoundMs;      // that wait in ms plus 1 (0 when none), told by karaWork
+    // Silence heard: runs of renders with no sound out (kind 1: Spotify gave none; kind 2: the song had sound and the
+    // mixed output did not, so the song was passed as it is). The render logs a run when it ends; karaWork tells it.
+    _Atomic uint64_t silentRuns, silentInFrames, silentGuardFrames;
+    struct { _Atomic double ms; atomic_int kind, leadMs, state; } silentLog[8];
+    int silentKind, silentLeadMs, silentState;   // the render's: the run now going
+    uint64_t silentFrames;
     atomic_bool budgetHeld;       // a faster copy is on its way: falling behind spends no budget
     _Atomic uint64_t spent;       // the render's `recovering`, for the stats
     _Atomic uint64_t dropped;     // frames of held sound never played: flushes
@@ -468,6 +474,44 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             if (waitedMs < 30000) atomic_store_explicit(&engine->firstSoundMs, (int)waitedMs + 1, memory_order_relaxed);
         }
     }
+    // Never silent when the song has sound: a mix that comes out silent where Spotify delivered sound plays the song as it is.
+    // The level at its vocals-only end is silent by choice, and is left alone.
+    float inPeak = 0, outPeak = 0;
+    for (UInt32 k = 0; k < frames; k++) {
+        uint64_t at = (played + k) % kRing;
+        inPeak = fmaxf(inPeak, fmaxf(fabsf(engine->left[at]), fabsf(engine->right[at])));
+        outPeak = fmaxf(outPeak, fmaxf(fabsf(left[k]), fabsf(right[k])));
+    }
+    int silence = 0;
+    if (on && !atomic_load_explicit(&engine->paused, memory_order_relaxed) && outPeak < 1e-4f) {
+        if (inPeak > 1e-3f && otherTo > 0.5f) {
+            for (UInt32 k = 0; k < frames; k++) {
+                uint64_t at = (played + k) % kRing;
+                left[k] = engine->left[at];
+                right[k] = engine->right[at];
+            }
+            atomic_fetch_add_explicit(&engine->silentGuardFrames, frames, memory_order_relaxed);
+            silence = 2;
+        } else if (inPeak < 1e-4f) {
+            atomic_fetch_add_explicit(&engine->silentInFrames, frames, memory_order_relaxed);
+            silence = 1;
+        }
+    }
+    if (silence != engine->silentKind) {
+        if (engine->silentKind && engine->silentFrames >= kSGSingRate / 20) {
+            uint64_t n = atomic_load_explicit(&engine->silentRuns, memory_order_relaxed), slot = n % 8;
+            atomic_store_explicit(&engine->silentLog[slot].ms, (double)engine->silentFrames * 1000.0 / kSGSingRate, memory_order_relaxed);
+            atomic_store_explicit(&engine->silentLog[slot].kind, engine->silentKind, memory_order_relaxed);
+            atomic_store_explicit(&engine->silentLog[slot].leadMs, engine->silentLeadMs, memory_order_relaxed);
+            atomic_store_explicit(&engine->silentLog[slot].state, engine->silentState, memory_order_relaxed);
+            atomic_store_explicit(&engine->silentRuns, n + 1, memory_order_release);
+        }
+        engine->silentKind = silence;
+        engine->silentFrames = 0;
+        engine->silentLeadMs = (int)(held * 1000 / kSGSingRate);
+        engine->silentState = (mixing ? 1 : 0) | (engine->amount > 0.01f ? 2 : 0);
+    }
+    if (silence) engine->silentFrames += frames;
     played += frames;
     atomic_store_explicit(&engine->played, played, memory_order_release);
     if (dry) atomic_fetch_add_explicit(&engine->dryFrames, dry, memory_order_relaxed);
@@ -661,6 +705,7 @@ static void *karaWork(void *argument) {
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
     int lapseStreak = 0;
     unsigned seenGeneration = UINT_MAX;
+    uint64_t seenSilent = 0;
     double spentBackoff = 10;   // how long the stage rests after the budget ran out: 10 s, doubling while it keeps happening, up to 30 s
     CFAbsoluteTime lastSpentAt = 0;
     CFAbsoluteTime lastLapseAt = 0;
@@ -672,6 +717,19 @@ static void *karaWork(void *argument) {
     while (atomic_load(&engine->alive)) {
         int firstSound = atomic_exchange_explicit(&engine->firstSoundMs, 0, memory_order_relaxed);
         if (firstSound > 0) SGSingEngineNote([NSString stringWithFormat:@"first sound after flush: %d ms", firstSound - 1]);
+        uint64_t silentRuns = atomic_load_explicit(&engine->silentRuns, memory_order_acquire);
+        if (silentRuns > seenSilent + 8) seenSilent = silentRuns - 8;
+        for (; seenSilent < silentRuns; seenSilent++) {
+            int kind = atomic_load_explicit(&engine->silentLog[seenSilent % 8].kind, memory_order_relaxed);
+            int state = atomic_load_explicit(&engine->silentLog[seenSilent % 8].state, memory_order_relaxed);
+            SGSingEngineNote([NSString stringWithFormat:@"silent, just ended: %.0f ms, %@, lead %.1f s at its start, vocals %@, removal %@ (so far Spotify gave no sound for %.1f s, the song was passed through for %.1f s)",
+                              atomic_load_explicit(&engine->silentLog[seenSilent % 8].ms, memory_order_relaxed),
+                              kind == 1 ? @"Spotify gave no sound" : @"the mix was silent, the song was passed as it is",
+                              atomic_load_explicit(&engine->silentLog[seenSilent % 8].leadMs, memory_order_relaxed) / 1000.0,
+                              state & 1 ? @"out" : @"in", state & 2 ? @"on" : @"off",
+                              (double)atomic_load_explicit(&engine->silentInFrames, memory_order_relaxed) / kSGSingRate,
+                              (double)atomic_load_explicit(&engine->silentGuardFrames, memory_order_relaxed) / kSGSingRate]);
+        }
         // A flush moves what plays at once; the coverage it had is void then, not behind (it is not a trip).
         unsigned flushes = atomic_load_explicit(&engine->generation, memory_order_acquire);
         if (flushes != seenGeneration) {
