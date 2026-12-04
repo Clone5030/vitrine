@@ -1,6 +1,8 @@
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <dlfcn.h>
+#import <objc/message.h>
 #import "SGSingEngine.h"
 #import "Core/SGLog.h"
 #import "SGSingKaraoke.h"
@@ -79,6 +81,12 @@ struct SGSingEngine {
     struct { _Atomic double ms; atomic_int kind, leadMs, state; } silentLog[8];
     int silentKind, silentLeadMs, silentState;   // the render's: the run now going
     uint64_t silentFrames;
+    uint64_t silentStart;            // the render's: the ring position where the run now going began (build 72 diag)
+    _Atomic uint64_t silentAt[8];
+    // Build 72 diag: zeros the read ahead met in Spotify's mixer. kind 1: at the far edge of a read (thrown out), kind 2: inside
+    // a read with sound after (kept in the ring), with the ring position they sit at.
+    _Atomic uint64_t zeroEvents;
+    struct { atomic_int kind, ms, runMs, offMs; _Atomic uint64_t at; } zeroLog[8];
     atomic_bool budgetHeld;       // a faster copy is on its way: falling behind spends no budget
     _Atomic uint64_t spent;       // the render's `recovering`, for the stats
     _Atomic uint64_t dropped;     // frames of held sound never played: flushes
@@ -178,6 +186,16 @@ static void startOver(SGSingEngine *engine) {
 
 // `count` frames from the mixer into the rings at `at`, in up to two runs where the ring wraps. With `kept`, it stops
 // at the first part the mixer marks silent and sets the frames before it.
+static void zeroNote(SGSingEngine *engine, int kind, uint64_t frames, uint64_t runFrames, uint64_t offFrames, uint64_t position) {
+    uint64_t n = atomic_load_explicit(&engine->zeroEvents, memory_order_relaxed), slot = n % 8;
+    atomic_store_explicit(&engine->zeroLog[slot].kind, kind, memory_order_relaxed);
+    atomic_store_explicit(&engine->zeroLog[slot].ms, (int)(frames * 1000 / kSGSingRate), memory_order_relaxed);
+    atomic_store_explicit(&engine->zeroLog[slot].runMs, (int)(runFrames * 1000 / kSGSingRate), memory_order_relaxed);
+    atomic_store_explicit(&engine->zeroLog[slot].offMs, (int)(offFrames * 1000 / kSGSingRate), memory_order_relaxed);
+    atomic_store_explicit(&engine->zeroLog[slot].at, position, memory_order_relaxed);
+    atomic_store_explicit(&engine->zeroEvents, n + 1, memory_order_release);
+}
+
 static OSStatus pullInto(SGSingEngine *engine, uint64_t at, uint64_t count, SGSingPull pull, void *context, uint64_t *kept) {
     if (kept) *kept = 0;
     while (count) {
@@ -195,6 +213,20 @@ static OSStatus pullInto(SGSingEngine *engine, uint64_t at, uint64_t count, SGSi
             if (zeros >= minZeros) {
                 sounding = (UInt32)(run - zeros);
                 atomic_fetch_add_explicit(&engine->dropped, zeros, memory_order_relaxed);
+                zeroNote(engine, 1, zeros, run, run - zeros, at + (run - zeros));
+            }
+            // Diagnostics only: the longest block of exact zeros before that edge, with sound after it (kept in the ring).
+            {
+                UInt32 limit = (UInt32)(run - (zeros >= minZeros ? zeros : 0)), best = 0, bestAt = 0, current = 0;
+                for (UInt32 j = 0; j < limit; j++) {
+                    if (engine->left[index + j] == 0 && engine->right[index + j] == 0) {
+                        current++;
+                        if (current > best) { best = current; bestAt = j + 1 - current; }
+                    } else {
+                        current = 0;
+                    }
+                }
+                if (best >= (UInt32)(kSGSingRate / 40) && bestAt + best < limit) zeroNote(engine, 2, best, run, bestAt, at + bestAt);
             }
         }
         if (kept) *kept += sounding;
@@ -517,11 +549,13 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             atomic_store_explicit(&engine->silentLog[slot].kind, engine->silentKind, memory_order_relaxed);
             atomic_store_explicit(&engine->silentLog[slot].leadMs, engine->silentLeadMs, memory_order_relaxed);
             atomic_store_explicit(&engine->silentLog[slot].state, engine->silentState, memory_order_relaxed);
+            atomic_store_explicit(&engine->silentAt[slot], engine->silentStart, memory_order_relaxed);
             atomic_store_explicit(&engine->silentRuns, n + 1, memory_order_release);
         }
         engine->silentKind = silence;
         engine->silentFrames = 0;
         engine->silentLeadMs = (int)(held * 1000 / kSGSingRate);
+        engine->silentStart = played;
         engine->silentState = (mixing ? 1 : 0) | (engine->amount > 0.01f ? 2 : 0);
     }
     if (silence) engine->silentFrames += frames;
@@ -638,6 +672,90 @@ void SGSingEngineNote(NSString *text) {
     os_unfair_lock_unlock(&sg_noteLock);
 }
 
+// Build 72 diagnostics: device state, audio route, lifecycle and a heartbeat that a next launch reads. Logging only.
+static _Atomic int sg_appState = -1, sg_protectedData = -1, sg_batteryPercent = -1, sg_batteryState = -1;
+static NSString *const kHeartbeatKey = @"SGSingHeartbeat";
+
+static long headroomMB(void) {
+    typedef size_t (*AvailableFn)(void);
+    AvailableFn fn = (AvailableFn)dlsym(RTLD_DEFAULT, "os_proc_available_memory");
+    return fn ? (long)(fn() / (1024 * 1024)) : -1;
+}
+
+static void deviceRefresh(void) {   // the main thread's: the app and battery state
+    Class appClass = NSClassFromString(@"UIApplication");
+    id app = appClass ? ((id (*)(id, SEL))objc_msgSend)(appClass, NSSelectorFromString(@"sharedApplication")) : nil;
+    if (app) {
+        atomic_store(&sg_appState, (int)((NSInteger (*)(id, SEL))objc_msgSend)(app, NSSelectorFromString(@"applicationState")));
+        atomic_store(&sg_protectedData, ((BOOL (*)(id, SEL))objc_msgSend)(app, NSSelectorFromString(@"isProtectedDataAvailable")) ? 1 : 0);
+    }
+    Class deviceClass = NSClassFromString(@"UIDevice");
+    id device = deviceClass ? ((id (*)(id, SEL))objc_msgSend)(deviceClass, NSSelectorFromString(@"currentDevice")) : nil;
+    if (device) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(device, NSSelectorFromString(@"setBatteryMonitoringEnabled:"), YES);
+        float level = ((float (*)(id, SEL))objc_msgSend)(device, NSSelectorFromString(@"batteryLevel"));
+        atomic_store(&sg_batteryPercent, level < 0 ? -1 : (int)(level * 100 + 0.5f));
+        atomic_store(&sg_batteryState, (int)((NSInteger (*)(id, SEL))objc_msgSend)(device, NSSelectorFromString(@"batteryState")));
+    }
+}
+
+static void heartbeatWrite(BOOL clean) {
+    NSDictionary *beat = @{@"t": @(CFAbsoluteTimeGetCurrent()), @"state": @(atomic_load(&sg_appState)), @"mem": @(headroomMB()),
+                           @"prot": @(atomic_load(&sg_protectedData)), @"clean": @(clean)};
+    [NSUserDefaults.standardUserDefaults setObject:beat forKey:kHeartbeatKey];
+}
+
+static const char *appStateName(int state) {
+    return state == 0 ? "in front" : state == 1 ? "inactive" : state == 2 ? "in the background" : "unknown";
+}
+
+// Once per launch: what the last run left behind, and the observers that log the app's lifecycle.
+static void lifecycleStart(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSDictionary *previous = [NSUserDefaults.standardUserDefaults dictionaryForKey:kHeartbeatKey];
+        if (previous) {
+            double ago = CFAbsoluteTimeGetCurrent() - [previous[@"t"] doubleValue];
+            SGSingEngineNote([NSString stringWithFormat:@"previous run: last heartbeat %.0f s ago, app %s, clean exit %@, %ld MB left, protected data %d",
+                              ago, appStateName([previous[@"state"] intValue]), [previous[@"clean"] boolValue] ? @"yes" : @"no",
+                              [previous[@"mem"] longValue], [previous[@"prot"] intValue]]);
+        } else {
+            SGSingEngineNote(@"previous run: no heartbeat recorded");
+        }
+        NSArray<NSString *> *names = @[@"UIApplicationWillResignActiveNotification", @"UIApplicationDidEnterBackgroundNotification",
+                                       @"UIApplicationWillEnterForegroundNotification", @"UIApplicationDidBecomeActiveNotification",
+                                       @"UIApplicationWillTerminateNotification", @"UIApplicationProtectedDataWillBecomeUnavailable",
+                                       @"UIApplicationProtectedDataDidBecomeAvailable", @"UIApplicationDidReceiveMemoryWarningNotification"];
+        for (NSString *name in names) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                (void)note;
+                deviceRefresh();
+                SGSingEngineNote([NSString stringWithFormat:@"lifecycle: %@ (app %s, protected data %d, %ld MB left)", name,
+                                  appStateName(atomic_load(&sg_appState)), atomic_load(&sg_protectedData), headroomMB()]);
+                heartbeatWrite([name isEqualToString:@"UIApplicationWillTerminateNotification"]);
+            }];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ deviceRefresh(); });
+    });
+}
+
+// The audio route and format as the session has them now (any thread), as one line.
+static NSString *routeLine(void) {
+    Class sessionClass = NSClassFromString(@"AVAudioSession");
+    id session = sessionClass ? ((id (*)(id, SEL))objc_msgSend)(sessionClass, NSSelectorFromString(@"sharedInstance")) : nil;
+    if (!session) return @"no audio session";
+    double rate = ((double (*)(id, SEL))objc_msgSend)(session, NSSelectorFromString(@"sampleRate"));
+    double buffer = ((double (*)(id, SEL))objc_msgSend)(session, NSSelectorFromString(@"IOBufferDuration"));
+    NSInteger channels = ((NSInteger (*)(id, SEL))objc_msgSend)(session, NSSelectorFromString(@"outputNumberOfChannels"));
+    id route = ((id (*)(id, SEL))objc_msgSend)(session, NSSelectorFromString(@"currentRoute"));
+    id outputs = route ? ((id (*)(id, SEL))objc_msgSend)(route, NSSelectorFromString(@"outputs")) : nil;
+    id first = [outputs isKindOfClass:NSArray.class] && [outputs count] ? [outputs firstObject] : nil;
+    id type = first ? ((id (*)(id, SEL))objc_msgSend)(first, NSSelectorFromString(@"portType")) : nil;
+    id name = first ? ((id (*)(id, SEL))objc_msgSend)(first, NSSelectorFromString(@"portName")) : nil;
+    return [NSString stringWithFormat:@"output %@ (%@), %.0f Hz, buffer %.4f s, %ld channels, the engine's rate %d Hz",
+            type ?: @"none", name ?: @"none", rate, buffer, (long)channels, (int)kSGSingRate];
+}
+
 NSArray<NSString *> *SGSingEngineDrainNotes(void) {
     os_unfair_lock_lock(&sg_noteLock);
     NSArray<NSString *> *notes = sg_notes ? [sg_notes copy] : @[];
@@ -722,7 +840,10 @@ static void *karaWork(void *argument) {
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
     int lapseStreak = 0;
     unsigned seenGeneration = UINT_MAX;
-    uint64_t seenSilent = 0;
+    uint64_t seenSilent = 0, seenZero = 0;
+    CFAbsoluteTime lastBeatWrite = 0, lastDeviceNote = 0;
+    NSString *lastRoute = nil;
+    lifecycleStart();
     double spentBackoff = 10;   // how long the stage rests after the budget ran out: 10 s, doubling while it keeps happening, up to 30 s
     CFAbsoluteTime lastSpentAt = 0;
     CFAbsoluteTime lastLapseAt = 0;
@@ -739,6 +860,23 @@ static void *karaWork(void *argument) {
         }
         lastPassAt = topNow;
         passCount++;
+        if (topNow - lastBeatWrite >= 10) {
+            lastBeatWrite = topNow;
+            dispatch_async(dispatch_get_main_queue(), ^{ deviceRefresh(); });
+            heartbeatWrite(NO);
+            NSString *route = routeLine();
+            if (!lastRoute || ![route isEqualToString:lastRoute] || topNow - lastDeviceNote >= 60) {
+                BOOL changed = lastRoute && ![route isEqualToString:lastRoute];
+                lastRoute = route;
+                lastDeviceNote = topNow;
+                int battery = atomic_load(&sg_batteryPercent), chargeState = atomic_load(&sg_batteryState);
+                SGSingEngineNote([NSString stringWithFormat:@"device: battery %d%% %s, Low Power Mode %s, thermal %s, app %s, protected data %d, %ld MB left | %s%@",
+                                  battery, chargeState == 2 ? "charging" : chargeState == 3 ? "full" : chargeState == 1 ? "unplugged" : "unknown",
+                                  NSProcessInfo.processInfo.lowPowerModeEnabled ? "on" : "off", heatName(NSProcessInfo.processInfo.thermalState),
+                                  appStateName(atomic_load(&sg_appState)), atomic_load(&sg_protectedData), headroomMB(),
+                                  changed ? "ROUTE CHANGED: " : "", route]);
+            }
+        }
         section = 0;
         int firstSound = atomic_exchange_explicit(&engine->firstSoundMs, 0, memory_order_relaxed);
         if (firstSound > 0) SGSingEngineNote([NSString stringWithFormat:@"first sound after flush: %d ms", firstSound - 1]);
@@ -747,13 +885,28 @@ static void *karaWork(void *argument) {
         for (; seenSilent < silentRuns; seenSilent++) {
             int kind = atomic_load_explicit(&engine->silentLog[seenSilent % 8].kind, memory_order_relaxed);
             int state = atomic_load_explicit(&engine->silentLog[seenSilent % 8].state, memory_order_relaxed);
-            SGSingEngineNote([NSString stringWithFormat:@"silent, just ended: %.0f ms, %@, lead %.1f s at its start, vocals %@, removal %@ (so far Spotify gave no sound for %.1f s, the song was passed through for %.1f s)",
+            SGSingEngineNote([NSString stringWithFormat:@"silent, just ended: %.0f ms, %@, lead %.1f s at its start, vocals %@, removal %@ (so far Spotify gave no sound for %.1f s, the song was passed through for %.1f s), run began at ring %.2f s",
                               atomic_load_explicit(&engine->silentLog[seenSilent % 8].ms, memory_order_relaxed),
                               kind == 1 ? @"Spotify gave no sound" : @"the mix was silent, the song was passed as it is",
                               atomic_load_explicit(&engine->silentLog[seenSilent % 8].leadMs, memory_order_relaxed) / 1000.0,
                               state & 1 ? @"out" : @"in", state & 2 ? @"on" : @"off",
                               (double)atomic_load_explicit(&engine->silentInFrames, memory_order_relaxed) / kSGSingRate,
-                              (double)atomic_load_explicit(&engine->silentGuardFrames, memory_order_relaxed) / kSGSingRate]);
+                              (double)atomic_load_explicit(&engine->silentGuardFrames, memory_order_relaxed) / kSGSingRate,
+                              (double)atomic_load_explicit(&engine->silentAt[seenSilent % 8], memory_order_relaxed) / kSGSingRate]);
+        }
+        uint64_t zeroEvents = atomic_load_explicit(&engine->zeroEvents, memory_order_acquire);
+        if (zeroEvents > seenZero + 8) seenZero = zeroEvents - 8;
+        for (int zeroPrinted = 0; seenZero < zeroEvents; seenZero++) {
+            if (zeroPrinted++ >= 4) continue;
+            int zeroKind = atomic_load_explicit(&engine->zeroLog[seenZero % 8].kind, memory_order_relaxed);
+            SGSingEngineNote([NSString stringWithFormat:@"diag zeros: %d ms of exact zeros %@, in a read of %d ms at %d ms into it, ring position %.2f s (played %.2f s, written %.2f s)",
+                              atomic_load_explicit(&engine->zeroLog[seenZero % 8].ms, memory_order_relaxed),
+                              zeroKind == 1 ? @"at the far edge, thrown out" : @"inside the read with sound after, kept",
+                              atomic_load_explicit(&engine->zeroLog[seenZero % 8].runMs, memory_order_relaxed),
+                              atomic_load_explicit(&engine->zeroLog[seenZero % 8].offMs, memory_order_relaxed),
+                              (double)atomic_load_explicit(&engine->zeroLog[seenZero % 8].at, memory_order_relaxed) / kSGSingRate,
+                              (double)atomic_load_explicit(&engine->played, memory_order_relaxed) / kSGSingRate,
+                              (double)atomic_load_explicit(&engine->written, memory_order_relaxed) / kSGSingRate]);
         }
         // A flush moves what plays at once; the coverage it had is void then, not behind (it is not a trip).
         unsigned flushes = atomic_load_explicit(&engine->generation, memory_order_acquire);
