@@ -136,6 +136,7 @@ UIViewController *SGSingSettingsPage(void) {
                                    SGKeySingIgnoreMemory);
     heat.changed = ^(BOOL on) { SGSetSingIgnoresHeat(on); };
     SGModRow *telemetry = SGOptionRow(@"Send debug reports", @"Sends the Karaoke debug report, with the song playing but no account data, to the developer every 10 s, and at once on an event, while Sing runs", SGKeySingTelemetry);
+    SGModRow *clock = SGOptionRow(@"Show clock (debug)", @"The phone's time at the top of the screen, to match the debug report's times", SGKeySingClock);
     __block __weak SGModPage *page;
     SGModRow *spatial = SGIndexedPageRow(@"Spatial voice", ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
     spatial.subtitle = @"With AirPods, the voice stays in front of you as you turn your head";
@@ -203,7 +204,7 @@ UIViewController *SGSingSettingsPage(void) {
         SGNotedSection(@"Lead / backing", @[karaokeBoost, karaokeModel, karaokeRemove],
                        @"Takes the lead vocal out of the whole song with anvuew's karaoke model (BS-RoFormer, about 97 MB), "
                        @"downloaded once on Wi-Fi and run on this iPhone only. Turn Karaoke off for the song as it is."),
-        SGNotedSection(@"Advanced", @[report],
+        SGNotedSection(@"Advanced", @[clock, report],
                        @"Karaoke takes the lead vocal out of the song to sing over, with a model that runs only on this iPhone: no audio "
                        @"leaves it. It works a few seconds ahead of what plays, so the backing changes a few seconds after a song starts "
                        @"or after a seek."),
