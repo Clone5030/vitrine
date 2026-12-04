@@ -37,12 +37,10 @@ void SGRDJQueueDrawNextSet(UIView *page, UIView *edit, BOOL visible, BOOL enable
         objc_setAssociatedObject(page, &kButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     BOOL legacy = SGUseLegacyGlass();
-    UIView *pill = edit.superview;
-    UIView *row = pill.superview;
-    // Edit's Tertiary is inside a PillButton. Add our action alongside the pill.
-    UIView *container = legacy && [NSStringFromClass(pill.class)
-        isEqualToString:@"_TtCOOO17NowPlaying_ECMKit11QueueHeader2UI7Private10PillButton"] &&
-        [row isDescendantOfView:page] ? row : page;
+    // Keep the action on the queue page in both looks. The native Encore
+    // header stack owns its own hit-testing/layout; it is not our button's host.
+    // The glass stays inside the button and does not change its hit area.
+    UIView *container = page;
     UILabel *label = editLabel(edit);
     CGFloat fontSize = label ? label.font.pointSize : ([edit isKindOfClass:UIButton.class] && ((UIButton *)edit).titleLabel.font.pointSize > 0
         ? ((UIButton *)edit).titleLabel.font.pointSize : [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote].pointSize);

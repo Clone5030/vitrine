@@ -184,6 +184,17 @@ BOOL SGRGlassGroupMenuOpen(UIView *control) {
     return glassGroupForSource(control).source != nil;
 }
 
+// Library Create presents from a small placement token inside the native plus
+// button, not necessarily from the button itself. Keep this workaround local
+// to the legacy Library group rather than changing Home or native iOS 26.
+static BOOL libraryCreateGroup(UIView *source) {
+    if (!SGBelowiOS26()) return NO;
+    for (UIView *view = source; view; view = view.superview) {
+        if ([view.accessibilityIdentifier isEqualToString:@"YourLibraryHeader.plus"]) return YES;
+    }
+    return NO;
+}
+
 static void animateGroupReturn(CALayer *layer, NSString *keyPath, CGFloat from, CGFloat to, BOOL additive) {
     CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:keyPath];
     animation.fromValue = @(from);
@@ -211,6 +222,22 @@ void SGRGlassGroupMenuTransition(UIView *source, BOOL opening, id<UIContextMenuI
         group.source = nil;
     }
     NSMapTable<UIView *, NSNumber *> *alphas = group.peerAlphas;
+    if (libraryCreateGroup(source)) {
+        // Encore re-renders its buttons on playback changes and writes alpha=1
+        // while the group's holder is still hidden. Only gate those writes.
+        // The existing morph writes layer.opacity directly and remains free to
+        // animate the anchor. Clearing source before return releases the guard.
+        __weak SGRGlassGroup *weakGroup = group;
+        for (UIView *peer in alphas) {
+            if (opening) {
+                SGRSetTemporaryAlphaGuard(peer, ^BOOL {
+                    return weakGroup.source != nil;
+                });
+            } else {
+                SGRSetTemporaryAlphaGuard(peer, nil);
+            }
+        }
+    }
     if (!opening) group.peerAlphas = nil;
     BOOL expands = !opening && (animator || animated) && !UIAccessibilityIsReduceMotionEnabled();
     void (^changes)(void) = ^{

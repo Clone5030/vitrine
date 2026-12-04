@@ -5,6 +5,7 @@
 #import "SGRTokens.h"
 
 static char kPlateKey, kImageObserverKey, kLayoutObserverKey, kSuppressedKey;
+static char kTemporaryAlphaGuardKey;
 
 #pragma mark - instance subclasses
 
@@ -100,6 +101,31 @@ static void logWatch(UIView *view, SEL selector, BOOL kept, BOOL onClass) {
 
 #pragma mark - views
 
+// Share the class-level setter with permanent suppression, so the two features
+// cannot replace one another's hook on the same Encore class.
+static BOOL keepSpotifyAlphaSetter(UIView *view) {
+    BOOL spotifys = [[NSBundle bundleForClass:view.class].bundlePath hasPrefix:NSBundle.mainBundle.bundlePath];
+    return spotifys && overrideOnClass(view.class, @selector(setAlpha:), ^id(IMP replaced) {
+        return ^(UIView *self, CGFloat alpha) {
+            BOOL (^guard)(void) = objc_getAssociatedObject(self, &kTemporaryAlphaGuardKey);
+            BOOL suppress = objc_getAssociatedObject(self, &kSuppressedKey) != nil || (guard && guard());
+            ((void (*)(id, SEL, CGFloat))replaced)(self, @selector(setAlpha:), suppress ? 0 : alpha);
+        };
+    });
+}
+
+BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) {
+    if (!view) return NO;
+    if (!guard) {
+        objc_setAssociatedObject(view, &kTemporaryAlphaGuardKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        return YES;
+    }
+    BOOL kept = keepSpotifyAlphaSetter(view);
+    if (kept) objc_setAssociatedObject(view, &kTemporaryAlphaGuardKey, guard, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    else logWatch(view, @selector(setAlpha:), NO, NO);
+    return kept;
+}
+
 void SGRSuppress(UIView *view) {
     if (!view) return;
     BOOL kept = adopt(view, "SGRSuppressed_", ^(Class subclass, Class original) {
@@ -119,12 +145,7 @@ void SGRSuppress(UIView *view) {
     // An instance marked on an earlier call is held already: callers ask on every layout pass.
     BOOL onClass = objc_getAssociatedObject(view, &kSuppressedKey) != nil;
     if (!kept && !onClass) {
-        BOOL spotifys = [[NSBundle bundleForClass:view.class].bundlePath hasPrefix:NSBundle.mainBundle.bundlePath];
-        onClass = spotifys && overrideOnClass(view.class, @selector(setAlpha:), ^id(IMP replaced) {
-            return ^(UIView *self, CGFloat alpha) {
-                ((void (*)(id, SEL, CGFloat))replaced)(self, @selector(setAlpha:), objc_getAssociatedObject(self, &kSuppressedKey) ? 0 : alpha);
-            };
-        });
+        onClass = keepSpotifyAlphaSetter(view);
         if (onClass) objc_setAssociatedObject(view, &kSuppressedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         logWatch(view, @selector(setAlpha:), onClass, onClass);
     }
