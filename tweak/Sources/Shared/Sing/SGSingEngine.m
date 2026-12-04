@@ -373,8 +373,11 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         float karaTarget = karaEngaged && position >= karaBase ? 1.0f : 0.0f;
         engine->karaMix += fmaxf(-karaStep, fminf(karaTarget - engine->karaMix, karaStep));
         float voiceSend = 0;
-        if (position < ready) {
-            engine->amount += fmaxf(-fade, fminf(amountTo - engine->amount, fade));
+        // Covered or not, the removal glides over kFadeSeconds both ways: a lapse or a re-cover never snaps the
+        // vocals out or back in (the pop), and with nothing covered the song plays as it is.
+        float wantAmount = position < ready ? amountTo : 0.0f;
+        engine->amount += fmaxf(-fade, fminf(wantAmount - engine->amount, fade));
+        if (engine->amount > 1e-4f) {
             float a = engine->amount, otherGain = engine->otherGain - 1;
             float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
             // The vocals as the balance hears them: its mix of lead and backing where the karaoke rings hold the
@@ -620,6 +623,7 @@ static void *karaWork(void *argument) {
     CFAbsoluteTime cooldownUntil = 0, lastBehind = 0;
     int tripCount = 0, lastReason = -1;
     CFAbsoluteTime waitSince = 0, lastWaitNote = 0;
+    CFAbsoluteTime lastChunkAt = CFAbsoluteTimeGetCurrent(), lastBeatNote = 0;
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
@@ -726,6 +730,15 @@ static void *karaWork(void *argument) {
             lastReason = reason;
         }
         atomic_store(&engine->karaOffSeconds, cooldownUntil > now ? (uint64_t)(cooldownUntil - now) + 1 : 0);
+        // Heartbeat: while the stage should be covering, a chunk is due every couple of seconds. A longer silence
+        // says which condition starved it (the wait note alone never fired when the loop stalled for half a minute).
+        if (stride && !held && !atomic_load_explicit(&engine->gaveUp, memory_order_relaxed) && now >= cooldownUntil
+            && now - lastChunkAt > 10 && now - lastBeatNote > 10) {
+            lastBeatNote = now;
+            SGSingEngineNote([NSString stringWithFormat:@"stage heartbeat: no chunk for %.0f s: covered %.2f s past what plays, separated vocals end %.2f s past, pulled %.2f s ahead, in the background %d",
+                              now - lastChunkAt, ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate,
+                              (double)(atomic_load_explicit(&engine->written, memory_order_relaxed) - played) / kSGSingRate, SGSingKaraokeBackgrounded() ? 1 : 0]);
+        }
         // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
         // the newest of them.
         // Backing only with the switch on: the model takes the whole song, not the vocals stem, and what it calls the lead is
@@ -926,6 +939,7 @@ static void *karaWork(void *argument) {
         if (current) {
             karaEnd = chunkEnd;
             karaOn = true;
+            lastChunkAt = CFAbsoluteTimeGetCurrent();
             if (karaEnd >= played + 4 * kSGSingRate) lapseStreak = 0;   // coverage is holding again
         }
     }
