@@ -118,10 +118,6 @@ static SGSingSeparator *separatorNow(void) {
 static const float kDefaultLevel = 0.15f;
 // How often what Sing is doing is read while the mic is on.
 static const NSTimeInterval kWatchEvery = 0.5;
-// A track changing more than this before the last one's end is something new played, not the next track; the next
-// track in the queue, up to Spotify's longest crossfade more.
-static const double kEndSlack = 2;
-static const double kCrossfadeMost = 12;
 // Spotify playing with its music output silent this long: it plays on another device.
 static const NSTimeInterval kNoOutputFor = 3;
 
@@ -812,6 +808,7 @@ static SGSingState sg_shown = -1;
 static NSString *sg_shownText;
 static NSString *sg_lastTrack;
 static double sg_lastRaw = -1, sg_lastDuration;
+static CFAbsoluteTime sg_lastRawAt;   // when tick last read it
 static _Atomic CFAbsoluteTime sg_lastFlush;   // Sing.x's own flushes: each comes with a report of Spotify's
 static __thread BOOL sg_rawPosition;   // the hook below hands Spotify's own value back
 
@@ -1265,6 +1262,7 @@ static void tick(void) {
     SPTPlayerState *player = SGPlayerState();
     if (player) {
         sg_lastRaw = rawPosition(player);
+        sg_lastRawAt = CFAbsoluteTimeGetCurrent();
         sg_lastDuration = player.duration;
         // Seen soon after it is reported, its lead is kept for as long as it stands (SGSingEngineLeadAt).
         SGSingLeadOf(player);
@@ -1360,11 +1358,21 @@ static void watch(void) {
     BOOL another = track && sg_lastTrack && ![track isEqualToString:sg_lastTrack];
     if (another) sg_seekTarget = -1;
     if (another) debugEvent([NSString stringWithFormat:@"track: %@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"]);
-    // The queue's next track, up to a crossfade early, is reached: its lead is kept.
+    // The queue's next track, up to a crossfade early, is reached: its lead is kept. Any other track, however it
+    // was picked, is a jump: the lead and what it covered were the last track's, so they are dropped.
     static NSString *expected;
-    double slack = kEndSlack + kWatchEvery + (another && [track isEqualToString:expected] ? kCrossfadeMost : 0);
-    if (another && sg_lastRaw >= 0 && sg_lastDuration > 0 && sg_lastDuration - sg_lastRaw > slack && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
+    BOOL queuedNext = another && expected && [track isEqualToString:expected];
+    if (another && !queuedNext && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
         flush(@"another track was played");
+    }
+    // A jump the URI did not betray (the same track played again, or a seek no hook saw): the playhead moved by
+    // other than playback.
+    double rawNow = rawPosition(state);
+    if (!queuedNext && !state.isPaused && sg_lastRawAt && sg_lastRaw >= 0 && rawNow >= 0) {
+        double moved = rawNow - sg_lastRaw, elapsed = CFAbsoluteTimeGetCurrent() - sg_lastRawAt;
+        if ((moved < -1.0 || moved > elapsed + 2.0) && CFAbsoluteTimeGetCurrent() - sg_lastFlush > 1) {
+            flush(@"the playhead jumped");
+        }
     }
     if (track) sg_lastTrack = track;
     expected = nextTrack(state);
@@ -1424,20 +1432,41 @@ static void readHeat(void) {
 // lead. Which of the player's getters Spotify's now playing code reads is not known, so the time is moved only when it
 // is nearer Spotify's own count than the heard one: one already taken through the hook above is left as it is.
 %hook MPNowPlayingInfoCenter
+// The lock screen's elapsed time, when Spotify gives it its own count, runs off what is heard by the state's lead,
+// and the time is moved only when it is nearer Spotify's own count than the heard one. The song heard runs the lead
+// behind Spotify's clock, so a new track's title and lyrics would show that early on a natural change (a jump drops
+// the lead, and shows at once): what is heard is posted until the sound catches up.
+static NSDictionary *sg_npShown, *sg_npPending;
 - (void)setNowPlayingInfo:(NSDictionary *)info {
     SPTPlayerState *state = SGPlayerState();
     double lead = state ? SGSingLeadOf(state) : 0;
     NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
+    NSDictionary *post = info;
     if (fabs(lead) > 0.05 && [elapsed isKindOfClass:NSNumber.class]) {
         double raw = rawPosition(state), at = elapsed.doubleValue;
         if (raw >= 0 && fabs(at - raw) < fabs(at - (raw - lead))) {
             NSMutableDictionary *heard = [info mutableCopy];
             heard[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(MAX(0, at - lead));
-            %orig(heard);
-            return;
+            post = heard;
         }
     }
-    %orig;
+    NSString *title = info[MPMediaItemPropertyTitle], *shown = sg_npShown[MPMediaItemPropertyTitle];
+    if (title && shown && ![title isEqualToString:shown] && lead > 1.0) {
+        // The new track's name ahead of its sound: keep the heard one, and show the new one when it plays.
+        sg_npPending = [post copy];
+        NSDictionary *pending = sg_npPending;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((lead + 1.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (sg_npPending != pending) return;
+            sg_npShown = sg_npPending;
+            sg_npPending = nil;
+            [self setNowPlayingInfo:sg_npShown];
+        });
+        %orig(sg_npShown);
+        return;
+    }
+    sg_npShown = [post copy];
+    sg_npPending = nil;
+    %orig(post);
 }
 %end
 
