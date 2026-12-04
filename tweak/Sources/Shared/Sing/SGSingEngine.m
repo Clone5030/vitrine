@@ -783,6 +783,15 @@ static void *karaWork(void *argument) {
                               backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
         }
         double chunkMS = (CFAbsoluteTimeGetCurrent() - chunkStarted) * 1000;
+        if (chunkMS > 1500) {
+            // A chunk this slow fell off the Neural Engine onto the CPU: back off before sustained CPU gets the app
+            // killed (the background crashes), and try again when the device has had room to cool.
+            backoff = fmin(backoff * 2, 30);
+            cooldownUntil = CFAbsoluteTimeGetCurrent() + backoff;
+            NSString *slowNote = [NSString stringWithFormat:@"a chunk took %.0f ms (the CPU, not the Neural Engine), off %.0f s to spare the CPU", chunkMS, backoff];
+            SGSingEngineNote(slowNote);
+            [NSUserDefaults.standardUserDefaults setObject:slowNote forKey:@"SGSingLastLapse"];
+        }
         atomic_store(&sg_inflightSinceMS, 0);
         if (!split) {   // no second try: the chunk passes as all lead and no backing
             atomic_fetch_add(&engine->karaFailures, 1);
