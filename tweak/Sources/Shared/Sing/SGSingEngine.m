@@ -315,8 +315,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     if (mixing) {
         engine->steady += frames;
         if (engine->steady >= kBudget) engine->recovering = 0;
-    } else if (capped || atomic_load_explicit(&engine->budgetHeld, memory_order_relaxed)) {
-        // Short of vocals for the cap, not the model: none of the budget is spent.
+    } else if (capped || atomic_load_explicit(&engine->budgetHeld, memory_order_relaxed) || atomic_load_explicit(&engine->karaHeld, memory_order_relaxed)) {
+        // Short of vocals for the cap or a hold, not the model: none of the budget is spent.
         engine->recovering = 0;
     } else if (working && engine->established) {
         engine->recovering += frames;
@@ -637,6 +637,12 @@ static void *karaWork(void *argument) {
             if (karaOn) SGSingEngineNote(@"stage restarted: a flush cleared what it had covered");
             karaOn = false;
             karaEnd = 0;
+        }
+        // Given up, or the app in the background: the stage rests. Churning on there (a lapse and a re-cover every
+        // few seconds) kept the model running until iOS killed the app for sustained CPU (the background crashes).
+        if (atomic_load_explicit(&engine->gaveUp, memory_order_relaxed) || SGSingKaraokeBackgrounded()) {
+            usleep(200000);
+            continue;
         }
         float balance = loadFloat(&engine->balanceBits);
         id<SGSingLeadBacking> karaoke = fabsf(balance - 0.5f) > 0.001f ? currentKaraoke(engine) : nil;
@@ -962,7 +968,9 @@ static void *work(void *argument) {
             float side = loadFloat(&engine->balanceBits);
             id<SGSingLeadBacking> wanted = side > 0.501f ? currentKaraoke(engine) : nil;
             uint64_t wantedStride = wanted ? (uint64_t)[wanted strideFrames] : 0;
-            if (wantedStride && YES /* this build: the karaoke model always takes the whole song */) {
+            // One-pass: the karaoke model takes the whole song and the voice model rests, even while the karaoke
+            // model is not loaded this moment - running the voice model at full speed then got the app CPU-killed.
+            if ((wantedStride && YES /* this build: the karaoke model always takes the whole song */) || side > 0.501f) {
                 double extra = (double)(wantedStride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
                 updateTarget(engine, (double)W, 0, extra);
                 atomic_store_explicit(&engine->vocalEnd, written, memory_order_release);
