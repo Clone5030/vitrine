@@ -917,6 +917,11 @@ static void *karaWork(void *argument) {
 static void *work(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.sing");
+    // The vocal separation is what keeps the sound playing ahead of the lead/backing stage: at the default QoS iOS starves it
+    // first once the app is not on screen, so it runs at the render thread's class, with an activity held while it lives.
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    id<NSObject> activity = [NSProcessInfo.processInfo beginActivityWithOptions:(NSActivityUserInitiated | NSActivityLatencyCritical)
+                                                                         reason:@"Sing separates the song as it plays"];
     unsigned generation = UINT_MAX, still = 0;
     uint64_t start = 0, previousEnd = 0, lastWritten = 0, base = 0;
     bool karaOn = false;
@@ -1127,6 +1132,7 @@ static void *work(void *argument) {
         previousEnd = start + W;
         start += H;
     }
+    [NSProcessInfo.processInfo endActivity:activity];
     return NULL;
 }
 
