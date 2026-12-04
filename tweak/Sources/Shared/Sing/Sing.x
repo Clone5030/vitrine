@@ -1431,16 +1431,43 @@ static void readHeat(void) {
 // The lock screen's elapsed time, when Spotify gives it its own count, which runs off what is heard by the state's
 // lead. Which of the player's getters Spotify's now playing code reads is not known, so the time is moved only when it
 // is nearer Spotify's own count than the heard one: one already taken through the hook above is left as it is.
+// The rule: the lock screen follows what is heard. Spotify's own clock runs the lead ahead, so a track change, an end
+// of the queue or a reset reaches it that early. They are held until the heard sound gets there (a timer armed once),
+// the held info keeps counting on the heard time, and each hold and release goes to the debug events.
+static NSDictionary *sg_npShown, *sg_npPending, *sg_npEnd;
+static CFAbsoluteTime sg_npShownAt;
+static BOOL sg_npTitleArmed, sg_npEndArmed, sg_npEndNil;
+
+// `info` as it stands `since` seconds on: the elapsed time run on at its rate, never past the duration.
+static NSDictionary *npAdvance(NSDictionary *info, CFAbsoluteTime since) {
+    NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
+    NSNumber *rate = info[MPNowPlayingInfoPropertyPlaybackRate];
+    NSNumber *duration = info[MPMediaItemPropertyPlaybackDuration];
+    if (![elapsed isKindOfClass:NSNumber.class]) return info;
+    double speed = [rate isKindOfClass:NSNumber.class] ? rate.doubleValue : 1;
+    if (speed <= 0) return info;
+    double at = elapsed.doubleValue + (CFAbsoluteTimeGetCurrent() - since) * speed;
+    if ([duration isKindOfClass:NSNumber.class] && duration.doubleValue > 0) at = fmin(at, duration.doubleValue);
+    NSMutableDictionary *out = [info mutableCopy];
+    out[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(at);
+    return out;
+}
+
+// The heard seconds left of the track `info` shows (posted `since`), -1 when it does not say.
+static double npRemaining(NSDictionary *info, CFAbsoluteTime since) {
+    NSNumber *duration = info[MPMediaItemPropertyPlaybackDuration];
+    NSNumber *elapsed = npAdvance(info, since)[MPNowPlayingInfoPropertyElapsedPlaybackTime];
+    if (![duration isKindOfClass:NSNumber.class] || ![elapsed isKindOfClass:NSNumber.class] || duration.doubleValue <= 0) return -1;
+    return duration.doubleValue - elapsed.doubleValue;
+}
+
 %hook MPNowPlayingInfoCenter
-// The lock screen's elapsed time, when Spotify gives it its own count, runs off what is heard by the state's lead,
-// and the time is moved only when it is nearer Spotify's own count than the heard one. The song heard runs the lead
-// behind Spotify's clock, so a new track's title and lyrics would show that early on a natural change (a jump drops
-// the lead, and shows at once): what is heard is posted until the sound catches up.
-static NSDictionary *sg_npShown, *sg_npPending;
 - (void)setNowPlayingInfo:(NSDictionary *)info {
     SPTPlayerState *state = SGPlayerState();
     double lead = state ? SGSingLeadOf(state) : 0;
+    CFAbsoluteTime stamp = CFAbsoluteTimeGetCurrent();
     NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
+    NSNumber *rate = info[MPNowPlayingInfoPropertyPlaybackRate];
     NSDictionary *post = info;
     if (fabs(lead) > 0.05 && [elapsed isKindOfClass:NSNumber.class]) {
         double raw = rawPosition(state), at = elapsed.doubleValue;
@@ -1450,21 +1477,60 @@ static NSDictionary *sg_npShown, *sg_npPending;
             post = heard;
         }
     }
+    double left = sg_npShown ? npRemaining(sg_npShown, sg_npShownAt) : -1;
+    // The queue's end: Spotify stops or clears the lock screen while the last sound is still to be heard. Held until it is.
+    BOOL stopping = sg_npShown && lead > 1.0 && (!info || ([rate isKindOfClass:NSNumber.class] && rate.doubleValue == 0)) && left > 0.5 && left <= lead + 2.0;
+    if (stopping) {
+        sg_npEnd = [info copy];
+        sg_npEndNil = info == nil;
+        if (!sg_npEndArmed) {
+            sg_npEndArmed = YES;
+            debugEvent([NSString stringWithFormat:@"now playing: the end held %.1f s, the sound still plays", left]);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                sg_npEndArmed = NO;
+                NSDictionary *end = sg_npEndNil ? nil : sg_npEnd;
+                sg_npEnd = nil;
+                debugEvent(@"now playing: the end shown");
+                [self setNowPlayingInfo:end];
+            });
+        }
+        NSDictionary *counting = npAdvance(sg_npShown, sg_npShownAt);
+        sg_npShown = [counting copy];
+        sg_npShownAt = stamp;
+        %orig(counting);
+        return;
+    }
     NSString *title = info[MPMediaItemPropertyTitle], *shown = sg_npShown[MPMediaItemPropertyTitle];
     if (title && shown && ![title isEqualToString:shown] && lead > 1.0) {
-        // The new track's name ahead of its sound: keep the heard one, and show the new one when it plays.
+        // The new track's name ahead of its sound: the heard one stays, counting on, and the new one shows when it plays.
         sg_npPending = [post copy];
-        NSDictionary *pending = sg_npPending;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((lead + 1.0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (sg_npPending != pending) return;
-            sg_npShown = sg_npPending;
-            sg_npPending = nil;
-            [self setNowPlayingInfo:sg_npShown];
-        });
-        %orig(sg_npShown);
+        if (!sg_npTitleArmed) {
+            sg_npTitleArmed = YES;
+            double delay = left >= 0.2 && left <= lead + 3.0 ? left : lead;
+            debugEvent([NSString stringWithFormat:@"now playing: the new track held %.1f s, the heard one stays", delay]);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                sg_npTitleArmed = NO;
+                NSDictionary *pending = sg_npPending;
+                sg_npPending = nil;
+                if (!pending) return;
+                SPTPlayerState *fresh = SGPlayerState();
+                double heardNow = fresh ? fresh.position : -1;
+                NSMutableDictionary *out = [pending mutableCopy];
+                if (heardNow >= 0) out[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(heardNow);
+                sg_npShown = [out copy];
+                sg_npShownAt = CFAbsoluteTimeGetCurrent();
+                debugEvent([NSString stringWithFormat:@"now playing: the new track shown at %.1f s", heardNow]);
+                [self setNowPlayingInfo:out];
+            });
+        }
+        NSDictionary *counting = npAdvance(sg_npShown, sg_npShownAt);
+        sg_npShown = [counting copy];
+        sg_npShownAt = stamp;
+        %orig(counting);
         return;
     }
     sg_npShown = [post copy];
+    sg_npShownAt = stamp;
     sg_npPending = nil;
     %orig(post);
 }
