@@ -997,7 +997,9 @@ static void *work(void *argument) {
         }
         // Fallen behind what plays: the next window starts where the sound is, with nothing to crossfade with.
         if (start < played) start = previousEnd = played;
-        if (written < start + W) continue;
+        // Nothing new to separate (the sound stopped being pulled, as in the background): wait, never spin. This line was a
+        // loop with no wait in it, a thread at full speed for as long as the sound stood still.
+        if (written < start + W) { usleep(kPoll); continue; }
         for (int c = 0; c < 2; c++) {
             const float *ring = c ? engine->right : engine->left;
             uint64_t index = start % kRing, run = MIN(W, kRing - index);
