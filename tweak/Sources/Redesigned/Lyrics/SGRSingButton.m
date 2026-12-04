@@ -13,19 +13,15 @@ static const CGFloat kPanelHeight = 168, kPanelGap = 24, kLevelWidth = 120, kLev
 // The capsule opens from just under full size at the mic, the way a popover grows out of what opened it.
 static const CGFloat kPanelEnterScale = 0.95;
 static const NSTimeInterval kPanelStays = 2.5;
-static const CGFloat kMarkWidth = 14;
 static char kButtonGlassKey, kPanelGlassKey;
-// The lead / backing slider's step, and its middle (both, as the song has them) as a detent like As sung.
-static const float kBalanceStep = 0.05f;
-static const float kBalanceCatch = 0.08f;
-
-// The balance as the slider reads it out: the middle is both, either side leans toward the lead or the backing.
-static NSString *balanceText(double balance) {
-    if (balance <= 0.001) return @"Lead only";
-    if (balance >= 0.999) return @"Backing only";
-    if (fabs(balance - 0.5) <= 0.001) return @"Lead and backing";
-    return [NSString stringWithFormat:@"Toward %@ %d%%", balance < 0.5 ? @"lead" : @"backing", (int)lround(fabs(balance - 0.5) * 200)];
+// The lead's volume as the slider reads it out.
+static NSString *leadText(double lead) {
+    if (lead <= 0.001) return @"Lead out";
+    if (lead >= 0.999) return @"As sung";
+    return [NSString stringWithFormat:@"Lead %d%%", (int)lround(lead * 100)];
 }
+
+static const float kLeadStep = 0.05f;
 
 @implementation SGRSingButton {
     UIButton *_button;   // holds no glass, so its alpha is free to fade
@@ -33,11 +29,8 @@ static NSString *balanceText(double balance) {
     BOOL _ringShown;
     NSString *_glyph;
     UIView *_panel;
-    UISelectionFeedbackGenerator *_feedback;
-    UISlider *_balance;      // over the mic: the lead only at the bottom, the backing only at the top
-    UIView *_balanceMark;    // across the track at the middle, both
+    UISlider *_balance;      // over the mic: the lead out at the bottom, as sung at the top
     UILabel *_balanceText;
-    BOOL _balanceCaught;     // the thumb is held at the middle
     NSTimer *_hide;
     BOOL _panelShown;
 }
@@ -235,36 +228,31 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
         _balance.minimumValue = 0;
         _balance.maximumValue = 1;
         _balance.transform = CGAffineTransformMakeRotation(-M_PI_2);
-        _balance.accessibilityLabel = @"Lead and backing";
+        _balance.accessibilityLabel = @"Lead volume";
         _balance.minimumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.35];
         [_balance addTarget:self action:@selector(balanced) forControlEvents:UIControlEventValueChanged];
         [_balance addTarget:self action:@selector(holdPanel) forControlEvents:UIControlEventTouchDown];
         [_balance addTarget:self action:@selector(letPanelGo) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
         [_panel addSubview:_balance];
-        _balanceMark = [UIView new];
-        _balanceMark.backgroundColor = [UIColor colorWithWhite:1 alpha:0.35];
-        _balanceMark.userInteractionEnabled = NO;
-        [_panel insertSubview:_balanceMark belowSubview:_balance];
         _balanceText = [UILabel new];
         _balanceText.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
         _balanceText.textColor = [UIColor colorWithWhite:1 alpha:0.8];
         _balanceText.textAlignment = NSTextAlignmentRight;
         _balanceText.isAccessibilityElement = NO;
-        _feedback = [UISelectionFeedbackGenerator new];
         [self addSubview:_panel];
         [self addSubview:_balanceText];
-        _balance.alpha = _balanceMark.alpha = _balanceText.alpha = 0;
+        _balance.alpha = _balanceText.alpha = 0;
         SGRShowGlass([self placePanel], NO);
         if (!SGRReduceMotion()) _panel.transform = CGAffineTransformMakeScale(kPanelEnterScale, kPanelEnterScale);
     }
-    _balance.value = SGSingBalance();
+    _balance.value = SGSingLeadVolume();
     [self showLevel];
     UIView *glass = [self placePanel];
     _panelShown = YES;
     // The fade answers the hold at once; the growth is motion, which Reduce Motion leaves out.
     SGRAnimate(SGRMotionRespond, ^{
         SGRShowGlass(glass, YES);
-        self->_balance.alpha = self->_balanceMark.alpha = self->_balanceText.alpha = 1;
+        self->_balance.alpha = self->_balanceText.alpha = 1;
     }, nil);
     SGRAnimateLayout(self, ^{ self->_panel.transform = CGAffineTransformIdentity; }, nil);
     [self letPanelGo];
@@ -279,34 +267,24 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
     UIView *glass = SGRGlassCapsuleInside(_panel, &kPanelGlassKey, _panel.bounds.size, NO);
     _balance.bounds = CGRectMake(0, 0, kPanelHeight - 24, 31);
     _balance.center = CGPointMake(panelWidth / 2, kPanelHeight / 2);
-    // The middle of its range, both, is the capsule's middle.
-    _balanceMark.frame = CGRectMake(panelWidth / 2 - kMarkWidth / 2, kPanelHeight / 2 - 0.5, kMarkWidth, 1);
     _balanceText.frame = CGRectMake(width - kLevelWidth, top - kLevelHeight - 4, kLevelWidth, kLevelHeight);
     return glass;
 }
 
 - (void)showLevel {
-    _balanceText.text = balanceText(_balance.value);
+    _balanceText.text = leadText(_balance.value);
     _balance.accessibilityValue = _balanceText.text;
 }
 
-// The lead / backing slider: the thumb holds at the middle, both, with a tick as it catches. This build has one mode, the
-// backing only (SGSetSingBalance keeps it there), so the thumb goes back to where the sound is.
+// The lead's volume, in steps of 5%.
 - (void)balanced {
-    BOOL caught = fabsf(_balance.value - 0.5f) <= kBalanceCatch;
-    if (caught) _balance.value = 0.5f;
-    if (caught && !_balanceCaught) [_feedback selectionChanged];
-    _balanceCaught = caught;
-    SGSetSingBalance(roundf(_balance.value / kBalanceStep) * kBalanceStep);
-    _balance.value = SGSingBalance();
+    SGSetSingLeadVolume(roundf(_balance.value / kLeadStep) * kLeadStep);
     [self showLevel];
 }
 
 - (void)holdPanel {
     [_hide invalidate];
     _hide = nil;
-    _balanceCaught = fabsf(_balance.value - 0.5f) <= kBalanceCatch;
-    [_feedback prepare];
 }
 
 - (void)letPanelGo {
@@ -329,7 +307,7 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
     [_hide invalidate];
     _hide = nil;
     SGRShowGlass(SGRGlassCapsuleInside(_panel, &kPanelGlassKey, _panel.bounds.size, NO), NO);
-    _balance.alpha = _balanceMark.alpha = _balanceText.alpha = 0;
+    _balance.alpha = _balanceText.alpha = 0;
 }
 
 // The slider sits outside the button's bounds, above it, and takes touches while it shows.
