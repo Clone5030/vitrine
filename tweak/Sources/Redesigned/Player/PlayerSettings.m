@@ -360,6 +360,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);
     remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
     remember.forceTile = YES;
+    SGModRow *litDevice = SGSwitchRow(@"Color the device button", @"On headphones, a speaker or another device", SGRKeyPlayerLitDevice);
+    litDevice.changed = ^(BOOL on) {
+        (void)on;
+        SGRPlayerRefreshConnect();
+    };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGSection(nil, @[sources, lowData]),
         SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
@@ -367,9 +372,11 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]),
         SGNotedSection(@"Controls", @[SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume),
                                       SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover),
+                                      litDevice,
                                       SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons)],
                        @"Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. "
                        @"Follow the cover paints the like, shuffle, repeat, device and queue buttons, and the mini player's device and like, in the color of the song playing. "
+                       @"Color the device button lights it in the accent instead of keeping it with the rest of the row, as Spotify does. "
                        @"Spotify's icons keeps Spotify's own glyphs in the row under the controls instead of the Music app's."),
         SGNotedSection(@"Mini player", SGRNowPlayingBarRows(),
                        @"Apple Music style moves the now playing bar in between two tabs as you scroll down."), nil];

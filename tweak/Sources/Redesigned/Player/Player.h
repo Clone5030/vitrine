@@ -144,6 +144,12 @@ void SGRPlayerPaintCover(UIView *stack);
 // its blue disc instead of the waveform. Off until switched on, read at launch.
 #define SGRKeyPlayerSpotifyIcons @"spotifyglass.redesign.player.spotifyIcons"
 BOOL SGRPlayerSpotifyIcons(void);
+
+// Color the device button in the footer row (PlayerFooter.x): when on, Connect's stand-in lights in the accent
+// color (or the cover's, PlayerCoverAccent.x) while Spotify plays on another device or output, as Spotify does.
+// On until switched off; when off, Connect's stand-in keeps the Music app's uniform footer color. Applies at once.
+#define SGRKeyPlayerLitDevice @"spotifyglass.redesign.player.litDevice"
+void SGRPlayerRefreshConnect(void);
 // Spotify's Encore glyph `name` (an SPTEncoreIcon class method: "lyrics", "queue") centered in `button` in place of its
 // symbol, which is hidden; kept on the button, so a second call hands back the same view. Nil if Spotify has none.
 UIView *SGRPlayerEncoreGlyphIn(SGRGlyphButton *button, NSString *name);
