@@ -623,6 +623,11 @@ static void *karaWork(void *argument) {
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
+    NSString *lastLapse = [NSUserDefaults.standardUserDefaults stringForKey:@"SGSingLastLapse"];
+    if (lastLapse.length) {
+        SGSingEngineNote([NSString stringWithFormat:@"before the last restart: %@", lastLapse]);
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"SGSingLastLapse"];
+    }
     while (atomic_load(&engine->alive)) {
         uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
         if (seen != epoch) {
@@ -658,9 +663,15 @@ static void *karaWork(void *argument) {
             if (stride && end >= played + 2 * stride) {
                 // The separated sound is still seconds ahead: coverage only lapsed (this thread can be descheduled for
                 // seconds at a time), so it covers again at once instead of backing off. The reset below reopens coverage
-                // just past what plays.
-                SGSingEngineNote([NSString stringWithFormat:@"stage lapsed: covered %.2f s past what plays, separated vocals end %.2f s past, covering again at once",
-                                  ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate]);
+                // just past what plays - locally only: the old cover is already behind the playhead, so turning the stage
+                // off and on here only churned (and in the background it churned every few seconds).
+                NSString *lapseNote = [NSString stringWithFormat:@"stage lapsed: covered %.2f s past what plays, separated vocals end %.2f s past, covering again at once",
+                                  ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate];
+                SGSingEngineNote(lapseNote);
+                // A trail that survives a crash: the next launch reports where the stage was.
+                [NSUserDefaults.standardUserDefaults setObject:lapseNote forKey:@"SGSingLastLapse"];
+                karaOn = false;
+                karaEnd = 0;
             } else {
                 bool again = now - lastBehind < 60;
                 backoff = again ? fmin(backoff * 2, 20) : 3;
@@ -668,8 +679,10 @@ static void *karaWork(void *argument) {
                 atomic_fetch_add(&engine->karaTrips, 1);
                 lastBehind = now;
                 cooldownUntil = now + backoff;
-                SGSingEngineNote([NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), separated vocals end %.2f s past, %llu chunks run, off %.0f s (trip %d within a minute)",
-                                  ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount]);
+                NSString *tripNote = [NSString stringWithFormat:@"stage fell behind: covered %.2f s past what plays (limit 0.50 s), separated vocals end %.2f s past, %llu chunks run, off %.0f s (trip %d within a minute)",
+                                  ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate, atomic_load(&engine->karaChunks), backoff, tripCount];
+                SGSingEngineNote(tripNote);
+                [NSUserDefaults.standardUserDefaults setObject:tripNote forKey:@"SGSingLastLapse"];
             }
         }
         bool active = stride && !held && now >= cooldownUntil && !SGSingKaraokeBackgrounded();
