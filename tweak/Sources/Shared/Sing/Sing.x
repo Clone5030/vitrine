@@ -1084,11 +1084,55 @@ static void telemetryTick(void) {
     }
     SPTPlayerState *playing = SGPlayerState();
     NSString *song = [NSString stringWithFormat:@"%@ · %@", playing.track.trackTitle ?: @"?", playing.track.artistName ?: @"?"];
-    NSMutableString *body = [NSMutableString stringWithFormat:@"install %@ · build %s (%s) · %@ · app %@ · now: %@\n%@", install, SG_VERSION, SG_BUILD_ID,
-                      [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone],
-                      sg_active ? @"in front" : @"in the background", song, SGSingDebugReport()];
-    NSArray<NSString *> *trace = SGSingEngineDrainTrace();
-    [body appendFormat:@"\nTrace (since last post):\n%@", trace.count ? [trace componentsJoinedByString:@"\n"] : @"none"];
+    // The worker keeps about 20 KB of a post and cuts the rest from the end, so the post is built to fit: the summary first,
+    // then only the events not sent before (newest kept), then the newest trace lines.
+    NSString *report = SGSingDebugReport();
+    NSString *reportHead = report, *eventsText = @"";
+    NSRange eventsAt = [report rangeOfString:@"Recent events:\n"];
+    NSRange chunksAt = [report rangeOfString:@"\nLast chunks (newest last):\n"];
+    if (eventsAt.location != NSNotFound && chunksAt.location != NSNotFound && chunksAt.location >= NSMaxRange(eventsAt)) {
+        reportHead = [report substringToIndex:NSMaxRange(eventsAt)];
+        eventsText = [report substringWithRange:NSMakeRange(NSMaxRange(eventsAt), chunksAt.location - NSMaxRange(eventsAt))];
+    }
+    static NSMutableOrderedSet<NSString *> *sentEvents;
+    if (!sentEvents) sentEvents = [NSMutableOrderedSet orderedSet];
+    NSMutableArray<NSString *> *freshEvents = [NSMutableArray array];
+    for (NSString *line in [eventsText componentsSeparatedByString:@"\n"]) {
+        if (line.length && ![sentEvents containsObject:line]) [freshEvents addObject:line];
+    }
+    NSString *summary = @"SUMMARY since the last post: none";
+    NSMutableArray<NSString *> *traceLines = [NSMutableArray array];
+    for (NSString *line in SGSingEngineDrainTrace()) {
+        if ([line hasPrefix:@"SUMMARY "]) summary = line;
+        else [traceLines addObject:line];
+    }
+    NSString *header = [NSString stringWithFormat:@"install %@ · build %s (%s) · %@ · app %@ · now: %@", install, SG_VERSION, SG_BUILD_ID,
+                        [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone],
+                        sg_active ? @"in front" : @"in the background", song];
+    NSUInteger budget = 17500, fixedBytes = [header lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + [summary lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + [reportHead lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + 200;
+    NSUInteger eventsBudget = fixedBytes < budget ? (budget - fixedBytes) * 55 / 100 : 0, used = 0;
+    NSMutableArray<NSString *> *eventsOut = [NSMutableArray array];
+    for (NSString *line in freshEvents.reverseObjectEnumerator) {
+        NSUInteger bytes = [line lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + 1;
+        if (used + bytes > eventsBudget) break;
+        used += bytes;
+        [eventsOut insertObject:line atIndex:0];
+        [sentEvents addObject:line];
+    }
+    while (sentEvents.count > 600) [sentEvents removeObjectAtIndex:0];
+    NSUInteger traceBudget = fixedBytes + used < budget ? budget - fixedBytes - used : 0, traceUsed = 0;
+    NSMutableArray<NSString *> *traceOut = [NSMutableArray array];
+    for (NSString *line in traceLines.reverseObjectEnumerator) {
+        NSUInteger bytes = [line lengthOfBytesUsingEncoding:NSUTF8StringEncoding] + 1;
+        if (traceUsed + bytes > traceBudget) break;
+        traceUsed += bytes;
+        [traceOut insertObject:line atIndex:0];
+    }
+    NSMutableString *body = [NSMutableString stringWithFormat:@"%@\n%@\n%@", header, summary, reportHead];
+    [body appendString:eventsOut.count ? [eventsOut componentsJoinedByString:@"\n"] : @"none new"];
+    if (eventsOut.count < freshEvents.count) [body appendFormat:@"\n(%lu older new events did not fit)", (unsigned long)(freshEvents.count - eventsOut.count)];
+    [body appendFormat:@"\nTrace (since last post, newest kept):\n%@", traceOut.count ? [traceOut componentsJoinedByString:@"\n"] : @"none"];
+    if (traceOut.count < traceLines.count) [body appendFormat:@"\n(%lu older trace lines left out)", (unsigned long)(traceLines.count - traceOut.count)];
     NSURL *url = [NSURL URLWithString:address];
     if (!url) return;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
