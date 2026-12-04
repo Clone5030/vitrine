@@ -565,6 +565,9 @@ static void retry(NSString *why, BOOL memory) {
     sg_stopped = nil;
     sg_stopKind = SGSingStopNone;
     SGLog(@"sing: tries again, %@ (%d fell behind in a row)", why, sg_giveUps);
+    // A give-up only re-arms on the engine's off->on: the retry is that off->on (apply sets it back on).
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    if (engine) SGSingEngineSetOn(engine, NO);
     apply();
     announce();
 }
