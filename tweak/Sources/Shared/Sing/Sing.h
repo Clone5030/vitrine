@@ -106,8 +106,6 @@ void SGSetSingBalance(float balance);
 // Reading them says a page shows them: with the vocals as sung and Spatial voice off, Sing separates only while
 // they are read (at least once a second), and otherwise rests and plays the song as it is.
 BOOL SGSingReadLevels(float *vocals, float *rest, int count);
-// A level as the slider reads it out: Gone, a percentage, As sung, Backing and a percentage, Vocals only.
-NSString *SGSingLevelText(double level);
 void SGSetSingIgnoresHeat(BOOL ignores);
 // Seconds of Spotify's sound Sing holds ahead of what plays now, as the render thread left it; 0 when none.
 double SGSingHeldLead(void);
@@ -147,63 +145,23 @@ UIViewController *SGSingSettingsPage(void);
 
 #pragma mark - the model (SGSingModel.m)
 
-// Which voice model Karaoke downloads and runs, an SGSingModelKind: the full one until Light is chosen. Read live, so
-// a switch loads the other model for what plays next, without a restart.
-#define SGKeySingModel @"spotifyglass.sing.model"
-typedef NS_ENUM(NSInteger, SGSingModelKind) {
-    SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
-    SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
-    SGSingModelHyperACE,   // separator-hyperace.mlmodelc, 151 MB: unwa's HyperACE v2 vocals, on trial
-};
-SGSingModelKind SGSingChosenModel(void);
-// Stored, a running download stopped (it keeps what came in for when its model is chosen again), and announced.
-void SGSetSingChosenModel(SGSingModelKind kind);
-// A model's download size, for the rows that choose it.
-NSString *SGSingModelSizeTextOf(SGSingModelKind kind);
-// The bytes the model not chosen takes on the iPhone, downloaded or partly (the old model with the full one), and
-// their removal.
-long long SGSingOtherModelBytes(void);
-void SGSingDeleteOtherModel(void);
-// Everything below is about the chosen model.
-
+// This build has no voice model to download (SGSingModel.m): these answer that nothing is missing, and are kept for
+// Sing.x and the loader.
 typedef NS_ENUM(NSInteger, SGSingModelState) {
     SGSingModelMissing,
-    SGSingModelDownloading,   // with no model to run meanwhile (the old one runs on through its update's download)
-    SGSingModelReady,         // on the phone, every file checked: this model, or the old one until its update is in
+    SGSingModelDownloading,
+    SGSingModelReady,
 };
 SGSingModelState SGSingModelCurrentState(void);
-// 0 to 1 while downloading.
 double SGSingModelProgress(void);
-// Whether the download is held until the iPhone is online again, or on Wi-Fi unless cellular is allowed.
 BOOL SGSingModelWaitingForNetwork(void);
-// The download over cellular and Low Data Mode networks too, which it otherwise waits out; for this launch.
-void SGSingDownloadModelOverCellular(void);
 BOOL SGSingModelOverCellular(void);
-// The weights' checksum being read, the download's last step.
 BOOL SGSingModelChecking(void);
-// Bytes a stopped download kept for the next one to carry on from; 0 when there are none.
-long long SGSingModelPausedBytes(void);
-// The last download's failure, nil when there was none (too little free space among them: the download does not
-// start then).
 NSString *SGSingModelError(void);
-// The download's size, for the row that offers it.
 NSString *SGSingModelSizeText(void);
-void SGSingDownloadModel(void);
-void SGSingCancelModelDownload(void);
-void SGSingDeleteModel(void);
-// The chosen model's compiled folder once it is downloaded and checked; for the full model, else the old model
-// (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
-// Support/Vitrine/Sing/dev/<separator-ane or separator-light>.mlmodelc by hand comes first, unchecked.
+// Nil: there is no voice model folder.
 NSURL *SGSingModelURL(void);
-// The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
-// That update downloading (SGSingModelProgress and the rest say how far).
-BOOL SGSingModelUpdateDownloading(void);
-// The size of the model on the iPhone now, for the row that removes it.
-NSString *SGSingModelInUseSizeText(void);
-// Deletes what the old model's download left, and the old model (separator.mlmodelc) itself once separator-ane.mlmodelc
-// is in, logging the space freed; from any thread, at launch and as the download ends. The light model is not touched.
-void SGSingRemoveOldModel(void);
 NSArray<NSString *> *SGSingComputeUnitNames(void);
 // Whether this OS can load the model (iOS 18). Memory is checked as the model loads (SGSingLoader.m).
 BOOL SGSingOSSupported(void);
