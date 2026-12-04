@@ -53,6 +53,7 @@ jobs:
       - run: make release
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
+          SG_RUN_ID: ${{ github.run_id }}
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'
