@@ -664,8 +664,9 @@ static void *karaWork(void *argument) {
         // The heat holds the stage off from thermal serious until the phone is back to fair; a stage that fell behind what
         // plays waits 20 s before it starts again, so it cannot bounce on and off.
         NSProcessInfoThermalState heat = NSProcessInfo.processInfo.thermalState;
-        if (heat >= NSProcessInfoThermalStateSerious) held = true;
-        else if (heat <= NSProcessInfoThermalStateFair) held = false;
+        // Only Critical holds the stage off; it runs again once the phone is back to Serious. At Serious it is paced below.
+        if (heat >= NSProcessInfoThermalStateCritical) held = true;
+        else if (heat <= NSProcessInfoThermalStateSerious) held = false;
         atomic_store(&engine->karaHeld, held && stride > 0);
         if (held != lastHeldNote) {
             SGSingEngineNote([NSString stringWithFormat:@"stage %s: thermal %s", held ? "held off" : "released", heatName(heat)]);
@@ -791,6 +792,11 @@ static void *karaWork(void *argument) {
                 }
             }
             usleep(active ? 20000 : 50000);
+            continue;
+        }
+        // Hot (Serious): the chunks keep a gap of at least 0.3 s between them, so a catch-up after a hole cannot run the model back to back.
+        if (heat >= NSProcessInfoThermalStateSerious && now - lastChunkAt < 0.3) {
+            usleep(20000);
             continue;
         }
         // A first chunk right after the rings start over would reach only the few frames the lead holds, behind what plays by the
