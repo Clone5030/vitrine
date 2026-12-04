@@ -45,6 +45,10 @@ BOOL SGSingButtonShown(void);
 // (SGSingKaraoke.m) splits the separated vocals into lead and backing, downloading once first.
 #define SGKeySingBalance @"spotifyglass.sing.balance"
 #define SGKeySingLeadVolume @"spotifyglass.sing.leadVolume"
+// Shows the phone's time at the top of the screen, to match the debug report's lines. Off until switched on.
+#define SGKeySingClock @"spotifyglass.sing.clock"
+// Starts the clock's timer (SGSingClock.m); main thread.
+void SGSingClockStart(void);
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
 // Sends this build's debug report text to its maker's server every 10 s while Sing runs. Off until switched on.
