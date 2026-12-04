@@ -403,7 +403,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         // vocals out or back in (the pop), and with nothing covered the song plays as it is.
         float wantAmount = position < ready ? amountTo : 0.0f;
         engine->amount += fmaxf(-fade, fminf(wantAmount - engine->amount, fade));
-        if (engine->amount > 1e-4f) {
+        // Above zero, not above a threshold: a glide's first step (1 / (fade x rate)) is under 1e-4 for a fade of 0.2 s or more.
+        if (engine->amount > 0) {
             float a = engine->amount, otherGain = engine->otherGain - 1;
             float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
             // The vocals as the balance hears them: its mix of lead and backing where the karaoke rings hold the
