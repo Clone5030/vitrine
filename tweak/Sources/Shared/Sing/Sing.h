@@ -44,6 +44,7 @@ BOOL SGSingButtonShown(void);
 // leaves the vocals exactly as the level has them) to 1 (the backing only). Off the middle, a second model
 // (SGSingKaraoke.m) splits the separated vocals into lead and backing, downloading once first.
 #define SGKeySingBalance @"spotifyglass.sing.balance"
+#define SGKeySingLeadVolume @"spotifyglass.sing.leadVolume"
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
 // Sends this build's debug report text to its maker's server every 10 s while Sing runs. Off until switched on.
@@ -99,8 +100,11 @@ BOOL SGSingOn(void);
 void SGSetSingOn(BOOL on);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
+// The lead's volume, 0 (taken out, the default) to 1 (as sung), stored and applied at once. SGSingBalance is the same
+// thing as the engine reads it: 1 with the lead out, 0.5 with it as sung.
+float SGSingLeadVolume(void);
+void SGSetSingLeadVolume(float lead);
 float SGSingBalance(void);
-void SGSetSingBalance(float balance);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; NO, and nothing written, unless Sing is turning the vocals down now.
 // Reading them says a page shows them: with the vocals as sung and Spatial voice off, Sing separates only while
