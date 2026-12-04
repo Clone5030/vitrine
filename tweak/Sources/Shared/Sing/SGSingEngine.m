@@ -768,6 +768,32 @@ static _Atomic uint64_t sg_inflightChunk;   // the chunk the stage thread is ins
 static _Atomic uint64_t sg_inflightSinceMS;   // when it began, in ms of CFAbsoluteTime
 static _Atomic bool sg_inflightBackground;    // the stage saw the app in the background when it began
 
+// What the chunk lines of a post add up to, so a post that is cut short still says how the lead moved and how the seams did.
+static struct { unsigned chunks, jumps, slow, seams, heavySeams; double leadMin, leadMax, leadPrev, slowest; } sg_stat;
+
+static void chunkStat(double leadPercent, double chunkMS) {
+    os_unfair_lock_lock(&sg_noteLock);
+    if (sg_stat.chunks == 0) {
+        sg_stat.leadMin = sg_stat.leadMax = leadPercent;
+    } else {
+        if (leadPercent < sg_stat.leadMin) sg_stat.leadMin = leadPercent;
+        if (leadPercent > sg_stat.leadMax) sg_stat.leadMax = leadPercent;
+        if (fabs(leadPercent - sg_stat.leadPrev) >= 30) sg_stat.jumps++;
+    }
+    sg_stat.leadPrev = leadPercent;
+    sg_stat.chunks++;
+    if (chunkMS > sg_stat.slowest) sg_stat.slowest = chunkMS;
+    if (chunkMS > 1500) sg_stat.slow++;
+    os_unfair_lock_unlock(&sg_noteLock);
+}
+
+static void seamStat(int bad, int blocks) {
+    os_unfair_lock_lock(&sg_noteLock);
+    sg_stat.seams++;
+    if (bad * 2 >= blocks) sg_stat.heavySeams++;
+    os_unfair_lock_unlock(&sg_noteLock);
+}
+
 static void chunkLogAdd(NSString *text) {
     os_unfair_lock_lock(&sg_noteLock);
     if (!sg_chunkLog) sg_chunkLog = [NSMutableArray array];
@@ -789,9 +815,14 @@ void SGSingEngineTrace(NSString *text) {
 
 NSArray<NSString *> *SGSingEngineDrainTrace(void) {
     os_unfair_lock_lock(&sg_noteLock);
-    NSArray<NSString *> *lines = sg_trace ? [sg_trace copy] : @[];
+    NSMutableArray<NSString *> *lines = sg_trace ? [sg_trace mutableCopy] : [NSMutableArray array];
     [sg_trace removeAllObjects];
+    NSString *summary = sg_stat.chunks == 0 ? @"SUMMARY since the last post: no chunks"
+        : [NSString stringWithFormat:@"SUMMARY since the last post: %u chunks, the lead is %.0f to %.0f%% of the input (%u jumps of 30 points or more between chunks), %u chunks with seam blocks differing (%u with half or more differing), slowest chunk %.0f ms, %u chunks over 1.5 s",
+                           sg_stat.chunks, sg_stat.leadMin, sg_stat.leadMax, sg_stat.jumps, sg_stat.seams, sg_stat.heavySeams, sg_stat.slowest, sg_stat.slow];
+    memset(&sg_stat, 0, sizeof(sg_stat));
     os_unfair_lock_unlock(&sg_noteLock);
+    [lines insertObject:summary atIndex:0];
     return lines;
 }
 
@@ -831,10 +862,10 @@ static void *karaWork(void *argument) {
     CFAbsoluteTime waitSince = 0, lastWaitNote = 0;
     CFAbsoluteTime lastChunkAt = CFAbsoluteTimeGetCurrent(), lastBeatNote = 0, firstWaitSince = 0;
     int beatsInHole = 0;
-    // Diagnostics (build 70, no behavior change): where the loop spends the seconds between chunks after a restart.
+    // Diagnostics (no behavior change): where the loop spends the seconds between chunks, logged when one is slow.
     CFAbsoluteTime lastPassAt = 0, restartAt = 0;
     unsigned gateOff = 0, gateSound = 0, gateHeat = 0, gateFirst = 0, gateRest = 0, gateDrop = 0, passCount = 0;
-    int diagLeft = 0, section = 0;
+    int section = 0;
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
@@ -896,15 +927,19 @@ static void *karaWork(void *argument) {
         }
         uint64_t zeroEvents = atomic_load_explicit(&engine->zeroEvents, memory_order_acquire);
         if (zeroEvents > seenZero + 8) seenZero = zeroEvents - 8;
-        for (int zeroPrinted = 0; seenZero < zeroEvents; seenZero++) {
-            if (zeroPrinted++ >= 4) continue;
-            int zeroKind = atomic_load_explicit(&engine->zeroLog[seenZero % 8].kind, memory_order_relaxed);
-            SGSingEngineNote([NSString stringWithFormat:@"diag zeros: %d ms of exact zeros %@, in a read of %d ms at %d ms into it, ring position %.2f s (played %.2f s, written %.2f s)",
-                              atomic_load_explicit(&engine->zeroLog[seenZero % 8].ms, memory_order_relaxed),
-                              zeroKind == 1 ? @"at the far edge, thrown out" : @"inside the read with sound after, kept",
-                              atomic_load_explicit(&engine->zeroLog[seenZero % 8].runMs, memory_order_relaxed),
-                              atomic_load_explicit(&engine->zeroLog[seenZero % 8].offMs, memory_order_relaxed),
-                              (double)atomic_load_explicit(&engine->zeroLog[seenZero % 8].at, memory_order_relaxed) / kSGSingRate,
+        int zeroCount = 0, zeroTotalMS = 0, zeroEdge = 0, zeroKept = 0;
+        double zeroFirstAt = 0, zeroLastAt = 0;
+        for (; seenZero < zeroEvents; seenZero++) {
+            double zeroAt = (double)atomic_load_explicit(&engine->zeroLog[seenZero % 8].at, memory_order_relaxed) / kSGSingRate;
+            if (zeroCount++ == 0) zeroFirstAt = zeroAt;
+            zeroLastAt = zeroAt;
+            zeroTotalMS += atomic_load_explicit(&engine->zeroLog[seenZero % 8].ms, memory_order_relaxed);
+            if (atomic_load_explicit(&engine->zeroLog[seenZero % 8].kind, memory_order_relaxed) == 1) zeroEdge++;
+            else zeroKept++;
+        }
+        if (zeroCount > 0) {
+            SGSingEngineNote([NSString stringWithFormat:@"diag zeros: %d events, %d ms in all, %d at the far edge (thrown out), %d inside a read with sound after (kept), ring position %.2f to %.2f s (played %.2f s, written %.2f s)",
+                              zeroCount, zeroTotalMS, zeroEdge, zeroKept, zeroFirstAt, zeroLastAt,
                               (double)atomic_load_explicit(&engine->played, memory_order_relaxed) / kSGSingRate,
                               (double)atomic_load_explicit(&engine->written, memory_order_relaxed) / kSGSingRate]);
         }
@@ -1105,7 +1140,6 @@ static void *karaWork(void *argument) {
         bool runStart = !karaOn;
         if (runStart) {
             restartAt = gatedAt;
-            diagLeft = 14;
         }
         uint64_t chunkEnd = wantEnd;
         uint64_t chunkStart = chunkEnd - chunkN;
@@ -1193,6 +1227,7 @@ static void *karaWork(void *argument) {
                     eBack += (double)engine->karaBack[c][i] * engine->karaBack[c][i];
                 }
             }
+            chunkStat(energy > 0 ? sqrt(eLead / energy) * 100 : 0.0, chunkMS);
             chunkLogAdd([NSString stringWithFormat:@"chunk %llu: %.0f ms, covers to %.2f s past what plays, stride %.2f s, lead %.0f%% and backing %.0f%% of the input, %s, Low Power Mode %s%s | starts %.2f s past, overlap %.2f s, epoch %llu, removal %.2f, lead gain %.2f, back gain %.2f, kara mix %.2f, budget %.1f s, warm %.1f s, mixing %d", chunks + 1, chunkMS,
                          ((double)chunkEnd - (double)playedNow) / kSGSingRate, (double)stride / kSGSingRate,
                          energy > 0 ? sqrt(eLead / energy) * 100 : 0.0, energy > 0 ? sqrt(eBack / energy) * 100 : 0.0,
@@ -1282,6 +1317,7 @@ static void *karaWork(void *argument) {
         }
         if (seamBad > 0) {
             // The overlap with the chunk before disagreed a lot: how many 10 ms blocks, and the worst new-to-old lead energy.
+            seamStat(seamBad, seamBlocks);
             chunkLogAdd([NSString stringWithFormat:@"chunk %llu seam: %d of %d blocks differ more than 2x (worst new/old lead energy %.2f), %s wins", chunks + 1, seamBad, seamBlocks, seamWorst, mix ? "the louder lead" : "the quieter lead"]);
         }
         section = 5;
@@ -1300,13 +1336,12 @@ static void *karaWork(void *argument) {
         if (current) {
             CFAbsoluteTime doneAt = CFAbsoluteTimeGetCurrent();
             double gapMS = (doneAt - lastChunkAt) * 1000;
-            if (diagLeft > 0 || gapMS > 1500) {
+            if (gapMS > 1500) {
                 SGSingEngineNote([NSString stringWithFormat:@"diag chunk %llu: %.0f ms since the last chunk (passes %u: stage off %u, waiting for sound %u, heat %u, first-chunk wait %u, resting %u, dropped chunks %u), prepare %.0f ms, model %.0f ms, blend %.0f ms, lock wait %.0f ms, publish %.0f ms, %.1f s since the run began, covers to %.2f s past, played %.2f s past the run's start of coverage, run start %d",
                                   (unsigned long long)chunks + 1, gapMS, passCount, gateOff, gateSound, gateHeat, gateFirst, gateRest, gateDrop,
                                   (chunkStarted - gatedAt) * 1000, chunkMS, (blendDoneAt - modelDoneAt) * 1000, (lockedAt - blendDoneAt) * 1000, (doneAt - lockedAt) * 1000,
                                   doneAt - restartAt, ((double)chunkEnd - (double)atomic_load_explicit(&engine->played, memory_order_relaxed)) / kSGSingRate,
                                   ((double)atomic_load_explicit(&engine->played, memory_order_relaxed) - (double)chunkStart) / kSGSingRate, runStart ? 1 : 0]);
-                if (diagLeft > 0) diagLeft--;
             }
             gateOff = gateSound = gateHeat = gateFirst = gateRest = gateDrop = passCount = 0;
             karaEnd = chunkEnd;
