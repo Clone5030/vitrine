@@ -542,12 +542,15 @@ BOOL SGSingOn(void) {
 
 void SGSetSingOn(BOOL on) {
     // As a seek or a skip: back to what was heard, so the song does not jump the seconds held ahead.
-    if (SGSingOn() != on) dropLead(on ? @"Karaoke switched on" : @"Karaoke switched off", SGPlayerState());
+    // Switched on, nothing is dropped: the held lead plays on and the stage fills it, without a seek. Switched off, back to what was heard.
+    if (!on && SGSingOn()) dropLead(@"Karaoke switched off", SGPlayerState());
     SGSetEnabled(SGKeySing, on);
     sg_stopped = nil;
     sg_stopKind = SGSingStopNone;
     sg_giveUps = 0;
     SGLog(@"sing: the mic is %@", on ? @"on" : @"off");
+    debugEvent([NSString stringWithFormat:@"toggle: Karaoke %@: lead held %.2f s, resting %@, interrupted %@, stopped %@, refused %@", on ? @"on" : @"off", SGSingHeldLead(),
+                sg_resting ? @"yes" : @"no", sg_interrupted ? @"yes" : @"no", sg_stopped ? @"yes" : @"no", sg_refused ? @"yes" : @"no"]);
     // Read only while on: what it was when last on may be gone.
     readRefusal();
     apply();
@@ -953,9 +956,9 @@ static void clockEvent(SGSingEngine *engine, SPTPlayerState *player) {
     wasMixing = stats.mixing;
     lastAt = now;
     double raw = rawPosition(player), lineLead = SGSingLeadOf(player), heard = player.position;
-    debugEvent([NSString stringWithFormat:@"clock %@%@: live lead %.2f s, lead at the line %.2f s, Spotify %.2f s, heard %.2f s, dropped %.1f s, %.1f s since a flush%@",
+    debugEvent([NSString stringWithFormat:@"clock %@%@: live lead %.2f s, lead at the line %.2f s, Spotify %.2f s, heard %.2f s, dropped %.1f s, %.1f s since a flush, separating %@%@",
                 switched ? @"switch to " : @"", stats.mixing ? @"separated" : @"plain", stats.lead, lineLead, raw, heard, stats.dropped,
-                sg_lastFlush > 0 ? now - sg_lastFlush : -1.0, player.isPaused ? @", paused" : @""]);
+                sg_lastFlush > 0 ? now - sg_lastFlush : -1.0, SGSingEngineSeparating(engine) ? @"yes" : @"no", player.isPaused ? @", paused" : @""]);
 }
 
 static void debugSample(SGSingEngine *engine) {
