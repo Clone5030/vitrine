@@ -868,6 +868,7 @@ static void *karaWork(void *argument) {
     int section = 0;
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
+    unsigned slowRun = 0;   // chunks in a row that took over 1.5 s
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
     int lapseStreak = 0;
     unsigned seenGeneration = UINT_MAX;
@@ -1181,13 +1182,23 @@ static void *karaWork(void *argument) {
         section = 4;
         CFAbsoluteTime modelDoneAt = CFAbsoluteTimeGetCurrent();
         if (chunkMS > 1500) {
-            // A chunk this slow fell off the Neural Engine onto the CPU: back off before sustained CPU gets the app
-            // killed (the background crashes), and try again when the device has had room to cool.
-            backoff = fmin(backoff * 2, 30);
-            cooldownUntil = CFAbsoluteTimeGetCurrent() + backoff;
-            NSString *slowNote = [NSString stringWithFormat:@"a chunk took %.0f ms (the CPU, not the Neural Engine), off %.0f s to spare the CPU", chunkMS, backoff];
-            SGSingEngineNote(slowNote);
-            [NSUserDefaults.standardUserDefaults setObject:slowNote forKey:@"SGSingLastLapse"];
+            // A chunk this slow fell off the Neural Engine onto the CPU. One of them with 3 s or more already covered
+            // ahead is a blip (a foreground change did it): the stage goes on. Two in a row, or less than 3 s covered,
+            // is sustained CPU: back off before it gets the app killed (the background crashes), and try again when
+            // the device has had room to cool.
+            slowRun++;
+            double coveredAhead = ((double)chunkEnd - (double)atomic_load_explicit(&engine->played, memory_order_relaxed)) / kSGSingRate;
+            if (slowRun >= 2 || coveredAhead < 3.0) {
+                backoff = fmin(backoff * 2, 30);
+                cooldownUntil = CFAbsoluteTimeGetCurrent() + backoff;
+                NSString *slowNote = [NSString stringWithFormat:@"a chunk took %.0f ms (the CPU, not the Neural Engine), %.1f s covered ahead, %u slow in a row, off %.0f s to spare the CPU", chunkMS, coveredAhead, slowRun, backoff];
+                SGSingEngineNote(slowNote);
+                [NSUserDefaults.standardUserDefaults setObject:slowNote forKey:@"SGSingLastLapse"];
+            } else {
+                SGSingEngineNote([NSString stringWithFormat:@"a chunk took %.0f ms (the CPU, not the Neural Engine), %.1f s covered ahead, one slow chunk: the stage stays on", chunkMS, coveredAhead]);
+            }
+        } else {
+            slowRun = 0;
         }
         atomic_store(&sg_inflightSinceMS, 0);
         if (!split) {   // no second try: the chunk passes as all lead and no backing
