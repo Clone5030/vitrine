@@ -8,7 +8,7 @@
 #import "Shared/AudioEffects/SGDSPEffects.h"
 
 enum {
-    kRing = kSGSingRate * 20,        // what the rings hold: the longest lead (10 s with a large model) and the longest window (8 s), with room to spare
+    kRing = kSGSingRate * 26,        // what the rings hold: the longest lead (16 s with a large model) and the longest window (8 s), with room to spare
     kLongestLead = kSGSingRate * 6,
     kShortestLead = kSGSingRate * 5 / 2,
 };
@@ -483,7 +483,7 @@ static void setKaraokeError(SGSingEngine *engine, NSString *error) {
 // the lead then runs to 10 s.
 static void updateTarget(SGSingEngine *engine, double windowFrames, double modelSeconds, double extraSeconds) {
     double lead = windowFrames + (modelSeconds * kLeadPerModelTime + kLeadSpare + extraSeconds) * kSGSingRate;
-    double longest = extraSeconds > 0 ? 10.0 * kSGSingRate : fmin(fmax((double)kLongestLead, windowFrames + 4.0 * kSGSingRate), 10.0 * kSGSingRate);
+    double longest = extraSeconds > 0 ? 16.0 * kSGSingRate : fmin(fmax((double)kLongestLead, windowFrames + 4.0 * kSGSingRate), 10.0 * kSGSingRate);
     atomic_store(&engine->targetLead, (unsigned)fmax(kShortestLead, fmin(lead, longest)));
 }
 
@@ -971,7 +971,9 @@ static void *work(void *argument) {
             // One-pass: the karaoke model takes the whole song and the voice model rests, even while the karaoke
             // model is not loaded this moment - running the voice model at full speed then got the app CPU-killed.
             if ((wantedStride && YES /* this build: the karaoke model always takes the whole song */) || side > 0.501f) {
-                double extra = (double)(wantedStride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime;
+                // Spotify hands the song over in bursts of up to about 10 s: the lead must outlast a burst or every
+                // burst leaves the stage behind (a lapse and a dropout). 8 s of spare on top of the model's part.
+                double extra = (double)(wantedStride + H) / kSGSingRate + atomic_load(&engine->karaAverageMicroseconds) / 1e6 * kLeadPerModelTime + 8.0;
                 updateTarget(engine, (double)W, 0, extra);
                 atomic_store_explicit(&engine->vocalEnd, written, memory_order_release);
                 os_unfair_lock_lock(&engine->readyLock);
