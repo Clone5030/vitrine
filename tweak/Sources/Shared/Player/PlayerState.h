@@ -31,6 +31,9 @@ id SGPlayer(void);
 // order, Shared/Player/DJQueue.x). It runs on the thread the state comes on and returns the state when it has nothing
 // to change. The mod's own observers still hear the state as the core reported it.
 void SGSetPlayerStateLens(SPTPlayerState *(*lens)(SPTPlayerState *state));
+// A second lens, run before the first: it returns the state the screens are to be told instead (Sing's hold of the old
+// track's state while its last sound plays out), or nil to leave the state to the first lens. Same thread rules.
+void SGSetPlayerStateHoldLens(SPTPlayerState *(*lens)(SPTPlayerState *state));
 // Tells the now playing platform the last state again, through the lens, when what the lens shows has changed with no
 // new state from the core (the DJ's rows dragged). Main thread.
 void SGRetellPlayerState(void);
