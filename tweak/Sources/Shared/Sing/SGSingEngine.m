@@ -713,6 +713,10 @@ static void *karaWork(void *argument) {
     CFAbsoluteTime waitSince = 0, lastWaitNote = 0;
     CFAbsoluteTime lastChunkAt = CFAbsoluteTimeGetCurrent(), lastBeatNote = 0, firstWaitSince = 0;
     int beatsInHole = 0;
+    // Diagnostics (build 70, no behavior change): where the loop spends the seconds between chunks after a restart.
+    CFAbsoluteTime lastPassAt = 0, restartAt = 0;
+    unsigned gateOff = 0, gateSound = 0, gateHeat = 0, gateFirst = 0, gateRest = 0, gateDrop = 0, passCount = 0;
+    int diagLeft = 0, section = 0;
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
@@ -728,6 +732,14 @@ static void *karaWork(void *argument) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"SGSingLastLapse"];
     }
     while (atomic_load(&engine->alive)) {
+        CFAbsoluteTime topNow = CFAbsoluteTimeGetCurrent();
+        if (lastPassAt > 0 && topNow - lastPassAt > 1.5) {
+            SGSingEngineNote([NSString stringWithFormat:@"diag: the karaoke thread made no pass for %.1f s, it was in section %d (1 gates, 2 prepare, 3 model, 4 blend, 5 lock, 6 publish), karaOn %d",
+                              topNow - lastPassAt, section, karaOn ? 1 : 0]);
+        }
+        lastPassAt = topNow;
+        passCount++;
+        section = 0;
         int firstSound = atomic_exchange_explicit(&engine->firstSoundMs, 0, memory_order_relaxed);
         if (firstSound > 0) SGSingEngineNote([NSString stringWithFormat:@"first sound after flush: %d ms", firstSound - 1]);
         uint64_t silentRuns = atomic_load_explicit(&engine->silentRuns, memory_order_acquire);
@@ -771,6 +783,7 @@ static void *karaWork(void *argument) {
         // Given up, or the app in the background: the stage rests. Churning on there (a lapse and a re-cover every
         // few seconds) kept the model running until iOS killed the app for sustained CPU (the background crashes).
         if (atomic_load_explicit(&engine->gaveUp, memory_order_relaxed) || SGSingKaraokeBackgrounded()) {
+            gateRest++;
             usleep(200000);
             continue;
         }
@@ -864,7 +877,7 @@ static void *karaWork(void *argument) {
         // Heartbeat: while the stage should be covering, a chunk is due every couple of seconds. A longer silence
         // says which condition starved it (the wait note alone never fired when the loop stalled for half a minute).
         if (stride && !held && !atomic_load_explicit(&engine->gaveUp, memory_order_relaxed) && now >= cooldownUntil
-            && now - lastChunkAt > 3 && now - lastBeatNote > 3 && beatsInHole < 5) {
+            && now - lastChunkAt > 3 && now - lastBeatNote > 3 && beatsInHole < 20) {
             lastBeatNote = now;
             beatsInHole++;
             int64_t capNow = (int64_t)atomic_load_explicit(&engine->leadCap, memory_order_relaxed);
@@ -901,6 +914,7 @@ static void *karaWork(void *argument) {
         // the catch-up chunks could). A lapsed stage restarts at once: waiting out backoffs while the sound was there
         // left the song untouched for seconds at a time.
         uint64_t wantEnd = karaOn ? MIN(end, karaEnd + stride) : end;
+        section = 1;
         if (!active || end < chunkN || (!karaOn && end < played + 2 * (uint64_t)kSGSingRate) || (karaOn && wantEnd < karaEnd + stride)) {
             if (active && karaOn) {
                 if (!waitSince) waitSince = now;
@@ -911,11 +925,13 @@ static void *karaWork(void *argument) {
                                       ((double)karaEnd + (double)stride - (double)played) / kSGSingRate]);
                 }
             }
+            if (active) gateSound++; else gateOff++;
             usleep(active ? 20000 : 50000);
             continue;
         }
         // Hot (Serious): the chunks keep a gap of at least 0.3 s between them, so a catch-up after a hole cannot run the model back to back.
         if (heat >= NSProcessInfoThermalStateSerious && now - lastChunkAt < 0.3) {
+            gateHeat++;
             usleep(20000);
             continue;
         }
@@ -924,12 +940,20 @@ static void *karaWork(void *argument) {
         if (!karaOn && end < played + 3 * kSGSingRate) {
             if (!firstWaitSince) firstWaitSince = now;
             if (now - firstWaitSince < 4) {
+                gateFirst++;
                 usleep(20000);
                 continue;
             }
         }
         firstWaitSince = 0;
         waitSince = 0;
+        section = 2;
+        CFAbsoluteTime gatedAt = CFAbsoluteTimeGetCurrent();
+        bool runStart = !karaOn;
+        if (runStart) {
+            restartAt = gatedAt;
+            diagLeft = 14;
+        }
         uint64_t chunkEnd = wantEnd;
         uint64_t chunkStart = chunkEnd - chunkN;
         uint64_t base = atomic_load_explicit(&engine->base, memory_order_acquire);
@@ -945,6 +969,7 @@ static void *karaWork(void *argument) {
         }
         NSError *karaError;
         CFAbsoluteTime chunkStarted = CFAbsoluteTimeGetCurrent();
+        section = 3;
         atomic_store(&sg_inflightChunk, atomic_load(&engine->karaChunks));
         atomic_store(&sg_inflightBackground, SGSingKaraokeBackgrounded());
         atomic_store(&sg_inflightSinceMS, (uint64_t)(chunkStarted * 1000.0));
@@ -966,6 +991,8 @@ static void *karaWork(void *argument) {
                               backingLeft:engine->karaBack[0] backingRight:engine->karaBack[1] error:&karaError];
         }
         double chunkMS = (CFAbsoluteTimeGetCurrent() - chunkStarted) * 1000;
+        section = 4;
+        CFAbsoluteTime modelDoneAt = CFAbsoluteTimeGetCurrent();
         if (chunkMS > 1500) {
             // A chunk this slow fell off the Neural Engine onto the CPU: back off before sustained CPU gets the app
             // killed (the background crashes), and try again when the device has had room to cool.
@@ -993,7 +1020,10 @@ static void *karaWork(void *argument) {
                 for (int c = 0; c < 2; c++) memset(engine->karaBack[c], 0, chunkN * sizeof(float));
             }
         }
-        if (atomic_load_explicit(&engine->karaEpoch, memory_order_acquire) != epoch) continue;   // flushed meanwhile: the chunk is gone
+        if (atomic_load_explicit(&engine->karaEpoch, memory_order_acquire) != epoch) {   // flushed meanwhile: the chunk is gone
+            gateDrop++;
+            continue;
+        }
         for (int c = 0; c < 2; c++) {
             for (uint64_t i = 0; i < chunkN; i++) {
                 if (!isfinite(engine->karaLead[c][i])) engine->karaLead[c][i] = 0;
@@ -1097,7 +1127,11 @@ static void *karaWork(void *argument) {
             // The overlap with the chunk before disagreed a lot: how many 10 ms blocks, and the worst new-to-old lead energy.
             chunkLogAdd([NSString stringWithFormat:@"chunk %llu seam: %d of %d blocks differ more than 2x (worst new/old lead energy %.2f), %s wins", chunks + 1, seamBad, seamBlocks, seamWorst, mix ? "the louder lead" : "the quieter lead"]);
         }
+        section = 5;
+        CFAbsoluteTime blendDoneAt = CFAbsoluteTimeGetCurrent();
         os_unfair_lock_lock(&engine->readyLock);
+        section = 6;
+        CFAbsoluteTime lockedAt = CFAbsoluteTimeGetCurrent();
         bool current = atomic_load(&engine->karaEpoch) == epoch;
         if (current) {
             if (!karaOn) atomic_store_explicit(&engine->karaBase, chunkStart, memory_order_release);
@@ -1107,6 +1141,17 @@ static void *karaWork(void *argument) {
         }
         os_unfair_lock_unlock(&engine->readyLock);
         if (current) {
+            CFAbsoluteTime doneAt = CFAbsoluteTimeGetCurrent();
+            double gapMS = (doneAt - lastChunkAt) * 1000;
+            if (diagLeft > 0 || gapMS > 1500) {
+                SGSingEngineNote([NSString stringWithFormat:@"diag chunk %llu: %.0f ms since the last chunk (passes %u: stage off %u, waiting for sound %u, heat %u, first-chunk wait %u, resting %u, dropped chunks %u), prepare %.0f ms, model %.0f ms, blend %.0f ms, lock wait %.0f ms, publish %.0f ms, %.1f s since the run began, covers to %.2f s past, played %.2f s past the run's start of coverage, run start %d",
+                                  (unsigned long long)chunks + 1, gapMS, passCount, gateOff, gateSound, gateHeat, gateFirst, gateRest, gateDrop,
+                                  (chunkStarted - gatedAt) * 1000, chunkMS, (blendDoneAt - modelDoneAt) * 1000, (lockedAt - blendDoneAt) * 1000, (doneAt - lockedAt) * 1000,
+                                  doneAt - restartAt, ((double)chunkEnd - (double)atomic_load_explicit(&engine->played, memory_order_relaxed)) / kSGSingRate,
+                                  ((double)atomic_load_explicit(&engine->played, memory_order_relaxed) - (double)chunkStart) / kSGSingRate, runStart ? 1 : 0]);
+                if (diagLeft > 0) diagLeft--;
+            }
+            gateOff = gateSound = gateHeat = gateFirst = gateRest = gateDrop = passCount = 0;
             karaEnd = chunkEnd;
             karaOn = true;
             lastChunkAt = CFAbsoluteTimeGetCurrent();
