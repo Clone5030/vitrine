@@ -727,13 +727,13 @@ static void *karaWork(void *argument) {
         }
         lastMix = mix;
         uint64_t chunkN = active ? (uint64_t)[karaoke chunkFrames] : 0;
-        // After a reset the first chunk covers what plays next, so the stage is heard again right away; later chunks reach a
-        // stride past the one before, up to where the separated vocals end (the lead held is capped, so they can sit a
-        // little short of that). A lapsed stage restarts at once: waiting out backoffs while the sound was there left the
-        // song untouched for seconds at a time.
-        uint64_t coverFrom = karaOn ? karaEnd : played + kSGSingRate / 4;
-        uint64_t wantEnd = MIN(end, coverFrom + (karaOn ? stride : chunkN));
-        if (!active || end < chunkN || wantEnd < coverFrom + (karaOn ? stride : kSGSingRate / 4)) {
+        // The next chunk reaches a stride past the last one; after a reset it reaches as far as the separated vocals do
+        // (the lead held is capped, so it can sit a little short of that). Covering the far edge in one chunk puts
+        // coverage safely ahead at once; covering just past the playhead first never rode ahead (it lapsed again before
+        // the catch-up chunks could). A lapsed stage restarts at once: waiting out backoffs while the sound was there
+        // left the song untouched for seconds at a time.
+        uint64_t wantEnd = karaOn ? MIN(end, karaEnd + stride) : end;
+        if (!active || end < chunkN || (karaOn && wantEnd < karaEnd + stride)) {
             if (active && karaOn) {
                 if (!waitSince) waitSince = now;
                 if (now - waitSince > 2 && now - lastWaitNote > 5) {
