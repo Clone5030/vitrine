@@ -623,6 +623,8 @@ static void *karaWork(void *argument) {
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
+    int lapseStreak = 0;
+    CFAbsoluteTime lastLapseAt = 0;
     NSString *lastLapse = [NSUserDefaults.standardUserDefaults stringForKey:@"SGSingLastLapse"];
     if (lastLapse.length) {
         SGSingEngineNote([NSString stringWithFormat:@"before the last restart: %@", lastLapse]);
@@ -670,6 +672,16 @@ static void *karaWork(void *argument) {
                 SGSingEngineNote(lapseNote);
                 // A trail that survives a crash: the next launch reports where the stage was.
                 [NSUserDefaults.standardUserDefaults setObject:lapseNote forKey:@"SGSingLastLapse"];
+                lapseStreak = now - lastLapseAt < 30 ? lapseStreak + 1 : 1;
+                lastLapseAt = now;
+                if (lapseStreak >= 4) {
+                    // It cannot hold coverage in these conditions: re-covering every few seconds ran the model back to
+                    // back until iOS killed the app for sustained CPU. Back off instead; coverage tries again after.
+                    lapseStreak = 0;
+                    backoff = fmin(backoff * 2, 20);
+                    cooldownUntil = now + backoff;
+                    SGSingEngineNote([NSString stringWithFormat:@"stage cannot keep coverage here, off %.0f s to spare the CPU", backoff]);
+                }
                 karaOn = false;
                 karaEnd = 0;
             } else {
@@ -887,6 +899,7 @@ static void *karaWork(void *argument) {
         if (current) {
             karaEnd = chunkEnd;
             karaOn = true;
+            if (karaEnd >= played + 4 * kSGSingRate) lapseStreak = 0;   // coverage is holding again
         }
     }
     return NULL;
