@@ -1009,14 +1009,6 @@ NSString *SGSingDebugReport(void) {
                          : stats.karaOffSeconds ? [NSString stringWithFormat:@"off for %llu more s: it fell behind the song", stats.karaOffSeconds]
                          : @"not held", stats.karaSkipped];
     [report appendFormat:@"Memory: %@ · thermal %s\n", SGSingMemoryText(), SGSingThermalName()];
-    {
-        SGSingSeparator *voice = SGSingLoaderSeparator();
-        SGSingSeparatorStats copies = voice ? [voice stats] : (SGSingSeparatorStats){0};
-        [report appendFormat:@"Vocal model (first stage): Neural Engine copy %@ · last window on the %@ · CPU copy %llu windows at %.0f ms · Neural Engine copy %llu windows at %.0f ms · %llu redone on the CPU\n",
-                             @[@"not started", @"loading", @"ready", @"skipped", @"failed", @"timed out"][(NSUInteger)SGSingLoaderFastState()],
-                             copies.windows[0] + copies.windows[1] == 0 ? @"none yet" : copies.fast ? @"Neural Engine" : @"CPU",
-                             copies.windows[0], copies.averageMS[0], copies.windows[1], copies.averageMS[1], copies.fallbacks];
-    }
     [report appendFormat:@"Lead/backing model status: %@\n", SGSingKaraokeStatusText()];
     [report appendFormat:@"Lead/backing model: %@ · compute units: all (Core ML picks among the Neural Engine, GPU and CPU)\n",
                          SGSingKaraokeDebugText() ?: @"not run"];
