@@ -884,11 +884,17 @@ static void *karaWork(void *argument) {
                     eBack += (double)engine->karaBack[c][i] * engine->karaBack[c][i];
                 }
             }
-            chunkLogAdd([NSString stringWithFormat:@"chunk %llu: %.0f ms, covers to %.2f s past what plays, stride %.2f s, lead %.0f%% and backing %.0f%% of the input, %s, Low Power Mode %s%s", chunks + 1, chunkMS,
+            chunkLogAdd([NSString stringWithFormat:@"chunk %llu: %.0f ms, covers to %.2f s past what plays, stride %.2f s, lead %.0f%% and backing %.0f%% of the input, %s, Low Power Mode %s%s | starts %.2f s past, overlap %.2f s, epoch %llu, removal %.2f, lead gain %.2f, back gain %.2f, kara mix %.2f, budget %.1f s, warm %.1f s, mixing %d", chunks + 1, chunkMS,
                          ((double)chunkEnd - (double)playedNow) / kSGSingRate, (double)stride / kSGSingRate,
                          energy > 0 ? sqrt(eLead / energy) * 100 : 0.0, energy > 0 ? sqrt(eBack / energy) * 100 : 0.0,
                          atomic_load(&sg_inflightBackground) ? "began in the background" : "began in the foreground",
-                         NSProcessInfo.processInfo.lowPowerModeEnabled ? "on" : "off", split ? "" : ", FAILED"]);
+                         NSProcessInfo.processInfo.lowPowerModeEnabled ? "on" : "off", split ? "" : ", FAILED",
+                         ((double)chunkStart - (double)playedNow) / kSGSingRate,
+                         (karaOn && karaEnd > chunkStart ? (double)(karaEnd - chunkStart) : 0.0) / kSGSingRate,
+                         (unsigned long long)atomic_load(&engine->karaEpoch),
+                         (double)engine->amount, (double)engine->leadGain, (double)engine->backGain, (double)engine->karaMix,
+                         (double)atomic_load(&engine->spent) / kSGSingRate, (double)engine->warm / kSGSingRate,
+                         atomic_load(&engine->mixing) ? 1 : 0]);
         }
         double karaMS = [karaoke stats].averageMS;
         uint64_t karaAverage = atomic_load(&engine->karaAverageMicroseconds);
