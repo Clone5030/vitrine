@@ -30,7 +30,7 @@ enum { kHistory = 1024, kAsked = 8 };
 static const uint64_t kReserve = kSGSingRate / 2;   // more than the fade, so the glide out ends on separated sound
 static const uint64_t kReturn = kSGSingEngineHop;
 // After a flush or a start the vocals come in only with this much separated ahead, so they do not flip in and out while it refills.
-static const uint64_t kReturnFresh = kSGSingRate * 6;
+static const uint64_t kReturnFresh = kSGSingRate * 2;
 static const uint64_t kBudget = kSGSingRate * 8;
 static const uint64_t kWarm = kSGSingRate * 12;   // after a flush the lead refills and the stage restarts: that start is not falling behind
 // The RMS under which a chunk of the vocals stem counts as quiet (about -54 dBFS): the large model does not run on it.
@@ -574,7 +574,7 @@ static void setKaraokeError(SGSingEngine *engine, NSString *error) {
 // the lead then runs to 10 s.
 static void updateTarget(SGSingEngine *engine, double windowFrames, double modelSeconds, double extraSeconds) {
     double lead = windowFrames + (modelSeconds * kLeadPerModelTime + kLeadSpare + extraSeconds) * kSGSingRate;
-    double longest = extraSeconds > 0 ? 16.0 * kSGSingRate : fmin(fmax((double)kLongestLead, windowFrames + 4.0 * kSGSingRate), 10.0 * kSGSingRate);
+    double longest = extraSeconds > 0 ? 9.0 * kSGSingRate : fmin(fmax((double)kLongestLead, windowFrames + 4.0 * kSGSingRate), 10.0 * kSGSingRate);
     atomic_store(&engine->targetLead, (unsigned)fmax(kShortestLead, fmin(lead, longest)));
 }
 
