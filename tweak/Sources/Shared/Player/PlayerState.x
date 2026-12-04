@@ -17,9 +17,14 @@ static int sg_stateBits;
 // Set once the now playing platform has reported; the mod's own observer on the player stands down.
 static BOOL sg_platformReported = NO;
 static SPTPlayerState *(*sg_lens)(SPTPlayerState *);
+static SPTPlayerState *(*sg_holdLens)(SPTPlayerState *);
 
 void SGSetPlayerStateLens(SPTPlayerState *(*lens)(SPTPlayerState *state)) {
     sg_lens = lens;
+}
+
+void SGSetPlayerStateHoldLens(SPTPlayerState *(*lens)(SPTPlayerState *state)) {
+    sg_holdLens = lens;
 }
 
 @protocol SGPlatformPlayerObserver <NSObject>
@@ -100,12 +105,15 @@ id SGPlayer(void) {
 
 %hook _TtC23NowPlaying_PlatformImpl28StatefulPlayerImplementation
 - (void)player:(id)player stateDidChange:(id)state {
-    if (sg_lens && NSThread.isMainThread && [state isKindOfClass:objc_getClass("SPTPlayerState")]) {
+    if ((sg_lens || sg_holdLens) && NSThread.isMainThread && [state isKindOfClass:objc_getClass("SPTPlayerState")]) {
         sg_platform = self;
         sg_platformPlayer = player;
         sg_platformState = state;
     }
-    id shown = sg_lens && [state isKindOfClass:objc_getClass("SPTPlayerState")] ? sg_lens(state) : state;
+    BOOL isState = [state isKindOfClass:objc_getClass("SPTPlayerState")];
+    // The hold lens first: while it holds a state, the screens are told that one and the DJ order has nothing to add.
+    id shown = isState && sg_holdLens ? sg_holdLens(state) : nil;
+    if (!shown) shown = isState && sg_lens ? sg_lens(state) : state;
     %orig(player, shown ?: state);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
