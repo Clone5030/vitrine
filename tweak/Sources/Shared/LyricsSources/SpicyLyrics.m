@@ -360,6 +360,10 @@ static void keepAnswer(NSString *trackID, id answer) {
     sg_answers[trackID] = answer;
 }
 
+void SGSpicyLyricsForget(NSString *trackID) {
+    [sg_answers removeObjectForKey:trackID];
+}
+
 // The ask with the key passed in, which harness/spicy-lyrics/ drives without a Keychain.
 void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLyricsResult *result));
 void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {

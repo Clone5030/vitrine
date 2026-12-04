@@ -323,6 +323,11 @@ SGLyricsAsk SGMusixmatchAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
     ask(trackID, match, YES);
 };
 
+void SGMusixmatchForget(NSString *trackID) {
+    [sg_kept removeObjectForKey:trackID];
+    [sg_commontracks removeObjectForKey:trackID];
+}
+
 #pragma mark - translations
 
 // The community's translations of a track's lines, by the line's text as SGMusixmatchLineKey makes it.

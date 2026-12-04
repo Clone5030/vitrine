@@ -270,3 +270,18 @@ void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result);
 // The walk's kept answer for the track: a result, NSNull for none, nil when not kept; and that put back.
 id SGLyricsKeptAnswer(NSString *trackID);
 void SGLyricsRestoreKept(NSString *trackID, id kept);
+// Forgets everything kept for the track, its pick, its saved lyrics and the sources' own answers, and asks for
+// its lyrics as on a first play, for the "Fetch Lyrics Again" of the player's ⋯. Main queue.
+void SGLyricsFetchAgain(NSString *trackID);
+void SGMusixmatchForget(NSString *trackID);
+void SGSpicyLyricsForget(NSString *trackID);
+
+// LyricsCache.m. The walk's answers on disk, a file a track, read under the `order` they were saved under
+// (another order's file is no answer). `done` is called on the main queue, with nil for none and `expired`
+// when the lyrics are due to be asked for again. A nil track deletes every file. Only Spotify's own ids
+// are kept: a local file's read gives nil and its save does nothing.
+void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired));
+void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *result);
+void SGLyricsCacheDelete(NSString *trackID);
+// The Lyrics page's row: how many songs are saved and their size, and a tap that deletes them.
+SGModRow *SGSavedLyricsRow(void);

@@ -408,6 +408,11 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic, copy) NSString *picked;
 // The picked source answered with lines, which are the walk's answer however they are timed.
 @property (nonatomic) BOOL pickedAnswered;
+// The order the walk's answer is saved under (LyricsCache.m), nil when it is not one to save: the walk has a
+// pick, its lines are the user's own file's, or they were read from the saved lyrics.
+@property (nonatomic, copy) NSString *saveAs;
+// Saved lyrics past their time, which stand unless the walk ends with an answer every source had its say in.
+@property (nonatomic, strong) SGLyricsResult *expired;
 @end
 
 @implementation SGLyricsWalk
@@ -427,6 +432,15 @@ static void finish(SGLyricsWalk *walk) {
     // server's 503 read as "no lyrics" hid a track's lyrics until Spotify was restarted.
     BOOL everyoneAsked = !walk.passedOver.count;
     BOOL failed = atomic_load(&sg_failures) != walk.failuresAtStart;
+    // An answer every source had its say in. One found while a request failed or a source went unasked may
+    // be the lesser one: it neither replaces saved lyrics nor is saved, to stand on disk until it expired.
+    BOOL sure = lyrics && everyoneAsked && !failed;
+    if (walk.expired && !sure) {
+        SGLog(@"lyrics: %@ keeps its saved lyrics, the sources asked again had nothing sure", trackID);
+        lyrics = walk.expired;
+        noteCredit(lyrics);
+        walk.saveAs = nil;
+    }
     id picked = SGLyricsChosenSource(trackID) ? sg_kept[trackID] : nil;
     if (walk.pickedAnswered) {
         SGLyricsKeepChosen(trackID, lyrics);
@@ -443,6 +457,15 @@ static void finish(SGLyricsWalk *walk) {
         sg_kept[trackID] = lyrics ?: NSNull.null;
         if (!lyrics) {
             @synchronized (sg_missing) { [sg_missing addObject:trackID]; }
+        }
+        if (sure && walk.saveAs) {
+            // The merged answer names its source and no more; the credit's links and whether it must show are
+            // noted by its text, in memory, so they go into the file with the lines.
+            // shortcut: the page text's own credit, when another source gave it, is saved by name only; save both when a source with links answers text alone.
+            SGLyricsResult *credit = sg_noted[lyrics.provider ?: @""];
+            lyrics.creditLinks = credit.creditLinks;
+            lyrics.creditRequired = credit.creditRequired;
+            SGLyricsCacheSave(trackID, walk.saveAs, lyrics);
         }
     }
     SGLog(@"lyrics: %@ ends with %@", trackID, lyrics
@@ -509,6 +532,7 @@ static void step(SGLyricsWalk *walk) {
     provider.ask(query, ^(SGLyricsResult *fresh) {
         learnFrom(query, fresh);
         noteCredit(fresh);
+        if ([provider.key isEqualToString:SGImportedLRCKey] && (fresh.karaokeLines.count || fresh.texts.count)) walk.saveAs = nil;
         // Instrumental counts as no lines here; a failed request does not, as the server may only be busy.
         if ([provider.key isEqualToString:walk.picked] && !fresh.karaokeLines.count && atomic_load(&sg_failures) == failures) {
             SGLyricsDropChoice(query.trackID, walk.picked);
@@ -552,6 +576,16 @@ static void step(SGLyricsWalk *walk) {
     });
 }
 
+// What saved lyrics were made under: the order without the user's own files, which are asked before saved
+// lyrics are used and never saved, the timing asked for, and whether Spicy Lyrics has its key: without one it
+// answers nothing, and lyrics saved then would hide it once the key is in. A file made under another is not read.
+static NSString *cacheOrder(void) {
+    NSMutableArray<NSString *> *order = [SGLyricsOrder() mutableCopy];
+    [order removeObject:SGImportedLRCKey];
+    return [NSString stringWithFormat:@"%@%@%@", [order componentsJoinedByString:@","],
+            SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @""];
+}
+
 static void startWalk(NSString *trackID, SGLyricsQuery *query) {
     NSMutableArray<NSString *> *order = [SGLyricsOrder() mutableCopy];
     NSString *chosen = SGLyricsChosenSource(trackID);
@@ -562,8 +596,6 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
         SGLyricsDropChoice(trackID, chosen);
         chosen = nil;
     }
-    SGLog(@"lyrics: asking %@ for %@ as \"%@\" by \"%@\", album \"%@\", %lds",
-          [order componentsJoinedByString:@", "], trackID, query.title, query.artist, query.album, (long)query.seconds);
     SGLyricsWalk *walk = [SGLyricsWalk new];
     walk.order = order;
     walk.picked = chosen;
@@ -571,7 +603,40 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
     walk.merged = [SGLyricsResult new];
     walk.passedOver = [NSMutableArray array];
     walk.failuresAtStart = atomic_load(&sg_failures);
-    step(walk);
+    void (^ask)(void) = ^{
+        SGLog(@"lyrics: asking %@ for %@ as \"%@\" by \"%@\", album \"%@\", %lds",
+              [order componentsJoinedByString:@", "], trackID, query.title, query.artist, query.album, (long)query.seconds);
+        step(walk);
+    };
+    // A pick is asked whatever is saved, and its answer is the pick's, not the order's.
+    if (chosen) {
+        ask();
+        return;
+    }
+    walk.saveAs = cacheOrder();
+    SGLyricsCacheRead(trackID, walk.saveAs, ^(SGLyricsResult *saved, BOOL expired) {
+        if (expired) walk.expired = saved;
+        if (!saved || expired) {
+            ask();
+            return;
+        }
+        void (^use)(void) = ^{
+            SGLog(@"lyrics: %@ read from the saved lyrics", trackID);
+            noteCredit(saved);
+            walk.merged = saved;
+            walk.saveAs = nil;
+            finish(walk);
+        };
+        // The user's own file stands over saved lyrics, and may have been imported since they were saved.
+        if (![order containsObject:SGImportedLRCKey]) {
+            use();
+            return;
+        }
+        SGLyricsProviderFor(SGImportedLRCKey).ask(query, ^(SGLyricsResult *own) {
+            if (own.karaokeLines.count || own.texts.count) ask();
+            else use();
+        });
+    });
 }
 
 // Starts the walk as soon as the player has named the track, or once it has waited long enough

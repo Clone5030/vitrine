@@ -206,3 +206,18 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
     SGLog(@"lyrics: pick dropped for %@, back to %@, %lu lines", trackID, automatic.credit, (unsigned long)automatic.lines.count);
     show(trackID, automatic.credit, automatic.lines);
 }
+
+void SGLyricsFetchAgain(NSString *trackID) {
+    if (!trackID.length) return;
+    SGLog(@"lyrics: %@ fetched again, everything kept for it forgotten", trackID);
+    [sg_chosen removeObjectForKey:trackID];
+    [sg_automatic removeObjectForKey:trackID];
+    [sg_asks removeObjectForKey:trackID];
+    SGLyricsCacheDelete(trackID);
+    SGLyricsRestoreKept(trackID, nil);
+    SGMusixmatchForget(trackID);
+    SGSpicyLyricsForget(trackID);
+    SGKaraokeAskAgain(trackID);
+    // The lyrics page drops its lines on this and takes the answer as it comes.
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:trackID];
+}
