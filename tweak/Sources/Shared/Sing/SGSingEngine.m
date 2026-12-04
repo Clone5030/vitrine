@@ -17,7 +17,7 @@ enum {
 // stay above the reserve with room for a window that comes in late.
 static const double kLeadPerModelTime = 1.5, kLeadSpare = 0.75;
 // The vocals come in and go out over this long, so the switch and the lead filling do not click.
-static const float kFadeSeconds = 0.1f;
+static const float kFadeSeconds = 0.4f;   // the stage glides in and out over this: a switch is a slow level change, not a dip
 // Changes in what Spotify's clock runs ahead of what plays, kept for SGSingEngineLeadAt: a fill or two's worth, as
 // it is read soon after each report; and the moments last asked about, kept for as long as their report stands.
 enum { kHistory = 1024, kAsked = 8 };
@@ -27,8 +27,10 @@ enum { kHistory = 1024, kAsked = 8 };
 // model's time and the spare) reaches just as each window lands. Time spent so after the vocals were first in comes
 // out of a budget, renewed by that long with the vocals in throughout; spent, the engine gives up (SGSingEngineGaveUp).
 // While a faster copy is on its way (SGSingEngineHoldBudget) none is spent, and the budget starts full once it is in.
-static const uint64_t kReserve = kSGSingRate * 12 / 100;
+static const uint64_t kReserve = kSGSingRate / 2;   // more than the fade, so the glide out ends on separated sound
 static const uint64_t kReturn = kSGSingEngineHop;
+// After a flush or a start the vocals come in only with this much separated ahead, so they do not flip in and out while it refills.
+static const uint64_t kReturnFresh = kSGSingRate * 6;
 static const uint64_t kBudget = kSGSingRate * 8;
 static const uint64_t kWarm = kSGSingRate * 12;   // after a flush the lead refills and the stage restarts: that start is not falling behind
 // The RMS under which a chunk of the vocals stem counts as quiet (about -54 dBFS): the large model does not run on it.
@@ -68,6 +70,9 @@ struct SGSingEngine {
     atomic_uint balanceBits;      // the lead/backing balance, 0 to 1, 0.5 the middle
     atomic_bool mixing, gaveUp;   // the render's, for the stats and Sing.x
     atomic_bool freshBudget;      // switched on again: the render starts the budget over
+    atomic_bool budgetSpent;      // the render's: the budget ran out; karaWork rests the stage and tries again, paced
+    _Atomic double flushAskedAt;  // when the last flush was asked, until the first sound after it is heard
+    atomic_int firstSoundMs;      // that wait in ms plus 1 (0 when none), told by karaWork
     atomic_bool budgetHeld;       // a faster copy is on its way: falling behind spends no budget
     _Atomic uint64_t spent;       // the render's `recovering`, for the stats
     _Atomic uint64_t dropped;     // frames of held sound never played: flushes
@@ -315,13 +320,14 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     if (mixing && (!working || ahead < (int64_t)(kReserve + frames))) {
         mixing = false;
         engine->steady = 0;
-    } else if (!mixing && working && ahead >= (int64_t)kReturn) {
+    } else if (!mixing && working && ahead >= (int64_t)(engine->established ? kReturn : kReturnFresh)) {
         mixing = engine->established = true;
     }
     if (mixing) {
         engine->steady += frames;
         if (engine->steady >= kBudget) engine->recovering = 0;
-    } else if (capped || atomic_load_explicit(&engine->budgetHeld, memory_order_relaxed) || atomic_load_explicit(&engine->karaHeld, memory_order_relaxed)) {
+    } else if (capped || atomic_load_explicit(&engine->budgetHeld, memory_order_relaxed) || atomic_load_explicit(&engine->karaHeld, memory_order_relaxed)
+               || atomic_load_explicit(&engine->karaOffSeconds, memory_order_relaxed) > 0) {
         // Short of vocals for the cap or a hold, not the model: none of the budget is spent.
         engine->recovering = 0;
     } else if (warming) {
@@ -329,7 +335,12 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         engine->recovering = 0;
     } else if (working && engine->established) {
         engine->recovering += frames;
-        if (engine->recovering >= kBudget) atomic_store_explicit(&engine->gaveUp, true, memory_order_relaxed);
+        if (engine->recovering >= kBudget) {
+            // Short of vocals for the whole budget: the song is not given up on. The stage rests and tries again, paced (karaWork).
+            engine->recovering = 0;
+            engine->established = false;
+            atomic_store_explicit(&engine->budgetSpent, true, memory_order_release);
+        }
     }
     atomic_store_explicit(&engine->mixing, mixing, memory_order_relaxed);
     atomic_store_explicit(&engine->spent, engine->recovering, memory_order_relaxed);
@@ -446,6 +457,17 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     engine->otherGain = otherTo;
     engine->leadGain = leadTo;
     engine->backGain = backTo;
+    // The first sound heard after a flush: how long it took from the flush to a non-silent buffer.
+    double askedAt = atomic_load_explicit(&engine->flushAskedAt, memory_order_relaxed);
+    if (askedAt > 0 && !atomic_load_explicit(&engine->flushAsked, memory_order_relaxed)) {
+        float peak = 0;
+        for (UInt32 k = 0; k < frames; k++) peak = fmaxf(peak, fmaxf(fabsf(left[k]), fabsf(right[k])));
+        if (peak > 0.001f) {
+            double waitedMs = (CFAbsoluteTimeGetCurrent() - askedAt) * 1000;
+            atomic_store_explicit(&engine->flushAskedAt, 0, memory_order_relaxed);
+            if (waitedMs < 30000) atomic_store_explicit(&engine->firstSoundMs, (int)waitedMs + 1, memory_order_relaxed);
+        }
+    }
     played += frames;
     atomic_store_explicit(&engine->played, played, memory_order_release);
     if (dry) atomic_fetch_add_explicit(&engine->dryFrames, dry, memory_order_relaxed);
@@ -638,6 +660,9 @@ static void *karaWork(void *argument) {
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
     int lapseStreak = 0;
+    unsigned seenGeneration = UINT_MAX;
+    double spentBackoff = 10;   // how long the stage rests after the budget ran out: 10 s, doubling while it keeps happening, up to 30 s
+    CFAbsoluteTime lastSpentAt = 0;
     CFAbsoluteTime lastLapseAt = 0;
     NSString *lastLapse = [NSUserDefaults.standardUserDefaults stringForKey:@"SGSingLastLapse"];
     if (lastLapse.length) {
@@ -645,6 +670,26 @@ static void *karaWork(void *argument) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"SGSingLastLapse"];
     }
     while (atomic_load(&engine->alive)) {
+        int firstSound = atomic_exchange_explicit(&engine->firstSoundMs, 0, memory_order_relaxed);
+        if (firstSound > 0) SGSingEngineNote([NSString stringWithFormat:@"first sound after flush: %d ms", firstSound - 1]);
+        // A flush moves what plays at once; the coverage it had is void then, not behind (it is not a trip).
+        unsigned flushes = atomic_load_explicit(&engine->generation, memory_order_acquire);
+        if (flushes != seenGeneration) {
+            seenGeneration = flushes;
+            if (karaOn) SGSingEngineNote(@"stage restarted: a flush cleared what it had covered");
+            karaOn = false;
+            karaEnd = 0;
+        }
+        // The vocals fell short for the whole budget: the song plays as it is for a while, then the stage tries again.
+        if (atomic_exchange_explicit(&engine->budgetSpent, false, memory_order_acq_rel)) {
+            CFAbsoluteTime spentAt = CFAbsoluteTimeGetCurrent();
+            spentBackoff = spentAt - lastSpentAt < 120 ? fmin(spentBackoff * 2, 30) : 10;
+            lastSpentAt = spentAt;
+            cooldownUntil = spentAt + spentBackoff;
+            karaOn = false;
+            karaEnd = 0;
+            SGSingEngineNote([NSString stringWithFormat:@"short of vocals for 8 s: the song plays as it is, the stage tries again in %.0f s", spentBackoff]);
+        }
         uint64_t seen = atomic_load_explicit(&engine->karaEpoch, memory_order_acquire);
         if (seen != epoch) {
             epoch = seen;
@@ -1400,6 +1445,7 @@ void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds) {
 
 void SGSingEngineFlush(SGSingEngine *engine) {
     atomic_store(&engine->freshBudget, true);   // a flush starts the short-of-vocals budget over
+    atomic_store_explicit(&engine->flushAskedAt, CFAbsoluteTimeGetCurrent(), memory_order_relaxed);
     atomic_store(&engine->flushAsked, true);
 }
 
