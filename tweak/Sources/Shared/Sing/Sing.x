@@ -1511,6 +1511,12 @@ static void readHeat(void) {
 static NSDictionary *sg_npShown, *sg_npPending, *sg_npEnd;
 static CFAbsoluteTime sg_npShownAt;
 static BOOL sg_npTitleArmed, sg_npEndArmed, sg_npEndNil;
+// The name of the track a title hold began on, and until when its name coming again is left out: Spotify posts the old
+// name again, with the new track's length and time, after the new name (build 73, Tick-Tack into Cherish (My Love): the
+// lock screen showed Tick-Tack at 0:11 of 2:56 for 15 s while Cherish played).
+static NSString *sg_npOldTitle;
+static CFAbsoluteTime sg_npOldUntil;
+static BOOL sg_npStaleTold;
 
 // `info` as it stands `since` seconds on: the elapsed time run on at its rate, never past the duration.
 static NSDictionary *npAdvance(NSDictionary *info, CFAbsoluteTime since) {
@@ -1533,6 +1539,12 @@ static double npRemaining(NSDictionary *info, CFAbsoluteTime since) {
     NSNumber *elapsed = npAdvance(info, since)[MPNowPlayingInfoPropertyElapsedPlaybackTime];
     if (![duration isKindOfClass:NSNumber.class] || ![elapsed isKindOfClass:NSNumber.class] || duration.doubleValue <= 0) return -1;
     return duration.doubleValue - elapsed.doubleValue;
+}
+
+// The length `info` gives its track, -1 when it gives none.
+static double npLength(NSDictionary *info) {
+    NSNumber *length = info[MPMediaItemPropertyPlaybackDuration];
+    return [length isKindOfClass:NSNumber.class] ? length.doubleValue : -1;
 }
 
 %hook MPNowPlayingInfoCenter
@@ -1575,24 +1587,51 @@ static double npRemaining(NSDictionary *info, CFAbsoluteTime since) {
         return;
     }
     NSString *title = info[MPMediaItemPropertyTitle], *shown = sg_npShown[MPMediaItemPropertyTitle];
+    // The name of the track that just ended, posted again after the new one's (Spotify does, with the new track's length
+    // and time): during the hold, the track shown is that one, and no post for it lets the hold go; after the hold, the
+    // track shown is the new one, and the old name with the new length is not held a second time. A post for a seek or a
+    // pause on the new track has its own name, and is not this.
+    double length = npLength(info), shownLength = npLength(sg_npShown);
+    BOOL sameLength = length >= 0 && shownLength >= 0 && fabs(length - shownLength) < 0.5;
+    BOOL oldName = title && lead > 1.0
+        && ((sg_npTitleArmed && [title isEqualToString:shown])
+            || (!sg_npTitleArmed && sg_npOldTitle && [title isEqualToString:sg_npOldTitle] && ![title isEqualToString:shown]
+                && sameLength && CFAbsoluteTimeGetCurrent() < sg_npOldUntil));
+    if (oldName) {
+        if (!sg_npStaleTold) {
+            sg_npStaleTold = YES;
+            debugEvent(@"now playing: the name of the track that just ended came again, left out");
+        }
+        NSDictionary *counting = npAdvance(sg_npShown, sg_npShownAt);
+        sg_npShown = [counting copy];
+        sg_npShownAt = stamp;
+        %orig(counting);
+        return;
+    }
     if (title && shown && ![title isEqualToString:shown] && lead > 1.0) {
         // The new track's name ahead of its sound: the heard one stays, counting on, and the new one shows when it plays.
         sg_npPending = [post copy];
         if (!sg_npTitleArmed) {
             sg_npTitleArmed = YES;
+            sg_npOldTitle = shown;
+            sg_npStaleTold = NO;
             double delay = left >= 0.2 && left <= lead + 3.0 ? left : lead;
             debugEvent([NSString stringWithFormat:@"now playing: the new track held %.1f s, the heard one stays", delay]);
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 sg_npTitleArmed = NO;
                 NSDictionary *pending = sg_npPending;
                 sg_npPending = nil;
-                if (!pending) return;
+                if (!pending) {
+                    debugEvent(@"now playing: the hold ended with no new track waiting");
+                    return;
+                }
                 SPTPlayerState *fresh = SGPlayerState();
                 double heardNow = fresh ? fresh.position : -1;
                 NSMutableDictionary *out = [pending mutableCopy];
                 if (heardNow >= 0) out[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(heardNow);
                 sg_npShown = [out copy];
                 sg_npShownAt = CFAbsoluteTimeGetCurrent();
+                sg_npOldUntil = sg_npShownAt + 10;
                 debugEvent([NSString stringWithFormat:@"now playing: the new track shown at %.1f s", heardNow]);
                 [self setNowPlayingInfo:out];
             });
@@ -1665,8 +1704,6 @@ static double npRemaining(NSDictionary *info, CFAbsoluteTime since) {
     if (runsOn() > 1) SGLog(@"sing: Runs on was %ld, which is gone, so it is Automatic", (long)runsOn());
     if (runsOn() != 1) [defaults removeObjectForKey:SGKeySingComputeUnits];
     for (NSString *key in @[SGKeySingComputeUnitsBefore, @"spotifyglass.sing.gpuStuckOn", @"spotifyglass.sing.oneModel"]) [defaults removeObjectForKey:key];
-    // The 489 MB model this one replaces, deleted off the main thread once this one is in (kept and run until then).
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ SGSingRemoveOldModel(); });
     dispatch_async(dispatch_get_main_queue(), ^{
         static SGSingTrackWatcher *watcher;
         watcher = [SGSingTrackWatcher new];
