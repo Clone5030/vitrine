@@ -655,6 +655,18 @@ static void *karaWork(void *argument) {
             SGSingEngineNote([NSString stringWithFormat:@"stride now %.2f s (thermal %s)", (double)stride / kSGSingRate, heatName(heat)]);
             lastStrideNote = stride;
         }
+        // With the whole song going to the large model the vocal worker only republishes how far the sound was pulled, and as
+        // a thread of its own it is the first thing iOS slows once the screen is locked: its copy of `vocalEnd` then froze while
+        // the song played on, and this thread read "behind" for good. It publishes the same value itself.
+        if (stride && balance > 0.501f) {
+            uint64_t pulled = atomic_load(&engine->written);
+            os_unfair_lock_lock(&engine->readyLock);
+            if (atomic_load(&engine->karaEpoch) == epoch) {
+                if (pulled > atomic_load_explicit(&engine->vocalEnd, memory_order_acquire)) atomic_store_explicit(&engine->vocalEnd, pulled, memory_order_release);
+                publishReady(engine);
+            }
+            os_unfair_lock_unlock(&engine->readyLock);
+        }
         uint64_t end = atomic_load_explicit(&engine->vocalEnd, memory_order_acquire);
         uint64_t played = atomic_load_explicit(&engine->played, memory_order_relaxed);
         CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
