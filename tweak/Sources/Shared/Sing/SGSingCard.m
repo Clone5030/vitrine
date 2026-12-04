@@ -1,7 +1,6 @@
 // The top of the Sing page (SingSettings.m): the song Spotify has (else the last one played, else Not Playing,
 // Shared/Player/SGLastTrack.h), its title and artist gliding when too long, what Sing is doing in words, two lines
-// that trace the loudness of the vocals and of the rest of the song as heard, play and pause, and a tall slider for
-// the vocals' level; under the card, three stops for the level.
+// that trace the loudness of the vocals and of the rest of the song as heard, and play and pause.
 //
 // The lines are read from the engine thirty times a second (SGSingReadLevels: a few atomic reads, measured on its
 // worker), in every run loop mode so they move on while the page scrolls. They move as the engine's own tenths
@@ -12,8 +11,7 @@
 //
 // Reading the lines is how Sing knows the page shows ("the lines" in its log are these two, not the lyrics' lines):
 // at As sung with Spatial voice off, where Sing otherwise rests, it separates the playing song while they are read,
-// so the lines move and the slider and the three stops are heard at once, and rests again a second after the last
-// read. The timer stops with the page off screen (popped, or covered by another page) and while Spotify is in the
+// so the lines move at once, and rests again a second after the last read. The timer stops with the page off screen (popped, or covered by another page) and while Spotify is in the
 // background. At any other level Sing separates whether the page shows or not. Every other gate
 // (the switch, the model, the heat, memory, Runs on, the model kept a minute after resting) stays Sing.x's.
 //
@@ -32,106 +30,12 @@ static const NSTimeInterval kTick = 0.1;
 // How often the lines are read, and the most tenths a glide catches up by before the rest is jumped.
 static const NSTimeInterval kPoll = 1.0 / 30;
 static const int kMostBehind = 2;
-static const float kLevelStep = 0.05f;   // the slider snaps to this, as the mic's does
-static const CGFloat kCardHeight = 232, kInset = 16, kColumn = 64;
+static const CGFloat kCardHeight = 232, kInset = 16;
 
 // Loudness as the lines draw it, 0 at -48 dB to 1 at -6 dB.
 static CGFloat height(float rms) {
     return rms > 0 ? fmax(0, fmin(1, (20 * log10(rms) + 48) / 42)) : 0;
 }
-
-#pragma mark - the level's slider
-
-// From gone at the bottom through as sung at the middle (a mark across it) to the vocals alone at the top.
-@interface SGSingLevelColumn : UIControl
-@property (nonatomic) float level;
-@end
-
-@implementation SGSingLevelColumn {
-    UIView *_fill, *_mark;
-    UIImageView *_glyph;
-    UISelectionFeedbackGenerator *_feedback;
-}
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
-    // Glass over the card's flat gray shows little of itself, so a light wash gives the track its shape.
-    UIView *glass = SGGlassFor(self, @selector(initWithFrame:));
-    glass.userInteractionEnabled = NO;
-    self.backgroundColor = [UIColor colorWithWhite:1 alpha:0.1];
-    _fill = [UIView new];
-    _fill.backgroundColor = [UIColor colorWithWhite:0.94 alpha:1];
-    _fill.userInteractionEnabled = NO;
-    [self addSubview:_fill];
-    _mark = [UIView new];
-    _mark.backgroundColor = [UIColor colorWithWhite:1 alpha:0.35];
-    _mark.userInteractionEnabled = NO;
-    [self addSubview:_mark];
-    _glyph = SGSymbolView(@"music.mic", 20, UIImageSymbolWeightSemibold, 28);
-    [self addSubview:_glyph];
-    self.clipsToBounds = YES;
-    _feedback = [UISelectionFeedbackGenerator new];
-    self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Vocals";
-    self.accessibilityTraits = UIAccessibilityTraitAdjustable;
-    return self;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGSize size = self.bounds.size;
-    SGShapeGlass(SGGlassFor(self, @selector(initWithFrame:)), size.width / 2, YES);
-    self.layer.cornerRadius = size.width / 2;
-    self.layer.cornerCurve = kCACornerCurveContinuous;
-    CGFloat filled = size.height * self.level / 2;
-    _fill.frame = CGRectMake(0, size.height - filled, size.width, filled);
-    _mark.frame = CGRectMake(size.width * 0.3, size.height / 2 - 0.5, size.width * 0.4, 1);
-    _mark.backgroundColor = self.level > 1 ? [UIColor colorWithWhite:0 alpha:0.25] : [UIColor colorWithWhite:1 alpha:0.35];
-    _glyph.center = CGPointMake(size.width / 2, size.height - size.width / 2);
-    // Dark over the fill, light over the glass.
-    _glyph.tintColor = filled > size.width / 2 + 12 ? UIColor.blackColor : UIColor.whiteColor;
-}
-
-- (void)setLevel:(float)level {
-    _level = fmaxf(0, fminf(level, 2));
-    self.accessibilityValue = SGSingLevelText(_level);
-    [self setNeedsLayout];
-}
-
-- (void)setAndSend:(float)level {
-    level = roundf(level / kLevelStep) * kLevelStep;
-    if (level == _level) return;
-    // A tick at each stop the segments below name.
-    if (floorf(level) != floorf(_level) || level == 2) [_feedback selectionChanged];
-    self.level = level;
-    [self sendActionsForControlEvents:UIControlEventValueChanged];
-}
-
-- (float)levelAt:(UITouch *)touch {
-    CGFloat y = [touch locationInView:self].y;
-    return (float)(2 * (1 - y / self.bounds.size.height));
-}
-
-- (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    [_feedback prepare];
-    [self setAndSend:[self levelAt:touch]];
-    return YES;
-}
-
-- (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    [self setAndSend:[self levelAt:touch]];
-    return YES;
-}
-
-- (void)accessibilityIncrement {
-    [self setAndSend:self.level + 2 * kLevelStep];
-}
-
-- (void)accessibilityDecrement {
-    [self setAndSend:self.level - 2 * kLevelStep];
-}
-
-@end
 
 #pragma mark - the card
 
@@ -157,8 +61,6 @@ static CGFloat height(float rms) {
     UIView *_graph;
     CAShapeLayer *_rest, *_vocals;
     UIButton *_play;
-    SGSingLevelColumn *_column;
-    UISegmentedControl *_stops;
     SGSingSongElement *_song;
     NSTimer *_timer;
     float _drawnVocals[kHistory + 1], _drawnRest[kHistory + 1];   // the levels the lines show now
@@ -223,12 +125,6 @@ static CGFloat height(float rms) {
     [_play addTarget:self action:@selector(playTapped) forControlEvents:UIControlEventTouchUpInside];
     [_card addSubview:_play];
 
-    _column = [SGSingLevelColumn new];
-    [_column addTarget:self action:@selector(levelMoved) forControlEvents:UIControlEventValueChanged];
-
-    _stops = [[UISegmentedControl alloc] initWithItems:@[@"Sing along", @"Original", @"Vocals only"]];
-    [_stops addTarget:self action:@selector(stopPicked) forControlEvents:UIControlEventValueChanged];
-
     _song = [[SGSingSongElement alloc] initWithAccessibilityContainer:_card];
     __weak typeof(self) weakSelf = self;
     _song.activate = ^{ [weakSelf explainState]; };
@@ -249,20 +145,16 @@ static CGFloat height(float rms) {
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    CGFloat stops = 0;
     CGFloat text = _title.font.lineHeight + _artist.font.lineHeight + _state.font.lineHeight;
-    return CGSizeMake(size.width, 12 + MAX(kCardHeight - 60, text + 108) + 12 + stops + 8);
+    return CGSizeMake(size.width, 12 + MAX(kCardHeight - 60, text + 108) + 12 + 8);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, side = 16;
-    CGFloat stopsHeight = 0;
-    CGFloat cardHeight = self.bounds.size.height - 12 - 12 - stopsHeight - 8;
+    CGFloat cardHeight = self.bounds.size.height - 12 - 12 - 8;
     _card.frame = CGRectMake(side, 12, width - 2 * side, cardHeight);
-    _stops.frame = CGRectMake(side, CGRectGetMaxY(_card.frame) + 12, width - 2 * side, stopsHeight);
     CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset;
-    _column.frame = CGRectMake(inner - kInset - kColumn, kInset, kColumn, cardHeight - 2 * kInset);
     CGFloat y = kInset + 2;
     for (UIView *label in @[_title, _artist, _state]) {
         CGFloat lineHeight = [(UIFont *)[label valueForKey:@"font"] lineHeight];
@@ -271,7 +163,7 @@ static CGFloat height(float rms) {
     }
     _play.frame = CGRectMake(kInset, cardHeight - kInset - 48, 48, 48);
     SGShapeGlass(SGGlassFor(_play, @selector(addSubview:)), 24, YES);
-    _graph.frame = CGRectMake(0, y + 8, inner - kInset - kColumn - 6, CGRectGetMinY(_play.frame) - y - 16);
+    _graph.frame = CGRectMake(0, y + 8, inner - kInset, CGRectGetMinY(_play.frame) - y - 16);
     for (CAShapeLayer *line in @[_rest, _vocals]) line.frame = _graph.bounds;
     _graph.layer.mask.frame = _graph.bounds;
     [self drawLines:NO];
@@ -315,10 +207,6 @@ static CGFloat height(float rms) {
     _artist.text = artist;
     SGSingState state = SGSingCurrentState();
     NSString *words = SGSingStatusText();
-    float stored = SGSingLevel();
-    if (state == SGSingStateSinging) {
-        (void)stored;
-    }
     if (SGSingStatusDetail()) words = [words stringByAppendingString:@"  ⓘ"];
     if (![_state.text isEqualToString:words]) _state.text = words;
     _state.textColor = state == SGSingStateSinging ? SGGreen() : state == SGSingStateFailed || state == SGSingStateHot ? UIColor.systemOrangeColor : SGGrey();
@@ -333,16 +221,11 @@ static CGFloat height(float rms) {
     _play.enabled = player != nil;
     _play.accessibilityLabel = playing ? @"Pause" : @"Play";
 
-    if (!_column.tracking) _column.level = SGSingLevel();
-    float level = _column.level;
-    NSInteger stop = level == 0 ? 0 : level == 1 ? 1 : level == 2 ? 2 : UISegmentedControlNoSegment;
-    if (_stops.selectedSegmentIndex != stop) _stops.selectedSegmentIndex = stop;
-
     _song.accessibilityLabel = _shown.artist.length ? [NSString stringWithFormat:@"%@, %@", title, artist] : title;
-    _song.accessibilityValue = [NSString stringWithFormat:@"Karaoke: %@. Vocals: %@", SGSingStatusText(), SGSingLevelText(level)];
+    _song.accessibilityValue = [NSString stringWithFormat:@"Karaoke: %@", SGSingStatusText()];
     _song.accessibilityHint = SGSingStatusDetail() ? @"Double-tap for more about Karaoke's state." : nil;
     _song.accessibilityTraits = SGSingStatusDetail() ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
-    _song.accessibilityFrameInContainerSpace = CGRectMake(0, 0, CGRectGetMinX(_column.frame), CGRectGetMinY(_play.frame));
+    _song.accessibilityFrameInContainerSpace = CGRectMake(0, 0, _card.bounds.size.width, CGRectGetMinY(_play.frame));
 }
 
 - (void)tick {
@@ -436,21 +319,9 @@ static CGFloat height(float rms) {
     else [player pause:nil];
 }
 
-- (void)levelMoved {
-    SGSetSingLevel(_column.level);
-    [self refresh];
-}
-
-- (void)stopPicked {
-    if (_stops.selectedSegmentIndex == UISegmentedControlNoSegment) return;
-    SGSetSingLevel((float)_stops.selectedSegmentIndex);
-    _column.level = (float)_stops.selectedSegmentIndex;
-    [self refresh];
-}
-
 - (void)stateTapped:(UITapGestureRecognizer *)tap {
     CGPoint at = [tap locationInView:_card];
-    if (at.y > CGRectGetMaxY(_state.frame) + 8 || at.x > CGRectGetMinX(_column.frame)) return;
+    if (at.y > CGRectGetMaxY(_state.frame) + 8) return;
     [self explainState];
 }
 
