@@ -917,7 +917,7 @@ static void drainEngineNotes(void) {
     for (NSString *note in SGSingEngineDrainNotes()) {
         if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
         [sg_debugEvents addObject:note];
-        if (sg_debugEvents.count > 60) [sg_debugEvents removeObjectAtIndex:0];
+        if (sg_debugEvents.count > 150) [sg_debugEvents removeObjectAtIndex:0];
         atomic_store(&sg_telemetryKick, true);
     }
 }
@@ -931,13 +931,31 @@ static void debugNote(NSString *text) {
     if (!sg_debugEvents) sg_debugEvents = [NSMutableArray array];
     [sg_debugEvents addObject:[NSString stringWithFormat:@"%@ %@", [format stringFromDate:NSDate.date], text]];
     atomic_store(&sg_telemetryKick, true);
-    if (sg_debugEvents.count > 60) [sg_debugEvents removeObjectAtIndex:0];
+    if (sg_debugEvents.count > 150) [sg_debugEvents removeObjectAtIndex:0];
 }
 
 static void debugEvent(NSString *text) {
     @synchronized (debugLock()) {
         debugNote(text);
     }
+}
+
+// The lyrics clock, every 5 s while Karaoke is on and at each switch between the separated and the plain sound: the lead
+// the engine holds now, the lead the hooks take off (as of the clock line), Spotify's own position and the heard one.
+static void clockEvent(SGSingEngine *engine, SPTPlayerState *player) {
+    static BOOL wasMixing;
+    static CFAbsoluteTime lastAt;
+    if (!engine || !player || !SGSingOn()) return;
+    SGSingEngineStats stats = SGSingEngineReadStats(engine);
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    BOOL switched = stats.mixing != wasMixing;
+    if (!switched && now - lastAt < 5) return;
+    wasMixing = stats.mixing;
+    lastAt = now;
+    double raw = rawPosition(player), lineLead = SGSingLeadOf(player), heard = player.position;
+    debugEvent([NSString stringWithFormat:@"clock %@%@: live lead %.2f s, lead at the line %.2f s, Spotify %.2f s, heard %.2f s, dropped %.1f s, %.1f s since a flush%@",
+                switched ? @"switch to " : @"", stats.mixing ? @"separated" : @"plain", stats.lead, lineLead, raw, heard, stats.dropped,
+                sg_lastFlush > 0 ? now - sg_lastFlush : -1.0, player.isPaused ? @", paused" : @""]);
 }
 
 static void debugSample(SGSingEngine *engine) {
@@ -1289,6 +1307,7 @@ static void tick(void) {
     logClock(engine);
     logAheadStops(engine);
     debugSample(engine);
+    clockEvent(engine, player);
     telemetryTick();
     if (state == SGSingStateSinging) sg_sangThisTrack = YES;
     // A Neural Engine copy that failed a window (Core ML's error) is given up on for the launch. One that is only slow
