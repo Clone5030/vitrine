@@ -1062,6 +1062,7 @@ static void *karaWork(void *argument) {
         // window that lets the lead leak through is overruled by the other. The pick glides between blocks. The inline
         // karaoke path has always done this; the threaded path blended evenly and the lead leaked, most audible on a lone voice.
         float quietA = -1, quietTarget = 1, seamWorst = 1;
+        bool levelRestart = !karaOn;   // the graph's levels restart once for a chunk that starts a run, not at every sample of it
         int seamBad = 0, seamBlocks = 0;
         const uint64_t kQuietBlock = 441;
         for (uint64_t i = 0; i < chunkN; i++) {
@@ -1107,7 +1108,10 @@ static void *karaWork(void *argument) {
             // The graph's lines on the whole song: the lead's loudness and what is left of the song, per tenth of a second, up to
             // where the next chunk no longer changes them (the voice model measures them otherwise, and it is not in this build).
             uint64_t levelEnd = chunkEnd - (chunkN > stride ? chunkN - stride : 0), levelFirst = (chunkStart + kLevelBlock - 1) / kLevelBlock;
-            if (!karaOn || levelNext < levelFirst) levelNext = levelFirst;
+            if (levelRestart || levelNext < levelFirst) {
+                levelNext = levelFirst;
+                levelRestart = false;
+            }
             for (; (levelNext + 1) * kLevelBlock <= levelEnd; levelNext++) {
                 double lead = 0, rest = 0;
                 for (uint64_t p = levelNext * kLevelBlock; p < (levelNext + 1) * kLevelBlock; p++) {
