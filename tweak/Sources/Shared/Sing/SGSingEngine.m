@@ -30,6 +30,7 @@ enum { kHistory = 1024, kAsked = 8 };
 static const uint64_t kReserve = kSGSingRate * 12 / 100;
 static const uint64_t kReturn = kSGSingEngineHop;
 static const uint64_t kBudget = kSGSingRate * 8;
+static const uint64_t kWarm = kSGSingRate * 12;   // after a flush the lead refills and the stage restarts: that start is not falling behind
 // The RMS under which a chunk of the vocals stem counts as quiet (about -54 dBFS): the large model does not run on it.
 static const double kQuietChunk = 0.002;
 // The loudness the Sing page draws: per tenth of a second of the song, kept for the last kLevelSlots of them.
@@ -95,6 +96,7 @@ struct SGSingEngine {
     bool established;             // the vocals have been in since the rings last started over or the work resumed
     bool wasWorking;              // the last render's: working resumed (after a heat hold, a new model) starts over
     uint64_t recovering, steady;  // frames short of vocals since they were in, and frames in with them since
+    uint64_t warm;                // frames left of the start-up grace after the rings start over: short of vocals there is not charged
     float voiceAngle;             // where the voice is now, gliding to voiceAngleBits
     float shadowLeft, shadowRight;   // the low-passes' last outputs, an ear each
     uint64_t ahead;               // the last entry made in `history`
@@ -158,6 +160,8 @@ static void startOver(SGSingEngine *engine) {
     engine->amount = 0;
     engine->karaMix = 0;
     engine->established = false;
+    engine->warm = kWarm;
+    engine->recovering = engine->steady = 0;
     atomic_store(&engine->mixing, false);
 }
 
@@ -305,6 +309,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         engine->recovering = engine->steady = 0;
     }
     engine->wasWorking = working;
+    bool warming = engine->warm > 0;
+    if (warming) engine->warm -= MIN(engine->warm, (uint64_t)frames);
     bool mixing = atomic_load_explicit(&engine->mixing, memory_order_relaxed);
     if (mixing && (!working || ahead < (int64_t)(kReserve + frames))) {
         mixing = false;
@@ -317,6 +323,9 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         if (engine->steady >= kBudget) engine->recovering = 0;
     } else if (capped || atomic_load_explicit(&engine->budgetHeld, memory_order_relaxed) || atomic_load_explicit(&engine->karaHeld, memory_order_relaxed)) {
         // Short of vocals for the cap or a hold, not the model: none of the budget is spent.
+        engine->recovering = 0;
+    } else if (warming) {
+        // The start after a flush: the lead refills and the stage covers again. Not charged, so a track change cannot spend the budget.
         engine->recovering = 0;
     } else if (working && engine->established) {
         engine->recovering += frames;
@@ -623,7 +632,8 @@ static void *karaWork(void *argument) {
     CFAbsoluteTime cooldownUntil = 0, lastBehind = 0;
     int tripCount = 0, lastReason = -1;
     CFAbsoluteTime waitSince = 0, lastWaitNote = 0;
-    CFAbsoluteTime lastChunkAt = CFAbsoluteTimeGetCurrent(), lastBeatNote = 0;
+    CFAbsoluteTime lastChunkAt = CFAbsoluteTimeGetCurrent(), lastBeatNote = 0, firstWaitSince = 0;
+    int beatsInHole = 0;
     uint64_t lastStrideNote = 0;
     bool lastHeldNote = false;
     double backoff = 3;   // how long the stage stays off after falling behind: 3 s, doubling while it keeps happening, up to 20 s
@@ -733,11 +743,17 @@ static void *karaWork(void *argument) {
         // Heartbeat: while the stage should be covering, a chunk is due every couple of seconds. A longer silence
         // says which condition starved it (the wait note alone never fired when the loop stalled for half a minute).
         if (stride && !held && !atomic_load_explicit(&engine->gaveUp, memory_order_relaxed) && now >= cooldownUntil
-            && now - lastChunkAt > 10 && now - lastBeatNote > 10) {
+            && now - lastChunkAt > 3 && now - lastBeatNote > 3 && beatsInHole < 5) {
             lastBeatNote = now;
-            SGSingEngineNote([NSString stringWithFormat:@"stage heartbeat: no chunk for %.0f s: covered %.2f s past what plays, separated vocals end %.2f s past, pulled %.2f s ahead, in the background %d",
+            beatsInHole++;
+            int64_t capNow = (int64_t)atomic_load_explicit(&engine->leadCap, memory_order_relaxed);
+            uint64_t hbChunk = (uint64_t)[karaoke chunkFrames];
+            SGSingEngineNote([NSString stringWithFormat:@"stage heartbeat: no chunk for %.0f s: covered %.2f s past what plays, separated vocals end %.2f s past, pulled %.2f s ahead, in the background %d, stage on %d, next chunk needs the sound to reach %.2f s past, chunk %.2f s, lead cap %.1f s, flush pending %d",
                               now - lastChunkAt, ((double)karaEnd - (double)played) / kSGSingRate, ((double)end - (double)played) / kSGSingRate,
-                              (double)(atomic_load_explicit(&engine->written, memory_order_relaxed) - played) / kSGSingRate, SGSingKaraokeBackgrounded() ? 1 : 0]);
+                              (double)(atomic_load_explicit(&engine->written, memory_order_relaxed) - played) / kSGSingRate, SGSingKaraokeBackgrounded() ? 1 : 0,
+                              karaOn ? 1 : 0, ((double)(karaOn ? karaEnd + stride : MAX(hbChunk, played)) - (double)played) / kSGSingRate,
+                              (double)hbChunk / kSGSingRate, capNow < 0 || capNow > (int64_t)kRing ? -1.0 : (double)capNow / kSGSingRate,
+                              atomic_load_explicit(&engine->flushAsked, memory_order_relaxed) ? 1 : 0]);
         }
         // Off, held, in the background or behind: the stage goes off and the vocals play as they are until a chunk covers
         // the newest of them.
@@ -777,6 +793,16 @@ static void *karaWork(void *argument) {
             usleep(active ? 20000 : 50000);
             continue;
         }
+        // A first chunk right after the rings start over would reach only the few frames the lead holds, behind what plays by the
+        // time it is done: it covers nothing and the stage lapses. It waits for the lead to hold 3 s (at most 4 s of waiting).
+        if (!karaOn && end < played + 3 * kSGSingRate) {
+            if (!firstWaitSince) firstWaitSince = now;
+            if (now - firstWaitSince < 4) {
+                usleep(20000);
+                continue;
+            }
+        }
+        firstWaitSince = 0;
         waitSince = 0;
         uint64_t chunkEnd = wantEnd;
         uint64_t chunkStart = chunkEnd - chunkN;
@@ -873,7 +899,8 @@ static void *karaWork(void *argument) {
         // Quietest wins: where two chunks overlap, each 10 ms block takes the window that put less lead into the song, so a
         // window that lets the lead leak through is overruled by the other. The pick glides between blocks. The inline
         // karaoke path has always done this; the threaded path blended evenly and the lead leaked, most audible on a lone voice.
-        float quietA = -1, quietTarget = 1;
+        float quietA = -1, quietTarget = 1, seamWorst = 1;
+        int seamBad = 0, seamBlocks = 0;
         const uint64_t kQuietBlock = 441;
         for (uint64_t i = 0; i < chunkN; i++) {
             uint64_t position = chunkStart + i, index = position % kRing;
@@ -893,6 +920,13 @@ static void *karaWork(void *argument) {
                         eOld += (double)engine->leadLeft[ringIndex] * engine->leadLeft[ringIndex] + (double)engine->leadRight[ringIndex] * engine->leadRight[ringIndex];
                     }
                     float ratio = (float)(eNew / (eOld + 1e-9));   // energy ratio, 1 = the same
+                    // Backing only: the lead is what the render takes out of the song, so the window that put LESS lead in is the
+                    // one that lets it leak. There the louder lead wins; the ratio is turned around so the same pick below serves.
+                    float rawRatio = ratio;
+                    if (mix) ratio = (float)((eOld + 1e-9) / (eNew + 1e-9));
+                    seamBlocks++;
+                    if (rawRatio > 2.0f || rawRatio < 0.5f) seamBad++;
+                    if (fabsf(logf(fmaxf(rawRatio, 1e-3f))) > fabsf(logf(fmaxf(seamWorst, 1e-3f)))) seamWorst = rawRatio;
                     float u = fminf(1, fmaxf(0, (ratio - 0.64f) / 0.9f));
                     quietTarget = u < 0.5f ? 1 + (a - 1) * (u * 2) : a * (1 - (u - 0.5f) * 2);
                     if (quietA < 0) quietA = quietTarget;
@@ -927,6 +961,10 @@ static void *karaWork(void *argument) {
                 atomic_store_explicit(&slot->block, levelNext + 1, memory_order_release);
             }
         }
+        if (seamBad > 0) {
+            // The overlap with the chunk before disagreed a lot: how many 10 ms blocks, and the worst new-to-old lead energy.
+            chunkLogAdd([NSString stringWithFormat:@"chunk %llu seam: %d of %d blocks differ more than 2x (worst new/old lead energy %.2f), %s wins", chunks + 1, seamBad, seamBlocks, seamWorst, mix ? "the louder lead" : "the quieter lead"]);
+        }
         os_unfair_lock_lock(&engine->readyLock);
         bool current = atomic_load(&engine->karaEpoch) == epoch;
         if (current) {
@@ -940,6 +978,7 @@ static void *karaWork(void *argument) {
             karaEnd = chunkEnd;
             karaOn = true;
             lastChunkAt = CFAbsoluteTimeGetCurrent();
+            beatsInHole = 0;
             if (karaEnd >= played + 4 * kSGSingRate) lapseStreak = 0;   // coverage is holding again
         }
     }
@@ -1348,6 +1387,7 @@ void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds) {
 }
 
 void SGSingEngineFlush(SGSingEngine *engine) {
+    atomic_store(&engine->freshBudget, true);   // a flush starts the short-of-vocals budget over
     atomic_store(&engine->flushAsked, true);
 }
 
