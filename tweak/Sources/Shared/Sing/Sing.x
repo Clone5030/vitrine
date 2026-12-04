@@ -611,13 +611,22 @@ void SGSetSingLevel(float level) {
     updateRest();
 }
 
-float SGSingBalance(void) {
-    return 1;   // this build has one mode: the backing only, the lead taken out
+// The lead's volume, 0 (the lead taken out, which is how Karaoke has always played) to 1 (the song as it is): the one
+// control this build has. The engine takes it as the balance's right half: balance 1 is the lead out, 0.5 the lead as sung.
+float SGSingLeadVolume(void) {
+    id stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingLeadVolume];
+    float lead = stored ? [stored floatValue] : 0;
+    return fmaxf(0, fminf(lead, 1));
 }
 
-void SGSetSingBalance(float balance) {
-    balance = 1;
-    [NSUserDefaults.standardUserDefaults setFloat:balance forKey:SGKeySingBalance];
+float SGSingBalance(void) {
+    return 1 - SGSingLeadVolume() / 2;
+}
+
+void SGSetSingLeadVolume(float lead) {
+    lead = fmaxf(0, fminf(lead, 1));
+    [NSUserDefaults.standardUserDefaults setFloat:lead forKey:SGKeySingLeadVolume];
+    float balance = 1 - lead / 2;
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetBalance(engine, balance);
     if (fabsf(balance - 0.5f) > 0.001f && SGSingOn() && !sg_resting) SGSingKaraokeEnsure();
