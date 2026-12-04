@@ -767,8 +767,9 @@ NSString *SGSingStatusDetail(void) {
             return runsOnNote();
         case SGSingStateBehind: {
             SGSingEngine *engine = atomic_load(&sg_engine);
-            double ms = engine ? SGSingEngineReadStats(engine).averageMS : 0;
-            return [NSString stringWithFormat:@"The voice model takes %.1f s for every 1.5 s of song on this iPhone, so the vocals stay in until it catches up. %@",
+            // This build separates with the lead/backing model (the voice model rests), so its chunk time is the number.
+            double ms = engine ? SGSingEngineReadStats(engine).karaAverageMS : 0;
+            return [NSString stringWithFormat:@"The lead/backing model takes %.1f s for every 1.5 s of song on this iPhone, so the vocals stay in until it catches up. %@",
                     ms / 1000, runsOnNote()];
         }
         case SGSingStateHot:
@@ -1032,6 +1033,9 @@ NSString *SGSingDebugReport(void) {
 #ifndef SG_TELEMETRY_URL
 #define SG_TELEMETRY_URL ""
 #endif
+#ifndef SG_BUILD_ID
+#define SG_BUILD_ID "dev"
+#endif
 
 // The opt-in debug report sender: the report text, a time, the build and a random install id, to the address the build
 // was made with (SG_TELEMETRY_URL, empty in a build made without one). Nothing is sent with the switch off. The report
@@ -1057,7 +1061,7 @@ static void telemetryTick(void) {
     }
     SPTPlayerState *playing = SGPlayerState();
     NSString *song = [NSString stringWithFormat:@"%@ · %@", playing.track.trackTitle ?: @"?", playing.track.artistName ?: @"?"];
-    NSMutableString *body = [NSMutableString stringWithFormat:@"install %@ · build %s · %@ · app %@ · now: %@\n%@", install, SG_VERSION,
+    NSMutableString *body = [NSMutableString stringWithFormat:@"install %@ · build %s (%s) · %@ · app %@ · now: %@\n%@", install, SG_VERSION, SG_BUILD_ID,
                       [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone],
                       sg_active ? @"in front" : @"in the background", song, SGSingDebugReport()];
     NSArray<NSString *> *trace = SGSingEngineDrainTrace();
