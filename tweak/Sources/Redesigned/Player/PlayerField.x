@@ -55,7 +55,7 @@ NSArray<NSString *> *SGRPlayerBackgroundNames(void) {
 // the field: an animated artwork's clip, which covers it (PlayerMotion.x), or the Visualizer's hills, which are
 // the one thing moving.
 static BOOL fieldHeld(void) {
-    return SGPlayerState().isPaused || SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing();
+    return SGShownPlayerState().isPaused || SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing();
 }
 
 void SGRPlayerHoldField(void) {
@@ -160,7 +160,7 @@ static UIImage *settledCover(UIScrollView *list) {
 static void publishCover(void) {
     UIImage *cover = settledCover(sg_coverList);
     if (!cover) return;
-    NSString *uri = SGURIString(SGPlayerState().track.URI);
+    NSString *uri = SGURIString(SGShownPlayerState().track.URI);
     if (!uri || (cover == sg_lastCover && [uri isEqualToString:sg_lastCoverURI])) return;
     sg_lastCover = cover;
     sg_lastCoverURI = uri;
@@ -253,7 +253,7 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
     if (!SGRedesignedUI()) return;
     %init;
     sg_coverWatcher = [SGRPlayerCoverWatcher new];
-    SGAddPlayerStateObserver(sg_coverWatcher);
+    SGAddShownPlayerStateObserver(sg_coverWatcher);
     [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         showArtwork(sg_field, YES);
     }];
