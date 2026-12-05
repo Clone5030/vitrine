@@ -69,7 +69,7 @@ static void poll(void) {
     SGSingEngine *engine = sg_engine;
     os_unfair_lock_unlock(&sg_telemetryLock);
     if (!active) return;
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGPlayerStateReal();
     NSString *track = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     if (![track isEqualToString:sg_lastTrack]) {
@@ -125,7 +125,7 @@ static void post(void) {
     __block NSString *song = @"?";
     dispatch_sync(dispatch_get_main_queue(), ^{
         where = UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? @"in front" : @"in the background";
-        SPTPlayerState *state = SGPlayerState();
+        SPTPlayerState *state = SGPlayerStateReal();
         song = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
     });
     NSString *stamp = [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone
