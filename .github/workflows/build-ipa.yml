@@ -12,6 +12,11 @@ on:
         default: artifacts
         type: choice
         options: [artifacts, filebin, both]
+      telemetry_url:
+        description: "Debug report address (optional)"
+        required: false
+        default: ""
+        type: string
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -46,6 +51,9 @@ jobs:
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
       - run: make release
+        env:
+          SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
+          SG_RUN_ID: ${{ github.run_id }}
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'
