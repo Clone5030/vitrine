@@ -431,7 +431,7 @@ static BOOL coveredBySheet(void) {
 // Whether the clock runs: the lines up with the controls, the song playing with the app in front, no finger
 // on the player and VoiceOver off (which keeps the controls up, and starts the clock again when it goes).
 static BOOL mayCount(void) {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     UIView *host = sg_host;
     return SGRLyricsHideMode() != SGRLyricsHideOff && sg_open && !sg_alone && !sg_touching && host.window && state && !state.isPaused
         && !UIAccessibilityIsVoiceOverRunning()
@@ -935,7 +935,7 @@ BOOL SGRPlayerLyricsNone(void) {
     Class djHeader = SGRDJClass(@"DJMHeaderElementsUnitViewController");
     if (djHeader) { %init(SGRDJHeaderFadeHooks, SGRDJHeaderFadeUnit = djHeader); }
     sg_watcher = [SGRPlayerLyricsWatcher new];
-    SGAddPlayerStateObserver(sg_watcher);
+    SGAddShownPlayerStateObserver(sg_watcher);
     // In the background the controls stay up; back in front the clock starts again.
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         setAlone(NO, NO);
