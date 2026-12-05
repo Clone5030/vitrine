@@ -954,6 +954,8 @@ static void debugEvent(NSString *text) {
     }
 }
 
+void SGSingDebugEvent(NSString *text) { debugEvent(text); }
+
 // The lyrics clock, every 5 s while Karaoke is on and at each switch between the separated and the plain sound: the lead
 // the engine holds now, the lead the hooks take off (as of the clock line), Spotify's own position and the heard one.
 static void clockEvent(SGSingEngine *engine, SPTPlayerState *player) {
@@ -1237,6 +1239,8 @@ static void releaseHold(NSString *why) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!sg_holdShown) return;
         sg_holdShown = nil;
+        sg_lastTold = nil;   // the old state is told no more, so the retell below cannot hold it again
+        sg_lastToldTrack = nil;
         debugEvent([NSString stringWithFormat:@"in-app hold: released (%@)", why]);
         SGRetellPlayerState();
     });
@@ -1247,6 +1251,8 @@ static SPTPlayerState *singHoldLens(SPTPlayerState *state) {
     if (sg_holdShown) {
         if (!state.isPaused && CFAbsoluteTimeGetCurrent() < sg_holdUntil) return sg_holdShown;
         sg_holdShown = nil;
+        sg_lastTold = nil;
+        sg_lastToldTrack = nil;
         debugEvent(state.isPaused ? @"in-app hold: released (a pause)" : @"in-app hold: released (time up)");
     }
     NSString *track = SGURIString(state.track.URI);
@@ -1266,6 +1272,8 @@ static SPTPlayerState *singHoldLens(SPTPlayerState *state) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (sg_holdShown != held) return;
                 sg_holdShown = nil;
+                sg_lastTold = nil;
+                sg_lastToldTrack = nil;
                 debugEvent(@"in-app hold: released (time up)");
                 SGRetellPlayerState();
             });
@@ -1380,10 +1388,38 @@ static BOOL sg_routeLost, sg_routePaused;
 static double sg_routeHeard = -1, sg_routeLead;
 static CFAbsoluteTime sg_routeLostAt;
 
+// Build 76, log only (no re-sync): what the audio session says after any route change, and Spotify's own position, the
+// heard one and the held lead right then and 0.5, 1.5 and 3 s later with the wall time between, so a stall after a
+// switch (the output not pulling for a second or two while the clock runs on) shows as raw moving slower than the wall.
+static void routeProbe(NSString *when, CFAbsoluteTime began, double firstRaw, double firstWall) {
+    SPTPlayerState *state = SGPlayerState();
+    AVAudioSession *session = AVAudioSession.sharedInstance;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    double raw = state ? rawPosition(state) : -1, heard = state ? state.position : -1;
+    double wall = now - began;
+    debugEvent([NSString stringWithFormat:@"route probe %@: wall %.2f s, Spotify's own %.2f s (moved %.2f s since the change, wall moved %.2f s), heard %.2f s, held lead %.2f s, %@, output latency %.0f ms, buffer %.0f ms, %.0f Hz",
+                when, wall, raw, firstRaw >= 0 && raw >= 0 ? raw - firstRaw : -1.0, now - firstWall, heard, SGSingHeldLead(),
+                state.isPaused ? @"paused" : @"playing", session.outputLatency * 1000, session.IOBufferDuration * 1000, session.sampleRate]);
+}
+
+static void routeProbes(void) {
+    SPTPlayerState *state = SGPlayerState();
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    double raw = state ? rawPosition(state) : -1;
+    routeProbe(@"at the change", began, raw, began);
+    for (NSNumber *after in @[@0.5, @1.5, @3.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            routeProbe([NSString stringWithFormat:@"+%.1f s", after.doubleValue], began, raw, began);
+        });
+    }
+}
+
 static void routeChanged(AVAudioSessionRouteChangeReason reason) {
     if (!atomic_load(&sg_engine)) return;
     NSArray *outputs = [AVAudioSession.sharedInstance.currentRoute.outputs valueForKey:@"portType"];
     SGLog(@"sing: the route changed (reason %lu), now %@", (unsigned long)reason, [outputs componentsJoinedByString:@", "]);
+    debugEvent([NSString stringWithFormat:@"route change: reason %lu, now %@", (unsigned long)reason, [outputs componentsJoinedByString:@", "]]);
+    routeProbes();
     if (reason != AVAudioSessionRouteChangeReasonOldDeviceUnavailable) return;
     // The device it played on is gone and iOS pauses Spotify. The held lead is kept (build 75), unless Spotify's own
     // output change flushes it; the first play after is checked against the heard position (the watcher).
