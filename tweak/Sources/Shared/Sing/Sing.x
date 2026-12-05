@@ -1647,7 +1647,10 @@ static void readHeat(void) {
     double position = rawPosition(self);
     if (position < 0) return position;
     double lead = SGSingLeadOf(self);
-    return lead != 0 ? MAX(0, position - lead) : position;
+    position = lead != 0 ? MAX(0, position - lead) : position;
+    // The old track's state told to the screens during the hold runs on past its end; its time stops at its length.
+    if (self == sg_holdShown && self.duration > 0) position = MIN(position, self.duration);
+    return position;
 }
 %end
 
