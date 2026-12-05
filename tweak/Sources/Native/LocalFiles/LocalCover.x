@@ -43,7 +43,7 @@ static void fill(UIImageView *view) {
     if (!view) return;
     BOOL ours = view.image && view.image == objc_getAssociatedObject(view, &kImageKey);
     if (view.image && !ours) return;
-    SPTPlayerTrack *track = SGPlayerState().track;
+    SPTPlayerTrack *track = SGShownPlayerState().track;
     NSString *uri = SGURIString(track.URI);
     if (ours && [uri isEqualToString:objc_getAssociatedObject(view, &kTrackKey)]) return;
     UIImage *cover = SGLocalFileFallbackCover(track);
@@ -61,7 +61,7 @@ static void fill(UIImageView *view) {
 static BOOL nothingToFill(void) {
     // A weak table's count can still include freed views; enumeration skips them.
     for (__unused UIView *view in sg_filled) return NO;
-    return !SGLocalFileIs(SGURIString(SGPlayerState().track.URI));
+    return !SGLocalFileIs(SGURIString(SGShownPlayerState().track.URI));
 }
 
 static void fillFront(UIScrollView *list) {
@@ -117,7 +117,7 @@ static void fillFront(UIScrollView *list) {
     %init;
     static SGLocalCoverWatcher *watcher;
     watcher = [SGLocalCoverWatcher new];
-    SGAddPlayerStateObserver(watcher);
+    SGAddShownPlayerStateObserver(watcher);
     SGRequireClasses(@[
         @"_TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView",
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView",
