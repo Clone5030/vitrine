@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <MediaPlayer/MediaPlayer.h>
 #import <os/lock.h>
 #import "Shared/Player/PlayerState.h"
 #import "SGSingEngine.h"
@@ -23,6 +24,7 @@ static int sg_windowFrames;
 static SGSingEngine *sg_engine;
 static CFAbsoluteTime sg_lastWindow, sg_lastPost, sg_lastClock;
 static NSString *sg_lastTrack;
+static double sg_lastHeard = -1, sg_lastDuration;
 static BOOL sg_started;
 
 static NSString *clockText(void) {
@@ -69,16 +71,32 @@ static void poll(void) {
     if (!active) return;
     SPTPlayerState *state = SGPlayerState();
     NSString *track = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
+    SGSingEngineStats stats = SGSingEngineReadStats(engine);
     if (![track isEqualToString:sg_lastTrack]) {
+        // A track change is reported with the last one's end still held: what that moment looks like, for the song-end
+        // question. The heard clock (the hooked position) and the lock screen's now playing should not run ahead.
+        if (sg_lastTrack) {
+            event([NSString stringWithFormat:@"end: %@ last heard %.1f of %.1f s, %.2f s of it still held (cap %.2f), separated ahead %.2f s", sg_lastTrack, sg_lastHeard, sg_lastDuration, stats.lead, stats.leadCap, stats.ready]);
+            // The screens all follow the reported track; the audio is the held tail until it plays out.
+            if (stats.lead > 0.5 && sg_lastHeard > 0) {
+                event([NSString stringWithFormat:@"flip: showing %@ while the audio is still %@ for about %.0f s", track, sg_lastTrack, stats.lead]);
+            }
+        }
         sg_lastTrack = track;
-        SGSingEngineStats stats = SGSingEngineReadStats(engine);
-        event([NSString stringWithFormat:@"track: %@ (heard %.1f of %.1f s, lead %.2f s)", track, state.position, state.duration, stats.lead]);
+        NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+        NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
+        event([NSString stringWithFormat:@"track: %@ (UI position %.2f of %.1f s, lock screen %@ at %.1f s, lead %.2f s, separated ahead %.2f s)",
+               track, state.position, state.duration, info[MPMediaItemPropertyTitle] ?: @"?", elapsed ? elapsed.doubleValue : -1.0, stats.lead, stats.ready]);
     }
+    sg_lastHeard = state.position;
+    sg_lastDuration = state.duration;
     if (now - sg_lastClock >= kClockEvery) {
         sg_lastClock = now;
-        SGSingEngineStats stats = SGSingEngineReadStats(engine);
-        event([NSString stringWithFormat:@"clock: heard %.1f of %.1f s, lead %.2f s (target %.2f), separated ahead %.2f s, dropped %.1f s%@",
-               state.position, state.duration, stats.lead, stats.targetLead, stats.ready, stats.dropped, state.isPaused ? @", paused" : @""]);
+        stats = SGSingEngineReadStats(engine);
+        event([NSString stringWithFormat:@"clock: heard %.1f of %.1f s, lead %.2f s (target %.2f%@), separated ahead %.2f s, dropped %.1f s%@",
+               state.position, state.duration, stats.lead, stats.targetLead,
+               stats.leadCap < 30 ? [NSString stringWithFormat:@", cap %.2f", stats.leadCap] : @"",
+               stats.ready, stats.dropped, state.isPaused ? @", paused" : @""]);
     }
 }
 
