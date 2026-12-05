@@ -117,6 +117,8 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count);
 void SGSetSingIgnoresHeat(BOOL ignores);
 // Seconds of Spotify's sound Sing holds ahead of what plays now, as the render thread left it; 0 when none.
 double SGSingHeldLead(void);
+// One line into the debug report's Recent events (and the telemetry post), from any thread, for the other pages' logs.
+void SGSingDebugEvent(NSString *text);
 // The Karaoke page's debug report: the engine's counters, what the watch saw of it, and its last events, as text to read and copy.
 NSString *SGSingDebugReport(void);
 // The seconds to take off `state`'s position for what is heard: the lead held when the clock's line `state` is on
