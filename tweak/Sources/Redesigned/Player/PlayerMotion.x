@@ -226,7 +226,7 @@ static UIBlurEffect *blurEffect(void) {
     [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
-    SGAddPlayerStateObserver(self);
+    SGAddShownPlayerStateObserver(self);
     return self;
 }
 
@@ -418,7 +418,7 @@ static UIBlurEffect *blurEffect(void) {
 - (void)updateMotion {
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     BOOL may = self.window && front && !SGRPlayerIsTransitioning() && !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled
-        && !SGPlayerState().isPaused;
+        && !SGShownPlayerState().isPaused;
     if (may) [_player play];
     else [_player pause];
     // A paused player still draws the clip's first frame, so the count runs whenever it is on screen in front.
