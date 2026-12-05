@@ -641,7 +641,7 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
 // Axis 1 is bin-major with the two channels interleaved (bin f of channel c at 2f + c), the last axis real then imaginary,
 // n_fft 2048, hop 441, a periodic Hann window, centered with reflect padding, T read off the model's input (201 frames for
 // two seconds). Stem 0 is the lead vocal (rows 0 to 2049); the backing is the vocals less the lead. The engine runs it
-// once per kANStride frames, the chunks overlapping by half.
+// once per stride (build 76: three eighths of a window), the chunks overlapping by five eighths.
 enum {
     kANFFT = 2048,
     kANHop = 441,
@@ -731,7 +731,9 @@ static BOOL anPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
     _lock = OS_UNFAIR_LOCK_INIT;
     _frames = anFramesOf(model);
     _chunk = (_frames - 1) * kANHop;
-    _stride = _chunk / 2;   // half a window: each sound is heard away from the edges of a window, where the model has least context
+    // Build 76: three eighths of a window, rounded down to a whole hop (0.75 s of a 2 s window), so the chunks overlap by
+    // five eighths (1.25 s): each sound is heard away from the edges of a window, where the model has least context.
+    _stride = (_chunk * 3 / 8 / kANHop) * kANHop;
     _forward = vDSP_DFT_zrop_CreateSetup(NULL, kANFFT, vDSP_DFT_FORWARD);
     _inverse = vDSP_DFT_zrop_CreateSetup(_forward, kANFFT, vDSP_DFT_INVERSE);
     size_t padded = (size_t)_chunk + 2 * kANPad, floats = (size_t)2 * kANBins * _frames * 2;
@@ -769,7 +771,7 @@ static BOOL anPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
 
 - (int)chunkFrames { return _chunk; }
 - (int)strideFrames {
-    // Half a window at every thermal state the stage runs in: at thermal fair a longer stride halved the overlap and the
+    // Three eighths of a window (build 76) at every thermal state the stage runs in: at thermal fair a longer stride halved the overlap and the
     // lead came through between chunks. From thermal serious the engine holds the stage off altogether.
     return _stride;
 }
