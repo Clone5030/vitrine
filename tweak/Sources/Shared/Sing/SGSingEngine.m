@@ -1257,13 +1257,15 @@ static void *karaWork(void *argument) {
         atomic_store(&engine->karaAverageMicroseconds, karaAverage);
         uint64_t overlap = karaOn && karaEnd > chunkStart ? karaEnd - chunkStart : 0;
         uint64_t shift = overlap ? chunkN - overlap : 0;
-        // Quietest wins: where two chunks overlap, each 10 ms block takes the window that put less lead into the song, so a
-        // window that lets the lead leak through is overruled by the other. The pick glides between blocks. The inline
-        // karaoke path has always done this; the threaded path blended evenly and the lead leaked, most audible on a lone voice.
+        // Quietest wins: where two chunks overlap, each 100 ms block takes the window that put less lead into the song, so a
+        // window that lets the lead leak through is overruled by the other. The pick glides between blocks over 50 ms (build
+        // 78; it was 10 ms blocks and a 5 ms glide, which switched between two estimates of the voice fast enough to click).
+        // The inline karaoke path has always done this; the threaded path blended evenly and the lead leaked, most audible on a
+        // lone voice.
         float quietA = -1, quietTarget = 1, seamWorst = 1;
         bool levelRestart = !karaOn;   // the graph's levels restart once for a chunk that starts a run, not at every sample of it
         int seamBad = 0, seamBlocks = 0;
-        const uint64_t kQuietBlock = 441;
+        const uint64_t kQuietBlock = 4410;
         for (uint64_t i = 0; i < chunkN; i++) {
             uint64_t position = chunkStart + i, index = position % kRing;
             // Where the new chunk and the one before overlap, each counts by how far from its own edges the sound is.
@@ -1286,14 +1288,19 @@ static void *karaWork(void *argument) {
                     // one that lets it leak. There the louder lead wins; the ratio is turned around so the same pick below serves.
                     float rawRatio = ratio;
                     if (mix) ratio = (float)((eOld + 1e-9) / (eNew + 1e-9));
-                    seamBlocks++;
-                    if (rawRatio > 2.0f || rawRatio < 0.5f) seamBad++;
-                    if (fabsf(logf(fmaxf(rawRatio, 1e-3f))) > fabsf(logf(fmaxf(seamWorst, 1e-3f)))) seamWorst = rawRatio;
+                    // Only blocks with sound count as seams: where both windows hold next to no lead (an intro, a rest) the
+                    // ratio is noise (rms under 0.001, -60 dBFS) and nobody can hear it differ.
+                    double span = (double)(MIN(chunkN, i + kQuietBlock) - i);
+                    if (eNew + eOld > 4.0 * span * 1e-6) {
+                        seamBlocks++;
+                        if (rawRatio > 2.0f || rawRatio < 0.5f) seamBad++;
+                        if (fabsf(logf(fmaxf(rawRatio, 1e-3f))) > fabsf(logf(fmaxf(seamWorst, 1e-3f)))) seamWorst = rawRatio;
+                    }
                     float u = fminf(1, fmaxf(0, (ratio - 0.64f) / 0.9f));
                     quietTarget = u < 0.5f ? 1 + (a - 1) * (u * 2) : a * (1 - (u - 0.5f) * 2);
                     if (quietA < 0) quietA = quietTarget;
                 }
-                quietA += (quietTarget - quietA) * (1.0f / 220.0f);
+                quietA += (quietTarget - quietA) * (1.0f / (float)(kQuietBlock / 2));
                 a = quietA;
             }
             engine->leadLeft[index] = engine->leadLeft[index] * (1 - a) + engine->karaLead[0][i] * a;
@@ -1327,7 +1334,7 @@ static void *karaWork(void *argument) {
             }
         }
         if (seamBad > 0) {
-            // The overlap with the chunk before disagreed a lot: how many 10 ms blocks, and the worst new-to-old lead energy.
+            // The overlap with the chunk before disagreed a lot: how many 100 ms blocks with sound, and the worst new-to-old lead energy.
             seamStat(seamBad, seamBlocks);
             chunkLogAdd([NSString stringWithFormat:@"chunk %llu seam: %d of %d blocks differ more than 2x (worst new/old lead energy %.2f), %s wins", chunks + 1, seamBad, seamBlocks, seamWorst, mix ? "the louder lead" : "the quieter lead"]);
         }
