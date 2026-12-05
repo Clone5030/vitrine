@@ -29,7 +29,7 @@ static NSHashTable<UIView *> *sg_tilts;
 static NSMapTable<UIView *, UIView *> *sg_covers;
 
 static CGFloat currentScale(void) {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     if (!state.isPaused) return 1;
     return SGRReduceMotion() ? 1 : kPausedScale;
 }
@@ -118,7 +118,7 @@ static __weak UIView *sg_hiddenCover, *sg_hiddenPlate;
 static BOOL sg_coverKeptHidden;
 
 void SGRPlayerSetCoverHidden(BOOL hidden) {
-    sg_hiddenCover.alpha = SGRReduceMotion() && SGPlayerState().isPaused ? 0.75 : 1;
+    sg_hiddenCover.alpha = SGRReduceMotion() && SGShownPlayerState().isPaused ? 0.75 : 1;
     sg_hiddenPlate.alpha = 1;
     sg_hiddenCover = sg_hiddenPlate = nil;
     sg_coverKeptHidden = hidden;
@@ -142,7 +142,7 @@ static void scaleEveryCover(BOOL animated) {
         for (UIView *tilt in tilts) {
             scaleCover(tilt, scale);
             UIView *cover = coverIn(tilt);
-            if (cover != sg_hiddenCover) cover.alpha = SGRReduceMotion() && SGPlayerState().isPaused ? 0.75 : 1;
+            if (cover != sg_hiddenCover) cover.alpha = SGRReduceMotion() && SGShownPlayerState().isPaused ? 0.75 : 1;
         }
     };
     if (animated) SGRAnimate(SGRReduceMotion() ? SGRMotionRespond : SGRMotionLayout, apply, nil);
@@ -370,7 +370,7 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
     sg_tilts = [NSHashTable weakObjectsHashTable];
     sg_covers = [NSMapTable weakToWeakObjectsMapTable];
     sg_artworkWatcher = [SGRPlayerArtworkWatcher new];
-    SGAddPlayerStateObserver(sg_artworkWatcher);
+    SGAddShownPlayerStateObserver(sg_artworkWatcher);
     SGRequireClasses(@[
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView",
         @"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl",
