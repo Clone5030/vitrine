@@ -54,7 +54,7 @@ static void probe(id player, id update) {
     BOOL paused = state.isPaused, loading = state.isLoading;
     NSString *next = @"-";
     id first = state.future.firstObject;
-    if ([first isKindOfClass:SPTPlayerTrack.class]) next = ((SPTPlayerTrack *)first).trackTitle ?: @"?";
+    if ([first respondsToSelector:@selector(trackTitle)]) next = [first trackTitle] ?: @"?";
 
     os_unfair_lock_lock(&sg_probeLock);
     BOOL changed = ![track isEqualToString:sg_probeTrack];
