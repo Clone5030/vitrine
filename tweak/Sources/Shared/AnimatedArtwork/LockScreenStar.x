@@ -110,7 +110,7 @@ static void arm(void) {
         %init;
         static SGLockScreenStar *observer;
         observer = [SGLockScreenStar new];
-        SGAddPlayerStateObserver(observer);
+        SGAddShownPlayerStateObserver(observer);
         // Heard on the writing thread and handed to main without waiting (AGENTS.md).
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
