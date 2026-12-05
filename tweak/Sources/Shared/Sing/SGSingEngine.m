@@ -643,7 +643,10 @@ void SGSingEngineRewindWrite(SGSingEngine *engine) {
 }
 
 // Every position back `frames` (a short seek back): the rings still hold that sound, so nothing is re-separated.
-// Never past `base` (what a flush started over is a different moment's) and never past `ready`.
+// The write side goes back to what plays (the stream hands the sound from there over again, as a RewindWrite:
+// kept the held lead ahead, the sound coming would land a lead behind its place). The separated sound ahead
+// stays, shifted back with every position. Never past `base` (what a flush started over is a different
+// moment's) and never past `ready`.
 void SGSingEngineRewind(SGSingEngine *engine, uint64_t frames) {
     uint64_t base = atomic_load_explicit(&engine->base, memory_order_relaxed);
     uint64_t played = atomic_load_explicit(&engine->played, memory_order_acquire);
@@ -651,8 +654,9 @@ void SGSingEngineRewind(SGSingEngine *engine, uint64_t frames) {
     uint64_t step = MIN(frames, played > base ? played - base : 0);
     step = MIN(step, ready);
     if (!step) return;
-    atomic_fetch_sub_explicit(&engine->played, step, memory_order_release);
-    atomic_fetch_sub_explicit(&engine->written, step, memory_order_release);
+    played -= step;
+    atomic_store_explicit(&engine->played, played, memory_order_release);
+    atomic_store_explicit(&engine->written, played, memory_order_release);
     atomic_fetch_sub_explicit(&engine->ready, step, memory_order_release);
     atomic_fetch_sub_explicit(&engine->base, step, memory_order_release);
     if (atomic_load(&engine->sleeping) && atomic_exchange(&engine->sleeping, false)) dispatch_semaphore_signal(engine->wake);
