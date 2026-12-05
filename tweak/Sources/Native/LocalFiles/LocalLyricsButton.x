@@ -20,7 +20,7 @@
 static NSHashTable<UIButton *> *sg_buttons;
 
 static BOOL playingLinked(void) {
-    return SGImportedLRCLinkedTo(SGURIString(SGPlayerState().track.URI)) != nil;
+    return SGImportedLRCLinkedTo(SGURIString(SGShownPlayerState().track.URI)) != nil;
 }
 
 static void showButtons(void) {
@@ -92,7 +92,7 @@ static void addButton(UIViewController *unit) {
     sg_buttons = [NSHashTable weakObjectsHashTable];
     static SGLocalLyricsButtons *observer;
     observer = [SGLocalLyricsButtons new];
-    SGAddPlayerStateObserver(observer);
+    SGAddShownPlayerStateObserver(observer);
     // An import for the track playing, or the delete of its file, changes the button with no new track.
     [NSNotificationCenter.defaultCenter addObserverForName:SGImportedLRCDidChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) { showButtons(); }];
