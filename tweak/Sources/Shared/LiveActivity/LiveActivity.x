@@ -190,7 +190,7 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     if (lines && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) lines = nil;
     *none = !lines && [sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID);
     NSInteger position = SGKaraokePositionMs();
-    if (position >= 0 && !SGPlayerState().isPaused) position += kRenderLeadMs;
+    if (position >= 0 && !SGShownPlayerState().isPaused) position += kRenderLeadMs;
     if (position >= 0) position -= SGKaraokeDelayMs();
     // With two voices at once, the one that came in first, and the one singing over it as the next.
     NSInteger index = SGKaraokeLeadLine(lines, position);
@@ -481,7 +481,7 @@ static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILA
     } else if ([action isEqualToString:@"like"]) {
         // The like reads the shared player state and the collection platform, which a launch in the background
         // can reach after the player has a track: only what is surely no track fails, the rest waits.
-        NSString *uri = SGURIString(SGPlayerState().track.URI);
+        NSString *uri = SGURIString(SGShownPlayerState().track.URI);
         if (SGLikePlayingTrack()) {
             reply[@"said"] = [NSString stringWithFormat:@"Added %@ to Liked Songs.", title];
         } else if (uri.length && ![uri hasPrefix:@"spotify:track:"]) {
