@@ -311,7 +311,7 @@ static BOOL predict(MLModel *model, MLDictionaryFeatureProvider *features, float
 
 #pragma mark - the large models (BS-RoFormer)
 
-// anvuew's and frazer's karaoke BS-RoFormers, converted to fp16 Core ML (scripts/convert-anvuew in the repo): the
+// anvuew's and frazer's karaoke BS-RoFormers, converted to fp16 Core ML (scripts/convert-anvuew-4s in the repo): the
 // vocals' spectrogram in, the lead vocal's masked spectrogram out, float [1, 4, 1025, 256] both ("spec" and "vocals"),
 // channels left real, left imaginary, right real, right imaginary. STFT: n_fft 2048, hop 512, a periodic Hann window,
 // centered with reflect padding, so 130560 frames (2.96 s) make 256 frames of 1025 bins. No normalization. The lead is
@@ -641,7 +641,7 @@ static BOOL rfPredict(MLModel *model, MLDictionaryFeatureProvider *features, flo
 // Axis 1 is bin-major with the two channels interleaved (bin f of channel c at 2f + c), the last axis real then imaginary,
 // n_fft 2048, hop 441, a periodic Hann window, centered with reflect padding, T read off the model's input (201 frames for
 // two seconds). Stem 0 is the lead vocal (rows 0 to 2049); the backing is the vocals less the lead. The engine runs it
-// once per stride (build 76: three eighths of a window), the chunks overlapping by five eighths.
+// once per stride (build 76: three eighths of a window, 0.75 s of a 2 s window; 1.5 s of the 4 s one), the chunks overlapping by five eighths.
 enum {
     kANFFT = 2048,
     kANHop = 441,
