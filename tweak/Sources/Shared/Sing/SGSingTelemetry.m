@@ -180,6 +180,10 @@ void SGSingTelemetryWindow(SGSingEngine *engine, double seconds, int windowFrame
     if (first) start();
 }
 
+void SGSingTelemetryEvent(NSString *text) {
+    event(text);
+}
+
 void SGSingTelemetryFailed(NSString *why) {
     if (!*SG_TELEMETRY_URL) return;
     os_unfair_lock_lock(&sg_telemetryLock);
