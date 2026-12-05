@@ -18,6 +18,8 @@ NSString *SGURIString(id uri);
 // Called when the track, the context, paused, playing, loading or shuffle changed, not for position.
 - (void)playerStateDidChange:(SPTPlayerState *)state;
 @optional
+// YES to be told the state as Spotify reported it, not as SGPlayerState() shows it (a held back track change, below).
+- (BOOL)wantsRealPlayerState;
 // Every accepted report, including position-only updates. Called before the change callback.
 - (void)playerStateDidReport:(SPTPlayerState *)state;
 @end
@@ -34,3 +36,14 @@ void SGSetPlayerStateLens(SPTPlayerState *(*lens)(SPTPlayerState *state));
 // Tells the now playing platform the last state again, through the lens, when what the lens shows has changed with no
 // new state from the core (the DJ's rows dragged). Main thread.
 void SGRetellPlayerState(void);
+
+// What is shown of the player: a track change Spotify reports as the last track's end is still held in what plays is
+// held back (SGSetPlayerStateHold), and everything that reads the player to show it (the now playing platform, the
+// observers above, -[SPTEsperantoPlayer state]) is given the last track's state until the end has played.
+// `hold` is given each state reported and returns the one to show (the state itself to show it as it is). It runs on any
+// thread and is called again for the same state.
+void SGSetPlayerStateHold(SPTPlayerState *(*hold)(SPTPlayerState *state));
+// The last state as Spotify reported it, which Sing's own timing is on; SGPlayerState() is the one shown.
+SPTPlayerState *SGPlayerStateReal(void);
+// Shows the last state again, now the hold has let go of it: observers and the now playing platform are told. Main thread.
+void SGPlayerStateHoldChanged(void);
