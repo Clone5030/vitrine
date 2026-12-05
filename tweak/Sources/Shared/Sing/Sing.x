@@ -27,8 +27,9 @@
 // before the last one ended: something new was played. The next track in the queue coming up to 12 s early is
 // crossfade, which keeps it. Until a seek or a skip lands (Spotify reports the target or the new track, or 5 s pass)
 // nothing is read ahead, as Spotify's mixer still hands over what came before it; and on the queue's last track the
-// lead drains a second before Spotify's decoder reaches the end, where Spotify may stop its output with it held
-// (SGSingEngineSetLeadCap).
+// lead drains before Spotify's decoder reaches the end, where Spotify may stop its output with it held
+// (SGSingEngineSetLeadCap). With a track after it nothing drains and the next song is read into the same rings. The
+// screens change to it when its first sound plays, not when Spotify reports it (holdState).
 //
 // The model is loaded by SGSingLoader.m, only while Spotify is active and the mic is on, and kept a minute after the
 // mic goes off: a CPU copy, then on Automatic a Neural Engine copy beside it, which runs the windows once it is in. From the thermal state Serious up the engine is held, plays the song as it is and lets the model go,
@@ -229,7 +230,7 @@ static BOOL readRefusal(void) {
         if ([port.portType isEqualToString:AVAudioSessionPortAirPlay]) refused = kOverAirPlay;
     }
     if (!refused && sg_elsewhere) refused = kElsewhere;
-    NSString *uri = SGURIString(SGPlayerState().track.URI);
+    NSString *uri = SGURIString(SGPlayerStateReal().track.URI);
     if (!refused && uri && ![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:local:"]) refused = kNotASong;
     if (refused == sg_refused || [refused isEqualToString:sg_refused]) return NO;
     sg_refused = refused;
@@ -397,7 +398,7 @@ static BOOL systemSpatial(void) {
 // Listens to the head while Sing is on, spatial voice is on and Spotify plays, and iOS does not hold the song in
 // place itself; otherwise the voice goes back ahead (HeadGestures hands a listener taken out nil).
 static void updateSpatial(void) {
-    SPTPlayerState *player = SGPlayerState();
+    SPTPlayerState *player = SGPlayerStateReal();
     BOOL wanted = SGSingOn() && !SGSingMissing() && SGSingSpatial() && player.isPlaying && !player.isPaused;
     BOOL listen = wanted && !systemSpatial();
     if (listen == sg_spatialListening) return;
@@ -877,7 +878,7 @@ static void logClock(SGSingEngine *engine) {
         [line appendFormat:@"; over %.1f s Spotify's mixer gave %.2f s, %.2f s played", elapsed, (double)(stats.written - before.written) / kSGSingRate,
                            (double)(stats.played - before.played) / kSGSingRate];
     }
-    SPTPlayerState *reported = SGPlayerState();
+    SPTPlayerState *reported = SGPlayerStateReal();
     id player = SGKaraokePlayer();
     SPTPlayerState *read = [player respondsToSelector:@selector(state)] ? [(id<SPTPlayer>)player state] : nil;
     NSArray *states = read && read != reported ? @[reported ?: (id)NSNull.null, read] : @[reported ?: (id)NSNull.null];
@@ -963,12 +964,10 @@ static const double kLandedNear = 0.3;
 static _Atomic CFAbsoluteTime sg_commandAt;   // 0 with none on its way
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
-// Near a track's end the lead drains to about the gap the flip shows with: the screens change about kSongEndFloor
-// seconds before the audio does, not a whole lead before. The floor stays above the two and a half seconds of a
-// track a separation window can never reach (window less hop): under it the tail plays unseparated before the
-// report (a floor of 2 stalled the separation about 9 s out on a long held lead). The margin keeps the decoder
-// ahead of the drain until the separation reaches the end; on the queue's last track the tail a window cannot
-// reach plays unseparated, the lead held to the decoder's end.
+// On the queue's last track the lead drains to about 3 s before the decoder's end, which keeps the decoder ahead of the
+// drain until the separation reaches the end; the tail a window cannot reach plays unseparated. With a track after it
+// nothing drains: the decoder reads on into the next song, the rings hold the two as one stream and the windows run
+// across the change, so the tail and the next start are separated (the screens flip by what plays, below).
 static const double kSongEndFloor = 3, kSongEndMargin = 3.5;
 
 // The track after this one, the same one on repeat; nil at the end of the queue.
@@ -986,7 +985,7 @@ static double sg_rewindTarget = -1;
 static double sg_rewindBack;   // the step back asked for, kept from the command: at the landing the position has moved already
 
 static void commanded(NSString *why, double target) {
-    double raw = rawPosition(SGPlayerState());
+    double raw = rawPosition(SGPlayerStateReal());
     if (target >= 0 && raw - target > 0 && raw - target <= kRewindBack) {
         sg_rewindTarget = target;
         sg_rewindBack = raw - target;
@@ -997,7 +996,7 @@ static void commanded(NSString *why, double target) {
         flush(why);
     }
     sg_commandTarget = target;
-    sg_commandTrack = SGURIString(SGPlayerState().track.URI);
+    sg_commandTrack = SGURIString(SGPlayerStateReal().track.URI);
     atomic_store(&sg_commandAt, CFAbsoluteTimeGetCurrent());
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLeadCap(engine, 0);
@@ -1005,19 +1004,109 @@ static void commanded(NSString *why, double target) {
 
 static void updateCap(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGPlayerStateReal();
     if (!engine) return;
     static BOOL wasLast;
     BOOL last = state.duration > 0 && !nextTrack(state) && !state.options.repeatingContext;
     if (last != wasLast) {
         wasLast = last;
-        SGLog(@"sing: %@", last ? @"the queue's last track: about 3 s of room is held to its end" : @"a track follows: the lead drains to about 3 s for the flip");
+        SGLog(@"sing: %@", last ? @"the queue's last track: about 3 s of room is held to its end" : @"a track follows: the decoder reads on into it, nothing drains");
     }
     double cap;
     if (atomic_load(&sg_commandAt)) cap = 0;
-    else if (state.duration > 0) cap = fmax(kSongEndFloor, state.duration - rawPosition(state) - kSongEndMargin);
+    else if (last) cap = fmax(kSongEndFloor, state.duration - rawPosition(state) - kSongEndMargin);
     else cap = INFINITY;
     SGSingEngineSetLeadCap(engine, cap);
+}
+
+#pragma mark - what is shown
+
+// Spotify reports the next track as its first frames are handed over, with the last one's end still held in what plays.
+// Shown as it is, the title, cover, lyrics and lock screen change a whole held lead before the sound does. So a change
+// reported with the end still held is not shown (Shared/Player/PlayerState.x): the last track's state stays what
+// everything shows until the clock of the new one (the lead held less its position) is at its first frame, which is the
+// moment the end has played. A skip, a seek, a pause, another change or kHoldMost seconds let go of it at once; with
+// nothing held (Sing off, a flush) the change is shown as it comes.
+static const double kHoldLeast = 1, kHoldMost = 15;
+static os_unfair_lock sg_holdLock = OS_UNFAIR_LOCK_INIT;
+static NSString *sg_shownTrack, *sg_holdTrack;
+static SPTPlayerState *sg_shownLast, *sg_holdOld;
+static CFAbsoluteTime sg_holdSince;
+
+// Seconds of the last track's end still held in what plays, for a state of the track after it.
+static double heldEnd(SPTPlayerState *state) {
+    double raw = rawPosition(state);
+    return raw < 0 ? 0 : SGSingLeadOf(state) - raw;
+}
+
+static void armRelease(double delay);
+
+static void checkRelease(void) {
+    os_unfair_lock_lock(&sg_holdLock);
+    BOOL pending = sg_holdOld != nil;
+    os_unfair_lock_unlock(&sg_holdLock);
+    if (!pending) return;
+    SPTPlayerState *real = SGPlayerStateReal();
+    double left = real ? heldEnd(real) : 0;
+    SGPlayerStateHoldChanged();
+    os_unfair_lock_lock(&sg_holdLock);
+    BOOL still = sg_holdOld != nil;
+    os_unfair_lock_unlock(&sg_holdLock);
+    if (still) armRelease(fmin(fmax(left, 0.05), 1));
+}
+
+static void armRelease(double delay) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((delay + 0.02) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ checkRelease(); });
+}
+
+static SPTPlayerState *holdState(SPTPlayerState *real) {
+    NSString *track = SGURIString(real.track.URI);
+    if (!track) return real;
+    SPTPlayerState *shown = real;
+    BOOL started = NO, released = NO;
+    double early = 0, heldFor = 0;
+    NSString *oldTitle = nil, *newTitle = real.track.trackTitle;
+    os_unfair_lock_lock(&sg_holdLock);
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (sg_holdOld) {
+        BOOL due = ![track isEqualToString:sg_holdTrack] || now - sg_holdSince > kHoldMost || real.isPaused != sg_holdOld.isPaused || heldEnd(real) <= 0.02;
+        if (due) {
+            heldFor = now - sg_holdSince;
+            oldTitle = sg_holdOld.track.trackTitle;
+            sg_holdOld = nil;
+            sg_holdTrack = nil;
+            sg_shownTrack = track;
+            sg_shownLast = real;
+            released = YES;
+        } else shown = sg_holdOld;
+    } else if (!sg_shownTrack || [track isEqualToString:sg_shownTrack]) {
+        sg_shownTrack = track;
+        sg_shownLast = real;
+    } else {
+        early = heldEnd(real);
+        if (sg_shownLast && !atomic_load(&sg_commandAt) && !real.isPaused && early > kHoldLeast && early < kHoldMost) {
+            sg_holdOld = sg_shownLast;
+            sg_holdTrack = track;
+            sg_holdSince = now;
+            oldTitle = sg_holdOld.track.trackTitle;
+            shown = sg_holdOld;
+            started = YES;
+        } else {
+            sg_shownTrack = track;
+            sg_shownLast = real;
+        }
+    }
+    os_unfair_lock_unlock(&sg_holdLock);
+    if (started) {
+        SGLog(@"sing: the change to %@ is reported with %.2f s of %@ still held: it is shown when that has played", newTitle, early, oldTitle);
+        SGSingTelemetryEvent([NSString stringWithFormat:@"flip held: %@ is shown after %.2f s, when %@ has played", newTitle, early, oldTitle]);
+        dispatch_async(dispatch_get_main_queue(), ^{ armRelease(early); });
+    }
+    if (released) {
+        SGLog(@"sing: %@ is shown, %.2f s after it was reported (%@ played out)", newTitle, heldFor, oldTitle);
+        SGSingTelemetryEvent([NSString stringWithFormat:@"flip shown: %@ after %.2f s held", newTitle, heldFor]);
+    }
+    return shown;
 }
 
 // The seek or skip on its way landed, or is given up on: the lead is read ahead again.
@@ -1062,7 +1151,7 @@ static void routeChanged(AVAudioSessionRouteChangeReason reason) {
     if (!atomic_load(&sg_engine)) return;
     NSArray *outputs = [AVAudioSession.sharedInstance.currentRoute.outputs valueForKey:@"portType"];
     SGLog(@"sing: the route changed (reason %lu), now %@", (unsigned long)reason, [outputs componentsJoinedByString:@", "]);
-    if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dropLead(@"the headphones it played on are gone", SGPlayerState());
+    if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) dropLead(@"the headphones it played on are gone", SGPlayerStateReal());
 }
 
 static void tick(void) {
@@ -1075,7 +1164,7 @@ static void tick(void) {
         sg_shownText = text;
         announce();
     }
-    SPTPlayerState *player = SGPlayerState();
+    SPTPlayerState *player = SGPlayerStateReal();
     if (player) {
         sg_lastRaw = rawPosition(player);
         sg_lastDuration = player.duration;
@@ -1155,6 +1244,10 @@ static void watch(void) {
 @end
 
 @implementation SGSingTrackWatcher
+// Sing's own timing is on what Spotify reported, not on what is shown.
+- (BOOL)wantsRealPlayerState {
+    return YES;
+}
 // A new track well before the last one's end was played, not reached: the lead is the old track's.
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (SGSingOn() && readRefusal()) {
@@ -1235,7 +1328,7 @@ static void readHeat(void) {
 // is nearer Spotify's own count than the heard one: one already taken through the hook above is left as it is.
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGPlayerStateReal();
     double lead = state ? SGSingLeadOf(state) : 0;
     NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
     if (fabs(lead) > 0.05 && [elapsed isKindOfClass:NSNumber.class]) {
@@ -1296,6 +1389,7 @@ static void readHeat(void) {
     if (!sg_outputReachable) SGLog(@"sing: Spotify's output cannot be watched, Sing cannot read its format");
     SGPlayerSetStage(stage);
     SGPlayerSetLeadReaders(SGSingHeldLead, SGSingLeadOf);
+    SGSetPlayerStateHold(holdState);
     sg_frontSeconds = SGSingSpatialFront();
     %init;
     SGRequireClasses(@[@"SPTPlayerState", @"SPTEsperantoPlayer"]);
