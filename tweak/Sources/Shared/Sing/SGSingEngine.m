@@ -683,6 +683,7 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
     return (SGSingEngineStats){
         .lead = SGSingEngineLead(engine),
         .targetLead = atomic_load(&engine->targetLead) / (double)kSGSingRate,
+        .leadCap = atomic_load(&engine->leadCap) / (double)kSGSingRate,
         .ready = ((double)ready - (double)played) / kSGSingRate,
         .averageMS = atomic_load(&engine->averageMicroseconds) / 1000.0,
         .voiceAngle = loadFloat(&engine->voiceAngleBits),
