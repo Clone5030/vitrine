@@ -634,6 +634,30 @@ void SGSingEngineFlush(SGSingEngine *engine) {
     atomic_store(&engine->flushAsked, true);
 }
 
+// The write side back to what plays: the lead's frames stay in the rings (the stream hands the same sound over again
+// into them), the separated sound ahead stays `ready`. The worker idles until `written` climbs back to it.
+void SGSingEngineRewindWrite(SGSingEngine *engine) {
+    uint64_t played = atomic_load_explicit(&engine->played, memory_order_acquire);
+    atomic_store_explicit(&engine->written, played, memory_order_release);
+    if (atomic_load(&engine->sleeping) && atomic_exchange(&engine->sleeping, false)) dispatch_semaphore_signal(engine->wake);
+}
+
+// Every position back `frames` (a short seek back): the rings still hold that sound, so nothing is re-separated.
+// Never past `base` (what a flush started over is a different moment's) and never past `ready`.
+void SGSingEngineRewind(SGSingEngine *engine, uint64_t frames) {
+    uint64_t base = atomic_load_explicit(&engine->base, memory_order_relaxed);
+    uint64_t played = atomic_load_explicit(&engine->played, memory_order_acquire);
+    uint64_t ready = atomic_load_explicit(&engine->ready, memory_order_acquire);
+    uint64_t step = MIN(frames, played > base ? played - base : 0);
+    step = MIN(step, ready);
+    if (!step) return;
+    atomic_fetch_sub_explicit(&engine->played, step, memory_order_release);
+    atomic_fetch_sub_explicit(&engine->written, step, memory_order_release);
+    atomic_fetch_sub_explicit(&engine->ready, step, memory_order_release);
+    atomic_fetch_sub_explicit(&engine->base, step, memory_order_release);
+    if (atomic_load(&engine->sleeping) && atomic_exchange(&engine->sleeping, false)) dispatch_semaphore_signal(engine->wake);
+}
+
 // The frames a flush asked for and not yet done will drop: the render may not run before it is read (Spotify paused).
 static uint64_t pendingDrop(SGSingEngine *engine) {
     if (!atomic_load_explicit(&engine->flushAsked, memory_order_acquire)) return 0;
