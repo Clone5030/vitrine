@@ -187,7 +187,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance) {
     }
     [center addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
-    SGAddPlayerStateObserver(self);
+    SGAddShownPlayerStateObserver(self);
     [self artworkChanged];
     [self draw];
     return self;
@@ -315,7 +315,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance) {
         // Without an expected end, the transition's ended notification brings it back.
         if (wait > 0) [self performSelector:@selector(updateMotion) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
     }
-    BOOL playing = !SGPlayerState().isPaused;
+    BOOL playing = !SGShownPlayerState().isPaused;
     [self setMoving:may && (playing || !self.settled)];
     [self setReading:may && playing];
 }
