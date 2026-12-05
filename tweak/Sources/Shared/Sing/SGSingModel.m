@@ -34,13 +34,16 @@ typedef struct {
 // The repo's folders (each with the README's table and, for the light one, a manifest.json; upload those exact
 // files, as a recompile changes coremldata.bin), the weights last so the small files fail first.
 enum { kFileCount = 5 };
+// The full model is anvuew's BS-RoFormer karaoke at a four-second window (its lead is what Sing takes out), the compiled
+// model's five files from this repo's anvuew-ane-4s-model release (kAnvuewRelease; the path's "/" is "__" there).
 static const SGSingFile kFullFiles[kFileCount] = {
-    {@"metadata.json", 2333, "101714d1a37ad29c70bf1705ec25ec99584c3cbce27f2245858ace06dacbfb44"},
-    {@"coremldata.bin", 388, "bcfd38a8b121681dfb9fdfe6f9d88ffb29068e0dd6d24d4012f4c3a7bdcbc81b"},
-    {@"analytics/coremldata.bin", 243, "55f78aab64f5b1250ce4d6016dff23aee43fb97feb77bbceab4e36b3d9ccffb3"},
-    {@"model.mil", 1346642, "957024c1075fe331f7ca3410b8bf5e2f83a58c61763caf154729829ce0a92d08"},
-    {@"weights/weight.bin", 209077208, "bb4a0effafb5121b9aaa5ea96371fa14d0d8dc30a5ae44a93e0c15a2f4077635"},
+    {@"metadata.json", 2286, "57ea97f04565cadbbe344624c58a6db8b83f06dbf441c4907f02e5ad5ddc6020"},
+    {@"coremldata.bin", 431, "b2d9508846fa256493491d7fd19fd76a0a4bef813996d4d6299bd77a4195fc55"},
+    {@"analytics/coremldata.bin", 243, "fb7c7863ac5a6c8b207d8fe147764284eb63e0799fec015da3f8d89fe5197e45"},
+    {@"model.mil", 2718292, "dfc4540c979c407323f79264da312ac530cc5f67063a7b12b2fab793e67693df"},
+    {@"weights/weight.bin", 108915410, "5741039787d3a14bc78b9039824117bde6cc213f71a9d6f99b311741a4c516b2"},
 };
+static NSString *const kAnvuewRelease = @"https://github.com/Clone5030/vitrine/releases/download/anvuew-ane-4s-model/";
 // Mini-BS-RoFormer-18M's vocals, harness/sing/export_light.py.
 static const SGSingFile kLightFiles[kFileCount] = {
     {@"metadata.json", 2383, "757200c870bd4c5e5b70130c9edbd60029bd81c779b504c57ddcd624597f30e9"},
@@ -59,7 +62,8 @@ typedef struct {
 
 // Indexed by SGSingModelKind. The full model's names are the ones it had before there was a choice.
 static const SGSingModelFiles kModels[] = {
-    {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kFullFiles},
+    // A folder of its own: the two-second model that was separator-ane.mlmodelc stays on the phone, untouched.
+    {@"separator-anvuew-4s.mlmodelc", @"download-anvuew-4s", @"spotifyglass.sing.anvuew4s.downloadPaused", kFullFiles},
     {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles},
 };
 // The old model's, checked by size only: it was checked as it came in.
@@ -239,7 +243,11 @@ static NSUInteger sg_removals[2];
 }
 
 - (NSURL *)fileURL {
-    return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", kRepo, self.model->folder, self.model->files[self.file].path]];
+    NSString *path = self.model->files[self.file].path;
+    if (self.model == &kModels[SGSingModelFull]) {
+        return [NSURL URLWithString:[kAnvuewRelease stringByAppendingString:[path stringByReplacingOccurrencesOfString:@"/" withString:@"__"]]];
+    }
+    return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", kRepo, self.model->folder, path]];
 }
 
 // The first file not already in the staging folder from an earlier try, or the move into place.
@@ -598,25 +606,8 @@ void SGSingDeleteOtherModel(void) {
 }
 
 void SGSingRemoveOldModel(void) {
-    // The bytes a stopped download kept were the old model's.
-    const SGSingModelFiles *full = &kModels[SGSingModelFull];
-    long long freed = 0;
-    BOOL left = removeAll(oldLeftovers(), &freed);
-    if (left) [NSUserDefaults.standardUserDefaults removeObjectForKey:full->pausedKey];
-    // The old model itself only once the full model is in: until then Karaoke runs on it. The light model is left alone.
-    BOOL there = [NSFileManager.defaultManager fileExistsAtPath:oldFolder().path], replaced = complete(full);
-    BOOL old = there && replaced && removeAll(@[oldFolder()], &freed);
-    NSString *size = [NSByteCountFormatter stringFromByteCount:freed countStyle:NSByteCountFormatterCountStyleFile];
-    if (old) SGLog(@"sing: the old voice model (separator.mlmodelc) is deleted, %@ freed; the full model is separator-ane.mlmodelc", size);
-    else if (left) SGLog(@"sing: what the old voice model's download left is deleted, %@ freed", size);
-    // Which model is in use: a FLEX build's dev copy of the new one comes before the old, and Light needs neither.
-    if (there && !replaced) {
-        SGLog(SGSingModelUpdateAvailable()
-              ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded, and Karaoke runs on it, on the CPU alone"
-              : SGSingChosenModel() == SGSingModelLight
-              ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; Voice model is Light, so it is not in use"
-              : @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; the dev copy is in use");
-    }
+    // No model file is deleted from the phone by this build: the older models stay where they are.
+    SGLog(@"sing: the older voice models are kept on the phone (this build deletes none)");
 }
 
 BOOL SGSingModelUpdateAvailable(void) {
