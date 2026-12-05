@@ -935,21 +935,21 @@ static NSString *kindName(SGSingKaraokeKind kind) {
 }
 
 static NSString *kindFolder(SGSingKaraokeKind kind) {
-    return kind == SGSingKaraokeKindAnvuew ? @"anvuew-ane" : @"kara2";
+    return kind == SGSingKaraokeKindAnvuew ? @"anvuew-ane-4s" : @"kara2";   // the 4 s window (T=401) of the anvuew model; the 2 s one is anvuew-ane
 }
 
 static NSString *kindURL(SGSingKaraokeKind kind) {
-    NSString *release = kind == SGSingKaraokeKindAnvuew ? @"anvuew-ane-model" : @"kara2-model";
+    NSString *release = kind == SGSingKaraokeKindAnvuew ? @"anvuew-ane-4s-model" : @"kara2-model";
     return [NSString stringWithFormat:@"https://github.com/Clone5030/vitrine/releases/download/%@/%@.mlpackage.zip", release, kindFolder(kind)];
 }
 
 static long long kindSize(SGSingKaraokeKind kind) {
-    return kind == SGSingKaraokeKindAnvuew ? 96624231 : 24426722;
+    return kind == SGSingKaraokeKindAnvuew ? 97773265 : 24426722;
 }
 
 static NSString *kindSHA(SGSingKaraokeKind kind) {
     switch (kind) {
-        case SGSingKaraokeKindAnvuew: return @"b2ba750f047f3ca703c6fd69ce761765afec95d05e93235bc9b5231c8f4b82d6";
+        case SGSingKaraokeKindAnvuew: return @"de33d33e6024b14dbacab49d6a6dae9e2e720c4ee746fd55f7a5634594de1da6";
         case SGSingKaraokeKindFrazer: break;
         case SGSingKaraokeKindKara2: break;
     }
