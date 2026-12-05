@@ -24,7 +24,7 @@
     if (!(self = [super init])) return nil;
     _begin = [begin copy];
     _found = [found copy];
-    SGAddPlayerStateObserver(self);
+    SGAddShownPlayerStateObserver(self);
     return self;
 }
 
@@ -62,7 +62,7 @@
 // observer is needed for the mode ending.
 - (void)fetchAhead {
     if (NSProcessInfo.processInfo.lowPowerModeEnabled) return;
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     id next = [future isKindOfClass:NSArray.class] ? [(NSArray *)future firstObject] : nil;
     if (![next isKindOfClass:objc_getClass("SPTPlayerTrack")]) return;
@@ -80,7 +80,7 @@
 - (void)restart {
     _track = nil;
     _walk++;
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     if (state) [self playerStateDidChange:state];
 }
 
