@@ -16,6 +16,11 @@
 //
 // Log lines ("probe:", through SGSingTelemetryEvent): track, stored, stored+50/400 ms, near, other (the probe of build
 // 86), and hold start, release (the reason), replay.
+//
+// Build 88 adds logging only, to find why the screens stayed on the old song after a replay (build 87): "held first"
+// (the first update held: its raw position, duration, speed, whether playing and how old its stamp is), the replayed
+// update in the release line, "next live" (the first update passed on after a release), and "emit" (every observer the
+// player tells, with its class, queue, and the new and old titles, for a change of title and for 2 s after a release).
 #import <MediaPlayer/MediaPlayer.h>
 #import <os/lock.h>
 #import <mach/mach_time.h>
@@ -70,6 +75,19 @@ static double heldEnd(SPTPlayerState *state) {
     return raw < 0 ? 0 : SGSingLeadOf(state) - raw;
 }
 
+static NSString *describe(id update) {
+    Class stateClass = NSClassFromString(@"SPTPlayerState");
+    if (!stateClass || ![update isKindOfClass:stateClass]) return @"(not a state)";
+    SPTPlayerState *s = update;
+    NSDate *at = s.timestamp;
+    double age = [at isKindOfClass:NSDate.class] ? -at.timeIntervalSinceNow : -1;
+    return [NSString stringWithFormat:@"%@, raw position %.2f of %.1f s, speed %.2f, %@, stamped %.2f s ago", s.track.trackTitle ?: @"?", SGSingSourcePosition(s), s.duration, s.playbackSpeed, s.isPaused ? @"paused" : (s.isPlaying ? @"playing" : @"not playing"), age];
+}
+
+static BOOL sg_logNext;
+static int sg_emitLogged;
+static double sg_releaseAt;
+
 static void probe(id update) {
     NSString *cls = NSStringFromClass([update class]);
     Class stateClass = NSClassFromString(@"SPTPlayerState");
@@ -97,7 +115,7 @@ static void probe(id update) {
     BOOL flags = sg_probeSeen && (paused != sg_probePaused || loading != sg_probeLoading);
     BOOL jumped = !changed && lastPos >= 0 && fabs(pos - lastPos) > 3.0 && !paused;
     BOOL isNear = !changed && dur > 0 && dur - pos <= 12 && sg_probeNear < 6;
-    if (changed) { sg_probeSince = 0; sg_probeNear = 0; }
+    if (changed) { sg_probeSince = 0; sg_probeNear = 0; sg_emitLogged = 0; }
     else sg_probeSince++;
     if (isNear) sg_probeNear++;
     sg_probeTrack = track; sg_probePos = pos; sg_probeDur = dur;
@@ -148,7 +166,12 @@ static NSString *releaseLocked(NSString *why) {
     sg_bypass = YES;
     [(id<SGStateSink>)player globalPlayerSubscription:sub gotStateUpdate:latest];
     sg_bypass = NO;
-    return [NSString stringWithFormat:@"hold release (%@): %@ replayed after %.2f s, %d updates collapsed into the latest, on %@", why, title, heldFor, count, where()];
+    os_unfair_lock_lock(&sg_probeLock);
+    sg_logNext = YES;
+    sg_releaseAt = probeSeconds();
+    sg_emitLogged = 0;
+    os_unfair_lock_unlock(&sg_probeLock);
+    return [NSString stringWithFormat:@"hold release (%@): %@ replayed after %.2f s, %d updates collapsed into the latest, on %@; the replayed update: %@", why, title, heldFor, count, where(), describe(latest)];
 }
 
 static void finish(NSString *line, id player, id replayed) {
@@ -253,7 +276,10 @@ static BOOL holdOrRelease(id player, id sub, id update) {
         sg_shownTitle = title;
     }
     os_unfair_lock_unlock(&sg_holdLock);
-    if (startLine) probeLog(startLine);
+    if (startLine) {
+        probeLog(startLine);
+        probeLog([NSString stringWithFormat:@"held first: %@", describe(update)]);
+    }
     finish(line, releasedPlayer, releasedLatest);
     return swallowed;
 }
@@ -262,6 +288,12 @@ static BOOL holdOrRelease(id player, id sub, id update) {
 - (void)globalPlayerSubscription:(id)subscription gotStateUpdate:(id)update {
     if (sg_bypass) { %orig; return; }
     probe(update);
+    BOOL logNext;
+    os_unfair_lock_lock(&sg_probeLock);
+    logNext = sg_logNext;
+    sg_logNext = NO;
+    os_unfair_lock_unlock(&sg_probeLock);
+    if (logNext) probeLog([NSString stringWithFormat:@"next live after the release: %@, on %@", describe(update), where()]);
     if (holdOrRelease(self, subscription, update)) return;
     BOOL changed;
     {
@@ -271,6 +303,19 @@ static BOOL holdOrRelease(id player, id sub, id update) {
     }
     %orig;
     if (changed) checkStored(self, update, @"passed on");
+}
+- (void)emitStateUpdate:(id)state oldState:(id)oldState observer:(id)observer {
+    Class stateClass = NSClassFromString(@"SPTPlayerState");
+    BOOL real = stateClass && [state isKindOfClass:stateClass];
+    NSString *now = real ? ((SPTPlayerState *)state).track.trackTitle : nil;
+    NSString *was = stateClass && [oldState isKindOfClass:stateClass] ? ((SPTPlayerState *)oldState).track.trackTitle : nil;
+    os_unfair_lock_lock(&sg_probeLock);
+    BOOL after = sg_releaseAt > 0 && probeSeconds() - sg_releaseAt < 2;
+    BOOL show = real && (after || (now && ![now isEqualToString:was])) && sg_emitLogged < 60;
+    if (show) sg_emitLogged++;
+    os_unfair_lock_unlock(&sg_probeLock);
+    if (show) probeLog([NSString stringWithFormat:@"emit: %@ told %@ (was %@) on %@%@", NSStringFromClass([observer class]), now ?: @"?", was ?: @"-", where(), after ? @", within 2 s after the release" : @""]);
+    %orig;
 }
 %end
 
