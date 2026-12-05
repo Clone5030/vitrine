@@ -152,7 +152,7 @@ static void fetchPicture(NSString *key, NSURL *url, NSUInteger attempt) {
 // is none to publish.
 static BOOL publishLocalCover(void) {
     if (![sg_wantedKey hasPrefix:@"track:"]) return NO;
-    UIImage *cover = SGLocalFileFallbackCover(SGPlayerState().track);
+    UIImage *cover = SGLocalFileFallbackCover(SGShownPlayerState().track);
     if (!cover) return NO;
     if (cover != sg_artwork) publish(cover, sg_wantedKey, SGRArtworkQualityExact);
     return YES;
@@ -161,7 +161,7 @@ static BOOL publishLocalCover(void) {
 // Brings the playing track's picture up to date with the player's state, and fetches a picture newly
 // wanted. Called on every state report and before any view read is believed, whichever comes first.
 static void followPlayer(void) {
-    SPTPlayerTrack *track = SGPlayerState().track;
+    SPTPlayerTrack *track = SGShownPlayerState().track;
     NSString *uri = SGURIString(track.URI);
     if (!uri) return;
     // The same track is looked at again only while its metadata has named no picture yet.
@@ -232,7 +232,7 @@ static void publishBarArtwork(void) {
         if ([sub isKindOfClass:UIImageView.class]) cover = (UIImageView *)sub;
     }
     UIImage *image = cover.image;
-    NSString *uri = SGURIString(SGPlayerState().track.URI);
+    NSString *uri = SGURIString(SGShownPlayerState().track.URI);
     if (!image || !uri) return;
     SGRSetNowPlayingArtwork(image, uri, SGRArtworkQualityLow);
 }
@@ -321,9 +321,9 @@ void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)
                                              valueOptions:NSPointerFunctionsStrongMemory capacity:16];
     // Ahead of the watchers, so the picture a track wants is known before any screen is read for it.
     sg_follower = [SGRArtworkFollower new];
-    SGAddPlayerStateObserver(sg_follower);
+    SGAddShownPlayerStateObserver(sg_follower);
     sg_barWatcher = [SGRBarArtworkWatcher new];
-    SGAddPlayerStateObserver(sg_barWatcher);
+    SGAddShownPlayerStateObserver(sg_barWatcher);
     // A cover picked or removed for the local file playing changes the picture with no new track, so the
     // track is looked at again. Posted on the main thread.
     [NSNotificationCenter.defaultCenter addObserverForName:SGLocalFileEditsDidChangeNotification object:nil queue:nil
