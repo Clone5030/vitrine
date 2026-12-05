@@ -111,7 +111,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
     [_progress addSubview:_progressFill];
     [self addSubview:_progress];
 
-    SGAddPlayerStateObserver(self);
+    SGAddShownPlayerStateObserver(self);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     [self reloadTrack];
     [self reloadBackgroundAnimated:NO];
@@ -147,7 +147,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
 
 // The track, where it is and whether it plays, read again.
 - (void)reloadTrack {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     SGShownTrack *shown = SGShownTrackNow();
     _title.text = shown.title ?: @"Not Playing";
     _artist.text = shown.artist ?: @"";
@@ -200,7 +200,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
         [self->_visualiser removeFromSuperview];
         self->_visualiser = kind == SGRPlayerBackgroundVisualiser ? SGRPlayerVisualiserPreview() : nil;
         if (self->_visualiser) [self insertSubview:self->_visualiser aboveSubview:self->_field];
-        self->_field.motionHeld = SGPlayerState().isPaused || self->_motion != nil || self->_visualiser != nil;
+        self->_field.motionHeld = SGShownPlayerState().isPaused || self->_motion != nil || self->_visualiser != nil;
     };
     self.accessibilityValue = [SGRPlayerBackgroundNames()[(NSUInteger)kind] stringByAppendingString:@" background"];
     if (animated && self.window) {
