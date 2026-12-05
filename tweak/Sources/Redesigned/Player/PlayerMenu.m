@@ -278,7 +278,7 @@ static NSArray<UIMenuElement *> *playerItems(void) {
 // What the player is playing, from its URI (spotify:track:…, spotify:episode:…, spotify:local:…): a podcast's
 // sheet has other rows than a song's.
 static NSString *sheetKind(void) {
-    NSArray<NSString *> *parts = [SGURIString(SGPlayerState().track.URI) componentsSeparatedByString:@":"];
+    NSArray<NSString *> *parts = [SGURIString(SGShownPlayerState().track.URI) componentsSeparatedByString:@":"];
     return parts.count > 2 ? parts[1] : @"";
 }
 
