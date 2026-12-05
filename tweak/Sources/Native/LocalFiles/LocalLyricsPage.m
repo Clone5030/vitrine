@@ -209,7 +209,7 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
 }
 
 - (void)tick {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     NSString *uri = SGURIString(state.track.URI);
     if (uri && ![uri isEqualToString:_uri]) [self load:state uri:uri];
     if (!_timed || !_labels.count) return;
