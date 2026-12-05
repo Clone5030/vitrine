@@ -72,6 +72,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Sing.h"
 #import "SGSingEngine.h"
+#import "SGSingTelemetry.h"
 #import "SGSingLoader.h"
 #import "SGSingSeparator.h"
 
@@ -933,15 +934,23 @@ static void flush(NSString *why) {
     sg_lastFlush = CFAbsoluteTimeGetCurrent();
     SGSingEngineFlush(engine);
     SGLog(@"sing: %@, the %.1f s held ahead are dropped", why, lead);
+    SGSingTelemetryEvent([NSString stringWithFormat:@"flush: %@, the %.1f s held ahead are dropped", why, lead]);
 }
 
 // The lead let go with nothing heard lost: Spotify is seeked back to what was heard, so it resumes in step.
+// The write side moves back to what plays instead: the stream hands the same sound over again into the rings, the
+// separated sound ahead keeps, nothing is dropped or re-separated.
 static void dropLead(NSString *why, SPTPlayerState *state) {
-    if (!state || SGSingHeldLead() <= 0.05) return;
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    double lead = SGSingHeldLead();
+    if (!state || !engine || lead <= 0.05) return;
     // Hooked: what is heard, held while paused and run on while playing.
     double heard = state.isPaused ? state.positionAsOfTimestamp : state.position;
     if (heard < 0) return;
-    flush([NSString stringWithFormat:@"%@, Spotify seeked back to %.2f s", why, heard]);
+    sg_lastFlush = CFAbsoluteTimeGetCurrent();
+    SGSingEngineRewindWrite(engine);
+    SGLog(@"sing: %@, Spotify seeked back to %.2f s, the %.1f s held ahead are kept (rewound)", why, heard, lead);
+    SGSingTelemetryEvent([NSString stringWithFormat:@"rewind: %@, Spotify seeked back to %.2f s, the %.1f s held ahead are kept", why, heard, lead]);
     SGKaraokeSeek((NSInteger)llround(heard * 1000));
 }
 
@@ -969,8 +978,21 @@ static NSString *nextTrack(SPTPlayerState *state) {
     return [next isKindOfClass:objc_getClass("SPTPlayerTrack")] ? SGURIString([(SPTPlayerTrack *)next URI]) : nil;
 }
 
+// An absolute seek back no further than this keeps its sound in the rings: the positions rewind at the landing
+// instead of dropping the lead (a skip's target is another track's, a flush as ever).
+static const double kRewindBack = 2;
+static double sg_rewindTarget = -1;
+
 static void commanded(NSString *why, double target) {
-    flush(why);
+    double raw = rawPosition(SGPlayerState());
+    if (target >= 0 && raw - target > 0 && raw - target <= kRewindBack) {
+        sg_rewindTarget = target;
+        SGLog(@"sing: %@, a %.2f s step back: the held sound keeps, the positions rewind at the landing", why, raw - target);
+        SGSingTelemetryEvent([NSString stringWithFormat:@"rewind: %@, a %.2f s step back, the held sound keeps", why, raw - target]);
+    } else {
+        sg_rewindTarget = -1;
+        flush(why);
+    }
     sg_commandTarget = target;
     sg_commandTrack = SGURIString(SGPlayerState().track.URI);
     atomic_store(&sg_commandAt, CFAbsoluteTimeGetCurrent());
@@ -1008,6 +1030,12 @@ static void checkLanding(SPTPlayerState *state) {
     double waited = CFAbsoluteTimeGetCurrent() - asked;
     if (!landed && waited < kLandWithin) return;
     atomic_store(&sg_commandAt, 0);
+    if (landed && sg_rewindTarget >= 0) {
+        SGSingEngine *engine = atomic_load(&sg_engine);
+        double back = sg_lastRaw - sg_rewindTarget;
+        if (engine && back > 0) SGSingEngineRewind(engine, (uint64_t)(back * kSGSingRate));
+        sg_rewindTarget = -1;
+    } else sg_rewindTarget = -1;
     SGLog(@"sing: %@ %.2f s after it was asked, the lead is read ahead again", landed ? [NSString stringWithFormat:@"Spotify landed at %.2f s", at]
           : [NSString stringWithFormat:@"no landing reported (Spotify at %.2f s, %@)", at, sg_commandTarget < 0 ? @"a relative seek" : [NSString stringWithFormat:@"asked for %.2f s", sg_commandTarget]], waited);
     updateCap();
