@@ -77,6 +77,10 @@ static void poll(void) {
         // question. The heard clock (the hooked position) and the lock screen's now playing should not run ahead.
         if (sg_lastTrack) {
             event([NSString stringWithFormat:@"end: %@ last heard %.1f of %.1f s, %.2f s of it still held, separated ahead %.2f s", sg_lastTrack, sg_lastHeard, sg_lastDuration, stats.lead, stats.ready]);
+            // The screens all follow the reported track; the audio is the held tail until it plays out.
+            if (stats.lead > 0.5 && sg_lastHeard > 0) {
+                event([NSString stringWithFormat:@"flip: showing %@ while the audio is still %@ for about %.0f s", track, sg_lastTrack, stats.lead]);
+            }
         }
         sg_lastTrack = track;
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
