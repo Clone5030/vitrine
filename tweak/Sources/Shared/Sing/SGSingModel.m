@@ -1,7 +1,7 @@
 // The voice model on the phone (Sing.h): the one Voice model chooses (SGKeySingModel), the full separator-ane.mlmodelc
 // or the light separator-light.mlmodelc, each the five files of a compiled model, downloaded one by one from the
 // Hugging Face repo's folder of that name, each kept only once its size and SHA-256 are the ones pinned here, then
-// moved together into Application Support/Vitrine/Sing/<folder>, which backups leave out (210 or 31 MB that can be
+// moved together into Application Support/Vitrine/Sing/<folder>, which backups leave out (104 or 31 MB that can be
 // downloaded again). Each model has its own staging folder, resume data and paused bytes, so either can be on the
 // iPhone, downloaded or removed without the other. A dropped connection carries on from where it stopped, three times
 // per file, and a stopped download keeps the file it was in the middle of (NSURLSession's resume data, kept beside the
@@ -198,7 +198,7 @@ static NSUInteger sg_removals[2];
     NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.defaultSessionConfiguration;
     configuration.timeoutIntervalForRequest = 60;
     // Offline, a request (a retry too) waits for the network rather than failing at once; and so it does on cellular
-    // or a Low Data Mode network, 210 MB being a lot of a plan, until the user says it may use them.
+    // or a Low Data Mode network, 104 MB being a lot of a plan, until the user says it may use them.
     configuration.waitsForConnectivity = YES;
     configuration.allowsExpensiveNetworkAccess = sg_cellular;
     configuration.allowsConstrainedNetworkAccess = sg_cellular;
