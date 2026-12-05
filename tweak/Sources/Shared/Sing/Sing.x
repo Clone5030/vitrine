@@ -927,7 +927,11 @@ static void logAheadStops(SGSingEngine *engine) {
 }
 
 
+void SGSingStateReleaseHold(NSString *why);   // Sing/SGSingStateProbe.x
+
 static void flush(NSString *why) {
+    // A flush comes before every seek, skip and stop: the track change held back is let go first.
+    SGSingStateReleaseHold(why);
     SGSingEngine *engine = atomic_load(&sg_engine);
     double lead = SGSingHeldLead();
     if (!engine || lead <= 0) return;
@@ -958,6 +962,7 @@ static const double kLandedNear = 0.3;
 static _Atomic CFAbsoluteTime sg_commandAt;   // 0 with none on its way
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
+BOOL SGSingCommandPending(void) { return atomic_load(&sg_commandAt) != 0; }
 // On the queue's last track the lead drains to about 3 s before the decoder's end, which keeps the decoder ahead of the
 // drain until the separation reaches the end; the tail a window cannot reach plays unseparated. With a track after it
 // nothing drains: the decoder reads on into the next song, the rings hold the two as one stream and the windows run
