@@ -109,6 +109,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
 
 typedef struct {
     double lead, targetLead;   // seconds
+    double leadCap;            // the most the lead may hold right now (the song-end drain), seconds
     double ready;              // seconds of the held sound separated, ahead of what plays (negative when behind)
     double averageMS;          // a window's separation, a running average
     double voiceAngle;         // radians, as last set
