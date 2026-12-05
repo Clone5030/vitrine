@@ -17,7 +17,6 @@
 #import "Headers/SPTPlayer.h"
 #import "Shared/Haptics/SGHapticRelay.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
-#import "Shared/Sing/Sing.h"
 #import <notify.h>
 
 // How often to look while the line cannot be worked out yet.
@@ -116,10 +115,7 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     *wait = -1;
     // Plain text has no line being sung to show.
     if (SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) return nil;
-    // Karaoke's separation runs the decoder the lead ahead of what is heard: the line is the one being sung,
-    // at the heard time, as the now playing hook moves the clock (Shared/Sing/Sing.x).
-    double lead = state ? SGSingLeadOf(state) : 0;
-    NSInteger position = (NSInteger)((elapsed - MAX(lead, 0)) * 1000) - SGKaraokeDelayMs();
+    NSInteger position = (NSInteger)(elapsed * 1000) - SGKaraokeDelayMs();
     NSInteger index = SGKaraokeLeadLine(lines, position);
     // The pieces below turn over at the shown line's word starts.
     NSInteger ms = SGKaraokeMsToChange(lines, position, index);
