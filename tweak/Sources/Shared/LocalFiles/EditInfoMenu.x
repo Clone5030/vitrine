@@ -473,7 +473,7 @@ static void install(UIViewController *menu) {
     if (width <= 0) return;
     SGEditInfoRow *row = objc_getAssociatedObject(menu, &kRowKey);
     if (!row) {
-        NSString *uri = SGURIString(SGPlayerState().track.URI);
+        NSString *uri = SGURIString(SGShownPlayerState().track.URI);
         if (!SGLocalFileIs(uri) || !SGPlayerMenuIsPlayers(menu)) {
             decide(menu, NO);
             return;
