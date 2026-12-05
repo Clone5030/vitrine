@@ -23,6 +23,12 @@ NSString *SGURIString(id uri);
 @end
 // Observers are held weakly and need no removal.
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer);
+// The same reports as the screens are to see them: the state of what is heard. It is the real state except while Sing
+// holds the last seconds of the old track, when it is the old track's state (title, cover, lyrics, time). Screens and
+// anything that shows the track use these two; anything that decides (Sing, AutoMix, the DJ queue, lossless, speed, the
+// sleep timer, SponsorBlock, stats) uses SGPlayerState and SGAddPlayerStateObserver, the real state.
+void SGAddShownPlayerStateObserver(id<SGPlayerStateObserver> observer);
+SPTPlayerState *SGShownPlayerState(void);
 // The last state reported, nil before the player has reported one.
 SPTPlayerState *SGPlayerState(void);
 // The SPTEsperantoPlayer the mod observes, nil until the app has added its first observer.
