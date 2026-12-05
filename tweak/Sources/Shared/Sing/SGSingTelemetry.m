@@ -76,13 +76,13 @@ static void poll(void) {
         // A track change is reported with the last one's end still held: what that moment looks like, for the song-end
         // question. The heard clock (the hooked position) and the lock screen's now playing should not run ahead.
         if (sg_lastTrack) {
-            event([NSString stringWithFormat:@"end: %@ last heard %.1f of %.1f s, %.2f s of it still held", sg_lastTrack, sg_lastHeard, sg_lastDuration, stats.lead]);
+            event([NSString stringWithFormat:@"end: %@ last heard %.1f of %.1f s, %.2f s of it still held, separated ahead %.2f s", sg_lastTrack, sg_lastHeard, sg_lastDuration, stats.lead, stats.ready]);
         }
         sg_lastTrack = track;
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
         NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
-        event([NSString stringWithFormat:@"track: %@ (UI position %.2f of %.1f s, lock screen %@ at %.1f s, lead %.2f s)",
-               track, state.position, state.duration, info[MPMediaItemPropertyTitle] ?: @"?", elapsed ? elapsed.doubleValue : -1.0, stats.lead]);
+        event([NSString stringWithFormat:@"track: %@ (UI position %.2f of %.1f s, lock screen %@ at %.1f s, lead %.2f s, separated ahead %.2f s)",
+               track, state.position, state.duration, info[MPMediaItemPropertyTitle] ?: @"?", elapsed ? elapsed.doubleValue : -1.0, stats.lead, stats.ready]);
     }
     sg_lastHeard = state.position;
     sg_lastDuration = state.duration;
