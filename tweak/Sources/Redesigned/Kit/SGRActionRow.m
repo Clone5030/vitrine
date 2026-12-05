@@ -12,6 +12,8 @@
 #import "SGRAccent.h"
 #import "SGRDownload.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Sing/Sing.h"
 
 // The capsule: the glyph is Spotify's own 48pt canvas with the triangle small in the middle of it, so the
 // lead is short and the gap to the word comes out of the canvas itself.
@@ -188,6 +190,23 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         if (up.hidden || up.alpha <= 0.01) return NO;
     }
     return dot != nil;
+}
+
+// Build 76, log only: a tap on a mirrored shuffle button, and what Spotify's player says about shuffle then and 0.5 and
+// 3 s after, to see whether it turns itself back (and who).
+static void shuffleTapLog(UIView *source) {
+    if (![source.accessibilityIdentifier hasPrefix:@"Components.UI.ShuffleButton"]) return;
+    SPTPlayerState *before = SGPlayerState();
+    BOOL wasOn = before.options.shufflingContext;
+    SGSingDebugEvent([NSString stringWithFormat:@"shuffle tap: button %@, in a window %@, shuffle was %@, state %@",
+                      source.accessibilityIdentifier, source.window ? @"yes" : @"no", wasOn ? @"on" : @"off", before ? @"known" : @"unknown"]);
+    for (NSNumber *delay in @[@0.5, @3.0]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            SPTPlayerState *now = SGPlayerState();
+            SGSingDebugEvent([NSString stringWithFormat:@"shuffle tap +%.1f s: shuffle is %@ (was %@), %@", delay.doubleValue,
+                              now.options.shufflingContext ? @"on" : @"off", wasOn ? @"on" : @"off", now.isPaused ? @"paused" : @"playing"]);
+        });
+    }
 }
 
 @implementation SGRMirrorButton {
@@ -438,6 +457,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 
 - (void)sgr_tap {
     if ([self.source.accessibilityIdentifier hasPrefix:@"Components.UI.ContextMenuButton"]) SGAlbumQueueMarkSource(self.source);
+    shuffleTapLog(self.source);
     SGRActivate(self.source);
     // The word is watched where Spotify writes it, but a button that rebuilds its content on the state it
     // just took writes the new word into a label the watch has never seen. So a tap, and only a tap, asks
