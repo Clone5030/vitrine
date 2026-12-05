@@ -955,8 +955,11 @@ static _Atomic CFAbsoluteTime sg_commandAt;   // 0 with none on its way
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
 // On the queue's last track the lead is let play out a second before Spotify's decoder reaches the end, where Spotify
-// may stop its output with the lead still held.
+// may stop its output with the lead still held. A track with one after it drains the same way, but only down to the
+// gap the flip is meant to show with: the screens change about kSongEndGap before the audio does, not a whole lead
+// before (the lead may not go under the gap, so the model keeps that much slack through the drain).
 static const double kEndMargin = 1;
+static const double kSongEndGap = 2, kSongEndMargin = 2;
 
 // The track after this one, the same one on repeat; nil at the end of the queue.
 static NSString *nextTrack(SPTPlayerState *state) {
@@ -983,9 +986,13 @@ static void updateCap(void) {
     BOOL last = state.duration > 0 && !nextTrack(state) && !state.options.repeatingContext;
     if (last != wasLast) {
         wasLast = last;
-        SGLog(@"sing: %@", last ? @"the queue's last track: the lead is let play out a second before its end" : @"a track follows: the lead is read ahead to the end");
+        SGLog(@"sing: %@", last ? @"the queue's last track: the lead is let play out a second before its end" : @"a track follows: the lead drains to about 2 s for the flip");
     }
-    double cap = atomic_load(&sg_commandAt) ? 0 : last ? fmax(0, state.duration - rawPosition(state) - kEndMargin) : INFINITY;
+    double cap;
+    if (atomic_load(&sg_commandAt)) cap = 0;
+    else if (last) cap = fmax(0, state.duration - rawPosition(state) - kEndMargin);
+    else if (state.duration > 0) cap = fmax(kSongEndGap, state.duration - rawPosition(state) - kSongEndMargin);
+    else cap = INFINITY;
     SGSingEngineSetLeadCap(engine, cap);
 }
 
