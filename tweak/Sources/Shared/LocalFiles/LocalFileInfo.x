@@ -72,7 +72,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
 }
 
 - (void)editsChanged:(NSNotification *)note {
-    if ([note.object isEqual:_track]) [self show:SGPlayerState()];
+    if ([note.object isEqual:_track]) [self show:SGShownPlayerState()];
 }
 
 @end
@@ -108,7 +108,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
     %init;
     static SGLocalFileNowPlaying *nowPlaying;
     nowPlaying = [SGLocalFileNowPlaying new];
-    SGAddPlayerStateObserver(nowPlaying);
+    SGAddShownPlayerStateObserver(nowPlaying);
     [NSNotificationCenter.defaultCenter addObserver:nowPlaying selector:@selector(editsChanged:) name:SGLocalFileEditsDidChangeNotification object:nil];
     SGRequireClasses(@[@"SPTPlayerTrack", @"SPTLocalAVAssetImageLoaderRequest"]);
 }
