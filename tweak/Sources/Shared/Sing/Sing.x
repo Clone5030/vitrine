@@ -963,12 +963,13 @@ static const double kLandedNear = 0.3;
 static _Atomic CFAbsoluteTime sg_commandAt;   // 0 with none on its way
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
-// On the queue's last track the lead is let play out a second before Spotify's decoder reaches the end, where Spotify
-// may stop its output with the lead still held. A track with one after it drains the same way, but only down to the
-// gap the flip is meant to show with: the screens change about kSongEndGap before the audio does, not a whole lead
-// before (the lead may not go under the gap, so the model keeps that much slack through the drain).
-static const double kEndMargin = 1;
-static const double kSongEndGap = 2, kSongEndMargin = 2;
+// Near a track's end the lead drains to about the gap the flip shows with: the screens change about kSongEndFloor
+// seconds before the audio does, not a whole lead before. The floor stays above the two and a half seconds of a
+// track a separation window can never reach (window less hop): under it the tail plays unseparated before the
+// report (a floor of 2 stalled the separation about 9 s out on a long held lead). The margin keeps the decoder
+// ahead of the drain until the separation reaches the end; on the queue's last track the tail a window cannot
+// reach plays unseparated, the lead held to the decoder's end.
+static const double kSongEndFloor = 3, kSongEndMargin = 3.5;
 
 // The track after this one, the same one on repeat; nil at the end of the queue.
 static NSString *nextTrack(SPTPlayerState *state) {
@@ -982,11 +983,13 @@ static NSString *nextTrack(SPTPlayerState *state) {
 // instead of dropping the lead (a skip's target is another track's, a flush as ever).
 static const double kRewindBack = 2;
 static double sg_rewindTarget = -1;
+static double sg_rewindBack;   // the step back asked for, kept from the command: at the landing the position has moved already
 
 static void commanded(NSString *why, double target) {
     double raw = rawPosition(SGPlayerState());
     if (target >= 0 && raw - target > 0 && raw - target <= kRewindBack) {
         sg_rewindTarget = target;
+        sg_rewindBack = raw - target;
         SGLog(@"sing: %@, a %.2f s step back: the held sound keeps, the positions rewind at the landing", why, raw - target);
         SGSingTelemetryEvent([NSString stringWithFormat:@"rewind: %@, a %.2f s step back, the held sound keeps", why, raw - target]);
     } else {
@@ -1008,12 +1011,11 @@ static void updateCap(void) {
     BOOL last = state.duration > 0 && !nextTrack(state) && !state.options.repeatingContext;
     if (last != wasLast) {
         wasLast = last;
-        SGLog(@"sing: %@", last ? @"the queue's last track: the lead is let play out a second before its end" : @"a track follows: the lead drains to about 2 s for the flip");
+        SGLog(@"sing: %@", last ? @"the queue's last track: about 3 s of room is held to its end" : @"a track follows: the lead drains to about 3 s for the flip");
     }
     double cap;
     if (atomic_load(&sg_commandAt)) cap = 0;
-    else if (last) cap = fmax(0, state.duration - rawPosition(state) - kEndMargin);
-    else if (state.duration > 0) cap = fmax(kSongEndGap, state.duration - rawPosition(state) - kSongEndMargin);
+    else if (state.duration > 0) cap = fmax(kSongEndFloor, state.duration - rawPosition(state) - kSongEndMargin);
     else cap = INFINITY;
     SGSingEngineSetLeadCap(engine, cap);
 }
@@ -1032,7 +1034,7 @@ static void checkLanding(SPTPlayerState *state) {
     atomic_store(&sg_commandAt, 0);
     if (landed && sg_rewindTarget >= 0) {
         SGSingEngine *engine = atomic_load(&sg_engine);
-        double back = sg_lastRaw - sg_rewindTarget;
+        double back = sg_rewindBack;
         if (engine && back > 0) SGSingEngineRewind(engine, (uint64_t)(back * kSGSingRate));
         sg_rewindTarget = -1;
     } else sg_rewindTarget = -1;
