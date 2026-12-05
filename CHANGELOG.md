@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-beta.19](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.18...v1.0.0-beta.19) (2026-12-05)
+
+
+### Features
+
+* lyrics are saved and show after a relaunch and offline ([#284](https://github.com/My-Name-Is-Jeff/vitrine/issues/284)) ([b62b42a](https://github.com/My-Name-Is-Jeff/vitrine/commit/b62b42a2f69b8ddd1c872531d304b9ced1f74bc4))
+* **player:** show and control a Connect device's own volume in the volume row ([#217](https://github.com/My-Name-Is-Jeff/vitrine/issues/217)) ([60854f7](https://github.com/My-Name-Is-Jeff/vitrine/commit/60854f7ff86b43bfa8d3df85d991185091fae2f5))
+
+
+### Fixes
+
+* **legacy:** DJ queue interaction, library layout and dropdown visibility ([#277](https://github.com/My-Name-Is-Jeff/vitrine/issues/277)) ([4934372](https://github.com/My-Name-Is-Jeff/vitrine/commit/4934372f6484942b464cc8f2cd2e272643348c2c))
+
 ## [1.0.0-beta.18](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.17...v1.0.0-beta.18) (2026-12-03)
 
 
