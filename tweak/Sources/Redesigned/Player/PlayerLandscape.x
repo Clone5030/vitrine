@@ -144,8 +144,8 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     [_shield addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(wake)]];
     [_shield addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(wake)]];
     [self updateBare:YES];
-    SGAddPlayerStateObserver(self);
-    [self playerStateDidChange:SGPlayerState()];
+    SGAddShownPlayerStateObserver(self);
+    [self playerStateDidChange:SGShownPlayerState()];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(artworkChanged)
                                                name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     // The shield is hidden from VoiceOver, so turning it on brings the controls back and keeps them.
@@ -274,7 +274,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 
 - (void)togglePlay {
     id<SPTPlayer> player = self.player;
-    if (SGPlayerState().isPaused) [player resume:nil];
+    if (SGShownPlayerState().isPaused) [player resume:nil];
     else [player pause:nil];
     [self restartRest];
 }
@@ -333,7 +333,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
 - (void)restartRest {
     [_rest invalidate];
     _rest = nil;
-    if (_bare || SGRLyricsHideMode() == SGRLyricsHideOff || SGPlayerState().isPaused || UIAccessibilityIsVoiceOverRunning()) return;
+    if (_bare || SGRLyricsHideMode() == SGRLyricsHideOff || SGShownPlayerState().isPaused || UIAccessibilityIsVoiceOverRunning()) return;
     __weak SGRLandscapeLyricsController *weakSelf = self;
     _rest = [NSTimer scheduledTimerWithTimeInterval:kLandscapeRest repeats:NO block:^(NSTimer *timer) {
         // A sheet over the lines (a line's meanings) keeps them up, and the clock runs again behind it.
