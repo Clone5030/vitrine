@@ -195,7 +195,7 @@ static CGFloat height(float rms) {
 #pragma mark - what it shows
 
 - (void)refresh {
-    SPTPlayerState *player = SGPlayerState();
+    SPTPlayerState *player = SGShownPlayerState();
     // The track's words read again only when the player has another track (or none).
     if (!_shown || player.track != _track) {
         _track = player.track;
@@ -313,7 +313,7 @@ static CGFloat height(float rms) {
 
 - (void)playTapped {
     id<SPTPlayer> player = SGKaraokePlayer();
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     if (!player || !state) return;
     if (state.isPaused) [player resume:nil];
     else [player pause:nil];
