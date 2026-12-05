@@ -254,7 +254,7 @@ static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL
 // next one shows, dimmed (as the artist row does in LockScreenLyrics.x).
 static NSTimeInterval update(void) {
     if (@available(iOS 26.0, *)) {
-        SPTPlayerState *state = SGPlayerState();
+        SPTPlayerState *state = SGShownPlayerState();
         NSString *trackID = SGKaraokePlayingTrack();
         if (!trackID || !state) {
             clear();
@@ -356,7 +356,7 @@ static void tick(void) {
         });
         dispatch_resume(sg_timer);
     }
-    double speed = SGPlayerState().playbackSpeed;
+    double speed = SGShownPlayerState().playbackSpeed;
     NSTimeInterval seconds = wait / (speed > 0 ? speed : 1);
     sg_armedMs = SGKaraokePositionMs();
     sg_armedSpeed = speed;
@@ -402,7 +402,7 @@ static void tick(void) {
         sg_previews.countLimit = 4;
         static SGLyricsArtwork *observer;
         observer = [SGLyricsArtwork new];
-        SGAddPlayerStateObserver(observer);
+        SGAddShownPlayerStateObserver(observer);
         // Every write in the app posts this, so the settings are compared on the writing thread and handed to main
         // without waiting only when one moved (AGENTS.md).
         static SGLockArtwork choice;
@@ -425,7 +425,7 @@ static void tick(void) {
             choice = picked;
             dispatch_async(dispatch_get_main_queue(), ^{
                 SGLog(@"lock lyrics: %@", !SGLockArtworkShowsLyrics(picked) ? @"no longer picked" : picked == SGLockArtworkLyrics ? @"picked" : @"picked over the moving artwork");
-                [observer playerStateDidChange:SGPlayerState()];
+                [observer playerStateDidChange:SGShownPlayerState()];
             });
         }];
         // Lines kept for the track, or better timed ones in their place, are posted on main.
