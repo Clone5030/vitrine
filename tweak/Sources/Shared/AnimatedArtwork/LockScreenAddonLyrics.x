@@ -157,7 +157,7 @@ static void keepClock(BOOL playing) {
     sg_clockTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_timer(sg_clockTimer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kClockEvery * NSEC_PER_SEC)),
                               (uint64_t)(kClockEvery * NSEC_PER_SEC), NSEC_PER_SEC);
-    dispatch_source_set_event_handler(sg_clockTimer, ^{ sendClock(SGPlayerState(), NO); });
+    dispatch_source_set_event_handler(sg_clockTimer, ^{ sendClock(SGShownPlayerState(), NO); });
     dispatch_resume(sg_clockTimer);
 }
 
@@ -184,7 +184,7 @@ static void follow(SPTPlayerState *state) {
 @implementation SGLockAddonLyrics
 // The playing song is read once every observer of this state has run, KaraokeSource's among them.
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    dispatch_async(dispatch_get_main_queue(), ^{ follow(SGPlayerState()); });
+    dispatch_async(dispatch_get_main_queue(), ^{ follow(SGShownPlayerState()); });
 }
 // A report comes before the change it carries is heard: the first report of the next song would send its position
 // under the last song's tag, so a report of another track leaves the clock to follow().
@@ -203,7 +203,7 @@ static void follow(SPTPlayerState *state) {
     sg_queue = dispatch_queue_create("spotifyglass.lockscreen.addon-lyrics", DISPATCH_QUEUE_SERIAL);
     static SGLockAddonLyrics *observer;
     observer = [SGLockAddonLyrics new];
-    SGAddPlayerStateObserver(observer);
+    SGAddShownPlayerStateObserver(observer);
     // The button's choice: picked, the song playing is taken up; the Canvas back, the clock stops. Asked for as Spotify
     // starts, since SpringBoard tells it only as it changes or starts itself.
     static int lyricsToken, canvasToken;
@@ -212,7 +212,7 @@ static void follow(SPTPlayerState *state) {
         sg_picked = YES;
         sg_wasWanted = wanted();
         sg_track = nil;
-        follow(SGPlayerState());
+        follow(SGShownPlayerState());
     });
     notify_register_dispatch(kSGRelayLockModeCanvas, &canvasToken, dispatch_get_main_queue(), ^(int t) {
         sg_picked = NO;
@@ -247,7 +247,7 @@ static void follow(SPTPlayerState *state) {
             if (!now) return;
             if (turnedOn) {
                 sg_track = nil;
-                follow(SGPlayerState());
+                follow(SGShownPlayerState());
                 return;
             }
             // Most writes are of something else: the lines are written again only for a look that moved.
