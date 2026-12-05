@@ -3,6 +3,7 @@
 #import <stdatomic.h>
 #import "SGSingEngine.h"
 #import "SGSingSeparator.h"
+#import "SGSingTelemetry.h"
 #import "Shared/AudioEffects/SGDSPEffects.h"
 
 enum {
@@ -467,6 +468,7 @@ static void *work(void *argument) {
         if (!separated) {
             atomic_fetch_add(&engine->failures, 1);
             setError(engine, error.localizedDescription ?: @"The model failed");
+            SGSingTelemetryFailed(error.localizedDescription ?: @"The model failed");
             usleep(1000000);
             continue;
         }
@@ -482,6 +484,7 @@ static void *work(void *argument) {
         average = windows ? (uint64_t)(average * 0.8 + took * 1e6 * 0.2) : (uint64_t)(took * 1e6);
         atomic_store(&engine->averageMicroseconds, average);
         updateTarget(engine, average / 1e6);
+        SGSingTelemetryWindow(engine, took, kSGSingWindowFrames);
         if (atomic_load(&engine->generation) != generation) continue;   // flushed meanwhile: the window is gone
         // The rings past `ready` are the worker's: the render thread reads only below it.
         for (uint64_t i = 0; i < kSGSingWindowFrames; i++) {
