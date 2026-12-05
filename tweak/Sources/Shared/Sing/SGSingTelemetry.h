@@ -13,3 +13,5 @@
 void SGSingTelemetryWindow(SGSingEngine *engine, double seconds, int windowFrames);
 // A window the model failed, with the reason.
 void SGSingTelemetryFailed(NSString *why);
+// A flush or a rewind of the held sound, with the reason and the seconds.
+void SGSingTelemetryEvent(NSString *text);
