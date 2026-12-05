@@ -261,6 +261,24 @@ static void shuffleTapLog(UIView *source) {
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [self sgr_readAgain];
+    // Build 78, log only: a mirrored shuffle button coming back into a window (the page re-entered), what Spotify's own button
+    // and our copy show for shuffle right then and 0.5 s on, against the player's own flag.
+    UIView *shuffleSource = self.source;
+    if (self.window && [shuffleSource.accessibilityIdentifier hasPrefix:@"Components.UI.ShuffleButton"]) {
+        __weak SGRMirrorButton *weakSelf = self;
+        for (NSNumber *delay in @[@0.0, @0.5]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                SGRMirrorButton *button = weakSelf;
+                if (!button) return;
+                BOOL found = NO;
+                BOOL sourceOn = indicatorOn(shuffleSource, &found);
+                BOOL copyOn = button.onGlyphColor && [button->_glyph.tintColor isEqual:button.onGlyphColor];
+                SGSingDebugEvent([NSString stringWithFormat:@"shuffle button appeared +%.1f s: Spotify's button dot %@ (%@), our copy %@, player shuffle %@",
+                                  delay.doubleValue, sourceOn ? @"on" : @"off", found ? @"found" : @"not found", copyOn ? @"on" : @"off",
+                                  SGPlayerState().options.shufflingContext ? @"on" : @"off"]);
+            });
+        }
+    }
 }
 
 // Read again on the way in -- the state may have moved on while the page was away -- and not at all
