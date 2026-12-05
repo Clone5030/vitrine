@@ -244,7 +244,7 @@ static NSString *symbolFor(BOOL paused) {
 
 static void refreshPlayGlyph(BOOL animated) {
     SGRGlyphView *glyph = sg_playGlyph;
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     if (!glyph || !state) return;
     glyph.alpha = spinnerShowing(sg_playButton) ? 0 : 1;
     CFTimeInterval now = CACurrentMediaTime();
@@ -276,7 +276,7 @@ void SGRPlayerPlayGlyphIn(UIView *host) {
         return;
     }
     // Before the player has reported a state the glyph could only guess, so the disc stays.
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     if (!state) return;
     UIButton *button = nil;
     for (UIView *sub in play.subviews) {
@@ -434,7 +434,7 @@ static BOOL listensToSlider(UISlider *slider) {
 }
 
 static void seekTo(UISlider *slider, CGFloat share) {
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGShownPlayerState();
     if (!state || state.duration <= 0 || isnan(share)) return;
     NSInteger ms = (NSInteger)(share * state.duration * 1000);
     SGPlayFeedback(SGFeedbackSkip);
@@ -577,7 +577,7 @@ static void durationLaidOut(UIViewController *unit) {
     Class djDuration = SGRDJClass(@"DJMDurationElementsUnit");
     if (djDuration) { %init(SGRDJControlsDurationHooks, SGRDJControlsDurationUnit = djDuration); }
     sg_controlsWatcher = [SGRPlayerControlsWatcher new];
-    SGAddPlayerStateObserver(sg_controlsWatcher);
+    SGAddShownPlayerStateObserver(sg_controlsWatcher);
     SGRequireClasses(@[
         @"_TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit",
         @"_TtC20NowPlaying_ModesImpl19DurationElementUnit",
