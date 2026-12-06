@@ -25,6 +25,10 @@
 // Fluid artwork instead (SGRFluid.h): the cover itself blurred and slowly turning over the whole of the
 // bounds, under the same conditions for moving as `flows`. Setting one turns the other off.
 @property (nonatomic) BOOL fluid;
+// Plain black (#000000) over the whole of the bounds and the bleed instead of any of the above: no color read
+// from the artwork, no backdrop, nothing moving. Turns `flows` and `fluid` off. Turned off, the field reads the
+// last artwork again for the `flows` and `fluid` it has then, so set those first.
+@property (nonatomic) BOOL solidBlack;
 // Held still by the owner (the player while playback is paused, or while an Animated artwork clip covers
 // the field).
 @property (nonatomic) BOOL motionHeld;

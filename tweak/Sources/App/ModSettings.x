@@ -149,7 +149,7 @@ static UIViewController *modSettingsPage(void) {
             row.searchChildren = NO;
             row.searchAliases = @[@"Flag overrides", @"Remote config"];
         } else if ([row.title isEqualToString:@"Player"] && SGRedesignedUIStored()) {
-            row.searchAliases = @[@"Background", @"Fluid", @"Animated", @"Visualizer", @"Still", @"Colors"];
+            row.searchAliases = @[@"Background", @"Fluid", @"Animated", @"Visualizer", @"Black", @"Still", @"Colors"];
         }
     }
     SGModPage *page = [[SGModSearchPage alloc] initWithTitle:@"Vitrine" intro:nil sections:sections footer:nil];

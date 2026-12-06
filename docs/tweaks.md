@@ -604,8 +604,8 @@ Redesigned:
                   from the seam under the controls and over the whole clip behind the lyrics. The clip and the cover
                   cross over as one comes and the other goes, the clip from its poster frame before the video has
                   decoded one, and the Fluid field under a clip holds still and, once the clip has faded in, is hidden
-                  (SGRArtworkField's covered); the menu switches between Animated, Fluid and the Visualizer without
-                  a restart. The clip holds its frame while the song is paused, goes while
+                  (SGRArtworkField's covered); the menu switches between Animated, Fluid, the Visualizer and Black without
+                  a restart (not when the player launched on Still or Colors). The clip holds its frame while the song is paused, goes while
                   Spotify's music video shows, is given up when it has drawn nothing in 5 s on screen, and on a skip
                   stays a moment for the next track's to cross over it. Under Reduce Motion and in Low Power Mode no
                   clip plays: the cover stays over Fluid. A black gradient dims the clip by its brightness (the 75th
@@ -1064,7 +1064,7 @@ PlayerSettings.m): the background chosen edge to edge, and over its foot the cov
 for Animated while the player has no clip, the card looks the playing track's up itself while it is on screen
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
-under it a segmented control of the five backgrounds (Still, Colors, Fluid, Animated, Visualizer, changing the card at once)
+under it a segmented control of the six backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape lyrics, SGRArtworkField's solidBlack)
 with a note on what the one picked does, Artwork sources and Download in Low Data Mode while Animated is chosen,
 while Fluid is chosen its five sliders and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how

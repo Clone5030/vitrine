@@ -48,8 +48,9 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundFluid,      // the artwork itself blurred and turning (SGRFluid.h)
     SGRPlayerBackgroundAnimated,   // the track's Canvas or Apple Music's animated cover, over Fluid (PlayerMotion.x)
     SGRPlayerBackgroundVisualiser, // a spectrum of the song over Fluid held still (PlayerVisualiser.m)
+    SGRPlayerBackgroundBlack,      // plain black, nothing moving; last, so stored choices keep their meaning
 };
-// The player's ⋯ menu switches between the last three, which share the Fluid field, without a restart.
+// The player's ⋯ menu switches between the last four, which share the field of the Fluid launch, without a restart.
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
@@ -59,6 +60,10 @@ SGRArtworkField *SGRPlayerField(void);
 // Holds the field still, or lets it move, for what is over it now: a paused song, an Animated artwork clip, the
 // Visualizer (PlayerField.x).
 void SGRPlayerHoldField(void);
+// Sets the field up again for the background chosen, after the ⋯ menu switched it (PlayerField.x).
+void SGRPlayerFieldApplyBackground(void);
+// Sets a field up as `background`: Colors flows, the last three kinds before Black are the Fluid field, Black is plain.
+void SGRPlayerFieldSetBackground(SGRArtworkField *field, SGRPlayerBackgroundKind background);
 
 #pragma mark - the cover (PlayerArtwork.x)
 
@@ -182,6 +187,9 @@ void SGRPlayerMotionCoverLaidOut(void);
 // A clip is playing in place of the cover, which is then hidden: the lyrics' thumbnail and the open's
 // flown cover fade where they are rather than flying to or from it.
 BOOL SGRPlayerMotionShowing(void);
+// Lets the playing track's clip go, and looks it up again when the background is now Animated. For the ⋯ menu's
+// switches, after they store the background.
+void SGRPlayerMotionFollowBackground(void);
 // A view of its own playing that clip, drawn as the player draws it (its foot, the blur under the controls),
 // for the Player page's showcase. It plays only in a window, like the player's. While the player has no clip
 // it is the playing track's, which the page looks up itself, by the player's sources and Low Data Mode, into
@@ -205,8 +213,8 @@ BOOL SGRPlayerVisualiserShowing(void);
 void SGRPlayerVisualiserUpdate(void);
 // A view of its own drawing the same hills, for the Player page's showcase. It moves only in a window.
 UIView *SGRPlayerVisualiserPreview(void);
-// Switches the background to `kind` from the ⋯ menu, at once: Fluid, Animated or Visualizer, while it is one of
-// them (SGPlayerMenuOffersAnimatedArtwork); nothing otherwise.
+// Switches the background to `kind` from the ⋯ menu, at once: Fluid, Animated, Visualizer or Black, while it is
+// one of them (SGPlayerMenuOffersAnimatedArtwork); nothing otherwise.
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind);
 
 #pragma mark - Mod Settings (PlayerSettings.m)

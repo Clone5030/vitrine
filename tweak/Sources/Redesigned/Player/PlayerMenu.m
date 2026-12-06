@@ -314,6 +314,7 @@ static NSArray<UIMenuElement *> *playerItems(void) {
             @[@(SGRPlayerBackgroundFluid), @"Show Fluid Artwork", @"drop"],
             @[@(SGRPlayerBackgroundAnimated), @"Show Animated Artwork", @"play.rectangle.on.rectangle"],
             @[@(SGRPlayerBackgroundVisualiser), @"Show Visualizer", @"waveform"],
+            @[@(SGRPlayerBackgroundBlack), @"Show Black", @"circle.fill"],
         ];
         SGRPlayerBackgroundKind current = SGRPlayerBackground();
         for (NSArray *background in backgrounds) {

@@ -73,6 +73,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     NSString *_identity;
     NSUInteger _generation;
     BOOL _read;
+    BOOL _solidBlack;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -101,7 +102,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 }
 
 - (UIColor *)fieldColor {
-    return _color;
+    return _solidBlack ? UIColor.blackColor : _color;
 }
 
 - (CGFloat)backdropHeightNow {
@@ -177,6 +178,31 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     [self setNeedsLayout];
 }
 
+- (void)setSolidBlack:(BOOL)black {
+    if (black == _solidBlack) return;
+    _solidBlack = black;
+    if (black) {
+        self.flows = NO;
+        self.fluid = NO;
+    }
+    // A palette still being read lands on a field that no longer wants it.
+    _generation++;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    // A color still fading in would show over the black.
+    if (black) [_solid removeAnimationForKey:@"backgroundColor"];
+    _solid.backgroundColor = black ? UIColor.blackColor.CGColor : _color.CGColor;
+    _black.hidden = black || _fluid || _flows;
+    if (black) _backdrop.hidden = YES;
+    [CATransaction commit];
+    if (black || !_image) return;
+    UIImage *image = _image;
+    NSString *identity = _identity;
+    _image = nil;
+    _identity = nil;
+    [self setArtwork:image identity:identity animated:NO];
+}
+
 - (void)setMotionHeld:(BOOL)held {
     if (held == _motionHeld) return;
     _motionHeld = held;
@@ -232,7 +258,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 }
 
 - (void)applyColor:(UIColor *)color animated:(BOOL)animated {
-    if (!color || CGColorEqualToColor(color.CGColor, _color.CGColor)) return;
+    if (!color || _solidBlack || CGColorEqualToColor(color.CGColor, _color.CGColor)) return;
     CALayer *shown = _solid.presentationLayer ?: _solid;
     id from = (__bridge id)shown.backgroundColor;
     _color = color;
@@ -260,6 +286,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     if (!image || image == _image || (identity && [identity isEqualToString:_identity])) return;
     _image = image;
     _identity = [identity copy];
+    if (_solidBlack) return;
     if (_fluid) [_fluidLayer setArtwork:image animated:animated && self.window != nil];
     NSUInteger generation = ++_generation;
     SGRPaletteRequest request = {CGSizeZero, NO, YES, _flows, _mainColor};
