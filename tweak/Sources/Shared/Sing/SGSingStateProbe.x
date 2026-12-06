@@ -21,6 +21,9 @@
 // (the first update held: its raw position, duration, speed, whether playing and how old its stamp is), the replayed
 // update in the release line, "next live" (the first update passed on after a release), and "emit" (every observer the
 // player tells, with its class, queue, and the new and old titles, for a change of title and for 2 s after a release).
+// Build 89 adds logging only: "observers" lines (count and class names in _observers and _observersWithoutInitialState,
+// and the player queue) at hold start, before the replay, 0.3 s after it and at the next live update; emit lines are
+// capped at 6 per change, with a count of every emit within 2 s after a release.
 #import <MediaPlayer/MediaPlayer.h>
 #import <os/lock.h>
 #import <mach/mach_time.h>
@@ -149,6 +152,42 @@ static void checkStored(id player, id update, NSString *title) {
     }
 }
 
+static int sg_emitTotal;
+
+// Logging only: who is in the player's observer lists (ivars _observers, _observersWithoutInitialState, _queueObservers).
+static NSString *tableSummary(id player, NSString *key) {
+    @try {
+        id table = [player valueForKey:key];
+        NSArray *all = [table respondsToSelector:@selector(allObjects)] ? [table allObjects] : nil;
+        if (!all) return [NSString stringWithFormat:@"%@ none", key];
+        NSMutableDictionary *hist = [NSMutableDictionary dictionary];
+        for (id o in all) {
+            NSString *n = NSStringFromClass([o class]);
+            hist[n] = @([hist[n] intValue] + 1);
+        }
+        NSMutableArray *parts = [NSMutableArray array];
+        for (NSString *n in [[hist allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+            NSString *short_ = n.length > 44 ? [n substringFromIndex:n.length - 44] : n;
+            [parts addObject:[NSString stringWithFormat:@"%@x%@", short_, hist[n]]];
+        }
+        return [NSString stringWithFormat:@"%@ %lu [%@]", key, (unsigned long)all.count, [parts componentsJoinedByString:@", "]];
+    } @catch (NSException *e) {
+        return [NSString stringWithFormat:@"%@ unreadable", key];
+    }
+}
+
+static void observerDump(id player, NSString *label) {
+    if (!player) return;
+    NSString *queue = @"?";
+    @try {
+        id q = [player valueForKey:@"_dispatch_queue"];
+        if (q) queue = [NSString stringWithUTF8String:dispatch_queue_get_label((dispatch_queue_t)q) ?: "?"];
+    } @catch (NSException *e) {}
+    probeLog([NSString stringWithFormat:@"observers %@: player queue %@, emits since release %d", label, queue, sg_emitTotal]);
+    probeLog([NSString stringWithFormat:@"observers %@: %@", label, tableSummary(player, @"_observers")]);
+    probeLog([NSString stringWithFormat:@"observers %@: %@", label, tableSummary(player, @"_observersWithoutInitialState")]);
+}
+
 // Under sg_holdLock: let go of the hold, replaying the held state through the original, in the order it was held.
 // Returns the line to log (after the lock), nil with no hold.
 static NSString *releaseLocked(NSString *why) {
@@ -163,6 +202,7 @@ static NSString *releaseLocked(NSString *why) {
     sg_holdPlayer = sg_holdSub = sg_holdLatest = nil;
     sg_holdCount = 0;
     sg_holdId++;
+    observerDump(player, @"before replay");
     sg_bypass = YES;
     [(id<SGStateSink>)player globalPlayerSubscription:sub gotStateUpdate:latest];
     sg_bypass = NO;
@@ -170,7 +210,9 @@ static NSString *releaseLocked(NSString *why) {
     sg_logNext = YES;
     sg_releaseAt = probeSeconds();
     sg_emitLogged = 0;
+    sg_emitTotal = 0;
     os_unfair_lock_unlock(&sg_probeLock);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ observerDump(player, @"0.3 s after replay"); });
     return [NSString stringWithFormat:@"hold release (%@): %@ replayed after %.2f s, %d updates collapsed into the latest, on %@; the replayed update: %@", why, title, heldFor, count, where(), describe(latest)];
 }
 
@@ -279,6 +321,7 @@ static BOOL holdOrRelease(id player, id sub, id update) {
     if (startLine) {
         probeLog(startLine);
         probeLog([NSString stringWithFormat:@"held first: %@", describe(update)]);
+        observerDump(player, @"at hold start");
     }
     finish(line, releasedPlayer, releasedLatest);
     return swallowed;
@@ -294,6 +337,7 @@ static BOOL holdOrRelease(id player, id sub, id update) {
     sg_logNext = NO;
     os_unfair_lock_unlock(&sg_probeLock);
     if (logNext) probeLog([NSString stringWithFormat:@"next live after the release: %@, on %@", describe(update), where()]);
+    if (logNext) observerDump(self, @"at next live");
     if (holdOrRelease(self, subscription, update)) return;
     BOOL changed;
     {
@@ -311,8 +355,9 @@ static BOOL holdOrRelease(id player, id sub, id update) {
     NSString *was = stateClass && [oldState isKindOfClass:stateClass] ? ((SPTPlayerState *)oldState).track.trackTitle : nil;
     os_unfair_lock_lock(&sg_probeLock);
     BOOL after = sg_releaseAt > 0 && probeSeconds() - sg_releaseAt < 2;
-    BOOL show = real && (after || (now && ![now isEqualToString:was])) && sg_emitLogged < 60;
+    BOOL show = real && (after || (now && ![now isEqualToString:was])) && sg_emitLogged < 6;
     if (show) sg_emitLogged++;
+    if (after) sg_emitTotal++;
     os_unfair_lock_unlock(&sg_probeLock);
     if (show) probeLog([NSString stringWithFormat:@"emit: %@ told %@ (was %@) on %@%@", NSStringFromClass([observer class]), now ?: @"?", was ?: @"-", where(), after ? @", within 2 s after the release" : @""]);
     %orig;
