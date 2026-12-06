@@ -49,8 +49,9 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundAnimated,   // the track's Canvas or Apple Music's animated cover, over Fluid (PlayerMotion.x)
     SGRPlayerBackgroundVisualiser, // a spectrum of the song over Fluid held still (PlayerVisualiser.m)
     SGRPlayerBackgroundBlack,      // plain black, nothing moving; last, so stored choices keep their meaning
+    SGRPlayerBackgroundPhoto,      // a picture of the user's over black, nothing moving (PlayerPhoto.m)
 };
-// The player's ⋯ menu switches between the last four, which share the field of the Fluid launch, without a restart.
+// The player's ⋯ menu switches between Fluid, Animated, the Visualizer and Black, which share the field of the Fluid launch, without a restart.
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
@@ -62,8 +63,18 @@ SGRArtworkField *SGRPlayerField(void);
 void SGRPlayerHoldField(void);
 // Sets the field up again for the background chosen, after the ⋯ menu switched it (PlayerField.x).
 void SGRPlayerFieldApplyBackground(void);
-// Sets a field up as `background`: Colors flows, the last three kinds before Black are the Fluid field, Black is plain.
+// Sets a field up as `background`: Colors flows, the kinds from Fluid to the Visualizer are the Fluid field, Black is
+// plain and Photo is the stored picture over black (plain black while there is none).
 void SGRPlayerFieldSetBackground(SGRArtworkField *field, SGRPlayerBackgroundKind background);
+
+#pragma mark - the Photo background (PlayerPhoto.m)
+
+// The stored picture, decoded once off the main thread and kept; nil when none was picked and until it is decoded
+// (the player's field gets it then).
+UIImage *SGRPlayerPhoto(void);
+// Opens the system photo picker over the top controller. The picked image replaces the stored one, then `done`
+// runs on main. A picture that cannot be read or written is logged, leaves the old one and does not run `done`.
+void SGRPlayerPickPhoto(void (^done)(void));
 
 #pragma mark - the cover (PlayerArtwork.x)
 

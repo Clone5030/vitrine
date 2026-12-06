@@ -29,6 +29,9 @@
 // from the artwork, no backdrop, nothing moving. Turns `flows` and `fluid` off. Turned off, the field reads the
 // last artwork again for the `flows` and `fluid` it has then, so set those first.
 @property (nonatomic) BOOL solidBlack;
+// A picture of the owner's over the black, aspect-fill over the whole of the bounds and the bleed, under a dark
+// veil. Still: nothing is read from it and nothing moves. Meant for `solidBlack`; nil for none.
+@property (nonatomic, strong) UIImage *photo;
 // Held still by the owner (the player while playback is paused, or while an Animated artwork clip covers
 // the field).
 @property (nonatomic) BOOL motionHeld;

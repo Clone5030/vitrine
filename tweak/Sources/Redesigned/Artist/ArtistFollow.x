@@ -4,6 +4,7 @@
 #import <os/lock.h>
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
+#import "Redesigned/Kit/SGRPhotoPick.h"
 #import "Artist.h"
 
 @protocol SGRCollectionState <NSObject>
@@ -196,6 +197,11 @@ BOOL SGRArtistPlaying(UIView *page, NSString *moreIdentifier) {
     }
     return playing;
 }
+NSString *SGRArtistID(UIView *page, NSString *moreIdentifier) {
+    NSString *uri = artistURI(page, moreIdentifier).absoluteString;
+    return SGRPlainID([uri substringFromIndex:@"spotify:artist:".length]);
+}
+
 static void subscribe(SGRFollowWatch *watch, id provider) {
     Class stateClass = NSClassFromString(@"SPTCollectionPlatformState");
     if (![stateClass respondsToSelector:@selector(saved)]) return;

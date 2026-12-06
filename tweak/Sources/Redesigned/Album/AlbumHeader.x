@@ -122,7 +122,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 //
 // Here the hero adds the cover square with Full bleed covers off, its shadow, and Apple Music's animated cover,
 // which goes in the hero's masked content over the picture and so dissolves with it.
-@interface SGRAlbumHero : SGRStretchHero
+@interface SGRAlbumHero : SGRStretchHero <UIContextMenuInteractionDelegate>
 @property (nonatomic, readonly) UIImageView *picture;
 // Where Spotify lays its cover square out, in the hero's coordinates at rest. With Full bleed covers off the
 // picture is drawn there instead, on the field with no scrim and no mask, until an animated cover fills the
@@ -136,11 +136,18 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 // The square's shadow, copied off whichever layer under Spotify's concealed cover casts one (its ShadowContainer),
 // so the album's square has the shadow the playlist's -- Spotify's own square -- does. Once found, a no-op.
 - (void)takeShadowFrom:(UIView *)cover;
+// The album the page is, whose own picture (AlbumCover.m) shows in place of Spotify's cover while there is one; a long
+// press of the cover offers to choose or remove it. The picture is decoded once, when the id is first given.
+@property (nonatomic, copy) NSString *albumID;
 @end
 
 @implementation SGRAlbumHero {
     CALayer *_shadow;   // under the square, which clips and so cannot cast its own; beside the masked content
     __weak UIImageView *_cover;
+    UIImage *_own;   // the album's own picture, or the first frame of its own video; nil without one
+    NSURL *_clip;   // the album's own video, nil without one
+    BOOL _ownLoading;   // its file is there and being decoded: no animated cover is fetched meanwhile
+    NSUInteger _ownGeneration;   // counts setOwn:, so a decode that finishes after a pick or a removal is dropped
     UIView *_extension;   // iOS 26's UIBackgroundExtensionView around the picture, nil before it
     NSString *_motionAlbum;
     AVPlayerLayer *_motion;
@@ -184,7 +191,122 @@ static void *kReadyContext = &kReadyContext;
                                       UIAccessibilityVideoAutoplayStatusDidChangeNotification]) {
         [center addObserver:self selector:@selector(sgr_updateMotionSoon) name:name object:nil];
     }
+    // The Kit's hero takes no touches; this one takes the long press of its cover. Its content stays inert.
+    self.userInteractionEnabled = YES;
+    [self addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
     return self;
+}
+
+- (CGRect)accessibilityFrame {
+    return UIAccessibilityConvertFrameToScreenCoordinates(_picture.bounds, _picture);
+}
+
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions {
+    if (!_albumID) return nil;
+    __weak SGRAlbumHero *weakSelf = self;
+    NSMutableArray<UIAccessibilityCustomAction *> *actions = [NSMutableArray arrayWithObject:
+        [[UIAccessibilityCustomAction alloc] initWithName:@"Choose picture" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf sgr_choosePicture];
+            return YES;
+        }]];
+    [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Choose video" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+        [weakSelf sgr_chooseVideo];
+        return YES;
+    }]];
+    if (SGRAlbumHasCover(_albumID)) {
+        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:[self sgr_removeTitle] actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf sgr_removePicture];
+            return YES;
+        }]];
+    }
+    return actions;
+}
+
+- (void)sgr_choosePicture {
+    __weak SGRAlbumHero *weakSelf = self;
+    SGRAlbumPickCover(_albumID, ^(UIImage *image) { [weakSelf setOwn:image clip:nil]; });
+}
+
+- (void)sgr_chooseVideo {
+    __weak SGRAlbumHero *weakSelf = self;
+    SGRAlbumPickClip(_albumID, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
+}
+
+- (NSString *)sgr_removeTitle {
+    return _clip ? @"Remove video" : @"Remove picture";
+}
+
+- (void)sgr_removePicture {
+    SGRAlbumRemoveCover(_albumID);
+    [self setOwn:nil clip:nil];
+}
+
+- (void)setAlbumID:(NSString *)albumID {
+    if (!albumID || [albumID isEqualToString:_albumID]) return;
+    _albumID = [albumID copy];
+    // Spotify's cover is concealed, so VoiceOver gets the hero as the album's cover, with the menu's actions. A
+    // podcast episode, which shares the header, has no album id and no element.
+    self.accessibilityElementsHidden = NO;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = @"Album cover";
+    self.accessibilityTraits = UIAccessibilityTraitImage;
+    // Most albums have no picture of their own: one stat, and nothing is dispatched.
+    if (!SGRAlbumHasCover(albumID)) return;
+    _ownLoading = YES;
+    NSUInteger generation = _ownGeneration;
+    __weak SGRAlbumHero *weakSelf = self;
+    SGRAlbumLoadCover(albumID, ^(UIImage *image, NSURL *clip) {
+        SGRAlbumHero *hero = weakSelf;
+        if (!hero) return;
+        // A file that cannot be read leaves Spotify's cover, and its animated one at the header's next pass. A pick or
+        // a removal made meanwhile is newer.
+        hero->_ownLoading = NO;
+        if (image && hero->_ownGeneration == generation) [hero setOwn:image clip:clip];
+    });
+}
+
+// nil puts Spotify's cover back. Apple's animated cover would show over the picture, so an own picture has none; an own
+// video goes through the same player, under the same gates (sgr_updateMotion) and the switch for animated covers.
+- (void)setOwn:(UIImage *)image clip:(NSURL *)clip {
+    _ownGeneration++;
+    _own = image;
+    _clip = image ? clip : nil;
+    // Without the picture the header's next pass may fetch the animated cover again.
+    if (!image) _motionAlbum = nil;
+    if (_motion) {
+        [_player pause];
+        _player = nil;
+        _looper = nil;
+        [self sgr_dropMotion];
+    }
+    [self takeCover:_cover late:NO];
+    if (_clip && SGEnabled(SGRKeyAlbumMotion)) [self showMotion:_clip];
+}
+
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
+    // A page whose controller had no URI yet when the hero was made gets its id here.
+    if (!_albumID) self.albumID = SGRAlbumIDOf(SGRAlbumPageOf(self));
+    NSString *albumID = _albumID;
+    if (!albumID || !CGRectContainsPoint([self convertRect:_picture.bounds fromView:_picture], location)) return nil;
+    __weak SGRAlbumHero *weakSelf = self;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
+            [UIAction actionWithTitle:@"Choose picture" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
+                [weakSelf sgr_choosePicture];
+            }]];
+        [actions addObject:[UIAction actionWithTitle:@"Choose video" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *action) {
+            [weakSelf sgr_chooseVideo];
+        }]];
+        if (SGRAlbumHasCover(albumID)) {
+            SGRAlbumHero *hero = weakSelf;
+            UIAction *remove = [UIAction actionWithTitle:[hero sgr_removeTitle] image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+                [weakSelf sgr_removePicture];
+            }];
+            remove.attributes = UIMenuElementAttributesDestructive;
+            [actions addObject:remove];
+        }
+        return [UIMenu menuWithChildren:actions];
+    }];
 }
 
 - (void)dealloc {
@@ -241,7 +363,7 @@ static void *kReadyContext = &kReadyContext;
 
 - (void)playMotionForArtist:(NSString *)artist album:(NSString *)album {
     NSString *key = artist.length && album.length ? [NSString stringWithFormat:@"%@\n%@", artist, album] : nil;
-    if (!key || [key isEqualToString:_motionAlbum] || !SGEnabled(SGRKeyAlbumMotion) || !SGMotionAppleMusicOn()) return;
+    if (!key || _own || _ownLoading || [key isEqualToString:_motionAlbum] || !SGEnabled(SGRKeyAlbumMotion) || !SGMotionAppleMusicOn()) return;
     _motionAlbum = key;
     // The player's size: at the screen's full width a square cover ran to the 1920 stream, tens of MB.
     CGFloat pixels = SGMotionPixels();
@@ -250,7 +372,7 @@ static void *kReadyContext = &kReadyContext;
     // filled into it lost its sides. An album with only a square clip gets that one.
     SGMotionAlbumCover(artist, album, SGMotionTall, pixels, ^(NSURL *file) {
         SGRAlbumHero *hero = weakSelf;
-        if (hero && file && [hero->_motionAlbum isEqualToString:key]) [hero showMotion:file];
+        if (hero && file && !hero->_own && [hero->_motionAlbum isEqualToString:key]) [hero showMotion:file];
     });
 }
 
@@ -391,7 +513,7 @@ static void *kReadyContext = &kReadyContext;
 // artwork is still being fetched while the page is already on screen. The log line says once that the watch,
 // and not one of the header's passes, is what filled the hero.
 - (void)takeCover:(UIImageView *)source late:(BOOL)late {
-    UIImage *image = source.image;
+    UIImage *image = _own ?: source.image;
     if (!image || source.bounds.size.width < kMinCover || _picture.image == image) return;
     _picture.image = image;
     // The page's field takes its color from the same picture.
@@ -431,6 +553,9 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
     if (!hero) {
         hero = [[SGRAlbumHero alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(header, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // Read once, by reflection: the header has its cover by now, so the page's controller has its URI. A podcast
+        // episode, which shares this header, has no album id and keeps Spotify's cover.
+        hero.albumID = SGRAlbumIDOf(SGRAlbumPageOf(header));
     }
     if (hero.superview != header) [header insertSubview:hero atIndex:0];
     else if (header.subviews.firstObject != hero) [header sendSubviewToBack:hero];

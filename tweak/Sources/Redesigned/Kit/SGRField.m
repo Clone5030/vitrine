@@ -74,6 +74,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     NSUInteger _generation;
     BOOL _read;
     BOOL _solidBlack;
+    CALayer *_photoLayer;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -137,6 +138,10 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     _fluidLayer.frame = painted;
     // The screen's part of it, so the copies turn about it and the shade ends at the screen's foot.
     _fluidLayer.visibleRect = CGRectMake(bleed.left, bleed.top, bounds.size.width, height);
+    // The photo fills the screen's part only, the same rectangle, so neither the bleed nor a plane that grows as
+    // the list scrolls enlarges it; the black field shows past it.
+    _photoLayer.frame = CGRectMake(0, 0, bounds.size.width, height);
+    _photoLayer.sublayers.firstObject.frame = _photoLayer.bounds;
     [CATransaction commit];
 }
 
@@ -201,6 +206,29 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     _image = nil;
     _identity = nil;
     [self setArtwork:image identity:identity animated:NO];
+}
+
+- (void)setPhoto:(UIImage *)photo {
+    if (photo == _photo) return;
+    _photo = photo;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (photo && !_photoLayer) {
+        _photoLayer = [CALayer layer];
+        _photoLayer.actions = noActions();
+        _photoLayer.contentsGravity = kCAGravityResizeAspectFill;
+        _photoLayer.masksToBounds = YES;
+        // 50 % black: white text over a pure white picture then has 4:1, above the 3:1 of large and bold text.
+        CALayer *veil = [CALayer layer];
+        veil.actions = noActions();
+        veil.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5].CGColor;
+        [_photoLayer addSublayer:veil];
+        [self.layer insertSublayer:_photoLayer above:_solid];
+    }
+    _photoLayer.contents = (__bridge id)photo.CGImage;
+    _photoLayer.hidden = !photo;
+    [CATransaction commit];
+    [self setNeedsLayout];
 }
 
 - (void)setMotionHeld:(BOOL)held {

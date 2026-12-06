@@ -13,6 +13,7 @@
 //     ArtistSections.x  the sections the Music list carries that are not the artist's music: its videos, and
 //                       the Artist pick, the Release Countdown and About when asked
 //     ArtistFollow.x    whether the artist is followed, from Spotify's collection, for Follow's glyph
+//     ArtistLogo.m      an artist's own logo, picked from the photo library
 //     ArtistSettings.m  the Artists page of Mod Settings: the switches below
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI); the native look's do not then.
@@ -51,6 +52,19 @@ BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following,
 NSURL *SGRArtistURI(UIView *page, NSString *moreIdentifier);
 // ArtistFollow.x. Whether the player is playing, not paused, in this artist's context.
 BOOL SGRArtistPlaying(UIView *page, NSString *moreIdentifier);
+// ArtistFollow.x. The page's artist id (the base-62 part of its spotify:artist: URI), nil when it has none or one
+// that is not letters and digits.
+NSString *SGRArtistID(UIView *page, NSString *moreIdentifier);
+
+// ArtistLogo.m. The artist's own logo, a picture the user picks, kept as Application Support/Vitrine/Logos/<artist id>.png.
+// ArtistHeader.x shows it in place of Apple Music's logo and the name, and offers the pick and the removal on a long
+// press of the name. The load and the pick's `done` run their blocks on the main thread; `done` not at all when
+// the pick could not be read or written.
+BOOL SGRArtistHasLogo(NSString *artistID);
+void SGRArtistLoadLogo(NSString *artistID, void (^done)(UIImage *logo));
+void SGRArtistPickLogo(NSString *artistID, void (^done)(void));
+void SGRArtistRemoveLogo(NSString *artistID);
+
 // ArtistAbout.x: the About card in `cell` on glass, its gray and its Follow button's ring gone. Cheap on a cell that
 // is not About's.
 void SGRArtistDressAbout(UIView *cell);

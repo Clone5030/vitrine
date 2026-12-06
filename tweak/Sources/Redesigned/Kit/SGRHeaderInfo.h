@@ -68,6 +68,9 @@ BOOL SGRFullBleedCovers(void);
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil
 // draws the title again.
 - (void)showTitleImage:(UIImage *)image;
+// A long press of the name, or of the picture in its place, shows this menu; nil from the block, or no block, leaves
+// the touch to the page. Set once, before the first touch.
+@property (nonatomic, copy) UIMenu *(^titleMenu)(void);
 // The height the content wants at `width`, from the top of the title to the bottom of the description.
 - (CGFloat)contentHeightForWidth:(CGFloat)width;
 // Where the content starts, from the top; 0 keeps it on the bottom edge. Content that would then run past the

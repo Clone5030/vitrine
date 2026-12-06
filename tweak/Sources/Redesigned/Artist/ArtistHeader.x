@@ -79,21 +79,38 @@ static NSString *trimmed(NSString *text) {
     [self.info playingStateChanged];
 }
 @end
-static char kLogoNameKey, kPlayWatchKey;
+static char kLogoNameKey, kPlayWatchKey, kLogoTokenKey;
 
-// Apple Music's logo for the artist in place of the name, where Apple Music has one. Asked once per name;
-// the catalog remembers the answer for the launch.
-static void showLogo(SGRHeaderInfo *info, NSString *name) {
-    if (!name.length || !SGEnabled(SGRKeyArtistLogo) || [objc_getAssociatedObject(info, &kLogoNameKey) isEqualToString:name]) return;
-    objc_setAssociatedObject(info, &kLogoNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+// The artist's own logo (ArtistLogo.m) in place of the name, else Apple Music's logo for the artist, where Apple Music
+// has one. Asked once per name (a pick or a removal clears the memory); the catalog remembers Apple's
+// answer for the launch. Of the answers that come back only the newest is shown.
+static NSString *artistIDOf(UIView *header);
+
+static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
+    NSString *asked = objc_getAssociatedObject(info, &kLogoNameKey);
+    if (!name.length || !SGEnabled(SGRKeyArtistLogo) || [asked isEqualToString:name]) return;
+    // After the check above: this runs at every layout of the header, and the id is a walk of the page. A page whose
+    // id is not known yet is remembered apart, and asked again only once the id is there.
+    NSString *artistID = artistIDOf(header);
+    NSString *unsure = [name stringByAppendingString:@"\n"];
+    if (!artistID && [asked isEqualToString:unsure]) return;
+    objc_setAssociatedObject(info, &kLogoNameKey, artistID ? name : unsure, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    id token = [NSObject new];
+    objc_setAssociatedObject(info, &kLogoTokenKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak SGRHeaderInfo *weakInfo = info;
-    CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
-    SGMotionArtistLogo(name, pixels, ^(UIImage *logo) {
+    void (^show)(UIImage *, NSString *) = ^(UIImage *logo, NSString *whose) {
         SGRHeaderInfo *shown = weakInfo;
-        if (!shown || ![objc_getAssociatedObject(shown, &kLogoNameKey) isEqualToString:name]) return;
+        if (!shown || objc_getAssociatedObject(shown, &kLogoTokenKey) != token) return;
         [shown showTitleImage:logo];
-        if (logo) SGLog(@"redesign artist: Apple Music's logo for %@", name);
-    });
+        if (logo) SGLog(@"redesign artist: %@ logo for %@", whose, name);
+    };
+    void (^apple)(void) = ^{
+        CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
+        SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo, @"Apple Music's"); });
+    };
+    if (!artistID || !SGRArtistHasLogo(artistID)) return apple();
+    // A file that cannot be read leaves Apple's logo.
+    SGRArtistLoadLogo(artistID, ^(UIImage *own) { if (own) show(own, @"the own"); else apple(); });
 }
 
 static NSString *firstText(UIView *root) {
@@ -111,6 +128,12 @@ static UIView *containerOf(UIView *header) {
         if ([NSStringFromClass(v.class) containsString:@"HeaderContainer"]) return v;
     }
     return nil;
+}
+
+// The page's artist id, from its URI or its ⋯ button.
+static NSString *artistIDOf(UIView *header) {
+    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    return SGRArtistID(SGRArtistPageOf(containerOf(header)), more.accessibilityIdentifier);
 }
 
 #pragma mark - the photo, full bleed
@@ -334,6 +357,28 @@ static void applyHeader(UIView *header, BOOL full) {
         watch.info = info;
         objc_setAssociatedObject(info, &kPlayWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGAddPlayerStateObserver(watch);
+        // A long press of the name or the logo: choose an own logo, or remove it. Only where the logos are on.
+        info.titleMenu = ^UIMenu *{
+            NSString *artistID = weakHeader ? artistIDOf(weakHeader) : nil;
+            if (!artistID || !SGEnabled(SGRKeyArtistLogo)) return nil;
+            void (^changed)(void) = ^{
+                objc_setAssociatedObject(weakInfo, &kLogoNameKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+                if (weakHeader) applyHeader(weakHeader, YES);
+            };
+            NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
+                [UIAction actionWithTitle:@"Choose logo" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
+                    SGRArtistPickLogo(artistID, changed);
+                }]];
+            if (SGRArtistHasLogo(artistID)) {
+                UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+                    SGRArtistRemoveLogo(artistID);
+                    changed();
+                }];
+                remove.attributes = UIMenuElementAttributesDestructive;
+                [actions addObject:remove];
+            }
+            return [UIMenu menuWithChildren:actions];
+        };
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -377,7 +422,7 @@ static void applyHeader(UIView *header, BOOL full) {
 
 // What the header shows besides its text: the logo, the buttons, More, and the watch on the buttons' row.
 static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info, NSString *name, UIView *listeners, UIColor *fieldColor) {
-    showLogo(info, name);
+    showLogo(info, name, header);
 
     UIView *play = SGRFindByIdentifier(header, @"header-play-button", &kPlayKey);
     UIView *follow = SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);

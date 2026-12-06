@@ -720,7 +720,8 @@ static BOOL beginTrack(NSString *track) {
 // when the player launched on one of them. The other backgrounds are a field of another kind, chosen on the
 // Player page (PlayerSettings.m).
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) {
-    return sg_follower && SGRPlayerBackground() >= SGRPlayerBackgroundFluid;
+    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    return sg_follower && kind >= SGRPlayerBackgroundFluid && kind <= SGRPlayerBackgroundBlack;
 }
 
 BOOL SGPlayerMenuAnimatedArtwork(void) {
@@ -781,8 +782,9 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
 %ctor {
     if (!SGRedesignedUI()) return;
     // Fluid, the Visualizer and Black launch with the follower idle (beginTrack wants Animated), so the menu
-    // can switch to Animated later.
-    if (SGRPlayerBackground() < SGRPlayerBackgroundFluid) return;
+    // can switch to Animated later. Still, Colors and Photo are a field of another kind: nothing to follow.
+    SGRPlayerBackgroundKind background = SGRPlayerBackground();
+    if (background < SGRPlayerBackgroundFluid || background > SGRPlayerBackgroundBlack) return;
     sg_videos = [NSHashTable weakObjectsHashTable];
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as either changes. The power state is reported off the main thread, which must not wait for main
