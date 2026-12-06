@@ -50,6 +50,11 @@
 // The tracks to come and the ones played, nearest first; SPTPlayerTrack each, read with a type check.
 @property (nonatomic, readonly) NSArray *future;
 @property (nonatomic, readonly) NSArray *reverse;
+// The queue's revision, bumped when the list of tracks changes; what started playback (SPTPlayOrigin, header-only,
+// read by selector); the state's signals. Read for the change line's natural-end vs remote-skip record (build 93).
+@property (nonatomic, readonly) NSString *queueRevision;
+@property (nonatomic, readonly) id playOrigin;
+@property (nonatomic, readonly) NSSet *signals;
 @end
 
 @protocol SPTPlayer <NSObject>
