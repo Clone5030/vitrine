@@ -282,6 +282,8 @@ int main(int argc, char **argv) {
         query.seconds = 238;
         SGKuGouAsk(query, ^(SGLyricsResult *result) { got = result; });
         CHECK([keywords isEqualToArray:(@[@"Jay Chou - 擱淺", @"Jay Chou - 搁浅"])] && got.karaokeLines.count == 3);
+        query.title = @"晴天";
+        query.seconds = 269;
 
         // QQ Music: the suggestions with the title and a singer are tried in order, one is taken when its details
         // give the track's length, and its LRC is read.
