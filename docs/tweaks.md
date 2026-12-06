@@ -225,9 +225,20 @@ Shared:
                   bright busy, a dark and any given videos). What reaches the
                   system's now playing through this hook and Player/NowPlayingExtras.x is checked by harness/now-playing/
     AnimatedArtwork/ moving artwork (AnimatedArtwork.h): the track's Canvas, else Apple Music's animated album cover
-                  (SGMotionCatalog.m: searched without the album's edition, the edition of the same name first, and
-                  left alone for 10 minutes after a 403 or 429; an album's answer kept on disk for a week, so a relaunch skips the search), kept as local files (SGMotionStore.m, a download that
-                  fails on the way tried once more), on iOS 26 the lock screen's full-screen
+                  (SGMotionCatalog.m). Apple Music's catalog is searched by the album's name without its edition, the
+                  "(Deluxe)" or "(3am Edition)" after it, so the search finds every edition of the album, and each may
+                  have an animated cover of its own. The one with the album's exact name shows, else the first in the
+                  catalog's order that has an animated cover. A person can choose another in the redesign: holding the
+                  album page's cover opens a menu, and its Animated cover item (Redesigned/Album/AlbumHeader.x) lists
+                  the editions that have one. The native look has no such menu. The choice is kept in
+                  spotifyglass.motion.editions, a dictionary from the artist's and the album's name (lowercased, the
+                  edition left off) to the chosen edition's name, and it holds in either look; an edition the catalog
+                  no longer lists falls back to the rule above. What the search found for an album is kept on disk for a
+                  week, so a relaunch skips the search. A new choice drops what was kept for that album, which is the
+                  clip of the edition shown before. The list holds every edition with an animated cover, the one
+                  shown by default too, so picking that one undoes a choice.
+                  After a 403 or 429 the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
+                  fails on the way tried once more) and are, on iOS 26, the lock screen's full-screen
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
                   and kept per picture (SGFluidClip.m). Rendered on the Mac against harness/fluid-clip/. A track whose
@@ -761,7 +772,11 @@ Redesigned:
                   video plays muted and looping where an animated cover would, under the same conditions and only with
                   the Albums page's Animated covers switch on; otherwise its first frame shows. Apple Music's animated cover is not fetched or played
                   for an album with a picture or a video of its own; the player,
-                  Home, Search and the Library keep Spotify's cover. A track's artist line
+                  Home, Search and the Library keep Spotify's cover. Without an own cover, and with animated covers
+                  on, the same menu has Animated cover: a sheet of the album's editions in Apple Music's catalog that
+                  each have an animated cover (SGMotionAlbumEditions, one search when the sheet is asked for), and the
+                  one picked is kept per album (spotifyglass.motion.editions) and shows wherever the album's animated
+                  cover does. A track's artist line
                   goes where it only repeats the album's artist (with the guests the title names after "feat." and the
                   like), its explicit badge drawn after the title instead (AlbumCredits.m decides, checked on the Mac
                   by harness/album-credits/; a switch on the Albums page; from Spotify 9.1.90 the row's views are others, the

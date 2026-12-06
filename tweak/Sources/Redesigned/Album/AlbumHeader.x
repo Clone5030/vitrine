@@ -28,6 +28,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Album.h"
 
@@ -150,6 +151,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
     NSUInteger _ownGeneration;   // counts setOwn:, so a decode that finishes after a pick or a removal is dropped
     UIView *_extension;   // iOS 26's UIBackgroundExtensionView around the picture, nil before it
     NSString *_motionAlbum;
+    NSString *_artist, *_album;   // as playMotionForArtist:album: last had them, for the choice of an edition
     AVPlayerLayer *_motion;
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
@@ -213,6 +215,12 @@ static void *kReadyContext = &kReadyContext;
         [weakSelf sgr_chooseVideo];
         return YES;
     }]];
+    if ([self sgr_hasEditions]) {
+        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Animated cover" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf sgr_chooseEdition];
+            return YES;
+        }]];
+    }
     if (SGRAlbumHasCover(_albumID)) {
         [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:[self sgr_removeTitle] actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
             [weakSelf sgr_removePicture];
@@ -230,6 +238,44 @@ static void *kReadyContext = &kReadyContext;
 - (void)sgr_chooseVideo {
     __weak SGRAlbumHero *weakSelf = self;
     SGRAlbumPickClip(_albumID, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
+}
+
+// Whether Apple Music's animated cover may show on this album: an own picture or video takes its place.
+- (BOOL)sgr_hasEditions {
+    return !_own && !_ownLoading && _artist.length && _album.length && SGEnabled(SGRKeyAlbumMotion) && SGMotionAppleMusicOn();
+}
+
+// Editions of one album (deluxe, anniversary) may each have an animated cover; the catalog's first match shows unless
+// one is chosen here. The search runs when the sheet is asked for, never before.
+- (void)sgr_chooseEdition {
+    NSString *artist = _artist, *album = _album;
+    __weak SGRAlbumHero *weakSelf = self;
+    SGMotionAlbumEditions(artist, album, ^(NSArray<NSString *> *names) {
+        SGRAlbumHero *hero = weakSelf;
+        if (!hero.window) return;
+        NSString *message = names.count > 1 ? nil : names ? @"No other edition of this album has an animated cover."
+                                                         : @"Apple Music could not be reached.";
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Animated cover" message:message preferredStyle:UIAlertControllerStyleActionSheet];
+        if (names.count > 1) {
+            for (NSString *name in names) {
+                [sheet addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                    SGRAlbumHero *chosen = weakSelf;
+                    // The hero may show another album by now, or a picture picked meanwhile.
+                    if (!chosen || chosen->_own || ![chosen->_album isEqualToString:album]) return;
+                    SGMotionSetAlbumEdition(artist, album, name);
+                    // As a removed picture: the clip goes, and the header's cover is asked for again.
+                    [chosen setOwn:nil clip:nil];
+                    [chosen playMotionForArtist:artist album:album];
+                }]];
+            }
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:names.count > 1 ? @"Cancel" : @"OK" style:UIAlertActionStyleCancel handler:nil]];
+        sheet.popoverPresentationController.sourceView = hero;
+        sheet.popoverPresentationController.sourceRect = [hero convertRect:hero->_picture.bounds fromView:hero->_picture];
+        SGPresentDark(sheet);
+        [SGTopController() presentViewController:sheet animated:YES completion:nil];
+        SGLog(@"redesign album: editions with an animated cover: %lu", (unsigned long)names.count);
+    });
 }
 
 - (NSString *)sgr_removeTitle {
@@ -297,8 +343,13 @@ static void *kReadyContext = &kReadyContext;
         [actions addObject:[UIAction actionWithTitle:@"Choose video" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *action) {
             [weakSelf sgr_chooseVideo];
         }]];
+        SGRAlbumHero *hero = weakSelf;
+        if ([hero sgr_hasEditions]) {
+            [actions addObject:[UIAction actionWithTitle:@"Animated cover" image:[UIImage systemImageNamed:@"film"] identifier:nil handler:^(UIAction *action) {
+                [weakSelf sgr_chooseEdition];
+            }]];
+        }
         if (SGRAlbumHasCover(albumID)) {
-            SGRAlbumHero *hero = weakSelf;
             UIAction *remove = [UIAction actionWithTitle:[hero sgr_removeTitle] image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
                 [weakSelf sgr_removePicture];
             }];
@@ -362,6 +413,8 @@ static void *kReadyContext = &kReadyContext;
 }
 
 - (void)playMotionForArtist:(NSString *)artist album:(NSString *)album {
+    _artist = [artist copy];
+    _album = [album copy];
     NSString *key = artist.length && album.length ? [NSString stringWithFormat:@"%@\n%@", artist, album] : nil;
     if (!key || _own || _ownLoading || [key isEqualToString:_motionAlbum] || !SGEnabled(SGRKeyAlbumMotion) || !SGMotionAppleMusicOn()) return;
     _motionAlbum = key;

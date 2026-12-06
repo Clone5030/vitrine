@@ -59,6 +59,14 @@ typedef NS_ENUM(NSInteger, SGMotionShape) {
 void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels,
                         void (^done)(NSURL *file));
 
+// The editions of the album that have an animated cover of their own, by the catalog's names (Midnights, Midnights
+// (3am Edition)), or nil when the catalog could not be asked. One search each call, so call it for a person's choice
+// only. Main queue.
+void SGMotionAlbumEditions(NSString *artist, NSString *album, void (^done)(NSArray<NSString *> *names));
+// Chooses the edition whose animated cover SGMotionAlbumCover gives for the album, and drops the cover kept for the
+// album, so the next SGMotionAlbumCover asks again. Main queue.
+void SGMotionSetAlbumEdition(NSString *artist, NSString *album, NSString *edition);
+
 // The artist's logo from Apple Music, a transparent PNG `pixels` wide, or nil. Main queue.
 void SGMotionArtistLogo(NSString *artist, CGFloat pixels, void (^done)(UIImage *logo));
 
