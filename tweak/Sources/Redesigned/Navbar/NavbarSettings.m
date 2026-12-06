@@ -773,8 +773,8 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
-    // Tabs in the accent, under the switch, for the capsule bar below iOS 26 only: iOS 26's bar is the system's.
-    if (section == SGRNavbarSectionSwitch) return SGRLegacyTabBarOn() ? 2 : 1;
+    // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
+    if (section == SGRNavbarSectionSwitch) return 2;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
 
@@ -784,7 +784,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 
 - (NSString *)footerFor:(NSInteger)section {
     if (section == SGRNavbarSectionSwitch && !SGEnabled(SGRKeyNavbar))
-        return @"Off, the bar shows Spotify's own tabs in Spotify's order. Your list is kept for when it is on again.";
+        return @"With Custom tab bar off, the bar shows Spotify's own tabs in Spotify's order. Your list is kept for when it is on again.";
     if (section == SGRNavbarSectionTabs)
         return @"Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it.";
     return nil;
@@ -874,6 +874,15 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
+            if (path.row == 1 && !SGRLegacyTabBarOn()) {
+                SGFillCell(cell, @"Fade under the bar", @"Pages fade to black under the tab bar", nil, nil);
+                UISwitch *toggle = [UISwitch new];
+                toggle.onTintColor = SGGreen();
+                toggle.on = SGEnabled(SGRKeyTabBarFade);
+                [toggle addTarget:self action:@selector(fadeToggled:) forControlEvents:UIControlEventValueChanged];
+                cell.accessoryView = toggle;
+                break;
+            }
             if (path.row == 1) {
                 SGFillCell(cell, @"Tabs in the accent", @"Icons and names glow only inside the tab lens; white outside", nil, nil);
                 UISwitch *toggle = [UISwitch new];
@@ -1018,6 +1027,11 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRRefreshTabBar();
 }
 
+- (void)fadeToggled:(UISwitch *)toggle {
+    SGSetEnabled(SGRKeyTabBarFade, toggle.on);
+    SGRRefreshTabBar();
+}
+
 - (void)customToggled:(UISwitch *)toggle {
     SGSetEnabled(SGRKeyNavbar, toggle.on);
     SGRRefreshTabBar();
@@ -1059,6 +1073,6 @@ NSArray<NSString *> *SGRNavbarSearchTerms(void) {
     NSMutableArray<NSString *> *terms = [NSMutableArray arrayWithArray:@[
         @"Custom tab bar", @"Icons and names", @"Icons only", @"Add a tab", @"Split tabs", @"Use Spotify's tabs"
     ]];
-    if (SGRLegacyTabBarOn()) [terms addObject:@"Tabs in the accent"];
+    [terms addObject:SGRLegacyTabBarOn() ? @"Tabs in the accent" : @"Fade under the bar"];
     return terms;
 }

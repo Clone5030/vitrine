@@ -7,6 +7,9 @@
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
 // Icons only on the glass bar. Off unless set; applies as soon as the bar lays out again.
 #define SGRKeyNavbarHideLabels @"spotifyglass.redesign.navbar.hideLabels"
+// The pages fade to black under the glass bar (TabBar.x, SGRBarFade). On until switched off; applies as soon as the bar
+// lays out again. Off, Spotify's own fade stays hidden too: no fade at all.
+#define SGRKeyTabBarFade @"spotifyglass.redesign.tabbar.fade"
 
 extern NSString *const SGRNavbarID;      // NSString, the entry's identity
 extern NSString *const SGRNavbarTitle;   // NSString, the name in the settings list and under the icon

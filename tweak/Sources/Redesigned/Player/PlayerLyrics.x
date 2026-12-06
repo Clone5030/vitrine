@@ -286,6 +286,33 @@ BOOL SGRPlayerLyricsOpen(void) {
     return sg_open;
 }
 
+#pragma mark - the screen stays on
+
+// Whether this feature holds the idle timer off. It lets go only of a hold it took, and takes the hold again when
+// something else (the driver's own timer) has let go of it meanwhile.
+static BOOL sg_awake;
+
+static void setAwake(BOOL on, NSString *why) {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (on == sg_awake && (!on || app.idleTimerDisabled)) return;
+    sg_awake = on;
+    app.idleTimerDisabled = on;
+    if (on) SGLog(@"redesign lyrics: screen kept on");
+    else SGLog(@"redesign lyrics: screen released (%@)", why);
+}
+
+// Main thread. Asked at each change of what it depends on: the lyrics open or shut, the player's state, the app
+// coming back. The switch is read at those changes: its page cannot be reached with the lyrics open.
+static void syncAwake(void) {
+    // Every player state report lands here, most with the lyrics shut and nothing held.
+    if (!sg_open && !sg_awake) return;
+    SPTPlayerState *state = SGPlayerState();
+    NSString *why = !sg_open ? @"lyrics closed" : !SGEnabled(SGRKeyLyricsKeepAwake) ? @"switch off"
+                  : !(state.isPlaying && !state.isPaused) ? @"paused"
+                  : UIApplication.sharedApplication.applicationState != UIApplicationStateActive ? @"app not active" : nil;
+    setAwake(why == nil, why);
+}
+
 // Puts the overlay's own views where the measurements say, without animating. The thumbnail is laid out
 // at the size and place Spotify draws its cover at and moved by its transform alone, so a pass that
 // runs while it is up leaves it exactly where the eye has it: the two are worked out from one
@@ -618,6 +645,7 @@ static void setOpen(BOOL open, BOOL animated) {
     }
     if (!open) setAlone(NO, NO);
     sg_open = open;
+    syncAwake();
     SGRPlayerLyricsChanged();
 
     SGRPlayerLyricsOverlay *overlay = overlayIn(host);
@@ -895,6 +923,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    syncAwake();
     // A pause brings the controls back and keeps them; playing again starts the clock.
     if (state.isPaused) {
         setAlone(NO, YES);
@@ -941,9 +970,11 @@ BOOL SGRPlayerLyricsNone(void) {
         setAlone(NO, NO);
         [sg_rest invalidate];
         sg_rest = nil;
+        setAwake(NO, @"app resigned active");
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         restartRest();
+        syncAwake();
         // The lyrics button asked again on the way back and twice after, as the lines can land in the meantime;
         // it stayed dimmed after an instrumental heard in the background.
         SGRPlayerLyricsChanged();

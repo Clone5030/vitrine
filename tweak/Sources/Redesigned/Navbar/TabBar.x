@@ -296,6 +296,10 @@ static const CGFloat kFadeAbove = 88;
 
 static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
     SGRBarFade *fade = objc_getAssociatedObject(stockBar, &kFadeKey);
+    if (!SGEnabled(SGRKeyTabBarFade)) {
+        [fade removeFromSuperview];
+        return;
+    }
     if (!fade) {
         fade = [SGRBarFade new];
         fade.userInteractionEnabled = NO;
