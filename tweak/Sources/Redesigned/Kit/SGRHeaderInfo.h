@@ -45,6 +45,9 @@ BOOL SGRFullBleedCovers(void);
 @property (nonatomic, copy) NSString *trailingOffSymbol;
 @property (nonatomic, copy) NSString *trailingOnSymbol;
 - (void)trailingStateChanged;
+// Drawn when Spotify's leading control has no image to copy; nil, the default, keeps the shuffle glyph. The three
+// places are leading, centre and trailing whatever goes in them: a show's are settings, Follow and its bell.
+@property (nonatomic, strong) UIImage *leadingFallback;
 // Spotify's controls, each drawn from and fired; nil hides that button. Play stays in the middle of the
 // page whether the other two are there or not. `trailingFallback` is drawn when Spotify's trailing control
 // has no image to copy. `playColor` is the color of the capsule's glyph and word.
