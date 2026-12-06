@@ -591,6 +591,8 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
     SGModPage *owner = self;
     SGModRow *row = nil;
     BOOL waiting = NO;
+    // The main-page row whose page the steps go through, so its "New" goes as a tap on it would take it.
+    void (^entered)(void) = nil;
     for (NSUInteger i = 0; i < entry.steps.count; i++) {
         NSArray<SGModSection *> *sections = owner == self ? _original : owner.settingsSections;
         row = resolveStep(sections, entry.steps[i]);
@@ -599,11 +601,14 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
         if (waiting || i + 1 == entry.steps.count) break;
         UIViewController *child = row.searchChildren && row.page ? row.page() : nil;
         if (![child isKindOfClass:SGModPage.class]) { row = nil; break; }
+        if (owner == self) entered = row.opened;
         owner = (SGModPage *)child;
     }
     if (!row) { _catalog = nil; [self queryChanged]; return; }
     [_searchHeader.field resignFirstResponder];
+    if (entered) entered();
     if (!waiting && entry.openPage && row.page) {
+        if (row.opened) row.opened();
         UIViewController *destination = row.page();
         if (destination) SGShowPage(self, destination);
     } else if (owner == self) {

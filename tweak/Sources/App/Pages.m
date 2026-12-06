@@ -25,6 +25,30 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
 
+// Edited at each release: the main page's rows that wear "New", and the release this list ships in. That is
+// the version after the one in version.txt at the time of editing, since Release Please bumps version.txt
+// only when its release PR merges. A list for another version marks nothing.
+#define SGSettingsNewVersion @"1.0.0-beta.20"
+#define SGSettingsNewPages @[@"Player", @"Lyrics"]
+static NSString *const kNewSeenKey = @"spotifyglass.settingsNewSeen";
+static NSString *const kNewSeenVersionKey = @"spotifyglass.settingsNewSeenVersion";
+BOOL SGSettingsPageIsNew(NSString *title) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    return [SGSettingsNewVersion isEqualToString:@(SG_VERSION)]
+        && [[defaults stringForKey:kNewSeenVersionKey] isEqualToString:SGSettingsNewVersion]
+        && [SGSettingsNewPages containsObject:title] && ![[defaults arrayForKey:kNewSeenKey] containsObject:title];
+}
+void SGSettingsPageOpened(NSString *title) {
+    if (!SGSettingsPageIsNew(title)) return;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    [defaults setObject:[([defaults arrayForKey:kNewSeenKey] ?: @[]) arrayByAddingObject:title] forKey:kNewSeenKey];
+}
+void SGSettingsNewVersionStarted(BOOL updated) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if ([[defaults stringForKey:kNewSeenVersionKey] isEqualToString:SGSettingsNewVersion]) return;
+    [defaults setObject:SGSettingsNewVersion forKey:kNewSeenVersionKey];
+    [defaults setObject:updated ? @[] : SGSettingsNewPages forKey:kNewSeenKey];
+}
 NSString *const SGRedesignedUIInfo = @"The newest version of Vitrine, leaning toward Apple Music's style. It is not compatible with the legacy look's settings.\n\nThe legacy look gives you more freedom, yet still looks like Spotify.";
 
 // Below iOS 26 the redesign also needs SGKeyRedesignUntested (Core/SGUIMode.h): whoever calls this has

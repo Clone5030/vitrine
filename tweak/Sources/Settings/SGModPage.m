@@ -335,6 +335,17 @@ static NSString *stackedValue(SGModRow *row) {
     return row.subtitle.length ? [NSString stringWithFormat:@"%@\n%@", row.subtitle, value] : value;
 }
 
+static UIView *leadAndChevron(UIView *lead) {
+    UIImageView *chevron = SGChevronView();
+    CGFloat height = MAX(lead.bounds.size.height, chevron.bounds.size.height);
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, lead.bounds.size.width + 6 + chevron.bounds.size.width, height)];
+    lead.center = CGPointMake(lead.bounds.size.width / 2, height / 2);
+    chevron.center = CGPointMake(box.bounds.size.width - chevron.bounds.size.width / 2, height / 2);
+    [box addSubview:lead];
+    [box addSubview:chevron];
+    return box;
+}
+
 static UIView *valueAndChevron(NSString *text) {
     UILabel *label = [UILabel new];
     label.font = SGTitleFont();
@@ -343,14 +354,31 @@ static UIView *valueAndChevron(NSString *text) {
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     [label sizeToFit];
     if (label.bounds.size.width > kValueMaxWidth) label.bounds = CGRectMake(0, 0, kValueMaxWidth, label.bounds.size.height);
-    UIImageView *chevron = SGChevronView();
-    CGFloat height = MAX(label.bounds.size.height, chevron.bounds.size.height);
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, label.bounds.size.width + 6 + chevron.bounds.size.width, height)];
-    label.center = CGPointMake(label.bounds.size.width / 2, height / 2);
-    chevron.center = CGPointMake(box.bounds.size.width - chevron.bounds.size.width / 2, height / 2);
-    [box addSubview:label];
-    [box addSubview:chevron];
-    return box;
+    return leadAndChevron(label);
+}
+
+// "New" in the accent at 11pt semibold on a 20 % wash of it, 6pt across and 2pt up and down.
+static UIView *newCapsule(void) {
+    UILabel *label = [UILabel new];
+    label.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    label.textColor = SGGreen();
+    label.text = @"New";
+    [label sizeToFit];
+    UIView *capsule = [[UIView alloc] initWithFrame:CGRectMake(0, 0, label.bounds.size.width + 12, label.bounds.size.height + 4)];
+    capsule.backgroundColor = [SGGreen() colorWithAlphaComponent:0.2];
+    capsule.layer.cornerRadius = capsule.bounds.size.height / 2;
+    label.center = CGPointMake(capsule.bounds.size.width / 2, capsule.bounds.size.height / 2);
+    [capsule addSubview:label];
+    return capsule;
+}
+
+// The capsule goes when the title and the capsule would not both fit the card: the title keeps its room.
+// A row with info also has infoButtonBeside:'s 30pt ⓘ and 8pt gap there.
+static BOOL capsuleFits(SGModRow *row, UITableView *table, BOOL tile, UIView *capsule) {
+    CGFloat card = table.bounds.size.width - table.layoutMargins.left - table.layoutMargins.right;
+    CGFloat title = ceil([row.title sizeWithAttributes:@{NSFontAttributeName: SGTitleFont()}].width);
+    CGFloat info = row.info ? 30 + 8 : 0;
+    return (tile ? SGTileRowInset : 16) + title + 12 + info + capsule.bounds.size.width + 6 + SGChevronView().bounds.size.width + 16 <= card;
 }
 
 // What a row with a value and no page shows on the right: the value, after a swatch of the row's color
@@ -1150,6 +1178,9 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     // A checked row's cells set their own accessory and traits, which no other row resets.
     UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
     SGFillCell(cell, row.title, row.subtitle, row.color, row.symbol);
+    BOOL isNew = row.page && row.isNew && row.isNew();
+    // A reused cell keeps its label, so every row sets it.
+    cell.accessibilityLabel = !isNew ? nil : [NSString stringWithFormat:@"%@, new", row.subtitle.length ? [NSString stringWithFormat:@"%@, %@", row.title, row.subtitle] : row.title];
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (SGAccessibilityTextSize() && row.value) content.secondaryText = stackedValue(row);
     if (row.color) content.secondaryTextProperties.color = row.color;
@@ -1186,6 +1217,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         cell.selectionStyle = locked ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     } else if (row.page) {
         UIView *link = row.value && !SGAccessibilityTextSize() ? valueAndChevron(row.value()) : SGChevronView();
+        UIView *capsule = isNew && !row.value && !SGAccessibilityTextSize() ? newCapsule() : nil;
+        if (capsule && capsuleFits(row, table, tile, capsule)) link = leadAndChevron(capsule);
         cell.accessoryView = row.info ? [self infoButtonBeside:link] : link;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (row.menu) {
@@ -1222,6 +1255,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         [self explainLock];
         return;
     }
+    if (row.opened) row.opened();
     if (row.page) [self.navigationController pushViewController:row.page() animated:YES];
     if (!row.action) return;
     row.action();

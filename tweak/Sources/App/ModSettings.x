@@ -46,7 +46,10 @@ static char kRowKey, kInsetKey;
 
 // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
 static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIViewController *(^page)(void)) {
-    return SGWithTile(SGIndexedPageRow(title, page), symbol, color);
+    SGModRow *row = SGWithTile(SGIndexedPageRow(title, page), symbol, color);
+    row.isNew = ^BOOL { return SGSettingsPageIsNew(title); };
+    row.opened = ^{ SGSettingsPageOpened(title); };
+    return row;
 }
 
 static UIViewController *modSettingsPage(void) {
