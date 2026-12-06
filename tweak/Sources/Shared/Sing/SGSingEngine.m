@@ -499,6 +499,13 @@ static void *work(void *argument) {
         measureLevels(engine, start, start + kSGSingEngineHop);
         previousEnd = start + windowFrames;
         start += kSGSingEngineHop;
+        // A window slower than its hop cannot keep up with the song, and back-to-back windows at that pace burn the
+        // CPU until iOS ends the app (80% over 60 s in the background: the 9487BFEB and 10:54 kills). Rest as long as
+        // the window took, so the worker is busy at most half the time. The skip-ahead above keeps the next window at
+        // what plays, and the first window back under the hop (the Neural Engine copy in, the iPhone cooler) lifts the
+        // rest at once.
+        double hopSeconds = (double)kSGSingEngineHop / kSGSingRate;
+        if (took > hopSeconds) usleep((useconds_t)(took * 1e6));
     }
     return NULL;
 }
