@@ -347,6 +347,21 @@ Shared:
                   (SGAutoEqOutputChanged) or the slider moves, and only sounds while the master switch is on. The
                   engine's side is checked by `harness/audio-effects/build.sh` (checkBalance); route.m does not
                   check it.
+                  An output can also keep a preset, built-in or one of the user's, by its name (spotifyglass.audioOutputPresets,
+                  {UID: preset name}). It is picked in the "Preset for this output" row of the Audio effects page's Output
+                  control section, for the output playing now, and the pick loads at once; picking the preset the output
+                  already has does nothing. When audio moves to that output
+                  the preset loads again and replaces the effects' settings, edits made since included. Every such load
+                  first saves what it replaces as Before presets, as the Presets page does, so it can be undone. It turns nothing
+                  on: with the master switch off it is loaded and not heard. The output's own remembered correction is
+                  applied after it: a remembered correction replaces the preset's Graphic EQ, a remembered None turns the
+                  Graphic EQ off, and an output with nothing remembered keeps the Graphic EQ of one of the user's presets (a built-in preset has none
+                  and leaves the Graphic EQ alone). A pick in the row leaves the same result as a move, and None in the row
+                  removes the output's preset.
+                  A launch is a move only when the output differs from the last one (spotifyglass.audioOutputLast), so
+                  relaunching on the same output keeps the edits. A preset that was deleted or renamed no longer matches
+                  its name: the row shows None and the entry is removed at the next move to that output.
+                  Checked on the Mac by `harness/audio-effects/build.sh route`.
                   Tested on the Mac against harness/audio-effects/ and harness/autoeq/, the hook in the simulator
                   against its sim/, the page against harness/audio-effects-page/
     AutoMix/      Spotify's own Automix and Crossfade, which its player core does, set from one page (AutoMix.h lists

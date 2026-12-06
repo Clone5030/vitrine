@@ -24,15 +24,14 @@ static void tick(UITableViewCell *cell, BOOL on) {
 #pragma mark - presets
 
 // A pick replaces every effect's settings, so the first pick each time the page opens saves them first,
-// as one of the user's presets under this name, kept at the top of theirs: a tap on it puts them back.
-static NSString *const kBeforePresets = @"Before presets";
+// as one of the user's presets named SGDSPBeforePresets, kept at the top of theirs: a tap on it puts them back.
 
 // The user's presets, the settings from before the last round of picks first.
 static NSArray<NSString *> *userPresetNames(void) {
     NSMutableArray<NSString *> *names = [SGDSPUserPresetNames() mutableCopy];
-    if ([names containsObject:kBeforePresets]) {
-        [names removeObject:kBeforePresets];
-        [names insertObject:kBeforePresets atIndex:0];
+    if ([names containsObject:SGDSPBeforePresets]) {
+        [names removeObject:SGDSPBeforePresets];
+        [names insertObject:SGDSPBeforePresets atIndex:0];
     }
     return names;
 }
@@ -138,8 +137,8 @@ static NSArray<NSString *> *userPresetNames(void) {
     if (path.section == 1 && !_mine.count) return;
     NSString *name = path.section == 1 ? _mine[(NSUInteger)path.row] : nil;
     // Loading Before presets itself is the way back, so it is never written over by its own pick.
-    if (!_kept && ![name isEqualToString:kBeforePresets]) {
-        SGDSPSaveUserPreset(kBeforePresets);
+    if (!_kept && ![name isEqualToString:SGDSPBeforePresets]) {
+        SGDSPSaveUserPreset(SGDSPBeforePresets);
         _kept = YES;
         _mine = userPresetNames();
     }
