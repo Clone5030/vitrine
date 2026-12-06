@@ -216,7 +216,7 @@ static NSNumber *numberIn(id value) {
     NSUInteger measure = ++_measure;
     __weak SGVLockLyrics *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap);
+        NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap, NULL);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGVLockLyrics *view = weakSelf;
             if (!view || view->_measure != measure) return;
