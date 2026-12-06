@@ -785,7 +785,7 @@ Redesigned:
                   heading and spacer (ArtistSections.x). Laid out on the simulator against harness/artist/, whose
                   recorded artist has no countdown. With the Artist logos switch on, the header draws the artist's logo in place of the name, as Apple Music
                   shows it (fetched by SGMotionArtistLogo; ArtistHeader.x). With that switch on, a long press of the name
-                  or the logo offers Choose logo and, once the user has chosen one, Remove logo. The chosen picture comes
+                  or the logo offers Choose logo and, once the user has chosen one, White logo (a check mark: the logo is drawn with its shape in white, for one too dark to read; kept per artist in spotifyglass.redesign.artist.logo.white, the file unchanged) and Remove logo. The chosen picture comes
                   through Kit/SGRPhotoPick.h. On iOS 17 and later Vision takes its background off; below that, or when
                   Vision finds no subject, the picture is kept whole. It is then cropped to its pixels that are not
                   transparent and kept as Application Support/Vitrine/Logos/<artist id>.png (ArtistLogo.m), its longest

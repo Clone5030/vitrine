@@ -23,10 +23,40 @@ BOOL SGRArtistHasLogo(NSString *artistID) {
     return [NSFileManager.defaultManager fileExistsAtPath:logoURL(artistID).path];
 }
 
+// The artists whose logo is shown in white: a dark logo does not read on the page. The file keeps its colors.
+static NSString *const kWhiteKey = @"spotifyglass.redesign.artist.logo.white";
+
+BOOL SGRArtistLogoIsWhite(NSString *artistID) {
+    return [SGArray(kWhiteKey) containsObject:artistID];
+}
+
+void SGRArtistSetLogoWhite(NSString *artistID, BOOL white) {
+    NSMutableArray *ids = [SGArray(kWhiteKey) mutableCopy] ?: [NSMutableArray array];
+    [ids removeObject:artistID];
+    if (white) [ids addObject:artistID];
+    [NSUserDefaults.standardUserDefaults setObject:ids.count ? ids : nil forKey:kWhiteKey];
+    SGPrefsChanged();
+}
+
+// The logo's shape in white: its alpha kept, every color replaced.
+static UIImage *whitened(UIImage *logo) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = logo.scale;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:logo.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGRect all = {CGPointZero, logo.size};
+        [logo drawInRect:all];
+        [UIColor.whiteColor setFill];
+        UIRectFillUsingBlendMode(all, kCGBlendModeSourceIn);
+    }];
+}
+
 void SGRArtistLoadLogo(NSString *artistID, void (^done)(UIImage *logo)) {
     NSURL *url = logoURL(artistID);
+    BOOL white = SGRArtistLogoIsWhite(artistID);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        UIImage *logo = [[UIImage imageWithContentsOfFile:url.path] imageByPreparingForDisplay];
+        UIImage *logo = [UIImage imageWithContentsOfFile:url.path];
+        // The white one is drawn just now, so it is decoded already.
+        logo = white && logo ? whitened(logo) : [logo imageByPreparingForDisplay];
         dispatch_async(dispatch_get_main_queue(), ^{ done(logo); });
     });
 }
@@ -95,4 +125,5 @@ void SGRArtistPickLogo(NSString *artistID, void (^done)(void)) {
 
 void SGRArtistRemoveLogo(NSString *artistID) {
     SGRRemovePhoto(logoURL(artistID));
+    SGRArtistSetLogoWhite(artistID, NO);
 }

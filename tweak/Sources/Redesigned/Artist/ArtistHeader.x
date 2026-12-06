@@ -370,6 +370,13 @@ static void applyHeader(UIView *header, BOOL full) {
                     SGRArtistPickLogo(artistID, changed);
                 }]];
             if (SGRArtistHasLogo(artistID)) {
+                BOOL white = SGRArtistLogoIsWhite(artistID);
+                UIAction *whiten = [UIAction actionWithTitle:@"White logo" image:[UIImage systemImageNamed:@"circle.lefthalf.filled"] identifier:nil handler:^(UIAction *action) {
+                    SGRArtistSetLogoWhite(artistID, !white);
+                    changed();
+                }];
+                whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
+                [actions addObject:whiten];
                 UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
                     SGRArtistRemoveLogo(artistID);
                     changed();

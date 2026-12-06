@@ -64,6 +64,9 @@ BOOL SGRArtistHasLogo(NSString *artistID);
 void SGRArtistLoadLogo(NSString *artistID, void (^done)(UIImage *logo));
 void SGRArtistPickLogo(NSString *artistID, void (^done)(void));
 void SGRArtistRemoveLogo(NSString *artistID);
+// Whether the own logo is shown in white (its shape kept, its colors not), a choice kept per artist and dropped with the logo.
+BOOL SGRArtistLogoIsWhite(NSString *artistID);
+void SGRArtistSetLogoWhite(NSString *artistID, BOOL white);
 
 // ArtistAbout.x: the About card in `cell` on glass, its gray and its Follow button's ring gone. Cheap on a cell that
 // is not About's.
