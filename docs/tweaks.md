@@ -1172,7 +1172,13 @@ bar (off, the bar is Spotify's own tabs in Spotify's order, the list kept); two 
 Icons and names or Icons only (the glass bar's names hidden, applying straight away); the tabs, each with a
 check circle that shows or hides it, its glyph (TabBar.x draws Spotify's own off their items on the bar) and
 the drag handle, a tap on a tab of the mod's own opening the Add a Tab sheet as Edit Tab, with Save and Remove
-Tab; Add a tab and Use Spotify's tabs; and Split tabs. Spotify's own tabs keep their names and icons. Checked
+Tab; Add a tab and Use Spotify's tabs; and Split tabs. Spotify's own tabs keep their names and icons.
+Apple-style icons is a switch on the Tab bar page (`spotifyglass.redesign.tabbar.appleIcons`, default off). On, Spotify's own tabs show
+Apple's SF Symbols in place of Spotify's tab icons: Home shows house, Search magnifyingglass, Your Library square.stack, Create plus and
+Premium crown. The selected tab shows the symbol's `.fill` variant; magnifyingglass and plus have none, so Search and Create look the same
+selected. Any other tab of Spotify's keeps Spotify's icon, and a tab you added keeps the icon you picked. It applies as soon as it is switched, with no restart. The
+row is there only when the bar is the redesign's glass bar, which needs iOS 26; below that the row is hidden and the setting is ignored.
+`appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked
 in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edit`, `remove`, `links`).
 
 ## Adding a feature

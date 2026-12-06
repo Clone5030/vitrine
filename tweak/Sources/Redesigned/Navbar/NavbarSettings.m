@@ -774,7 +774,8 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
     // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
-    if (section == SGRNavbarSectionSwitch) return 2;
+    // Apple-style icons is the glass bar's only: the capsule bar learns its glyphs from Spotify's live icon views.
+    if (section == SGRNavbarSectionSwitch) return SGRLegacyTabBarOn() ? 2 : 3;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
 
@@ -874,6 +875,15 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
+            if (path.row == 2) {
+                SGFillCell(cell, @"Apple-style icons", @"SF Symbols in place of Spotify's glyphs", nil, nil);
+                UISwitch *toggle = [UISwitch new];
+                toggle.onTintColor = SGGreen();
+                toggle.on = SGHidden(SGRKeyTabBarAppleIcons);
+                [toggle addTarget:self action:@selector(appleIconsToggled:) forControlEvents:UIControlEventValueChanged];
+                cell.accessoryView = toggle;
+                break;
+            }
             if (path.row == 1 && !SGRLegacyTabBarOn()) {
                 SGFillCell(cell, @"Fade under the bar", @"Pages fade to black under the tab bar", nil, nil);
                 UISwitch *toggle = [UISwitch new];
@@ -1032,6 +1042,14 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRRefreshTabBar();
 }
 
+// The glyphs in the tab list and the preview are drawn from the switch too, so they are drawn again; the switch's own row stays.
+- (void)appleIconsToggled:(UISwitch *)toggle {
+    SGSetEnabled(SGRKeyTabBarAppleIcons, toggle.on);
+    SGRRefreshTabBar();
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:SGRNavbarSectionTabs] withRowAnimation:UITableViewRowAnimationNone];
+    [self showChoices];
+}
+
 - (void)customToggled:(UISwitch *)toggle {
     SGSetEnabled(SGRKeyNavbar, toggle.on);
     SGRRefreshTabBar();
@@ -1074,5 +1092,6 @@ NSArray<NSString *> *SGRNavbarSearchTerms(void) {
         @"Custom tab bar", @"Icons and names", @"Icons only", @"Add a tab", @"Split tabs", @"Use Spotify's tabs"
     ]];
     [terms addObject:SGRLegacyTabBarOn() ? @"Tabs in the accent" : @"Fade under the bar"];
+    if (!SGRLegacyTabBarOn()) [terms addObject:@"Apple-style icons"];
     return terms;
 }
