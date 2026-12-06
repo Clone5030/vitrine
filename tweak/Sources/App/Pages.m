@@ -24,6 +24,7 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRGlassLook.h"
 
 // Edited at each release: the main page's rows that wear "New", and the release this list ships in. That is
 // the version after the one in version.txt at the time of editing, since Release Please bumps version.txt
@@ -114,10 +115,13 @@ UIViewController *SGAppearancePage(void) {
     NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
     SGModRow *icon = SGAppIconRow();
     if (icon) [everywhere addObject:icon];
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
+    NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, SGRedesignedUIStored() ? SGRAppearanceRows() : SGNativeAppearanceRows()),
-        SGSection(nil, everywhere),
-    ] footer:nil];
+    ] mutableCopy];
+    SGModSection *glass = SGRedesignedUIStored() ? SGRGlassSection() : nil;
+    if (glass) [sections addObject:glass];
+    [sections addObject:SGSection(nil, everywhere)];
+    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
 }
 
 UIViewController *SGNavbarPage(void) {

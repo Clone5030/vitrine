@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "SGRAccent.h"
+#import "SGRGlassLook.h"
 #import "SGRHeaderInfo.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
@@ -71,4 +72,16 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     // From iOS 26 the system draws the glass itself, so the switch gets no row.
     if (SGBelowiOS26()) [rows addObject:legacyGlassRow()];
     return rows;
+}
+
+SGModSection *SGRGlassSection(void) {
+    if (SGBelowiOS26()) return nil;
+    NSArray<NSString *> *styles = @[@"Regular", @"Clear"];
+    SGModRow *style = SGMenuRow(@"Glass", styles, ^NSString *{ return styles[SGRGlassStyle()]; },
+                                ^(NSInteger index) { SGSetInt(SGRKeyGlassStyle, index); });
+    return SGNotedSection(@"Liquid Glass", @[
+        SGWithSymbol(style, @"circle.lefthalf.filled"),
+        SGWithSymbol(SGOptionRow(@"Tint glass", @"A light tint of the accent color", SGRKeyGlassTint), @"drop"),
+        SGWithSymbol(SGOptionRow(@"Glass reacts to touch", @"The skip and Add to Queue notices swell and shimmer under a finger", SGRKeyGlassTouch), @"hand.tap"),
+    ], @"Clear lets more of the page through. It can make text harder to read. The tab bar keeps the system's glass. These apply after Spotify is restarted.");
 }
