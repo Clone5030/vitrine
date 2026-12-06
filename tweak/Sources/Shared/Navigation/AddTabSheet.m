@@ -371,6 +371,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     NSArray<NSDictionary *> *_presets;
     void (^_add)(NSDictionary *tab);
     void (^_remove)(void);   // set while editing a tab, which the sheet then offers to remove
+    BOOL _stock;             // editing one of Spotify's own tabs: no link, and Reset in place of Remove Tab
     UITextField *_name;
 }
 
@@ -380,7 +381,9 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     self.title = @"Edit Tab";
     _draft.title = tab[SGTabTitle];
     _draft.uri = tab[SGTabURI];
-    _draft.icon = tab[SGTabIcon] ?: @"star";
+    _stock = !tab[SGTabURI];
+    // A tab of Spotify's with no icon of ours keeps Spotify's glyph until one is picked.
+    _draft.icon = tab[SGTabIcon] ?: (_stock ? nil : @"star");
     _draft.symbols = [tab[SGTabIconSet] isEqual:SGTabIconSetSymbols];
     // A link picked from the presets now leaves the name and the icon the tab has.
     _draft.iconChosen = YES;
@@ -424,7 +427,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if (![_name.text isEqualToString:_draft.title ?: @""]) _name.text = _draft.title;
-    self.navigationItem.rightBarButtonItem.enabled = _draft.uri.length > 0;
+    self.navigationItem.rightBarButtonItem.enabled = _draft.uri.length > 0 || _stock;
     [self.tableView reloadData];
 }
 
@@ -442,9 +445,13 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 }
 
 - (void)addTab {
-    if (!_draft.uri.length) return;
+    if (!_draft.uri.length && !_stock) return;
     NSString *title = [_name.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSMutableDictionary *tab = [@{SGTabTitle: title.length ? title : _draft.uri, SGTabURI: _draft.uri, SGTabIcon: _draft.icon ?: @"star"} mutableCopy];
+    NSMutableDictionary *tab = [NSMutableDictionary dictionary];
+    // A tab of Spotify's hands back the name as typed, empty for Spotify's own, and no link.
+    tab[SGTabTitle] = title.length || _stock ? title : _draft.uri;
+    tab[SGTabURI] = _draft.uri;
+    tab[SGTabIcon] = _draft.icon ?: (_stock ? nil : @"star");
     if (_draft.symbols) tab[SGTabIconSet] = SGTabIconSetSymbols;
     SGLog(@"add tab: %@", tab);
     void (^add)(NSDictionary *) = _add;
@@ -457,7 +464,9 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return section == SGAddTabSectionCustomize ? 2 : 1;
+    // A tab of Spotify's has no link; once it has an icon of ours, a second row gives Spotify's back.
+    if (section == SGAddTabSectionCustomize) return _stock && !_draft.icon ? 1 : 2;
+    return 1;
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
@@ -492,18 +501,21 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     }
     if (path.section == SGAddTabSectionRemove) {
         UITableViewCell *cell = SGDequeueCell(table, @"remove");
-        SGFillCell(cell, @"Remove Tab", nil, SGRed(), nil);
+        SGFillCell(cell, _stock ? @"Reset" : @"Remove Tab", nil, _stock ? nil : SGRed(), nil);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessibilityTraits = UIAccessibilityTraitButton;
         return cell;
     }
     UITableViewCell *cell = SGDequeueCell(table, @"customize");
-    if (path.row == 0) {
+    if (path.row == 1 && _stock) {
+        SGFillCell(cell, @"Use Spotify's icon", nil, nil, @"arrow.uturn.backward");
+        cell.accessoryView = nil;
+    } else if (path.row == 0 && !_stock) {
         SGFillCell(cell, @"Link", _draft.uri ?: @"Choose a page or paste a link", nil, @"link");
         cell.accessoryView = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
     } else {
-        SGFillCell(cell, @"Icon", iconSummary(_draft), nil, @"square.grid.2x2");
-        cell.accessoryView = withChevron(previewOf(_draft.icon, _draft.symbols, 24));
+        SGFillCell(cell, @"Icon", _draft.icon ? iconSummary(_draft) : @"Spotify's icon", nil, @"square.grid.2x2");
+        cell.accessoryView = withChevron(_draft.icon ? previewOf(_draft.icon, _draft.symbols, 24) : [[UIView alloc] initWithFrame:CGRectZero]);
     }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
@@ -512,7 +524,13 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
     if (path.section == SGAddTabSectionRemove) {
-        [self confirmRemove];
+        if (!_stock) {
+            [self confirmRemove];
+            return;
+        }
+        void (^reset)(void) = _remove;
+        [self.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+        if (reset) reset();
         return;
     }
     if (path.section != SGAddTabSectionCustomize) {
@@ -520,7 +538,13 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
         return;
     }
     [_name resignFirstResponder];
-    UIViewController *page = path.row == 0 ? [[SGTabLinkPage alloc] initWithDraft:_draft presets:_presets]
+    if (path.row == 1 && _stock) {
+        _draft.icon = nil;
+        _draft.symbols = NO;
+        [table reloadData];
+        return;
+    }
+    UIViewController *page = path.row == 0 && !_stock ? [[SGTabLinkPage alloc] initWithDraft:_draft presets:_presets]
                                            : [[SGTabIconPage alloc] initWithDraft:_draft];
     [self.navigationController pushViewController:page animated:YES];
 }

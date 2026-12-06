@@ -23,7 +23,7 @@
 
 static char kBarKey, kApartBarKey, kHostKey, kFadeKey;
 // On a UITabBarItem: the names of the Encore icons its image and selectedImage were drawn from (see fillBar).
-static char kGlyphNamesKey, kAppleIconsKey;
+static char kGlyphNamesKey, kAppleIconsKey, kOwnIconKey;
 static __weak UIView *sg_stockBar;
 // The glass row in the window as the now playing card was last told of it (syncBar), CGRectNull for none.
 static CGRect sg_glassRow = {{INFINITY, INFINITY}, {0, 0}};
@@ -205,10 +205,10 @@ UIImage *SGRNavbarSourceGlyph(UIView *source, BOOL active) {
 }
 
 // For the Tab bar page's list and preview: a tab of Spotify's drawn from its item on the bar, hidden or not,
-// found by the label its entry is named after; a tab of the mod's own drawn from its entry, as Navbar.x
-// draws it on the bar. Nil while Spotify's item has not been built.
+// found by the label its entry is named after, unless the entry gives it an icon; a tab of the mod's own drawn
+// from its entry, as Navbar.x draws it on the bar. Nil while Spotify's item has not been built.
 UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
-    if (entry[SGRNavbarURI]) {
+    if (entry[SGRNavbarURI] || (entry[SGRNavbarIcon] && !SGRLegacyTabBarOn())) {
         UIView *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 24, 24)];
         UIView *icon = SGTabIconView(entry[SGRNavbarIcon], [entry[SGRNavbarIconSet] isEqual:SGTabIconSetSymbols], UIColor.whiteColor);
         icon.translatesAutoresizingMaskIntoConstraints = YES;
@@ -410,6 +410,31 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     return bar;
 }
 
+// What the user gave each of Spotify's tabs (NavbarLayout.m), found by its label, which is also how the list names
+// it; NSNull for a tab with nothing given and for a tab of the mod's own. The list is cached in NavbarLayout.m:
+// fillBar runs on every pass of the bar.
+static NSArray *ownsOf(NSArray<UIView *> *sources) {
+    NSArray<NSDictionary *> *owned = SGEnabled(SGRKeyNavbar) ? SGRNavbarOwnedStock() : nil;
+    // The usual case: nothing given to any of them, and nil answers every index with nil.
+    if (!owned.count) return nil;
+    NSMutableArray *owns = [NSMutableArray arrayWithCapacity:sources.count];
+    for (UIView *source in sources) {
+        id own = NSNull.null;
+        NSString *label = [NSStringFromClass(source.class) isEqualToString:@"SGRTabItemView"] ? nil : labelIn(source).text;
+        if (label) for (NSDictionary *entry in owned) {
+            if (![entry[SGRNavbarID] isEqual:label]) continue;
+            own = entry;
+            break;
+        }
+        [owns addObject:own];
+    }
+    return owns;
+}
+
+static NSString *titleOf(UIView *source, id own) {
+    return (!own || own == NSNull.null ? nil : own[SGRNavbarCustomTitle]) ?: labelIn(source).text;
+}
+
 // Setting a tab's image lays its bar's items out again, so an image is set only when it is another one: the glyph
 // cache hands back the same object for the same glyph.
 static void setGlyphs(UITabBarItem *item, UIImage *image, UIImage *selectedImage) {
@@ -420,9 +445,10 @@ static void setGlyphs(UITabBarItem *item, UIImage *image, UIImage *selectedImage
 // One bar's share of the tabs: its items, their glyphs and titles. YES while a glyph is still missing.
 static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideLabels) {
     bar.tintColor = SGRAccent();
+    NSArray *owns = ownsOf(sources);
     if (![sources isEqualToArray:bar.sources]) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
-        for (UIView *source in sources) [items addObject:[[UITabBarItem alloc] initWithTitle:hideLabels ? nil : labelIn(source).text image:nil tag:items.count]];
+        for (UIView *source in sources) [items addObject:[[UITabBarItem alloc] initWithTitle:hideLabels ? nil : titleOf(source, owns[items.count]) image:nil tag:items.count]];
         bar.sources = sources;
         [bar setItems:items animated:NO];
         NSMutableString *out = [NSMutableString stringWithString:@"tab bar icons"];
@@ -451,19 +477,31 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
         UIView *live = iconIn(sources[i]);
         id icon = live ? encoreIconOf(live) : nil;
         NSString *name = iconName(icon);
-        if (!item.image || !item.selectedImage || (name && ![objc_getAssociatedObject(item, &kGlyphNamesKey) containsObject:name]) ||
-            [objc_getAssociatedObject(item, &kAppleIconsKey) boolValue] != apple) {
+        // An icon the user gave the tab wins over Spotify's glyph and the Apple-style switch, and is drawn again only when
+        // it changes: Spotify's view keeps its own icon underneath.
+        NSDictionary *own = !owns || owns[i] == NSNull.null ? nil : owns[i];
+        NSString *ownIcon = own[SGRNavbarIcon] ? [NSString stringWithFormat:@"%@ %@", own[SGRNavbarIconSet] ?: @"", own[SGRNavbarIcon]] : @"";
+        BOOL ownChanged = ![(objc_getAssociatedObject(item, &kOwnIconKey) ?: @"") isEqualToString:ownIcon];
+        BOOL spotifyChanged = !ownIcon.length && ((name && ![objc_getAssociatedObject(item, &kGlyphNamesKey) containsObject:name]) ||
+                                                  [objc_getAssociatedObject(item, &kAppleIconsKey) boolValue] != apple);
+        if (!item.image || !item.selectedImage || ownChanged || spotifyChanged) {
+            objc_setAssociatedObject(item, &kOwnIconKey, ownIcon, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             objc_setAssociatedObject(item, &kAppleIconsKey, @(apple), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            id lit = activeVariantOf(icon);
-            setGlyphs(item, drawGlyph(live, icon, NO), drawGlyph(live, lit ?: icon, YES));
-            NSString *litName = iconName(lit);
-            if (item.image && item.selectedImage) objc_setAssociatedObject(item, &kGlyphNamesKey, name ? (litName ? @[name, litName] : @[name]) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (ownIcon.length) {
+                setGlyphs(item, SGRNavbarGlyph(own, NO), SGRNavbarGlyph(own, YES));
+                objc_setAssociatedObject(item, &kGlyphNamesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            } else {
+                id lit = activeVariantOf(icon);
+                setGlyphs(item, drawGlyph(live, icon, NO), drawGlyph(live, lit ?: icon, YES));
+                NSString *litName = iconName(lit);
+                if (item.image && item.selectedImage) objc_setAssociatedObject(item, &kGlyphNamesKey, name ? (litName ? @[name, litName] : @[name]) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
         }
         missing |= !item.image || !item.selectedImage;
-        item.accessibilityLabel = labelIn(sources[i]).text;
+        item.accessibilityLabel = titleOf(sources[i], owns[i]);
         item.largeContentSizeImage = item.image;
         item.accessibilityHint = sg_minimized && bar == objc_getAssociatedObject(bar.stockBar, &kBarKey) ? @"Shows all tabs" : nil;
-        NSString *title = hideLabels ? nil : labelIn(sources[i]).text;
+        NSString *title = hideLabels ? nil : titleOf(sources[i], owns[i]);
         if (hideLabels ? item.title != nil : title.length && ![title isEqualToString:item.title]) item.title = title;
     }
     return missing;
