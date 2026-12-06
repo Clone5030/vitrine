@@ -45,6 +45,7 @@ UIViewController *SGRHomeSettingsPage(void) {
             // The Search camera is configured here, immediately above Shelves,
             // rather than occupying its own page or a root-level settings row.
             SGRSearchCodesRow(),
+            SGRSearchResultColorRow(),
         ]),
         SGNotedSection(@"Shelves", rows, @"The shelves Home has shown in the last 30 days. A shelf is known by its heading, so one "
                                          @"Spotify names differently in another language is listed again."),

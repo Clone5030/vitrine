@@ -11,6 +11,8 @@
 //     SearchRecents.x   the cross that removes a recent search, on a glass circle
 //     SearchHeader.x    the results page's header (typed and sent with return), iOS < 26: Spotify's grey backing off, a
 //                       glass capsule for the field, and the filter chips on glass the way the Library's are
+//     SearchResultColor.x  the results page's list washed in the color of its top result's cover (switch "Top result's
+//                       color", on until switched off, read at launch)
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
 // Threading: main thread only.
@@ -29,3 +31,7 @@ void SGRSearchCloseGap(UICollectionView *list);
 #define SGRKeySearchSpotifyCodes @"spotifyglass.redesign.search.spotifyCodes"
 @class SGModRow;
 SGModRow *SGRSearchCodesRow(void);
+
+// SearchResultColor.x: the results page takes the color of its top result.
+#define SGRKeySearchResultColor @"spotifyglass.redesign.search.resultColor"
+SGModRow *SGRSearchResultColorRow(void);
