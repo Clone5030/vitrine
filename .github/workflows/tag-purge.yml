@@ -1,6 +1,8 @@
 name: tag-and-purge
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - per-player-hold
 permissions:
   contents: write
 jobs:
