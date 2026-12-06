@@ -176,8 +176,8 @@ static void showAlert(NSString *title, NSString *message) {
         [leaving animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) { showAlert(title, message); }];
         return;
     }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(title) message:SGL(message) preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleDefault handler:nil]];
     SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }

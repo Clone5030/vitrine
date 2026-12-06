@@ -22,13 +22,13 @@ UIView *SGSingCardView(void);   // SGSingCard.m
 
 static void tell(NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
 static void ask(NSString *title, NSString *message, NSString *action, BOOL destructive, void (^then)(void)) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:action style:destructive ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault
                                             handler:^(UIAlertAction *a) { then(); }]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
@@ -61,50 +61,50 @@ static NSString *modelValue(void) {
             if (SGSingModelChecking()) return @"Checking…";
             if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? @"Waiting for the network" : @"Waiting for Wi-Fi";
             return [NSString stringWithFormat:@"%.0f%%", SGSingModelProgress() * 100];
-        case SGSingModelReady: return [NSString stringWithFormat:@"Downloaded · %@", SGSingModelSizeText()];
+        case SGSingModelReady: return [NSString stringWithFormat:SGL(@"Downloaded · %@"), SGSingModelSizeText()];
         case SGSingModelMissing:
             if (SGSingModelError()) return update ? @"Update failed, try again" : @"Failed, try again";
             if (SGSingModelPausedBytes()) {
-                return [NSString stringWithFormat:@"%@ · %@ of %@", update ? @"Update paused" : @"Paused", bytes(SGSingModelPausedBytes()), SGSingModelSizeText()];
+                return [NSString stringWithFormat:SGL(update ? @"Update paused · %@ of %@" : @"Paused · %@ of %@"), bytes(SGSingModelPausedBytes()), SGSingModelSizeText()];
             }
-            return [NSString stringWithFormat:update ? @"Update available · %@" : @"Download, %@", SGSingModelSizeText()];
+            return [NSString stringWithFormat:SGL(update ? @"Update available · %@" : @"Download, %@"), SGSingModelSizeText()];
     }
     return @"";
 }
 
 static void modelTapped(UITableViewController *page) {
     if (!SGSingOSSupported()) {
-        tell(@"Voice model", SGSingMissing());
+        tell(SGL(@"Voice model"), SGSingMissing());
         return;
     }
     switch (rowState()) {
         case SGSingModelMissing: {
             BOOL update = SGSingModelUpdateAvailable();
-            NSString *message = [NSString stringWithFormat:@"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it.",
-                                 SGSingModelError() ? [NSString stringWithFormat:@"The last try failed: %@\n\n", SGSingModelError()] : @"",
-                                 update ? @"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. " : @"",
+            NSString *message = [NSString stringWithFormat:SGL(@"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it."),
+                                 SGSingModelError() ? [NSString stringWithFormat:SGL(@"The last try failed: %@\n\n"), SGSingModelError()] : @"",
+                                 update ? SGL(@"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
                                  SGSingModelSizeText()];
             if (untestedChip()) {
-                message = [message stringByAppendingString:SGSingChosenModel() == SGSingModelLight
+                message = [message stringByAppendingString:SGL(SGSingChosenModel() == SGSingModelLight
                     ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model."
-                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance."];
+                    : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.")];
             }
-            NSString *title = SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
-                                                       : (update ? @"Download the update?" : @"Download the voice model?");
-            ask(title, message, @"Download", NO, ^{ SGSingDownloadModel(); });
+            NSString *title = SGL(SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
+                                                           : (update ? @"Download the update?" : @"Download the voice model?"));
+            ask(title, message, SGL(@"Download"), NO, ^{ SGSingDownloadModel(); });
             break;
         }
         case SGSingModelDownloading:
             if (SGSingModelWaitingForNetwork() && !SGSingModelOverCellular()) {
-                ask(@"Download over cellular?", [NSString stringWithFormat:@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan.",
-                                                 SGSingModelSizeText()], @"Use cellular", NO, ^{ SGSingDownloadModelOverCellular(); });
+                ask(SGL(@"Download over cellular?"), [NSString stringWithFormat:SGL(@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan."),
+                                                 SGSingModelSizeText()], SGL(@"Use cellular"), NO, ^{ SGSingDownloadModelOverCellular(); });
                 break;
             }
-            ask(@"Stop the download?", @"What has come in is kept, so the next download carries on from it.", @"Stop", YES, ^{ SGSingCancelModelDownload(); });
+            ask(SGL(@"Stop the download?"), SGL(@"What has come in is kept, so the next download carries on from it."), SGL(@"Stop"), YES, ^{ SGSingCancelModelDownload(); });
             break;
         case SGSingModelReady:
-            ask(@"Delete the voice model?", [NSString stringWithFormat:@"It frees %@. Karaoke needs it again to turn the vocals down.", SGSingModelInUseSizeText()],
-                @"Delete", YES, ^{
+            ask(SGL(@"Delete the voice model?"), [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()],
+                SGL(@"Delete"), YES, ^{
                     SGSetSingOn(NO);
                     SGSingDeleteModel();
                     // Sing's switch goes off with it.
@@ -162,7 +162,7 @@ UIViewController *SGSpatialVoiceSettingsPage(void) {
             }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; }),
             SGSliderRow(@"Back in front", nil, 5, 60, 1, ^double { return SGSingSpatialFront(); }, ^(double value) {
                 SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), value, SGSingSpatialWidth());
-            }, ^NSString *(double value) { return [NSString stringWithFormat:@"After %.0f s", value]; }),
+            }, ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"After %.0f s"), value]; }),
             SGSliderRow(@"Instruments width", nil, 0, 200, 5, ^double { return SGSingSpatialWidth(); }, ^(double value) {
                 SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), SGSingSpatialFront(), value);
             }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; }),
@@ -222,10 +222,10 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *model = SGStatActionRow(@"Voice model", nil, ^NSString *{ return modelValue(); }, ^{ modelTapped(page); });
     SGModRow *remove = SGActionRow(@"Remove voice model", nil, ^{
         BOOL partial = SGSingModelCurrentState() != SGSingModelReady;
-        ask(partial ? @"Remove the paused download?" : @"Remove the voice model?",
-            partial ? [NSString stringWithFormat:@"It frees %@. A new download starts from the beginning.", bytes(SGSingModelPausedBytes())]
-                    : [NSString stringWithFormat:@"It frees %@. Karaoke needs it again to turn the vocals down.", SGSingModelInUseSizeText()],
-            @"Remove", YES, ^{
+        ask(SGL(partial ? @"Remove the paused download?" : @"Remove the voice model?"),
+            partial ? [NSString stringWithFormat:SGL(@"It frees %@. A new download starts from the beginning."), bytes(SGSingModelPausedBytes())]
+                    : [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()],
+            SGL(@"Remove"), YES, ^{
                 SGSetSingOn(NO);
                 SGSingDeleteModel();
                 [page.tableView reloadData];
@@ -235,7 +235,7 @@ UIViewController *SGSingSettingsPage(void) {
     remove.visible = ^BOOL { return SGSingModelCurrentState() == SGSingModelReady || SGSingModelPausedBytes() > 0; };
     // The two models, picked on the page: the rows below follow the one with the checkmark.
     SGModRow *(^choice)(NSString *, NSString *, SGSingModelKind) = ^SGModRow *(NSString *title, NSString *format, SGSingModelKind kind) {
-        SGModRow *row = SGActionRow(title, [NSString stringWithFormat:format, SGSingModelSizeTextOf(kind)], ^{
+        SGModRow *row = SGActionRow(title, [NSString stringWithFormat:SGL(format), SGSingModelSizeTextOf(kind)], ^{
             if (SGSingChosenModel() == kind) return;
             void (^choose)(void) = ^{
                 SGSetSingChosenModel(kind);
@@ -244,7 +244,7 @@ UIViewController *SGSingSettingsPage(void) {
             };
             BOOL downloading = SGSingModelCurrentState() == SGSingModelDownloading || SGSingModelUpdateDownloading();
             if (!downloading) choose();
-            else ask(@"Stop the download?", @"The voice model coming in stops, and what has come in is kept for when you choose it again.", @"Switch", NO, choose);
+            else ask(SGL(@"Stop the download?"), SGL(@"The voice model coming in stops, and what has come in is kept for when you choose it again."), SGL(@"Switch"), NO, choose);
         });
         row.checked = ^BOOL { return SGSingChosenModel() == kind; };
         return row;
@@ -253,10 +253,10 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *light = choice(@"Light", @"A small model, %@, for older iPhones: more of the voice is left in, and the music dips under it",
                              SGSingModelLight);
     SGModRow *other = SGStatActionRow(@"Remove the other model", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
-        NSString *name = SGSingChosenModel() == SGSingModelFull ? @"Light" : @"Best quality";
-        ask(@"Remove the other model?", [NSString stringWithFormat:@"%@ is not in use. Removing it frees %@, and choosing it again downloads it again.",
+        NSString *name = SGL(SGSingChosenModel() == SGSingModelFull ? @"Light" : @"Best quality");
+        ask(SGL(@"Remove the other model?"), [NSString stringWithFormat:SGL(@"%@ is not in use. Removing it frees %@, and choosing it again downloads it again."),
                                          name, bytes(SGSingOtherModelBytes())],
-            @"Remove", YES, ^{
+            SGL(@"Remove"), YES, ^{
                 SGSingDeleteOtherModel();
                 [page refreshVisibility];
             });

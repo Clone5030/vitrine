@@ -54,6 +54,8 @@ sg-audio:
 	@$(MAKE) --no-print-directory -C $(SG_AUDIO) PLATFORM=ios
 
 # The layers of Sources/ stay apart (scripts/check-layers.sh): an import across them fails the build.
+# The app language tables hold to one set of lines (scripts/check-languages.py), or the build fails too.
 # A copy of tweak/ made without the scripts beside it builds unchecked.
 before-all::
 	@if [ -x ../scripts/check-layers.sh ]; then ../scripts/check-layers.sh Sources; fi
+	@if [ -f ../scripts/check-languages.py ]; then python3 ../scripts/check-languages.py Sources; fi

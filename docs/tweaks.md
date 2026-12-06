@@ -4,8 +4,9 @@
 
     tweak/                      the Theos project: Makefile, control, the bundle filter plist
     tweak/Sources/Core/         what every file builds on: logging, preferences, view-tree walking, glass panes, the
-                                look this launch runs (SGUIMode.h), the forced-flag registry (SGFlagForce.h) and C
-                                functions Spotify imports hooked by rebinding its import slots (SGRebind.h)
+                                look this launch runs (SGUIMode.h), the forced-flag registry (SGFlagForce.h), C
+                                functions Spotify imports hooked by rebinding its import slots (SGRebind.h), and the
+                                translations of the settings pages (SGLanguage.h, Languages/)
     tweak/Sources/Headers/      reverse-engineered Spotify classes, one header each, only the selectors used
     tweak/Sources/Settings/     the Mod Settings framework: SGPage (a page on Spotify's stack), SGModPage (sections
                                 of rows: switches, choices, sliders, links, rows shown only while a choice
@@ -25,7 +26,9 @@
     scripts/                    pipeline.sh (build + inject), build-extension.sh (the widget extension, without an
                                 Xcode project), merge-appintents.py (the widget's intents into Spotify's), insert-dylib.py (a load command into
                                 Spotify's extensions), install.sh (sign + install), record-trees.py, record-session.py,
-                                dump-log.sh, extract-flags.py, check-layers.sh (the one-way imports between layers)
+                                dump-log.sh, extract-flags.py, check-layers.sh (the one-way imports between layers),
+                                check-languages.py (checks that the translation tables hold the same English
+                                lines)
     trees/                      recorded view trees, one per screen; the input for every new hook. trees/clean/ holds
                                 the numbered snapshots per screen of record-session.py, taken of Spotify as it came
     plist/                      Info.plist overrides merged into the app (turns UIDesignRequiresCompatibility off; the
@@ -1074,7 +1077,7 @@ they change. Its main page groups the rows by what they are, in cards with no he
 under the signing and environment warnings: Redesigned UI, Appearance and Tab bar, with a restart note; Home (Home &
 Library in the native look), Player, Lyrics, Albums and Artists; Karaoke, Spatial voice (where the iPhone reads headphone
 motion), Audio effects, AutoMix, Live Activity, AirPods gestures and Listening stats; Lock screen, Vibrations and Premium, ads &
-privacy; Labs and All flags; Mod. After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
+privacy; Labs and All flags; App language (see App language below) and Mod. After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
 release, for the version in `SGSettingsNewVersion`: the release the list ships in, which is the version after the one in
 version.txt at the time of editing) wear a "New" capsule until the page is opened, kept in `spotifyglass.settingsNewSeen`;
 a fresh install, search results, and a row with a value or too narrow for the capsule show none. It is checked in the simulator
@@ -1200,7 +1203,7 @@ any `spotify:` link on the bar. It is a sheet: a name, a link picked from Spotif
 Spotify's router cannot open is refused there), and an icon picked from Encore's glyphs or the SF Symbols,
 searchable. Split tabs sets chosen tabs apart at the right end of the bar: after a gap in the native look,
 on a glass bar of their own in the redesign, like Search in the Music app. Spotify's own tabs are kept by the
-name under their icon, so they can be hidden but never removed, and switching the app's language
+name under their icon, so they can be hidden but never removed, and switching Spotify's language
 starts the order over. A tab of the mod's own opens its link through Spotify's link dispatcher. In the native
 look it never lights up as the tab you are on; on the redesign's glass bar it does while the page it opened is
 up, and a second tap goes back to that page. In the redesign (Redesigned/Navbar/NavbarSettings.m) the page leads
@@ -1224,6 +1227,60 @@ row is there only when the bar is the redesign's glass bar, which needs iOS 26; 
 `appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked
 in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edit`, `remove`, `links`).
 
+
+### App language
+
+App language, on the main page of Mod Settings above Mod, picks the language the settings pages are shown in.
+The choice is stored under `spotifyglass.language` (`SGKeyLanguage`) as a language code (`en` for English). With nothing
+stored the page shows Automatic (picking Automatic removes the key), which follows the language Spotify itself is shown in: the first of `NSBundle.mainBundle.preferredLocalizations`,
+and English when there is no translation for that language. A regional form uses its language's translation
+(`fr-CA` uses `fr`), except Chinese, where only `zh-Hans` matches and every other form gets English, as there is no table in the
+traditional script. The language is read once, at the first text
+drawn, so a change needs a restart of Spotify, which the page offers.
+
+The text in the code is English. There are nine translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ko`, `pt-BR`,
+`es` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-` in the file
+name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
+them. The page says so.
+
+`SGL(text)` (Core/SGLanguage.h) returns the text in the chosen language, or the English text when the table has
+no line for it. The lookup is by the exact English text. These places call it:
+
+- SGModPage (Settings/SGModPage.m), for everything a row built from Settings/SGModPage.h shows: its title,
+  subtitle, ⓘ text, value, choices and menu, and the page's title and section footers.
+- `SGNote` (the gray note above or below a page) and `SGSectionHeader`, both in Settings/SGPageStyle.m.
+- `SGOfferRestart`, the restart alert.
+- Settings search (App/ModSearchPage.m), which finds a row by its English text and by the text shown.
+
+So a page built from those rows is translated with no code of its own. Code that draws its own text must call
+`SGL` itself. For text filled in at run time, call `SGL` on the format string before `stringWithFormat:`, and
+never pass a translated text to `SGL` again: a translation can be spelled like another English line,
+and would then be shown as that line's translation. So a row whose subtitle is filled in that way sets
+`subtitleTranslated`, and a section header put together from translated parts is drawn with `SGSectionHeaderAsIs`.
+
+Not translated, because their code does not call `SGL`: the names of Spotify's pages in the tab editor (a
+name becomes the tab's stored title), icon names, the Karaoke state line ("Needs its voice model"), the mock lock
+screen in the Live Activity preview, the dates on the Updates page, error text that iOS or a server wrote,
+context menus, most of the tour, and all text outside Mod Settings, including the Karaoke level in the player.
+This list is not complete: the test language described below shows
+what a page leaves in English.
+
+A table is one C array, `const char *const SGLanguage_<code>[] = { … 0, };`, with one pair to a line:
+`"English", "translation",`. For new or changed English text, add or change the
+line in every table. A machine translation will do until a speaker reads it. For a new language, add the file `Core/Languages/<code>.m` (no Makefile change is needed), then add an entry to `kLanguages` in Core/SGLanguage.m: the code, the language's own
+name, its English name and the array the file defines (`{"de", "Deutsch", "German", SGLanguage_de}`). The App language page lists the entries of `kLanguages`. `scripts/check-languages.py` runs before every
+build. It fails when the tables do not hold the same English lines, when a translation is empty, or when its
+format specifiers differ from the English or come in another order (the arguments are read by position). It warns about a line whose English is no longer a string in the
+sources.
+
+To find text that is not translated, use a build with the phone driver (the environment variable `SG_DRIVER=1` for
+scripts/sim-build.sh; scripts/pipeline.sh sets it for a build with FLEX) and store the test language: `scripts/phone.py pref --key spotifyglass.language
+--text x-test`, then restart Spotify. Every text that reaches `SGL` is then shown in brackets (`[Lyrics]`), so text without
+brackets never reached it. Each text with no line in the tables is written once per launch to `tmp/sg-language-missed.txt` in Spotify's data
+container (the German table is the one read; all nine hold the same lines). `x-test` works only in a driver
+build. On the simulator that is under
+`xcrun simctl get_app_container <device> com.spotify.client data`.
+
 ## Adding a feature
 
 1. `make trees`, record the screen, read `trees/<screen>.txt` for the classes and frames.
@@ -1235,7 +1292,9 @@ in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edi
    (`SGNativeUI()` or `SGRedesignedUI()`) in Native/ and Redesigned/.
 4. Add `<Feature>Settings.m` returning an `SGModPage` of `SGSection`s of `SGSwitchRow`/`SGHideRow`/
    `SGFlagRow`/`SGChoiceRow`/`SGSliderRow` (Settings/SGModPage.h), and put it on the page of the part of
-   Spotify it changes in `App/Pages.m` or `App/ModSettings.x`.
+   Spotify it changes in `App/Pages.m` or `App/ModSettings.x`. Write its text in English and add each line to
+   every table in `Core/Languages/`. Rows from SGModPage.h are translated when drawn; text the feature draws itself
+   goes through `SGL()` (see App language).
 5. `make install`. Log lines are prefixed `[spotifyglass]`. A FLEX build serves the visible screen's
    tree on the phone's port 8085, which `make trees` reaches over USB through iproxy.
 

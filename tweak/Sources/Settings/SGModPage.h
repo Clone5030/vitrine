@@ -11,6 +11,8 @@
 @interface SGModRow : NSObject
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *subtitle;
+// The subtitle is in the app language already (SGL on a format, then filled in), so it is shown as it is.
+@property (nonatomic) BOOL subtitleTranslated;
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic) BOOL defaultOn;
 @property (nonatomic) BOOL flag;

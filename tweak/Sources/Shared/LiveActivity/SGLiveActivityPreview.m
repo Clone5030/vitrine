@@ -325,12 +325,12 @@ static UIView *card(Look look, NSInteger step) {
 static NSString *stepName(NSInteger view, NSInteger step) {
     switch (view) {
         case SGLiveActivityLyrics:
-            return step < kLineCount ? [NSString stringWithFormat:@"Lyrics, line %ld of %ld", (long)step + 1, (long)kLineCount]
-                                     : @"Lyrics, a track with no synced lyrics";
+            return step < kLineCount ? [NSString stringWithFormat:SGL(@"Lyrics, line %ld of %ld"), (long)step + 1, (long)kLineCount]
+                                     : SGL(@"Lyrics, a track with no synced lyrics");
         case SGLiveActivityPanel:
-            return [@"Control menu, " stringByAppendingString:@[@"Controls tab", @"Queue tab", @"Timer tab"][step]];
+            return [NSString stringWithFormat:SGL(@"Control menu, %@"), SGL(step == 0 ? @"Controls tab" : step == 1 ? @"Queue tab" : @"Timer tab")];
         default:
-            return @"Queue, the tracks up next";
+            return SGL(@"Queue, the tracks up next");
     }
 }
 
@@ -369,7 +369,7 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     _view = -1;
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(advance)]];
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Preview of the Live Activity on the lock screen";
+    self.accessibilityLabel = SGL(@"Preview of the Live Activity on the lock screen");
     [self reload];
     return self;
 }
@@ -451,7 +451,7 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     NSInteger steps = stepsIn(_view);
     self.accessibilityValue = stepName(_view, _step);
     self.accessibilityTraits = steps > 1 ? UIAccessibilityTraitButton : UIAccessibilityTraitNone;
-    self.accessibilityHint = steps > 1 ? @"Shows the next step" : nil;
+    self.accessibilityHint = steps > 1 ? SGL(@"Shows the next step") : nil;
     if (!old || !self.window) {
         [old removeFromSuperview];
         [_slice addSubview:_card];
