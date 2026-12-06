@@ -1219,6 +1219,42 @@ static void readHeat(void) {
             %orig(heard);
             return;
         }
+        // A post already at the heard position (one written from a corrected push, below) is left as it is:
+        // the value, not the source, says so. A few of these prove on-device that nothing is moved twice.
+        static unsigned sg_heardPosts;
+        if (sg_heardPosts < 6 && raw >= 0) {
+            sg_heardPosts++;
+            SGSingTelemetryEvent([NSString stringWithFormat:@"post: %.2f s already heard (raw %.2f, lead %.2f), left as it is", at, raw, lead]);
+        }
+    }
+    %orig;
+}
+%end
+
+// The position Spotify pushes to its own screens: the progress bar, its lyrics views, the lock screen module.
+// SPTPlayerPositionStateImplementation is made in one place from the decoder's raw clock and fanned out to every
+// listener (binary: one creation site, one dispatch), and the state's getters above never see these objects, which
+// is why the bar crept raw through the hold. Taking the lead off where the value is made corrects every listener at
+// once; nothing else creates these, and the now playing hook above keys on the value, so a post written from a
+// corrected push is left alone. Timestamp and playback speed pass as they are.
+@interface SPTPlayerPositionStateImplementation : NSObject
+- (void)setPosition:(double)position;
+@end
+
+%hook SPTPlayerPositionStateImplementation
+- (void)setPosition:(double)position {
+    SPTPlayerState *state = SGPlayerState();
+    double lead = state ? SGSingLeadOf(state) : 0;
+    double heard = lead > 0.05 && position >= 0 ? MAX(0, position - lead) : position;
+    // The first pushes of a run prove the bar's path (this Objective-C one, not the Swift one) and the units.
+    static unsigned sg_pushLogged;
+    if (sg_pushLogged < 12 && (heard != position || sg_pushLogged < 2)) {
+        sg_pushLogged++;
+        SGSingTelemetryEvent([NSString stringWithFormat:@"push: raw %.2f s, pushed %.2f s, lead %.2f s", position, heard, lead]);
+    }
+    if (heard != position) {
+        %orig(heard);
+        return;
     }
     %orig;
 }
