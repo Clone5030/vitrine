@@ -282,14 +282,33 @@ static void dressEpisodeComments(UIView *cell) {
 }
 %end
 
-// A header the list pins above its rows is a supplementary view, not a cell: a show's "Newest • All Episodes"
-// filter (Components.UI.SortAndFilterHeading, #000000) stayed a black band across the field. Cleared the same
-// way a cell is.
+// A header the list pins above its rows is a supplementary view, not a cell, and is cleared the same way a cell is.
+// A show's "Newest • All Episodes" filter (Components.UI.SortAndFilterHeading, #000000) is the exception: it stayed
+// a black band across the field, and pinned it has rows passing under it, so it takes the field's color instead of
+// none. It is painted but still 0 x 0 on the only layout pass its header gets, so it is found by name, and the
+// cover's color arrives after that pass, so the headers on screen are painted again when a field's changes.
+static NSString *const kFilterHeading = @"Components.UI.SortAndFilterHeading";
+static NSHashTable<UIView *> *sg_filterHeaders;
+
+static void paintFilterHeader(UIView *header, BOOL animated) {
+    UIView *heading = SGRFindByIdentifier(header, kFilterHeading, NULL);
+    if (!heading) return;
+    // Kept before the color check: a heading that already matches must still follow the field's next color.
+    [sg_filterHeaders addObject:header];
+    UIColor *color = SGRAlbumFieldColor(header);
+    if ([heading.backgroundColor isEqual:color]) return;
+    // With the field, which fades to its new color over the same time.
+    if (animated) [UIView animateWithDuration:SGRCrossfade animations:^{ heading.backgroundColor = color; }];
+    else heading.backgroundColor = color;
+}
+
 %hook _TtC12Element_List21SupplementaryItemView
 - (void)layoutSubviews {
     %orig;
     UIView *view = (UIView *)self;
-    if (isPageCell(view)) SGRClearCellPaint(view);
+    if (!isPageCell(view)) return;
+    SGRClearCellPaint(view);
+    paintFilterHeader(view, NO);
 }
 %end
 
@@ -321,6 +340,13 @@ void SGRAlbumClearNavigationBar(UIView *page) {
     });
     if (!SGRedesignedUI()) return;
     %init;
+    sg_filterHeaders = [NSHashTable weakObjectsHashTable];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        // Every field posts, the player's too: only the headers on the field that changed are painted.
+        for (UIView *header in sg_filterHeaders.allObjects) {
+            if (fieldOn(header) == note.object) paintFilterHeader(header, header.window != nil);
+        }
+    }];
     if (SGBelowiOS26() && SGUseLegacyGlass()) {
         Class chip = SGRSwiftClass(@"EncoreConsumerMobile_BaseKit", @"NavChipView");
         SGRPassView(chip, ^(UIView *view) { dressEpisodeNavChip(view); });

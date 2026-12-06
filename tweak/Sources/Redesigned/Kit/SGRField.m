@@ -275,6 +275,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
         fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
         [_solid addAnimation:fade forKey:@"backgroundColor"];
     }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorChangedNotification object:self];
 }
 
 - (void)setProvisionalColor:(UIColor *)color {

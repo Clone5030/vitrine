@@ -40,6 +40,9 @@
 @property (nonatomic) CGFloat backdropHeight;
 // SGRNeutralField until a color arrives.
 @property (nonatomic, readonly) UIColor *fieldColor;
+// Posted on the main thread with the field as its object when fieldColor changes, for a view that paints
+// itself with it and is not laid out again.
+#define SGRFieldColorChangedNotification @"SGRFieldColorChanged"
 
 // The color from the artwork's main color rather than its bottom edge (SGRPaletteRequest's mainColor): a
 // playlist, album or artist page, whose cover dissolves into the field. The player keeps the edge, where its
