@@ -12,3 +12,9 @@ page to try other seeds and settings, or render one headless at 1024 × 1024:
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
       --window-size=1024,1024 --virtual-time-budget=60000 --screenshot=icons/Vitrine.png \
       "file://$PWD/icons/source/reeded-light.html?render=1&seed=7"
+
+`Vitrine_Aqua.png`, `Vitrine_Lime.png` and `Vitrine_Gold.png` are `Vitrine.png` with its hues turned by
+220, 120 and 40 degrees. `source/hue.py` makes them:
+
+    uv run --with pillow python icons/source/hue.py icons/Vitrine.png icons \
+      Vitrine_Aqua=220 Vitrine_Lime=120 Vitrine_Gold=40
