@@ -24,6 +24,9 @@ UIViewController *SGRHomeSettingsPage(void) {
     colour.waitsOn = SGRKeyHomeTopPicks;
     SGModRow *heading = SGOptionRow(@"Show Top picks heading", @"The shelf's own heading over its cards", SGRKeyHomeTopPicksHeading);
     heading.waitsOn = SGRKeyHomeTopPicks;
+    // The wash lives with the Home look (HomeHeader.x).
+    SGModRow *playing = SGOptionRow(@"Playing song's color", @"Home takes the color of the song in the player", SGRKeyHomePlayingColour);
+    playing.waitsOn = SGRKeyHomeLook;
 
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     for (NSString *identity in shelves) [rows addObject:SGShownRow(identity, nil, SGRHomeShelfHideKey(identity))];
@@ -33,6 +36,7 @@ UIViewController *SGRHomeSettingsPage(void) {
         SGNotedSection(nil, @[look, topPicks, from, colour, heading],
                        @"A shelf Home does not show today leaves Top picks off until it is back."),
         SGSection(@"On Home", @[
+            playing,
             SGShownRow(@"Shortcuts", nil, SGRKeyHomeHideShortcuts),
             SGShownRow(@"DJ", nil, SGRKeyHomeHideDJ),
             SGOptionRow(@"Title stays on scroll", @"The title, the avatar and the pill stay at the top as Home scrolls under them", SGRKeyHomeKeepTitle),

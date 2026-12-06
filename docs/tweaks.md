@@ -666,7 +666,9 @@ Redesigned:
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading
                   unless Show Top picks heading is on, the page tinted by the first card) and each shortcut tile as
                   a glass pill in its cover's color with its name in bold on up to two lines; in FLEX builds a meter
-                  of each scroll's frames and the hooks' time (Home.h lists its files)
+                  of each scroll's frames and the hooks' time (Home.h lists its files). Playing song's color (off until
+                  switched on, read at launch, needs the Home look) puts the playing cover's tint (Kit/SGRPlayingColour.h,
+                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
@@ -687,7 +689,9 @@ Redesigned:
                   inside the library on glass capsules (Library.h lists its files). The filter chips under the row stay
                   Spotify's: they were taken out when this was first built and put back in 0.21 (issue #20), since
                   sorting a library is not something the page can do without, and Spotify already draws them on the
-                  system's own glass
+                  system's own glass. Playing song's color (the Library page of Mod Settings, off until switched on, read at
+                  launch) lays the playing cover's tint behind the header, fading to clear at the header's foot since the
+                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x)
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a

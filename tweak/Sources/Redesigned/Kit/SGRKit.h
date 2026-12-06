@@ -41,6 +41,7 @@
 #import "SGRRestyle.h"
 #import "SGRChips.h"
 #import "SGRBridges.h"
+#import "SGRPlayingColour.h"
 #import "SGRPass.h"
 #import "SGRRepaint.h"
 #import "SGRAccent.h"

@@ -633,6 +633,7 @@ static void layoutRoot(UIView *page) {
     }
     if (!header) return;
     [header layoutIfNeeded];
+    SGRLibraryWash(page, header);
     SGRLibraryClearScrim(header);
     if (SGBelowiOS26()) {
         glassChips(header);
