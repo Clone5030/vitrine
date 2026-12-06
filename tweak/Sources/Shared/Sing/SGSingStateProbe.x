@@ -94,6 +94,8 @@ static NSString *describe(id update) {
 static BOOL sg_logNext;
 static int sg_emitLogged;
 static double sg_releaseAt;
+static NSMutableSet *sg_emitSelves;      // addresses of the emit self already logged in this window
+static int sg_obsEvents;
 
 static void probe(id update) {
     NSString *cls = NSStringFromClass([update class]);
@@ -160,8 +162,6 @@ static int sg_emitTotal;
 static NSHashTable *sg_players;          // every SPTEsperantoPlayer seen by a hook (weak)
 static NSMutableDictionary *sg_addCount; // address -> adds seen by our hook
 static NSMutableDictionary *sg_remCount; // address -> removes seen by our hook
-static NSMutableSet *sg_emitSelves;      // addresses of the emit self already logged in this window
-static int sg_obsEvents;
 
 static id ivarOf(id obj, const char *name) {
     if (!obj) return nil;
