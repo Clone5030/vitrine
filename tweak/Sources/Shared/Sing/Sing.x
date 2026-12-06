@@ -927,11 +927,7 @@ static void logAheadStops(SGSingEngine *engine) {
 }
 
 
-void SGSingStateReleaseHold(NSString *why);   // Sing/SGSingStateProbe.x
-
 static void flush(NSString *why) {
-    // A flush comes before every seek, skip and stop: the track change held back is let go first.
-    SGSingStateReleaseHold(why);
     SGSingEngine *engine = atomic_load(&sg_engine);
     double lead = SGSingHeldLead();
     if (!engine || lead <= 0) return;
