@@ -13,8 +13,8 @@
 #define SG_BUILD_ID "dev"
 #endif
 
-static const NSTimeInterval kPostEvery = 90, kPollEvery = 2, kClockEvery = 5, kActiveFor = 30;
-static const NSUInteger kKeptChunks = 60, kKeptEvents = 80;
+static const NSTimeInterval kPostEvery = 90, kPollEvery = 2, kActiveFor = 30;
+static const NSUInteger kKeptChunks = 10, kKeptEvents = 80;
 
 static os_unfair_lock sg_telemetryLock = OS_UNFAIR_LOCK_INIT;
 static NSMutableArray<NSString *> *sg_chunkLines, *sg_eventLines;
@@ -22,7 +22,7 @@ static unsigned long long sg_chunks, sg_over, sg_failed;
 static double sg_totalMS, sg_maxMS, sg_rested;
 static int sg_windowFrames;
 static SGSingEngine *sg_engine;
-static CFAbsoluteTime sg_lastWindow, sg_lastPost, sg_lastClock;
+static CFAbsoluteTime sg_lastWindow, sg_lastPost;
 static NSString *sg_lastTrack;
 static double sg_lastHeard = -1, sg_lastDuration;
 static BOOL sg_started;
@@ -61,7 +61,7 @@ static NSString *installID(void) {
     return install;
 }
 
-// Main thread: the track, and the lead's clock every few seconds while windows are coming.
+// Main thread: the track, and the last track's last heard position at a change, while windows are coming.
 static void poll(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     os_unfair_lock_lock(&sg_telemetryLock);
@@ -78,10 +78,6 @@ static void poll(void) {
         if (sg_lastTrack) {
             event([NSString stringWithFormat:@"end: %@ last heard %.1f of %.1f s, %.2f s of it still held%@, separated ahead %.2f s", sg_lastTrack, sg_lastHeard, sg_lastDuration, stats.lead,
                    stats.leadCap < 30 ? [NSString stringWithFormat:@" (cap %.2f)", stats.leadCap] : @"", stats.ready]);
-            // The screens all follow the reported track; the audio is the held tail until it plays out.
-            if (stats.lead > 0.5 && sg_lastHeard > 0) {
-                event([NSString stringWithFormat:@"flip: showing %@ while the audio is still %@ for about %.0f s", track, sg_lastTrack, stats.lead]);
-            }
         }
         sg_lastTrack = track;
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
@@ -91,14 +87,6 @@ static void poll(void) {
     }
     sg_lastHeard = state.position;
     sg_lastDuration = state.duration;
-    if (now - sg_lastClock >= kClockEvery) {
-        sg_lastClock = now;
-        stats = SGSingEngineReadStats(engine);
-        event([NSString stringWithFormat:@"clock: heard %.1f of %.1f s, lead %.2f s (target %.2f%@), separated ahead %.2f s, dropped %.1f s%@",
-               state.position, state.duration, stats.lead, stats.targetLead,
-               stats.leadCap < 30 ? [NSString stringWithFormat:@", cap %.2f", stats.leadCap] : @"",
-               stats.ready, stats.dropped, state.isPaused ? @", paused" : @""]);
-    }
 }
 
 static void post(void) {
