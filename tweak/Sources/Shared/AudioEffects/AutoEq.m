@@ -8,7 +8,9 @@
 // The file is named after the folder, not the name in brackets: the name can carry a target the folder
 // does not.
 #import "Core/SGLog.h"
+#import <stdatomic.h>
 #import "AudioEffects.h"
+#import "AudioEffectsApply.h"
 #import "AudioEffectsPresets.h"
 
 static NSString *const kResults = @"https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/";
@@ -178,10 +180,22 @@ void SGAutoEqTakeOff(void) {
     rememberPick();
 }
 
+// What the engine's queue reads: sg_outputUID is the main thread's, so the balance is copied out of it here.
+static _Atomic NSInteger sg_balance;
+
+static void publishBalance(void) {
+    id all = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyDSPBalance];
+    id value = [all isKindOfClass:NSDictionary.class] && sg_outputUID ? all[sg_outputUID] : nil;
+    atomic_store(&sg_balance, [value isKindOfClass:NSNumber.class] ? MAX(-100, MIN(100, [value integerValue])) : 0);
+    SGDSPApply(SGKeyDSPBalance);
+}
+
 void SGAutoEqOutputChanged(NSString *uid, NSString *name) {
     if (!uid.length || [uid isEqualToString:sg_outputUID]) return;
     sg_outputUID = [uid copy];
     sg_outputName = name.length ? [name copy] : sg_outputUID;
+    // This output's balance goes to the engine, which ignores it while the effects are off.
+    publishBalance();
     NSDictionary *entry = outputs()[uid];
     if (entry) {
         if (![entry[@"name"] isEqual:sg_outputName]) {
@@ -207,6 +221,20 @@ void SGAutoEqOutputChanged(NSString *uid, NSString *name) {
         setFollowed(@"");
     }
     changed();
+}
+
+NSInteger SGAutoEqBalance(void) {
+    return atomic_load(&sg_balance);
+}
+
+void SGAutoEqSetBalance(NSInteger percent) {
+    if (!sg_outputUID.length) return;
+    id stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyDSPBalance];
+    NSMutableDictionary *all = [stored isKindOfClass:NSDictionary.class] ? [stored mutableCopy] : [NSMutableDictionary dictionary];
+    if (percent == 0) [all removeObjectForKey:sg_outputUID];
+    else all[sg_outputUID] = @(MAX(-100, MIN(100, percent)));
+    [NSUserDefaults.standardUserDefaults setObject:all forKey:SGKeyDSPBalance];
+    publishBalance();
 }
 
 NSString *SGAutoEqOutputUID(void) {

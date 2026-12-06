@@ -390,6 +390,20 @@ static void checkOutput(Audio song) {
     SGDSPEngineFree(engine);
 }
 
+static void checkBalance(void) {
+    printf("\nbalance\n");
+    SGDSPEngine *engine = SGDSPEngineCreate(kRate);
+    allOff(engine);
+    double left, right;
+    SGDSPEngineSetBalance(engine, 1);
+    left = stepGain(engine, 1000, 0.5, kRate, &right);
+    CHECK(left < -100 && fabs(right) < 0.001, "balance 1: left %.1f dB, right %+.4f dB", left, right);
+    SGDSPEngineSetBalance(engine, 0);
+    left = stepGain(engine, 1000, 0.5, kRate, &right);
+    CHECK(fabs(left) < 0.001 && fabs(right) < 0.001, "balance 0: left %+.4f dB, right %+.4f dB", left, right);
+    SGDSPEngineFree(engine);
+}
+
 #pragma mark - equalizer and bass
 
 static void checkEqualizer(void) {
@@ -1211,6 +1225,7 @@ int main(int argc, const char *argv[]) {
             checkBypass(song);
             checkRestart(song);
             checkOutput(song);
+            checkBalance();
             checkEqualizer();
             checkBass();
             checkGraphicEq();

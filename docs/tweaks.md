@@ -339,7 +339,14 @@ Shared:
                   every AVAudioSessionRouteChangeNotification to another output (AudioEffects.x), a remembered output
                   gets its correction or None, and any other output takes off a correction that came on for one; a
                   pick made with nothing remembered and a curve of the user's own stay, and the master switch is
-                  never touched. Checked on the Mac by `harness/audio-effects/build.sh route`.
+                  never touched. Checked on the Mac by `harness/audio-effects/build.sh route`. A balance, -100 to 100,
+                  is kept the same way for each output (spotifyglass.audioBalance, {UID: percent}, no entry for
+                  centre; the slider is off until an output is known): SGDSPEngineSetBalance turns the far side down
+                  after the effects and before the limiter, over a block, and does no work at centre; it is set when
+                  the engine starts, and alone (SGDSPApply(SGKeyDSPBalance)) when the output changes
+                  (SGAutoEqOutputChanged) or the slider moves, and only sounds while the master switch is on. The
+                  engine's side is checked by `harness/audio-effects/build.sh` (checkBalance); route.m does not
+                  check it.
                   Tested on the Mac against harness/audio-effects/ and harness/autoeq/, the hook in the simulator
                   against its sim/, the page against harness/audio-effects-page/
     AutoMix/      Spotify's own Automix and Crossfade, which its player core does, set from one page (AutoMix.h lists
@@ -1120,7 +1127,7 @@ and deleted there) and Headphones (AutoEq's corrections, searched and applied to
 output playing now> keeping the pick for that output and the remembered outputs listed, a swipe removing one), either of which
 turns the effects on, then a card per effect, each opening out into its sliders, choices, curve or file library
 while its switch is on (Reverb has its Room and its Amount, the amount the player's ⋯ menu also sets), everything
-applying as it changes; the row reads out Off, On or how many effects are on. Home & Library, in the native look only:
+applying as it changes; Output control's Balance slider (L 100 to R 100, catching on Center) is for the output playing now, named under it; the row reads out Off, On or how many effects are on. Home & Library, in the native look only:
 the Gradient page (the wash behind the top of Home in one of eight colors, at three strengths and
 four heights) and the Home flags, the parts of Home to hide including the DJ button and badge, the
 playlist header, buttons and pills to hide, and the Library flags. Then Premium, ads & privacy

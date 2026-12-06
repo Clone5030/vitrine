@@ -363,6 +363,7 @@ static NSData *textFile(NSString *path) {
 static void applyOutput(SGDSPEngine *engine) {
     double gain = SGDSPNumber(SGKeyDSPPostGain), threshold = SGDSPNumber(SGKeyDSPLimiterThreshold), release = SGDSPNumber(SGKeyDSPLimiterRelease);
     SGDSPEngineSetOutput(engine, gain, threshold, release);
+    SGDSPEngineSetBalance(engine, SGAutoEqBalance() / 100.0);
     // Set again on every start of Spotify's output; logged when it changed.
     static NSString *logged;
     NSString *text = [NSString stringWithFormat:@"dsp: output gain %+.1f dB, limiter at %.1f dB releasing in %.1f ms", gain, threshold, release];
@@ -569,7 +570,8 @@ static void drain(void) {
     // Without an engine nothing is set: it is set up with every effect when it is made.
     if (!engine) return;
     for (NSString *effect in effects) {
-        if (![effect isEqualToString:SGKeyDSP]) applyEffect(engine, effect);
+        if ([effect isEqualToString:SGKeyDSPBalance]) SGDSPEngineSetBalance(engine, SGAutoEqBalance() / 100.0);
+        else if (![effect isEqualToString:SGKeyDSP]) applyEffect(engine, effect);
     }
 }
 

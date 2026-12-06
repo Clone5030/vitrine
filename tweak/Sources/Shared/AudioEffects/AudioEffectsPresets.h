@@ -87,3 +87,15 @@ BOOL SGAutoEqOutputRemembered(NSString *uid);
 void SGAutoEqForgetOutput(NSString *uid);
 // The remembered outputs, sorted by name: {uid, name, path}.
 NSArray<NSDictionary<NSString *, NSString *> *> *SGAutoEqRememberedOutputs(void);
+
+#pragma mark - a balance per output
+
+// {uid: -100 ... 100}, the left side down below 0 and the right side down above it. An output with no entry is
+// centred, and setting 0 removes the entry.
+#define SGKeyDSPBalance          @"spotifyglass.audioBalance"
+
+// The balance of the output playing now (0 before the first SGAutoEqOutputChanged), and a new one for it,
+// applied to the engine. Set on the main thread; read from any, the engine's apply queue included. Reset all
+// effects leaves it, like the corrections remembered per output.
+NSInteger SGAutoEqBalance(void);
+void SGAutoEqSetBalance(NSInteger percent);
