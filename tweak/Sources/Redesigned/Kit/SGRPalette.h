@@ -54,3 +54,13 @@ typedef struct {
 // Any color made fit to be a field, the same way the edge color is: for a color Spotify hands over
 // before the artwork is read. Main thread.
 UIColor *SGRFieldColorFor(UIColor *color);
+
+// A cover's or a field's color made bright and clear enough to read as text on the dark page, the hue kept.
+// nil for a gray, which has no hue to keep.
+UIColor *SGRBrightTint(UIColor *color);
+
+// The track that is playing, which Spotify writes in the accent, takes the page's own color instead: every label
+// under `row` in the accent is set to `field` made bright (SGRBrightTint). A gray field leaves the accent. Spotify
+// sets the color again whenever the row's state changes, so nothing is kept to put back. The play indicator beside
+// the title is drawn in the same color through a color matrix on its layer, kept until the field changes.
+void SGRTintPlayingRow(UIView *row, UIColor *field);

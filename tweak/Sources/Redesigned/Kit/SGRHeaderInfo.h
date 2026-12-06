@@ -50,6 +50,18 @@ BOOL SGRFullBleedCovers(void);
 // has no image to copy. `playColor` is the color of the capsule's glyph and word.
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor;
+// The artist's row instead of the three above: a small glass "i" that runs `infoAction`, a round white play over
+// Spotify's `play` button, and `trailing` as before, centered as a group. No shuffle. Only a page that asks for
+// it gets the round play; the others keep -showShuffle:..., which draws as it always did. `playColor` is the
+// color of the play glyph. The glyph is play.fill or pause.fill by `playing`.
+- (void)showInfoPlay:(UIView *)play trailing:(UIView *)trailing
+    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor;
+// What the "i" does. Set once, before -showInfoPlay:..., which runs on every pass of the header.
+@property (nonatomic, copy) void (^infoAction)(void);
+// Whether the round play's context is the one playing and not paused. Set before -showInfoPlay:...;
+// -playingStateChanged draws it again when the player reports.
+@property (nonatomic, copy) BOOL (^playing)(void);
+- (void)playingStateChanged;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil
 // draws the title again.
 - (void)showTitleImage:(UIImage *)image;

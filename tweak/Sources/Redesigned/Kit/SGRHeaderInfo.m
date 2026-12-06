@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
 #import "SGRActionRow.h"
+#import "SGRGlass.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
 
@@ -18,6 +19,8 @@ BOOL SGRFullBleedCovers(void) {
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
+// The artist row's round play, and the size of the symbols in it and in the "i".
+static const CGFloat kRoundPlay = 56, kRoundPlayGlyph = 24, kInfoGlyph = 20;
 
 static UILabel *infoLabel(UIView *parent, UIFont *font, UIColor *color, NSInteger lines, NSTextAlignment alignment) {
     UILabel *label = [UILabel new];
@@ -61,6 +64,106 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     return found;
 }
 
+// The artist row's two controls, which are not Spotify's to mirror: a round play that fires Spotify's play button
+// and draws play or pause by the state it is handed, and a glass circle that runs a block.
+@interface SGRRoundPlay : UIControl
+@property (nonatomic, weak) UIView *source;
+@property (nonatomic, copy) UIColor *glyphColor;
+- (void)showPlaying:(BOOL)playing;
+@end
+@implementation SGRRoundPlay {
+    UIImageView *_glyph;
+    NSInteger _shown;   // 1 pause, 0 play, -1 none yet
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _shown = -1;
+    self.backgroundColor = UIColor.whiteColor;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    _glyph = [UIImageView new];
+    _glyph.contentMode = UIViewContentModeCenter;
+    _glyph.userInteractionEnabled = NO;
+    [self addSubview:_glyph];
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    [self addTarget:self action:@selector(sgr_down) forControlEvents:UIControlEventTouchDown];
+    [self addTarget:self action:@selector(sgr_up) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [self addTarget:self action:@selector(sgr_tap) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.layer.cornerRadius = self.bounds.size.height / 2;
+    _glyph.frame = self.bounds;
+}
+- (void)setGlyphColor:(UIColor *)color {
+    _glyphColor = [color copy];
+    _glyph.tintColor = color;
+}
+- (void)showPlaying:(BOOL)playing {
+    if (_shown == playing) return;
+    BOOL animated = _shown >= 0 && self.window && !SGRReduceMotion();
+    _shown = playing;
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:kRoundPlayGlyph weight:UIImageSymbolWeightSemibold];
+    UIImage *image = [UIImage systemImageNamed:playing ? @"pause.fill" : @"play.fill" withConfiguration:config];
+    if (animated) {
+        if (@available(iOS 17.0, *)) [_glyph setSymbolImage:image withContentTransition:[NSSymbolReplaceContentTransition replaceDownUpTransition]];
+        else _glyph.image = image;
+    } else {
+        _glyph.image = image;
+    }
+    self.accessibilityLabel = playing ? @"Pause" : @"Play";
+}
+- (void)sgr_down {
+    SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformMakeScale(0.94, 0.94); }, nil);
+}
+- (void)sgr_up {
+    SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformIdentity; }, nil);
+}
+- (void)sgr_tap {
+    SGRActivate(self.source);
+}
+@end
+static char kInfoGlassKey, kInfoDimKey;
+@interface SGRInfoButton : UIControl
+@property (nonatomic, copy) void (^action)(void);
+@end
+@implementation SGRInfoButton {
+    UIImageView *_glyph;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:kInfoGlyph weight:UIImageSymbolWeightSemibold];
+    _glyph = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"info" withConfiguration:config]];
+    _glyph.contentMode = UIViewContentModeCenter;
+    _glyph.tintColor = SGRPrimary();
+    _glyph.userInteractionEnabled = NO;
+    [self addSubview:_glyph];
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    self.accessibilityLabel = @"About";
+    [self addTarget:self action:@selector(sgr_down) forControlEvents:UIControlEventTouchDown];
+    [self addTarget:self action:@selector(sgr_up) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [self addTarget:self action:@selector(sgr_tap) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    // As the row's other glass circles: dimmed as the tab bar's glass is, below iOS 26.
+    SGRDarkenGlass(SGRGlassInside(self, &kInfoGlassKey, SGRGlassCircleSize), &kInfoDimKey, SGRGlassCircleSize / 2, SGRBarDim);
+    _glyph.frame = self.bounds;
+}
+- (void)sgr_down {
+    if (SGUseLegacyGlass() && objc_getAssociatedObject(self, &kInfoGlassKey)) return;    // the glass answers the press itself
+    SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformMakeScale(0.92, 0.92); }, nil);
+}
+- (void)sgr_up {
+    SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformIdentity; }, nil);
+}
+- (void)sgr_tap {
+    if (self.action) self.action();
+}
+@end
 @implementation SGRHeaderInfo {
     UILabel *_title, *_creator, *_length, *_about;
     UIImageView *_logo;
@@ -69,6 +172,9 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     UIImage *_titleImage;   // what the title's place is laid out for; the logo keeps its picture while it fades out
     SGRMirrorButton *_shuffle, *_trailing;
     SGRPlayCapsule *_play;
+    // The artist row's, made by -showInfoPlay:... and never by the other pages.
+    SGRRoundPlay *_roundPlay;
+    SGRInfoButton *_info;
     __weak UIView *_creatorLink;
     // contentHeightForWidth:'s last answer, for _measuredWidth; a negative width is none. Cleared when the text or
     // the title picture changes, the only things it measures.
@@ -271,6 +377,34 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (changed) [self setNeedsLayout];
 }
 
+- (void)showInfoPlay:(UIView *)play trailing:(UIView *)trailing
+    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor {
+    [self showShuffle:nil play:nil trailing:trailing trailingFallback:trailingFallback playColor:playColor];
+    if (!_roundPlay) {
+        _roundPlay = [[SGRRoundPlay alloc] initWithFrame:CGRectZero];
+        _info = [[SGRInfoButton alloc] initWithFrame:CGRectZero];
+        [self addSubview:_info];
+        [self addSubview:_roundPlay];
+        _measuredWidth = -1;
+        [self setNeedsLayout];
+    }
+    _info.action = self.infoAction;
+    // Read when Spotify's button arrives, which is after the header's first passes and is when the page can name
+    // its artist; after that the page says when the player's state changed.
+    if (_roundPlay.source != play) {
+        _roundPlay.source = play;
+        [self playingStateChanged];
+    }
+    if (playColor) _roundPlay.glyphColor = playColor;
+    BOOL hide = play == nil;
+    if (_roundPlay.hidden != hide) {
+        _roundPlay.hidden = hide;
+        [self setNeedsLayout];
+    }
+}
+- (void)playingStateChanged {
+    [_roundPlay showPlaying:self.playing ? self.playing() : NO];
+}
 - (void)trailingStateChanged {
     if (_trailing.source) [_trailing feedFrom:_trailing.source];
 }
@@ -286,7 +420,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         previous = label;
     }
     if (previous) height += kRowAbove;
-    height += SGRActionHeight;
+    height += _roundPlay ? kRoundPlay : SGRActionHeight;
     if (!_about.hidden) height += kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
     _measuredWidth = width;
     _measuredHeight = height;
@@ -333,6 +467,15 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     // Play on the middle of the page, the other two hung off its sides, so it holds its place whether both
     // are there or not.
     CGFloat side = SGRActionHeight;
+    if (_roundPlay) {
+        // The two glass circles on the middle of the round play's height, the group centered.
+        CGRect disc = CGRectMake(round((width - kRoundPlay) / 2), y, kRoundPlay, kRoundPlay);
+        CGFloat inset = (kRoundPlay - side) / 2;
+        _roundPlay.frame = disc;
+        _info.frame = CGRectMake(CGRectGetMinX(disc) - kRowSpacing - side, y + inset, side, side);
+        _trailing.frame = CGRectMake(CGRectGetMaxX(disc) + kRowSpacing, y + inset, side, side);
+        y += kRoundPlay;
+    } else {
     // As wide as its word, short of pushing the other two off the page.
     CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), width - 2 * (kSide + side + kRowSpacing));
     CGRect play = CGRectMake(round((width - playWidth) / 2), y, playWidth, side);
@@ -340,6 +483,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _shuffle.frame = CGRectMake(CGRectGetMinX(play) - kRowSpacing - side, y, side, side);
     _trailing.frame = CGRectMake(CGRectGetMaxX(play) + kRowSpacing, y, side, side);
     y += side;
+    }
 
     if (!_about.hidden) {
         y += kAboutAbove;

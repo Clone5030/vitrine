@@ -1,7 +1,7 @@
 // Artist redesign: the header the playlist and album pages have. The photo runs full bleed across the top
 // of the page and dissolves into the page's field, stretching when the page is pulled down (the Kit's
 // SGRStretchHero); the name and the monthly listeners are centered on the bottom of that dissolve; and under
-// them one row -- shuffle, a white Play capsule, and Follow.
+// them one row -- an "i" that opens About, a round white Play, and Follow.
 //
 // Tree (trees/clean/artist/01.txt:37-170). The header is TemplateKit's HeaderContainer, 568pt, the first view
 // of the page's stack, holding an element view that holds the ImageHeaderView:
@@ -25,12 +25,14 @@
 // Everything else of the ImageHeaderView is drawn by nothing (an empty mask) and takes no touches: the badge,
 // Explore, and the headline go with it -- the headline's pre-save is also the list's own Release Countdown
 // section. The Kit's SGRHeaderInfo reads the name and the listeners off Spotify's concealed labels and draws
-// and fires Spotify's shuffle, play and Follow, Follow as a glyph from the collection (ArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
+// and fires Spotify's play and Follow, Follow as a glyph from the collection (ArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
 // (SGRPinnedMore) draws and fires it from the top trailing corner of the page, level with the back button.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/Navigation/Links.h"
+#import "Shared/Player/PlayerState.h"
 #import "Redesigned/Album/Album.h"
 #import "Artist.h"
 
@@ -45,7 +47,7 @@ static const CGFloat kMinCover = 80, kMinHero = 120;
 static const CGFloat kBar = 100, kFade = 150;
 
 static char kInfoKey, kHeroKey, kHeroHeightKey, kContainerHeightKey, kRowWatchedKey, kSizeKey;
-static char kTitleKey, kMetaKey, kShuffleKey, kPlayKey, kFollowKey, kArtworkKey, kMoreKey, kMoreButtonKey;
+static char kTitleKey, kMetaKey, kPlayKey, kFollowKey, kArtworkKey, kMoreKey, kMoreButtonKey;
 
 #pragma mark - Spotify's views
 
@@ -68,7 +70,16 @@ static NSString *trimmed(NSString *text) {
     return clean.length ? clean : nil;
 }
 
-static char kLogoNameKey;
+// Tells the header's round play when the player reports, so it draws Pause the moment this artist starts playing.
+@interface SGRArtistPlayWatch : NSObject <SGPlayerStateObserver>
+@property (nonatomic, weak) SGRHeaderInfo *info;
+@end
+@implementation SGRArtistPlayWatch
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    [self.info playingStateChanged];
+}
+@end
+static char kLogoNameKey, kPlayWatchKey;
 
 // Apple Music's logo for the artist in place of the name, where Apple Music has one. Asked once per name;
 // the catalog remembers the answer for the launch.
@@ -307,6 +318,22 @@ static void applyHeader(UIView *header, BOOL full) {
             UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
             return SGRArtistFollowing(weakPage, more.accessibilityIdentifier, on, ^{ [weakInfo trailingStateChanged]; });
         };
+        // The "i" opens About where Spotify's card further down the page does: the spotify:artist:<id>:about link.
+        info.infoAction = ^{
+            UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
+            NSURL *artist = SGRArtistURI(weakPage, more.accessibilityIdentifier);
+            NSURL *about = artist ? [NSURL URLWithString:[artist.absoluteString stringByAppendingString:@":about"]] : nil;
+            SGLog(@"redesign artist: About opens %@", about.absoluteString);
+            if (about) SGOpenSpotifyURI(about);
+        };
+        info.playing = ^BOOL {
+            UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
+            return SGRArtistPlaying(weakPage, more.accessibilityIdentifier);
+        };
+        SGRArtistPlayWatch *watch = [SGRArtistPlayWatch new];
+        watch.info = info;
+        objc_setAssociatedObject(info, &kPlayWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGAddPlayerStateObserver(watch);
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -352,22 +379,21 @@ static void applyHeader(UIView *header, BOOL full) {
 static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info, NSString *name, UIView *listeners, UIColor *fieldColor) {
     showLogo(info, name);
 
-    UIView *shuffle = SGRFindByIdentifier(header, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *play = SGRFindByIdentifier(header, @"header-play-button", &kPlayKey);
     UIView *follow = SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
-    [info showShuffle:shuffle play:play trailing:follow trailingFallback:nil playColor:fieldColor];
+    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    UIView *page = SGRArtistPageOf(container);
+    [info showInfoPlay:play trailing:follow trailingFallback:nil playColor:fieldColor];
 
     // More, in the top trailing corner of the page itself rather than of the container, which scrolls away
     // with the photo: pinned there it is the same button in the same place on the album and the playlist,
     // and the page keeps it however far down the list one is (issue #57).
-    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    UIView *page = SGRArtistPageOf(container);
     SGRPinnedMore(page, &kMoreButtonKey, more);
     SGRPinnedBack(page, header);
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.
-    UIView *row = shuffle ?: play ?: follow;
+    UIView *row = play ?: follow;
     while (row && row.superview != header) row = row.superview;
     if (row && [row class] == UIStackView.class && !objc_getAssociatedObject(row, &kRowWatchedKey)) {
         objc_setAssociatedObject(row, &kRowWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -381,8 +407,8 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     static BOOL logged;
     if (!logged && header.window && name) {
         logged = YES;
-        SGLog(@"redesign artist: own block \"%@\", \"%@\"; shuffle %@, play %@, follow %@, more %@", name,
-              firstText(listeners) ?: @"no listeners", shuffle ? @"found" : @"missing", play ? @"found" : @"missing",
+        SGLog(@"redesign artist: own block \"%@\", \"%@\"; play %@, follow %@, more %@", name,
+              firstText(listeners) ?: @"no listeners", play ? @"found" : @"missing",
               follow ? @"found" : @"missing", more ? @"found" : @"missing");
     }
 }
