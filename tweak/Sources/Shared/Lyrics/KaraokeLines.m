@@ -11,6 +11,7 @@ static const CGFloat kRowTighten = 2;
 static const CGFloat kDimAlpha = 0.3, kFillEdge = 22, kLift = 2.5;
 // The (oh, aye) hanging under a line: smaller, a little dimmer, and just clear of it.
 static const CGFloat kBackingScale = 0.62, kBackingAlpha = 0.8, kBackingGap = 4;
+static const CGFloat kBackingCueScale = 0.85;   // an on-cue backing row's size while it is out of sight
 static const double kFloatMinMs = 700, kFloatLeadMs = 80;   // a short word still floats up this slowly
 // A word held this long starts to glow, and one held kGlowFullMs glows fully. The glow grows over the
 // word and fades over kGlowFadeMs after it.
@@ -363,6 +364,7 @@ static const CGFloat kPairTighten = 2, kPairGap = 4, kPartGap = 6;
 @property (nonatomic) CGRect romanised;     // likewise
 @property (nonatomic, copy) NSString *romanisedText;
 @property (nonatomic) CGFloat backingTop;   // 0 without a backing row
+@property (nonatomic) CGFloat backingRoom;  // the height an on-cue backing row adds when shown, 0 for any other
 @end
 
 @implementation SGKaraokeLayout
@@ -571,7 +573,7 @@ static SGKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGKaraokeStyl
     }
     NSArray<NSValue *> *frames;
     NSArray<NSNumber *> *offsets;
-    CGFloat y = 0;
+    CGFloat y = 0, cued = 0;
     for (NSUInteger p = 0; p < parts.count; p++) {
         SGKaraokeText text = parts[p].integerValue;
         if (p > 0) y += kPartGap;
@@ -609,11 +611,21 @@ static SGKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGKaraokeStyl
             y = CGRectGetMaxY(layout.romanised);
         }
         if (lyrics && right < 0 && activeLine.backing.words.count) {
-            layout.backingTop = y + kBackingGap;
-            y = layout.backingTop + layOut(activeLine.backing, width, style.backing, layout.right).height;
+            CGFloat tall = layOut(activeLine.backing, width, style.backing, layout.right).height;
+            if (style.backingOnCue) {
+                cued = tall;
+            } else {
+                layout.backingTop = y + kBackingGap;
+                y = layout.backingTop + tall;
+            }
         }
     }
     layout.height = y;
+    // On cue the row goes under everything of the line, so nothing of the line moves as it comes and goes.
+    if (cued > 0) {
+        layout.backingTop = y + kBackingGap;
+        layout.backingRoom = kBackingGap + cued;
+    }
     return layout;
 }
 
@@ -621,14 +633,19 @@ static SGKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGKaraokeStyl
 // thread, and a song's worth of it is kept off it: the first card of a track lays out while the
 // player is opening, and a frame that measured every line then was a frame the animation lost.
 // Where each line starts in the stack, and one more: where the stack ends, which the credit follows.
-NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGKaraokeStyle *style, CGFloat gap) {
+NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGKaraokeStyle *style, CGFloat gap,
+                                       NSArray<NSNumber *> **rooms) {
     NSMutableArray<NSNumber *> *tops = [NSMutableArray arrayWithCapacity:lines.count + 1];
+    NSMutableArray<NSNumber *> *taller = style.backingOnCue ? [NSMutableArray arrayWithCapacity:lines.count] : nil;
     CGFloat top = 0;
     for (SGKaraokeLine *line in lines) {
         [tops addObject:@(top)];
-        top += layOut(line, width, style, -1).height + gap;
+        SGKaraokeLayout *layout = layOut(line, width, style, -1);
+        top += layout.height + gap;
+        [taller addObject:@(layout.backingRoom)];
     }
     [tops addObject:@(top)];
+    if (rooms) *rooms = taller;
     return tops;
 }
 
@@ -741,6 +758,7 @@ static const CGFloat kTranslationLit = 0.6;
     UILabel *_translation, *_romanised;
     NSUInteger _generation;
     SGKaraokeLineView *_backing;
+    CGFloat _backingRoom;   // what showing an on-cue backing row adds to the height, 0 for a row always there
 }
 
 // A sweep's word views, each put where the layout has it and told where it sits along the sweep.
@@ -801,7 +819,11 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _backing = [[SGKaraokeLineView alloc] initWithLine:activeLine.backing ?: line.backing width:width style:style.backing under:self blurred:NO
                                             sweepsEstimates:sweepsEstimates];
         _backing.alpha = kBackingAlpha;
+        _backingRoom = layout.backingRoom;
+        // An on-cue row grows out of the corner nearest its line's first word.
+        if (_backingRoom > 0) _backing.layer.anchorPoint = CGPointMake(_right ? 1 : 0, 0);
         _backing.frame = CGRectMake(0, layout.backingTop, width, _backing.bounds.size.height);
+        if (_backingRoom > 0) [self lookBackingShown:NO];
         [self addSubview:_backing];
     }
     NSMutableArray<NSString *> *asides = [NSMutableArray array];
@@ -853,6 +875,20 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     ease.duration = 0.6;
     ease.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
     [self.layer addAnimation:ease forKey:@"blur"];
+}
+
+- (void)setBackingShown:(BOOL)shown {
+    if (!_backingRoom || shown == _backingShown) return;
+    _backingShown = shown;
+    CGRect bounds = self.bounds;
+    bounds.size.height += shown ? _backingRoom : -_backingRoom;
+    self.bounds = bounds;
+    [self lookBackingShown:shown];
+}
+
+- (void)lookBackingShown:(BOOL)shown {
+    _backing.alpha = shown ? kBackingAlpha : 0;
+    _backing.transform = shown ? CGAffineTransformIdentity : CGAffineTransformMakeScale(kBackingCueScale, kBackingCueScale);
 }
 
 - (void)setActive:(BOOL)active {

@@ -693,7 +693,13 @@ Redesigned:
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
                   A word held 0.9 s or more glows and its letters rise in a wave as the sweep reaches
-                  them. The size, the room between lines, the blur, the glow and the wave are the Lyrics page's look
+                  them. With the Lyrics page's Show backing vocals on cue on (`spotifyglass.redesign.lyrics.backingOnCue`,
+                  off by default), a backing vocal's row is out of the stack until 0.6 s before its first word, grows
+                  in under everything else of its line while the lines below move down, and goes again 0.4 s after its
+                  last word, as Apple Music's do: the rows on cue are part of the arrangement the clock gives, placed by
+                  the same spring as a line change (no timer), at once after a seek or with Reduce Motion, and held as
+                  they are while the page is scrolled by hand. It applies to the next song.
+                  The size, the room between lines, the blur, the glow and the wave are the Lyrics page's look
                   (LyricsLook.h): five presets and a sheet of sliders, applied at once to every view, under a live
                   preview of the view playing a song of its own (LyricsLookSettings.m). The screen stays on (the idle
                   timer off) while the lyrics, the landscape ones too, are open and a song plays: PlayerLyrics.x

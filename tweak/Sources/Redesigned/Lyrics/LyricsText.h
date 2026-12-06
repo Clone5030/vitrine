@@ -13,6 +13,10 @@ typedef NS_ENUM(NSInteger, SGRLyricsText) {
 
 #define SGRKeyLyricsPronunciation @"spotifyglass.redesign.lyricsPronunciation"   // off until switched on
 #define SGRKeyLyricsTranslation @"spotifyglass.redesign.lyricsTranslation"       // off until switched on
+// A backing vocal's row stays out of the lyrics until just before it is sung, grows in, and goes again after its last
+// word, as Apple Music's do. Off until switched on: the row is then always under its line. Applies to the next song,
+// or when the lyrics are next laid out.
+#define SGRKeyLyricsBackingOnCue @"spotifyglass.redesign.lyrics.backingOnCue"
 // The three as the words "lyrics", "pronunciation" and "translation", largest first.
 #define SGRKeyLyricsTextOrder @"spotifyglass.redesign.lyricsTextOrder"
 
