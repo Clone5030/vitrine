@@ -8,6 +8,7 @@
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Settings/SGSourcesPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Settings/SGModPage.h"
 #import "Core/SGFlagForce.h"
 #import "Core/SGPrefs.h"
 #import "Headers/SPTPlayer.h"
@@ -25,6 +26,13 @@ SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
 BOOL SGLyricsStandAsideForEevee(void) { return NO; }
 void SGRegisterFlagForcer(BOOL beatsOverride, SGFlagForcer atLaunch, SGFlagForcer locked) {}
 UIViewController *SGTopController(void) { return nil; }
+void SGPresentDark(UIViewController *controller) {}
+SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) { return nil; }
+void SGLyricsCacheUseFolder(NSURL *folder);
+static NSMutableArray<NSString *> *sg_forgotten;
+void SGMusixmatchForget(NSString *trackID) { [sg_forgotten addObject:trackID]; }
+void SGSpicyLyricsForget(NSString *trackID) {}
+BOOL SGSpicyLyricsKeySet(void) { return NO; }
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGSource *> *all,
                                     NSArray<NSString *> *(^order)(void), void (^setOrder)(NSArray<NSString *> *keys)) { return nil; }
 @implementation SGSource
@@ -120,6 +128,22 @@ static NSDictionary<NSString *, SGLyricsResult *> *offers(NSString *track) {
     return got;
 }
 
+// Waits for every save queued so far, each of which may delete the files read longest ago: a read is queued behind them.
+static SGLyricsResult *readSaved(NSString *track) {
+    __block BOOL read = NO;
+    __block SGLyricsResult *got = nil;
+    SGLyricsCacheRead(track, @"x", ^(SGLyricsResult *result, BOOL expired) {
+        got = result;
+        read = YES;
+    });
+    pump(^BOOL { return read; });
+    return got;
+}
+
+static void drain(void) {
+    readSaved(@"none");
+}
+
 // The walk keeps its answers for 40 tracks and then forgets them all: 40 other tracks walked forget the ones
 // before. The same 40 picked forget what Automatic puts back for the ones before.
 static NSUInteger sg_others;
@@ -142,6 +166,10 @@ int main(int argc, char **argv) {
         sg_askedAgain = [NSMutableArray array];
         sg_answers = [NSMutableDictionary dictionary];
         sg_asked = [NSMutableArray array];
+        sg_forgotten = [NSMutableArray array];
+        // The saved lyrics in a folder of this run's own, so nothing a run before saved answers here.
+        NSURL *saved = [[NSURL fileURLWithPath:@(getenv("TMPDIR") ?: "/tmp")] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+        SGLyricsCacheUseFolder(saved);
         // The order, read from the defaults, without writing the Mac's.
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib", @"netease", @"genius"]}
                                                        forName:NSArgumentDomain];
@@ -246,6 +274,143 @@ int main(int argc, char **argv) {
         [sg_asked removeAllObjects];
         got = fetch(@"t5");
         CHECK([sg_asked isEqualToArray:(@[@"musixmatch:t5", @"importedLRC:t5", @"lrclib:t5"])] && [got.provider isEqualToString:@"Musixmatch"]);
+
+        // Saved lyrics (LyricsCache.m). A walk's answer is read back from disk once the walk has forgotten it, with
+        // no source asked: the lines, their timing, the page's text and the credit as they were.
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib"]} forName:NSArgumentDomain];
+        SGPrefsChanged();
+        sg_answers[@"importedLRC"] = nil;
+        sg_answers[@"musixmatch"] = ^SGLyricsResult *{
+            SGLyricsResult *result = lines(YES)();
+            SGLyricsLink *link = [SGLyricsLink new];
+            link.title = @"maker";
+            link.url = [NSURL URLWithString:@"https://example.com/maker"];
+            result.creditLinks = @[link];
+            result.creditRequired = YES;
+            result.provider = @"Musixmatch";
+            return result;
+        };
+        SGLyricsResult *first = fetch(@"c1");
+        walkOthers(NO);
+        sg_answers[@"musixmatch"] = lines(YES);
+        [sg_asked removeAllObjects];
+        got = fetch(@"c1");
+        CHECK(!sg_asked.count && got != first && !got.picked && got.synced && [got.provider isEqualToString:@"Musixmatch"]);
+        CHECK([got.texts isEqualToArray:first.texts] && [got.starts isEqualToArray:first.starts] && got.karaokeLines.count == 2);
+        CHECK(got.karaokeLines[1].start == 2000 && [SGKaraokeLineText(got.karaokeLines[1]) isEqualToString:@"b"]);
+        CHECK(got.creditRequired && got.creditLinks.count == 1 && [got.creditLinks[0].url.host isEqualToString:@"example.com"] && [got.creditLinks[0].title isEqualToString:@"maker"]);
+        CHECK(SGLyricsCreditRequired(@"Musixmatch"));
+
+        // "No lyrics" is never saved: the track is asked for again once the walk has forgotten it.
+        sg_answers[@"musixmatch"] = nil;
+        sg_answers[@"lrclib"] = nil;
+        CHECK(!fetch(@"c2"));
+        walkOthers(NO);
+        sg_answers[@"musixmatch"] = nil;
+        sg_answers[@"lrclib"] = lines(YES);
+        [sg_asked removeAllObjects];
+        CHECK(fetch(@"c2") && [sg_asked isEqualToArray:(@[@"musixmatch:c2", @"lrclib:c2"])]);
+
+        // Nor is an answer found while a request failed, which may be the lesser one.
+        sg_answers[@"musixmatch"] = failing();
+        sg_answers[@"lrclib"] = lines(NO);
+        CHECK(!fetch(@"c3").synced);
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        CHECK(fetch(@"c3").synced && [sg_asked isEqualToArray:@[@"musixmatch:c3"]]);
+
+        // A pick is not saved, and is asked whatever is saved; a file saved under another order is not read.
+        walkOthers(NO);
+        offers(@"c1");
+        SGLyricsChooseSource(@"c1", @"lrclib");
+        SGLyricsChooseAutomatic(@"c1");
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c1").provider isEqualToString:@"Musixmatch"] && !sg_asked.count);
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"lrclib", @"musixmatch"]} forName:NSArgumentDomain];
+        SGPrefsChanged();
+        walkOthers(NO);
+        sg_answers[@"lrclib"] = lines(YES);
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:@[@"lrclib:c1"]]);
+
+        // The user's own file stands over saved lyrics, imported after they were saved or not, and is not saved.
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"importedLRC", @"lrclib", @"musixmatch"]} forName:NSArgumentDomain];
+        SGPrefsChanged();
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:@[@"importedLRC:c1"]]);
+        walkOthers(NO);
+        sg_answers[@"importedLRC"] = lines(YES);
+        CHECK([fetch(@"c1").provider isEqualToString:@"Imported LRC"]);
+        walkOthers(NO);
+        sg_answers[@"importedLRC"] = nil;
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:@[@"importedLRC:c1"]]);
+
+        // Lyrics timed by the line are asked for again 30 days after they were fetched. Until the sources answer
+        // with every one heard, the saved ones stand; then the new answer is the saved one.
+        NSURL *file = [saved URLByAppendingPathComponent:@"c1.plist"];
+        void (^age)(void) = ^{
+            walkOthers(NO);
+            drain();
+            CHECK([NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: [NSDate dateWithTimeIntervalSinceNow:-31 * 24 * 3600.0]}
+                                                 ofItemAtPath:file.path error:nil]);
+            // That set the access date as well, which would make the file the first to go.
+            CHECK([file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil]);
+        };
+        age();
+        sg_answers[@"lrclib"] = failing();
+        sg_answers[@"musixmatch"] = nil;
+        [sg_asked removeAllObjects];
+        got = fetch(@"c1");
+        CHECK([got.provider isEqualToString:@"LRCLIB"] && [sg_asked containsObject:@"lrclib:c1"]);
+        sg_answers[@"lrclib"] = nil;
+        sg_answers[@"musixmatch"] = lines(YES);
+        walkOthers(NO);
+        CHECK([fetch(@"c1").provider isEqualToString:@"Musixmatch"]);
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c1").provider isEqualToString:@"Musixmatch"] && [sg_asked isEqualToArray:@[@"importedLRC:c1"]]);
+
+        // A read sets the file's access date and leaves the date it was fetched alone.
+        NSDate *fetched = [NSDate dateWithTimeIntervalSinceNow:-3600], *read = nil, *modified = nil;
+        walkOthers(NO);
+        drain();
+        CHECK([file setResourceValue:fetched forKey:NSURLContentModificationDateKey error:nil]);
+        CHECK([file setResourceValue:fetched forKey:NSURLContentAccessDateKey error:nil]);
+        fetch(@"c1");
+        [file removeAllCachedResourceValues];
+        [file getResourceValue:&read forKey:NSURLContentAccessDateKey error:nil];
+        [file getResourceValue:&modified forKey:NSURLContentModificationDateKey error:nil];
+        CHECK(read.timeIntervalSinceNow > -60 && fabs([modified timeIntervalSinceDate:fetched]) < 2);
+
+        // Fetch Lyrics Again: the pick, the saved lyrics and the sources' own answers go, and the track is asked for.
+        [sg_askedAgain removeAllObjects];
+        offers(@"c1");
+        SGLyricsChooseSource(@"c1", @"musixmatch");
+        SGLyricsFetchAgain(@"c1");
+        CHECK(!SGLyricsChosenSource(@"c1") && [sg_askedAgain isEqualToArray:@[@"c1"]] && [sg_forgotten isEqualToArray:@[@"c1"]]);
+        sg_answers[@"lrclib"] = lines(YES);
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:(@[@"importedLRC:c1", @"lrclib:c1"])]);
+
+        // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.
+        for (NSUInteger i = 0; i < 500; i++) {
+            SGLyricsCacheSave([NSString stringWithFormat:@"fill%lu", (unsigned long)i], @"x", lines(YES)());
+        }
+        CHECK(readSaved(@"fill0"));
+        SGLyricsCacheSave(@"fill500", @"x", lines(YES)());
+        CHECK(readSaved(@"fill500"));
+        NSArray<NSString *> *kept = [NSFileManager.defaultManager contentsOfDirectoryAtPath:saved.path error:nil];
+        CHECK(kept.count == 500 && [kept containsObject:@"fill0.plist"] && ![kept containsObject:@"fill1.plist"] && ![kept containsObject:@"c1.plist"]);
+        // A local file's lyrics are not saved, nor anything that could name a path.
+        SGLyricsCacheSave(@"../escape", @"x", lines(YES)());
+        SGLyricsCacheSave(@"spotify:local:a", @"x", lines(YES)());
+        drain();
+        CHECK([NSFileManager.defaultManager contentsOfDirectoryAtPath:saved.path error:nil].count == 500);
+        CHECK(![NSFileManager.defaultManager fileExistsAtPath:[saved.path.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"escape.plist"]]);
+        [NSFileManager.defaultManager removeItemAtURL:saved error:nil];
 
         printf("lyrics-walk: all checks passed\n");
     }

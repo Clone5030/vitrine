@@ -27,6 +27,11 @@ Values that belong to one person's phone live in `.phone.env` at the repo root (
       for i in $(seq 1 15); do sleep 2; scripts/phone.py state >/dev/null 2>&1 && break; done
 
 - After a version change, What's New covers the screen. Close it with `scripts/phone.py tap --text Continue`.
+- An install that fails before it copies anything can be an expired signing profile. Read the date:
+  `security cms -D -i <profile>.mobileprovision | grep -A1 ExpirationDate`. A profile with a new app id installs
+  a second app with empty data: the user logs in again, and Karaoke's voice model is gone until it is downloaded
+  again (Mod Settings > Karaoke shows "Needs its voice model").
+- Over the cable with no token in the log, clear the Wi-Fi host: `PHONE_HOST= scripts/phone.py state`.
 - A launch on a locked phone fails with `BSErrorCodeDescription = Locked`, and every driver call after it
   says the app did not answer. That is not a crash. Ask the user to unlock the phone.
 
@@ -42,6 +47,10 @@ needs `PHONE_HOST` and the token the app logs at launch, which it reads from the
   bar's minimize. Use `swipe` with a duration for that.
 - There is no previous-track command. `scripts/phone.py seek 0`, then
   `scripts/phone.py tap --id SPTNowPlayingPreviousTrackButton` with the player open.
+- On Spotify 9.2.4 `play` answers ok and nothing plays. Open the player and
+  `scripts/phone.py tap --id SPTNowPlayingPlayButton`; with the player closed the id matches only hidden views.
+- `sing` with no argument turns Karaoke off. Pass the value: `scripts/phone.py sing 1`.
+- `pref --value 0.2` stored 0 (seen once, for `spotifyglass.sing.level`). Read the `now` it answers with.
 - `ls` in this shell is eza, which takes other flags (`ls -t` fails). Use `/bin/ls`.
 - `seek --by -15` moves relative to where the song plays (Spotify's `relative:` 2; 1 counts from the end and
   skips past it into the next song).
@@ -63,6 +72,16 @@ version, which would break the phone's `make quick` of another version. `SG_DRIV
 at launch, so `simctl terminate` and `launch` after a `pref`. In Xcode 27 the window is
 `Xcode.app/Contents/Applications/DeviceHub.app`. It cannot show the volume slider, haptics, the Live Activity or the
 Neural Engine; those stay checks for the phone.
+
+- Nothing plays, and the log shows `audio: Spotify connects mixer …` followed at once by `audio: output …
+  disposed` with no `started` line between, and `dsp: Spotify's output renders 0 Hz`: the simulator lost its audio
+  device. `xcrun simctl shutdown <udid>`, then `boot`, brings it back.
+- Karaoke runs there once its model is in the app's data: copy the five files of `separator-light.mlmodelc` (the
+  list and hashes are in `Shared/Sing/SGSingModel.m`) into `Library/Application Support/Vitrine/Sing/` of
+  `xcrun simctl get_app_container <udid> com.spotify.client data`, set `spotifyglass.sing.model` to 1,
+  `spotifyglass.sing` to 1 and `spotifyglass.sing.level` to 0, and relaunch. Its status is "Too slow" (about 2.1 s
+  a window on the CPU, where 1.5 s keeps up): the simulator has no Neural Engine. The `sing:` lines still show
+  the load, the format it takes, the lead and the windows. Remove the model and the three prefs after.
 
 ## Screenshots
 

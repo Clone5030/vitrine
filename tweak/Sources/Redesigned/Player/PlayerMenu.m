@@ -73,10 +73,11 @@ static NSString *timingText(NSArray<SGKaraokeLine *> *lines) {
     }
 }
 
-// A row of the panel: a source to pick (nil key: Automatic), or one still asked, or the note that none has lines.
+// A row of the panel: a source to pick (nil key: Automatic), or one still asked, or the note that none has lines,
+// and last the row that fetches the track's lyrics again.
 @interface SGRSourceRow : NSObject
 @property (nonatomic, copy) NSString *key, *title, *subtitle;
-@property (nonatomic) BOOL picked, asking, note;
+@property (nonatomic) BOOL picked, asking, note, again;
 @end
 
 @implementation SGRSourceRow
@@ -109,16 +110,25 @@ static NSArray<SGRSourceRow *> *sourceRows(NSString *track) {
         none.note = YES;
         [rows addObject:none];
     }
+    SGRSourceRow *again = [SGRSourceRow new];
+    again.title = @"Fetch Lyrics Again";
+    again.subtitle = @"Forgets the saved lyrics and asks every source";
+    again.again = YES;
+    [rows addObject:again];
     return rows;
+}
+
+static void chooseRow(NSString *track, SGRSourceRow *row) {
+    if (row.again) SGLyricsFetchAgain(track);
+    else if (row.key) SGLyricsChooseSource(track, row.key);
+    else SGLyricsChooseAutomatic(track);
 }
 
 static UIMenu *ownedLyricsSourceRows(NSString *track) {
     NSMutableArray<UIAction *> *actions = [NSMutableArray array];
     for (SGRSourceRow *row in sourceRows(track)) {
-        NSString *key = row.key;
         UIAction *action = [UIAction actionWithTitle:row.title image:nil identifier:nil handler:^(__unused UIAction *selected) {
-            if (key) SGLyricsChooseSource(track,key);
-            else SGLyricsChooseAutomatic(track);
+            chooseRow(track, row);
         }];
         action.subtitle = row.subtitle;
         action.attributes = (row.asking || row.note) ? UIMenuElementAttributesDisabled : 0;
@@ -226,9 +236,7 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    SGRSourceRow *row = _rows[path.row];
-    if (row.key) SGLyricsChooseSource(_track, row.key);
-    else SGLyricsChooseAutomatic(_track);
+    chooseRow(_track, _rows[path.row]);
     if (self.presentingViewController) [self dismissViewControllerAnimated:YES completion:nil];
     else SGRDropdownDismissHosted(self);
 }

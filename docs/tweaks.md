@@ -167,7 +167,20 @@ Shared:
                   words timed and else keeps the finest it saw, the highest among equals (settled()); a timed imported
                   LRC above every source as finely timed ends it too (#111). The redesigned
                   player's ⋯ has Lyrics Source (LyricsPick.m): every source asked at once for the song playing, a pick
-                  shown at once and kept in memory until Spotify quits, and Automatic putting back what the order chose
+                  shown at once and kept in memory until Spotify quits, and Automatic putting back what the order chose.
+                  Saved lyrics (LyricsCache.m, always on): the lyrics the sources gave for a song are written to
+                  Caches/Vitrine/Lyrics, one plist a track, so the song shows them after a relaunch and offline
+                  with no source asked. Not saved: a source picked from Lyrics Source, the lines of an imported
+                  LRC file (which is asked first and wins over a saved file), a local file's lyrics, "no lyrics",
+                  and lyrics found while a request failed, since a better source may only have been busy. Each
+                  file records the sources order it was made under, the Prefer word-by-word timing switch and
+                  whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
+                  overwrites it. Lyrics that are not timed word by word (line timed or untimed) are
+                  asked for again 30 days after they were fetched, and the saved ones show until the sources
+                  answer. The 500 files read most recently are kept: each read sets the file's access date.
+                  The Lyrics page's Saved lyrics row shows their count and size and deletes them all. The last
+                  row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved file, drops its pick and
+                  what is kept in memory for it, and asks every source.
     LyricsTranslation/ a song's lines translated from the lyrics' corner menu, for the lines no source translated, three
                   ways, each its own item: on the iPhone by Apple's Translate (iOS 26, the song's language told by
                   NaturalLanguage, both languages downloaded: a missing pair brings up Apple's download sheet, and if they are
