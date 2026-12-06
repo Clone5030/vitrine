@@ -1,0 +1,37 @@
+name: tag-and-purge
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag build heads
+        run: |
+          set -e
+          git tag build-76 bcf4db0
+          git tag build-78 c7e4710
+          git tag build-79 700527a
+          git tag build-82 76f6098
+          git tag build-83 23d637d
+          git tag build-84 fbcafd2
+          git tag build-86 a80370e
+          git tag build-87 8b4dfc7
+          git tag build-88 cd1540c
+          git tag build-89 8437613
+          git push origin build-76 build-78 build-79 build-82 build-83 build-84 build-86 build-87 build-88 build-89
+      - name: Verify tags exist before deleting
+        run: |
+          set -e
+          for t in build-76 build-78 build-79 build-82 build-83 build-84 build-86 build-87 build-88 build-89; do
+            git ls-remote --tags origin "$t" | grep -q "$t" || { echo "MISSING TAG $t - aborting"; exit 1; }
+          done
+          echo "all tags verified"
+      - name: Delete superseded branches
+        run: git push origin --delete anvuew-fullmix anvuew-4s anvuew-on-main seek-back-rewind end-room-lyrics heard-flip state-probe hold-at-report diag-emit diag-observers
+      - name: Remaining refs
+        run: git ls-remote --heads --tags origin
