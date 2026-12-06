@@ -126,7 +126,10 @@ Shared:
                   shows every line that much later than the song, for Bluetooth headphones: whatever times lines
                   against the position takes it off first (the redesign's lyrics view and its word sweep, the lock
                   screen's line and artwork, the Live Activity, the native look's lyrics page for local files), and a
-                  tap on a line seeks to its start plus the delay. Karaoke's audio, the scrubber and the lyrics preview
+                  tap on a line seeks to its start plus the delay. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
+                  playing (±2 s in steps of 0.1 and 0.5 s, shown for timed lyrics only): that song's offset, added to the Delay
+                  inside SGKaraokeDelayMs, so every reader above follows it; kept as track id -> ms for the last 300 songs
+                  (KaraokeSource.x) and cached for the track playing. Karaoke's audio, the scrubber and the lyrics preview
                   are left alone. It is read at every use, so a change applies at once (checked by harness/lyrics' -check). With EeveeSpotify injected (SGEeveeSpotifyInjected), its lyrics
                   answer Spotify's requests and the mod's sources and its own requests stand aside. A timed line is
                   drawn by KaraokeLines (its words swept, glow and wave, backing row, pronunciation, Latin letters and

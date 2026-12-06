@@ -83,7 +83,7 @@ SGModRow *SGLyricsWordTimingRow(void) {
 
 // Read wherever lines are timed, so it applies as the thumb moves.
 SGModRow *SGLyricsDelayRow(void) {
-    return SGSliderRow(@"Delay", nil, 0, 1000, 25, ^double { return SGKaraokeDelayMs(); },
+    return SGSliderRow(@"Delay", nil, 0, 1000, 25, ^double { return SGInt(SGKeyLyricsDelay, 0); },
                        ^(double value) { SGSetInt(SGKeyLyricsDelay, lround(value)); },
                        ^NSString *(double value) { return [NSString stringWithFormat:@"%ld ms", lround(value)]; });
 }
