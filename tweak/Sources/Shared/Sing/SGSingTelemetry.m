@@ -19,7 +19,7 @@ static const NSUInteger kKeptChunks = 60, kKeptEvents = 80;
 static os_unfair_lock sg_telemetryLock = OS_UNFAIR_LOCK_INIT;
 static NSMutableArray<NSString *> *sg_chunkLines, *sg_eventLines;
 static unsigned long long sg_chunks, sg_over, sg_failed;
-static double sg_totalMS, sg_maxMS;
+static double sg_totalMS, sg_maxMS, sg_rested;
 static int sg_windowFrames;
 static SGSingEngine *sg_engine;
 static CFAbsoluteTime sg_lastWindow, sg_lastPost, sg_lastClock;
@@ -110,12 +110,12 @@ static void post(void) {
         return;
     }
     unsigned long long chunks = sg_chunks, over = sg_over, failed = sg_failed;
-    double total = sg_totalMS, most = sg_maxMS;
+    double total = sg_totalMS, most = sg_maxMS, rested = sg_rested;
     int frames = sg_windowFrames;
     SGSingEngine *engine = sg_engine;
     NSArray<NSString *> *chunkLines = [sg_chunkLines copy], *eventLines = [sg_eventLines copy];
     sg_chunks = sg_over = sg_failed = 0;
-    sg_totalMS = sg_maxMS = 0;
+    sg_totalMS = sg_maxMS = sg_rested = 0;
     [sg_chunkLines removeAllObjects];
     [sg_eventLines removeAllObjects];
     os_unfair_lock_unlock(&sg_telemetryLock);
@@ -131,8 +131,9 @@ static void post(void) {
     NSString *stamp = [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone
                                                formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone];
     NSMutableString *body = [NSMutableString stringWithFormat:@"install %@ · build %s (%s) · %@ · app %@ · now: %@\n", installID(), SG_VERSION, SG_BUILD_ID, stamp, where, song];
-    [body appendFormat:@"SUMMARY since the last post: %llu chunks, %.0f ms each on average, slowest %.0f ms, %llu over the %.1f s hop, %llu failed, window %.1f s\n",
-         chunks, chunks ? total / (double)chunks : 0.0, most, over, (double)kSGSingEngineHop / kSGSingRate, failed, (double)frames / kSGSingRate];
+    [body appendFormat:@"SUMMARY since the last post: %llu chunks, %.0f ms each on average, slowest %.0f ms, %llu over the %.1f s hop, %llu failed, window %.1f s%@\n",
+         chunks, chunks ? total / (double)chunks : 0.0, most, over, (double)kSGSingEngineHop / kSGSingRate, failed, (double)frames / kSGSingRate,
+         rested > 0 ? [NSString stringWithFormat:@", %.0f s rested to spare the CPU", rested] : @""];
     [body appendFormat:@"Lead %.2f s (target %.2f s), separated ahead %.2f s, %.1f s dropped, %llu frames played dry, %llu windows and %llu failures in all, %.1f s short of vocals\n",
          stats.lead, stats.targetLead, stats.ready, stats.dropped, stats.dryFrames, stats.windows, stats.failures, stats.budgetSpent];
     [body appendFormat:@"Device: thermal %s · %@\n", SGSingThermalName(), SGSingMemoryText()];
@@ -164,8 +165,10 @@ void SGSingTelemetryWindow(SGSingEngine *engine, double seconds, int windowFrame
     if (!*SG_TELEMETRY_URL) return;
     double ms = seconds * 1000;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
-    NSString *line = [NSString stringWithFormat:@"%@ chunk %llu: %.0f ms, window %.1f s, lead %.2f s, separated ahead %.2f s", clockText(), stats.windows, ms,
-                      (double)windowFrames / kSGSingRate, stats.lead, stats.ready];
+    BOOL overHop = seconds > (double)kSGSingEngineHop / kSGSingRate;
+    NSString *line = [NSString stringWithFormat:@"%@ chunk %llu: %.0f ms, window %.1f s, lead %.2f s, separated ahead %.2f s%@", clockText(), stats.windows, ms,
+                      (double)windowFrames / kSGSingRate, stats.lead, stats.ready,
+                      overHop ? [NSString stringWithFormat:@", rested %.1f s after", seconds] : @""];
     os_unfair_lock_lock(&sg_telemetryLock);
     sg_engine = engine;
     sg_windowFrames = windowFrames;
@@ -173,7 +176,7 @@ void SGSingTelemetryWindow(SGSingEngine *engine, double seconds, int windowFrame
     sg_chunks++;
     sg_totalMS += ms;
     sg_maxMS = MAX(sg_maxMS, ms);
-    if (seconds > (double)kSGSingEngineHop / kSGSingRate) sg_over++;
+    if (overHop) { sg_over++; sg_rested += seconds; }
     keep(&sg_chunkLines, line, kKeptChunks);
     BOOL first = !sg_started;
     sg_started = YES;
