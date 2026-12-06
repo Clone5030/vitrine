@@ -4,6 +4,8 @@
 #import <UIKit/UIKit.h>
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Core/SGPrefs.h"
+#import "Shared/Sing/Sing.h"
 
 UIColor *SGRAccentColor(void) { return nil; }
 
@@ -58,6 +60,12 @@ NSString *SGAITranslatorRecipient(void) { return @"Google"; }
 @end
 SGTranslationSource *SGAITranslatorSource(void) { return [SGTranslationSource by:@"gemini" model:@"harness" made:nil]; }
 NSString *SGLyricsTranslationTarget(void) { return SGLyricsTranslationLanguage() ?: @"en"; }
+// -foreign 0: the song is in the language translations are asked in, so no translation is offered.
+BOOL SGKaraokeInAnotherLanguage(NSArray<SGKaraokeLine *> *lines, NSString *language) {
+    return lines.count && language.length && SGFlag(@"foreign", YES);
+}
+// The harness's translators never fail, so the alert's title is never read.
+NSString *SGLyricsErrorTitle(NSString *error) { return @"Translation Failed"; }
 void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSString *languageTag,
                              void (^done)(NSArray<NSString *> *translations, NSString *error)) {
     NSMutableArray<NSString *> *translations = [NSMutableArray array];
@@ -84,7 +92,8 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     for (NSString *line in lines) [out addObject:line.length ? [mark stringByAppendingString:line] : @""];
     dispatch_async(dispatch_get_main_queue(), ^{ done(out, nil); });
 }
-+ (void)translate:(NSArray<NSString *> *)lines to:(NSString *)languageTag done:(void (^)(NSArray<NSString *> *, NSString *))done {
++ (void)openTranslateSettings { NSLog(@"harness: Translate settings open"); }
++ (void)translate:(NSArray<NSString *> *)lines to:(NSString *)languageTag from:(UIView *)view done:(void (^)(NSArray<NSString *> *, NSString *))done {
     [self answer:lines as:@"iPhone: " done:done];
 }
 // A batch at a time, as the model works: the first half shows a second before the rest.
@@ -179,5 +188,14 @@ void SGKaraokeSeek(NSInteger ms) {
 }
 // "“Title” by Artist" the translators are told.
 NSString *SGLyricsSongName(NSString *trackID) { return @"“Sample” by Harness"; }
-// Karaoke's settings tell the lyrics to show or hide the mic.
+// Karaoke's settings tell the lyrics to show or hide the mic: -spotifyglass.sing.button 0 hides it.
 NSNotificationName const SGSingButtonDidChangeNotification = @"SGSingButtonDidChangeNotification";
+BOOL SGSingButtonShown(void) { return SGFlag(SGKeySingButton, YES); }
+void SGOpenModSettings(UIView *source) { NSLog(@"harness: Mod Settings opens"); }
+
+// SGRGlass.m's sheet and field upkeep; the harness has no Spotify views to repaint.
+__weak UIView *sgr_sheetChromeRoot = nil;
+void SGRWatchSheetPaint(UIView *root) {}
+void SGRHoldClear(UIView *view) {}
+BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
+BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }

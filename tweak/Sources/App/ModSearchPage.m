@@ -33,13 +33,13 @@ static char kSearchPane, kSearchDim, kCancelPane;
     _field.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
     _field.textColor = UIColor.whiteColor;
     _field.tintColor = SGGreen();
-    _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search settings"
+    _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:SGL(@"Search settings")
         attributes:@{NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:0.66]}];
     _field.autocorrectionType = UITextAutocorrectionTypeNo;
     _field.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _field.clearButtonMode = UITextFieldViewModeWhileEditing;
     _field.returnKeyType = UIReturnKeySearch;
-    _field.accessibilityLabel = @"Search mod settings";
+    _field.accessibilityLabel = SGL(@"Search mod settings");
     _field.accessibilityIdentifier = @"vitrine.settings.search.field";
     UIView *iconBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 27, kSearchHeight)];
     UIImageView *icon = SGSymbolView(@"magnifyingglass", 16, UIImageSymbolWeightMedium, 19);
@@ -52,7 +52,7 @@ static char kSearchPane, kSearchDim, kCancelPane;
     _cancel = [UIButton buttonWithType:UIButtonTypeSystem];
     [_cancel setImage:[UIImage systemImageNamed:@"xmark" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     _cancel.tintColor = UIColor.whiteColor;
-    _cancel.accessibilityLabel = @"Close settings search";
+    _cancel.accessibilityLabel = SGL(@"Close settings search");
     _cancel.accessibilityIdentifier = @"vitrine.settings.search.close";
     [self addSubview:_cancel];
     _cancel.hidden = YES;
@@ -111,7 +111,7 @@ static char kSearchPane, kSearchDim, kCancelPane;
 @end
 
 @interface SGModSearchEntry : NSObject
-@property (nonatomic, copy) NSString *title, *breadcrumb, *text, *normalizedTitle;
+@property (nonatomic, copy) NSString *title, *breadcrumb, *text, *normalizedTitle, *normalizedEnglish;
 @property (nonatomic, copy) NSArray<SGModSearchStep *> *steps;
 @property (nonatomic, copy) NSString *symbol;
 @property (nonatomic, strong) UIColor *tint;
@@ -133,8 +133,11 @@ static NSArray<NSString *> *tokens(NSString *text) {
     return words;
 }
 
+// The path to a row as it is shown: each part in the app language.
 static NSString *joined(NSArray<NSString *> *parts) {
-    return [parts componentsJoinedByString:@" › "];
+    NSMutableArray *shown = [NSMutableArray array];
+    for (NSString *part in parts) [shown addObject:SGL(part)];
+    return [shown componentsJoinedByString:@" › "];
 }
 
 static BOOL rowVisible(SGModRow *row) { return !row.visible || row.visible(); }
@@ -144,13 +147,21 @@ static void appendEntry(NSMutableArray<SGModSearchEntry *> *entries, SGModRow *r
     if (!title.length) return;
     SGModSearchEntry *entry = [SGModSearchEntry new];
     entry.title = title;
-    entry.breadcrumb = joined(alias ? [parents arrayByAddingObject:row.title] : parents);
-    entry.normalizedTitle = normalized(title);
-    NSMutableArray *words = [NSMutableArray arrayWithArray:@[title, entry.breadcrumb, row.subtitle ?: @"", row.info ?: @""]];
+    NSArray<NSString *> *path = alias ? [parents arrayByAddingObject:row.title] : parents;
+    entry.breadcrumb = joined(path);
+    entry.normalizedTitle = normalized(SGL(title));
+    entry.normalizedEnglish = normalized(title);
+    NSMutableArray *words = [NSMutableArray arrayWithArray:@[title, row.subtitle ?: @"", row.info ?: @""]];
+    [words addObjectsFromArray:path];
     if (!alias) {
         if (row.menu) [words addObjectsFromArray:row.menu];
         if (row.segments) [words addObjectsFromArray:row.segments];
         if (row.searchTerms) [words addObjectsFromArray:row.searchTerms];
+    }
+    // A search finds a row by its English text and by the text shown for it.
+    for (NSString *word in words.copy) {
+        NSString *shown = SGL(word);
+        if (shown != word) [words addObject:shown];
     }
     entry.text = normalized([words componentsJoinedByString:@" "]);
     entry.steps = steps;
@@ -220,16 +231,22 @@ static SGModRow *resolveStep(NSArray<SGModSection *> *sections, SGModSearchStep 
     return found;
 }
 
+static NSInteger titleScore(NSString *title, NSArray<NSString *> *words, NSString *phrase) {
+    if ([title isEqualToString:phrase]) return 0;
+    if ([title hasPrefix:phrase]) return 1;
+    if ([title containsString:phrase]) return 2;
+    for (NSString *word in words) {
+        if (![title containsString:word]) return 4;
+    }
+    return 3;
+}
+
+// A row ranks by its title as it is shown or in English, whichever the search matches better.
 static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSString *phrase) {
-    BOOL titleOnly = YES;
     for (NSString *word in words) {
         if (![entry.text containsString:word]) return -1;
-        if (![entry.normalizedTitle containsString:word]) titleOnly = NO;
     }
-    if ([entry.normalizedTitle isEqualToString:phrase]) return 0;
-    if ([entry.normalizedTitle hasPrefix:phrase]) return 1;
-    if ([entry.normalizedTitle containsString:phrase]) return 2;
-    return titleOnly ? 3 : 4;
+    return MIN(titleScore(entry.normalizedTitle, words, phrase), titleScore(entry.normalizedEnglish, words, phrase));
 }
 
 @interface SGModSearchPage () <UITextFieldDelegate>
@@ -591,6 +608,8 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
     SGModPage *owner = self;
     SGModRow *row = nil;
     BOOL waiting = NO;
+    // The main-page row whose page the steps go through, so its "New" goes as a tap on it would take it.
+    void (^entered)(void) = nil;
     for (NSUInteger i = 0; i < entry.steps.count; i++) {
         NSArray<SGModSection *> *sections = owner == self ? _original : owner.settingsSections;
         row = resolveStep(sections, entry.steps[i]);
@@ -599,11 +618,14 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
         if (waiting || i + 1 == entry.steps.count) break;
         UIViewController *child = row.searchChildren && row.page ? row.page() : nil;
         if (![child isKindOfClass:SGModPage.class]) { row = nil; break; }
+        if (owner == self) entered = row.opened;
         owner = (SGModPage *)child;
     }
     if (!row) { _catalog = nil; [self queryChanged]; return; }
     [_searchHeader.field resignFirstResponder];
+    if (entered) entered();
     if (!waiting && entry.openPage && row.page) {
+        if (row.opened) row.opened();
         UIViewController *destination = row.page();
         if (destination) SGShowPage(self, destination);
     } else if (owner == self) {

@@ -33,7 +33,7 @@ spotifyglass_CFLAGS := -fobjc-arc -ISources -DSG_VERSION=\"$(SG_VERSION)\" -DSG_
 # SG_DRIVER=1 for those, and every other build (make release, the release workflow's .deb) leaves it out.
 SG_DRIVER ?= 0
 spotifyglass_CFLAGS += -DSG_DRIVER=$(SG_DRIVER)
-spotifyglass_FRAMEWORKS := UIKit QuartzCore UniformTypeIdentifiers MediaPlayer CoreImage AudioToolbox AVFoundation CoreHaptics Accelerate CoreMotion CoreML CoreText OSLog
+spotifyglass_FRAMEWORKS := UIKit QuartzCore UniformTypeIdentifiers MediaPlayer CoreImage AudioToolbox AVFoundation CoreHaptics Accelerate CoreMotion CoreML CoreText OSLog PhotosUI ImageIO Vision
 # zlib unpacks KuGou's KRC lyrics (Shared/LyricsSources/KuGou.m).
 spotifyglass_LIBRARIES := z
 # Runtime swizzling instead of Substrate so the dylib has no extra dependency inside the IPA.
@@ -57,6 +57,8 @@ sg-audio:
 	@$(MAKE) --no-print-directory -C $(SG_AUDIO) PLATFORM=ios
 
 # The layers of Sources/ stay apart (scripts/check-layers.sh): an import across them fails the build.
+# The app language tables hold to one set of lines (scripts/check-languages.py), or the build fails too.
 # A copy of tweak/ made without the scripts beside it builds unchecked.
 before-all::
 	@if [ -x ../scripts/check-layers.sh ]; then ../scripts/check-layers.sh Sources; fi
+	@if [ -f ../scripts/check-languages.py ]; then python3 ../scripts/check-languages.py Sources; fi

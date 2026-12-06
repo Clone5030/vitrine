@@ -4,6 +4,7 @@
 // a fresh install's tour counts as this version's What's new.
 #import "Core/SGCore.h"
 #import "Onboarding.h"
+#import "App/Pages.h"
 
 static BOOL newVersion(void) {
     return ![[NSUserDefaults.standardUserDefaults stringForKey:SGKeyWhatsNewSeen] isEqualToString:@(SG_VERSION)];
@@ -26,6 +27,8 @@ static BOOL newVersion(void) {
 
 %ctor {
     SGCheckEnvironmentOnce();
+    // Here, not with the sheet: the sheet waits for a Home that some accounts never get, and stores the version.
+    SGSettingsNewVersionStarted(SGFlag(SGKeyOnboardingSeen, NO) && newVersion());
     if (SGFlag(SGKeyOnboardingSeen, NO) && !newVersion()) return;
     %init;
     SGRequireClasses(@[@"_TtC19Home_FunkisPageImpl20FunkisViewController"]);

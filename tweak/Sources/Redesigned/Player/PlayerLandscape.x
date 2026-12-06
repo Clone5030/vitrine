@@ -93,7 +93,12 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _field = [[SGRArtworkField alloc] initWithFrame:self.view.bounds];
     _field.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _field.showsBackdrop = YES;
-    _field.fluid = YES;
+    // Black or Photo as the portrait player shows it, which can differ from the stored choice until the next launch.
+    SGRArtworkField *portrait = SGRPlayerField();
+    if (portrait.solidBlack) {
+        _field.photo = portrait.photo;
+        _field.solidBlack = YES;
+    } else _field.fluid = YES;
     NSString *identity = nil;
     UIImage *art = SGRNowPlayingArtwork(NULL, &identity);
     if (art) [_field setArtwork:art identity:identity animated:NO];

@@ -123,6 +123,67 @@ int main(void) {
         SGAutoEqOutputChanged(kSony, @"Sony at work");
         check([SGAutoEqRememberedOutputs().firstObject[@"name"] isEqualToString:@"Sony at work"], @"a renamed output is listed by its new name");
 
+        // A preset per output: loaded on a route change to it, only then, and the effects' switch stays as it was.
+        SGDSPSetSwitch(SGKeyDSPBass, YES);
+        SGDSPSaveUserPreset(@"Bassy");
+        SGDSPSetSwitch(SGKeyDSPBass, NO);
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        SGAutoEqSetOutputPreset(@"Bassy");
+        check([SGAutoEqOutputPreset() isEqualToString:@"Bassy"] && SGDSPSwitch(SGKeyDSPBass), @"choosing a preset keeps it and loads it now");
+        SGDSPSetSwitch(SGKeyDSPBass, NO);
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        check(!SGDSPSwitch(SGKeyDSPBass), @"an output with no preset changes nothing");
+        SGDSPSetSwitch(SGKeyDSP, NO);
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        check(SGDSPSwitch(SGKeyDSPBass) && !SGDSPSwitch(SGKeyDSP), @"back on the speaker its preset loads, the effects stay off");
+        SGDSPSetSwitch(SGKeyDSPBass, NO);
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        check(!SGDSPSwitch(SGKeyDSPBass), @"the same output again loads nothing");
+        SGDSPDeleteUserPreset(@"Bassy");
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        check(!SGDSPSwitch(SGKeyDSPBass) && !SGAutoEqOutputPreset() && ![NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyDSPOutputPresets].count,
+              @"a deleted preset is ignored and its entry removed");
+
+        NSString *builtIn = SGDSPBuiltInPresetNames().firstObject;
+        SGAutoEqSetOutputPreset(builtIn);
+        check([SGAutoEqOutputPreset() isEqualToString:builtIn], @"a built-in preset is kept for an output too");
+
+        // The Graphic EQ after a preset loads on an output with no correction remembered: one of the user's keeps
+        // its own, a built-in one leaves the last output's to be taken off.
+        clearDefaults();
+        SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+        SGAutoEqApplyText(@"mine/curve", kSonyLine);
+        SGDSPSaveUserPreset(@"Curve");
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        SGAutoEqApplyText(@"crinacle/AirPods%20Pro", kLine);
+        SGAutoEqRememberOutput(YES);
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        SGAutoEqSetOutputPreset(@"Curve");
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        check([playing() isEqualToString:@"mine/curve"], [NSString stringWithFormat:@"the user's preset keeps its own Graphic EQ (%@)", playing()]);
+        SGAutoEqSetOutputPreset(builtIn);
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        check([playing() isEqualToString:@"off"], [NSString stringWithFormat:@"after a built-in preset the AirPods' correction is off (%@)", playing()]);
+
+        // A pick on an output with a remembered correction leaves that correction on, as a move to it does.
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        SGAutoEqSetOutputPreset(@"Curve");
+        check([playing() isEqualToString:@"crinacle/AirPods%20Pro"], [NSString stringWithFormat:@"a preset picked on a remembered output keeps its correction (%@)", playing()]);
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+        check([playing() isEqualToString:@"crinacle/AirPods%20Pro"], [NSString stringWithFormat:@"and after a move back (%@)", playing()]);
+
+        // A pick with the effects off leaves them off.
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        SGDSPSetSwitch(SGKeyDSP, NO);
+        SGAutoEqSetOutputPreset(builtIn);
+        check(!SGDSPSwitch(SGKeyDSP), @"a preset picked with the effects off leaves them off");
+        SGAutoEqSetOutputPreset(@"Curve");
+        check(!SGDSPSwitch(SGKeyDSP), @"and one of the user's too");
+
         clearDefaults();
         printf("%d failed\n", failures);
     }

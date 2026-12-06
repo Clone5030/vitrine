@@ -23,6 +23,15 @@
 // badge's room so a long one cannot run under it or under ⋯. Right to left, all of it the other way round.
 // The row's own accessibility label still names the artists and says explicit; the picture is not an element.
 //
+// **The track number.** The Music app puts one at the leading edge of each row. Spotify's row has none, and its
+// element model is Swift, so the number is the row's place in its section of the list (the cell's index path),
+// counted from the last cell above it that is no track: the album's first track is item 0, and a disc's first
+// comes after its "Disc 2" heading. It is a label
+// of the mod's on the row, in a column as wide as "88" in the title's size, right-aligned so that 1 and 2 digits
+// end at the same x, and the row's text (title, artists) is moved over by the column and a gap. The number
+// fills the row's height, so it is centred whichever of the two layouts above the title has. It is no
+// accessibility element: the row's own label stands.
+//
 // Everything changed is put back at the start of the cell's next pass and when the cell is prepared for reuse,
 // which also asks for a pass: Spotify can show a cached row again at the same size without one, and the last
 // row's state would stay on it.
@@ -35,15 +44,19 @@
 static const CGFloat kHairline = 0.5;
 // Between the end of the title's text and the badge drawn after it.
 static const CGFloat kBadgeGap = 4;
+// Between the number's column and the text.
+static const CGFloat kNumberGap = 12;
 
 static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
+static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey;
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
     if (color && SGIsBaseSurface(color.CGColor)) view.backgroundColor = UIColor.clearColor;
 }
 
-static void applyHairline(UIView *row) {
+// `inset` is the room the track number takes at the leading edge, 0 without one.
+static void applyHairline(UIView *row, CGFloat inset) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
         line = [CALayer layer];
@@ -53,8 +66,9 @@ static void applyHairline(UIView *row) {
     line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
-    CGRect frame = CGRectMake(SGRSideMargin, bounds.size.height - kHairline,
-                              MAX(0, bounds.size.width - 2 * SGRSideMargin), kHairline);
+    BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGRect frame = CGRectMake(rtl ? SGRSideMargin : SGRSideMargin + inset, bounds.size.height - kHairline,
+                              MAX(0, bounds.size.width - 2 * SGRSideMargin - inset), kHairline);
     if (CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -82,6 +96,8 @@ static BOOL hidesCredits(void) {
     if (on < 0) on = SGEnabled(SGRKeyAlbumHideTrackArtists);
     return on;
 }
+
+static BOOL numbersOn(void) { return SGEnabled(SGRKeyAlbumTrackNumbers); }
 
 // The one label under `view`, itself included, with text in it; nil for none or for more than one.
 static UILabel *onlyLabel(UIView *view) {
@@ -122,34 +138,63 @@ static BOOL restoreCredit(UIView *cell) {
     return YES;
 }
 
+static UIView *titleViewByClass(UIView *row);
+
+// The view that holds the row's title, and in `own` whether it is of the kind Spotify 9.1.90 and later draw
+// (titleViewByClass). Asked of each row: the rows of a loading page are of the older kind on every version. The view
+// kept by class comes first, as a miss by identifier walks the row on every pass.
+static UIView *titleViewOf(UIView *row, BOOL *own) {
+    UIView *view = objc_getAssociatedObject(row, &kTitleViewKey);
+    *own = [view isDescendantOfView:row];
+    if (*own) return view;
+    view = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey);
+    if (view) return view;
+    view = titleViewByClass(row);
+    *own = view != nil;
+    return view;
+}
+
+// The view that holds the row's artists, `own` as titleViewOf gives it: on Spotify 9.1.90 and later the label
+// RetrievalRowElementUI.Subtitle.Label. One lookup for the color and for the artist line, which keep the view under
+// one key.
+static UIView *subtitleViewOf(UIView *row, BOOL own) {
+    return SGRFindByIdentifier(row, own ? @"RetrievalRowElementUI.Subtitle.Label" : @"EncoreConsumerMobile.View.Granular.Subtitle", &kSubtitleKey);
+}
+
 void SGRAlbumSetArtist(UIView *view, NSString *artist) {
     UIView *page = SGRAlbumPageOf(view);
     NSString *known = objc_getAssociatedObject(page, &kArtistKey);
     if (!page || known == artist || [known isEqualToString:artist]) return;
     objc_setAssociatedObject(page, &kArtistKey, artist, OBJC_ASSOCIATION_COPY_NONATOMIC);
     // The rows on screen were laid out against the artist before; the rest are laid out as they come.
-    if (!hidesCredits()) return;
+    if (!hidesCredits() && !numbersOn()) return;
     SGForEachView(page, ^(UIView *v) {
         if ([v isKindOfClass:%c(_TtC12Element_List18CollectionViewCell)]) [v setNeedsLayout];
     });
 }
 
-static void applyCredit(UIView *cell, UIView *row, UIView *page) {
+// `inset` is the room the track number took (applyNumber), which the row's text loses at its far end to a mask.
+static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) {
     NSString *album = objc_getAssociatedObject(page, &kArtistKey);
     if (!album) return;
     // The content's own pass first: a new row has no size in its text before it.
     [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
-    UIView *subtitle = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Subtitle", &kSubtitleKey);
-    UILabel *title = onlyLabel(SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey));
+    BOOL own;
+    UILabel *title = onlyLabel(titleViewOf(row, &own));
+    UIView *subtitle = subtitleViewOf(row, own);
     UILabel *artist = onlyLabel(subtitle);
     if (!title || !artist || !SGRCreditRepeatsAlbum(album, artist.text, title.text)) return;
     // Mid animation the title's frame is not where it is going.
     if (!CGAffineTransformIsIdentity(title.transform) || title.layer.animationKeys.count) return;
 
-    UIView *badge = SGRFindByIdentifier(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
+    // Tree of 9.1.90's album page: the badge is a view of the class …BadgesView.ExplicitBadge beside the artists.
+    UIView *badge = own ? SGFindRemembered(row, &kBadgeKey, ^BOOL(UIView *v) { return SGClassNamed(v.class, @"ExplicitBadge"); })
+                        : SGRFindByIdentifier(row, @"Components.UI.ExplicitIcon", &kBadgeKey);
     if (badge && (badge.hidden || badge.alpha < 0.01 || CGRectIsEmpty(badge.bounds))) badge = nil;
     CGRect frame = title.frame;
-    CGFloat room = badge ? badge.bounds.size.width + kBadgeGap : 0;
+    // The drawn badge sits on the row, out of the text's mask: the title ends before the masked width as well, or a
+    // long title puts the badge where its text has faded out, or over ⋯.
+    CGFloat room = badge ? badge.bounds.size.width + kBadgeGap + inset : 0;
     if (frame.size.width - room < title.font.lineHeight) return;
     NSTextAlignment alignment = title.textAlignment;
     BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
@@ -205,28 +250,185 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page) {
     }
 }
 
+#pragma mark - the track number
+
+// Takes the number off, and gives the row's text its place and its full width back.
+static void restoreNumber(UIView *row) {
+    UIView *text = objc_getAssociatedObject(row, &kTextKey);
+    if (text) {
+        text.transform = CGAffineTransformIdentity;
+        text.layer.mask = nil;
+        objc_setAssociatedObject(row, &kTextKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [(UIView *)objc_getAssociatedObject(row, &kNumberKey) removeFromSuperview];
+}
+
+// Spotify 9.1.90 and later draw the row with views of their own that carry no identifier
+// (RetrievalRowElementUI.TitleView in the tree of their album page): the title's is found by its class, and kept on
+// the row, where titleViewOf reads it first.
+static UIView *titleViewByClass(UIView *row) {
+    __block UIView *found = nil;
+    SGForEachView(row, ^(UIView *v) {
+        if (!found && [NSStringFromClass(v.class) hasSuffix:@"RetrievalRowElementUI9TitleView"]) found = v;
+    });
+    objc_setAssociatedObject(row, &kTitleViewKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return found;
+}
+
+// The list's headings, by section: a two-disc album has a "Disc 1" and a "Disc 2" heading among its tracks, in the
+// same kind of cell and content as a track (The Wall: the headings are items 0 and 14, each a
+// Components.UI.SectionHeadingHome), and each disc counts from 1. A heading is known once its cell has been laid
+// out, which a list scrolled from its top has done before the tracks under it show; a list that lands under a
+// heading it never laid out counts on from the disc before until the heading shows. Kept on the list, since the
+// page has others.
+static NSMutableIndexSet *breaks(UICollectionView *list, NSInteger section, BOOL make) {
+    NSMutableDictionary<NSNumber *, NSMutableIndexSet *> *all = objc_getAssociatedObject(list, &kBreaksKey);
+    if (!all && make) {
+        all = [NSMutableDictionary dictionary];
+        objc_setAssociatedObject(list, &kBreaksKey, all, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!all[@(section)] && make) all[@(section)] = [NSMutableIndexSet indexSet];
+    return all[@(section)];
+}
+
+// For a cell of the track list that holds no track row.
+static void noteBreak(UICollectionViewCell *cell, BOOL again) {
+    if (!numbersOn() || !SGRFindByIdentifier(cell, @"Components.UI.SectionHeadingHome", &kHeadingKey)) return;
+    UICollectionView *list = (UICollectionView *)cell.superview;
+    NSIndexPath *path = [list isKindOfClass:UICollectionView.class] ? [list indexPathForCell:cell] : nil;
+    if (!path) {
+        // A cell laid out as the list hands it out is not in the list yet, and a heading is not laid out again
+        // ("Disc 2" came in unnoticed, and its first track was 15).
+        if (again) return;
+        __weak UICollectionViewCell *weak = cell;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (weak) noteBreak(weak, YES);
+        });
+        return;
+    }
+    NSMutableIndexSet *known = breaks(list, path.section, YES);
+    if ([known containsIndex:path.item]) return;
+    [known addIndex:path.item];
+    // The tracks under it that were numbered before it was known.
+    for (UICollectionViewCell *other in list.visibleCells) {
+        if (other != cell) [other setNeedsLayout];
+    }
+}
+
+// Gives the row its number and makes room for it. Returns the room taken at the leading edge, 0 for none.
+//
+// Nothing of Spotify's layout is changed: a frame set inside its list row is put back by the row's next layout, and
+// setting it again from there never settles (the app hung in a layout loop). The row's text, the title and the
+// artists together, is moved over by a transform, which a layout leaves alone, and loses the same width at its far
+// end to a mask, faded over the last of it, so that a title long enough to fill the row stops short of ⋯.
+static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page) {
+    UILabel *title = nil;
+    NSIndexPath *path = nil;
+    UICollectionView *list = (UICollectionView *)cell.superview;
+    // A podcast's episode page is the same template, and has no artist line for the header to have read.
+    if (numbersOn() && objc_getAssociatedObject(page, &kArtistKey)) {
+        path = [list isKindOfClass:UICollectionView.class] ? [list indexPathForCell:cell] : nil;
+        BOOL own;
+        title = onlyLabel(titleViewOf(row, &own));
+    }
+    // The text's own stack: the widest box around the title that is still narrower than the row's content, which
+    // holds ⋯ as well. Before the row's first layout there is none to tell.
+    UIView *text = title;
+    while (text.superview && text.superview != row && text.superview.bounds.size.width <= text.bounds.size.width + 0.5) text = text.superview;
+    if (!path || !text || text.superview == row || text.bounds.size.width <= 0) {
+        restoreNumber(row);
+        return 0;
+    }
+    UIView *was = objc_getAssociatedObject(row, &kTextKey);
+    if (was != text) {
+        restoreNumber(row);
+        objc_setAssociatedObject(row, &kTextKey, text, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    UILabel *number = objc_getAssociatedObject(row, &kNumberKey);
+    if (!number) {
+        number = [UILabel new];
+        number.isAccessibilityElement = NO;
+        objc_setAssociatedObject(row, &kNumberKey, number, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // The font and the column it gives, made again only for another size of title.
+    static CGFloat madeFor, column;
+    static UIFont *font;
+    if (madeFor != title.font.pointSize) {
+        madeFor = title.font.pointSize;
+        font = [UIFont monospacedDigitSystemFontOfSize:madeFor weight:UIFontWeightRegular];
+        column = ceil([@"88" sizeWithAttributes:@{NSFontAttributeName: font}].width);
+    }
+    number.font = font;
+    number.textColor = SGRSecondary();
+    NSMutableIndexSet *known = breaks(list, path.section, NO);
+    // No headings is no set, and a message to nil answers 0, not NSNotFound.
+    NSUInteger heading = known ? [known indexLessThanIndex:path.item] : NSNotFound;
+    NSString *digits = @(heading == NSNotFound ? path.item + 1 : path.item - heading).stringValue;
+    if (![number.text isEqualToString:digits]) number.text = digits;
+    CGFloat inset = column + kNumberGap;
+    BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    number.textAlignment = rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
+
+    // Where Spotify laid the text: where it is now, less what this moved it by.
+    CGRect place = CGRectOffset([row convertRect:text.bounds fromView:text], -text.transform.tx, 0);
+    CGFloat shift = rtl ? -inset : inset;
+    if (text.transform.tx != shift) text.transform = CGAffineTransformMakeTranslation(shift, 0);
+    CGRect frame = CGRectMake(rtl ? CGRectGetMaxX(place) - column : place.origin.x, 0, column, row.bounds.size.height);
+    if (!CGRectEqualToRect(number.frame, frame)) number.frame = frame;
+    if (number.superview != row) [row addSubview:number];
+
+    CAGradientLayer *mask = (CAGradientLayer *)text.layer.mask;
+    if (![mask isKindOfClass:CAGradientLayer.class]) {
+        mask = [CAGradientLayer layer];
+        mask.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
+        text.layer.mask = mask;
+    }
+    CGFloat width = text.bounds.size.width, cut = (width - inset) / width, fade = kNumberGap / width;
+    if (CGRectEqualToRect(mask.frame, text.bounds) && mask.startPoint.x == (rtl ? 1 : 0)) return inset;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    mask.frame = text.bounds;
+    mask.startPoint = CGPointMake(rtl ? 1 : 0, 0.5);
+    mask.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
+    mask.locations = @[@0, @(MAX(0, cut - fade)), @(cut)];
+    [CATransaction commit];
+    return inset;
+}
+
 #pragma mark - the rows
 
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
-    if (!row) return;
+    if (!row) {
+        noteBreak((UICollectionViewCell *)cell, NO);
+        return;
+    }
     // The row, and every box the element framework wraps it in on the way back up to the cell.
     for (UIView *v = row; v; v = v.superview) {
         clearSurface(v);
         if (v == cell) break;
     }
 
-    UIView *subtitle = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Subtitle", &kSubtitleKey);
+    BOOL own;
+    titleViewOf(row, &own);
+    UIView *subtitle = subtitleViewOf(row, own);
     SGForEachView(subtitle, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
-    applyHairline(row);
-    if (hidesCredits()) applyCredit(cell, row, page);
-    objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
+    // Before the artist line, which measures the title in the room that is left.
+    CGFloat inset = applyNumber((UICollectionViewCell *)cell, row, page);
+    applyHairline(row, inset);
+    if (hidesCredits()) applyCredit(cell, row, page, inset);
+    NSValue *sized = objc_getAssociatedObject(row, &kRowSizeKey);
+    if (!sized || !CGSizeEqualToSize(sized.CGSizeValue, row.bounds.size)) {
+        objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
 }
 
 // The row can change size with no layout of its cell: the first row of an album is laid out 150 pt tall while the page
@@ -274,7 +476,13 @@ static BOOL isTrackContent(UIView *content) {
 - (void)prepareForReuse {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    if (restoreCredit(cell) || isTrackContent(cell.contentView.subviews.firstObject)) [cell setNeedsLayout];
+    BOOL restored = restoreCredit(cell);
+    if (isTrackContent(cell.contentView.subviews.firstObject)) {
+        UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
+        if (row) restoreNumber(row);
+        restored = YES;
+    }
+    if (restored) [cell setNeedsLayout];
 }
 %end
 

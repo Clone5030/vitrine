@@ -73,6 +73,8 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     NSString *_identity;
     NSUInteger _generation;
     BOOL _read;
+    BOOL _solidBlack;
+    CALayer *_photoLayer;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -101,7 +103,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 }
 
 - (UIColor *)fieldColor {
-    return _color;
+    return _solidBlack ? UIColor.blackColor : _color;
 }
 
 - (CGFloat)backdropHeightNow {
@@ -136,6 +138,10 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     _fluidLayer.frame = painted;
     // The screen's part of it, so the copies turn about it and the shade ends at the screen's foot.
     _fluidLayer.visibleRect = CGRectMake(bleed.left, bleed.top, bounds.size.width, height);
+    // The photo fills the screen's part only, the same rectangle, so neither the bleed nor a plane that grows as
+    // the list scrolls enlarges it; the black field shows past it.
+    _photoLayer.frame = CGRectMake(0, 0, bounds.size.width, height);
+    _photoLayer.sublayers.firstObject.frame = _photoLayer.bounds;
     [CATransaction commit];
 }
 
@@ -174,6 +180,54 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     else _flow.hidden = YES;
     [self watch];
     [self updateMotion];
+    [self setNeedsLayout];
+}
+
+- (void)setSolidBlack:(BOOL)black {
+    if (black == _solidBlack) return;
+    _solidBlack = black;
+    if (black) {
+        self.flows = NO;
+        self.fluid = NO;
+    }
+    // A palette still being read lands on a field that no longer wants it.
+    _generation++;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    // A color still fading in would show over the black.
+    if (black) [_solid removeAnimationForKey:@"backgroundColor"];
+    _solid.backgroundColor = black ? UIColor.blackColor.CGColor : _color.CGColor;
+    _black.hidden = black || _fluid || _flows;
+    if (black) _backdrop.hidden = YES;
+    [CATransaction commit];
+    if (black || !_image) return;
+    UIImage *image = _image;
+    NSString *identity = _identity;
+    _image = nil;
+    _identity = nil;
+    [self setArtwork:image identity:identity animated:NO];
+}
+
+- (void)setPhoto:(UIImage *)photo {
+    if (photo == _photo) return;
+    _photo = photo;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (photo && !_photoLayer) {
+        _photoLayer = [CALayer layer];
+        _photoLayer.actions = noActions();
+        _photoLayer.contentsGravity = kCAGravityResizeAspectFill;
+        _photoLayer.masksToBounds = YES;
+        // 50 % black: white text over a pure white picture then has 4:1, above the 3:1 of large and bold text.
+        CALayer *veil = [CALayer layer];
+        veil.actions = noActions();
+        veil.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5].CGColor;
+        [_photoLayer addSublayer:veil];
+        [self.layer insertSublayer:_photoLayer above:_solid];
+    }
+    _photoLayer.contents = (__bridge id)photo.CGImage;
+    _photoLayer.hidden = !photo;
+    [CATransaction commit];
     [self setNeedsLayout];
 }
 
@@ -232,7 +286,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 }
 
 - (void)applyColor:(UIColor *)color animated:(BOOL)animated {
-    if (!color || CGColorEqualToColor(color.CGColor, _color.CGColor)) return;
+    if (!color || _solidBlack || CGColorEqualToColor(color.CGColor, _color.CGColor)) return;
     CALayer *shown = _solid.presentationLayer ?: _solid;
     id from = (__bridge id)shown.backgroundColor;
     _color = color;
@@ -249,6 +303,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
         fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
         [_solid addAnimation:fade forKey:@"backgroundColor"];
     }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorChangedNotification object:self];
 }
 
 - (void)setProvisionalColor:(UIColor *)color {
@@ -260,6 +315,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     if (!image || image == _image || (identity && [identity isEqualToString:_identity])) return;
     _image = image;
     _identity = [identity copy];
+    if (_solidBlack) return;
     if (_fluid) [_fluidLayer setArtwork:image animated:animated && self.window != nil];
     NSUInteger generation = ++_generation;
     SGRPaletteRequest request = {CGSizeZero, NO, YES, _flows, _mainColor};

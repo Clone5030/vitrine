@@ -85,6 +85,10 @@ SGLyricsProvider *SGLyricsProviderFor(NSString *key) { return nil; }
 NSString *SGLyricsCreditFor(NSString *trackID) { return nil; }
 // The lyrics source picker's offers and timing (PlayerMenu.m's Lyrics Source row), and its panel: none here.
 SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines) { return SGKaraokeTimingNone; }
+// Lyrics timing (PlayerMenu.m): no lines, so the menu offers no Lyrics timing.
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return nil; }
+NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
+void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {}
 void SGLyricsAskOffers(NSString *trackID) {}
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"SGLyricsOffersDidChangeNotification";
 void SGPresentPopover(UIViewController *panel, UIView *from) { NSLog(@"[harness] popover %@", NSStringFromClass(panel.class)); }

@@ -53,7 +53,10 @@ static void collectPanes(UIView *view, NSMutableArray<UIView *> *panes) {
 
 static UIVisualEffectView *copyPane(UIView *pane) {
     BOOL platter = ![pane isKindOfClass:UIVisualEffectView.class];
-    UIVisualEffect *effect = platter ? SGGlassEffect() : ((UIVisualEffectView *)pane).effect;
+    // UIKit draws the tab bar's platters with the system's plain glass, never the look SGGlassEffect() carries.
+    Class plain = NSClassFromString(@"UIGlassEffect");
+    UIVisualEffect *effect = !platter ? ((UIVisualEffectView *)pane).effect
+        : [plain respondsToSelector:@selector(effectWithStyle:)] ? [plain effectWithStyle:0] : SGGlassEffect();
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     // The effect does not carry the appearance the pane was drawn in, dark for both bars, and the stand-in

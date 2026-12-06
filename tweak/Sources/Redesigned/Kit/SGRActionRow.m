@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "SGRActionRow.h"
 #import "SGRGlass.h"
+#import "SGRPass.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
 #import "SGRAccent.h"
@@ -83,9 +84,14 @@ static UIFont *capsuleFont(void) {
     return self;
 }
 
+// Where the word starts: after the glyph, or, with no glyph (a show's Follow), as far in as it ends.
+- (CGFloat)sgr_wordStart {
+    return _glyph.image ? kCapsuleLead + kGlyphSide : kCapsuleTrail;
+}
+
 - (CGFloat)sgr_width {
     [_title sizeToFit];
-    return kCapsuleLead + kGlyphSide + ceil(_title.bounds.size.width) + kCapsuleTrail;
+    return [self sgr_wordStart] + ceil(_title.bounds.size.width) + kCapsuleTrail;
 }
 
 - (void)layoutSubviews {
@@ -99,8 +105,8 @@ static UIFont *capsuleFont(void) {
         SGRGlassCapsuleInside(self, &kCapsuleGlassKey, bounds.size, YES);
     }
     // Given more room than the word asks for, the glyph and the word stay together in the middle.
-    CGFloat lead = kCapsuleLead + MAX(0, round((bounds.size.width - [self sgr_width]) / 2));
-    _glyph.frame = CGRectMake(lead, round((bounds.size.height - kGlyphSide) / 2), kGlyphSide, kGlyphSide);
+    CGFloat spare = MAX(0, round((bounds.size.width - [self sgr_width]) / 2));
+    _glyph.frame = CGRectMake(kCapsuleLead + spare, round((bounds.size.height - kGlyphSide) / 2), kGlyphSide, kGlyphSide);
     // Spotify's glyph comes on a 48pt canvas and is scaled down into the frame; one drawn tight is shown at
     // its own size instead of blown up to fill it.
     CGSize image = _glyph.image.size;
@@ -108,8 +114,8 @@ static UIFont *capsuleFont(void) {
     if (_glyph.contentMode != mode) _glyph.contentMode = mode;
     [_title sizeToFit];
     CGSize text = _title.bounds.size;
-    _title.frame = CGRectMake(CGRectGetMaxX(_glyph.frame), round((bounds.size.height - text.height) / 2),
-                              MAX(0, bounds.size.width - kCapsuleTrail - CGRectGetMaxX(_glyph.frame)), text.height);
+    CGFloat start = spare + [self sgr_wordStart];
+    _title.frame = CGRectMake(start, round((bounds.size.height - text.height) / 2), MAX(0, bounds.size.width - kCapsuleTrail - start), text.height);
 }
 
 - (void)feedFrom:(UIView *)source {
@@ -136,6 +142,11 @@ static UIFont *capsuleFont(void) {
     if (![_glyph.tintColor isEqual:content]) _glyph.tintColor = content;
 
     if (glyph.image && _glyph.image != glyph.image) {
+        // The first glyph moves the word over and widens the capsule.
+        if (!_glyph.image) {
+            [self setNeedsLayout];
+            [self.superview setNeedsLayout];
+        }
         _glyph.image = [glyph.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
         static dispatch_once_t once;
         dispatch_once(&once, ^{
@@ -166,6 +177,11 @@ static UIFont *capsuleFont(void) {
 
 - (void)sgr_tap {
     SGRActivate(self.source);
+    // As the mirror does: a word that changes with the tap (Follow becoming Following) has no glyph to watch.
+    SGRRepeatViewPass(self, @[@0.3, @1.0], ^(UIView *view) {
+        SGRPlayCapsule *capsule = (SGRPlayCapsule *)view;
+        if (capsule.source) [capsule feedFrom:capsule.source];
+    });
 }
 
 @end
@@ -361,7 +377,12 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 
     if (self.readState) {
         BOOL on = NO;
-        if (self.readState(&on)) [self sgr_showOn:on off:self.stateOffSymbol on:self.stateOnSymbol source:source];
+        if (self.readState(&on)) {
+            [self sgr_showOn:on off:self.stateOffSymbol on:self.stateOnSymbol source:source];
+            // A show's bell says on or off in its value.
+            NSString *value = source.accessibilityValue;
+            if (value != self.accessibilityValue && ![value isEqualToString:self.accessibilityValue]) self.accessibilityValue = value;
+        }
         else [self sgr_followDownload:self.window ? 2 : 0];
         BOOL known = _stateShown >= 0;
         if (_glyph.hidden == known) _glyph.hidden = !known;
@@ -541,6 +562,8 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
         CGRect inWindow = [page convertRect:page.bounds toView:nil];
         BOOL displaced = SGBelowiOS26() && CGRectGetMinY(inWindow) > 1 && fabs(inWindow.size.width - page.bounds.size.width) > 0.5;
         if (!displaced) y = [page convertPoint:CGPointMake(0, y) fromView:nil].y;
+        // An iPad's page column starts below the status bar: centred in the navigation bar, as Spotify's back button is.
+        if (y < 0) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
     }
     // A page in a sheet (the Add songs sheet's Find) has no status bar over it: its bar is the sheet's own row,
     // kSheetBarHeight high, with the circle centred in it.

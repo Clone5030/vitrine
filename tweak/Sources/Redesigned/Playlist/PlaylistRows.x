@@ -114,6 +114,7 @@ static BOOL applyRow(UIView *cell) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
+    SGRTintPlayingRow(row, SGRPlaylistFieldColor(cell));
     applyHairline(row, leading);
     return YES;
 }

@@ -34,7 +34,7 @@ static SGLinkRoute routeOf(NSURL *url, NSString *what) {
 }
 
 static NSString *iconSummary(SGTabDraft *draft) {
-    return [NSString stringWithFormat:@"%@ · %@", draft.symbols ? @"SF Symbols" : @"Spotify Encore", draft.icon];
+    return [NSString stringWithFormat:@"%@ · %@", SGL(draft.symbols ? @"SF Symbols" : @"Spotify Encore"), draft.icon];
 }
 
 // An icon at `size`, centered in a box of that size, for the right of a row.
@@ -64,7 +64,7 @@ static UIView *withChevron(UIView *view) {
 
 static void showProblem(UIViewController *page, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [page presentViewController:alert animated:YES completion:nil];
 }
 
@@ -81,7 +81,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
 
 - (instancetype)initWithDraft:(SGTabDraft *)draft presets:(NSArray<NSDictionary *> *)presets {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Choose a Link";
+    self.title = SGL(@"Choose a Link");
     _draft = draft;
     _presets = presets;
     return self;
@@ -104,11 +104,11 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
 }
 
 - (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
-    return section == 1 ? SGSectionFooter(table, @"Paste a share link or a spotify: URI.") : nil;
+    return section == 1 ? SGSectionFooter(table, SGL(@"Paste a share link or a spotify: URI.")) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    return section == 1 ? SGSectionFooterHeight(table, @"Paste a share link or a spotify: URI.") : CGFLOAT_MIN;
+    return section == 1 ? SGSectionFooterHeight(table, SGL(@"Paste a share link or a spotify: URI.")) : CGFLOAT_MIN;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
@@ -119,7 +119,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
         SGFillCell(cell, tab[SGTabTitle], tab[SGTabURI], nil, nil);
         cell.accessoryView = current ? SGSymbolView(@"checkmark", 15, UIImageSymbolWeightSemibold, 24) : previewOf(tab[SGTabIcon], NO, 24);
     } else {
-        SGFillCell(cell, @"Enter a custom link…", nil, nil, @"link");
+        SGFillCell(cell, SGL(@"Enter a custom link…"), nil, nil, @"link");
     }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
@@ -138,7 +138,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
         [self.navigationController popViewControllerAnimated:YES];
         return;
     }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Custom Link" message:@"A share link or a spotify: URI." preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Custom Link") message:SGL(@"A share link or a spotify: URI.") preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = @"spotify:playlist:…";
         field.text = self->_draft.uri;
@@ -147,8 +147,8 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Use Link" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Use Link") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [self useLink:alert.textFields.firstObject.text];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -159,10 +159,10 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
     NSURL *url = SGSpotifyURIFromText(text);
     BOOL spotify = [url.scheme.lowercaseString isEqualToString:@"spotify"];
     if (!spotify || routeOf(url, @"custom") == SGLinkRouteNone) {
-        NSString *what = text.length ? text : @"nothing";
-        showProblem(self, @"Can't Use That Link",
-                    spotify ? [NSString stringWithFormat:@"Spotify has nowhere to open %@, so it would not work as a tab.", url.absoluteString]
-                            : [NSString stringWithFormat:@"%@ is not a share link or a spotify: URI.", what]);
+        NSString *what = text.length ? text : SGL(@"nothing");
+        showProblem(self, SGL(@"Can't Use That Link"),
+                    spotify ? [NSString stringWithFormat:SGL(@"Spotify has nowhere to open %@, so it would not work as a tab."), url.absoluteString]
+                            : [NSString stringWithFormat:SGL(@"%@ is not a share link or a spotify: URI."), what]);
         return;
     }
     _draft.uri = url.absoluteString;
@@ -192,14 +192,14 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
 
 - (instancetype)initWithDraft:(SGTabDraft *)draft {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Choose an Icon";
+    self.title = SGL(@"Choose an Icon");
     _draft = draft;
     return self;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _sets = [[UISegmentedControl alloc] initWithItems:@[@"Spotify Encore", @"SF Symbols"]];
+    _sets = [[UISegmentedControl alloc] initWithItems:@[SGL(@"Spotify Encore"), SGL(@"SF Symbols")]];
     _sets.selectedSegmentIndex = _draft.symbols ? 1 : 0;
     [_sets addTarget:self action:@selector(setChanged) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.titleView = _sets;
@@ -208,7 +208,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
     _search.searchResultsUpdater = self;
     _search.delegate = self;
     _search.obscuresBackgroundDuringPresentation = NO;
-    _search.searchBar.placeholder = @"Search icons";
+    _search.searchBar.placeholder = SGL(@"Search icons");
     _search.searchBar.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _search.searchBar.autocorrectionType = UITextAutocorrectionTypeNo;
     self.navigationItem.searchController = _search;
@@ -279,18 +279,18 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
         NSArray<NSString *> *found = [pool filteredArrayUsingPredicate:match];
         _sections = @[found];
         _headers = @[@""];
-        if (!found.count) _footer = symbols && !_symbols ? @"Still reading the list of SF Symbols…" : @"No icon has that in its name.";
+        if (!found.count) _footer = symbols && !_symbols ? SGL(@"Still reading the list of SF Symbols…") : SGL(@"No icon has that in its name.");
     } else if (symbols) {
         _sections = @[SGCommonTabSymbols()];
         _headers = @[@"Suggested"];
-        _footer = @"Search finds any SF Symbol.";
+        _footer = SGL(@"Search finds any SF Symbol.");
     } else {
         NSArray<NSString *> *common = SGCommonTabGlyphs();
         NSMutableArray<NSString *> *rest = [SGEncoreGlyphNames() mutableCopy];
         [rest removeObjectsInArray:common];
         _sections = @[common, rest];
         _headers = @[@"Suggested", @"All glyphs"];
-        if (!SGEncoreGlyphNames().count) _footer = @"This version of Spotify has no glyphs to offer. SF Symbols still work.";
+        if (!SGEncoreGlyphNames().count) _footer = SGL(@"This version of Spotify has no glyphs to offer. SF Symbols still work.");
     }
     [self.tableView reloadData];
 }
@@ -330,7 +330,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
     NSString *name = _sections[(NSUInteger)path.section][(NSUInteger)path.row];
     BOOL symbols = _sets.selectedSegmentIndex == 1;
     BOOL current = symbols == _draft.symbols && [name isEqualToString:_draft.icon];
-    SGFillCell(cell, name, current ? @"Current icon" : nil, nil, nil);
+    SGFillCell(cell, name, current ? SGL(@"Current icon") : nil, nil, nil);
     // A preview is one of Spotify's views; setting a new accessory takes the old one off the reused cell.
     cell.accessoryView = previewOf(name, symbols, 28);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
@@ -371,16 +371,19 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     NSArray<NSDictionary *> *_presets;
     void (^_add)(NSDictionary *tab);
     void (^_remove)(void);   // set while editing a tab, which the sheet then offers to remove
+    BOOL _stock;             // editing one of Spotify's own tabs: no link, and Reset in place of Remove Tab
     UITextField *_name;
 }
 
 // The same sheet over a tab already on the bar: its name, link and icon filled in, Save in place of Add.
 - (instancetype)initWithTab:(NSDictionary *)tab presets:(NSArray<NSDictionary *> *)presets save:(void (^)(NSDictionary *tab))save remove:(void (^)(void))remove {
     if (!(self = [self initWithPresets:presets add:save])) return nil;
-    self.title = @"Edit Tab";
+    self.title = SGL(@"Edit Tab");
     _draft.title = tab[SGTabTitle];
     _draft.uri = tab[SGTabURI];
-    _draft.icon = tab[SGTabIcon] ?: @"star";
+    _stock = !tab[SGTabURI];
+    // A tab of Spotify's with no icon of ours keeps Spotify's glyph until one is picked.
+    _draft.icon = tab[SGTabIcon] ?: (_stock ? nil : @"star");
     _draft.symbols = [tab[SGTabIconSet] isEqual:SGTabIconSetSymbols];
     // A link picked from the presets now leaves the name and the icon the tab has.
     _draft.iconChosen = YES;
@@ -390,7 +393,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 
 - (instancetype)initWithPresets:(NSArray<NSDictionary *> *)presets add:(void (^)(NSDictionary *tab))add {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Add a Tab";
+    self.title = SGL(@"Add a Tab");
     _draft = [SGTabDraft new];
     _draft.icon = @"star";
     _add = [add copy];
@@ -405,12 +408,12 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:_remove ? @"Save" : @"Add" style:UIBarButtonItemStyleDone target:self action:@selector(addTab)];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(_remove ? @"Save" : @"Add") style:UIBarButtonItemStyleDone target:self action:@selector(addTab)];
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
 
     _name = [UITextField new];
-    _name.placeholder = @"Name";
-    _name.accessibilityLabel = @"Name";
+    _name.placeholder = SGL(@"Name");
+    _name.accessibilityLabel = SGL(@"Name");
     _name.font = SGTitleFont();
     _name.textColor = UIColor.whiteColor;
     _name.clearButtonMode = UITextFieldViewModeWhileEditing;
@@ -424,7 +427,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if (![_name.text isEqualToString:_draft.title ?: @""]) _name.text = _draft.title;
-    self.navigationItem.rightBarButtonItem.enabled = _draft.uri.length > 0;
+    self.navigationItem.rightBarButtonItem.enabled = _draft.uri.length > 0 || _stock;
     [self.tableView reloadData];
 }
 
@@ -442,9 +445,13 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 }
 
 - (void)addTab {
-    if (!_draft.uri.length) return;
+    if (!_draft.uri.length && !_stock) return;
     NSString *title = [_name.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSMutableDictionary *tab = [@{SGTabTitle: title.length ? title : _draft.uri, SGTabURI: _draft.uri, SGTabIcon: _draft.icon ?: @"star"} mutableCopy];
+    NSMutableDictionary *tab = [NSMutableDictionary dictionary];
+    // A tab of Spotify's hands back the name as typed, empty for Spotify's own, and no link.
+    tab[SGTabTitle] = title.length || _stock ? title : _draft.uri;
+    tab[SGTabURI] = _draft.uri;
+    tab[SGTabIcon] = _draft.icon ?: (_stock ? nil : @"star");
     if (_draft.symbols) tab[SGTabIconSet] = SGTabIconSetSymbols;
     SGLog(@"add tab: %@", tab);
     void (^add)(NSDictionary *) = _add;
@@ -457,7 +464,9 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return section == SGAddTabSectionCustomize ? 2 : 1;
+    // A tab of Spotify's has no link; once it has an icon of ours, a second row gives Spotify's back.
+    if (section == SGAddTabSectionCustomize) return _stock && !_draft.icon ? 1 : 2;
+    return 1;
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
@@ -492,18 +501,21 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     }
     if (path.section == SGAddTabSectionRemove) {
         UITableViewCell *cell = SGDequeueCell(table, @"remove");
-        SGFillCell(cell, @"Remove Tab", nil, SGRed(), nil);
+        SGFillCell(cell, SGL(_stock ? @"Reset" : @"Remove Tab"), nil, _stock ? nil : SGRed(), nil);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessibilityTraits = UIAccessibilityTraitButton;
         return cell;
     }
     UITableViewCell *cell = SGDequeueCell(table, @"customize");
-    if (path.row == 0) {
-        SGFillCell(cell, @"Link", _draft.uri ?: @"Choose a page or paste a link", nil, @"link");
+    if (path.row == 1 && _stock) {
+        SGFillCell(cell, SGL(@"Use Spotify's icon"), nil, nil, @"arrow.uturn.backward");
+        cell.accessoryView = nil;
+    } else if (path.row == 0 && !_stock) {
+        SGFillCell(cell, SGL(@"Link"), _draft.uri ?: SGL(@"Choose a page or paste a link"), nil, @"link");
         cell.accessoryView = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
     } else {
-        SGFillCell(cell, @"Icon", iconSummary(_draft), nil, @"square.grid.2x2");
-        cell.accessoryView = withChevron(previewOf(_draft.icon, _draft.symbols, 24));
+        SGFillCell(cell, SGL(@"Icon"), _draft.icon ? iconSummary(_draft) : SGL(@"Spotify's icon"), nil, @"square.grid.2x2");
+        cell.accessoryView = withChevron(_draft.icon ? previewOf(_draft.icon, _draft.symbols, 24) : [[UIView alloc] initWithFrame:CGRectZero]);
     }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
@@ -512,7 +524,13 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
     if (path.section == SGAddTabSectionRemove) {
-        [self confirmRemove];
+        if (!_stock) {
+            [self confirmRemove];
+            return;
+        }
+        void (^reset)(void) = _remove;
+        [self.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+        if (reset) reset();
         return;
     }
     if (path.section != SGAddTabSectionCustomize) {
@@ -520,22 +538,28 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
         return;
     }
     [_name resignFirstResponder];
-    UIViewController *page = path.row == 0 ? [[SGTabLinkPage alloc] initWithDraft:_draft presets:_presets]
+    if (path.row == 1 && _stock) {
+        _draft.icon = nil;
+        _draft.symbols = NO;
+        [table reloadData];
+        return;
+    }
+    UIViewController *page = path.row == 0 && !_stock ? [[SGTabLinkPage alloc] initWithDraft:_draft presets:_presets]
                                            : [[SGTabIconPage alloc] initWithDraft:_draft];
     [self.navigationController pushViewController:page animated:YES];
 }
 
 // The tab, its link and its icon go with it, so the sheet asks first.
 - (void)confirmRemove {
-    NSString *name = _draft.title.length ? _draft.title : @"this tab";
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:nil message:[NSString stringWithFormat:@"Remove %@ from the tab bar?", name]
+    NSString *name = _draft.title.length ? _draft.title : SGL(@"this tab");
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:nil message:[NSString stringWithFormat:SGL(@"Remove %@ from the tab bar?"), name]
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Remove Tab" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Remove Tab") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         void (^remove)(void) = self->_remove;
         [self.presentingViewController dismissViewControllerAnimated:YES completion:nil];
         if (remove) remove();
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     alert.popoverPresentationController.sourceView = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:SGAddTabSectionRemove]];
     [self presentViewController:alert animated:YES completion:nil];
 }

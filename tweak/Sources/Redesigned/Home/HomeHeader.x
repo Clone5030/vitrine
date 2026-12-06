@@ -516,6 +516,8 @@ static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
 #pragma mark - the page's color
 
 static __weak SGRHomeTintView *sg_tintView;
+// The playing song's cover behind the title instead of the first card's (SGRKeyHomePlayingColour), read at launch; only with the Home look.
+static BOOL sg_followsPlayer;
 static char kFridayImageKey, kFridayColorKey, kMusicCardImageKey, kMusicCardColorKey;
 static char kHomeFridayCoverProbeKey;
 
@@ -528,7 +530,8 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
     // Its page tint follows the *presence of that banner*, not the calendar:
     // the revolving header rim is independently gated by isFriday().
     UIColor *liveMusic = (friday && musicFilterSelected()) ? selectedMusicAccent() : nil;
-    UIColor *top = liveMusic ?: (friday ?: (musicCard ?: (sg_pageTint ?: UIColor.blackColor)));
+    UIColor *playing = sg_followsPlayer ? SGRPlayingColour() : nil;
+    UIColor *top = liveMusic ?: (friday ?: (musicCard ?: (playing ?: (sg_pageTint ?: UIColor.blackColor))));
     // Keep the banner background contrast-safe for as long as Spotify keeps
     // New Music Friday on Music, including Saturday and later. No Friday
     // accent leaks onto Home or ordinary Music feeds without this banner.
@@ -1504,6 +1507,12 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    sg_followsPlayer = SGRHomeLook() && SGHidden(SGRKeyHomePlayingColour);
+    if (sg_followsPlayer) {
+        [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (sg_tintView) paintTint(sg_tintView, YES);
+        }];
+    }
     SGRequireClasses(@[
         @"_TtC19Home_FunkisPageImpl20FunkisViewController",
         @"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController",

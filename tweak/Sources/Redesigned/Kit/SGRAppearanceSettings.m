@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "SGRAccent.h"
+#import "SGRGlassLook.h"
 #import "SGRHeaderInfo.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
@@ -16,9 +17,10 @@ static NSArray<NSString *> *presets(void) {
 // it has not, a row that says so, and panes stay a plain blur.
 static SGModRow *legacyGlassRow(void) {
     if (SGLegacyGlassAvailable()) {
-        NSString *subtitle = [NSString stringWithFormat:@"An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.",
+        NSString *subtitle = [NSString stringWithFormat:SGL(@"An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@."),
                               UIDevice.currentDevice.systemVersion];
         SGModRow *row = SGOptionRow(@"Legacy Liquid Glass", subtitle, SGKeyLegacyGlass);
+        row.subtitleTranslated = YES;
         // Every pane is made one way or the other at launch (SGUseLegacyGlass), so a change waits for the restart, as
         // Redesigned UI's does.
         row.changed = ^(BOOL on) {
@@ -27,10 +29,10 @@ static SGModRow *legacyGlassRow(void) {
         };
         return SGWithSymbol(row, @"cube.transparent");
     }
-    NSString *reason = [NSString stringWithFormat:@"This phone (iOS %@) doesn't have the private APIs it leans on, so glass panes stay a plain blur.", UIDevice.currentDevice.systemVersion];
+    NSString *reason = [NSString stringWithFormat:SGL(@"This phone (iOS %@) doesn't have the private APIs it leans on, so glass panes stay a plain blur."), UIDevice.currentDevice.systemVersion];
     SGModRow *row = SGStatActionRow(@"Legacy Liquid Glass", nil, ^NSString *{ return @"Unavailable"; }, ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Legacy Liquid Glass" message:reason preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Legacy Liquid Glass") message:reason preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
     return SGWithSymbol(row, @"cube.transparent");
@@ -55,7 +57,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     SGModRow *menu = SGMenuRow(@"Accent color preset", presets(), ^NSString *{ return presets()[(NSUInteger)preset()]; },
                                ^(NSInteger index) { choosePreset(index); });
     SGModRow *colour = SGStatActionRow(@"Accent color", nil, ^NSString *{ return [NSString stringWithFormat:@"#%06lX", (long)SGRAccentRGB()]; }, ^{
-        SGPickColor(@"Accent color", SGRAccentRGB(), ^(NSInteger rgb) {
+        SGPickColor(SGL(@"Accent color"), SGRAccentRGB(), ^(NSInteger rgb) {
             SGSetInt(SGRKeyAccent, rgb);
             SGSetInt(SGRKeyAccentCustom, rgb);
         });
@@ -71,4 +73,16 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     // From iOS 26 the system draws the glass itself, so the switch gets no row.
     if (SGBelowiOS26()) [rows addObject:legacyGlassRow()];
     return rows;
+}
+
+SGModSection *SGRGlassSection(void) {
+    if (SGBelowiOS26()) return nil;
+    NSArray<NSString *> *styles = @[@"Regular", @"Clear"];
+    SGModRow *style = SGMenuRow(@"Glass", styles, ^NSString *{ return styles[SGRGlassStyle()]; },
+                                ^(NSInteger index) { SGSetInt(SGRKeyGlassStyle, index); });
+    return SGNotedSection(@"Liquid Glass", @[
+        SGWithSymbol(style, @"circle.lefthalf.filled"),
+        SGWithSymbol(SGOptionRow(@"Tint glass", @"A light tint of the accent color", SGRKeyGlassTint), @"drop"),
+        SGWithSymbol(SGOptionRow(@"Glass reacts to touch", @"The skip and Add to Queue notices swell and shimmer under a finger", SGRKeyGlassTouch), @"hand.tap"),
+    ], @"Clear lets more of the page through. It can make text harder to read. The tab bar keeps the system's glass. These apply after Spotify is restarted.");
 }

@@ -79,6 +79,8 @@ if app.get('NSLocalNetworkUsageDescription'): overlay.pop('NSLocalNetworkUsageDe
 app.update(overlay)
 plistlib.dump(app, open(sys.argv[2], 'wb'))
 PY
+  # The alternate icons pipeline.sh adds, so that the App icon page shows here too.
+  "$ROOT/scripts/add-icons.sh" "$APP"
 fi
 
 echo "==> iOS -> iOS Simulator"

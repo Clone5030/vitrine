@@ -60,13 +60,18 @@ BOOL SGKaraokeAlignsRight(SGKaraokeLine *line);
 @property (nonatomic, readonly) UIFont *romanised;
 @property (nonatomic) BOOL japanese;   // the song has kana, so its kanji are read the Japanese way
 @property (nonatomic) BOOL romanisedReplace;   // show the Latin letters in place of the line's words
+// A backing row stays out of its line's height, under everything else of the line, until the line view is told
+// to show it (backingShown), as Apple Music's come in when they are sung. Off: it is always there, under the words.
+@property (nonatomic) BOOL backingOnCue;
 - (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation
                    romanised:(BOOL)romanised;
 @end
 
 // Where each line starts in a stack of `lines` as wide as `width`, `gap` apart, and one more: where the stack
-// ends. Measuring text is safe off the main thread, and a song's worth of it is best kept off it.
-NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGKaraokeStyle *style, CGFloat gap);
+// ends. Measuring text is safe off the main thread, and a song's worth of it is best kept off it. rooms: for a
+// style with backingOnCue, how much taller each line is with its backing row shown, 0 without one; else nil.
+NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGKaraokeStyle *style, CGFloat gap,
+                                       NSArray<NSNumber *> **rooms);
 
 @interface SGKaraokeLineView : UIView
 @property (nonatomic, readonly) SGKaraokeLine *line;
@@ -79,6 +84,9 @@ NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat 
 @property (nonatomic, copy) BOOL (^activate)(void);
 // The line's blur in points, eased from wherever it is on screen; only a line made `blurred` has one.
 @property (nonatomic) CGFloat blur;
+// Under a style with backingOnCue: the backing row shown and the line that much taller, NO at first. Set inside an
+// animation, the row grows out from under its line and the height goes with it. Nothing under any other style.
+@property (nonatomic) BOOL backingShown;
 // The views of the line's own words, in order, each centered on the word: for a mark a column draws by them.
 @property (nonatomic, readonly) NSArray<UIView *> *lyricWords;
 // under: the line a backing row hangs under, nil for a line of its own. sweepsEstimates: the words of a

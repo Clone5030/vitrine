@@ -7,6 +7,7 @@
 NSString *SGDSPEffectOf(NSString *key);
 
 // Re-reads the effect's keys into the engine off the main thread, a burst of calls (a slider being dragged)
-// coming down to the last. SGKeyDSP starts the engine when Spotify's output has started, or bypasses it.
+// coming down to the last. SGKeyDSP starts the engine when Spotify's output has started, or bypasses it;
+// SGKeyDSPBalance sets only the balance, on an engine already made.
 // Main thread.
 void SGDSPApply(NSString *effect);

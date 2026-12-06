@@ -28,6 +28,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Album.h"
 
@@ -41,7 +42,7 @@ static const CGFloat kSquareRadius = 4;
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kDownloadKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
-static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey;
+static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
 
 #pragma mark - moving Spotify's views
 
@@ -122,7 +123,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 //
 // Here the hero adds the cover square with Full bleed covers off, its shadow, and Apple Music's animated cover,
 // which goes in the hero's masked content over the picture and so dissolves with it.
-@interface SGRAlbumHero : SGRStretchHero
+@interface SGRAlbumHero : SGRStretchHero <UIContextMenuInteractionDelegate>
 @property (nonatomic, readonly) UIImageView *picture;
 // Where Spotify lays its cover square out, in the hero's coordinates at rest. With Full bleed covers off the
 // picture is drawn there instead, on the field with no scrim and no mask, until an animated cover fills the
@@ -136,13 +137,21 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 // The square's shadow, copied off whichever layer under Spotify's concealed cover casts one (its ShadowContainer),
 // so the album's square has the shadow the playlist's -- Spotify's own square -- does. Once found, a no-op.
 - (void)takeShadowFrom:(UIView *)cover;
+// The album the page is, whose own picture (AlbumCover.m) shows in place of Spotify's cover while there is one; a long
+// press of the cover offers to choose or remove it. The picture is decoded once, when the id is first given.
+@property (nonatomic, copy) NSString *albumID;
 @end
 
 @implementation SGRAlbumHero {
     CALayer *_shadow;   // under the square, which clips and so cannot cast its own; beside the masked content
     __weak UIImageView *_cover;
+    UIImage *_own;   // the album's own picture, or the first frame of its own video; nil without one
+    NSURL *_clip;   // the album's own video, nil without one
+    BOOL _ownLoading;   // its file is there and being decoded: no animated cover is fetched meanwhile
+    NSUInteger _ownGeneration;   // counts setOwn:, so a decode that finishes after a pick or a removal is dropped
     UIView *_extension;   // iOS 26's UIBackgroundExtensionView around the picture, nil before it
     NSString *_motionAlbum;
+    NSString *_artist, *_album;   // as playMotionForArtist:album: last had them, for the choice of an edition
     AVPlayerLayer *_motion;
     AVQueuePlayer *_player;
     AVPlayerLooper *_looper;
@@ -184,7 +193,171 @@ static void *kReadyContext = &kReadyContext;
                                       UIAccessibilityVideoAutoplayStatusDidChangeNotification]) {
         [center addObserver:self selector:@selector(sgr_updateMotionSoon) name:name object:nil];
     }
+    // The Kit's hero takes no touches; this one takes the long press of its cover. Its content stays inert.
+    self.userInteractionEnabled = YES;
+    [self addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
     return self;
+}
+
+- (CGRect)accessibilityFrame {
+    return UIAccessibilityConvertFrameToScreenCoordinates(_picture.bounds, _picture);
+}
+
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions {
+    if (!_albumID) return nil;
+    __weak SGRAlbumHero *weakSelf = self;
+    NSMutableArray<UIAccessibilityCustomAction *> *actions = [NSMutableArray arrayWithObject:
+        [[UIAccessibilityCustomAction alloc] initWithName:@"Choose picture" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf sgr_choosePicture];
+            return YES;
+        }]];
+    [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Choose video" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+        [weakSelf sgr_chooseVideo];
+        return YES;
+    }]];
+    if ([self sgr_hasEditions]) {
+        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:@"Animated cover" actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf sgr_chooseEdition];
+            return YES;
+        }]];
+    }
+    if (SGRAlbumHasCover(_albumID)) {
+        [actions addObject:[[UIAccessibilityCustomAction alloc] initWithName:[self sgr_removeTitle] actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [weakSelf sgr_removePicture];
+            return YES;
+        }]];
+    }
+    return actions;
+}
+
+- (void)sgr_choosePicture {
+    __weak SGRAlbumHero *weakSelf = self;
+    SGRAlbumPickCover(_albumID, ^(UIImage *image) { [weakSelf setOwn:image clip:nil]; });
+}
+
+- (void)sgr_chooseVideo {
+    __weak SGRAlbumHero *weakSelf = self;
+    SGRAlbumPickClip(_albumID, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
+}
+
+// Whether Apple Music's animated cover may show on this album: an own picture or video takes its place.
+- (BOOL)sgr_hasEditions {
+    return !_own && !_ownLoading && _artist.length && _album.length && SGEnabled(SGRKeyAlbumMotion) && SGMotionAppleMusicOn();
+}
+
+// Editions of one album (deluxe, anniversary) may each have an animated cover; the catalog's first match shows unless
+// one is chosen here. The search runs when the sheet is asked for, never before.
+- (void)sgr_chooseEdition {
+    NSString *artist = _artist, *album = _album;
+    __weak SGRAlbumHero *weakSelf = self;
+    SGMotionAlbumEditions(artist, album, ^(NSArray<NSString *> *names) {
+        SGRAlbumHero *hero = weakSelf;
+        if (!hero.window) return;
+        NSString *message = names.count > 1 ? nil : names ? @"No other edition of this album has an animated cover."
+                                                         : @"Apple Music could not be reached.";
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Animated cover" message:message preferredStyle:UIAlertControllerStyleActionSheet];
+        if (names.count > 1) {
+            for (NSString *name in names) {
+                [sheet addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                    SGRAlbumHero *chosen = weakSelf;
+                    // The hero may show another album by now, or a picture picked meanwhile.
+                    if (!chosen || chosen->_own || ![chosen->_album isEqualToString:album]) return;
+                    SGMotionSetAlbumEdition(artist, album, name);
+                    // As a removed picture: the clip goes, and the header's cover is asked for again.
+                    [chosen setOwn:nil clip:nil];
+                    [chosen playMotionForArtist:artist album:album];
+                }]];
+            }
+        }
+        [sheet addAction:[UIAlertAction actionWithTitle:names.count > 1 ? @"Cancel" : @"OK" style:UIAlertActionStyleCancel handler:nil]];
+        sheet.popoverPresentationController.sourceView = hero;
+        sheet.popoverPresentationController.sourceRect = [hero convertRect:hero->_picture.bounds fromView:hero->_picture];
+        SGPresentDark(sheet);
+        [SGTopController() presentViewController:sheet animated:YES completion:nil];
+        SGLog(@"redesign album: editions with an animated cover: %lu", (unsigned long)names.count);
+    });
+}
+
+- (NSString *)sgr_removeTitle {
+    return _clip ? @"Remove video" : @"Remove picture";
+}
+
+- (void)sgr_removePicture {
+    SGRAlbumRemoveCover(_albumID);
+    [self setOwn:nil clip:nil];
+}
+
+- (void)setAlbumID:(NSString *)albumID {
+    if (!albumID || [albumID isEqualToString:_albumID]) return;
+    _albumID = [albumID copy];
+    // Spotify's cover is concealed, so VoiceOver gets the hero as the album's cover, with the menu's actions. A
+    // podcast episode, which shares the header, has no album id and no element.
+    self.accessibilityElementsHidden = NO;
+    self.isAccessibilityElement = YES;
+    self.accessibilityLabel = @"Album cover";
+    self.accessibilityTraits = UIAccessibilityTraitImage;
+    // Most albums have no picture of their own: one stat, and nothing is dispatched.
+    if (!SGRAlbumHasCover(albumID)) return;
+    _ownLoading = YES;
+    NSUInteger generation = _ownGeneration;
+    __weak SGRAlbumHero *weakSelf = self;
+    SGRAlbumLoadCover(albumID, ^(UIImage *image, NSURL *clip) {
+        SGRAlbumHero *hero = weakSelf;
+        if (!hero) return;
+        // A file that cannot be read leaves Spotify's cover, and its animated one at the header's next pass. A pick or
+        // a removal made meanwhile is newer.
+        hero->_ownLoading = NO;
+        if (image && hero->_ownGeneration == generation) [hero setOwn:image clip:clip];
+    });
+}
+
+// nil puts Spotify's cover back. Apple's animated cover would show over the picture, so an own picture has none; an own
+// video goes through the same player, under the same gates (sgr_updateMotion) and the switch for animated covers.
+- (void)setOwn:(UIImage *)image clip:(NSURL *)clip {
+    _ownGeneration++;
+    _own = image;
+    _clip = image ? clip : nil;
+    // Without the picture the header's next pass may fetch the animated cover again.
+    if (!image) _motionAlbum = nil;
+    if (_motion) {
+        [_player pause];
+        _player = nil;
+        _looper = nil;
+        [self sgr_dropMotion];
+    }
+    [self takeCover:_cover late:NO];
+    if (_clip && SGEnabled(SGRKeyAlbumMotion)) [self showMotion:_clip];
+}
+
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
+    // A page whose controller had no URI yet when the hero was made gets its id here.
+    if (!_albumID) self.albumID = SGRAlbumIDOf(SGRAlbumPageOf(self));
+    NSString *albumID = _albumID;
+    if (!albumID || !CGRectContainsPoint([self convertRect:_picture.bounds fromView:_picture], location)) return nil;
+    __weak SGRAlbumHero *weakSelf = self;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
+            [UIAction actionWithTitle:@"Choose picture" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
+                [weakSelf sgr_choosePicture];
+            }]];
+        [actions addObject:[UIAction actionWithTitle:@"Choose video" image:[UIImage systemImageNamed:@"video"] identifier:nil handler:^(UIAction *action) {
+            [weakSelf sgr_chooseVideo];
+        }]];
+        SGRAlbumHero *hero = weakSelf;
+        if ([hero sgr_hasEditions]) {
+            [actions addObject:[UIAction actionWithTitle:@"Animated cover" image:[UIImage systemImageNamed:@"film"] identifier:nil handler:^(UIAction *action) {
+                [weakSelf sgr_chooseEdition];
+            }]];
+        }
+        if (SGRAlbumHasCover(albumID)) {
+            UIAction *remove = [UIAction actionWithTitle:[hero sgr_removeTitle] image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+                [weakSelf sgr_removePicture];
+            }];
+            remove.attributes = UIMenuElementAttributesDestructive;
+            [actions addObject:remove];
+        }
+        return [UIMenu menuWithChildren:actions];
+    }];
 }
 
 - (void)dealloc {
@@ -240,8 +413,10 @@ static void *kReadyContext = &kReadyContext;
 }
 
 - (void)playMotionForArtist:(NSString *)artist album:(NSString *)album {
+    _artist = [artist copy];
+    _album = [album copy];
     NSString *key = artist.length && album.length ? [NSString stringWithFormat:@"%@\n%@", artist, album] : nil;
-    if (!key || [key isEqualToString:_motionAlbum] || !SGEnabled(SGRKeyAlbumMotion) || !SGMotionAppleMusicOn()) return;
+    if (!key || _own || _ownLoading || [key isEqualToString:_motionAlbum] || !SGEnabled(SGRKeyAlbumMotion) || !SGMotionAppleMusicOn()) return;
     _motionAlbum = key;
     // The player's size: at the screen's full width a square cover ran to the 1920 stream, tens of MB.
     CGFloat pixels = SGMotionPixels();
@@ -250,7 +425,7 @@ static void *kReadyContext = &kReadyContext;
     // filled into it lost its sides. An album with only a square clip gets that one.
     SGMotionAlbumCover(artist, album, SGMotionTall, pixels, ^(NSURL *file) {
         SGRAlbumHero *hero = weakSelf;
-        if (hero && file && [hero->_motionAlbum isEqualToString:key]) [hero showMotion:file];
+        if (hero && file && !hero->_own && [hero->_motionAlbum isEqualToString:key]) [hero showMotion:file];
     });
 }
 
@@ -391,7 +566,7 @@ static void *kReadyContext = &kReadyContext;
 // artwork is still being fetched while the page is already on screen. The log line says once that the watch,
 // and not one of the header's passes, is what filled the hero.
 - (void)takeCover:(UIImageView *)source late:(BOOL)late {
-    UIImage *image = source.image;
+    UIImage *image = _own ?: source.image;
     if (!image || source.bounds.size.width < kMinCover || _picture.image == image) return;
     _picture.image = image;
     // The page's field takes its color from the same picture.
@@ -431,6 +606,9 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
     if (!hero) {
         hero = [[SGRAlbumHero alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(header, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // Read once, by reflection: the header has its cover by now, so the page's controller has its URI. A podcast
+        // episode, which shares this header, has no album id and keeps Spotify's cover.
+        hero.albumID = SGRAlbumIDOf(SGRAlbumPageOf(header));
     }
     if (hero.superview != header) [header insertSubview:hero atIndex:0];
     else if (header.subviews.firstObject != hero) [header sendSubviewToBack:hero];
@@ -487,7 +665,14 @@ static NSString *metadataText(UIView *metadata) {
         return ax < bx ? NSOrderedAscending : (ax > bx ? NSOrderedDescending : NSOrderedSame);
     }];
     NSMutableArray<NSString *> *parts = [NSMutableArray array];
-    for (UILabel *label in labels) [parts addObject:trimmed(label.text)];
+    // The release date, the cell after the kind and its bullet, as its year: Spotify gives it already formatted.
+    static NSRegularExpression *year;
+    if (!year) year = [NSRegularExpression regularExpressionWithPattern:@"(?<!\\d)\\d{4}(?!\\d)" options:0 error:nil];
+    for (UILabel *label in labels) {
+        NSString *text = trimmed(label.text);
+        NSTextCheckingResult *found = parts.count ? [year firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] : nil;
+        [parts addObject:found ? [text substringWithRange:found.range] : text];
+    }
     return parts.count ? [parts componentsJoinedByString:@" "] : nil;
 }
 
@@ -551,8 +736,34 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *add = SGRFindByIdentifier(header, @"Components.UI.AddToButton", &kAddKey);
     UIView *download = add ? nil : SGRFindByIdentifier(header, @"DownloadButton.Granular*", &kDownloadKey);
-    [info showShuffle:shuffle play:play trailing:add ?: download
-     trailingFallback:[UIImage systemImageNamed:add ? @"plus" : @"arrow.down"] playColor:SGRAlbumFieldColor(header)];
+    // A show has none of those. Its row is settings, Follow and the new episodes bell, which were blanked with the
+    // rest and left the page with no way to follow it: Follow takes the capsule, its word Spotify's, and the bell
+    // says on or off by being selected. Explore, the video feed's door, is left out.
+    UIView *follow = add || download ? nil : SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
+    // The template serves playlists and episodes too: only a show's row has the bell or settings beside Follow.
+    UIView *bell = follow ? SGRFindByIdentifier(header, @"Components.UI.NotificationButton", &kBellKey) : nil;
+    UIView *settings = follow ? SGRFindByIdentifier(header, @"SettingsButton", &kSettingsKey) : nil;
+    if (bell || settings) {
+        if (!info.trailingState) {
+            info.leadingFallback = [UIImage systemImageNamed:@"gearshape"];
+            info.trailingOffSymbol = @"bell";
+            info.trailingOnSymbol = @"bell.fill";
+            __weak UIView *weakHeader = header;
+            info.trailingState = ^BOOL(BOOL *on) {
+                UIControl *shown = (UIControl *)SGRFindByIdentifier(weakHeader, @"Components.UI.NotificationButton", &kBellKey);
+                if (![shown isKindOfClass:UIControl.class]) return NO;
+                *on = shown.selected;
+                return YES;
+            };
+        }
+        [info showShuffle:settings play:follow trailing:bell.hidden ? nil : bell
+         trailingFallback:nil playColor:SGRAlbumFieldColor(header)];
+    } else {
+        info.trailingState = nil;
+        info.leadingFallback = nil;
+        [info showShuffle:shuffle play:play trailing:add ?: download
+         trailingFallback:[UIImage systemImageNamed:add ? @"plus" : @"arrow.down"] playColor:SGRAlbumFieldColor(header)];
+    }
     // Only what the two floating buttons draw goes: a concealed layer still sends the actions the row fires.
     if (play) conceal(wrapperFor(play, page));
     if (shuffle) conceal(wrapperFor(shuffle, page));
@@ -562,7 +773,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     // row drew download on Play's right, or nothing, until the page was opened again (issue #19). So the row's
     // own pass is watched, a plain UIStackView, as the artist page's is, found from whichever of Spotify's
     // buttons is in it already.
-    UIView *inRow = add ?: download ?: SGRFindByIdentifier(header, @"Components.UI.WatchFeedEntityExplorerButton", &kExploreKey);
+    UIView *inRow = add ?: download ?: follow ?: SGRFindByIdentifier(header, @"Components.UI.WatchFeedEntityExplorerButton", &kExploreKey);
     __weak UIView *weakHeader = header, *weakPage = page;
     watch(rowOf(inRow, header), &kRowWatchedKey, ^(UIView *view) {
         if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);

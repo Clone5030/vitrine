@@ -36,6 +36,9 @@ void SGRHomeLegacyResetFilterSelection(void);
 #define SGRKeyHomeTopPicksFrom @"spotifyglass.redesign.home.topPicksFrom"
 // The footer of a large card in its cover's color. On until switched off; off, the footer is the plain surface.
 #define SGRKeyHomeTopPicksColour @"spotifyglass.redesign.home.topPicksColour"
+// The page's color behind the title (HomeHeader.x) is the playing song's cover, whenever a track is in the player,
+// whichever shelves Home has. Needs the Home look (SGRHomeLook). Off until switched on; read at launch.
+#define SGRKeyHomePlayingColour @"spotifyglass.redesign.home.playingColor"
 // Top picks keeps Spotify's heading over its cards (drawn at the size of the other shelves' headings, HomeHeadings.x)
 // when set; unset, the heading and the band it takes go. Read at launch.
 #define SGRKeyHomeTopPicksHeading @"spotifyglass.redesign.home.topPicksHeading"

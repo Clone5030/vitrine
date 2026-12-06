@@ -52,7 +52,7 @@ NSArray *SGLockScreenMotionRows(void) {
         SGModRow *cover = SGOptionRow(@"Canvas for the large cover", @"Tap the lock screen player's cover: it opens the screen's width across, the widgets under the clock hidden, with the Canvas or Apple Music's animated cover in its place where the song has one. Drawn by Vitrine Addon", SGKeyLockCoverAddon);
         cover.changed = ^(BOOL on) {
             SGHapticRelaySendLockArt();
-            if (on && !SGHapticRelayAvailable()) SGHapticAddonExplain(@"The full-screen artwork");
+            if (on && !SGHapticRelayAvailable()) SGHapticAddonExplain(SGL(@"The full-screen artwork"));
         };
         SGModRow *lyrics = SGSwitchRow(@"Lyrics on the large cover", @"A button in the lock screen player, while the large cover is open, puts the song's lyrics over the Canvas, and takes them away again", SGKeyLockCoverLyrics);
         lyrics.changed = ^(BOOL on) { SGHapticRelaySendLockArt(); };
@@ -68,12 +68,12 @@ NSArray *SGLockScreenMotionRows(void) {
 // Below iOS 26 the section stays, with one row that says why there is nothing to pick.
 SGModRow *SGLockScreenArtworkNeedsRow(void) {
     return SGStatActionRow(@"Full-screen artwork", nil, ^NSString *{ return @"Needs iOS 26"; }, ^{
-        NSString *message = [NSString stringWithFormat:@"This iPhone has iOS %@. The lock screen takes moving artwork "
+        NSString *message = [NSString stringWithFormat:SGL(@"This iPhone has iOS %@. The lock screen takes moving artwork "
                                                        @"from apps from iOS 26 on, so the Canvas and Apple Music's animated "
-                                                       @"covers can show there once the iPhone is updated.", UIDevice.currentDevice.systemVersion];
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Needs iOS 26" message:message
+                                                       @"covers can show there once the iPhone is updated."), UIDevice.currentDevice.systemVersion];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Needs iOS 26") message:message
                                                                 preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
 }

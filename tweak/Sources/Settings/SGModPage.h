@@ -11,6 +11,8 @@
 @interface SGModRow : NSObject
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *subtitle;
+// The subtitle is in the app language already (SGL on a format, then filled in), so it is shown as it is.
+@property (nonatomic) BOOL subtitleTranslated;
 @property (nonatomic, copy) NSString *key;
 @property (nonatomic) BOOL defaultOn;
 @property (nonatomic) BOOL flag;
@@ -64,6 +66,11 @@
 // One of a few rows picked from on the page itself (an action row each): a checkmark against it while this answers
 // YES, read as the row is drawn, so its action reloads the table.
 @property (nonatomic, copy) BOOL (^checked)(void);
+// A page row's "New" capsule before its chevron, shown while this answers YES (asked as the row is drawn; a row
+// with a value, or with no room beside its title, shows none). `opened` runs when a tap opens the row's page,
+// not when search builds the page to index it.
+@property (nonatomic, copy) BOOL (^isNew)(void);
+@property (nonatomic, copy) void (^opened)(void);
 @end
 
 @interface SGModSection : NSObject

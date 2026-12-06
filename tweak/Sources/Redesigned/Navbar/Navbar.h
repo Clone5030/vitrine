@@ -7,15 +7,31 @@
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
 // Icons only on the glass bar. Off unless set; applies as soon as the bar lays out again.
 #define SGRKeyNavbarHideLabels @"spotifyglass.redesign.navbar.hideLabels"
+// The pages fade to black under the glass bar (TabBar.x, SGRBarFade). On until switched off; applies as soon as the bar
+// lays out again. Off, Spotify's own fade stays hidden too: no fade at all.
+#define SGRKeyTabBarFade @"spotifyglass.redesign.tabbar.fade"
+// Spotify's glyphs on the glass bar drawn as SF Symbols (TabBar.x, appleSymbols). Off until switched on; applies as soon as
+// the bar is refreshed. The capsule bar below iOS 26 keeps Spotify's glyphs: it learns its images from the live icon views.
+#define SGRKeyTabBarAppleIcons @"spotifyglass.redesign.tabbar.appleIcons"
 
 extern NSString *const SGRNavbarID;      // NSString, the entry's identity
 extern NSString *const SGRNavbarTitle;   // NSString, the name in the settings list and under the icon
 extern NSString *const SGRNavbarURI;     // NSString, the mod's own tabs only: what a tap opens
-extern NSString *const SGRNavbarIcon;    // NSString, an SPTEncoreIcon class method such as "podcasts", or an SF Symbol
+extern NSString *const SGRNavbarIcon;    // NSString, an SPTEncoreIcon class method such as "podcasts", or an SF Symbol;
+                                         // on one of Spotify's tabs, the icon that replaces its glyph
 extern NSString *const SGRNavbarIconSet; // NSString, SGTabIconSetSymbols when the icon is an SF Symbol; none is Encore
+extern NSString *const SGRNavbarCustomTitle; // NSString, one of Spotify's tabs only: the name that replaces its label
+// The name under a tab: the custom one on one of Spotify's tabs that has one, else SGRNavbarTitle.
+NSString *SGRNavbarShownTitle(NSDictionary *entry);
+// The entry of the bar's list that carries the rename and icon of one of Spotify's tabs, found by the label it is
+// named after. Nil with the custom bar off, or when the list does not name the tab.
+NSDictionary *SGRNavbarStockEntry(NSString *ident);
 extern NSString *const SGRNavbarHidden;  // NSNumber
 NSArray<NSDictionary *> *SGRNavbarLayout(void);
 void SGRSetNavbarLayout(NSArray<NSDictionary *> *layout);
+// The entries of the bar's list for Spotify's tabs that the user renamed or gave an icon. Cached until
+// SGRSetNavbarLayout; main thread only.
+NSArray<NSDictionary *> *SGRNavbarOwnedStock(void);
 // The tabs set apart at the trailing end of the bar (Split tabs): a list of entries of their own, apart from
 // SGRNavbarLayout's. A tab of the mod's own here is independent of the bar's; one of Spotify's can stand in one
 // place only, so it leaves the bar's list while it is here.

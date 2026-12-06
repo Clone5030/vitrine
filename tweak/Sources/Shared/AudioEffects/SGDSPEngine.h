@@ -1,6 +1,6 @@
 // The audio effects' engine, for Core Audio's render thread: one per process, fed the finished output a slice
 // at a time. It re-blocks into kSGDSPEngineBlock frames, so the sound is exactly one block late whatever the
-// slices; with every effect off and the gain at 0 dB a block passes untouched.
+// slices; with every effect off, the gain at 0 dB and the balance centred a block passes untouched.
 //
 // Threading: SGDSPEngineProcess never allocates, blocks, logs or messages; it only tries the lock the setters
 // hold for their swaps, and a block that finds it taken passes dry, as late. SGDSPEngineRestart and the
@@ -30,6 +30,9 @@ void SGDSPEngineCollect(SGDSPEngine *engine);
 #pragma mark - effects, the config side
 
 void SGDSPEngineSetOutput(SGDSPEngine *engine, double postGainDB, double limiterThresholdDB, double limiterReleaseMS);
+// -1 (all left) ... 0 ... 1 (all right). It only turns the far side down, after the effects and before the
+// limiter, moving to a new value over a block. Centred it costs nothing.
+void SGDSPEngineSetBalance(SGDSPEngine *engine, double balance);
 // gains: each band's -1 ... 1 at `frequencies` (SGDSPEffects.h, the compander).
 void SGDSPEngineSetCompander(SGDSPEngine *engine, bool on, double timeConstant, const double frequencies[7], const double gains[7]);
 void SGDSPEngineSetBassBoost(SGDSPEngine *engine, bool on, double maxGainDB);

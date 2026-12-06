@@ -1,7 +1,7 @@
 // Artist redesign: the header the playlist and album pages have. The photo runs full bleed across the top
 // of the page and dissolves into the page's field, stretching when the page is pulled down (the Kit's
 // SGRStretchHero); the name and the monthly listeners are centered on the bottom of that dissolve; and under
-// them one row -- shuffle, a white Play capsule, and Follow.
+// them one row -- an "i" that opens About, a round white Play, and Follow.
 //
 // Tree (trees/clean/artist/01.txt:37-170). The header is TemplateKit's HeaderContainer, 568pt, the first view
 // of the page's stack, holding an element view that holds the ImageHeaderView:
@@ -25,12 +25,14 @@
 // Everything else of the ImageHeaderView is drawn by nothing (an empty mask) and takes no touches: the badge,
 // Explore, and the headline go with it -- the headline's pre-save is also the list's own Release Countdown
 // section. The Kit's SGRHeaderInfo reads the name and the listeners off Spotify's concealed labels and draws
-// and fires Spotify's shuffle, play and Follow, Follow as a glyph from the collection (ArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
+// and fires Spotify's play and Follow, Follow as a glyph from the collection (ArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
 // (SGRPinnedMore) draws and fires it from the top trailing corner of the page, level with the back button.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/Navigation/Links.h"
+#import "Shared/Player/PlayerState.h"
 #import "Redesigned/Album/Album.h"
 #import "Artist.h"
 
@@ -45,7 +47,7 @@ static const CGFloat kMinCover = 80, kMinHero = 120;
 static const CGFloat kBar = 100, kFade = 150;
 
 static char kInfoKey, kHeroKey, kHeroHeightKey, kContainerHeightKey, kRowWatchedKey, kSizeKey;
-static char kTitleKey, kMetaKey, kShuffleKey, kPlayKey, kFollowKey, kArtworkKey, kMoreKey, kMoreButtonKey;
+static char kTitleKey, kMetaKey, kPlayKey, kFollowKey, kArtworkKey, kMoreKey, kMoreButtonKey;
 
 #pragma mark - Spotify's views
 
@@ -68,21 +70,47 @@ static NSString *trimmed(NSString *text) {
     return clean.length ? clean : nil;
 }
 
-static char kLogoNameKey;
+// Tells the header's round play when the player reports, so it draws Pause the moment this artist starts playing.
+@interface SGRArtistPlayWatch : NSObject <SGPlayerStateObserver>
+@property (nonatomic, weak) SGRHeaderInfo *info;
+@end
+@implementation SGRArtistPlayWatch
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    [self.info playingStateChanged];
+}
+@end
+static char kLogoNameKey, kPlayWatchKey, kLogoTokenKey;
 
-// Apple Music's logo for the artist in place of the name, where Apple Music has one. Asked once per name;
-// the catalog remembers the answer for the launch.
-static void showLogo(SGRHeaderInfo *info, NSString *name) {
-    if (!name.length || !SGEnabled(SGRKeyArtistLogo) || [objc_getAssociatedObject(info, &kLogoNameKey) isEqualToString:name]) return;
-    objc_setAssociatedObject(info, &kLogoNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+// The artist's own logo (ArtistLogo.m) in place of the name, else Apple Music's logo for the artist, where Apple Music
+// has one. Asked once per name (a pick or a removal clears the memory); the catalog remembers Apple's
+// answer for the launch. Of the answers that come back only the newest is shown.
+static NSString *artistIDOf(UIView *header);
+
+static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
+    NSString *asked = objc_getAssociatedObject(info, &kLogoNameKey);
+    if (!name.length || !SGEnabled(SGRKeyArtistLogo) || [asked isEqualToString:name]) return;
+    // After the check above: this runs at every layout of the header, and the id is a walk of the page. A page whose
+    // id is not known yet is remembered apart, and asked again only once the id is there.
+    NSString *artistID = artistIDOf(header);
+    NSString *unsure = [name stringByAppendingString:@"\n"];
+    if (!artistID && [asked isEqualToString:unsure]) return;
+    objc_setAssociatedObject(info, &kLogoNameKey, artistID ? name : unsure, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    id token = [NSObject new];
+    objc_setAssociatedObject(info, &kLogoTokenKey, token, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak SGRHeaderInfo *weakInfo = info;
-    CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
-    SGMotionArtistLogo(name, pixels, ^(UIImage *logo) {
+    void (^show)(UIImage *, NSString *) = ^(UIImage *logo, NSString *whose) {
         SGRHeaderInfo *shown = weakInfo;
-        if (!shown || ![objc_getAssociatedObject(shown, &kLogoNameKey) isEqualToString:name]) return;
+        if (!shown || objc_getAssociatedObject(shown, &kLogoTokenKey) != token) return;
         [shown showTitleImage:logo];
-        if (logo) SGLog(@"redesign artist: Apple Music's logo for %@", name);
-    });
+        if (logo) SGLog(@"redesign artist: %@ logo for %@", whose, name);
+    };
+    void (^apple)(void) = ^{
+        CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
+        SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo, @"Apple Music's"); });
+    };
+    if (!artistID || !SGRArtistHasLogo(artistID)) return apple();
+    // A file that cannot be read leaves Apple's logo.
+    SGRArtistLoadLogo(artistID, ^(UIImage *own) { if (own) show(own, @"the own"); else apple(); });
 }
 
 static NSString *firstText(UIView *root) {
@@ -100,6 +128,12 @@ static UIView *containerOf(UIView *header) {
         if ([NSStringFromClass(v.class) containsString:@"HeaderContainer"]) return v;
     }
     return nil;
+}
+
+// The page's artist id, from its URI or its ⋯ button.
+static NSString *artistIDOf(UIView *header) {
+    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    return SGRArtistID(SGRArtistPageOf(containerOf(header)), more.accessibilityIdentifier);
 }
 
 #pragma mark - the photo, full bleed
@@ -307,6 +341,51 @@ static void applyHeader(UIView *header, BOOL full) {
             UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
             return SGRArtistFollowing(weakPage, more.accessibilityIdentifier, on, ^{ [weakInfo trailingStateChanged]; });
         };
+        // The "i" opens About where Spotify's card further down the page does: the spotify:artist:<id>:about link.
+        info.infoAction = ^{
+            UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
+            NSURL *artist = SGRArtistURI(weakPage, more.accessibilityIdentifier);
+            NSURL *about = artist ? [NSURL URLWithString:[artist.absoluteString stringByAppendingString:@":about"]] : nil;
+            SGLog(@"redesign artist: About opens %@", about.absoluteString);
+            if (about) SGOpenSpotifyURI(about);
+        };
+        info.playing = ^BOOL {
+            UIView *more = SGRFindByIdentifier(weakHeader, @"Components.UI.ContextMenuButton*", &kMoreKey);
+            return SGRArtistPlaying(weakPage, more.accessibilityIdentifier);
+        };
+        SGRArtistPlayWatch *watch = [SGRArtistPlayWatch new];
+        watch.info = info;
+        objc_setAssociatedObject(info, &kPlayWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGAddPlayerStateObserver(watch);
+        // A long press of the name or the logo: choose an own logo, or remove it. Only where the logos are on.
+        info.titleMenu = ^UIMenu *{
+            NSString *artistID = weakHeader ? artistIDOf(weakHeader) : nil;
+            if (!artistID || !SGEnabled(SGRKeyArtistLogo)) return nil;
+            void (^changed)(void) = ^{
+                objc_setAssociatedObject(weakInfo, &kLogoNameKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+                if (weakHeader) applyHeader(weakHeader, YES);
+            };
+            NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
+                [UIAction actionWithTitle:@"Choose logo" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
+                    SGRArtistPickLogo(artistID, changed);
+                }]];
+            if (SGRArtistHasLogo(artistID)) {
+                BOOL white = SGRArtistLogoIsWhite(artistID);
+                UIAction *whiten = [UIAction actionWithTitle:@"White logo" image:[UIImage systemImageNamed:@"circle.lefthalf.filled"] identifier:nil handler:^(UIAction *action) {
+                    SGRArtistSetLogoWhite(artistID, !white);
+                    changed();
+                }];
+                whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
+                [actions addObject:whiten];
+                UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+                    SGRArtistRemoveLogo(artistID);
+                    changed();
+                }];
+                remove.attributes = UIMenuElementAttributesDestructive;
+                [actions addObject:remove];
+            }
+            return [UIMenu menuWithChildren:actions];
+        };
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -350,24 +429,23 @@ static void applyHeader(UIView *header, BOOL full) {
 
 // What the header shows besides its text: the logo, the buttons, More, and the watch on the buttons' row.
 static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info, NSString *name, UIView *listeners, UIColor *fieldColor) {
-    showLogo(info, name);
+    showLogo(info, name, header);
 
-    UIView *shuffle = SGRFindByIdentifier(header, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *play = SGRFindByIdentifier(header, @"header-play-button", &kPlayKey);
     UIView *follow = SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
-    [info showShuffle:shuffle play:play trailing:follow trailingFallback:nil playColor:fieldColor];
+    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    UIView *page = SGRArtistPageOf(container);
+    [info showInfoPlay:play trailing:follow trailingFallback:nil playColor:fieldColor];
 
     // More, in the top trailing corner of the page itself rather than of the container, which scrolls away
     // with the photo: pinned there it is the same button in the same place on the album and the playlist,
     // and the page keeps it however far down the list one is (issue #57).
-    UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
-    UIView *page = SGRArtistPageOf(container);
     SGRPinnedMore(page, &kMoreButtonKey, more);
     SGRPinnedBack(page, header);
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.
-    UIView *row = shuffle ?: play ?: follow;
+    UIView *row = play ?: follow;
     while (row && row.superview != header) row = row.superview;
     if (row && [row class] == UIStackView.class && !objc_getAssociatedObject(row, &kRowWatchedKey)) {
         objc_setAssociatedObject(row, &kRowWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -381,8 +459,8 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     static BOOL logged;
     if (!logged && header.window && name) {
         logged = YES;
-        SGLog(@"redesign artist: own block \"%@\", \"%@\"; shuffle %@, play %@, follow %@, more %@", name,
-              firstText(listeners) ?: @"no listeners", shuffle ? @"found" : @"missing", play ? @"found" : @"missing",
+        SGLog(@"redesign artist: own block \"%@\", \"%@\"; play %@, follow %@, more %@", name,
+              firstText(listeners) ?: @"no listeners", play ? @"found" : @"missing",
               follow ? @"found" : @"missing", more ? @"found" : @"missing");
     }
 }

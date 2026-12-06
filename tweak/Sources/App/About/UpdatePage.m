@@ -85,7 +85,7 @@ static NSString *longDate(NSString *published) {    // 18 September 2026
 
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Updates";
+    self.title = SGL(@"Updates");
     _groups = [self build];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(checkLanded)
                                                name:SGUpdateCheckedNotification object:nil];
@@ -113,37 +113,38 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
 - (NSString *)introText {
     SGUpdateRelease *newest = SGUpdateNewestRelease();
     if (!newest) return SGUpdateChecked()
-        ? [NSString stringWithFormat:@"This build is %s. GitHub has no newer release.", SG_VERSION]
-        : [NSString stringWithFormat:@"This build is %s. Nothing has been asked of GitHub yet.", SG_VERSION];
+        ? [NSString stringWithFormat:SGL(@"This build is %s. GitHub has no newer release."), SG_VERSION]
+        : [NSString stringWithFormat:SGL(@"This build is %s. Nothing has been asked of GitHub yet."), SG_VERSION];
     NSString *date = longDate(newest.date);
-    NSString *when = date.length ? [@" came out on " stringByAppendingString:date] : @" is out";
     if (SGUpdateVersion())
-        return [NSString stringWithFormat:@"%@%@, and this build is %s. Everything in between is below.",
-                newest.version, when, SG_VERSION];
-    return [NSString stringWithFormat:@"This build, %s, is GitHub's newest release; it%@. What went into it is below.",
-            SG_VERSION, when];
+        return date.length
+            ? [NSString stringWithFormat:SGL(@"%@ came out on %@, and this build is %s. Everything in between is below."), newest.version, date, SG_VERSION]
+            : [NSString stringWithFormat:SGL(@"%@ is out, and this build is %s. Everything in between is below."), newest.version, SG_VERSION];
+    return date.length
+        ? [NSString stringWithFormat:SGL(@"This build, %s, is GitHub's newest release; it came out on %@. What went into it is below."), SG_VERSION, date]
+        : [NSString stringWithFormat:SGL(@"This build, %s, is GitHub's newest release; it is out. What went into it is below."), SG_VERSION];
 }
 
 // The three rows at the top, then a section per release and heading: "0.19.0 · Features".
 - (NSArray<SGUpdateGroup *> *)build {
     NSMutableArray<SGUpdateGroup *> *groups = [NSMutableArray array];
     SGUpdateRow *check = [SGUpdateRow new];
-    check.title = @"Check now";
+    check.title = SGL(@"Check now");
     check.symbol = @"arrow.clockwise";
-    check.value = ^NSString *{ return SGUpdateStatus(); };
+    check.value = ^NSString *{ return SGL(SGUpdateStatus()); };
     check.action = ^{ SGCheckForUpdate(YES); };
     NSMutableArray<SGUpdateRow *> *top = [NSMutableArray arrayWithObject:check];
     SGUpdateRelease *newest = SGUpdateNewestRelease();
     if (SGUpdateVersion() && newest.url.length)
-        [top addObject:linkRow([@"Get " stringByAppendingString:newest.version],
-                               newest.prerelease ? @"A beta, on GitHub with its .deb" : @"The release on GitHub, where its .deb is",
+        [top addObject:linkRow([NSString stringWithFormat:SGL(@"Get %@"), newest.version],
+                               SGL(newest.prerelease ? @"A beta, on GitHub with its .deb" : @"The release on GitHub, where its .deb is"),
                                @"arrow.down.circle", newest.url)];
-    if (SGRepoURL) [top addObject:linkRow(@"All releases", @"Every version, this one and the ones before it",
+    if (SGRepoURL) [top addObject:linkRow(SGL(@"All releases"), SGL(@"Every version, this one and the ones before it"),
                            @"clock.arrow.circlepath", [SGRepoURL stringByAppendingString:@"/releases"])];
     [groups addObject:group(nil, top)];
 
     SGUpdateRow *notice = [SGUpdateRow new];
-    notice.title = @"Auto check updates";
+    notice.title = SGL(@"Auto check updates");
     notice.symbol = @"bell";
     notice.key = SGKeyUpdateNotice;
     [groups addObject:group(nil, @[notice])];
@@ -166,8 +167,8 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
         NSString *date = shortDate(release.date);
         if (!kinds.count) {
             SGUpdateRow *empty = [SGUpdateRow new];
-            empty.title = @"Nothing written down";
-            empty.subtitle = release.url.length ? @"Tap to read the release on GitHub" : nil;
+            empty.title = SGL(@"Nothing written down");
+            empty.subtitle = release.url.length ? SGL(@"Tap to read the release on GitHub") : nil;
             if (release.url.length) empty.action = ^{ SGOpenURL(release.url); };
             [groups addObject:group([NSString stringWithFormat:@"%@%@", release.version,
                                      date.length ? [@" · " stringByAppendingString:date] : @""], @[empty])];
@@ -175,7 +176,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
         }
         [kinds enumerateObjectsUsingBlock:^(NSString *kind, NSUInteger i, BOOL *stop) {
             // The date goes on the first heading of a release, so several releases read as dated blocks.
-            NSString *title = [NSString stringWithFormat:@"%@ · %@%@", release.version, kind,
+            NSString *title = [NSString stringWithFormat:@"%@ · %@%@", release.version, SGL(kind),
                                i == 0 && date.length ? [@" · " stringByAppendingString:date] : @""];
             [groups addObject:group(title, byKind[kind])];
         }];
@@ -251,7 +252,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
     NSString *title = _groups[(NSUInteger)section].title;
-    return title ? SGSectionHeader(table, title) : nil;
+    return title ? SGSectionHeaderAsIs(table, title) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {

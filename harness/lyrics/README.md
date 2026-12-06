@@ -35,8 +35,8 @@ The fixtures are real TTML and LRC with every word swapped for filler of the sam
 Lines timed by the line light up whole; `-spotifyglass.lyricsSimulateWords 1` sweeps them on the
 estimate instead, as the Lyrics page's switch does. Untimed lyrics show every line lit, whatever `-at`.
 
-Run it on an iOS 26 simulator, by UDID: iOS 27 refuses an app without a scene delegate and crashes it
-at launch. `-dumpTo PATH` writes the dump to a file, for when `--console` shows nothing.
+Run it on an iOS 26 or later simulator, by UDID. `-dumpTo PATH` writes the dump to a file, for when
+`--console` shows nothing.
 
 A real file goes in with `-file /path/song.ttml`: the simulator reads the Mac's paths.
 

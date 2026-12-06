@@ -17,13 +17,13 @@ static NSArray<NSString *> *actionNames(void) {
 
 static void say(NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
 static BOOL headTracking(void) {
     if (SGHeadGesturesAvailable()) return YES;
-    say(@"No head tracking", @"This iPhone cannot read the motion of headphones.");
+    say(SGL(@"No head tracking"), SGL(@"This iPhone cannot read the motion of headphones."));
     return NO;
 }
 
@@ -38,15 +38,15 @@ static BOOL anythingLearned(void) {
 
 // Both learned sizes back to the defaults, asked first; `done` runs once they are.
 static void forget(void (^done)(void)) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Forget your nod and shake?"
-        message:@"Both go back to the default sizes. You can teach them again." preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Forget" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Forget your nod and shake?")
+        message:SGL(@"Both go back to the default sizes. You can teach them again.") preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Forget") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         SGSetInt(SGKeyHeadNod, 0);
         SGSetInt(SGKeyHeadShake, 0);
         SGHeadGesturesSettingsChanged();
         done();
     }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -91,9 +91,9 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
             trying = NO;
             tried = gesture == SGHeadGestureDoubleNod ? @"Nod twice" : gesture == SGHeadGestureShake ? @"Head shake" : heard ? @"Nothing" : @"No motion";
             SGHeadGesturesCue(gesture != SGHeadGestureNone ? SGHeadCueWorked : SGHeadCueFailed);
-            NSString *spoken = gesture != SGHeadGestureNone ? [@"Picked up: " stringByAppendingString:tried]
-                             : heard ? @"Picked up nothing. Try a bigger move, or raise Sensitivity."
-                                     : @"No motion came. Put in AirPods that track head motion.";
+            NSString *spoken = gesture != SGHeadGestureNone ? [NSString stringWithFormat:SGL(@"Picked up: %@"), SGL(tried)]
+                             : heard ? SGL(@"Picked up nothing. Try a bigger move, or raise Sensitivity.")
+                                     : SGL(@"No motion came. Put in AirPods that track head motion.");
             UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, spoken);
             [page.tableView reloadData];
         });

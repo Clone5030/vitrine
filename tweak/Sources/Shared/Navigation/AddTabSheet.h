@@ -13,6 +13,8 @@ extern NSString *const SGTabIconSet;   // SGTabIconSetSymbols (TabIcons.h) for a
 // the tab when Add is tapped, then the sheet goes; Cancel hands back nothing.
 void SGPresentAddTabSheet(UIViewController *owner, NSArray<NSDictionary *> *presets, void (^add)(NSDictionary *tab));
 // The same sheet as Edit Tab, over `tab` (the keys above): Save hands the tab back as it now is, and a Remove
-// Tab row under the rest runs `remove` once an action sheet has asked.
+// Tab row under the rest runs `remove` once an action sheet has asked. A `tab` with no SGTabURI is one of Spotify's
+// own: the sheet shows its name and icon only (no SGTabIcon: Spotify's glyph), hands back SGTabTitle as typed, empty
+// for Spotify's own name, and no SGTabURI, and the last row is Reset, which runs `remove` at once.
 void SGPresentEditTabSheet(UIViewController *owner, NSArray<NSDictionary *> *presets, NSDictionary *tab,
                            void (^save)(NSDictionary *tab), void (^remove)(void));
