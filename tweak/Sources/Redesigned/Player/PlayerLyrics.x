@@ -200,7 +200,12 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     // The thumbnail takes the title's own leading edge, so the two line up down the page.
     CGFloat leading = title ? CGRectGetMinX(untransformed(title, host)) : CGRectGetMinX(area) + SGRSideMargin;
     l.cover = cover;
-    l.thumb = CGRectMake(leading, CGRectGetMinY(area) + kThumbTop, kThumbSide, kThumbSide);
+    // Never over the header row: in an iPad's player column the nearest view as wide as the player is the whole
+    // column, so the band began at its top and the thumbnail and title covered the header's buttons.
+    UIView *header = sg_header.viewIfLoaded;
+    CGFloat bandTop = CGRectGetMinY(area);
+    if (header.window == host.window) bandTop = MAX(bandTop, CGRectGetMaxY(untransformed(header, host)));
+    l.thumb = CGRectMake(leading, bandTop + kThumbTop, kThumbSide, kThumbSide);
     // Beside the thumbnail when the title can be moved clear of it, under it when it cannot be found.
     CGFloat top = title ? CGRectGetMidY(l.thumb) - row.size.height / 2 : CGRectGetMaxY(l.thumb) + SGRGrid;
     l.lift = top - CGRectGetMinY(row);

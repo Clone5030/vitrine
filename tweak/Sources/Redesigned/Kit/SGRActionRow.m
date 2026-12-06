@@ -562,6 +562,8 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
         CGRect inWindow = [page convertRect:page.bounds toView:nil];
         BOOL displaced = SGBelowiOS26() && CGRectGetMinY(inWindow) > 1 && fabs(inWindow.size.width - page.bounds.size.width) > 0.5;
         if (!displaced) y = [page convertPoint:CGPointMake(0, y) fromView:nil].y;
+        // An iPad's page column starts below the status bar: centred in the navigation bar, as Spotify's back button is.
+        if (y < 0) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
     }
     // A page in a sheet (the Add songs sheet's Find) has no status bar over it: its bar is the sheet's own row,
     // kSheetBarHeight high, with the circle centred in it.

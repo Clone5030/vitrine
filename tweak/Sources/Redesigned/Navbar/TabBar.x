@@ -401,6 +401,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     // isEnabled]), so a phone in light mode had it light over Spotify's black. Spotify is dark whatever
     // the system is, and so is the bar.
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // An iPad's regular width puts each title beside its icon; the capsule is laid out for the title under it.
+    if (@available(iOS 17.0, *)) bar.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
     bar.delegate = bar;
     bar.stockBar = stockBar;
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:bar action:@selector(held:)];
