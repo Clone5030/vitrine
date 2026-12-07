@@ -111,8 +111,11 @@ static void post(void) {
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     __block NSString *where = @"?";
     __block NSString *song = @"?";
+    __block NSString *screen = @"?";
     dispatch_sync(dispatch_get_main_queue(), ^{
         where = UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? @"in front" : @"in the background";
+        UIApplicationState appState = UIApplication.sharedApplication.applicationState;
+        screen = [NSString stringWithFormat:@"%@, protected data %@", appState == UIApplicationStateActive ? @"active" : appState == UIApplicationStateInactive ? @"inactive" : @"background", UIApplication.sharedApplication.isProtectedDataAvailable ? @"available (unlocked)" : @"unavailable (locked)"];
         SPTPlayerState *state = SGPlayerState();
         song = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
     });
@@ -125,6 +128,7 @@ static void post(void) {
     [body appendFormat:@"Lead %.2f s (target %.2f s), separated ahead %.2f s, %.1f s dropped, %llu frames played dry, %llu windows and %llu failures in all, %.1f s short of vocals\n",
          stats.lead, stats.targetLead, stats.ready, stats.dropped, stats.dryFrames, stats.windows, stats.failures, stats.budgetSpent];
     [body appendFormat:@"Device: thermal %s · %@\n", SGSingThermalName(), SGSingMemoryText()];
+    [body appendFormat:@"Screen: %@\n", screen];
     [body appendString:@"Events:\n"];
     [body appendString:eventLines.count ? [eventLines componentsJoinedByString:@"\n"] : @"none"];
     [body appendString:@"\nChunks (newest last):\n"];
