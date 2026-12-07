@@ -19,10 +19,12 @@
 #import "Shared/Player/PlayerState.h"
 
 // How deep and how wide the walk goes. Bounded so a pass stays cheap on a low-power phone.
-static const NSUInteger kMaxDepth = 6;
-static const NSUInteger kMaxObjects = 1500;
-static const NSUInteger kMaxWords = 48;          // 384 bytes scanned per object
-static const NSUInteger kMaxLogged = 24;         // candidates reported per pass
+enum {
+    kMaxDepth = 6,
+    kMaxObjects = 1500,
+    kMaxWords = 48,          // 384 bytes scanned per object
+    kMaxLogged = 24          // candidates reported per pass
+};
 
 static BOOL sgRead(uintptr_t address, void *buffer, size_t size) {
     if (address < 0x10000) return NO;
@@ -53,16 +55,17 @@ static BOOL sgLooksLikeBlock(const uint64_t *words) {
 static void sgScanFrom(id root, NSString *rootName, double expected, NSMutableArray<NSString *> *hits,
                        NSMutableArray<NSString *> *blocks) {
     if (!root || hits.count >= kMaxLogged) return;
+    // The queue carries boxed pointers, never ids: a wrong guess at an object must not be sent
+    // retain (array storage) or any other message.
     NSMapTable *visited = [NSMapTable strongToStrongObjectsMapTable];
-    NSMutableArray<id> *queue = [NSMutableArray arrayWithObject:root];
+    NSMutableArray<NSNumber *> *queue = [NSMutableArray arrayWithObject:@((uintptr_t)root)];
     NSMutableArray<NSString *> *paths = [NSMutableArray arrayWithObject:rootName];
     NSMutableArray<NSNumber *> *depths = [NSMutableArray arrayWithObject:@0];
     NSUInteger seen = 0;
     while (queue.count && seen < kMaxObjects && hits.count < kMaxLogged) {
-        id object = queue.firstObject;   [queue removeObjectAtIndex:0];
+        uintptr_t base = queue.firstObject.unsignedLongLongValue; [queue removeObjectAtIndex:0];
         NSString *path = paths.firstObject; [paths removeObjectAtIndex:0];
         NSUInteger depth = depths.firstObject.unsignedIntegerValue; [depths removeObjectAtIndex:0];
-        uintptr_t base = (uintptr_t)object;
         if ([visited objectForKey:@(base)]) continue;
         [visited setObject:@YES forKey:@(base)];
         seen++;
@@ -88,7 +91,7 @@ static void sgScanFrom(id root, NSString *rootName, double expected, NSMutableAr
         for (NSUInteger i = 1; i < kMaxWords; i++) {
             uintptr_t word = (uintptr_t)words[i];
             if (sgLooksLikeObject(word) && ![visited objectForKey:@(word)]) {
-                [queue addObject:(id)word];
+                [queue addObject:@(word)];
                 [paths addObject:[NSString stringWithFormat:@"%@+0x%lx>", path, (unsigned long)(i * 8)]];
                 [depths addObject:@(depth + 1)];
             }
