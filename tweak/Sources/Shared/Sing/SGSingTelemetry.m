@@ -116,6 +116,10 @@ static void post(void) {
         where = UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? @"in front" : @"in the background";
         UIApplicationState appState = UIApplication.sharedApplication.applicationState;
         screen = [NSString stringWithFormat:@"%@, protected data %@", appState == UIApplicationStateActive ? @"active" : appState == UIApplicationStateInactive ? @"inactive" : @"background", UIApplication.sharedApplication.isProtectedDataAvailable ? @"available (unlocked)" : @"unavailable (locked)"];
+        UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+        float level = UIDevice.currentDevice.batteryLevel;
+        UIDeviceBatteryState power = UIDevice.currentDevice.batteryState;
+        screen = [screen stringByAppendingFormat:@", battery %@ %@", level < 0 ? @"unknown" : [NSString stringWithFormat:@"%.0f%%", level * 100], power == UIDeviceBatteryStateCharging ? @"charging" : power == UIDeviceBatteryStateFull ? @"full (plugged in)" : power == UIDeviceBatteryStateUnplugged ? @"unplugged" : @"state unknown"];
         SPTPlayerState *state = SGPlayerState();
         song = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
     });
