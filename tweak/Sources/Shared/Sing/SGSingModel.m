@@ -34,16 +34,38 @@ typedef struct {
 // The repo's folders (each with the README's table and, for the light one, a manifest.json; upload those exact
 // files, as a recompile changes coremldata.bin), the weights last so the small files fail first.
 enum { kFileCount = 5 };
-// The full model is anvuew's BS-RoFormer karaoke at a 3.75-second window (its lead is what Sing takes out), the compiled
-// model's five files from this repo's anvuew-ane-3p75s-model release (kAnvuewRelease; the path's "/" is "__" there).
-static const SGSingFile kFullFiles[kFileCount] = {
+// The full models are anvuew's BS-RoFormer karaoke at four window lengths (its lead is what Sing takes out), each one's
+// compiled five files from its own release of this repo (the path's "/" is "__" there). Test build: all four are
+// listed in Settings and each lives in a folder of its own.
+static const SGSingFile k35Files[kFileCount] = {
+    {@"metadata.json", 2286, "f74a8373fa18b2efe895a4e527c791dfda5c1984d8296a3bbc7b4ec26b945aea"},
+    {@"coremldata.bin", 431, "79b18ea04db1275a62768d4b516cebb641f3ffea92a88f894dd104dce5c57f5d"},
+    {@"analytics/coremldata.bin", 243, "e9e430697ad8075702496f54d17bbd5fa21ee2dc84d345cc20461ef1804a927c"},
+    {@"model.mil", 2718285, "c44e8c566be1adda180b2fa3980b3aaa4e44e47932b311fef6a627d46a1c386d"},
+    {@"weights/weight.bin", 108012260, "d45eb8e2281993ea91dba3c891c0cf6ea66be3f1a163d2b3b7d94204e07c8a46"},
+};
+static const SGSingFile k3Files[kFileCount] = {
+    {@"metadata.json", 2286, "5ccf74039b41992d0483a2b51940df5007d662a55e67de208d3360f4c62aa9df"},
+    {@"coremldata.bin", 431, "d33acbb0379358c52481d609a5373cca9dde3238bde96b8af80228601f01d0fc"},
+    {@"analytics/coremldata.bin", 243, "204c7af599e61a61cf9dba87d0a933c2b6a8c4fe609b5a20869e54423c9aa93e"},
+    {@"model.mil", 2718279, "b53d310ede94e34bc49541e2c72dcc58639d520e71cd08cae54f341eeddd3582"},
+    {@"weights/weight.bin", 107126606, "53a8f6f30ff78d06310eb18a5bb4529f0f250438a94da7d57cb048c568ea8427"},
+};
+static const SGSingFile k375Files[kFileCount] = {
     {@"metadata.json", 2286, "874511012bc8afd98e637d9eda73909bf90955a6edc0a2446d7357f08a9fb58a"},
     {@"coremldata.bin", 431, "7200b45752fe4fa198b6e1b8d0d3cf64546c01c4cda1a28b2dd0ee0b93a1fb06"},
     {@"analytics/coremldata.bin", 243, "ea1bf6be5f820f82b02cf394b52abd1df87ff843dd1967220923774333888439"},
     {@"model.mil", 2718290, "681006ece32250a3caa234403961f96b98d88cea1998e7b801610baaed3b846c"},
     {@"weights/weight.bin", 108456784, "79e626d1daade43c615eb791391bc0eda008b8a032a4dbc3e17ec93bea59b4f9"},
 };
-static NSString *const kAnvuewRelease = @"https://github.com/Clone5030/vitrine/releases/download/anvuew-ane-3p75s-model/";
+static const SGSingFile k4Files[kFileCount] = {
+    {@"metadata.json", 2286, "57ea97f04565cadbbe344624c58a6db8b83f06dbf441c4907f02e5ad5ddc6020"},
+    {@"coremldata.bin", 431, "b2d9508846fa256493491d7fd19fd76a0a4bef813996d4d6299bd77a4195fc55"},
+    {@"analytics/coremldata.bin", 243, "fb7c7863ac5a6c8b207d8fe147764284eb63e0799fec015da3f8d89fe5197e45"},
+    {@"model.mil", 2718292, "dfc4540c979c407323f79264da312ac530cc5f67063a7b12b2fab793e67693df"},
+    {@"weights/weight.bin", 108915410, "5741039787d3a14bc78b9039824117bde6cc213f71a9d6f99b311741a4c516b2"},
+};
+static NSString *const kReleaseBase = @"https://github.com/Clone5030/vitrine/releases/download/";
 // Mini-BS-RoFormer-18M's vocals, harness/sing/export_light.py.
 static const SGSingFile kLightFiles[kFileCount] = {
     {@"metadata.json", 2383, "757200c870bd4c5e5b70130c9edbd60029bd81c779b504c57ddcd624597f30e9"},
@@ -58,13 +80,16 @@ typedef struct {
     NSString *__unsafe_unretained staging;     // its download's folder in Sing/, and its resume data's prefix
     NSString *__unsafe_unretained pausedKey;   // bytes a stopped download kept, for the row that offers to carry on
     const SGSingFile *files;
+    NSString *__unsafe_unretained release;      // the repo release the five files come from, nil for the Hugging Face folder
 } SGSingModelFiles;
 
 // Indexed by SGSingModelKind. The full model's names are the ones it had before there was a choice.
 static const SGSingModelFiles kModels[] = {
-    // A folder of its own: the two-second model that was separator-ane.mlmodelc stays on the phone, untouched.
-    {@"separator-anvuew-3p75s.mlmodelc", @"download-anvuew-3p75s", @"spotifyglass.sing.anvuew3p75s.downloadPaused", kFullFiles},
-    {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles},
+    {@"separator-anvuew-3p5s.mlmodelc", @"download-anvuew-3p5s", @"spotifyglass.sing.anvuew3p5s.downloadPaused", k35Files, @"anvuew-ane-3p5s-model"},
+    {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles, nil},
+    {@"separator-anvuew-3s.mlmodelc", @"download-anvuew-3s", @"spotifyglass.sing.anvuew3s.downloadPaused", k3Files, @"anvuew-ane-3s-model"},
+    {@"separator-anvuew-3p75s.mlmodelc", @"download-anvuew-3p75s", @"spotifyglass.sing.anvuew3p75s.downloadPaused", k375Files, @"anvuew-ane-3p75s-model"},
+    {@"separator-anvuew-4s.mlmodelc", @"download-anvuew-4s", @"spotifyglass.sing.anvuew4s.downloadPaused", k4Files, @"anvuew-ane-4s-model"},
 };
 // The old model's, checked by size only: it was checked as it came in.
 static const SGSingFile kOldFiles[] = {
@@ -81,7 +106,8 @@ NSString *const SGSingChangedNotification = @"SGSingChangedNotification";
 static NSUInteger sg_modelGeneration;
 
 SGSingModelKind SGSingChosenModel(void) {
-    return [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel] == SGSingModelLight ? SGSingModelLight : SGSingModelFull;
+    NSInteger kind = [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel];
+    return kind >= SGSingModelFull && kind < SGSingModelCount ? (SGSingModelKind)kind : SGSingModelFull;
 }
 
 static const SGSingModelFiles *chosen(void) {
@@ -184,7 +210,7 @@ static BOOL sg_waitingForNetwork;   // offline, or on cellular unless allowed: t
 static BOOL sg_cellular;            // the download may use cellular and Low Data Mode networks
 static BOOL sg_checking;            // the weights' checksum is being read
 // Removals of each model (kModels' order), main thread: a stopped download's late resume data checks it.
-static NSUInteger sg_removals[2];
+static NSUInteger sg_removals[SGSingModelCount];
 
 @implementation SGSingDownloader {
     NSURLSession *_session;
@@ -244,8 +270,8 @@ static NSUInteger sg_removals[2];
 
 - (NSURL *)fileURL {
     NSString *path = self.model->files[self.file].path;
-    if (self.model == &kModels[SGSingModelFull]) {
-        return [NSURL URLWithString:[kAnvuewRelease stringByAppendingString:[path stringByReplacingOccurrencesOfString:@"/" withString:@"__"]]];
+    if (self.model->release) {
+        return [NSURL URLWithString:[[kReleaseBase stringByAppendingFormat:@"%@/", self.model->release] stringByAppendingString:[path stringByReplacingOccurrencesOfString:@"/" withString:@"__"]]];
     }
     return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", kRepo, self.model->folder, path]];
 }
@@ -572,10 +598,6 @@ static NSArray<NSURL *> *filesOf(const SGSingModelFiles *model) {
     return urls;
 }
 
-static const SGSingModelFiles *unchosen(void) {
-    return &kModels[SGSingChosenModel() == SGSingModelFull ? SGSingModelLight : SGSingModelFull];
-}
-
 static void removeModel(const SGSingModelFiles *model) {
     sg_removals[model - kModels]++;
     long long freed = 0;
@@ -594,15 +616,20 @@ void SGSingDeleteModel(void) {
 long long SGSingOtherModelBytes(void) {
     NSFileManager *files = NSFileManager.defaultManager;
     long long bytes = 0;
-    for (NSURL *url in filesOf(unchosen())) {
-        if ([files fileExistsAtPath:url.path]) bytes += bytesIn(url);
+    for (int k = 0; k < SGSingModelCount; k++) {
+        if (k == (int)SGSingChosenModel()) continue;
+        for (NSURL *url in filesOf(&kModels[k])) {
+            if ([files fileExistsAtPath:url.path]) bytes += bytesIn(url);
+        }
     }
     return bytes;
 }
 
-// No download of it runs: choosing the other model stopped it.
+// No download of it runs: choosing another model stopped it. Removes every model but the chosen one.
 void SGSingDeleteOtherModel(void) {
-    removeModel(unchosen());
+    for (int k = 0; k < SGSingModelCount; k++) {
+        if (k != (int)SGSingChosenModel()) removeModel(&kModels[k]);
+    }
 }
 
 void SGSingRemoveOldModel(void) {
