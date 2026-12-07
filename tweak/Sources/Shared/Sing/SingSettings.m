@@ -249,11 +249,14 @@ UIViewController *SGSingSettingsPage(void) {
         row.checked = ^BOOL { return SGSingChosenModel() == kind; };
         return row;
     };
-    SGModRow *full = choice(@"Best quality", @"The full model, %@: the cleanest result, for recent iPhones", SGSingModelFull);
+    SGModRow *full = choice(@"Test: 3.5 s window", @"anvuew karaoke, 3.5 s window, %@ (the default)", SGSingModelFull);
     SGModRow *light = choice(@"Light", @"A small model, %@, for older iPhones: more of the voice is left in, and the music dips under it",
                              SGSingModelLight);
+    SGModRow *m3s = choice(@"Test: 3 s window", @"anvuew karaoke, 3 s window, %@", SGSingModelAnvuew3s);
+    SGModRow *m375 = choice(@"Test: 3.75 s window", @"anvuew karaoke, 3.75 s window, %@", SGSingModelAnvuew3p75s);
+    SGModRow *m4s = choice(@"Test: 4 s window", @"anvuew karaoke, 4 s window, %@", SGSingModelAnvuew4s);
     SGModRow *other = SGStatActionRow(@"Remove the other model", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
-        NSString *name = SGL(SGSingChosenModel() == SGSingModelFull ? @"Light" : @"Best quality");
+        NSString *name = SGL(@"The other models");
         ask(SGL(@"Remove the other model?"), [NSString stringWithFormat:SGL(@"%@ is not in use. Removing it frees %@, and choosing it again downloads it again."),
                                          name, bytes(SGSingOtherModelBytes())],
             SGL(@"Remove"), YES, ^{
@@ -280,7 +283,7 @@ UIViewController *SGSingSettingsPage(void) {
                                     @"Readies the Neural Engine in the background after Vitrine or iOS updates, so Karaoke starts at full speed", SGKeySingPrepareAhead);
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Voice model", @[full, light, model, remove, other],
+        SGNotedSection(@"Voice model", @[full, m3s, m375, m4s, light, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
         SGSection(nil, @[spatial]),
