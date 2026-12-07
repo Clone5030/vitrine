@@ -314,6 +314,7 @@ static void expand(UICollectionViewCell *cell) {
     if (rootAfter != rootBefore) isDJ = sectionContainsDJ(cell, rootAfter);
     NSString *rootName = nil;
     SGRHomeKind kind = kindOf(content, &rootName, isDJ);
+    if (kind == SGRHomeKindDrop && SGRHomeFollowingFeed(cell)) kind = SGRHomeKindKeep;
     BOOL collapsed = objc_getAssociatedObject(cell, &kCollapsedKey) != nil;
     if (kind == SGRHomeKindDrop) {
         collapse(cell, MAX(1, result.size.height));
