@@ -1,0 +1,58 @@
+name: Convert anvuew BS-Kar karaoke, 3.75 s window (Neural Engine)
+
+on:
+  push:
+    branches: [anvuew-3p75s]
+    paths:
+      - scripts/convert-anvuew-3p75s/**
+      - .github/workflows/convert-anvuew-3p75s.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install "numpy<2" torch==2.4.0 torchaudio==2.4.0 coremltools==8.3 librosa einops rotary-embedding-torch beartype pyyaml packaging
+      - name: Fetch the model and its source
+        run: |
+          mkdir -p work && cd work
+          git clone --depth 1 https://github.com/ZFTurbo/Music-Source-Separation-Training msst
+          REV=main
+          curl -fL -o model.ckpt https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/$REV/karaoke_bs_roformer_anvuew.ckpt
+          curl -fL -o cfg.yaml https://huggingface.co/anvuew/karaoke_bs_roformer/raw/$REV/karaoke_bs_roformer_anvuew.yaml
+          shasum -a 256 model.ckpt
+      - name: Convert
+        run: |
+          cd work
+          cp ../scripts/convert-anvuew-3p75s/ane.py .
+          set -o pipefail
+          WIN=3.75 MSST=msst python ane.py 2>&1 | tee convert.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anvuew-ane-3p75s-coreml
+          path: |
+            work/assets
+            work/convert.log
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd work
+          NOTES="3.75 s window (T=376) of the anvuew BS-RoFormer karaoke as Sing's lead/backing stage: compiled Core ML, the mlmodelc files with / written as __."
+          gh release view anvuew-ane-3p75s-model >/dev/null 2>&1 || gh release create anvuew-ane-3p75s-model --target "$GITHUB_SHA" --title anvuew-ane-3p75s-model --notes "$NOTES"
+          gh release upload anvuew-ane-3p75s-model assets/* --clobber
+          # The app's own loader takes a zip of the mlpackage's contents (it compiles on the phone): pack it,
+          # print its size and SHA-256 for the app's check, and attach it to the same release.
+          (cd karaoke-anvuew.mlpackage && zip -qr ../anvuew-ane-3p75s.mlpackage.zip .)
+          echo "ZIP anvuew-ane-3p75s.mlpackage.zip size $(stat -f%z anvuew-ane-3p75s.mlpackage.zip) sha256 $(shasum -a 256 anvuew-ane-3p75s.mlpackage.zip | cut -d' ' -f1)"
+          gh release upload anvuew-ane-3p75s-model anvuew-ane-3p75s.mlpackage.zip --clobber
