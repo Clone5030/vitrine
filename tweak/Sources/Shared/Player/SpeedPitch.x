@@ -67,6 +67,7 @@
 #import "Headers/SPTPlayer.h"
 #import "PlayerState.h"
 #import "SpeedPitch.h"
+#import "SGMixerLimit.h"
 #import "SGTimePitch.h"
 #import "Shared/Lossless/SGAnchor.h"
 
@@ -1177,6 +1178,7 @@ void SGSetPlayerSpeed(double speed) {
     os_unfair_lock_unlock(&sg_clockLock);
     sg_speed = (float)speed;
     storeFloat(&sg_speedBits, sg_speed);
+    SGMixerLimitSetSpeed(sg_speed);
     apply();
 }
 
@@ -1306,6 +1308,7 @@ static void rebind(void) {
             }
         }
         if (!sg_setProperty) SGLog(@"redesign speed: Spotify's AudioUnitSetProperty could be neither rebound nor hooked, the menu offers pitch only");
+        else SGMixerLimitInstall();
     });
 }
 
@@ -1388,10 +1391,11 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
 }
 %end
 
-// Away from 1x, Spotify's core cannot keep up and stalls: the driver queue empties, the mixer hands over zeros
-// and the core reports speed 0 at the place it stopped, then resumes from there (notes/speed-rebuffer.md). Its
-// clock is right and the own one, which counted the zeros, is ahead. Each stall report hands the clock back to
-// Spotify's, and the report that resumes starts it over at the right place.
+// Above 1.2x, unless SGMixerLimit.m reached Spotify's mixer limit, Spotify's core cannot keep up and stalls: the
+// driver queue empties, the mixer hands over zeros and the core reports speed 0 at the place it stopped, then
+// resumes from there (notes/speed-rebuffer.md). Its clock is right and the own one, which counted the zeros, is
+// ahead. Each stall report hands the clock back to Spotify's, and the report that resumes starts it over at the
+// right place.
 @interface SGSpeedObserver : NSObject <SGPlayerStateObserver>
 @end
 
