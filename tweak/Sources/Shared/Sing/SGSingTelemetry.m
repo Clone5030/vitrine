@@ -71,6 +71,7 @@ static NSString *modelName(void) {
         case SGSingModelAnvuew3s: return @"3 s window (anvuew)";
         case SGSingModelAnvuew3p75s: return @"3.75 s window (anvuew)";
         case SGSingModelAnvuew4s: return @"4 s window (anvuew)";
+        case SGSingModelKim: return @"Kim's model, 2 s window (Kimberley Jensen, as on main)";
         case SGSingModelLight: return @"light model (Mini-BS-RoFormer)";
         default: return @"unknown";
     }
