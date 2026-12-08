@@ -584,12 +584,10 @@ static void standInForQueue(SPTEncoreIconView *icon) {
 #pragma mark - the row
 
 static UIView *connectGlyphIn(UIView *holder) {
-    __block UIView *glyph = nil;
-    SGForEachView(holder, ^(UIView *view) {
-        if (!glyph && [view isKindOfClass:UIImageView.class] && ![view isKindOfClass:SGRGlyphView.class]
-            && view.bounds.size.width > 0 && view.bounds.size.width <= kGlyphMaxWidth) glyph = view;
+    return SGFirstView(holder, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UIImageView.class] && ![view isKindOfClass:SGRGlyphView.class] &&
+               view.bounds.size.width > 0 && view.bounds.size.width <= kGlyphMaxWidth;
     });
-    return glyph;
 }
 
 // Compact now-playing bar only, on iOS 18 Legacy Glass: draw Apple's AirPlay

@@ -524,7 +524,7 @@ CGColorRef SGRSheetCardFill(void) {
 // device menu's -- fills its host. That one is not a card: tinted like one it laid a white 12% film over the whole
 // page, so it goes clear with the rest of the sheet's grey.
 BOOL SGRIsSwiftUICard(UIView *view) {
-    if (![NSStringFromClass(view.class) hasPrefix:@"SwiftUI"]) return NO;
+    if (!SGClassStartsWith(view.class, @"SwiftUI")) return NO;
     UIView *host = view.superview;
     CGSize size = view.bounds.size;
     if (host && size.width >= 1 && size.height >= 200 && size.width >= host.bounds.size.width - 1) return NO;
@@ -726,7 +726,7 @@ static char kSheetChromeGlassKey, kSheetOriginalKey, kShadowHeldKey, kQueueSheet
 // UIKit's shadow round a presented sheet: the UIDropShadowView the pane sits in, a few plain views up.
 static UIView *dropShadowOf(UIView *v) {
     for (UIView *up = v.superview; up && ![up isKindOfClass:UIWindow.class]; up = up.superview) {
-        if ([NSStringFromClass(up.class) isEqualToString:@"UIDropShadowView"]) return up;
+        if (SGClassIs(up.class, @"UIDropShadowView")) return up;
     }
     return nil;
 }

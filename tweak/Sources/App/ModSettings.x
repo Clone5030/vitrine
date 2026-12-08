@@ -334,7 +334,7 @@ static void attachDrawerRow(UICollectionView *list) {
 - (void)viewDidLayoutSubviews {
     %orig;
     SGForEachView(((UIViewController *)self).view, ^(UIView *v) {
-        if (![v isKindOfClass:UICollectionView.class] || ![NSStringFromClass(v.class) containsString:@"SideDrawerListCollectionView"]) return;
+        if (![v isKindOfClass:UICollectionView.class] || !SGClassNamed(v.class, @"SideDrawerListCollectionView")) return;
         sg_drawerList = v.class;
         attachDrawerRow((UICollectionView *)v);
     });

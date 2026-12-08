@@ -179,7 +179,7 @@ static BOOL isVisualElementView(UIView *view) {
 }
 
 static BOOL isFluidSlider(UIView *visualElement) {
-    if (visualElement && [NSStringFromClass(visualElement.class) isEqualToString:@"_UISliderFluidVisualElement"]) {
+    if (visualElement && SGClassIs(visualElement.class, @"_UISliderFluidVisualElement")) {
         return YES;
     }
     // iOS 26+ UISlider keeps _UISlideriOSVisualElement for Liquid Glass fluid tracks.

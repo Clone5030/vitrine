@@ -58,9 +58,9 @@ static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kM
 UIView *SGRPlaylistPageOf(UIView *view) {
     for (UIResponder *r = view; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        NSString *name = NSStringFromClass(r.class);
         // The page of the songs liked by one artist is the cover-less case of the same header kit.
-        if ([name containsString:@"FTPViewController"] || [name hasSuffix:@"CollectionArtistViewController"]) return ((UIViewController *)r).viewIfLoaded;
+        if (SGClassNamed(r.class, @"FTPViewController") || SGClassEndsWith(r.class, @"CollectionArtistViewController"))
+            return ((UIViewController *)r).viewIfLoaded;
     }
     return nil;
 }
@@ -68,8 +68,8 @@ UIView *SGRPlaylistPageOf(UIView *view) {
 UIViewController *SGRPlaylistHeaderOf(UIView *view) {
     for (UIResponder *r = view; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        NSString *name = NSStringFromClass(r.class);
-        return [name containsString:@"FreeTierPlaylist"] || [name hasSuffix:@"CollectionArtistHeaderViewController"] ? (UIViewController *)r : nil;
+        return SGClassNamed(r.class, @"FreeTierPlaylist") || SGClassEndsWith(r.class, @"CollectionArtistHeaderViewController")
+                   ? (UIViewController *)r : nil;
     }
     return nil;
 }
@@ -94,11 +94,9 @@ static void conceal(UIView *view) {
 }
 
 static UIView *firstOfClass(UIView *root, Class wanted) {
-    __block UIView *found = nil;
-    SGForEachView(root, ^(UIView *v) {
-        if (!found && [v isKindOfClass:wanted]) found = v;
+    return SGFirstView(root, ^BOOL(UIView *v) {
+        return [v isKindOfClass:wanted];
     });
-    return found;
 }
 
 #pragma mark - the cover, full bleed
@@ -294,10 +292,11 @@ static NSString *plainText(NSString *html) {
 
 static NSString *firstText(UIView *root, UIView *skip) {
     __block NSString *found = nil;
-    SGForEachView(root, ^(UIView *v) {
-        if (found || ![v isKindOfClass:UILabel.class] || (skip && [v isDescendantOfView:skip])) return;
+    SGFirstView(root, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class] || (skip && [v isDescendantOfView:skip])) return NO;
         NSString *text = [((UILabel *)v).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (text.length > 1) found = text;
+        return found != nil;
     });
     return found;
 }
@@ -307,9 +306,8 @@ static NSString *firstText(UIView *root, UIView *skip) {
 // shared playlist's reads "Darkk" as well, with the others in the facepile. Looked for no further up than the
 // facepile's own row, where the title would be the next label found.
 static NSString *creatorIn(UIView *block) {
-    __block UIView *facepile = nil;
-    SGForEachView(block, ^(UIView *v) {
-        if (!facepile && SGClassNamed(v.class, @"FacepileView")) facepile = v;
+    UIView *facepile = SGFirstView(block, ^BOOL(UIView *v) {
+        return SGClassNamed(v.class, @"FacepileView");
     });
     UIView *row = facepile.superview;
     for (NSUInteger level = 0; row && row != block && level < 3; level++, row = row.superview) {
@@ -326,7 +324,7 @@ static NSString *lengthIn(UIView *block) {
 
 // The header of the songs the user liked by one artist: the playlist page's kit with no playlist behind it.
 static BOOL isCollectionArtist(UIView *root) {
-    return [NSStringFromClass(SGRPlaylistHeaderOf(root).class) hasSuffix:@"CollectionArtistHeaderViewController"];
+    return SGClassEndsWith(SGRPlaylistHeaderOf(root).class, @"CollectionArtistHeaderViewController");
 }
 
 // The name on the songs liked by one artist: the page's big label. Not the first text of the block, which is the

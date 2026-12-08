@@ -26,7 +26,7 @@ static BOOL isPickerFade(UIView *view) {
     CGSize size = view.frame.size;
     if (width < 1 || size.width < width * 0.9 || size.height < 8 || size.height > 80) return NO;
     if (view.subviews.count || SGIsVisibleColor(view.layer.backgroundColor)) return NO;
-    return [NSStringFromClass(host.class) containsString:@"DevicePicker"];
+    return SGClassNamed(host.class, @"DevicePicker");
 }
 
 static void hideFade(UIView *view) {

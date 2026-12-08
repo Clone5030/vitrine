@@ -219,7 +219,7 @@ UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
         return glyphOf(holder, active);
     }
     for (UIView *item in SGRowIn(sg_stockBar).arrangedSubviews) {
-        if ([NSStringFromClass(item.class) isEqualToString:@"SGRTabItemView"]) continue;
+        if (SGClassIs(item.class, @"SGRTabItemView")) continue;
         if ([labelIn(item).text isEqualToString:entry[SGRNavbarID]]) return glyphOf(item, active);
     }
     return nil;
@@ -260,7 +260,7 @@ void SGRShrinkTabTitles(UIView *bar) {
     }
     // One of Spotify's own takes the light back from a tab of the mod's own.
     UIView *source = self.sources[index];
-    if (![NSStringFromClass(source.class) isEqualToString:@"SGRTabItemView"]) SGRNavbarForgetTab();
+    if (!SGClassIs(source.class, @"SGRTabItemView")) SGRNavbarForgetTab();
     // Home tapped while on Home pops Spotify's stack, which would take Mod Settings straight off it.
     if (!self.holding) forwardTap(source);
     self.partner.selectedItem = nil;
@@ -422,7 +422,7 @@ static NSArray *ownsOf(NSArray<UIView *> *sources) {
     NSMutableArray *owns = [NSMutableArray arrayWithCapacity:sources.count];
     for (UIView *source in sources) {
         id own = NSNull.null;
-        NSString *label = [NSStringFromClass(source.class) isEqualToString:@"SGRTabItemView"] ? nil : labelIn(source).text;
+        NSString *label = SGClassIs(source.class, @"SGRTabItemView") ? nil : labelIn(source).text;
         if (label) for (NSDictionary *entry in owned) {
             if (![entry[SGRNavbarID] isEqual:label]) continue;
             own = entry;
@@ -705,7 +705,7 @@ typedef struct {
 // UIKit draws every tab twice, the second time in the accent under the selection's bubble only.
 static BOOL isLitCopy(UIView *view, UIView *host) {
     for (UIView *up = view.superview; up && up != host; up = up.superview) {
-        if ([NSStringFromClass(up.class) containsString:@"SelectedContent"]) return YES;
+        if (SGClassNamed(up.class, @"SelectedContent")) return YES;
     }
     return NO;
 }
@@ -716,11 +716,9 @@ static BOOL isMoving(UIView *view) {
 }
 
 static UIImageView *glyphView(UIView *button) {
-    __block UIImageView *glyph = nil;
-    SGForEachView(button, ^(UIView *v) {
-        if (!glyph && [v isKindOfClass:UIImageView.class] && !v.hidden && ((UIImageView *)v).image) glyph = (UIImageView *)v;
+    return (UIImageView *)SGFirstView(button, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UIImageView.class] && !v.hidden && ((UIImageView *)v).image;
     });
-    return glyph;
 }
 
 static BOOL isTabButton(UIView *view) {

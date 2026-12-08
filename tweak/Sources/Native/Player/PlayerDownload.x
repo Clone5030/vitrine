@@ -141,7 +141,7 @@ static void install(UIViewController *menu) {
         // Speed and pitch decides first on the same pass or an earlier one; until it stands in the header, wait.
         UIView *header = table.tableHeaderView;
         if (freeSlot(header)) return;
-        if (![NSStringFromClass(header.class) hasPrefix:@"SG"] || !freeSlot(table.tableFooterView)) {
+        if (!SGClassStartsWith(header.class, @"SG") || !freeSlot(table.tableFooterView)) {
             SGLog(@"pixie: the menu's table has %@ and %@, Download left out", NSStringFromClass(header.class),
                   table.tableFooterView ? NSStringFromClass(table.tableFooterView.class) : @"no footer");
             decide(menu, NO);

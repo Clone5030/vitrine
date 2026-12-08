@@ -98,7 +98,7 @@ static void glassAction(UIView *row, const void *key) {
             fabs(v.bounds.size.height - 48) > 2) return;
         __block BOOL icon = NO;
         SGForEachView(v, ^(UIView *child) {
-            if ([NSStringFromClass(child.class) containsString:@"SPTEncoreIconView"] ||
+            if (SGClassNamed(child.class, @"SPTEncoreIconView") ||
                 [child isKindOfClass:UIImageView.class]) icon = YES;
         });
         if (icon) box = v; // closest 48pt plate to the real glyph
@@ -194,7 +194,7 @@ static void shareGlass(UIViewController *c) {
         // The real EncoreTextField is a private mangled Swift subclass, not
         // named "EncoreTextField" exactly. Clear its inset background too.
         SGForEachView(groupName, ^(UIView *sub) {
-            if ([NSStringFromClass(sub.class) hasSuffix:@"EncoreTextField"]) {
+            if (SGClassEndsWith(sub.class, @"EncoreTextField")) {
                 sub.backgroundColor = UIColor.clearColor;
                 sub.layer.backgroundColor = NULL;
                 SGRHoldClear(sub);

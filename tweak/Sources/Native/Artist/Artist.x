@@ -160,9 +160,8 @@ static void applyPhotoFade(UIView *header) {
     UIView *artwork = SGFindIdentifier(header, @"Components.Header.UI.ArtworkImage", &kArtworkKey);
     UIView *clip = childOfHeader(artwork, header);
     if (!artwork || !clip || clip == artwork) return;
-    __block UIImageView *source = nil;
-    SGForEachView(artwork, ^(UIView *v) {
-        if (!source && [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image) source = (UIImageView *)v;
+    UIImageView *source = (UIImageView *)SGFirstView(artwork, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UIImageView.class] && ((UIImageView *)v).image;
     });
 
     static char backdropKey, sourceKey;
@@ -285,10 +284,9 @@ static BOOL anySectionSwitch(void) {
 // The heading's title, or @"" for a cell that is not a heading.
 static NSString *headingIn(UIView *cell) {
     __block NSString *title = nil;
-    SGForEachView(cell, ^(UIView *v) {
-        if (!title && SGClassNamed(v.class, @"SectionHeadingHome") && v.accessibilityLabel.length) {
-            title = v.accessibilityLabel;
-        }
+    SGFirstView(cell, ^BOOL(UIView *v) {
+        if (SGClassNamed(v.class, @"SectionHeadingHome") && v.accessibilityLabel.length) title = v.accessibilityLabel;
+        return title != nil;
     });
     return title ?: @"";
 }

@@ -33,7 +33,7 @@ static void dress(UIViewController *page) {
         // The black behind the field row: the first view above the field that is named for the search header. It
         // is kept clear (SGRRepaint.x), so the field and Cancel float over the page with no header behind them.
         for (UIView *v = field.superview; v && v != root; v = v.superview) {
-            if (![NSStringFromClass(v.class) containsString:@"SearchHeader"]) continue;
+            if (!SGClassNamed(v.class, @"SearchHeader")) continue;
             if (sgr_showSearchHeader != v) sgr_showSearchHeader = v;
             if (v.layer.backgroundColor) v.layer.backgroundColor = NULL;
             break;

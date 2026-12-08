@@ -32,7 +32,7 @@ static BOOL isSearchField(UIView *button) {
 static void whiten(UIView *view) {
     if ([view isKindOfClass:UILabel.class]) {
         ((UILabel *)view).textColor = UIColor.whiteColor;
-    } else if ([NSStringFromClass(view.class) containsString:@"IconView"]) {
+    } else if (SGClassNamed(view.class, @"IconView")) {
         if ([view respondsToSelector:@selector(setForegroundColor:)]) [view setForegroundColor:UIColor.whiteColor];
         else view.tintColor = UIColor.whiteColor;
     }

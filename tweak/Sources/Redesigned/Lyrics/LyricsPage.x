@@ -21,7 +21,7 @@ static char kPageGlassKey;
 static UIView *clearAncestors(UIView *view) {
     UIView *top = view;
     for (UIView *v = view; v && ![v isKindOfClass:UIWindow.class]
-            && ![NSStringFromClass(v.class) hasPrefix:@"UITransition"]; v = v.superview) {
+            && !SGClassStartsWith(v.class, @"UITransition"); v = v.superview) {
         v.layer.backgroundColor = NULL;
         top = v;
     }

@@ -1192,8 +1192,9 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
     for (NSInteger index = 0; index < count; index++) {
         if (_shown[@(index)]) continue;
         CGFloat top = [self topOfLine:index];
+        if (top > to) break;   // tops only grow down the song (SGKaraokeLineTops), so no later line is in sight
         CGFloat bottom = index + 1 < count ? [self topOfLine:index + 1] - _lineGap : top + height;
-        if (bottom < from || top > to) continue;
+        if (bottom < from) continue;
         [wanted addObject:@(index)];
     }
     // A few a frame, the nearest the middle of the visible part first, so a page scrolled by hand

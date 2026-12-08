@@ -536,8 +536,9 @@ static void *kReadyContext = &kReadyContext;
 - (void)takeShadowFrom:(UIView *)cover {
     if (_shadow.shadowOpacity > 0) return;
     __block CALayer *found = nil;
-    SGForEachView(cover, ^(UIView *v) {
-        if (!found && v.layer.shadowOpacity > 0) found = v.layer;
+    SGFirstView(cover, ^BOOL(UIView *v) {
+        if (v.layer.shadowOpacity > 0) found = v.layer;
+        return found != nil;
     });
     if (!found) return;
     [CATransaction begin];
@@ -583,12 +584,13 @@ static void *kReadyContext = &kReadyContext;
 // fetched, the empty one it will land in, so it can be watched from the first pass.
 static UIImageView *coverImageIn(UIView *cover) {
     __block UIImageView *found = nil, *empty = nil;
-    SGForEachView(cover, ^(UIView *v) {
-        if (found || ![v isKindOfClass:UIImageView.class]) return;
+    SGFirstView(cover, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UIImageView.class]) return NO;
         UIImageView *image = (UIImageView *)v;
-        if (image.bounds.size.width < kMinCover) return;
+        if (image.bounds.size.width < kMinCover) return NO;
         if (image.image) found = image;
         else if (!empty) empty = image;
+        return found != nil;
     });
     return found ?: empty;
 }
@@ -644,10 +646,11 @@ static NSString *trimmed(NSString *text) {
 // The first label under `root` with more than a letter in it: the facepile's initials are labels of their own.
 static NSString *firstText(UIView *root) {
     __block NSString *found = nil;
-    SGForEachView(root, ^(UIView *v) {
-        if (found || ![v isKindOfClass:UILabel.class]) return;
+    SGFirstView(root, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return NO;
         NSString *text = trimmed(((UILabel *)v).text);
         if (text.length > 1) found = text;
+        return found != nil;
     });
     return found;
 }
@@ -943,13 +946,13 @@ static void applyPage(UIView *page) {
     UIView *bar = (UIView *)self;
     if (!SGRAlbumPageOf(bar)) return;
     for (UIView *sub in bar.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"GradientView"]) maskOut(sub);
+        if (SGClassNamed(sub.class, @"GradientView")) maskOut(sub);
     }
 }
 
 - (void)didAddSubview:(UIView *)subview {
     %orig;
-    if (SGRAlbumPageOf((UIView *)self) && [NSStringFromClass(subview.class) containsString:@"GradientView"]) maskOut(subview);
+    if (SGRAlbumPageOf((UIView *)self) && SGClassNamed(subview.class, @"GradientView")) maskOut(subview);
 }
 %end
 
@@ -961,13 +964,13 @@ static void applyPage(UIView *page) {
     UIView *header = (UIView *)self;
     if (!SGRAlbumPageOf(header)) return;
     for (UIView *sub in header.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"GradientView"]) maskOut(sub);
+        if (SGClassNamed(sub.class, @"GradientView")) maskOut(sub);
     }
 }
 
 - (void)didAddSubview:(UIView *)subview {
     %orig;
-    if (SGRAlbumPageOf((UIView *)self) && [NSStringFromClass(subview.class) containsString:@"GradientView"]) maskOut(subview);
+    if (SGRAlbumPageOf((UIView *)self) && SGClassNamed(subview.class, @"GradientView")) maskOut(subview);
 }
 %end
 

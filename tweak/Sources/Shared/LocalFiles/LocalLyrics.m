@@ -206,9 +206,9 @@ static NSString *nonEmpty(id value) {
 }
 
 // A file named "Artist - Title" or "Title - Artist" (a hyphen, en dash or em dash between spaces) with no
-// [ti:]: the side equal to the track's title is the title and the other the artist.
-static BOOL sheetMatches(SGLRCSheet *sheet, NSString *name, NSString *title, NSArray<NSString *> *artists) {
-    NSString *wanted = folded(title);
+// [ti:]: the side equal to the track's title is the title and the other the artist. `wanted` and `artists` come
+// folded, once for all the files.
+static BOOL sheetMatches(SGLRCSheet *sheet, NSString *name, NSString *wanted, NSArray<NSString *> *artists) {
     if (!wanted.length) return NO;
     NSString *fileTitle = sheet.title, *fileArtist = sheet.artist;
     if (!fileTitle) {
@@ -231,10 +231,7 @@ static BOOL sheetMatches(SGLRCSheet *sheet, NSString *name, NSString *title, NSA
     if (![folded(fileTitle) isEqualToString:wanted]) return NO;
     if (!fileArtist.length) return YES;
     NSString *artist = folded(fileArtist);
-    for (NSString *one in artists) {
-        if ([folded(one) isEqualToString:artist]) return YES;
-    }
-    return NO;
+    return [artists containsObject:artist];
 }
 
 // What a local file is called when no names were given: the player's track model, the tags its metadata
@@ -280,9 +277,12 @@ SGLyricsResult *SGImportedLRCFor(NSString *trackID, NSString *title, NSString *a
     if (SGLocalFileIs(trackID) && !title.length) localNames(trackID, &title, artists);
     else if (artist.length) [artists addObject:artist];
     if (linked) return resultOf(sheetNamed(linked), title, artists.firstObject);
+    NSString *wanted = folded(title);
+    NSMutableArray<NSString *> *foldedArtists = [NSMutableArray arrayWithCapacity:artists.count];
+    for (NSString *one in artists) [foldedArtists addObject:folded(one)];
     for (NSString *name in SGImportedLRCFiles()) {
         SGLRCSheet *sheet = sheetNamed(name);
-        if (sheet.lines.count && sheetMatches(sheet, name, title, artists)) return resultOf(sheet, nil, nil);
+        if (sheet.lines.count && sheetMatches(sheet, name, wanted, foldedArtists)) return resultOf(sheet, nil, nil);
     }
     return nil;
 }

@@ -43,7 +43,7 @@ static void collectPanes(UIView *view, NSMutableArray<UIView *> *panes) {
         // the minimized bar does with its capsule) draws nothing, and its copy would stand there as a bar.
         if ([sub isKindOfClass:UIVisualEffectView.class] && !((UIVisualEffectView *)sub).effect) continue;
         if ([sub isKindOfClass:UIVisualEffectView.class] || [sub isKindOfClass:SGLegacyGlassView.class]
-            || [NSStringFromClass(sub.class) hasSuffix:@"PlatterView"]) {
+            || SGClassEndsWith(sub.class, @"PlatterView")) {
             [panes addObject:sub];
             continue;
         }

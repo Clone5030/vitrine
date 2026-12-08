@@ -72,18 +72,20 @@ static NSString *pillGlyph(UIView *pill) {
     static Class iconClass;
     if (!iconClass) iconClass = NSClassFromString(@"SPTEncoreIconView");
     __block NSString *name = nil;
-    SGForEachView(pill, ^(UIView *v) {
-        if (!name && iconClass && [v isKindOfClass:iconClass]) name = glyphName(v);
+    SGFirstView(pill, ^BOOL(UIView *v) {
+        if (iconClass && [v isKindOfClass:iconClass]) name = glyphName(v);
+        return name != nil;
     });
     return name;
 }
 
 static NSString *pillWord(UIView *pill) {
     __block NSString *word = nil;
-    SGForEachView(pill, ^(UIView *v) {
-        if (word || ![v isKindOfClass:UILabel.class]) return;
+    SGFirstView(pill, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return NO;
         NSString *text = [((UILabel *)v).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         if (text.length) word = text;
+        return word != nil;
     });
     return word ?: pill.accessibilityLabel;
 }

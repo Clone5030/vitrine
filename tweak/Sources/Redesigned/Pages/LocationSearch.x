@@ -65,11 +65,12 @@ static void dressClearButtons(UIView *table) {
         UIView *known = objc_getAssociatedObject(cell, &kCellClearKey);
         if (known && [known isDescendantOfView:cell]) continue;
         __block UIView *cross = nil;
-        SGForEachView(cell, ^(UIView *v) {
-            if (cross || ![v.accessibilityLabel isEqualToString:@"Clear"]) return;
-            if (![NSStringFromClass(v.class) containsString:@"Tertiary"]) return;
-            if (v.bounds.size.width < 1 || v.bounds.size.width > 48) return;
+        SGFirstView(cell, ^BOOL(UIView *v) {
+            if (![v.accessibilityLabel isEqualToString:@"Clear"]) return NO;
+            if (!SGClassNamed(v.class, @"Tertiary")) return NO;
+            if (v.bounds.size.width < 1 || v.bounds.size.width > 48) return NO;
             cross = v;
+            return cross != nil;
         });
         if (!cross) continue;
         objc_setAssociatedObject(cell, &kCellClearKey, cross, OBJC_ASSOCIATION_ASSIGN);
@@ -78,19 +79,18 @@ static void dressClearButtons(UIView *table) {
 }
 
 static UIView *backIn(UIView *header) {
-    __block UIView *back = nil;
-    SGForEachView(header, ^(UIView *v) {
-        if (!back && [v.accessibilityLabel isEqualToString:@"Back"] && [NSStringFromClass(v.class) containsString:@"Button"]) back = v;
+    return SGFirstView(header, ^BOOL(UIView *v) {
+        return [v.accessibilityLabel isEqualToString:@"Back"] && SGClassNamed(v.class, @"Button");
     });
-    return back;
 }
 
 // The title: the wide label of the header's first row.
 static UIView *titleIn(UIView *header) {
     __block UIView *title = nil;
-    SGForEachView(header, ^(UIView *v) {
-        if (title || ![NSStringFromClass(v.class) containsString:@"EncoreLabel"]) return;
+    SGFirstView(header, ^BOOL(UIView *v) {
+        if (!SGClassNamed(v.class, @"EncoreLabel")) return NO;
         if (v.bounds.size.width > 100 && v.bounds.size.height >= 30) title = v;
+        return title != nil;
     });
     return title;
 }

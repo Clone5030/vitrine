@@ -12,7 +12,7 @@ static void dressChatHeader(UIViewController *page) {
 
     UIView *content = SGRChildNamed(page.navigationController.navigationBar, @"_UINavigationBarContentView");
     UIView *leading = SGRBarStackButton(content, YES);
-    UIView *adapter = [NSStringFromClass(leading.class) isEqualToString:@"_UITAMICAdaptorView"] ? leading : nil;
+    UIView *adapter = SGClassIs(leading.class, @"_UITAMICAdaptorView") ? leading : nil;
     UIView *back = SGRChildNamed(adapter, @"UIButton");
     if (back && back.bounds.size.width > 1) {
         SGRMirrorButton *mirror = SGRPinnedBackOf(root, back);

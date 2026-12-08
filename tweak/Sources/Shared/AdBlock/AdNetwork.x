@@ -416,8 +416,9 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // rewrite, and the account stays free until the server changes the config (device 2026-09-21). So the two
 // go out without the question, and the server always answers in full.
 static NSURLRequest *unconditional(NSURLRequest *request) {
-    NSString *host = request.URL.host.lowercaseString ?: @"", *path = request.URL.path.lowercaseString ?: @"";
+    NSString *host = request.URL.host.lowercaseString ?: @"";
     if (!(has(host, @"spotify") || has(host, @"spclient"))) return nil;
+    NSString *path = request.URL.path.lowercaseString ?: @"";
     BOOL needsUnconditional = isNebulaAttributes(path)
         || ((premium || offlineBackup) && isRemoteConfiguration(path))
         || (premium && (isBootstrap(path) || isCustomize(path)));

@@ -441,7 +441,7 @@ static void alignLegacyPreviewContents(UITabBar *bar) {
     if (!count || count > 4) return;
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
     for (UIView *view in bar.subviews) {
-        if ([NSStringFromClass(view.class) isEqualToString:@"UITabBarButton"]) [buttons addObject:view];
+        if (SGClassIs(view.class, @"UITabBarButton")) [buttons addObject:view];
     }
     if (buttons.count != count) return;
     [buttons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {

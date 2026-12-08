@@ -144,7 +144,7 @@ static BOOL inSongDNA(UIView *heading) {
     if (!heading.window) return NO;
     BOOL found = NO;
     for (UIResponder *r = heading; r && !found; r = r.nextResponder) {
-        found = [NSStringFromClass(r.class) containsString:@"SongDNA"];
+        found = SGClassNamed(r.class, @"SongDNA");
     }
     objc_setAssociatedObject(heading, &kInSongDNAKey, @(found), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return found;

@@ -151,7 +151,7 @@ static void paint(SGRSearchCardParts *parts, UIColor *color) {
 // The title's own position, before the move, is where Spotify's layout put its center.
 static void moveTitleIn(UIView *content) {
     for (UIView *sub in content.subviews) {
-        if (![NSStringFromClass(sub.class) containsString:@"EncoreLabel"]) continue;
+        if (!SGClassNamed(sub.class, @"EncoreLabel")) continue;
         CGPoint origin = CGPointMake(sub.center.x - sub.bounds.size.width / 2, sub.center.y - sub.bounds.size.height / 2);
         CGAffineTransform moved = CGAffineTransformMakeTranslation(MAX(0, kTitleInset - origin.x), MAX(0, kTitleInset - origin.y));
         if (!CGAffineTransformEqualToTransform(sub.transform, moved)) sub.transform = moved;

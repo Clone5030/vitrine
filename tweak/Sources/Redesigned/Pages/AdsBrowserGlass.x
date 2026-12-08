@@ -21,9 +21,9 @@ static void dressBrowser(UIViewController *controller) {
     bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
     for (UIView *stack in content.subviews) {
-        if (![NSStringFromClass(stack.class) isEqualToString:@"_UIButtonBarStackView"]) continue;
+        if (!SGClassIs(stack.class, @"_UIButtonBarStackView")) continue;
         for (UIView *adaptor in stack.subviews) {
-            if (![NSStringFromClass(adaptor.class) isEqualToString:@"_UITAMICAdaptorView"]) continue;
+            if (!SGClassIs(adaptor.class, @"_UITAMICAdaptorView")) continue;
             UIView *button = SGRChildNamed(adaptor, @"UIButton");
             if (!button || button.bounds.size.width < 1) continue;
             SGRUnclipUpTo(button, ^BOOL(UIView *v) { return v.superview == bar; });
@@ -48,7 +48,7 @@ static void dressBrowser(UIViewController *controller) {
     UIView *actions = SGRChildNamed(toolbarContent, @"_UIButtonBarStackView");
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
     for (UIView *sub in actions.subviews) {
-        if (![NSStringFromClass(sub.class) isEqualToString:@"_UITAMICAdaptorView"] || sub.bounds.size.width < 1) continue;
+        if (!SGClassIs(sub.class, @"_UITAMICAdaptorView") || sub.bounds.size.width < 1) continue;
         [buttons addObject:sub];
     }
     if (buttons.count == 4) {
@@ -63,10 +63,8 @@ static void dressBrowser(UIViewController *controller) {
     // safe-area filler was hidden by the opaque toolbar. Let the actual web
     // page extend under our floating control pill, not a solid black bar.
     UIView *root = controller.viewIfLoaded;
-    __block UIView *web = nil;
-    SGForEachView(root, ^(UIView *candidate) {
-        if (!web && [NSStringFromClass(candidate.class) isEqualToString:@"WKWebView"])
-            web = candidate;
+    UIView *web = SGFirstView(root, ^BOOL(UIView *candidate) {
+        return SGClassIs(candidate.class, @"WKWebView");
     });
     if (web && web.superview && root.bounds.size.height > 1) {
         // WKWebView lives one level below a 761pt host, not directly under

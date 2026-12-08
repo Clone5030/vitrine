@@ -1,5 +1,6 @@
 #import "SGViewTree.h"
 #import <objc/runtime.h>
+#import <os/lock.h>
 
 void SGForEachView(UIView *view, void (^fn)(UIView *)) {
     fn(view);
@@ -39,39 +40,67 @@ BOOL SGIsRow(UIView *view) {
     return [view isKindOfClass:UIStackView.class] && view.bounds.size.width > 200 && ((UIStackView *)view).arrangedSubviews.count >= 2;
 }
 
-// Depth first, as SGForEachView walks, stopping at the first view `match` accepts.
-static UIView *firstMatch(UIView *view, BOOL (^match)(UIView *view)) {
+UIView *SGFirstView(UIView *view, BOOL (^match)(UIView *view)) {
     if (match(view)) return view;
     for (UIView *sub in view.subviews) {
-        UIView *found = firstMatch(sub, match);
+        UIView *found = SGFirstView(sub, match);
         if (found) return found;
     }
     return nil;
 }
 
 UIStackView *SGRowIn(UIView *host) {
-    return (UIStackView *)firstMatch(host, ^BOOL(UIView *v) { return SGIsRow(v); });
+    return (UIStackView *)SGFirstView(host, ^BOOL(UIView *v) { return SGIsRow(v); });
 }
 
-BOOL SGClassNamed(Class cls, NSString *marker) {
+typedef NS_ENUM(NSInteger, SGNameTest) { SGNameContains, SGNameEndsWith, SGNameIs, SGNameStartsWith };
+
+// One answer per class and marker, kept in `cache`. Markers are literals, so the outer level goes by the pointer and
+// never hashes the string. The lock lets a layer's paint hook ask off the main thread.
+static BOOL classAnswer(NSMapTable<NSString *, NSMutableDictionary *> *__strong *cache, Class cls, NSString *marker, SGNameTest test) {
     if (!cls || !marker) return NO;
-    // Markers are literals, so the outer level goes by the pointer and never hashes the string.
-    static NSMapTable<NSString *, NSMutableDictionary *> *cache;
-    if (!cache) cache = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality
-                                              valueOptions:NSPointerFunctionsStrongMemory];
-    NSMutableDictionary *answers = [cache objectForKey:marker];
-    if (!answers) [cache setObject:(answers = [NSMutableDictionary dictionary]) forKey:marker];
+    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    // One section: a miss works out its answer under the lock, once per class and marker, and calls nothing that
+    // takes it again.
+    os_unfair_lock_lock(&lock);
+    if (!*cache) *cache = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality
+                                                valueOptions:NSPointerFunctionsStrongMemory];
+    NSMutableDictionary *answers = [*cache objectForKey:marker];
+    if (!answers) [*cache setObject:(answers = [NSMutableDictionary dictionary]) forKey:marker];
     NSNumber *answer = answers[(id<NSCopying>)cls];
-    if (!answer) answers[(id<NSCopying>)cls] = answer = @([NSStringFromClass(cls) containsString:marker]);
+    if (!answer) {
+        NSString *name = NSStringFromClass(cls);
+        answers[(id<NSCopying>)cls] = answer = @(test == SGNameContains ? [name containsString:marker]
+                                                 : test == SGNameEndsWith ? [name hasSuffix:marker]
+                                                 : test == SGNameIs ? [name isEqualToString:marker]
+                                                 : [name hasPrefix:marker]);
+    }
+    os_unfair_lock_unlock(&lock);
     return answer.boolValue;
 }
 
+BOOL SGClassNamed(Class cls, NSString *marker) {
+    static NSMapTable *cache;
+    return classAnswer(&cache, cls, marker, SGNameContains);
+}
+
+BOOL SGClassEndsWith(Class cls, NSString *suffix) {
+    static NSMapTable *cache;
+    return classAnswer(&cache, cls, suffix, SGNameEndsWith);
+}
+
+BOOL SGClassIs(Class cls, NSString *name) {
+    static NSMapTable *cache;
+    return classAnswer(&cache, cls, name, SGNameIs);
+}
+
+BOOL SGClassStartsWith(Class cls, NSString *prefix) {
+    static NSMapTable *cache;
+    return classAnswer(&cache, cls, prefix, SGNameStartsWith);
+}
+
 BOOL SGHasClass(UIView *root, NSString *marker) {
-    __block BOOL found = NO;
-    SGForEachView(root, ^(UIView *v) {
-        if (!found && SGClassNamed(v.class, marker)) found = YES;
-    });
-    return found;
+    return SGFirstView(root, ^BOOL(UIView *v) { return SGClassNamed(v.class, marker); }) != nil;
 }
 
 @interface SGWeakBox : NSObject
@@ -101,12 +130,12 @@ UIView *SGFindRemembered(UIView *root, const void *key, BOOL (^match)(UIView *vi
     if (!root) return nil;
     UIView *found = remembered(root, key, match);
     if (found) return found;
-    found = firstMatch(root, match);
+    found = SGFirstView(root, match);
     if (found) remember(root, key, found);
     return found;
 }
 
-// Depth first like firstMatch, testing every key still wanted at each view, so each takes the first view it
+// Depth first like SGFirstView, testing every key still wanted at each view, so each takes the first view it
 // accepts; done once every key has one.
 static void matchAll(UIView *view, NSUInteger count, BOOL (^match)(NSUInteger i, UIView *view), UIView *__strong out[], NSUInteger *left) {
     for (NSUInteger i = 0; i < count; i++) {

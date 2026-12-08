@@ -15,11 +15,11 @@ static Class sg_commentsLoadingController;
 static BOOL containsCommentsLoading(UIView *pane) {
     if (!sg_commentsLoadingController) return NO;
     __block BOOL found = NO;
-    SGForEachView(pane, ^(UIView *view) {
-        if (found) return;
+    SGFirstView(pane, ^BOOL(UIView *view) {
         UIResponder *owner = view.nextResponder;
         if ([owner isKindOfClass:sg_commentsLoadingController] &&
             ((UIViewController *)owner).viewIfLoaded == view) found = YES;
+        return found;
     });
     return found;
 }

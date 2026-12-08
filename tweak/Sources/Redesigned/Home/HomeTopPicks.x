@@ -376,7 +376,7 @@ static void dropLarge(UICollectionView *shelf) {
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     UIView *content = ((UICollectionViewCell *)self).contentView.subviews.firstObject;
     // Home's sections only, as HomeSections.x tells them: a shelf on another page is not Home's top.
-    if (![NSStringFromClass(object_getClass(content)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return %orig;
+    if (!SGClassNamed(object_getClass(content), @"Home_EvoPageImpl13HomeStructure")) return %orig;
     UIView *root = content.subviews.firstObject;
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
     UIView *list = ((UIView *)self).superview;
@@ -537,8 +537,9 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
     if (sg_showHeading || !shelf.window) return nil;
     UIView *showAll = SGRFindByIdentifier(shelf, @"Components.UI.NavigationButtonHome", &kShowAllKey);
     __block UIControl *control = [showAll isKindOfClass:UIControl.class] ? (UIControl *)showAll : nil;
-    if (!control) SGForEachView(showAll, ^(UIView *v) {
-        if (!control && [v isKindOfClass:UIControl.class]) control = (UIControl *)v;
+    if (!control) SGFirstView(showAll, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:UIControl.class]) control = (UIControl *)v;
+        return control != nil;
     });
     if (!control || showAll.bounds.size.width < 1 || !SGShownUnder(showAll, shelf)) return nil;
     if (title) *title = SGRHomeShelfTitle(shelf);

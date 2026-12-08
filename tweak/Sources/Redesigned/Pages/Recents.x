@@ -33,7 +33,7 @@ static UIView *chipsBesides(UIView *list) {
     // Find the FilterChipsElement beside the list. The plain 143pt header
     // placeholder can precede it.
     for (UIView *sub in list.superview.subviews) {
-        if (sub != list && [NSStringFromClass(sub.class) containsString:@"FilterChipsElement"])
+        if (sub != list && SGClassNamed(sub.class, @"FilterChipsElement"))
             return sub;
     }
     return nil;
@@ -65,11 +65,9 @@ static void extendRecentsList(UIView *page, UICollectionView *list) {
 // The row of chips scrolls inside the chips view: the chips of a filter just picked are put there after the page's
 // own layout, so the scroll view is watched, and every chip in it is dressed (a chip already dressed is left be).
 static UIScrollView *chipsScrollIn(UIView *chips) {
-    __block UIScrollView *found = nil;
-    SGForEachView(chips, ^(UIView *v) {
-        if (!found && [v isKindOfClass:UIScrollView.class]) found = (UIScrollView *)v;
+    return (UIScrollView *)SGFirstView(chips, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UIScrollView.class];
     });
-    return found;
 }
 
 static void watchChips(UIView *chips) {

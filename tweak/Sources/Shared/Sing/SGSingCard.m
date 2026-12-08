@@ -328,10 +328,10 @@ static CGFloat height(float rms) {
     _state.textColor = state == SGSingStateSinging ? SGGreen() : state == SGSingStateFailed || state == SGSingStateHot ? UIColor.systemOrangeColor : SGGrey();
 
     BOOL playing = player && !player.isPaused;
-    UIImage *glyph = [UIImage systemImageNamed:playing ? @"pause.fill" : @"play.fill"
-                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold]];
     if (![_play imageForState:UIControlStateNormal] || _play.tag != playing) {
         _play.tag = playing;
+        UIImage *glyph = [UIImage systemImageNamed:playing ? @"pause.fill" : @"play.fill"
+                                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightBold]];
         [_play setImage:glyph forState:UIControlStateNormal];
     }
     _play.enabled = player != nil;

@@ -29,11 +29,9 @@ static char kButtonGlassKey, kTitleGlassKey;
 static __weak UINavigationController *sg_profileNavigation;
 
 static UILabel *labelIn(UIView *root) {
-    __block UILabel *found = nil;
-    SGForEachView(root, ^(UIView *v) {
-        if (!found && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) found = (UILabel *)v;
+    return (UILabel *)SGFirstView(root, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length;
     });
-    return found;
 }
 
 static void glassCapsule(UIView *control, UILabel *label, const void *key, CGFloat padding, CGFloat height, UIView *bar) {
@@ -60,7 +58,7 @@ static void dressBar(UINavigationController *navigation) {
 
     // Cancel and Save: a _UIButtonBarButton in each _UIButtonBarStackView, the label in its _UIModernBarButton.
     for (UIView *stack in content.subviews) {
-        if (![NSStringFromClass(stack.class) isEqualToString:@"_UIButtonBarStackView"]) continue;
+        if (!SGClassIs(stack.class, @"_UIButtonBarStackView")) continue;
         for (UIView *item in stack.subviews) {
             UIView *button = SGRChildNamed(item, @"_UIModernBarButton") ?: item;
             glassCapsule(button, labelIn(button), &kButtonGlassKey, kButtonPadding, kButtonHeight, bar);

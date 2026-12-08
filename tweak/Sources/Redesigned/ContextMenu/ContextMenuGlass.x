@@ -21,7 +21,7 @@ static UIView *platterIn(UIView *view, NSUInteger depth) {
     for (UIView *sub in view.subviews) {
         if ([sub isKindOfClass:UIVisualEffectView.class] && object_getClass(view) == UIView.class)
             return view;
-        if ([NSStringFromClass(sub.class) isEqualToString:@"_UIContextMenuListView"]) continue;
+        if (SGClassIs(sub.class, @"_UIContextMenuListView")) continue;
         UIView *found = platterIn(sub, depth + 1);
         if (found) return found;
     }

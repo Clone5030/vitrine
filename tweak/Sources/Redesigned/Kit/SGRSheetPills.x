@@ -42,7 +42,7 @@ BOOL SGRPillIsSelected(UIView *pill) {
 // its bounds, which cut the grown capsule off at its edges. The row is as wide as the sheet, so unclipping up to it
 // shows nothing that was not on screen already. The pill is its own fill.
 static void glassPill(UIView *pill) {
-    if (SGUseLegacyGlass()) SGRUnclipUpTo(pill.superview, ^BOOL(UIView *v) { return [NSStringFromClass(v.class) hasSuffix:@"PillScrollView"]; });
+    if (SGUseLegacyGlass()) SGRUnclipUpTo(pill.superview, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"PillScrollView"); });
     SGRGlassChip(pill, pill, SGRPillIsSelected(pill), &kPillGlassKey);
 }
 

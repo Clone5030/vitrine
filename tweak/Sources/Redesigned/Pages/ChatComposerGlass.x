@@ -46,7 +46,7 @@ static void glassComposer(UIViewController *page) {
     SGRDarkenGlass(pane, &kComposeDim, kChatComposerRadius, SGRBarDim);
     UIView *element = field;
     for (UIView *v = field.superview; v && v != root; v = v.superview) {
-        if ([NSStringFromClass(v.class) containsString:@"ChatMessageComposeElementProps"]) {
+        if (SGClassNamed(v.class, @"ChatMessageComposeElementProps")) {
             element = v;
             break;
         }
@@ -73,7 +73,7 @@ static void glassComposer(UIViewController *page) {
     UIView *content = SGRChildNamed(bar, @"_UINavigationBarContentView");
     UIView *title = SGRChildNamed(content, @"_UINavigationBarTitleControl");
     SGForEachView(title, ^(UIView *v) {
-        if ([NSStringFromClass(v.class) isEqualToString:@"SPTEncoreIconView"] &&
+        if (SGClassIs(v.class, @"SPTEncoreIconView") &&
             v.bounds.size.width <= 14 && v.bounds.size.height <= 14 &&
             v.bounds.size.width > 1) SGRConceal(v);
     });

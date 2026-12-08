@@ -406,9 +406,8 @@ static UIView *controllerView(NSString *name) {
     Class cls = NSClassFromString(name);
     if (!cls) return nil;
     for (UIWindow *window in windows()) {
-        __block UIView *found = nil;
-        SGForEachView(window, ^(UIView *view) {
-            if (!found && [view.nextResponder isKindOfClass:cls] && isShown(view)) found = view;
+        UIView *found = SGFirstView(window, ^BOOL(UIView *view) {
+            return [view.nextResponder isKindOfClass:cls] && isShown(view);
         });
         if (found) return found;
     }
@@ -427,9 +426,8 @@ static BOOL isMenuPart(UIView *view) {
 
 static UIView *shownMenu(void) {
     for (UIWindow *window in windows()) {
-        __block UIView *found = nil;
-        SGForEachView(window, ^(UIView *view) {
-            if (!found && [NSStringFromClass(view.class) hasPrefix:@"_UIContextMenuView"] && isShown(view)) found = view;
+        UIView *found = SGFirstView(window, ^BOOL(UIView *view) {
+            return [NSStringFromClass(view.class) hasPrefix:@"_UIContextMenuView"] && isShown(view);
         });
         if (found) return found;
     }
@@ -523,9 +521,10 @@ static UIView *firstResponder(void) {
 static NSArray<UIView *> *tabItems(NSMutableArray<NSString *> *titles) {
     for (UIWindow *window in windows()) {
         __block UIView *bar = nil;
-        SGForEachView(window, ^(UIView *view) {
-            if (bar || !isShown(view)) return;
+        SGFirstView(window, ^BOOL(UIView *view) {
+            if (!isShown(view)) return NO;
             if ([view isKindOfClass:UITabBar.class] || [NSStringFromClass(view.class) isEqualToString:@"_TtC23NavigationUI_TabBarImpl10TabBarView"]) bar = view;
+            return bar != nil;
         });
         if (!bar) continue;
         NSMutableArray<UIView *> *items = [NSMutableArray array];
@@ -560,8 +559,9 @@ static NSArray<UIView *> *tabItems(NSMutableArray<NSString *> *titles) {
             for (UIView *item in SGRowIn(bar).arrangedSubviews) {
                 if (!isShown(item)) continue;
                 __block NSString *title = item.accessibilityLabel;
-                SGForEachView(item, ^(UIView *v) {
+                SGFirstView(item, ^BOOL(UIView *v) {
                     if (!title.length && textOf(v).length) title = textOf(v);
+                    return title.length > 0;
                 });
                 [items addObject:item];
                 [titles addObject:title ?: @""];

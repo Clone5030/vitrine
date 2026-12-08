@@ -165,7 +165,7 @@ CGFloat SGDJQueueActionLeadingEdge(UIView *page, UIView *edit) {
     __block CGFloat leading = CGRectGetMinX(editFrame);
     SGForEachView(page, ^(UIView *view) {
         if (view == edit || [view isDescendantOfView:edit] || [edit isDescendantOfView:view] ||
-            ![NSStringFromClass(view.class) isEqualToString:@"_TtCOOO17NowPlaying_ECMKit11QueueHeader2UI7Private10PillButton"]) return;
+            !SGClassIs(view.class, @"_TtCOOO17NowPlaying_ECMKit11QueueHeader2UI7Private10PillButton")) return;
         for (UIView *ancestor = view; ancestor && ancestor != page; ancestor = ancestor.superview) {
             if (ancestor.hidden || ancestor.alpha <= 0.01) return;
         }
@@ -237,7 +237,7 @@ void SGDJQueueFinishPick(BOOL changed) {
 static void placeReorderHandle(UITableViewCell *cell) {
     UIView *control = nil;
     for (UIView *view in cell.subviews) {
-        if ([NSStringFromClass(view.class) isEqualToString:@"UITableViewCellReorderControl"]) { control = view; break; }
+        if (SGClassIs(view.class, @"UITableViewCellReorderControl")) { control = view; break; }
     }
     if (!control || control.hidden || cell.bounds.size.width < 100 || control.frame.size.width <= 0) return;
     CGFloat width = cell.bounds.size.width, height = cell.bounds.size.height;

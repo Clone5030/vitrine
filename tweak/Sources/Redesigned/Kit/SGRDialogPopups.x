@@ -190,8 +190,9 @@ static NSString *trimmed(NSString *text) {
 
 static NSString *titleOfButton(UIView *button) {
     __block NSString *title = nil;
-    SGForEachView(button, ^(UIView *v) {
-        if (!title.length && [v isKindOfClass:UILabel.class]) title = trimmed(((UILabel *)v).text);
+    SGFirstView(button, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:UILabel.class]) title = trimmed(((UILabel *)v).text);
+        return title.length > 0;
     });
     return title.length ? title : trimmed(button.accessibilityLabel);
 }
@@ -399,10 +400,9 @@ static UIView *hostOf(UIView *view) {
     // Only the edit-card confirmation gets this Encore Dialog treatment; other
     // Encore alerts may use different button layouts or actions.
     if ([ident isEqualToString:@"Encore.Dialog"]) {
-        __block BOOL discarding = NO;
-        SGForEachView(view, ^(UIView *sub) {
-            if ([sub isKindOfClass:UILabel.class] && [((UILabel *)sub).text isEqualToString:@"Are you sure?"]) discarding = YES;
-        });
+        BOOL discarding = SGFirstView(view, ^BOOL(UIView *sub) {
+            return [sub isKindOfClass:UILabel.class] && [((UILabel *)sub).text isEqualToString:@"Are you sure?"];
+        }) != nil;
         return discarding ? view : nil;
     }
     if ([ident isEqualToString:@"GenAlpha.KidAccountCreation.CloseConfirmationDialog"]) return view;
@@ -439,8 +439,9 @@ static BOOL dialogWindow(UIWindow *window) {
 
 static UIView *dialogIn(UIWindow *window) {
     __block UIView *host = nil;
-    SGForEachView(window, ^(UIView *view) {
-        if (!host && view.accessibilityIdentifier.length) host = hostOf(view);
+    SGFirstView(window, ^BOOL(UIView *view) {
+        if (view.accessibilityIdentifier.length) host = hostOf(view);
+        return host != nil;
     });
     return host;
 }

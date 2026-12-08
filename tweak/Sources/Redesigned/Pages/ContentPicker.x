@@ -30,7 +30,7 @@ static void dressField(UISearchBar *bar) {
     UITextField *field = bar.searchTextField;
     if (!field || field.bounds.size.width < 1) return;
     for (UIView *sub in field.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"ImageBackgroundView"] && sub.alpha != 0) sub.alpha = 0;
+        if (SGClassNamed(sub.class, @"ImageBackgroundView") && sub.alpha != 0) sub.alpha = 0;
     }
     SGRGlassFlatBox(field, &kFieldGlassKey, YES);
 

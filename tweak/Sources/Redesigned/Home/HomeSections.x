@@ -219,7 +219,7 @@ static void dropDJHeading(UIView *content, BOOL isDJ) {
     UIStackView *stack = (UIStackView *)content.subviews.firstObject.subviews.firstObject;
     if (![stack isKindOfClass:UIStackView.class]) return;
     for (UIView *part in stack.arrangedSubviews) {
-        if (part.hidden || ![NSStringFromClass(part.class) containsString:@"Home_HeadingElementKit"]) continue;
+        if (part.hidden || !SGClassNamed(part.class, @"Home_HeadingElementKit")) continue;
         part.hidden = YES;
         logOnce(@"DJ heading hidden");
     }

@@ -39,6 +39,8 @@ static void holdAtTop(UIScrollView *list) {
     SGLog(@"redesign player: scroll held at the top, %.0fpt up taken back (%@)", past, list.isDragging ? @"drag" : @"no finger");
 }
 
+// iOS 26 and later only: below it there is no edge effect, and every collection view's layout would call in for nothing.
+%group SGRPlayerTopEdge
 %hook UICollectionView
 - (void)didMoveToWindow {
     %orig;
@@ -49,6 +51,7 @@ static void holdAtTop(UIScrollView *list) {
     %orig;
     hideTopEdge(self);
 }
+%end
 %end
 
 %hook _TtC21NowPlaying_ScrollImpl23NPVScrollViewController
@@ -117,6 +120,9 @@ static void scrubEnded(void) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (@available(iOS 26.0, *)) {
+        %init(SGRPlayerTopEdge);
+    }
     SGRequireClasses(@[
         @"_TtC21NowPlaying_ScrollImpl23NPVScrollViewController",
         @"_TtC21NowPlaying_ScrollImpl28NPVTapToScrollViewController",

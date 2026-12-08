@@ -31,13 +31,14 @@ static UIView *plusDisc(UIView *row) {
     UIView *known = objc_getAssociatedObject(row, &kDiscKey);
     if (known && [known isDescendantOfView:row]) return known;
     __block UIView *found = nil;
-    SGForEachView(row, ^(UIView *view) {
-        if (found || view == row || ![view isMemberOfClass:UIView.class] || view.subviews.count) return;
+    SGFirstView(row, ^BOOL(UIView *view) {
+        if (view == row || ![view isMemberOfClass:UIView.class] || view.subviews.count) return NO;
         CGSize size = view.bounds.size;
         // The drawer's current mini profile-card plus is 32pt. Keep the
         // previous 48–64pt account-picker discs supported unchanged.
-        if (size.width < 30 || size.width > 80 || fabs(size.width - size.height) > 0.5) return;
+        if (size.width < 30 || size.width > 80 || fabs(size.width - size.height) > 0.5) return NO;
         found = view;
+        return found != nil;
     });
     if (found) objc_setAssociatedObject(row, &kDiscKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return found;
@@ -71,7 +72,7 @@ static Class sDrawerCell;
 static BOOL inAccountFacepile(UIView *icon) {
     int depth = 0;
     for (UIView *v = icon.superview; v && depth < 8; v = v.superview, depth++) {
-        if ([NSStringFromClass(v.class) containsString:@"AccountSwitching"]) return YES;
+        if (SGClassNamed(v.class, @"AccountSwitching")) return YES;
     }
     return NO;
 }

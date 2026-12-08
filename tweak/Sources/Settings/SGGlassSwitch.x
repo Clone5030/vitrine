@@ -14,7 +14,7 @@
 static BOOL onModPage(UIView *view) {
     for (UIResponder *r = view.nextResponder; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        if ([r isKindOfClass:SGPage.class] || [NSStringFromClass(r.class) hasPrefix:@"SG"]) return YES;
+        if ([r isKindOfClass:SGPage.class] || SGClassStartsWith(r.class, @"SG")) return YES;
     }
     return NO;
 }

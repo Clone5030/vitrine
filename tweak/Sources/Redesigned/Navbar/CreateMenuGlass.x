@@ -30,7 +30,7 @@ static void glassCard(UIViewController *controller) {
     if (sheet) {
         SGRRemoveSheetGlass(sheet);
         if (sgr_sheetChromeRoot == sheet) sgr_sheetChromeRoot = nil;
-        for (UIView *v = sheet; v && ![NSStringFromClass(v.class) isEqualToString:@"UIDropShadowView"]; v = v.superview) {
+        for (UIView *v = sheet; v && !SGClassIs(v.class, @"UIDropShadowView"); v = v.superview) {
             v.backgroundColor = UIColor.clearColor;
             v.opaque = NO;
             v.layer.opaque = NO;
@@ -38,7 +38,7 @@ static void glassCard(UIViewController *controller) {
         // This is a floating menu, not a solid bottom sheet with a shadow
         // stretching down over the tab bar.
         for (UIView *v = sheet.superview; v; v = v.superview) {
-            if ([NSStringFromClass(v.class) isEqualToString:@"UIDropShadowView"]) {
+            if (SGClassIs(v.class, @"UIDropShadowView")) {
                 v.layer.shadowOpacity = 0;
                 break;
             }

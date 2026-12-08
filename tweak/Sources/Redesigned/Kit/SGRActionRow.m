@@ -26,21 +26,23 @@ static char kCapsuleGlassKey, kMirrorGlassKey, kMirrorDimKey;
 // way of. `side` is the size to match, 0 for any image view that is showing.
 static UIImageView *glyphIn(UIView *button, CGFloat side) {
     __block UIImageView *glyph = nil;
-    SGForEachView(button, ^(UIView *v) {
-        if (glyph || ![v isKindOfClass:UIImageView.class] || !((UIImageView *)v).image) return;
-        if (side > 0 && (fabs(v.bounds.size.width - side) > 2 || fabs(v.bounds.size.height - side) > 2)) return;
+    SGFirstView(button, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UIImageView.class] || !((UIImageView *)v).image) return NO;
+        if (side > 0 && (fabs(v.bounds.size.width - side) > 2 || fabs(v.bounds.size.height - side) > 2)) return NO;
         for (UIView *up = v; up && up != button; up = up.superview) {
-            if (up.hidden || up.alpha <= 0.01) return;
+            if (up.hidden || up.alpha <= 0.01) return NO;
         }
         glyph = (UIImageView *)v;
+        return glyph != nil;
     });
     return glyph;
 }
 
 static NSString *wordIn(UIView *button) {
     __block NSString *word = nil;
-    SGForEachView(button, ^(UIView *v) {
-        if (!word && v.accessibilityLabel.length) word = v.accessibilityLabel;
+    SGFirstView(button, ^BOOL(UIView *v) {
+        if (v.accessibilityLabel.length) word = v.accessibilityLabel;
+        return word != nil;
     });
     return word;
 }
@@ -192,12 +194,13 @@ static UIFont *capsuleFont(void) {
 // hides while off) is on. `found` says whether the button has such a dot at all.
 static BOOL indicatorOn(UIView *button, BOOL *found) {
     __block UIView *dot = nil;
-    SGForEachView(button, ^(UIView *v) {
-        if (dot || v == button || [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UILabel.class]) return;
+    SGFirstView(button, ^BOOL(UIView *v) {
+        if (v == button || [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UILabel.class]) return NO;
         CGSize size = v.bounds.size;
-        if (size.width < 2 || size.width > 8 || size.height < 2 || size.height > 8) return;
+        if (size.width < 2 || size.width > 8 || size.height < 2 || size.height > 8) return NO;
         CGColorRef paint = v.layer.backgroundColor;
         if (paint && CGColorGetAlpha(paint) > 0.5) dot = v;
+        return dot != nil;
     });
     if (found) *found = dot != nil;
     for (UIView *up = dot; up && up != button; up = up.superview) {
@@ -535,7 +538,7 @@ static const CGFloat kSheetBarHeight = 56;   // the Find page's SPNavigationBar
 // Whether the page is presented in one of Navigation's sheets (NavigationUI_SheetImpl).
 static BOOL inSheet(UIView *page) {
     for (UIResponder *r = page; r; r = r.nextResponder) {
-        if ([NSStringFromClass(r.class) containsString:@"NavigationUI_SheetImpl"]) return YES;
+        if (SGClassNamed(r.class, @"NavigationUI_SheetImpl")) return YES;
     }
     return NO;
 }

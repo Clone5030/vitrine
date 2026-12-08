@@ -81,7 +81,7 @@ static void vanish(UIView *view) {
 
 static UIView *childNamed(UIView *host, NSString *marker) {
     for (UIView *sub in host.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:marker]) return sub;
+        if (SGClassNamed(sub.class, marker)) return sub;
     }
     return nil;
 }
@@ -93,8 +93,9 @@ static NSString *tabName(UIWindow *window) {
     tries++;
     UIView *item = SGRFindByIdentifier(window, @"TabBar.Item.Home", &kTabKey);
     __block NSString *name = nil;
-    if (item) SGForEachView(item, ^(UIView *v) {
-        if (!name && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) name = ((UILabel *)v).text;
+    if (item) SGFirstView(item, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) name = ((UILabel *)v).text;
+        return name != nil;
     });
     if (!name) {
         if (tries == kTitleTries) SGLog(@"redesign home: the Home tab's name not found, the title stays English");
@@ -158,11 +159,9 @@ static NSArray<UIControl *> *chips(UIStackView *stack) {
 // The chip in effect: selected, or drawn solid with its glass hidden (home-feed-default, trees 2026-10-11).
 static BOOL chosen(UIControl *chip) {
     if (chip.selected) return YES;
-    __block BOOL solid = NO;
-    SGForEachView(chip, ^(UIView *v) {
-        if ([NSStringFromClass(v.class) containsString:@"ChipGlassView"] && v.hidden) solid = YES;
-    });
-    return solid;
+    return SGFirstView(chip, ^BOOL(UIView *v) {
+        return SGClassNamed(v.class, @"ChipGlassView") && v.hidden;
+    }) != nil;
 }
 
 // The Following feed (Music, then Following): new releases from followed artists, Spotify's own list and not a Home
@@ -191,7 +190,7 @@ static NSString *nativeFilterSelection(NSArray<UIControl *> *available) {
         SGForEachView(sg_stack, ^(UIView *view) {
             NSString *identifier = view.accessibilityIdentifier;
             if (![identifier hasPrefix:@"home-feed-"] ||
-                ![NSStringFromClass(view.class) containsString:@"PillView"]) return;
+                !SGClassNamed(view.class, @"PillView")) return;
             UIColor *color = view.backgroundColor;
             if (!color && view.layer.backgroundColor) color = [UIColor colorWithCGColor:view.layer.backgroundColor];
             CGFloat h = 0, saturation = 0, brightness = 0, alpha = 0;
@@ -280,8 +279,9 @@ static NSArray<UIMenuElement *> *menuElements(void) {
 static UIControl *connectButton(UIView *window) {
     UIView *holder = window ? SGRFindByIdentifier(window, @"Components.ConnectButtonOutputSwitcher", &kConnectKey) : nil;
     __block UIControl *button = [holder isKindOfClass:UIControl.class] ? (UIControl *)holder : nil;
-    if (!button) SGForEachView(holder, ^(UIView *v) {
-        if (!button && [v isKindOfClass:UIControl.class]) button = (UIControl *)v;
+    if (!button) SGFirstView(holder, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:UIControl.class]) button = (UIControl *)v;
+        return button != nil;
     });
     return button;
 }
@@ -570,8 +570,8 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
 static UIColor *selectedMusicAccent(void) {
     if (!sg_stack) return nil;
     __block UIColor *accent = nil;
-    SGForEachView(sg_stack, ^(UIView *view) {
-        if (accent || ![view.accessibilityIdentifier isEqualToString:@"home-feed-music-chip"]) return;
+    SGFirstView(sg_stack, ^BOOL(UIView *view) {
+        if (![view.accessibilityIdentifier isEqualToString:@"home-feed-music-chip"]) return NO;
         UIColor *color = view.backgroundColor;
         if (!color && view.layer.backgroundColor)
             color = [UIColor colorWithCGColor:view.layer.backgroundColor];
@@ -580,6 +580,7 @@ static UIColor *selectedMusicAccent(void) {
         if ([color getHue:&hue saturation:&saturation brightness:&brightness alpha:&alpha] &&
             saturation > 0.16 && brightness > 0.32 && alpha > 0.4)
             accent = color;
+        return accent != nil;
     });
     return accent;
 }
@@ -597,7 +598,7 @@ static UIColor *nativeMusicStrokeAccent(void) {
     SGForEachView(sg_stack, ^(UIView *view) {
         if (![view.accessibilityIdentifier isEqualToString:@"home-feed-music-chip"]) return;
         SGForEachView(view, ^(UIView *part) {
-            if (![NSStringFromClass(part.class) containsString:@"StrokeView"]) return;
+            if (!SGClassNamed(part.class, @"StrokeView")) return;
             if (![part.layer isKindOfClass:CAGradientLayer.class]) return;
             for (id raw in ((CAGradientLayer *)part.layer).colors) {
                 CGColorRef cg = (__bridge CGColorRef)raw;
@@ -733,7 +734,7 @@ static BOOL fridayHeadingIn(UIView *scope, BOOL *hasHeading) {
     __block BOOL found = NO, any = NO;
     SGForEachView(scope, ^(UIView *part) {
         if (![part.accessibilityIdentifier isEqualToString:@"Components.UI.SectionHeadingHome"] &&
-            ![NSStringFromClass(part.class) containsString:@"SectionHeadingHome"]) return;
+            !SGClassNamed(part.class, @"SectionHeadingHome")) return;
         any = YES;
         if (found) return;
         // The wrapper is often a plain UIView. The heading text belongs to
@@ -750,12 +751,12 @@ static BOOL fridayHeadingIn(UIView *scope, BOOL *hasHeading) {
 static UIImage *fridayHomeCoverIn(UIView *outerCellContent, BOOL *hasCard) {
     __block BOOL found = NO;
     __block UIImage *cover = nil;
-    SGForEachView(outerCellContent, ^(UIView *candidate) {
-        if (cover || candidate.hidden || candidate.alpha < 0.01 ||
+    SGFirstView(outerCellContent, ^BOOL(UIView *candidate) {
+        if (candidate.hidden || candidate.alpha < 0.01 ||
             ![candidate.accessibilityIdentifier isEqualToString:@"Components.UI.HomeCard"] ||
             !([candidate.accessibilityLabel isEqualToString:@"New Music Friday"] ||
               [candidate.accessibilityLabel hasPrefix:@"New Music Friday."] ||
-              [candidate.accessibilityLabel hasPrefix:@"New Music Friday,"])) return;
+              [candidate.accessibilityLabel hasPrefix:@"New Music Friday,"])) return NO;
         found = YES;
         __block CGFloat largest = 0;
         SGForEachView(candidate, ^(UIView *part) {
@@ -767,6 +768,7 @@ static UIImage *fridayHomeCoverIn(UIView *outerCellContent, BOOL *hasCard) {
                 cover = imageView.image;
             }
         });
+        return cover != nil;
     });
     if (hasCard) *hasCard = found;
     return cover;
@@ -776,12 +778,9 @@ static UIImage *fridayHomeCoverIn(UIView *outerCellContent, BOOL *hasCard) {
 // predicate is also valid on native glass, which does not override the banner.
 static char kFridayBannerProofKey;
 UIImageView *SGRHomeFridayBannerImageIn(UIView *root) {
-    if (![NSStringFromClass(root.class) containsString:@"Discovery_BannerKit.FullBleedBannerElementView"]) return nil;
-    __block UIImageView *bannerImage = nil;
-    SGForEachView(root, ^(UIView *part) {
-        if (!bannerImage && [part isKindOfClass:UIImageView.class] &&
-            [part.accessibilityLabel isEqualToString:@"New Music Friday"])
-            bannerImage = (UIImageView *)part;
+    if (!SGClassNamed(root.class, @"Discovery_BannerKit.FullBleedBannerElementView")) return nil;
+    UIImageView *bannerImage = (UIImageView *)SGFirstView(root, ^BOOL(UIView *part) {
+        return [part isKindOfClass:UIImageView.class] && [part.accessibilityLabel isEqualToString:@"New Music Friday"];
     });
     if (bannerImage || !legacyFridayEvidence() || !musicFilterSelected()) return bannerImage;
     __block UIImageView *graphic = nil;
@@ -901,8 +900,9 @@ static void layoutTint(UIView *view) {
     // out the retained Funkis controller again. Never choose the last tint's
     // old superview before resolving the page currently attached to `view`.
     if (legacy) page = homePageNear(view, 10);
-    if (!page) SGForEachView(view, ^(UIView *v) {
-        if (!page && [v.accessibilityIdentifier hasPrefix:legacy ? @"HomePageView-" : @"HomePageView"] && (!legacy || v.window)) page = v;
+    if (!page) SGFirstView(view, ^BOOL(UIView *v) {
+        if ([v.accessibilityIdentifier hasPrefix:legacy ? @"HomePageView-" : @"HomePageView"] && (!legacy || v.window)) page = v;
+        return page != nil;
     });
     if (!page && sg_tintView.superview && [sg_tintView.superview isDescendantOfView:view]
         && sg_tintView.superview.window == view.window) page = sg_tintView.superview;
@@ -934,14 +934,14 @@ static void layoutTint(UIView *view) {
             if (cell.hidden || cell.contentView.hidden) continue;
             UIView *root = cell.contentView.subviews.firstObject.subviews.firstObject;
             if (musicFilterSelected() && !musicCover &&
-                ![NSStringFromClass(root.class) containsString:@"Discovery_BannerKit.FullBleedBannerElementView"]) {
-                SGForEachView(cell.contentView, ^(UIView *v) {
-                    if (!musicCover && [v isKindOfClass:UIImageView.class] &&
-                        v.bounds.size.width >= 90 && ((UIImageView *)v).image)
-                        musicCover = ((UIImageView *)v).image;
+                !SGClassNamed(root.class, @"Discovery_BannerKit.FullBleedBannerElementView")) {
+                SGFirstView(cell.contentView, ^BOOL(UIView *v) {
+                    if ([v isKindOfClass:UIImageView.class] &&
+                        v.bounds.size.width >= 90 && ((UIImageView *)v).image) musicCover = ((UIImageView *)v).image;
+                    return musicCover != nil;
                 });
             }
-            if (![NSStringFromClass(root.class) containsString:@"Discovery_BannerKit.FullBleedBannerElementView"]
+            if (!SGClassNamed(root.class, @"Discovery_BannerKit.FullBleedBannerElementView")
                 || cell.hidden || cell.contentView.hidden) continue;
             // Unlike Home shelves, this full-bleed banner is wrapped by an
             // opaque section. Clear only its backgrounds, not the image or
@@ -1108,7 +1108,7 @@ static BOOL scheduleFridayContentEvent(UIView *source) {
         probeLegacyFridayContent(current);
         static char kBannerKey;
         UIView *banner = SGFindRemembered(current, &kBannerKey, ^BOOL(UIView *view) {
-            return [NSStringFromClass(view.class) containsString:@"Discovery_BannerKit.FullBleedBannerElementView"];
+            return SGClassNamed(view.class, @"Discovery_BannerKit.FullBleedBannerElementView");
         });
         if (SGRHomeFridayBannerImageIn(banner)) SGRHomeMeasureAgain(banner);
     });
@@ -1177,8 +1177,9 @@ static void followFeed(UIScrollView *feed) {
 static void follow(UIView *view) {
     __block UIScrollView *feed = sg_feed;
     if (![feed isDescendantOfView:view]) feed = nil;
-    if (!feed) SGForEachView(view, ^(UIView *v) {
-        if (!feed && [v isKindOfClass:UIScrollView.class] && v.bounds.size.height > 300) feed = (UIScrollView *)v;
+    if (!feed) SGFirstView(view, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:UIScrollView.class] && v.bounds.size.height > 300) feed = (UIScrollView *)v;
+        return feed != nil;
     });
     if (feed) followFeed(feed);
 }
@@ -1260,7 +1261,7 @@ static void liftFeed(UIView *element) {
     if (lifting || !element) return;
     UIView *page = element.superview;
     if (!SGBelowiOS26() || !page) return;
-    if ([NSStringFromClass(element.class) containsString:@"HomeHeaderElement"]) keepHeaderClear(element);
+    if (SGClassNamed(element.class, @"HomeHeaderElement")) keepHeaderClear(element);
 
     UIView *home = homePageNear(page, 7);
     UIView *container = home;
@@ -1403,11 +1404,12 @@ static void layoutHeader(UIViewController *page) {
 // while the old one is still in the window. The feed's own controller hands it the follower on each of its passes.
 
 static UIImage *fridayBanner(UIView *root) {
-    if (![NSStringFromClass(root.class) containsString:@"Discovery_BannerKit.FullBleedBannerElementView"]) return nil;
+    if (!SGClassNamed(root.class, @"Discovery_BannerKit.FullBleedBannerElementView")) return nil;
     __block UIImage *image = nil;
-    SGForEachView(root, ^(UIView *part) {
-        if (!image && [part isKindOfClass:UIImageView.class] &&
+    SGFirstView(root, ^BOOL(UIView *part) {
+        if ([part isKindOfClass:UIImageView.class] &&
             [part.accessibilityLabel isEqualToString:@"New Music Friday"]) image = ((UIImageView *)part).image;
+        return image != nil;
     });
     return image;
 }

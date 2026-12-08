@@ -19,8 +19,8 @@
 
 // Whether `view` is, or holds within a few levels, the profile list's view.
 static BOOL holdsProfileList(UIView *view, int depth) {
-    if ([NSStringFromClass(view.class) hasSuffix:@"Profile_CommonImpl.ProfileListView"]
-        || [NSStringFromClass(view.class) hasSuffix:@"Profile_CommonImpl15ProfileListView"]) return YES;
+    if (SGClassEndsWith(view.class, @"Profile_CommonImpl.ProfileListView")
+        || SGClassEndsWith(view.class, @"Profile_CommonImpl15ProfileListView")) return YES;
     if (depth <= 0) return NO;
     for (UIView *sub in view.subviews) {
         if (holdsProfileList(sub, depth - 1)) return YES;

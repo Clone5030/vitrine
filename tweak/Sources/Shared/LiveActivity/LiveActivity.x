@@ -155,14 +155,16 @@ static NSString *uriOf(SPTPlayerTrack *track) {
     return [uri isKindOfClass:NSString.class] ? uri : nil;
 }
 
-// The state's tracks up next, skipping what is not a track or has no title or URI.
-static NSArray<SPTPlayerTrack *> *upNext(SPTPlayerState *state) {
+// The state's first `limit` tracks up next, skipping what is not a track or has no title or URI. The queue can
+// hold hundreds, and the cards show three.
+static NSArray<SPTPlayerTrack *> *upNext(SPTPlayerState *state, NSUInteger limit) {
     NSMutableArray<SPTPlayerTrack *> *tracks = [NSMutableArray array];
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     for (id track in [future isKindOfClass:NSArray.class] ? future : @[]) {
         if (![track isKindOfClass:objc_getClass("SPTPlayerTrack")]) continue;
         if (![(SPTPlayerTrack *)track trackTitle].length || !uriOf(track)) continue;
         [tracks addObject:track];
+        if (tracks.count == limit) break;
     }
     return tracks;
 }
@@ -299,9 +301,7 @@ static void readArtwork(SPTPlayerState *state, NSString *trackID) {
 static NSString *queueMark(SPTPlayerState *state) {
     if (SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics) return @"";
     NSMutableString *mark = [NSMutableString stringWithFormat:@"%ld", (long)repeatModeOf(state.options)];
-    NSArray<SPTPlayerTrack *> *tracks = upNext(state);
-    for (NSUInteger i = 0; i < MIN(tracks.count, (NSUInteger)MAX(kUpNextQueue, kUpNextPanel)); i++)
-        [mark appendFormat:@"\n%@", uriOf(tracks[i])];
+    for (SPTPlayerTrack *track in upNext(state, MAX(kUpNextQueue, kUpNextPanel))) [mark appendFormat:@"\n%@", uriOf(track)];
     return mark;
 }
 
@@ -394,8 +394,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSMutableArray<NSString *> *titles = [NSMutableArray array], *artists = [NSMutableArray array], *uris = [NSMutableArray array];
     if (view != SGLiveActivityLyrics) {
         NSUInteger limit = view == SGLiveActivityQueue ? kUpNextQueue : kUpNextPanel;
-        for (SPTPlayerTrack *upcoming in upNext(state)) {
-            if (titles.count == limit) break;
+        for (SPTPlayerTrack *upcoming in upNext(state, limit)) {
             [titles addObject:upcoming.trackTitle];
             [artists addObject:upcoming.artistName ?: @""];
             [uris addObject:uriOf(upcoming)];
@@ -463,7 +462,7 @@ static void tickSoon(void) API_AVAILABLE(ios(17.0)) {
 static void playQueued(NSString *uri) {
     id<SPTPlayer> player = SGKaraokePlayer();
     SPTPlayerTrack *target = nil;
-    for (SPTPlayerTrack *track in upNext(player.state)) {
+    for (SPTPlayerTrack *track in upNext(player.state, NSUIntegerMax)) {
         if ([uriOf(track) isEqualToString:uri]) { target = track; break; }
     }
     if (!target || ![player respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) {
