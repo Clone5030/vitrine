@@ -314,15 +314,17 @@ Shared:
                   more than two channels, or a mixer at another rate than the unit) gets Spotify's own connection
                   back. Each start, stop and dispose is logged as `audio:` with its formats and where the processors
                   are. At speed s the time and pitch unit pulls s seconds of sound from the mixer each second, but
-                  Spotify's C++ playback engine caps its mixer with a token bucket: 10 s of sound up front, then
-                  1.2 s more for every second that passes on std::chrono::steady_clock::now. Above 1.2x the bucket
-                  empties and the sound pauses every couple of seconds. So whenever the menu offers speed,
-                  SGMixerLimit.m rebinds Spotify's import of that clock. The bucket's two clock calls (time since the
-                  last refill, and this refill's time) are recognised by the instructions they return to, one match
-                  each in every version from 9.1.78 to 9.2.4. Those two calls get a clock that runs max(1, s) times
-                  as fast, so the bucket allows 1.2 x s; all other callers get the real time. Each speed change logs
-                  `mixer limit: follows <s>x (Spotify's bucket …)`: anything but "seen" after a song has played means
-                  this Spotify build's bucket code differs and the cap stays at 1.2x.
+                  Spotify's C++ playback engine caps its mixer with a token bucket: it starts with 10 s of sound,
+                  then allows 1.2 s more for every second that passes on std::chrono::steady_clock::now. Above 1.2x
+                  the 10 s run out (after about 12 s at 2x), and from then on the sound pauses every couple of
+                  seconds. So at launch, when speed can be offered at all, SGMixerLimit.m rebinds Spotify's import
+                  of that clock. The bucket's two clock calls (time since the last refill, and this refill's time)
+                  are told apart from every other caller by the instructions at their return address. Those two get
+                  a clock that runs max(1, s) times as fast and carries on from its current value when s changes, so
+                  the bucket allows 1.2 x s; every other caller gets the real time. Each speed change logs
+                  `mixer limit: follows 2.00x (Spotify's bucket seen)` when it works. After a song has played, "not
+                  seen yet" or "half seen" in place of "seen" means this Spotify build's bucket code differs and
+                  the cap stays at 1.2x.
                   Pitch follows speed (on until switched off,
                   spotifyglass.speed.pitchFollows) plays the speed through Apple's Varispeed instead, faster and higher
                   together like a record; Varispeed also carries 1x while it is on, so a return to normal speed changes
