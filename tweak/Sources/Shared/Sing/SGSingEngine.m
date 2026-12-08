@@ -15,8 +15,6 @@ enum {
 // window lands, the vocals separated ahead of what plays are down to half the model's time and the spare, which must
 // stay above the reserve with room for a window that comes in late.
 static const double kLeadPerModelTime = 1.5, kLeadSpare = 0.75;
-// The vocals come in and go out over this long, so the switch and the lead filling do not click.
-static const float kFadeSeconds = 0.1f;
 // Changes in what Spotify's clock runs ahead of what plays, kept for SGSingEngineLeadAt: a fill or two's worth, as
 // it is read soon after each report; and the moments last asked about, kept for as long as their report stands.
 enum { kHistory = 1024, kAsked = 8 };
@@ -287,7 +285,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     float directStep = (directTo - engine->directGain) / frames, sendStep = (sendTo - engine->sendGain) / frames;
     float widthStep = (widthTo - engine->width) / frames;
     bool sending = engine->room && (sendTo > 0 || engine->sendGain > 0 || engine->roomTail > 0);
-    float fade = 1.0f / (kFadeSeconds * kSGSingRate), amountTo = on && mixing ? 1 : 0;
+    float amountTo = on && mixing ? 1 : 0;
 
     // The voice's angle glides the short way round toward the one set, and lands on it; within the buffer
     // each ear's gain, delay and low-pass move in a straight line from where the angle was to where it is.
@@ -310,7 +308,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         engine->width += widthStep;
         float voiceSend = 0;
         if (position < ready) {
-            engine->amount += fmaxf(-fade, fminf(amountTo - engine->amount, fade));
+            engine->amount = amountTo;   // the vocals come in and go out at once, with no fade
             float a = engine->amount, otherGain = engine->otherGain - 1;
             float v = engine->vocalsLeft[index], w = engine->vocalsRight[index];
             // The vocals where they are to sound: as separated straight ahead.
