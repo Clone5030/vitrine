@@ -293,6 +293,7 @@ static NSString *modelLabel(void) {
         case SGSingModelAnvuew3s: return @"the 3 s model";
         case SGSingModelAnvuew3p75s: return @"the 3.75 s model";
         case SGSingModelAnvuew4s: return @"the 4 s model";
+        case SGSingModelKim: return @"Kim's model";
         case SGSingModelLight: return @"the light model";
         default: return @"the voice model";
     }
