@@ -6,6 +6,7 @@
 #import "SGSingSeparator.h"
 #import "SGSingTelemetry.h"
 #import "Sing.h"
+#import "SGSingLoader.h"
 
 #ifndef SG_TELEMETRY_URL
 #define SG_TELEMETRY_URL ""
@@ -15,10 +16,10 @@
 #endif
 
 static const NSTimeInterval kPostEvery = 90, kPollEvery = 2, kActiveFor = 30, kIdleEvery = 180;
-static const NSUInteger kKeptChunks = 10, kKeptEvents = 80;
+static const NSUInteger kKeptChunks = 10, kKeptEvents = 80, kKeptLoader = 40;
 
 static os_unfair_lock sg_telemetryLock = OS_UNFAIR_LOCK_INIT;
-static NSMutableArray<NSString *> *sg_chunkLines, *sg_eventLines;
+static NSMutableArray<NSString *> *sg_chunkLines, *sg_eventLines, *sg_loaderLines;
 static unsigned long long sg_chunks, sg_over, sg_failed;
 static double sg_totalMS, sg_maxMS, sg_rested;
 static int sg_windowFrames;
@@ -129,14 +130,15 @@ static void post(void) {
     double total = sg_totalMS, most = sg_maxMS, rested = sg_rested;
     int frames = sg_windowFrames;
     SGSingEngine *engine = sg_engine;
-    NSArray<NSString *> *chunkLines = [sg_chunkLines copy], *eventLines = [sg_eventLines copy];
+    NSArray<NSString *> *chunkLines = [sg_chunkLines copy], *eventLines = [sg_eventLines copy], *loaderLines = [sg_loaderLines copy];
     sg_chunks = sg_over = sg_failed = 0;
     sg_totalMS = sg_maxMS = sg_rested = 0;
     [sg_chunkLines removeAllObjects];
     [sg_eventLines removeAllObjects];
+    [sg_loaderLines removeAllObjects];
     os_unfair_lock_unlock(&sg_telemetryLock);
     BOOL idle = !chunks && !failed;
-    if (idle && !eventLines.count) {
+    if (idle && !eventLines.count && !loaderLines.count) {
         static CFAbsoluteTime lastIdle;
         CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
         if (t - lastIdle < kIdleEvery) return;
@@ -149,6 +151,7 @@ static void post(void) {
     __block NSString *screen = @"?";
     __block NSString *playback = @"?";
     __block NSString *karaoke = @"?";
+    __block NSString *loaded = @"?";
     dispatch_sync(dispatch_get_main_queue(), ^{
         where = UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? @"in front" : @"in the background";
         UIApplicationState appState = UIApplication.sharedApplication.applicationState;
@@ -160,6 +163,12 @@ static void post(void) {
         SPTPlayerState *state = SGPlayerState();
         song = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
         karaoke = SGSingStatusText();
+        NSURL *loadedURL = SGSingLoaderURL(), *chosenURL = SGSingModelURL();
+        NSArray<NSString *> *copyNames = @[@"none", @"loading", @"ready", @"failed"], *fastNames = @[@"not started", @"loading", @"ready", @"skipped (memory)", @"failed", @"timed out"];
+        NSInteger copyState = SGSingLoaderCurrentState(), fastState = SGSingLoaderFastState();
+        loaded = [NSString stringWithFormat:@"%@/%@ (%@), CPU copy %@, Neural Engine copy %@",
+                  loadedURL.URLByDeletingLastPathComponent.lastPathComponent ?: @"none", loadedURL.lastPathComponent ?: @"", [loadedURL isEqual:chosenURL] ? @"the selected one" : @"NOT the selected one",
+                  copyState >= 0 && copyState < (NSInteger)copyNames.count ? copyNames[copyState] : @"?", fastState >= 0 && fastState < (NSInteger)fastNames.count ? fastNames[fastState] : @"?"];
         playback = [NSString stringWithFormat:@"%@, UI position %.1f of %.1f s, song #%d this session, started %.0f s ago", state.isPaused ? @"paused" : @"playing", state.position, state.duration, sg_songCount, sg_trackStart > 0 ? CFAbsoluteTimeGetCurrent() - sg_trackStart : -1.0];
     });
     NSString *stamp = [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone
@@ -170,13 +179,16 @@ static void post(void) {
          rested > 0 ? [NSString stringWithFormat:@", %.0f s rested to spare the CPU", rested] : @""];
     if (!idle) [body appendFormat:@"Lead %.2f s (target %.2f s), separated ahead %.2f s, %.1f s dropped, %llu frames played dry, %llu windows and %llu failures in all, %.1f s short of vocals\n",
          stats.lead, stats.targetLead, stats.ready, stats.dropped, stats.dryFrames, stats.windows, stats.failures, stats.budgetSpent];
-    [body appendFormat:@"Model: %@\n", modelName()];
+    [body appendFormat:@"Model (selected): %@\n", modelName()];
+    [body appendFormat:@"Model (loaded, running): %@\n", loaded];
     [body appendFormat:@"Karaoke: %@%@\n", karaoke, idle ? @" (no windows since the last post)" : @""];
     [body appendFormat:@"Device: thermal %s · %@\n", SGSingThermalName(), SGSingMemoryText()];
     [body appendFormat:@"Screen: %@\n", screen];
     [body appendFormat:@"Playback: %@\n", playback];
     [body appendString:@"Events:\n"];
     [body appendString:eventLines.count ? [eventLines componentsJoinedByString:@"\n"] : @"none"];
+    [body appendString:@"\nLoader:\n"];
+    [body appendString:loaderLines.count ? [loaderLines componentsJoinedByString:@"\n"] : @"none"];
     [body appendString:@"\nChunks (newest last):\n"];
     [body appendString:chunkLines.count ? [chunkLines componentsJoinedByString:@"\n"] : @"none"];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:10];
@@ -233,6 +245,14 @@ void SGSingTelemetryBegin(void) {
 
 void SGSingTelemetryEvent(NSString *text) {
     event(text);
+}
+
+void SGSingTelemetryLoader(NSString *text) {
+    if (!*SG_TELEMETRY_URL) return;
+    NSString *line = [NSString stringWithFormat:@"%@ %@", clockText(), text];
+    os_unfair_lock_lock(&sg_telemetryLock);
+    keep(&sg_loaderLines, line, kKeptLoader);
+    os_unfair_lock_unlock(&sg_telemetryLock);
 }
 
 void SGSingTelemetryFailed(NSString *why) {
