@@ -146,6 +146,7 @@ typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelAnvuew3s,    // the 3-second window of anvuew's karaoke (test build)
     SGSingModelAnvuew3p75s, // the 3.75-second window (test build)
     SGSingModelAnvuew4s,    // the 4-second window (test build)
+    SGSingModelKim,         // main's own model, Kimberley Jensen's, 2-second window (test build)
     SGSingModelCount,
 };
 SGSingModelKind SGSingChosenModel(void);
