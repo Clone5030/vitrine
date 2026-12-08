@@ -287,6 +287,17 @@ static BOOL neuralWanted(void) {
     return runsOn() != 1 && hasNeuralEngine() && !sg_neuralFailed && !SGSingModelUpdateAvailable();
 }
 
+static NSString *modelLabel(void) {
+    switch (SGSingChosenModel()) {
+        case SGSingModelFull: return @"the 3.5 s model";
+        case SGSingModelAnvuew3s: return @"the 3 s model";
+        case SGSingModelAnvuew3p75s: return @"the 3.75 s model";
+        case SGSingModelAnvuew4s: return @"the 4 s model";
+        case SGSingModelLight: return @"the light model";
+        default: return @"the voice model";
+    }
+}
+
 // What Core ML keeps the compiled model for: this iOS, this install and the model's folder.
 static NSString *neuralCompiled(void) {
     return [NSString stringWithFormat:@"%@ %@ %@", osBuild(), NSBundle.mainBundle.bundlePath, SGSingModelURL().path];
@@ -641,11 +652,12 @@ NSString *SGSingStatusText(void) {
         case SGSingStateDownloading:
             if (SGSingModelChecking()) return @"Checking the download";
             if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? @"Waiting for the network" : @"Waiting for Wi-Fi";
-            return [NSString stringWithFormat:@"Downloading %.0f%%", SGSingModelProgress() * 100];
-        case SGSingStateOff: return SGSingLoaderPreparingSeconds() >= 0 ? @"Off · preparing for the Neural Engine" : @"Off";
+            return [NSString stringWithFormat:@"Downloading %@, %.0f%% of %@", modelLabel(), SGSingModelProgress() * 100, SGSingModelSizeText()];
+        case SGSingStateOff: return SGSingLoaderPreparingSeconds() >= 0 ? [NSString stringWithFormat:@"Off · compiling %@ for the Neural Engine, %.0f s", modelLabel(), SGSingLoaderPreparingSeconds()] : @"Off";
         case SGSingStatePreparing: {
             NSTimeInterval seconds = SGSingLoaderSeconds();
-            return seconds >= 1 ? [NSString stringWithFormat:@"Loading the voice model, %.0f s", seconds] : @"Loading the voice model";
+            if (preparingNeural()) return [NSString stringWithFormat:@"Compiling %@ for the Neural Engine, %.0f s (first time only, about a minute)", modelLabel(), seconds];
+            return seconds >= 1 ? [NSString stringWithFormat:@"Loading %@, %.0f s", modelLabel(), seconds] : [NSString stringWithFormat:@"Loading %@", modelLabel()];
         }
         case SGSingStateWaiting: return sg_resting ? @"As sung" : @"Ready";
         case SGSingStateBuffering: return @"Listening ahead";
@@ -655,7 +667,7 @@ NSString *SGSingStatusText(void) {
         }
         // The Neural Engine copy on its way: the budget is held (holdBudget), so this is not yet Too slow.
         case SGSingStateBehind:
-            return SGSingLoaderFastState() == SGSingFastLoading ? @"Preparing for the Neural Engine" : @"Too slow";
+            return SGSingLoaderFastState() == SGSingFastLoading ? [NSString stringWithFormat:@"Compiling %@ for the Neural Engine", modelLabel()] : @"Too slow";
         case SGSingStateHot: return @"Held, too hot";
         case SGSingStateFailed:
             if (!sg_stopped && sg_refused) return sg_refused == kOverAirPlay ? @"Off over AirPlay" : sg_refused == kElsewhere ? @"Not on this iPhone" : @"Songs only";
@@ -676,12 +688,12 @@ static NSString *runsOnNote(void) {
         return [NSString stringWithFormat:@"The Neural Engine copy of the voice model %@, so Karaoke runs on the CPU until Spotify is opened again.", sg_neuralFailed];
     }
     if (preparingNeural()) {
-        return [NSString stringWithFormat:@"Preparing for the Neural Engine, first time only (%.0f s so far). Karaoke runs on the CPU until then.",
-                SGSingLoaderFastSeconds()];
+        return [NSString stringWithFormat:@"Compiling %@ for the Neural Engine, first time only (%.0f s so far). Karaoke starts when it is done.",
+                modelLabel(), SGSingLoaderFastSeconds()];
     }
     switch (SGSingLoaderFastState()) {
         case SGSingFastNone: return @"Karaoke runs on the CPU; the Neural Engine copy loads once Spotify is open.";
-        case SGSingFastLoading: return @"Karaoke runs on the CPU while the Neural Engine copy loads.";
+        case SGSingFastLoading: return [NSString stringWithFormat:@"Loading %@ onto the Neural Engine.", modelLabel()];
         case SGSingFastReady: return @"Karaoke runs on the Neural Engine.";
         case SGSingFastSkipped: return @"Too little memory is left for the Neural Engine copy, so Karaoke runs on the CPU alone.";
         case SGSingFastFailed: return @"The Neural Engine could not load the voice model, so Karaoke runs on the CPU alone.";
@@ -1390,6 +1402,7 @@ static void readHeat(void) {
         SGSingLoaderSetForeground(sg_active);
         readHeat();
         readRefusal();
+        SGSingTelemetryBegin();
         if (SGSingOn()) apply();
         prepareAheadSoon();
     });
