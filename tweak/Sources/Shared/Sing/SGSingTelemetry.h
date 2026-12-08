@@ -15,3 +15,5 @@ void SGSingTelemetryWindow(SGSingEngine *engine, double seconds, int windowFrame
 void SGSingTelemetryFailed(NSString *why);
 // A flush or a rewind of the held sound, with the reason and the seconds.
 void SGSingTelemetryEvent(NSString *text);
+// Starts the reports at launch, so they also post while Karaoke is not running (every 3 minutes, and at once for an event such as a pause).
+void SGSingTelemetryBegin(void);
