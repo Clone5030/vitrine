@@ -184,7 +184,7 @@ static void dressEpisodeNavChip(UIView *chip) {
     BOOL navigation = NO, episode = NO;
     for (UIView *v = chip.superview; v; v = v.superview) {
         if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.NavigationChips"]) navigation = YES;
-        if ([NSStringFromClass(v.class) containsString:@"EpisodePage_ModernEpisodePageImpl"]) episode = YES;
+        if (SGClassNamed(v.class, @"EpisodePage_ModernEpisodePageImpl")) episode = YES;
         if ([v.accessibilityIdentifier isEqualToString:kPageIdentifier]) break;
     }
     if (!navigation || !episode || !SGRAlbumPageOf(chip)) return;
@@ -211,7 +211,7 @@ static char kCommentsCardGlass, kCommentsPreviewFieldGlass;
 // and the plain spacers above and below it. Clear those only inside the card;
 // do not clear avatars, reaction pills, moderation labels or the full chat.
 static void clearPreviewCommentRow(UIView *body) {
-    if (!body.window || ![NSStringFromClass(body.class) isEqualToString:@"_TtCOO27PodcastInteractivity_ECMKit10CommentRow2UI14CommentRowView"]) return;
+    if (!body.window || !SGClassIs(body.class, @"_TtCOO27PodcastInteractivity_ECMKit10CommentRow2UI14CommentRowView")) return;
     UIView *band = body.superview;
     if (![band.superview.accessibilityIdentifier isEqualToString:@"Components.UI.CommentRow"]) return;
     BOOL preview = NO;

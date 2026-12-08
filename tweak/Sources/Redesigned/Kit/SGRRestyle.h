@@ -80,7 +80,8 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
 // identifiers[i]'s view or nil. For lookups made back to back with nothing between them that changes the tree.
 void SGRFindByIdentifiers(UIView *root, NSArray<NSString *> *identifiers, const void *const cacheKeys[], UIView *__strong found[]);
 
-// The first subview of `host` (not deeper) whose class is named `name` exactly.
+// The first subview of `host` (not deeper) whose class is named `name` exactly. `name` must be a string literal
+// (SGClassIs keeps its answers by the address).
 UIView *SGRChildNamed(UIView *host, NSString *name);
 
 // The navigation controller `view` is shown in, by its responders; nil outside one.

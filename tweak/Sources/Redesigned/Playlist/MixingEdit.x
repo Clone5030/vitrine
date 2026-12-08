@@ -135,7 +135,7 @@ static void dressBordered(UIView *button) {
 // LazyElementView, which Spotify's layout puts in the 370pt container of the waveform ({171, 169}, 48x32).
 static UIView *playElement(void) {
     UIView *element = sg_mixPlay.superview.superview;
-    if (!element || ![NSStringFromClass(element.class) containsString:@"MixingPlayButtonElement"]) return nil;
+    if (!element || !SGClassNamed(element.class, @"MixingPlayButtonElement")) return nil;
     return element;
 }
 
@@ -258,7 +258,7 @@ static void glassBacking(UIView *view, const void *key, CGFloat radius, CACorner
 // the sheet of the bar picker (the width of the screen). The pager's own black MixingDismissableView, behind the cards,
 // is in another element and stays black.
 static void dressSheetCard(UIView *view) {
-    if (![NSStringFromClass(view.superview.class) containsString:@"MixingBottomSheetContainerElement"]) return;
+    if (!SGClassNamed(view.superview.class, @"MixingBottomSheetContainerElement")) return;
     CGFloat width = view.bounds.size.width;
     if (width < 1) return;
     if (width >= UIScreen.mainScreen.bounds.size.width - 1) {

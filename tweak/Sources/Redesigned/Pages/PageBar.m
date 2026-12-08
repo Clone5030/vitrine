@@ -50,7 +50,7 @@ static const CGFloat kCorner = 16, kGap = 8;
 static UIView *stackIn(UIView *content, BOOL leading) {
     CGFloat middle = content.bounds.size.width / 2;
     for (UIView *sub in content.subviews) {
-        if (![NSStringFromClass(sub.class) isEqualToString:@"_UIButtonBarStackView"]) continue;
+        if (!SGClassIs(sub.class, @"_UIButtonBarStackView")) continue;
         if ((CGRectGetMidX(sub.frame) < middle) == leading) return sub;
     }
     return nil;
@@ -93,7 +93,7 @@ static UIView *extraOf(UIView *content) {
 }
 
 static BOOL isShare(UIView *control) {
-    __block BOOL share = [NSStringFromClass(control.class) containsString:@"ShareButton"];
+    __block BOOL share = SGClassNamed(control.class, @"ShareButton");
     SGForEachView(control, ^(UIView *v) {
         if ([v.accessibilityIdentifier hasSuffix:@"ShareButton"]) share = YES;
     });

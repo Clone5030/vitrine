@@ -267,6 +267,9 @@ void SGLyricsDropChoice(NSString *trackID, NSString *key);
 extern NSNotificationName const SGLyricsSourceChosenNotification;
 // LyricsSources.m, for LyricsPick.m: the query a walk would start with, and a picked answer kept as the walk's.
 SGLyricsQuery *SGLyricsQueryFor(NSString *trackID);
+// Names a track the player has not named, for a walk asked for a track that is not playing (Pixie's offline lyrics).
+// Main queue, before SGLyricsFetch.
+void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist);
 // How many source requests have failed since launch; any thread.
 NSUInteger SGLyricsFailures(void);
 void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result);

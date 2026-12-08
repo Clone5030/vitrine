@@ -204,7 +204,7 @@ static void clearBar(UIView *bar) {
     if (![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
     for (UIResponder *r = button; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        if ([NSStringFromClass(r.class) containsString:@"Queue_ViewImpl"]) flattenPlay(button);
+        if (SGClassNamed(r.class, @"Queue_ViewImpl")) flattenPlay(button);
         return;
     }
 }

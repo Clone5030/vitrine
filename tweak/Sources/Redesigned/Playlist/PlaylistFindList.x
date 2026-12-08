@@ -21,9 +21,10 @@ static UICollectionView *findListIn(UIView *view) {
     UICollectionView *cached = objc_getAssociatedObject(view, &kListKey);
     if (cached && [cached isDescendantOfView:view]) return cached;
     __block UICollectionView *list = nil;
-    SGForEachView(view, ^(UIView *v) {
-        if (list || ![v isKindOfClass:UICollectionView.class]) return;
+    SGFirstView(view, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UICollectionView.class]) return NO;
         if ([v.accessibilityIdentifier isEqualToString:@"SPTFreeTierPlaylistSearchTableView"]) list = (UICollectionView *)v;
+        return list != nil;
     });
     if (list) objc_setAssociatedObject(view, &kListKey, list, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return list;

@@ -11,14 +11,22 @@
 #import "Core/SGSpotifyBuild.h"
 #import "Core/SGCore.h"
 #import "AdBlock.h"
+#import <dlfcn.h>
+#import <mach-o/dyld.h>
 
 void SGActivateProductStateForce(void);
 
 static BOOL ads, premium, upsells;
+// Pixie's rewrite of the 9.2+ account attributes. Pixie rewrites bootstrap and customize itself, but the
+// nebula attributes reach Spotify only through these hooks, so they run for it with every switch off.
+static NSData *(*pixieAttributes)(NSData *);
+// Pixie's build patched Spotify for Offline Backup, so the core property that turns it on is safe to force.
+static BOOL offlineBackup;
 static NSDate *started;
 static NSObject *cacheLock;
 static NSData *cachedCustomize;         // the last rewritten customize body, for a 304 and re-fetches
 static NSData *cachedNebulaAttributes;  // the last rewritten nebula body, replayed for 304s on 9.2+
+static NSData *cachedRemoteConfiguration;  // the last rewritten remote configuration, replayed the same way
 static char kBufferKey, kServedKey, kPassKey, kCoreAdKey, kKindKey;
 
 typedef NS_ENUM(NSInteger, SGNet) { SGNetPass, SGNetBlock, SGNetPatch };
@@ -35,9 +43,9 @@ static BOOL isBootstrap(NSString *path) { return has(path, @"v1/bootstrap"); }
 static BOOL isCustomize(NSString *path) { return has(path, @"v1/customize"); }
 // 9.2+: account attributes that drive the C++ product-state core. Normally answered
 // 304; we strip the validators so the server always responds with a full body.
-static BOOL isNebulaAttributes(NSString *path) { return SGSpotifyUses922Architecture() && has(path, @"nebula/v1/configuration/attributes"); }
+static BOOL isNebulaAttributes(NSString *path) { return SGSpotifyUses92Architecture() && has(path, @"nebula/v1/configuration/attributes"); }
 // 9.2+: remote-config that bootstrap/customize rewrites no longer reach on 9.2.
-static BOOL isRemoteConfiguration(NSString *path) { return SGSpotifyUses922Architecture() && has(path, @"remote-config-resolver/v3/configuration"); }
+static BOOL isRemoteConfiguration(NSString *path) { return SGSpotifyUses92Architecture() && has(path, @"remote-config-resolver/v3/configuration"); }
 
 // The feeds Home, Search and the page under the player are built from. casita/v1/feeds is the flat
 // list of tab chips, not sections.
@@ -116,6 +124,7 @@ static unsigned kindOf(NSURL *url) {
          | (premium && isRefetch(path) ? kRefetch : 0)
          | ((premium && (isBootstrap(path) || isCustomize(path)
               || isNebulaAttributes(path) || isRemoteConfiguration(path)))
+             || (pixieAttributes && isNebulaAttributes(path)) || (offlineBackup && isRemoteConfiguration(path))
              || (ads && isFeed(path)) || (upsells && isMessage(path)) ? kPatched : 0);
 }
 
@@ -139,6 +148,13 @@ static NSData *cached(void) {
 
 static NSData *cachedNebula(void) {
     @synchronized (cacheLock) { return cachedNebulaAttributes; }
+}
+static NSData *cachedRemote(void) {
+    @synchronized (cacheLock) { return cachedRemoteConfiguration; }
+}
+// The rewritten body a 304 for this path is answered with.
+static NSData *replayBody(NSString *path) {
+    return isNebulaAttributes(path) ? cachedNebula() : isRemoteConfiguration(path) ? cachedRemote() : cached();
 }
 
 static NSData *json(NSString *text) {
@@ -174,11 +190,13 @@ static NSData *patched(NSURL *url, NSData *body) {
     } else if (isNebulaAttributes(path)) {
         // AccountAttributesResponse: field 1 = repeated { 1=key, 2=AccountAttribute }.
         // SGPatchNebulaAttributes rewrites it in-place using the same attribute table as Premium.m.
-        result = SGPatchNebulaAttributes(body);
+        NSData *attributes = pixieAttributes ? pixieAttributes(body) ?: body : body;
+        result = premium ? SGPatchNebulaAttributes(attributes) : attributes;
     } else if (isRemoteConfiguration(path)) {
         // ResolveResponse: field 1 = ResolveConfiguration { field 3 = repeated AssignedValue }.
         // SGPatchRemoteConfiguration applies the same rule set as patchConfiguration().
-        result = SGPatchRemoteConfiguration(body);
+        result = premium ? SGPatchRemoteConfiguration(body) : body;
+        if (result && offlineBackup) result = SGForceRemoteBool(result, @"core-offline", @"offline_playable_cache");
     }
     if (!result) {
         SGLog(@"could not rewrite %@, passed through", path);
@@ -189,6 +207,9 @@ static NSData *patched(NSURL *url, NSData *body) {
     }
     if (isNebulaAttributes(path)) {
         @synchronized (cacheLock) { cachedNebulaAttributes = result; }
+    }
+    if (isRemoteConfiguration(path)) {
+        @synchronized (cacheLock) { cachedRemoteConfiguration = result; }
     }
     SGAdBlockCountOne(@"Config rewrites");
     SGLog(@"rewrote %@, %lu -> %lu bytes", path, (unsigned long)body.length, (unsigned long)result.length);
@@ -210,17 +231,17 @@ static void deliver(id<NSURLSessionDataDelegate> delegate, NSURLSession *session
 // unconditional() below), so the server always sends a full 200. The 304 guard here is a safety
 // net for the edge case where a validator somehow slips through.
 static NSHTTPURLResponse *replayFor(NSURLSessionTask *task, NSURLResponse *response) {
-    if (!premium || ![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 304) return nil;
+    if (!(premium || pixieAttributes) || ![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 304) return nil;
     NSURL *url = task.currentRequest.URL;
     NSString *path = url.path.lowercaseString ?: @"";
-    if (isCustomize(path) && cached()) {
+    if (premium && isCustomize(path) && cached()) {
         objc_setAssociatedObject(task, &kServedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return [[NSHTTPURLResponse alloc] initWithURL:url statusCode:200 HTTPVersion:@"HTTP/2.0" headerFields:@{}];
     }
     // Nebula 304: replay the cached patched attributes body. If we have no cached
     // copy yet (first ever launch) let the 304 through — the core will use its own
     // disk cache, which is better than handing it an empty attributes body.
-    if (isNebulaAttributes(path) && cachedNebula()) {
+    if ((isNebulaAttributes(path) && cachedNebula()) || (isRemoteConfiguration(path) && cachedRemote())) {
         objc_setAssociatedObject(task, &kServedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return [[NSHTTPURLResponse alloc] initWithURL:url statusCode:200 HTTPVersion:@"HTTP/2.0" headerFields:@{}];
     }
@@ -305,7 +326,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     %orig(session, task, replay ?: response, handler);
     if (replay) {
         NSString *path = task.currentRequest.URL.path.lowercaseString ?: @"";
-        deliver((id)self, session, task, isNebulaAttributes(path) ? cachedNebula() : cached());
+        deliver((id)self, session, task, replayBody(path));
     }
 }
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
@@ -324,7 +345,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     %orig(session, task, replay ?: response, handler);
     if (replay) {
         NSString *path = task.currentRequest.URL.path.lowercaseString ?: @"";
-        deliver((id)self, session, task, isNebulaAttributes(path) ? cachedNebula() : cached());
+        deliver((id)self, session, task, replayBody(path));
     }
 }
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
@@ -395,17 +416,19 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // rewrite, and the account stays free until the server changes the config (device 2026-09-21). So the two
 // go out without the question, and the server always answers in full.
 static NSURLRequest *unconditional(NSURLRequest *request) {
-    NSString *host = request.URL.host.lowercaseString ?: @"", *path = request.URL.path.lowercaseString ?: @"";
+    NSString *host = request.URL.host.lowercaseString ?: @"";
     if (!(has(host, @"spotify") || has(host, @"spclient"))) return nil;
-    BOOL needsUnconditional = isBootstrap(path) || isCustomize(path)
-        || isNebulaAttributes(path) || isRemoteConfiguration(path);
+    NSString *path = request.URL.path.lowercaseString ?: @"";
+    BOOL needsUnconditional = isNebulaAttributes(path)
+        || ((premium || offlineBackup) && isRemoteConfiguration(path))
+        || (premium && (isBootstrap(path) || isCustomize(path)));
     if (!needsUnconditional) return nil;
     if (![request valueForHTTPHeaderField:@"If-None-Match"] && ![request valueForHTTPHeaderField:@"If-Modified-Since"]) return nil;
     NSMutableURLRequest *plain = [request mutableCopy];
     [plain setValue:nil forHTTPHeaderField:@"If-None-Match"];
     [plain setValue:nil forHTTPHeaderField:@"If-Modified-Since"];
     plain.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
-    SGLog(@"premium: %@ sent without its validators", path);
+    SGLog(@"%@ sent without its validators", path);
     return plain;
 }
 
@@ -444,10 +467,25 @@ static Class checkedDelegate(NSString *name) {
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
     upsells = SGHidden(SGKeyHideUpsells);
-    if (!ads && !premium && !upsells) return;
+    BOOL modern = SGSpotifyUses92Architecture();
+    // dyld maps every image before running initializers, so Pixie's dylib is already in the list.
+    for (uint32_t i = 0; modern && i < _dyld_image_count(); i++) {
+        const char *imagePath = _dyld_get_image_name(i);
+        if (!imagePath || strcmp(strrchr(imagePath, '/') ? strrchr(imagePath, '/') + 1 : imagePath, "SpotifyAudioProbe.dylib")) continue;
+        void *handle = dlopen(imagePath, RTLD_LAZY | RTLD_NOLOAD);
+        if (!handle) break;
+        NSData *(*transform)(NSData *) = dlsym(handle, "SAPRewriteOfflineAccountAttributes");
+        Dl_info info;
+        if (transform && dladdr((void *)transform, &info) && info.dli_fbase == _dyld_get_image_header(i))
+            pixieAttributes = transform;
+        BOOL (*backup)(void) = dlsym(handle, "SAPOfflineBackupPatched");
+        offlineBackup = pixieAttributes && backup && dladdr((void *)backup, &info) && info.dli_fbase == _dyld_get_image_header(i) && backup();
+        dlclose(handle);
+        break;
+    }
+    if (!ads && !premium && !upsells && !pixieAttributes) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
-    BOOL modern = SGSpotifyUses922Architecture();
     Class dataLoader = modern ? checkedDelegate(@"SPTDataLoaderService") : objc_getClass("SPTDataLoaderService");
     if (dataLoader) {
         %init(DataLoader, SPTDataLoaderService = dataLoader);
@@ -467,8 +505,10 @@ static Class checkedDelegate(NSString *name) {
     if (!modern) SGRequireClasses(@[@"SPTDataLoaderService", httpName, @"SPTCoreURLSessionDataDelegate"]);
     if (premium) {
         %init(Premium);
-        %init(PremiumRequests);
         if (modern) SGActivateProductStateForce();
+    }
+    if (premium || pixieAttributes) {
+        %init(PremiumRequests);
         SEL selector = @selector(dataTaskWithRequest:);
         Class local = objc_getClass("__NSURLSessionLocal");
         Method own = local ? class_getInstanceMethod(local, selector) : NULL;

@@ -42,9 +42,8 @@ static BOOL headingLabels(UIView *shelf, UILabel **title, UILabel **over) {
     [shelf layoutIfNeeded];
     UIView *heading = SGRFindByIdentifier(shelf, @"Components.UI.SectionHeadingHome", &kHeadingKey);
     if (!heading) return NO;
-    __block UIView *button = nil;
-    SGForEachView(heading, ^(UIView *v) {
-        if (!button && [NSStringFromClass(v.class) containsString:@"NoIntrinsicContentSizeButton"]) button = v;
+    UIView *button = SGFirstView(heading, ^BOOL(UIView *v) {
+        return SGClassNamed(v.class, @"NoIntrinsicContentSizeButton");
     });
     if (!button) return NO;
     __block UILabel *largest = nil, *small = nil;

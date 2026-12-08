@@ -216,9 +216,10 @@ static float dot(const float *a, const float *b, vDSP_Length n) {
     return d;
 }
 
-// Normalized correlation of `capture` against `window` (both n long), and the gain that maps the file onto it.
-static float match(const float *capture, const float *window, vDSP_Length n, float *gain) {
-    float cc = dot(capture, window, n), aa = dot(window, window, n), ss = dot(capture, capture, n);
+// Normalized correlation of `capture` against `window` (both n long), and the gain that maps the file onto it. `ss`
+// is the capture's own dot product, the same for every lag.
+static float match(const float *capture, float ss, const float *window, vDSP_Length n, float *gain) {
+    float cc = dot(capture, window, n), aa = dot(window, window, n);
     if (gain) *gain = aa > 0 ? cc / aa : 0;
     return aa > 0 && ss > 0 ? cc / sqrtf(aa * ss) : 0;
 }
@@ -230,12 +231,13 @@ static uint64_t refine(int64_t from, int64_t to, float *score, float *gain) {
     uint32_t span = (uint32_t)(to - from) + sg_capLength;
     float *window = readMono(&sg_reader, from, span);
     uint64_t best = from;
+    float ss = dot(sg_cap, sg_cap, sg_capLength);
     *score = -2;
     for (int64_t lag = from; lag <= to; lag++) {
-        float s = match(sg_cap, window + (lag - from), sg_capLength, NULL);
+        float s = match(sg_cap, ss, window + (lag - from), sg_capLength, NULL);
         if (s > *score) { *score = s; best = lag; }
     }
-    match(sg_cap, window + (best - from), sg_capLength, gain);
+    match(sg_cap, ss, window + (best - from), sg_capLength, gain);
     free(window);
     return best;
 }

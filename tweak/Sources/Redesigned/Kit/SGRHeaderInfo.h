@@ -1,6 +1,6 @@
 // The text and the controls of a redesigned page's header, under its full bleed picture, the way the Music
 // app (iOS 26.4) sets a playlist or an album: the title, the creator and the length centered, one row of
-// shuffle, a white Play capsule and one more round button, and the description under the row.
+// playback and library controls, and the description under the row.
 //
 // A page conceals what Spotify draws in its header and puts this in its place, so nothing of Spotify's lays
 // it out. It keeps no state of its own: the page hands it the text it read (from Spotify's model or from
@@ -25,6 +25,9 @@ extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the pic
 // until switched off (Appearance), read once, by the first album or playlist header.
 #define SGRKeyFullBleedCovers @"spotifyglass.redesign.fullBleedCovers"
 BOOL SGRFullBleedCovers(void);
+
+// Download control supplied by the current Spotify header, if available.
+UIControl *SGRHeaderDownloadControl(UIView *header);
 
 @interface SGRHeaderInfo : UIView
 // YES when anything shown changed. nil or empty hides that line.
@@ -59,12 +62,19 @@ BOOL SGRFullBleedCovers(void);
 // color of the play glyph. The glyph is play.fill or pause.fill by `playing`.
 - (void)showInfoPlay:(UIView *)play trailing:(UIView *)trailing
     trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor;
+// Artist controls with the optional Pixie release picker beside Follow.
+- (void)showArtistInfoPlay:(UIView *)play trailing:(UIView *)trailing
+           downloadAction:(void (^)(void))downloadAction playColor:(UIColor *)playColor;
 // What the "i" does. Set once, before -showInfoPlay:..., which runs on every pass of the header.
 @property (nonatomic, copy) void (^infoAction)(void);
 // Whether the round play's context is the one playing and not paused. Set before -showInfoPlay:...;
 // -playingStateChanged draws it again when the player reports.
 @property (nonatomic, copy) BOOL (^playing)(void);
 - (void)playingStateChanged;
+// A separate download control beside Add, with Play on the right. The leading controls scroll
+// horizontally when they do not fit.
+- (void)showShuffle:(UIView *)shuffle play:(UIView *)play add:(UIView *)add
+           download:(UIControl *)download playColor:(UIColor *)playColor;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil
 // draws the title again.
 - (void)showTitleImage:(UIImage *)image;

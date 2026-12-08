@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.0.0-beta.21](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.20...v1.0.0-beta.21) (2026-12-08)
+
+
+### Features
+
+* Pixie downloads in IPA builds, with Offline Backup on 9.2 ([#322](https://github.com/My-Name-Is-Jeff/vitrine/issues/322)) ([061b8bf](https://github.com/My-Name-Is-Jeff/vitrine/commit/061b8bf50ee6092a6ec240a08a305c01a46e91dc))
+
+
+### Fixes
+
+* Home's Following feed shows in the redesign ([#323](https://github.com/My-Name-Is-Jeff/vitrine/issues/323)) ([ce4c007](https://github.com/My-Name-Is-Jeff/vitrine/commit/ce4c0071ae353104015246e3901c8e5ca857b82f)), closes [#222](https://github.com/My-Name-Is-Jeff/vitrine/issues/222)
+* nothing moves under the landscape lyrics or on a locked DJ queue ([#335](https://github.com/My-Name-Is-Jeff/vitrine/issues/335)) ([a3b3386](https://github.com/My-Name-Is-Jeff/vitrine/commit/a3b33862e80b47d343bbecdf1bb6e938334e768a))
+* six more ad services stay off on 9.1.x and 9.2 ([#332](https://github.com/My-Name-Is-Jeff/vitrine/issues/332)) ([c3a33f0](https://github.com/My-Name-Is-Jeff/vitrine/commit/c3a33f0c27342c04669cb6c051d7796a5fbd5622))
+* speeds above 1.2x play without pauses ([#333](https://github.com/My-Name-Is-Jeff/vitrine/issues/333)) ([343d190](https://github.com/My-Name-Is-Jeff/vitrine/commit/343d1906d5a31e99eba0130b4da03f24e40f0a3d))
+* Spotify 9.2.0 gets the 9.2 Premium rewrites ([#331](https://github.com/My-Name-Is-Jeff/vitrine/issues/331)) ([4bbf5c9](https://github.com/My-Name-Is-Jeff/vitrine/commit/4bbf5c982cba7b3435e0bba6ce0eb60988cf9ad7))
+* the Live Activity follows queue changes on a locked phone ([#330](https://github.com/My-Name-Is-Jeff/vitrine/issues/330)) ([a51c02e](https://github.com/My-Name-Is-Jeff/vitrine/commit/a51c02e0e086465948462c88d3ddf1f0f5f93866))
+* the Live Activity wakes the phone only when the card can change ([#329](https://github.com/My-Name-Is-Jeff/vitrine/issues/329)) ([a8d9eec](https://github.com/My-Name-Is-Jeff/vitrine/commit/a8d9eec6158113c0c152f794c379c14e740e831a))
+* the player keeps the right state when it opens or closes without animation ([#285](https://github.com/My-Name-Is-Jeff/vitrine/issues/285)) ([ba9a294](https://github.com/My-Name-Is-Jeff/vitrine/commit/ba9a2945f3343c15fc68e36649bebc2657e76c3d))
+
 ## [1.0.0-beta.20](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.19...v1.0.0-beta.20) (2026-12-06)
 
 

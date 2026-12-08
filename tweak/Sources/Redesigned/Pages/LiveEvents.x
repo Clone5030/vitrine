@@ -80,12 +80,11 @@ static void glassTitle(UIView *page) {
     static Class barClass;
     if (!barClass) barClass = NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar");
     if (!barClass) return;
-    __block UIView *bar = nil;
-    SGForEachView(page, ^(UIView *v) {
-        if (!bar && [v isKindOfClass:barClass]) bar = v;
+    UIView *bar = SGFirstView(page, ^BOOL(UIView *v) {
+        return [v isKindOfClass:barClass];
     });
     for (UIView *sub in bar.subviews) {
-        if (![NSStringFromClass(sub.class) hasSuffix:@"EncoreLabel"]) continue;
+        if (!SGClassEndsWith(sub.class, @"EncoreLabel")) continue;
         UILabel *text = nil;
         for (UIView *inner in sub.subviews) {
             if ([inner isKindOfClass:UILabel.class] && ((UILabel *)inner).text.length) text = (UILabel *)inner;
@@ -194,7 +193,7 @@ static void dressEntityBar(UIView *bar) {
             for (UIView *background in section.subviews) {
                 if (![background.accessibilityIdentifier isEqualToString:@"_backgroundViewContainer"]) continue;
                 SGForEachView(background, ^(UIView *v) {
-                    if ([NSStringFromClass(v.class) containsString:@"GradientView"]) hideEntityScrim(v);
+                    if (SGClassNamed(v.class, @"GradientView")) hideEntityScrim(v);
                 });
             }
         }

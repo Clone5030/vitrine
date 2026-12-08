@@ -13,17 +13,17 @@ static void peopleGlass(UIViewController *c) {
     UIView *row = SGRFindByIdentifier(root, @"CreateGroup.Row", &kInviteRow);
     if (!row || !row.accessibilityLabel || ![row.accessibilityLabel containsString:@"Invite"]) {
         // The row often has no accessibility label; identify its visible text.
-        __block BOOL invited = NO;
-        SGForEachView(row, ^(UIView *v) {
-            if ([v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:@"Invite people"]) invited = YES;
-        });
+        BOOL invited = SGFirstView(row, ^BOOL(UIView *v) {
+            return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:@"Invite people"];
+        }) != nil;
         if (!invited) return;
     }
     __block UIView *box = nil;
-    SGForEachView(row, ^(UIView *v) {
-        if (box || ![v isMemberOfClass:UIView.class] || fabs(v.bounds.size.width - 48) > 1 ||
-            fabs(v.bounds.size.height - 48) > 1) return;
+    SGFirstView(row, ^BOOL(UIView *v) {
+        if (![v isMemberOfClass:UIView.class] || fabs(v.bounds.size.width - 48) > 1 ||
+            fabs(v.bounds.size.height - 48) > 1) return NO;
         if (SGRChildNamed(v, @"SPTEncoreIconView")) box = v;
+        return box != nil;
     });
     if (!box) return;
     SGRGlassFlatBox(box, &kInvitePlus, NO);

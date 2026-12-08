@@ -69,9 +69,8 @@ static UIView *artHolderIn(UIView *row) {
     SGRRowArtHolder *box = objc_getAssociatedObject(row, &kArtHolderKey);
     UIView *cached = box.view;
     if (cached && [cached isDescendantOfView:row]) return cached;
-    __block UIView *found = nil;
-    SGForEachView(row, ^(UIView *v) {
-        if (!found && [NSStringFromClass(v.class) hasSuffix:@"ImageViewHolder"]) found = v;
+    UIView *found = SGFirstView(row, ^BOOL(UIView *v) {
+        return SGClassEndsWith(v.class, @"ImageViewHolder");
     });
     if (found) {
         if (!box) {

@@ -132,7 +132,7 @@ static void chrome(UIViewController *controller) {
 static BOOL inToolbar(UIView *view) {
     int depth = 0;
     for (UIView *v = view.superview; v && depth < 8; v = v.superview, depth++) {
-        if ([NSStringFromClass(v.class) hasSuffix:@"ToolbarContainerView"]) return YES;
+        if (SGClassEndsWith(v.class, @"ToolbarContainerView")) return YES;
     }
     return NO;
 }

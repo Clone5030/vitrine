@@ -718,9 +718,9 @@ static UIView *trailingSource(NSArray<UIView *> *items) {
 static BOOL isCreateSource(UIView *source) {
     if (!source) return NO;
     __block BOOL found = NO;
-    SGForEachView(source, ^(UIView *v) {
-        if (found) return;
-        found = [NSStringFromClass(v.class) containsString:@"CreateMenuTabBarItemView"] || [v.accessibilityIdentifier isEqualToString:@"TabBar.Item.Create"];
+    SGFirstView(source, ^BOOL(UIView *v) {
+        found = SGClassNamed(v.class, @"CreateMenuTabBarItemView") || [v.accessibilityIdentifier isEqualToString:@"TabBar.Item.Create"];
+        return found;
     });
     return found;
 }
@@ -855,7 +855,7 @@ static void bumpIcon(UITabBar *bar, UITabBarItem *item) {
 static NSArray<UIView *> *tabButtons(UITabBar *bar) {
     NSMutableArray<UIView *> *buttons = [NSMutableArray array];
     for (UIView *v in bar.subviews) {
-        if ([NSStringFromClass(v.class) isEqualToString:@"UITabBarButton"]) [buttons addObject:v];
+        if (SGClassIs(v.class, @"UITabBarButton")) [buttons addObject:v];
     }
     [buttons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
         return [@(a.frame.origin.x) compare:@(b.frame.origin.x)];
@@ -2531,7 +2531,7 @@ static void itemDidLayOut(UIView *item) {
     // UIView we actually see in UIKit rather than accessing unknown ivars.
     UIView *label = (UIView *)self;
     UIView *button = label.superview;
-    if ([NSStringFromClass(button.class) isEqualToString:@"UITabBarButton"] &&
+    if (SGClassIs(button.class, @"UITabBarButton") &&
         [button.superview isKindOfClass:SGRLegacyTabBar.class] && nativeTabLayout((UITabBar *)button.superview))
         frame.origin.y = kNativeTitleY;
     %orig(frame);
@@ -2539,7 +2539,7 @@ static void itemDidLayOut(UIView *item) {
 - (void)setCenter:(CGPoint)center {
     UIView *label = (UIView *)self;
     UIView *button = label.superview;
-    if ([NSStringFromClass(button.class) isEqualToString:@"UITabBarButton"] &&
+    if (SGClassIs(button.class, @"UITabBarButton") &&
         [button.superview isKindOfClass:SGRLegacyTabBar.class] && nativeTabLayout((UITabBar *)button.superview))
         center.y = kNativeTitleY + label.bounds.size.height / 2;
     %orig(center);

@@ -267,9 +267,8 @@ static void restoreNumber(UIView *row) {
 // (RetrievalRowElementUI.TitleView in the tree of their album page): the title's is found by its class, and kept on
 // the row, where titleViewOf reads it first.
 static UIView *titleViewByClass(UIView *row) {
-    __block UIView *found = nil;
-    SGForEachView(row, ^(UIView *v) {
-        if (!found && [NSStringFromClass(v.class) hasSuffix:@"RetrievalRowElementUI9TitleView"]) found = v;
+    UIView *found = SGFirstView(row, ^BOOL(UIView *v) {
+        return SGClassEndsWith(v.class, @"RetrievalRowElementUI9TitleView");
     });
     objc_setAssociatedObject(row, &kTitleViewKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return found;
@@ -451,16 +450,7 @@ static void rowResized(UIView *row) {
 // cell class carries Home's sections and the album's footer too, and a walk up to the page on every pass of
 // every cell is what the answer is cached to avoid.
 static BOOL isTrackContent(UIView *content) {
-    static NSMutableDictionary<id, NSNumber *> *answers;
-    if (!answers) answers = [NSMutableDictionary dictionary];
-    Class cls = object_getClass(content);
-    if (!cls) return NO;
-    NSNumber *answer = answers[(id<NSCopying>)cls];
-    if (!answer) {
-        answer = @([NSStringFromClass(cls) containsString:@"RetrievalListStructuredData"]);
-        answers[(id<NSCopying>)cls] = answer;
-    }
-    return answer.boolValue;
+    return SGClassNamed(object_getClass(content), @"RetrievalListStructuredData");
 }
 
 %hook _TtC12Element_List18CollectionViewCell

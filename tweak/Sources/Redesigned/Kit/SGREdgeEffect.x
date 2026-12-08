@@ -43,5 +43,8 @@ void SGRHardTopEdge(UIScrollView *scrollView) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    %init;
+    // Below iOS 26 there is no edge effect, and every scroll view's layout would call in for nothing.
+    if (@available(iOS 26.0, *)) {
+        %init;
+    }
 }

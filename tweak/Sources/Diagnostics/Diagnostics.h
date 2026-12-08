@@ -21,6 +21,7 @@ void SGOpenModSettings(UIView *source);
 // Defined in Shared/Player/SpeedPitch.x.
 double SGPlayerSpeed(void);
 void SGSetPlayerSpeed(double speed);
+void SGPlayerSetGain(float gain);
 // Defined in Shared/Sing/Sing.x.
 void SGSetSingOn(BOOL on);
 // Defined in Redesigned/Player/PlayerLandscape.x: the landscape lyrics, for a Simulator that cannot turn.

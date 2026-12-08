@@ -80,6 +80,6 @@ static char kCreateMenuKey;
 BOOL SGRCreateMenuUp(UIView *view) {
     UIView *root = view.window ?: view;
     return SGFindRemembered(root, &kCreateMenuKey, ^BOOL(UIView *v) {
-        return [v.accessibilityIdentifier isEqualToString:@"CreateMenu"] || [NSStringFromClass(v.class) containsString:@"CreateMenuView"];
+        return [v.accessibilityIdentifier isEqualToString:@"CreateMenu"] || SGClassNamed(v.class, @"CreateMenuView");
     }) != nil;
 }

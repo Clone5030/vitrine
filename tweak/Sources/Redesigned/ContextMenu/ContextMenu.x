@@ -142,7 +142,7 @@ static NSString *fireControl(UIControl *control) {
     if ([control respondsToSelector:@selector(enumerateEventHandlers:)]) {
         [control enumerateEventHandlers:^(UIAction *action, id target, SEL selector, UIControlEvents handled, BOOL *stop) {
             // The mod's own watcher of the ⋯ (Shared/Player/SpeedPitchMenu.x) is not Spotify's action.
-            if (!action && [NSStringFromClass([target class]) hasSuffix:@"TapWatcher"]) return;
+            if (!action && SGClassEndsWith([target class], @"TapWatcher")) return;
             events |= handled;
         }];
     }
@@ -175,9 +175,8 @@ static void selectRow(UITableView *table, NSIndexPath *path) {
         [table layoutIfNeeded];
         cell = [table cellForRowAtIndexPath:path];
     }
-    __block UIControl *control = nil;
-    SGForEachView(cell, ^(UIView *view) {
-        if (!control && [view isKindOfClass:UIControl.class] && view.userInteractionEnabled) control = (UIControl *)view;
+    UIControl *control = (UIControl *)SGFirstView(cell, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UIControl.class] && view.userInteractionEnabled;
     });
     SGLog(@"system menu: the sheet's table has no didSelect, so %@ (row %ld%@)", fireControl(control), (long)path.row, cell ? @"" : @", no cell");
 }
@@ -189,7 +188,7 @@ static NSArray<UIControl *> *modRowsIn(UIView *slot) {
     NSMutableArray<UIControl *> *rows = [NSMutableArray array];
     for (UIView *view in [slot isKindOfClass:UIControl.class] ? @[slot] : slot.subviews) {
         if ([view isKindOfClass:UIControl.class] && SGRContextMenuShows(view) && view.accessibilityLabel.length
-            && [NSStringFromClass(view.class) hasPrefix:@"SG"]) [rows addObject:(UIControl *)view];
+            && SGClassStartsWith(view.class, @"SG")) [rows addObject:(UIControl *)view];
     }
     return rows;
 }
@@ -200,7 +199,7 @@ static NSArray<UIControl *> *modRowsIn(UIView *slot) {
 static NSArray<UIControl *> *listRowsIn(UIView *root) {
     NSMutableArray<UIControl *> *rows = [NSMutableArray array];
     SGForEachView(root, ^(UIView *view) {
-        if (![view isKindOfClass:UIControl.class] || ![NSStringFromClass(view.class) containsString:@"ListRow"] || !SGRContextMenuShowsIn(view, root)) return;
+        if (![view isKindOfClass:UIControl.class] || !SGClassNamed(view.class, @"ListRow") || !SGRContextMenuShowsIn(view, root)) return;
         for (UIView *outer in rows) if ([view isDescendantOfView:outer]) return;
         [rows addObject:(UIControl *)view];
     });
@@ -214,9 +213,10 @@ static NSArray<UIControl *> *listRowsIn(UIView *root) {
 // The words at the top of a page of Spotify's sheet ("Stop audio in").
 static NSString *headingIn(UIView *root) {
     __block NSString *heading = nil;
-    SGForEachView(root, ^(UIView *view) {
-        if (heading || ![view.accessibilityIdentifier isEqualToString:@"Components.UI.ContextMenuHeading.Label"]) return;
+    SGFirstView(root, ^BOOL(UIView *view) {
+        if (![view.accessibilityIdentifier isEqualToString:@"Components.UI.ContextMenuHeading.Label"]) return NO;
         heading = view.accessibilityLabel.length ? view.accessibilityLabel : SGRContextMenuLabels(view).firstObject.text;
+        return heading != nil;
     });
     return heading;
 }
@@ -887,10 +887,9 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     if (!page.viewIfLoaded.window || CACurrentMediaTime() - _pageCameAt < 0.3) return NO;
     // A presented one that has appeared with no menu in it, whether it holds a page of another kind or nothing.
     if (_pagePresented) return !page.isBeingPresented && !sheetIn(page);
-    __block BOOL heading = NO;
-    SGForEachView(page.view, ^(UIView *view) {
-        if (!heading && [view.accessibilityIdentifier isEqualToString:@"context-menu-header-view"]) heading = YES;
-    });
+    BOOL heading = SGFirstView(page.view, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqualToString:@"context-menu-header-view"];
+    }) != nil;
     return !heading;
 }
 

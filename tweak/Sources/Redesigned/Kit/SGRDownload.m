@@ -11,11 +11,9 @@ static NSString *const kIdentifierPrefix = @"DownloadButton.Granular.";
 static NSString *const kPlainIdentifier = @"Components.UI.DownloadButton";
 
 static UIView *identifiedIn(UIView *source, NSString *prefix) {
-    __block UIView *found = nil;
-    SGForEachView(source, ^(UIView *v) {
-        if (!found && [v.accessibilityIdentifier hasPrefix:prefix]) found = v;
+    return SGFirstView(source, ^BOOL(UIView *v) {
+        return [v.accessibilityIdentifier hasPrefix:prefix];
     });
-    return found;
 }
 
 // The Encore object behind the button: the target of the button's own action (-performAction).
@@ -57,14 +55,14 @@ BOOL SGRReadDownload(UIView *source, SGRDownloadState *state, CGFloat *progress)
     // it does while waiting. A value outside the cases leaves the arrow.
     __block UIView *button = nil;
     __block BOOL plain = NO;
-    if (source) SGForEachView(source, ^(UIView *v) {
-        if (button) return;
+    if (source) SGFirstView(source, ^BOOL(UIView *v) {
         NSString *identifier = v.accessibilityIdentifier;
         if ([identifier hasPrefix:kIdentifierPrefix]) button = v;
         else if ([identifier hasPrefix:kPlainIdentifier]) {
             button = v;
             plain = YES;
         }
+        return button != nil;
     });
     if (!button) return NO;
     SGRDownloadState said = SGRDownloadNone;
@@ -265,6 +263,8 @@ static UIColor *tintFor(SGRDownloadState state) {
             spin.toValue = @(2 * M_PI);
             spin.duration = 1;
             spin.repeatCount = HUGE_VALF;
+            // A waiting download can turn for minutes: a small arc needs no 120 Hz to look smooth.
+            spin.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
             [_arc addAnimation:spin forKey:@"sgr.spin"];
         }
     } else {

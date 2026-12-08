@@ -31,7 +31,7 @@ static const CGFloat kCancelPadding = 10, kCancelHeight = 32, kEdgeInset = 8, kF
 
 static UIView *childNamed(UIView *host, NSString *marker) {
     for (UIView *sub in host.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:marker]) return sub;
+        if (SGClassNamed(sub.class, marker)) return sub;
     }
     return nil;
 }

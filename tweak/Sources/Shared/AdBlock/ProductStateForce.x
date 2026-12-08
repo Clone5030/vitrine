@@ -1,4 +1,4 @@
-// The 9.2.2 core can reload product attributes from its cache after startup.
+// From 9.2 on, the core can reload product attributes from its cache after startup.
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 

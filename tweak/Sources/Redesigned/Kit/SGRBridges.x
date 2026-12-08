@@ -287,6 +287,20 @@ BOOL SGRPlayerIsTransitioning(void) {
 
 static char kTransitionKey;
 
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
+static __weak UIWindow *sg_coveringWindow;
+
+void SGRSetCoveringWindow(UIWindow *window) {
+    if (window == sg_coveringWindow) return;
+    sg_coveringWindow = window;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRCoveringWindowDidChangeNotification object:nil];
+}
+
+BOOL SGRCoveredByWindow(UIView *view) {
+    UIWindow *covering = sg_coveringWindow;
+    return covering && view.window && view.window != covering;
+}
+
 void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)(id owner)) {
     if (!owner) return;
     __weak id weakOwner = owner;

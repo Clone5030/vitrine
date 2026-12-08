@@ -46,3 +46,12 @@ BOOL SGRPlayerIsTransitioning(void);
 // SGPlayerTransitionNotification and SGPlayerTransitionEndedNotification as blocks, for as long as
 // `owner` lives. The blocks are handed the owner so they need not capture it.
 void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)(id owner));
+
+#pragma mark - a window over everything
+
+// A window of the mod's that hides the whole app under it once it is fully shown (the landscape lyrics,
+// PlayerLandscape.x), or nil. Whatever moves in another window is not seen meanwhile, so it holds still.
+// Setting it posts SGRCoveringWindowDidChangeNotification on the main thread.
+void SGRSetCoveringWindow(UIWindow *window);
+BOOL SGRCoveredByWindow(UIView *view);
+extern NSNotificationName const SGRCoveringWindowDidChangeNotification;

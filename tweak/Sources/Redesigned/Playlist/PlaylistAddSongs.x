@@ -14,17 +14,15 @@ static char kBoxGlassKey, kBlendHolderSettleKey;
 // Spotify uses a different element for Blend's identical Add songs row. Limit the extra
 // path to its explicit identifier so other Blend cells are never touched.
 static BOOL isBlendAddCell(UIView *cell) {
-    __block BOOL found = NO;
-    SGForEachView(cell, ^(UIView *view) {
-        if ([view.accessibilityIdentifier isEqualToString:@"Components.UI.AddMediaRow"] &&
-            [view.accessibilityLabel isEqualToString:@"Add songs"]) found = YES;
-    });
-    return found;
+    return SGFirstView(cell, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqualToString:@"Components.UI.AddMediaRow"] &&
+               [view.accessibilityLabel isEqualToString:@"Add songs"];
+    }) != nil;
 }
 
 static BOOL isPlaylistAddCell(UIView *cell) {
     for (UIView *sub in cell.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"AddMoreSectionElement"]) return YES;
+        if (SGClassNamed(sub.class, @"AddMoreSectionElement")) return YES;
     }
     return NO;
 }
@@ -54,7 +52,7 @@ static void dressAddCell(UIView *cell) {
     BOOL blend = isBlendAddCell(cell);
     if (!blend && (!isPlaylistAddCell(cell) || !SGRPlaylistHeaderOf(cell))) return;
     SGForEachView(cell, ^(UIView *view) {
-        if (![NSStringFromClass(view.class) hasSuffix:@"ImageViewHolder"]) return;
+        if (!SGClassEndsWith(view.class, @"ImageViewHolder")) return;
         dressBoxInHolder(view, cell);
     });
 }

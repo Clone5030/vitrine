@@ -56,7 +56,7 @@ static UIView *cancelBeside(UIView *container, UIView *fill) {
     SGForEachView(container, ^(UIView *v) {
         if (v == container || v == fill || SGIsInside(v, fill) || v.bounds.size.width < 1) return;
         if ([v.accessibilityIdentifier containsString:@"Cancel"] && !byName) byName = v;
-        if (byShape || ![NSStringFromClass(v.class) containsString:@"Button"]) return;
+        if (byShape || !SGClassNamed(v.class, @"Button")) return;
         CGRect frame = [v.superview convertRect:v.frame toView:container];
         if (v.bounds.size.height >= 20 && v.bounds.size.width <= 140 && !CGRectIntersectsRect(frame, fieldFrame)) byShape = v;
     });
@@ -107,7 +107,7 @@ static void dress(UIView *root) {
 // Whether the container is the search page's own: the same class holds the field wherever Spotify's search results header is used.
 static BOOL inSearchPage(UIView *container) {
     for (UIResponder *r = container.nextResponder; r; r = r.nextResponder) {
-        if ([r isKindOfClass:UIViewController.class]) return [NSStringFromClass(r.class) containsString:@"Search_FeatureImpl"];
+        if ([r isKindOfClass:UIViewController.class]) return SGClassNamed(r.class, @"Search_FeatureImpl");
     }
     return NO;
 }

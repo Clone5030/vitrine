@@ -17,3 +17,4 @@ void SGAlbumQueueMarkSource(UIView *view) {}
 // SGRRepaint.x, the layer hooks that keep a glassed sheet clear of Spotify's grey: the harness has no Spotify sheet.
 __weak UIView *sgr_sheetChromeRoot = nil;
 void SGRWatchSheetPaint(UIView *root) {}
+void SGRHoldClear(UIView *view) {}

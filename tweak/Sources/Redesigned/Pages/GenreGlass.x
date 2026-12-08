@@ -68,7 +68,7 @@ static void dress(UIViewController *page) {
                 SGRHoldClear(view);
             }
             for (UIView *sub in view.subviews)
-                if ([NSStringFromClass(sub.class) containsString:@"GradientFillView"]) SGRConceal(sub);
+                if (SGClassNamed(sub.class, @"GradientFillView")) SGRConceal(sub);
             return;
         }
         if (![name hasSuffix:@"EncoreLabel"] || view.hidden || view.alpha < 0.05 ||

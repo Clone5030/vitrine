@@ -39,6 +39,7 @@
 @property (nonatomic, readonly) BOOL isPaused;
 @property (nonatomic, readonly) BOOL isPlaying;
 @property (nonatomic, readonly) BOOL isLoading;
+@property (nonatomic, readonly) BOOL isBuffering;   // not on every version: ask respondsToSelector: first
 // Seconds. position runs on from positionAsOfTimestamp by the time elapsed since timestamp, when the player reported.
 @property (nonatomic, readonly) double position;
 @property (nonatomic, readonly) double positionAsOfTimestamp;

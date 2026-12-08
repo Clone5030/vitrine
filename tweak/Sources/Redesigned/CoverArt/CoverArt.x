@@ -80,10 +80,6 @@ static void glassCapsule(UIView *control, UIColor *film, UIColor *text) {
     if (text) recolorLabels(control, text);
 }
 
-static BOOL nameHasSuffix(UIView *view, NSString *suffix) {
-    return [NSStringFromClass(view.class) hasSuffix:suffix];
-}
-
 static UIColor *whiteFilm(void) { return [UIColor colorWithWhite:1 alpha:0.8]; }
 static UIColor *greenFilm(void) { return [UIColor colorWithRed:0.215 green:0.949 blue:0 alpha:0.42]; }
 
@@ -126,7 +122,7 @@ static void dressSnake(UIViewController *page) {
     if (!root.window) return;
     dressSnakeBar(page);
     SGForEachView(root, ^(UIView *v) {
-        if (nameHasSuffix(v, @"CallToActionButton") || [v.accessibilityIdentifier isEqualToString:@"Components.UI.PrimaryButton"]) {
+        if (SGClassEndsWith(v.class, @"CallToActionButton") || [v.accessibilityIdentifier isEqualToString:@"Components.UI.PrimaryButton"]) {
             glassCapsule(v, greenFilm(), UIColor.whiteColor);
         }
     });
@@ -145,7 +141,7 @@ static void dressCode(UIViewController *page) {
     if (SGRGlassSheetChrome(root)) SGRKeepCodeSheetClear(root, pane);
     if (!root.window) return;
     SGForEachView(root, ^(UIView *v) {
-        if (nameHasSuffix(v, @"Button7Primary")) glassCapsule(v, whiteFilm(), nil);
+        if (SGClassEndsWith(v.class, @"Button7Primary")) glassCapsule(v, whiteFilm(), nil);
     });
 }
 
@@ -155,13 +151,13 @@ static void dressCoverArt(UIView *page) {
     if (!page.window) return;
     for (UIView *sub in page.subviews) {
         // The cross: the Tertiary button at the top-left of the page, the one directly under it.
-        if (nameHasSuffix(sub, @"Button8Tertiary") && CGRectGetMinY(sub.frame) < 120 && sub.bounds.size.width < 80) {
+        if (SGClassEndsWith(sub.class, @"Button8Tertiary") && CGRectGetMinY(sub.frame) < 120 && sub.bounds.size.width < 80) {
             SGRGlassInside(sub, &kButtonGlassKey, SGRGlassCircleSize);
             if (sub.clipsToBounds) sub.clipsToBounds = NO;
         }
     }
     SGForEachView(page, ^(UIView *v) {
-        if (nameHasSuffix(v, @"Button7Primary")) glassCapsule(v, whiteFilm(), nil);
+        if (SGClassEndsWith(v.class, @"Button7Primary")) glassCapsule(v, whiteFilm(), nil);
     });
 }
 

@@ -79,8 +79,8 @@ static BOOL isNeutralTint(CGColorRef color) {
 // in its ClearChipView.
 static BOOL isChipFill(UIView *view) {
     if (view.superview == nil || ![view isMemberOfClass:UIView.class]) return NO;
-    NSString *parent = NSStringFromClass(view.superview.class);
-    return [parent isEqualToString:@"EncoreConsumerMobile_BaseKit.FilterChipView"] || [parent hasSuffix:@"ClearChipView"];
+    Class parent = view.superview.class;
+    return SGClassIs(parent, @"EncoreConsumerMobile_BaseKit.FilterChipView") || SGClassEndsWith(parent, @"ClearChipView");
 }
 
 // The opaque backing Spotify paints the library's pinned header with (#121212, black under the AMOLED hook).
@@ -89,8 +89,7 @@ static BOOL isChipFill(UIView *view) {
 static BOOL isLibraryHeader(UIView *view) {
     CGSize size = view.bounds.size;
     if (size.width < 300 || size.height < 100 || size.height > 260) return NO;
-    NSString *name = NSStringFromClass(view.class);
-    return [name hasSuffix:@"YourLibraryHeaderView"] || [name hasSuffix:@"FolderHeaderView"];
+    return SGClassEndsWith(view.class, @"YourLibraryHeaderView") || SGClassEndsWith(view.class, @"FolderHeaderView");
 }
 
 // The Spotify Code page is pushed into a sheet that can still contain the

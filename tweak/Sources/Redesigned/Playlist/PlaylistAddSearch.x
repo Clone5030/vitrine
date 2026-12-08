@@ -84,7 +84,7 @@ static UIViewController *findPageIn(UIViewController *controller, int depth) {
     sg_findClass = SGRSwiftClass(@"AssistedCuration_SearchImpl", @"AssistedCurationSearchContainerViewController");
     SGRPassController(sg_findClass, ^(UIViewController *c) { glassSearchBar(c); });
     SGRDressBarPagesFound(^UIViewController *(UINavigationController *navigation) {
-        if (![NSStringFromClass(navigation.class) containsString:@"AssistedCurationNavigationController"]) return nil;
+        if (!SGClassNamed(navigation.class, @"AssistedCurationNavigationController")) return nil;
         return findPageIn(navigation.topViewController, 4);
     }, SGRBarStyleFull);
 }

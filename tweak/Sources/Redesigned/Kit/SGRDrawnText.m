@@ -9,7 +9,7 @@ static char kInkKey;
 typedef NS_ENUM(NSInteger, SGRInk) { SGRInkUnknown, SGRInkDark, SGRInkOther };
 
 static BOOL isDrawingView(UIView *view) {
-    return [NSStringFromClass(view.class) hasSuffix:@"CGDrawingView"];
+    return SGClassEndsWith(view.class, @"CGDrawingView");
 }
 
 // The color of the ink a drawing view has drawn: the alpha-weighted average of its pixels, which a premultiplied
@@ -71,7 +71,7 @@ static BOOL isOpaqueWhite(CGColorRef color) {
 
 void SGRClearHostedFill(UIView *root) {
     SGForEachView(root, ^(UIView *view) {
-        if (![NSStringFromClass(view.class) containsString:@"SwiftUI"]) return;
+        if (!SGClassNamed(view.class, @"SwiftUI")) return;
         if (isOpaqueWhite(view.layer.backgroundColor)) view.layer.backgroundColor = NULL;
     });
 }

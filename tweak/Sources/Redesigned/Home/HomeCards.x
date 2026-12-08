@@ -38,8 +38,7 @@ static void roundCover(UIView *card) {
 // again on every pass.
 static void calmDJ(UIView *card) {
     for (UIView *sub in card.subviews) {
-        NSString *name = NSStringFromClass(sub.class);
-        if (![name containsString:@"BetaBadge"]) continue;
+        if (!SGClassNamed(sub.class, @"BetaBadge")) continue;
         if (sub.alpha != 0) sub.alpha = 0;
         sub.accessibilityElementsHidden = YES;
         SGForEachView(sub, ^(UIView *v) {

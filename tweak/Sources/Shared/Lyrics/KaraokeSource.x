@@ -54,7 +54,13 @@ static NSString *trackInURL(NSURL *url) {
     return track.length ? track : nil;
 }
 
-static void rememberHeaders(NSURLSession *session, NSURLRequest *request) {
+// Read once per task: they are the session's and the request's, and the request no longer changes once its data
+// comes in, while each chunk of it came through here.
+static char kHeadersReadKey;
+static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
+    if (objc_getAssociatedObject(task, &kHeadersReadKey)) return;
+    objc_setAssociatedObject(task, &kHeadersReadKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSURLRequest *request = task.currentRequest;
     if (![request.URL.host containsString:@"spclient"]) return;
     NSMutableDictionary<NSString *, NSString *> *all = [NSMutableDictionary dictionary];
     [session.configuration.HTTPAdditionalHeaders enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL *stop) {
@@ -149,7 +155,7 @@ void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) {
 }
 
 static void received(NSURLSession *session, NSURLSessionTask *task, NSData *data) {
-    rememberHeaders(session, task.currentRequest);
+    rememberHeaders(session, task);
     if (sg_ownSources || !trackInURL(task.currentRequest.URL)) return;
     NSMutableData *body = objc_getAssociatedObject(task, &kBodyKey);
     if (!body) objc_setAssociatedObject(task, &kBodyKey, (body = [NSMutableData data]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -607,14 +613,14 @@ static SGKaraokeTrackWatcher *sg_trackWatcher;
 %group SGSpclientHeadersOnly
 %hook SPTDataLoaderService
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
-    rememberHeaders(session, task.currentRequest);
+    rememberHeaders(session, task);
     %orig;
 }
 %end
 
 %hook _TtC26Connectivity_HttpClientKit20HttpClientURLSession
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
-    rememberHeaders(session, task.currentRequest);
+    rememberHeaders(session, task);
     %orig;
 }
 %end

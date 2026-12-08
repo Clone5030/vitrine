@@ -125,17 +125,19 @@ static UIView *iconView(NSDictionary *entry) {
 // rebuilt, and it is the name the Navbar page lists them under.
 static NSString *stockID(UIView *item) {
     __block NSString *text = nil;
-    SGForEachView(item, ^(UIView *v) {
-        if (!text && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) text = ((UILabel *)v).text;
+    SGFirstView(item, ^BOOL(UIView *v) {
+        if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) text = ((UILabel *)v).text;
+        return text != nil;
     });
     return text ?: NSStringFromClass(item.class);
 }
 
 static void measureItem(UIView *item) {
     __block UIView *icon = nil, *label = nil;
-    SGForEachView(item, ^(UIView *v) {
+    SGFirstView(item, ^BOOL(UIView *v) {
         if (!icon && SGClassNamed(v.class, @"IconView") && v.bounds.size.width > 1) icon = v;
         if (!label && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) label = v;
+        return icon && label;
     });
     if (icon) sg_iconBox = SGFrameIn(icon, item);
     if (!label) return;
@@ -241,10 +243,16 @@ void SGComposeTabBar(UIView *tabBar) {
 
 // Spotify placed the icon and the label for the width it measured (trees/test5.txt: x 28 in a
 // 134pt slot, the center of the 80pt it had with five tabs) and lays the item out no further
-// once the slot changes. Assigning the centers back sends them through the hooks below.
+// once the slot changes. Assigning the centers back sends them through the hooks below, which look no further
+// up for the slot than the deepest of these views sits in one.
+static NSUInteger sg_slotDepth;
 static void centreContents(UIView *item) {
     SGForEachView(item, ^(UIView *v) {
-        if ([v isKindOfClass:%c(SPTEncoreIconView)] || [v isKindOfClass:%c(SPTEncoreLabel)]) v.center = v.center;
+        if (![v isKindOfClass:%c(SPTEncoreIconView)] && ![v isKindOfClass:%c(SPTEncoreLabel)]) return;
+        NSUInteger depth = 1;
+        for (UIView *up = v.superview; up && up != item; up = up.superview) depth++;
+        if (depth > sg_slotDepth) sg_slotDepth = depth;
+        v.center = v.center;
     });
 }
 
@@ -283,7 +291,10 @@ static CGFloat slotCentreX(UIView *view) {
     UIStackView *row = sg_row;
     if (!row) return NAN;
     UIView *slot = nil;
-    for (UIView *v = view; v.superview; v = v.superview) if (v.superview == row) { slot = v; break; }
+    // Every Encore label and icon in the app comes through here. No depth seen yet means no row centred yet: the walk
+    // goes all the way up.
+    NSUInteger steps = 0, limit = sg_slotDepth ? sg_slotDepth : NSUIntegerMax;
+    for (UIView *v = view; v.superview && steps++ <= limit; v = v.superview) if (v.superview == row) { slot = v; break; }
     if (!slot) return NAN;
     return [slot convertPoint:CGPointMake(CGRectGetMidX(slot.bounds), 0) toView:view.superview].x;
 }

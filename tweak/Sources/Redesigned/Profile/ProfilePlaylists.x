@@ -53,7 +53,7 @@ static void hideFadeAbove(UIView *plate) {
         if (sub == plate || sub.bounds.size.height > 48) continue;
         if (fabs(sub.frame.size.width - plate.frame.size.width) > 1) continue;
         if (fabs(CGRectGetMaxY(sub.frame) - CGRectGetMinY(plate.frame)) > 1) continue;
-        if (![NSStringFromClass(sub.class) containsString:@"ShapeHitTestingView"]) continue;
+        if (!SGClassNamed(sub.class, @"ShapeHitTestingView")) continue;
         if (sub.alpha != 0) sub.alpha = 0;
     }
 }

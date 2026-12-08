@@ -146,8 +146,13 @@ BOOL SGRebindImport(const char *symbol, void *replacement, void **original) {
                     unbound = YES;
                     continue;
                 }
-                if (!writeSlot(&slots[k], replacement, readOnly)) continue;
-                if (original && !*original) *original = held;
+                // The original first: a call through the slot can arrive as soon as it is written.
+                BOOL first = original && !*original;
+                if (first) *original = held;
+                if (!writeSlot(&slots[k], replacement, readOnly)) {
+                    if (first) *original = NULL;
+                    continue;
+                }
                 rebound = YES;
             }
         }

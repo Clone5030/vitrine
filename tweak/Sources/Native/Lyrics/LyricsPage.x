@@ -20,20 +20,11 @@
 
 static char kPageGlassKey;
 
-// A class's name never changes, so its prefix test is answered once (main thread only, as the layout is).
-static BOOL isTransitionClass(Class cls) {
-    static NSMutableDictionary *answers;
-    if (!answers) answers = [NSMutableDictionary dictionary];
-    NSNumber *answer = answers[(id<NSCopying>)cls];
-    if (!answer) answers[(id<NSCopying>)cls] = answer = @([NSStringFromClass(cls) hasPrefix:@"UITransition"]);
-    return answer.boolValue;
-}
-
 // Up to the presentation: the template views in between paint themselves opaque once, at setup.
 // Only the chain is cleared, not the subtree -- nothing else on the page is painted.
 static UIView *clearAncestors(UIView *view) {
     UIView *top = view;
-    for (UIView *v = view; v && ![v isKindOfClass:UIWindow.class] && !isTransitionClass(v.class); v = v.superview) {
+    for (UIView *v = view; v && ![v isKindOfClass:UIWindow.class] && !SGClassStartsWith(v.class, @"UITransition"); v = v.superview) {
         v.layer.backgroundColor = NULL;
         top = v;
     }

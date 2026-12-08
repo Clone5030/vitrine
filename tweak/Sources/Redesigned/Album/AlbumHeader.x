@@ -1,8 +1,7 @@
 // Album redesign: the header the Music app gives an album (iOS 26.4), the same one the playlist redesign
 // gives a playlist. The cover runs full bleed across the top of the page and dissolves into the page's
 // field, stretching when the page is pulled down (the Kit's SGRStretchHero); the title, the artist and the
-// kind and date are centered on the bottom of that dissolve; and under them one row -- shuffle, a white Play
-// capsule, and add.
+// kind and date are centered on the bottom of that dissolve, above the playback and library controls.
 //
 // Tree (trees/clean/album/01.txt:39-152). The header is one element of the page's scrolling stack,
 // id=CreativeWorkPlatform.Components.UI.CreativeWorkHeader, a plain UIView whose height the element framework
@@ -40,7 +39,7 @@ static const CGFloat kMinHero = 120, kMinCover = 80;
 // square is the playlist's, which is Spotify's square left in place.
 static const CGFloat kSquareRadius = 4;
 
-static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kDownloadKey, kPlayKey, kShuffleKey;
+static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
 
@@ -537,8 +536,9 @@ static void *kReadyContext = &kReadyContext;
 - (void)takeShadowFrom:(UIView *)cover {
     if (_shadow.shadowOpacity > 0) return;
     __block CALayer *found = nil;
-    SGForEachView(cover, ^(UIView *v) {
-        if (!found && v.layer.shadowOpacity > 0) found = v.layer;
+    SGFirstView(cover, ^BOOL(UIView *v) {
+        if (v.layer.shadowOpacity > 0) found = v.layer;
+        return found != nil;
     });
     if (!found) return;
     [CATransaction begin];
@@ -584,12 +584,13 @@ static void *kReadyContext = &kReadyContext;
 // fetched, the empty one it will land in, so it can be watched from the first pass.
 static UIImageView *coverImageIn(UIView *cover) {
     __block UIImageView *found = nil, *empty = nil;
-    SGForEachView(cover, ^(UIView *v) {
-        if (found || ![v isKindOfClass:UIImageView.class]) return;
+    SGFirstView(cover, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UIImageView.class]) return NO;
         UIImageView *image = (UIImageView *)v;
-        if (image.bounds.size.width < kMinCover) return;
+        if (image.bounds.size.width < kMinCover) return NO;
         if (image.image) found = image;
         else if (!empty) empty = image;
+        return found != nil;
     });
     return found ?: empty;
 }
@@ -645,10 +646,11 @@ static NSString *trimmed(NSString *text) {
 // The first label under `root` with more than a letter in it: the facepile's initials are labels of their own.
 static NSString *firstText(UIView *root) {
     __block NSString *found = nil;
-    SGForEachView(root, ^(UIView *v) {
-        if (found || ![v isKindOfClass:UILabel.class]) return;
+    SGFirstView(root, ^BOOL(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return NO;
         NSString *text = trimmed(((UILabel *)v).text);
         if (text.length > 1) found = text;
+        return found != nil;
     });
     return found;
 }
@@ -735,11 +737,13 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     UIView *play = floatingIn(page, @"header-play-button", &kPlayKey);
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *add = SGRFindByIdentifier(header, @"Components.UI.AddToButton", &kAddKey);
-    UIView *download = add ? nil : SGRFindByIdentifier(header, @"DownloadButton.Granular*", &kDownloadKey);
+    UIControl *download = SGRHeaderDownloadControl(header);
     // A show has none of those. Its row is settings, Follow and the new episodes bell, which were blanked with the
     // rest and left the page with no way to follow it: Follow takes the capsule, its word Spotify's, and the bell
     // says on or off by being selected. Explore, the video feed's door, is left out.
-    UIView *follow = add || download ? nil : SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
+    // Only the granular button rules a show out, as before; a plain one is matched for the album row alone.
+    BOOL granular = [download.accessibilityIdentifier hasPrefix:@"DownloadButton.Granular"];
+    UIView *follow = add || granular ? nil : SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
     // The template serves playlists and episodes too: only a show's row has the bell or settings beside Follow.
     UIView *bell = follow ? SGRFindByIdentifier(header, @"Components.UI.NotificationButton", &kBellKey) : nil;
     UIView *settings = follow ? SGRFindByIdentifier(header, @"SettingsButton", &kSettingsKey) : nil;
@@ -761,8 +765,12 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     } else {
         info.trailingState = nil;
         info.leadingFallback = nil;
-        [info showShuffle:shuffle play:play trailing:add ?: download
-         trailingFallback:[UIImage systemImageNamed:add ? @"plus" : @"arrow.down"] playColor:SGRAlbumFieldColor(header)];
+        if (play && add && download.enabled) {
+            [info showShuffle:shuffle play:play add:add download:download playColor:SGRAlbumFieldColor(header)];
+        } else {
+            [info showShuffle:shuffle play:play trailing:add ?: download
+             trailingFallback:[UIImage systemImageNamed:add ? @"plus" : @"arrow.down"] playColor:SGRAlbumFieldColor(header)];
+        }
     }
     // Only what the two floating buttons draw goes: a concealed layer still sends the actions the row fires.
     if (play) conceal(wrapperFor(play, page));
@@ -938,13 +946,13 @@ static void applyPage(UIView *page) {
     UIView *bar = (UIView *)self;
     if (!SGRAlbumPageOf(bar)) return;
     for (UIView *sub in bar.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"GradientView"]) maskOut(sub);
+        if (SGClassNamed(sub.class, @"GradientView")) maskOut(sub);
     }
 }
 
 - (void)didAddSubview:(UIView *)subview {
     %orig;
-    if (SGRAlbumPageOf((UIView *)self) && [NSStringFromClass(subview.class) containsString:@"GradientView"]) maskOut(subview);
+    if (SGRAlbumPageOf((UIView *)self) && SGClassNamed(subview.class, @"GradientView")) maskOut(subview);
 }
 %end
 
@@ -956,13 +964,13 @@ static void applyPage(UIView *page) {
     UIView *header = (UIView *)self;
     if (!SGRAlbumPageOf(header)) return;
     for (UIView *sub in header.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"GradientView"]) maskOut(sub);
+        if (SGClassNamed(sub.class, @"GradientView")) maskOut(sub);
     }
 }
 
 - (void)didAddSubview:(UIView *)subview {
     %orig;
-    if (SGRAlbumPageOf((UIView *)self) && [NSStringFromClass(subview.class) containsString:@"GradientView"]) maskOut(subview);
+    if (SGRAlbumPageOf((UIView *)self) && SGClassNamed(subview.class, @"GradientView")) maskOut(subview);
 }
 %end
 

@@ -52,16 +52,7 @@ static void logOnce(NSString *what) {
 }
 
 static BOOL isBrowseCell(UIView *content) {
-    if (!content) return NO;
-    static NSMutableDictionary *answers;
-    if (!answers) answers = [NSMutableDictionary dictionary];
-    Class cls = object_getClass(content);
-    NSNumber *answer = answers[(id<NSCopying>)cls];
-    if (!answer) {
-        answer = @([NSStringFromClass(cls) containsString:@"Browse_BrowsePageImpl15BrowseStructure"]);
-        answers[(id<NSCopying>)cls] = answer;
-    }
-    return answer.boolValue;
+    return SGClassNamed(object_getClass(content), @"Browse_BrowsePageImpl15BrowseStructure");
 }
 
 static SGRSearchKind kindOf(UIView *root) {
@@ -72,8 +63,9 @@ static SGRSearchKind kindOf(UIView *root) {
 // What a dropped cell holds, for the log: the first identifier in it, else its root's class.
 static NSString *describe(UIView *root) {
     __block NSString *identifier = nil;
-    SGForEachView(root, ^(UIView *v) {
-        if (!identifier && v.accessibilityIdentifier.length) identifier = v.accessibilityIdentifier;
+    SGFirstView(root, ^BOOL(UIView *v) {
+        if (v.accessibilityIdentifier.length) identifier = v.accessibilityIdentifier;
+        return identifier != nil;
     });
     return identifier ?: NSStringFromClass(root.class);
 }

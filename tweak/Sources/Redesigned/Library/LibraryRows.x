@@ -77,7 +77,7 @@ static void glassLibraryAction(UIView *cell, UIView *thumb) {
 
     UIView *fill = actionFillInThumb(thumb);
     for (UIView *sub in thumb.subviews) {
-        if (sub == fill || [NSStringFromClass(sub.class) hasSuffix:@"EncoreImageView"]) {
+        if (sub == fill || SGClassEndsWith(sub.class, @"EncoreImageView")) {
             if (sub.backgroundColor) sub.backgroundColor = UIColor.clearColor;
             if (sub.layer.backgroundColor) sub.layer.backgroundColor = NULL;
             if (sub.opaque) sub.opaque = NO;

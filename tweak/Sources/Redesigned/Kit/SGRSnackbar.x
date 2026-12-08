@@ -82,11 +82,11 @@ static UIView *cardOf(UIView *snackbar) {
 
 // The content of a SwiftUI toast: the hosting view its text and action are drawn in.
 static BOOL isHostingView(UIView *view) {
-    return [NSStringFromClass(view.class) containsString:@"_UIHostingView"];
+    return SGClassNamed(view.class, @"_UIHostingView");
 }
 
 static BOOL isActionButton(UIView *view) {
-    return [NSStringFromClass(view.class) containsString:@"SPTSnackbarTextActionButton"];
+    return SGClassNamed(view.class, @"SPTSnackbarTextActionButton");
 }
 
 // The label and the action of the toast's content (SPTSnackbarWithActionView), found among its direct subviews.
@@ -95,16 +95,14 @@ static void contentParts(UIView *content, UIView **label, UIView **action) {
     *action = nil;
     for (UIView *sub in content.subviews) {
         if (isActionButton(sub)) *action = sub;
-        else if (!*label && [NSStringFromClass(sub.class) containsString:@"Label"]) *label = sub;
+        else if (!*label && SGClassNamed(sub.class, @"Label")) *label = sub;
     }
 }
 
 static UILabel *innerLabel(UIView *label) {
-    __block UILabel *found = nil;
-    SGForEachView(label, ^(UIView *view) {
-        if (!found && [view isKindOfClass:UILabel.class]) found = (UILabel *)view;
+    return (UILabel *)SGFirstView(label, ^BOOL(UIView *view) {
+        return [view isKindOfClass:UILabel.class];
     });
-    return found;
 }
 
 // Encore exposes the complete spoken title before its inner UILabel has been
@@ -258,7 +256,7 @@ static void dressSnackbar(UIView *snackbar) {
     // toast with an action holds an SPTSnackbarWithActionView, the one without a SPTSimpleSnackbarContentView.
     UIView *content = nil;
     for (UIView *sub in card.subviews) {
-        if ([NSStringFromClass(sub.class) containsString:@"SnackbarWithActionView"] || [NSStringFromClass(sub.class) containsString:@"SnackbarContentView"] || isHostingView(sub)) content = sub;
+        if (SGClassNamed(sub.class, @"SnackbarWithActionView") || SGClassNamed(sub.class, @"SnackbarContentView") || isHostingView(sub)) content = sub;
     }
     sg_snackbar = snackbar;
     CGFloat maxWidth = snackbar.bounds.size.width - kSideInset * 2;

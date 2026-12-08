@@ -769,9 +769,8 @@ static void install(UIViewController *menu) {
     UIView *row = ((UIViewController *)self).viewIfLoaded;
     static __weak UIView *watched;
     if (watched && [watched isDescendantOfView:row]) return;
-    __block UIView *more = nil;
-    SGForEachView(row, ^(UIView *view) {
-        if (!more && [view.accessibilityIdentifier isEqualToString:@"Context menu"]) more = view;
+    UIView *more = SGFirstView(row, ^BOOL(UIView *view) {
+        return [view.accessibilityIdentifier isEqualToString:@"Context menu"];
     });
     watchMoreButton(more);
     if (more) watched = more;

@@ -41,6 +41,16 @@
 `tweak/Sources/Shared/Flags/SGFlagList.m` is generated from the IPA and gitignored, as are the
 recorded trees: both are read out of Spotify's own binary and belong to whoever built them.
 
+`scripts/pipeline.sh <decrypted.ipa> --pixie` adds the Pixie companion and its native patches.
+The build first uses an exact executable profile when available. Otherwise it discovers candidates
+from instruction patterns and related functions, validates their layouts and allocates executable
+padding within branch range. It stops if a required match is missing or ambiguous. A match and a
+successful build do not establish that Spotify's behavior works on that version; test it on device.
+For discovered targets, queue-flag diagnostics, audio source-graph diagnostics and the test-only
+provider lookup remain unavailable until their layouts are independently verified.
+See [Pixie integration and version updates](pixie.md) for the build flow, runtime paths,
+device checks and instructions for adapting a new Spotify build.
+
 ## Layers
 
 The mod has two looks, picked by Redesigned UI at the top of Mod Settings: Spotify's own screens with the mod's
@@ -313,7 +323,19 @@ Shared:
                   made it. A connection whose formats the callback cannot take (not float with a buffer per channel,
                   more than two channels, or a mixer at another rate than the unit) gets Spotify's own connection
                   back. Each start, stop and dispose is logged as `audio:` with its formats and where the processors
-                  are. Pitch follows speed (on until switched off,
+                  are. At speed s the time and pitch unit pulls s seconds of sound from the mixer each second, but
+                  Spotify's C++ playback engine caps its mixer with a token bucket: it starts with 10 s of sound,
+                  then allows 1.2 s more for every second that passes on std::chrono::steady_clock::now. Above 1.2x
+                  the 10 s run out (after about 12 s at 2x), and from then on the sound pauses every couple of
+                  seconds. So at launch, when speed can be offered at all, SGMixerLimit.m rebinds Spotify's import
+                  of that clock. The bucket's two clock calls (time since the last refill, and this refill's time)
+                  are told apart from every other caller by the instructions at their return address. Those two get
+                  a clock that runs max(1, s) times as fast and carries on from its current value when s changes, so
+                  the bucket allows 1.2 x s; every other caller gets the real time. Each speed change logs
+                  `mixer limit: follows 2.00x (Spotify's bucket seen)` when it works. After a song has played, "not
+                  seen yet" or "half seen" in place of "seen" means this Spotify build's bucket code differs and
+                  the cap stays at 1.2x.
+                  Pitch follows speed (on until switched off,
                   spotifyglass.speed.pitchFollows) plays the speed through Apple's Varispeed instead, faster and higher
                   together like a record; Varispeed also carries 1x while it is on, so a return to normal speed changes
                   nothing, and the stretch is left for pitch alone at 1x, the two swapped only through a reset. A new
@@ -581,6 +603,9 @@ Native:
                   Spotify's placeholder (LocalCover.x)
     Home/         the Home gradient, Home's sections and pills hidden (HomeDeclutter.x), the Home & Library page
     Playlist/     the playlist header and pills, hidden one switch each
+    Artist/       Pixie's optional artist picker opens from the header when its presenter is loaded, the artist
+                  URI resolves and there is room beside More. The redesign checks the same presenter in its own
+                  header. Both pass the artist URI, display name and presenting controller.
     Album/, Artist/ their pages' parts hidden, and the cover or photo behind their headers
 
 Redesigned:
@@ -755,7 +780,7 @@ Redesigned:
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
-                  prominent Play capsule taking its glyph and its word from Spotify's own button, add), the find bar
+                  Play capsule taking its glyph and its word from Spotify's own button, and Add or Download when Spotify supplies them), the find bar
                   and the curation pills collapsed on iOS 26 and later, and the track rows on the field with a hairline
                   between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
@@ -765,7 +790,12 @@ Redesigned:
                   gone, the one row of shuffle, Play and download, and its rows as the playlist's are. Its pinned ⋯
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
-                  progress while it downloads, so the ring turns (Kit/SGRDownload.m).
+                  progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
+                  enabled Download button for a playlist, mix or album, each gets its own glass control. Play sits on the
+                  right and the other controls, to Play's left, scroll when they don't fit the header's width. This
+                  multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
+                  each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
+                  `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
                   Laid out on the Mac against harness/playlist/
     Album/        the album page laid out the same way, on the page the Creative Work Platform builds rather than the
                   playlist's, so it shares nothing with Playlist/ but the Kit: the cover full bleed dissolving into the
@@ -853,7 +883,7 @@ App:
                    page offers both again. Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class), or the
                    installed Spotify version is outside both lists in Onboarding.h. SGSpotifySupportedVersions lists
-                   9.1.78 (the target version), 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.2 and 9.2.4.
+                   9.1.78 (the target version), 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.0, 9.2.2 and 9.2.4.
                    Environment.m also reports when a redesign below iOS 26 did not start or when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
                    UIDesignRequiresCompatibility, under the redesign), or NSSupportsLiveActivities or MusicHapticsSupported

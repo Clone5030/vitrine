@@ -56,7 +56,7 @@ static void dress(UIViewController *page) {
             glassItem(sub);
         } else if ([name isEqualToString:@"_UIButtonBarStackView"]) {
             for (UIView *item in sub.subviews) {
-                if ([NSStringFromClass(item.class) isEqualToString:@"_UIButtonBarButton"]) glassItem(item);
+                if (SGClassIs(item.class, @"_UIButtonBarButton")) glassItem(item);
             }
         }
     }
