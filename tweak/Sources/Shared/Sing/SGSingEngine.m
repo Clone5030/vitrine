@@ -581,6 +581,9 @@ void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator) 
     engine->separator = retained;
     os_unfair_lock_unlock(&engine->lock);
     atomic_store(&engine->hasSeparator, retained != NULL);
+    // Another model: the windows counted and the average time of the one before are not this one's. Left as they were,
+    // a switch read as falling behind ("Too slow") on the old model's numbers until the new one's first windows came in.
+    if (retained != old) atomic_store(&engine->windows, 0);
     if ((old != NULL) != (retained != NULL)) dispatch_semaphore_signal(engine->wake);
     // Released outside the lock; the worker holds its own reference while it runs one.
     if (old) CFRelease(old);
