@@ -65,6 +65,14 @@ static const SGSingFile k4Files[kFileCount] = {
     {@"model.mil", 2718292, "dfc4540c979c407323f79264da312ac530cc5f67063a7b12b2fab793e67693df"},
     {@"weights/weight.bin", 108915410, "5741039787d3a14bc78b9039824117bde6cc213f71a9d6f99b311741a4c516b2"},
 };
+// Kim's model: main's own, Kimberley Jensen's Mel-Band RoFormer with a 2 s window, from the Hugging Face folder.
+static const SGSingFile kKimFiles[kFileCount] = {
+    {@"metadata.json", 2333, "101714d1a37ad29c70bf1705ec25ec99584c3cbce27f2245858ace06dacbfb44"},
+    {@"coremldata.bin", 388, "bcfd38a8b121681dfb9fdfe6f9d88ffb29068e0dd6d24d4012f4c3a7bdcbc81b"},
+    {@"analytics/coremldata.bin", 243, "55f78aab64f5b1250ce4d6016dff23aee43fb97feb77bbceab4e36b3d9ccffb3"},
+    {@"model.mil", 1346642, "957024c1075fe331f7ca3410b8bf5e2f83a58c61763caf154729829ce0a92d08"},
+    {@"weights/weight.bin", 209077208, "bb4a0effafb5121b9aaa5ea96371fa14d0d8dc30a5ae44a93e0c15a2f4077635"},
+};
 static NSString *const kReleaseBase = @"https://github.com/Clone5030/vitrine/releases/download/";
 // Mini-BS-RoFormer-18M's vocals, harness/sing/export_light.py.
 static const SGSingFile kLightFiles[kFileCount] = {
@@ -90,6 +98,7 @@ static const SGSingModelFiles kModels[] = {
     {@"separator-anvuew-3s.mlmodelc", @"download-anvuew-3s", @"spotifyglass.sing.anvuew3s.downloadPaused", k3Files, @"anvuew-ane-3s-model"},
     {@"separator-anvuew-3p75s.mlmodelc", @"download-anvuew-3p75s", @"spotifyglass.sing.anvuew3p75s.downloadPaused", k375Files, @"anvuew-ane-3p75s-model"},
     {@"separator-anvuew-4s.mlmodelc", @"download-anvuew-4s", @"spotifyglass.sing.anvuew4s.downloadPaused", k4Files, @"anvuew-ane-4s-model"},
+    {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kKimFiles, nil},
 };
 // The old model's, checked by size only: it was checked as it came in.
 static const SGSingFile kOldFiles[] = {
