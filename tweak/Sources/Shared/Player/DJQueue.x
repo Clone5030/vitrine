@@ -791,10 +791,13 @@ static void swipeDJRow(SPTPlayerTrack *row, CGFloat x) {
     sHeaderTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
         UIViewController *strong = page;
         if (!strong || !sDJActive) { [timer invalidate]; return; }
+        // A phone locked on the queue keeps it on screen while DJ plays: nothing is seen, so nothing is redrawn.
+        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
         drawHeaderAvatar(strong.view);
         alignHeaderPlay(strong.view);
         drawNewSegmentButton(strong.view);
     }];
+    sHeaderTimer.tolerance = 0.1;
 }
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;

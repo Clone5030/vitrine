@@ -22,6 +22,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Shared/Lyrics/KaraokeLines.h"
@@ -318,6 +319,8 @@ typedef struct {
     // away rather than by the view going: see scheduleLink.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationWillResignActiveNotification object:nil];
+    // Nor is it seen under the landscape lyrics' window, which has a card of its own.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coverChanged) name:SGRCoveringWindowDidChangeNotification object:nil];
     return self;
 }
 
@@ -587,7 +590,7 @@ typedef struct {
 }
 
 - (void)startLink {
-    if (!self.window || _link) return;
+    if (!self.window || _link || SGRCoveredByWindow(self)) return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
     _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
@@ -607,6 +610,7 @@ typedef struct {
     _link.paused = YES;
     __weak typeof(self) weakSelf = self;
     _poll = [NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+    _poll.tolerance = 0.05;
     [NSRunLoop.mainRunLoop addTimer:_poll forMode:NSRunLoopCommonModes];
 }
 
@@ -632,6 +636,12 @@ typedef struct {
     NSInteger ms = _sample ? [self positionMs]
                            : (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
     if (ms != _reported) [self stir];
+}
+
+// Only a card whose cover changed restarts: one running in front, the landscape card among them, keeps its link.
+- (void)coverChanged {
+    if (SGRCoveredByWindow(self) == (_link == nil)) return;
+    [self scheduleLink];
 }
 
 - (void)playerTransitionChanged:(NSNotification *)note {

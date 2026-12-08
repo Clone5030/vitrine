@@ -244,6 +244,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     [CATransaction setDisableActions:YES];
     _fluidLayer.hidden = !_fluid || covered;
     [CATransaction commit];
+    [self updateMotion];   // a hidden layer's endless turn is still run by the render server
 }
 
 - (void)watch {
@@ -251,7 +252,8 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     _watching = YES;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
-                                      NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+                                      NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
+                                      SGRCoveringWindowDidChangeNotification]) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
@@ -271,7 +273,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     // A locked phone keeps the player in its window, so being in front counts as much as being in one.
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     BOOL may = self.window && front && !SGRPlayerIsTransitioning() && !SGRReduceMotion()
-            && !NSProcessInfo.processInfo.lowPowerModeEnabled && !_motionHeld;
+            && !NSProcessInfo.processInfo.lowPowerModeEnabled && !_motionHeld && !_covered && !SGRCoveredByWindow(self);
     _fluidLayer.moving = may && _fluid;
     BOOL moving = may && _flows && !_flow.hidden;
     if (!_flow || moving == _flow.moving) return;

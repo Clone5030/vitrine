@@ -265,6 +265,8 @@ static UIColor *tintFor(SGRDownloadState state) {
             spin.toValue = @(2 * M_PI);
             spin.duration = 1;
             spin.repeatCount = HUGE_VALF;
+            // A waiting download can turn for minutes: a small arc needs no 120 Hz to look smooth.
+            spin.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
             [_arc addAnimation:spin forKey:@"sgr.spin"];
         }
     } else {
