@@ -5,6 +5,7 @@
 #import "SGSingEngine.h"
 #import "SGSingSeparator.h"
 #import "SGSingTelemetry.h"
+#import "Sing.h"
 
 #ifndef SG_TELEMETRY_URL
 #define SG_TELEMETRY_URL ""
@@ -25,6 +26,8 @@ static SGSingEngine *sg_engine;
 static CFAbsoluteTime sg_lastWindow, sg_lastPost;
 static NSString *sg_lastTrack;
 static double sg_lastHeard = -1, sg_lastDuration;
+static CFAbsoluteTime sg_trackStart;   // when the poll saw the current track begin
+static int sg_songCount, sg_pausedKnown = -1;
 static BOOL sg_started;
 
 static NSString *clockText(void) {
@@ -62,14 +65,31 @@ static NSString *installID(void) {
 }
 
 // Main thread: the track, and the last track's last heard position at a change, while windows are coming.
+static NSString *modelName(void) {
+    switch (SGSingChosenModel()) {
+        case SGSingModelFull: return @"3.5 s window (anvuew)";
+        case SGSingModelAnvuew3s: return @"3 s window (anvuew)";
+        case SGSingModelAnvuew3p75s: return @"3.75 s window (anvuew)";
+        case SGSingModelAnvuew4s: return @"4 s window (anvuew)";
+        case SGSingModelLight: return @"light model (Mini-BS-RoFormer)";
+        default: return @"unknown";
+    }
+}
+
 static void poll(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     os_unfair_lock_lock(&sg_telemetryLock);
     BOOL active = sg_engine && now - sg_lastWindow < kActiveFor;
     SGSingEngine *engine = sg_engine;
     os_unfair_lock_unlock(&sg_telemetryLock);
-    if (!active) return;
+    if (!engine) return;
     SPTPlayerState *state = SGPlayerState();
+    int paused = state.isPaused ? 1 : 0;
+    if (paused != sg_pausedKnown) {
+        if (sg_pausedKnown >= 0) event([NSString stringWithFormat:@"playback: %@ at %.1f of %.1f s", paused ? @"paused" : @"playing", state.position, state.duration]);
+        sg_pausedKnown = paused;
+    }
+    if (!active) return;
     NSString *track = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     if (![track isEqualToString:sg_lastTrack]) {
@@ -80,6 +100,8 @@ static void poll(void) {
                    stats.leadCap < 30 ? [NSString stringWithFormat:@" (cap %.2f)", stats.leadCap] : @"", stats.ready]);
         }
         sg_lastTrack = track;
+        sg_trackStart = now;
+        sg_songCount++;
         NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
         NSNumber *elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime];
         event([NSString stringWithFormat:@"track: %@ (UI position %.2f of %.1f s, lock screen %@ at %.1f s, lead %.2f s, separated ahead %.2f s)",
@@ -112,6 +134,7 @@ static void post(void) {
     __block NSString *where = @"?";
     __block NSString *song = @"?";
     __block NSString *screen = @"?";
+    __block NSString *playback = @"?";
     dispatch_sync(dispatch_get_main_queue(), ^{
         where = UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? @"in front" : @"in the background";
         UIApplicationState appState = UIApplication.sharedApplication.applicationState;
@@ -122,6 +145,7 @@ static void post(void) {
         screen = [screen stringByAppendingFormat:@", battery %@ %@", level < 0 ? @"unknown" : [NSString stringWithFormat:@"%.0f%%", level * 100], power == UIDeviceBatteryStateCharging ? @"charging" : power == UIDeviceBatteryStateFull ? @"full (plugged in)" : power == UIDeviceBatteryStateUnplugged ? @"unplugged" : @"state unknown"];
         SPTPlayerState *state = SGPlayerState();
         song = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
+        playback = [NSString stringWithFormat:@"%@, UI position %.1f of %.1f s, song #%d this session, started %.0f s ago", state.isPaused ? @"paused" : @"playing", state.position, state.duration, sg_songCount, sg_trackStart > 0 ? CFAbsoluteTimeGetCurrent() - sg_trackStart : -1.0];
     });
     NSString *stamp = [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone
                                                formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone];
@@ -131,8 +155,10 @@ static void post(void) {
          rested > 0 ? [NSString stringWithFormat:@", %.0f s rested to spare the CPU", rested] : @""];
     [body appendFormat:@"Lead %.2f s (target %.2f s), separated ahead %.2f s, %.1f s dropped, %llu frames played dry, %llu windows and %llu failures in all, %.1f s short of vocals\n",
          stats.lead, stats.targetLead, stats.ready, stats.dropped, stats.dryFrames, stats.windows, stats.failures, stats.budgetSpent];
+    [body appendFormat:@"Model: %@\n", modelName()];
     [body appendFormat:@"Device: thermal %s · %@\n", SGSingThermalName(), SGSingMemoryText()];
     [body appendFormat:@"Screen: %@\n", screen];
+    [body appendFormat:@"Playback: %@\n", playback];
     [body appendString:@"Events:\n"];
     [body appendString:eventLines.count ? [eventLines componentsJoinedByString:@"\n"] : @"none"];
     [body appendString:@"\nChunks (newest last):\n"];
