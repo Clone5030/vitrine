@@ -12,6 +12,11 @@ on:
         default: artifacts
         type: choice
         options: [artifacts, filebin, both]
+      pixie:
+        description: "Build Pixie in (downloads and audio export; needs Spotify 9.1.90 build 919002269 or 9.2.2 or 9.2.4)"
+        required: false
+        default: true
+        type: boolean
       telemetry_url:
         description: "Debug report address (optional)"
         required: false
@@ -50,7 +55,25 @@ jobs:
           curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - run: make release
+      - name: Spotify build identity
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/ident
+          unzip -q -o ipa/spotify.ipa 'Payload/*.app/Info.plist' -d /tmp/ident
+          APP=$(ls -d /tmp/ident/Payload/*.app | head -1)
+          EXE=$(plutil -extract CFBundleExecutable raw -o - "$APP/Info.plist")
+          unzip -q -o ipa/spotify.ipa "Payload/$(basename "$APP")/$EXE" -d /tmp/ident
+          LINE="Spotify $(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist") build $(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist") $(dwarfdump --uuid "$APP/$EXE" | head -1)"
+          echo "$LINE"
+          echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the IPA
+        run: |
+          if [ "${{ inputs.pixie }}" = "true" ]; then
+            ./scripts/pipeline.sh ipa/spotify.ipa --no-flex --pixie
+          else
+            make release
+          fi
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
           SG_RUN_ID: ${{ github.run_id }}
