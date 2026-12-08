@@ -960,6 +960,17 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
                     return @{@"speed" : @(SGPlayerSpeed())};
                 });
             },
+            // The mod's own output gain, 0 to 1, as the sleep timer fades with: gain 0 mutes a test run on the simulator,
+            // which has no volume control.
+            @"gain" : ^NSDictionary *(NSDictionary *p) {
+                id value = p[@"value"] ?: p[@"arg"];
+                if (!value) fail(@"gain takes 0 to 1");
+                float gain = [value floatValue];
+                return onMain(^id {
+                    SGPlayerSetGain(gain);
+                    return @{@"gain" : @(gain)};
+                });
+            },
             // A local lossless file in place of Spotify's sound for the same recording: lossless anchor --path P,
             // lossless check, lossless stop. Runs off main: matching takes a few seconds.
             @"lossless" : ^NSDictionary *(NSDictionary *p) {
