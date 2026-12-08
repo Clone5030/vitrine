@@ -54,7 +54,7 @@ void SGExportSettings(void) {
     [top presentViewController:sheet animated:YES completion:nil];
 }
 
-void SGShareDiagnostics(void) {
+NSURL *SGWriteDiagnosticsFile(void) {
     NSMutableString *text = [NSMutableString string];
     struct utsname machine;
     uname(&machine);
@@ -91,7 +91,15 @@ void SGShareDiagnostics(void) {
     [text appendFormat:@"\n\n== config Spotify's server last sent\n%@", config ?: @"(none yet: Spoof Premium is off, or no fetch so far)\n"];
 
     NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"vitrine-diagnostics.txt"]];
-    [text writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return [text writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil] ? url : nil;
+}
+
+void SGShareDiagnostics(void) {
+    NSURL *url = SGWriteDiagnosticsFile();
+    if (!url) {
+        showAlert(@"Share diagnostics", @"The diagnostics file could not be written.", nil);
+        return;
+    }
     UIViewController *top = SGTopController();
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
     sheet.popoverPresentationController.sourceView = top.view;

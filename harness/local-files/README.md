@@ -19,6 +19,11 @@ a rename's key and gone with a delete, and the match by title and artist, folded
 It does not cover the hooks in `LocalFileInfo.x`, the lyrics engine asking for the new key
 (`Shared/Lyrics/KaraokeSource.x`) or the Imported LRC files page.
 
+`cover.m` runs the fallback-cover resolver against malformed and unrelated URLs, absolute
+paths, file URLs and escaped Spotify local-image URIs. It also checks the next metadata
+field, the Now Playing fallback and edited-cover precedence. A test double records any
+call into Spotify's unchecked local-image parser.
+
 ## Edit info in the simulator
 
 `sim/build-sim.sh <udid>` builds `EditInfoMenu.x` and `LocalFiles.m` as the tweak compiles them into an

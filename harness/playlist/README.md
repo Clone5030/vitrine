@@ -26,19 +26,18 @@ Back at rest the hero must be the height it had at 4 s: a hero that kept its pul
 
 What it does not cover: the real element framework's autolayout, and the flags `PlaylistField.x` forces.
 
-`other` on the launch line makes it someone else's playlist (save on Play's right instead of download, and a
+`other` on the launch line makes it someone else's playlist (with both Add and Download, and a
 description with an HTML entity); the header controller's view model is mocked from the device's values (2026-09-18).
 
 `other late` opens it with no save in the row, the way a first open has it, and adds save at 2.5 s as an arranged
-subview of HeaderActionsRow, which lays out nothing above the row. At 3 s the log says what the row shows on Play's
-right: "Like" once `PlaylistHeader.x` watches the row, "Download" before it did (issue #19). The scripted states
-from 4 s on lay the header out and would hide the difference, so read it before then.
+subview of HeaderActionsRow, which lays out nothing above the row. At 3 s the log says which library action `PlaylistHeader.x` shows — Add, Download, or Like;
+the expected value is "Like" (the playlist is unsaved at this point). The scripted states from 4 s on lay the header out and change
+which action is shown, so check the log before then.
 
-`other saved` gives save the Encore object behind it (`../download-mock.h`), so the redesign can read whether the
-playlist is saved, and plays save turning into download. Each change is heard through the header controller's
-`-update`, with nothing laid out, as on the phone. The log reads, on Play's right: "Save to Your Library" at 2 s,
-"Download" once saved, "Save to Your Library" once removed, and "Remove from Your Library" (save's checkmark) when
-it is saved again with Spotify's download button disabled, as for an account that cannot download.
+`other saved` verifies separate Add and Download controls, one native action per tap, and no action after
+Spotify disables its own download button. It also verifies that Add follows the saved state and remains
+available when the header returns to its full layout (shuffle, Play, library controls in a row). Add
+`plain-download` to run the same checks with a button whose download state is unavailable.
 
 `mix` on the launch line builds a playlist Spotify makes (Indie Rock Mix), from `trees/continuous/4.txt`
 (2026-09-20): no cover square anywhere, and in its place a `HeaderFullbleedCentralView` holding the picture,

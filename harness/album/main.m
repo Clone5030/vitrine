@@ -4,6 +4,8 @@
 #import <objc/runtime.h>
 #import <AVFoundation/AVFoundation.h>
 #import "../download-mock.h"
+#import "Redesigned/Kit/SGRActionRow.h"
+#import "Redesigned/Kit/SGRRestyle.h"
 
 #pragma mark - Spotify's classes, by name
 
@@ -163,11 +165,7 @@ static UIControl *trailingButton(UIView *root) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         if ([NSStringFromClass(v.class) isEqualToString:@"SGRHeaderInfo"]) {
-            UIControl *trailing = nil;
-            for (UIView *sub in v.subviews) {
-                if ([NSStringFromClass(sub.class) isEqualToString:@"SGRMirrorButton"]) trailing = (UIControl *)sub;
-            }
-            return trailing;
+            return [v valueForKey:@"_trailing"];
         }
         [stack addObjectsFromArray:v.subviews];
     }
@@ -190,10 +188,7 @@ static NSString *trailingLabel(UIView *root) {
         UIView *v = stack.lastObject;
         [stack removeLastObject];
         if ([NSStringFromClass(v.class) isEqualToString:@"SGRHeaderInfo"]) {
-            UIView *trailing = nil;
-            for (UIView *sub in v.subviews) {
-                if ([NSStringFromClass(sub.class) isEqualToString:@"SGRMirrorButton"]) trailing = sub;
-            }
+            UIView *trailing = [v valueForKey:@"_trailing"];
             return trailing && !trailing.hidden ? trailing.accessibilityLabel : @"nothing";
         }
         [stack addObjectsFromArray:v.subviews];
@@ -541,6 +536,24 @@ static NSString *trailingLabel(UIView *root) {
 
     [self.window makeKeyAndVisible];
     if (downloads) downloadScript();
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"separate-controls"]) {
+        at(2, ^{
+            SGRMirrorButton *download = (SGRMirrorButton *)SGRFindByIdentifier(root.view, @"Vitrine.Header.Download", NULL);
+            NSCAssert(download.source == sgh_downloadButton && download.window, @"Mirror Spotify's album download button");
+            UIScrollView *leading = (UIScrollView *)download.superview;
+            UIView *info = leading.superview;
+            UIView *play = [info valueForKey:@"_play"];
+            UIControl *add = trailingButton(root.view);
+            CGRect original = info.frame;
+            info.frame = CGRectMake(original.origin.x, original.origin.y, 320, original.size.height);
+            [info layoutIfNeeded];
+            NSCAssert(CGRectGetMaxX(leading.frame) < CGRectGetMinX(play.frame), @"Play stays to the right of the leading controls");
+            NSCAssert(CGRectGetMaxX(download.frame) < CGRectGetMinX(add.frame), @"Download and Add have separate targets");
+            NSCAssert(leading.scrollEnabled && leading.contentSize.width > leading.bounds.size.width, @"Narrow rows scroll");
+            info.frame = original;
+            NSLog(@"[harness] PASS: separate album controls and narrow scrolling layout");
+        });
+    }
 
     // `addto`: saved from elsewhere at 3 s (the ⋯ sheet, nothing laid out), then Play's right tapped at 7 s.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"addto"]) {

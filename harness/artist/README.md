@@ -20,3 +20,7 @@ fading and moving: the two cross over, the logo grows out of the name's place, a
 
 What it does not cover: the repaint hook (so the mock's cells are left unpainted), the real z-order of the
 pinned header bar against the list, and the element framework's own sizing.
+
+`verify-actions` supplies a test presenter for the Pixie artist picker. It checks the artist URI, name and
+presenter, forwards Play and Follow taps, and measures the Info/Play/Follow/Download row at three widths.
+Add `conflicting-uri` to check that a mismatch between the header and page suppresses the picker.

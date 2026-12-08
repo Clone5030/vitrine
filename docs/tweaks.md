@@ -41,6 +41,16 @@
 `tweak/Sources/Shared/Flags/SGFlagList.m` is generated from the IPA and gitignored, as are the
 recorded trees: both are read out of Spotify's own binary and belong to whoever built them.
 
+`scripts/pipeline.sh <decrypted.ipa> --pixie` adds the Pixie companion and its native patches.
+The build first uses an exact executable profile when available. Otherwise it discovers candidates
+from instruction patterns and related functions, validates their layouts and allocates executable
+padding within branch range. It stops if a required match is missing or ambiguous. A match and a
+successful build do not establish that Spotify's behavior works on that version; test it on device.
+For discovered targets, queue-flag diagnostics, audio source-graph diagnostics and the test-only
+provider lookup remain unavailable until their layouts are independently verified.
+See [Pixie integration and version updates](pixie.md) for the build flow, runtime paths,
+device checks and instructions for adapting a new Spotify build.
+
 ## Layers
 
 The mod has two looks, picked by Redesigned UI at the top of Mod Settings: Spotify's own screens with the mod's
@@ -593,6 +603,9 @@ Native:
                   Spotify's placeholder (LocalCover.x)
     Home/         the Home gradient, Home's sections and pills hidden (HomeDeclutter.x), the Home & Library page
     Playlist/     the playlist header and pills, hidden one switch each
+    Artist/       Pixie's optional artist picker opens from the header when its presenter is loaded, the artist
+                  URI resolves and there is room beside More. The redesign checks the same presenter in its own
+                  header. Both pass the artist URI, display name and presenting controller.
     Album/, Artist/ their pages' parts hidden, and the cover or photo behind their headers
 
 Redesigned:
@@ -767,7 +780,7 @@ Redesigned:
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
-                  prominent Play capsule taking its glyph and its word from Spotify's own button, add), the find bar
+                  Play capsule taking its glyph and its word from Spotify's own button, and Add or Download when Spotify supplies them), the find bar
                   and the curation pills collapsed on iOS 26 and later, and the track rows on the field with a hairline
                   between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
@@ -777,7 +790,12 @@ Redesigned:
                   gone, the one row of shuffle, Play and download, and its rows as the playlist's are. Its pinned ⋯
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
-                  progress while it downloads, so the ring turns (Kit/SGRDownload.m).
+                  progress while it downloads, so the ring turns (Kit/SGRDownload.m). When Spotify supplies Add and an
+                  enabled Download button for a playlist, mix or album, each gets its own glass control. Play sits on the
+                  right and the other controls, to Play's left, scroll when they don't fit the header's width. This
+                  multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
+                  each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
+                  `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
                   Laid out on the Mac against harness/playlist/
     Album/        the album page laid out the same way, on the page the Creative Work Platform builds rather than the
                   playlist's, so it shares nothing with Playlist/ but the Kit: the cover full bleed dissolving into the

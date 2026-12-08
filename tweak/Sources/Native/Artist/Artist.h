@@ -25,3 +25,6 @@
 #define SGHideArtistDiscoveredOn @"spotifyglass.hide.artistDiscoveredOn"
 
 UIViewController *SGArtistSettingsPage(void);   // opened from the Home & Library page
+
+// Native action-row button; called by the existing artist header layout hooks.
+void SGArtistUpdateDownloads(UIView *header);

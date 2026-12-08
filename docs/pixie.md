@@ -1,0 +1,192 @@
+# Pixie integration and version updates
+
+Pixie is an optional companion library for Vitrine. It is built into the IPA when you run the
+pipeline with `--pixie` (see Build). It drives Spotify's offline services, so a track, album,
+artist or playlist that Pixie downloads is a normal Spotify download that plays offline in the app.
+Pixie can also export a downloaded track as an audio file to share or save outside Spotify. It also
+manages the devices allowed to keep downloads, and has diagnostics.
+
+Every path below that starts with `src/`, `tools/`, `tests/` or `targets/` is under
+`vendor/vitrine-pixie/NativeDownloads/`. Paths that start with `tweak/` or `scripts/` are from the
+repository root. Mod Settings and the native and redesigned looks are described in
+[the main guide](tweaks.md).
+
+## Where people find it
+
+- **Mod Settings.** Its last row, Pixie Download Manager, opens Pixie's page. That page lists
+  Downloaded tracks first, then rows to download the current track and album, the export format, a
+  Troubleshooting row, and About. Troubleshooting holds the download compatibility mode, quotas and
+  licenses, offline devices and diagnostics. Deleting songs in Downloaded tracks removes only their
+  downloads and leaves Your Library as it is. Spotify keeps an album offline only while it is saved,
+  so Pixie saves each album it downloads, and that album stays saved after a delete.
+- **The player's ⋯ menu.** It has a Download item for the song that is playing, in the native look
+  (`tweak/Sources/Native/Player/PlayerDownload.x`) and in the redesigned look
+  (`tweak/Sources/Redesigned/Player/PlayerMenu.m`). In the native look the item is sometimes left out,
+  when Vitrine's Speed and pitch controls already fill the menu's one free row. Both looks call `tweak/Sources/Shared/Pixie/PixieDownloads.m`. It finds
+  Pixie's track download function, `SAPDownloadTrackReporting`, with `dlsym`, and shows one banner
+  when the download starts and one with the result. A song that is already downloaded or
+  downloading reads Downloaded or Downloading… and is dimmed (`SAPReadTrackOfflineState`). The Pixie
+  page's Download current track row shows the same state.
+- **Banners.** The result of every Pixie action shows in a glass banner at the top of the screen,
+  with a vibration (`src/UI/PixieFeedback.m`, `SAPShowBanner`). The vibration follows Vitrine's
+  Vibrations > Controls switch. Questions and confirmations use alerts.
+- **Languages.** Pixie's text goes through `SAPT()` (`src/UI/Localization.m`). It looks up Vitrine's
+  translation function `SGL` with `dlsym`, so Pixie follows the app language chosen in Mod Settings.
+  Pixie's translations are lines in Vitrine's language tables (`tweak/Sources/Core/Languages/`), and
+  `scripts/check-languages.py` also scans Pixie's sources.
+
+## Build
+
+From the repository root:
+
+```sh
+scripts/pipeline.sh /path/to/decrypted-spotify.ipa --pixie -o out/spotify-pixie.ipa
+```
+
+The output is unsigned; sign and install it with `scripts/install.sh` or your usual signer.
+
+Pixie patches Spotify's executable and calls into it at fixed addresses, so it needs a target
+profile: the addresses and data layouts for one Spotify build, which is identified by its version,
+its `CFBundleVersion` and the UUID of its executable. Before compiling, the pipeline runs
+`tools/select_target.py`. That script takes a checked-in profile from `targets/` when one matches the
+IPA. Otherwise it runs `tools/discover_target.py`, which finds the addresses in the input executable
+by instruction patterns and by how functions and data layouts relate. Discovery also picks unused
+bytes within branch range for Pixie's added code, and records the build number. If any match is
+missing or ambiguous, the build stops with an error and writes no IPA. The binary patch scripts
+(`tools/patch_*.py`) check the expected instructions and UUID before they write, and the builder,
+`tools/build_vitrine_9190.py`, checks the version and build number again. The headers generated from the profile are written to a
+temporary directory; do not edit their offsets by hand.
+
+Each profile lists the Pixie source files to compile in `companion_sources`. Discovered profiles copy
+that list from `targets/spotify-9.1.90.json`. A new source file goes in the list of every profile in
+`targets/`, or the builder rejects it.
+
+Pixie builds with `-fvisibility=hidden`, so a Pixie function that Vitrine finds with `dlsym` must be
+declared with `__attribute__((visibility("default")))`.
+
+With a discovered profile, three diagnostic features stay off until someone checks their layouts on
+that build: the queue flag readout, the audio source graph, and a provider lookup used only by tests.
+
+At launch Pixie turns itself on only if the running app matches the profile it was built for: the
+main executable's UUID, the version, the build number and the bytes of its key request patch
+(`SAPRuntimeProfileAdmitted`, `src/Spotify/NativeOfflineAdapter.m`). It does not check the UUID of
+SpotifyShared, the framework that holds much of Spotify's code, so a SpotifyShared from another build
+would not be caught. A build that works says nothing about other builds with the same version string.
+
+## Runtime paths
+
+`src/Runtime/PixieBootstrap.m` starts Pixie's native adapter, offline flags, configuration hooks,
+transport, download manager and UI in the app's main process.
+
+Spotify's servers tell the app whether the account may download, and Pixie rewrites those answers.
+`src/Spotify/OfflineConfig.m` rewrites two of them, the bootstrap and customize responses, which
+carry the account's settings at startup. Spotify 9.2 also sends the account's attributes in a request
+of their own. For that one, Vitrine's `tweak/Sources/Shared/AdBlock/AdNetwork.x` finds Pixie's
+`SAPRewriteOfflineAccountAttributes` with `dlsym` and passes it the response. Then, only when Spoof
+Premium is on, Vitrine applies its own Premium rewrite. Pixie's rewrite runs only if the launch check
+above passed, and it decodes the response with `src/Spotify/AccountAttributes.m` before it changes
+the offline attributes.
+
+A 304 Not Modified answer would let Spotify reuse attributes it saved before Pixie rewrote them. So
+Vitrine removes the `If-None-Match` and `If-Modified-Since` headers from the attributes request, and
+the server sends a full answer. If the server still answers 304 Not Modified, Vitrine replays the
+last answer it rewrote since the app started. That copy lives in memory only and holds one answer. If there is no copy,
+Vitrine passes the empty 304 to Spotify as it came. How the copy behaves when the account changes is
+not tested.
+
+When Pixie is in the IPA, `tweak/Sources/Shared/Pixie/PixieDownloads.m` also forces three of Spotify's
+flags on: `ios-feature-remotedownloads-ui.enable_remote_downloads`,
+`ios-feature-remotedownloads-offline2.enable_manager` and
+`ios-feature-remotedownloads-offline2.enable_all_devices`. They turn on Spotify's own Manage downloads
+screen and its list of devices. A value set by hand on the All flags page in Mod Settings still wins.
+They were tested only on Spotify 9.2.6, in another Pixie build.
+
+Pixie sets the account's download limit to 10,000 tracks, the most Spotify's own app allows.
+
+To download a track, `src/Downloads/ManualTrackDownload.m` sends Spotify's own offline download
+command, then watches that track's state. Spotify accepting the command does not mean the download
+finished. Pixie reports the track as downloaded only after Spotify reports it as downloaded twice in
+a row. Offline playback and export need their own checks. Spotify's own download controls can cancel
+or remove a download while it runs, so a cancelled download is not a test of completion.
+
+### Offline Backup
+
+Offline Backup is a Spotify feature that keeps recently played songs playable offline without a
+download. Its switch is called Offline access, under Settings. Pixie supports it only in builds where
+`tools/build_vitrine_9190.py` patched Spotify's executable for it. The builder applies two patches as a
+pair, and if either one finds no match it applies neither:
+
+- `tools/patch_offline_access_default.py` keeps Spotify's player core, the native library under the
+  app, from turning Offline access on by itself. Without this patch, once the account is allowed Offline
+  Backup, the core fills in the switch as on and asks the server for an offline key for the device. The server refuses (error 7028), and the core then removes
+  every download.
+- `tools/patch_offline_backup_default.py` makes the core property `core-offline.offline_playable_cache`
+  default to on, so a fresh install has it at its first launch. The core reads the server's value only
+  at the next launch.
+
+Both patches match Spotify 9.2.2 and 9.2.4. Only the 9.2.4 build was made and checked address by
+address (executable UUID `d7a6a3ae1b3a3f7c9f9029d39340d28e`). On 9.1.90 the first patch finds no match, so a 9.1.90 build has no
+Offline Backup. The builder writes the result into the generated header `OfflineBackupPatch.h`, and
+Pixie exports it as `SAPOfflineBackupPatched`. Only when it is true:
+
+- Pixie sets the `offline-backup` account attribute to `ENABLED`, or `UNRESTRICTED` from Spotify 9.2.6,
+  which shows the backup list only for that value.
+- `AdNetwork.x` sets `core-offline.offline_playable_cache` to true in the remote configuration, with or
+  without Spoof Premium.
+- `PixieDownloads.m` forces `ios-feature-settings.enable_offline_listening_toggle`, which shows the
+  Offline access switch. The switch stays the user's.
+- `src/Spotify/OfflineBackup.m` watches the switch. While it is on, Pixie lets the backup page open
+  (Spotify keeps it closed on these accounts otherwise). On 9.2.4 and later it also adds the Offline
+  Backup row to Your Library, once per Spotify version, with Spotify's `SetAddedToYourLibrary` command.
+  That command saves the row to the account, so it shows on the user's other devices too. A row the user
+  removes stays removed until Spotify's version changes.
+
+Do not force `offline_playable_cache_allow_default` or `key-caching-auto-offline`. Either one makes the
+core ask for that offline key by itself, which ends with the downloads removed as above.
+
+## Updating for a new Spotify build
+
+1. Run the `--pixie` build on the decrypted IPA of the new build. Keep the IPA and its
+   executable unchanged, to compare in step 2. Record the version, build number and UUID from that IPA; do
+   not copy a profile from another build.
+2. If discovery fails, read its error output for the pattern that found no candidate or more than
+   one. Compare the new executable with the 9.1.90 one in a disassembler such as IDA or Ghidra.
+   Confirm the function boundaries, instruction meaning, structure fields, calling conventions, and
+   that the bytes picked for added code are unused. Then update the checks in
+   `tools/target_patterns.py` and `tools/discover_target.py`. Keep every byte, layout, uniqueness and
+   branch range check; do not loosen a match just to get an IPA.
+3. Run the tests that run on the Mac, for example:
+
+   ```sh
+   python3 vendor/vitrine-pixie/NativeDownloads/tools/test.py --fixture offline_config --fixture track_download --fixture download_compatibility --fixture native_setup_status
+   python3 vendor/vitrine-pixie/NativeDownloads/tests/discovered_targets.py /path/to/Spotify /path/to/another/Spotify
+   ```
+
+   The first runs some of the test programs in `tests/`; leave out `--fixture` to run all of them.
+   Many write to the system temporary folder, so a sandbox that blocks it makes them fail. The
+   second takes one or more unmodified `Spotify` executables from decrypted IPAs. It checks
+   discovery, the patches and the generated headers, but does not run the app. Add a test in
+   `tests/` for any new pattern or layout.
+4. Build, sign and install the IPA. On the phone, check that Pixie reports the right version and
+   build, that the account attributes are rewritten (the `[spotifyglass]` lines of `make log`), and
+   that a track download is reported as downloaded. Then try Spotify's own download controls, Pixie's
+   track, album and playlist downloads, offline playback, export and offline devices, in both looks.
+   Pixie's Send log is under Troubleshooting > Diagnostics. Do not share logs that hold account data
+   or tokens. A `NOT_ALLOWED` answer, a timeout, an accepted command or a progress bar alone does not
+   show that a download finished.
+5. To keep the profile, save it with `tools/select_target.py <ipa> --profile-out <file>` and add it
+   to `targets/`. Without a saved profile, each build runs discovery again. Record the build's
+   identity, what you tested and what you did not. Do not mark a build supported because a
+   neighboring build works.
+
+## Device observations
+
+On 2026-12-06, Spotify 9.2.2 build `920202587` and 9.2.4 build `920402656` were built with
+discovered profiles and installed on an iPhone 15 Pro. On each, Pixie reported a test track as
+downloaded after two Spotify state reports. On 9.2.4, Vitrine's log also showed the account
+attributes being rewritten. This does not show that offline playback, export, other download types,
+long-term licenses or other builds work.
+
+The vendor [integration map](../vendor/vitrine-pixie/NativeDownloads/docs/INTEGRATION-MAP.md) lists
+which files own what, and the [contracts](../vendor/vitrine-pixie/NativeDownloads/docs/CONTRACTS.md)
+describe threading, cancellation and what counts as proof of a download.

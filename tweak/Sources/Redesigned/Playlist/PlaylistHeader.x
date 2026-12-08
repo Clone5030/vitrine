@@ -1,7 +1,6 @@
 // Playlist redesign: the header the Music app gives a playlist (iOS 26.4). The cover runs full bleed across
 // the top of the page and dissolves into the page's color; the title, the creator and the length are centered
-// on the bottom of that dissolve; under them one row -- shuffle, a white Play capsule, and save (someone
-// else's playlist) or download (one's own, Liked Songs) -- and the description last.
+// on the bottom of that dissolve, above the playback and library controls and the description.
 //
 // Tree (trees/clean/playlist/01.txt:640-869). Spotify's header is id=PL.Header, and at rest its
 // HeaderContentLayout starts at the very top of the page. It holds exactly two things:
@@ -41,7 +40,7 @@ static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
 static const CGFloat kMinHero = 120, kMinCover = 80;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
-static char kShuffleKey, kAddKey, kDownloadKey, kPlainDownloadKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
+static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey, kTitleKey;
 
 #pragma mark - finding things
@@ -325,19 +324,6 @@ static NSString *lengthIn(UIView *block) {
     return firstText(SGRFindByIdentifier(block, @"Components.Header.UI.Metadata", &kMetaKey), nil);
 }
 
-// Someone else's playlist shows save until it is in the library, and then download in its place, as the
-// Music app turns add into download once a playlist is added; taking it out of the library again is
-// Spotify's own Remove from Your Library in the ⋯ menu. Download only where Spotify has put its own
-// download button in the row and left it enabled, so an account that cannot download keeps save (and its
-// checkmark) and nothing is offered that Spotify does not offer: the button fires Spotify's. A playlist
-// already downloading or downloaded shows download whatever save says.
-static BOOL showsDownload(UIView *save, UIView *download) {
-    if (![download isKindOfClass:UIControl.class] || !((UIControl *)download).enabled) return NO;
-    BOOL added = NO;
-    SGRDownloadState state = SGRDownloadNone;
-    return (SGRReadAddTo(save, &added) && added) || (SGRReadDownload(download, &state, NULL) && state != SGRDownloadNone);
-}
-
 // The header of the songs the user liked by one artist: the playlist page's kit with no playlist behind it.
 static BOOL isCollectionArtist(UIView *root) {
     return [NSStringFromClass(SGRPlaylistHeaderOf(root).class) hasSuffix:@"CollectionArtistHeaderViewController"];
@@ -353,9 +339,7 @@ static NSString *artistTitle(UIView *block) {
 }
 
 // What the playlist's header shows: the name and the description from the page's model, the creator and the
-// length from Spotify's concealed labels, and on Play's right save for someone else's playlist (download once
-// it is saved, showsDownload), download for one's own and for Liked Songs, which Spotify reports as neither
-// owned nor unsaved (isOwnedBySelf NO, formatListType liked-songs).
+// length from Spotify's concealed labels. Add and Download each get a button when Spotify supplies both.
 static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id model) {
     BOOL artistPage = isCollectionArtist(root);
     NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil));
@@ -368,12 +352,13 @@ static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id mo
     UIView *play = SGRFindByIdentifier(root, @"header-play-button", &kPlayKey);
     UIView *save = own ? nil : SGRFindByIdentifier(block, @"Components.UI.AddToButton", &kAddKey);
     // The Granular button of the playlist pages, or the plain one the songs liked by one artist have.
-    UIView *download = SGRFindByIdentifier(block, @"DownloadButton.Granular*", &kDownloadKey)
-        ?: SGRFindByIdentifier(block, @"Components.UI.DownloadButton", &kPlainDownloadKey);
-    if (save && showsDownload(save, download)) save = nil;
-    if (save) download = nil;
-    [info showShuffle:shuffle play:play trailing:save ?: download
-     trailingFallback:[UIImage systemImageNamed:save ? @"plus" : @"arrow.down"] playColor:SGRPlaylistFieldColor(info)];
+    UIControl *download = SGRHeaderDownloadControl(block);
+    if (play && save && download.enabled) {
+        [info showShuffle:shuffle play:play add:save download:download playColor:SGRPlaylistFieldColor(info)];
+    } else {
+        [info showShuffle:shuffle play:play trailing:save ?: download
+         trailingFallback:[UIImage systemImageNamed:save ? @"plus" : @"arrow.down"] playColor:SGRPlaylistFieldColor(info)];
+    }
     // Only what the button draws goes: a concealed layer still sends the actions the capsule fires.
     conceal(play);
 

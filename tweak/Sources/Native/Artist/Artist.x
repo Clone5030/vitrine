@@ -63,7 +63,11 @@ static void applyHeader(UIView *header) {
         idents[count] = buttons[i].ident;
         keys[count++] = &kButtonKeys[i];
     }
-    if (!count) return;
+    if (!count) {
+        // Downloads are independent of the optional artist visibility switches.
+        SGArtistUpdateDownloads(header);
+        return;
+    }
     UIView *found[count];
     SGFindIdentifiers(header, count, idents, keys, found);
 
@@ -83,6 +87,7 @@ static void applyHeader(UIView *header) {
             action.hidden = YES;
         }
     }
+    SGArtistUpdateDownloads(header);
 }
 
 static CGFloat bottomOf(UIView *v) {

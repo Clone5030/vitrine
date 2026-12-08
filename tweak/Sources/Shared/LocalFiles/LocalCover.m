@@ -18,18 +18,24 @@ static const CGFloat kSide = 1200;
 static NSMutableDictionary<NSString *, UIImage *> *sg_found;
 static NSMutableDictionary<NSString *, NSDate *> *sg_missed;
 
-// A file URL, an absolute path, or a spotify:localfileimage:<percent-encoded path> address. Spotify's
-// -[NSURL spt_localFileImagePath] reads the same part but throws on an address with fewer parts (#157).
+// Only local paths and Spotify's local-image URI carry a file to read. In 9.1.90,
+// spt_localFileImagePath blindly indexes spotifyURIComponents[2]; NSURL answering
+// that selector does not make an arbitrary metadata URL safe to pass to it.
+// Decode the known URI here, without entering that unchecked Spotify parser.
 static NSString *pathIn(id value) {
     NSString *string = [value isKindOfClass:NSURL.class] ? [value absoluteString] : value;
     if (![string isKindOfClass:NSString.class]) return nil;
     if ([string hasPrefix:@"/"]) return string;
     NSURL *url = [NSURL URLWithString:string];
     if (url.isFileURL) return url.path;
-    NSArray<NSString *> *parts = [string componentsSeparatedByString:@":"];
-    if (parts.count < 3 || ![parts[0] isEqualToString:@"spotify"] || ![parts[1] isEqualToString:@"localfileimage"]) return nil;
-    NSString *path = parts[2].stringByRemovingPercentEncoding;
-    return path.length ? path : nil;
+    // The string, not the URL: iOS 16's URLWithString: gives nil for an unescaped character.
+    NSString *prefix = @"spotify:localfileimage:";
+    if (![string hasPrefix:prefix]) return nil;
+    NSString *encoded = [string substringFromIndex:prefix.length];
+    // The path is one URI component: any ':' belonging to it must be escaped.
+    if (!encoded.length || [encoded containsString:@":"]) return nil;
+    NSString *path = encoded.stringByRemovingPercentEncoding;
+    return [path hasPrefix:@"/"] ? path : nil;
 }
 
 static UIImage *fromMetadata(NSDictionary *metadata) {

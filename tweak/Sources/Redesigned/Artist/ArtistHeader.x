@@ -28,10 +28,12 @@
 // and fires Spotify's play and Follow, Follow as a glyph from the collection (ArtistFollow.x). More stays in Spotify's row, where the row needs it (ArtistField.x), and the Kit's pinned ⋯
 // (SGRPinnedMore) draws and fires it from the top trailing corner of the page, level with the back button.
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Pixie/PixieDownloads.h"
 #import "Shared/Player/PlayerState.h"
 #import "Redesigned/Album/Album.h"
 #import "Artist.h"
@@ -48,6 +50,67 @@ static const CGFloat kBar = 100, kFade = 150;
 
 static char kInfoKey, kHeroKey, kHeroHeightKey, kContainerHeightKey, kRowWatchedKey, kSizeKey;
 static char kTitleKey, kMetaKey, kPlayKey, kFollowKey, kArtworkKey, kMoreKey, kMoreButtonKey;
+static char kDownloadsKey;
+
+@interface SGRArtistDownloadsContext : NSObject
+@property (nonatomic, copy) NSString *uri, *name;
+@property (nonatomic, weak) UIViewController *presenter;
+@property (nonatomic, copy) void (^action)(void);
+@end
+@implementation SGRArtistDownloadsContext @end
+
+static NSString *exactArtistURI(NSString *value) {
+    NSString *prefix = @"spotify:artist:";
+    if (![value isKindOfClass:NSString.class] || ![value hasPrefix:prefix]) return nil;
+    NSString *identifier = [value substringFromIndex:prefix.length];
+    static NSCharacterSet *invalid;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        invalid = [NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"].invertedSet;
+    });
+    return identifier.length == 22 && [identifier rangeOfCharacterFromSet:invalid].location == NSNotFound ? value : nil;
+}
+
+// These are the same verified identity sources ArtistFollow.x uses: spt_pageURI
+// on the owning controller, or Components.UI.ContextMenuButton-<artist id> from
+// this header. No artist is inferred from its display name or the playing song.
+static void (^artistDownloads(SGRHeaderInfo *info, UIView *page, UIView *more, NSString *name))(void) {
+    if (!SGPixieCanShowArtistDownloads()) return nil;
+    SGRArtistDownloadsContext *context = objc_getAssociatedObject(info, &kDownloadsKey);
+    if (!context) {
+        context = [SGRArtistDownloadsContext new];
+        __weak SGRArtistDownloadsContext *weakContext = context;
+        context.action = ^{
+            SGRArtistDownloadsContext *current = weakContext;
+            if (current.uri && current.presenter) SGPixieShowArtistDownloads(current.uri, current.name ?: @"Artist", current.presenter);
+        };
+        objc_setAssociatedObject(info, &kDownloadsKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    context.name = name;
+    NSString *moreIdentifier = more.accessibilityIdentifier;
+    NSString *pageURI = nil;
+    UIViewController *presenter = nil;
+    for (UIResponder *responder = page; responder; responder = responder.nextResponder) {
+        if (![responder isKindOfClass:UIViewController.class]) continue;
+        if (!presenter) presenter = (UIViewController *)responder;
+        SEL selector = NSSelectorFromString(@"spt_pageURI");
+        Method method = class_getInstanceMethod(object_getClass(responder), selector);
+        char type[16] = {0};
+        if (!method || method_getNumberOfArguments(method) != 2) continue;
+        method_getReturnType(method, type, sizeof(type));
+        if (type[0] != '@') continue;
+        id value = ((id (*)(id, SEL))objc_msgSend)(responder, selector);
+        if ([value isKindOfClass:NSURL.class]) pageURI = exactArtistURI([value absoluteString]);
+        if (pageURI) { presenter = (UIViewController *)responder; break; }
+    }
+    NSString *prefix = @"Components.UI.ContextMenuButton-";
+    NSString *headerURI = [moreIdentifier hasPrefix:prefix]
+        ? exactArtistURI([@"spotify:artist:" stringByAppendingString:[moreIdentifier substringFromIndex:prefix.length]]) : nil;
+    // A reused header between two artists must settle before its action can run.
+    context.uri = pageURI && headerURI && ![pageURI isEqualToString:headerURI] ? nil : pageURI ?: headerURI;
+    context.presenter = presenter;
+    return context.uri && context.presenter ? context.action : nil;
+}
 
 #pragma mark - Spotify's views
 
@@ -435,7 +498,7 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
     UIView *follow = SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
     UIView *page = SGRArtistPageOf(container);
-    [info showInfoPlay:play trailing:follow trailingFallback:nil playColor:fieldColor];
+    [info showArtistInfoPlay:play trailing:follow downloadAction:artistDownloads(info, page, more, name) playColor:fieldColor];
 
     // More, in the top trailing corner of the page itself rather than of the container, which scrolls away
     // with the photo: pinned there it is the same button in the same place on the album and the playlist,
