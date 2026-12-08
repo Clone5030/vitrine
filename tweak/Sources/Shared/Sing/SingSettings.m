@@ -272,12 +272,11 @@ UIViewController *SGSingSettingsPage(void) {
     // Facts about the iPhone, which do not change while the page shows.
     spatial.visible = ^BOOL { return SGSingSpatialAvailable(); };
     SGModRow *units = SGChoiceRow(@"Runs on", nil, SGKeySingComputeUnits, SGSingComputeUnitNames(), 0);
-    units.choiceNotes = @[@"The Neural Engine, the fastest, with the CPU while it loads", @"Slower and warmer, and a little less memory"];
-    units.choiceFooter = @"Karaoke loads the voice model on the CPU first and starts with it. On Automatic a second copy then loads on "
-                         @"the Neural Engine and takes over, in the background too. The iPhone prepares it the first time after Vitrine "
-                         @"is installed or updated, for a minute or so, and Karaoke runs on the CPU until then, unless Prepare after "
-                         @"updates did it already. If it does not load, "
-                         @"Karaoke stays on the CPU until Spotify is opened again.";
+    units.choiceNotes = @[@"The Neural Engine, the fastest, and the CPU only if it does not load", @"Slower and warmer, and a little less memory"];
+    units.choiceFooter = @"Karaoke loads the voice model straight onto the Neural Engine, with no CPU copy first, and starts when it is in. "
+                         @"The iPhone compiles it the first time after Vitrine is installed or updated, for a minute or so (the status says "
+                         @"which model and for how long), unless Prepare after updates did it already. If the Neural Engine does not load it, "
+                         @"Karaoke loads it on the CPU instead.\n";
     units.chosen = ^(NSInteger index) { SGSingComputeUnitsChanged(); };
     SGModRow *prepare = SGSwitchRow(@"Prepare after updates",
                                     @"Readies the Neural Engine in the background after Vitrine or iOS updates, so Karaoke starts at full speed", SGKeySingPrepareAhead);
