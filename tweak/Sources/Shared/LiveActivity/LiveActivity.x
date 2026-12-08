@@ -81,12 +81,16 @@ static const double kTintLuminance = 0.04;
 // (0.48 + 0.05) / (0.04 + 0.05).
 static const double kAccentLuminance = 0.48;
 
-// Non-nil while the activity is on: every tick arms the next one-shot.
-static NSTimer *sg_timer;
+// Non-nil while the activity is on: every tick arms it for the next one. A strict GCD timer, as the lock screen's lyrics
+// have: the main run loop's timers are throttled while the screen is off.
+static dispatch_source_t sg_timer;
 // Where the song was, how fast it went and when, as the timer was armed: a report that strays from it is a seek.
 static NSInteger sg_armedMs = -1;
 static double sg_armedSpeed;
 static CFAbsoluteTime sg_armedAt;
+// What the queue and panel views show of the queue and repeat as the timer was armed, which the player's change
+// callback does not report; @"" in the lyrics view.
+static NSString *sg_armedQueue;
 static NSString *sg_shown;
 static NSArray *sg_shownFields;   // the fields sg_shown was built from, as read
 static NSString *sg_missingLyrics;
@@ -290,6 +294,17 @@ static void readArtwork(SPTPlayerState *state, NSString *trackID) {
     if (logged++ < 6) SGLog(@"live activity: cover of %@, %lu bytes", trackID, (unsigned long)sg_cover.length);
 }
 
+// The repeat mode and the URIs of the tracks up next that the queue and panel views show, as one string; @"" in the
+// lyrics view, which shows neither.
+static NSString *queueMark(SPTPlayerState *state) {
+    if (SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics) return @"";
+    NSMutableString *mark = [NSMutableString stringWithFormat:@"%ld", (long)repeatModeOf(state.options)];
+    NSArray<SPTPlayerTrack *> *tracks = upNext(state);
+    for (NSUInteger i = 0; i < MIN(tracks.count, (NSUInteger)MAX(kUpNextQueue, kUpNextPanel)); i++)
+        [mark appendFormat:@"\n%@", uriOf(tracks[i])];
+    return mark;
+}
+
 // Whether the cover is still to be read for the track playing: looked for each kLooseTick, for kStartRetry at most a
 // track, so a track whose cover never comes (no artwork, no track ID) does not keep waking the phone.
 static BOOL awaitingCover(void) {
@@ -322,10 +337,9 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
     sg_armedMs = SGKaraokePositionMs();
     sg_armedSpeed = speed;
     sg_armedAt = CFAbsoluteTimeGetCurrent();
-    [sg_timer invalidate];
-    sg_timer = [NSTimer timerWithTimeInterval:wait repeats:NO block:^(NSTimer *t) { tick(); }];
-    sg_timer.tolerance = exact ? 0.05 : wait / 10;
-    [NSRunLoop.mainRunLoop addTimer:sg_timer forMode:NSRunLoopCommonModes];
+    sg_armedQueue = queueMark(state);
+    dispatch_source_set_timer(sg_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER,
+                              (uint64_t)((exact ? 0.05 : wait / 10) * NSEC_PER_SEC));
 }
 
 // Answers the song ms until the lyrics' line can next change, -1 for none.
@@ -562,18 +576,27 @@ API_AVAILABLE(ios(17.0))
 }
 // A seek, or a new speed, moves the lyrics' next change; a report where the song is where it was headed does not.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!sg_timer || sg_armedMs < 0) return;
+    if (!sg_timer) return;
+    // The queue or repeat moved, from CarPlay or another device: no change callback says so.
+    if (![queueMark(state) isEqualToString:sg_armedQueue]) {
+        tickSoon();
+        return;
+    }
+    if (sg_armedMs < 0) return;
     double expected = sg_armedMs + (state.isPaused ? 0 : (CFAbsoluteTimeGetCurrent() - sg_armedAt) * 1000 * sg_armedSpeed);
     // As SGKaraokePositionMs reads it, from the state reported.
     double position = (state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000;
     double speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
-    if (speed != sg_armedSpeed || fabs(position - expected) > 500) tickSoon();
+    if (speed == sg_armedSpeed && fabs(position - expected) <= 500) return;
+    // Buffering, the song stands still and every report strays: the tick when it plays again is enough.
+    if ([state respondsToSelector:@selector(isBuffering)] && state.isBuffering) return;
+    tickSoon();
 }
 @end
 
 void SGSetLiveActivityEnabled(BOOL on) {
     if (@available(iOS 17.0, *)) {
-        [sg_timer invalidate];
+        if (sg_timer) dispatch_source_cancel(sg_timer);
         sg_timer = nil;
         sg_shown = nil;
         sg_shownFields = nil;
@@ -620,6 +643,9 @@ void SGSetLiveActivityEnabled(BOOL on) {
                 [SGLiveActivityBridge endBeforeExit];
             }];
         });
+        sg_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, dispatch_get_main_queue());
+        dispatch_source_set_event_handler(sg_timer, ^{ tick(); });
+        dispatch_resume(sg_timer);
         arm(-1);
         SGLog(@"live activity: on");
     }
