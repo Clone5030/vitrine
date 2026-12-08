@@ -254,6 +254,8 @@ static void announce(void) {
 // The iOS, the app's bundle and the model's folder the Neural Engine copy last loaded on and from: Core ML has kept its
 // compiled form, so it loads in seconds. An install moves the bundle (device 2026-10-07: 48-65 s again after each).
 static NSString *const kNeuralReadyOn = @"spotifyglass.sing.neuralReadyOn";
+// Every model folder the Neural Engine copy has compiled for on this iOS and install (kNeuralReadyOn kept only the last).
+static NSString *const kNeuralReadyList = @"spotifyglass.sing.neuralReadyList";
 static NSString *sg_neuralFailed;   // why the Neural Engine copy is not used for the rest of this launch
 
 static NSString *osBuild(void) {
@@ -304,8 +306,31 @@ static NSString *neuralCompiled(void) {
     return [NSString stringWithFormat:@"%@ %@ %@", osBuild(), NSBundle.mainBundle.bundlePath, SGSingModelURL().path];
 }
 
+// Whether `compiled` (neuralCompiled() for a model) has been compiled for the Neural Engine before: Core ML keeps each one.
+static BOOL neuralIsReady(NSString *compiled) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    return [[defaults arrayForKey:kNeuralReadyList] containsObject:compiled] || [[defaults stringForKey:kNeuralReadyOn] isEqualToString:compiled];
+}
+
+static void neuralMarkReady(NSString *compiled) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSArray *list = [defaults arrayForKey:kNeuralReadyList] ?: @[];
+    if (![list containsObject:compiled]) [defaults setObject:[list arrayByAddingObject:compiled] forKey:kNeuralReadyList];
+    [defaults setObject:compiled forKey:kNeuralReadyOn];
+}
+
 static void wantModel(void) {
-    SGSingLoaderWant(SGSingModelURL(), neuralWanted());
+    NSURL *url = SGSingModelURL();
+    static NSURL *last;
+    // Another model is a fresh try for the Neural Engine copy: a failure with the one before (or one that was let go
+    // in the background) does not keep this one on the CPU for the rest of the launch.
+    if (last && url && ![last isEqual:url] && sg_neuralFailed) {
+        sg_neuralFailed = nil;
+        SGLog(@"sing: the model is now %@, so the Neural Engine copy is tried again", url.lastPathComponent);
+        SGSingTelemetryLoader([NSString stringWithFormat:@"sing: the model is now %@, so the Neural Engine copy is tried again", url.lastPathComponent]);
+    }
+    last = url;
+    SGSingLoaderWant(url, neuralWanted());
 }
 
 // The Neural Engine copy given up on for the rest of the launch: the CPU's carries on alone.
@@ -314,13 +339,14 @@ static void neuralFailed(NSString *why) {
     if (sg_neuralFailed) return;
     sg_neuralFailed = why;
     SGLog(@"sing: the Neural Engine copy %@, so Karaoke runs on the CPU copy for the rest of this launch", why);
+    SGSingTelemetryLoader([NSString stringWithFormat:@"sing: the Neural Engine copy %@, so Karaoke runs on the CPU copy until the model changes or Spotify is opened again", why]);
     if (SGSingOn()) apply();
 }
 
 // The first load on this iOS, from this folder, compiles the model for the Neural Engine.
 static BOOL preparingNeural(void) {
     return SGSingLoaderFastState() == SGSingFastLoading
-           && ![[NSUserDefaults.standardUserDefaults stringForKey:kNeuralReadyOn] isEqualToString:neuralCompiled()];
+           && !neuralIsReady(neuralCompiled());
 }
 
 // While the Neural Engine copy loads or warms up, the CPU's falling behind is "not yet", not "cannot": the engine's
@@ -340,7 +366,7 @@ static void loaderChanged(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetSeparator(engine, separatorNow());
     switch (SGSingLoaderFastState()) {
-        case SGSingFastReady: [NSUserDefaults.standardUserDefaults setObject:neuralCompiled() forKey:kNeuralReadyOn]; break;
+        case SGSingFastReady: neuralMarkReady(neuralCompiled()); break;
         case SGSingFastFailed: neuralFailed(@"did not load"); break;
         case SGSingFastTimedOut: neuralFailed([NSString stringWithFormat:@"did not load in %.0f minutes", SGSingLoaderNeuralDeadline / 60]); break;
         default: break;
@@ -357,7 +383,7 @@ static const NSTimeInterval kPrepareAfter = 15;
 static void prepareAhead(void) {
     NSString *compiled = neuralCompiled();
     if (!SGEnabled(SGKeySingPrepareAhead) || SGSingOn() || !sg_active || !neuralWanted() || SGSingModelCurrentState() != SGSingModelReady
-        || [[NSUserDefaults.standardUserDefaults stringForKey:kNeuralReadyOn] isEqualToString:compiled]) return;
+        || neuralIsReady(compiled)) return;
     if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
         static BOOL told;
         if (!told) SGLog(@"sing: the Neural Engine copy waits to be prepared until the iPhone is cooler (thermal state %s)", SGSingThermalName());
@@ -366,7 +392,7 @@ static void prepareAhead(void) {
     }
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     BOOL started = SGSingLoaderPrepareNeural(SGSingModelURL(), ^(BOOL loaded) {
-        if (loaded) [NSUserDefaults.standardUserDefaults setObject:compiled forKey:kNeuralReadyOn];
+        if (loaded) neuralMarkReady(compiled);
         SGLog(@"sing: the Neural Engine copy %@ ahead of the mic in %.0f s, and is let go (thermal state now %s)",
               loaded ? @"is prepared" : @"was not prepared", CFAbsoluteTimeGetCurrent() - began, SGSingThermalName());
     });
@@ -735,6 +761,14 @@ NSString *SGSingStatusDetail(void) {
             return [NSString stringWithFormat:@"The voice model is ready, and Karaoke starts once Spotify plays a song. %@", runsOnNote()];
         case SGSingStatePreparing:
             if (SGSingLoaderCurrentState() == SGSingLoaderIdle) return @"The voice model loads once Spotify is open.";
+            if (preparingNeural()) {
+                NSString *lpm = NSProcessInfo.processInfo.lowPowerModeEnabled ? @" Low Power Mode is on, which makes this take much longer: turn it off until it is done." : @"";
+                return [NSString stringWithFormat:@"Core ML compiles %@ for the Neural Engine, %.0f s so far, then Karaoke starts. The first time for each model takes about a minute or two.%@",
+                        modelLabel(), SGSingLoaderSeconds(), lpm];
+            }
+            if (SGSingLoaderFastState() == SGSingFastLoading) {
+                return [NSString stringWithFormat:@"Loading %@ onto the Neural Engine, %.0f s so far, then Karaoke starts.", modelLabel(), SGSingLoaderSeconds()];
+            }
             return [NSString stringWithFormat:@"Core ML prepares the voice model for this iPhone's CPU, %.0f s so far, then Karaoke starts. The first time, that can take a minute.",
                     SGSingLoaderSeconds()];
         case SGSingStateBuffering:
