@@ -7,6 +7,10 @@ on:
         description: "Direct link to a decrypted Spotify IPA"
         required: true
         type: string
+      pixie:
+        description: "Build in Pixie, the download manager (see docs/pixie.md)"
+        default: false
+        type: boolean
       upload_method:
         description: "Where to put the result"
         default: artifacts
@@ -45,7 +49,7 @@ jobs:
           curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - run: make release
+      - run: make release PIXIE=${{ inputs.pixie && '1' || '0' }}
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'

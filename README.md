@@ -58,6 +58,9 @@ Fork the repo, enable Actions, run **Build IPA from your own Spotify IPA**. It t
 your decrypted `.ipa` and hands the built IPA back as a workflow artifact. No Mac needed; the link is
 masked in the log and the result stays in your fork.
 
+To build in [Pixie](docs/pixie.md), the download manager, tick **Build in Pixie** before you press
+**Run workflow**. The workflow runs on one of GitHub's macOS machines, so you still need no Mac.
+
 ### Build on a Mac
 
 Theos in `~/theos` and Xcode with an iPhoneOS 26+ SDK (`xcode-select` it). An SDK in `~/theos/sdks`
@@ -70,6 +73,8 @@ Put the decrypted `.ipa` in `ipa/`, then:
 
     make release    # out/vitrine-<version>.ipa, ready to sign
     make install    # the same, signed with your certificate and installed over USB or Wi-Fi
+
+Add `PIXIE=1` to either one to build in Pixie: `make release PIXIE=1`.
 
 `scripts/pipeline.sh <ipa> --no-flex --keep-watch` keeps Spotify's Apple Watch app (**untested**). Only its
 arm64 build survives decryption on an iPhone, so it can run only on an Apple Watch Series 9, Ultra 2 or newer, and

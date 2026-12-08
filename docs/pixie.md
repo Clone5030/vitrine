@@ -37,13 +37,23 @@ repository root. Mod Settings and the native and redesigned looks are described 
 
 ## Build
 
-From the repository root:
+The build needs macOS with Xcode, because it compiles Pixie with Xcode's tools. You do not need a
+Mac of your own: GitHub Actions runs it on one of GitHub's macOS machines.
+
+**With GitHub Actions.** In your fork, open Actions, choose **Build IPA from your own Spotify IPA**
+and press **Run workflow**. Paste the direct link to your decrypted IPA, tick **Build in Pixie**, and
+run it. The IPA is in the run's artifacts. If Pixie cannot be built for your Spotify version, the run
+fails in its `make release` step with "Pixie could not be applied" and gives no IPA.
+
+**On a Mac.** Set up the build as the README says, put the IPA in `ipa/`, then run from the
+repository root:
 
 ```sh
-scripts/pipeline.sh /path/to/decrypted-spotify.ipa --pixie -o out/spotify-pixie.ipa
+make release PIXIE=1
 ```
 
-The output is unsigned; sign and install it with `scripts/install.sh` or your usual signer.
+This runs `scripts/pipeline.sh <ipa> --no-flex --pixie`. The output is unsigned; sign and install it
+with `scripts/install.sh` or your usual signer.
 
 Pixie patches Spotify's executable and calls into it at fixed addresses, so it needs a target
 profile: the addresses and data layouts for one Spotify build, which is identified by its version,

@@ -1061,6 +1061,7 @@ Spotify's own through.
     make release    # the same without FLEX
     make install    # build without FLEX, sign with your certificate, install over USB or Wi-Fi
     make install FLEX=1   # the same with FLEX, which is what make trees reads through
+    make release PIXIE=1  # with Pixie (docs/pixie.md); build and install take PIXIE=1 too
     make quick      # rebuild only the tweak into the app the last make install made, sign, install (seconds)
     make trees      # record view trees screen by screen (FLEX build open on the phone, USB)
     make session    # clean trees, as many snapshots per screen as you like: Enter saves, n goes to the next screen
