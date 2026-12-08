@@ -853,7 +853,7 @@ App:
                    page offers both again. Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class), or the
                    installed Spotify version is outside both lists in Onboarding.h. SGSpotifySupportedVersions lists
-                   9.1.78 (the target version), 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.2 and 9.2.4.
+                   9.1.78 (the target version), 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.0, 9.2.2 and 9.2.4.
                    Environment.m also reports when a redesign below iOS 26 did not start or when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
                    UIDesignRequiresCompatibility, under the redesign), or NSSupportsLiveActivities or MusicHapticsSupported

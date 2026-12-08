@@ -32,7 +32,7 @@ BOOL SGWhatsNewShowing(void);
 // text and About follow.
 #define SGSpotifyMadeFor @"9.1.78"
 #define SGSpotifySupportedVersions @[SGSpotifyMadeFor, @"9.1.88", @"9.1.90"]
-#define SGSpotifyLikelyWorksVersions @[@"9.2.2", @"9.2.4"]
+#define SGSpotifyLikelyWorksVersions @[@"9.2.0", @"9.2.2", @"9.2.4"]
 @class SGModRow;
 // SGEeveeSpotifyInjected() is Shared/Lyrics/Lyrics.h's.
 NSString *SGSpotifyVersion(void);

@@ -622,7 +622,7 @@ static void clearFilterStripe(UIView *header) {
 
 static void layoutRoot(UIView *page) {
     UIView *header = childNamed(page, @"YourLibraryHeaderView");
-    if (!header && SGSpotifyUses922Architecture()) {
+    if (!header && SGSpotifyUses92Architecture()) {
         static char kModernHeaderKey;
         static Class cls;
         static dispatch_once_t once;

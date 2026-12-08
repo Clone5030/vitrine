@@ -35,9 +35,9 @@ static BOOL isBootstrap(NSString *path) { return has(path, @"v1/bootstrap"); }
 static BOOL isCustomize(NSString *path) { return has(path, @"v1/customize"); }
 // 9.2+: account attributes that drive the C++ product-state core. Normally answered
 // 304; we strip the validators so the server always responds with a full body.
-static BOOL isNebulaAttributes(NSString *path) { return SGSpotifyUses922Architecture() && has(path, @"nebula/v1/configuration/attributes"); }
+static BOOL isNebulaAttributes(NSString *path) { return SGSpotifyUses92Architecture() && has(path, @"nebula/v1/configuration/attributes"); }
 // 9.2+: remote-config that bootstrap/customize rewrites no longer reach on 9.2.
-static BOOL isRemoteConfiguration(NSString *path) { return SGSpotifyUses922Architecture() && has(path, @"remote-config-resolver/v3/configuration"); }
+static BOOL isRemoteConfiguration(NSString *path) { return SGSpotifyUses92Architecture() && has(path, @"remote-config-resolver/v3/configuration"); }
 
 // The feeds Home, Search and the page under the player are built from. casita/v1/feeds is the flat
 // list of tab chips, not sections.
@@ -447,7 +447,7 @@ static Class checkedDelegate(NSString *name) {
     if (!ads && !premium && !upsells) return;
     started = NSDate.date;
     cacheLock = [NSObject new];
-    BOOL modern = SGSpotifyUses922Architecture();
+    BOOL modern = SGSpotifyUses92Architecture();
     Class dataLoader = modern ? checkedDelegate(@"SPTDataLoaderService") : objc_getClass("SPTDataLoaderService");
     if (dataLoader) {
         %init(DataLoader, SPTDataLoaderService = dataLoader);
