@@ -1,5 +1,6 @@
 #import "OfflineLibraryDelete.h"
 #import "TrackDownload.h"
+#import "OfflineLyrics.h"
 #import "SpotifyTransport.h"
 #import "WireProto.h"
 #import "PlaylistDownloads.h"
@@ -123,6 +124,7 @@ static NSArray *albumTracks(NSData *data,NSString *uri,NSMutableDictionary *proo
 - (void)finish:(NSString *)error{if(self.finished)return;self.finished=YES;[self stopRead];for(dispatch_source_t timer in @[self.retry?:NSNull.null,self.phaseDeadline?:NSNull.null])if((id)timer!=NSNull.null)dispatch_source_cancel(timer);self.retry=nil;self.phaseDeadline=nil;
  NSMutableArray *results=NSMutableArray.array;BOOL retained=NO;
  for(NSString *u in self.uris){BOOL offline=self.latestStates[u]&&[self.latestStates[u]unsignedIntegerValue]==0;
+  if(offline)SAPRemoveOfflineLyrics(u,@[u]);
   if(!offline){retained=YES;[self note:self.latestStates[u]?@"Spotify still reports a download, pending policy, expired item, or error state.":@"Offline removal was not confirmed by an exact native readback." uri:u];}
   NSString *detail=[self.notes[u]array]?[[self.notes[u]array]componentsJoinedByString:@" "]:@"";
   [results addObject:@{@"uri":u,@"name":self.rows[u][@"name"]?:u,@"offline_removed":@(offline),@"held_by_collection":@([self.held containsObject:u]),@"detail":detail}];}

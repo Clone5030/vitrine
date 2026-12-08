@@ -1,3 +1,4 @@
+#import "OfflineLyrics.h"
 #import "SpotifyTransport.h"
 #import "TrackJournal.h"
 #import "WireProto.h"
@@ -79,6 +80,7 @@ NSArray *SAPInstallSpotifyTransportHooks(void) {
                     SAPRememberNativeCall(self, serviceName, methodName);
 #endif
                     BOOL offline=[serviceName isKindOfClass:NSString.class] && [serviceName isEqual:SAPOfflineService];
+                    if(!offlineHookDepth)callback=SAPOfflineLyricsFollowCall(serviceName,methodName,payload,[commandName hasPrefix:@"callSingle:"],callback);
                     BOOL read=[methodName isKindOfClass:NSString.class] && ([methodName hasPrefix:@"Get"] || [methodName hasPrefix:@"Subscribe"]);
                     // Stock Offline responses prove this service's route even
                     // when logging is off. Pixie reads learn only after their

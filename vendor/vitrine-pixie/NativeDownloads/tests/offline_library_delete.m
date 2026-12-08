@@ -3,6 +3,9 @@
 #import "WireProto.h"
 #import "TrackDownload.h"
 #import "DiagnosticTrace.h"
+
+// Offline lyrics are tested in offline_lyrics.m.
+void SAPRemoveOfflineLyrics(NSString *uri, NSArray *tracks) {}
 #include <assert.h>
 static BOOL tracing;
 static uint64_t traceGeneration=1;

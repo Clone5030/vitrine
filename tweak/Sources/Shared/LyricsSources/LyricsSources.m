@@ -259,6 +259,18 @@ BOOL SGLyricsEnabled(void) {
 // request often lands a beat before the player moves on to its track, and comparing then left the
 // query nameless. A track the player has not reported starts with nothing, and the first source
 // that matches by id fills the rest in.
+// Main queue. Small: a name is only needed until the track's walk has started.
+static NSCache<NSString *, NSArray<NSString *> *> *sg_names;
+
+void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist) {
+    if (!trackID.length || !title.length || !artist.length) return;
+    if (!sg_names) {
+        sg_names = [NSCache new];
+        sg_names.countLimit = 64;
+    }
+    [sg_names setObject:@[title, artist] forKey:trackID];
+}
+
 SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) {
     SGLyricsQuery *query = [SGLyricsQuery new];
     query.trackID = trackID;
@@ -272,7 +284,12 @@ SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) {
         return query;
     }
     SPTPlayerTrack *track = SGKaraokeTrackFor(trackID);
-    if (!track) return query;
+    if (!track) {
+        NSArray<NSString *> *names = [sg_names objectForKey:trackID];
+        query.title = names.firstObject;
+        query.artist = names.lastObject;
+        return query;
+    }
     query.title = track.trackTitle;
     query.artist = track.artistName;
     NSDictionary<NSString *, NSString *> *metadata = track.metadata;

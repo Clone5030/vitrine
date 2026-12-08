@@ -51,6 +51,7 @@ FIXTURES = (
     Fixture("journal_poll_scope", "diagnostics", ("journal_poll_scope.m",)),
     Fixture("offline_library_catalog", "library", ("OfflineLibraryCatalog.m", "WireProto.m", "offline_library_catalog.m")),
     Fixture("offline_catalog_transport", "transport", ("OfflineLibraryCatalog.m", "SpotifyTransportRegistry.m", "SpotifyServiceCalls.m", "SpotifyTransportHooks.m", "WireProto.m", "offline_catalog_transport.m"), scenarios=tuple((s,) for s in ("candidate_churn", "service_route", "stream_route", "method_route", "slow_route", "cancel_reopen", "cancel_late_route", "service_isolation", "invalid_proof", "weak_route", "bridge_last", "late_reply", "cancel_before_send", "exhaustion", "stream_once", "persisted_route", "persisted_invalid"))),
+    Fixture("offline_lyrics", "transport", ("OfflineLyrics.m", "WireProto.m", "offline_lyrics.m"), defines=("SAP_OFFLINE_LYRICS_PATCHED=1",)),
     Fixture("spotify_cache_clear", "library", ("SpotifyCacheClear.m", "WireProto.m", "spotify_cache_clear.m"), scenarios=tuple((s,) for s in ("normal", "stats_unreadable", "error", "not_invoked", "busy"))),
     Fixture("offline_library_delete", "library", ("OfflineLibraryDelete.m", "AlbumMetadata.m", "WireProto.m", "offline_library_delete.m")),
     Fixture("offline_library_export", "library", ("OfflineLibraryExport.m", "offline_library_export.m")),
