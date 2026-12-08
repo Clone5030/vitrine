@@ -688,8 +688,9 @@ static NSString *runsOnNote(void) {
         return [NSString stringWithFormat:@"The Neural Engine copy of the voice model %@, so Karaoke runs on the CPU until Spotify is opened again.", sg_neuralFailed];
     }
     if (preparingNeural()) {
-        return [NSString stringWithFormat:@"Compiling %@ for the Neural Engine, first time only (%.0f s so far). Karaoke starts when it is done.",
-                modelLabel(), SGSingLoaderFastSeconds()];
+        NSString *lpm = NSProcessInfo.processInfo.lowPowerModeEnabled ? @" Low Power Mode is on, which makes this take much longer: turn it off until it is done." : @"";
+        return [NSString stringWithFormat:@"Compiling %@ for the Neural Engine, first time only (%.0f s so far). Karaoke starts when it is done.%@",
+                modelLabel(), SGSingLoaderFastSeconds(), lpm];
     }
     switch (SGSingLoaderFastState()) {
         case SGSingFastNone: return @"Karaoke runs on the CPU; the Neural Engine copy loads once Spotify is open.";
