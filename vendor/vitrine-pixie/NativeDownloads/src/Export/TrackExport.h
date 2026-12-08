@@ -22,7 +22,8 @@ void SAPCancelAudioExport(void);
 NSDictionary *SAPTrackExportReport(void);
 
 NSString *SAPAudioExportFormat(void);
-void SAPExportAudioURI(NSString *uri,void (^progress)(NSString *),void (^completion)(NSArray<NSURL *> *,NSString *));
+// Vitrine's Compare models page finds it with dlsym, so it stays exported.
+__attribute__((visibility("default"))) void SAPExportAudioURI(NSString *uri,void (^progress)(NSString *),void (^completion)(NSArray<NSURL *> *,NSString *));
 void SAPClearAudioExports(void (^completion)(BOOL,NSString *));
 
 // Manager pipeline: prefer reusable files in format; otherwise return tagged Ogg
