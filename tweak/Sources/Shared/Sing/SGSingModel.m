@@ -462,6 +462,12 @@ NSURL *SGSingModelURL(void) {
     return dev ?: known ? modelFolder(model) : oldKnown ? oldFolder() : nil;
 }
 
+NSURL *SGSingModelURLOfKind(SGSingModelKind kind) {
+    if (kind < SGSingModelFull || kind >= SGSingModelCount) return nil;
+    const SGSingModelFiles *model = &kModels[kind];
+    return complete(model) ? modelFolder(model) : nil;
+}
+
 void SGSetSingChosenModel(SGSingModelKind kind) {
     if (kind == SGSingChosenModel()) return;
     // The other model's download stops, keeping what came in under its own name for when it is chosen again.
