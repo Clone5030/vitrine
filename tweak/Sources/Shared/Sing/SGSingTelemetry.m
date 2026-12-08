@@ -14,7 +14,7 @@
 #define SG_BUILD_ID "dev"
 #endif
 
-static const NSTimeInterval kPostEvery = 90, kPollEvery = 2, kActiveFor = 30;
+static const NSTimeInterval kPostEvery = 90, kPollEvery = 2, kActiveFor = 30, kIdleEvery = 180;
 static const NSUInteger kKeptChunks = 10, kKeptEvents = 80;
 
 static os_unfair_lock sg_telemetryLock = OS_UNFAIR_LOCK_INIT;
@@ -82,14 +82,23 @@ static void poll(void) {
     BOOL active = sg_engine && now - sg_lastWindow < kActiveFor;
     SGSingEngine *engine = sg_engine;
     os_unfair_lock_unlock(&sg_telemetryLock);
-    if (!engine) return;
     SPTPlayerState *state = SGPlayerState();
     int paused = state.isPaused ? 1 : 0;
     if (paused != sg_pausedKnown) {
         if (sg_pausedKnown >= 0) event([NSString stringWithFormat:@"playback: %@ at %.1f of %.1f s", paused ? @"paused" : @"playing", state.position, state.duration]);
         sg_pausedKnown = paused;
     }
-    if (!active) return;
+    if (!active) {
+        // Karaoke is not running: the track is still noted, so a song change shows in the reports that go on without it.
+        NSString *idleTrack = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
+        if (![idleTrack isEqualToString:sg_lastTrack]) {
+            sg_lastTrack = idleTrack;
+            sg_trackStart = now;
+            sg_songCount++;
+            event([NSString stringWithFormat:@"track: %@ (Karaoke not running, UI position %.1f of %.1f s)", idleTrack, state.position, state.duration]);
+        }
+        return;
+    }
     NSString *track = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     if (![track isEqualToString:sg_lastTrack]) {
@@ -115,10 +124,6 @@ static void post(void) {
     NSURL *url = [NSURL URLWithString:@SG_TELEMETRY_URL];
     if (!url) return;
     os_unfair_lock_lock(&sg_telemetryLock);
-    if (!sg_engine) {
-        os_unfair_lock_unlock(&sg_telemetryLock);
-        return;
-    }
     unsigned long long chunks = sg_chunks, over = sg_over, failed = sg_failed;
     double total = sg_totalMS, most = sg_maxMS, rested = sg_rested;
     int frames = sg_windowFrames;
@@ -129,12 +134,20 @@ static void post(void) {
     [sg_chunkLines removeAllObjects];
     [sg_eventLines removeAllObjects];
     os_unfair_lock_unlock(&sg_telemetryLock);
-    if (!chunks && !failed && !eventLines.count) return;
-    SGSingEngineStats stats = SGSingEngineReadStats(engine);
+    BOOL idle = !chunks && !failed;
+    if (idle && !eventLines.count) {
+        static CFAbsoluteTime lastIdle;
+        CFAbsoluteTime t = CFAbsoluteTimeGetCurrent();
+        if (t - lastIdle < kIdleEvery) return;
+        lastIdle = t;
+    }
+    SGSingEngineStats stats = {0};
+    if (engine) stats = SGSingEngineReadStats(engine);
     __block NSString *where = @"?";
     __block NSString *song = @"?";
     __block NSString *screen = @"?";
     __block NSString *playback = @"?";
+    __block NSString *karaoke = @"?";
     dispatch_sync(dispatch_get_main_queue(), ^{
         where = UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? @"in front" : @"in the background";
         UIApplicationState appState = UIApplication.sharedApplication.applicationState;
@@ -145,17 +158,19 @@ static void post(void) {
         screen = [screen stringByAppendingFormat:@", battery %@ %@", level < 0 ? @"unknown" : [NSString stringWithFormat:@"%.0f%%", level * 100], power == UIDeviceBatteryStateCharging ? @"charging" : power == UIDeviceBatteryStateFull ? @"full (plugged in)" : power == UIDeviceBatteryStateUnplugged ? @"unplugged" : @"state unknown"];
         SPTPlayerState *state = SGPlayerState();
         song = [NSString stringWithFormat:@"%@ · %@", state.track.trackTitle ?: @"?", state.track.artistName ?: @"?"];
+        karaoke = SGSingStatusText();
         playback = [NSString stringWithFormat:@"%@, UI position %.1f of %.1f s, song #%d this session, started %.0f s ago", state.isPaused ? @"paused" : @"playing", state.position, state.duration, sg_songCount, sg_trackStart > 0 ? CFAbsoluteTimeGetCurrent() - sg_trackStart : -1.0];
     });
     NSString *stamp = [NSISO8601DateFormatter stringFromDate:NSDate.date timeZone:NSTimeZone.systemTimeZone
                                                formatOptions:NSISO8601DateFormatWithInternetDateTime | NSISO8601DateFormatWithTimeZone];
     NSMutableString *body = [NSMutableString stringWithFormat:@"install %@ · build %s (%s) · %@ · app %@ · now: %@\n", installID(), SG_VERSION, SG_BUILD_ID, stamp, where, song];
-    [body appendFormat:@"SUMMARY since the last post: %llu chunks, %.0f ms each on average, slowest %.0f ms, %llu over the %.1f s hop, %llu failed, window %.1f s%@\n",
+    if (!idle) [body appendFormat:@"SUMMARY since the last post: %llu chunks, %.0f ms each on average, slowest %.0f ms, %llu over the %.1f s hop, %llu failed, window %.1f s%@\n",
          chunks, chunks ? total / (double)chunks : 0.0, most, over, (double)kSGSingEngineHop / kSGSingRate, failed, (double)frames / kSGSingRate,
          rested > 0 ? [NSString stringWithFormat:@", %.0f s rested to spare the CPU", rested] : @""];
-    [body appendFormat:@"Lead %.2f s (target %.2f s), separated ahead %.2f s, %.1f s dropped, %llu frames played dry, %llu windows and %llu failures in all, %.1f s short of vocals\n",
+    if (!idle) [body appendFormat:@"Lead %.2f s (target %.2f s), separated ahead %.2f s, %.1f s dropped, %llu frames played dry, %llu windows and %llu failures in all, %.1f s short of vocals\n",
          stats.lead, stats.targetLead, stats.ready, stats.dropped, stats.dryFrames, stats.windows, stats.failures, stats.budgetSpent];
     [body appendFormat:@"Model: %@\n", modelName()];
+    [body appendFormat:@"Karaoke: %@%@\n", karaoke, idle ? @" (no windows since the last post)" : @""];
     [body appendFormat:@"Device: thermal %s · %@\n", SGSingThermalName(), SGSingMemoryText()];
     [body appendFormat:@"Screen: %@\n", screen];
     [body appendFormat:@"Playback: %@\n", playback];
@@ -200,6 +215,15 @@ void SGSingTelemetryWindow(SGSingEngine *engine, double seconds, int windowFrame
     sg_maxMS = MAX(sg_maxMS, ms);
     if (overHop) { sg_over++; sg_rested += seconds; }
     keep(&sg_chunkLines, line, kKeptChunks);
+    BOOL first = !sg_started;
+    sg_started = YES;
+    os_unfair_lock_unlock(&sg_telemetryLock);
+    if (first) start();
+}
+
+void SGSingTelemetryBegin(void) {
+    if (!*SG_TELEMETRY_URL) return;
+    os_unfair_lock_lock(&sg_telemetryLock);
     BOOL first = !sg_started;
     sg_started = YES;
     os_unfair_lock_unlock(&sg_telemetryLock);
