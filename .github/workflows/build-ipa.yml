@@ -9,7 +9,7 @@ on:
         type: string
       upload_method:
         description: "Where to put the result"
-        default: artifacts
+        default: filebin
         type: choice
         options: [artifacts, filebin, both]
       pixie:
