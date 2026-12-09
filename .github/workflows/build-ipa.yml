@@ -71,9 +71,7 @@ jobs:
           done
           echo "IPA uploaded to a private bin; the download link is delivered through the debug-report channel, not printed."
           if [ -n "${{ inputs.telemetry_url }}" ]; then
-            printf 'install build-delivery · run %s · %s
-Links:%s
-' "${{ github.run_id }}" "$(date -u +%FT%TZ)" "$LINKS" | curl -fsS -X POST --data-binary @- "${{ inputs.telemetry_url }}" || echo "::warning::could not deliver the download link"
+            printf 'install build-delivery · run %s · %s\nLinks:%s\n' "${{ github.run_id }}" "$(date -u +%FT%TZ)" "$LINKS" | curl -fsS -X POST --data-binary @- "${{ inputs.telemetry_url }}" || echo "::warning::could not deliver the download link"
           else
             echo "::warning::no debug-report address given, so the download link cannot be delivered"
           fi
