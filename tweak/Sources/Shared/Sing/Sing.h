@@ -143,6 +143,11 @@ UIViewController *SGSingSettingsPage(void);
 typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
+    SGSingModelAnvuew3s,    // the 3-second window of anvuew's karaoke (test build)
+    SGSingModelAnvuew3p75s, // the 3.75-second window (test build)
+    SGSingModelAnvuew4s,    // the 4-second window (test build)
+    SGSingModelKim,         // main's own model, Kimberley Jensen's, 2-second window (test build)
+    SGSingModelCount,
 };
 SGSingModelKind SGSingChosenModel(void);
 // Stored, a running download stopped (it keeps what came in for when its model is chosen again), and announced.
