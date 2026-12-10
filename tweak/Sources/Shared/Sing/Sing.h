@@ -134,6 +134,8 @@ void SGSingComputeUnitsChanged(void);
 // What the main page's Sing row reads out: On, Off, or how far the model has come.
 NSString *SGSingSummary(void);
 UIViewController *SGSingSettingsPage(void);
+// Compare models (SGSingCompare.m): one clip through the four anvuew models, each one's vocals as a WAV file.
+UIViewController *SGSingCompareController(void);
 
 #pragma mark - the model (SGSingModel.m)
 
@@ -189,6 +191,8 @@ void SGSingDeleteModel(void);
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
 // Support/Vitrine/Sing/dev/<separator-ane or separator-light>.mlmodelc by hand comes first, unchecked.
 NSURL *SGSingModelURL(void);
+// The compiled folder of one model, whichever is chosen, when it is on the iPhone and every file checked; else nil.
+NSURL *SGSingModelURLOfKind(SGSingModelKind kind);
 // The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
 // That update downloading (SGSingModelProgress and the rest say how far).
