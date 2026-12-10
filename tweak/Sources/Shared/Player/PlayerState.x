@@ -30,6 +30,8 @@ void SGSetPlayerStateLens(SPTPlayerState *(*lens)(SPTPlayerState *state)) {
 static __weak id sg_platform, sg_platformPlayer;
 static SPTPlayerState *sg_platformState;
 
+id SGPlatformPlayerObject(void) { return sg_platformPlayer; }
+
 void SGRetellPlayerState(void) {
     id platform = sg_platform, player = sg_platformPlayer;
     SPTPlayerState *state = sg_platformState;
