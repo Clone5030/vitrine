@@ -82,6 +82,8 @@ static double loadDouble(atomic_uint_fast64_t *slot) {
 
 static float sg_left[kScratchFrames], sg_right[kScratchFrames];
 
+static void askToReadAgain(void);
+
 static inline float readSample(const void *data, UInt32 index, UInt32 bytes, BOOL isFloat, UInt32 fraction) {
     if (bytes == 4) {
         if (isFloat) return ((const float *)data)[index];
@@ -132,6 +134,7 @@ static void processBuffer(SGDSPEngine *engine, AudioUnitRenderActionFlags *flags
     // the start can be a moment old.
     if (!laidOut(data, frames, channels, bytes, split)) {
         atomic_fetch_add_explicit(&sg_skipped, 1, memory_order_relaxed);
+        askToReadAgain();
         return;
     }
     // A silent buffer's contents are not promised; the engine gets zeros, and its tail replaces them.
@@ -176,6 +179,25 @@ static void processBuffer(SGDSPEngine *engine, AudioUnitRenderActionFlags *flags
 
 #pragma mark - the output's sound, read (AudioEffects.h)
 
+static void readAgain(AudioUnit unit);
+
+// A route change can give the same unit another format (another rate, one channel for two) without Core Audio
+// telling the unit's listener, and a format read while the route moves can fail. The buffers then stop fitting the
+// format held, the reader is never called and the Visualizer stands still. The render thread only asks; the
+// format is read again on the main queue, at most once in a while so a mismatch that stays cannot loop.
+static atomic_bool sg_readAgainQueued;
+
+static void askToReadAgain(void) {
+    if (atomic_exchange(&sg_readAgainQueued, true)) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        AudioUnit unit = SGPlayerMusicOutput();
+        if (unit) readAgain(unit);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            atomic_store(&sg_readAgainQueued, false);
+        });
+    });
+}
+
 static _Atomic(SGAudioOutputReader) sg_reader;
 static float sg_mono[kScratchFrames];
 
@@ -189,7 +211,10 @@ static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags
     UInt32 formatFlags = (UInt32)layout, channels = (UInt32)(layout >> 32) & 0xffff, bytes = (UInt32)(layout >> 48);
     BOOL isFloat = (formatFlags & kAudioFormatFlagIsFloat) != 0, split = (formatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
     UInt32 fraction = (formatFlags & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;
-    if ((bytes != 2 && bytes != 4) || channels < 1 || !laidOut(data, frames, channels, bytes, split)) return;
+    if ((bytes != 2 && bytes != 4) || channels < 1 || !laidOut(data, frames, channels, bytes, split)) {
+        askToReadAgain();
+        return;
+    }
     BOOL silent = (flags & kAudioUnitRenderAction_OutputIsSilence) != 0;
     double rate = loadDouble(&sg_rateBits);
     const void *first = data->mBuffers[0].mData, *second = split && channels > 1 ? data->mBuffers[1].mData : first;
@@ -280,16 +305,27 @@ static BOOL readFormat(AudioUnit unit) {
 }
 
 // The music's output started, changed or changed format (Shared/Player): its format read, the notify on it.
-static void listenTo(AudioUnit unit) {
+static void listenToUnit(AudioUnit unit, BOOL restart) {
     if (!unit) return;
     AudioUnitRemoveRenderNotify(unit, rendered, unit);
     if (!readFormat(unit)) return;
     // The sound held from before the output stopped, or from another output, would play first; the stream
-    // starts over instead.
+    // starts over instead. Not when only the format is read again: the sound goes on.
     SGDSPEngine *engine = atomic_load(&sg_engine);
-    if (engine) SGDSPEngineRestart(engine);
+    if (engine && restart) SGDSPEngineRestart(engine);
     OSStatus status = AudioUnitAddRenderNotify(unit, rendered, unit);
     if (status != noErr) SGLog(@"dsp: the render notify could not be added (%d)", (int)status);
+}
+
+static void listenTo(AudioUnit unit) {
+    listenToUnit(unit, YES);
+}
+
+// The format and the notify again on the unit that is the music's, the sound untouched.
+static void readAgain(AudioUnit unit) {
+    if (unit != SGPlayerMusicOutput()) return;
+    SGLog(@"dsp: the output's format is read again (the buffers did not fit it, or the route changed)");
+    listenToUnit(unit, NO);
 }
 
 #pragma mark - errors
@@ -626,6 +662,13 @@ static void followRoute(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionRouteChangeNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
         dispatch_async(dispatch_get_main_queue(), ^{ followRoute(); });
+        // Once the route has settled, and again after a slow one (Bluetooth), the format of the output is read again.
+        for (NSNumber *after in @[@0.4, @1.5]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                AudioUnit unit = SGPlayerMusicOutput();
+                if (unit) readAgain(unit);
+            });
+        }
     }];
     dispatch_async(dispatch_get_main_queue(), ^{
         followRoute();
