@@ -99,6 +99,11 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
+// A step back within what the rings still hold, from the stream going back to sound already there (a route change's
+// seek back to what is heard, a short seek back): the held sound keeps, nothing is dropped. RewindWrite moves only the
+// write side back to what plays (the rings ahead stay, separated); Rewind moves every position back `frames`.
+void SGSingEngineRewindWrite(SGSingEngine *engine);
+void SGSingEngineRewind(SGSingEngine *engine, uint64_t frames);
 // Seconds of Spotify's sound held ahead of what plays, as the render thread left it.
 double SGSingEngineLead(SGSingEngine *engine);
 // The seconds to take off a position Spotify's player counted at `when` (CFAbsoluteTime) and has run on by the
@@ -109,6 +114,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
 
 typedef struct {
     double lead, targetLead;   // seconds
+    double leadCap;            // the most the lead may hold right now (the song-end drain), seconds
     double ready;              // seconds of the held sound separated, ahead of what plays (negative when behind)
     double averageMS;          // a window's separation, a running average
     double voiceAngle;         // radians, as last set
