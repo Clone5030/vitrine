@@ -25,7 +25,8 @@
 
 enum {
     kSGSingRate = 44100,
-    kSGSingWindowFrames = 88200,   // two seconds, what the model takes
+    kSGSingWindowFrames = 88200,   // two seconds, what a model takes unless its input says more
+    kSGSingMaxWindowFrames = kSGSingRate * 8,   // the longest window a model can have
     kSGSingFFT = 2048,
     kSGSingHop = 441,
     kSGSingBins = kSGSingFFT / 2 + 1,
@@ -47,6 +48,9 @@ typedef struct {
 } SGSingSeparatorStats;
 
 @interface SGSingSeparator : NSObject
+// The frames of sound a window of this separator's model holds: its `spectrum` input's STFT frames, (frames - 1) hops
+// (88200, two seconds, for a model that does not say or a nil one; 176400 for anvuew's four).
+@property (nonatomic, readonly) int windowFrames;
 // Nil `model` makes one that only does the STFT, for the harness.
 - (instancetype)initWithModel:(MLModel *)model;
 // The faster copy, already warm, and the name the log gives it; nil takes it away.
