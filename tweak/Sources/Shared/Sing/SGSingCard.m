@@ -26,6 +26,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Sing.h"
+#import "SGSingSeparator.h"
 
 enum { kHistory = 48 };                  // tenths of a second across the card
 static const NSTimeInterval kTick = 0.1;
@@ -153,7 +154,7 @@ static CGFloat height(float rms) {
 @implementation SGSingCard {
     UIView *_card;
     SGMarqueeLabel *_title, *_artist;
-    UILabel *_state;
+    UILabel *_state, *_heat;
     UIView *_graph;
     CAShapeLayer *_rest, *_vocals;
     UIButton *_play;
@@ -185,8 +186,12 @@ static CGFloat height(float rms) {
     _artist.textColor = SGGrey();
     _state = [UILabel new];
     _state.font = [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:13 weight:UIFontWeightMedium] maximumPointSize:18];
+    // The heat under the state: the iPhone's thermal state (nominal, fair, serious, critical), the one the log and the
+    // telemetry name, read again on every refresh. Orange from serious up, where Karaoke is held.
+    _heat = [UILabel new];
+    _heat.font = [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium] maximumPointSize:17];
     // The song element reads them out.
-    for (UIView *label in @[_title, _artist, _state]) {
+    for (UIView *label in @[_title, _artist, _state, _heat]) {
         label.isAccessibilityElement = NO;
         [_card addSubview:label];
     }
@@ -253,7 +258,7 @@ static CGFloat height(float rms) {
 
 - (CGSize)sizeThatFits:(CGSize)size {
     CGFloat stops = MAX(36, [_stops sizeThatFits:CGSizeMake(size.width, 0)].height);
-    CGFloat text = _title.font.lineHeight + _artist.font.lineHeight + _state.font.lineHeight;
+    CGFloat text = _title.font.lineHeight + _artist.font.lineHeight + _state.font.lineHeight + _heat.font.lineHeight;
     return CGSizeMake(size.width, 12 + MAX(kCardHeight, text + 168) + 12 + stops + 8);
 }
 
@@ -267,7 +272,7 @@ static CGFloat height(float rms) {
     CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset - kColumn - 12;
     _column.frame = CGRectMake(inner - kInset - kColumn, kInset, kColumn, cardHeight - 2 * kInset);
     CGFloat y = kInset + 2;
-    for (UIView *label in @[_title, _artist, _state]) {
+    for (UIView *label in @[_title, _artist, _state, _heat]) {
         CGFloat lineHeight = [(UIFont *)[label valueForKey:@"font"] lineHeight];
         label.frame = CGRectMake(kInset + 2, y, textWidth, lineHeight);
         y += lineHeight + (label == _artist ? 6 : 1);
@@ -326,6 +331,9 @@ static CGFloat height(float rms) {
     if (SGSingStatusDetail()) words = [words stringByAppendingString:@"  ⓘ"];
     if (![_state.text isEqualToString:words]) _state.text = words;
     _state.textColor = state == SGSingStateSinging ? SGGreen() : state == SGSingStateFailed || state == SGSingStateHot ? UIColor.systemOrangeColor : SGGrey();
+    NSString *heat = [NSString stringWithFormat:@"Thermal: %@", [NSString stringWithUTF8String:SGSingThermalName()].capitalizedString];
+    if (![_heat.text isEqualToString:heat]) _heat.text = heat;
+    _heat.textColor = NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious ? UIColor.systemOrangeColor : SGGrey();
 
     BOOL playing = player && !player.isPaused;
     if (![_play imageForState:UIControlStateNormal] || _play.tag != playing) {
