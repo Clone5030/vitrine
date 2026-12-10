@@ -195,6 +195,11 @@ static void tick(void) {
     if (!info[MPNowPlayingInfoPropertyElapsedPlaybackTime]) return;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     double elapsed = elapsedAt(info, reportedAt, now);
+    // The heard position from the player's hooked getters beats the extrapolated base: a skip's post lands while
+    // the lead is flushed and goes through uncorrected, which left the line ahead until the next post. The player
+    // re-bases every tick; the post's own count stays the fallback for when it has no position yet.
+    NSInteger heardMs = SGKaraokePositionMs();
+    if (heardMs >= 0) elapsed = heardMs / 1000.0;
     NSTimeInterval wait;
     NSString *line = lineFor(info, elapsed, &wait);
     lookIn(wait, info);
@@ -243,6 +248,8 @@ static void lookNow(void) {
         return;
     }
     double elapsed = elapsedAt(info, now, now);
+    NSInteger heardMs = SGKaraokePositionMs();
+    if (heardMs >= 0) elapsed = heardMs / 1000.0;
     NSTimeInterval wait;
     NSString *line = lineFor(info, elapsed, &wait);
     lookIn(playing ? wait : -1, info);
