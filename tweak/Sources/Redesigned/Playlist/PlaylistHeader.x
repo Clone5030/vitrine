@@ -58,7 +58,6 @@ static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kM
 UIView *SGRPlaylistPageOf(UIView *view) {
     for (UIResponder *r = view; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        // The page of the songs liked by one artist is the cover-less case of the same header kit.
         if (SGClassNamed(r.class, @"FTPViewController") || SGClassEndsWith(r.class, @"CollectionArtistViewController"))
             return ((UIViewController *)r).viewIfLoaded;
     }
@@ -660,8 +659,6 @@ static UIView *layoutIn(UIView *root) {
 }
 %end
 
-// The header's own pass catches the parts that fade in rather than being laid out: the find bar, and the
-// action buttons as they arrive. The scroll's is where what Spotify fades back in is taken again.
 // The play button arrives in the header's foreground plane after the row that replaces it has been laid
 // out, so a page opening showed Spotify's green disc in the corner until something else laid the header out
 // (device, 2026-09-17). Its own pass is where it goes, and the class is Spotify's own so nothing else pays

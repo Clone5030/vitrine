@@ -242,7 +242,6 @@ static BOOL perform(SGHeadAction action) {
     }
 }
 
-// What learning stored for `key`, or the detector's default.
 static double learnedOr(NSString *key, double fallback) {
     NSInteger learned = SGInt(key, 0);
     return learned > 0 ? learned / kMilli : fallback;
@@ -318,7 +317,6 @@ static CMHeadphoneMotionManager *manager(void) {
     return sg_manager;
 }
 
-// A fresh detector at the thresholds set now.
 static void resetDetector(void) {
     double nod = threshold(SGKeyHeadNod, SGHeadDefaultNod), shake = threshold(SGKeyHeadShake, SGHeadDefaultShake);
     [sg_queue addOperationWithBlock:^{ SGHeadDetectorReset(&sg_detector, nod, shake); }];

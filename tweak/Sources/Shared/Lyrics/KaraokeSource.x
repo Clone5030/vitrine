@@ -42,7 +42,7 @@ static __weak id sg_player;
 // and its id behind it, since the player hands out a fresh object with every state it reports.
 static NSMutableDictionary<NSString *, SPTPlayerTrack *> *sg_seenTracks;
 static __weak SPTPlayerTrack *sg_lastSeen;
-static NSString *sg_lastSeenID;   // the player makes a new track object on every state it reports, so the id is what tells a change
+static NSString *sg_lastSeenID;
 static BOOL sg_ownSources;   // a source of the mod's answers the color-lyrics request, not Spotify
 static char kBodyKey;
 
@@ -100,7 +100,6 @@ void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers
 static SPTPlayerState *playerState(void);
 static NSString *idOf(SPTPlayerTrack *track);
 
-// The track after this one, when the player knows it.
 static SPTPlayerTrack *upNextIn(SPTPlayerState *state) {
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     id next = [future isKindOfClass:NSArray.class] ? [(NSArray *)future firstObject] : nil;

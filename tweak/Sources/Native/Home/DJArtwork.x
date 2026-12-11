@@ -83,8 +83,6 @@ static void SGDJDraw(UIView *holder) {
         overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(holder, &SGDJOverlayKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // Avoid triggering repeated UIKit layout/compositing for unchanged artwork.
-    // The same overlay object is reused while its Spotify holder remains a DJ card.
     if (overlay.superview != holder) [holder addSubview:overlay];
     if (!CGRectEqualToRect(overlay.frame, holder.bounds)) overlay.frame = holder.bounds;
     if (overlay.image != SGDJCover) overlay.image = SGDJCover;

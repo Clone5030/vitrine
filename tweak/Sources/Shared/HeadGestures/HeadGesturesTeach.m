@@ -24,7 +24,6 @@ static const double kGap = 1.2;
 static const double kSpokenGap = 3;
 static const double kFade = 0.2;
 
-// The ring: its size, its ticks, and the dot.
 static const CGFloat kRingSize = 220;
 enum { kTicks = 60 };
 static const CGFloat kTickLength = 10, kTickWidth = 3, kDotSize = 18;

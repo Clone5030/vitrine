@@ -1,6 +1,4 @@
 #!/bin/sh
-# Builds the Vibrations settings harness for the simulator: Shared/Haptics' settings and control taps, the
-# Settings/ framework as they are in the tweak, stubs.m for Music Haptics.
 set -e
 SRC=$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)
 OUT=$(dirname "$0")/build

@@ -16,7 +16,6 @@
 
 static Class sg_vtecNavigation;
 
-// The controller of the main stack's page that holds this Vtec page: the one the Vtec navigation controller is a child of.
 static UIViewController *outerOf(UIViewController *container) {
     for (UIViewController *vc = container.parentViewController; vc; vc = vc.parentViewController) {
         if (sg_vtecNavigation && [vc isKindOfClass:sg_vtecNavigation]) return vc.parentViewController;

@@ -642,7 +642,6 @@ static void readLatency(void) {
     if (logged++ < 6) SGLog(@"music haptics: output latency %.0f ms, IO buffer %.0f ms, route %@", session.outputLatency * 1000, session.IOBufferDuration * 1000, session.currentRoute.outputs.firstObject.portType);
 }
 
-// Everywhere: on, and SpringBoard there to play.
 static BOOL everywhere(void) {
     return SGFlag(SGKeyMusicHapticsEverywhere, NO) && SGHapticRelayAvailable();
 }

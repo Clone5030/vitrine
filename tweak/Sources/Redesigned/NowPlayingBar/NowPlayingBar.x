@@ -824,8 +824,6 @@ static void styleNowPlayingBar(UIViewController *container) {
     // frame stands for it, as before, since that box is padded.
     sg_trackFrame = card || strip ? trackFrame(bar, card, strip, stripFrame, container.view, &stripAbove) : CGRectNull;
     placeInline(container);
-    // Styling is scoped to the actual compact bar, never Spotify's identical
-    // controls at the top of a DJ request sheet (inPresented/inSheet above).
     SGRPlayerAppleMiniConnectIn(bar);
     CGRect frame = trackFrame(bar, card, strip, stripFrame, container.view, &stripAbove);
     if (CGRectIsNull(frame)) return;
@@ -999,7 +997,6 @@ static void restyleAfterPlayer(void) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
-    // Below iOS 26 only: the redesign's iOS 26 bar stays as it is on main.
     if (SGBelowiOS26()) {
         Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");
         if (duration) %init(SGRLegacyDuration, _TtC18NowPlaying_BarImpl22DurationViewController = duration);

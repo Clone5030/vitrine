@@ -451,7 +451,6 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     return changeMs;
 }
 
-// Off (no timer), nothing is worked out or armed.
 static void tick(void) API_AVAILABLE(ios(17.0)) {
     if (sg_timer) arm(update());
 }

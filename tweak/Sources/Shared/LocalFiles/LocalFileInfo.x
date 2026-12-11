@@ -20,7 +20,6 @@
 #import "Shared/Player/PlayerState.h"
 #import "LocalFiles.h"
 
-// Called for every track in every list many times a second: one prefix check for any other track.
 static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
     NSDictionary *edit = SGLocalFileEditFor(uri);
     if (!edit) return metadata;

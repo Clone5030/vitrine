@@ -43,7 +43,6 @@ UIButton *SGOnboardingButton(NSString *title) {
 
 #pragma mark - the choice
 
-// A card's row: a symbol on a dim square, a name over a line of small gray text, and an accessory at the end.
 static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitle, UIView *accessory) {
     UIImageView *icon = SGSymbolView(symbol, 17, UIImageSymbolWeightSemibold, 36);
     icon.tintColor = UIColor.whiteColor;
@@ -317,7 +316,6 @@ static const CGFloat kLogoRadius = 22;
 @interface SGOnboardingController : UIViewController
 @end
 
-// A symbol and a line of small gray text, the note under a card.
 static UIStackView *noteLine(UIImageView *icon, UILabel *text) {
     text.font = [UIFont systemFontOfSize:13];
     text.textColor = SGGrey();
@@ -460,7 +458,7 @@ static BOOL adFree(void) {
     _note = [self noteView];
 
     // Spotify without its ads: one switch for Hide ads, Hide upsells and Spoof Premium. Off leaves each as it
-    // is; the tour again shows on only while all three are. They are read at launch, so on ends in a restart.
+    // is; the tour again shows on only while all three are.
     _ads = [UISwitch new];
     _ads.onTintColor = SGGreen();
     _ads.on = adFree();

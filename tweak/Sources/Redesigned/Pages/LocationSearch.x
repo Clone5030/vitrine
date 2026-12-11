@@ -55,7 +55,6 @@ static void clearPlate(UIView *root, UIView *header) {
     }
 }
 
-// The cross of each recent search: an Encore Tertiary "Clear" button of a row, on a glass circle.
 // The rows on screen only, and each row's cross found once: the table lays out on every frame of a scroll.
 static char kCellClearKey;
 
@@ -132,7 +131,6 @@ static void dress(UIViewController *page) {
     UIView *table = SGRFindByIdentifier(root, @"LocationSearchView.tableView", &kTableKey);
     if (table) {
         dressClearButtons(table);
-        // The table's own passes (it lays its rows out as they scroll in or are reused) dress the crosses on screen.
         SGRWatchLayout(table, ^(UIView *laidOut) { if (laidOut.window) dressClearButtons(laidOut); });
     }
 
@@ -148,7 +146,6 @@ static void dress(UIViewController *page) {
     }
 }
 
-// Search mode changes the title's text (Location, Browse location) without a layout pass: size the capsule again.
 static void titleTextChanged(UILabel *label) {
     if (label != sg_titleLabel) return;
     UIViewController *page = sg_locationPage;

@@ -1,4 +1,4 @@
-// SGLyricsClip.h says what this draws. The words are laid out once per clip and only the backdrop moves,
+// The words are laid out once per clip and only the backdrop moves,
 // so an animated clip costs a scaled image draw and an encode a frame.
 #import <Accelerate/Accelerate.h>
 #import <AVFoundation/AVFoundation.h>

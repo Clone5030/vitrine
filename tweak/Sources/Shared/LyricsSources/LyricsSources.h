@@ -164,7 +164,6 @@ NSArray<NSString *> *SGLyricsTranslationLanguageNames(void);
 NSString *SGLyricsTranslationLanguage(void);
 
 
-// The sources themselves, each in its own file.
 extern SGLyricsAsk SGBiniLyricsAsk;
 extern SGLyricsAsk SGMusixmatchAsk;
 // Musixmatch's community translations of a track into `language`, by SGMusixmatchLineKey of each original

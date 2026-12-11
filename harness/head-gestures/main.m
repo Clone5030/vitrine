@@ -262,7 +262,6 @@ int main(int argc, char **argv) {
     bool none = taught == 0;
     if (!none) failures++;
     printf("%-4s %-52s %.2f (want 0)\n", none ? "ok" : "FAIL", "three double nods and two of three nods teach nothing", taught);
-    // Five shakes, narrower and slower each time.
     const double widths[5] = {0.21, 0.18, 0.15, 0.12, 0.2}, hertz[5] = {2.5, 2.2, 2.0, 2.0, 2.4};
     for (int i = 0; i < 5; i++) { start(five[i]); shake(five[i], widths[i], hertz[i], 4); hold(five[i], 0.8); }
     double taughtShake = learnFive(five, SGHeadAxisYaw, nodD);

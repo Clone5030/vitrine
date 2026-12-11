@@ -17,7 +17,6 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
 
-// Whether the cell's content is the player's card list.
 static BOOL isPlayerCard(UIView *content) {
     return SGClassNamed(object_getClass(content), @"NowPlaying_ScrollAPI");
 }

@@ -1,5 +1,3 @@
-// The action row's controls: the Play capsule and the button that stands in for one of Spotify's.
-//
 // Both are drawn from what Spotify's own button shows, and neither keeps state of its own. The glyph is
 // looked for past what is hidden behind it -- a play button's glow ring is a hidden view holding an image
 // of its own, and taken for the glyph it put a soft green ring in the capsule (device, 2026-09-17) -- and

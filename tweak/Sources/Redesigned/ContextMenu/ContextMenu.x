@@ -43,8 +43,6 @@ static const NSTimeInterval kRowsPoll = 0.1;
 static const NSTimeInterval kQuickWait = 4;
 // How long the player's menu waits for Spotify's sheet once its ⋯ action has been run for it.
 static const NSTimeInterval kRequestWindow = 3;
-// The ⋯ under a menu below iOS 26: how fast it goes as the menu comes, and how long after the menu starts to go it comes
-// back, as the menu has shrunk most of the way into it.
 // How long a row that opens a page of Spotify's (Sleep timer's times) has for the page to come and show its rows.
 static const NSTimeInterval kPageWait = 4;
 
@@ -197,8 +195,6 @@ static NSArray<UIControl *> *modRowsIn(UIView *slot) {
     return rows;
 }
 
-// Whether the view shows, it and every view up to `root`.
-
 // A page's rows that are no table (Voice language's): Encore's list rows, each a control, top to bottom.
 static NSArray<UIControl *> *listRowsIn(UIView *root) {
     NSMutableArray<UIControl *> *rows = [NSMutableArray array];
@@ -251,8 +247,6 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 }
 
 #pragma mark - one menu
-
-// One row of the sheet as read: a row of Spotify's table (`path`) or a control of the mod's (`control`).
 
 @class SGRMenuAnchor;
 
@@ -334,10 +328,6 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 
 @implementation SGRMenuAnchor
 
-// iOS 26's menu takes the place of the button it opens from: the button goes as the menu comes out of it and is back as
-// the menu goes. Below iOS 26 the ⋯ under the menu is faded out for as long as the menu is up, rather than standing
-// beside it. Its alpha before is put back, whatever the page had it at.
-
 @end
 
 static void openFreshMenu(SGRMenuFront *front);
@@ -352,7 +342,6 @@ static void openFreshMenu(SGRMenuFront *front);
 
 
 
-// One line per touch down, so the phone log says the finger reached the mod's button and what it held then.
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesBegan:touches withEvent:event];
     if (SGRDropdownIsPresentingFrom(self)) return;
@@ -421,9 +410,6 @@ static void raiseHost(UIWindow *window) {
     lowerWhenEmpty();
 }
 
-// The anchor's menu brought up from code: -performPrimaryAction, or the interaction's own way should that not bring it
-// (`up` says whether it came).
-
 
 @implementation SGRMenuSession {
     // The sheet's rows in its groups (the mod's header rows, each section, the mod's footer rows), nil until
@@ -440,8 +426,6 @@ static void raiseHost(UIWindow *window) {
     CFTimeInterval _openedAt, _askedAt;
     NSMapTable<UIView *, NSNumber *> *_hiddenDimmers;
     NSMapTable<UIView *, NSArray *> *_presenterDimmers;
-    // The menu is asked for while the sheet's presentation is still under way, which UIKit takes only some of
-    // the time; if it does not come, it is asked for again once the sheet is up.
     // Direct: Spotify's sheet asked for, and when; it did not come; the menu closed with nothing for it to do,
     // so it goes as it comes; a row picked on it presented something of Spotify's.
     BOOL _requested, _failed, _dropOnArrival, _rowPresented;
@@ -493,10 +477,6 @@ static void raiseHost(UIWindow *window) {
     dispatch_async(dispatch_get_main_queue(), ^{ [self present]; });
 }
 
-// The first try, a turn after the sheet starts to appear, before its presentation is over: the wait for that is
-// the most the mod adds between the touch and the menu (0.2 s and more in the simulator, even unanimated). UIKit
-// brings a menu up then only some of the time, so a try that does not come is let go and open asks again once
-// the sheet is up.
 - (void)tryEarly {
     // Owned presentation starts only once the source sheet is ready. Trying
     // during UIKit's own presentation caused duplicate open/restart cycles.
@@ -727,8 +707,6 @@ static void raiseHost(UIWindow *window) {
     return opened;
 }
 
-// The sheet's rows as menu items, but for the quick ones. Uncached: every menu reads the sheet it was opened with.
-
 
 - (UIMenuElement *)elementFor:(SGRSheetRow *)row {
     if ([row.control isKindOfClass:UIButton.class]) {
@@ -911,7 +889,6 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     if (_pagePresented) hidePageSheet(_page);
 }
 
-// The page is in: its rows are looked for every tenth of a second, until kPageWait.
 - (void)pageArrived {
     [_pagePoll invalidate];
     _pageCameAt = CACurrentMediaTime();
@@ -951,7 +928,6 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
 - (BOOL)pageIsNoMenu {
     UIViewController *page = _page;
     if (!page.viewIfLoaded.window || CACurrentMediaTime() - _pageCameAt < 0.3) return NO;
-    // A presented one that has appeared with no menu in it, whether it holds a page of another kind or nothing.
     if (_pagePresented) return !page.isBeingPresented && !sheetIn(page);
     BOOL heading = SGFirstView(page.view, ^BOOL(UIView *view) {
         return [view.accessibilityIdentifier isEqualToString:@"context-menu-header-view"];
@@ -1178,7 +1154,6 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     then();
 }
 
-// The page and the sheet, both hidden, gone.
 - (void)dismissAll {
     UIViewController *page = _pagePresented ? _page : nil;
     UIViewController *sheet = self.presented;
@@ -1797,13 +1772,10 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind) {
         front = [SGRMenuFront buttonWithType:UIButtonTypeCustom];
         [front addTarget:front action:@selector(accessibilityActivate) forControlEvents:UIControlEventPrimaryActionTriggered];
         front.showsMenuAsPrimaryAction = NO;
-        // Spotify's order, top to bottom, wherever the menu opens: UIKit turns a menu opening upward from its button
-        // upside down otherwise, its first row last.
         // No UIKit menu provider: SGRDropdownController handles the presentation.
         // UIKit opens a button's menu on touch down only while the button holds one; a finger's touch on a
         // button with none is taken and opens nothing (phone, and harness/system-menu with a finger's touch,
         // 2026-10-06; -performPrimaryAction, which the harness tapped with before, opens the menu either way).
-        // This one stands in until the touch down asks for the session's (configurationForMenuAtLocation:).
         front.menu = nil;
         front.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         front.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;

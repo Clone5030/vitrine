@@ -42,7 +42,6 @@ int main(void) {
     @autoreleasepool {
         clearDefaults();
 
-        // Launch on the speaker: nothing remembered, nothing changes.
         SGAutoEqOutputChanged(kSpeaker, @"Speaker");
         check([playing() isEqualToString:@"off"], @"launch on the speaker: the Graphic EQ stays off");
 
@@ -54,7 +53,6 @@ int main(void) {
         check(SGAutoEqOutputRemembered(kAirPods), @"Use for AirPods Pro remembers it");
         check(SGDSPSwitch(SGKeyDSP), @"the pick turned Audio effects on");
 
-        // Back to the speaker: the AirPods' correction goes off.
         SGAutoEqOutputChanged(kSpeaker, @"Speaker");
         check([playing() isEqualToString:@"off"], [NSString stringWithFormat:@"speaker: the AirPods' correction is off (%@)", playing()]);
         check([SGDSPString(SGKeyDSPGraphicEqHeadphone) isEqualToString:@""], @"speaker: no headphone named");
@@ -82,7 +80,6 @@ int main(void) {
         check([playing() isEqualToString:@"oratory1990/Sony%20WH-1000XM5"] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqualToString:kSonyLine],
               @"Sony: its own pick, not the AirPods'");
 
-        // None remembered for the Sony: a pick of None on it sticks.
         SGAutoEqTakeOff();
         SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
         SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
@@ -116,7 +113,6 @@ int main(void) {
         SGAutoEqOutputChanged(kSpeaker, @"Speaker");
         check([playing() isEqualToString:@"crinacle/AirPods%20Pro"], @"once forgotten, the speaker keeps it: it is a plain pick now");
 
-        // A renamed output keeps its pick under its new name.
         SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
         SGAutoEqRememberOutput(YES);
         SGAutoEqOutputChanged(kSpeaker, @"Speaker");
@@ -176,7 +172,6 @@ int main(void) {
         SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
         check([playing() isEqualToString:@"crinacle/AirPods%20Pro"], [NSString stringWithFormat:@"and after a move back (%@)", playing()]);
 
-        // A pick with the effects off leaves them off.
         SGAutoEqOutputChanged(kSpeaker, @"Speaker");
         SGDSPSetSwitch(SGKeyDSP, NO);
         SGAutoEqSetOutputPreset(builtIn);

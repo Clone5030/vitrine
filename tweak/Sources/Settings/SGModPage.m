@@ -33,7 +33,6 @@ SGModRow *SGShownRow(NSString *title, NSString *subtitle, NSString *hideKey) {
     return row;
 }
 
-// A switch for something the mod adds rather than takes away: off until it is asked for.
 SGModRow *SGOptionRow(NSString *title, NSString *subtitle, NSString *key) {
     SGModRow *row = SGSwitchRow(title, subtitle, key);
     row.defaultOn = NO;
@@ -46,7 +45,6 @@ SGModRow *SGFlagRow(NSString *title, NSString *key) {
     return row;
 }
 
-// A flag Spotify ships on: the switch forces it off.
 SGModRow *SGKillRow(NSString *title, NSString *key) {
     SGModRow *row = SGFlagRow(title, key);
     row.forceOff = YES;
@@ -1327,7 +1325,6 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-// A UISwitch or an SGGlowSwitch, both answering isOn.
 // Reloads the table once no slider on it is under a finger. A reload mid-drag gave the dragged slider's cell to another
 // row, so the finger went on moving that row's slider instead (a Strength slider dragged just after the switch over it
 // was turned on handed the drag to the Strength slider above it).

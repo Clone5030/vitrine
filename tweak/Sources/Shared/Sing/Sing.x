@@ -108,7 +108,6 @@ static SGSingSeparator *standIn(void) {
 }
 #endif
 
-// The separator the engine runs: the loader's, or a test build's stand-in.
 static SGSingSeparator *separatorNow(void) {
     return standIn() ?: SGSingLoaderSeparator();
 }
@@ -1161,7 +1160,6 @@ static void readHeat(void) {
     // A cooler iPhone runs the model faster.
     if (cooler) retry([NSString stringWithFormat:@"the iPhone is cooler (%s)", SGSingThermalName()], NO);
     if (cooler) prepareAhead();
-    // Serious and Critical hold; Fair lets it run again.
     BOOL hot = thermal >= NSProcessInfoThermalStateSerious;
     if (hot == sg_hot) return;
     sg_hot = hot;
@@ -1282,7 +1280,6 @@ static void readHeat(void) {
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{ readHeat(); });
         }];
-        // Headphones in or out, or iOS's own spatial audio switched.
         for (NSNotificationName name in @[AVAudioSessionRouteChangeNotification, AVAudioSessionSpatialPlaybackCapabilitiesChangedNotification]) {
             // Posted on the audio session's thread: handed to main without waiting, so it cannot deadlock against main.
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -1297,7 +1294,7 @@ static void readHeat(void) {
                 });
             }];
         }
-        // A call, Siri or another app's audio. Posted on the audio session's thread too.
+        // Posted on the audio session's thread too.
         [center addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             BOOL began = [note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeBegan;
             BOOL resume = [note.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue] & AVAudioSessionInterruptionOptionShouldResume;

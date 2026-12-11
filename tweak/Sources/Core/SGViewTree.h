@@ -1,4 +1,3 @@
-// Walking and reading Spotify's view trees.
 #import <UIKit/UIKit.h>
 
 void SGForEachView(UIView *view, void (^fn)(UIView *));
@@ -14,7 +13,6 @@ BOOL SGIsInside(UIView *view, UIView *root);
 BOOL SGShownUnder(UIView *view, UIView *root);
 // A wide stack view with at least two arranged children: a player row, or the row of items in the tab bar.
 BOOL SGIsRow(UIView *view);
-// The first row (SGIsRow) under `host`.
 UIStackView *SGRowIn(UIView *host);
 // Whether `cls`'s name contains `marker`, worked out once per class and marker, on any thread. `marker` must be a
 // string literal: answers are kept by its address.

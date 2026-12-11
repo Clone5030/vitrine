@@ -124,7 +124,6 @@ static void glassHeader(UIViewController *unit, void (*watchMenu)(UIView *)) {
 %end
 
 // The AI DJ's player has a header unit of its own with the same two buttons, which the circles never reached.
-// Its ⋯ gets the glass but is not watched: the menu it opens (feedback, language, voice) is not the player's.
 %group SGRDJHeaderHooks
 %hook SGRDJHeaderUnit
 - (void)viewDidLayoutSubviews {

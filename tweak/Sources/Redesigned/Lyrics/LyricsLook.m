@@ -1,4 +1,3 @@
-// The lyrics' look as stored, its presets and the preview's lines. The page is LyricsLookSettings.m.
 #import "Core/SGCore.h"
 #import "LyricsLook.h"
 #import "LyricsText.h"

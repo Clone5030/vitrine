@@ -1,6 +1,3 @@
-// The sleep timer (SleepTimer.h): a check while one is set, four times a second once the fade is near, which
-// fades the gain over the last seconds (the Fade out choice) and pauses once it is up.
-//
 // The end of the album is read from the player's tracks to come: SPTPlayerTrack's provider (a property
 // with its own ivar in the binary, beside albumURI and contextSource) and the metadata keys is_queued and
 // autoplay.is_autoplay (strings in the binary) tell a track queued by hand or picked by autoplay from one

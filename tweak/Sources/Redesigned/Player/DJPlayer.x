@@ -156,7 +156,6 @@ static void waveformOver(UIView *host, UIView *djHolder) {
     }
     if (glyph.superview != host) [host addSubview:glyph];
     else if (host.subviews.lastObject != glyph) [host bringSubviewToFront:glyph];
-    // Where the holder is drawn: its center moved by the transform that places it.
     glyph.center = CGPointMake(djHolder.center.x + djHolder.transform.tx, djHolder.center.y + djHolder.transform.ty);
 }
 
@@ -223,7 +222,6 @@ static void styleFooter(UIViewController *unit) {
 
 #pragma mark - hooks
 
-// Groups only, installed when the build has the DJ's classes.
 %group SGRDJHeadHooks
 %hook SGRDJHeadUnit
 - (void)viewDidLayoutSubviews {

@@ -272,7 +272,6 @@ void SGAutoEqOutputChanged(NSString *uid, NSString *name) {
     BOOL moved = ![uid isEqualToString:[store stringForKey:SGKeyDSPOutputLast]];
     if (moved) [store setObject:uid forKey:SGKeyDSPOutputLast];
     NSString *preset = moved ? outputPreset(uid) : nil;
-    // An entry whose preset was deleted or renamed goes.
     if (!preset && outputPresets()[uid] && !outputPreset(uid)) setOutputPreset(uid, nil);
     // One of the user's presets holds a Graphic EQ of its own; a built-in one leaves the Graphic EQ as it is.
     BOOL own = NO;

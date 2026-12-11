@@ -134,7 +134,6 @@ static NSArray<NSString *> *backgroundNotes(void) {
     if (image) [self showArtwork:image identity:identity];
 }
 
-// The cover and the field from `image`, or from the placeholder for nil.
 - (void)showArtwork:(UIImage *)image identity:(NSString *)identity {
     static UIImage *placeholder;
     static UIColor *tint;
@@ -147,7 +146,6 @@ static NSArray<NSString *> *backgroundNotes(void) {
     [_field setArtwork:_cover.image identity:image ? identity : @"placeholder" animated:self.window != nil];
 }
 
-// The track, where it is and whether it plays, read again.
 - (void)reloadTrack {
     SPTPlayerState *state = SGPlayerState();
     SGShownTrack *shown = SGShownTrackNow();
@@ -327,7 +325,6 @@ static NSArray<NSString *> *backgroundNotes(void) {
 
 @end
 
-// One of Fluid's settings on a slider, written out with `unit` after the number.
 static SGModRow *fluidSlider(NSString *title, SGRFluidSetting setting, NSString *unit) {
     SGRFluidLimits l = SGRFluidLimitsOf(setting);
     return SGSliderRow(title, nil, l.least, l.most, l.step, ^double { return SGRFluidValue(setting); },

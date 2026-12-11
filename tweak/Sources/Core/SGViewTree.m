@@ -110,7 +110,6 @@ BOOL SGHasClass(UIView *root, NSString *marker) {
 @implementation SGWeakBox
 @end
 
-// The view remembered on `root` under `key`, while it still matches and is still under `root`.
 static UIView *remembered(UIView *root, const void *key, BOOL (^match)(UIView *view)) {
     SGWeakBox *box = objc_getAssociatedObject(root, key);
     UIView *cached = box.value;

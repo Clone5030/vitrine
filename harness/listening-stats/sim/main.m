@@ -89,7 +89,6 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     return ((UITableViewController *)self.nav.topViewController).tableView;
 }
 
-// Each step of the script after the one before, in seconds from now.
 - (void)after:(double)seconds do:(void (^)(void))block {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
 }

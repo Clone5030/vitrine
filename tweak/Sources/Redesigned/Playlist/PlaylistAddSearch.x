@@ -25,7 +25,6 @@
 
 static char kBarKey, kBarGlassKey;
 
-// The Find page's container (SGRFind, below), once it is hooked: the page the bar is dressed for.
 static Class sg_findClass;
 
 #pragma mark - the search bar

@@ -172,7 +172,6 @@ static UIControl *trailingButton(UIView *root) {
     return nil;
 }
 
-// The trailing button's label and the symbol it draws.
 static NSString *trailingState(UIView *root) {
     UIControl *trailing = trailingButton(root);
     UIImageView *glyph = nil;
@@ -231,7 +230,6 @@ static NSString *trailingLabel(UIView *root) {
     ((CAGradientLayer *)gradient.layer).colors = @[(id)[UIColor colorWithRed:0.29 green:0.22 blue:0.62 alpha:1].CGColor,
                                                    (id)[UIColor colorWithRed:0.07 green:0.07 blue:0.07 alpha:1].CGColor];
 
-    // the tab, the scroll and the stack the header and the list sit in
     UIView *tab = box(page, UIView.class, CGRectMake(0, 0, W, H), @"CreativeWorkPlatform.Tab");
     UIScrollView *scroll = (UIScrollView *)box(tab, UIScrollView.class, CGRectMake(0, 0, W, H), @"PCFFTabLayoutViewController.containerScrollView");
     // Spotify's starts its content at the very top of the page, under the status bar.
@@ -332,7 +330,6 @@ static NSString *trailingLabel(UIView *root) {
         [_actionFrames addObject:[NSValue valueWithCGRect:frame]];
     }
 
-    // the track list under the header
     _listView = box(stack, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class,
                     CGRectMake(0, 486.67, W, 700), nil);
     _listView.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
@@ -505,7 +502,6 @@ static NSString *trailingLabel(UIView *root) {
               CGColorGetAlpha(self->_baseCard.layer.backgroundColor), CGColorGetAlpha(self->_greyCard.layer.backgroundColor));
     });
 
-    // the sticky navigation bar, its gradient hidden until the page scrolls
     UIView *navBar = box(page, _TtC28EncoreConsumerMobile_BaseKit20HeaderNavigationBar.class, CGRectMake(0, 0, W, 118), @"CreativeWorkPlatform.HeaderNavigationBar");
     UIView *navGradient = box(navBar, _TtC19LegacyUI_ECMCoreKit12GradientView.class, navBar.bounds, nil);
     ((CAGradientLayer *)navGradient.layer).colors = @[(id)[UIColor colorWithWhite:0.02 alpha:1].CGColor,
@@ -517,7 +513,6 @@ static NSString *trailingLabel(UIView *root) {
         NSLog(@"[harness] Spotify showed the navigation bar's gradient; mask %@", navGradient.layer.mask ? @"on" : @"off");
     });
 
-    // the two controls Spotify floats over the page, outside the scroll
     UIView *shuffleElement = box(page, UIView.class, CGRectMake(282, 62, 48, 48), nil);
     UIView *shuffle = box(shuffleElement, MockEncoreButton.class, shuffleElement.bounds, @"Components.UI.ShuffleButton");
     shuffle.accessibilityLabel = @"Shuffle tracks";
@@ -672,8 +667,6 @@ static NSString *trailingLabel(UIView *root) {
     return YES;
 }
 
-// Every footer cell asked for its height the way the collection's self-sizing asks, then stacked under the
-// tracks with whatever each answered.
 - (void)measureFooter:(CGFloat)width {
     CGFloat y = _tracksBottom;
     for (_TtC12Element_List18CollectionViewCell *cell in _footerCells) {

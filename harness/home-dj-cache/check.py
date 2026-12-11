@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Verify DJ section searches are cached and invalidated on reuse."""
 from pathlib import Path
 src = (Path(__file__).resolve().parents[2] /
        'tweak/Sources/Redesigned/Home/HomeSections.x').read_text()

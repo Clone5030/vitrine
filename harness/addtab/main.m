@@ -207,7 +207,6 @@ static void runNavbar(UIViewController *root, NSString *mode) {
         [page.navigationItem.searchController.searchResultsUpdater updateSearchResultsForSearchController:page.navigationItem.searchController];
     });
     if ([mode isEqualToString:@"symbols"]) return;
-    // `pick`: a result tapped while the search is still up, as a finger would.
     if ([mode isEqualToString:@"pick"]) {
         after(7.0, ^{
             UITableViewController *page = topPage(root);

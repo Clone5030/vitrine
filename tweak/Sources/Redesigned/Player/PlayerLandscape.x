@@ -117,7 +117,6 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _cover.image = art;
     [self.view addSubview:_cover];
 
-    // A title or artist too long for the column scrolls, as the player's own do.
     _title = [SGMarqueeLabel new];
     _title.textColor = UIColor.whiteColor;
     _artist = [SGMarqueeLabel new];

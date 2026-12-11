@@ -173,8 +173,6 @@ static NSArray<UIControl *> *modRowsIn(UIView *slot) {
     return rows;
 }
 
-// Whether the view shows, it and every view up to `root`.
-
 // A page's rows that are no table (Voice language's): Encore's list rows, each a control, top to bottom.
 static NSArray<UIControl *> *listRowsIn(UIView *root) {
     NSMutableArray<UIControl *> *rows = [NSMutableArray array];
@@ -227,8 +225,6 @@ static UIMenu *inlineGroup(NSArray<UIMenuElement *> *children) {
 }
 
 #pragma mark - one menu
-
-// One row of the sheet as read: a row of Spotify's table (`path`) or a control of the mod's (`control`).
 
 @class SGR26MenuAnchor;
 
@@ -913,7 +909,6 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     return menu;
 }
 
-// The row `title` fired, and `pick` picked on the page it opens.
 - (void)firePageTitled:(NSString *)title thenPick:(NSString *)pick {
     SGLog(@"system menu: %@ picked from %@'s stored rows", pick, title);
     _pagePick = pick;
@@ -1209,7 +1204,6 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     });
 }
 
-// The page let go of, nothing waiting for it.
 - (void)clearPage {
     [_pagePoll invalidate];
     _pagePoll = nil;
@@ -1235,7 +1229,6 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     then();
 }
 
-// The page and the sheet, both hidden, gone.
 - (void)dismissAll {
     UIViewController *page = _pagePresented ? _page : nil;
     UIViewController *sheet = self.presented;
@@ -1565,8 +1558,6 @@ static void rememberPage(NSString *kind) {
     return rows;
 }
 
-// Marks Spotify's rows that are quick items, remembers which this kind of sheet has, and says so in the log,
-// once a kind.
 // A page's: the quick row only when its sheet has all three (Share, Add to Playlist, Add to Queue), as the player's has
 // them; with fewer, its rows stay as they are, none taken out of the list.
 - (void)matchPageQuick {
@@ -1914,7 +1905,6 @@ static void whyNot(NSString *via, BOOL recent, NSString *reason) {
     if (recent || logged++ < 4) SGLog(@"system menu: a sheet %@, not taken over: %@", via, reason);
 }
 
-// The controllers from `presented` down, for the log of a presentation that held no sheet.
 static NSString *controllersIn(UIViewController *presented) {
     NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObject:NSStringFromClass(presented.class)];
     if ([presented isKindOfClass:UINavigationController.class]) {

@@ -368,11 +368,6 @@ static void drawHeaderSoon(void) {
 // ticks itself (the table has one row selected at a time), so they are followed here, tap by tap.
 static NSMutableOrderedSet<NSString *> *sPicked;
 
-// Edit Remove hides the selected DJ rows in our model. Spotify 9.1.90
-// does not display a native Undo snackbar for those synthetic rows, so do not
-// attach a global UIControl interception to unrelated Spotify snackbars.
-// Native queue items retain Spotify's normal Undo behavior unchanged.
-
 // Whether the queue page is in its Edit: the table is always editing (that is how it shows the reorder handles), so
 // it is told by Edit's close button, which shows only then.
 static BOOL queueInEdit(UIView *page) {

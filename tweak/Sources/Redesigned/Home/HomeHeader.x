@@ -326,7 +326,6 @@ static UIView *glassIn(UIView *header) {
     return glass;
 }
 
-// Lays the pill out around the avatar, which stays Spotify's in its stack; the pill's leading edge.
 // The stack's place in the header with no transform on it (its center and bounds, which a transform leaves
 // alone): Spotify animates the stack in with a transform, and the one pass this ran in on a 440pt phone saw the
 // stack's frame half a width to the left, with no pass after to put the pill right.

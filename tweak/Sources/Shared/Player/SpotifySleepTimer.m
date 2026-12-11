@@ -40,7 +40,6 @@ typedef struct {
     NSUInteger type;
     long long atMs;
 } SGSpotifyTimer;
-// The timer followed, and one that went off.
 static SGSpotifyTimer sg_following, sg_wentOff;
 
 static BOOL sameTimer(SGSpotifyTimer a, SGSpotifyTimer b) {

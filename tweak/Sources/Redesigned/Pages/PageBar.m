@@ -63,7 +63,6 @@ UIView *SGRBarStackButton(UIView *content, BOOL leading) {
     return nil;
 }
 
-// The button of such an item at the leading edge.
 static UIView *leadingItemOf(UIView *content) {
     UIView *button = SGRChildNamed(stackIn(content, YES), @"_UIButtonBarButton");
     return button.bounds.size.width > 1 ? button : nil;
@@ -116,7 +115,6 @@ static void reveal(UIView *view) {
     view.accessibilityElementsHidden = NO;
 }
 
-// Spotify's blur: the plain view of the navigation controller's that holds a visual effect view.
 UIView *SGRBarBlurOf(UINavigationController *navigation) {
     for (UIView *sub in navigation.view.subviews) {
         if (![sub isMemberOfClass:UIView.class]) continue;

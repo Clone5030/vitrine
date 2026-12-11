@@ -190,8 +190,6 @@ NSString *SGUpdateVersion(void) {
     return SGUpdateIsNewer(newest) ? newest : nil;
 }
 
-// What the Updates row shows on the right; the page's own ticker reads it while the page is open,
-// so the async check lands in the cell without anything having to be told about it.
 NSString *SGUpdateStatus(void) {
     if (!SGUpdateURL) return @"off";
     if (sg_running) return @"checking…";

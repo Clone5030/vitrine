@@ -17,7 +17,6 @@
 #import "Redesigned/Pages/Pages.h"
 #import "Profile.h"
 
-// Whether `view` is, or holds within a few levels, the profile list's view.
 static BOOL holdsProfileList(UIView *view, int depth) {
     if (SGClassEndsWith(view.class, @"Profile_CommonImpl.ProfileListView")
         || SGClassEndsWith(view.class, @"Profile_CommonImpl15ProfileListView")) return YES;

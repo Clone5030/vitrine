@@ -58,7 +58,6 @@ static void appendTab(NSDictionary *tab) {
     SGRefreshTabBar();
 }
 
-// Split tabs: a switch per tab of the bar, on to set it apart at the trailing end.
 @interface SGSplitTabsPage : SGPage
 @end
 

@@ -85,7 +85,6 @@ static NSArray<NSString *> *namesJoinedIn(NSString *name) {
     return [split componentsSeparatedByString:@"\n"];
 }
 
-// Match the lead artist through parenthetical aliases, featured-artist names, or joined artist names.
 static BOOL byLead(NSArray<NSString *> *songArtists, NSSet<NSString *> *leads) {
     for (NSString *name in songArtists) {
         if (![name isKindOfClass:NSString.class]) continue;

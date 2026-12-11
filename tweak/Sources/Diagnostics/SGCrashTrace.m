@@ -3,7 +3,7 @@
 // and SIGABRT the faulting thread's frames are walked from its registers by their frame pointers and written to a file
 // in Caches, each as image + offset; the next launch logs the file and removes it. The handler runs on a stack of its
 // own for the main thread, so a stack overflow (a recursion) is caught too, and hands the signal on to the handler
-// that was there before it or to the default. Spotify's Crashlytics, set up after it, keeps it and calls it in turn.
+// that was there before it or to the default.
 //
 // Threading: installed on the main thread. The handler only writes to a descriptor and reads tables filled before
 // it runs (the images, the main thread's stack), as nothing that takes a lock may run in it.

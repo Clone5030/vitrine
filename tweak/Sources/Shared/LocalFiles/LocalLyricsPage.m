@@ -21,7 +21,6 @@ static void showAlert(UIViewController *owner, NSString *title, NSString *messag
     [owner presentViewController:alert animated:YES completion:nil];
 }
 
-// The local file playing, nil for anything else.
 static NSString *playingLocalFile(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
     return SGLocalFileIs(uri) ? uri : nil;

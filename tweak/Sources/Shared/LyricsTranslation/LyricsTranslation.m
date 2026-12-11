@@ -769,7 +769,6 @@ static void scanCompletedSongsInStream(NSString *accumulated,
         }
         if (arrayStart == NSNotFound) continue;
         
-        // Scan string-aware brackets to find matching ']'
         NSInteger depth = 0;
         BOOL inString = NO;
         BOOL escaped = NO;
@@ -1107,7 +1106,6 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
         }
         NSString *problem = nil;
         if (answered >= songs.count) {
-            // All songs in the chunk completed.
         } else if (error) {
             problem = error.code == NSURLErrorTimedOut
                 ? [NSString stringWithFormat:@"%@ timed out", who]

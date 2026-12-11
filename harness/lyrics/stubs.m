@@ -14,7 +14,7 @@ NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTrans
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
 
 void SGRPlayFeedback(NSInteger feedback) {}
-void SGPlayFeedback(NSInteger feedback) {}   // the name it has had since Haptics moved to Shared
+void SGPlayFeedback(NSInteger feedback) {}
 // -credit names the source (Show source is -spotifyglass.lyricsCredit 1); one naming Spicy Lyrics is
 // required, so it shows either way, and links to two people, as SpicyLyrics.m's community syncs do.
 NSString *SGLyricsCreditFor(NSString *trackID) { return [NSUserDefaults.standardUserDefaults stringForKey:@"credit"] ?: @"the harness"; }

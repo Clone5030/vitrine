@@ -41,7 +41,7 @@ static NSString *const kLegacyNetEase = @"spotifyglass.neteaseWordTiming";
 #pragma mark - the requests the sources share
 
 // Every request any source has lost to the network or to a server too busy to answer, counted so a
-// walk can tell "no source has lyrics" from "a source could not say". Only the first is kept.
+// walk can tell "no source has lyrics" from "a source could not say".
 static _Atomic NSUInteger sg_failures;
 
 BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
@@ -411,7 +411,6 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
     [SGTopController() presentViewController:sheet animated:YES completion:nil];
 }
 
-// One walk down the order for one track.
 @interface SGLyricsWalk : NSObject
 @property (nonatomic, copy) NSArray<NSString *> *order;
 @property (nonatomic) NSUInteger index;

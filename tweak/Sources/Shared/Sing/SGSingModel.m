@@ -457,7 +457,6 @@ NSString *SGSingModelSizeTextOf(SGSingModelKind kind) {
     return [NSByteCountFormatter stringFromByteCount:totalBytes(&kModels[kind]) countStyle:NSByteCountFormatterCountStyleFile];
 }
 
-// What is still to come: the files not in the staging folder yet.
 static long long bytesToCome(void) {
     const SGSingModelFiles *model = chosen();
     long long left = 0;

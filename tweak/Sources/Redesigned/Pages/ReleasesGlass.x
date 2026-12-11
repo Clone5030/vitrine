@@ -52,7 +52,6 @@ static void glassReleaseClearChip(UIView *clear) {
 // collection was *below* both the 91pt navigation and the 48pt chips row.
 // Move its viewport behind the floating controls but compensate its content
 // offset AND inset, so the first release retains exactly its former position.
-// As the user scrolls, artwork/rows can now actually move under the glass.
 static void letReleasesScrollUnderHeader(UIView *root) {
     static char kCollectionKey;
     UIView *candidate = SGRFindByIdentifier(root, @"Releases.Page.CollectionView", &kCollectionKey);
@@ -84,8 +83,6 @@ static void letReleasesScrollUnderHeader(UIView *root) {
 static void dressReleases(UIViewController *page) {
     UIView *root = page.viewIfLoaded;
     if (!root) return;
-    // The navigation page bar's existing implementation pins Back and the
-    // title on glass, and suppresses its system opaque/blurred strip.
     SGRDressBarPageClearBackground(page);
     letReleasesScrollUnderHeader(root);
     UIView *filters = SGRFindByIdentifier(root, @"Components.UI.FilterChips", &kReleasesFilters);

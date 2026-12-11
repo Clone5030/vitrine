@@ -213,7 +213,6 @@ static void logOnce(NSString *what) {
     return result;
 }
 
-// The cell's own passes size the content to the cell again.
 - (void)layoutSubviews {
     %orig;
     NSArray<NSNumber *> *settled = objc_getAssociatedObject(self, &kSettledKey);

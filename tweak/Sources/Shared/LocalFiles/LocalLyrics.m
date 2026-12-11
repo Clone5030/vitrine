@@ -1,5 +1,3 @@
-// LocalLyrics.h says what is kept and how a track finds its file.
-//
 // Threading: the lyrics engine and the sources ask on the main queue, the native look's metadata hook
 // on whatever thread Spotify reads a track on, so the links are swapped whole under a lock and the read
 // files are kept under one; the files are written on the main thread.
@@ -297,7 +295,6 @@ static NSError *refusal(NSString *reason) {
     return [NSError errorWithDomain:kErrorDomain code:1 userInfo:@{NSLocalizedDescriptionKey: reason}];
 }
 
-// Once LyricsSources lists the source, the first import and every link put it first in the order.
 static void moveToTop(void) {
     if (!SGLyricsProviderFor(SGImportedLRCKey)) return;
     NSMutableArray<NSString *> *order = [SGLyricsOrder() mutableCopy];

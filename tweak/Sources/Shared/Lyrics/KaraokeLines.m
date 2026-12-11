@@ -77,7 +77,6 @@ BOOL SGKaraokeReadsRightToLeft(NSString *text) {
     return first != NSNotFound && first < [text rangeOfCharacterFromSet:leftToRight].location;
 }
 
-// Laid against the right edge: a line written right to left, or a second voice's written left to right.
 BOOL SGKaraokeAlignsRight(SGKaraokeLine *line) {
     return (line.align == SGKaraokeAlignTrailing) != SGKaraokeReadsRightToLeft(SGKaraokeLineText(line));
 }
@@ -634,7 +633,6 @@ static SGKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGKaraokeStyl
 // Where each line starts in the stack, from the heights alone. Measuring text is safe off the main
 // thread, and a song's worth of it is kept off it: the first card of a track lays out while the
 // player is opening, and a frame that measured every line then was a frame the animation lost.
-// Where each line starts in the stack, and one more: where the stack ends, which the credit follows.
 NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGKaraokeStyle *style, CGFloat gap,
                                        NSArray<NSNumber *> **rooms) {
     NSMutableArray<NSNumber *> *tops = [NSMutableArray arrayWithCapacity:lines.count + 1];

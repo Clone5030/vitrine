@@ -167,14 +167,11 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
                                : [value isEqualToString:@"headphones"] ? SGDSPHeadphonesPage() : SGDSPGraphicEqPage();
         [self.nav pushViewController:page animated:NO];
     } else if ([verb isEqualToString:@"output"]) {
-        // output=<uid>:<name>, audio going to that output the way AudioEffects.x hands a route change over.
         NSRange colon = [value rangeOfString:@":"];
         SGAutoEqOutputChanged([value substringToIndex:colon.location], [value substringFromIndex:NSMaxRange(colon)]);
     } else if ([verb isEqualToString:@"remember"]) {
-        // remember: Headphones' Use for <output> switched on for the output playing now.
         SGAutoEqRememberOutput(YES);
     } else if ([verb isEqualToString:@"search"]) {
-        // search=<text>: the page's search field tapped and that typed into it (empty: the keyboard put away).
         NSMutableArray<UISearchBar *> *bars = [NSMutableArray array];
         findViews(table, UISearchBar.class, bars);
         UISearchBar *bar = bars.firstObject;
@@ -198,7 +195,6 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         UIPasteboard.generalPasteboard.string = value;
         [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:2]];
     } else if ([verb isEqualToString:@"slide"] || [verb isEqualToString:@"swipe"]) {
-        // slide=S.R:value drags row R of card S's slider there; swipe=S.R:n is VoiceOver's swipe up, n times.
         NSArray<NSString *> *at = [value componentsSeparatedByString:@":"];
         NSArray<NSString *> *path = [at[0] componentsSeparatedByString:@"."];
         UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:path[1].integerValue inSection:path[0].integerValue]];
@@ -225,11 +221,9 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         }
         NSLog(@"[harness] band %@ reads %@", band.accessibilityLabel, band.accessibilityValue);
     } else if ([verb isEqualToString:@"string"]) {
-        // string=<key suffix>:<text>, stored behind the page's back the way the engine's own changes land.
         NSRange colon = [value rangeOfString:@":"];
         SGDSPSetString([@"spotifyglass.dsp." stringByAppendingString:[value substringToIndex:colon.location]], [value substringFromIndex:colon.location + 1]);
     } else if ([verb isEqualToString:@"confirm"]) {
-        // confirm: the destructive button of the alert on screen, pressed.
         UIAlertController *alert = (UIAlertController *)self.nav.topViewController.presentedViewController;
         for (UIAlertAction *action in alert.actions) {
             if (action.style != UIAlertActionStyleDestructive) continue;
@@ -239,13 +233,11 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     } else if ([verb isEqualToString:@"pop"]) {
         [self.nav popViewControllerAnimated:NO];
     } else if ([verb isEqualToString:@"delete"]) {
-        // delete=<row>: the library's swipe action on that file, run as a swipe and a tap on Delete would.
         NSIndexPath *path = [NSIndexPath indexPathForRow:value.integerValue inSection:1];
         UISwipeActionsConfiguration *swipe = [(id<UITableViewDelegate>)table.delegate tableView:table trailingSwipeActionsConfigurationForRowAtIndexPath:path];
         UIContextualAction *action = swipe.actions.firstObject;
         action.handler(action, [table cellForRowAtIndexPath:path], ^(BOOL done) { NSLog(@"[harness] swipe action done %d", done); });
     } else if ([verb isEqualToString:@"hit"]) {
-        // hit: which band a finger going down takes, on each handle, beside it, between two and far off.
         SGDSPCurveView *curve = [self curve];
         NSArray<NSNumber *> *gains = SGDSPGains(SGKeyDSPEqualizerGains);
         for (NSInteger band = 0; band < 15; band++) {

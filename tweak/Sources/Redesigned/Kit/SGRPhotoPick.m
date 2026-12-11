@@ -291,7 +291,6 @@ void SGRPickVideo(NSURL *destination, CGFloat longSide, void (^done)(UIImage *st
 }
 
 // A removal drops a pick of the same destination that has not been swapped in yet, so it cannot bring the picture back.
-// The lock covers only the count and the unlinks, so the main thread can call it and draw the page again at once.
 void SGRRemovePhoto(NSURL *destination) {
     NSError *failure = nil;
     BOOL removed;

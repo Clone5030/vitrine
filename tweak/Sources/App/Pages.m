@@ -163,7 +163,6 @@ static UIViewController *lyricsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Lyrics" intro:SGRestartNote sections:sections footer:nil];
 }
 
-// Lyrics has its own row on Mod Settings' main page, beside Sing.
 UIViewController *SGLyricsSettingsPage(void) {
     return lyricsPage();
 }

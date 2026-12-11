@@ -93,7 +93,6 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 @property (nonatomic) BOOL translationMade;
 @end
 
-// Whether any of the lines carries a translation.
 BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines);
 // The line as one string, a space between the words that are not joined.
 NSString *SGKaraokeLineText(SGKaraokeLine *line);
@@ -179,7 +178,6 @@ void SGKaraokeAskSpotifyForTiming(NSString *trackID);
 // Forgets the track's lines and, for the track playing, asks for them again as on a first play: the sources'
 // order walked, then Spotify's own weighed against the answer. Main queue.
 void SGKaraokeAskAgain(NSString *trackID);
-// Whether EeveeSpotify is injected alongside the mod.
 BOOL SGEeveeSpotifyInjected(void);
 // EeveeSpotify is injected and answers Spotify's lyrics, by its own settings (lyricsSource, and
 // patchType in its Reincarnated fork). Both answering the same request froze Spotify after launch, so

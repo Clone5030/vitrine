@@ -99,7 +99,6 @@ static BOOL holdsMarker(UIViewController *controller, NSArray<NSString *> *marke
 static BOOL isPage(UIViewController *controller, int depth) {
     // 9.2.2's SongDNA artist page is nested below LoadableTemplateViewController,
     // just like the already dressed track page. Its own class moved modules.
-    // Dress the hosting page on the bar's layout, including late-created items.
     if (SGUseLegacyGlass() && holdsMarker(controller, @[@"SongDNAPages_ArtistsDNAPageImpl"], depth)) {
         // Only the artist page is known to have this plain navigation bar.
         if (holdsMarker(controller, @[@"ArtistsDNAViewController"], depth)) return YES;

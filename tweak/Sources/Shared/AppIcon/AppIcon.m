@@ -31,7 +31,6 @@ static void setIcon(NSString *icon) {
     }];
 }
 
-// A menu of Default and the icons, as the page's other choices are.
 SGModRow *SGAppIconRow(void) {
     NSArray<NSString *> *names = iconNames();
     if (!names.count || !UIApplication.sharedApplication.supportsAlternateIcons) return nil;

@@ -1,4 +1,3 @@
-# Entry points; the real work is in scripts/. IPA defaults to the first file in ipa/.
 IPA ?= $(firstword $(wildcard ipa/*.ipa))
 
 # What goes on the phone is the mod alone. FLEX is the inspector `make trees` reads the screens

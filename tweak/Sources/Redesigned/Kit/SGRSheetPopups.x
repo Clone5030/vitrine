@@ -106,8 +106,6 @@ static NSArray<NSString *> *contentMarkers(void) {
              @"Blend_SocialPromptingImpl"];
 }
 
-// The reorder upsell is a SwiftUI hosting controller with no named module in its
-// runtime class. Recognise it only when a second sheet is presented over Queue.
 static BOOL containsController(UIViewController *root, NSString *marker, int depth) {
     if (!root || depth > 10) return NO;
     if (SGClassNamed(root.class, marker)) return YES;
@@ -317,7 +315,7 @@ static void pickerChrome(UIViewController *controller) {
 
 // On Spotify 9.1.90 the track's Share action opens
 // Share_MenuImpl.NativeShareMenuViewController, *not* ShareMenuViewControllerV2.
-// The old hook therefore never ran. Attach the queue-style glass to the
+// Attach the queue-style glass to the
 // real Navigation sheet before its first visible frame, then darken its pane.
 static char kNativeShareActionGlass, kNativeShareActionDim;
 static char kShareFirstAction, kShareThirdAction, kShareCopyLink, kShareMore;
@@ -459,8 +457,6 @@ static void shareRowChrome(UIView *row) {
         // The graphics for More can be installed after the first row pass.
         // When present, put the backdrop immediately below that glyph.
         BOOL foundMore = NO;
-        // Keep the original SwiftUI row untouched; the backing lives in its
-        // scrolling parent and cannot replace a native graphics view.
         for (UIView *sub in row.subviews) {
             if (SGClassNamed(sub.class, @"_UIGraphicsView") &&
                 fabs(CGRectGetMinX(sub.frame) - 256) < 3 &&
@@ -697,7 +693,6 @@ static void connectMenuChrome(UIViewController *controller) {
 
 // ViewDidLoad is the earliest predictable point before a lazily built
 // native Share menu can draw Spotify's temporary light root backing.
-// This is intentionally scoped to NativeShareMenuViewController only.
 @interface SGRNativeShareController : UIViewController @end
 %group SGRNativeSharePrefill
 %hook SGRNativeShareController
