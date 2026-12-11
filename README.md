@@ -86,6 +86,25 @@ Watch. `make install` does not do that yet.
 
 The first build spends a minute reading Spotify's flags out of your IPA. `make flags` regenerates it.
 
+### Install from Linux or Windows with xtool (**untested**)
+
+The build needs Xcode, so it can't run on Linux or Windows. Build the IPA with GitHub Actions instead (see
+**Build with GitHub Actions**), download the workflow artifact and unzip it to get `vitrine-<version>.ipa`. Then
+sign and install it with [xtool](https://xtool.sh), which runs on Linux and on Windows through WSL.
+
+Set up xtool by its [Linux guide](https://github.com/xtool-org/xtool/blob/main/Documentation/xtool.docc/Installation-Linux.md):
+Swift, `usbmuxd` and the xtool AppImage. Then run `xtool auth` to log in with your Apple ID. Skip the guide's
+`Xcode.xip` step: it is only for building apps. On WSL, pass the iPhone's USB through with
+[usbipd-win](https://github.com/dorssel/usbipd-win). Plug in the iPhone, trust the computer, then run:
+
+    xtool install vitrine-<version>.ipa
+
+Before the first launch, turn on Developer Mode (Settings → Privacy & Security; the switch appears after the
+install) and trust your Apple ID under Settings → General → VPN & Device Management. With a free Apple ID the app
+expires after 7 days; run `xtool install` again. A free Apple ID also allows only one App Group, so xtool may refuse
+the IPA, or the Live Activity and widgets may stop updating. A paid Apple Developer Program account avoids both
+limits. Tell us how it went in [the issues](https://github.com/My-Name-Is-Jeff/vitrine/issues).
+
 ### Signing
 
 Sign with a bundle id matching your certificate's App ID. If it doesn't match, the app still works
