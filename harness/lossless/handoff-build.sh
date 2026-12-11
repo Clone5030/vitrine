@@ -11,7 +11,7 @@ xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-a
   -isysroot "$SDK" -I"$SRC" -I"$SRC/Shared/Player" -Wno-deprecated-declarations \
   "$HERE/handoff.m" "$HERE/../scene.m" "$OUT/gen/SpeedPitch.m" \
   "$SRC/Shared/Lossless/SGPreparedPCM.m" "$SRC/Shared/Lossless/SGPCMReplacement.m" \
-  "$SRC/Shared/Player/SGTimePitch.m" "$SRC/Core/SGRebind.m" "$SRC/Core/SGLog.m" \
+  "$SRC/Shared/Player/SGTimePitch.m" "$SRC/Shared/Player/SGMixerLimit.m" "$SRC/Core/SGRebind.m" "$SRC/Core/SGLog.m" \
   "$SRC/Core/SGPrefs.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGFlagForce.m" \
   -framework UIKit -framework Foundation -framework AVFoundation -framework AudioToolbox -framework QuartzCore \
   -o "$APP/LosslessHandoff"

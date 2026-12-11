@@ -57,6 +57,8 @@ static NSString *trackInURL(NSURL *url) {
 // Read once per task: they are the session's and the request's, and the request no longer changes once its data
 // comes in, while each chunk of it came through here.
 static char kHeadersReadKey;
+static void askForPlaying(void);
+
 static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
     if (objc_getAssociatedObject(task, &kHeadersReadKey)) return;
     objc_setAssociatedObject(task, &kHeadersReadKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -76,10 +78,13 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
         if (all[name]) headers[name] = all[name];
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL first = !sg_spclientHeaders;
         sg_spclientHeaders = headers;
         NSArray *waiting = sg_headersWaiting;
         sg_headersWaiting = nil;
         for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(headers);
+        // A look made before this had nothing to ask Spotify with, and the readers ask again only slowly.
+        if (first) askForPlaying();
     });
 }
 
@@ -510,6 +515,7 @@ static void remember(SPTPlayerTrack *track, NSString *trackID) {
     @synchronized (sg_seenTracks) {
         if (sg_seenTracks.count >= kSeenTracks) {
             [sg_seenTracks removeAllObjects];
+            SGLyricsNotesEmptied();
             SPTPlayerTrack *playing = sg_lastSeen;
             NSString *playingID = playing ? idOf(playing) : nil;
             if (playingID) sg_seenTracks[playingID] = playing;
@@ -634,6 +640,12 @@ static BOOL linesShown(void) {
         || SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || (SGLockCoverLyricsWanted() && SGLockCoverLyricsPicked());
 }
 
+// Main queue only. Asks for the playing track's lines when something shows them and no look has them or is out.
+static void askForPlaying(void) {
+    NSString *playing = SGKaraokePlayingTrack();
+    if (playing && linesShown() && !sg_lyrics[playing] && !SGKaraokeLooking(playing)) SGKaraokeRequestLyrics(playing);
+}
+
 %ctor {
     // The sources that search by name learn the name from the player, so the player is caught
     // whenever one is on, not only for the redesign's lyrics and the lock screen.
@@ -679,8 +691,7 @@ static BOOL linesShown(void) {
     // which also follows Control Center, a call or Siri without the background.
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
-        NSString *playing = SGKaraokePlayingTrack();
-        if (playing && linesShown() && !sg_lyrics[playing] && !SGKaraokeLooking(playing)) SGKaraokeRequestLyrics(playing);
+        askForPlaying();
     }];
     sg_trackWatcher = [SGKaraokeTrackWatcher new];
     SGAddPlayerStateObserver(sg_trackWatcher);

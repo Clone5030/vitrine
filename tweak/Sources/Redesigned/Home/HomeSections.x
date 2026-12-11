@@ -131,27 +131,28 @@ static SGRHomeKind gridKind(UICollectionView *grid) {
     return SGHidden(SGRKeyHomeHideShortcuts) ? SGRHomeKindDrop : SGRHomeKindKeep;
 }
 
+static BOOL isDJClass(Class cls) {
+    return SGClassNamed(cls, @"Discovery_DJElementKit") || SGClassNamed(cls, @"DJMDCElement") || SGClassNamed(cls, @"DJMDCView");
+}
+
 // The previews (a video or a playlist playing as Home scrolls) are medium density cards, on their own or under a
 // heading; the song suggestions are Spotify's content evaluation carousel. Each stays only when asked for.
-static SGRHomeKind optionalKind(NSString *name) {
+static SGRHomeKind optionalKind(Class cls) {
     // DJ is its own Home section, even when Spotify exposes its MDC view/element
     // directly instead of the older Discovery_DJElementKit wrapper. Preview hiding
     // must not suppress its transcript, animation or original navigation action.
-    if ([name containsString:@"Discovery_DJElementKit"] || [name containsString:@"DJMDCElement"] ||
-        [name containsString:@"DJMDCView"]) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
-    if ([name containsString:@"MediumDensityCard"] || [name containsString:@"Discovery_Preview"]) {
+    if (isDJClass(cls)) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
+    if (SGClassNamed(cls, @"MediumDensityCard") || SGClassNamed(cls, @"Discovery_Preview")) {
         return SGHidden(SGRKeyHomePreviews) ? SGRHomeKindKeep : SGRHomeKindDrop;
     }
-    if ([name containsString:@"ContentEvaluationList"]) return SGHidden(SGRKeyHomeSongSuggestions) ? SGRHomeKindKeep : SGRHomeKindDrop;
+    if (SGClassNamed(cls, @"ContentEvaluationList")) return SGHidden(SGRKeyHomeSongSuggestions) ? SGRHomeKindKeep : SGRHomeKindDrop;
     return SGRHomeKindDrop;
 }
 
 // Spotify can wrap the DJ element in ordinary stacks/views. Recognize the original
 // card before treating its container as an optional preview. Nested shelves are separate sections.
 static BOOL containsDJCard(UIView *view) {
-    NSString *name = NSStringFromClass(view.class);
-    if ([name containsString:@"Discovery_DJElementKit"] || [name containsString:@"DJMDCElement"] ||
-        [name containsString:@"DJMDCView"]) return YES;
+    if (isDJClass(view.class)) return YES;
     if ([view isKindOfClass:UICollectionView.class]) return NO;
     for (UIView *child in view.subviews) if (containsDJCard(child)) return YES;
     return NO;
@@ -170,6 +171,8 @@ static NSUInteger djRootShape(UIView *root) {
     return shape;
 }
 static void invalidateDJSectionCache(UICollectionViewCell *cell) {
+    // sectionContainsDJ sets all four together, so a cell without the result has none to clear.
+    if (!objc_getAssociatedObject(cell, &kDJResultKey)) return;
     objc_setAssociatedObject(cell, &kDJRootKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(cell, &kDJResultKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(cell, &kDJShapeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -197,8 +200,7 @@ static BOOL sectionContainsDJ(UICollectionViewCell *cell, UIView *root) {
 // This helper only classifies the other optional stack contents.
 static SGRHomeKind stackKind(UIStackView *stack) {
     for (UIView *part in stack.arrangedSubviews) {
-        NSString *name = NSStringFromClass(part.class);
-        SGRHomeKind optional = optionalKind(name);
+        SGRHomeKind optional = optionalKind(part.class);
         if (optional == SGRHomeKindKeep) return optional;
     }
     return stack.arrangedSubviews.count >= 2 ? SGRHomeKindDrop : SGRHomeKindPending;
@@ -232,19 +234,32 @@ static BOOL isNewMusicFridayBanner(UIView *root) {
     return image != nil;
 }
 
-static SGRHomeKind kindOf(UIView *content, NSString **rootName, BOOL isDJ) {
+static SGRHomeKind kindOf(UIView *content, Class *rootClass, BOOL isDJ) {
     UIView *root = content.subviews.firstObject.subviews.firstObject;
     if (!root) return SGRHomeKindPending;
-    *rootName = NSStringFromClass(root.class);
+    *rootClass = root.class;
     if (isDJ) return SGHidden(SGRKeyHomeHideDJ) ? SGRHomeKindDrop : SGRHomeKindKeep;
-    if ([*rootName containsString:@"Discovery_BannerKit.FullBleedBannerElementView"] &&
+    if (SGClassNamed(*rootClass, @"Discovery_BannerKit.FullBleedBannerElementView") &&
         isNewMusicFridayBanner(root)) return SGRHomeKindKeep;
     static Class shelf;
     if (!shelf) shelf = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
     if (shelf && [root isKindOfClass:shelf]) return shelfKind(root);
     if ([root isKindOfClass:UICollectionView.class]) return gridKind((UICollectionView *)root);
     if ([root isKindOfClass:UIStackView.class]) return stackKind((UIStackView *)root);
-    return optionalKind(*rootName);
+    return optionalKind(*rootClass);
+}
+
+// One line for each kind of root, the string made only the first time a class is seen for that kind.
+static void logKind(SGRHomeKind kind, Class root) {
+    static NSMutableSet *seen[3];
+    if (!seen[kind]) seen[kind] = [NSMutableSet set];
+    id key = root ? (id)root : NSNull.null;
+    if ([seen[kind] containsObject:key]) return;
+    [seen[kind] addObject:key];
+    NSString *name = root ? NSStringFromClass(root) : nil;
+    if (kind == SGRHomeKindDrop) SGLog(@"redesign home: dropped a section of %@", name);
+    else if (kind == SGRHomeKindKeep) SGLog(@"redesign home: kept a section of %@", name);
+    else SGLog(@"redesign home: sized a section before its root was in, left as it is: %@", name ?: @"no root");
 }
 
 void SGRHomeMeasureAgain(UIView *view) {
@@ -312,15 +327,14 @@ static void expand(UICollectionViewCell *cell) {
     // only then must the new root be classified afresh.
     UIView *rootAfter = content.subviews.firstObject.subviews.firstObject;
     if (rootAfter != rootBefore) isDJ = sectionContainsDJ(cell, rootAfter);
-    NSString *rootName = nil;
-    SGRHomeKind kind = kindOf(content, &rootName, isDJ);
+    Class rootClass = nil;
+    SGRHomeKind kind = kindOf(content, &rootClass, isDJ);
     if (kind == SGRHomeKindDrop && SGRHomeFollowingFeed(cell)) kind = SGRHomeKindKeep;
     BOOL collapsed = objc_getAssociatedObject(cell, &kCollapsedKey) != nil;
     if (kind == SGRHomeKindDrop) {
         collapse(cell, MAX(1, result.size.height));
         result.size = CGSizeMake(result.size.width, 0);
         markDropped(cell, attributes.indexPath.section, YES);
-        logOnce([@"dropped a section of " stringByAppendingString:rootName]);
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
         if (collapsed) expand(cell);
@@ -328,10 +342,8 @@ static void expand(UICollectionViewCell *cell) {
         UIView *root = content.subviews.firstObject.subviews.firstObject;
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
         markDropped(cell, attributes.indexPath.section, NO);
-        logOnce([@"kept a section of " stringByAppendingString:rootName]);
-    } else {
-        logOnce([@"sized a section before its root was in, left as it is: " stringByAppendingString:rootName ?: @"no root"]);
     }
+    logKind(kind, rootClass);
     SGRHomeProbeEnd(SGRHomeProbeSections, began);
     return result;
 }

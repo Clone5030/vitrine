@@ -221,7 +221,9 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
 // x = 5 at the end of the word is 96 % of the way up.
 - (void)floatAt:(double)ms {
     double x = MAX(0, ms - _riseStart + kFloatLeadMs) / MAX(_riseEnd - _riseStart, kFloatMinMs) * 5;
-    CGFloat lift = kLift * (1 - (1 + x) * exp(-x));
+    // In steps of 1/8 pt, under half a pixel: a rising word is moved every other frame or so, and one that has
+    // landed not at all (the curve itself only comes to rest seconds after the word).
+    CGFloat lift = round(kLift * (1 - (1 + x) * exp(-x)) * 8) / 8;
     [self glowAt:ms];
     [self waveAt:ms];
     if (lift == _lift) return;

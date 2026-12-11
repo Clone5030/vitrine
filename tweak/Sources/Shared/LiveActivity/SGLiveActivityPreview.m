@@ -478,8 +478,21 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     _timer = nil;
     if (!running) return;
     [self show];
+    [self startTimer];
+}
+
+- (void)startTimer {
+    if (!self.window) return;
     __weak SGLiveActivityPreview *weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:kStep repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+}
+
+// Off screen the step timer stops, and starts again when the preview is back in a window.
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [_timer invalidate];
+    _timer = nil;
+    if (_running) [self startTimer];
 }
 
 // Under Reduce Motion it waits for a tap; off screen or with Spotify behind another app, it waits.

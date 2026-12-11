@@ -59,6 +59,7 @@
 // A change waits for a render in progress to end; a render never waits. Everything else is main thread.
 #import <AudioToolbox/AudioToolbox.h>
 #import <mach/mach_time.h>
+#import <objc/runtime.h>
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
@@ -1135,8 +1136,15 @@ static const double kSeekGap = 3;
 static NSString *sg_clockTrack;
 static os_unfair_lock sg_clockLock = OS_UNFAIR_LOCK_INIT;
 
+// A state is a snapshot Spotify replaces when anything changes, and away from 1x its position is read many times
+// a second, so the track is read from each state once.
 static NSString *trackOf(SPTPlayerState *state) {
-    return [state.track.URI description];
+    static char kTrackKey;
+    NSString *track = objc_getAssociatedObject(state, &kTrackKey);
+    if (track) return track;
+    track = [state.track.URI description];
+    if (track) objc_setAssociatedObject(state, &kTrackKey, track, OBJC_ASSOCIATION_RETAIN);
+    return track;
 }
 
 // Away from 1x, Spotify's next report from now starts the own clock over.
@@ -1340,7 +1348,10 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
     double position = %orig;
     sg_correcting = NO;
     sg_spotifyPosition = position;
-    if (position < 0) return position;
+    // At 1x with the own clock off and not armed, nothing below is read: a report from before a speed change is
+    // never compared (sg_speedChangedAt), so the many reads a second at normal speed stop here.
+    BOOL counting = sg_clock.on || sg_clock.armed;
+    if (position < 0 || !counting) return position;
     NSString *track = trackOf(self);
     double played = playedSeconds();
     CFAbsoluteTime stamp = self.timestamp.timeIntervalSinceReferenceDate;
@@ -1348,8 +1359,7 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
     // turning Sing on or off would show as a seek.
     double speed = self.isPaused ? 0 : self.playbackSpeed, asOf = position - (CFAbsoluteTimeGetCurrent() - stamp) * speed;
     // Read before the lock, as Sing's readers may come back through this hook.
-    BOOL counting = sg_clock.on || sg_clock.armed;
-    double lead = counting ? leadOfState(self) : 0, held = counting ? heldLeadNow() : 0;
+    double lead = leadOfState(self), held = heldLeadNow();
     os_unfair_lock_lock(&sg_clockLock);
     BOOL seeked = NO;
     if (stamp > sg_lastReport.stamp) {

@@ -904,8 +904,10 @@ BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat 
 // MPVolumeSlider takes an outside change (AirPlay, Connect) through super's setValue:animated:, which sends no KVO, and
 // sends ValueChanged only when the change shows the system's HUD, which Spotify's own Connect HUD turns off.
 void SGRPlayerVolumeSliderSet(UISlider *slider) {
-    UIView *row = slider.superview.superview;
-    if (![slider.superview isKindOfClass:SGRVolumeView.class] || ![row isKindOfClass:SGRVolumeRow.class]) return;
+    UIView *volume = slider.superview;
+    if (![volume isKindOfClass:SGRVolumeView.class]) return;   // every slider's every value comes through here
+    UIView *row = volume.superview;
+    if (![row isKindOfClass:SGRVolumeRow.class]) return;
     if (slider != ((SGRVolumeRow *)row).systemSlider) return;
     dispatch_async(dispatch_get_main_queue(), ^{ [(SGRVolumeRow *)row systemSliderSet]; });
 }

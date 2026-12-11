@@ -75,6 +75,36 @@ Rules:
 - Releases: Release Please (`.github/workflows/release.yml`). Commit as `feat:` / `fix:` (they bump
   `version.txt` and fill `CHANGELOG.md`; `chore:`, `refactor:` and `docs:` stay out). Merging its
   release PR tags `vX.Y.Z` and builds the tweak to check it compiles; nothing is attached. Never edit `version.txt` by hand.
+- A hook, timer or audio callback does no work while its feature is off, or while its setting has the value that
+  changes nothing (speed at 1x, an equalizer band at 0 dB). Make that test the first line, before any string, lookup,
+  lock or view walk. Hooks on `SPTPlayerState -position`, `SPTPlayerTrack -metadata`, `UISlider`, `UILabel`, layout
+  passes, `steady_clock::now` and render callbacks run many times a second, so they also keep their result: the
+  `-metadata` hook in `Shared/LyricsSources/LyricsHook.x` stores what it read on the track with the dictionary it read
+  it from, and reads again only when `%orig` returns another dictionary. After adding such an early return to one
+  hook, give the other hooks of the same Spotify class the same early return. To check one of these hooks, record
+  the simulator twice with `xctrace record --template 'Time Profiler' --attach <pid>`: with the feature off, the
+  hook's own frames should hold almost no samples; with it on, they should hold only the feature's work.
+- A result kept on one of Spotify's objects is right only while Spotify replaces that object when something in it
+  changes, and never changes it in place. Two hooks rely on this for the player state: `trackOf` in
+  `Shared/Player/SpeedPitch.x` keeps the playing track's URI on the state with `objc_setAssociatedObject`, and the
+  state hook in `Shared/AdBlock/RadioModes.m` keeps on each player the last state whose radio restrictions it
+  read, so it reads them once for each state. Prove such a result on every Spotify
+  version it ships to: add a temporary `NSLog` that also reads the value from Spotify again at each call and counts the calls
+  where the two differ, play through several track changes, read the count with `make log`, then remove the
+  `NSLog`. As of 2026-12-11 both were proved on Spotify 9.2.6 only; 9.2.4, 9.1.78, 9.1.88 and 9.1.90 are owed the same run.
+- Per-frame writes and reads from the system also happen only when the value can have changed. An animation rounds its value to a step too
+  small to see and skips the write when the rounded value is unchanged, so a view at rest is not written again:
+  `floatAt:` in `Shared/Lyrics/KaraokeLines.m`, which lifts each lyric word a little as it is sung, moves it in
+  steps of 1/8 pt. A list from a system service
+  is read once and the object found in it is kept for a set time: the `Known` struct in
+  `Shared/LiveActivity/LiveActivityBridge.swift` keeps the Live Activity for 10 s, so ActivityKit's list of activities is read at most once in 10 s.
+- When profiling with the `xctrace` recording above: relaunch after turning a feature on, since most hooks are
+  installed at launch. Sampled times differ from one recording to the next, so to compare two versions of a code
+  path, count its events (writes, list reads) for both with a temporary `NSLog` in the same build and the same
+  recording. Time sampled under a hook while it waits in `%orig` or in Spotify's code is not the tweak's. The
+  mute command of `scripts/phone.py` (`gain 0`; the script drives the app on the phone and on the simulator) makes the tweak's audio render
+  callback scale every sample, so mute both recordings of a comparison or neither. Delete each `.trace` bundle
+  (the folder given to `--output`) once it is read; they can reach 800 MB.
 - Known traps: anything pushed onto Spotify's nav stack must conform to `SPTPageController`
   (`Settings/SGPage.m`). Setting `hidden` on views inside Spotify's `OverflowStackView` or its Encore
   stacks crashes, so use alpha. A `CADisplayLink` capped at 60 Hz drags the player's 120 Hz

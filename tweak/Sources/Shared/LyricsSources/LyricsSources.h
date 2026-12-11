@@ -103,6 +103,10 @@ void SGLyricsPrefetch(NSString *trackID);
 // track Spotify has none for to the donor, and the walk to pass Genius over. Safe from any thread.
 NSInteger SGLyricsSpotifyHas(NSString *trackID);
 void SGLyricsNoteSpotifyHas(NSString *trackID, BOOL has);
+// How many times a table the player-track hook fills was emptied (the notes above, Karaoke's seen tracks): the hook
+// notes a track it has noted before only when this has moved. Safe from any thread.
+unsigned SGLyricsNotesEpoch(void);
+void SGLyricsNotesEmptied(void);
 // The remote-config values the lyrics feature forces while a source is on, nil for any other flag:
 // the player gives its cards this long to load before it shows the list without the slow ones, and
 // a source of the mod's can take longer than Spotify's default to answer.

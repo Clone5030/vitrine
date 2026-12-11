@@ -711,13 +711,20 @@ NSInteger SGLyricsSpotifyHas(NSString *trackID) {
     }
 }
 
+static _Atomic unsigned sg_notesEpoch;
+unsigned SGLyricsNotesEpoch(void) { return atomic_load_explicit(&sg_notesEpoch, memory_order_relaxed); }
+void SGLyricsNotesEmptied(void) { atomic_fetch_add_explicit(&sg_notesEpoch, 1, memory_order_relaxed); }
+
 void SGLyricsNoteSpotifyHas(NSString *trackID, BOOL has) {
     setUp();
     if (!trackID.length) return;
     @synchronized (sg_spotifyHas) {
         NSNumber *noted = sg_spotifyHas[trackID];
         if (noted && noted.boolValue == has) return;
-        if (sg_spotifyHas.count >= kNotedTracks) [sg_spotifyHas removeAllObjects];
+        if (sg_spotifyHas.count >= kNotedTracks) {
+            [sg_spotifyHas removeAllObjects];
+            SGLyricsNotesEmptied();
+        }
         sg_spotifyHas[trackID] = @(has);
     }
 }

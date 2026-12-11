@@ -38,6 +38,8 @@ static _Atomic float sg_rate = 1;
 
 enum { kElapsedRead = 1, kLastRead = 2, kBothReads = kElapsedRead | kLastRead };
 static atomic_uint sg_readsSeen;
+// Until the speed first leaves 1x the warped timeline is the real one, and no call is looked at.
+static atomic_bool sg_warping;
 
 static int64_t warped(int64_t real) {
     for (;;) {
@@ -74,6 +76,7 @@ static unsigned bucketRead(const uint32_t *ret) {
 static int64_t now(void) {
     void *returnAddress = __builtin_return_address(0);
     int64_t real = sg_realNow();
+    if (!atomic_load_explicit(&sg_warping, memory_order_relaxed)) return real;
     if (sg_inline && !SGCalledFromMainExecutable(returnAddress)) return real;
     unsigned read = bucketRead(returnAddress);
     if (!read) return real;
@@ -103,6 +106,7 @@ void SGMixerLimitSetSpeed(float speed) {
     if (!sg_realNow) return;
     float rate = fmaxf(1, speed);
     if (rate == atomic_load(&sg_rate)) return;
+    atomic_store(&sg_warping, true);
     // Rebased where the old rate has it, so the timeline never jumps.
     int64_t real = sg_realNow();
     int64_t at = warped(real);
