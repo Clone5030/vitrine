@@ -1,4 +1,4 @@
-// Playlist redesign, iOS < 26: the Add songs sheet's own search (the "What would you like to add?" page behind the
+// Playlist redesign: the Add songs sheet's own search (the "What would you like to add?" page behind the
 // Add songs row, and the Find page it opens) on glass, the way the Search tab's field is.
 //
 // Tree: a plain UIView 358x48 bg=#282828 r=24 id=AssistedCuration.SearchBar, pinned over the bottom of
@@ -53,7 +53,8 @@ static void glassSearchBar(UIViewController *controller) {
     if (!bar || bar.bounds.size.height < 1) return;
     if (sgr_addSongsSearchBar != bar) sgr_addSongsSearchBar = bar;
     if (bar.layer.backgroundColor) bar.layer.backgroundColor = NULL;
-    SGRGlassFlatBox(bar, &kBarGlassKey, NO);
+    if (SGBelowiOS26()) SGRGlassFlatBox(bar, &kBarGlassKey, NO);
+    else SGRGlassCapsuleInside(bar, &kBarGlassKey, bar.bounds.size, NO);
     clearWash(bar);
 
     static BOOL logged;
@@ -78,11 +79,12 @@ static UIViewController *findPageIn(UIViewController *controller, int depth) {
 }
 
 %ctor {
-    if (!SGRedesignedUI() || !SGBelowiOS26()) return;
+    if (!SGRedesignedUI()) return;
     // The bar is made after the page's first layout, and its grey comes back with the rows.
     SGRPassSwiftController(@"AssistedCuration_RecommendationsImpl", @"RecommendationsViewController", ^(UIViewController *c) { glassSearchBar(c); });
     sg_findClass = SGRSwiftClass(@"AssistedCuration_SearchImpl", @"AssistedCurationSearchContainerViewController");
     SGRPassController(sg_findClass, ^(UIViewController *c) { glassSearchBar(c); });
+    if (!SGBelowiOS26()) return;
     SGRDressBarPagesFound(^UIViewController *(UINavigationController *navigation) {
         if (!SGClassNamed(navigation.class, @"AssistedCurationNavigationController")) return nil;
         return findPageIn(navigation.topViewController, 4);
