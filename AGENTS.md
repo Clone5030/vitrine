@@ -98,16 +98,23 @@ Rules:
   steps of 1/8 pt. A list from a system service
   is read once and the object found in it is kept for a set time: the `Known` struct in
   `Shared/LiveActivity/LiveActivityBridge.swift` keeps the Live Activity for 10 s, so ActivityKit's list of activities is read at most once in 10 s.
-- A hook on a class that every screen uses returns for every object that is not the feature's own, before any other
-  work. The `UICollectionView -layoutSubviews` hook in `App/ModSettings.x` tests the list's class against the class
-  it recorded when it made the settings row. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x`
-  returns for a clear color before it walks the superviews. An observer of `NSUserDefaultsDidChangeNotification`
-  runs on every settings write in the app, so it compares its own setting on the posting thread and goes to main
-  only when that setting changed (`Shared/AnimatedArtwork/LockScreenStar.x`). Write a setting only when its value
-  differs: every write posts that notification and empties the `Core/SGPrefs.m` memo (`SGAutoEqOutputChanged` in
-  `Shared/AudioEffects/AutoEq.m`). A repeating `NSTimer` gets a `tolerance`, and a settings page's timer does
-  nothing while Spotify is not active. A log line is no reason for work on every pass: the pinned ⋯ in
-  `Redesigned/ContextMenu/ContextMenu.x` decides on its line only when the button is placed.
+- A hook on a class that every screen uses (`UICollectionView`, `CALayer`) makes its cheapest test first and returns
+  for every call that test rules out. The `UICollectionView -layoutSubviews` hook in `App/ModSettings.x` places the
+  Mod Settings row in Spotify's settings list: it compares the list's class with the class it recorded when it made
+  the row, and returns for every other list. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x`
+  keeps the areas the redesign made transparent clear when Spotify paints them again: it returns for a fully clear
+  color before it walks the superviews.
+- A block that observes `NSUserDefaultsDidChangeNotification` runs on every settings write in the app. It reads its
+  own setting on the posting thread and dispatches to the main thread only when that setting has a new value, as in
+  `Shared/AnimatedArtwork/LockScreenStar.x`. The Known traps below say which `queue:` to pass.
+- Write a setting only when the new value differs from the stored one. Every write posts that notification and
+  empties the memo in `Core/SGPrefs.m` that the switches are read through. For example, `SGAutoEqOutputChanged` in
+  `Shared/AudioEffects/AutoEq.m` stores the audio output's id only when the output changed.
+- A repeating `NSTimer` gets a `tolerance`, so the system can fire it together with other timers. The once-a-second
+  timer of a settings page returns at once while Spotify is in the background.
+- A diagnostic log line does not justify work on every layout pass. The pinned ⋯ button in
+  `Redesigned/ContextMenu/ContextMenu.x` logs what a touch on it would reach, which needs a hit test of the window.
+  It does that when the button is added or its frame changes, and not on the other layout passes.
 - When profiling with the `xctrace` recording above: relaunch after turning a feature on, since most hooks are
   installed at launch. Sampled times differ from one recording to the next, so to compare two versions of a code
   path, count its events (writes, list reads) for both with a temporary `NSLog` in the same build and the same
