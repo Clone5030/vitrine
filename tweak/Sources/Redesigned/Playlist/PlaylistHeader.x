@@ -444,6 +444,27 @@ static void glassUp(UIView *box, const void *key) {
     SGRGlassCapsuleInside(box, key, size, NO);
 }
 
+// The _contentViewContainer height collapses with every scroll. Its local
+// origin (the reserved chrome), unlike its height, is invariant. The outer
+// PL.Header retains the full header height. Recover the native resting
+// position without ever using the current collapsed/stretched content height.
+CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
+    static char kPullHeaderKey, kPullContentKey;
+    if (!list) return NAN;
+    UIView *page = SGRPlaylistPageOf(list);
+    if (!page) return NAN;
+    UIView *header = SGRFindByIdentifier(page, @"PL.Header", &kPullHeaderKey);
+    UIView *content = SGRFindByIdentifier(header, @"_contentViewContainer", &kPullContentKey);
+    if (!header || !content || ![content.superview.accessibilityIdentifier isEqualToString:@"_headerContentContainer"])
+        return NAN;
+    CGFloat full = CGRectGetHeight(header.bounds);
+    CGFloat reserved = CGRectGetMinY(content.frame);
+    CGFloat inset = list.adjustedContentInset.top;
+    if (!isfinite(full) || !isfinite(reserved) || full <= reserved || reserved < 0 ||
+        fabs(full - inset) > 2 || reserved > 200) return NAN;
+    return reserved - full;
+}
+
 static void applyToolbar(UIView *headerRoot) {
     static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey;
     static char kFieldDimKey, kSortDimKey;
