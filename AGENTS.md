@@ -98,23 +98,26 @@ Rules:
   steps of 1/8 pt. A list from a system service
   is read once and the object found in it is kept for a set time: the `Known` struct in
   `Shared/LiveActivity/LiveActivityBridge.swift` keeps the Live Activity for 10 s, so ActivityKit's list of activities is read at most once in 10 s.
-- A hook on a class that every screen uses (`UICollectionView`, `CALayer`) makes its cheapest test first and returns
-  for every call that test rules out. The `UICollectionView -layoutSubviews` hook in `App/ModSettings.x` places the
-  Mod Settings row in Spotify's settings list: it compares the list's class with the class it recorded when it made
-  the row, and returns for every other list. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x`
-  keeps the areas the redesign made transparent clear when Spotify paints them again: it returns for a fully clear
-  color before it walks the superviews.
-- A block that observes `NSUserDefaultsDidChangeNotification` runs on every settings write in the app. It reads its
-  own setting on the posting thread and dispatches to the main thread only when that setting has a new value, as in
-  `Shared/AnimatedArtwork/LockScreenStar.x`. The Known traps below say which `queue:` to pass.
-- Write a setting only when the new value differs from the stored one. Every write posts that notification and
-  empties the memo in `Core/SGPrefs.m` that the switches are read through. For example, `SGAutoEqOutputChanged` in
-  `Shared/AudioEffects/AutoEq.m` stores the audio output's id only when the output changed.
-- A repeating `NSTimer` gets a `tolerance`, so the system can fire it together with other timers. The once-a-second
-  timer of a settings page returns at once while Spotify is in the background.
-- A diagnostic log line does not justify work on every layout pass. The pinned ⋯ button in
-  `Redesigned/ContextMenu/ContextMenu.x` logs what a touch on it would reach, which needs a hit test of the window.
-  It does that when the button is added or its frame changes, and not on the other layout passes.
+- A hook on a class that every screen uses (`UICollectionView`, `CALayer`) runs for objects the feature has nothing
+  to do with, even while the feature is on. After the feature-off test above, its next test is the cheapest one that
+  rules those objects out. The `UICollectionView -layoutSubviews` hook in `App/ModSettings.x` places the Mod Settings
+  row in Spotify's settings list: it compares the list's class with the class it recorded when it made the row, and
+  returns for every other list. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x` undoes
+  Spotify's paint on areas the redesign made transparent, and walks the superviews to learn whether the layer is in
+  one. A fully clear color needs no undoing, so the hook returns for it before the walk.
+- A block that observes `NSUserDefaultsDidChangeNotification` runs on every settings write in the app. Register it
+  with `queue:nil` (see Known traps), read the feature's setting on the posting thread, and dispatch to the main
+  thread only when that setting has a new value, as in `Shared/AnimatedArtwork/LockScreenStar.x`.
+- Write a setting only when the new value differs from the stored one. Every write posts
+  `NSUserDefaultsDidChangeNotification` and empties the memo in `Core/SGPrefs.m` through which the mod's settings
+  are read. `SGAutoEqOutputChanged` in `Shared/AudioEffects/AutoEq.m` stores the audio output's id only when the
+  output changed.
+- A repeating `NSTimer` gets a `tolerance` (0.1 s on a 1 s timer), so the system can fire it together with other
+  timers. A timer that only refreshes what is on screen returns at once while Spotify is in the background, as
+  `tick` in `Settings/SGModPage.m` does.
+- Work done only for a log line happens when what the line reports can have changed, not on every layout pass. The
+  pinned ⋯ button in `Redesigned/ContextMenu/ContextMenu.x` hit-tests the window for its log line only when the
+  button is added or its frame changes.
 - When profiling with the `xctrace` recording above: relaunch after turning a feature on, since most hooks are
   installed at launch. Sampled times differ from one recording to the next, so to compare two versions of a code
   path, count its events (writes, list reads) for both with a temporary `NSLog` in the same build and the same
