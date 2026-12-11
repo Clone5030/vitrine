@@ -18,8 +18,7 @@ SELS = {'boolValueForId:defaultValue:': 'Bool', 'intValueForId:lower:upper:defau
         'enumValueForId:values:defaultValue:': 'Enum'}
 
 
-def extract_binary(ipa):
-    tmp = Path(tempfile.mkdtemp())
+def extract_binary(ipa, tmp):
     with zipfile.ZipFile(ipa) as z:
         name = next(n for n in z.namelist() if re.fullmatch(r'Payload/[^/]+\.app/Spotify', n))
         z.extract(name, tmp)
@@ -235,7 +234,9 @@ def swift_init(binary, thunk):
 
 def main():
     ipa = Path(sys.argv[1])
-    binary = Binary(extract_binary(ipa))
+    # Binary reads all it needs at init, so the 200+ MB copy goes right after.
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = Binary(extract_binary(ipa, Path(tmp)))
     flags = {}
     for thunk in binary.thunks:
         target = swift_init(binary, thunk)

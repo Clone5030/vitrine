@@ -33,8 +33,7 @@ BOOL SGUseLegacyGlass(void) {
     static BOOL on;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        if (@available(iOS 26.0, *)) return;
-        on = SGRedesignedUI() && SGFlag(SGKeyLegacyGlass, NO) && SGLegacyGlassAvailable();
+        on = SGLegacyGlassAvailable() && SGRedesignedUI() && SGFlag(SGKeyLegacyGlass, NO);
     });
     return on;
 }

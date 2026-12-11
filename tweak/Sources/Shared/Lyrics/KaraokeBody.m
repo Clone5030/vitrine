@@ -35,10 +35,11 @@ static NSArray<SGKaraokeLine *> *fromJSON(NSData *body) {
     if (!synced && ![lyrics[@"syncType"] isEqual:@"UNSYNCED"]) return nil;
     NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
     NSMutableArray<NSString *> *texts = [NSMutableArray array];
-    for (NSDictionary *line in lyrics[@"lines"]) {
+    id lines = lyrics[@"lines"];
+    for (NSDictionary *line in [lines isKindOfClass:NSArray.class] ? lines : @[]) {
         if (![line isKindOfClass:NSDictionary.class]) continue;
-        id words = line[@"words"];
-        [starts addObject:@([line[@"startTimeMs"] integerValue])];
+        id words = line[@"words"], start = line[@"startTimeMs"];
+        [starts addObject:@([start respondsToSelector:@selector(integerValue)] ? [start integerValue] : 0)];
         [texts addObject:[words isKindOfClass:NSString.class] ? words : @""];
     }
     return synced ? SGKaraokeEstimatedLines(starts, texts) : SGKaraokeStaticLines(texts);

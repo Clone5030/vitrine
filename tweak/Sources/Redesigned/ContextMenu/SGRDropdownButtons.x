@@ -52,7 +52,7 @@ static char kNativeDropdownOverlay, kNativeDropdownSuppressed;
 @end
 
 static BOOL eligible(UIButton *button) {
-    if (!SGRedesignedUI() || !SGBelowiOS26() || !button.menu || !button.window.windowScene) return NO;
+    if (!button.menu || !button.window.windowScene) return NO;
     if (!button.menu.children.count || !SGRDropdownDeferredMenuSupported(button.menu)) return NO;
     NSString *name = NSStringFromClass(button.class);
     if ([name hasPrefix:@"SGRMenu"] || [name hasPrefix:@"SGRDropdown"]) return NO;

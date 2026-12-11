@@ -51,7 +51,8 @@ static _Atomic uint64_t sg_readAt;
 
 static bool ringRead(uint64_t at, UInt32 frames, float *l, float *r) {
     atomic_store_explicit(&sg_readAt, at, memory_order_relaxed);
-    uint64_t start = atomic_load(&sg_ringStart), end = atomic_load(&sg_ringEnd);
+    // End first: the writer stores start before end, so a new end comes with a start at least as new.
+    uint64_t end = atomic_load(&sg_ringEnd), start = atomic_load(&sg_ringStart);
     if (at < start || at + frames > end || frames > kRing) return false;
     uint64_t i = at % kRing;
     UInt32 first = (UInt32)MIN((uint64_t)frames, kRing - i);

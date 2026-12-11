@@ -8,7 +8,6 @@
 
 static UIImage *SGDJCover;
 static NSHashTable<UIView *> *SGDJHolders;
-static NSInteger const SGDJCoverTag = 0x444a43;
 static char SGDJOverlayKey;
 static char SGDJRegisteredHolderKey;
 static NSString *SGDJCoverPath(void) {
@@ -75,7 +74,6 @@ static void SGDJDraw(UIView *holder) {
     }
     if (!overlay) {
         overlay = [UIImageView new];
-        overlay.tag = SGDJCoverTag;
         overlay.accessibilityIdentifier = @"SG.DJArtwork";
         overlay.userInteractionEnabled = NO;
         overlay.accessibilityElementsHidden = YES;

@@ -1094,8 +1094,11 @@ measured. The compatibility trade-off and details for review are in
 
 A build with FLEX in it (`make build`, `make install FLEX=1`) runs `Diagnostics/`: the tree server, the hang
 sampler, and the phone driver, which lets an agent on the Mac work the app without anyone touching the phone.
-The server listens on the phone's loopback only, 127.0.0.1:8085, which the Mac reaches through iproxy over
-USB and nothing on Wi-Fi reaches. `GET /tree` answers with the visible screen's view tree, as `make trees`
+The server listens on the phone's loopback, 127.0.0.1:8085, which the Mac reaches through iproxy over USB. A
+build with the driver also listens on port 8085 of the phone's Tailscale address, never on Wi-Fi or cellular,
+and answers there only to requests that also carry the `X-Phone-Token` header. The app logs the address and
+token at launch (`driver: tailnet listener on …, token …`). `PHONE_HOST=<that address> scripts/phone.py state`
+takes the token from `PHONE_TOKEN`, or else from a saved device log at `/tmp/claude-501/device.log`. `GET /tree` answers with the visible screen's view tree, as `make trees`
 records it. The driver adds `GET /<command>?<params>`, each answering JSON with `ok` and either what happened
 or an `error`. A command needs an `X-Phone-Driver` header, which a web page on the phone cannot send to the
 loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Driver: 1'`). It is compiled only with `SG_DRIVER=1`, which `scripts/pipeline.sh` sets for the builds that

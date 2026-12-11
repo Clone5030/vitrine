@@ -14,7 +14,9 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Forks have no releases to cut and no SG_FLAG_LIST secret for the build.
   release-please:
+    if: github.repository == 'My-Name-Is-Jeff/vitrine'
     runs-on: ubuntu-latest
     outputs:
       created: ${{ steps.release.outputs.release_created }}
@@ -24,6 +26,7 @@ jobs:
         id: release
 
   build:
+    if: github.repository == 'My-Name-Is-Jeff/vitrine'
     runs-on: macos-latest
     env:
       THEOS: ${{ github.workspace }}/theos

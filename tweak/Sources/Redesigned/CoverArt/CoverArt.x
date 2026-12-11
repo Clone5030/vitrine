@@ -86,7 +86,6 @@ static UIColor *greenFilm(void) { return [UIColor colorWithRed:0.215 green:0.949
 #pragma mark - Eat this playlist
 
 static void dressSnakeBar(UIViewController *page) {
-    if (!SGBelowiOS26()) return;
     UINavigationBar *bar = page.navigationController.navigationBar;
     UIView *view = page.viewIfLoaded;
     if (!bar || !view.window) return;
