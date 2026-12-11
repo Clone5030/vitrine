@@ -66,10 +66,6 @@ BOOL SGAlbumQueueIsAlbumURI(NSString *uri) {
     NSString *clean = SGSanitizeEntityURI(uri);
     return clean && [clean hasPrefix:@"spotify:album:"];
 }
-BOOL SGIsPlaylistURI(NSString *uri) {
-    NSString *clean = SGSanitizeEntityURI(uri);
-    return clean && [clean hasPrefix:@"spotify:playlist:"];
-}
 BOOL SGIsValidEntityURI(NSString *uri) {
     return SGSanitizeEntityURI(uri) != nil;
 }

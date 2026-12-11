@@ -122,10 +122,6 @@ void SGBatchTranslationMarkSource(UIView *view) {
     }
 }
 
-BOOL SGBatchTranslationIsRunning(void) {
-    return sg_translating;
-}
-
 static NSArray<NSString *> *textsOfLines(NSArray<SGKaraokeLine *> *lines) {
     NSMutableArray *texts = [NSMutableArray arrayWithCapacity:lines.count];
     for (SGKaraokeLine *line in lines) {

@@ -62,6 +62,9 @@ screens works under both. So the sources are four layers, each a directory of fe
     Redesigned/   the redesign; every %ctor starts with `if (!SGRedesignedUI()) return;`
     App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
 
+One exception: the Redesigned %ctors that register forced flags call `SGRedesignForceFlags` before the gate,
+because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h).
+
 `SGRedesignAvailable()` (Core/SGUIMode.h) says whether the OS has the redesign's material, iOS 26 and up:
 it is Liquid Glass, and `UIGlassEffect` is the system's, so on an older OS the glass calls fall back to a
 blur and the redesign runs untested against an older UIKit (issue #37, an iOS 17 scene-update watchdog).
