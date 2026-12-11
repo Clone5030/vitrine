@@ -637,6 +637,98 @@ def cache_map_profile(data):
     }
 
 
+def descriptor_access(data, vm, offset, size, address, argument):
+    """Verify a short, straight-line ARM64 descriptor call and one outlined helper."""
+    import struct
+
+    owner = ('owner',)
+    callback_result = ('callback_result',)
+    regs = {0: owner, 1: callback_result, 19: owner, argument + 1: callback_result}
+    loads = set()
+    helper_guard = None
+
+    def word(pc):
+        if pc % 4 or not vm <= pc <= vm + size - 4:
+            raise ValueError('Descriptor access outside executable text')
+        return struct.unpack_from('<I', data, offset + pc - vm)[0]
+
+    def step(insn):
+        if insn == 0xd503201f:  # nop
+            return
+        if insn & 0xffe0ffe0 == 0xaa0003e0:  # mov xD, xM
+            dst, src = insn & 31, (insn >> 16) & 31
+            if dst >= 18 or src not in regs:
+                raise ValueError('Unsupported descriptor register flow')
+            regs[dst] = regs[src]
+            return
+        dst, src = insn & 31, (insn >> 5) & 31
+        if dst >= 18 or src == 31 or src not in regs:
+            raise ValueError('Unsupported descriptor register flow')
+        if insn & 0xffc00000 == 0xf9400000:
+            regs[dst] = ('load', regs[src], ((insn >> 10) & 0xfff) * 8)
+            if regs[dst] in loads:
+                raise ValueError('Repeated descriptor memory load')
+            loads.add(regs[dst])
+        elif insn & 0xffc00000 == 0x91000000:
+            regs[dst] = ('add', regs[src], (insn >> 10) & 0xfff)
+        else:
+            raise ValueError('Unsupported descriptor instruction')
+
+    pc = address
+    for _ in range(10):
+        insn = word(pc)
+        if insn & 0xfffffc1f == 0xd63f0000:  # blr
+            method = regs.get((insn >> 5) & 31)
+            obj = ('load', owner, 0x18)
+            if regs.get(0) != obj or method != ('load', ('load', obj, 0), 0x10):
+                raise ValueError('Descriptor receiver or method flow changed')
+            value = regs.get(argument)
+            if (not isinstance(value, tuple) or len(value) != 3 or value[0] != 'add'
+                    or value[2] != 4 or not isinstance(value[1], tuple)
+                    or len(value[1]) != 3 or value[1][:2] != ('load', owner)
+                    or value[1][2] == 0x18 or (argument == 2 and value[1][2] == 0x28)):
+                raise ValueError('Descriptor argument flow changed')
+            if argument == 2 and regs.get(1) != ('load', owner, 0x28):
+                raise ValueError('Descriptor companion argument changed')
+            if regs.get(argument + 1) != callback_result:
+                raise ValueError('Callback result argument changed')
+            used = set()
+            def collect(expr):
+                if isinstance(expr, tuple) and len(expr) == 3:
+                    if expr[0] == 'load':
+                        used.add(expr)
+                    collect(expr[1])
+            for expr in (regs[0], method, value, regs.get(1)):
+                collect(expr)
+            if not loads <= used:
+                raise ValueError('Unverified descriptor memory load')
+            end = pc + 4
+            guard = {'offset': hex(address - vm),
+                     'bytes': data[offset + address - vm:offset + end - vm].hex()}
+            return value[1][2], guard, helper_guard
+        if insn & 0xfc000000 == 0x94000000:  # bl, at most one leaf helper
+            if helper_guard is not None:
+                raise ValueError('Multiple descriptor helpers')
+            displacement = insn & 0x03ffffff
+            if displacement & 0x02000000:
+                displacement -= 0x04000000
+            helper = pc + displacement * 4
+            for n in range(10):
+                instruction = word(helper + n * 4)
+                if instruction == 0xd65f03c0:  # ret
+                    end = helper + (n + 1) * 4
+                    helper_guard = {'offset': hex(helper - vm),
+                                    'bytes': data[offset + helper - vm:offset + end - vm].hex()}
+                    break
+                step(instruction)
+            else:
+                raise ValueError('Descriptor helper too long')
+        else:
+            step(insn)
+        pc += 4
+    raise ValueError('Descriptor access too long')
+
+
 def offline_success_layout(data, success):
     """Decode the direct callback target and its guarded descriptor field."""
     import struct
@@ -662,18 +754,38 @@ def offline_success_layout(data, success):
     if target_start < offset or target_start + 0x3c > offset + size:
         raise ValueError("Success callback target outside executable text")
     target_code = data[target_start:target_start + 0x3c]
-    if target_code[:28] != bytes.fromhex("f44fbea9fd7b01a9fd430091e20301aaf30300aa282040b91f090071"):
+    prefix = bytes.fromhex("f44fbea9fd7b01a9fd430091")
+    suffix = bytes.fromhex("f30300aa282040b91f090071")
+    if target_code[:12] != prefix or target_code[16:28] != suffix:
         raise ValueError("Success callback target entry changed")
-    guard = target_code[0x24:0x3c]
-    words = struct.unpack("<6I", guard)
-    if (words[0] != 0xf9400e60 or words[1] & 0xffc003ff != 0xf9400268
-            or words[2:] != (0xf9400009, 0xf9400929, 0x91001101, 0xd63f0120)):
-        raise ValueError("Success callback descriptor access changed")
-    return {
-        "owner_descriptor": hex(((words[1] >> 10) & 0xfff) * 8),
+    arguments = {bytes.fromhex('e20301aa'): 1, bytes.fromhex('e30301aa'): 2}
+    argument = arguments.get(bytes(target_code[12:16]))
+    if argument is None:
+        raise ValueError("Success callback target entry changed")
+    field, guard, helper = descriptor_access(data, vm, offset, size, target + 0x24, argument)
+    branch_eq, branch_nz = struct.unpack_from('<II', target_code, 0x1c)
+    if branch_eq & 0xff00001f != 0x54000000 or branch_nz & 0xff00001f != 0x35000008:
+        raise ValueError('Success callback target branches changed')
+    def branch_destination(instruction, pc):
+        immediate = (instruction >> 5) & 0x7ffff
+        if immediate & (1 << 18):
+            immediate -= 1 << 19
+        return pc + immediate * 4
+    destinations = (branch_destination(branch_eq, target + 0x1c),
+                    branch_destination(branch_nz, target + 0x20))
+    end = target + 0x24 + len(bytes.fromhex(guard['bytes']))
+    if (destinations[0] == destinations[1] or
+            any(not end <= dest < min(target + 0x100, vm + size) for dest in destinations)):
+        raise ValueError('Success callback branch targets changed')
+    result = {
+        "owner_descriptor": hex(field),
         "guard0": {"offset": hex(success - vm + 0x10), "bytes": code[0x10:0x38].hex()},
-        "guard1": {"offset": hex(target - vm + 0x24), "bytes": guard.hex()},
+        "guard1": guard,
+        "entry_guard": {"offset": hex(target - vm), "bytes": target_code[:0x24].hex()},
     }
+    if helper:
+        result['helper_guard'] = helper
+    return result
 
 
 def cache_storage_profile(data, catalog, owner_field):

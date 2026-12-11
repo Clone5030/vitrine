@@ -1,6 +1,6 @@
 """Integration check against supplied decrypted Spotify executables.
 
-Usage: python3 discovered_targets.py <9.2.2 Spotify> <9.2.4 Spotify>
+Usage: python3 discovered_targets.py <9.2.2 Spotify> <9.2.4 Spotify> [9.2.6 Spotify]
 The proprietary binaries are not included in this repository.
 """
 import json
@@ -13,6 +13,7 @@ import tempfile
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 sys.path.insert(0, str(TOOLS))
 from discover_target import discover
+from target_patterns import scan_context, scan_similar
 
 
 CHECK = r'''
@@ -29,6 +30,14 @@ from patch_lyrics_offline_cache import patch as lyrics
 from pixie_target import target_header, cache_map_header, cache_storage_header, export_layout_header
 data = Path(sys.argv[1]).read_bytes()
 assert '#define SAP_SPOTIFY_BUILD "test"' in target_header()
+layout_header = export_layout_header()
+assert '#define SAP_EXPORT_LAYOUT_HAS_ENTRY 1' in layout_header
+assert 'SAPExportLayoutEntryCode[]' in layout_header
+if sys.argv[2] == '9.2.6':
+    assert '#define SAP_EXPORT_LAYOUT_HAS_HELPER 1' in layout_header
+    assert 'SAPExportLayoutHelperCode[]' in layout_header
+else:
+    assert '#define SAP_EXPORT_LAYOUT_HAS_HELPER 0' in layout_header
 for patch in (imports, restrictions, lambda x: key(x, runtime_selectable=False), trace, export):
     data, _ = patch(data)
 # Offline lyrics: one match, two instructions changed, and a second run refuses the patched executable.
@@ -47,15 +56,32 @@ for header in (guard_header, key_header, trace_header, export_header, unseal_hea
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
     with tempfile.TemporaryDirectory(prefix='pixie-discovery-test-') as temporary:
-        for version, path in zip(('9.2.2', '9.2.4'), sys.argv[1:]):
+        for version, path in zip(('9.2.2', '9.2.4', '9.2.6'), sys.argv[1:]):
             profile = discover(Path(path).read_bytes(), version, 'test')
+            catalog = json.loads((TOOLS.parent / f'targets/patterns-{version}.json').read_text())
+            assert catalog['diagnostic_only'] and catalog['reference_uuid'] == profile['uuid']
+            expected = {f'trace_{point["name"]}': int(point['address'], 16)
+                        for point in profile['trace_points']}
+            expected.update({f'export_{point["name"]}': int(point['entry'], 16)
+                             for point in profile['export_patch']['points']})
+            hits = scan_context(Path(path).read_bytes(), catalog)
+            for signature in catalog['signatures']:
+                name = signature['name']
+                assert hits[name] == [expected[name]] == [int(signature['reference'], 16)], name
+            if version == '9.2.6':
+                previous = json.loads((TOOLS.parent / 'targets/patterns-9.2.4.json').read_text())
+                names = {'trace_Success', 'export_CacheKey', 'export_StreamKey', 'export_CacheCipher',
+                         'export_CacheCipherApple', 'export_MediaKeyPath', 'export_UnsealedMediaKey'}
+                similar = scan_similar(Path(path).read_bytes(), previous, names)
+                for name in names:
+                    assert expected[name] in {address for _, address in similar[name]}, name
             target = Path(temporary) / (version + '.json')
             target.write_text(json.dumps(profile))
             environment = dict(os.environ, PIXIE_TARGET_PROFILE=str(target), PYTHONPATH=str(TOOLS))
-            subprocess.run([sys.executable, '-c', CHECK, path], env=environment, check=True)
+            subprocess.run([sys.executable, '-c', CHECK, path, version], env=environment, check=True)
             print(f'{version}: discovered profile, all native patches and headers passed', flush=True)
 
 

@@ -109,10 +109,11 @@ if len(matches) != 1:
             suffix = f" (showing 5 of {len(addresses)})" if len(addresses) > 5 else ""
             print(f"  {name}: {locations or 'none'}{suffix}", file=sys.stderr)
     for path in sorted((root / "targets").glob("patterns-*.json")):
-        print(f"Context matches from {path.name}:", file=sys.stderr)
         catalog = json.loads(path.read_text())
+        qualifier = ' (diagnostic only)' if catalog.get('diagnostic_only') else ''
+        print(f"Context matches from {path.name}{qualifier}:", file=sys.stderr)
         context = scan_context(binary, catalog)
-        if len(cache_keys) == 1:
+        if len(cache_keys) == 1 and 'cache_storage_owner_body' in context:
             try:
                 storage = cache_storage_profile(binary, catalog, cache_keys[0]["owner_field"])
                 print(f"Cache-storage guard: {storage['guard_offset']}, callers {', '.join(storage['caller_offsets'])}", file=sys.stderr)
