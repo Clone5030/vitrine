@@ -92,10 +92,17 @@ static UIViewController *modSettingsPage(void) {
     home.visible = native;
     SGModRow *redesignedHome = pageRow(@"Home", @"house.fill", UIColor.systemBrownColor, ^UIViewController *{ return SGRHomeSettingsPage(); });
     redesignedHome.visible = redesigned;
+    SGModRow *search = pageRow(@"Search", @"magnifyingglass", UIColor.systemBlueColor, ^UIViewController *{
+        return [[SGModPage alloc] initWithTitle:@"Search" intro:SGRestartNote sections:@[
+            SGSection(nil, @[SGRSearchCodesRow(), SGRSearchResultColorRow()]),
+        ] footer:nil];
+    });
+    search.visible = redesigned;
     SGModRow *redesignedLibrary = pageRow(@"Library", @"books.vertical.fill", UIColor.systemIndigoColor, ^UIViewController *{ return SGRLibrarySettingsPage(); });
     redesignedLibrary.visible = redesigned;
     [sections addObject:SGSection(nil, @[
         redesignedHome,
+        search,
         redesignedLibrary,
         home,
         pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
