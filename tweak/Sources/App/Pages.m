@@ -6,6 +6,9 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Pages.h"
+#import "Native/Home/Home.h"
+#import "Redesigned/Home/Home.h"
+#import "Shared/Flags/Flags.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/Gestures/Gestures.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -205,10 +208,23 @@ UIViewController *SGPlayerSettingsPage(void) {
        @"streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than "
        @"1x keep Spotify's sound. Applies after you restart Spotify.")];
 
-    [sections addObject:SGDJSettingsSection()];
-
     // The redesign's page leads with a card of its player and the background's control, the background's
     // rows and the Mini player section under it.
     if (!native) return SGRPlayerSettingsPage(sections);
     return [[SGModPage alloc] initWithTitle:@"Player" intro:SGRestartNote sections:sections footer:nil];
+}
+
+// Keep each existing preference key and default; this only moves its editor.
+UIViewController *SGDJSettingsPage(void) {
+    NSMutableArray *home = [NSMutableArray array];
+    if (SGRedesignedUIStored()) [home addObject:SGShownRow(@"DJ card", nil, SGRKeyHomeHideDJ)];
+    else [home addObjectsFromArray:@[
+        SGHideRow(@"DJ card", nil, SGHideHomeDJ),
+        SGKillRow(@"DJ button", @"ios-home-evopage-impl.idj_show_dj_button"),
+        SGKillRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
+    ]];
+    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[SGDJSettingsSection(), SGSection(@"On Home", home)]];
+    SGModSection *labs = SGDJLabsSection();
+    if (labs) [sections addObject:labs];
+    return [[SGModPage alloc] initWithTitle:@"DJ" intro:SGRestartNote sections:sections footer:nil];
 }

@@ -16,6 +16,7 @@ NSString *SGRedesignUntestedWarning(void);
 SGModRow *SGRedesignedUIRow(void);
 UIViewController *SGAppearancePage(void);   // the stored look's accent and AMOLED, the font and the app icon
 UIViewController *SGPlayerSettingsPage(void);
+UIViewController *SGDJSettingsPage(void);
 UIViewController *SGLyricsSettingsPage(void);   // with Sing (Shared/Sing) on it
 UIViewController *SGNavbarPage(void);       // the tab editor of whichever look is stored
 // App language: the language of the mod's settings pages (Core/SGLanguage.h), and the name of the one chosen.
