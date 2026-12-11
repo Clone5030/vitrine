@@ -27,6 +27,7 @@ static NSArray<NSString *> *contentMarkers(void) {
              @"AssistedCuration_",
              @"SPTSortingFilteringPickerViewController",
              @"FilterAndSort_PresentingImpl",
+             @"SmartShuffle_CoreImpl.PlayModePickerViewController",
              @"ShowPage_SortAndFilterImpl",
              @"TrackCredits_CreditsPageImpl",
              @"PlaylistCuration_AddToPlaylistImpl",
@@ -299,7 +300,16 @@ static void glassNamed(UIViewController *controller, NSString *suffix) {
 }
 
 static void pickerChrome(UIViewController *controller) {
-    glassNamed(controller, @"PlayModePickerView");
+    UIView *picker = sheetNamed(controller.viewIfLoaded, @"PlayModePickerView", 0);
+    if (!picker || picker.bounds.size.width <= 1) return;
+    UIView *pane = SGRSheetPaneOf(picker);
+    if (pane && pane != picker) {
+        // 9.2.2 hosts the picker 24pt inside the grey sheet-view. The
+        // outer sheet owns the only material, including its grabber area.
+        SGRRemoveSheetGlass(picker);
+        SGRGlassSheetChrome(picker);
+        clearOpaqueBelow(picker, 0);
+    } else SGRGlassSheetView(picker);
 }
 
 // On Spotify 9.1.90 the track's Share action opens
