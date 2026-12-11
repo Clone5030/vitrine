@@ -112,9 +112,27 @@ Rules:
   `NSUserDefaultsDidChangeNotification` and empties the memo in `Core/SGPrefs.m` through which the mod's settings
   are read. `SGAutoEqOutputChanged` in `Shared/AudioEffects/AutoEq.m` stores the audio output's id only when the
   output changed.
-- A repeating `NSTimer` gets a `tolerance` (0.1 s on a 1 s timer), so the system can fire it together with other
-  timers. A timer that only refreshes what is on screen returns at once while Spotify is in the background, as
+- A repeating `NSTimer` gets a `tolerance` of 10% of its interval (0.1 s on a 1 s timer), so the system can fire it
+  together with other timers. A repeating GCD timer gets at least 10% as the leeway of `dispatch_source_set_timer`.
+  A short poll whose delay the user sees, and which ends on its own (the 0.1 s wait for a menu's rows in
+  `Redesigned/ContextMenu/ContextMenu.x`), keeps exact timing. A timer that only refreshes what is on screen returns at once while Spotify is in the background, as
   `tick` in `Settings/SGModPage.m` does.
+- A walk over every view of a sheet or list tests classes with the cached helpers in `Core/SGViewTree.h`
+  (`SGClassIs`, `SGClassEndsWith`, `SGClassNamed`), not `NSStringFromClass`, which builds a new string for each view
+  on each pass: `clearFade` in `Redesigned/NowPlaying/ConnectGlass.x`. For one exact class, resolve it once with
+  `NSClassFromString` before the walk and compare pointers, as `glassPills` in `QueueGlass.x` does.
+- A file read into an in-memory cache from layout code is read at most once per launch. When the file is missing,
+  the cache stays empty and each later layout would read the disk on the main thread again. `SGRDJDraw` in
+  `Redesigned/Home/DJArtwork.x` reads the file only until it first starts the download; the download fills the
+  cache before it writes the file, so no later read could find anything new.
+- Work the user does not wait for runs at `QOS_CLASS_UTILITY` or lower. Keep `USER_INITIATED` and above for work
+  whose result the user waits to see (the photo the player shows behind the cover, the measuring of karaoke lyric
+  lines) and for audio and haptics that must land on the beat.
+- Each layer mask, layer shadow without a `shadowPath`, and blur view costs an offscreen render pass on every
+  frame in which it is on screen. A rectangle or rounded-rect clip uses `masksToBounds` with `cornerRadius`, not a
+  mask layer, and a shadow on a shape the code knows gets a `shadowPath` that is set again when the bounds change.
+  A gradient mask that fades content out has no cheaper form and is fine. The redesign's Liquid Glass is a blur the
+  look needs; do not stack a second blur view under or over it.
 - Work done only for a log line happens when what the line reports can have changed, not on every layout pass. The
   pinned ⋯ button in `Redesigned/ContextMenu/ContextMenu.x` hit-tests the window for its log line only when the
   button is added or its frame changes.

@@ -59,8 +59,10 @@ static void clearQueueRows(UIView *scope) {
 
 // Clear and Edit: wherever QueueHeaderView has put them this pass.
 static void glassPills(UIView *root) {
+    Class pill = NSClassFromString(kPillButtonClass);
+    if (!pill) return;
     SGForEachView(root, ^(UIView *view) {
-        if ([NSStringFromClass(view.class) isEqualToString:kPillButtonClass]) SGRGlassFlatBox(view, &kPillGlassKey, NO);
+        if (view.class == pill) SGRGlassFlatBox(view, &kPillGlassKey, NO);
     });
 }
 

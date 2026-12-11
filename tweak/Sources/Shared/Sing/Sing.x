@@ -1110,6 +1110,7 @@ static void tick(void) {
 static void watch(void) {
     if (sg_watch) return;
     sg_watch = [NSTimer scheduledTimerWithTimeInterval:kWatchEvery repeats:YES block:^(NSTimer *timer) { tick(); }];
+    sg_watch.tolerance = kWatchEvery / 10;
     tick();
 }
 

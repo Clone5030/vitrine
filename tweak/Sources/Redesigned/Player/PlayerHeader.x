@@ -102,12 +102,12 @@ static void glassInside(UIViewController *unit, NSArray<NSArray<NSString *> *> *
         found++;
     }
 
-    static NSMutableSet<NSString *> *logged;
+    // By class, so a pass builds the name only for its log line.
+    static NSMutableSet<Class> *logged;
     if (!logged) logged = [NSMutableSet set];
-    NSString *unitName = NSStringFromClass(unit.class);
-    if (![logged containsObject:unitName]) {
-        [logged addObject:unitName];
-        SGLog(@"redesign player: glass inside %lu of %lu buttons in %@", (unsigned long)found, (unsigned long)identifiers.count, unitName);
+    if (![logged containsObject:unit.class]) {
+        [logged addObject:unit.class];
+        SGLog(@"redesign player: glass inside %lu of %lu buttons in %@", (unsigned long)found, (unsigned long)identifiers.count, NSStringFromClass(unit.class));
     }
 }
 

@@ -304,10 +304,13 @@ static void alignHeaderPlay(UIView *page) {
         content.layer.mask = mask;
     }
     CGFloat end = MAX(0, cut) / width, start = MAX(0, cut - fade) / width;
+    NSArray<NSNumber *> *locations = @[@0, @(start), @(end), @1];
+    // Every queue layout and the header's 0.5 s timer come here: a fade already in place is not written again.
+    if (CGRectEqualToRect(mask.frame, content.bounds) && [mask.locations isEqualToArray:locations]) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     mask.frame = content.bounds;
-    mask.locations = @[@0, @(start), @(end), @1];
+    mask.locations = locations;
     [CATransaction commit];
 }
 

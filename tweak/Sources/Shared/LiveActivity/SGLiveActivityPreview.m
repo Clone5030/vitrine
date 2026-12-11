@@ -482,6 +482,7 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     if (!self.window) return;
     __weak SGLiveActivityPreview *weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:kStep repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+    _timer.tolerance = kStep / 10;
 }
 
 - (void)didMoveToWindow {

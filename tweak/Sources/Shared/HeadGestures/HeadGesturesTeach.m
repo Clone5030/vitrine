@@ -220,7 +220,7 @@ static BOOL headOffset(double *pitch, double *yaw) {
     _dot.position = CGPointMake(centre.x + _dotAt.x, centre.y + _dotAt.y);
 
     if (UIAccessibilityIsReduceMotionEnabled()) {
-        for (CAShapeLayer *tick in _ticks) tick.opacity = 0;
+        for (CAShapeLayer *tick in _ticks) if (tick.opacity) tick.opacity = 0;
         return;
     }
     double strength = MIN(1, distance / reach), toward = atan2(y, x), fade = exp(-dt / kTickFadeSeconds);
