@@ -87,9 +87,9 @@ static NSArray<NSString *> *backOnlyMarkers(void) {
 static BOOL holdsMarker(UIViewController *controller, NSArray<NSString *> *markers, int depth) {
     if (depth > 6) return NO;
     for (UIViewController *child in controller.childViewControllers) {
-        NSString *name = NSStringFromClass(child.class);
+        // Every marker is a literal, which SGClassNamed's cache needs.
         for (NSString *marker in markers) {
-            if ([name containsString:marker]) return YES;
+            if (SGClassNamed(child.class, marker)) return YES;
         }
         if (holdsMarker(child, markers, depth + 1)) return YES;
     }

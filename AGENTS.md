@@ -98,6 +98,16 @@ Rules:
   steps of 1/8 pt. A list from a system service
   is read once and the object found in it is kept for a set time: the `Known` struct in
   `Shared/LiveActivity/LiveActivityBridge.swift` keeps the Live Activity for 10 s, so ActivityKit's list of activities is read at most once in 10 s.
+- A hook on a class that every screen uses returns for every object that is not the feature's own, before any other
+  work. The `UICollectionView -layoutSubviews` hook in `App/ModSettings.x` tests the list's class against the class
+  it recorded when it made the settings row. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x`
+  returns for a clear color before it walks the superviews. An observer of `NSUserDefaultsDidChangeNotification`
+  runs on every settings write in the app, so it compares its own setting on the posting thread and goes to main
+  only when that setting changed (`Shared/AnimatedArtwork/LockScreenStar.x`). Write a setting only when its value
+  differs: every write posts that notification and empties the `Core/SGPrefs.m` memo (`SGAutoEqOutputChanged` in
+  `Shared/AudioEffects/AutoEq.m`). A repeating `NSTimer` gets a `tolerance`, and a settings page's timer does
+  nothing while Spotify is not active. A log line is no reason for work on every pass: the pinned ⋯ in
+  `Redesigned/ContextMenu/ContextMenu.x` decides on its line only when the button is placed.
 - When profiling with the `xctrace` recording above: relaunch after turning a feature on, since most hooks are
   installed at launch. Sampled times differ from one recording to the next, so to compare two versions of a code
   path, count its events (writes, list reads) for both with a temporary `NSLog` in the same build and the same

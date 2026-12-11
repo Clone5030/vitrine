@@ -1051,10 +1051,12 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     // page again without it ever disappearing, so the old timer goes first.
     [_ticker invalidate];
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(tick) userInfo:nil repeats:YES];
+    _ticker.tolerance = 0.1;
 }
 
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
 - (void)tick {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     [self showRows:NO then:nil];
     [self readValues];
     for (UITableViewCell *cell in self.tableView.visibleCells) {

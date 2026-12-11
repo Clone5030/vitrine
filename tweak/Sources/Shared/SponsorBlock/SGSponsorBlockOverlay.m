@@ -146,6 +146,9 @@ static NSHashTable<UIView *> *s_trackedSliders = nil;
         return;
     }
     [s_trackedSliders addObject:slider];
+    // Off, there is nothing to look for: the switch's own change ran refreshAll, which took every container
+    // off, and turning it on again finds this slider in the table.
+    if (!SGFlag(SGKeySponsorBlockEnabled, NO)) return;
     [self updateSlider:slider animateHeightChange:NO];
 }
 

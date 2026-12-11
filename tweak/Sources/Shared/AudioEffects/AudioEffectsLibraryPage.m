@@ -86,6 +86,7 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
     [self.tableView reloadData];
     [_ticker invalidate];
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(showError) userInfo:nil repeats:YES];
+    _ticker.tolerance = 0.1;
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
@@ -95,6 +96,7 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
 }
 
 - (void)showError {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     NSString *now = SGDSPError(self.errorKey);
     if (now == _error || [now isEqualToString:_error]) return;
     NSString *shown = _error;

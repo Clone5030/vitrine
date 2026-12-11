@@ -207,6 +207,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
     // it is written into the cell so that a reload never lands under a tap.
     [_ticker invalidate];
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(readStatus) userInfo:nil repeats:YES];
+    _ticker.tolerance = 0.1;
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
@@ -216,6 +217,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
 }
 
 - (void)readStatus {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         SGUpdateRow *row = [self rowAt:[self.tableView indexPathForCell:cell]];
         UILabel *label = (UILabel *)cell.accessoryView;

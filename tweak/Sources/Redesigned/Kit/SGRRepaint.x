@@ -230,7 +230,8 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
     UIView *sheet = sgr_sheetChromeRoot;
     // A page only ever loses the base surface, so another color asks after the player and the lyrics alone.
     if (color && (playlist || album || artist) && !SGIsBaseSurface(color)) playlist = album = artist = nil;
-    if (color && (nowPlaying || lyrics || playlist || album || artist || sheet)) {
+    // A fully clear color draws the same as none, so it needs no walk.
+    if (color && CGColorGetAlpha(color) > 0 && (nowPlaying || lyrics || playlist || album || artist || sheet)) {
         UIView *view = (UIView *)self.delegate;
         if ([view isKindOfClass:UIView.class] && view.layer == self && !SGKeepsColor(view)) {
             NSUInteger inside = 0;

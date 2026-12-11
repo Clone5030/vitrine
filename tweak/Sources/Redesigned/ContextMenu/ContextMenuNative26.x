@@ -1828,12 +1828,14 @@ void SGRSystemMenuWatchIOS26(UIView *button, SGRMenuItems items, SGRMenuKind kin
         button.isAccessibilityElement = NO;
     }
     if (!front.accessibilityLabel.length) front.accessibilityLabel = @"More";
-    if (front.superview != button) [button addSubview:front];
+    BOOL placed = front.superview != button;
+    if (placed) [button addSubview:front];
     else if (button.subviews.lastObject != front) [button bringSubviewToFront:front];
-    if (!CGRectEqualToRect(front.frame, button.bounds)) front.frame = button.bounds;
+    if (!CGRectEqualToRect(front.frame, button.bounds)) { front.frame = button.bounds; placed = YES; }
     // Where the mod's button sits in the window next to the ⋯, and what a touch at the ⋯'s middle would reach,
     // so the phone log shows the placement: once per change of the one over the other, of the ⋯'s size or of
     // what the touch reaches, not of where the header is (the player's open and close move it every frame).
+    if (!placed && objc_getAssociatedObject(front, &kPlacedKey)) return;
     if (!button.window || button.bounds.size.width <= 0) return;
     CGRect over = [front convertRect:front.bounds toView:nil], under = [button convertRect:button.bounds toView:nil];
     CGPoint middle = CGPointMake(CGRectGetMidX(under), CGRectGetMidY(under));

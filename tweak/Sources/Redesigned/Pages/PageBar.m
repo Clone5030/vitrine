@@ -240,18 +240,19 @@ void SGRSyncBarBlur(UINavigationController *navigation) {
 }
 @end
 
-BOOL SGRPageIsOrHolds(UIViewController *top, Class page) {
-    if (!top || !page) return NO;
-    NSMutableArray *queue = [NSMutableArray arrayWithObject:top];
-    for (int depth = 0; depth < 7 && queue.count; depth++) {
-        NSMutableArray *next = [NSMutableArray array];
-        for (UIViewController *vc in queue) {
-            if ([vc isKindOfClass:page]) return YES;
-            [next addObjectsFromArray:vc.childViewControllers];
-        }
-        queue = next;
+// `top` itself is depth 0; controllers 7 levels down are not looked at.
+static BOOL isOrHolds(UIViewController *vc, Class page, int depth) {
+    if ([vc isKindOfClass:page]) return YES;
+    if (depth >= 6) return NO;
+    for (UIViewController *child in vc.childViewControllers) {
+        if (isOrHolds(child, page, depth + 1)) return YES;
     }
     return NO;
+}
+
+BOOL SGRPageIsOrHolds(UIViewController *top, Class page) {
+    if (!top || !page) return NO;
+    return isOrHolds(top, page, 0);
 }
 
 #pragma mark - the title

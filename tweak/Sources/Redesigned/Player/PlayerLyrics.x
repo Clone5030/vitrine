@@ -263,7 +263,7 @@ static CGFloat trailingEdgeIn(UIView *info) {
 static void clipTitle(UIView *element, CGFloat width) {
     CGRect bounds = element.bounds;
     if (width >= bounds.size.width - 0.5 || bounds.size.height < 1) {
-        element.layer.mask = nil;
+        if (element.layer.mask) element.layer.mask = nil;
         return;
     }
     CAGradientLayer *mask = [element.layer.mask isKindOfClass:CAGradientLayer.class] ? (CAGradientLayer *)element.layer.mask : nil;
