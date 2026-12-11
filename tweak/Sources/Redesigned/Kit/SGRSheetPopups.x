@@ -125,6 +125,9 @@ static BOOL queueReorderUpsell(UIViewController *sheet) {
 
 static BOOL isContent(UIViewController *controller) {
     NSString *name = NSStringFromClass(controller.class);
+    // Spotify 9.2.2 moved About SongDNA into SongDNAPages_AboutSongDNAPageImpl.
+    if (SGUseLegacyGlass() && [name containsString:@"SongDNAPages_AboutSongDNAPageImpl"] &&
+        [name containsString:@"AboutSongDNASheetViewController"]) return YES;
     for (NSString *marker in contentMarkers()) {
         if ([name containsString:marker]) return YES;
     }
@@ -721,6 +724,14 @@ static void connectMenuChrome(UIViewController *controller) {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
     %init(SGRSheetShadow);
     SGRPassSwiftController(@"NavigationUI_SheetImpl", @"ContainerViewController", ^(UIViewController *c) { chrome(c); });
+    // The content can be attached after the container's final layout pass.
+    // Use the same pane recipe as Queue, not its queue-only detent follower.
+    if (SGUseLegacyGlass()) {
+        SGRPassSwiftController(@"SongDNAPages_AboutSongDNAPageImpl", @"AboutSongDNASheetViewController", ^(UIViewController *c) {
+            UIView *root = c.viewIfLoaded;
+            if (root.window) SGRGlassSheetChrome(root);
+        });
+    }
     SGRPassSwiftController(@"Connect_ContextMenuPageImpl", @"ContextMenuViewController", ^(UIViewController *c) { connectMenuChrome(c); });
     SGRPassSwiftController(@"SmartShuffle_CoreImpl", @"PlayModePickerViewController", ^(UIViewController *c) { pickerChrome(c); });
     SGRPassController(NSClassFromString(@"SPTSortingFilteringPickerViewController"), ^(UIViewController *c) { sortChrome(c); });
