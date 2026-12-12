@@ -17,16 +17,19 @@
 #import "Headers/SPTPlayer.h"
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
+#import "Core/SGLRU.h"
 
 static const NSUInteger kKeptTracks = 40;
 static const NSUInteger kSeenTracks = 200;
+// Seen tracks let go of together, so the metadata notes of every track are emptied once per batch, not per track.
+static const NSUInteger kSeenSlack = 50;
 // A track whose request was lost may be asked for again after this long, twice as long after each loss
 // in a row up to the most: soon enough for the song still playing, not so soon that a busy server is pressed.
 static const NSTimeInterval kRetryPause = 10, kRetryPauseMost = 60;
 // What spclient needs from a request to answer it as the signed-in app.
 static NSString *const kSpclientHeaders[] = {@"authorization", @"client-token", @"app-platform", @"spotify-app-version", @"user-agent", @"accept-language"};
 
-static NSMutableDictionary<NSString *, NSArray<SGKaraokeLine *> *> *sg_lyrics;
+static SGLRU<NSString *, NSArray<SGKaraokeLine *> *> *sg_lyrics;   // least recently used go first (setUp below)
 static NSMutableSet<NSString *> *sg_requested;
 // Of those, the ones with a request still out or waiting out its pause. A full cache spares their lines
 // and leaves them asked for, so no second request runs beside the first.
@@ -40,7 +43,7 @@ static __weak id sg_player;
 // playing at the moment it is asked: a lyrics request routinely lands a beat before the player
 // moves on to its track. The last object seen is kept by pointer so the check on each call is free,
 // and its id behind it, since the player hands out a fresh object with every state it reports.
-static NSMutableDictionary<NSString *, SPTPlayerTrack *> *sg_seenTracks;
+static SGLRU<NSString *, SPTPlayerTrack *> *sg_seenTracks;
 static __weak SPTPlayerTrack *sg_lastSeen;
 static NSString *sg_lastSeenID;
 static BOOL sg_ownSources;   // a source of the mod's answers the color-lyrics request, not Spotify
@@ -134,21 +137,9 @@ BOOL SGKaraokeLooking(NSString *trackID) {
     return trackID && [sg_looking containsObject:trackID];
 }
 
-// Main queue only. A full cache is emptied but for the track playing, the one up next and those still
-// being asked for; what goes can be asked for again.
+// Main queue only. Past kKeptTracks the track used least recently goes, but never the track playing, the one up
+// next or one still being asked for (sg_lyrics.spare); what goes is no longer requested, so it can be asked for again.
 static void keep(NSString *track, NSArray<SGKaraokeLine *> *lines) {
-    if (sg_lyrics.count >= kKeptTracks && !sg_lyrics[track]) {
-        NSMutableSet<NSString *> *spared = [sg_asking mutableCopy];
-        SPTPlayerState *state = playerState();
-        NSString *playing = idOf(state.track), *next = idOf(upNextIn(state));
-        if (playing) [spared addObject:playing];
-        if (next) [spared addObject:next];
-        for (NSString *kept in sg_lyrics.allKeys) {
-            if ([spared containsObject:kept]) continue;
-            [sg_lyrics removeObjectForKey:kept];
-            [sg_requested removeObject:kept];
-        }
-    }
     sg_lyrics[track] = SGKaraokeInTimeOrder(lines);
     if (lines.count) translate(track);
     announce(track);
@@ -508,19 +499,11 @@ static NSString *idOf(SPTPlayerTrack *track) {
     return trackID;
 }
 
-// Tracks come in from the player and from every list that reads their metadata, so when the table
-// is full it is emptied, all but the track playing, whose name the next lyrics request needs.
+// Tracks come in from the player and from every list that reads their metadata. Past kSeenTracks the ones seen least
+// recently go, kSeenSlack at a time; the track playing stays (SGLRUSetPlaying in seen()), since seen()
+// remembers it only when it changes.
 static void remember(SPTPlayerTrack *track, NSString *trackID) {
-    @synchronized (sg_seenTracks) {
-        if (sg_seenTracks.count >= kSeenTracks) {
-            [sg_seenTracks removeAllObjects];
-            SGLyricsNotesEmptied();
-            SPTPlayerTrack *playing = sg_lastSeen;
-            NSString *playingID = playing ? idOf(playing) : nil;
-            if (playingID) sg_seenTracks[playingID] = playing;
-        }
-        sg_seenTracks[trackID] = track;
-    }
+    @synchronized (sg_seenTracks) { sg_seenTracks[trackID] = track; }
 }
 
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) {
@@ -563,6 +546,7 @@ static void seen(SPTPlayerState *state) {
         trackID = idOf(track);
         if (!trackID || [trackID isEqualToString:sg_lastSeenID]) return;
         sg_lastSeenID = trackID;
+        SGLRUSetPlaying(trackID);
     }
     remember(track, trackID);
     prefetch(track, trackID, state);
@@ -653,8 +637,18 @@ static void askForPlaying(void) {
         %init(SGSpclientHeadersOnly);
         return;
     }
-    sg_seenTracks = [NSMutableDictionary dictionary];
-    sg_lyrics = [NSMutableDictionary dictionary];
+    sg_seenTracks = [[SGLRU alloc] initWithLimit:kSeenTracks];
+    sg_seenTracks.slack = kSeenSlack;
+    // The metadata hook remembers a track again only after SGLyricsNotesEmptied, so a batch let go must say so. Each
+    // call makes every track's -metadata note rebuild, so it comes once per batch of kSeenSlack, not per track.
+    sg_seenTracks.trimmed = ^{ SGLyricsNotesEmptied(); };
+    sg_lyrics = [[SGLRU alloc] initWithLimit:kKeptTracks];
+    sg_lyrics.spare = ^BOOL(NSString *track, NSArray<SGKaraokeLine *> *lines) {
+        if ([sg_asking containsObject:track]) return YES;
+        SPTPlayerState *state = playerState();
+        return [track isEqualToString:idOf(state.track)] || [track isEqualToString:idOf(upNextIn(state))];
+    };
+    sg_lyrics.evicted = ^(NSString *track, NSArray<SGKaraokeLine *> *lines) { [sg_requested removeObject:track]; };
     sg_requested = [NSMutableSet set];
     sg_asking = [NSMutableSet set];
     sg_losses = [NSMutableDictionary dictionary];

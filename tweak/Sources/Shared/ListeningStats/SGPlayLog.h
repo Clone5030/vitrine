@@ -38,6 +38,8 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 // clock's drift, so importing a file twice, or both shapes of one export, adds nothing.
 - (NSUInteger)merge:(NSArray<SGPlay *> *)plays;
 - (void)erase;
+// Lets go of the plays read from the file; the next ask reads it again. The file is untouched.
+- (void)forget;
 @end
 
 // One line of a top list: a track (detail is its artist), an artist (no detail) or an album (its artist).

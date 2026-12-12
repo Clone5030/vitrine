@@ -218,6 +218,10 @@ static NSString *keyOf(SGPlay *play) {
     _plays = [NSMutableArray array];
 }
 
+- (void)forget {
+    _plays = nil;
+}
+
 @end
 
 #pragma mark - stats

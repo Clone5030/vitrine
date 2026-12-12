@@ -35,7 +35,20 @@ typedef NS_ENUM(NSInteger, SGRHomeKind) {
     SGRHomeKindDrop,
 };
 
-static char kCollapsedKey, kDroppedKey, kDJRootKey, kDJShapeKey, kDJResultKey, kDJCheckedAtKey;
+static char kCollapsedKey, kDroppedKey, kDJCheckKey;
+
+// What sectionContainsDJ last found in a section cell, kept on the cell as one object and updated in place, so a
+// sizing pass that looks again makes nothing new.
+@interface SGRDJCheck : NSObject {
+@public
+    __unsafe_unretained UIView *root;   // compared by address only, never sent a message
+    NSUInteger shape;
+    CFAbsoluteTime checkedAt;
+    BOOL found;
+}
+@end
+@implementation SGRDJCheck
+@end
 
 #pragma mark - the dropped sections' gap
 
@@ -92,34 +105,13 @@ static void markDropped(UICollectionViewCell *cell, NSInteger index, BOOL droppe
     dispatch_async(dispatch_get_main_queue(), ^{ [weakLayout invalidateLayout]; });
 }
 
-static BOOL classNames(Class cls, NSString *marker, NSMutableDictionary<NSString *, NSMutableDictionary *> *cache) {
-    if (!cls || !marker) return NO;
-    NSMutableDictionary *answers = cache[marker];
-    if (!answers) answers = cache[marker] = [NSMutableDictionary dictionary];
-    NSNumber *answer = answers[(id<NSCopying>)cls];
-    if (!answer) {
-        answer = @([NSStringFromClass(cls) containsString:marker]);
-        answers[(id<NSCopying>)cls] = answer;
-    }
-    return answer.boolValue;
-}
-
+// `marker` is a literal: SGClassNamed keeps one answer per class and marker.
 static BOOL contentNames(UIView *content, NSString *marker) {
-    static NSMutableDictionary<NSString *, NSMutableDictionary *> *cache;
-    if (!cache) cache = [NSMutableDictionary dictionary];
-    return content && classNames(object_getClass(content), marker, cache);
+    return content && SGClassNamed(object_getClass(content), marker);
 }
 
 static BOOL isSection(UIView *content) {
     return contentNames(content, @"Home_EvoPageImpl13HomeStructure");
-}
-
-static void logOnce(NSString *what) {
-    static NSMutableSet<NSString *> *logged;
-    if (!logged) logged = [NSMutableSet set];
-    if ([logged containsObject:what]) return;
-    [logged addObject:what];
-    SGLog(@"redesign home: %@", what);
 }
 
 // The shortcuts grid names no identifier; episode cards and whatever else comes as a bare list do.
@@ -171,28 +163,20 @@ static NSUInteger djRootShape(UIView *root) {
     return shape;
 }
 static void invalidateDJSectionCache(UICollectionViewCell *cell) {
-    // sectionContainsDJ sets all four together, so a cell without the result has none to clear.
-    if (!objc_getAssociatedObject(cell, &kDJResultKey)) return;
-    objc_setAssociatedObject(cell, &kDJRootKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kDJResultKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kDJShapeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kDJCheckedAtKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (objc_getAssociatedObject(cell, &kDJCheckKey)) objc_setAssociatedObject(cell, &kDJCheckKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 static BOOL sectionContainsDJ(UICollectionViewCell *cell, UIView *root) {
     if (!root) { invalidateDJSectionCache(cell); return NO; }
     NSUInteger shape = djRootShape(root);
-    NSValue *cachedRoot = objc_getAssociatedObject(cell, &kDJRootKey);
-    NSNumber *cachedShape = objc_getAssociatedObject(cell, &kDJShapeKey);
-    NSNumber *cachedResult = objc_getAssociatedObject(cell, &kDJResultKey);
-    NSNumber *checkedAt = objc_getAssociatedObject(cell, &kDJCheckedAtKey);
+    SGRDJCheck *check = objc_getAssociatedObject(cell, &kDJCheckKey);
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (cachedResult && cachedRoot.nonretainedObjectValue == root && cachedShape.unsignedIntegerValue == shape &&
-        (cachedResult.boolValue || (checkedAt && now - checkedAt.doubleValue < 0.25))) return cachedResult.boolValue;
+    if (check && check->root == root && check->shape == shape && (check->found || now - check->checkedAt < 0.25)) return check->found;
     BOOL found = containsDJCard(root);
-    objc_setAssociatedObject(cell, &kDJRootKey, [NSValue valueWithNonretainedObject:root], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kDJShapeKey, @(shape), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kDJResultKey, @(found), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    objc_setAssociatedObject(cell, &kDJCheckedAtKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!check) objc_setAssociatedObject(cell, &kDJCheckKey, (check = [SGRDJCheck new]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    check->root = root;
+    check->shape = shape;
+    check->checkedAt = now;
+    check->found = found;
     return found;
 }
 
@@ -223,7 +207,9 @@ static void dropDJHeading(UIView *content, BOOL isDJ) {
     for (UIView *part in stack.arrangedSubviews) {
         if (part.hidden || !SGClassNamed(part.class, @"Home_HeadingElementKit")) continue;
         part.hidden = YES;
-        logOnce(@"DJ heading hidden");
+        static BOOL logged;
+        if (!logged) SGLog(@"redesign home: DJ heading hidden");
+        logged = YES;
     }
 }
 
