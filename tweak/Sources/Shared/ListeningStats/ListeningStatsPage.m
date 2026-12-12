@@ -20,12 +20,6 @@ static NSString *playsText(NSUInteger plays) {
     return [NSString stringWithFormat:SGL(plays == 1 ? @"%lu play" : @"%lu plays"), (unsigned long)plays];
 }
 
-static void showAlert(NSString *title, NSString *message) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
-}
-
 static SGModSection *topSection(NSString *title, NSArray<SGStatEntry *> *entries) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     [entries enumerateObjectsUsingBlock:^(SGStatEntry *entry, NSUInteger i, BOOL *stop) {
@@ -95,15 +89,15 @@ static BOOL sg_importing;
             sg_importing = NO;
             [page.tableView reloadData];
             if (!files) {
-                showAlert(SGL(@"No listening history found"), SGL(@"Pick the StreamingHistory_music or Streaming_History_Audio files of Spotify's data export, or the zip they came in."));
+                SGShowNotice(nil, SGL(@"No listening history found"), SGL(@"Pick the StreamingHistory_music or Streaming_History_Audio files of Spotify's data export, or the zip they came in."));
                 return;
             }
             NSUInteger added = [SGListeningLog() merge:plays];
             SGLog(@"stats: %lu plays in %lu files, %lu new", (unsigned long)plays.count, (unsigned long)files, (unsigned long)added);
             [page.tableView reloadData];
-            showAlert(SGL(@"Imported"), files == 1
-                      ? [NSString stringWithFormat:SGL(@"%@ added from 1 file, %lu skipped as already here."), playsText(added), (unsigned long)(plays.count - added)]
-                      : [NSString stringWithFormat:SGL(@"%@ added from %lu files, %lu skipped as already here."), playsText(added), (unsigned long)files, (unsigned long)(plays.count - added)]);
+            SGShowNotice(nil, SGL(@"Imported"), files == 1
+                           ? [NSString stringWithFormat:SGL(@"%@ added from 1 file, %lu skipped as already here."), playsText(added), (unsigned long)(plays.count - added)]
+                           : [NSString stringWithFormat:SGL(@"%@ added from %lu files, %lu skipped as already here."), playsText(added), (unsigned long)files, (unsigned long)(plays.count - added)]);
         });
     });
 }

@@ -44,8 +44,9 @@ Spotify's flag table from the IPA it builds, and again when the version changes.
 Rules:
 
 - Imports run one way: `Core <- Settings <- Shared <- Native | Redesigned <- App`. Native and
-  Redesigned never import each other. `scripts/check-layers.sh` runs before every build and fails on a
-  violation. Don't work around it.
+  Redesigned never import each other. `scripts/check-layers.sh` runs before every build and on every pull
+  request, and fails on a violation, or on a `%ctor` in `Native/` or `Redesigned/` that does not open with
+  its gate from the table above. Don't work around it.
 - Change one look without touching the other. When both need the same thing, each side keeps its own
   copy under its own names (`SG…` native, `SGR…` redesign) and its own keys. Examples are the tab bar
   composition and editor, AMOLED and the accent color. Don't merge copies back into

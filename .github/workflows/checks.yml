@@ -1,0 +1,33 @@
+# The checks the tweak's Makefile runs before every build, and the C tests under scripts/tests, on every pull
+# request: none of them needs Theos or a Mac, so a contributor learns of a layer or language-table problem
+# before the release build does.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Layers and %ctor gates
+        run: sh scripts/check-layers.sh tweak/Sources
+
+      - name: Language tables
+        run: python3 scripts/check-languages.py tweak/Sources
+
+      - name: C tests
+        run: |
+          for test in scripts/tests/*.c; do
+            echo "::group::$test"
+            cc -std=c11 -O1 -Wall -Werror -o "$RUNNER_TEMP/test" "$test" -lm
+            "$RUNNER_TEMP/test"
+            echo "::endgroup::"
+          done

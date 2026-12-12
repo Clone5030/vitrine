@@ -15,12 +15,6 @@ typedef NS_ENUM(NSInteger, SGLRCImportRow) {
     SGLRCImportRowCount,
 };
 
-static void showAlert(UIViewController *owner, NSString *title, NSString *message) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    [owner presentViewController:alert animated:YES completion:nil];
-}
-
 static NSString *playingLocalFile(void) {
     NSString *uri = SGURIString(SGPlayerState().track.URI);
     return SGLocalFileIs(uri) ? uri : nil;
@@ -137,7 +131,7 @@ static NSString *playingLocalFile(void) {
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
             BOOL deleted = SGDeleteImportedLRC(name);
             if (deleted) [self reloadFiles];
-            else showAlert(self, SGL(@"Could not delete the file"), nil);
+            else SGShowNotice(self, SGL(@"Could not delete the file"), nil);
             done(deleted);
         }];
     delete.image = [UIImage systemImageNamed:@"trash"];
@@ -153,20 +147,20 @@ static NSString *playingLocalFile(void) {
     NSURL *url = urls.firstObject;
     if (!url) return;
     if (![url.pathExtension.lowercaseString isEqualToString:@"lrc"]) {
-        showAlert(self, SGL(@"Not an LRC file"), SGL(@"Pick a file whose name ends in .lrc."));
+        SGShowNotice(self, SGL(@"Not an LRC file"), SGL(@"Pick a file whose name ends in .lrc."));
         return;
     }
     NSError *error = nil;
     NSString *name = SGImportLRC(url, _linkTo, &error);
     if (!name) {
-        showAlert(self, SGL(@"Could not import the file"), error.localizedDescription);
+        SGShowNotice(self, SGL(@"Could not import the file"), error.localizedDescription);
         return;
     }
     [self reloadFiles];
     if (_linkTo) {
         NSString *title = SGLocalFileInfo(_linkTo)[@"title"];
-        showAlert(self, SGL(@"Lyrics linked"), title ? [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for \"%@\"."), name, title]
-                                                     : [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for this local file."), name]);
+        SGShowNotice(self, SGL(@"Lyrics linked"), title ? [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for \"%@\"."), name, title]
+                                                        : [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for this local file."), name]);
     }
 }
 

@@ -284,10 +284,11 @@ static void chrome(UIViewController *sheet) {
 
 #pragma mark - the share menu and the listening modes picker
 
-// A view of the class whose name ends in `suffix`, near the top of the controller's view.
+// A view of the class whose name ends in `suffix`, near the top of the controller's view. `suffix` is a string
+// literal at every call, as SGClassEndsWith needs.
 static UIView *sheetNamed(UIView *root, NSString *suffix, int depth) {
     if (!root || depth > 4) return nil;
-    if ([NSStringFromClass(root.class) hasSuffix:suffix]) return root;
+    if (SGClassEndsWith(root.class, suffix)) return root;
     for (UIView *sub in root.subviews) {
         UIView *found = sheetNamed(sub, suffix, depth + 1);
         if (found) return found;
@@ -324,10 +325,10 @@ static char kShareFirstAction, kShareThirdAction, kShareCopyLink, kShareMore;
 // graphics with the same runtime classes elsewhere in the application.
 static BOOL inNativeShareSection(UIView *view, BOOL onPlatform) {
     NSString *target = onPlatform ? @"OnPlatformSectionElement" : @"OffPlatformSectionElement";
+    NSString *other = onPlatform ? @"OffPlatformSectionElement" : @"OnPlatformSectionElement";
     for (UIView *v = view.superview; v; v = v.superview) {
-        NSString *name = NSStringFromClass(v.class);
-        if ([name containsString:target]) return YES;
-        if ([name containsString:onPlatform ? @"OffPlatformSectionElement" : @"OnPlatformSectionElement"]) return NO;
+        if (SGClassNamed(v.class, target)) return YES;
+        if (SGClassNamed(v.class, other)) return NO;
     }
     return NO;
 }

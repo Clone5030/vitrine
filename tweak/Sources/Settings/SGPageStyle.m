@@ -366,3 +366,10 @@ void SGOfferRestart(NSString *message) {
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Restart now") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
+
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    UIViewController *presenter = owner ?: SGTopController();
+    [presenter presentViewController:alert animated:YES completion:nil];
+}

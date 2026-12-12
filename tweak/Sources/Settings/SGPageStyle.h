@@ -59,6 +59,9 @@ UIViewController *SGTopController(void);
 // "Restart Spotify" with `message`, Later and Restart now: for a switch that only takes effect at launch and changes
 // enough of the app that it should not be left half in the old state.
 void SGOfferRestart(NSString *message);
+// An alert with `title`, `message` and OK, presented by `owner`, or by the top controller when `owner` is nil.
+// Both strings are shown as given, so localize them first.
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message);
 
 // A controller of the mod that stands in for a UIAlertController (Redesigned/Kit/SGRAlertScreen.h) adopts this,
 // so the places that wait for an alert to go (the tour, What's new, the update notice) and the ones that leave an
