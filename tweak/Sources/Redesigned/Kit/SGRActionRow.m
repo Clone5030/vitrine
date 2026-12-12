@@ -3,6 +3,7 @@
 // of its own, and taken for the glyph it put a soft green ring in the capsule (device, 2026-09-17) -- and
 // it is watched afterward, because Spotify swaps play for pause without laying the header out again.
 #import "Core/SGCore.h"
+#import "Settings/SGPage.h"
 #import "SGRActionRow.h"
 #import "SGRGlass.h"
 #import "SGRPass.h"
@@ -567,7 +568,8 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
         BOOL displaced = SGBelowiOS26() && CGRectGetMinY(inWindow) > 1 && fabs(inWindow.size.width - page.bounds.size.width) > 0.5;
         if (!displaced) y = [page convertPoint:CGPointMake(0, y) fromView:nil].y;
         // An iPad's page column starts below the status bar: centred in the navigation bar, as Spotify's back button is.
-        if (y < 0) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
+        BOOL settingsBack = leading && SGBelowiOS26() && [page.nextResponder isKindOfClass:SGPage.class];
+        if (y < 0 && !settingsBack) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
     }
     // A page in a sheet (the Add songs sheet's Find) has no status bar over it: its bar is the sheet's own row,
     // kSheetBarHeight high, with the circle centred in it.
