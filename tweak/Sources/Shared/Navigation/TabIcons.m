@@ -38,14 +38,11 @@ static id privateAssetManager(void) {
     return mgr;
 }
 
-UIImage *SGSymbolImage(NSString *name) {
+UIImage *SGSymbolImageWithConfig(NSString *name, UIImageSymbolConfiguration *config) {
     if (!name.length) return nil;
-    static UIImageSymbolConfiguration *config;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        config = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightSemibold];
-    });
-    UIImage *image = [UIImage systemImageNamed:name withConfiguration:config];
+    UIImage *image = config
+        ? [UIImage systemImageNamed:name withConfiguration:config]
+        : [UIImage systemImageNamed:name];
     if (image) return image;
 
     SEL privateSel = NSSelectorFromString(@"_systemImageNamed:withConfiguration:allowPrivate:");
@@ -59,9 +56,18 @@ UIImage *SGSymbolImage(NSString *name) {
         @synchronized (assetMgr) {
             image = ((UIImage *(*)(id, SEL, NSString *))objc_msgSend)(assetMgr, @selector(imageNamed:), name);
         }
-        if (image) image = [image imageByApplyingSymbolConfiguration:config] ?: image;
+        if (image && config) image = [image imageByApplyingSymbolConfiguration:config] ?: image;
     }
     return image;
+}
+
+UIImage *SGSymbolImage(NSString *name) {
+    static UIImageSymbolConfiguration *config;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        config = [UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightSemibold];
+    });
+    return SGSymbolImageWithConfig(name, config);
 }
 
 NSString *SGTabIconSymbolName(UIView *icon) {

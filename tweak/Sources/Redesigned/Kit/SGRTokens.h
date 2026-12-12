@@ -63,6 +63,8 @@ typedef NS_ENUM(NSInteger, SGRMotion) {
     // A spring with no overshoot over 0.26 s, for the tab bar minimizing and expanding with the now playing card:
     // it happens many times a session, so it is quicker than a layout spring. At once under Reduce Motion.
     SGRMotionBar,
+    // A spring with subtle bounce over 0.38 s (damping 0.88), for the compact Apple Music-style bottom bar.
+    SGRMotionCompactBar,
 };
 // Runs `animations` with the motion's timing, or at once under Reduce Motion (except a fade, a response or an exit), and
 // always calls `completion`. Only transform, alpha and color belong in it while a page scrolls.

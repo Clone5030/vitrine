@@ -21,6 +21,9 @@ static const NSTimeInterval kLayoutDuration = 0.45, kPressDuration = 0.32;
 // The tab bar's minimize runs on every scroll, so it is quicker than the 0.3 to 0.4 s Apple gives a
 // repositioning spring.
 static const NSTimeInterval kBarDuration = 0.26;
+// The compact Apple Music-style bar's spring, matching physical Liquid Glass dynamics.
+static const NSTimeInterval kCompactBarDuration = 0.38;
+static const CGFloat kCompactBarDamping = 0.88;
 static const CGFloat kPressDamping = 0.62;
 // A response lands within the press feedback's budget, on a curve that is most of the way there at once.
 static const NSTimeInterval kRespondDuration = 0.2;
@@ -111,7 +114,7 @@ BOOL SGRIncreaseContrast(void) {
 
 void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL finished)) {
     if (!animations) return;
-    if ((motion == SGRMotionLayout || motion == SGRMotionPress || motion == SGRMotionBar) && SGRReduceMotion()) {
+    if ((motion == SGRMotionLayout || motion == SGRMotionPress || motion == SGRMotionBar || motion == SGRMotionCompactBar) && SGRReduceMotion()) {
         [UIView performWithoutAnimation:animations];
         if (completion) completion(YES);
         return;
@@ -123,6 +126,9 @@ void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(B
             break;
         case SGRMotionBar:
             [UIView animateWithDuration:kBarDuration delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:options animations:animations completion:completion];
+            break;
+        case SGRMotionCompactBar:
+            [UIView animateWithDuration:kCompactBarDuration delay:0 usingSpringWithDamping:kCompactBarDamping initialSpringVelocity:0 options:options animations:animations completion:completion];
             break;
         case SGRMotionPress:
             [UIView animateWithDuration:kPressDuration delay:0 usingSpringWithDamping:kPressDamping initialSpringVelocity:0 options:options animations:animations completion:completion];

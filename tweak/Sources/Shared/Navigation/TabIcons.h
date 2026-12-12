@@ -14,6 +14,7 @@ UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color);
 // Resolves an SF Symbol by name, querying standard public symbols, UIKit's private symbol SPI,
 // and CoreGlyphsPrivate.bundle via _UIAssetManager. Falls back to nil if not found on this OS.
 UIImage *SGSymbolImage(NSString *name);
+UIImage *SGSymbolImageWithConfig(NSString *name, UIImageSymbolConfiguration *config);
 
 // The SF Symbol an SGTabIconView draws, nil for an Encore glyph or any other view. A bar that draws the symbol
 // itself (the redesign's UITabBar) takes it from here, so UIKit sizes it as it sizes every app's tab symbols.

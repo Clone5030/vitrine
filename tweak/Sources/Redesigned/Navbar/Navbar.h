@@ -7,6 +7,10 @@
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
 // Icons only on the glass bar. Off unless set; applies as soon as the bar lays out again.
 #define SGRKeyNavbarHideLabels @"spotifyglass.redesign.navbar.hideLabels"
+// 48 pt circles and scaled glyph proportions on the glass tab bar. Off unless set.
+#define SGRKeyNavbarCompact @"spotifyglass.redesign.navbar.compact"
+// Auto-split trailing tab (Search) on minimize to sandwich the mini player card. Off unless set.
+#define SGRKeyNavbarAutoSplit @"spotifyglass.redesign.navbar.autoSplit"
 // The pages fade to black under the glass bar (TabBar.x, SGRBarFade). On until switched off; applies as soon as the bar
 // lays out again. Off, Spotify's own fade stays hidden too: no fade at all.
 #define SGRKeyTabBarFade @"spotifyglass.redesign.tabbar.fade"
@@ -94,6 +98,12 @@ void SGRNavbarForgetTab(void);
 // comes back only at the top of the page or on a tap on its tab (TabBarMinimize.x). The glass bar always does.
 #define SGRKeyNavbarExpandOnScrollUp @"spotifyglass.redesign.navbar.minimize.expandOnScrollUp"
 BOOL SGRTabBarMinimized(void);
+// What the last SGRSetTabBarMinimized call asked for, updated immediately even when the animated layout is
+// deferred to the next run loop turn, so TabBarRoom.m treats a pending minimize as a minimized bar.
+BOOL SGRTabBarMinimizedTarget(void);
+// YES while TabBar.x is laying out the bars, so TabBarRoom.m leaves the room under Spotify's bar alone
+// and a change of room does not feed back into -[UIScrollView setContentOffset:].
+BOOL SGRTabBarIsTransitioning(void);
 // TabBar.x lays both bars out for it, the now playing bar in the same animation, at once; asked for inside an
 // animation, on the main queue's next turn (SGRTabBarMinimized changes then too). `animated` NO is a cut, made
 // at once.
