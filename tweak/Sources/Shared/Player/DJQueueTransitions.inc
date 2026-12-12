@@ -706,4 +706,5 @@ static void scheduleHandOver(void) {
         if ((now.duration - now.position) / speed > kHandOverLead) return;
         if (needsHandOver(now)) handOver();
     }];
+    sHandOverTimer.tolerance = 0.05;
 }

@@ -24,7 +24,6 @@ static const double kGap = 1.2;
 static const double kSpokenGap = 3;
 static const double kFade = 0.2;
 
-// The ring: its size, its ticks, and the dot.
 static const CGFloat kRingSize = 220;
 enum { kTicks = 60 };
 static const CGFloat kTickLength = 10, kTickWidth = 3, kDotSize = 18;
@@ -221,7 +220,7 @@ static BOOL headOffset(double *pitch, double *yaw) {
     _dot.position = CGPointMake(centre.x + _dotAt.x, centre.y + _dotAt.y);
 
     if (UIAccessibilityIsReduceMotionEnabled()) {
-        for (CAShapeLayer *tick in _ticks) tick.opacity = 0;
+        for (CAShapeLayer *tick in _ticks) if (tick.opacity) tick.opacity = 0;
         return;
     }
     double strength = MIN(1, distance / reach), toward = atan2(y, x), fade = exp(-dt / kTickFadeSeconds);

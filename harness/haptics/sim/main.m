@@ -30,6 +30,13 @@
 // Shared/Player/PlayerState.x, for SpeedPitch.x's SGSetPlayerSpeed: no player state here.
 @class SPTPlayerState;
 SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGAddPlayerStateObserver(id observer) { (void)observer; }
+// Core/SGLanguage.m: English only, without the translation tables.
+NSString *SGL(NSString *english) { return english; }
+// Redesigned/Pages/ModPageBar.x: the redesign's page bar is not in the harness.
+void SGDressPageBar(UIViewController *page) { (void)page; }
+void SGPlacePageBar(UIViewController *page) { (void)page; }
+void SGUndressPageBar(UIViewController *page) { (void)page; }
 
 static atomic_uint_fast64_t sg_frame;
 static double sg_generatorRate;

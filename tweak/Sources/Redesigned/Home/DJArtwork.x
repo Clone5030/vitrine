@@ -10,7 +10,6 @@
 
 static UIImage *SGRDJCover;
 static NSHashTable<UIView *> *SGRDJHolders;
-static NSInteger const SGRDJCoverTag = 0x444a43;
 static char SGRDJOverlayKey;
 static char SGRDJRegisteredHolderKey;
 static NSString *SGRDJCoverPath(void) {
@@ -68,7 +67,8 @@ static void SGRDJDraw(UIView *holder) {
         [SGRDJHolders addObject:holder];
         objc_setAssociatedObject(holder, &SGRDJRegisteredHolderKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (!SGRDJCover) SGRDJCover = [UIImage imageWithContentsOfFile:SGRDJCoverPath()];
+    // Read the file only before the first download: it is written only after SGRDJCover is set, so a later read finds nothing new.
+    if (!SGRDJCover && !SGRDJAsked) SGRDJCover = [UIImage imageWithContentsOfFile:SGRDJCoverPath()];
     if (!SGRDJCover) {
         SGRDJLoad();
 
@@ -76,7 +76,6 @@ static void SGRDJDraw(UIView *holder) {
     }
     if (!overlay) {
         overlay = [UIImageView new];
-        overlay.tag = SGRDJCoverTag;
         overlay.accessibilityIdentifier = @"SGR.DJArtwork";
         overlay.userInteractionEnabled = NO;
         overlay.accessibilityElementsHidden = YES;

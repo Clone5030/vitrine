@@ -7,6 +7,10 @@ on:
         description: "Direct link to a decrypted Spotify IPA"
         required: true
         type: string
+      pixie:
+        description: "Build in Pixie, the download manager (see docs/pixie.md)"
+        default: false
+        type: boolean
       upload_method:
         description: "Where to put the result"
         default: filebin

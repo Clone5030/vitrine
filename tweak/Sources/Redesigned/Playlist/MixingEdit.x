@@ -278,14 +278,12 @@ static void dressCustomize(UIView *button) {
     if (button.clipsToBounds) button.clipsToBounds = NO;
 }
 
-// "New effects are here": the card the promo sits in, #1F1F1F r=16.
 static void dressPromoCard(UIView *card) {
     glassBacking(card, &kPromoGlassKey, kCardRadius, kAllCorners, kMixDim);
 }
 
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
-    // The bar's buttons are made after the first layout.
     SGRPassSwiftController(@"PlaylistMixing_MixingUIImpl", @"MixingEditViewController", ^(UIViewController *c) { dressBar(c); });
     Class play = SGRSwiftClass(@"PlaylistMixing_MixingUIImpl", @"MixingPlayButtonView") ?: SGRPrivateSwiftClass(@"PlaylistMixing_MixingUIImpl", @"MixingPlayButtonView");
     if (!play) SGLog(@"class PlaylistMixing_MixingUIImpl MixingPlayButtonView not found, the Mix transition's Play button keeps Spotify's plate");

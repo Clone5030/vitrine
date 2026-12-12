@@ -172,7 +172,6 @@ static void clearLiftPlate(UIView *view) {
     if (view.layer.backgroundColor) view.backgroundColor = UIColor.clearColor;
 }
 
-// The plates in the windows now: the children of each window's plain holders.
 static void findLiftPlates(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
@@ -223,7 +222,6 @@ static void lookForLiftPlates(void) {
     });
     Class pill = SGRSwiftClass(@"PlaylistEditing_ElementsKit", @"PillStackView") ?: SGRPrivateSwiftClass(@"PlaylistEditing_ElementsKit", @"PillStackView");
     if (!pill) SGLog(@"class PlaylistEditing_ElementsKit PillStackView not found, the undo / redo pill gets its glass from the bar's passes only");
-    // The pill is made inside the bar's title control after the bar's own passes, so it is dressed by its own too.
     SGRPassView(pill, ^(UIView *v) { dressPill(v); });
     if (NSClassFromString(@"UIPreviewParameters")) %init(SGREditDrag);
 }

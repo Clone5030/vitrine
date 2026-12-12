@@ -23,7 +23,6 @@ static void showPhoto(UIImage *image) {
     if (field.solidBlack && SGRPlayerBackground() == SGRPlayerBackgroundPhoto) field.photo = image;
 }
 
-// Nil until the file has been decoded off the main thread; the player's field gets the picture then.
 UIImage *SGRPlayerPhoto(void) {
     if (!sg_loaded) {
         sg_loaded = YES;

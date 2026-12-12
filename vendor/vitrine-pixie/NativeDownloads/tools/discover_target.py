@@ -82,6 +82,9 @@ def discover(data, version, build):
     profile['cache_storage'] = cache_storage_profile(data, CATALOG, int(profile['cache_map']['owner_field'], 16))
     profile['export_layout'] = {'owner_descriptor': success_layout['owner_descriptor'],
                                 'guards': [success_layout['guard0'], success_layout['guard1'], *stream_layout]}
+    if 'helper_guard' in success_layout:
+        profile['export_layout']['helper_guard'] = success_layout['helper_guard']
+    profile['export_layout']['entry_guard'] = success_layout['entry_guard']
     allocator = CaveAllocator(data)
     native['setter_cave'] = hex(allocator.allocate(setter, 48, 16))
     # The current build uses a fixed key mode, but the generated validation

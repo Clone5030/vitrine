@@ -85,7 +85,6 @@ static SGProblem fellBack(void) {
                  UIDevice.currentDevice.systemVersion]];
 }
 
-// One problem is the alert's title and message; several are a paragraph each under a count.
 static void tell(NSArray<SGProblem> *list) {
     NSString *title = list.count == 1 ? list[0][0] : [NSString stringWithFormat:@"%lu things to know", (unsigned long)list.count];
     NSMutableArray<NSString *> *paragraphs = [NSMutableArray array];
@@ -143,7 +142,6 @@ static void offerCleanup(void) {
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
-// What about the install is worth saying.
 static NSArray<SGProblem> *installProblems(void) {
     NSMutableArray<SGProblem> *list = [NSMutableArray array];
     if (SGEeveeSpotifyInjected()) [list addObject:eevee()];

@@ -63,8 +63,6 @@ static BOOL tabPageShowing(void) {
 
 #pragma mark - the mod's own items
 
-// Drawn the way Spotify's own are, an Encore glyph or an SF Symbol at the glyphs' size
-// (Shared/Navigation/TabIcons.h).
 static UIView *iconView(NSDictionary *entry) {
     return SGTabIconView(entry[SGRNavbarIcon], [entry[SGRNavbarIconSet] isEqual:SGTabIconSetSymbols], itemColor());
 }

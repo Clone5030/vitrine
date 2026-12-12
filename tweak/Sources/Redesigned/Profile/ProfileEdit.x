@@ -38,7 +38,6 @@ static void glassCapsule(UIView *control, UILabel *label, const void *key, CGFlo
     if (!control || !label) return;
     CGFloat content = ceil([label sizeThatFits:CGSizeMake(CGFLOAT_MAX, height)].width);
     if (content < 1) return;
-    // The capsule is a subview that reaches past its control.
     SGRUnclipUpTo(control, ^BOOL(UIView *v) { return v.superview == bar; });
     SGRGlassCapsuleInside(control, key, CGSizeMake(content + 2 * padding, height), NO);
 }
@@ -49,7 +48,6 @@ static void dressBar(UINavigationController *navigation) {
     if (!content) return;
     if (bar.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
-    // Spotify's black behind the bar.
     UIView *backing = SGRChildNamed(bar, @"_UIBarBackground");
     if (backing && backing.alpha != 0) backing.alpha = 0;
 

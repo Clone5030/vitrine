@@ -4,9 +4,9 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=ios&logoColor=white" alt="iOS">
-  <img src="https://img.shields.io/badge/Spotify-9.1.78-1ED760?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.78">
-  <img src="https://img.shields.io/badge/9.1.88-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.88 supported">
-  <img src="https://img.shields.io/badge/9.2.0%20%7C%209.2.2%20%7C%209.2.4-likely%20works-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.2.0, 9.2.2 and 9.2.4 likely work">
+  <img src="https://img.shields.io/badge/Spotify-9.2.4-1ED760?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.2.4">
+  <img src="https://img.shields.io/badge/9.1.78%20%7C%209.1.88%20%7C%209.1.90-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.78, 9.1.88 and 9.1.90 supported">
+  <img src="https://img.shields.io/badge/9.2.0%20%7C%209.2.2%20%7C%209.2.6-likely%20works-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.2.0, 9.2.2 and 9.2.6 likely work">
   <img src="https://img.shields.io/badge/Objective--C-3A95E3?style=for-the-badge&logo=apple&logoColor=white" alt="Objective-C">
   <img src="https://img.shields.io/badge/GitHub_Actions-2671E5?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
   <img src="https://img.shields.io/badge/License-GPL_v3-blue?style=for-the-badge" alt="GPL-3.0">
@@ -32,7 +32,7 @@ decrypted IPA and signed with your own certificate.
 Vitrine is a fork of [spoti.pw](https://github.com/skopevoj/spoti.pw) by Vojtěch Škopek, taken from
 0.21.1 (commit `c790445`, 2026-09-23), the last version released under GPL-3.0, and modified since.
 
-Supported Spotify versions: **9.1.78**, **9.1.88** and **9.1.90**. **9.2.0**, **9.2.2** and **9.2.4** likely work.
+Vitrine is made for Spotify **9.2.4** and also supports **9.1.78**, **9.1.88** and **9.1.90**. **9.2.0**, **9.2.2** and **9.2.6** likely work.
 The mod hooks Spotify's own classes, which change between releases, so any other version may build and then break.
 
 | | |
@@ -47,7 +47,7 @@ to Spotify's own screens with everything else the mod adds on top. Both live in 
 
 ## Build it
 
-No IPA is distributed. Bring a decrypted **Spotify 9.1.78**, **9.1.88**, **9.1.90**, **9.2.0**, **9.2.2** or **9.2.4** IPA; you get an unsigned
+No IPA is distributed. Bring a decrypted **Spotify 9.1.78**, **9.1.88**, **9.1.90**, **9.2.0**, **9.2.2**, **9.2.4** or **9.2.6** IPA; you get an unsigned
 `vitrine-<mod version>.ipa` to sign with SideStore, Feather or any certificate signer. Releases have no `.deb`:
 injected by hand, the tweak alone misses the app changes the redesign needs (its glass tab bar), the Live
 Activity, Music Haptics in the background and Connect's local discovery, so build the IPA instead.
@@ -57,6 +57,9 @@ Activity, Music Haptics in the background and Connect's local discovery, so buil
 Fork the repo, enable Actions, run **Build IPA from your own Spotify IPA**. It takes a direct link to
 your decrypted `.ipa` and hands the built IPA back as a workflow artifact. No Mac needed; the link is
 masked in the log and the result stays in your fork.
+
+To build in [Pixie](docs/pixie.md), the download manager, tick **Build in Pixie** before you press
+**Run workflow**. The workflow runs on one of GitHub's macOS machines, so you still need no Mac.
 
 ### Build on a Mac
 
@@ -71,6 +74,8 @@ Put the decrypted `.ipa` in `ipa/`, then:
     make release    # out/vitrine-<version>.ipa, ready to sign
     make install    # the same, signed with your certificate and installed over USB or Wi-Fi
 
+Add `PIXIE=1` to either one to build in Pixie: `make release PIXIE=1`.
+
 `scripts/pipeline.sh <ipa> --no-flex --keep-watch` keeps Spotify's Apple Watch app (**untested**). Only its
 arm64 build survives decryption on an iPhone, so it can run only on an Apple Watch Series 9, Ultra 2 or newer, and
 it needs a signer that renames the Watch app to your App ID and signs it with a profile of its own that includes the
@@ -80,6 +85,25 @@ Watch. `make install` does not do that yet.
 `.signing.env.example` and fill it in.
 
 The first build spends a minute reading Spotify's flags out of your IPA. `make flags` regenerates it.
+
+### Install from Linux or Windows with xtool (**untested**)
+
+The build needs Xcode, so it can't run on Linux or Windows. Build the IPA with GitHub Actions instead (see
+**Build with GitHub Actions**), download the workflow artifact and unzip it to get `vitrine-<version>.ipa`. Then
+sign and install it with [xtool](https://xtool.sh), which runs on Linux and on Windows through WSL.
+
+Set up xtool by its [Linux guide](https://github.com/xtool-org/xtool/blob/main/Documentation/xtool.docc/Installation-Linux.md):
+Swift, `usbmuxd` and the xtool AppImage. Then run `xtool auth` to log in with your Apple ID. Skip the guide's
+`Xcode.xip` step: it is only for building apps. On WSL, pass the iPhone's USB through with
+[usbipd-win](https://github.com/dorssel/usbipd-win). Plug in the iPhone, trust the computer, then run:
+
+    xtool install vitrine-<version>.ipa
+
+Before the first launch, turn on Developer Mode (Settings → Privacy & Security; the switch appears after the
+install) and trust your Apple ID under Settings → General → VPN & Device Management. With a free Apple ID the app
+expires after 7 days; run `xtool install` again. A free Apple ID also allows only one App Group, so xtool may refuse
+the IPA, or the Live Activity and widgets may stop updating. A paid Apple Developer Program account avoids both
+limits. Tell us how it went in [the issues](https://github.com/My-Name-Is-Jeff/vitrine/issues).
 
 ### Signing
 

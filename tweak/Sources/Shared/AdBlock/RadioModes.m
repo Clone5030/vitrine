@@ -198,7 +198,12 @@ __attribute__((constructor)) static void SGRadioModesInstall(void) {
     id (*readState)(id, SEL) = (void *)method_getImplementation(stateMethod);
     IMP stateHook = imp_implementationWithBlock(^id(id value) {
         id state = readState(value, stateSelector);
+        // Spotify reads the state every frame and replaces the object when anything in it changes, so a player
+        // gives each state's evidence once: the state it last gave is kept on it, as the evidence is.
+        static char kReadKey;
+        if (state && objc_getAssociatedObject(value, &kReadKey) == state) return state;
         commandReasons(value, state);
+        objc_setAssociatedObject(value, &kReadKey, state, OBJC_ASSOCIATION_RETAIN);
         return state;
     });
     class_replaceMethod(player, stateSelector, stateHook, method_getTypeEncoding(stateMethod));

@@ -62,6 +62,9 @@ screens works under both. So the sources are four layers, each a directory of fe
     Redesigned/   the redesign; every %ctor starts with `if (!SGRedesignedUI()) return;`
     App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
 
+One exception: the Redesigned %ctors that register forced flags call `SGRedesignForceFlags` before the gate,
+because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h).
+
 `SGRedesignAvailable()` (Core/SGUIMode.h) says whether the OS has the redesign's material, iOS 26 and up:
 it is Liquid Glass, and `UIGlassEffect` is the system's, so on an older OS the glass calls fall back to a
 blur and the redesign runs untested against an older UIKit (issue #37, an iOS 17 scene-update watchdog).
@@ -883,7 +886,7 @@ App:
                    page offers both again. Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class), or the
                    installed Spotify version is outside both lists in Onboarding.h. SGSpotifySupportedVersions lists
-                   9.1.78 (the target version), 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.0, 9.2.2 and 9.2.4.
+                   9.2.4 (the target version), 9.1.78, 9.1.88 and 9.1.90. SGSpotifyLikelyWorksVersions lists 9.2.0, 9.2.2 and 9.2.6.
                    Environment.m also reports when a redesign below iOS 26 did not start or when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
                    UIDesignRequiresCompatibility, under the redesign), or NSSupportsLiveActivities or MusicHapticsSupported
@@ -1061,6 +1064,7 @@ Spotify's own through.
     make release    # the same without FLEX
     make install    # build without FLEX, sign with your certificate, install over USB or Wi-Fi
     make install FLEX=1   # the same with FLEX, which is what make trees reads through
+    make release PIXIE=1  # with Pixie (docs/pixie.md); build and install take PIXIE=1 too
     make quick      # rebuild only the tweak into the app the last make install made, sign, install (seconds)
     make trees      # record view trees screen by screen (FLEX build open on the phone, USB)
     make session    # clean trees, as many snapshots per screen as you like: Enter saves, n goes to the next screen
@@ -1090,8 +1094,11 @@ measured. The compatibility trade-off and details for review are in
 
 A build with FLEX in it (`make build`, `make install FLEX=1`) runs `Diagnostics/`: the tree server, the hang
 sampler, and the phone driver, which lets an agent on the Mac work the app without anyone touching the phone.
-The server listens on the phone's loopback only, 127.0.0.1:8085, which the Mac reaches through iproxy over
-USB and nothing on Wi-Fi reaches. `GET /tree` answers with the visible screen's view tree, as `make trees`
+The server listens on the phone's loopback, 127.0.0.1:8085, which the Mac reaches through iproxy over USB. A
+build with the driver also listens on port 8085 of the phone's Tailscale address, never on Wi-Fi or cellular,
+and answers there only to requests that also carry the `X-Phone-Token` header. The app logs the address and
+token at launch (`driver: tailnet listener on …, token …`). `PHONE_HOST=<that address> scripts/phone.py state`
+takes the token from `PHONE_TOKEN`, or else from a saved device log at `/tmp/claude-501/device.log`. `GET /tree` answers with the visible screen's view tree, as `make trees`
 records it. The driver adds `GET /<command>?<params>`, each answering JSON with `ok` and either what happened
 or an `error`. A command needs an `X-Phone-Driver` header, which a web page on the phone cannot send to the
 loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Driver: 1'`). It is compiled only with `SG_DRIVER=1`, which `scripts/pipeline.sh` sets for the builds that

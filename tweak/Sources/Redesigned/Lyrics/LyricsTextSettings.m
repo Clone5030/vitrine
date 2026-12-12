@@ -1,4 +1,3 @@
-// Drag the three texts of a line into size order, largest first.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"

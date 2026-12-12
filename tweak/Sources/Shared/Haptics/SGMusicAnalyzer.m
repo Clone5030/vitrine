@@ -81,7 +81,6 @@ static void resetBand(SGMusicBand *band) {
     band->armed = 1;
 }
 
-// A band is loud at its recent peak, or at the tuning's loud level when it has been quieter than that.
 static inline float loudDbOf(const SGMusicBand *band, const BandTuning *tuning) {
     return band->peakDb > tuning->loudDb ? band->peakDb : tuning->loudDb;
 }

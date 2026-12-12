@@ -25,8 +25,8 @@ can be given. `SGRedesignAvailable()` (`Core/SGUIMode.h`) says whether this OS h
 redesign runs only after a warning that it is untested there (`SGKeyRedesignUntested`, stored by
 `SGSetRedesignedUI` in `App/Pages.m`), and a launch with it that hangs (issue #37) is followed by one in
 the native look with both switches off. The native look's floor is iOS 16.1, which is
-Spotify 9.1.78's own. Vitrine is made for Spotify 9.1.78 and also supports 9.1.88 and 9.1.90. It likely works on 9.2.0, 9.2.2 and 9.2.4.
-Spotify 9.1.90 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
+Spotify 9.1.78's own. Vitrine is made for Spotify 9.2.4 and also supports 9.1.78, 9.1.88 and 9.1.90. It likely works on 9.2.0, 9.2.2 and 9.2.6.
+Spotify 9.2.6 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
 in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`, `SGSpotifyLikelyWorksVersions`), and the warning's text
 and About follow. The IPA build reads
 Spotify's flag table from the IPA it builds, and again when the version changes.
@@ -75,6 +75,74 @@ Rules:
 - Releases: Release Please (`.github/workflows/release.yml`). Commit as `feat:` / `fix:` (they bump
   `version.txt` and fill `CHANGELOG.md`; `chore:`, `refactor:` and `docs:` stay out). Merging its
   release PR tags `vX.Y.Z` and builds the tweak to check it compiles; nothing is attached. Never edit `version.txt` by hand.
+- A hook, timer or audio callback does no work while its feature is off, or while its setting has the value that
+  changes nothing (speed at 1x, an equalizer band at 0 dB). Make that test the first line, before any string, lookup,
+  lock or view walk. Hooks on `SPTPlayerState -position`, `SPTPlayerTrack -metadata`, `UISlider`, `UILabel`, layout
+  passes, `steady_clock::now` and render callbacks run many times a second, so they also keep their result: the
+  `-metadata` hook in `Shared/LyricsSources/LyricsHook.x` stores what it read on the track with the dictionary it read
+  it from, and reads again only when `%orig` returns another dictionary. After adding such an early return to one
+  hook, give the other hooks of the same Spotify class the same early return. To check one of these hooks, record
+  the simulator twice with `xctrace record --template 'Time Profiler' --attach <pid>`: with the feature off, the
+  hook's own frames should hold almost no samples; with it on, they should hold only the feature's work.
+- A result kept on one of Spotify's objects is right only while Spotify replaces that object when something in it
+  changes, and never changes it in place. Two hooks rely on this for the player state: `trackOf` in
+  `Shared/Player/SpeedPitch.x` keeps the playing track's URI on the state with `objc_setAssociatedObject`, and the
+  state hook in `Shared/AdBlock/RadioModes.m` keeps on each player the last state whose radio restrictions it
+  read, so it reads them once for each state. Prove such a result on every Spotify
+  version it ships to: add a temporary `NSLog` that also reads the value from Spotify again at each call and counts the calls
+  where the two differ, play through several track changes, read the count with `make log`, then remove the
+  `NSLog`. As of 2026-12-11 both were proved on Spotify 9.2.6 only; 9.2.4, 9.1.78, 9.1.88 and 9.1.90 are owed the same run.
+- Per-frame writes and reads from the system also happen only when the value can have changed. An animation rounds its value to a step too
+  small to see and skips the write when the rounded value is unchanged, so a view at rest is not written again:
+  `floatAt:` in `Shared/Lyrics/KaraokeLines.m`, which lifts each lyric word a little as it is sung, moves it in
+  steps of 1/8 pt. A list from a system service
+  is read once and the object found in it is kept for a set time: the `Known` struct in
+  `Shared/LiveActivity/LiveActivityBridge.swift` keeps the Live Activity for 10 s, so ActivityKit's list of activities is read at most once in 10 s.
+- A hook on a class that every screen uses (`UICollectionView`, `CALayer`) runs for objects the feature has nothing
+  to do with, even while the feature is on. After the feature-off test above, its next test is the cheapest one that
+  rules those objects out. The `UICollectionView -layoutSubviews` hook in `App/ModSettings.x` places the Mod Settings
+  row in Spotify's settings list: it compares the list's class with the class it recorded when it made the row, and
+  returns for every other list. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x` undoes
+  Spotify's paint on areas the redesign made transparent, and walks the superviews to learn whether the layer is in
+  one. A fully clear color needs no undoing, so the hook returns for it before the walk.
+- A block that observes `NSUserDefaultsDidChangeNotification` runs on every settings write in the app. Register it
+  with `queue:nil` (see Known traps), read the feature's setting on the posting thread, and dispatch to the main
+  thread only when that setting has a new value, as in `Shared/AnimatedArtwork/LockScreenStar.x`.
+- Write a setting only when the new value differs from the stored one. Every write posts
+  `NSUserDefaultsDidChangeNotification` and empties the memo in `Core/SGPrefs.m` through which the mod's settings
+  are read. `SGAutoEqOutputChanged` in `Shared/AudioEffects/AutoEq.m` stores the audio output's id only when the
+  output changed.
+- A repeating `NSTimer` gets a `tolerance` of 10% of its interval (0.1 s on a 1 s timer), so the system can fire it
+  together with other timers. A repeating GCD timer gets at least 10% as the leeway of `dispatch_source_set_timer`.
+  A short poll whose delay the user sees, and which ends on its own (the 0.1 s wait for a menu's rows in
+  `Redesigned/ContextMenu/ContextMenu.x`), keeps exact timing. A timer that only refreshes what is on screen returns at once while Spotify is in the background, as
+  `tick` in `Settings/SGModPage.m` does.
+- A walk over every view of a sheet or list tests classes with the cached helpers in `Core/SGViewTree.h`
+  (`SGClassIs`, `SGClassEndsWith`, `SGClassNamed`), not `NSStringFromClass`, which builds a new string for each view
+  on each pass: `clearFade` in `Redesigned/NowPlaying/ConnectGlass.x`. For one exact class, resolve it once with
+  `NSClassFromString` before the walk and compare pointers, as `glassPills` in `QueueGlass.x` does.
+- A file read into an in-memory cache from layout code is read at most once per launch. When the file is missing,
+  the cache stays empty and each later layout would read the disk on the main thread again. `SGRDJDraw` in
+  `Redesigned/Home/DJArtwork.x` reads the file only until it first starts the download; the download fills the
+  cache before it writes the file, so no later read could find anything new.
+- Work the user does not wait for runs at `QOS_CLASS_UTILITY` or lower. Keep `USER_INITIATED` and above for work
+  whose result the user waits to see (the photo the player shows behind the cover, the measuring of karaoke lyric
+  lines) and for audio and haptics that must land on the beat.
+- Each layer mask, layer shadow without a `shadowPath`, and blur view costs an offscreen render pass on every
+  frame in which it is on screen. A rectangle or rounded-rect clip uses `masksToBounds` with `cornerRadius`, not a
+  mask layer, and a shadow on a shape the code knows gets a `shadowPath` that is set again when the bounds change.
+  A gradient mask that fades content out has no cheaper form and is fine. The redesign's Liquid Glass is a blur the
+  look needs; do not stack a second blur view under or over it.
+- Work done only for a log line happens when what the line reports can have changed, not on every layout pass. The
+  pinned ⋯ button in `Redesigned/ContextMenu/ContextMenu.x` hit-tests the window for its log line only when the
+  button is added or its frame changes.
+- When profiling with the `xctrace` recording above: relaunch after turning a feature on, since most hooks are
+  installed at launch. Sampled times differ from one recording to the next, so to compare two versions of a code
+  path, count its events (writes, list reads) for both with a temporary `NSLog` in the same build and the same
+  recording. Time sampled under a hook while it waits in `%orig` or in Spotify's code is not the tweak's. The
+  mute command of `scripts/phone.py` (`gain 0`; the script drives the app on the phone and on the simulator) makes the tweak's audio render
+  callback scale every sample, so mute both recordings of a comparison or neither. Delete each `.trace` bundle
+  (the folder given to `--output`) once it is read; they can reach 800 MB.
 - Known traps: anything pushed onto Spotify's nav stack must conform to `SPTPageController`
   (`Settings/SGPage.m`). Setting `hidden` on views inside Spotify's `OverflowStackView` or its Encore
   stacks crashes, so use alpha. A `CADisplayLink` capped at 60 Hz drags the player's 120 Hz

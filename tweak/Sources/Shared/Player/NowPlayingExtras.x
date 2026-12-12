@@ -1,4 +1,3 @@
-// NowPlayingExtras.h says what this is and why it stores nothing of Spotify's.
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <objc/runtime.h>

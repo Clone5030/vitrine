@@ -2,8 +2,6 @@
 // every release newer than it -- a section per release and heading, a row per line, each opening the
 // commit it came from. Everything here is read out of what the last check stored (Update.m), so the
 // page draws whatever is known the moment it opens and asks GitHub only if the six hours are up.
-// A check that lands rebuilds it where it stands, which is what makes Check now worth having: the
-// changelog of a release nobody had heard of a second ago fills the page in without leaving it.
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -207,6 +205,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
     // it is written into the cell so that a reload never lands under a tap.
     [_ticker invalidate];
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(readStatus) userInfo:nil repeats:YES];
+    _ticker.tolerance = 0.1;
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
@@ -216,6 +215,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
 }
 
 - (void)readStatus {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         SGUpdateRow *row = [self rowAt:[self.tableView indexPathForCell:cell]];
         UILabel *label = (UILabel *)cell.accessoryView;

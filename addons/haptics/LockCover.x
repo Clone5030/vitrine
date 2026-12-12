@@ -214,7 +214,6 @@ static SGLockGestureAreaState sg_area;
     return NO;
 }
 
-// A player or a notification over the band is the list's.
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
     return [super pointInside:point withEvent:event] && ![self platterAt:point withEvent:event];
 }
@@ -242,7 +241,6 @@ static void tell(const char *name, int *token, uint64_t state) {
 
 static SGVLockTouchCatcher *sg_catcher;
 
-// The catcher where the lyrics are while MediaRemoteUI shows the large cover, gone when it does not.
 static void placeCatcher(void) {
     UIView *sheet = sg_sheet;
     BOOL wanted = sg_coverShowing && sheet.window && sg_area.lyricsShown && sg_area.lyricsBottom > sg_area.lyricsTop;

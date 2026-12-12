@@ -14,7 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$ROOT/.signing.env" ] && . "$ROOT/.signing.env"
 cd "$ROOT"
-: "${SIGN_P12:?set SIGN_P12 in .signing.env}" "${SIGN_PROFILE:?set SIGN_PROFILE in .signing.env}" "${SIGN_P12_PASSWORD:?set SIGN_P12_PASSWORD in .signing.env}"
+: "${SIGN_P12:?set SIGN_P12 in .signing.env}" "${SIGN_PROFILE:?set SIGN_PROFILE in .signing.env}" "${SIGN_P12_PASSWORD?set SIGN_P12_PASSWORD in .signing.env (empty for none)}"
 
 IN="${1:?usage: $0 <ipa or .app folder>}"
 # A folder is signed where it is, and zsign then re-signs only what changed since its last signing.
@@ -27,7 +27,7 @@ command -v zsign >/dev/null || { echo "missing zsign -> brew install zsign" >&2;
 # CFBundleIdentifier, so tapping the lock screen card then asks for a bundle that does not exist and
 # nothing opens. A wildcard App ID needs no rewrite: the entitlement takes the IPA's own bundle id.
 PROFILE_PLIST="$(mktemp)"
-security cms -D -i "$SIGN_PROFILE" > "$PROFILE_PLIST" 2>/dev/null
+security cms -D -i "$SIGN_PROFILE" > "$PROFILE_PLIST" 2>/dev/null || { echo "cannot read the profile $SIGN_PROFILE" >&2; exit 1; }
 APP_ID="$(plutil -extract Entitlements.application-identifier raw -o - "$PROFILE_PLIST" 2>/dev/null || true)"
 rm -f "$PROFILE_PLIST"
 APP_ID="${APP_ID#*.}"

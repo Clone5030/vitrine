@@ -11,10 +11,10 @@ int main(void) {
     assert(!step(&t, -90));          // a little way down: a finger resting
     assert(!step(&t, -77));
     assert(step(&t, -76));           // 24 down from the top: minimized
-    assert(step(&t, 600));           // further down
+    assert(step(&t, 600));
     assert(step(&t, 590));           // a jitter back up is not a scroll up
     assert(!step(&t, 576));          // 24 back up from the lowest point, mid-list: expanded
-    assert(!step(&t, 560));          // still going up
+    assert(!step(&t, 560));
     assert(step(&t, 584));           // down again from where it turned
     assert(step(&t, 2000));          // the foot
     assert(step(&t, 2080));          // pulled past it

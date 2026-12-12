@@ -1,6 +1,4 @@
 #!/bin/sh
-# Builds the Music Haptics harnesses for the Mac: SGMusicAnalyzer.m as the tweak compiles it under main.m, and
-# Native iOS's pure steps (SGHapticTrack.m and the protobuf reader) under track.m.
 set -e
 cd "$(dirname "$0")"
 mkdir -p build

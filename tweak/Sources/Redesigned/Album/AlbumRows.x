@@ -252,7 +252,6 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
 
 #pragma mark - the track number
 
-// Takes the number off, and gives the row's text its place and its full width back.
 static void restoreNumber(UIView *row) {
     UIView *text = objc_getAssociatedObject(row, &kTextKey);
     if (text) {
@@ -404,7 +403,6 @@ static void applyRow(UIView *cell, UIView *page) {
         noteBreak((UICollectionViewCell *)cell, NO);
         return;
     }
-    // The row, and every box the element framework wraps it in on the way back up to the cell.
     for (UIView *v = row; v; v = v.superview) {
         clearSurface(v);
         if (v == cell) break;

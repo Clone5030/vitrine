@@ -2,7 +2,6 @@
 #import <UIKit/UIKit.h>
 @class UIView, UIViewController;
 BOOL SGAlbumQueueIsAlbumURI(NSString *uri);
-BOOL SGIsPlaylistURI(NSString *uri);
 BOOL SGIsValidEntityURI(NSString *uri);
 NSString *SGSanitizeEntityURI(NSString *raw);
 

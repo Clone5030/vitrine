@@ -165,7 +165,6 @@ static CAGradientLayer *floorLight(CGPoint at, CGFloat size, UIColor *color, CGF
         layer.contentsScale = scale;
         [_field addSublayer:layer];
     }
-    // The voice's light on the floor, and the sound going out from it.
     CGPoint spot = CGPointMake(_radius, _radius - kVoiceRing * _radius);
     CAGradientLayer *pool = floorLight(spot, 0.7 * _radius, accent, 0.6);
     [_field addSublayer:pool];
@@ -305,7 +304,6 @@ static CAGradientLayer *floorLight(CGPoint at, CGFloat size, UIColor *color, CGF
     if (still && !_live && fabs(_angle) > 0.001) [self turnTo:0 seconds:0.6];
     CALayer *ring = _ripples.sublayers.firstObject;
     if (moving && ![ring animationForKey:@"ripple"]) {
-        // Three rings going out from the voice in turn, slowly, as sound does from where it comes from.
         CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
         grow.fromValue = @0.18;
         grow.toValue = @1;

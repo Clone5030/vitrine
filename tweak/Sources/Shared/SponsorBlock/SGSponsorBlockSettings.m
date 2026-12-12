@@ -1,4 +1,3 @@
-// Settings page and category metadata for SponsorBlock.
 // Ported from EeveeSpotify Reincarnated (GPL-3.0) and Spot-SponsorBlock-Extension.
 
 #import "Core/SGCore.h"

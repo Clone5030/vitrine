@@ -50,7 +50,6 @@ NSString *SGLocalFileCoverInURL(NSString *url);
 // Posted on the main thread after an edit is stored or forgotten, object the URI.
 extern NSNotificationName const SGLocalFileEditsDidChangeNotification;
 
-// EditInfoMenu.x: the editor for a local file, presented over `presenter`.
 void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri);
 
 // LocalCover.m: the file's own cover for a local track whose player shows Spotify's placeholder, from the

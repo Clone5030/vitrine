@@ -249,7 +249,6 @@ static SGLyricsResult *withTrack(SGLyricsResult *lyrics, id track) {
     return result;
 }
 
-// `match` is what the matcher goes by: Spotify's id, or a local file's names.
 static void ask(NSString *trackID, NSDictionary<NSString *, NSString *> *match, BOOL renewToken) {
     withToken(^(NSString *token) {
         if (!token) {
@@ -386,7 +385,6 @@ static void translationPage(NSString *token, NSString *commontrack, NSString *co
     });
 }
 
-// Each of the language's codes in turn, until one has lines.
 static void translationsIn(NSString *token, NSString *commontrack, NSArray<NSString *> *codes,
                            NSMutableDictionary<NSString *, NSString *> *found, void (^done)(NSInteger status)) {
     translationPage(token, commontrack, codes.firstObject, 1, found, ^(NSInteger status) {

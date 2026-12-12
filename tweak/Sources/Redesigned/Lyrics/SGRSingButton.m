@@ -82,15 +82,12 @@ static char kButtonGlassKey, kPanelGlassKey;
     UIView *buttonGlass = SGRGlassInside(self, &kButtonGlassKey, MIN(bounds.size.width, bounds.size.height));
     SGRShowGlass(buttonGlass, !_tucked);
     _ring.frame = bounds;
-    // Starting at the top and running clockwise, as a download ring does.
     CGFloat radius = MIN(bounds.size.width, bounds.size.height) / 2 - kRingInset - kRingWidth / 2;
     _ring.path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds)) radius:radius
                                             startAngle:-M_PI_2 endAngle:3 * M_PI_2 clockwise:YES].CGPath;
     if (_panel) SGRShowGlass([self placePanel], _panelShown);
 }
 
-// Goes with the host's controls, in the host's animation: the glass dematerializes, the glyph and the ring
-// fade, and an open slider goes with them.
 - (void)setTucked:(BOOL)tucked {
     _tucked = tucked;
     SGRShowGlass(SGRGlassInside(self, &kButtonGlassKey, MIN(self.bounds.size.width, self.bounds.size.height)), !tucked);

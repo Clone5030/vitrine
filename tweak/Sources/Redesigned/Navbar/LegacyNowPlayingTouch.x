@@ -16,14 +16,16 @@ BOOL SGRLegacyNowPlayingHeld(void) {
 - (void)sendEvent:(UIEvent *)event {
     if (event.type == UIEventTypeTouches) {
         if (!sg_playerTouches) sg_playerTouches = [NSHashTable weakObjectsHashTable];
-        CGRect player = SGRNowPlayingCardFrameIn((UIView *)self, NULL);
+        // Measured at the first new touch only: the moves of a scroll come here every frame and need no card frame.
+        CGRect player = CGRectNull;
         for (UITouch *touch in event.allTouches) {
             if (touch.window != (UIWindow *)self) continue;
             if (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled) {
                 [sg_playerTouches removeObject:touch];
-            } else if (touch.phase == UITouchPhaseBegan && !CGRectIsNull(player) &&
-                       CGRectContainsPoint(player, [touch locationInView:(UIView *)self])) {
-                [sg_playerTouches addObject:touch];
+            } else if (touch.phase == UITouchPhaseBegan) {
+                if (CGRectIsNull(player)) player = SGRNowPlayingCardFrameIn((UIView *)self, NULL);
+                if (!CGRectIsNull(player) && CGRectContainsPoint(player, [touch locationInView:(UIView *)self]))
+                    [sg_playerTouches addObject:touch];
             }
         }
     }

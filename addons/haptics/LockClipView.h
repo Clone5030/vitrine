@@ -11,7 +11,6 @@
 @interface SGVLockClip : UIView
 // The clip to play from its start, or nil for none; the same file again is let be.
 - (void)playClip:(NSURL *)clip;
-// Playing, or held on its frame.
 - (void)setPlaying:(BOOL)playing;
 // The song's still cover, drawn the same way, square, under the clip: shown alone with no clip, and until its first frame.
 - (void)showCover:(UIImage *)cover;

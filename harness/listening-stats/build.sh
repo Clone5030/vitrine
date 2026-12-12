@@ -1,5 +1,4 @@
 #!/bin/sh
-# Builds the listening stats harness for the Mac: SGPlayLog.m as the tweak compiles it, and main.m.
 set -e
 cd "$(dirname "$0")"
 mkdir -p build

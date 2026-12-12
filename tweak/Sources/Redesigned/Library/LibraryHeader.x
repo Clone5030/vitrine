@@ -50,6 +50,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "Redesigned/ContextMenu/SGRContextMenuRows.h"
+#import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/Search/Search.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
@@ -81,7 +82,6 @@ static UIView *childNamed(UIView *host, NSString *marker) {
 
 void SGRLibraryClearScrim(UIView *header) {
     if (!SGBelowiOS26()) {
-        // Preserve the existing native/26+ path exactly as before.
         vanish(childNamed(header, @"GradientView"));
         return;
     }
@@ -99,8 +99,8 @@ void SGRLibraryClearScrim(UIView *header) {
         fade.backgroundColor = UIColor.clearColor;
         CAGradientLayer *gradient = [CAGradientLayer layer];
         // The title starts around y=62 in Spotify's header and the chips
-        // start around y=110. The old fade had already lost much of its
-        // opacity where "Your Library" was drawn. Keep the top dark through
+        // start around y=110.
+        // Keep the top dark through
         // the beginning of the title, then dissolve across its lower half.
         // The fade's frame is still clipped at the REAL chip-row origin.
         // Reduce the heavy black cap, but let the softer darkening last
@@ -245,7 +245,9 @@ static const CGFloat kGroupPad = -2;
 
 static NSArray<UIView *> *placeRoot(UIView *header) {
     UIView *spotifyTitle = SGRFindByIdentifier(header, @"YourLibraryHeader.title", &kHeaderTitleKey);
-    SGRWatchLibraryCreateMenu(SGRFindByIdentifier(header, @"YourLibraryHeader.plus", &kPlusKey));
+    UIView *plus = SGRFindByIdentifier(header, @"YourLibraryHeader.plus", &kPlusKey);
+    SGRWatchLibraryCreateMenu(plus);
+    if (SGBelowiOS26()) SGRWatchLegacyLibraryCreateDropdown(plus);
     vanish(spotifyTitle);
     static const void *keys[] = {&kRecentsKey, &kSearchKey, &kPlusKey};
     NSMutableArray<UIView *> *trailing = controlsIn(header, @[

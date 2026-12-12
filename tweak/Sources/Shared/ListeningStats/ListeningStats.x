@@ -1,4 +1,4 @@
-// ListeningStats.h says what Listening stats is. This is the recording: PlayerState's observer is told
+// This is the recording: PlayerState's observer is told
 // when the track or playing changes, never the position, so a play's length is the wall-clock time it
 // spent playing, and it is written down when the next track takes over.
 //

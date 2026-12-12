@@ -287,15 +287,19 @@ static void stopRumble(NSTimeInterval at) {
     sg_rumbling = NO;
 }
 
-static BOOL startEngine(void) {
-    static BOOL supported, checked;
-    static double retryAt;
-    if (!checked) {
-        checked = YES;
+static BOOL hasHaptics(void) {
+    static BOOL supported;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
         supported = CHHapticEngine.capabilitiesForHardware.supportsHaptics;
         if (!supported) SGLog(@"music haptics: this device has no Taptic Engine for Core Haptics");
-    }
-    if (!supported) return NO;
+    });
+    return supported;
+}
+
+static BOOL startEngine(void) {
+    static double retryAt;
+    if (!hasHaptics()) return NO;
     NSError *error = nil;
     if (!sg_engine) {
         // Spotify's own session rather than a new one, and haptics only, so nothing touches its audio.
@@ -638,7 +642,6 @@ static void readLatency(void) {
     if (logged++ < 6) SGLog(@"music haptics: output latency %.0f ms, IO buffer %.0f ms, route %@", session.outputLatency * 1000, session.IOBufferDuration * 1000, session.currentRoute.outputs.firstObject.portType);
 }
 
-// Everywhere: on, and SpringBoard there to play.
 static BOOL everywhere(void) {
     return SGFlag(SGKeyMusicHapticsEverywhere, NO) && SGHapticRelayAvailable();
 }
@@ -646,7 +649,8 @@ static BOOL everywhere(void) {
 static void updateListening(void) {
     BOOL active = atomic_load(&sg_active);
     BOOL relay = !active && everywhere() && !SGHapticRelayQuiet();
-    BOOL listening = SGMusicHapticsOn() && (active || relay) && !atomic_load(&sg_systemCovers);
+    // In front, a device with no Taptic Engine has nothing to play, so the analyzer stays off.
+    BOOL listening = SGMusicHapticsOn() && (relay || (active && hasHaptics())) && !atomic_load(&sg_systemCovers);
     BOOL relayChanged = atomic_exchange(&sg_relay, relay) != relay;
     if (atomic_exchange(&sg_listening, listening) == listening) {
         if (relayChanged && sg_wake) dispatch_semaphore_signal(sg_wake);

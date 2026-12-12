@@ -98,7 +98,8 @@ static void controlActed(UIControl *control, ControlKind kind, BOOL wasPaused) {
 
 %hook UIControl
 - (void)sendAction:(SEL)action to:(id)target forEvent:(UIEvent *)event {
-    ControlKind kind = kindOf(self);
+    // With Controls off nothing is looked up: SGPlayFeedback would play nothing.
+    ControlKind kind = SGEnabled(SGKeyControlHaptics) ? kindOf(self) : ControlNone;
     if (kind == ControlNone || !isTap(event)) {
         %orig;
         return;
@@ -109,7 +110,7 @@ static void controlActed(UIControl *control, ControlKind kind, BOOL wasPaused) {
 }
 
 - (void)sendAction:(UIAction *)action {
-    ControlKind kind = kindOf(self);
+    ControlKind kind = SGEnabled(SGKeyControlHaptics) ? kindOf(self) : ControlNone;
     if (kind == ControlNone) {
         %orig;
         return;
@@ -166,18 +167,19 @@ static void scrubMoved(UISlider *slider) {
 %hook _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     BOOL tracking = %orig;
-    if (tracking) scrubBegan((UISlider *)self);
+    if (tracking && SGEnabled(SGKeyControlHaptics)) scrubBegan((UISlider *)self);
     return tracking;
 }
 
 - (BOOL)continueTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     BOOL tracking = %orig;
-    scrubMoved((UISlider *)self);
+    if (SGEnabled(SGKeyControlHaptics)) scrubMoved((UISlider *)self);
     return tracking;
 }
 
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     %orig;
+    if (!SGEnabled(SGKeyControlHaptics)) return;
     SGPlayFeedback(SGFeedbackRelease);
     static NSUInteger logged;
     if (logged++ < 3) SGLog(@"redesign haptics: scrubbed to %.2f of the song, %lu ticks", positionOf((UISlider *)self), (unsigned long)sg_scrubTicks);
@@ -204,7 +206,7 @@ static void pageDetent(UIScrollView *list, NSInteger *lastPage) {
 - (void)setContentOffset:(CGPoint)offset {
     %orig;
     static NSInteger lastPage;
-    pageDetent((UIScrollView *)self, &lastPage);
+    if (SGEnabled(SGKeyControlHaptics)) pageDetent((UIScrollView *)self, &lastPage);
 }
 %end
 
@@ -212,7 +214,7 @@ static void pageDetent(UIScrollView *list, NSInteger *lastPage) {
 - (void)setContentOffset:(CGPoint)offset {
     %orig;
     static NSInteger lastPage;
-    pageDetent((UIScrollView *)self, &lastPage);
+    if (SGEnabled(SGKeyControlHaptics)) pageDetent((UIScrollView *)self, &lastPage);
 }
 %end
 

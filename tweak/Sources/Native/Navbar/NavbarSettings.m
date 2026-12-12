@@ -58,7 +58,6 @@ static void appendTab(NSDictionary *tab) {
     SGRefreshTabBar();
 }
 
-// Split tabs: a switch per tab of the bar, on to set it apart at the trailing end.
 @interface SGSplitTabsPage : SGPage
 @end
 
@@ -331,9 +330,5 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 @end
 
 UIViewController *SGNavbarSettingsPage(void) {
-    return [SGNavbarPage new];
-}
-
-UIViewController *SGNavbarEditorPage(void) {
     return [SGNavbarPage new];
 }

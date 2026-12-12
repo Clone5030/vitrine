@@ -513,11 +513,10 @@ NSData *SGPatchBootstrap(NSData *body) {
 // not wrapped in a UCS envelope. Its wire layout is:
 //   AccountAttributesResponse { 1: repeated { 1: key (string), 2: AccountAttribute { 2: bool, 4: string } } }
 // That is exactly what patchAttributes() already handles (it is also field 3 of UcsResponse,
-// unpacked the same way). We parse it, apply the same forced/stripped tables and re-serialize.
+// unpacked the same way).
 NSData *SGPatchNebulaAttributes(NSData *body) {
     NSMutableArray<SGPBField *> *fields = SGPBParse(body);
     if (!fields) return nil;
-    // The repeated entries are field 1 in AccountAttributesResponse.
     NSDictionary<NSString *, id> *forced = forcedAttributes();
     NSMutableArray<SGPBField *> *out = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
@@ -526,7 +525,6 @@ NSData *SGPatchNebulaAttributes(NSData *body) {
             [out addObject:field];
             continue;
         }
-        // Each field-1 entry: { 1: key (string), 2: AccountAttribute { 2: bool, 4: string } }
         NSString *key = SGPBText(SGPBFirst(SGPBParse(field.payload), 1));
         if (!key || (!forced[key] && !stripped(key))) {
             [out addObject:field];
@@ -549,7 +547,6 @@ NSData *SGPatchNebulaAttributes(NSData *body) {
 NSData *SGPatchRemoteConfiguration(NSData *body) {
     NSMutableArray<SGPBField *> *fields = SGPBParse(body);
     if (!fields) return nil;
-    // field 1 = ResolveConfiguration, field 3 inside it = repeated AssignedValue
     NSData *result = SGPBEdit(body, @[@1], ^NSData *(NSData *resolveConfig) {
         return patchConfiguration(resolveConfig);
     });

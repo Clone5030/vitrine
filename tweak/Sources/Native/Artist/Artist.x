@@ -150,8 +150,9 @@ static CAGradientLayer *fadeMask(CALayer *host, NSArray<NSNumber *> *locations) 
         mask.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
         host.mask = mask;
     }
-    mask.locations = locations;
-    mask.frame = host.bounds;
+    // Every layout of the header comes here, so only a changed value is written.
+    if (![mask.locations isEqualToArray:locations]) mask.locations = locations;
+    if (!CGRectEqualToRect(mask.frame, host.bounds)) mask.frame = host.bounds;
     return mask;
 }
 

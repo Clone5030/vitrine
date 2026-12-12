@@ -1,4 +1,3 @@
-// The stretching hero of the album and artist pages (SGRStretchHero.h).
 #import "Core/SGCore.h"
 #import "SGRStretchHero.h"
 

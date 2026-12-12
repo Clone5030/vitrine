@@ -97,7 +97,6 @@ static void setFrame(UIView *view, CGRect frame) {
     if (view && !CGRectIsEmpty(frame) && !CGRectEqualToRect(view.frame, frame)) view.frame = frame;
 }
 
-// The stack Spotify arranges the header's buttons in: the first one above `button`.
 static UIView *rowOf(UIView *button, UIView *header) {
     for (UIView *v = button.superview; v && v != header; v = v.superview) {
         if ([v isKindOfClass:UIStackView.class]) return v;
@@ -105,7 +104,6 @@ static UIView *rowOf(UIView *button, UIView *header) {
     return nil;
 }
 
-// Installs `laidOut` on the view's own pass once, under `key`.
 static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) {
     if (!view || objc_getAssociatedObject(view, key)) return;
     objc_setAssociatedObject(view, key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -181,7 +179,6 @@ static void *kReadyContext = &kReadyContext;
         [self.content addSubview:_picture];
     }
 
-    // At the bottom, under the content's layer.
     _shadow = [CALayer layer];
     _shadow.hidden = YES;
     [self.layer insertSublayer:_shadow atIndex:0];
@@ -569,7 +566,6 @@ static void *kReadyContext = &kReadyContext;
     UIImage *image = _own ?: source.image;
     if (!image || source.bounds.size.width < kMinCover || _picture.image == image) return;
     _picture.image = image;
-    // The page's field takes its color from the same picture.
     SGRAlbumSetArtwork(self, image);
     static BOOL logged;
     if (late && !logged) {
@@ -728,7 +724,6 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     // whole line however many artists are on the album, so several of them open Spotify's own picker
     // (issue #56).
     [info showCreatorLink:parent];
-    // And the artist's picture before the name, the one Spotify draws at the start of the row.
     [info showCreatorPicture:SGRCreatorPicture(parent)];
 
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.

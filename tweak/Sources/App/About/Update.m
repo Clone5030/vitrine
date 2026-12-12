@@ -190,8 +190,6 @@ NSString *SGUpdateVersion(void) {
     return SGUpdateIsNewer(newest) ? newest : nil;
 }
 
-// What the Updates row shows on the right; the page's own ticker reads it while the page is open,
-// so the async check lands in the cell without anything having to be told about it.
 NSString *SGUpdateStatus(void) {
     if (!SGUpdateURL) return @"off";
     if (sg_running) return @"checking…";
@@ -235,25 +233,22 @@ NSArray<NSDictionary *> *SGUpdateReleasesFrom(NSData *data) {
     return entries.count > kKept ? [entries subarrayWithRange:NSMakeRange(0, kKept)] : entries;
 }
 
-static void ask(NSString *url, NSData *body, void (^done)(NSArray<NSDictionary *> *releases, NSInteger status, NSError *error)) {
+static void ask(NSString *url, void (^done)(NSArray<NSDictionary *> *releases, NSInteger status, NSError *error)) {
     NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     configuration.timeoutIntervalForRequest = 10;
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]
                                                            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                        timeoutInterval:10];
     [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
-    if (body) {
-        request.HTTPMethod = @"POST";
-        request.HTTPBody = body;
-        [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    }
-    NSURLSessionDataTask *task = [[NSURLSession sessionWithConfiguration:configuration]
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:configuration];
+    NSURLSessionDataTask *task = [session
         dataTaskWithRequest:request
           completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
         done(status == 200 ? SGUpdateReleasesFrom(data) : nil, status, error);
     }];
     [task resume];
+    [session finishTasksAndInvalidate];
 }
 
 void SGCheckForUpdate(BOOL force) {
@@ -281,5 +276,5 @@ void SGCheckForUpdate(BOOL force) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGUpdateCheckedNotification object:nil];
         });
     };
-    ask(SGUpdateURL, nil, finish);
+    ask(SGUpdateURL, finish);
 }

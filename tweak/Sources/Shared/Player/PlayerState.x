@@ -1,4 +1,3 @@
-// PlayerState.h names the hooks and why they are the ones.
 #import "Core/SGCore.h"
 #import "PlayerState.h"
 

@@ -89,7 +89,6 @@ static void refresh(UICollectionView *list, BOOL pass) {
     UIImage *shown = objc_getAssociatedObject(list, &kShownKey);
     UICollectionViewCell *cell = [list cellForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
     if (!cell) {
-        // Scrolled off screen keeps the color; only a list with nothing in it loses it.
         if (shown && (list.numberOfSections == 0 || [list numberOfItemsInSection:0] == 0)) {
             objc_setAssociatedObject(list, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             paint(list, nil);

@@ -41,7 +41,7 @@ static NSString *const kLegacyNetEase = @"spotifyglass.neteaseWordTiming";
 #pragma mark - the requests the sources share
 
 // Every request any source has lost to the network or to a server too busy to answer, counted so a
-// walk can tell "no source has lyrics" from "a source could not say". Only the first is kept.
+// walk can tell "no source has lyrics" from "a source could not say".
 static _Atomic NSUInteger sg_failures;
 
 BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) {
@@ -411,7 +411,6 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
     [SGTopController() presentViewController:sheet animated:YES completion:nil];
 }
 
-// One walk down the order for one track.
 @interface SGLyricsWalk : NSObject
 @property (nonatomic, copy) NSArray<NSString *> *order;
 @property (nonatomic) NSUInteger index;
@@ -711,13 +710,20 @@ NSInteger SGLyricsSpotifyHas(NSString *trackID) {
     }
 }
 
+static _Atomic unsigned sg_notesEpoch;
+unsigned SGLyricsNotesEpoch(void) { return atomic_load_explicit(&sg_notesEpoch, memory_order_relaxed); }
+void SGLyricsNotesEmptied(void) { atomic_fetch_add_explicit(&sg_notesEpoch, 1, memory_order_relaxed); }
+
 void SGLyricsNoteSpotifyHas(NSString *trackID, BOOL has) {
     setUp();
     if (!trackID.length) return;
     @synchronized (sg_spotifyHas) {
         NSNumber *noted = sg_spotifyHas[trackID];
         if (noted && noted.boolValue == has) return;
-        if (sg_spotifyHas.count >= kNotedTracks) [sg_spotifyHas removeAllObjects];
+        if (sg_spotifyHas.count >= kNotedTracks) {
+            [sg_spotifyHas removeAllObjects];
+            SGLyricsNotesEmptied();
+        }
         sg_spotifyHas[trackID] = @(has);
     }
 }

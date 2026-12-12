@@ -8,8 +8,7 @@
 // glass capsule; there is no ⋯ to carry (SGRDressBarPageBackOnly).
 //
 // The page is the mod's own, so it dresses its own bar (SGDressPageBar, called from SGPage's passes) instead of
-// being found by a hook on Spotify's controllers. The bar's own passes are watched too: UIKit makes its Back and
-// title again after the page's pass, as for the hosted pages (Kit/SGRPlainBar.x).
+// being found by a hook on Spotify's controllers.
 //
 // The page is a table, so the glass Back is a subview of what scrolls; SGPage calls SGPlacePageBar as the table
 // moves, which only puts the circle back at the top of the screen (SGRPlacePinnedBack places it from the window).
