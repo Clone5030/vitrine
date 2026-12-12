@@ -1,6 +1,4 @@
 #!/bin/sh
-# Builds the AirPods gestures simulator harness: HeadGestures.x through Logos, its page, the detector and
-# the Settings/ framework as they are in the tweak, main.m standing in for Spotify and the headphones.
 set -e
 SRC=$(cd "$(dirname "$0")/../../../tweak/Sources" && pwd)
 OUT=$(dirname "$0")/../build/sim   # under the gitignored build/ beside the Mac harness

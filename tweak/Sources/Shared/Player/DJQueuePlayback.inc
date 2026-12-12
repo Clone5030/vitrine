@@ -240,10 +240,6 @@ static id queueInCore(SPTPlayerTrack *track) {
 // Puts the user's next in the core's queue before the track playing ends, or takes out the one put there that is not the
 // next any more. Nothing is queued when the core comes to the user's next anyway (its voice then plays), on a voice, or for
 // a track dragged in from the hand-queued ones (that one is put first when its turn comes).
-// The DJ track a skip of ours was last sent to, and when: if the core plays a copy of it from its queue instead (one put
-// in before a launch), the copy is that track, not one queued by hand.
-static SPTPlayerTrack *sSkipTarget;
-static NSDate *sSkipAt;
 static id landAtSegmentEnd(SPTPlayerTrack *play);
 static SPTPlayerTrack *playedAfter(SPTPlayerTrack *current);
 static BOOL segmentSpent(SPTPlayerState *state);
@@ -421,8 +417,6 @@ static id advanceTo(SPTPlayerTrack *target, BOOL voiceFirst) {
         id landed = landAtSegmentEnd(target);
         if (landed) return landed;
     }
-    sSkipTarget = target;
-    sSkipAt = [NSDate date];
     if (next && !aheadThere && [baseUID(next.UID) isEqualToString:baseUID(target.UID)]) {
         // A copy put in ahead is not wanted when the core goes to the track itself.
         if (sAheadQueued) {

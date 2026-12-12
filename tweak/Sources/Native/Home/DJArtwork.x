@@ -8,7 +8,6 @@
 
 static UIImage *SGDJCover;
 static NSHashTable<UIView *> *SGDJHolders;
-static NSInteger const SGDJCoverTag = 0x444a43;
 static char SGDJOverlayKey;
 static char SGDJRegisteredHolderKey;
 static NSString *SGDJCoverPath(void) {
@@ -66,7 +65,8 @@ static void SGDJDraw(UIView *holder) {
         [SGDJHolders addObject:holder];
         objc_setAssociatedObject(holder, &SGDJRegisteredHolderKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (!SGDJCover) SGDJCover = [UIImage imageWithContentsOfFile:SGDJCoverPath()];
+    // Read the file only before the first download: it is written only after SGDJCover is set, so a later read finds nothing new.
+    if (!SGDJCover && !SGDJAsked) SGDJCover = [UIImage imageWithContentsOfFile:SGDJCoverPath()];
     if (!SGDJCover) {
         SGDJLoad();
 
@@ -74,7 +74,6 @@ static void SGDJDraw(UIView *holder) {
     }
     if (!overlay) {
         overlay = [UIImageView new];
-        overlay.tag = SGDJCoverTag;
         overlay.accessibilityIdentifier = @"SG.DJArtwork";
         overlay.userInteractionEnabled = NO;
         overlay.accessibilityElementsHidden = YES;
@@ -83,8 +82,6 @@ static void SGDJDraw(UIView *holder) {
         overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(holder, &SGDJOverlayKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // Avoid triggering repeated UIKit layout/compositing for unchanged artwork.
-    // The same overlay object is reused while its Spotify holder remains a DJ card.
     if (overlay.superview != holder) [holder addSubview:overlay];
     if (!CGRectEqualToRect(overlay.frame, holder.bounds)) overlay.frame = holder.bounds;
     if (overlay.image != SGDJCover) overlay.image = SGDJCover;

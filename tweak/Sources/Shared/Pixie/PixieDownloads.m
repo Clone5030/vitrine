@@ -24,7 +24,8 @@ typedef void (*SGPixieArtistPicker)(NSString *, NSString *, UIViewController *);
 static SGPixieArtistPicker artistPicker(void) {
     static SGPixieArtistPicker show;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ show = dlsym(RTLD_DEFAULT, "SAPShowArtistDownloads"); });
+    // Without Pixie's downloader there is no Pixie: a second failed lookup would search every image again (26 ms).
+    dispatch_once(&once, ^{ if (downloader()) show = dlsym(RTLD_DEFAULT, "SAPShowArtistDownloads"); });
     return show;
 }
 

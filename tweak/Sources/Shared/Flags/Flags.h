@@ -11,3 +11,5 @@ extern const NSUInteger SGFlagCount;
 
 UIViewController *SGAllFlagsPage(void);
 UIViewController *SGLabsPage(void);
+@class SGModSection;
+SGModSection *SGDJLabsSection(void);

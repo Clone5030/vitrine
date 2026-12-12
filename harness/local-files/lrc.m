@@ -73,7 +73,6 @@ int main(void) {
         CHECK(!SGImportedLRCFor(@"spotify:track:x", @"Halo", @"Someone else"));
         CHECK(!SGImportedLRCFor(@"spotify:track:x", nil, @"Beyoncé"));   // never without a title
 
-        // A taken name is numbered.
         CHECK([SGImportLRC(lrc(@"halo.lrc", sheet), nil, &error) isEqualToString:@"halo (2).lrc"]);
         CHECK(SGDeleteImportedLRC(@"halo (2).lrc"));
 
@@ -99,12 +98,10 @@ int main(void) {
         CHECK(found && !found.synced && found.karaokeLines.count == 2 && [found.title isEqualToString:@"Track 01"]);
         CHECK(!SGImportLRC(lrc(@"skip.lrc", @"[00:01]x"), @"spotify:track:z", &error) || !SGImportedLRCLinkedTo(@"spotify:track:z"));
 
-        // Deleting the file takes its link and its lyrics.
         CHECK(SGDeleteImportedLRC(plain));
         CHECK(!SGImportedLRCLinkedTo(other) && !SGImportedLRCFor(other, nil, nil));
         CHECK(![[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyImportedLRCLinks] count]);
 
-        // UTF-16 is read and kept as UTF-8.
         NSString *utf16 = SGImportLRC(fileNamed(@"wide.lrc", [@"[ti:Wide]\n[00:02.00]wide" dataUsingEncoding:NSUTF16StringEncoding]), nil, &error);
         NSString *kept = [NSString stringWithContentsOfFile:[documents stringByAppendingPathComponent:[@"Vitrine/Lyrics" stringByAppendingPathComponent:utf16]]
                                                    encoding:NSUTF8StringEncoding error:nil];

@@ -1,6 +1,4 @@
 #!/bin/sh
-# Builds the Live Activity page harness for the simulator: Shared/LiveActivity's page and its preview, the
-# Settings/ framework as they are in the tweak, stubs.m for the activity and the sleep timer.
 set -e
 SRC=$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)
 OUT=$(dirname "$0")/build

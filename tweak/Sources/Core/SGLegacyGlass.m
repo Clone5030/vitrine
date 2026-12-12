@@ -61,10 +61,6 @@ static NSArray *SGBackdropFiltersOf(CGFloat blur, BOOL saturate) {
     return filters;
 }
 
-static NSArray *SGBackdropFilters(CGFloat blur) {
-    return SGBackdropFiltersOf(blur, YES);
-}
-
 static CALayer *SGMakeBackdropLayer(id<CALayerDelegate> delegate) {
     CALayer *layer = [[NSClassFromString(@"CABackdropLayer") alloc] init];
     if (!layer) return nil;
@@ -72,7 +68,7 @@ static CALayer *SGMakeBackdropLayer(id<CALayerDelegate> delegate) {
     if ([layer respondsToSelector:setScale]) ((void (*)(id, SEL, double))objc_msgSend)(layer, setScale, 1.0);
     layer.rasterizationScale = 1.0;
     layer.delegate = delegate;
-    NSArray *filters = SGBackdropFilters(2.0);
+    NSArray *filters = SGBackdropFiltersOf(2.0, YES);
     if (filters.count) layer.filters = filters;
     return layer;
 }

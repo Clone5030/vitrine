@@ -1,6 +1,4 @@
 #!/bin/sh
-# Builds the Mod Settings harness for the simulator: App/ModSettings.x run through Logos, App/Pages.m and the
-# Settings/ framework as they are in the tweak, stubs.m for every page a row opens.
 set -e
 SRC=$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)
 OUT=$(dirname "$0")/build

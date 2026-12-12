@@ -4,9 +4,6 @@
 //
 //     Speed, Pitch & Reverb   opens the sliders in a popover from the ⋯ (SGPlayerShowSpeedPitchPanel): speed,
 //                             pitch, reverb and Pitch follows speed, as on Spotify's sheet (issue #14)
-//     Show Fluid Artwork, Show Animated Artwork, Show Visualizer
-//                             a button for each of the two the background is not, while it is one of the
-//                             three, named for what it switches to
 //     Lyrics Source           a song's lyrics from another source than the one the order chose (issue #67), in a
 //                             popover from the ⋯ that asks every source and lists each as it answers
 //     Lyrics timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps

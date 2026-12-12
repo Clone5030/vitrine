@@ -1,4 +1,3 @@
-// SGPlayLog.h says what the log holds and why it is a text file.
 #include <stdio.h>
 #include <time.h>
 #import "SGPlayLog.h"

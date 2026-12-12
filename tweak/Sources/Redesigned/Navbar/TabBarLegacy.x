@@ -45,7 +45,7 @@ static const CGFloat kNavPlatterHeight = 62;
 static const CGFloat kNavButtonHeight = 54;
 static const CGFloat kNavPlatterHeightIconOnly = 62;
 static const CGFloat kNavIconOnlyImageShift = 4; // adaptive (>4 tabs) fallback only
-static const CGFloat kNavItemSpacing = 0;  // another 2pt closer, without resizing the icons
+static const CGFloat kNavItemSpacing = 0;
 static const CGFloat kNavCircleSide = 48;   // fallback size for an apart circle outside compact mode
 static const CGFloat kNavCompactCircleSide = 62; // native compact platter: 54pt rest / 70pt pressed
 static const CGFloat kNavItemWidth = 90;    // fixed, so the capsule hugs its items instead of stretching them
@@ -280,7 +280,6 @@ static char kNavDimKey, kCircleDimKey;
 @interface SGRLegacyCircle : UIControl
 @property (nonatomic, strong, readonly) UIImageView *glyph;
 @property (nonatomic, copy) void (^onTap)(void);
-// The tab the circle stands for, and whether that is Create.
 @property (nonatomic, weak) UITabBarItem *item;
 @property (nonatomic) BOOL holdsCreate;
 // Shows or hides the circle; asked for inside an animation it moves in that animation.
@@ -1164,7 +1163,6 @@ static void syncLensAccent(SGRLegacyTabBar *bar, UIView *host, SGRLegacyLens *le
             [used addObject:coloredTitle];
         }
     }
-    // Remove stale mirrors from the one artwork surface.
     for (UIView *view in [artwork.subviews copy]) {
         if (([view isKindOfClass:UIImageView.class] || [view isKindOfClass:UILabel.class]) &&
             ![used containsObject:view]) [view removeFromSuperview];
@@ -1527,8 +1525,6 @@ static void alignTabContent(UITabBar *bar) {
 }
 
 // The lens provides its anchored (not raw-finger) horizontal target.
-// Declare the internal helper here instead of changing the public lens API.
-// The declaration itself sits above this implementation (see category below).
 // The selection is the nearest tab at every touch update; release switches Spotify's content like a plain tap.
 - (void)dragged:(SGRLegacyTabDragRecognizer *)g {
     UIView *stockBar = self.stockBar;
@@ -2370,7 +2366,6 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
         UIEdgeInsets wantInsets = hideLabels && !nativeTabLayout(bar)
             ? UIEdgeInsetsMake(kNavIconOnlyImageShift, 0, -kNavIconOnlyImageShift, 0) : UIEdgeInsetsZero;
         if (!UIEdgeInsetsEqualToEdgeInsets(item.imageInsets, wantInsets)) item.imageInsets = wantInsets;
-        // Nudge the caption towards its icon, not the capsule's bottom edge.
         UIOffset titleOffset = UIOffsetZero; // aligned with the 35pt native caption origin below
         if (item.titlePositionAdjustment.horizontal != titleOffset.horizontal ||
             item.titlePositionAdjustment.vertical != titleOffset.vertical) item.titlePositionAdjustment = titleOffset;
@@ -2390,7 +2385,6 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     if (rescanSelection && !bar.awaitingCreateClose && !selected && apartSource && !fold && !isCreateSource(apartSource) && isActive(apartSource)) bar.apartSelected = YES;
     // With the apart tab open the capsule has no tab selected (no pill).
     if (bar.apartSelected && !bar.awaitingCreateClose && bar.selectedItem) bar.selectedItem = nil;
-    // Glyphs of the selected and the other items are painted by paintGlyphs, from the bar's own layout.
     paintGlyphs(bar);
     // An icon view Spotify has not built yet is retried (40 times at most), counted per stock bar.
     NSNumber *retriesBox = objc_getAssociatedObject(stockBar, &kRetriesKey);

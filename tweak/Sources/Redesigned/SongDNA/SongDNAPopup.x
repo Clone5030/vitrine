@@ -65,7 +65,6 @@ static void dressPopup(UIView *popup) {
 %end
 
 %ctor {
-    // Below iOS 26 only: on iOS 26 the page keeps the look it has on main.
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
     Class popup = SGRSwiftClass(@"SongDNA_MapKit", @"DNAPopupView");
     if (!popup) {

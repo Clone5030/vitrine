@@ -57,7 +57,6 @@ static CHHapticEventParameter *parameter(CHHapticEventParameterID identifier, fl
     return [[CHHapticEventParameter alloc] initWithParameterID:identifier value:value];
 }
 
-// Whether a tap or the rumble may play now: not while the phone is locked with the lock screen switch off.
 static BOOL plays(void) {
     return sg_lockScreen || !sg_locked;
 }

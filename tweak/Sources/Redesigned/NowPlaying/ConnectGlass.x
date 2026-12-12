@@ -37,7 +37,7 @@ static void hideFade(UIView *view) {
 
 static void clearFade(UIView *sheet) {
     SGForEachView(sheet, ^(UIView *view) {
-        if ([NSStringFromClass(view.class) hasSuffix:kShapeViewSuffix]) hideFade(view);
+        if (SGClassEndsWith(view.class, kShapeViewSuffix)) hideFade(view);
     });
 }
 

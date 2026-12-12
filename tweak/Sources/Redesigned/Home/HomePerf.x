@@ -229,7 +229,7 @@ static BOOL isHomeTab(UIViewController *page) {
 %hook _TtC16Home_CarouselKit29TouchCancellingCollectionView
 - (void)layoutSubviews {
     %orig;
-    if ((UIView *)self != sg_list) return;
+    if (!probing() || (UIView *)self != sg_list) return;
     sg_listLayouts++;
     if (!sg_meter) sg_meter = [SGRHomeScrollMeter new];
     [sg_meter watch:(UIScrollView *)self];

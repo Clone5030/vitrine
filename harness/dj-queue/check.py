@@ -154,7 +154,6 @@ typedef struct { uint32_t mNumberBuffers; AudioBuffer mBuffers[2]; } AudioBuffer
 #import <mach/mach_time.h>
 static atomic_bool sg_djTransitionMuted;
 static atomic_uint_fast64_t sg_djMuteDeadline;
-static atomic_uint_fast64_t sg_djMutedBuffers;
 static const double kDJMuteMaxSeconds = 12;
 ''' + function('SGPlayerSetDJTransitionMuted') + function('djMuteActive') + function('SGPlayerDJTransitionMuted') + function('muteDJTransition')
     source = saved_source

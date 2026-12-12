@@ -180,7 +180,6 @@ static NSNumber *numberIn(id value) {
     }
 }
 
-// The lines shown let go, faded out where they are when `fading`; a new set comes in over them.
 - (void)dropLinesFading:(BOOL)fading {
     UIView *leaving = _stack;
     _stack = [[UIView alloc] initWithFrame:self.bounds];
@@ -271,8 +270,7 @@ static NSNumber *numberIn(id value) {
     [self checkAvailable];
 }
 
-// Where the song is now, as the lines are timed against it: the clock run on since it was heard, less the delay. A
-// clock of another song holds the lines where they were.
+// Where the song is now, as the lines are timed against it: the clock run on since it was heard, less the delay.
 - (double)songMs {
     if (_clockMs < 0 && !_held) return -1;
     if (_held || _clockTag != _tag) return _heldMs;
@@ -284,7 +282,6 @@ static NSNumber *numberIn(id value) {
 }
 
 - (void)checkAvailable {
-    // Held, the last song's lines stay up while the next one's come.
     BOOL available = _lines.count && _tag && (_clockTag == _tag || _held);
     if (available == _available) return;
     _available = available;
@@ -464,7 +461,6 @@ static NSNumber *numberIn(id value) {
     return view;
 }
 
-// Views for the lines in the view and just outside it; the ones further off are let go, a few made a frame.
 - (void)showLinesInSight {
     if (!_tops.count) return;
     CGFloat height = self.bounds.size.height, offset = _scroll.contentOffset.y;
@@ -481,7 +477,6 @@ static NSNumber *numberIn(id value) {
     }
     NSInteger count = (NSInteger)_lines.count;
     NSUInteger made = 0;
-    // Outward from the line sung, so the lines nearest it come first.
     NSInteger focus = MAX(_focus, 0);
     for (NSInteger step = 0; step < count * 2 && made < kLinesPerFrame; step++) {
         NSInteger index = focus + (step % 2 ? (step + 1) / 2 : -(step / 2));
@@ -541,7 +536,6 @@ static NSNumber *numberIn(id value) {
     [self holdBrowsing];
 }
 
-// The lines stay where the finger left them for kBrowseHold, then go back to the line sung.
 - (void)holdBrowsing {
     NSUInteger browse = ++_browse;
     __weak SGVLockLyrics *weakSelf = self;

@@ -89,7 +89,6 @@ static void touchTo(UITouch *touch, CGPoint point, UITouchPhase phase) {
     deliver(touch);
 }
 
-// A finger held at `point` for `seconds`, then lifted.
 void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds) {
     UITouch *touch = touchDown(window, point);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -97,7 +96,6 @@ void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds) {
     });
 }
 
-// A tap at `point`, down and up 0.08 s apart.
 void SGHarnessTap(UIWindow *window, CGPoint point) {
     SGHarnessHold(window, point, 0.08);
 }

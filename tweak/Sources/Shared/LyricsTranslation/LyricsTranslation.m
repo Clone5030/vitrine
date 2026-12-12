@@ -126,14 +126,15 @@ static NSString *geminiAnswer(NSDictionary *reply, NSString *speaker, NSString *
     if (![parts isKindOfClass:NSArray.class]) return nil;
     for (id part in parts) {
         if ([part isKindOfClass:NSDictionary.class]) {
-            NSNumber *thought = part[@"thought"];
-            if (thought && [thought boolValue]) continue;
+            id thought = part[@"thought"];
+            if ([thought respondsToSelector:@selector(boolValue)] && [thought boolValue]) continue;
             NSString *t = string(part[@"text"]);
             if (t.length) return t;
         }
     }
     for (NSInteger i = (NSInteger)parts.count - 1; i >= 0; i--) {
         id part = parts[i];
+        if (![part isKindOfClass:NSDictionary.class]) continue;
         NSString *t = string(part[@"text"]);
         if (t.length) return t;
     }
@@ -769,7 +770,6 @@ static void scanCompletedSongsInStream(NSString *accumulated,
         }
         if (arrayStart == NSNotFound) continue;
         
-        // Scan string-aware brackets to find matching ']'
         NSInteger depth = 0;
         BOOL inString = NO;
         BOOL escaped = NO;
@@ -1107,7 +1107,6 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
         }
         NSString *problem = nil;
         if (answered >= songs.count) {
-            // All songs in the chunk completed.
         } else if (error) {
             problem = error.code == NSURLErrorTimedOut
                 ? [NSString stringWithFormat:@"%@ timed out", who]

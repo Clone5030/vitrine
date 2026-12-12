@@ -372,7 +372,6 @@ static void check(OSStatus status, const char *what) {
     [self after:seconds do:^{ [self waitFor:condition every:seconds then:then]; }];
 }
 
-// The position Spotify shows against where in the mix what is heard is.
 // The state the lyrics read: the player's.
 - (SPTPlayerState *)lyricsState {
     return [(SPTEsperantoPlayer *)sg_player state];

@@ -20,8 +20,7 @@ static CGFloat barsOver(UIView *view) {
     if (!window) return 0;
     __block CGFloat top = CGFLOAT_MAX;
     SGForEachView(window, ^(UIView *v) {
-        NSString *name = NSStringFromClass(v.class);
-        BOOL bar = [name containsString:@"NowPlaying_BarPageImpl"] || [name isEqualToString:@"_TtC23NavigationUI_TabBarImpl10TabBarView"];
+        BOOL bar = SGClassNamed(v.class, @"NowPlaying_BarPageImpl") || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
         if (!bar || v.hidden || v.alpha < 0.01 || v.bounds.size.height < 1) return;
         top = MIN(top, [v convertRect:v.bounds toView:window].origin.y);
     });
@@ -32,7 +31,7 @@ static CGFloat barsOver(UIView *view) {
 
 static UIView *childOf(UIView *view, NSString *name) {
     for (UIView *sub in view.subviews) {
-        if ([NSStringFromClass(sub.class) isEqualToString:name]) return sub;
+        if (SGClassIs(sub.class, name)) return sub;
     }
     return nil;
 }

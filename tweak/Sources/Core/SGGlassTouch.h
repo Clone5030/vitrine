@@ -23,6 +23,5 @@ void SGGlassInteractiveVia(UIView *touched, UIView *host, UIView *pane);
 
 // Shared glass pill: the interactive spring belongs to `host`, but sibling
 // controls drawn above it must move with the lens. Weakly observes the peers;
-// no reparenting or touch-target changes are made. Optional, currently used
-// only by the grouped Library header buttons.
+// no reparenting or touch-target changes are made.
 void SGGlassInteractiveViaPeers(UIView *touched, UIView *host, UIView *pane, NSArray<UIView *> *peers);

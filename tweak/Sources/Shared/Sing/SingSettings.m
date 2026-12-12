@@ -188,7 +188,6 @@ UIViewController *SGSpatialVoiceSettingsPage(void) {
     self.tableView.tableHeaderView = _card;
 }
 
-// Handed back only when its size changes (SGFitNote's way: the table lays out again on every handing back).
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     UITableView *table = self.tableView;

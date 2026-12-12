@@ -29,10 +29,6 @@ NSURL *SGHapticAddonPackage(void) {
     return [NSBundle.mainBundle URLForResource:@"VitrineAddon" withExtension:@"deb"];
 }
 
-uint64_t SGHapticAddonInstalledBuild(void) {
-    return sg_installedBuild;
-}
-
 BOOL SGHapticAddonOutdated(void) {
     return sg_available && sg_installedBuild > 0 && sg_installedBuild < kSGRelayAddonBuild && SGHapticAddonPackage();
 }

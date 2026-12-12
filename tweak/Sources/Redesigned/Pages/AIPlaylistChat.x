@@ -160,7 +160,6 @@ static void dressBubble(UIView *bubble) {
     CGRect plate = plateOf(bubble);
     if (bubble.layer.mask) bubble.layer.mask = nil;
     clearPaint(bubble);
-    // No border of the bubble's own.
     if (bubble.layer.borderWidth > 0) bubble.layer.borderWidth = 0;
 
     UIView *glass = SGGlassFor(bubble, &kBubbleGlassKey);
@@ -282,7 +281,6 @@ void SGRAIPlaylistDressChat(UIView *page) {
         }
     }
     clearFadePlates(page);
-    // Views whose class has no pass of its own here are found by walking the page.
     if (sBubbleHooked && sCardHooked) return;
     SGForEachView(page, ^(UIView *view) {
         if (!sBubbleHooked && [view.superview.accessibilityIdentifier isEqualToString:kOverlayRow] && SGClassEndsWith(view.class, @"ChatBubble")) dressBubble(view);

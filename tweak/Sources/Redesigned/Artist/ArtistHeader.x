@@ -194,7 +194,6 @@ static UIView *containerOf(UIView *header) {
     return nil;
 }
 
-// The page's artist id, from its URI or its ⋯ button.
 static NSString *artistIDOf(UIView *header) {
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
     return SGRArtistID(SGRArtistPageOf(containerOf(header)), more.accessibilityIdentifier);
@@ -305,7 +304,6 @@ static CGFloat topBrightness(UIImage *image, CGSize shown) {
     if (!image || _picture.image == image) return;
     _picture.image = image;
     [self darkenScrimFor:image];
-    // The page's field takes its color from the same picture.
     SGRArtistSetArtwork(self, image);
     static BOOL logged;
     if (late && !logged) {

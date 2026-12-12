@@ -55,7 +55,6 @@ static UIViewController *playlistHeaderOf(UIView *view) {
 // Title, description, the creator row and the length share one column, and only the description
 // names a class of its own, so the column is reached through it and its rows go by what they hold.
 // The length is the last row rather than the second stack: a byline without faces is a stack too.
-// A row already hidden is passed over.
 static void applyColumn(UIView *header) {
     BOOL hideDescription = SGHidden(SGHidePlaylistDescription), hideCreator = SGHidden(SGHidePlaylistCreator);
     BOOL hideLength = SGHidden(SGHidePlaylistLength);
@@ -80,9 +79,7 @@ static void applyColumn(UIView *header) {
 
 // The identifier sits on the button, the stack arranges the action around it, so each switch hides
 // the action rather than the button and the row closes up behind it.
-// An action already hidden is passed over.
 static void applyActions(UIView *row) {
-    // The buttons with a switch on, looked for under each action in one walk.
     NSString *idents[kButtons];
     const void *keys[kButtons];
     NSUInteger count = 0;

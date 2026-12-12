@@ -20,7 +20,6 @@
 #import "Shared/Player/PlayerState.h"
 #import "LocalFiles.h"
 
-// Called for every track in every list many times a second: one prefix check for any other track.
 static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
     NSDictionary *edit = SGLocalFileEditFor(uri);
     if (!edit) return metadata;
@@ -82,8 +81,13 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
 %hook SPTPlayerTrack
 - (NSDictionary *)metadata {
     NSDictionary *metadata = %orig;
+    // Read for every track many times a second, and a track keeps its URI: whether it is a local file is kept on it.
+    static char kLocalKey;
+    NSNumber *local = objc_getAssociatedObject(self, &kLocalKey);
+    if (local && !local.boolValue) return metadata;
     NSString *uri = SGURIString(self.URI);
-    return SGLocalFileIs(uri) ? withEdit(metadata, uri) : metadata;
+    if (!local) objc_setAssociatedObject(self, &kLocalKey, local = @(SGLocalFileIs(uri)), OBJC_ASSOCIATION_RETAIN);
+    return local.boolValue ? withEdit(metadata, uri) : metadata;
 }
 %end
 

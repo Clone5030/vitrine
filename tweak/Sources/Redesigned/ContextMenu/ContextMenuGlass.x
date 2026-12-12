@@ -29,7 +29,7 @@ static UIView *platterIn(UIView *view, NSUInteger depth) {
 }
 
 static void styleNativeContext(UIView *list) {
-    if (!list.window || !SGBelowiOS26()) return;
+    if (!list.window) return;
     UIView *platter = platterIn(list, 0);
     if (!platter) return;
     UIView *glass = SGRMenuGlass(platter, &kContextGlassKey, SGRMenuDim);

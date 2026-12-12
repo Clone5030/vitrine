@@ -56,12 +56,12 @@ static void dress(UIViewController *page) {
     __block UILabel *label = nil;
     __block CGFloat bestDistance = CGFLOAT_MAX;
     SGForEachView(root, ^(UIView *view) {
-        NSString *name = NSStringFromClass(view.class);
-        if (legacy && [name isEqualToString:@"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView"]) {
+        Class cls = view.class;
+        if (legacy && SGClassIs(cls, @"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView")) {
             SGRGlassEncoreChip(view);
             return;
         }
-        if ([name hasSuffix:@"HeaderView"] && [name containsString:@"Browse_GenrePageImpl"]) {
+        if (SGClassEndsWith(cls, @"HeaderView") && SGClassNamed(cls, @"Browse_GenrePageImpl")) {
             if (view.backgroundColor && SGIsBaseSurface(view.layer.backgroundColor)) {
                 view.backgroundColor = UIColor.clearColor;
                 view.layer.backgroundColor = NULL;
@@ -71,12 +71,12 @@ static void dress(UIViewController *page) {
                 if (SGClassNamed(sub.class, @"GradientFillView")) SGRConceal(sub);
             return;
         }
-        if (![name hasSuffix:@"EncoreLabel"] || view.hidden || view.alpha < 0.05 ||
+        if (!SGClassEndsWith(cls, @"EncoreLabel") || view.hidden || view.alpha < 0.05 ||
             view.bounds.size.height <= 1 || view.bounds.size.height > 25) return;
         UIView *container = view.superview;
         while (container && container != root) {
-            NSString *parent = NSStringFromClass(container.class);
-            if ([parent hasSuffix:@"HeaderView"] && [parent containsString:@"Browse_GenrePageImpl"]) break;
+            Class parent = container.class;
+            if (SGClassEndsWith(parent, @"HeaderView") && SGClassNamed(parent, @"Browse_GenrePageImpl")) break;
             container = container.superview;
         }
         if (!container || container == root || container.bounds.size.height > 120 ||

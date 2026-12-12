@@ -90,7 +90,6 @@ static void dressCross(UIView *page) {
         dressCrossButton(view);
         unclipPath(view, page);
     });
-    // The chat under the header: its message, cards, field and the black behind them (AIPlaylistChat.x).
     SGRAIPlaylistDressChat(page);
 }
 

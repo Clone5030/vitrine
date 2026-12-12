@@ -400,7 +400,6 @@ CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point) {
     return MIN(1, MAX(0, (point.x - start) / (end - start)));
 }
 
-// Whether a tap at `point` in the duration unit's view seeks.
 BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
     // The AI DJ's unit keeps a slider in a hidden element on a live stream: nothing to seek there.
     if (!slider.window || !slider.enabled || ![slider isDescendantOfView:unit] || !SGShownUnder(slider, unit) || !CGRectContainsPoint(unit.bounds, point)) return NO;
@@ -546,7 +545,6 @@ static void durationLaidOut(UIViewController *unit) {
     watchSlider(host);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
-    // Whether Spotify's font has digits of one width shows in the descriptor's feature settings.
     if (!taken) return;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign player: monospaced times in %@ %.0fpt, features %@", taken.font.fontName, taken.font.pointSize, taken.font.fontDescriptor.fontAttributes[UIFontDescriptorFeatureSettingsAttribute]); });
@@ -559,7 +557,6 @@ static void durationLaidOut(UIViewController *unit) {
 }
 %end
 
-// The DJ unit is another class, hooked only when the build has it (see %ctor).
 %group SGRDJControlsDurationHooks
 %hook SGRDJControlsDurationUnit
 - (void)viewDidLayoutSubviews {

@@ -154,7 +154,6 @@ static OSStatus pullInto(SGSingEngine *engine, uint64_t at, uint64_t count, SGSi
     return noErr;
 }
 
-// The gains for a level: the vocals up to 1, then the rest down to nothing at 2.
 static void gainsFor(float level, float *vocals, float *other) {
     level = fmaxf(0, fminf(level, 2));
     *vocals = fminf(level, 1);
@@ -178,7 +177,6 @@ static Placement placementAt(float angle) {
                     : (Placement){{gainLeft, gainRight}, {0, delay}, {1, shadow}};
 }
 
-// The vocals' middle at `position`.
 static inline float middleAt(SGSingEngine *engine, uint64_t position) {
     uint64_t index = position % kRing;
     return (engine->vocalsLeft[index] + engine->vocalsRight[index]) * 0.5f;
@@ -591,7 +589,6 @@ void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator) 
 
 void SGSingEngineSetOn(SGSingEngine *engine, bool on) {
     bool was = atomic_exchange(&engine->on, on);
-    // Switched on again, it tries again with a full budget.
     if (on && !was) {
         atomic_store(&engine->freshBudget, true);
         atomic_store(&engine->gaveUp, false);

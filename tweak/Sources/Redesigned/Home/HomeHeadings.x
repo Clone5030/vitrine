@@ -160,7 +160,6 @@ static void keepInfoBesideTitle(UIView *heading, UILabel *mine, UILabel *theirs)
     if (!CGAffineTransformEqualToTransform(info.transform, move)) info.transform = move;
 }
 
-// Looks again once the layout has settled, while the heading has no label with text to hold the title on.
 static void restyleWhenReady(UIView *button) {
     if (objc_getAssociatedObject(button, &kHeldKey)) return;
     NSUInteger tries = [objc_getAssociatedObject(button, &kTriesKey) unsignedIntegerValue];

@@ -51,10 +51,9 @@ int main(void) {
         CHECK([SGLocalFileLyricsKey(uri) isEqualToString:renamed]);
         SGLocalFileSaveEdit(uri, @{@"title": @"One More Time"}, square(), YES);
         CHECK([SGLocalFileLyricsKey(uri) isEqualToString:renamed]);
-        CHECK(![NSFileManager.defaultManager fileExistsAtPath:cover]);   // the replaced cover is gone
+        CHECK(![NSFileManager.defaultManager fileExistsAtPath:cover]);
         cover = SGLocalFileCoverPath(SGLocalFileEditFor(uri));
 
-        // Another rename, another key.
         [NSThread sleepForTimeInterval:0.01];
         SGLocalFileSaveEdit(uri, @{@"title": @"One More Time (Live)"}, nil, YES);
         NSString *again = SGLocalFileLyricsKey(uri);

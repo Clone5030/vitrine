@@ -415,7 +415,6 @@ static NSArray<UITabBar *> *systemBarsIn(UIView *root) {
 
 extern __weak UIView *sgHarnessLitTab;
 
-// The item of the stock row named `title`.
 static UIView *stockItem(SGHarnessChrome *chrome, NSString *title) {
     for (UIView *item in SGRowIn(chrome.tabs.bar).arrangedSubviews) {
         for (UIView *sub in item.subviews) {
@@ -483,7 +482,6 @@ static void report(SGHarnessChrome *chrome, NSString *moment) {
     }
     for (UIView *v in found) [platters appendFormat:@" %@ %@", NSStringFromClass(v.class), NSStringFromCGRect([v convertRect:v.bounds toView:window])];
     NSLog(@"%@", platters);
-    // What a finger at the card's middle lands on, and the fade under the bars.
     if (!CGRectIsNull(card)) {
         UIView *hit = [window hitTest:CGPointMake(CGRectGetMidX(card), CGRectGetMidY(card)) withEvent:nil];
         NSLog(@"[harness] %@ touch at the card's middle lands on %@, in the now playing bar: %d", moment, NSStringFromClass(hit.class), [hit isDescendantOfView:chrome.npb]);
@@ -559,7 +557,6 @@ static void fling(SGHarnessChrome *chrome, CGFloat drag) {
     SGHarnessDrag(window, CGPointMake(200, from), CGPointMake(200, from - drag), 0.12);
 }
 
-// What the screen shows of a view: its presentation layer's frame in the window's.
 static CGRect shownFrame(UIView *view, UIWindow *window) {
     if (!view.window) return CGRectNull;
     CALayer *layer = view.layer.presentationLayer ?: view.layer, *top = window.layer.presentationLayer ?: window.layer;
@@ -651,7 +648,6 @@ static NSString *const kWatched[4] = {@"platter", @"glyph", @"split platter", @"
         last[i] = frame;
         if (!CGRectIsNull(frame)) [line appendFormat:@" | %@ x %.1f y %.1f w %.1f", kWatched[i], frame.origin.x, frame.origin.y, frame.size.width];
     }
-    // `timeline` logs every sample.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"timeline"]) NSLog(@"%@", line);
 }
 

@@ -278,7 +278,6 @@ static void advanceStalledEntityContent(UIView *header) {
         // compensate during this part of Spotify's animation.
         extra = 0;
     } else if (deltaScroll > 0.5) {
-        // Header position is stationary but scroll progresses downwards.
         extra = MIN(hero.bounds.size.height, extra + deltaScroll);
     } else if (deltaScroll < -0.5) {
         // Scroll back through exactly the extra travel before letting the

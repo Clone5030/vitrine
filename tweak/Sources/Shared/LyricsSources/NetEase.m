@@ -98,8 +98,6 @@ static void tryLyrics(NSArray<NSString *> *songs, NSUInteger index, void (^done)
     });
 }
 
-// A recording is only taken when its length is this close to the track's, so the words fall on the
-// same beat as the recording Spotify is playing.
 SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     void (^answer)(NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *lines) {
         if (!lines.count) {

@@ -150,6 +150,11 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
 
 static __weak UIView *sg_libraryCreateSource;
 static CFTimeInterval sg_libraryCreateAt;
+void SGRNoteLibraryCreateSource(UIView *source) {
+    if (!source.window) return;
+    sg_libraryCreateSource = source;
+    sg_libraryCreateAt = CACurrentMediaTime();
+}
 
 @interface SGRLibraryCreateTouch : NSObject <UIGestureRecognizerDelegate>
 - (void)markSource:(UILongPressGestureRecognizer *)touch;
@@ -158,8 +163,7 @@ static CFTimeInterval sg_libraryCreateAt;
 @implementation SGRLibraryCreateTouch
 - (void)markSource:(UILongPressGestureRecognizer *)touch {
     if (touch.state != UIGestureRecognizerStateBegan) return;
-    sg_libraryCreateSource = touch.view;
-    sg_libraryCreateAt = CACurrentMediaTime();
+    SGRNoteLibraryCreateSource(touch.view);
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture

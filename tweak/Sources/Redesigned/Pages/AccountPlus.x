@@ -25,7 +25,7 @@
 
 static char kDiscKey, kGlassKey, kFacepileGlassKey;
 
-// The disc: the one square plain view in the row with nothing in it, 40 to 80pt across. Found once; once it holds the glass it has a
+// Found once; once it holds the glass it has a
 // subview, so it is known from the row afterwards, not by its look.
 static UIView *plusDisc(UIView *row) {
     UIView *known = objc_getAssociatedObject(row, &kDiscKey);

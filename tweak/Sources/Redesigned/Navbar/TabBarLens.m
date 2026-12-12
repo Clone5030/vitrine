@@ -836,7 +836,6 @@ static CGPathRef newNormalCutoutPath(CGRect bounds, CGRect hole) {
     // The shader samples beyond the visible edge. Leave a protected band
     // before the outer rail, then fade into the undistorted center. This also
     // gates the icon-sampling pane: no displaced icon can protrude past the rim.
-    // Internal tab boundaries retain their refraction.
     CGFloat leftAlpha = MAX(0, MIN(1, (leftClearance - 20) / 18));
     CGFloat rightAlpha = MAX(0, MIN(1, (rightClearance - 20) / 18));
     // Keep the platter guard unchanged at Home / Create.
@@ -1284,8 +1283,6 @@ static CGPathRef newNormalCutoutPath(CGRect bounds, CGRect hole) {
 - (void)advance:(CGFloat)h {
     CGFloat dir = (_tL + _tR) / 2 - (_L + _R) / 2;
     BOOL moving = fabs(dir) > 0.75;
-    // Slightly lazier travel for short and long taps; directional drag still
-    // gets the tighter leading / softer trailing edge.
     // Make a released selection move a touch more leisurely than the live
     // finger-following spring. The held drag stays 1:1 and responsive.
     BOOL freeFlight = !_touching && fabs(dir) > 2;

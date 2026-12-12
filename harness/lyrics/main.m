@@ -295,7 +295,6 @@ static NSString *textsOf(NSArray<SGKaraokeLine *> *lines) {
     return [texts componentsJoinedByString:@" "];
 }
 
-// The tops of the line views there are, by line, as laid out (the scale a line is shown at left out).
 static NSArray<NSNumber *> *shownLines(SGRKaraokeView *karaoke) {
     return [[[karaoke valueForKey:@"shown"] allKeys] sortedArrayUsingSelector:@selector(compare:)];
 }

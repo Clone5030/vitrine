@@ -77,7 +77,6 @@ BOOL SGKaraokeReadsRightToLeft(NSString *text) {
     return first != NSNotFound && first < [text rangeOfCharacterFromSet:leftToRight].location;
 }
 
-// Laid against the right edge: a line written right to left, or a second voice's written left to right.
 BOOL SGKaraokeAlignsRight(SGKaraokeLine *line) {
     return (line.align == SGKaraokeAlignTrailing) != SGKaraokeReadsRightToLeft(SGKaraokeLineText(line));
 }
@@ -221,7 +220,9 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
 // x = 5 at the end of the word is 96 % of the way up.
 - (void)floatAt:(double)ms {
     double x = MAX(0, ms - _riseStart + kFloatLeadMs) / MAX(_riseEnd - _riseStart, kFloatMinMs) * 5;
-    CGFloat lift = kLift * (1 - (1 + x) * exp(-x));
+    // In steps of 1/8 pt, under half a pixel: a rising word is moved every other frame or so, and one that has
+    // landed not at all (the curve itself only comes to rest seconds after the word).
+    CGFloat lift = round(kLift * (1 - (1 + x) * exp(-x)) * 8) / 8;
     [self glowAt:ms];
     [self waveAt:ms];
     if (lift == _lift) return;
@@ -632,7 +633,6 @@ static SGKaraokeLayout *layOut(SGKaraokeLine *line, CGFloat width, SGKaraokeStyl
 // Where each line starts in the stack, from the heights alone. Measuring text is safe off the main
 // thread, and a song's worth of it is kept off it: the first card of a track lays out while the
 // player is opening, and a frame that measured every line then was a frame the animation lost.
-// Where each line starts in the stack, and one more: where the stack ends, which the credit follows.
 NSArray<NSNumber *> *SGKaraokeLineTops(NSArray<SGKaraokeLine *> *lines, CGFloat width, SGKaraokeStyle *style, CGFloat gap,
                                        NSArray<NSNumber *> **rooms) {
     NSMutableArray<NSNumber *> *tops = [NSMutableArray arrayWithCapacity:lines.count + 1];

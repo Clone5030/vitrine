@@ -30,7 +30,6 @@
 //
 // The hosted pages that are dressed by what they hold -- Messages, Settings and its sections, Listening stats, Your Premium
 // and the rest -- are listed in Kit/SGRPlainBar.x.
-//
 
 // Every hook installs only while Redesigned UI is on and below iOS 26, where the bars are the system's.
 // Threading: main thread only.

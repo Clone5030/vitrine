@@ -11,10 +11,6 @@
 // Nothing here is a control of the redesign's own making: the pinned ⋯ fires Spotify's ⋯ (SGRPinnedMore), so the menu is
 // Spotify's own sheet, which the redesign dresses; below iOS 26 no page's ⋯ opens the system menu (ContextMenu/ContextMenu.x).
 // Both of Spotify's ⋯ are concealed under the pinned one, not removed.
-//
-// The row of Follow / Message / Share under the name used to sit still under the pill as the page scrolled, though
-// nothing in the bar needs it any more: it fades out over the first kActionsFade points of scroll, followed from the
-// list's own -setContentOffset:.
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"

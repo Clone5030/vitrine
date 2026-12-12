@@ -176,7 +176,6 @@ def selftest():
         changed = "different" if key == "uri" else 2
         gs = occurrences(parse([line(1, 0, "start"), line(2, 2, **{key: changed})]))
         assert gs[-1].reason == key
-    # A new process, unavailable lyrics, nonfinite data and empty captures.
     assert occurrences([]) == []
     assert len(list(parse(["\x1b[32m" + lines[0] + "\x1b[0m"]))) == 1
     # Drift-free noise has a known fixed-offset RMS; a silent event cluster keeps its labels.

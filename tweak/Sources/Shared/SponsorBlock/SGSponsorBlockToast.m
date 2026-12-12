@@ -1,4 +1,3 @@
-// Toast HUD for SponsorBlock skips with an Undo action and prompt skip banners.
 // Ported from EeveeSpotify Reincarnated (GPL-3.0) and Spot-SponsorBlock-Extension.
 #import "SGSponsorBlockToast.h"
 #import "SGSponsorBlock.h"

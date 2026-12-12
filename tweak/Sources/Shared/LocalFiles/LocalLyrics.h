@@ -37,5 +37,4 @@ SGLyricsResult *SGImportedLRCFor(NSString *trackID, NSString *title, NSString *a
 // Posted on the main thread after an import or a delete.
 extern NSNotificationName const SGImportedLRCDidChangeNotification;
 
-// LocalLyricsPage.m
 UIViewController *SGImportedLRCPage(void);

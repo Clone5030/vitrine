@@ -33,7 +33,6 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
 #pragma mark - the capsule
 
 @interface SGGlassThumbView : UIView
-// How much bigger the held glass is, across and down (the slider's 1.5 and 1.35 unless set).
 @property (nonatomic) CGFloat liftX, liftY;
 - (void)setLifted:(BOOL)lifted;
 - (void)setPull:(CGFloat)pull;

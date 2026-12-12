@@ -1,4 +1,3 @@
-// The redesign's Library page of Mod Settings: one switch, read when the app starts (SGRestartNote).
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Library.h"

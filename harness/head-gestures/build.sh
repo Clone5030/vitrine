@@ -1,5 +1,4 @@
 #!/bin/sh
-# Builds the AirPods gestures harness for the Mac: SGHeadDetector.m as the tweak compiles it, and main.m.
 set -e
 cd "$(dirname "$0")"
 mkdir -p build

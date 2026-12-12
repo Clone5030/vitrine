@@ -61,9 +61,6 @@ UIViewController *SGHomeSettingsPage(void) {
             SGHideRow(@"Shortcuts grid", nil, SGHideHomeShortcuts),
             SGHideRow(@"Promo cards", nil, SGHideHomePromo),
             SGHideRow(@"Preview cards", nil, SGHideHomePreviews),
-            SGHideRow(@"DJ card", nil, SGHideHomeDJ),
-            SGKillRow(@"DJ button", @"ios-home-evopage-impl.idj_show_dj_button"),
-            SGKillRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
         ]),
     ];
     return [[SGModPage alloc] initWithTitle:@"Home & Library" intro:nil sections:sections footer:nil];

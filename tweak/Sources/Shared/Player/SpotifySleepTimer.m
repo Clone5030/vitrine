@@ -3,8 +3,8 @@
 // player core keeps that timer and pauses at its end; this only reads it off the player's state
 // (SPTPlayerState's sleepTimer, Headers/SPTPlayer.h) and never pauses or changes anything of Spotify's.
 //
-// A check four times a second runs while Spotify has a timer set, or while one is followed or has just gone
-// off; a player state observer, told of every state Spotify reports, starts and stops it. Over the last
+// A check runs while Spotify has a timer set, or while one is followed or has just gone off, four times a
+// second once the fade is near; a player state observer, told of every state Spotify reports, starts and stops it. Over the last
 // seconds before the time, or before the end of the track, the gain comes down. Once the timer is up (its
 // time came, the track it ended changed, Spotify paused or dropped the timer within a couple of seconds of
 // its end) the gain stays down until Spotify's pause has landed and comes back a second later, or 5 s on
@@ -40,7 +40,6 @@ typedef struct {
     NSUInteger type;
     long long atMs;
 } SGSpotifyTimer;
-// The timer followed, and one that went off.
 static SGSpotifyTimer sg_following, sg_wentOff;
 
 static BOOL sameTimer(SGSpotifyTimer a, SGSpotifyTimer b) {
@@ -118,6 +117,7 @@ static void follow(SPTPlayerState *state, SGSpotifyTimer timer, NSDate *at) {
     if (gain < 1 && !sg_lowered) SGLog(@"sleep timer: Spotify's, fading over %.0f s, %.1f s left", fade, left);
     if (gain < 1 || sg_lowered) SGPlayerSetGain(gain);
     sg_lowered = gain < 1;
+    if (!sg_lowered && left >= 0) SGSleepTimerPutOff(sg_check, left, fade, type == kEndOfTrack);
 }
 
 static void check(void);
@@ -186,6 +186,8 @@ static void check(void) {
 // A timer set or canceled changes none of what playerStateDidChange: is told about.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
     watch(state);
+    // A seek, a skip or a timer moved: a check put off for later comes now.
+    if (sg_check.fireDate.timeIntervalSinceNow > kCheckEvery) sg_check.fireDate = NSDate.date;
 }
 @end
 

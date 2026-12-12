@@ -100,7 +100,7 @@ static void fillFront(UIScrollView *list) {
 - (void)layoutSubviews {
     %orig;
     UIView *tilt = (UIView *)self;
-    if (tilt.bounds.size.width < kCoverMinWidth) return;
+    if (tilt.bounds.size.width < kCoverMinWidth || nothingToFill()) return;
     // In the list the front cell is the list's to fill; elsewhere, only inside the player, since album
     // pages show their covers in the same view.
     BOOL player = NO;
@@ -108,7 +108,7 @@ static void fillFront(UIScrollView *list) {
         if (isCoverCell(view)) return;
         player = player || SGClassNamed(view.class, @"NowPlaying");
     }
-    if (player && !nothingToFill()) fill(largestImageIn(tilt));
+    if (player) fill(largestImageIn(tilt));
 }
 %end
 

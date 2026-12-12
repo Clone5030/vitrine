@@ -339,7 +339,6 @@ static Step waitFor(double seconds) {
             return YES;
         },
     ]];
-    // Every action, through the nod's pull-down.
     [steps addObjectsFromArray:[self action:SGHeadActionNothing makes:@[] named:@"Nothing"]];
     [steps addObjectsFromArray:[self action:SGHeadActionSeekBack makes:@[@"seek 85"] named:@"Back 15 seconds"]];
     [steps addObjectsFromArray:[self action:SGHeadActionSeekForward makes:@[@"seek 110"] named:@"Forward 15 seconds, at most to the end"]];

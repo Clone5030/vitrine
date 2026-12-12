@@ -268,7 +268,6 @@ static BOOL holds(NSURLSessionTask *task, NSData *data) {
 
 static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *session, NSURLSessionTask *task, NSError *error, void (^finish)(NSError *)) {
     NSURL *url = task.currentRequest.URL;
-    NSString *path = url.path.lowercaseString ?: @"";
     NSMutableData *buffer = objc_getAssociatedObject(task, &kBufferKey);
     objc_setAssociatedObject(task, &kBufferKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (objc_getAssociatedObject(task, &kServedKey)) {
@@ -276,7 +275,10 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
         return;
     }
     SGAdBlockSawOne(@"Requests");
-    switch (classify(task)) {
+    SGNet kind = classify(task);
+    // Only the two that touch the request read its path.
+    NSString *path = kind == SGNetBlock || kind == SGNetPatch ? (url.path.lowercaseString ?: @"") : nil;
+    switch (kind) {
         case SGNetBlock:
             SGAdBlockCountOne(@"Requests");
             SGLog(@"answered %@ empty", path);
@@ -393,11 +395,10 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 %group Premium
 %hook NSURLSessionTask
 - (void)resume {
-    NSURL *url = self.currentRequest.URL ?: self.originalRequest.URL;
+    // The host and path are lowercased only for the requests the tests below can cancel.
+    NSURL *url = elapsed() > 30 ? (self.currentRequest.URL ?: self.originalRequest.URL) : nil;
     NSString *host = url.host.lowercaseString ?: @"";
-    BOOL spotify = has(host, @"spotify") || has(host, @"spclient");
-    // The path is lowercased only for the requests the tests below can cancel.
-    NSString *path = spotify && elapsed() > 30 ? url.path.lowercaseString ?: @"" : nil;
+    NSString *path = has(host, @"spotify") || has(host, @"spclient") ? (url.path.lowercaseString ?: @"") : nil;
     if (path && (has(path, @"deletetoken") || has(path, @"signup/public") || has(path, @"pses/screenconfig")
                  || isCustomize(path) || has(host, @"apresolve"))) {
         SGAdBlockSawOne(@"Requests");
@@ -416,6 +417,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 // rewrite, and the account stays free until the server changes the config (device 2026-09-21). So the two
 // go out without the question, and the server always answers in full.
 static NSURLRequest *unconditional(NSURLRequest *request) {
+    if (![request valueForHTTPHeaderField:@"If-None-Match"] && ![request valueForHTTPHeaderField:@"If-Modified-Since"]) return nil;
     NSString *host = request.URL.host.lowercaseString ?: @"";
     if (!(has(host, @"spotify") || has(host, @"spclient"))) return nil;
     NSString *path = request.URL.path.lowercaseString ?: @"";
@@ -423,7 +425,6 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
         || ((premium || offlineBackup) && isRemoteConfiguration(path))
         || (premium && (isBootstrap(path) || isCustomize(path)));
     if (!needsUnconditional) return nil;
-    if (![request valueForHTTPHeaderField:@"If-None-Match"] && ![request valueForHTTPHeaderField:@"If-Modified-Since"]) return nil;
     NSMutableURLRequest *plain = [request mutableCopy];
     [plain setValue:nil forHTTPHeaderField:@"If-None-Match"];
     [plain setValue:nil forHTTPHeaderField:@"If-Modified-Since"];

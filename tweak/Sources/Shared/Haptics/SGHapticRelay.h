@@ -170,8 +170,6 @@ BOOL SGHapticRelayAvailable(void);
 BOOL SGHapticEverywhereOffered(void);
 // The add-on's .deb inside Spotify.app, from the IPA build; nil in an install of Vitrine's .deb alone.
 NSURL *SGHapticAddonPackage(void);
-// The add-on's build as it answered, 0 before it has or when its answer carried none.
-uint64_t SGHapticAddonInstalledBuild(void);
 // Whether the add-on answered with an older build than the copy inside Spotify.
 BOOL SGHapticAddonOutdated(void);
 // Hands the copy inside Spotify to the package manager (the system's Open In, Save to Files among its choices), from

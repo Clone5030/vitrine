@@ -95,11 +95,9 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 
-// Whether the playing track has lyrics the player can show.
 BOOL SGRPlayerLyricsAvailable(void);
 // Whether the playing track has none: its grace is over and nothing is looking for them any more.
 BOOL SGRPlayerLyricsNone(void);
-// Whether the player is showing them.
 BOOL SGRPlayerLyricsOpen(void);
 // Hides a control that does not fit or while the lines are alone; records it in sg_faded when it fits.
 BOOL SGRPlayerLyricsFadeView(UIView *view, BOOL fits);
@@ -215,7 +213,6 @@ CGFloat SGRPlayerClipDim(CGFloat luminance, BOOL contrast, BOOL lyrics);
 
 #pragma mark - the Visualizer (PlayerVisualiser.m)
 
-// The background is the Visualizer.
 BOOL SGRPlayerVisualiserShowing(void);
 // Puts the hills on the field or takes them off as the background says, lays them out, and blurs them while the
 // lyrics are open. Called on every layout pass of the field (PlayerField.x), when the lyrics come or go

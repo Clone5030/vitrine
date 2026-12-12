@@ -11,6 +11,12 @@ void SGBiquadRun(const SGBiquad *sections, SGBiquadState *states, int count, flo
     for (int s = 0; s < count; s++) {
         SGBiquad q = sections[s];
         SGBiquadState state = states[s];
+        // A flat design (a band at 0 dB) hands each sample on as it is once what an earlier design left in its state
+        // has died away, so from then on it is not run. Dropping the state at once would click.
+        if (q.b0 == 1 && q.b1 == q.a1 && q.b2 == q.a2 && fabs(state.s1) + fabs(state.s2) < 1e-9) {
+            states[s] = (SGBiquadState){0};
+            continue;
+        }
         for (uint32_t i = 0; i < frames; i++) lane[i] = (float)SGBiquadTick(&q, &state, lane[i]);
         states[s] = state;
     }

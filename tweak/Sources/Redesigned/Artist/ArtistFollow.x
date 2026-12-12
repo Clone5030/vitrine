@@ -177,8 +177,6 @@ NSURL *SGRArtistURI(UIView *page, NSString *moreIdentifier) {
     SGRFollowWatch *watch = objc_getAssociatedObject(page, &kWatchKey);
     return watch.uri ?: artistURI(page, moreIdentifier);
 }
-// Whether the player is playing, not paused, in this artist's context: the state Spotify's own play button draws as
-// Pause (the context is logged once, so a different one shows).
 BOOL SGRArtistPlaying(UIView *page, NSString *moreIdentifier) {
     SPTPlayerState *state = SGPlayerState();
     NSString *artist = SGRArtistURI(page, moreIdentifier).absoluteString;

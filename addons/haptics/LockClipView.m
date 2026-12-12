@@ -195,7 +195,6 @@ static void edgeColors(CGImageRef image, UIColor **top, UIColor **bottom) {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
-// Its own top and bottom fade into the bands, so no edge of it shows.
 - (CAGradientLayer *)edgeMask {
     CAGradientLayer *mask = [CAGradientLayer layer];
     mask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
@@ -230,7 +229,6 @@ static void edgeColors(CGImageRef image, UIColor **top, UIColor **bottom) {
     [self load:clip];
 }
 
-// Out of a window, nothing is read or decoded; back in one, the clip asked for plays again unless the screen is dark.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (!self.window) [self load:nil];
@@ -248,7 +246,6 @@ static void edgeColors(CGImageRef image, UIColor **top, UIColor **bottom) {
     if (cover == _cover) return;
     BOOL had = _still.contents != nil;
     _cover = cover;
-    // One cover crossfades to the next rather than cutting to it.
     if (had && cover) {
         CATransition *crossfade = [CATransition animation];
         crossfade.type = kCATransitionFade;
@@ -264,7 +261,6 @@ static void edgeColors(CGImageRef image, UIColor **top, UIColor **bottom) {
     if (!_wanted) [self paintBands:cover.CGImage];
 }
 
-// Where the clip is drawn: its whole width the screen's, in the middle of the height.
 - (CGRect)fitted {
     CGRect bounds = self.bounds;
     if (_natural.width < 1 || _natural.height < 1) return bounds;
@@ -392,8 +388,6 @@ static void edgeColors(CGImageRef image, UIColor **top, UIColor **bottom) {
     });
 }
 
-// The last clip's layer faded out once the next one's first frame is read, or as the cover takes its place, and then
-// taken away.
 - (void)dropLeaving {
     AVSampleBufferDisplayLayer *leaving = _leaving;
     if (!leaving) return;

@@ -29,6 +29,7 @@ BOOL SGRContextMenuShows(UIView *view);
 BOOL SGRContextMenuShowsIn(UIView *view, UIView *root);
 
 void SGRWatchLibraryCreateMenu(UIView *source);
+void SGRNoteLibraryCreateSource(UIView *source);
 UIView *SGRTakeLibraryCreateSource(void);
 Class SGRLibraryCreateSheetClass(void);
 NSArray<SGRSheetRow *> *SGRReadLibraryCreateRows(UIView *root);

@@ -34,7 +34,6 @@ static CGFloat currentScale(void) {
     return SGRReduceMotion() ? 1 : kPausedScale;
 }
 
-// The child of the tilt view the size of the cover.
 static UIView *coverIn(UIView *tilt) {
     UIView *cover = [sg_covers objectForKey:tilt];
     if (cover.superview == tilt) return cover;

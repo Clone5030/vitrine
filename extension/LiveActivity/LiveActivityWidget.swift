@@ -150,7 +150,6 @@ private func lyricsActivity<A: ActivityAttributes, Card: View>(
             .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
         DynamicIsland {
-            // The row beside the camera: a note, and the sleep timer or whether it plays.
             DynamicIslandExpandedRegion(.leading) {
                 Image(systemName: "music.note")
                     .foregroundStyle(accentOf(context.state))
@@ -513,7 +512,6 @@ private struct QueueView: View {
                     .foregroundStyle(.white.opacity(0.6))
             }
             ForEach(Array(state.tracks.prefix(upNext).enumerated()), id: \.offset) { _, track in
-                // A tap skips ahead to the track.
                 Button(intent: SGPlayQueuedTrackIntent(track.uri)) {
                     (Text(track.title).fontWeight(.semibold) + Text("  " + track.artist).foregroundColor(.white.opacity(0.6)))
                         .font(.subheadline)
