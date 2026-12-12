@@ -125,11 +125,45 @@ static void chooseRow(NSString *track, SGRSourceRow *row) {
     else SGLyricsChooseAutomatic(track);
 }
 
+// The live dropdown's data belongs to the current track, not to the
+// UIAction that happened to open it. PlayerState publishes on main.
+static NSNotificationName const kLiveLyricsRowsChanged = @"Vitrine.LiveLyricsRowsChanged";
+@interface SGRLiveLyricsWatcher : NSObject <SGPlayerStateObserver>
+@property (nonatomic, copy) NSString *track;
+@end
+@implementation SGRLiveLyricsWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    NSString *track = SGKaraokePlayingTrack();
+    if (track == self.track || [track isEqualToString:self.track]) return;
+    self.track = track;
+    [NSNotificationCenter.defaultCenter postNotificationName:kLiveLyricsRowsChanged object:nil];
+}
+@end
+static void watchLiveLyrics(void) {
+    static SGRLiveLyricsWatcher *watcher;
+    static id offers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        watcher = [SGRLiveLyricsWatcher new];
+        watcher.track = SGKaraokePlayingTrack();
+        SGAddPlayerStateObserver(watcher);
+        offers = [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsOffersDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            if ([note.object isEqual:SGKaraokePlayingTrack()])
+                [NSNotificationCenter.defaultCenter postNotificationName:kLiveLyricsRowsChanged object:nil];
+        }];
+        (void)offers;
+    });
+}
 static UIMenu *ownedLyricsSourceRows(NSString *track) {
     NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    if (!track.length) {
+        UIAction *unavailable = [UIAction actionWithTitle:@"No song playing" image:nil identifier:nil handler:^(__unused UIAction *selected) {}];
+        unavailable.attributes = UIMenuElementAttributesDisabled;
+        return [UIMenu menuWithTitle:@"Lyrics Source" children:@[unavailable]];
+    }
     for (SGRSourceRow *row in sourceRows(track)) {
         UIAction *action = [UIAction actionWithTitle:row.title image:nil identifier:nil handler:^(__unused UIAction *selected) {
-            chooseRow(track, row);
+            if ([track isEqualToString:SGKaraokePlayingTrack()]) chooseRow(track, row);
         }];
         action.subtitle = row.subtitle;
         action.attributes = (row.asking || row.note) ? UIMenuElementAttributesDisabled : 0;
@@ -169,7 +203,7 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
     [header addSubview:title];
     self.tableView.tableHeaderView = header;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offersChanged:) name:SGLyricsOffersDidChangeNotification object:nil];
-    SGLyricsAskOffers(_track);
+    if (_track.length) SGLyricsAskOffers(_track);
     [self rebuild];
 }
 
@@ -191,7 +225,14 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
 // Automatic, checked while nothing is picked and naming what the order chose, then the sources in the order:
 // those with lines for the track, the one picked checked, and those still asked with a spinner.
 - (void)rebuild {
-    _rows = sourceRows(_track);
+    if (_track.length) {
+        _rows = sourceRows(_track);
+    } else {
+        SGRSourceRow *unavailable = [SGRSourceRow new];
+        unavailable.title = @"No song playing";
+        unavailable.note = YES;
+        _rows = @[unavailable];
+    }
     [self.tableView reloadData];
     [self.tableView layoutIfNeeded];
     // Every responding provider can add or remove a row. The hosted Legacy
@@ -237,7 +278,7 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    chooseRow(_track, _rows[path.row]);
+    if ([_track isEqualToString:SGKaraokePlayingTrack()]) chooseRow(_track, _rows[path.row]);
     if (self.presentingViewController) [self dismissViewControllerAnimated:YES completion:nil];
     else SGRDropdownDismissHosted(self);
 }
@@ -250,12 +291,19 @@ static UIAction *lyricsSourceItem(UIView *anchor) {
     __weak UIView *from = anchor;
     UIAction *open = [UIAction actionWithTitle:@"Lyrics Source" image:symbol(@"quote.bubble") identifier:SGRDropdownLyricsAction handler:^(UIAction *action) {
         if (SGBelowiOS26() && SGUseLegacyGlass()) {
-            SGLyricsAskOffers(track);
-            if (SGRDropdownPresentLiveRows(from, ^UIMenu *{ return ownedLyricsSourceRows(track); },
-                                          SGLyricsOffersDidChangeNotification, track)) return;
+            watchLiveLyrics();
+            __block NSString *asked = nil;
+            if (SGRDropdownPresentLiveRows(from, ^UIMenu *{
+                NSString *current = SGKaraokePlayingTrack();
+                if (current != asked && ![current isEqualToString:asked]) {
+                    asked = current;
+                    if (current.length) SGLyricsAskOffers(current);
+                }
+                return ownedLyricsSourceRows(current);
+            }, kLiveLyricsRowsChanged, nil)) return;
         }
         SGRLyricsSourcePanel *panel = [SGRLyricsSourcePanel new];
-        panel.track = track;
+        panel.track = SGKaraokePlayingTrack();
         panel.preferredContentSize = CGSizeMake(kSourcePanelWidth, 200);
         if (SGBelowiOS26() && SGRDropdownPresentAdaptiveContent(from, panel, panel.preferredContentSize)) return;
         SGPresentPopover(panel, from);
