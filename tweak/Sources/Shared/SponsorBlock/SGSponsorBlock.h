@@ -18,10 +18,10 @@
 #define SGSponsorBlockPromptDurationInfinite 65.0
 
 typedef NS_ENUM(NSInteger, SGSponsorBlockBehavior) {
-    SGSponsorBlockBehaviorSkip = 0,      // Auto-skip
-    SGSponsorBlockBehaviorPrompt = 1,    // Prompt
-    SGSponsorBlockBehaviorShowOnly = 2,  // Show only
-    SGSponsorBlockBehaviorOff = 3,       // Off
+    SGSponsorBlockBehaviorSkip = 0,
+    SGSponsorBlockBehaviorPrompt = 1,
+    SGSponsorBlockBehaviorShowOnly = 2,
+    SGSponsorBlockBehaviorOff = 3,
 };
 
 @interface SGSponsorBlockSegment : NSObject

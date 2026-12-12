@@ -1,4 +1,4 @@
-// The header's text and controls, the redesign's own. Laid out top down from where the content has to start
+// Laid out top down from where the content has to start
 // for its bottom to sit SGRHeaderInfoBottom above the view's.
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
@@ -236,8 +236,6 @@ static char kInfoGlassKey, kInfoDimKey;
 // pull or a tap through to the page under it.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
-    // The creator label is the width of the view, so the label itself answers a touch well away from the
-    // name; both it and the view answer only where the name is drawn.
     if (hit == self || hit == _creator) return [self sgr_creatorHit:point] ?: [self sgr_nameHit:point];
     return hit;
 }
@@ -288,7 +286,6 @@ static char kInfoGlassKey, kInfoDimKey;
     return label == _creator ? 4 : 2;
 }
 
-// The title's line: the picture's fitted height where there is a picture, the label's otherwise.
 - (CGSize)sgr_sizeOf:(UILabel *)label width:(CGFloat)text {
     if (label != _title || !_titleImage) return [label sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)];
     CGSize image = _titleImage.size;
@@ -310,9 +307,7 @@ static char kInfoGlassKey, kInfoDimKey;
     return changed;
 }
 
-// The creator line, tappable. The label is as wide as the view and centered, so the target is narrowed to
-// the text itself -- a tap either side of a short name belongs to the page under it, which a pull down
-// starts on. Spotify's own control stays concealed where it is and only fires.
+// Spotify's own control stays concealed where it is and only fires.
 - (void)showCreatorLink:(UIView *)control {
     _creatorLink = control;
     BOOL live = control != nil;

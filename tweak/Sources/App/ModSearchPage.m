@@ -133,7 +133,6 @@ static NSArray<NSString *> *tokens(NSString *text) {
     return words;
 }
 
-// The path to a row as it is shown: each part in the app language.
 static NSString *joined(NSArray<NSString *> *parts) {
     NSMutableArray *shown = [NSMutableArray array];
     for (NSString *part in parts) [shown addObject:SGL(part)];

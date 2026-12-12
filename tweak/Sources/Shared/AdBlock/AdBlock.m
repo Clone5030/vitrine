@@ -221,7 +221,6 @@ NSUInteger SGAdBlockChecked(NSString *label) {
     }
 }
 
-// Spotify leaving the screen writes what was counted since the last write.
 __attribute__((constructor)) static void saveChecksOnLeaving(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {

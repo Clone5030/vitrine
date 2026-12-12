@@ -2,7 +2,7 @@
 # commits since the last release). Merging it tags vX.Y.Z and makes the GitHub Release. The second job
 # builds the tweak on every push, with the Xcode build-ipa.yml uses, so a change that compiles only with a
 # newer SDK than that is caught before a release is cut from it. Nothing is attached: a .deb injected by hand
-# misses the app changes the redesign needs, so people build the full IPA (README). No IPA is built here.
+# misses the app changes the redesign needs, so people build the full IPA (README).
 name: Release
 
 on:
@@ -14,7 +14,9 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Forks have no releases to cut and no SG_FLAG_LIST secret for the build.
   release-please:
+    if: github.repository == 'My-Name-Is-Jeff/vitrine'
     runs-on: ubuntu-latest
     outputs:
       created: ${{ steps.release.outputs.release_created }}
@@ -24,6 +26,7 @@ jobs:
         id: release
 
   build:
+    if: github.repository == 'My-Name-Is-Jeff/vitrine'
     runs-on: macos-latest
     env:
       THEOS: ${{ github.workspace }}/theos
@@ -55,6 +58,5 @@ jobs:
       - name: Build
         run: env -u MAKELEVEL gmake -C tweak clean package
 
-      # Vitrine Addon (addons/haptics) builds too, so a change to it is checked as the tweak is.
       - name: Build Vitrine Addon
         run: env -u MAKELEVEL gmake -C addons/haptics clean package THEOS_PACKAGE_SCHEME=rootless

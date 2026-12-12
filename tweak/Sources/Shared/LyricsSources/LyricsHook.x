@@ -531,6 +531,18 @@ static void completed(id delegate, NSURLSession *session, NSURLSessionTask *task
 
 #pragma mark - hooks
 
+// What the player-track hook did for one dictionary of a track, kept on the track.
+@interface SGTrackNote : NSObject {
+    @public
+    NSDictionary *metadata;
+    NSString *track;
+    unsigned epoch;
+    BOOL has;
+}
+@end
+@implementation SGTrackNote
+@end
+
 %group SGLyricsReplies
 
 %hook SPTDataLoaderService
@@ -570,16 +582,28 @@ static void completed(id delegate, NSURLSession *session, NSURLSessionTask *task
 %group SGLyricsEveryTrack
 
 // Spotify's own verdict is noted before it is overridden, for the donor to go by. The getter runs for
-// every track in every list many times a second, so it does a few lookups and nothing more.
+// every track in every list many times a second, so a track object whose dictionary was noted already
+// costs one lookup: its id, the verdict and the dictionary they came from are kept on it.
 %hook SPTPlayerTrack
 - (NSDictionary *)metadata {
     NSDictionary *metadata = %orig;
-    NSString *track = trackOf(self);
-    if (!track) return metadata;
-    BOOL has = [@"true" isEqual:metadata[@"has_lyrics"]];
-    SGLyricsNoteSpotifyHas(track, has);
-    SGKaraokeRememberTrack(self, track);
-    if (has || !SGLyricsMayHave(track)) return metadata;
+    static char kNotedKey;
+    unsigned epoch = SGLyricsNotesEpoch();
+    SGTrackNote *note = objc_getAssociatedObject(self, &kNotedKey);
+    if (!note || note->metadata != metadata || note->epoch != epoch) {
+        note = [SGTrackNote new];
+        note->metadata = metadata;
+        note->epoch = epoch;
+        note->track = trackOf(self);
+        note->has = [@"true" isEqual:metadata[@"has_lyrics"]];
+        if (note->track) {
+            SGLyricsNoteSpotifyHas(note->track, note->has);
+            SGKaraokeRememberTrack(self, note->track);
+        }
+        objc_setAssociatedObject(self, &kNotedKey, note, OBJC_ASSOCIATION_RETAIN);
+    }
+    NSString *track = note->track;
+    if (!track || note->has || !SGLyricsMayHave(track)) return metadata;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"lyrics: has_lyrics forced on, first for spotify:track:%@", track); });
     // The track keeps its metadata, so its forced copy is made once and kept beside the dictionary it copies.

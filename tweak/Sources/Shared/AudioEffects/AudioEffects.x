@@ -433,7 +433,8 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         what = [NSString stringWithFormat:@"reverb %@, %@", onOff(on), choice(SGDSPReverbPresetNames(), SGKeyDSPReverbPreset)];
     } else if ([effect isEqualToString:SGKeyDSPStereoWide]) {
         double level = SGDSPNumber(SGKeyDSPStereoWideLevel);
-        SGDSPEngineSetStereoWide(engine, on, level);
+        // At 50 it hands the sound on as it is, so it is not run; crossing 50 crossfades as the switch does.
+        SGDSPEngineSetStereoWide(engine, on && level != 50, level);
         what = [NSString stringWithFormat:@"stereo widening %@, %.0f%%", onOff(on), level];
     } else if ([effect isEqualToString:SGKeyDSPCrossfeed]) {
         SGDSPEngineSetCrossfeed(engine, on, (int)SGDSPNumber(SGKeyDSPCrossfeedMode));
@@ -469,9 +470,14 @@ static void applyAll(SGDSPEngine *engine) {
 // over, and now and then a summary.
 static void tend(void) {
     SGDSPEngine *engine = atomic_load(&sg_engine);
-    SGDSPEngineCollect(engine);
     static uint64_t faults, blocks, skipped;
     static CFAbsoluteTime summarized, skipsLogged;
+    // Nothing rendered since the last tick leaves nothing to free, reset or log.
+    static uint64_t seenBefore;
+    uint64_t seen = SGDSPEngineReadStats(engine, false).blocks + atomic_load(&sg_skipped);
+    if (seen == seenBefore && atomic_load(&sg_skipped) == skipped) return;
+    seenBefore = seen;
+    SGDSPEngineCollect(engine);
     SGDSPEngineStats stats = SGDSPEngineReadStats(engine, true);
     if (stats.faults != faults) {
         faults = stats.faults;

@@ -33,18 +33,9 @@ SGModRow *SGShownRow(NSString *title, NSString *subtitle, NSString *hideKey) {
     return row;
 }
 
-// A switch for something the mod adds rather than takes away: off until it is asked for.
 SGModRow *SGOptionRow(NSString *title, NSString *subtitle, NSString *key) {
     SGModRow *row = SGSwitchRow(title, subtitle, key);
     row.defaultOn = NO;
-    return row;
-}
-
-// A switch whose work is not finished: turning it on says so first, and offers the repo to anyone
-// who would rather fix it than live with it.
-SGModRow *SGUnstableRow(NSString *title, NSString *subtitle, NSString *key, NSString *warning) {
-    SGModRow *row = SGSwitchRow(title, subtitle, key);
-    row.warning = warning;
     return row;
 }
 
@@ -54,7 +45,6 @@ SGModRow *SGFlagRow(NSString *title, NSString *key) {
     return row;
 }
 
-// A flag Spotify ships on: the switch forces it off.
 SGModRow *SGKillRow(NSString *title, NSString *key) {
     SGModRow *row = SGFlagRow(title, key);
     row.forceOff = YES;
@@ -1059,10 +1049,12 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     // page again without it ever disappearing, so the old timer goes first.
     [_ticker invalidate];
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(tick) userInfo:nil repeats:YES];
+    _ticker.tolerance = 0.1;
 }
 
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
 - (void)tick {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     [self showRows:NO then:nil];
     [self readValues];
     for (UITableViewCell *cell in self.tableView.visibleCells) {
@@ -1333,7 +1325,6 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-// A UISwitch or an SGGlowSwitch, both answering isOn.
 // Reloads the table once no slider on it is under a finger. A reload mid-drag gave the dragged slider's cell to another
 // row, so the finger went on moving that row's slider instead (a Strength slider dragged just after the switch over it
 // was turned on handed the drag to the Strength slider above it).

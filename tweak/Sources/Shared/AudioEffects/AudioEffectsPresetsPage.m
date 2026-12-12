@@ -382,7 +382,6 @@ static BOOL headphoneInUse(void) {
     return section == SGDSPHeadphoneOutput && [self tableView:table numberOfRowsInSection:section] ? SGSectionFooterHeight(table, [self outputFooter]) : CGFLOAT_MIN;
 }
 
-// A remembered output's correction, by name.
 static NSString *correctionName(NSString *path) {
     return path.length ? SGAutoEqNameOf(path) : SGL(@"None");
 }
@@ -479,7 +478,6 @@ static NSString *correctionName(NSString *path) {
     }
     if (_applying || path.section == SGDSPHeadphoneOutput || path.section == SGDSPHeadphoneRemembered) return;
     if (path.section == SGDSPHeadphoneNone) {
-        // Only a headphone's correction is taken off: a curve of the user's own, with no headphone, stays.
         SGAutoEqTakeOff();
         [self reload:UITableViewRowAnimationNone];
         return;

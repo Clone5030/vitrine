@@ -11,6 +11,12 @@ static inline double SGRTabRollShift(
                     platterHeight * 0.5 - platterX);
 }
 
+static inline double SGRTabProgressInset(double radius, double clearance) {
+    radius = fmax(0, radius);
+    clearance = fmax(0, fmin(radius, clearance));
+    return radius - sqrt(fmax(0, clearance * (2 * radius - clearance)));
+}
+
 #endif
 
 #pragma once

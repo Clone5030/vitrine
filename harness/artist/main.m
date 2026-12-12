@@ -289,7 +289,6 @@ static NSArray<NSArray *> *musicList(void) {
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     UIView *stack = box(scroll, UIView.class, CGRectMake(0, 0, W, 3000), nil);
 
-    // the header, 568pt with the headline
     UIView *container = box(stack, MockTemplateKitHeaderContainer.class, CGRectMake(0, 0, W, 568), nil);
     UIView *element = box(container, UIView.class, collapsed ? CGRectMake(0, 468, W, 100) : container.bounds, nil);
     UIView *header = box(element, _TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView.class, element.bounds, nil);
@@ -349,7 +348,6 @@ static NSArray<NSArray *> *musicList(void) {
     UILabel *barName = label(bar, CGRectMake(80, 62, 242, 20), @"Shawn Mendes", 13, UIColor.whiteColor, @"Encore.Label");
     barName.textAlignment = NSTextAlignmentCenter;
 
-    // the tabs and, under them, the Music list
     UIView *tabs = box(stack, UIView.class, CGRectMake(0, 568, W, 2400), @"PCFFTabLayoutViewController.tabsViewAccessibilityID");
     UIView *strip = box(tabs, UIView.class, CGRectMake(0, 0, W, 44), @"Components.UI.TabsSectionHeading");
     for (int i = 0; i < 3; i++) {

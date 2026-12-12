@@ -45,8 +45,6 @@ __attribute__((constructor(101))) static void harnessClasses(void) {
     objc_registerClassPair(objc_allocateClassPair(UIViewController.class, kSettingsClass, 0));
 }
 
-// The `gated` page: a switch, ten rows of filler, then a headed and noted section whose twelve rows show only
-// while the switch is on, and a row that comes by itself once `later` is played.
 static BOOL sg_later;
 static NSString *const kGate = @"spotifyglass.harness.gate";
 

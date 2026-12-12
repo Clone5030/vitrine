@@ -1,4 +1,3 @@
-// Core SponsorBlock skipper conforming to SGPlayerStateObserver.
 // Ported from EeveeSpotify Reincarnated (GPL-3.0).
 
 #import <Foundation/Foundation.h>

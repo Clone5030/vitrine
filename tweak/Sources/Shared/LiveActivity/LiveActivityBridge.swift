@@ -25,19 +25,49 @@ public final class SGLiveActivityBridge: NSObject {
     // so a fresh one can be asked for at once.
     private static let ending = OSAllocatedUnfairLock(initialState: Set<String>())
 
+    // The activity last found or started, so that an update does not read ActivityKit's list (two reads, and two
+    // more to find the activity again) each time a line changes. The list is read again after kListFor, which is
+    // how long one ended from outside can go unnoticed.
+    private struct Known: Sendable {
+        let id: String
+        let listedAt: Date
+        let live: @Sendable () -> Bool
+        let update: @Sendable (ActivityContent<State>) async -> Void
+    }
+    private static let known = OSAllocatedUnfairLock<Known?>(initialState: nil)
+    private static let kListFor: TimeInterval = 10
+
+    private static func isLive<A>(_ activity: Activity<A>) -> Bool {
+        activity.activityState == .active || activity.activityState == .stale
+    }
+
+    private static func keep<A: ActivityAttributes>(_ activity: Activity<A>) where A.ContentState == State {
+        let kept = Known(id: activity.id, listedAt: Date(), live: { isLive(activity) }, update: { await activity.update($0) })
+        known.withLock { $0 = kept }
+    }
+
     private static var showing: [String] {
         let gone = ending.withLock { $0 }
-        return (live(Activity<SGLyricsAttributes>.activities) + live(Activity<SGLyricsWatchAttributes>.activities))
-            .filter { !gone.contains($0) }
+        if let known = known.withLock({ $0 }), Date().timeIntervalSince(known.listedAt) < kListFor,
+           known.live(), !gone.contains(known.id) {
+            return [known.id]
+        }
+        let old = Activity<SGLyricsAttributes>.activities.filter { isLive($0) && !gone.contains($0.id) }
+        let new = Activity<SGLyricsWatchAttributes>.activities.filter { isLive($0) && !gone.contains($0.id) }
+        if let first = old.first { keep(first) } else if let first = new.first { keep(first) } else { known.withLock { $0 = nil } }
+        return old.map(\.id) + new.map(\.id)
     }
 
     @objc public static var isShowing: Bool { !showing.isEmpty }
 
-    // When the one showing was asked for, kept across launches so one kept from a launch in the background is aged
-    // too. Nil when unknown.
+    // The one show() updates; nil when none is showing.
+    @objc public static var showingID: String? { showing.first }
+
+    // When the one showing (`id`) was asked for, kept across launches so one kept from a launch in the background is
+    // aged too. Nil when unknown.
     private static let startedKey = "spotifyglass.liveActivity.startedAt"
-    @objc public static var startedAt: Date? {
-        guard let id = showing.first, let stored = UserDefaults.standard.dictionary(forKey: startedKey),
+    @objc public static func startedAt(for id: String) -> Date? {
+        guard let stored = UserDefaults.standard.dictionary(forKey: startedKey),
               stored["id"] as? String == id else { return nil }
         return stored["at"] as? Date
     }
@@ -108,6 +138,7 @@ public final class SGLiveActivityBridge: NSObject {
     }
 
     private static func update(_ id: String, _ content: ActivityContent<State>) async {
+        if let known = known.withLock({ $0 }), known.id == id { return await known.update(content) }
         await Activity<SGLyricsAttributes>.activities.first { $0.id == id }?.update(content)
         await Activity<SGLyricsWatchAttributes>.activities.first { $0.id == id }?.update(content)
     }
@@ -186,13 +217,14 @@ public final class SGLiveActivityBridge: NSObject {
     // A new activity can only be requested while the app is in the foreground; an update works from the background.
     // One call per new state. View and tab are SGLiveActivityView's and SGLiveActivityTab's values;
     // titles, artists and URIs pair up by index, the tracks up next; timerEnd is nil without a timer.
+    // `id` is showingID's, read by the caller; nil starts one. False when none could start.
     @objc public static func show(view: Int, paused: Bool, line: String, nextLine: String,
                                   titles: [String], artists: [String], uris: [String],
                                   tab: Int, title: String, artist: String, shuffle: Bool, repeatMode: Int,
                                   timerEnd: Date?, timerEndOfTrack: Bool, timerEndOfAlbum: Bool,
                                   tint: String?, trackStart: Date?, trackEnd: Date?, pausedAt: NSNumber?, translation: String?,
                                   cover: Data?, textSize: Int, alignment: Int, noLyrics: Bool, withoutLyrics: Int,
-                                  colors: Int, accent: String?, progressBar: Bool) {
+                                  colors: Int, accent: String?, progressBar: Bool, showing id: String?) -> Bool {
         let tracks = titles.indices.map {
             SGLyricsAttributes.Track(title: titles[$0], artist: artists[$0], uri: uris[$0])
         }
@@ -212,25 +244,31 @@ public final class SGLiveActivityBridge: NSObject {
             log.notice("[spotifyglass] live activity: \(size, privacy: .public) bytes, sent without the cover")
         }
         let content = ActivityContent(state: state, staleDate: Date(timeIntervalSinceNow: staleAfter))
-        if let id = showing.first {
+        if let id {
             queue(.update(id, content, background: inBackground))
-            return
+            return true
         }
         guard canStart else {
             log.notice("[spotifyglass] live activity: activities are off for this app")
-            return
+            return false
         }
         do {
             let id: String
             if #available(iOS 18.0, *) {
-                id = try Activity.request(attributes: SGLyricsWatchAttributes(), content: content, pushType: nil).id
+                let activity = try Activity.request(attributes: SGLyricsWatchAttributes(), content: content, pushType: nil)
+                keep(activity)
+                id = activity.id
             } else {
-                id = try Activity.request(attributes: SGLyricsAttributes(), content: content, pushType: nil).id
+                let activity = try Activity.request(attributes: SGLyricsAttributes(), content: content, pushType: nil)
+                keep(activity)
+                id = activity.id
             }
             UserDefaults.standard.set(["id": id, "at": Date()], forKey: startedKey)
             log.notice("[spotifyglass] live activity: started \(id, privacy: .public)")
+            return true
         } catch {
             log.error("[spotifyglass] live activity: request failed: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 
@@ -238,6 +276,7 @@ public final class SGLiveActivityBridge: NSObject {
     @objc public static func end() {
         let ids = Activity<SGLyricsAttributes>.activities.map(\.id) + Activity<SGLyricsWatchAttributes>.activities.map(\.id)
         ending.withLock { $0.formUnion(ids) }
+        known.withLock { $0 = nil }
         queue(.end(ids, background: inBackground))
     }
 

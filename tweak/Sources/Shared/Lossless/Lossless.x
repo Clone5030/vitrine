@@ -34,6 +34,7 @@ static dispatch_queue_t sg_storeQueue;
     BOOL playing = state.isPlaying && !state.isPaused;
     if (playing && !_ticker) {
         _ticker = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) { [self tick]; }];
+        _ticker.tolerance = 0.2;
     } else if (!playing) {
         [_ticker invalidate];
         _ticker = nil;

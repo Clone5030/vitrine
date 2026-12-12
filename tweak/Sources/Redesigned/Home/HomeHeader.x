@@ -326,7 +326,6 @@ static UIView *glassIn(UIView *header) {
     return glass;
 }
 
-// Lays the pill out around the avatar, which stays Spotify's in its stack; the pill's leading edge.
 // The stack's place in the header with no transform on it (its center and bounds, which a transform leaves
 // alone): Spotify animates the stack in with a transform, and the one pass this ran in on a 440pt phone saw the
 // stack's frame half a width to the left, with no pass after to put the pill right.
@@ -432,6 +431,19 @@ static void turnRing(CALayer *ring, BOOL on) {
 
 static BOOL showFridayRing(void) {
     return legacyFridayEvidence() ? (isFriday() || sg_fridayAccent != nil) : refreshFridayAccentDay();
+}
+
+// showFridayRing for each scroll frame: the calendar is asked at most once a second, the accent read every time.
+static BOOL showFridayRingWhileScrolling(void) {
+    static CFTimeInterval askedAt = -1;
+    static BOOL friday;
+    BOOL legacy = legacyFridayEvidence();
+    CFTimeInterval now = CACurrentMediaTime();
+    if (askedAt < 0 || now - askedAt >= 1) {
+        friday = legacy ? isFriday() : refreshFridayAccentDay();
+        askedAt = now;
+    }
+    return friday || (legacy && sg_fridayAccent != nil);
 }
 
 static void layoutFriday(UIView *holder, CGSize size) {
@@ -1059,7 +1071,7 @@ static void followScroll(UIScrollView *scroll) {
     BOOL menuOpen = SGRGlassGroupMenuOpen(buttons.filter);
     if (!menuOpen) riseGlass(glass, glassFading ? CGAffineTransformMakeTranslation(0, -scrolled) : up, alpha);
     CALayer *ring = objc_getAssociatedObject(glass, &kFridayKey);
-    if (ring && !ring.hidden && !showFridayRing()) {
+    if (ring && !ring.hidden && !showFridayRingWhileScrolling()) {
         ring.hidden = YES;
         turnRing(ring, NO);
     }
@@ -1067,10 +1079,12 @@ static void followScroll(UIScrollView *scroll) {
         // Same exact scroll alpha as the Home title and the filter/avatar
         // buttons. Disable implicit CA fading: scrolling is already sampled
         // per frame; an additional layer animation would lag or finish early.
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        ring.opacity = alpha;
-        [CATransaction commit];
+        if (ring.opacity != (float)alpha) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            ring.opacity = alpha;
+            [CATransaction commit];
+        }
         turnRing(ring, alpha > 0.01f);
     }
     rise(buttons, up, alpha);

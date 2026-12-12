@@ -80,7 +80,6 @@ static void offerWhenClear(NSInteger tries) {
 }
 
 void SGWatchForUpdates(void) {
-    // Once per launch, a few seconds after Spotify first comes to the front.
     static BOOL launched;
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                     object:nil

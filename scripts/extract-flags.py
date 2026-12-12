@@ -18,8 +18,7 @@ SELS = {'boolValueForId:defaultValue:': 'Bool', 'intValueForId:lower:upper:defau
         'enumValueForId:values:defaultValue:': 'Enum'}
 
 
-def extract_binary(ipa):
-    tmp = Path(tempfile.mkdtemp())
+def extract_binary(ipa, tmp):
     with zipfile.ZipFile(ipa) as z:
         name = next(n for n in z.namelist() if re.fullmatch(r'Payload/[^/]+\.app/Spotify', n))
         z.extract(name, tmp)
@@ -162,7 +161,8 @@ class Walker:
             # Swift passes the key to the bridge as (string address - 0x20) | immortal bit.
             for v in regs.values():
                 if isinstance(v, int) and (v in keys or v + 0x20 in keys):
-                    self.pending = keys.get(v) or keys.get(v + 0x20)
+                    # v + 0x20 first: two keys can sit 0x20 apart, and then v is the address of the wrong one.
+                    self.pending = keys.get(v + 0x20) or keys.get(v)
                     break
         self.regs = {r: v for r, v in regs.items() if r >= 19}
 
@@ -223,12 +223,20 @@ def swift_init(binary, thunk):
         if d[0] == 'ret':
             break
         thunk += 4
+    # From 9.2 the linker can put the initializer out of bl's range and reach it through a one-jump island.
+    for _ in range(4):
+        d = decode(binary.insn(target), target) if target else ('other',)
+        if d[0] != 'b':
+            break
+        target = d[1]
     return target
 
 
 def main():
     ipa = Path(sys.argv[1])
-    binary = Binary(extract_binary(ipa))
+    # Binary reads all it needs at init, so the 200+ MB copy goes right after.
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = Binary(extract_binary(ipa, Path(tmp)))
     flags = {}
     for thunk in binary.thunks:
         target = swift_init(binary, thunk)

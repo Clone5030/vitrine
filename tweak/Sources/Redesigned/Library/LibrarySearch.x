@@ -9,9 +9,6 @@
 // They become capsules, which is the shape the Search tab's field has (Redesigned/Navbar/SearchField.x), and
 // the scrim goes the way it goes on every other redesigned page.
 //
-// The header is 142pt and holds no filter chips, so there is nothing here to close up: LibraryHeader.x shrinks
-// a header only where chips leave a band behind.
-//
 // Below iOS 26 the field and Cancel hold no glass of Spotify's (the field a flat #FFFFFF@0.14 box, Cancel a grey
 // label), so they get the glass every other search field of the redesign has (SGRGlassFlatBox); Spotify paints
 // the field's grey again as it is focused, which SGRRepaint.x keeps clear (sgr_showSearchField). Cancel's label
@@ -45,7 +42,6 @@ static void capsule(UIView *shape) {
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 }
 
-// The field and Cancel on glass, below iOS 26.
 static void glassSearch(UIView *page, UIView *field, UIView *cancel) {
     CGFloat fieldMaxX = 0;
     if (field) {

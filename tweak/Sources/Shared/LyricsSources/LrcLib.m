@@ -66,7 +66,6 @@ static NSArray<SGKaraokeLine *> *linesFromLRC(NSString *lrc) {
 }
 
 // Without word sync a record's Lyricsfile only repeats its LRC's line times, so it is not read.
-// Whether a record has words to read: it says it times them, and it is not an instrumental.
 static BOOL timesWords(NSDictionary *record) {
     return [record isKindOfClass:NSDictionary.class] && [record[@"hasWordSync"] isEqual:@YES] && ![record[@"instrumental"] isEqual:@YES];
 }

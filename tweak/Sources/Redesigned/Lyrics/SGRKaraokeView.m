@@ -21,6 +21,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SpeedPitch.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -65,6 +66,12 @@ static const CFTimeInterval kStillFor = 0.1;
 // How long after the last thing set moving the page's link drops its rate: past the longest placement
 // (0.3 s of delay and a 0.7 s spring) and a sung line's 0.9 s sink.
 static const CFTimeInterval kCalmAfter = 1.5;
+// While the song plays, the link is woken this long before what is sung changes, in seconds on the screen: past
+// the 0.25 s a poll can take to come round, with time left for the clock to ease back in before the change.
+static const CFTimeInterval kWakeLead = 0.5;
+// How long a sung line's words still rise and glow after it is sung out, in the song's ms (KaraokeLines.m's
+// floatAt: and glowAt:); a long line's last word rises on for an eighth of the line's length past its end.
+static const NSInteger kSettleMs = 1000;
 
 // How many line views are made in one frame: the rest follow on the next, nearest the sung line first.
 static const NSUInteger kLinesPerFrame = 4;
@@ -169,6 +176,7 @@ static char kBubbleKey, kUnderlineKey;
 // When each line is sung, kept apart from the lines so the page can ask on every frame.
 typedef struct {
     NSInteger start, end;   // its start, and when it is sung out (SGKaraokeSungEnd)
+    NSInteger settled;      // when its words stop moving once it is sung (kSettleMs)
 } SGRKaraokeSpan;
 
 // A pause long enough for the dots, and the line after it.
@@ -569,14 +577,14 @@ typedef struct {
 // The player opens and closes in animations that run at 120 Hz, and while a display link asked
 // for 30 to 60, the range Apple's ProMotion guide says Core Animation gives priority to, those
 // animations ran rough; the player and the lyrics themselves were smooth throughout. The card's
-// link now asks for 60 but takes 120, and is put down for as long as the player animates, which
+// link now asks for 80 to 120, 120 preferred, and is put down for as long as the player animates, which
 // NowPlayingBar.x announces as each animation starts and again as it ends. The timer is for an end
 // that is never announced.
 //
 // The link is also put down whenever the app is not in front. Spotify keeps playing there, and a
 // phone locked on the player kept the card ticking at 120 Hz against a screen that was off: 117 of
-// the 137 wake ups a second the mod cost over stock Spotify were this one link, measured with
-// scripts/battery-probe.sh. Nothing of the card is seen from the background, so nothing is drawn.
+// the 137 wake ups a second the mod cost over stock Spotify were this one link. Nothing of the
+// card is seen from the background, so nothing is drawn.
 - (void)scheduleLink {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(startLink) object:nil];
     [_poll invalidate];
@@ -600,7 +608,8 @@ typedef struct {
 
 // The frame being drawn, or now while the link is paused.
 - (CFTimeInterval)frameTime {
-    return _link && !_link.paused ? _link.targetTimestamp : CACurrentMediaTime();
+    // A link just stirred still gives the frame before it paused until it fires again, so never a time gone by.
+    return _link && !_link.paused ? MAX(_link.targetTimestamp, CACurrentMediaTime()) : CACurrentMediaTime();
 }
 
 // Nothing on the page moves: the link is paused rather than slowed, because a link asking for a low rate,
@@ -628,15 +637,19 @@ typedef struct {
     [self stir];
 }
 
-// A seek while paused, from Spotify's own scrubber: a report that moves the position. A report that
-// leaves it where it was lets the link stay calm.
+// A seek from Spotify's own scrubber: a report that moves a paused position, or takes a playing one off the run
+// of the clock. A report that leaves it where it was, or where it was running to, lets the link stay calm. With
+// nothing placed yet there is nothing to move: the poll picks the lines up, and placing them stirs.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (_plain) return;
+    if (_plain || !_tops) return;
     // The player's position less the Delay, as positionMs reads it, from the state reported.
     NSInteger ms = _sample ? [self positionMs]
                            : (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
-    if (ms != _reported) [self stir];
+    if (ms == _reported) return;
+    double expected = _reported + (CACurrentMediaTime() - _clockTime) * 1000 * (_sample ? 1 : SGPlayerSpeed());
+    if ((!_sample && state.isPaused) || fabs(ms - expected) > kClockSnapMs) [self stir];
 }
+
 
 // Only a card whose cover changed restarts: one running in front, the landscape card among them, keeps its link.
 - (void)coverChanged {
@@ -744,10 +757,14 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     return texts;
 }
 
-// Whether a line with words is still without a translation.
 static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
     for (SGKaraokeLine *line in lines) if (!line.translation.length && hasWords(line)) return YES;
     return NO;
+}
+
+// Whether a run of a line is swept word by word, as KaraokeLines.m's wholeFrom has it, rather than lit whole.
+static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
+    return run && (run.timing == SGKaraokeTimingWords || (run.timing == SGKaraokeTimingLine && sweepsEstimates));
 }
 
 // When each line is sung and where the breaks are, worked out once per song for the frames to read.
@@ -768,7 +785,16 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
     NSInteger sungTo = 0;   // the top of the song counts as where the singing before the first line ends
     for (NSUInteger i = 0; i < count; i++) {
         SGKaraokeLine *line = _lines[i];
-        _spans[i] = (SGRKaraokeSpan){line.start, SGKaraokeSungEnd(line)};
+        NSInteger end = SGKaraokeSungEnd(line);
+        // A source can end a line before its last word: the words move until the last of them is sung.
+        NSInteger wordsEnd = end;
+        for (SGKaraokeLine *run in @[line, line.pronunciation ?: line, line.backing ?: line, line.backing.pronunciation ?: line])
+            wordsEnd = MAX(wordsEnd, run.words.lastObject.end);
+        BOOL swept = sweeps(line, _sweepsEstimates) || sweeps(line.pronunciation, _sweepsEstimates)
+                  || sweeps(line.backing, _sweepsEstimates) || sweeps(line.backing.pronunciation, _sweepsEstimates);
+        // A line lit whole floats up over its first 900 ms; a swept one's words rise and glow on past its end.
+        _spans[i] = (SGRKaraokeSpan){line.start, end, swept ? wordsEnd + MAX(kSettleMs, (wordsEnd - line.start) / 8)
+                                                            : MAX(line.start, line.backing.start) + kSettleMs};
         if (!_plain && line.start - sungTo >= SGKaraokeBreakMinMs) _breaks[_breakCount++] = (SGRKaraokeBreak){sungTo, line.start, (NSInteger)i};
         sungTo = MAX(sungTo, _spans[i].end);
         if (line.backing.words.count) {
@@ -1371,25 +1397,27 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
         _seekAt = 0;
     }
     BOOL running = raw != _reported;   // a paused player reports the same position every frame
-    if (running) {
-        _stillSince = 0;
-        [self stir];
-    }
+    if (running) _stillSince = 0;
     else if (!_stillSince) _stillSince = shown;
     double reported = raw + (running ? (shown - CACurrentMediaTime()) * 1000 : 0);
     double predicted = _clock + (running ? (shown - _clockTime) * 1000 : 0);
     double error = reported - predicted;
-    _clock = raw < 0 || fabs(error) > kClockSnapMs ? reported : predicted + error * kClockPull;
+    // Read by the poll a few times a second, a clock run on at 1x would fall behind a faster song between
+    // readings, so the position is taken as it is; the link eases on from there once it is back.
+    BOOL polled = !_link || _link.paused;
+    _clock = raw < 0 || polled || fabs(error) > kClockSnapMs ? reported : predicted + error * kClockPull;
     _reported = raw;
     _clockTime = shown;
     return _clock;
 }
 
 - (void)tick {
-    // A paused clock and a page at rest draw nothing new: once what was last set moving has finished, a few
-    // frames a second still watch the track, its lines and the clock, and whatever moves stirs it back.
+    // A page at rest draws nothing new, a paused one or one between changes of what is sung: once what was last
+    // set moving has finished, and the song moves nothing as of the last frame (movesSoon:), a few frames a second
+    // still watch the track, its lines and the clock, and whatever moves, or is about to, stirs it back.
     if (_seekAt || _scroll.isTracking || _scroll.isDecelerating) [self stir];
-    else if (_link && !_link.paused && [self frameTime] - _stirredAt > kCalmAfter) [self calmDown];
+    else if (_link && !_link.paused && [self frameTime] - _stirredAt > kCalmAfter
+             && (!_tops || _plain || ![self playing:[self frameTime]] || ![self movesSoon:_clock])) [self calmDown];
     NSString *track = _sample ? @"sample" : SGKaraokePlayingTrack();
     if (!(track == _track || [track isEqualToString:_track])) {
         SGLog(@"karaoke: page shows track %@, lyrics %@", track, [self linesFor:track] ? @"captured" : @"not captured yet");
@@ -1440,11 +1468,34 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
         return;
     }
 
+    CFTimeInterval frame = [self frameTime];
     double now = [self clockMs];
     [self arrangeAt:now glide:_sample != nil];   // the preview coming round glides back to its first line
     for (NSUInteger i = 0; i < _sungCount; i++) [_shown[@(_sung[i])] showTime:now];
-    CFTimeInterval frame = [self frameTime];
-    if (_dots.superview) [_dots showTime:now running:!_stillSince || frame - _stillSince < kStillFor at:frame];
+    BOOL running = [self playing:frame];
+    if (_dots.superview) [_dots showTime:now running:running at:frame];
+    // From the poll: the link back before the change, not after it.
+    if (_link.paused && running && [self movesSoon:now]) [self stir];
+}
+
+- (BOOL)playing:(CFTimeInterval)frame {
+    return !_stillSince || frame - _stillSince < kStillFor;
+}
+
+// Whether the playing song moves something on the page now or within kWakeLead: a sung line's words still
+// rising, sweeping or glowing, the dots that run at 1x while the song does not, or a change of what is sung.
+- (BOOL)movesSoon:(double)now {
+    double speed = _sample ? 1 : SGPlayerSpeed();
+    if (_dots.superview && speed != 1) return YES;   // they are put back on the song as it drifts from them
+    for (NSUInteger i = 0; i < _sungCount; i++) {
+        if (now < _spans[_sung[i]].settled) return YES;
+    }
+    double ahead = now + kWakeLead * 1000 * speed;
+    if (_rooms && ahead >= _cueUntil) return YES;
+    if (_sample && ahead >= _sampleLength) return YES;   // the preview comes round to its first line
+    NSInteger sung[kMostSung], focus, openBreak;
+    NSUInteger count = [self sungAt:ahead into:sung focus:&focus openBreak:&openBreak];
+    return focus != _focus || openBreak != _openBreak || count != _sungCount || memcmp(sung, _sung, count * sizeof(NSInteger));
 }
 
 // What is sung at `now` lit and the stack arranged around it; a jump of more than a couple of lines is
@@ -1474,7 +1525,6 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
         _cuedCount = cuedCount;
     }
     if (recued || focus != _focus || openBreak != _openBreak || count != _sungCount || memcmp(sung, _sung, count * sizeof(NSInteger))) {
-        // Lines sung out go back to dim, lines coming in light up, the ones sung throughout carry on.
         for (NSUInteger i = 0; i < _sungCount; i++) {
             BOOL still = NO;
             for (NSUInteger j = 0; j < count; j++) still = still || sung[j] == _sung[i];

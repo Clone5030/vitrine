@@ -290,7 +290,7 @@ static void layoutHeader(UIStackView *row) {
     ]);
 }
 
-// The Home settings switch takes effect on the next Search layout.
+// The Search settings switch takes effect on the next Search layout.
 SGModRow *SGRSearchCodesRow(void) {
     SGModRow *codes = SGOptionRow(@"Spotify Codes", @"Show Spotify's original camera action in Search", SGRKeySearchSpotifyCodes);
     codes.changed = ^(BOOL enabled) {

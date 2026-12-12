@@ -50,7 +50,7 @@ static inline BOOL SGLockArtworkShowsLyrics(SGLockArtwork artwork) {
 #define SGKeyMotionLowData @"spotifyglass.motion.lowdata"
 
 typedef NS_ENUM(NSInteger, SGMotionShape) {
-    SGMotionSquare,   // 1:1
+    SGMotionSquare,
     SGMotionTall,     // 3:4
 };
 

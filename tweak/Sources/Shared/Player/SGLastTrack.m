@@ -1,4 +1,3 @@
-// SGLastTrack.h says what this is for.
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LocalFiles/LocalFiles.h"

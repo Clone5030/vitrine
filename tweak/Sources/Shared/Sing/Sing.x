@@ -108,7 +108,6 @@ static SGSingSeparator *standIn(void) {
 }
 #endif
 
-// The separator the engine runs: the loader's, or a test build's stand-in.
 static SGSingSeparator *separatorNow(void) {
     return standIn() ?: SGSingLoaderSeparator();
 }
@@ -1111,6 +1110,7 @@ static void tick(void) {
 static void watch(void) {
     if (sg_watch) return;
     sg_watch = [NSTimer scheduledTimerWithTimeInterval:kWatchEvery repeats:YES block:^(NSTimer *timer) { tick(); }];
+    sg_watch.tolerance = kWatchEvery / 10;
     tick();
 }
 
@@ -1161,7 +1161,6 @@ static void readHeat(void) {
     // A cooler iPhone runs the model faster.
     if (cooler) retry([NSString stringWithFormat:@"the iPhone is cooler (%s)", SGSingThermalName()], NO);
     if (cooler) prepareAhead();
-    // Serious and Critical hold; Fair lets it run again.
     BOOL hot = thermal >= NSProcessInfoThermalStateSerious;
     if (hot == sg_hot) return;
     sg_hot = hot;
@@ -1185,7 +1184,8 @@ static void readHeat(void) {
 // handed over than the lead holds, and its clock stays at 0 until its first frame plays rather than running on from the
 // title change.
 - (double)position {
-    if (sg_rawPosition) return %orig;
+    // With no engine there is no lead to take off, and this runs many times a second.
+    if (sg_rawPosition || !atomic_load_explicit(&sg_engine, memory_order_acquire)) return %orig;
     double position = rawPosition(self);
     if (position < 0) return position;
     double lead = SGSingLeadOf(self);
@@ -1281,7 +1281,6 @@ static void readHeat(void) {
         [center addObserverForName:NSProcessInfoThermalStateDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_async(dispatch_get_main_queue(), ^{ readHeat(); });
         }];
-        // Headphones in or out, or iOS's own spatial audio switched.
         for (NSNotificationName name in @[AVAudioSessionRouteChangeNotification, AVAudioSessionSpatialPlaybackCapabilitiesChangedNotification]) {
             // Posted on the audio session's thread: handed to main without waiting, so it cannot deadlock against main.
             [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -1296,7 +1295,7 @@ static void readHeat(void) {
                 });
             }];
         }
-        // A call, Siri or another app's audio. Posted on the audio session's thread too.
+        // Posted on the audio session's thread too.
         [center addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             BOOL began = [note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeBegan;
             BOOL resume = [note.userInfo[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue] & AVAudioSessionInterruptionOptionShouldResume;

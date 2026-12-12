@@ -112,7 +112,6 @@ NSArray<SGModRow *> *SGAITranslatorRows(void);
 SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines);
 SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source);
 BOOL SGLyricsHasSavedTranslation(NSString *track, NSString *language);
-// Whether a song's lines read as another language than `language`.
 BOOL SGKaraokeInAnotherLanguage(NSArray<SGKaraokeLine *> *lines, NSString *language);
 // Deletes the song's saved translation and the launch's answers for it, then posts SGLyricsTranslationsDidChangeNotification.
 void SGLyricsDeleteSavedTranslation(NSString *track, NSString *language);

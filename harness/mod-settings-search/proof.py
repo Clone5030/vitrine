@@ -22,7 +22,6 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--port", type=int, default=8087)
 parser.add_argument("--expect", choices=("legacy", "native", "blur"))
 args = parser.parse_args()
-# Check the simulator socket before starting the UI test.
 with socket.create_connection(("127.0.0.1", args.port), timeout=2):
     pass
 env = dict(os.environ, PHONE_PORT=str(args.port))

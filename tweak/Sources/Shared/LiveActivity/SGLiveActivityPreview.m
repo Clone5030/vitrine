@@ -24,7 +24,6 @@ static UIColor *sampleAccent(void) { return [UIColor colorWithRed:0xD7 / 255.0 g
 static UIFont *font(CGFloat size, UIFontWeight weight) { return [UIFont systemFontOfSize:size weight:weight]; }
 static const CGFloat kHeadline = 17, kTitle3 = 20, kTitle2 = 22, kSubheadline = 15, kFootnote = 13, kCaption = 12, kCaption2 = 11;
 
-// A made-up song.
 static NSString *const kTitle = @"Paper Lanterns", *const kArtist = @"The Quiet Harbor";
 static NSString *const kQuietTitle = @"Low Tide (Interlude)";
 typedef struct { __unsafe_unretained NSString *line, *next, *translation; } Line;
@@ -296,7 +295,6 @@ static UIView *card(Look look, NSInteger step) {
     family.layoutMarginsRelativeArrangement = YES;
     family.directionalLayoutMargins = panel ? NSDirectionalEdgeInsetsMake(8, 12, 8, 12) : NSDirectionalEdgeInsetsMake(12, 16, 12, 16);
 
-    // The card's background: the cover's color, or under Plain the system's material.
     UIView *background;
     if (look.colors == SGLiveActivityColorsPlain) {
         background = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark]];
@@ -432,7 +430,6 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     [self show];
 }
 
-// Builds the step's card and crossfades it over the one showing; the clock is read again with it.
 - (void)show {
     NSDate *now = [NSDate date];
     NSLocale *locale = NSLocale.currentLocale;
@@ -478,11 +475,23 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     _timer = nil;
     if (!running) return;
     [self show];
-    __weak SGLiveActivityPreview *weakSelf = self;
-    _timer = [NSTimer scheduledTimerWithTimeInterval:kStep repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+    [self startTimer];
 }
 
-// Under Reduce Motion it waits for a tap; off screen or with Spotify behind another app, it waits.
+- (void)startTimer {
+    if (!self.window) return;
+    __weak SGLiveActivityPreview *weakSelf = self;
+    _timer = [NSTimer scheduledTimerWithTimeInterval:kStep repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+    _timer.tolerance = kStep / 10;
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [_timer invalidate];
+    _timer = nil;
+    if (_running) [self startTimer];
+}
+
 - (void)tick {
     if (!self.window || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     if (UIAccessibilityIsReduceMotionEnabled() || stepsIn(_view) < 2) return;

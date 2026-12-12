@@ -87,7 +87,6 @@ static BOOL isDressedPage(UIView *bar) {
     return SGRPinnedBackIn(page) != nil;
 }
 
-// Whether this bar is one the redesign dresses: a playlist's (Liked Songs apart), a dressed album's or artist's.
 static BOOL handles(UIView *bar) {
     UIViewController *headerVC = SGRPlaylistHeaderOf(bar);
     return isPremiumBar(bar) || (headerVC ? !isLikedSongs(headerVC) : isDressedPage(bar));

@@ -87,9 +87,9 @@ static NSArray<NSString *> *backOnlyMarkers(void) {
 static BOOL holdsMarker(UIViewController *controller, NSArray<NSString *> *markers, int depth) {
     if (depth > 6) return NO;
     for (UIViewController *child in controller.childViewControllers) {
-        NSString *name = NSStringFromClass(child.class);
+        // Every marker is a literal, which SGClassNamed's cache needs.
         for (NSString *marker in markers) {
-            if ([name containsString:marker]) return YES;
+            if (SGClassNamed(child.class, marker)) return YES;
         }
         if (holdsMarker(child, markers, depth + 1)) return YES;
     }
@@ -97,6 +97,12 @@ static BOOL holdsMarker(UIViewController *controller, NSArray<NSString *> *marke
 }
 
 static BOOL isPage(UIViewController *controller, int depth) {
+    // 9.2.2's SongDNA artist page is nested below LoadableTemplateViewController,
+    // just like the already dressed track page. Its own class moved modules.
+    if (SGUseLegacyGlass() && holdsMarker(controller, @[@"SongDNAPages_ArtistsDNAPageImpl"], depth)) {
+        // Only the artist page is known to have this plain navigation bar.
+        if (holdsMarker(controller, @[@"ArtistsDNAViewController"], depth)) return YES;
+    }
     return holdsMarker(controller, pageMarkers(), depth);
 }
 

@@ -26,7 +26,6 @@ static NSArray<NSString *> *familiesIn(NSURL *url) {
     return names;
 }
 
-// The one family name all the faces share, or nil when they differ, one has none, or there are no faces.
 NSString *SGFontSingleFamily(NSArray<NSString *> *names) {
     NSSet<NSString *> *distinct = [NSSet setWithArray:names];
     return distinct.count == 1 && distinct.anyObject.length ? distinct.anyObject : nil;
@@ -46,7 +45,6 @@ static void migrate(void) {
     [store removeObjectForKey:SGKeyAppFontFile];
 }
 
-// The imported files still in the folder.
 static NSArray<NSURL *> *storedFiles(void) {
     migrate();
     NSMutableArray<NSURL *> *urls = [NSMutableArray array];
@@ -75,7 +73,6 @@ NSString *SGRegisterCustomFont(void) {
     return family && [UIFont fontNamesForFamilyName:family].count ? family : nil;
 }
 
-// The imported files unregistered and deleted, and the choice forgotten.
 static void removeImported(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     for (NSURL *url in storedFiles()) {
@@ -252,12 +249,10 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
     [self.tableView reloadData];
 }
 
-// The imported family, while there is one, then the row that adds one.
 - (NSString *)importedName {
     return importedFamily();
 }
 
-// How many faces the imported family has on this iPhone.
 - (NSUInteger)styleCount {
     NSString *name = self.importedName;
     return name ? [UIFont fontNamesForFamilyName:name].count : 0;

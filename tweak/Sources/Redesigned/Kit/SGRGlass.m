@@ -53,7 +53,6 @@ static UIView *glassContent(UIView *glass) {
     return glass;
 }
 
-// The film that makes a shape prominent, inside the effect's own content view so the corners clip it.
 static void keepFilm(UIView *shape, BOOL prominent, SGRGlassMode mode) {
     if (mode == SGRGlassModeSolid) {
         shape.backgroundColor = prominent ? [SGRSolidGlassFill() colorWithAlphaComponent:0.26] : SGRSolidGlassFill();
@@ -616,7 +615,6 @@ void SGRThickenSheetGlass(UIView *glass, CGFloat cornerRadius) {
     UIView *body = bodyLayer(host, &kSheetBodyKey);
     UIColor *tint = SGRReduceTransparency() ? SGRSolidGlassFill() : [UIColor colorWithWhite:1 alpha:0.24];
     if (![body.backgroundColor isEqual:tint]) body.backgroundColor = tint;
-    // The rim: a hairline of light round the pane, drawn over the body.
     UIView *rim = bodyLayer(host, &kSheetRimKey);
     if (rim.layer.borderWidth == 0) {
         rim.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;

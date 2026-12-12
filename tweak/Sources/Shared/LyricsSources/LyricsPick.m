@@ -57,7 +57,6 @@ static NSDictionary<NSString *, SGLyricsResult *> *offersIn(SGLyricsOfferAsk *as
     return offers;
 }
 
-// Asks every source in the order without an answer kept and not being asked already.
 static void askMissing(SGLyricsOfferAsk *ask) {
     NSString *trackID = ask.trackID;
     NSMutableDictionary<NSString *, SGLyricsQuery *> *queries = [NSMutableDictionary dictionary];
@@ -96,7 +95,6 @@ static void askMissing(SGLyricsOfferAsk *ask) {
     }
 }
 
-// The track's ask, made if new, with every source missing an answer asked.
 static SGLyricsOfferAsk *askFor(NSString *trackID) {
     if (!sg_asks) sg_asks = [NSMutableDictionary dictionary];
     SGLyricsOfferAsk *ask = sg_asks[trackID];
@@ -138,7 +136,6 @@ void SGLyricsOffers(NSString *trackID, NSTimeInterval wait, void (^done)(NSDicti
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), once);
 }
 
-// The track's lines and credit everywhere they show, at once.
 static void show(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *lines) {
     // The credit before the lines, which the lyrics page asks for once it has them.
     SGLyricsSetCredit(trackID, credit);
@@ -218,6 +215,5 @@ void SGLyricsFetchAgain(NSString *trackID) {
     SGMusixmatchForget(trackID);
     SGSpicyLyricsForget(trackID);
     SGKaraokeAskAgain(trackID);
-    // The lyrics page drops its lines on this and takes the answer as it comes.
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:trackID];
 }

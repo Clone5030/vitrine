@@ -1,5 +1,3 @@
-// The redesign's Artists page: Apple Music's logo in place of the name on an artist's page, and what the redesign
-// takes off the page.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Artist.h"

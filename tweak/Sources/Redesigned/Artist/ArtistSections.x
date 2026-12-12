@@ -10,8 +10,8 @@
 // Components.UI.MusicVideoShelfHeader and WatchFeedCarouselEntryPointElement (videos).
 //
 // So the rule is by kind, never by the heading's words, which are the app's language: a hidden section's content
-// reports no height, and so do the heading and the spacer in the two cells before it. They were sized before it, so
-// the list is asked to lay out again once they are known. Every carousel is the same kind whatever it holds,
+// reports no height, and so do the heading and the spacer in the two cells before it.
+// Every carousel is the same kind whatever it holds,
 // so the carousels all stay; merch has a tab of its own, which ArtistField.x takes away. With a section's switch
 // off (Artist.h) its content is any other cell and stays. The pick's, the countdown's and About's identifiers are
 // strings of the 9.1.78 and 9.1.90 binaries (About's as its two labels', so it matches by prefix).
@@ -184,7 +184,6 @@ static void logOnce(NSString *what) {
 %hook _TtC12Element_List18CollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    // Only the page's own list: a card inside a carousel is a cell of the same class, and its row decides.
     BOOL page = onPageList(cell) && attributes.indexPath;
     UICollectionView *list = page ? listOf(cell) : nil;
     if (!page) {

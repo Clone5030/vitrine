@@ -16,7 +16,6 @@
 //     ArtistLogo.m      an artist's own logo, picked from the photo library
 //     ArtistSettings.m  the Artists page of Mod Settings: the switches below
 //
-// Every hook installs only while Redesigned UI is on (SGRedesignedUI); the native look's do not then.
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 

@@ -23,7 +23,6 @@
 - (void)hold;
 // Lines there are, timed, and the clock is theirs, or they are held while the next song's come.
 @property (nonatomic, readonly) BOOL available;
-// Called when `available` changes.
 @property (nonatomic, copy) void (^availabilityChanged)(void);
 // The window the lyrics are drawn in takes no touches (SpringBoard's cover sheet is over it), so a drag and a tap are
 // handed in: how far the finger has gone down since the drag began, its speed down at the end, and a tap's point in the

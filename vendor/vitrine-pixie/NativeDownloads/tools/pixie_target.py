@@ -101,11 +101,21 @@ def export_layout_header():
     lines = ["#pragma once", "#include <stdint.h>"]
     for index, guard in enumerate(guards):
         code = bytes.fromhex(guard["bytes"])
-        if not code:
-            raise ValueError("Export layout guard is empty")
+        if (index < 2 and not 0 < len(code) <= 40) or (index >= 2 and len(code) != 12):
+            raise ValueError(f"Invalid export layout guard {index} length")
         values = ",".join(f"0x{value:02x}" for value in code)
         lines.append(f"static const uintptr_t SAPExportLayoutOffset{index}=UINT64_C({guard['offset']});")
         lines.append(f"static const uint8_t SAPExportLayoutCode{index}[]={{{values}}};")
+    for key, label in (('helper_guard', 'Helper'), ('entry_guard', 'Entry')):
+        extra = PROFILE['export_layout'].get(key)
+        lines.append(f"#define SAP_EXPORT_LAYOUT_HAS_{label.upper()} {int(extra is not None)}")
+        if extra is not None:
+            code = bytes.fromhex(extra['bytes'])
+            if not code or len(code) > 40:
+                raise ValueError(f'Invalid export layout {key}')
+            values = ','.join(f'0x{value:02x}' for value in code)
+            lines.append(f"static const uintptr_t SAPExportLayout{label}Offset=UINT64_C({extra['offset']});")
+            lines.append(f"static const uint8_t SAPExportLayout{label}Code[]={{{values}}};")
     return "\n".join(lines) + "\n"
 
 

@@ -86,7 +86,6 @@ static UIColor *greenFilm(void) { return [UIColor colorWithRed:0.215 green:0.949
 #pragma mark - Eat this playlist
 
 static void dressSnakeBar(UIViewController *page) {
-    if (!SGBelowiOS26()) return;
     UINavigationBar *bar = page.navigationController.navigationBar;
     UIView *view = page.viewIfLoaded;
     if (!bar || !view.window) return;
@@ -163,7 +162,6 @@ static void dressCoverArt(UIView *page) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
-    // Below iOS 26 only: on iOS 26 these screens keep the look they have on main.
     if (!SGBelowiOS26()) return;
     // Again as Spotify builds the screen: the Try again button only exists once the game is lost, and the bar's
     // buttons are laid out after the controller's own pass.

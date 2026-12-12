@@ -8,7 +8,6 @@
 //                        Spotify's outputs kept apart, one of them the music's (SGPlayerMusicOutput)
 //     SGTimePitch.m      Apple's time and pitch unit, pulling the mixer or working in place
 //
-// Explicit slider choices can survive relaunch; temporary hold-to-speed is not stored.
 // Threading: main thread only, except what SGTimePitch.h says runs on the render thread.
 #import <UIKit/UIKit.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -51,7 +50,6 @@ void SGPlayerSetGain(float gain);
 // Independent, immediate gate for the DJ's inaudible context-anchor transitions. Any thread.
 void SGPlayerSetDJTransitionMuted(BOOL muted);
 BOOL SGPlayerDJTransitionMuted(void);
-uint64_t SGPlayerDJTransitionMutedBuffers(void);
 // The audio effects' reverb as the menu sets it, 0 to 100, 0 while it is off. Any amount turns the effects and
 // the reverb on with it; 0 turns the reverb off and leaves the rest of the effects as they were.
 float SGPlayerReverb(void);

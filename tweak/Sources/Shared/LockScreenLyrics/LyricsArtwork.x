@@ -20,8 +20,10 @@
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
 
-// How often to look while the line cannot be worked out yet.
+// How often to look while the song's position is not known yet.
 static const NSTimeInterval kTick = 0.25;
+// How often to look while a track's lyrics are not in and nothing is out for them.
+static const NSTimeInterval kAskAgain = 5;
 // A line's clip over moving artwork lasts from the line's start to the next one's, a second longer for the
 // lock screen showing it late, and between these: the cost of a clip is its length.
 static const double kShortest = 2, kLongest = 8;
@@ -249,16 +251,17 @@ static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL
 }
 
 // Offers the artwork for where the song is, and says in how many seconds of the song's time to look again:
-// kTick while it cannot be worked out yet, negative for not until something else changes. Past a line's sung
+// kTick or kAskAgain while it cannot be worked out yet, negative for not until something else changes. Past a line's sung
 // end by SGKaraokeBreakMs, with the next line at least that far off, the line rests: it is let go and only the
 // next one shows, dimmed (as the artist row does in LockScreenLyrics.x).
 static NSTimeInterval update(void) {
     if (@available(iOS 26.0, *)) {
         SPTPlayerState *state = SGPlayerState();
         NSString *trackID = SGKaraokePlayingTrack();
+        // The next track, or the player's first state, comes through playerStateDidChange.
         if (!trackID || !state) {
             clear();
-            return kTick;
+            return -1;
         }
         if (![trackID isEqualToString:sg_track]) {
             sg_track = trackID;
@@ -281,7 +284,8 @@ static NSTimeInterval update(void) {
             }
             clear();
             SGLockMotionShowPlain(YES);
-            return lines ? -1 : kTick;
+            // A look that ends posts SGKaraokeLinesKeptNotification; a lost one is asked again after a pause that posts nothing.
+            return (lines || SGKaraokeLooking(trackID)) ? -1 : kAskAgain;
         }
         NSInteger position = SGKaraokePositionMs();
         if (position < 0) return kTick;

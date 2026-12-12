@@ -1,5 +1,3 @@
-// The redesign's Albums page: Apple Music's animated covers on album pages, whether their downloads run in Low
-// Data Mode, and what the redesign takes off the page.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"

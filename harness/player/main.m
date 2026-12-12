@@ -488,7 +488,6 @@ static void loadLyrics(void) {
     [coverElement addSubview:cover];
     box(inner, _TtC22Lyrics_NPVContainerKit19LyricsContainerView.class, CGRectMake(0, inner.bounds.size.height, coverSide, 0), nil);
 
-    // the header row
     UIView *header = box(host, UIStackView.class, CGRectMake(0, headerTop, W, headerHeight), nil);
     glyphButton(header, CGRectMake(12, 0, 48, 48), @"chevron.down", @"now-playing-minimize-button");
     glyphButton(header, CGRectMake(W - 60, 0, 48, 48), @"ellipsis", @"Context menu");
@@ -651,7 +650,6 @@ static UIViewController *unitOf(UIView *view) {
 
 static UIView *firstOfClass(UIView *root, NSString *name);
 
-// The alpha of a gradient's stop `index`.
 static CGFloat stopAlpha(CAGradientLayer *gradient, NSUInteger index) {
     return CGColorGetAlpha((__bridge CGColorRef)gradient.colors[index]);
 }
@@ -877,7 +875,6 @@ static void logLandscape(NSString *step, NSString *want) {
     });
 }
 
-// Up must be taken back to the top, down (the dismissal's pull) left where it went.
 #pragma mark - Animated artwork
 
 BOOL SGPlayerMenuAnimatedArtwork(void);
@@ -1413,6 +1410,7 @@ static CGFloat hillHeight(UIView *view, NSString *ivar) {
     });
 }
 
+// Up must be taken back to the top, down (the dismissal's pull) left where it went.
 - (void)runScrollChecks {
     after(2, ^{
         UIScrollView *list = self->_list;
@@ -1730,7 +1728,6 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
     });
 }
 
-// One track, then another album's at 8 s, its picture on the screens 0.4 s later.
 // The header's glass circles press in under a finger (PlayerHeader.x): held on the down arrow and then on the
 // ⋯, each circle is smaller while the finger is down and whole again once it lifts.
 - (void)headerDown:(UIControl *)control {
@@ -1816,7 +1813,6 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
 // Before every %ctor, so the redesign's gate reads on, and every session gets the picture server.
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
-    // Animated artwork, its clip served by the picture server to the shared session too.
     if ([scenario() isEqualToString:@"visualiser"]) [NSUserDefaults.standardUserDefaults setInteger:4 forKey:@"spotifyglass.redesign.player.background"];
     // Still at launch, so the player looks up no clip; an address of this run's own, so the store has none of it yet.
     if ([scenario() isEqualToString:@"preview"]) {

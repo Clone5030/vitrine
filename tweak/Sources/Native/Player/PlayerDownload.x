@@ -62,7 +62,6 @@ static UIFont *rowFont(void) {
     return self;
 }
 
-// A song already downloaded or on its way says so and does nothing when tapped; Unknown keeps Download.
 - (void)showState:(SGPixieTrackState)state {
     BOOL done = state == SGPixieTrackDownloaded, busy = state == SGPixieTrackDownloading;
     if (!done && !busy) return;

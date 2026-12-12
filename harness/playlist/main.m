@@ -392,7 +392,6 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
     // which is what put the pinned ⋯ a bar's height below the back button (trees/continuous/1.txt 2026-09-20).
     page.additionalSafeAreaInsets = UIEdgeInsetsMake(54, 0, 0, 0);
 
-    // the list
     UIScrollView *list = (UIScrollView *)box(page.view, _TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView.class,
                                              CGRectMake(0, 0, W, H), @"SPTFreeTierPlaylistTableView");
     list.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
@@ -550,7 +549,6 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
         return YES;
     }
 
-    // the header
     UIViewController *headerVC = [SPTFreeTierPlaylistEncoreHeaderViewController new];
     [page addChildViewController:headerVC];
     UIView *header = headerVC.view;

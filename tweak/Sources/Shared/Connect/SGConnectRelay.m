@@ -330,7 +330,6 @@ BOOL SGConnectRelayQuery(int socket, const void *query, size_t length) {
         saidRan = ran, saidSkipped = skipped;
         ran = skipped = 0;
         countedFrom = time;
-        // Questions not asked in the last minute are forgotten.
         for (NSData *old in lastRun.allKeys) if (time - lastRun[old].unsignedLongLongValue >= 60 * NSEC_PER_SEC) [lastRun removeObjectForKey:old];
     }
     os_unfair_lock_unlock(&sg_lock);

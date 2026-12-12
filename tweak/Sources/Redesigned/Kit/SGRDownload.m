@@ -1,4 +1,3 @@
-// Reading Spotify's download and add-to buttons, and the glyph drawn for the download.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "SGRDownload.h"

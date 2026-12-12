@@ -34,12 +34,12 @@ void SGRGlassChip(UIView *chip, UIView *fill, BOOL selected, const void *key) {
 }
 
 static BOOL isChip(UIView *view) {
-    return [NSStringFromClass(view.class) isEqualToString:kChipClass];
+    return SGClassIs(view.class, kChipClass);
 }
 
 static UIView *pillOf(UIView *chip) {
     for (UIView *sub in chip.subviews) {
-        if ([NSStringFromClass(sub.class) isEqualToString:kPillClass]) return sub;
+        if (SGClassIs(sub.class, kPillClass)) return sub;
     }
     return nil;
 }
@@ -57,9 +57,8 @@ static void glassChip(UIView *chip) {
             if ([v isKindOfClass:UIWindow.class]) break;
         }
         SGRUnclipUpTo(chip.superview, ^BOOL(UIView *v) {
-            NSString *name = NSStringFromClass(v.class);
-            return [name isEqualToString:kRowClass] || (genre &&
-                ([name isEqualToString:@"_UICollectionViewOrthogonalScrollView"] || [v isKindOfClass:UICollectionView.class] ||
+            return SGClassIs(v.class, kRowClass) || (genre &&
+                (SGClassIs(v.class, @"_UICollectionViewOrthogonalScrollView") || [v isKindOfClass:UICollectionView.class] ||
                  [v.accessibilityIdentifier isEqualToString:@"genre-page-view"]));
         });
     }

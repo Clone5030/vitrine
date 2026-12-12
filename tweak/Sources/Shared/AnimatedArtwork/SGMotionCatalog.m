@@ -310,7 +310,6 @@ static void askCatalog(NSString *address, NSString *path, BOOL renew, void (^don
     });
 }
 
-// `found` is the search's results of that type.
 static void search(NSString *type, NSString *term, NSString *extend, BOOL renew, void (^done)(NSArray *found, BOOL answered)) {
     NSString *address = [NSString stringWithFormat:@"%@?term=%@&types=%@&limit=10&extend=%@", kSearch, escaped(term), type, extend];
     askCatalog(address, [NSString stringWithFormat:@"results/%@/data", type], renew, done);
@@ -383,7 +382,6 @@ static NSString *editionKey(NSString *artist, NSString *album) {
     return [NSString stringWithFormat:@"%@\n%@", SGMotionNameKey(artist), SGMotionNameKey(album)];
 }
 
-// The edition chosen for the album, nil for none.
 static NSString *chosenEdition(NSString *artist, NSString *album) {
     id name = [NSUserDefaults.standardUserDefaults dictionaryForKey:kEditionsKey][editionKey(artist, album)];
     return [name isKindOfClass:NSString.class] ? name : nil;

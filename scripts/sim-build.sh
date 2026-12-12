@@ -7,7 +7,7 @@
 # LC_BUILD_VERSION platform turned from iOS (2) into iOS Simulator (7), which arm64 code needs nothing
 # else for, and is signed ad hoc. The extensions and the Watch app are left out. scripts/sim-shim.m goes
 # in too (Substrate's MSHookMessageEx, and a phone's hw.machine). The device is a simulator of its own
-# ("Vitrine" by default, an iPhone 17 on the newest iOS runtime), so the booted ones are left alone.
+# ("Vitrine" by default, an iPhone 17 on the newest iOS runtime that has one), so the booted ones are left alone.
 # SG_DRIVER=1 builds the tweak with the phone driver, on port 8086: PHONE_PORT=8086 scripts/phone.py state.
 # SIM_PORT=8087 moves it, so two simulators can run their drivers at once.
 #
@@ -161,10 +161,13 @@ for rt, devs in json.load(sys.stdin)["devices"].items():
         if d["isAvailable"] and want in (d["name"], d["udid"]): print(d["udid"]); sys.exit()
 ' "$DEVICE")"
 if [ -z "$UDID" ]; then
+  TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-17
+  # A runtime can support only some device types (iOS 27.1 has the iPhone Duo alone), so the newest one is not always usable.
   RUNTIME="$(xcrun simctl list runtimes -j | python3 -I -c '
 import json, sys
-print([r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]][-1]["identifier"])')"
-  UDID="$(xcrun simctl create "$DEVICE" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$RUNTIME")"
+print([r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]
+       and any(d["identifier"] == sys.argv[1] for d in r["supportedDeviceTypes"])][-1]["identifier"])' "$TYPE")"
+  UDID="$(xcrun simctl create "$DEVICE" "$TYPE" "$RUNTIME")"
   echo "==> created simulator $DEVICE ($UDID)"
 fi
 xcrun simctl bootstatus "$UDID" -b >/dev/null

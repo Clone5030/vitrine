@@ -398,7 +398,6 @@ static UILabel *textLabel(NSString *text, UIFont *font) {
     CGFloat width = alertStyle ? MIN(kAlertWidth, bounds.size.width - 32) : MIN(kSheetMaxWidth, bounds.size.width - kSheetMargin * 2);
     CGFloat textWidth = width - kContentSide * 2;
 
-    // The content: title, text, fields.
     CGFloat y = 0;
     BOOL hasContent = _titleLabel || _messageLabel || _fields.count;
     CGFloat contentHeight = 0;
@@ -423,7 +422,6 @@ static UILabel *textLabel(NSString *text, UIFont *font) {
         contentHeight = y + kContentBottom;
     }
 
-    // The buttons.
     NSUInteger count = _buttons.count;
     CGFloat actionsTop = hasContent ? 0 : kActionSide;
     CGFloat actionsHeight = 0;

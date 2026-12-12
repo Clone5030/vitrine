@@ -1,6 +1,4 @@
 #!/bin/sh
-# Builds the listening stats page harness for the simulator: Shared/ListeningStats as it is in the tweak (its .x
-# through Logos), the Settings/ framework, stubs.m for the player.
 set -e
 SRC=$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)
 OUT=$(dirname "$0")/build/sim
