@@ -842,6 +842,8 @@ const char *const SGLanguage_nl[] = {
     "Search icons", "Zoek pictogrammen",
     "Search mod settings", "Zoek in modinstellingen",
     "Search results take the color of the first result", "Zoekresultaten nemen de kleur aan van het eerste resultaat",
+    "Recently visited settings", "Onlangs bezochte instellingen",
+    "Clear recently visited settings", "Onlangs bezochte instellingen wissen",
     "Search settings", "Zoek in instellingen",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "Secties worden herkend aan hun Engelse namen. Als Spotify een andere taal heeft, dekt Al het andere ze allemaal.",
     "Seek back", "Terugspoelen",

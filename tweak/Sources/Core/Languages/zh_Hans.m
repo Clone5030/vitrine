@@ -842,6 +842,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Search icons", "搜索图标",
     "Search mod settings", "搜索模组设置",
     "Search results take the color of the first result", "搜索结果采用第一个结果的颜色",
+    "Recently visited settings", "最近打开的设置",
+    "Clear recently visited settings", "清除最近打开的设置",
     "Search settings", "搜索设置",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "栏目通过其英文名称来区分。如果 Spotify 使用其他语言，“其他全部”会涵盖所有栏目。",
     "Seek back", "回退",

@@ -844,6 +844,8 @@ const char *const SGLanguage_ru[] = {
     "Search mod settings", "Поиск по настройкам мода",
     "Search results take the color of the first result", "Экран поиска окрашивается в цвет первого результата",
     "Search settings", "Поиск настроек",
+    "Recently visited settings", "Недавно открытые настройки",
+    "Clear recently visited settings", "Очистить недавно открытые настройки",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "Разделы определяются по их английским названиям. Если Spotify на другом языке, за все разделы отвечает пункт «Всё остальное».",
     "Seek back", "Перемотка назад",
     "Seek forward", "Перемотка вперёд",

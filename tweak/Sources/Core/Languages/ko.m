@@ -842,6 +842,8 @@ const char *const SGLanguage_ko[] = {
     "Search icons", "아이콘 검색",
     "Search mod settings", "모드 설정 검색",
     "Search results take the color of the first result", "검색 결과가 첫 번째 결과의 색상을 따라가요",
+    "Recently visited settings", "최근에 열어 본 설정",
+    "Clear recently visited settings", "최근에 열어 본 설정 지우기",
     "Search settings", "설정 검색",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "섹션은 영어 이름으로 구분해요. Spotify가 다른 언어일 때는 그 외 모두가 전부 포함해요.",
     "Seek back", "뒤로 탐색",
