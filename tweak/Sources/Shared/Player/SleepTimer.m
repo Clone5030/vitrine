@@ -2,6 +2,7 @@
 // with its own ivar in the binary, beside albumURI and contextSource) and the metadata keys is_queued and
 // autoplay.is_autoplay (strings in the binary) tell a track queued by hand or picked by autoplay from one
 // of the album or playlist. What they read on a real queue is logged once each time the mode is set.
+// The tracks to come are read only up to spotify:delimiter, the end of the context (issue #216).
 #import "Core/SGLog.h"
 #import "Core/SGPrefs.h"
 #import "Headers/SPTPlayer.h"
@@ -81,6 +82,10 @@ BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state) {
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     SPTPlayerTrack *next = nil;
     for (id track in [future isKindOfClass:NSArray.class] ? future : @[]) {
+        // The core ends the context with spotify:delimiter (provider context) and may list the album again past it
+        // as stand-ins for its next round (docs/tweaks.md, the DJ's queue), so nothing past it is still to come.
+        if ([track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]
+            && [SGURIString([(SPTPlayerTrack *)track URI]) isEqualToString:@"spotify:delimiter"]) break;
         if (isContextTrack(track)) { next = track; break; }
     }
     if (!next) return YES;
