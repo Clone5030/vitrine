@@ -342,6 +342,12 @@ static void watchSheetView(UIView *view, void (^pass)(UIView *view)) {
     SGRPassView(cls, ^(UIView *v) { if (sgr_sheetChromeRoot && SGIsInside(v, sgr_sheetChromeRoot)) pass(v); });
 }
 
+void SGRSetSheetPaintRoot(UIView *root) {
+    if (sgr_sheetChromeRoot == root) return;
+    sgr_sheetChromeRoot = root;
+    if (root) SGRWatchSheetPaint(root);
+}
+
 void SGRWatchSheetPaint(UIView *root) {
     if (!root) return;
     watchSheetView(root, ^(UIView *sheet) { if (sheet == sgr_sheetChromeRoot) sweepSheet(sheet, 0); });
