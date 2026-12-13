@@ -12,9 +12,23 @@
 // default the row has the cover, the title and play alone, as the Music app's. Read each time the card goes
 // into the row, so a change shows the next time the bar minimizes.
 #define SGRKeyBarInlineConnect @"spotifyglass.redesign.nowPlayingBar.inlineConnect"
+// 48 pt card height with 32 pt rounded-square artwork, matching the compact proportions of the Music app.
+#define SGRKeyBarCompact @"spotifyglass.redesign.nowPlayingBar.compact"
+// Playback progress line along the bottom edge of the mini player (on by default, SGEnabled).
+#define SGRKeyBarProgress @"spotifyglass.redesign.nowPlayingBar.progress"
+BOOL SGRIsBarProgressEnabled(void);
+// Next track button on the mini player next to play/pause (off by default, SGHidden).
+#define SGRKeyBarNextButton @"spotifyglass.redesign.nowPlayingBar.nextButton"
+BOOL SGRIsBarNextButtonEnabled(void);
+// The artwork shape on the now playing card: rounded square (Apple Music) or circle (upstream).
+typedef NS_ENUM(NSInteger, SGRBarArtworkShape) {
+    SGRBarArtworkShapeRoundedSquare = 0,
+    SGRBarArtworkShapeCircle = 1,
+};
+#define SGRKeyBarArtworkShape @"spotifyglass.redesign.nowPlayingBar.artworkShape"
 
-// The bar's rows, the Mini player section of the Player page (Redesigned/Player/PlayerSettings.m): Apple
-// Music style (the tab bar's Minimize on scroll, Redesigned/Navbar/Navbar.h), the device button in that
+// The bar's rows, the Mini player section of the Player page (Redesigned/Player/PlayerSettings.m):
+// Apple Music style (Redesigned/Navbar/Navbar.h), the device button in that
 // row, and the device button hidden on the full card.
 NSArray<SGModRow *> *SGRNowPlayingBarRows(void);
 
@@ -26,9 +40,13 @@ CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius);
 UIView *SGRNowPlayingBarGlassPane(void);
 // The round artwork on that card in `host`'s coordinates; CGRectNull when none was found.
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host);
+// Corner radius for card artwork of `width`, matching the mini player's selected artwork shape.
+CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width);
 // Lays the bar out again at once, into the minimized tab bar's slot or back above the bar
 // (Navbar.h's SGRTabBarInlineSlot); TabBar.x calls it inside its own animation.
 void SGRNowPlayingBarFollowTabBar(void);
+// Lays out and restyles the bar immediately after a mini-player setting changes.
+void SGRRefreshNowPlayingBar(void);
 // Restyle the real mini card after an interactive player open is cancelled.
 void SGRNowPlayingBarRestoreLegacyCard(void);
 // The player's morph keeps the real tab bar where it is and drops Spotify's tab bar stand-in (BarTransition.x).

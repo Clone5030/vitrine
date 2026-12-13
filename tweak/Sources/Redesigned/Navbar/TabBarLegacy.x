@@ -49,8 +49,8 @@ static const CGFloat kNavItemSpacing = 0;
 static const CGFloat kNavCircleSide = 48;   // fallback size for an apart circle outside compact mode
 static const CGFloat kNavCompactCircleSide = 62; // native compact platter: 54pt rest / 70pt pressed
 
-static inline BOOL SGRIsSandwichCompact(void) {
-    return SGHidden(SGRKeyNavbarCompact);
+static inline BOOL SGRIsMinimizedCircleCompact(void) {
+    return SGHidden(SGRKeyNavbarCompact) || SGHidden(SGRKeyBarCompact);
 }
 static const CGFloat kNavItemWidth = 90;    // fixed, so the capsule hugs its items instead of stretching them
 static const CGFloat kSelPillInset = 4;     // a slightly taller bubble with more tab title headroom
@@ -1991,7 +1991,7 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
     // As tall as the now playing card beside them, round, and centered on the capsule's row.
     // When compact mode is active on either the tab bar or mini player, match iOS 26's 48pt visible circle
     // (56pt hit target with 4pt quiet glass inset) at symmetric 28pt visual outer margins.
-    BOOL compactSizing = SGRIsSandwichCompact();
+    BOOL compactSizing = SGRIsMinimizedCircleCompact();
     CGFloat targetCompactSide = compactSizing ? 56 : kNavCompactCircleSide;
     CGFloat compactEdge = compactSizing ? kNavGlassMargin + 8 : kNavGlassMargin + 5;
     CGRect card = SGRNowPlayingCardFrameIn(host, NULL);
@@ -2065,7 +2065,7 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
                 UIView *stock = weakStock;
                 SGRLegacyTabBar *legacy = stock ? objc_getAssociatedObject(stock, &kBarKey) : nil;
                 SGRLegacyCircle *circle = weakLead;
-                BOOL musicTaps = SGRIsSandwichCompact() || SGHidden(SGRKeyNavbarAutoSplit);
+                BOOL musicTaps = SGHidden(SGRKeyNavbarCompact) || SGHidden(SGRKeyNavbarAutoSplit);
                 if (sg_minimized && !musicTaps) {
                     SGRSetTabBarMinimized(NO, YES);
                     return;
@@ -2106,7 +2106,7 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
                 UIView *stock = weakStock;
                 SGRLegacyTabBar *legacy = stock ? objc_getAssociatedObject(stock, &kBarKey) : nil;
                 SGRLegacyCircle *circle = weakTrail;
-                BOOL musicTaps = SGRIsSandwichCompact() || SGHidden(SGRKeyNavbarAutoSplit);
+                BOOL musicTaps = SGHidden(SGRKeyNavbarCompact) || SGHidden(SGRKeyNavbarAutoSplit);
                 if (musicTaps && sg_minimized && legacy && !circle.holdsCreate) {
                     NSUInteger apartIndex = (legacy.folded && legacy.apartItem) ? [legacy.items indexOfObject:legacy.apartItem] : NSNotFound;
                     UIView *apartSource = legacy.folded
@@ -2310,7 +2310,7 @@ CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height) {
     UIView *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
     if (!sg_minimized || !host || !barHost || !bar.window || stockBar.hidden || stockBar.alpha < 0.01 || CGRectIsEmpty(sg_leadFrame)) return CGRectNull;
     // The circles' places, not what is on screen mid-spring.
-    BOOL compactSizing = SGRIsSandwichCompact();
+    BOOL compactSizing = SGRIsMinimizedCircleCompact();
     CGRect lead = [barHost convertRect:sg_leadFrame toView:host];
     CGFloat left = CGRectGetMaxX(lead) + SGRGrid;
     CGFloat right;
@@ -2342,7 +2342,7 @@ static void syncBar(UIView *stockBar) {
     BOOL autoSplit = SGHidden(SGRKeyNavbarAutoSplit);
     UIView *trailSig = trailingSource(all) ?: (autoSplit ? autoSplitTrailingSource(all) : nil);
     NSString *sig = [NSString stringWithFormat:@"%lu|%p|%d|%d|%d|%d", (unsigned long)all.count, trailSig,
-                     SGHidden(SGRKeyNavbarHideLabels) ? 1 : 0, sg_minimized ? 1 : 0, SGRIsSandwichCompact() ? 1 : 0, autoSplit ? 1 : 0];
+                     SGHidden(SGRKeyNavbarHideLabels) ? 1 : 0, sg_minimized ? 1 : 0, SGRIsMinimizedCircleCompact() ? 1 : 0, autoSplit ? 1 : 0];
     NSString *prev = objc_getAssociatedObject(stockBar, &kLayoutSigKey);
     if (![sig isEqualToString:prev]) objc_setAssociatedObject(stockBar, &kLayoutSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
     BOOL moves = prev && ![sig isEqualToString:prev] && host.window && !SGRReduceMotion()

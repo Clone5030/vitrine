@@ -25,8 +25,8 @@ static inline BOOL SGRIsNavbarCompact(void) {
     return SGHidden(SGRKeyNavbarCompact);
 }
 
-static inline BOOL SGRIsSandwichCompact(void) {
-    return SGRIsNavbarCompact();
+static inline BOOL SGRIsMinimizedCircleCompact(void) {
+    return SGRIsNavbarCompact() || SGHidden(SGRKeyBarCompact);
 }
 
 static inline BOOL SGRIsBarAutoSplit(void) {
@@ -225,7 +225,7 @@ static UIImage *drawGlyph(UIView *live, id icon, BOOL active, BOOL minimized) {
     }
     CGSize size = live.bounds.size;
     if (size.width < 2 || size.height < 2) size = CGSizeMake(kGlyphCanvas, kGlyphCanvas);
-    BOOL compactGlyph = minimized ? SGRIsSandwichCompact() : SGRIsNavbarCompact();
+    BOOL compactGlyph = SGRIsNavbarCompact();
     CGFloat scale = 1;
     if (compactGlyph && size.width >= 20 && size.width <= 26) {
         size = CGSizeMake(kGlyphCanvas, kGlyphCanvas);
@@ -252,7 +252,7 @@ static UIImage *drawGlyph(UIView *live, id icon, BOOL active, BOOL minimized) {
         if (image && hasInk(image)) {
             [cache setObject:image forKey:key];
             // Pre-warm companion scales only when compact glyph scaling is active.
-            if (compactGlyph || SGRIsSandwichCompact() || SGRIsNavbarCompact()) {
+            if (compactGlyph) {
                 const CGFloat scales[] = {1.0, kGlyphScale, kMinimizedGlyphScale};
                 for (size_t i = 0; i < 3; ++i) {
                     CGFloat s = scales[i];
@@ -398,8 +398,9 @@ static UIView *platterIn(UIView *bar) {
     }
     UIView *platter = platterIn(self);
     if (platter) {
-        BOOL compact = SGRIsSandwichCompact();
-        if (compact && sg_minimized) {
+        BOOL compactCircles = SGRIsMinimizedCircleCompact();
+        BOOL compactFull = SGRIsNavbarCompact();
+        if (compactCircles && sg_minimized) {
             // Both the leading and trailing minimized bars are `kApartItemWidth + 2 * kPlatterInset` (104 pt) wide,
             // and UIKit places the 62 pt platter in the top 62 pt above the bottom safe area (at x = 21, y = 0 in self).
             // Centering the 48 pt circle inside that 62 x 62 platter slot places it at (28, 7, 48, 48) in self.
@@ -433,7 +434,7 @@ static UIView *platterIn(UIView *bar) {
                     if (!CGPointEqualToPoint(v.center, c)) v.center = c;
                 }
             });
-        } else if (compact || objc_getAssociatedObject(platter, &kPlatterTouchedKey)) {
+        } else if (compactFull || objc_getAssociatedObject(platter, &kPlatterTouchedKey)) {
             CGFloat r = platter.bounds.size.height / 2.0;
             SGShapeGlass(platter, r, YES);
             for (UIView *sub in platter.subviews) {
@@ -442,7 +443,7 @@ static UIView *platterIn(UIView *bar) {
                     SGShapeGlass(sub, r, YES);
                 }
             }
-            if (!compact) objc_setAssociatedObject(platter, &kPlatterTouchedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (!compactFull) objc_setAssociatedObject(platter, &kPlatterTouchedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
     self.layingOut = NO;
@@ -457,7 +458,7 @@ static UIView *platterIn(UIView *bar) {
     // When Compact tab bar or Split Search when minimized is enabled, tapping an active/lone minimized
     // circle expands without popping Spotify's stack while tapping an inactive circle switches and expands.
     // With both switches off, preserve upstream behavior (leading expands, trailing stays minimized).
-    BOOL musicTaps = SGRIsSandwichCompact() || SGRIsBarAutoSplit();
+    BOOL musicTaps = SGRIsNavbarCompact() || SGRIsBarAutoSplit();
     if (musicTaps) {
         SGRSystemTabBar *apartBar = self.stockBar ? objc_getAssociatedObject(self.stockBar, &kApartBarKey) : nil;
         BOOL hasApart = apartBar && !apartBar.hidden && apartBar.sources.count > 0;
@@ -621,7 +622,7 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     if (@available(iOS 17.0, *)) bar.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
     bar.delegate = bar;
     bar.stockBar = stockBar;
-    bar.itemPositioning = SGRIsSandwichCompact() ? UITabBarItemPositioningFill : UITabBarItemPositioningAutomatic;
+    bar.itemPositioning = SGRIsNavbarCompact() ? UITabBarItemPositioningFill : UITabBarItemPositioningAutomatic;
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:bar action:@selector(held:)];
     hold.delegate = bar;
     [bar addGestureRecognizer:hold];
@@ -694,7 +695,7 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
     }
 
     BOOL missing = NO, apple = appleIconsOn();
-    BOOL compactMode = minimized ? SGRIsSandwichCompact() : SGRIsNavbarCompact();
+    BOOL compactMode = SGRIsNavbarCompact();
     BOOL compactMin = minimized && compactMode;
     UIColor *accent = compactMin ? SGRAccent() : nil;
     for (NSUInteger i = 0; i < sources.count; i++) {
@@ -925,12 +926,12 @@ static void syncBar(UIView *stockBar) {
     BOOL wasTransitioning = sg_transitioning;
     sg_transitioning = YES;
     [host layoutIfNeeded];
-    UITabBarItemPositioning wantPos = SGRIsSandwichCompact() ? UITabBarItemPositioningFill : UITabBarItemPositioningAutomatic;
+    UITabBarItemPositioning wantPos = SGRIsNavbarCompact() ? UITabBarItemPositioningFill : UITabBarItemPositioningAutomatic;
     if (bar.itemPositioning != wantPos) bar.itemPositioning = wantPos;
     if (apartBar && apartBar.itemPositioning != wantPos) apartBar.itemPositioning = wantPos;
     BOOL missing = fillBar(bar, main, hideLabels, active, minimized);
     if (apart.count) missing |= fillBar(apartBar, apart, hideLabels, active, minimized);
-    BOOL compactMin = minimized && SGRIsSandwichCompact();
+    BOOL compactMin = minimized && SGRIsNavbarCompact();
     selectActive(bar, active, compactMin);
     if (apart.count) selectActive(apartBar, active, compactMin);
     [bar setNeedsLayout];
@@ -955,7 +956,7 @@ static void syncBar(UIView *stockBar) {
     // The now playing card takes its edges from the glass row (SGRTabBarGlassRow) or the minimized slot (SGRTabBarInlineSlot);
     // it is told, after this pass, when the row or slot comes, goes or its sides move.
     CGRect row = SGRTabBarGlassRow(bar.window);
-    CGFloat slotHeight = SGRIsSandwichCompact() ? kCompactCircleSize : kApartItemWidth;
+    CGFloat slotHeight = SGRIsMinimizedCircleCompact() ? kCompactCircleSize : kApartItemWidth;
     CGRect slot = minimized ? SGRTabBarInlineSlot(bar.window, slotHeight) : CGRectNull;
     BOOL rowMoved = CGRectIsNull(row) != CGRectIsNull(sg_glassRow)
         || (!CGRectIsNull(row) && (fabs(CGRectGetMinX(row) - CGRectGetMinX(sg_glassRow)) >= 0.5
@@ -1246,7 +1247,7 @@ static void moveFrom(UIView *host, SGRBarState before, UIView *bar, NSString *ap
         for (UIView *v in faded) v.alpha = 0;
         for (UIView *picture in gone) [host addSubview:picture];
     }];
-    SGRAnimate(SGRIsSandwichCompact() ? SGRMotionCompactBar : SGRMotionBar, ^{
+    SGRAnimate(SGRIsNavbarCompact() ? SGRMotionCompactBar : SGRMotionBar, ^{
         for (NSUInteger i = 0; i < moved.count; i++) moved[i].frame = targets[i].CGRectValue;
         if (along) along();
     }, completion);
@@ -1483,7 +1484,7 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     BOOL hasApart = apartBar && (!apartBar.hidden || ((SGRSystemTabBar *)apartBar).sources.count > 0);
     CGRect lead = [bar.superview convertRect:bar.frame toView:host];
     CGRect trail = hasApart ? [apartBar.superview convertRect:apartBar.frame toView:host] : CGRectZero;
-    BOOL compact = SGRIsSandwichCompact();
+    BOOL compact = SGRIsMinimizedCircleCompact();
     CGFloat apartItemW = compact ? kCompactCircleSize : kApartItemWidth;
     CGFloat inset = compact ? (kPlatterInset + round((kApartItemWidth - kCompactCircleSize) / 2.0)) : kPlatterInset;
     CGFloat gap = compact ? kPlatterGap : SGRGrid;

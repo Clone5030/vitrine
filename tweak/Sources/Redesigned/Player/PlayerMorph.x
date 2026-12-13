@@ -365,7 +365,7 @@ static CGFloat screenRadius(void) {
                 self->_cover.frame = self->_coverClip
                     ? CGRectOffset(flying, -sheet.origin.x, -sheet.origin.y) : flying;
                 // The cover's corners are drawn under its paused shrink too.
-                self->_cover.layer.cornerRadius = lerp(from.size.width / 2, SGRRadiusArtwork * SGRPlayerCoverScale() * scale, t);
+                self->_cover.layer.cornerRadius = lerp(SGRNowPlayingArtworkCornerRadius(from.size.width), SGRRadiusArtwork * SGRPlayerCoverScale() * scale, t);
                 // Over an animated artwork the player's cover is hidden: the flown one fades out on the
                 // way there instead of landing on an empty slot.
                 self->_cover.alpha = SGRPlayerMotionShowing() ? 1 - ramp(0.6, 1, t) : 1;
