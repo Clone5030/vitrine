@@ -148,6 +148,7 @@ static UIViewController *lyricsPage(void) {
                 SGRLyricsHideRow(),
                 SGOptionRow(@"Show backing vocals on cue", @"Backing vocals come in as they are sung, then go", SGRKeyLyricsBackingOnCue),
                 SGSwitchRow(@"Landscape lyrics", @"Turn the phone with the lyrics open", SGRKeyLyricsLandscape),
+                SGOptionRow(@"Keep lyrics open", @"Leave the lyrics open when the player minimizes", SGRKeyLyricsKeepOnMinimize),
                 SGSwitchRow(@"Keep screen on", @"While the lyrics are open and a song plays", SGRKeyLyricsKeepAwake)]),
             timing,
             SGSection(@"Translation", [[[@[SGLyricsTranslationLanguageRow(), SGTranslateEverySongRow()] arrayByAddingObjectsFromArray:SGOnDeviceTranslatorRows()]

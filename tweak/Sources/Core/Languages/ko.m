@@ -523,6 +523,8 @@ const char *const SGLanguage_ko[] = {
     "Karaoke's light voice model", "Karaoke의 경량 음성 모델",
     "Karaoke's voice model", "Karaoke의 음성 모델",
     "Karaoke: %@. Vocals: %@", "Karaoke: %@. 보컬: %@",
+    "Keep lyrics open", "가사 계속 열어 두기",
+    "Leave the lyrics open when the player minimizes", "플레이어를 최소화해도 가사를 열어 둡니다",
     "Keep screen on", "화면 켜 두기",
     "Keep the title", "제목 유지",
     "Keeps Karaoke going on a hot iPhone, which then gets hotter", "뜨거운 iPhone에서도 Karaoke를 계속 실행해요. 그러면 더 뜨거워져요",

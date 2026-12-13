@@ -598,7 +598,7 @@ typedef struct {
 }
 
 - (void)startLink {
-    if (!self.window || _link || SGRCoveredByWindow(self)) return;
+    if (!self.window || _link || SGRCoveredByWindow(self) || (_pausesWhenPlayerClosed && !SGPlayerIsOpen())) return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
     _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);

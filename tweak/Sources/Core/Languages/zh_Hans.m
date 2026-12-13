@@ -523,6 +523,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Karaoke's light voice model", "Karaoke 的轻量人声模型",
     "Karaoke's voice model", "Karaoke 的人声模型",
     "Karaoke: %@. Vocals: %@", "Karaoke：%@。人声：%@",
+    "Keep lyrics open", "保持歌词打开",
+    "Leave the lyrics open when the player minimizes", "最小化播放器时保持歌词处于打开状态",
     "Keep screen on", "保持屏幕常亮",
     "Keep the title", "保留标题",
     "Keeps Karaoke going on a hot iPhone, which then gets hotter", "让 Karaoke 在发烫的 iPhone 上继续运行，但手机会更烫",

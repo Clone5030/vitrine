@@ -523,6 +523,8 @@ const char *const SGLanguage_es[] = {
     "Karaoke's light voice model", "Modelo de voz ligero de Karaoke",
     "Karaoke's voice model", "Modelo de voz de Karaoke",
     "Karaoke: %@. Vocals: %@", "Karaoke: %@. Voces: %@",
+    "Keep lyrics open", "Mantener la letra abierta",
+    "Leave the lyrics open when the player minimizes", "Deja la letra abierta al minimizar el reproductor",
     "Keep screen on", "Mantener la pantalla encendida",
     "Keep the title", "Mantener el título",
     "Keeps Karaoke going on a hot iPhone, which then gets hotter", "Mantiene Karaoke en un iPhone caliente, que se calentará aún más",
