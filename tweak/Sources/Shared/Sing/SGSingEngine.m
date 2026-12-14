@@ -1,3 +1,4 @@
+#import <AVFoundation/AVFoundation.h>
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
@@ -5,8 +6,12 @@
 #import "SGSingSeparator.h"
 #import "Shared/AudioEffects/SGDSPEffects.h"
 
+// Frames below are counted at 44.1 kHz; at 48 kHz, the other rate Spotify's output runs at (from 9.2.4 it takes the
+// audio session's), each lasts 8% less, which none of them needs to be exact for. Seconds go through the engine's rate,
+// and the worker's window and hop are 2 s and 1.5 s at either.
 enum {
     kRing = kSGSingRate * 10,        // what the rings hold: the longest lead and a window, with room to spare
+    kMostWindow = kSGSingWindowFrames / (kSGSingRate / 300) * (kSGSingEngineRate48 / 300),   // a window at 48 kHz
     kLongestLead = kSGSingRate * 6,
     kShortestLead = kSGSingRate * 5 / 2,
 };
@@ -32,13 +37,15 @@ static const uint64_t kBudget = kSGSingRate * 8;
 enum { kLevelBlock = kSGSingRate / 10, kLevelSlots = 128 };
 // How often the worker looks for a new window; and after this many looks at a `written` that has not moved (0.5 s,
 // longer than any IO buffer: Spotify paused, or its decoder stalled) it sleeps until a render moves it.
+// The worker's span at 48 kHz fits the window buffers.
+_Static_assert((long long)kMostWindow * kSGSingRate >= (long long)kSGSingWindowFrames * kSGSingEngineRate48, "kMostWindow");
 static const useconds_t kPoll = 10000;
 static const unsigned kStillPolls = 500000 / kPoll;
 // Spatial voice: at 90 degrees the pan goes this far of the way to one ear, the far ear hears the voice this
 // many frames late (0.65 ms, sound's way around a head) and through a one-pole low-pass of this coefficient
 // (about 3 kHz); the angle glides to where it is set over this long.
 static const float kVoiceWidth = 0.5f;
-static const float kVoiceDelay = 0.00065f * kSGSingRate;
+static const float kVoiceDelaySeconds = 0.00065f;
 static const float kVoiceShadow = 0.35f;
 static const float kVoiceGlideSeconds = 0.05f;
 // Distance and Room, with Spatial voice on: the voice is at its own level at kNearest and quieter farther off, by the
@@ -74,13 +81,16 @@ struct SGSingEngine {
     atomic_bool spatial;                // Spatial voice on: Distance and Room apply
     atomic_uint distanceBits, roomBits; // meters, and 0 to 1
     atomic_uint widthBits;              // the instruments' stereo width, 1 as the song has it
-    SGDSPReverb *room;                  // NULL where AUReverb2 is missing (the Mac): no room
+    SGDSPReverb *rooms[2];              // at 44.1 and at 48 kHz; NULL where AUReverb2 is missing (the Mac): no room
+    SGDSPReverb *room;                  // the render's: the one at its rate
     float *send[2];                     // the room's input and output, kSGDSPEffectMaxFrames each
     float directGain, sendGain, width;  // the render's, gliding to what Distance, Room and width ask for
     uint64_t roomTail;                  // frames the room still rings after the voice stops reaching it
     atomic_uint leadCap;          // frames the lead may hold at most, separating or not (SGSingEngineSetLeadCap)
+    atomic_uint rate;             // frames a second of Spotify's sound (SGSingEngineSetRate)
 
     // The render thread's own.
+    float renderRate;             // `rate` when the rings last started over, which a new rate always makes them do
     bool running;                 // the rings are in use: Sing is on, or the lead is not given back yet
     float amount, vocalsGain, otherGain;
     bool established;             // the vocals have been in since the rings last started over or the work resumed
@@ -98,7 +108,10 @@ struct SGSingEngine {
     os_unfair_lock lock;          // the separator, the error and `asked`
     void *separator;              // retained
     NSString *error;
-    float *window[2], *vocals[2];
+    float *window[2], *vocals[2];  // at the song's rate, kMostWindow each
+    // At 48 kHz: the window converted to the model's rate and its vocals back.
+    AVAudioConverter *toModel, *fromModel;
+    AVAudioPCMBuffer *song, *model, *modelVocals, *songVocals;
 
     _Atomic uint64_t windows, failures, dryFrames, averageMicroseconds;
 
@@ -125,6 +138,9 @@ static void storeFloat(atomic_uint *slot, float value) {
 
 // Starts the rings over where the mixer is now.
 static void startOver(SGSingEngine *engine) {
+    unsigned rate = atomic_load_explicit(&engine->rate, memory_order_relaxed);
+    engine->renderRate = rate;
+    engine->room = engine->rooms[rate == kSGSingEngineRate48];
     // The room's tail is the old place's: it does not ring on over the new one.
     if (engine->room) SGDSPReverbReset(engine->room);
     engine->roomTail = 0;
@@ -166,14 +182,14 @@ typedef struct {
     float gain[2], delay[2], shadow[2];
 } Placement;
 
-static Placement placementAt(float angle) {
+static Placement placementAt(float angle, float delayFrames) {
     if (angle == 0) return (Placement){{1, 1}, {0, 0}, {1, 1}};
     // From -1 (the left ear) to 1 (the right): behind sounds as the front does, as it does to two ears.
     float side = sinf(angle), far = fabsf(side);
     // Equal power, with straight ahead at 1 each: the gains' squares always add up to 2.
     float pan = (kVoiceWidth * side + 1) * (float)M_PI_4;
     float gainLeft = (float)M_SQRT2 * cosf(pan), gainRight = (float)M_SQRT2 * sinf(pan);
-    float delay = far * kVoiceDelay, shadow = 1 - far * (1 - kVoiceShadow);
+    float delay = far * delayFrames, shadow = 1 - far * (1 - kVoiceShadow);
     return side > 0 ? (Placement){{gainLeft, gainRight}, {delay, 0}, {shadow, 1}}
                     : (Placement){{gainLeft, gainRight}, {0, delay}, {1, shadow}};
 }
@@ -199,10 +215,11 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     if (!engine->running) {
         if (!on) return pull(context, frames, left, right, NULL);
         engine->running = true;
+        atomic_store_explicit(&engine->flushAsked, false, memory_order_relaxed);
         startOver(engine);
-        atomic_store(&engine->flushAsked, false);
     }
-    if (atomic_exchange_explicit(&engine->flushAsked, false, memory_order_relaxed)) startOver(engine);
+    // Acquire: a flush SGSingEngineSetRate asked for brings its rate with it to startOver.
+    if (atomic_exchange_explicit(&engine->flushAsked, false, memory_order_acquire)) startOver(engine);
     if (atomic_exchange_explicit(&engine->freshBudget, false, memory_order_relaxed)) engine->recovering = engine->steady = 0;
 
     uint64_t written = atomic_load_explicit(&engine->written, memory_order_relaxed);
@@ -221,7 +238,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     int64_t want = MIN(working ? target : (int64_t)held, cap) - (int64_t)held;
     int64_t count = (int64_t)frames + MAX(-(int64_t)frames / 2, MIN(want, (int64_t)frames));
     count = MAX(count, (int64_t)frames - (int64_t)held);
-    count = MIN(count, (int64_t)(kRing - kSGSingWindowFrames) - (int64_t)held);
+    count = MIN(count, (int64_t)(kRing - kMostWindow) - (int64_t)held);
     if (count > 0) {
         // What this render plays and the lead does not hold is pulled whatever it is. The rest reads ahead, and a part of
         // it the mixer marks silent is sound Spotify has not decoded yet: it is not taken into the lead, and reading ahead
@@ -284,16 +301,16 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     float directStep = (directTo - engine->directGain) / frames, sendStep = (sendTo - engine->sendGain) / frames;
     float widthStep = (widthTo - engine->width) / frames;
     bool sending = engine->room && (sendTo > 0 || engine->sendGain > 0 || engine->roomTail > 0);
-    float fade = 1.0f / (kFadeSeconds * kSGSingRate), amountTo = on && mixing ? 1 : 0;
+    float rate = engine->renderRate, fade = 1.0f / (kFadeSeconds * rate), amountTo = on && mixing ? 1 : 0;
 
     // The voice's angle glides the short way round toward the one set, and lands on it; within the buffer
     // each ear's gain, delay and low-pass move in a straight line from where the angle was to where it is.
     float angleTo = loadFloat(&engine->voiceAngleBits), angleFrom = engine->voiceAngle;
     float turn = remainderf(angleTo - angleFrom, 2 * (float)M_PI);
-    float angle = fabsf(turn) < 1e-4f ? angleTo : remainderf(angleFrom + turn * (1 - expf(-(float)frames / (kVoiceGlideSeconds * kSGSingRate))), 2 * (float)M_PI);
+    float angle = fabsf(turn) < 1e-4f ? angleTo : remainderf(angleFrom + turn * (1 - expf(-(float)frames / (kVoiceGlideSeconds * rate))), 2 * (float)M_PI);
     engine->voiceAngle = angle;
     bool placed = angleFrom != 0 || angle != 0;
-    Placement from = placementAt(angleFrom), to = placementAt(angle);
+    Placement from = placementAt(angleFrom, kVoiceDelaySeconds * rate), to = placementAt(angle, kVoiceDelaySeconds * rate);
     uint64_t base = atomic_load_explicit(&engine->base, memory_order_relaxed);
 
     uint64_t dry = 0;
@@ -347,7 +364,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
             }
         }
     }
-    if (sending) engine->roomTail = sendTo > 0 || engine->sendGain > 1e-4f ? (uint64_t)(kRoomTailSeconds * kSGSingRate)
+    if (sending) engine->roomTail = sendTo > 0 || engine->sendGain > 1e-4f ? (uint64_t)(kRoomTailSeconds * rate)
                                                                           : engine->roomTail > frames ? engine->roomTail - frames : 0;
     engine->directGain = directTo;
     engine->sendGain = sendTo;
@@ -385,8 +402,8 @@ static SGSingSeparator *currentSeparator(SGSingEngine *engine) {
     return separator;
 }
 
-static void updateTarget(SGSingEngine *engine, double modelSeconds) {
-    double lead = kSGSingWindowFrames + (modelSeconds * kLeadPerModelTime + kLeadSpare) * kSGSingRate;
+static void updateTarget(SGSingEngine *engine, double modelSeconds, unsigned rate) {
+    double lead = ((double)kSGSingWindowFrames / kSGSingRate + modelSeconds * kLeadPerModelTime + kLeadSpare) * rate;
     atomic_store(&engine->targetLead, (unsigned)fmax(kShortestLead, fmin(lead, kLongestLead)));
 }
 
@@ -410,15 +427,47 @@ static void measureLevels(SGSingEngine *engine, uint64_t start, uint64_t ready) 
     }
 }
 
+// `from` through `converter` as a stream of its own, into all of `to`: what the converter has not given yet is silent.
+static BOOL convertWindow(AVAudioConverter *converter, AVAudioPCMBuffer *from, AVAudioPCMBuffer *to, NSError **error) {
+    [converter reset];
+    to.frameLength = 0;
+    __block BOOL given = NO;
+    AVAudioConverterOutputStatus status = [converter convertToBuffer:to error:error withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount count, AVAudioConverterInputStatus *input) {
+        *input = given ? AVAudioConverterInputStatus_EndOfStream : AVAudioConverterInputStatus_HaveData;
+        AVAudioBuffer *buffer = given ? nil : from;
+        given = YES;
+        return buffer;
+    }];
+    if (status == AVAudioConverterOutputStatus_Error) return NO;
+    for (int c = 0; c < 2; c++) memset(to.floatChannelData[c] + to.frameLength, 0, (to.frameCapacity - to.frameLength) * sizeof(float));
+    return YES;
+}
+
+// At 48 kHz the model, made for 44.1, hears the window converted and its vocals are converted back. Fed 48 kHz as it is
+// it found them worse on 45 of 50 songs (0.5 dB the median, 3.2 dB at worst); converted a window at a time, exactly as
+// well as at 44.1 (harness/sing/README.md, 2026-12-13).
+static BOOL separateConverted(SGSingEngine *engine, SGSingSeparator *separator, NSError **error) {
+    if (!convertWindow(engine->toModel, engine->song, engine->model, error)) return NO;
+    float *const *model = engine->model.floatChannelData, *const *vocals = engine->modelVocals.floatChannelData;
+    if (![separator separateLeft:model[0] right:model[1] vocalsLeft:vocals[0] vocalsRight:vocals[1] error:error]) return NO;
+    return convertWindow(engine->fromModel, engine->modelVocals, engine->songVocals, error);
+}
+
 static void *work(void *argument) {
     SGSingEngine *engine = argument;
     pthread_setname_np("spotifyglass.sing");
     unsigned generation = UINT_MAX, still = 0;
     uint64_t start = 0, previousEnd = 0, lastWritten = 0;
+    unsigned rate = kSGSingRate;
+    uint64_t span = kSGSingWindowFrames, hop = kSGSingEngineHop;   // a window and the hop, in frames at `rate`
     while (atomic_load(&engine->alive)) {
         unsigned now = atomic_load(&engine->generation);
         if (now != generation) {
             generation = now;
+            // A new rate always starts the rings over.
+            rate = atomic_load(&engine->rate);
+            span = (uint64_t)kSGSingWindowFrames * rate / kSGSingRate;
+            hop = (uint64_t)kSGSingEngineHop * rate / kSGSingRate;
             start = previousEnd = atomic_load(&engine->base);
             engine->nextLevel = (start + kLevelBlock - 1) / kLevelBlock;
             atomic_store_explicit(&engine->ready, start, memory_order_release);
@@ -430,7 +479,7 @@ static void *work(void *argument) {
             dispatch_semaphore_wait(engine->wake, DISPATCH_TIME_FOREVER);
             continue;
         }
-        if (written < start + kSGSingWindowFrames) {
+        if (written < start + span) {
             if (written != lastWritten) {
                 lastWritten = written;
                 still = 0;
@@ -446,19 +495,20 @@ static void *work(void *argument) {
         }
         // Fallen behind what plays: the next window starts where the sound is, with nothing to crossfade with.
         if (start < played) start = previousEnd = played;
-        if (written < start + kSGSingWindowFrames) continue;
+        if (written < start + span) continue;
         for (int c = 0; c < 2; c++) {
             const float *ring = c ? engine->right : engine->left;
-            uint64_t index = start % kRing, run = MIN((uint64_t)kSGSingWindowFrames, kRing - index);
+            uint64_t index = start % kRing, run = MIN(span, kRing - index);
             memcpy(engine->window[c], ring + index, run * sizeof(float));
-            memcpy(engine->window[c] + run, ring, (kSGSingWindowFrames - run) * sizeof(float));
+            memcpy(engine->window[c] + run, ring, (span - run) * sizeof(float));
         }
         CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
         NSError *error;
         BOOL separated;
         @autoreleasepool {
-            separated = [separator separateLeft:engine->window[0] right:engine->window[1] vocalsLeft:engine->vocals[0]
-                                    vocalsRight:engine->vocals[1] error:&error];
+            separated = rate == kSGSingRate ? [separator separateLeft:engine->window[0] right:engine->window[1] vocalsLeft:engine->vocals[0]
+                                                          vocalsRight:engine->vocals[1] error:&error]
+                                            : separateConverted(engine, separator, &error);
         }
         double took = CFAbsoluteTimeGetCurrent() - began;
         if (!separated) {
@@ -470,7 +520,7 @@ static void *work(void *argument) {
         setError(engine, nil);
         // A value the model got wrong is silence, not a click or a channel gone quiet.
         for (int c = 0; c < 2; c++) {
-            for (int i = 0; i < kSGSingWindowFrames; i++) {
+            for (uint64_t i = 0; i < span; i++) {
                 if (!isfinite(engine->vocals[c][i])) engine->vocals[c][i] = 0;
             }
         }
@@ -478,19 +528,19 @@ static void *work(void *argument) {
         uint64_t average = atomic_load(&engine->averageMicroseconds);
         average = windows ? (uint64_t)(average * 0.8 + took * 1e6 * 0.2) : (uint64_t)(took * 1e6);
         atomic_store(&engine->averageMicroseconds, average);
-        updateTarget(engine, average / 1e6);
+        updateTarget(engine, average / 1e6, rate);
         if (atomic_load(&engine->generation) != generation) continue;   // flushed meanwhile: the window is gone
         // The rings past `ready` are the worker's: the render thread reads only below it.
-        for (uint64_t i = 0; i < kSGSingWindowFrames; i++) {
+        for (uint64_t i = 0; i < span; i++) {
             uint64_t position = start + i, index = position % kRing;
             float a = position < previousEnd ? (float)(position - start) / (float)(previousEnd - start) : 1;
             engine->vocalsLeft[index] = engine->vocalsLeft[index] * (1 - a) + engine->vocals[0][i] * a;
             engine->vocalsRight[index] = engine->vocalsRight[index] * (1 - a) + engine->vocals[1][i] * a;
         }
-        if (atomic_load(&engine->generation) == generation) atomic_store_explicit(&engine->ready, start + kSGSingEngineHop, memory_order_release);
-        measureLevels(engine, start, start + kSGSingEngineHop);
-        previousEnd = start + kSGSingWindowFrames;
-        start += kSGSingEngineHop;
+        if (atomic_load(&engine->generation) == generation) atomic_store_explicit(&engine->ready, start + hop, memory_order_release);
+        measureLevels(engine, start, start + hop);
+        previousEnd = start + span;
+        start += hop;
     }
     return NULL;
 }
@@ -506,29 +556,51 @@ SGSingEngine *SGSingEngineCreate(void) {
     engine->right = calloc(kRing, sizeof(float));
     engine->vocalsLeft = calloc(kRing, sizeof(float));
     engine->vocalsRight = calloc(kRing, sizeof(float));
+    AVAudioFormat *song = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:kSGSingEngineRate48 channels:2 interleaved:NO];
+    AVAudioFormat *model = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:kSGSingRate channels:2 interleaved:NO];
+    engine->toModel = [[AVAudioConverter alloc] initFromFormat:song toFormat:model];
+    engine->fromModel = [[AVAudioConverter alloc] initFromFormat:model toFormat:song];
+    for (int i = 0; i < 2; i++) {
+        AVAudioConverter *converter = i ? engine->fromModel : engine->toModel;
+        converter.sampleRateConverterQuality = AVAudioQualityMax;
+        converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Normal;
+        // Measured with an impulse: Normal lines the output up with the input; Pre runs early, None late.
+        converter.primeMethod = AVAudioConverterPrimeMethod_Normal;
+    }
+    engine->song = [[AVAudioPCMBuffer alloc] initWithPCMFormat:song frameCapacity:kMostWindow];
+    engine->model = [[AVAudioPCMBuffer alloc] initWithPCMFormat:model frameCapacity:kSGSingWindowFrames];
+    engine->modelVocals = [[AVAudioPCMBuffer alloc] initWithPCMFormat:model frameCapacity:kSGSingWindowFrames];
+    engine->songVocals = [[AVAudioPCMBuffer alloc] initWithPCMFormat:song frameCapacity:kMostWindow];
+    // The worker's window and its vocals are these buffers' channels, at either rate; at 48 kHz a window fills them.
+    engine->song.frameLength = kMostWindow;
+    engine->modelVocals.frameLength = kSGSingWindowFrames;
     for (int c = 0; c < 2; c++) {
-        engine->window[c] = calloc(kSGSingWindowFrames, sizeof(float));
-        engine->vocals[c] = calloc(kSGSingWindowFrames, sizeof(float));
+        engine->window[c] = engine->song.floatChannelData[c];
+        engine->vocals[c] = engine->songVocals.floatChannelData[c];
     }
     engine->vocalsGain = engine->otherGain = engine->directGain = engine->width = 1;
     storeFloat(&engine->widthBits, 1);
     storeFloat(&engine->levelBits, 1);
     storeFloat(&engine->distanceBits, kNearest);
-    engine->room = SGDSPReverbCreate(kSGSingRate, kRoomPreset, 0);
-    if (engine->room) {
-        SGDSPReverbSetSend(engine->room, kRoomPreset);
-        engine->send[0] = calloc(kSGDSPEffectMaxFrames, sizeof(float));
-        engine->send[1] = calloc(kSGDSPEffectMaxFrames, sizeof(float));
-        if (!engine->send[0] || !engine->send[1]) {
-            SGDSPReverbFree(engine->room);
-            engine->room = NULL;
+    atomic_store(&engine->rate, kSGSingRate);
+    engine->rooms[0] = SGDSPReverbCreate(kSGSingRate, kRoomPreset, 0);
+    engine->rooms[1] = SGDSPReverbCreate(kSGSingEngineRate48, kRoomPreset, 0);
+    engine->send[0] = calloc(kSGDSPEffectMaxFrames, sizeof(float));
+    engine->send[1] = calloc(kSGDSPEffectMaxFrames, sizeof(float));
+    // A room missing at one rate (or the send buffers) leaves no room at that rate only.
+    for (int r = 0; r < 2; r++) {
+        if (engine->rooms[r] && engine->send[0] && engine->send[1]) {
+            SGDSPReverbSetSend(engine->rooms[r], kRoomPreset);
+        } else {
+            SGDSPReverbFree(engine->rooms[r]);
+            engine->rooms[r] = NULL;
         }
     }
-    updateTarget(engine, 1);
+    updateTarget(engine, 1, kSGSingRate);
     atomic_store(&engine->leadCap, UINT_MAX);
     atomic_store(&engine->alive, true);
-    if (!engine->left || !engine->right || !engine->vocalsLeft || !engine->vocalsRight || !engine->window[0] || !engine->window[1]
-        || !engine->vocals[0] || !engine->vocals[1] || pthread_create(&engine->worker, NULL, work, engine) != 0) {
+    if (!engine->left || !engine->right || !engine->vocalsLeft || !engine->vocalsRight || !engine->toModel || !engine->fromModel || !engine->song || !engine->model
+        || !engine->modelVocals || !engine->songVocals || pthread_create(&engine->worker, NULL, work, engine) != 0) {
         atomic_store(&engine->alive, false);
         engine->worker = NULL;
         SGSingEngineDestroy(engine);
@@ -547,15 +619,13 @@ void SGSingEngineDestroy(SGSingEngine *engine) {
     engine->wake = nil;
     if (engine->separator) CFRelease(engine->separator);
     engine->error = nil;
-    for (int c = 0; c < 2; c++) {
-        free(engine->window[c]);
-        free(engine->vocals[c]);
-    }
+    engine->toModel = engine->fromModel = nil;
+    engine->song = engine->model = engine->modelVocals = engine->songVocals = nil;
     free(engine->left);
     free(engine->right);
     free(engine->vocalsLeft);
     free(engine->vocalsRight);
-    SGDSPReverbFree(engine->room);
+    for (int r = 0; r < 2; r++) SGDSPReverbFree(engine->rooms[r]);
     free(engine->send[0]);
     free(engine->send[1]);
     free(engine);
@@ -618,7 +688,28 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused) {
 }
 
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds) {
-    atomic_store(&engine->leadCap, seconds < (double)kRing / kSGSingRate ? (unsigned)fmax(0, seconds * kSGSingRate) : UINT_MAX);
+    double rate = atomic_load(&engine->rate);
+    atomic_store(&engine->leadCap, seconds < (double)kRing / rate ? (unsigned)fmax(0, seconds * rate) : UINT_MAX);
+}
+
+bool SGSingEngineTakesRate(double rate) {
+    return rate == kSGSingRate || rate == kSGSingEngineRate48;
+}
+
+void SGSingEngineSetRate(SGSingEngine *engine, double rate) {
+    if (!SGSingEngineTakesRate(rate)) return;
+    // The sound held is the old rate's: dropped, and the render takes the new one up as it starts over.
+    unsigned old = atomic_exchange(&engine->rate, (unsigned)rate);
+    if (old == (unsigned)rate) return;
+    // The lead's target and cap are frames of the old rate: the same seconds in the new one.
+    atomic_store(&engine->targetLead, (unsigned)((uint64_t)atomic_load(&engine->targetLead) * (unsigned)rate / old));
+    unsigned cap = atomic_load(&engine->leadCap);
+    if (cap != UINT_MAX) atomic_store(&engine->leadCap, (unsigned)((uint64_t)cap * (unsigned)rate / old));
+    SGSingEngineFlush(engine);
+}
+
+double SGSingEngineRate(SGSingEngine *engine) {
+    return atomic_load(&engine->rate);
 }
 
 void SGSingEngineFlush(SGSingEngine *engine) {
@@ -637,7 +728,7 @@ double SGSingEngineLead(SGSingEngine *engine) {
     if (!engine || atomic_load_explicit(&engine->flushAsked, memory_order_acquire)) return 0;
     uint64_t played = atomic_load_explicit(&engine->played, memory_order_acquire);
     uint64_t written = atomic_load_explicit(&engine->written, memory_order_acquire);
-    return written > played ? (double)(written - played) / kSGSingRate : 0;
+    return written > played ? (double)(written - played) / atomic_load(&engine->rate) : 0;
 }
 
 double SGSingEngineLeadAt(SGSingEngine *engine, CFAbsoluteTime when) {
@@ -666,26 +757,27 @@ double SGSingEngineLeadAt(SGSingEngine *engine, CFAbsoluteTime when) {
     os_unfair_lock_unlock(&engine->lock);
     // Less what was dropped since, which what plays skipped, a flush asked for with it.
     double dropped = (double)atomic_load_explicit(&engine->dropped, memory_order_relaxed) + (double)pendingDrop(engine);
-    return ((double)ahead - dropped) / kSGSingRate;
+    return ((double)ahead - dropped) / atomic_load(&engine->rate);
 }
 
 SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine) {
     uint64_t played = atomic_load(&engine->played), ready = atomic_load(&engine->ready);
+    double rate = atomic_load(&engine->rate);
     return (SGSingEngineStats){
         .lead = SGSingEngineLead(engine),
-        .targetLead = atomic_load(&engine->targetLead) / (double)kSGSingRate,
-        .ready = ((double)ready - (double)played) / kSGSingRate,
+        .targetLead = atomic_load(&engine->targetLead) / rate,
+        .ready = ((double)ready - (double)played) / rate,
         .averageMS = atomic_load(&engine->averageMicroseconds) / 1000.0,
         .voiceAngle = loadFloat(&engine->voiceAngleBits),
         .windows = atomic_load(&engine->windows),
         .failures = atomic_load(&engine->failures),
         .dryFrames = atomic_load(&engine->dryFrames),
-        .dropped = atomic_load(&engine->dropped) / (double)kSGSingRate,
+        .dropped = atomic_load(&engine->dropped) / rate,
         .aheadStops = atomic_load(&engine->aheadStops),
         .written = atomic_load(&engine->written),
         .played = played,
         .mixing = atomic_load(&engine->mixing),
-        .budgetSpent = atomic_load(&engine->spent) / (double)kSGSingRate,
+        .budgetSpent = atomic_load(&engine->spent) / rate,
         .budgetHeld = atomic_load(&engine->budgetHeld),
     };
 }

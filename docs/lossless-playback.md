@@ -83,8 +83,9 @@ Constraints from the current code:
   not a main-thread timer. Sing's seek/landing behavior needs a shared discontinuity signal; the track
   observer does not report every seek.
 - The seam accepts Float32, noninterleaved, at most two channels with matching mixer/output client
-  rates. Sing further requires stereo 44.1 kHz. The harness tested interleaved decoder output; planar
-  conversion and actual stage composition still need tests. A 96 kHz source converted to 44.1 kHz is
+  rates. Sing further requires stereo 44.1 or 48 kHz; at other rates Sing leaves the sound
+  as it is. The harness tested interleaved decoder output; planar
+  conversion and actual stage composition still need tests. A 96 kHz source converted to 44.1 or 48 kHz is
   a lossless source with resampled output, not preserved hi-res output.
 - Selection is after Spotify's mixer/EQ. Overwriting its samples can bypass upstream gain,
   normalization, fade and duck behavior. Measure and reproduce necessary gains explicitly; exclude

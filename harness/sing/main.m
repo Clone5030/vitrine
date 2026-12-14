@@ -645,6 +645,46 @@ static void checkHold(void) {
     SGSingEngineDestroy(engine);
 }
 
+// Spotify's output at 48 kHz (9.2.4 on takes the audio session's rate): the engine told so reports every second in
+// 48000 frames, a cap in seconds holds that many, and each window goes to the model converted to 44.1 kHz and its
+// vocals come back converted to 48: with every window all vocals and the vocals at 0, what plays is near silence only
+// if the round trip lines up with the song.
+static double energy(const float *samples, size_t from, size_t to);
+
+// `played` is in the harness's seconds, kSGSingRate frames each.
+static void checkRate(void) {
+    size_t frames = 17 * kSGSingRate;
+    Audio tone = makeAudio(frames);
+    for (size_t i = 0; i < frames; i++) tone.left[i] = tone.right[i] = (float)(0.5 * sin(2 * M_PI * 440.0 * i / kSGSingEngineRate48));
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetRate(engine, 96000);
+    CHECK(SGSingEngineRate(engine) == kSGSingRate, "a rate the engine does not take leaves it at %.0f Hz", SGSingEngineRate(engine));
+    SGSingEngineSetRate(engine, kSGSingEngineRate48);
+    SGPacedSeparator *steady = [[SGPacedSeparator alloc] initWithModel:nil];
+    steady.fastWindows = INT_MAX;
+    SGSingEngineSetSeparator(engine, steady);
+    SGSingEngineSetLevel(engine, 0);
+    SGSingEngineSetOn(engine, true);
+    Source source = {tone, 0}, *pulled = &source;
+    __block double worst = 0, leadAt8 = 0, leadAt16 = 0;
+    Audio out = play(engine, tone, &source, 1024, 16, ^(double played) {
+        double lead = SGSingEngineLead(engine), held = ((double)pulled->pulled - llround(played * kSGSingRate)) / kSGSingEngineRate48;
+        worst = fmax(worst, fabs(lead - held));
+        if (played >= 8 && !leadAt8) {
+            leadAt8 = lead;
+            SGSingEngineSetLeadCap(engine, 1);
+        }
+        if (played >= 16 - 0.05 && !leadAt16) leadAt16 = lead;
+    });
+    CHECK(SGSingEngineRate(engine) == kSGSingEngineRate48 && worst < 1e-9, "at 48 kHz the lead is read in 48000 frames a second (off by %.2g s at worst)", worst);
+    CHECK(leadAt8 > 2, "at 48 kHz the lead is built (%.2f s at 8 s)", leadAt8);
+    CHECK(fabs(leadAt16 - 1) < 0.05, "capped at 1 s at 8 s, it drains to 48000 frames (%.2f s at 16 s)", leadAt16);
+    size_t from = 4 * kSGSingEngineRate48, to = 8 * kSGSingEngineRate48;
+    double removed = 10 * log10(energy(tone.left, from, to) / (energy(out.left, from, to) + 1e-20));
+    CHECK(removed > 50, "at 48 kHz a window all vocals, converted for the model and back, takes the tone out (%.1f dB down from 4 s to 8 s)", removed);
+    SGSingEngineDestroy(engine);
+}
+
 // The lead's cap (Sing.x: 0 while a seek or a skip is on its way, the time left on the queue's last track): a lead held
 // past it drains at half speed with every frame played, the mixer then pulled as it plays, none of the budget spent
 // however long it lasts; lifted, the lead is built again; and switched off, the lead kept drains to it too.
@@ -1132,6 +1172,7 @@ int main(int argc, char **argv) {
             sg_outDir = NSTemporaryDirectory();
             checkHold();
             checkCap();
+            checkRate();
             checkStarved();
             checkBoundary();
             checkSpatial();
@@ -1198,6 +1239,7 @@ int main(int argc, char **argv) {
         if (neural) checkNeuralFallback(modelPath);
         checkHold();
         checkCap();
+        checkRate();
         checkStarved();
         checkBoundary();
         checkSpatial();

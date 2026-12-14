@@ -33,6 +33,7 @@
 
 enum {
     kSGSingEngineHop = 66150,   // 1.5 s between windows, so neighbors share half a second
+    kSGSingEngineRate48 = 48000,   // the other rate the engine takes besides kSGSingRate
 };
 
 typedef struct SGSingEngine SGSingEngine;
@@ -99,6 +100,13 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
+// The rate of Spotify's sound, 44100 until told otherwise, or 48000: every second the engine reports or is told is in frames of it,
+// and the room rings at it. A new rate flushes. At 48 kHz each window is converted to 44.1 for the model and its vocals
+// back, on the worker.
+void SGSingEngineSetRate(SGSingEngine *engine, double rate);
+// Whether SGSingEngineSetRate takes `rate`: kSGSingRate or kSGSingEngineRate48. Any other is ignored.
+bool SGSingEngineTakesRate(double rate);
+double SGSingEngineRate(SGSingEngine *engine);
 // Seconds of Spotify's sound held ahead of what plays, as the render thread left it.
 double SGSingEngineLead(SGSingEngine *engine);
 // The seconds to take off a position Spotify's player counted at `when` (CFAbsoluteTime) and has run on by the

@@ -36,6 +36,11 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   the queue's last track): capped at 0, the lead held drains in twice its length with the mixer pulled at half speed,
   then the mixer is pulled as it plays; 12 s capped while separating spends none of the 8 s budget; lifted, the lead
   is built again; switched off with a cap of 1 s, the lead kept drains to it; every frame plays in order throughout;
+- 48 kHz, without the model (the rate Spotify 9.2.4 and later hand Sing on an iPhone, as read from 9.2.6's code; 44.1 kHz before): the lead is reported in 48000 frames a second,
+  a 1 s cap holds 48000 frames, and each window, converted to 44.1 kHz for the model and its vocals back to 48, lines
+  up with the song: the mix is a 440 Hz tone, the separator hands every window back whole as vocals and the vocals
+  level is 0, so what plays must be the tone less itself, at least 50 dB down (a conversion a few hundred frames out
+  of line leaves the tone about 6 dB down, and fails);
 - reading ahead of a slow decoder, without the model (the mock mixer marks what is past the decoded sound silent and
   does not move on there, as Spotify's does): decoded at 1.5 times what plays, the lead is the frames the decoder
   handed over and not played, to the frame, none of the silence taken in; reading ahead stops at the decoder and tries
@@ -70,7 +75,7 @@ second apart over 30 seconds.
 
     ./build.sh && build/sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (both copies, the default, or the CPU's alone)
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
-    ./build.sh && build/sing spatial                                        (the lead, spatial voice and falling behind)
+    ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, spatial voice and falling behind)
 
 The out dir gets `mix.wav`, `vocals.wav`, `accompaniment.wav`, `engine.wav` (what played) and `spatial.wav` (the
 tone turned; the temporary folder's with `spatial` alone).
@@ -92,6 +97,27 @@ lead, and a gap in what plays.
 2026-10-07, a track boundary: `build/sing spatial` passes, the new checks with it: reported 0.11 s into the next track
 with 2.75 s held, its position starts at 8.011 s played (its first frame at 8.000 s) and reads 2.005 s two seconds on;
 taken off before running on, it started at 5.39 s, 2.61 s early. The simulator harness builds with the hook; not run.
+
+2026-12-13, 48 kHz: on an iPhone, Spotify 9.2.4 and later hand the music's output to Sing at 48 kHz, the audio
+session's rate (read from Spotify 9.2.6's code, which sets its converter and mixer to the session's rate; not yet
+seen in a phone's log, and Sing at 48 kHz has not run on a phone). Sing.x tells the engine that rate (SGSingEngineSetRate; other rates play as they are, without Sing). At 48 kHz the engine's worker converts each 2 s window to
+44.1 kHz for the model, which was trained at 44.1, and converts the vocals back; the lead and every other time the engine reports
+in seconds count frames at the rate it is told. The model was scored three ways on the 50 test tracks of MUSDB18's 7 s previews
+(MUSDB18-7-STEMS.zip, zenodo.org/records/3270814). Each track was decoded to 44.1 and 48 kHz with ffmpeg's swr
+resampler (filter_size 256, phase_shift 12, cutoff 0.97), with the backing as the other three stems summed. The model
+ran on the CPU (the shipped `separator-ane.mlmodelc`, weights/weight.bin sha256 bb4a0eff, first 8 hex digits). Each way was
+scored over the same seconds of each track (the first 5.97 s, what every way covers), as the SNR of the
+vocals found and of the mix less them (the music). The scoring program was a one-off and is not kept.
+
+| the model given | vocals, median | music, median | music against 44.1 kHz |
+|---|---|---|---|
+| 44.1 kHz | 11.62 dB | 16.16 dB | |
+| 48 kHz, unconverted | 10.89 dB | 15.81 dB | worse on 45 of 50, median -0.53 dB, worst -3.16 dB |
+| 48 kHz, each window converted to 44.1 and back | 11.62 dB | 16.16 dB | worse on 26 of 50 by rounding noise, median -0.00 dB, worst -0.05 dB |
+
+The conversion is AVAudioConverter's Normal algorithm at Max quality, which takes 1.6 ms a window on an M4 Mac (its
+Mastering algorithm took 40 ms and scored the same). `build/sing spatial` passes with the 48 kHz checks; the tone
+plays 134 dB down, where the check asks for 50.
 
 2026-10-05, a MacBook with an M4, macOS 27: everything passes under `gpu` and under ThreadSanitizer.
 
