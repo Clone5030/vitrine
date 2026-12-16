@@ -1,32 +1,40 @@
 # Listening stats harness
 
-Listening stats keeps a log of plays on the phone: the tweak appends each play as it ends, and the Listening stats
-page can merge in the history files from Spotify's data export and write the log out as such a file. All of that is
-`tweak/Sources/Shared/ListeningStats/SGPlayLog.m`, which needs only Foundation, so this harness builds it on a Mac
-and runs it without a phone. Run it after a change to that file:
+Listening stats keeps a log of plays on the phone and shows the top songs, artists and albums from it. The tweak
+appends each play as it ends. The Listening stats page (Mod Settings → Listening stats) can also merge in the
+history files from Spotify's data export, and write the log out as a file in the export's extended history shape.
+The log, the import, the export and the top lists are all `tweak/Sources/Shared/ListeningStats/SGPlayLog.m`, which
+needs only Foundation, so this harness (`main.m`) builds that file on a Mac and runs it without a phone. Run it
+after a change to `SGPlayLog.m`:
 
     cd harness/listening-stats && ./build.sh && build/listening-stats
 
-`build.sh` needs Xcode's command line tools. The harness writes its own test files and log into a folder under the
-temporary directory, emptied at the start of each run. It prints `ok` or `FAIL` for each check, then `all passed` or
-the number that failed, and exits non-zero if any did.
+`build.sh` needs Xcode's command line tools. The harness makes its own test files, so no export from Spotify is
+needed. It writes them and the log into `listening-stats-harness` under the system's temporary directory, and
+empties that folder at the start of each run. It prints `ok` or `FAIL` for each check, then `all passed` or the
+number that failed, and exits non-zero if any failed.
 
-Spotify's export comes in two shapes, the account data's `StreamingHistory_music_*.json` and the extended history's
-`Streaming_History_Audio_*.json`, as loose files or in a zip. The import unpacks the zip with its own reader, so the
-test zips are made by `/usr/bin/zip` both ways it packs a file, stored and deflated. The checks:
+Spotify's export comes in two shapes: the account data's `StreamingHistory_music_*.json` and the extended
+history's `Streaming_History_Audio_*.json`. Either can arrive as loose files or inside a zip, which the import
+unpacks with its own reader.
 
-- Podcast episodes, rows without a time, and plays shorter than 30 s do not reach the log.
-- Nothing is added for a play the log already holds, for one play present in both shapes, or when the same files
-  are imported a second time.
+What the harness checks:
+
+- A zip is read whether `/usr/bin/zip` stored its files or deflated them, and a file that is not a zip, or a zip
+  that is cut off, reads as holding no files.
+- Podcast episodes, rows without a timestamp, and plays shorter than 30 s do not reach the log.
+- A play the log already holds is not added again, a play present in both export shapes is added once, and
+  importing the same files a second time adds nothing.
 - A log written to disk loads as the same plays.
-- The log written out as an extended history file (`SGExtendedHistoryJSON`) parses to the same plays, and importing
-  that file adds nothing.
-- The top songs, artists and albums for the past week, month, year and all time match what the test files hold,
-  and a top list stops at its limit.
+- The log written out as an extended history file (`SGExtendedHistoryJSON`) parses to the same plays, and
+  importing that file adds nothing.
+- The top songs, artists and albums for the week, month and year before a fixed test date, and for all time,
+  match what the test files hold. A top list asked for 2 entries returns 2.
 
-The last line times 100k extended rows through each stage: parsing the JSON, merging the plays into the log (and
-again, when all are duplicates), loading the log from disk, and adding up the tops. It is there to compare before
-and after a change; nothing fails on it.
+The last line it prints times 100,000 rows of extended history through each stage: parsing the JSON, merging the
+plays into the log (and merging them again, when all are duplicates), loading the log from disk, and adding up
+the top lists. Nothing fails on these times. To see what a change costs, run the harness before and after it and
+compare them.
 
 ## The page and the recorder in the simulator (`sim/`)
 
