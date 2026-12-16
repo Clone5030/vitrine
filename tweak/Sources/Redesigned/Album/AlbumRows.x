@@ -39,9 +39,6 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Album.h"
 
-// Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page
-// margin.
-static const CGFloat kHairline = 0.5;
 // Between the end of the title's text and the badge drawn after it.
 static const CGFloat kBadgeGap = 4;
 // Between the number's column and the text.
@@ -55,7 +52,8 @@ static void clearSurface(UIView *view) {
     if (color && SGIsBaseSurface(color.CGColor)) view.backgroundColor = UIColor.clearColor;
 }
 
-// `inset` is the room the track number takes at the leading edge, 0 without one.
+// Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears
+// the page margin. `inset` is the room the track number takes at the leading edge, 0 without one.
 static void applyHairline(UIView *row, CGFloat inset) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
@@ -66,9 +64,10 @@ static void applyHairline(UIView *row, CGFloat inset) {
     line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
+    CGFloat thickness = 1.0 / MAX(1, row.traitCollection.displayScale);
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGRect frame = CGRectMake(rtl ? SGRSideMargin : SGRSideMargin + inset, bounds.size.height - kHairline,
-                              MAX(0, bounds.size.width - 2 * SGRSideMargin - inset), kHairline);
+    CGRect frame = CGRectMake(rtl ? SGRSideMargin : SGRSideMargin + inset, bounds.size.height - thickness,
+                              MAX(0, bounds.size.width - 2 * SGRSideMargin - inset), thickness);
     if (CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];

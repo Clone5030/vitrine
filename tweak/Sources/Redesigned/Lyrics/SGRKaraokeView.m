@@ -44,6 +44,7 @@ static const CGFloat kCreditSize = 12, kCreditGap = 12, kCreditSlop = 8;
 static const CGFloat kExtrasSide = 44, kExtrasBottom = 12, kExtrasGlyph = 14;
 static char kExtrasGlassKey;
 static const NSTimeInterval kRestyleFade = 0.3;   // the lines crossfading to a new style
+static const NSTimeInterval kReducedMove = 0.45;   // the stack moving on under Reduce Motion, unstaggered and undamped
 static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how long until it follows the song again
 static const double kClockSnapMs = 250, kClockPull = 0.08;
 // After a tap seeks to a line, the clock holds at it until the player reports a position this near it,
@@ -1262,8 +1263,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         place();
         return;
     }
-    NSTimeInterval delay = below > 0 ? MIN(0.3, below * 0.04) : 0;
-    [UIView animateWithDuration:0.7 delay:delay usingSpringWithDamping:0.86 initialSpringVelocity:0
+    // Under Reduce Motion the stack moves as one block, without the stagger or the overshoot.
+    BOOL reduced = SGRReduceMotion();
+    NSTimeInterval delay = reduced || below <= 0 ? 0 : MIN(0.3, below * 0.04);
+    [UIView animateWithDuration:reduced ? kReducedMove : 0.7 delay:delay usingSpringWithDamping:reduced ? 1 : 0.86 initialSpringVelocity:0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                      animations:place completion:nil];
 }
@@ -1301,7 +1304,8 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _credit.frame = frame;
         return;
     }
-    [UIView animateWithDuration:0.7 delay:0.3 usingSpringWithDamping:0.86 initialSpringVelocity:0
+    BOOL reduced = SGRReduceMotion();
+    [UIView animateWithDuration:reduced ? kReducedMove : 0.7 delay:reduced ? 0 : 0.3 usingSpringWithDamping:reduced ? 1 : 0.86 initialSpringVelocity:0
                         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                      animations:^{ self->_credit.frame = frame; } completion:nil];
 }

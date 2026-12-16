@@ -23,8 +23,9 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
 
-// Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
-static const CGFloat kHairline = 0.5, kHairlineGap = 12;
+// Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears the
+// page margin.
+static const CGFloat kHairlineGap = 12;
 
 static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey;
 
@@ -48,14 +49,16 @@ static void applyHairline(UIView *row, CGFloat leading) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
         line = [CALayer layer];
-        line.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
         line.zPosition = 1;
         objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    // Asked on every pass, so the line follows Increase Contrast; written only when it differs.
+    if (!CGColorEqualToColor(line.backgroundColor, SGRHairline().CGColor)) line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
-    CGRect frame = CGRectMake(leading, bounds.size.height - kHairline,
-                              MAX(0, bounds.size.width - leading - SGRSideMargin), kHairline);
+    CGFloat thickness = 1.0 / MAX(1, row.traitCollection.displayScale);
+    CGRect frame = CGRectMake(leading, bounds.size.height - thickness,
+                              MAX(0, bounds.size.width - leading - SGRSideMargin), thickness);
     if (CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
