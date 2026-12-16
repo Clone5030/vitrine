@@ -78,6 +78,35 @@ NSArray<SGPlay *> *SGPlaysFromExport(NSData *json) {
     return known || [rows count] == 0 ? plays : nil;
 }
 
+// The other way from timeIn's seconds shape, with the Z Spotify writes.
+static NSString *stampOf(int64_t seconds) {
+    time_t t = (time_t)seconds;
+    struct tm tm;
+    char text[32];
+    if (!gmtime_r(&t, &tm) || !strftime(text, sizeof text, "%Y-%m-%dT%H:%M:%SZ", &tm)) return nil;
+    return [NSString stringWithUTF8String:text];
+}
+
+NSData *SGExtendedHistoryJSON(NSArray<SGPlay *> *plays) {
+    NSArray<SGPlay *> *ordered = [plays sortedArrayUsingComparator:^NSComparisonResult(SGPlay *a, SGPlay *b) {
+        return a.end < b.end ? NSOrderedAscending : a.end > b.end ? NSOrderedDescending : NSOrderedSame;
+    }];
+    NSMutableArray<NSDictionary *> *rows = [NSMutableArray arrayWithCapacity:ordered.count];
+    for (SGPlay *play in ordered) {
+        NSString *ts = stampOf(play.end);
+        if (!ts || !play.title.length || !play.artist.length) continue;
+        [rows addObject:@{
+            @"ts": ts,
+            @"ms_played": @(play.ms),
+            @"master_metadata_track_name": play.title,
+            @"master_metadata_album_artist_name": play.artist,
+            @"master_metadata_album_album_name": play.album.length ? play.album : (id)NSNull.null,
+            @"spotify_track_uri": play.uri.length ? play.uri : (id)NSNull.null,
+        }];
+    }
+    return [NSJSONSerialization dataWithJSONObject:rows options:0 error:nil];
+}
+
 #pragma mark - zip
 
 static uint32_t le(const uint8_t *p, int bytes) {

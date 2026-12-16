@@ -4,7 +4,9 @@
 (`StreamingHistory_music_*.json` and the extended `Streaming_History_Audio_*.json`), loose and inside zips
 made by `/usr/bin/zip` both stored and deflated. Checks podcasts, nulls and plays under 30 s are left out,
 that a play already recorded, the same play in both shapes and a second import of the same files add
-nothing, that the log reads back what it wrote, and that the week, month, year and all-time tops add up.
+nothing, that the log reads back what it wrote, that the log exported as an extended file
+(`SGExtendedHistoryJSON`) reads back as the same plays and adds nothing imported again, and that the week, month,
+year and all-time tops add up.
 It also times parsing, merging, loading and adding up 100k extended rows.
 
     ./build.sh && build/listening-stats
