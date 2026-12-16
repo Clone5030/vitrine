@@ -3,6 +3,10 @@
 #import <Foundation/Foundation.h>
 #import "SGSponsorBlock.h"
 
+// Whether SGSetSponsorBlockServerURL would keep `text` as typed: an https address with a host, or nothing, which
+// is the default server. Anything else would be stored as the default.
+BOOL SGSponsorBlockServerURLIsValid(NSString *text);
+
 @interface SGSponsorBlockAPI : NSObject
 
 + (void)fetchSegmentsForEpisode:(NSString *)episodeID
