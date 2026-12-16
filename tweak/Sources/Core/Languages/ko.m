@@ -1026,7 +1026,7 @@ const char *const SGLanguage_ko[] = {
     "The first name on the track", "트랙의 첫 번째 이름",
     "The full model, %@: the cleanest result, for recent iPhones", "전체 모델 %@: 가장 깨끗한 결과, 최신 iPhone용",
     "The full-screen artwork", "전체 화면 아트워크",
-    "The Gemini, OpenAI-compatible and Anthropic API keys, the OpenAI-compatible server and the Spicy Lyrics key are removed from this iPhone. Settings stay as they are.", "Gemini, OpenAI 호환, Anthropic API 키와 OpenAI 호환 서버, Spicy Lyrics 키가 이 iPhone에서 삭제돼요. 설정은 그대로 남아요.",
+    "Every translator's API key, the OpenAI-compatible server and the Spicy Lyrics key are removed from this iPhone. Settings stay as they are.", "모든 번역기의 API 키와 OpenAI 호환 서버, Spicy Lyrics 키가 이 iPhone에서 삭제돼요. 설정은 그대로 남아요.",
     "The glass takes over when Spotify starts again. Spotify closes now; open it again to see it.", "글래스는 Spotify를 다시 시작하면 적용돼요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",
     "The iPhone taps along with the drums and rumbles under the bass, worked out from the sound as Spotify plays it. Only while Spotify is open: iOS stops an app's own haptics in the background, and a song playing on another device through Connect has no sound here to follow.\n\nWith In the Background on too, iOS plays its own haptic track for the songs it has one for, and this waits, so the two never double up.", "iPhone이 드럼에 맞춰 두드리고 베이스에 맞춰 울려요. Spotify가 재생하는 소리를 분석해서 만들어요. Spotify가 열려 있을 때만 동작해요. iOS가 백그라운드의 앱 자체 햅틱을 멈추고, Connect로 다른 기기에서 재생 중인 곡은 이곳에 따라갈 소리가 없기 때문이에요.\n\n백그라운드에서도 켜면 iOS가 햅틱 트랙이 있는 곡은 자체 햅틱 트랙을 재생하고 이 기능은 기다리므로, 둘이 겹치지 않아요.",
     "The language changes when Spotify starts again. Spotify closes now; open it again to see it.", "언어는 Spotify를 다시 시작하면 바뀌어요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",

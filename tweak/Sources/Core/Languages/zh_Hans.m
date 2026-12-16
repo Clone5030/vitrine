@@ -1026,7 +1026,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "The first name on the track", "曲目上的第一个名字",
     "The full model, %@: the cleanest result, for recent iPhones", "完整模型 %@：效果最干净，适用于较新的 iPhone",
     "The full-screen artwork", "全屏封面",
-    "The Gemini, OpenAI-compatible and Anthropic API keys, the OpenAI-compatible server and the Spicy Lyrics key are removed from this iPhone. Settings stay as they are.", "Gemini、OpenAI 兼容和 Anthropic 的 API 密钥、OpenAI 兼容服务器以及 Spicy Lyrics 密钥将从这台 iPhone 上移除。设置保持不变。",
+    "Every translator's API key, the OpenAI-compatible server and the Spicy Lyrics key are removed from this iPhone. Settings stay as they are.", "所有翻译服务的 API 密钥、OpenAI 兼容服务器以及 Spicy Lyrics 密钥将从这台 iPhone 上移除。设置保持不变。",
     "The glass takes over when Spotify starts again. Spotify closes now; open it again to see it.", "Spotify 再次启动时，玻璃质感会生效。Spotify 现在会关闭；请重新打开以查看。",
     "The iPhone taps along with the drums and rumbles under the bass, worked out from the sound as Spotify plays it. Only while Spotify is open: iOS stops an app's own haptics in the background, and a song playing on another device through Connect has no sound here to follow.\n\nWith In the Background on too, iOS plays its own haptic track for the songs it has one for, and this waits, so the two never double up.", "iPhone 会随鼓点轻敲，并在低音下震动，依据是 Spotify 播放时的声音实时计算。仅在 Spotify 打开时有效：iOS 会在后台停止 App 自己的触感，而通过 Connect 在其他设备上播放的歌曲，这里没有可供跟随的声音。\n\n开启“后台”后，iOS 会为它有触感轨道的歌曲播放自己的触感轨道，此功能会暂停，因此两者不会重叠。",
     "The language changes when Spotify starts again. Spotify closes now; open it again to see it.", "语言会在 Spotify 再次启动时改变。Spotify 现在会关闭；请重新打开以查看。",

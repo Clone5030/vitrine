@@ -12,8 +12,8 @@
 // (ESPGetStateRequest.nextTracksCap), two at first; it is raised here so the state's future is the whole segment. The
 // subscription is made once, at launch, before any context is known. Scoping it by the
 // *current* state would permanently leave DJ with two tracks when playback starts later;
-// do not do so. Only a request carrying an explicit context can be scoped. Remaining
-// context-free subscriptions retain the larger cap outside DJ (see docs/pr227-getstate-cap-measurement.md). The core gives no more than one segment whatever the cap (9.1.90: with a
+// do not do so. No request names its context (9.1.90), so every one is raised, and the
+// subscriptions keep the larger cap outside DJ (see docs/pr227-getstate-cap-measurement.md). The core gives no more than one segment whatever the cap (9.1.90: with a
 // cap of 80 the DJ's future was its 4 tracks and 2 voices); the next segment is made when the core comes to the last
 // track of this one. The core asks for it itself: the app gives it no context page then (no play, updateContext or
 // updateContextPage, 9.1.90), so there is nothing here to ask it earlier with.
