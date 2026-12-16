@@ -108,7 +108,21 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     }
     SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
     // The player's track can lag behind the now playing info; its lyrics would then be another song's.
-    if (![state.track.trackTitle isEqualToString:info[MPMediaItemPropertyTitle]]) return nil;
+    // That lag is a moment's. Titles that stay apart (another device's song, a title Spotify writes two ways) are
+    // looked at less and less often, not four times a second for the whole track with the screen off.
+    static NSString *apart;
+    static int looks;
+    NSString *title = info[MPMediaItemPropertyTitle];
+    if (![state.track.trackTitle isEqualToString:title]) {
+        if (!(apart == title || [apart isEqualToString:title])) {
+            apart = title;
+            looks = 0;
+        }
+        looks++;
+        *wait = looks <= 12 ? kTick : looks <= 24 ? 1 : kAskAgain;
+        return nil;
+    }
+    apart = nil;
     NSString *trackID = SGKaraokePlayingTrack();
     // An episode or an ad has no id, and has none until the next track's info comes.
     if (!trackID) {

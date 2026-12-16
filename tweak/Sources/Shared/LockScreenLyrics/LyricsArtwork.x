@@ -323,13 +323,19 @@ static NSTimeInterval update(void) {
         NSURL *motion = SGLockScreenArtwork() == SGLockArtworkMotionLyrics && [sg_motionURI isEqualToString:SGURIString(state.track.URI)]
             ? sg_motion : nil;
         if (motion && motionFailed(motion)) motion = nil;
-        // A line over moving artwork decodes and encodes up to 240 frames, one over the cover a still frame: a phone
-        // already hot gets the cover, as Sing.x keeps its model below Serious, and the motion back once it cools.
-        if (motion && NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
+        // A line over moving artwork decodes and encodes up to 240 frames, an animated one over the cover draws and
+        // encodes 60, a still one a single frame: a phone already hot gets the still line over the cover, as Sing.x
+        // keeps its model below Serious, and so does one in Low Power Mode. The look is in the artwork's id, so
+        // the motion and the animation come back at the next line once the phone cools or the mode is off.
+        BOOL hot = NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious;
+        if ((motion || style != SGLyricsClipStill) && (hot || NSProcessInfo.processInfo.lowPowerModeEnabled)) {
             static CFAbsoluteTime told;
-            if (CFAbsoluteTimeGetCurrent() - told > 60) SGLog(@"lock lyrics: the phone is hot, the lines go over the cover");
+            if (CFAbsoluteTimeGetCurrent() - told > 60) {
+                SGLog(@"lock lyrics: %@, the lines are still and go over the cover", hot ? @"the phone is hot" : @"Low Power Mode");
+            }
             told = CFAbsoluteTimeGetCurrent();
             motion = nil;
+            style = SGLyricsClipStill;
         }
         // A t for translations, so switching them re-offers the line showing.
         NSString *look = [SGLyricsClipLook(motion, style) stringByAppendingString:translated ? @"t" : @""];
