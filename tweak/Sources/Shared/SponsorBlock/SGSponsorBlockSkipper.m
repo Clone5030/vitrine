@@ -466,15 +466,15 @@ static void performSeek(double targetSec) {
     double speed = ([state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed > 0) ? state.playbackSpeed : 1.0;
     CFTimeInterval now = CACurrentMediaTime();
 
-    NSArray<NSString *> *cats = enabledCategories();
-    NSString *episodeKey = [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
-
+    // The categories and the episode key are built only where a fetch can start: this runs for every report.
     BOOL isNewEpisode = ![episodeID isEqualToString:_currentEpisodeID];
     if (isNewEpisode) {
         [self resetPerEpisodeState];
         _currentEpisodeID = episodeID;
         _episodeDuration = (isfinite(state.duration) && state.duration > 0) ? state.duration : 0;
         _isLoading = isLoading;
+        NSArray<NSString *> *cats = enabledCategories();
+        NSString *episodeKey = [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
         [self fetchSegmentsForEpisode:episodeID categories:cats episodeKey:episodeKey];
     }
 
@@ -569,7 +569,9 @@ static void performSeek(double targetSec) {
         }
     }
 
-    if (!isNewEpisode && _currentSegments.count == 0 && !_fetchInFlight && cats.count > 0) {
+    NSArray<NSString *> *cats = !isNewEpisode && _currentSegments.count == 0 && !_fetchInFlight ? enabledCategories() : nil;
+    if (cats.count > 0) {
+        NSString *episodeKey = [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
         BOOL alreadyCovered = (_loadedCategories.count > 0 &&
                                [[NSSet setWithArray:cats] isSubsetOfSet:[NSSet setWithArray:_loadedCategories]]);
         if (!alreadyCovered && ![_emptyEpisodeKeys containsObject:episodeKey]) {

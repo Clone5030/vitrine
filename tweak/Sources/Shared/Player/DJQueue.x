@@ -195,11 +195,17 @@ static void drawNewSegmentButton(UIView *page) {
     static BOOL drawing;
     if (!page || drawing) return;
     drawing = YES;
+    // Outside the DJ's session, or with the button switched off, the page is not walked for Edit: a hidden
+    // button is drawn without it.
+    if (!(SGEnabled(SGKeyDJQueuePickButton) && sDJActive && isDJSession(SGPlayerState()))) {
+        hideNextDJSet(page);
+        drawing = NO;
+        return;
+    }
     UIView *edit = descendant(page, ^BOOL(UIView *view) {
         return [view.accessibilityIdentifier isEqualToString:@"queue-edit-button"];
     });
-    BOOL visible = SGEnabled(SGKeyDJQueuePickButton) && sDJActive && isDJSession(SGPlayerState()) && edit &&
-        ![objc_getAssociatedObject(page, &kNewSegmentEditPending) boolValue] && !queueInEdit(page);
+    BOOL visible = edit && ![objc_getAssociatedObject(page, &kNewSegmentEditPending) boolValue] && !queueInEdit(page);
     for (UIView *view = edit; view && view != page; view = view.superview) {
         if (view.hidden || view.alpha <= 0.01) { visible = NO; break; }
     }

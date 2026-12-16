@@ -11,6 +11,7 @@
 //
 // Threading: the walk answers on the main queue; the copy runs on a queue of its own.
 #import <notify.h>
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Core/SGRebind.h"
 #import "AnimatedArtwork.h"
@@ -74,14 +75,17 @@ static void offer(NSURL *file, NSUInteger walk) {
     } found:^(NSString *uri, NSURL *file) {
         offer(file, sg_walk);
     }];
-    // Heard on the writing thread and handed to main without waiting (AGENTS.md): the switch turned on looks the track up.
-    __block BOOL was = wanted();
+    // Heard on the writing thread, compared there, and handed to main without waiting only when the switch moved
+    // (AGENTS.md): the switch turned on looks the track up, turned off it does nothing more.
+    static _Atomic bool was;
+    was = wanted();
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        SGPrefsChanged();
+        bool now = wanted();
+        if (atomic_exchange(&was, now) == now || !now) return;
+        // Read again on main, so a switch turned off before this ran looks nothing up.
         dispatch_async(dispatch_get_main_queue(), ^{
-            BOOL now = wanted();
-            if (now == was) return;
-            was = now;
-            if (now) [sg_follower restart];
+            if (wanted()) [sg_follower restart];
         });
     }];
 }

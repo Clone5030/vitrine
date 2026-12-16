@@ -80,6 +80,18 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
         NSString *name = kSpclientHeaders[i];
         if (all[name]) headers[name] = all[name];
     }
+    // Every spclient request comes here, and most carry the headers the last one did: those are passed on
+    // only when one changed (a new token). The first set always goes, since nothing was passed on before it.
+    // Tasks report on several threads, so the comparison and the hand-off happen under one lock, in the order
+    // the main queue then runs them: the set it is left with is always the last one compared.
+    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    static NSDictionary<NSString *, NSString *> *last;
+    os_unfair_lock_lock(&lock);
+    if ([headers isEqualToDictionary:last]) {
+        os_unfair_lock_unlock(&lock);
+        return;
+    }
+    last = headers;
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL first = !sg_spclientHeaders;
         sg_spclientHeaders = headers;
@@ -89,6 +101,7 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
         // A look made before this had nothing to ask Spotify with, and the readers ask again only slowly.
         if (first) askForPlaying();
     });
+    os_unfair_lock_unlock(&lock);
 }
 
 void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers)) {

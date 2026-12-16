@@ -13,9 +13,9 @@ static void freeStuckVoiceCell(void) {
         if ([scene isKindOfClass:UIWindowScene.class]) [windows addObjectsFromArray:((UIWindowScene *)scene).windows];
     }
     for (UIWindow *window in windows) {
-        UIView *list = descendant(window, ^BOOL(UIView *view) { return [NSStringFromClass(view.class) hasSuffix:@"AccessibleCollectionView"]; });
+        UIView *list = descendant(window, ^BOOL(UIView *view) { return SGClassEndsWith(view.class, @"AccessibleCollectionView"); });
         UIView *voice = list ? descendant(list, ^BOOL(UIView *view) {
-            return [NSStringFromClass(view.class) hasSuffix:@"DJMContentLayerCell"] && !view.hidden && view.alpha > 0.01;
+            return SGClassEndsWith(view.class, @"DJMContentLayerCell") && !view.hidden && view.alpha > 0.01;
         }) : nil;
         if (!voice || ![list isKindOfClass:UICollectionView.class]) continue;
         SGLog(@"queue: the DJ's voice cell still shows on %@, the cover list is reloaded", uri);
@@ -33,16 +33,16 @@ static void drawVoiceCircle(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            UIView *list = descendant(window, ^BOOL(UIView *view) { return [NSStringFromClass(view.class) hasSuffix:@"AccessibleCollectionView"]; });
+            UIView *list = descendant(window, ^BOOL(UIView *view) { return SGClassEndsWith(view.class, @"AccessibleCollectionView"); });
             if (![list isKindOfClass:UICollectionView.class]) continue;
             UICollectionView *collection = (UICollectionView *)list;
             CGFloat x = collection.contentOffset.x;
             UIView *cell = nil;
             for (UIView *view in collection.subviews) {
-                if ([NSStringFromClass(view.class) hasSuffix:@"DJMContentLayerCell"] && !view.hidden && fabs(view.frame.origin.x - x) < 1) { cell = view; break; }
+                if (SGClassEndsWith(view.class, @"DJMContentLayerCell") && !view.hidden && fabs(view.frame.origin.x - x) < 1) { cell = view; break; }
             }
             if (!cell) continue;
-            UIView *circle = descendant(cell, ^BOOL(UIView *view) { return [NSStringFromClass(view.class) hasSuffix:@"VisualizationView"] && !view.hidden && view.alpha > 0.01; });
+            UIView *circle = descendant(cell, ^BOOL(UIView *view) { return SGClassEndsWith(view.class, @"VisualizationView") && !view.hidden && view.alpha > 0.01; });
             if (circle) continue;
             SGLog(@"queue: the DJ's voice cell has no circle, the cover list is reloaded");
             [collection reloadData];
