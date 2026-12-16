@@ -422,10 +422,25 @@ NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml) {
     return SGTTMLLinesWithMeta(xml, NULL);
 }
 
+// The document goes to the parser as UTF-8 whatever it was read from, so an XML declaration that names another
+// encoding (a file saved as UTF-16) would stop the parser at its first line. Such a declaration is left out: without
+// one, XML is read as UTF-8.
+static NSString *asUTF8Document(NSString *xml) {
+    NSRange head = NSMakeRange(0, MIN(xml.length, (NSUInteger)200));
+    NSRange open = [xml rangeOfString:@"<?xml" options:0 range:head];
+    if (open.location == NSNotFound) return xml;
+    NSRange close = [xml rangeOfString:@"?>" options:0 range:NSMakeRange(NSMaxRange(open), NSMaxRange(head) - NSMaxRange(open))];
+    if (close.location == NSNotFound) return xml;
+    NSRange declaration = NSMakeRange(open.location, NSMaxRange(close) - open.location);
+    NSString *text = [xml substringWithRange:declaration];
+    if (![text containsString:@"encoding"] || [text rangeOfString:@"utf-8" options:NSCaseInsensitiveSearch].location != NSNotFound) return xml;
+    return [xml stringByReplacingCharactersInRange:declaration withString:@""];
+}
+
 NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta) {
     if (meta) *meta = nil;
     if (![xml isKindOfClass:NSString.class] || !xml.length) return nil;
-    NSData *data = [xml dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *data = [asUTF8Document(xml) dataUsingEncoding:NSUTF8StringEncoding];
     if (!data) return nil;
     SGTTMLReader *reader = [SGTTMLReader new];
     NSXMLParser *parser = [[NSXMLParser alloc] initWithData:data];

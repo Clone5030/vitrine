@@ -418,6 +418,28 @@ static NSString *matchIn(SGLyricsIndex *index, NSString *wanted, NSArray<NSStrin
 // A Spotify track's lyrics kept in memory are forgotten and, while it plays, asked for again. Its saved lyrics
 // and any pick stay: the walk asks the user's files before it reads saved lyrics. Main queue.
 static void reask(NSString *spotify) {
+    // A look still out puts its answer away whatever is forgotten here, and SGKaraokeAskAgain leaves it alone: the
+    // song playing at launch is asked for before the folder is read. The track is asked again once that look is over,
+    // which SGKaraokeLinesKeptNotification says.
+    static NSMutableSet<NSString *> *after;
+    if (SGKaraokeLooking(spotify)) {
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            after = [NSMutableSet set];
+            [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:nil queue:nil
+                                                        usingBlock:^(NSNotification *note) {
+                NSString *track = note.object;
+                // Not from inside the look's end, which still has its answer to put away.
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!track || ![after containsObject:track] || SGKaraokeLooking(track)) return;
+                    [after removeObject:track];
+                    reask(track);
+                });
+            }];
+        });
+        [after addObject:spotify];
+        return;
+    }
     SGLyricsRestoreKept(spotify, nil);
     SGKaraokeAskAgain(spotify);
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:spotify];

@@ -42,6 +42,9 @@ NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
 static NSMutableArray<NSString *> *sg_refetched;
 void SGKaraokeAskAgain(NSString *trackID) { [sg_refetched addObject:trackID]; }
 void SGLyricsRestoreKept(NSString *trackID, id kept) {}
+// No look is ever out here, so a track is asked again at once and never after a look's end.
+BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
+NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.linesKept";
 NSNotificationName const SGLyricsSourceChosenNotification = @"harness.sourceChosen";
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 id SGLyricsKeptAnswer(NSString *trackID) { return nil; }
@@ -153,6 +156,15 @@ int main(void) {
         // TTML refused: no <tt> element, or no line the page could show.
         CHECK(!import(lrc(@"page.ttml", @"<html><body>Hi</body></html>"), nil, &error) && error);
         CHECK(!import(lrc(@"bare.ttml", @"<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div></div></body></tt>"), nil, &error) && error);
+
+        // A file saved as UTF-16 that says so in its declaration: kept as UTF-8, and still read after that.
+        NSString *wide = @"<?xml version=\"1.0\" encoding=\"UTF-16\"?><tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div>"
+            "<p begin=\"1s\" end=\"2s\">Wide line</p></div></body></tt>";
+        NSString *wideName = import(fileNamed(@"wide.ttml", [wide dataUsingEncoding:NSUTF16StringEncoding]), nil, &error);
+        CHECK([wideName isEqualToString:@"wide.ttml"]);
+        CHECK(SGTTMLLines([NSString stringWithContentsOfFile:[documents stringByAppendingPathComponent:@"Vitrine/Lyrics/wide.ttml"]
+                                                    encoding:NSUTF8StringEncoding error:nil]).count == 1);
+        CHECK(SGDeleteImportedLRC(wideName));
 
         // Apple's TTML, word timed, its translation in the head; no metadata, so matched by its name.
         NSString *apple = @"<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" "
