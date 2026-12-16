@@ -157,6 +157,8 @@ int main(void) {
               && rows[plain][@"spotify_track_uri"] == NSNull.null && rows[plain][@"master_metadata_album_album_name"] == NSNull.null,
               "export: ts as the extended export writes it, a basic play's missing URI and album as null");
         CHECK([reread merge:back] == 0, "export: imported again into its own log, it adds nothing");
+        NSArray<SGPlay *> *brief = SGPlaysFromExport(SGExtendedHistoryJSON(@[play(now - 2 * day, 26000, @"Short song", @"Artist 5", @"")]));
+        CHECK(brief.count == 1 && brief.firstObject.ms == 26000, "export: a counted play under 30 s is read back");
         CHECK(SGExtendedHistoryJSON(@[]).length == 2 && SGPlaysFromExport(SGExtendedHistoryJSON(@[])).count == 0, "export: an empty log is an empty file");
 
         // Periods from the fixed now. Week: Song A x2, Song B, Song F, Tab here. Month adds Song C, year

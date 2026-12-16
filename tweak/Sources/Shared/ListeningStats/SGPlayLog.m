@@ -15,6 +15,9 @@ BOOL SGPlayCounts(double listened, double duration) {
     return listened * 1000 >= SGPlayMinimumMs || (duration > 0 && listened >= duration / 2);
 }
 
+// On a row of the mod's own export: the recorder counted this play although it is under SGPlayMinimumMs.
+static NSString *const kCountedKey = @"vitrine_counted";
+
 static NSString *stringIn(id value) {
     return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
 }
@@ -50,7 +53,10 @@ static SGPlay *playFrom(NSDictionary *row) {
         end = stringIn(row[@"endTime"]) ? timeIn(row[@"endTime"], NO) : 0;
         ms = [row[@"msPlayed"] isKindOfClass:NSNumber.class] ? [row[@"msPlayed"] longLongValue] : 0;
     }
-    if (!title || !artist || end <= 0 || ms < SGPlayMinimumMs) return nil;
+    // A play the recorder counted under SGPlayMinimumMs (half of a short track) is marked in the mod's own
+    // export, and is kept; Spotify's rows that short are skips.
+    BOOL counted = [row[kCountedKey] isKindOfClass:NSNumber.class] && [row[kCountedKey] boolValue];
+    if (!title || !artist || end <= 0 || ms <= 0 || (ms < SGPlayMinimumMs && !counted)) return nil;
     SGPlay *play = [SGPlay new];
     play.end = end;
     play.ms = ms;
@@ -95,14 +101,16 @@ NSData *SGExtendedHistoryJSON(NSArray<SGPlay *> *plays) {
     for (SGPlay *play in ordered) {
         NSString *ts = stampOf(play.end);
         if (!ts || !play.title.length || !play.artist.length) continue;
-        [rows addObject:@{
+        NSMutableDictionary *row = [@{
             @"ts": ts,
             @"ms_played": @(play.ms),
             @"master_metadata_track_name": play.title,
             @"master_metadata_album_artist_name": play.artist,
             @"master_metadata_album_album_name": play.album.length ? play.album : (id)NSNull.null,
             @"spotify_track_uri": play.uri.length ? play.uri : (id)NSNull.null,
-        }];
+        } mutableCopy];
+        if (play.ms < SGPlayMinimumMs) row[kCountedKey] = @YES;
+        [rows addObject:row];
     }
     return [NSJSONSerialization dataWithJSONObject:rows options:0 error:nil];
 }
