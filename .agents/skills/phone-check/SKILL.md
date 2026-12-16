@@ -11,7 +11,7 @@ description: >
 Values that belong to one person's phone live in `.phone.env` at the repo root (gitignored; copy
 `.phone.env.example`). Load them first:
 
-    set -a; . ./.phone.env; set +a    # PHONE_UDID, PHONE_HOST, APP_BUNDLE
+    set -a; . ./.phone.env; set +a    # PHONE_UDID, PHONE_HOST, APP_BUNDLE, and PHONE_LOG (where the device log is saved) if set
 
 ## Install
 
@@ -109,10 +109,11 @@ not take one while the user is in another app.
   floods it, and every relaunch starts it over. For anything across a relaunch or a lock, stream the log
   instead, in the background:
 
-      uvx pymobiledevice3 syslog live --tunnel "$PHONE_UDID" -m '[spotifyglass]' >> /tmp/claude-501/device.log 2>&1
+      mkdir -p out
+      uvx pymobiledevice3 syslog live --tunnel "$PHONE_UDID" -m '[spotifyglass]' >> out/spotifyglass.log 2>&1
 
-  `scripts/phone.py` reads the Wi-Fi token from that file. `idevicesyslog -n` often cannot find the phone
-  over Wi-Fi.
+  `scripts/phone.py` reads the Wi-Fi token from that file, `PHONE_LOG` (by default `out/spotifyglass.log`
+  under the repo). `idevicesyslog -n` often cannot find the phone over Wi-Fi.
 - Grep the file for the feature's log prefix (`lock lyrics:`, `sing:`, `redesign home:`). When a feature
   says nothing about why it did nothing, add one log line per track or per change and rebuild, rather than
   guessing.

@@ -27,7 +27,7 @@ What the harness checks:
   that is cut off, reads as holding no files.
 - Podcast episodes, rows without a timestamp, and plays shorter than 30 s do not reach the log. The one exception
   is a row the mod's export marks `vitrine_counted`: the recorder counts a play under 30 s when it is at least
-  half of a short track, and such a play is read back.
+  half of the track, which a track under a minute allows, and such a play is read back.
 - Two plays are the same play when the title and artist match, whatever the letter case, and the end times are
   at most 90 s apart. So a play the log already holds is not added again, a play present in both export shapes is
   added once, and importing the same files a second time adds nothing.
