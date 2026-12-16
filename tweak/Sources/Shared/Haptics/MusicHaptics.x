@@ -733,9 +733,11 @@ void SGMusicHapticsWatchTaps(void (^watcher)(float intensity)) {
     sg_wake = dispatch_semaphore_create(0);
     readSettings();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    // posted on main: HapticsSettings.m posts it from the Vibrations page's switches, whose actions UIKit runs on main.
     [center addObserverForName:SGMusicHapticsSwitchesChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         updateListening();
     }];
+    // posted on main: SGHapticRelay.m posts it from a notify_register_dispatch handler on the main queue.
     [center addObserverForName:SGHapticRelayAvailableNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         updateListening();
     }];

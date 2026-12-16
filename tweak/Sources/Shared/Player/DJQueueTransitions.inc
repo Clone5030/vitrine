@@ -281,6 +281,7 @@ static void skipToNextDJSegment(void) {
     SGLog(@"queue: Next DJ Set in %@ skip mode: moving across the segment without sending a request",
           remote ? @"Connect" : @"local");
     if (!remote && !state.isPaused) pauseForDJTransition((id<SPTPlayer>)queuePlayer());
+    // timer: exact (a 0.1 s poll for the next DJ segment, which the user waits on; it ends when it plays or after kNextSegmentTimeout)
     sNextSegmentTimer = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
         pollNextSegmentSkip(timer);
     }];

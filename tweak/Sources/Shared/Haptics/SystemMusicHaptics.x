@@ -338,6 +338,7 @@ static BOOL startWatching(void) {
         // Only In the Background's own flip: Music Haptics' would take iOS's identifier off for nothing.
         __block BOOL background = SGMusicHapticsInBackground();
         if (background) startWatching();
+        // posted on main: HapticsSettings.m posts it from the Vibrations page's switches, whose actions UIKit runs on main.
         [NSNotificationCenter.defaultCenter addObserverForName:SGMusicHapticsSwitchesChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             if (SGMusicHapticsInBackground() == background) return;
             background = !background;

@@ -114,6 +114,7 @@ void SGDJPickRequest(id player, void (^completion)(NSError *error)) {
     sDJPickAttempt = attempt;
     SGDJQueueBeginPick();
     __weak SGDJPickAttempt *weak = attempt;
+    // timer: exact (a 0.1 s poll for the DJ's new set, which the user waits on; it ends when it lands or after kDJPromptTimeout)
     attempt.timer = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *timer) {
         SGDJPickAttempt *strong = weak;
         if (!strong) { [timer invalidate]; return; }

@@ -957,6 +957,7 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     __weak SGR26MenuSession *weakSelf = self;
     CFTimeInterval started = CACurrentMediaTime();
     __weak UIViewController *weakPage = _page;
+    // timer: exact (a 0.1 s poll for the page sheet, which the user waits to see; it ends when the page is read or after kPageWait)
     _pagePoll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
         SGR26MenuSession *session = weakSelf;
         if (!session || !session->_page) {
@@ -1457,6 +1458,7 @@ static void rememberPage(NSString *kind) {
     if (_poll) return;
     __weak SGR26MenuSession *weakSelf = self;
     // In the common modes, so a scroll through the menu does not hold the rows back.
+    // timer: exact (a 0.1 s poll for the menu's rows, which the user waits to see; it ends when they are read or the menu ends)
     _poll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
         SGR26MenuSession *session = weakSelf;
         if (!session || (session.ended && !session->_waiting) || [session readRows]) {

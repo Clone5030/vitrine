@@ -94,6 +94,7 @@ void SGWatchForUpdates(void) {
             if (tell && SGUpdateVersion()) {   // the last check knows one already
                 offerWhenClear(kTries);
             } else if (tell) {
+                // posted on main: Update.m posts it from a dispatch_async to the main queue once a check ends.
                 __block id landed = [NSNotificationCenter.defaultCenter addObserverForName:SGUpdateCheckedNotification
                                                                                     object:nil
                                                                                      queue:NSOperationQueue.mainQueue
