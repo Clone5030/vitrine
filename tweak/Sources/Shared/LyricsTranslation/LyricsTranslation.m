@@ -16,8 +16,6 @@
 // empty. Only the sentence between says how to translate. Macros, so each style is one literal.
 #define kPromptHead @"Translate the lines of this song into {language}: exactly {count} translations, one per input line and in the same order. "
 #define kPromptTail @" A line already in {language} stays as it is."
-static NSString *const kDefaultPrompt =
-    kPromptHead @"Translate the meaning naturally, keep each line short like a lyric, and keep an empty line empty." kPromptTail;
 // The prompt editor's Style menu, Natural being the default.
 static NSString *const kPromptStyles[] = {@"Natural", @"Literal", @"Singable", @"Casual"};
 static NSString *const kPromptStyleTexts[] = {
@@ -30,6 +28,8 @@ static NSString *const kPromptStyleTexts[] = {
                 @"like a lyric, and keep an empty line empty." kPromptTail,
 };
 _Static_assert(sizeof(kPromptStyles) == sizeof(kPromptStyleTexts), "a name for each style");
+// Natural, written once, so the Style menu's check and Reset cannot drift apart.
+#define kDefaultPrompt kPromptStyleTexts[0]
 static NSString *const kDefaultBatchPrompt =
     @"Translate the lyrics of these {count} songs into {language}. Translate the meaning naturally as sung, "
     @"keep each line short like a lyric, and keep empty lines empty. Lines already in {language} stay as they are. "
@@ -247,17 +247,20 @@ static NSMutableURLRequest *deeplRequest(NSArray<NSString *> *texts, NSString *t
     return request;
 }
 
-static NSArray *deeplTranslated(NSDictionary *reply) {
-    NSArray *items = dig(reply, @[@"translations"]);
+// The `field` string of each item of the array at `path`, or nil when the array or any item's string is missing.
+static NSArray *textsAt(NSDictionary *reply, NSArray *path, NSString *field) {
+    NSArray *items = dig(reply, path);
     if (![items isKindOfClass:NSArray.class]) return nil;
     NSMutableArray *texts = [NSMutableArray arrayWithCapacity:items.count];
     for (id item in items) {
-        NSString *text = string(dig(item, @[@"text"]));
+        NSString *text = string(dig(item, @[field]));
         if (!text) return nil;
         [texts addObject:text];
     }
     return texts;
 }
+
+static NSArray *deeplTranslated(NSDictionary *reply) { return textsAt(reply, @[@"translations"], @"text"); }
 
 // Google Cloud Translation, Basic (v2): the key in x-goog-api-key rather than the URL, so it never reaches a log
 // that records URLs. format text, or the answer comes back with HTML entities.
@@ -268,17 +271,7 @@ static NSMutableURLRequest *googleRequest(NSArray<NSString *> *texts, NSString *
     return request;
 }
 
-static NSArray *googleTranslated(NSDictionary *reply) {
-    NSArray *items = dig(reply, @[@"data", @"translations"]);
-    if (![items isKindOfClass:NSArray.class]) return nil;
-    NSMutableArray *texts = [NSMutableArray arrayWithCapacity:items.count];
-    for (id item in items) {
-        NSString *text = string(dig(item, @[@"translatedText"]));
-        if (!text) return nil;
-        [texts addObject:text];
-    }
-    return texts;
-}
+static NSArray *googleTranslated(NSDictionary *reply) { return textsAt(reply, @[@"data", @"translations"], @"translatedText"); }
 
 static const SGAIProvider kProviders[] = {
     {@"gemini", @"Gemini", @"Google", @"Vitrine.Gemini",
@@ -326,6 +319,8 @@ static const SGAIProvider *chosen(void) {
 
 static BOOL isOpenAI(const SGAIProvider *p) { return [p->tag isEqualToString:@"openai"]; }
 static BOOL isMachine(const SGAIProvider *p) { return p->machineRequest != NULL; }
+// Whether the provider has the model it needs: a machine translator needs none.
+static BOOL hasModel(const SGAIProvider *p, NSString *modelID) { return isMachine(p) || modelID; }
 
 static NSString *serverHost(void) {
     return [NSURL URLWithString:openAIServer() ?: @""].host;
@@ -493,7 +488,7 @@ static NSString *fingerprint(NSString *text) {
 
 BOOL SGAITranslatorReady(void) {
     const SGAIProvider *p = chosen();
-    return storedSecret(p, kKeyAccount) && (isMachine(p) || model(p)) && (!isOpenAI(p) || openAIServer());
+    return storedSecret(p, kKeyAccount) && hasModel(p, model(p)) && (!isOpenAI(p) || openAIServer());
 }
 
 NSString *SGAITranslatorName(void) {
@@ -740,10 +735,10 @@ static void machineAsk(const SGAIProvider *p, NSString *key, NSArray<NSString *>
         finished(nil);
         return;
     }
-    NSArray<NSString *> *chunk = [asked subarrayWithRange:NSMakeRange(from, MIN(MAX(p->perRequest, (NSUInteger)1), asked.count - from))];
+    NSArray<NSString *> *chunk = [asked subarrayWithRange:NSMakeRange(from, MIN(p->perRequest, asked.count - from))];
     NSURLRequest *request = p->machineRequest(chunk, target, key);
     if (!request.HTTPBody) {
-        finished([NSString stringWithFormat:@"%@ did not translate the song (%ld).", p->name, (long)0]);
+        finished([NSString stringWithFormat:@"%@ did not translate the song (0).", p->name]);
         return;
     }
     SGLog(@"ai: asking %@ at %@ for %lu lines into %@", p->tag, request.URL.host, (unsigned long)chunk.count, target);
@@ -765,13 +760,19 @@ static void machineAsk(const SGAIProvider *p, NSString *key, NSArray<NSString *>
     });
 }
 
+// A language tag's name in English, or the tag when it has none. By the whole tag, so the script stays: zh-Hant
+// is "Chinese, Traditional" where its language alone is "Chinese".
+static NSString *englishName(NSString *tag) {
+    return [[NSLocale localeWithLocaleIdentifier:@"en"] localizedStringForLocaleIdentifier:tag] ?: tag;
+}
+
 // One song's lines by a machine translator: those with words go, the rest come back "", and the answers are put
 // back by index. Whole or not at all, so a song is never kept half translated. done runs on the main queue.
 static void machineSong(const SGAIProvider *p, NSString *key, NSArray<NSString *> *texts, NSString *languageTag, qos_class_t qos,
                         void (^done)(NSArray<NSString *> *translations, NSString *error)) {
     NSString *target = machineTarget(p, languageTag);
     if (!target) {
-        NSString *language = languageTag.length ? ([[NSLocale localeWithLocaleIdentifier:@"en"] localizedStringForLocaleIdentifier:languageTag] ?: languageTag) : nil;
+        NSString *language = languageTag.length ? englishName(languageTag) : nil;
         NSString *problem = [NSString stringWithFormat:@"%@ cannot translate into %@.", p->name, language ?: @"this language"];
         dispatch_async(dispatch_get_main_queue(), ^{ done(nil, problem); });
         return;
@@ -788,12 +789,11 @@ static void machineSong(const SGAIProvider *p, NSString *key, NSArray<NSString *
     NSMutableArray<NSString *> *answers = [NSMutableArray arrayWithCapacity:asked.count];
     machineAsk(p, key, asked, target, qos, answers, ^(NSString *problem) {
         NSMutableArray<NSString *> *translations = nil;
-        if (!problem && answers.count == asked.count) {
+        // machineAsk ends without a problem only once every text has its answer.
+        if (!problem) {
             translations = [NSMutableArray arrayWithCapacity:texts.count];
             for (NSUInteger i = 0; i < texts.count; i++) [translations addObject:@""];
             for (NSUInteger i = 0; i < where.count; i++) translations[where[i].unsignedIntegerValue] = answers[i];
-        } else if (!problem) {
-            problem = [NSString stringWithFormat:@"%@'s answer could not be read. Try again.", p->name];
         }
         SGLog(@"ai: %@ %lu lines into %@: %@", p->tag, (unsigned long)texts.count, target, translations ? @"translated" : problem);
         dispatch_async(dispatch_get_main_queue(), ^{ done(translations, problem); });
@@ -830,9 +830,9 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
                              void (^done)(NSArray<NSString *> *translations, NSString *error)) {
     const SGAIProvider *p = chosen();
     NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p), *template = promptTemplate();
-    if (!key || (!modelID && !isMachine(p))) {
+    if (!key || !hasModel(p, modelID)) {
         done(nil, [NSString stringWithFormat:@"Add a %@ API key%@ in Mod Settings > Lyrics first.", p->name,
-                   modelID || isMachine(p) ? @"" : @" and choose a model"]);
+                   hasModel(p, modelID) ? @"" : @" and choose a model"]);
         return;
     }
     if (!sg_done) {
@@ -869,8 +869,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     }
     NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
     for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line) ?: @""];
-    // By the whole tag, so the script stays: zh-Hant is "Chinese, Traditional" where its language alone is "Chinese".
-    NSString *language = [[NSLocale localeWithLocaleIdentifier:@"en"] localizedStringForLocaleIdentifier:languageTag] ?: languageTag;
+    NSString *language = englishName(languageTag);
     NSData *input = [NSJSONSerialization dataWithJSONObject:texts options:0 error:nil];
     // Filled in by replacing, never as a format: the template is the user's own text. The provider's own
     // sentence on the answer's shape follows it, so an edited prompt cannot ask for the wrong one.
@@ -1273,7 +1272,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
                                   void (^done)(NSDictionary<NSString *, NSArray<NSString *> *> *results, NSString *error)) {
     const SGAIProvider *p = chosen();
     NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p), *template = SGLyricsBatchPromptTemplate();
-    if (!key || (!modelID && !isMachine(p))) {
+    if (!key || !hasModel(p, modelID)) {
         done(nil, [NSString stringWithFormat:@"Set up %@ in Mod Settings", p->name]);
         return;
     }
@@ -1288,7 +1287,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
         machineSongs(p, key, order, songs, 0, languageTag, [NSMutableDictionary dictionary], onSong, done);
         return;
     }
-    NSString *language = [[NSLocale localeWithLocaleIdentifier:@"en"] localizedStringForLocaleIdentifier:languageTag] ?: languageTag;
+    NSString *language = englishName(languageTag);
     NSData *inputData = [NSJSONSerialization dataWithJSONObject:songs options:NSJSONWritingPrettyPrinted error:nil];
     NSString *inputJSON = inputData ? [[NSString alloc] initWithData:inputData encoding:NSUTF8StringEncoding] : @"{}";
     

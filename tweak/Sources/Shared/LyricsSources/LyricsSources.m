@@ -776,10 +776,16 @@ __attribute__((constructor)) static void registerForcer(void) {
 
 #pragma mark - the language of translations
 
+// Built once: SGLyricsTranslationLanguage reads it for every lyric line the lock screen shows.
 NSArray<NSString *> *SGLyricsTranslationLanguages(void) {
-    return @[@"", @"ar", @"zh-Hans", @"zh-Hant", @"cs", @"da", @"nl", @"en", @"fi", @"fr", @"de", @"el", @"he",
-             @"hi", @"hu", @"id", @"it", @"ja", @"ko", @"nb", @"pl", @"pt", @"ro", @"ru", @"sk", @"es", @"sv",
-             @"th", @"tr", @"uk", @"vi"];
+    static NSArray<NSString *> *tags;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        tags = @[@"", @"ar", @"zh-Hans", @"zh-Hant", @"cs", @"da", @"nl", @"en", @"fi", @"fr", @"de", @"el", @"he",
+                 @"hi", @"hu", @"id", @"it", @"ja", @"ko", @"nb", @"pl", @"pt", @"ro", @"ru", @"sk", @"es", @"sv",
+                 @"th", @"tr", @"uk", @"vi"];
+    });
+    return tags;
 }
 
 NSArray<NSString *> *SGLyricsTranslationLanguageNames(void) {

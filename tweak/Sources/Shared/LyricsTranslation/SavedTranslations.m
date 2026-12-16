@@ -85,7 +85,7 @@ void SGLyricsSyncSavedTranslationOnce(NSString *track, NSArray<SGKaraokeLine *> 
     NSString *language = SGLyricsTranslationTarget();
     NSUInteger changes = changesFor(track);
     if ([synced.lastObject unsignedIntegerValue] == changes && [synced.firstObject isEqual:language]) return;
-    objc_setAssociatedObject(lines, &kSyncedKey, @[language ?: @"", @(changes)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(lines, &kSyncedKey, @[language, @(changes)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLyricsSyncSavedTranslation(track, language, lines);
 }
 
