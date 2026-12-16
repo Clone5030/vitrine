@@ -107,8 +107,8 @@ static CGFloat barsHeight(UIView *view) {
     UIWindow *window = view.window;
     __block CGFloat top = window.bounds.size.height;
     SGForEachView(window, ^(UIView *v) {
-        NSString *name = NSStringFromClass(v.class);
-        BOOL bar = [name containsString:@"NowPlaying_BarPageImpl"] || [name isEqualToString:@"_TtC23NavigationUI_TabBarImpl10TabBarView"];
+        // The cached class tests: this walks the whole window on every layout of every settings page.
+        BOOL bar = SGClassNamed(v.class, @"NowPlaying_BarPageImpl") || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
         if (!bar || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) return;
         top = MIN(top, SGFrameIn(v, window).origin.y);
     });

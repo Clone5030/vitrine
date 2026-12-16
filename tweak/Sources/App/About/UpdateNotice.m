@@ -75,6 +75,8 @@ static void offerWhenClear(NSInteger tries) {
             SGOpenURL(release.url);
         }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"Not now" style:UIAlertActionStyleCancel handler:nil]];
+    // Presented at launch from whatever is on top, the alert would take the system's style; the mod's are dark.
+    SGPresentDark(sheet);
     [top presentViewController:sheet animated:YES completion:nil];
     SGLog(@"update notice: offered %@ over %@", version, NSStringFromClass(top.class));
 }
