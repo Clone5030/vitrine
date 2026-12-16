@@ -23,6 +23,9 @@ NSArray *SGLockScreenMotionRows(void) {
                                                        @"With moving artwork, for songs that have none",
                                       SGKeyLockScreenLyricsStyle, @[@"Still", @"Animated"], 0);
         style.visible = ^BOOL { return SGLockArtworkShowsLyrics(SGLockScreenArtwork()); };
+        SGModRow *translation = SGOptionRow(@"Translation under the line", @"A line with a translation shows it dimmed under it, "
+                                                                           @"in the next line's place", SGKeyLockScreenLyricsTranslation);
+        translation.visible = style.visible;
         SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Moving artwork, up to about 7 MB a song", SGKeyMotionLowData);
         lowData.visible = ^BOOL {
             SGLockArtwork artwork = SGLockScreenArtwork();
@@ -41,6 +44,7 @@ NSArray *SGLockScreenMotionRows(void) {
                         SGKeyLockScreenArtwork, @[@"Off", @"Moving artwork", @"Lyrics", @"Every song", @"Moving artwork with lyrics"],
                         SGLockArtworkOff),
             style,
+            translation,
             star,
             sources,
             lowData,
@@ -56,7 +60,7 @@ NSArray *SGLockScreenMotionRows(void) {
         };
         SGModRow *lyrics = SGSwitchRow(@"Lyrics on the large cover", @"A button in the lock screen player, while the large cover is open, puts the song's lyrics over the Canvas, and takes them away again", SGKeyLockCoverLyrics);
         lyrics.changed = ^(BOOL on) { SGHapticRelaySendLockArt(); };
-        lyrics.visible = ^BOOL { return SGFlag(SGKeyLockCoverAddon, NO); };
+        lyrics.waitsOn = SGKeyLockCoverAddon;
         // The add-on's update, offered here as on the Vibrations page: it draws this screen too.
         SGModRow *update = SGActionRow(@"Update Vitrine Addon", @"A newer add-on comes with this Vitrine", ^{ SGHapticAddonShareSoon(); });
         update.visible = ^BOOL { return SGHapticAddonOutdated(); };

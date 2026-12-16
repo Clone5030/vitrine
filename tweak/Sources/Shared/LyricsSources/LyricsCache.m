@@ -37,9 +37,13 @@ static NSURL *fileFor(NSString *trackID) {
     return [folder() URLByAppendingPathComponent:[trackID stringByAppendingPathExtension:@"plist"]];
 }
 
+// The plists alone: the lock screen's lyric clips were once written here too, and are not saved lyrics to count or prune.
 static NSArray<NSURL *> *files(void) {
-    return [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder() includingPropertiesForKeys:@[NSURLContentAccessDateKey, NSURLFileSizeKey]
-                                                          options:NSDirectoryEnumerationSkipsHiddenFiles error:nil] ?: @[];
+    NSArray<NSURL *> *all = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder() includingPropertiesForKeys:@[NSURLContentAccessDateKey, NSURLFileSizeKey]
+                                                                          options:NSDirectoryEnumerationSkipsHiddenFiles error:nil] ?: @[];
+    return [all filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *file, NSDictionary *bindings) {
+        return [file.pathExtension isEqualToString:@"plist"];
+    }]];
 }
 
 // Reads and writes one at a time, in the order asked: a read after a save finds it, and a delete lands last.
@@ -144,7 +148,8 @@ void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *resul
     if (!file) return;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:plistOf(result, trackID, order) format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     if (!data) return;
-    dispatch_async(queue(), ^{
+    // Saves and deletes run in the background, as nothing waits on them; reads keep the QoS of who asks.
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
         [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
         [data writeToURL:file atomically:YES];
         NSArray<NSURL *> *all = files();
@@ -160,16 +165,16 @@ void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *resul
         }];
         for (NSUInteger i = 0; i < all.count - kKept; i++) [NSFileManager.defaultManager removeItemAtURL:oldestFirst[i] error:nil];
         changed();
-    });
+    }));
 }
 
 void SGLyricsCacheDelete(NSString *trackID) {
     NSURL *url = trackID ? fileFor(trackID) : folder();
     if (!url) return;
-    dispatch_async(queue(), ^{
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
         [NSFileManager.defaultManager removeItemAtURL:url error:nil];
         changed();
-    });
+    }));
 }
 
 static NSString *summary(void) {

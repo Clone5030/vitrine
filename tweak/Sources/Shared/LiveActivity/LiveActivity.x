@@ -197,6 +197,7 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     }
     // Plain text has no line being sung: the note, as for a track with no lyrics.
     if (lines && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) lines = nil;
+    if (lines && SGFlag(SGKeyLiveActivityTranslation, NO)) SGLyricsSyncSavedTranslationOnce(trackID, lines);
     *none = !lines && [sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID);
     NSInteger position = SGKaraokePositionMs();
     if (position >= 0 && !SGPlayerState().isPaused) position += kRenderLeadMs;
