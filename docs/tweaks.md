@@ -65,7 +65,8 @@ screens works under both. So the sources are four layers, each a directory of fe
     App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
 
 One exception: the Redesigned %ctors that register forced flags call `SGRedesignForceFlags` before the gate,
-because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h).
+because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h). check-layers.sh
+allows that form while no hook is installed before the gate.
 
 `SGRedesignAvailable()` (Core/SGUIMode.h) says whether the OS has the redesign's material, iOS 26 and up:
 it is Liquid Glass, and `UIGlassEffect` is the system's, so on an older OS the glass calls fall back to
@@ -235,9 +236,8 @@ Shared:
                   by its own length), and on iOS 26 the lyrics as the lock screen's
                   full-screen artwork (LyricsArtwork.x): a new artwork ID per line, its 3:4 H.264 clip (the line and the
                   next one dimmed over the blurred cover, SGLyricsClip.m) written only when the lock screen asks for it,
-                  Still (one frame) or Animated (15 fps), into Caches/Vitrine/LyricsClips, a folder of the clips' own,
-                  as it is emptied at every track (a clip an older build left in the saved lyrics' Caches/Vitrine/Lyrics
-                  is removed once, before that folder is made). With Translation under the line
+                  Still (one frame) or Animated (15 fps), into Caches/Vitrine/LyricsClips, a folder that holds nothing
+                  else, as it is emptied at every track. With Translation under the line
                   (SGKeyLockScreenLyricsTranslation, off) a line's translation takes the dimmed place under it, where
                   the next line goes, unless it reads the same as the line. This switch, Lock screen translation
                   and the Live Activity's Translations each sync a saved translation onto the lines themselves
@@ -326,10 +326,11 @@ Shared:
                   Any other file is matched by [ti:] and [ar:], AMLL's musicName and artists, or a name of
                   "Artist - Title", folded, through an index of the folder (by Spotify id and by folded title) built
                   at QOS_CLASS_UTILITY a second after launch and again when the folder's modification date moves, so
-                  a lookup reads only the files that may be the track's. A lookup before the first build counts as a
-                  lost request, and the track is asked for again once the index is there. An import or a delete
-                  waits for the index, then has the engine forget what it kept for local files and ask again; a link
-                  or unlink of a Spotify track calls SGLyricsFetchAgain for it. SGImportedLRCAsk is the same as a
+                  a lookup reads only the files that may be the track's. A lookup before the first build finds
+                  nothing, and once the index is built a song it has a file for is asked again. An import or a delete
+                  waits for the index, then has the engine forget what it kept for local files and ask again; the
+                  Spotify songs whose link or spotifyId file came or went, and the song playing, have their kept
+                  lyrics forgotten and are asked again, and their saved lyrics stay. SGImportedLRCAsk is the same as a
                   source for the order, which moves it on top at the first import and at every link once
                   LyricsSources lists it.
                   Where Spotify's player shows its placeholder for a local file, the file's own cover is found

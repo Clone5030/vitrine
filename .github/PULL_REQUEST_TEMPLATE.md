@@ -8,7 +8,7 @@
 
 ## Checked
 
-- [ ] The checks pass (a build runs all three first; without a Mac, run them by hand):
+- [ ] The checks pass (a build runs all three first; if you did not build, run them by hand):
       `sh scripts/check-layers.sh tweak/Sources`, `sh scripts/check-traps.sh tweak/Sources`,
       `python3 scripts/check-languages.py tweak/Sources`
 - [ ] Built (`make quick`, `make install` or `env -u MAKELEVEL gmake -C tweak clean package`)

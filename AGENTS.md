@@ -47,11 +47,12 @@ Rules:
   Redesigned never import each other. `scripts/check-layers.sh` runs before every build and on every pull
   request, and fails on a violation, or on a `%ctor` in `Native/` or `Redesigned/` that does not open with
   its gate from the table above. Don't work around it. `scripts/check-traps.sh` runs at the same two times and
-  fails on four mistakes from "Working on it" below that a script can find: a main-queue observer of a
-  notification other threads may post, a repeating timer with no tolerance, `alloc`/`init` sent through a cast
-  `objc_msgSend` and left to ARC, and a display link capped at 60 Hz. A line that is right as it is says why in
-  a comment on the line before: `// posted on main: <who posts it>` for a notification only ever posted on the
-  main thread, `// timer: exact (<why>)`, `// alloc: <why>` or `// display link: 60 Hz (<why>)`.
+  fails on four mistakes a script can find, which the timer bullet and Known traps under "Working on it"
+  explain: a main-queue observer of a notification other threads may post, a repeating timer with no
+  tolerance, `alloc`/`init` sent through a cast `objc_msgSend` and left to ARC, and a display link capped at
+  60 Hz. A deliberate exception says why in a comment on the line before: `// posted on main: <who posts it>`
+  for a notification only ever posted on the main thread, `// timer: exact (<why>)`, `// alloc: <why>` or
+  `// display link: 60 Hz (<why>)`.
 - Change one look without touching the other. When both need the same thing, each side keeps its own
   copy under its own names (`SG…` native, `SGR…` redesign) and its own keys. Examples are the tab bar
   composition and editor, AMOLED and the accent color. Don't merge copies back into
