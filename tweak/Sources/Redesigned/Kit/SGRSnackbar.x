@@ -235,8 +235,8 @@ void SGRSnackbarFollowNowPlayingBar(void) {
 static CGFloat hostedCardWidth(UIView *content, CGFloat maxWidth) {
     __block CGFloat left = CGFLOAT_MAX, right = 0;
     SGForEachView(content, ^(UIView *view) {
-        NSString *name = NSStringFromClass(view.class);
-        if (![name hasSuffix:@"CGDrawingView"] && ![name containsString:@"PlatformViewHost"]) return;
+        Class cls = view.class;
+        if (!SGClassEndsWith(cls, @"CGDrawingView") && !SGClassNamed(cls, @"PlatformViewHost")) return;
         CGRect frame = [view convertRect:view.bounds toView:content];
         if (frame.size.width < 1) return;
         left = MIN(left, CGRectGetMinX(frame));

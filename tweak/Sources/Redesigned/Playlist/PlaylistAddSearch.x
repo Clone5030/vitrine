@@ -37,8 +37,8 @@ static void clearWash(UIView *bar) {
     UIView *level = bar;
     for (int i = 0; level && i < 5; i++, level = level.superview) {
         for (UIView *sibling in level.superview.subviews) {
-            NSString *name = NSStringFromClass(sibling.class);
-            if (sibling == level || ![name hasPrefix:@"AssistedCuration_"] || ![name hasSuffix:@"GradientView"]) continue;
+            Class cls = sibling.class;
+            if (sibling == level || !SGClassStartsWith(cls, @"AssistedCuration_") || !SGClassEndsWith(cls, @"GradientView")) continue;
             if (!sibling.layer.mask) sibling.layer.mask = [CALayer layer];
             sibling.accessibilityElementsHidden = YES;
         }
