@@ -80,13 +80,7 @@ typedef NS_ENUM(NSInteger, SGArtistSection) {
             SGFillCell(cell, SGL(featured ? @"Main or featured" : @"The main artist"),
                        SGL(featured ? @"Any credit on the track" : @"The first name on the track"), nil, nil);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-            BOOL checked = featured == SGFlag(SGKeyArtistBlockFeatured, NO);
-            if (checked) {
-                UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-                tick.tintColor = SGGreen();
-                cell.accessoryView = tick;
-            }
-            cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
+            SGCheckCell(cell, featured == SGFlag(SGKeyArtistBlockFeatured, NO), SGGreen());
             break;
         }
         case SGArtistSectionAdd:

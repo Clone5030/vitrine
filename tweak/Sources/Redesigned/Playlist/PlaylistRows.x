@@ -46,24 +46,7 @@ static void clearSurface(UIView *view) {
 }
 
 static void applyHairline(UIView *row, CGFloat leading) {
-    CALayer *line = objc_getAssociatedObject(row, &kLineKey);
-    if (!line) {
-        line = [CALayer layer];
-        line.zPosition = 1;
-        objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    // Asked on every pass, so the line follows Increase Contrast; written only when it differs.
-    if (!CGColorEqualToColor(line.backgroundColor, SGRHairline().CGColor)) line.backgroundColor = SGRHairline().CGColor;
-    if (line.superlayer != row.layer) [row.layer addSublayer:line];
-    CGRect bounds = row.bounds;
-    CGFloat thickness = 1.0 / MAX(1, row.traitCollection.displayScale);
-    CGRect frame = CGRectMake(leading, bounds.size.height - thickness,
-                              MAX(0, bounds.size.width - leading - SGRSideMargin), thickness);
-    if (CGRectEqualToRect(line.frame, frame)) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    line.frame = frame;
-    [CATransaction commit];
+    SGRLayoutHairline(row, &kLineKey, leading, MAX(0, row.bounds.size.width - leading - SGRSideMargin));
 }
 
 // Where the artwork has no Encore.ImageView of its own (Track.Row): the holder the picture is drawn in, a private

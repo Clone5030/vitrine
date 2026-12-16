@@ -308,12 +308,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
     if (font) content.textProperties.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:font maximumPointSize:18];
     cell.contentConfiguration = content;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    if (selected) {
-        UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
-        cell.accessoryView = tick;
-    }
-    cell.accessibilityTraits = selected ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
+    SGCheckCell(cell, selected, SGGreen());
     return cell;
 }
 

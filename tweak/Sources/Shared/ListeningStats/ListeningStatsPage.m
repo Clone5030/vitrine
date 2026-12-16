@@ -144,10 +144,11 @@ static void exportHistory(UITableViewController *page) {
                 SGShowNotice(nil, SGL(@"Not exported"), SGL(@"The file could not be written."));
                 return;
             }
-            UIViewController *top = SGTopController();
-            UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
-            sheet.popoverPresentationController.sourceView = top.view;
-            [top presentViewController:sheet animated:YES completion:nil];
+            // The file can run to tens of MB, so it goes once the sheet is done with it: when an activity completed,
+            // or the sheet was closed without one. An activity cancelled with no completion leaves the sheet up.
+            SGShareFile(url, ^(UIActivityType activity, BOOL completed, NSArray *items, NSError *error) {
+                if (completed || !activity) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+            });
         });
     });
 }

@@ -39,10 +39,7 @@ void SGExportSettings(void) {
     NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"spotifyglass-settings.json"]];
     [data writeToURL:url atomically:YES];
 
-    UIViewController *top = SGTopController();
-    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
-    sheet.popoverPresentationController.sourceView = top.view;
-    [top presentViewController:sheet animated:YES completion:nil];
+    SGShareFile(url, nil);
 }
 
 NSURL *SGWriteDiagnosticsFile(void) {
@@ -91,10 +88,7 @@ void SGShareDiagnostics(void) {
         showAlert(@"Share diagnostics", @"The diagnostics file could not be written.", nil);
         return;
     }
-    UIViewController *top = SGTopController();
-    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
-    sheet.popoverPresentationController.sourceView = top.view;
-    [top presentViewController:sheet animated:YES completion:nil];
+    SGShareFile(url, nil);
 }
 
 static Class kindOf(id value) {

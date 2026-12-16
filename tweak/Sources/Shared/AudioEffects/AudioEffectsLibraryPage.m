@@ -193,12 +193,7 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
     BOOL chosen = [name isEqualToString:SGDSPString(fileKeyOf(_kind))];
     SGFillCell(cell, name, nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    if (chosen) {
-        UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
-        cell.accessoryView = tick;
-    }
-    cell.accessibilityTraits = chosen ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
+    SGCheckCell(cell, chosen, SGGreen());
     return cell;
 }
 

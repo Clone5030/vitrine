@@ -151,14 +151,8 @@ SGModRow *SGIndexedPageRow(NSString *title, UIViewController *(^page)(void)) {
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, SGL(_choices[index]), index < _notes.count ? SGL(_notes[index]) : nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    BOOL checked = path.row == SGInt(_key, _fallback);
-    if (checked) {
-        UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
-        cell.accessoryView = tick;
-    }
     // VoiceOver reads the checkmark as Selected; a reused cell is set on every row.
-    cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
+    SGCheckCell(cell, path.row == SGInt(_key, _fallback), SGGreen());
     return cell;
 }
 
@@ -1235,14 +1229,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     } else if (row.action) {
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
-    if (row.checked) {
-        BOOL checked = row.checked();
-        // SGChoicePage's checkmark.
-        UIImageView *tick = checked ? SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16) : nil;
-        tick.tintColor = SGGreen();
-        cell.accessoryView = tick;
-        cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
-    }
+    // SGChoicePage's checkmark.
+    if (row.checked) SGCheckCell(cell, row.checked(), SGGreen());
     BOOL waiting = [self isWaiting:row];
     showWaiting(cell, waiting, [self switchFor:row].title);
     if (waiting) cell.selectionStyle = UITableViewCellSelectionStyleNone;

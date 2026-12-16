@@ -205,13 +205,7 @@ static NSString *cellLabel(SGGestureAction action) {
                                     : [NSString stringWithFormat:SGL(@"%@ seconds"), SGGestureStepChoices()[(NSUInteger)path.row]];
             SGFillCell(cell, title, nil, nil, nil);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-            BOOL checked = path.row == (split ? SGGestureSplit() : SGGestureStepChoice());
-            if (checked) {
-                UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-                tick.tintColor = SGGreen();
-                cell.accessoryView = tick;
-            }
-            cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
+            SGCheckCell(cell, path.row == (split ? SGGestureSplit() : SGGestureStepChoice()), SGGreen());
             break;
         }
         default:

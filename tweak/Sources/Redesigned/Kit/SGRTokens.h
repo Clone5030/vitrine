@@ -39,6 +39,11 @@ UIColor *SGRElevated(UIColor *field);
 // The line between two rows of a list, drawn a pixel thick from the text's leading edge: white 12%, 20% with
 // Increase Contrast. Never a border around anything -- the redesign's surfaces are told apart by their fill.
 UIColor *SGRHairline(void);
+// Lays out the hairline under `row`: a layer kept on the row under `key`, made on the first call, in SGRHairline's
+// color (asked on every call so it follows Increase Contrast, written only when it differs), one pixel thick along
+// the row's bottom edge, starting at `x` and `width` long. The frame is written only when it changes, without an
+// implicit animation. Main thread only.
+void SGRLayoutHairline(UIView *row, const void *key, CGFloat x, CGFloat width);
 
 // The system font at the size `style` has for the current content size category, but never larger
 // than it has at `largest`, in `weight`. Callers re-ask on traitCollectionDidChange:.

@@ -55,24 +55,9 @@ static void clearSurface(UIView *view) {
 // Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears
 // the page margin. `inset` is the room the track number takes at the leading edge, 0 without one.
 static void applyHairline(UIView *row, CGFloat inset) {
-    CALayer *line = objc_getAssociatedObject(row, &kLineKey);
-    if (!line) {
-        line = [CALayer layer];
-        line.zPosition = 1;
-        objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    line.backgroundColor = SGRHairline().CGColor;
-    if (line.superlayer != row.layer) [row.layer addSublayer:line];
-    CGRect bounds = row.bounds;
-    CGFloat thickness = 1.0 / MAX(1, row.traitCollection.displayScale);
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    CGRect frame = CGRectMake(rtl ? SGRSideMargin : SGRSideMargin + inset, bounds.size.height - thickness,
-                              MAX(0, bounds.size.width - 2 * SGRSideMargin - inset), thickness);
-    if (CGRectEqualToRect(line.frame, frame)) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    line.frame = frame;
-    [CATransaction commit];
+    SGRLayoutHairline(row, &kLineKey, rtl ? SGRSideMargin : SGRSideMargin + inset,
+                      MAX(0, row.bounds.size.width - 2 * SGRSideMargin - inset));
 }
 
 #pragma mark - the artist line

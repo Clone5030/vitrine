@@ -444,13 +444,7 @@ static UIFont *tabular(UIFont *font) {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
     SGFillCell(cell, SGL(_row.names[(NSUInteger)path.row]), nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    BOOL chosen = path.row == choiceIndex(_row);
-    if (chosen) {
-        UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
-        cell.accessoryView = tick;
-    }
-    cell.accessibilityTraits = chosen ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
+    SGCheckCell(cell, path.row == choiceIndex(_row), SGGreen());
     return cell;
 }
 
