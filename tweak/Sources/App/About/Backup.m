@@ -9,18 +9,9 @@
 #import "Redesigned/Player/Player.h"
 
 // Every key under the prefix travels, the way the reset sweeps them, so a new switch needs nothing
-// here. What is left out belongs to this install rather than to its user's choices.
+// here. What is left out belongs to this install rather than to its user's choices (SGPrefsKeyIsInstallState).
 static BOOL isSetting(NSString *key) {
-    if (![key hasPrefix:@"spotifyglass."]) return NO;
-    for (NSString *local in @[@"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
-                              @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
-                              @"spotifyglass.update.", @"spotifyglass.signing.", @"spotifyglass.onboarding.",
-                              @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock",
-                              @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
-                              @"spotifyglass.liveActivity.startedAt"]) {
-        if ([key hasPrefix:local]) return NO;
-    }
-    return YES;
+    return [key hasPrefix:@"spotifyglass."] && !SGPrefsKeyIsInstallState(key);
 }
 
 static NSDictionary *storedDefaults(void) {
