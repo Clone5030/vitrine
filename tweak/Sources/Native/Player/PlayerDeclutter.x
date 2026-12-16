@@ -64,10 +64,8 @@ static BOOL holdsAd(UIView *cell) {
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
     // Only the player's cards are looked into: they name the page, which every other list's cells do not.
-    // The page test comes first, since it rules out every other list's cells without reading the switches.
-    if (!onPlayer(cell)) return nil;
     BOOL hideAds = SGHidden(SGKeyHideAds), anyCard = anyCardSwitch();
-    if (!(hideAds || anyCard)) return nil;
+    if (!(hideAds || anyCard) || !onPlayer(cell)) return nil;
     // A cell inside another card's list: the outer card decides.
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return nil;

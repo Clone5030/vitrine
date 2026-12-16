@@ -249,6 +249,8 @@ static char kInfoGlassKey, kInfoDimKey;
     [self sgr_applyTextStyle];
     _measuredWidth = -1;
     [self setNeedsLayout];
+    // The page's header places this view by its height for the text size, so it lays out again too.
+    [self.superview setNeedsLayout];
 }
 
 // Touches only for the buttons and, where there is one, the creator line: the rest of the text lets a

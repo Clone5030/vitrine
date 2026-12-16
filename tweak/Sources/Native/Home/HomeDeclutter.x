@@ -46,8 +46,7 @@ static NSString *switchedSectionIn(UIView *cell) {
 }
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
-    // The page test comes first, since it rules out every other list's cells without reading the switches.
-    if (!onHome(cell) || !anySectionSwitch()) return nil;
+    if (!anySectionSwitch() || !onHome(cell)) return nil;
     // A cell inside another section's list: the outer section decides.
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return nil;

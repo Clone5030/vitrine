@@ -35,9 +35,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # Pinned with release.yml's and checks.yml's, and bumped in all three on purpose.
       - uses: actions/checkout@v5
         with:
           repository: theos/theos
+          ref: cdc3404953920f96877a4701ed083f64616d7d4c
           path: theos
           submodules: recursive
 

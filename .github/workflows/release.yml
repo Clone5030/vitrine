@@ -44,7 +44,7 @@ jobs:
         with:
           xcode-version: latest-stable
 
-      # Pinned, and bumped on purpose (with checks.yml's), so a change in Theos shows up as its own commit.
+      # Pinned, and bumped on purpose (with checks.yml's and build-ipa.yml's), so a change in Theos shows up as its own commit.
       - uses: actions/checkout@v5
         with:
           repository: theos/theos
