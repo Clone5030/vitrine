@@ -22,7 +22,7 @@ body:
     attributes:
       label: Mod version
       description: Mod Settings → Mod → Version
-      placeholder: "0.18.0"
+      placeholder: "1.0.0-beta.22"
     validations:
       required: true
   - type: input
@@ -48,6 +48,18 @@ body:
       options:
         - Redesign
         - Spotify's own look
+    validations:
+      required: true
+  - type: dropdown
+    id: legacy-glass
+    attributes:
+      label: Legacy Liquid Glass
+      description: Below iOS 26 with the redesign, the switch in Mod Settings → Appearance.
+      options:
+        - "On"
+        - "Off"
+        - Unavailable on this phone
+        - No such switch (iOS 26 or later, or Spotify's own look)
     validations:
       required: true
   - type: dropdown

@@ -6,8 +6,8 @@ assert 'static BOOL sectionContainsDJ(UICollectionViewCell *cell, UIView *root)'
 assert 'sectionContainsDJ(cell, rootBefore)' in src
 assert 'sectionContainsDJ(cell, rootAfter)' in src
 assert 'if (rootAfter != rootBefore)' in src
-assert 'cachedShape.unsignedIntegerValue == shape' in src
-assert 'now - checkedAt.doubleValue < 0.25' in src
+assert 'check->shape == shape' in src
+assert '(check->found || now - check->checkedAt < 0.25)' in src
 assert 'invalidateDJSectionCache((UICollectionViewCell *)self)' in src
 assert src.count('containsDJCard(') == 3, 'recursive helper and a single cache miss only'
 print('Home DJ subtree cache/invalidation: PASS')

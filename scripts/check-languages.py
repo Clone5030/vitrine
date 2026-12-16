@@ -58,6 +58,8 @@ def literals(sources):
 
 
 def main():
+    if len(sys.argv) < 2:
+        sys.exit('usage: check-languages.py <Sources dir>')
     sources = pathlib.Path(sys.argv[1])
     tables, errors = {}, []
     for path in sorted((sources / 'Core' / 'Languages').glob('*.m')):

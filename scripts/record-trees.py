@@ -13,6 +13,7 @@ has to show the screen. Screens live in trees/screens.txt as "name | hint".
 import datetime
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -226,6 +227,9 @@ def main():
     elif args:
         sys.exit(__doc__)
     else:
+        for tool in ("idevice_id", "iproxy"):
+            if not shutil.which(tool):
+                sys.exit(f"{tool} not found: brew install libimobiledevice")
         if subprocess.run(["idevice_id", "-l"], capture_output=True, text=True).stdout.strip() == "":
             sys.exit("no iPhone on USB: plug it in, unlock it, tap Trust if asked, then run again")
         tunnel = subprocess.Popen(["iproxy", f"{PORT}:{PORT}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

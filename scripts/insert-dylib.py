@@ -12,6 +12,8 @@ import sys
 LC_LOAD_WEAK_DYLIB = 0x80000018
 LC_SEGMENT_64 = 0x19
 
+if len(sys.argv) < 3:
+    sys.exit("usage: scripts/insert-dylib.py <binary> <install name, e.g. @rpath/X.dylib>")
 path, name = sys.argv[1:3]
 with open(path, "r+b") as f:
     data = bytearray(f.read())

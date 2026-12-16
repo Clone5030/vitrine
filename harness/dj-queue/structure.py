@@ -15,12 +15,10 @@ for part in parts:
 assert 'SGDJQueueNextSetTapped' in main
 assert 'SGDJNativeDrawNextSet' in main and 'SGRDJQueueDrawNextSet' in main
 code = '\n'.join([main]+[(player/p).read_text() for p in parts])
-assert 'if (boundURI.length && ![boundURI isEqualToString:kDJContext])' in code
-assert 'id boundContext = [request respondsToSelector:@selector(contextURI)]' in code
 assert 'DJ future tracks when the user switches' in code
 assert 'sampleDJCapCost' not in code
 assert 'SGDJQueueDiagnostics' not in code
-print('DJ Queue split, scoped requests and hook ownership: PASS')
+print('DJ Queue split, unscoped state caps and hook ownership: PASS')
 
 # Spotify 9.1.90 never emits a snackbar for synthetic DJ Edit/Remove rows.
 # Hooking every UIControl to "undo" that hidden state can hijack a different
