@@ -203,9 +203,8 @@ static void applyPhotoFade(UIView *header) {
                 UIView *liveHeader = weakHeader;
                 UIImageView *liveBackdrop = weakBackdrop;
                 if (!liveHeader || !liveBackdrop || objc_getAssociatedObject(liveHeader, &sourceKey) != image) return;
-                // A photo that could not be blurred is tried again at the next layout.
-                if (soft) liveBackdrop.image = soft;
-                else objc_setAssociatedObject(liveHeader, &sourceKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                // A photo that could not be blurred leaves no backdrop, and is not tried again at every layout.
+                liveBackdrop.image = soft;
             });
         });
     }

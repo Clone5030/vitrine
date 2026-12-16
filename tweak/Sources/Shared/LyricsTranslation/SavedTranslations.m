@@ -64,8 +64,15 @@ SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *lan
     return shown ? source : nil;
 }
 
-// Counts the saved files written and deleted, so lines synced before one of them are synced again. Main thread.
+// Counts the saved files deleted, and for each track the ones written, so lines synced before one of them are
+// synced again. A save counts for its own track alone: a playlist translated song by song does not make the
+// playing song's file be read again at every one. Main thread.
 static NSUInteger sg_filesChanged;
+static NSMutableDictionary<NSString *, NSNumber *> *sg_savedFor;
+
+static NSUInteger changesFor(NSString *track) {
+    return sg_filesChanged + (track ? sg_savedFor[track].unsignedIntegerValue : 0);
+}
 // Saves asked and not yet on disk. A sync while one is out would read the file without the lines just translated,
 // and take their translations off.
 static atomic_uint sg_saving;
@@ -76,8 +83,9 @@ void SGLyricsSyncSavedTranslationOnce(NSString *track, NSArray<SGKaraokeLine *> 
     if (!lines.count || !NSThread.isMainThread || atomic_load(&sg_saving)) return;
     NSArray *synced = objc_getAssociatedObject(lines, &kSyncedKey);
     NSString *language = SGLyricsTranslationTarget();
-    if ([synced.lastObject unsignedIntegerValue] == sg_filesChanged && [synced.firstObject isEqual:language]) return;
-    objc_setAssociatedObject(lines, &kSyncedKey, @[language ?: @"", @(sg_filesChanged)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSUInteger changes = changesFor(track);
+    if ([synced.lastObject unsignedIntegerValue] == changes && [synced.firstObject isEqual:language]) return;
+    objc_setAssociatedObject(lines, &kSyncedKey, @[language ?: @"", @(changes)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLyricsSyncSavedTranslation(track, language, lines);
 }
 
@@ -111,7 +119,10 @@ SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language
         [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
         [data writeToURL:fileFor(track, language) atomically:YES];
         atomic_fetch_sub(&sg_saving, 1);
-        dispatch_async(dispatch_get_main_queue(), ^{ sg_filesChanged++; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!sg_savedFor) sg_savedFor = [NSMutableDictionary dictionary];
+            sg_savedFor[track] = @(sg_savedFor[track].unsignedIntegerValue + 1);
+        });
         NSArray<NSURL *> *all = files();
         if (all.count <= kKept) return;
         NSArray<NSURL *> *oldestFirst = [all sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {

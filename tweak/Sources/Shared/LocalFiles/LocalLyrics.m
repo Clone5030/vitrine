@@ -124,6 +124,8 @@ static NSString *linkedName(NSString *track) {
 @property (nonatomic) BOOL synced, wordTimed;
 // A TTML's translation is taken in the Lyrics page's language as it was read: the tag, "" for any.
 @property (nonatomic, copy) NSString *language;
+// The file's modification date when it was read, so a file changed through Files is read again.
+@property (nonatomic, strong) NSDate *modified;
 @end
 
 @implementation SGLRCSheet
@@ -242,8 +244,13 @@ static SGLRCSheet *sheetFromTTML(NSString *ttml) {
     return sheet;
 }
 
-// Read once each; an import or a delete starts over.
+// Read once each, and kept until the file goes or changes (buildIndex): an import or a delete parses the one
+// file it is about, not the whole folder again.
 static NSMutableDictionary<NSString *, SGLRCSheet *> *sg_sheets;
+
+static NSDate *modifiedDate(NSString *name) {
+    return [NSFileManager.defaultManager attributesOfItemAtPath:[directory() stringByAppendingPathComponent:name] error:nil].fileModificationDate;
+}
 
 static SGLRCSheet *sheetNamed(NSString *name) {
     static dispatch_once_t once;
@@ -253,16 +260,17 @@ static SGLRCSheet *sheetNamed(NSString *name) {
         // A TTML kept from before the translation language changed is read again in the new one.
         if (kept && (!kept.language || [kept.language isEqualToString:translationTag()])) return kept;
     }
-    NSString *text = [NSString stringWithContentsOfFile:[directory() stringByAppendingPathComponent:name] encoding:NSUTF8StringEncoding error:nil];
-    SGLRCSheet *sheet = !text ? nil : isTTML(name) ? sheetFromTTML(text) : sheetFrom(text);
-    if (!sheet) return nil;
+    NSString *path = [directory() stringByAppendingPathComponent:name];
+    NSDictionary<NSFileAttributeKey, id> *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
+    if (!attributes) return nil;
+    // A file put in through Files that is too large or not UTF-8 is kept as a sheet with no lines, so it is
+    // passed over without being read again at every lookup.
+    NSString *text = attributes.fileSize > kMostBytes ? nil : [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    SGLRCSheet *sheet = !text ? [SGLRCSheet new] : isTTML(name) ? sheetFromTTML(text) : sheetFrom(text);
+    if (!sheet) sheet = [SGLRCSheet new];
+    sheet.modified = attributes.fileModificationDate;
     @synchronized (sg_sheets) { sg_sheets[name] = sheet; }
     return sheet;
-}
-
-static void forgetSheets(void) {
-    if (!sg_sheets) return;
-    @synchronized (sg_sheets) { [sg_sheets removeAllObjects]; }
 }
 
 #pragma mark - matching
@@ -361,12 +369,18 @@ static SGLyricsIndex *buildIndex(void) {
     NSMutableDictionary<NSString *, NSString *> *byID = [NSMutableDictionary dictionary];
     NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *byTitle = [NSMutableDictionary dictionary];
     NSArray<NSString *> *names = SGImportedLRCFiles();
-    // A file deleted through Files leaves its kept sheet behind; it goes with the build that sees it gone.
+    // A file deleted or changed leaves its kept sheet behind; it goes with the build that sees it gone or
+    // newer, and every other file's sheet is kept, so a build reads only what is new.
     if (sg_sheets) {
-        @synchronized (sg_sheets) {
-            for (NSString *kept in sg_sheets.allKeys) {
-                if (![names containsObject:kept]) [sg_sheets removeObjectForKey:kept];
-            }
+        NSSet<NSString *> *listed = [NSSet setWithArray:names];
+        NSDictionary<NSString *, SGLRCSheet *> *kept;
+        @synchronized (sg_sheets) { kept = [sg_sheets copy]; }
+        NSMutableArray<NSString *> *stale = [NSMutableArray array];
+        for (NSString *name in kept) {
+            if (![listed containsObject:name] || ![kept[name].modified isEqualToDate:modifiedDate(name) ?: NSDate.distantPast]) [stale addObject:name];
+        }
+        if (stale.count) {
+            @synchronized (sg_sheets) { [sg_sheets removeObjectsForKeys:stale]; }
         }
     }
     for (NSString *name in names) {
@@ -584,7 +598,6 @@ static NSDictionary<NSString *, NSString *> *indexedIDs(void) {
 // file matches by name show it once their kept lyrics go. The notification waits for the index too, so whoever
 // asks again on it finds the file.
 static void changed(NSArray<NSString *> *touched) {
-    forgetSheets();
     NSDictionary<NSString *, NSString *> *before = indexedIDs();
     rebuildIndex(^{
         NSDictionary<NSString *, NSString *> *after = indexedIDs();
