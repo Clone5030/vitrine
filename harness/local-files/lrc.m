@@ -36,11 +36,18 @@ void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **st
     *texts = said;
 }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
-NSString *SGLyricsTranslationLanguage(void) { return nil; }
+static NSString *sg_language;
+NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
+// The tracks asked for again after an import or a delete, as the engine is told to.
 static NSMutableArray<NSString *> *sg_refetched;
-void SGLyricsFetchAgain(NSString *trackID) { [sg_refetched addObject:trackID]; }
-static NSUInteger sg_lost;
-void SGLyricsNoteReply(NSURLResponse *response, NSError *error) { if (error) sg_lost++; }
+void SGKaraokeAskAgain(NSString *trackID) { [sg_refetched addObject:trackID]; }
+void SGLyricsRestoreKept(NSString *trackID, id kept) {}
+NSNotificationName const SGLyricsSourceChosenNotification = @"harness.sourceChosen";
+NSString *SGKaraokePlayingTrack(void) { return nil; }
+id SGLyricsKeptAnswer(NSString *trackID) { return nil; }
+SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) { return [SGLyricsQuery new]; }
+NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
+void SGLyricsDropChoice(NSString *trackID, NSString *key) {}
 
 // The index is built off the main thread and the change is posted after it: every import and delete is waited
 // for, as the lyrics engine waits for the notification.
@@ -162,6 +169,11 @@ int main(void) {
         CHECK([SGKaraokeLineText(found.karaokeLines[0]) isEqualToString:@"Hello world"]);
         CHECK([found.karaokeLines[0].translation isEqualToString:@"Bonjour le monde"]);
         CHECK(!SGImportedLRCFor(@"spotify:track:x", @"Hello World", @"Nobody"));
+        // Read again in the language asked for once it changes: the head has French only.
+        sg_language = @"de";
+        CHECK(!SGImportedLRCFor(@"spotify:track:x", @"hello world", @"SOMEONE").karaokeLines[0].translation);
+        sg_language = nil;
+        CHECK([SGImportedLRCFor(@"spotify:track:x", @"hello world", @"SOMEONE").karaokeLines[0].translation isEqualToString:@"Bonjour le monde"]);
 
         // AMLL's TTML: the song named in its metadata, a translation and a pronunciation inside the line and the
         // backing, kept out of the sung text, and a line timed by the line alone.
@@ -176,8 +188,11 @@ int main(void) {
             "<span ttm:role=\"x-translation\" xml:lang=\"en\">I am</span><span ttm:role=\"x-roman\">ikh bin</span></p>"
             "<p begin=\"00:04.000\" end=\"00:06.000\">Zeile ohne Wörter<span ttm:role=\"x-translation\" xml:lang=\"en\">A line without words</span></p>"
             "</div></body></tt>";
+        [sg_refetched removeAllObjects];
         NSString *fences = import(lrc(@"fences.ttml", amll), nil, &error);
         CHECK(fences);
+        CHECK([sg_refetched isEqualToArray:@[@"4uLU6hMCjMI75M1A2tKUQC"]]);   // the track it names is asked again
+        [sg_refetched removeAllObjects];
         found = SGImportedLRCFor(@"spotify:track:x", @"Fences", @"oble reed");
         CHECK(found && !found.linked && found.karaokeLines.count == 2 && [found.title isEqualToString:@"FENCES"]);
         SGKaraokeLine *sung = found.karaokeLines[0], *spoken = found.karaokeLines[1];
@@ -203,7 +218,6 @@ int main(void) {
         CHECK(delete(mine));
         CHECK(!SGImportedLyricsLinkFor(spotify) && !SGImportedLRCFor(spotify, @"Blinding Lights", @"The Weeknd"));
         CHECK([sg_refetched isEqualToArray:(@[spotify, spotify])]);
-        CHECK(sg_lost == 0);   // every lookup found the index built
         printf("lrc: all checks passed\n");
     }
     return 0;

@@ -466,7 +466,8 @@ static void finish(SGLyricsWalk *walk) {
     // An answer every source had its say in. One found while a request failed or a source went unasked may
     // be the lesser one: it neither replaces saved lyrics nor is saved, to stand on disk until it expired.
     BOOL sure = lyrics && everyoneAsked && !failed;
-    if (walk.expired && !sure) {
+    // A pick's answer, or the user's own file for the track, is what the walk was for: saved lyrics never stand over it.
+    if (walk.expired && !sure && !walk.pickedAnswered) {
         SGLog(@"lyrics: %@ keeps its saved lyrics, the sources asked again had nothing sure", trackID);
         lyrics = walk.expired;
         noteCredit(lyrics);

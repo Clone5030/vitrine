@@ -122,6 +122,8 @@ static NSString *linkedName(NSString *track) {
 @property (nonatomic, copy) NSArray<NSNumber *> *starts;   // as Spotify's own page takes them
 @property (nonatomic, copy) NSArray<NSString *> *texts;
 @property (nonatomic) BOOL synced, wordTimed;
+// A TTML's translation is taken in the Lyrics page's language as it was read: the tag, "" for any.
+@property (nonatomic, copy) NSString *language;
 @end
 
 @implementation SGLRCSheet
@@ -207,8 +209,13 @@ static SGLRCSheet *sheetFrom(NSString *lrc) {
 
 // A TTML read as the lyrics sources read Apple Music's (BiniLyrics.m), its AMLL metadata naming the song.
 // A file that holds no line the page could show has no lines, and is passed over.
+static NSString *translationTag(void) {
+    return SGLyricsTranslationLanguage() ?: @"";
+}
+
 static SGLRCSheet *sheetFromTTML(NSString *ttml) {
     SGLRCSheet *sheet = [SGLRCSheet new];
+    sheet.language = translationTag();
     NSDictionary<NSString *, NSArray<NSString *> *> *meta = nil;
     NSArray<SGKaraokeLine *> *lines = SGTTMLLinesWithMeta(ttml, &meta);
     NSArray *(^values)(NSString *) = ^NSArray *(NSString *key) {
@@ -243,7 +250,8 @@ static SGLRCSheet *sheetNamed(NSString *name) {
     dispatch_once(&once, ^{ sg_sheets = [NSMutableDictionary dictionary]; });
     @synchronized (sg_sheets) {
         SGLRCSheet *kept = sg_sheets[name];
-        if (kept) return kept;
+        // A TTML kept from before the translation language changed is read again in the new one.
+        if (kept && (!kept.language || [kept.language isEqualToString:translationTag()])) return kept;
     }
     NSString *text = [NSString stringWithContentsOfFile:[directory() stringByAppendingPathComponent:name] encoding:NSUTF8StringEncoding error:nil];
     SGLRCSheet *sheet = !text ? nil : isTTML(name) ? sheetFromTTML(text) : sheetFrom(text);
@@ -326,11 +334,11 @@ static BOOL sheetMatches(SGLRCSheet *sheet, NSString *name, NSString *wanted, NS
 @implementation SGLyricsIndex
 @end
 
-// All three under sg_indexLock. sg_pending: the tracks asked for before the first index was there, by their
-// title folded ("" for none), asked again once it is.
+// All three under sg_indexLock. sg_pending: the tracks asked for before the first index was there, with the
+// names they were asked by, folded (the title first, then the artists), asked again once it is.
 static SGLyricsIndex *sg_index;
 static BOOL sg_indexBuilding;
-static NSMutableDictionary<NSString *, NSString *> *sg_pending;
+static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_pending;
 static os_unfair_lock sg_indexLock = OS_UNFAIR_LOCK_INIT;
 
 static NSDate *folderStamp(void) {
@@ -384,15 +392,34 @@ static SGLyricsIndex *buildIndex(void) {
     return index;
 }
 
-// The tracks asked for while the index was first built that it may have a file for: a Spotify track's kept
-// lyrics are forgotten and asked for again, and the engine asks again for the local files. Main queue.
-static void askAgain(NSDictionary<NSString *, NSString *> *pending, SGLyricsIndex *index) {
+// The file the index finds for a track by its names, folded, as the lookup matches them; nil for none.
+static NSString *matchIn(SGLyricsIndex *index, NSString *wanted, NSArray<NSString *> *artists) {
+    for (NSString *name in wanted.length ? index.byTitle[wanted] : nil) {
+        SGLRCSheet *sheet = sheetNamed(name);
+        if (sheet.lines.count && sheetMatches(sheet, name, wanted, artists)) return name;
+    }
+    return nil;
+}
+
+// A Spotify track's lyrics kept in memory are forgotten and, while it plays, asked for again. Its saved lyrics
+// and any pick stay: the walk asks the user's files before it reads saved lyrics. Main queue.
+static void reask(NSString *spotify) {
+    SGLyricsRestoreKept(spotify, nil);
+    SGKaraokeAskAgain(spotify);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:spotify];
+}
+
+// The tracks asked for while the index was first built that it has a file for, by the same match as the
+// lookup: a Spotify track is asked again, and the engine asks again for the local files. Main queue.
+static void askAgain(NSDictionary<NSString *, NSArray<NSString *> *> *pending, SGLyricsIndex *index) {
     BOOL local = NO;
     for (NSString *track in pending) {
+        NSArray<NSString *> *names = pending[track];
         NSString *spotify = spotifyID(track);
-        BOOL may = (spotify && index.bySpotifyID[spotify]) || index.byTitle[pending[track]].count;
-        if (may && spotify) SGLyricsFetchAgain(spotify);
-        local = local || (may && SGLocalFileIs(track));
+        BOOL has = (spotify && index.bySpotifyID[spotify])
+            || matchIn(index, names.firstObject, [names subarrayWithRange:NSMakeRange(1, names.count - 1)]);
+        if (has && spotify) reask(spotify);
+        local = local || (has && SGLocalFileIs(track));
     }
     if (local) [NSNotificationCenter.defaultCenter postNotificationName:SGImportedLRCDidChangeNotification object:nil];
 }
@@ -408,7 +435,7 @@ static void rebuildIndex(void (^done)(void)) {
         os_unfair_lock_lock(&sg_indexLock);
         sg_index = index;
         sg_indexBuilding = NO;
-        NSDictionary<NSString *, NSString *> *pending = sg_pending;
+        NSDictionary<NSString *, NSArray<NSString *> *> *pending = sg_pending;
         sg_pending = nil;
         os_unfair_lock_unlock(&sg_indexLock);
         SGLog(@"lrc: indexed %lu titles, %lu Spotify ids", (unsigned long)index.byTitle.count, (unsigned long)index.bySpotifyID.count);
@@ -423,7 +450,7 @@ static void rebuildIndex(void (^done)(void)) {
 // The index, checked against the folder's date (one stat) and built again when that moved. nil with no folder,
 // and before the first build is done, when `track` is noted to be asked for again once it is. A stale one is
 // still answered with, a file added since missing from it, while the build it starts runs.
-static SGLyricsIndex *currentIndex(NSString *track, NSString *title, BOOL *pending) {
+static SGLyricsIndex *currentIndex(NSString *track, NSArray<NSString *> *names, BOOL *pending) {
     *pending = NO;
     NSDate *stamp = folderStamp();
     if (!stamp) return nil;
@@ -432,7 +459,7 @@ static SGLyricsIndex *currentIndex(NSString *track, NSString *title, BOOL *pendi
     BOOL start = ![index.stamp isEqualToDate:stamp] && !sg_indexBuilding;
     if (!index && track) {
         if (!sg_pending) sg_pending = [NSMutableDictionary dictionary];
-        sg_pending[track] = title ?: @"";
+        sg_pending[track] = names.count ? names : @[@""];
     }
     os_unfair_lock_unlock(&sg_indexLock);
     if (start) rebuildIndex(nil);
@@ -509,26 +536,21 @@ SGLyricsResult *SGImportedLRCFor(NSString *trackID, NSString *title, NSString *a
     SGLyricsResult *own = linked ? resultOf(sheetNamed(linked), title, artists.firstObject, YES) : nil;
     if (own) return own;
     NSString *wanted = folded(title);
+    NSMutableArray<NSString *> *foldedArtists = [NSMutableArray arrayWithCapacity:artists.count];
+    for (NSString *one in artists) [foldedArtists addObject:folded(one)];
     BOOL pending = NO;
-    SGLyricsIndex *index = currentIndex(trackID, wanted, &pending);
-    // Not "no lyrics" but "could not say", as for a lost request: a walk that finds nothing keeps nothing, saved
-    // lyrics are not overwritten, and the track is asked for again once the index is built (askAgain).
+    SGLyricsIndex *index = currentIndex(trackID, [@[wanted] arrayByAddingObjectsFromArray:foldedArtists], &pending);
+    // No file yet, and the track is asked for again once the index is built, if it has one (askAgain).
     if (pending) {
         SGLog(@"lrc: %@ asked before the folder was indexed", trackID);
-        SGLyricsNoteReply(nil, [NSError errorWithDomain:kErrorDomain code:2 userInfo:nil]);
         return nil;
     }
     NSString *spotify = spotifyID(trackID);
     NSString *named = spotify ? index.bySpotifyID[spotify] : nil;
     SGLyricsResult *exact = named ? resultOf(sheetNamed(named), nil, nil, YES) : nil;
     if (exact) return exact;
-    NSMutableArray<NSString *> *foldedArtists = [NSMutableArray arrayWithCapacity:artists.count];
-    for (NSString *one in artists) [foldedArtists addObject:folded(one)];
-    for (NSString *name in wanted.length ? index.byTitle[wanted] : nil) {
-        SGLRCSheet *sheet = sheetNamed(name);
-        if (sheet.lines.count && sheetMatches(sheet, name, wanted, foldedArtists)) return resultOf(sheet, nil, nil, NO);
-    }
-    return nil;
+    NSString *name = matchIn(index, wanted, foldedArtists);
+    return name ? resultOf(sheetNamed(name), nil, nil, NO) : nil;
 }
 
 SGLyricsAsk SGImportedLRCAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
@@ -549,19 +571,41 @@ static void moveToTop(void) {
     SGLyricsSetOrder(order);
 }
 
-// The notification waits for the index, so whoever asks again on it finds the file.
-static void changed(void) {
-    forgetSheets();
-    rebuildIndex(^{
-        [NSNotificationCenter.defaultCenter postNotificationName:SGImportedLRCDidChangeNotification object:nil];
-    });
+static NSDictionary<NSString *, NSString *> *indexedIDs(void) {
+    os_unfair_lock_lock(&sg_indexLock);
+    NSDictionary<NSString *, NSString *> *ids = sg_index.bySpotifyID ?: @{};
+    os_unfair_lock_unlock(&sg_indexLock);
+    return ids;
 }
 
-// A Spotify track linked or unlinked: what is kept of its lyrics is forgotten and, while it plays, asked again,
-// so the change shows now rather than at the next launch.
-static void refetch(NSString *key) {
-    NSString *spotify = [key hasPrefix:kTrackPrefix] ? spotifyID(key) : nil;
-    if (spotify) SGLyricsFetchAgain(spotify);
+// After an import or a delete, once the index has it, the Spotify tracks whose own file came or went are asked
+// again: the ones linked or unlinked (`touched`, spotify:track: keys), the ones a spotifyId named before or names
+// now, and the song playing when the user's file answered it or a file now matches it by name. Other songs a
+// file matches by name show it once their kept lyrics go. The notification waits for the index too, so whoever
+// asks again on it finds the file.
+static void changed(NSArray<NSString *> *touched) {
+    forgetSheets();
+    NSDictionary<NSString *, NSString *> *before = indexedIDs();
+    rebuildIndex(^{
+        NSDictionary<NSString *, NSString *> *after = indexedIDs();
+        NSMutableSet<NSString *> *tracks = [NSMutableSet set];
+        for (NSString *key in touched) {
+            NSString *spotify = [key hasPrefix:kTrackPrefix] ? spotifyID(key) : nil;
+            if (spotify) [tracks addObject:spotify];
+        }
+        for (NSString *spotify in [before.allKeys arrayByAddingObjectsFromArray:after.allKeys]) {
+            if (![before[spotify] isEqual:after[spotify]]) [tracks addObject:spotify];
+        }
+        NSString *playing = spotifyID(SGKaraokePlayingTrack());
+        if (playing && ![tracks containsObject:playing]) {
+            id kept = SGLyricsKeptAnswer(playing);
+            BOOL showsOwn = [kept isKindOfClass:SGLyricsResult.class] && [((SGLyricsResult *)kept).provider isEqualToString:kCredit];
+            SGLyricsQuery *query = SGLyricsQueryFor(playing);
+            if (showsOwn || SGImportedLRCFor(playing, query.title, query.artist)) [tracks addObject:playing];
+        }
+        for (NSString *spotify in tracks) reask(spotify);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGImportedLRCDidChangeNotification object:nil];
+    });
 }
 
 // The name it came with, "/" made safe, and " (2)", " (3)" and on when one by that name is kept.
@@ -621,8 +665,10 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     }
     if (first || key) moveToTop();
     SGLog(@"lrc: imported %@%@", name, key ? [@" for " stringByAppendingString:key] : @"");
-    changed();
-    refetch(key);
+    // A file linked to the song now stands over a source picked for it before.
+    NSString *spotify = spotifyID(key);
+    if (spotify) SGLyricsDropChoice(spotify, SGLyricsChosenSource(spotify));
+    changed(key ? @[key] : @[]);
     return name;
 }
 
@@ -637,7 +683,6 @@ BOOL SGDeleteImportedLRC(NSString *name) {
     NSArray<NSString *> *unlinked = [links allKeysForObject:name];
     [links removeObjectsForKeys:unlinked];
     if (unlinked.count) storeLinks(links);
-    changed();
-    for (NSString *key in unlinked) refetch(key);
+    changed(unlinked);
     return YES;
 }
