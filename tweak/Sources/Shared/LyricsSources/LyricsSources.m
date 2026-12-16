@@ -201,7 +201,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             make(SGSpicyLyricsKey, @"Spicy Lyrics", @"Community word syncs, your own key", SGSpicyLyricsAsk),
             make(@"qqmusic", @"QQ Music", @"Line timing, Chinese catalog", SGQQMusicAsk),
             make(@"kugou", @"KuGou", @"Word timing, Chinese catalog", SGKuGouAsk),
-            make(SGImportedLRCKey, @"Imported LRC", @"Your own .lrc files", SGImportedLRCAsk),
+            make(SGImportedLRCKey, @"Imported lyrics", @"Your own .lrc and .ttml files", SGImportedLRCAsk),
             make(@"genius", @"Genius", @"Untimed, when no other has lyrics", SGGeniusAsk),
         ];
     });
@@ -421,6 +421,8 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     sheet.popoverPresentationController.sourceView = from;
     sheet.popoverPresentationController.sourceRect = from.bounds;
+    // Over the player and the lyrics page, which are dark whatever the system's appearance.
+    SGPresentDark(sheet);
     [SGTopController() presentViewController:sheet animated:YES completion:nil];
 }
 
@@ -552,7 +554,9 @@ static void step(SGLyricsWalk *walk) {
         step(walk);
         return;
     }
-    if (provider.needsName && !named(query)) {
+    // The user's own file for the track is found by the track's id, so a link needs no name.
+    BOOL ownFile = [provider.key isEqualToString:SGImportedLRCKey] && SGImportedLyricsLinkFor(query.trackID);
+    if (provider.needsName && !named(query) && !ownFile) {
         [walk.passedOver addObject:provider.key];
         step(walk);
         return;
@@ -578,10 +582,12 @@ static void step(SGLyricsWalk *walk) {
         // The user's own timed file is the answer too: Prefer word-by-word timing looks past the sources' line timing,
         // not past lyrics the user imported for the song (#111). Below a source as finely timed, the order still wins.
         BOOL imported = fresh.synced && [provider.key isEqualToString:SGImportedLRCKey] && betterLines(merged, fresh);
-        if (fresh.karaokeLines.count && (pick || imported)) {
+        // A file linked to the track, or naming it by its Spotify id, stands over everything as a pick does.
+        BOOL linked = fresh.linked && [provider.key isEqualToString:SGImportedLRCKey];
+        if (fresh.karaokeLines.count && (pick || linked || imported)) {
             if (!fresh.provider) fresh.provider = provider.name;
             walk.merged = fresh;
-            walk.pickedAnswered = pick;
+            walk.pickedAnswered = pick || linked;
             finish(walk);
             return;
         }
@@ -624,6 +630,11 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
     } else if (chosen) {
         SGLyricsDropChoice(trackID, chosen);
         chosen = nil;
+    }
+    // The user's own file for the track is asked next, wherever the order has it: it wins over every source.
+    if (![chosen isEqualToString:SGImportedLRCKey] && [order containsObject:SGImportedLRCKey] && SGImportedLyricsLinkFor(trackID)) {
+        [order removeObject:SGImportedLRCKey];
+        [order insertObject:SGImportedLRCKey atIndex:chosen ? 1 : 0];
     }
     SGLyricsWalk *walk = [SGLyricsWalk new];
     walk.order = order;
