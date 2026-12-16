@@ -170,9 +170,8 @@ static NSString *titleOf(NSString *uri) {
     }
     [self reloadFiles];
     if (_linkTo && [SGImportedLyricsLinkFor(_linkTo) isEqualToString:name]) {
-        NSString *title = _linkTitle;
-        SGShowNotice(self, SGL(@"Lyrics linked"), title ? [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for \"%@\"."), name, title]
-                                                        : [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for this song."), name]);
+        SGShowNotice(self, SGL(@"Lyrics linked"), _linkTitle ? [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for \"%@\"."), name, _linkTitle]
+                                                             : [NSString stringWithFormat:SGL(@"%@ now gives the lyrics for this song."), name]);
     }
 }
 

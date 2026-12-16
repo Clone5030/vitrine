@@ -28,10 +28,25 @@
 
 static NSString *translationLanguage(NSArray<NSString *> *languages);
 
+// Here rather than beside SpicyLyrics' requests, since LocalLyrics.m and its harness build this file too.
+BOOL SGLyricsIsSpotifyID(NSString *trackID) {
+    if (trackID.length != 22) return NO;
+    static NSCharacterSet *other;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        other = [NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"].invertedSet;
+    });
+    return [trackID rangeOfCharacterFromSet:other].location == NSNotFound;
+}
+
 // Whitespace as it would read: text set out over lines like any XML, one space between its words.
 static NSString *spacedOut(NSString *text) {
     NSArray<NSString *> *pieces = [text componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    return [[pieces filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
+    NSMutableArray<NSString *> *words = [NSMutableArray arrayWithCapacity:pieces.count];
+    for (NSString *piece in pieces) {
+        if (piece.length) [words addObject:piece];
+    }
+    return [words componentsJoinedByString:@" "];
 }
 
 // A begin or end: seconds ("1.241"), minutes ("0:01.241"), hours ("1:02:03.456"), or a clock value
@@ -105,6 +120,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
 // By language, in the order the document lists them, then by the key of the line.
 @property (nonatomic, strong) NSMutableArray<NSString *> *translationLanguages, *pronunciationLanguages;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableDictionary<NSString *, SGTTMLText *> *> *translations, *pronunciations;
+@property (nonatomic) BOOL translated;   // a translation, in the head or in a line, in any language
 @end
 
 @implementation SGTTMLReader {
@@ -177,6 +193,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     }
     BOOL translation = [element isEqualToString:@"translation"];
     if (translation || [element isEqualToString:@"transliteration"]) {
+        if (translation) _translated = YES;
         _part = translation ? SGTTMLPartTranslation : SGTTMLPartPronunciation;
         _language = attributes[@"xml:lang"] ?: attributes[@"lang"] ?: @"";
         return;
@@ -193,6 +210,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     NSString *role = attributes[@"ttm:role"] ?: attributes[@"role"];
     BOOL translated = [role isEqualToString:@"x-translation"];
     if (translated || [role isEqualToString:@"x-roman"]) {
+        if (translated) _translated = YES;
         _asideDepth = _spanDepth;
         _asideTranslation = translated;
         _asideBacking = _bgDepth != 0;
@@ -380,6 +398,14 @@ SGKaraokeLine *SGLyricsPronunciation(NSArray<SGKaraokeWord *> *words, NSString *
     return line;
 }
 
+// The translation, set on the line unless it reads the same as the line and its backing.
+static void setTranslation(SGKaraokeLine *line, NSString *translation) {
+    if (!translation.length) return;
+    NSString *said = SGKaraokeLineText(line);
+    if (line.backing) said = [said stringByAppendingFormat:@" %@", SGKaraokeLineText(line.backing)];
+    if (![SGLyricsBareText(translation) isEqualToString:SGLyricsBareText(said)]) line.translation = translation;
+}
+
 // What the lines carry inside them, before the head's, which stands over it where it has the line too. The
 // backing's translation reads after the line's, as a line's translation takes the backing's words with it.
 static void addAsides(SGTTMLReader *reader) {
@@ -389,10 +415,7 @@ static void addAsides(SGTTMLReader *reader) {
         NSMutableArray<NSString *> *parts = [NSMutableArray array];
         if (aside.translation) [parts addObject:aside.translation];
         if (aside.backingTranslation && line.backing) [parts addObject:aside.backingTranslation];
-        NSString *translation = [parts componentsJoinedByString:@" "];
-        NSString *said = SGKaraokeLineText(line);
-        if (line.backing) said = [said stringByAppendingFormat:@" %@", SGKaraokeLineText(line.backing)];
-        if (translation.length && ![SGLyricsBareText(translation) isEqualToString:SGLyricsBareText(said)]) line.translation = translation;
+        setTranslation(line, [parts componentsJoinedByString:@" "]);
         if (aside.pronunciation) line.pronunciation = SGLyricsPronunciation(nil, aside.pronunciation, line);
         if (line.backing && aside.backingPronunciation) line.backing.pronunciation = SGLyricsPronunciation(nil, aside.backingPronunciation, line.backing);
     }];
@@ -407,10 +430,7 @@ static void addHead(SGTTMLReader *reader) {
     [reader.lines enumerateObjectsUsingBlock:^(SGKaraokeLine *line, NSUInteger i, BOOL *stop) {
         id key = reader.keys[i];
         if (key == NSNull.null) return;
-        NSString *translation = translations[key].plain;
-        NSString *said = SGKaraokeLineText(line);
-        if (line.backing) said = [said stringByAppendingFormat:@" %@", SGKaraokeLineText(line.backing)];
-        if (translation.length && ![SGLyricsBareText(translation) isEqualToString:SGLyricsBareText(said)]) line.translation = translation;
+        setTranslation(line, translations[key].plain);
         SGTTMLText *pronunciation = pronunciations[key];
         if (!pronunciation) return;
         line.pronunciation = SGLyricsPronunciation(pronunciation.words, pronunciation.plain, line);
@@ -419,7 +439,7 @@ static void addHead(SGTTMLReader *reader) {
 }
 
 NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml) {
-    return SGTTMLLinesWithMeta(xml, NULL);
+    return SGTTMLLinesWithMeta(xml, NULL, NULL);
 }
 
 // The document goes to the parser as UTF-8 whatever it was read from, so an XML declaration that names another
@@ -437,8 +457,9 @@ static NSString *asUTF8Document(NSString *xml) {
     return [xml stringByReplacingCharactersInRange:declaration withString:@""];
 }
 
-NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta) {
+NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta, BOOL *translated) {
     if (meta) *meta = nil;
+    if (translated) *translated = NO;
     if (![xml isKindOfClass:NSString.class] || !xml.length) return nil;
     NSData *data = [asUTF8Document(xml) dataUsingEncoding:NSUTF8StringEncoding];
     if (!data) return nil;
@@ -456,5 +477,6 @@ NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSStri
     addAsides(reader);
     addHead(reader);
     if (meta) *meta = reader.meta.count ? [reader.meta copy] : nil;
+    if (translated) *translated = reader.translated;
     return reader.lines;
 }

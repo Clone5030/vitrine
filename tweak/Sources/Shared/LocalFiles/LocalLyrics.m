@@ -78,24 +78,11 @@ static NSString *bareURI(NSString *uri) {
     return mark.location == NSNotFound ? uri : [uri substringToIndex:mark.location];
 }
 
-NSString *SGImportedLRCLinkedTo(NSString *uri) {
-    NSString *bare = bareURI(uri);
-    if (!bare) return nil;
-    id name = allLinks()[bare];
-    return [name isKindOfClass:NSString.class] ? name : nil;
-}
-
 // A Spotify track's base62 id, from the id or its spotify:track: URI; nil for anything else.
 static NSString *spotifyID(NSString *track) {
     if (![track isKindOfClass:NSString.class]) return nil;
     NSString *bare62 = [track hasPrefix:kTrackPrefix] ? [track substringFromIndex:kTrackPrefix.length] : track;
-    if (bare62.length != 22) return nil;
-    static NSCharacterSet *other;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        other = [NSCharacterSet characterSetWithCharactersInString:@"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"].invertedSet;
-    });
-    return [bare62 rangeOfCharacterFromSet:other].location == NSNotFound ? bare62 : nil;
+    return SGLyricsIsSpotifyID(bare62) ? bare62 : nil;
 }
 
 // What a link is stored under: a local file's bare URI, or a Spotify track's spotify:track: URI.
@@ -112,6 +99,11 @@ static NSString *linkedName(NSString *track) {
     return [name isKindOfClass:NSString.class] ? name : nil;
 }
 
+// A local file's key is its bare URI, so this is linkedName for local files only.
+NSString *SGImportedLRCLinkedTo(NSString *uri) {
+    return bareURI(uri) ? linkedName(uri) : nil;
+}
+
 #pragma mark - reading LRC
 
 @interface SGLRCSheet : NSObject
@@ -122,7 +114,8 @@ static NSString *linkedName(NSString *track) {
 @property (nonatomic, copy) NSArray<NSNumber *> *starts;   // as Spotify's own page takes them
 @property (nonatomic, copy) NSArray<NSString *> *texts;
 @property (nonatomic) BOOL synced, wordTimed;
-// A TTML's translation is taken in the Lyrics page's language as it was read: the tag, "" for any.
+// A TTML's translation is taken in the Lyrics page's language as it was read: the tag, "" for any; nil for a
+// file with no translation in it.
 @property (nonatomic, copy) NSString *language;
 // The file's modification date when it was read, so a file changed through Files is read again.
 @property (nonatomic, strong) NSDate *modified;
@@ -217,9 +210,12 @@ static NSString *translationTag(void) {
 
 static SGLRCSheet *sheetFromTTML(NSString *ttml) {
     SGLRCSheet *sheet = [SGLRCSheet new];
-    sheet.language = translationTag();
+    NSString *language = translationTag();
     NSDictionary<NSString *, NSArray<NSString *> *> *meta = nil;
-    NSArray<SGKaraokeLine *> *lines = SGTTMLLinesWithMeta(ttml, &meta);
+    BOOL translated = NO;
+    NSArray<SGKaraokeLine *> *lines = SGTTMLLinesWithMeta(ttml, &meta, &translated);
+    // A document with no translation in any language reads the same in every one.
+    if (translated) sheet.language = language;
     NSArray *(^values)(NSString *) = ^NSArray *(NSString *key) {
         id found = meta[key];
         return [found isKindOfClass:NSArray.class] ? found : @[];
@@ -248,14 +244,18 @@ static SGLRCSheet *sheetFromTTML(NSString *ttml) {
 // file it is about, not the whole folder again.
 static NSMutableDictionary<NSString *, SGLRCSheet *> *sg_sheets;
 
+static NSMutableDictionary<NSString *, SGLRCSheet *> *sheets(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ sg_sheets = [NSMutableDictionary dictionary]; });
+    return sg_sheets;
+}
+
 static NSDate *modifiedDate(NSString *name) {
     return [NSFileManager.defaultManager attributesOfItemAtPath:[directory() stringByAppendingPathComponent:name] error:nil].fileModificationDate;
 }
 
 static SGLRCSheet *sheetNamed(NSString *name) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ sg_sheets = [NSMutableDictionary dictionary]; });
-    @synchronized (sg_sheets) {
+    @synchronized (sheets()) {
         SGLRCSheet *kept = sg_sheets[name];
         // A TTML kept from before the translation language changed is read again in the new one.
         if (kept && (!kept.language || [kept.language isEqualToString:translationTag()])) return kept;
@@ -267,7 +267,6 @@ static SGLRCSheet *sheetNamed(NSString *name) {
     // passed over without being read again at every lookup.
     NSString *text = attributes.fileSize > kMostBytes ? nil : [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     SGLRCSheet *sheet = !text ? [SGLRCSheet new] : isTTML(name) ? sheetFromTTML(text) : sheetFrom(text);
-    if (!sheet) sheet = [SGLRCSheet new];
     sheet.modified = attributes.fileModificationDate;
     @synchronized (sg_sheets) { sg_sheets[name] = sheet; }
     return sheet;
@@ -418,28 +417,8 @@ static NSString *matchIn(SGLyricsIndex *index, NSString *wanted, NSArray<NSStrin
 // A Spotify track's lyrics kept in memory are forgotten and, while it plays, asked for again. Its saved lyrics
 // and any pick stay: the walk asks the user's files before it reads saved lyrics. Main queue.
 static void reask(NSString *spotify) {
-    // A look still out puts its answer away whatever is forgotten here, and SGKaraokeAskAgain leaves it alone: the
-    // song playing at launch is asked for before the folder is read. The track is asked again once that look is over,
-    // which SGKaraokeLinesKeptNotification says.
-    static NSMutableSet<NSString *> *after;
-    if (SGKaraokeLooking(spotify)) {
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{
-            after = [NSMutableSet set];
-            [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:nil queue:nil
-                                                        usingBlock:^(NSNotification *note) {
-                NSString *track = note.object;
-                // Not from inside the look's end, which still has its answer to put away.
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!track || ![after containsObject:track] || SGKaraokeLooking(track)) return;
-                    [after removeObject:track];
-                    reask(track);
-                });
-            }];
-        });
-        [after addObject:spotify];
-        return;
-    }
+    // A look still out (the song playing at launch is asked for before the folder is read) is asked again by the
+    // engine as it ends.
     SGLyricsRestoreKept(spotify, nil);
     SGKaraokeAskAgain(spotify);
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:spotify];
@@ -484,10 +463,9 @@ static void rebuildIndex(void (^done)(void)) {
 }
 
 // The index, checked against the folder's date (one stat) and built again when that moved. nil with no folder,
-// and before the first build is done, when `track` is noted to be asked for again once it is. A stale one is
-// still answered with, a file added since missing from it, while the build it starts runs.
-static SGLyricsIndex *currentIndex(NSString *track, NSArray<NSString *> *names, BOOL *pending) {
-    *pending = NO;
+// and before the first build is done, when `track` is noted with its `names` (never empty) to be asked for again
+// once it is. A stale one is still answered with, a file added since missing from it, while the build it starts runs.
+static SGLyricsIndex *currentIndex(NSString *track, NSArray<NSString *> *names) {
     NSDate *stamp = folderStamp();
     if (!stamp) return nil;
     os_unfair_lock_lock(&sg_indexLock);
@@ -495,11 +473,11 @@ static SGLyricsIndex *currentIndex(NSString *track, NSArray<NSString *> *names, 
     BOOL start = ![index.stamp isEqualToDate:stamp] && !sg_indexBuilding;
     if (!index && track) {
         if (!sg_pending) sg_pending = [NSMutableDictionary dictionary];
-        sg_pending[track] = names.count ? names : @[@""];
+        sg_pending[track] = names;
     }
     os_unfair_lock_unlock(&sg_indexLock);
     if (start) rebuildIndex(nil);
-    *pending = !index;
+    if (!index && track) SGLog(@"lrc: %@ asked before the folder was indexed", track);
     return index;
 }
 
@@ -507,21 +485,23 @@ static SGLyricsIndex *currentIndex(NSString *track, NSArray<NSString *> *names, 
 // lyrics; it touches nothing of Spotify's. No folder, no work beyond one stat.
 __attribute__((constructor)) static void indexAtLaunch(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)NSEC_PER_SEC), indexQueue(), ^{
-        BOOL pending;
-        currentIndex(nil, nil, &pending);
+        currentIndex(nil, nil);
     });
+}
+
+static NSDictionary<NSString *, NSString *> *indexedIDs(void) {
+    os_unfair_lock_lock(&sg_indexLock);
+    NSDictionary<NSString *, NSString *> *ids = sg_index.bySpotifyID ?: @{};
+    os_unfair_lock_unlock(&sg_indexLock);
+    return ids;
 }
 
 NSString *SGImportedLyricsLinkFor(NSString *track) {
     NSString *linked = linkedName(track);
     if (linked) return linked;
     NSString *spotify = spotifyID(track);
-    if (!spotify) return nil;
     // The index as it is, with no stat: the walk asks this for every track.
-    os_unfair_lock_lock(&sg_indexLock);
-    NSString *named = sg_index.bySpotifyID[spotify];
-    os_unfair_lock_unlock(&sg_indexLock);
-    return named;
+    return spotify ? indexedIDs()[spotify] : nil;
 }
 
 // What a local file is called when no names were given: the player's track model, the tags its metadata
@@ -574,13 +554,9 @@ SGLyricsResult *SGImportedLRCFor(NSString *trackID, NSString *title, NSString *a
     NSString *wanted = folded(title);
     NSMutableArray<NSString *> *foldedArtists = [NSMutableArray arrayWithCapacity:artists.count];
     for (NSString *one in artists) [foldedArtists addObject:folded(one)];
-    BOOL pending = NO;
-    SGLyricsIndex *index = currentIndex(trackID, [@[wanted] arrayByAddingObjectsFromArray:foldedArtists], &pending);
-    // No file yet, and the track is asked for again once the index is built, if it has one (askAgain).
-    if (pending) {
-        SGLog(@"lrc: %@ asked before the folder was indexed", trackID);
-        return nil;
-    }
+    SGLyricsIndex *index = currentIndex(trackID, [@[wanted] arrayByAddingObjectsFromArray:foldedArtists]);
+    // No folder, or no file yet: the track is asked for again once the index is built, if it has one (askAgain).
+    if (!index) return nil;
     NSString *spotify = spotifyID(trackID);
     NSString *named = spotify ? index.bySpotifyID[spotify] : nil;
     SGLyricsResult *exact = named ? resultOf(sheetNamed(named), nil, nil, YES) : nil;
@@ -605,13 +581,6 @@ static void moveToTop(void) {
     [order removeObject:SGImportedLRCKey];
     [order insertObject:SGImportedLRCKey atIndex:0];
     SGLyricsSetOrder(order);
-}
-
-static NSDictionary<NSString *, NSString *> *indexedIDs(void) {
-    os_unfair_lock_lock(&sg_indexLock);
-    NSDictionary<NSString *, NSString *> *ids = sg_index.bySpotifyID ?: @{};
-    os_unfair_lock_unlock(&sg_indexLock);
-    return ids;
 }
 
 // After an import or a delete, once the index has it, the Spotify tracks whose own file came or went are asked
@@ -668,6 +637,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     });
     BOOL ttml = isTTML(url.lastPathComponent);
     NSString *reason = nil, *text = nil;
+    SGLRCSheet *parsed = nil;   // a TTML's, read here once and kept for the index build
     if (!data) reason = readError.localizedDescription ?: @"The file could not be read.";
     else if (!data.length) reason = @"The file is empty.";
     else if (data.length > kMostBytes) reason = @"The file is over 1 MB, too large for lyrics.";
@@ -676,8 +646,10 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
             ?: [[NSString alloc] initWithData:data encoding:NSUTF16StringEncoding];
         if (!text) reason = @"The file is not UTF-8 or UTF-16 text.";
         else if (ttml && ![root firstMatchInString:text options:0 range:NSMakeRange(0, text.length)]) reason = @"The file has no <tt> element, so it is not TTML.";
-        else if (ttml && !SGTTMLLines(text).count) reason = @"The file has no timed lines.";
-        else if (!ttml && ![text containsString:@"]"]) reason = @"The file has no LRC tags or timestamps.";
+        else if (ttml) {
+            parsed = sheetFromTTML(text);
+            if (!parsed.lines.count) reason = @"The file has no timed lines.";
+        } else if (![text containsString:@"]"]) reason = @"The file has no LRC tags or timestamps.";
     }
     if (reason) {
         if (error) *error = refusal(reason);
@@ -685,12 +657,20 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     }
     BOOL first = SGImportedLRCFiles().count == 0;
     NSString *name = freeName(url.lastPathComponent);
+    NSString *path = [directory() stringByAppendingPathComponent:name];
     NSError *writeError = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:directory() withIntermediateDirectories:YES attributes:nil error:&writeError];
-    if (![text writeToFile:[directory() stringByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
+    if (![text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&writeError]) {
         SGLog(@"lrc: %@ not written: %@", name, writeError);
         if (error) *error = writeError;
         return nil;
+    }
+    // The file holds the text read, as UTF-8, so its sheet is the one sheetNamed would read back, unless the
+    // UTF-8 came out over the limit (a UTF-16 file), which sheetNamed passes over.
+    NSDictionary<NSFileAttributeKey, id> *attributes = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
+    if (parsed && attributes && attributes.fileSize <= kMostBytes) {
+        parsed.modified = attributes.fileModificationDate;
+        @synchronized (sheets()) { sheets()[name] = parsed; }
     }
     NSString *key = linkKey(uri);
     if (key) {

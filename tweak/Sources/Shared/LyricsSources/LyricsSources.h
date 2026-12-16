@@ -155,8 +155,11 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error);
 // line the page could show.
 NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml);
 // The same with the head's AMLL metadata (<amll:meta key="musicName" value="…"/>) in `meta`, each key's values
-// in the document's order; nil when it has none. Any thread.
-NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta);
+// in the document's order; nil when it has none. `translated` says whether the document has any translation, in
+// any language, so whether its lines depend on SGLyricsTranslationLanguage. Any thread.
+NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta, BOOL *translated);
+// Whether it is a Spotify track's 22 character base62 id. Any thread.
+BOOL SGLyricsIsSpotifyID(NSString *trackID);
 // A line's pronunciation: timed `words` where the source has them, else `plain` estimated across the
 // line's own time; nil when it has neither or reads the same as `of`.
 SGKaraokeLine *SGLyricsPronunciation(NSArray<SGKaraokeWord *> *words, NSString *plain, SGKaraokeLine *of);

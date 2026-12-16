@@ -42,9 +42,6 @@ NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
 static NSMutableArray<NSString *> *sg_refetched;
 void SGKaraokeAskAgain(NSString *trackID) { [sg_refetched addObject:trackID]; }
 void SGLyricsRestoreKept(NSString *trackID, id kept) {}
-// No look is ever out here, so a track is asked again at once and never after a look's end.
-BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
-NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.linesKept";
 NSNotificationName const SGLyricsSourceChosenNotification = @"harness.sourceChosen";
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 id SGLyricsKeptAnswer(NSString *trackID) { return nil; }

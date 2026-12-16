@@ -176,7 +176,8 @@ void SGKaraokeRequestLyrics(NSString *trackID);
 // timed than the ones kept: the lyrics view was left with plain text, and Spotify may have it timed.
 void SGKaraokeAskSpotifyForTiming(NSString *trackID);
 // Forgets the track's lines and, for the track playing, asks for them again as on a first play: the sources'
-// order walked, then Spotify's own weighed against the answer. Main queue.
+// order walked, then Spotify's own weighed against the answer. While a look for it is out (SGKaraokeLooking),
+// that is done once the look ends, its answer dropped from the sources' kept ones first. Main queue.
 void SGKaraokeAskAgain(NSString *trackID);
 BOOL SGEeveeSpotifyInjected(void);
 // EeveeSpotify is injected and answers Spotify's lyrics, by its own settings (lyricsSource, and
