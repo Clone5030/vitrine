@@ -102,6 +102,8 @@ typedef NS_ENUM(NSInteger, SGSourcesSection) {
     NSString *title = on ? [NSString stringWithFormat:@"%ld. %@", (long)path.row + 1, provider.name] : provider.name;
     SGFillCell(cell, title, provider.detail, on ? nil : SGGrey(), on ? @"checkmark.circle.fill" : @"circle");
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    // VoiceOver reads the filled circle as Selected.
+    cell.accessibilityTraits = UIAccessibilityTraitButton | (on ? UIAccessibilityTraitSelected : 0);
     return cell;
 }
 
@@ -160,7 +162,7 @@ typedef NS_ENUM(NSInteger, SGSourcesSection) {
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGSource *> *all,
                                     NSArray<NSString *> *(^order)(void), void (^setOrder)(NSArray<NSString *> *keys)) {
     SGSourcesPage *page = [[SGSourcesPage alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    page.title = title;
+    page.title = SGL(title);
     page.note = note;
     page.all = all;
     page.order = order;

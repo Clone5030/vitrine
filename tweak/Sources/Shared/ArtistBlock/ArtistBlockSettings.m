@@ -63,7 +63,8 @@ typedef NS_ENUM(NSInteger, SGArtistSection) {
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = SGDequeueCell(table, @"artist");
+    // The choice rows set their own traits, so they keep cells of their own that no other row resets.
+    UITableViewCell *cell = SGDequeueCell(table, path.section == SGArtistSectionMode ? @"artistChoice" : @"artist");
     switch (path.section) {
         case SGArtistSectionSwitch: {
             SGFillCell(cell, SGL(@"Skip blocked artists"), nil, nil, nil);
@@ -79,11 +80,13 @@ typedef NS_ENUM(NSInteger, SGArtistSection) {
             SGFillCell(cell, SGL(featured ? @"Main or featured" : @"The main artist"),
                        SGL(featured ? @"Any credit on the track" : @"The first name on the track"), nil, nil);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-            if (featured == SGFlag(SGKeyArtistBlockFeatured, NO)) {
+            BOOL checked = featured == SGFlag(SGKeyArtistBlockFeatured, NO);
+            if (checked) {
                 UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
                 tick.tintColor = SGGreen();
                 cell.accessoryView = tick;
             }
+            cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
             break;
         }
         case SGArtistSectionAdd:
