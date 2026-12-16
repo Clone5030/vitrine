@@ -51,8 +51,15 @@ hits=$(files -exec awk '
             delete aline[i]
         }
     }
+    function sendsInit(text,    name) {
+        if (text ~ /@selector\((alloc|init[A-Z:)])|NSSelectorFromString\(@"(alloc|init[A-Z:"])/) return 1
+        if (text ~ /\[[^]]*[ \t]alloc[ \t]*\]/) return 1
+        for (name in initsel) if (text ~ ("[(,][ \t]*" name "[ \t]*[,)]")) return 1
+        return 0
+    }
     FNR == 1 {
         if (file != "") { flushTimers(0); flushAllocs(0) }
+        for (i in initsel) delete initsel[i]
         file = FILENAME; sub(/^\.\//, "", file)
         prev = ""; observing = 0; timing = 0; leeway = 0
     }
@@ -121,8 +128,16 @@ hits=$(files -exec awk '
     }
 
     # 3. init consumes its receiver, which ARC does not know through a cast objc_msgSend: alloc and init both
-    # go through void * and the result is handed to ARC once.
-    code ~ /objc_msgSend/ && code ~ /@selector\(alloc\)|NSSelectorFromString\(@"(alloc|init)/ && !allowed(prev, "alloc:[ \t]*[^ \t]") {
+    # go through void * and the result is handed to ARC once. An alloc or init is seen by its selector, written
+    # in the call or held in a SEL variable of the same function, or by a [... alloc] receiver; initialize,
+    # which consumes nothing, is not one.
+    code ~ /SEL[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*(@selector\((alloc|init[A-Z:)])|NSSelectorFromString\(@"(alloc|init[A-Z:"]))/ {
+        name = code
+        sub(/^.*SEL[ \t]+/, "", name)
+        sub(/[ \t=].*/, "", name)
+        initsel[name] = 1
+    }
+    code ~ /objc_msgSend/ && sendsInit(code) && !allowed(prev, "alloc:[ \t]*[^ \t]") {
         if (code !~ /void[ \t]*\*[ \t]*\([ \t]*\*[ \t]*\)/)
             out(FNR, "alloc/init through objc_msgSend goes through a void *(*) cast, so ARC does not release " \
                 "what init consumed, or `// alloc: <why>` on the line before")
@@ -131,6 +146,7 @@ hits=$(files -exec awk '
     {
         if (index(code, "CFBridgingRelease")) for (i in aline) delete aline[i]
         flushAllocs(/^}/ ? 0 : 1)
+        if (/^}/) for (i in initsel) delete initsel[i]
         prev = $0
     }
     END { flushTimers(0); flushAllocs(0) }
@@ -151,7 +167,8 @@ links=$(files -exec grep -l 'displayLinkWithTarget' {} + | while IFS= read -r pa
             at = index($0, "displayLinkWithTarget")
             if (at) {
                 left = substr($0, 1, at - 1)
-                if (sub(/[ \t]*=[ \t]*\[[ \t]*CADisplayLink[ \t]+$/, "", left) && match(left, /[A-Za-z_][A-Za-z0-9_.>-]*$/))
+                # Whatever it is sent to: CADisplayLink, or a UIScreen.
+                if (sub(/[ \t]*=[ \t]*\[[^=]*$/, "", left) && match(left, /[A-Za-z_][A-Za-z0-9_.>-]*$/))
                     link[substr(left, RSTART)] = 1
             }
             next

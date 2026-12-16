@@ -44,9 +44,10 @@ forbid Redesigned "Native|App"
 
 # The first statement of every %ctor in a look's layer is that look's gate (AGENTS.md, "Where code goes"): an
 # if that returns unless the look is on, or, in Native/, one whose block holds the whole body. Redesigned/
-# also allows SGRLegacyTabBarOn(), which is SGRedesignedUI() below iOS 26. A %ctor that registers forced
-# flags (SGRedesignForceFlags) runs under either look so the flag rows can lock to them, and passes only when
-# a later statement of it is the gate. Comments are read as nothing, so a gate's name in one does not count.
+# also allows SGRLegacyTabBarOn(), which is SGRedesignedUI() below iOS 26. A gate with a block ends the %ctor
+# with that block. A %ctor that registers forced flags (SGRedesignForceFlags) runs under either look so the
+# flag rows can lock to them, and passes only when a later statement of it is the gate, with no %init or
+# MSHook call ahead of that gate. Comments are read as nothing, so a gate's name in one does not count.
 # The opening may carry a line comment or put its brace on the next line; any other shape is reported rather
 # than skipped, since a %ctor the check cannot read goes unchecked.
 gate() {
@@ -75,10 +76,24 @@ gate() {
             return line
         }
         function report() {
-            if (firstCode !~ allowed && !(registers && gatedLater)) printf "%s:%d: %s\n", file, start, first
+            if (after) printf "%s:%d: code after the gate block runs under either look: %s\n", file, after, afterLine
+            else if (hookedEarly) printf "%s:%d: hooks installed before the gate: %s\n", file, hookedEarly, hookedLine
+            else if (firstCode !~ allowed && !(registers && gatedLater)) printf "%s:%d: %s\n", file, start, first
             open = 0
         }
-        function begin() { open = 1; pending = 0; first = ""; firstCode = ""; registers = 0; gatedLater = 0 }
+        function begin() {
+            open = 1; pending = 0; first = ""; firstCode = ""; registers = 0; gatedLater = 0
+            block = 0; depth = 0; closed = 0; after = 0; hookedEarly = 0
+        }
+        # The braces of a gate that holds the whole body in its block, counted so nothing follows the block.
+        function braces(text,    i, c) {
+            for (i = 1; i <= length(text); i++) {
+                c = substr(text, i, 1)
+                if (closed && c !~ /[ \t;]/) { if (!after) { after = FNR; afterLine = $0 }; return }
+                if (c == "{") depth++
+                else if (c == "}" && --depth == 0) closed = 1
+            }
+        }
         FNR == 1 {
             if (open) report()
             if (pending) printf "%s:%d: a %%ctor with no opening brace\n", file, start
@@ -103,8 +118,16 @@ gate() {
         }
         open && /^}/ { report(); next }
         open && code ~ /SGRedesignForceFlags[ \t]*\(/ { registers = 1 }
+        # A %ctor that registers forced flags first may install nothing before its gate.
+        open && registers && !gatedLater && code ~ /%init([^A-Za-z0-9_]|$)|MSHook(MessageEx|Function)[ \t]*\(/ {
+            if (!hookedEarly) { hookedEarly = FNR; hookedLine = $0 }
+        }
         open && registers && code ~ allowed { gatedLater = 1 }
-        open && first == "" && code !~ /^[ \t]*$/ { first = $0; firstCode = code }
+        open && first == "" && code !~ /^[ \t]*$/ {
+            first = $0; firstCode = code
+            if (code ~ allowed && code ~ /[{][ \t]*$/) block = 1
+        }
+        open && block { braces(code) }
         END {
             if (open) report()
             if (pending) printf "%s:%d: a %%ctor with no opening brace\n", file, start
@@ -144,22 +167,33 @@ ungated() {
 ungated Native
 ungated Redesigned
 
-# Settings keys (AGENTS.md, "Where code goes"): every key macro names a key under spotifyglass., a
-# redesign-only key macro (SGRKey...) one under spotifyglass.redesign., and Native/ and Shared/ never name a
-# redesign key, so neither reads a setting that belongs to the redesign alone. The exception is the
-# ...Was macros that hold a key's old name for SGMigrateKey to carry over at launch.
+# Settings keys (AGENTS.md, "Where code goes"): every key name (a macro with Key in its name, or an SGKey...,
+# SGHide..., SGRKey... or SGRHide... macro or string constant) names a key under spotifyglass., a
+# redesign-only one (SGRKey..., SGRHide...) one under spotifyglass.redesign., and Native/ and Shared/ never
+# name a redesign key, so neither reads a setting that belongs to the redesign alone. The exception is the
+# ...Was macros that hold a key's old name for SGMigrateKey to carry over at launch. Strings under other names
+# (identifiers, notification names, k... constants) are not told apart from keys, so they go unchecked here.
 hits=$(sources . -exec awk '
-    /^[ \t]*#[ \t]*define[ \t]+SGR?[A-Za-z0-9_]*Key[A-Za-z0-9_]*[ \t]+@"/ {
-        name = $0
-        sub(/^[ \t]*#[ \t]*define[ \t]+/, "", name)
-        sub(/[ \t].*/, "", name)
+    {
+        name = ""
+        if ($0 ~ /^[ \t]*#[ \t]*define[ \t]+SGR?[A-Za-z0-9_]*[ \t]+@"/) {
+            name = $0
+            sub(/^[ \t]*#[ \t]*define[ \t]+/, "", name)
+            sub(/[ \t].*/, "", name)
+            if (name !~ /Key/ && name !~ /^SGR?Hide[A-Z]/) name = ""
+        } else if ($0 ~ /NSString[ \t]*\*[ \t]*const[ \t]+SGR?(Key|Hide)[A-Z][A-Za-z0-9_]*[ \t]*=[ \t]*@"/) {
+            name = $0
+            sub(/^.*const[ \t]+/, "", name)
+            sub(/[ \t=].*/, "", name)
+        }
+        if (name == "") next
         value = $0
         sub(/^[^@]*@"/, "", value)
         file = FILENAME
         sub(/^\.\//, "", file)
         if (value !~ /^spotifyglass\./)
             printf "%s:%d: %s does not name a spotifyglass. key\n", file, FNR, name
-        else if (name ~ /^SGRKey/ && value !~ /^spotifyglass\.redesign\./)
+        else if (name ~ /^SGR(Key|Hide)[A-Z]/ && value !~ /^spotifyglass\.redesign\./)
             printf "%s:%d: %s is a redesign key outside spotifyglass.redesign.\n", file, FNR, name
     }
 ' {} +)
