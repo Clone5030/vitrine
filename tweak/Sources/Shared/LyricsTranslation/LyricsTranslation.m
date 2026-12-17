@@ -667,11 +667,6 @@ static void sendAt(const SGAIProvider *p, NSURLRequest *request, NSURLRequest *p
     }] resume];
 }
 
-static void send(const SGAIProvider *p, NSURLRequest *request, NSURLRequest *plain, NSUInteger attempt,
-                 void (^finished)(NSData *data, NSInteger status, NSError *error)) {
-    sendAt(p, request, plain, attempt, QOS_CLASS_USER_INITIATED, finished);
-}
-
 // Per launch, by "track|language|" and then the provider, server, model, Gemini's thinking and prompt: a translation asked again
 // after any of them changed is a new one.
 // One entry a song, so a song's are forgotten together; past kKeptTranslations the least recently used song goes.
@@ -884,7 +879,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     }
     SGLog(@"ai: asking %@ %@ at %@, prompt %@%@", p->tag, modelID, request.URL.host, fingerprint(template),
           storedString(SGKeyAIPrompt) ? @" (edited)" : @"");
-    send(p, request, plain, 0, ^(NSData *data, NSInteger status, NSError *error) {
+    sendAt(p, request, plain, 0, QOS_CLASS_USER_INITIATED, ^(NSData *data, NSInteger status, NSError *error) {
         id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSString *problem = nil;
         NSArray *translations = SGAITranslationsIn(p->tag, root, status, error, texts.count, &problem);
@@ -975,7 +970,7 @@ static NSURLRequest *batchRequest(const SGAIProvider *p, NSString *modelID, NSSt
         [req setValue:@"2026-10-21" forHTTPHeaderField:@"anthropic-version"];
         return req;
     }
-    return p->request ? p->request(modelID, prompt, key, plain) : nil;
+    return p->request(modelID, prompt, key, plain);
 }
 
 // Scans the accumulated JSON stream for any song keys whose `[...]` array has fully closed,

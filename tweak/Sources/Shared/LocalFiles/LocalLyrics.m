@@ -128,6 +128,15 @@ static NSString *trimmed(NSString *text) {
     return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
 }
 
+// The lyrics page's rows for a synced sheet, from its lines.
+static void setPageLines(SGLRCSheet *sheet) {
+    NSArray<NSNumber *> *starts;
+    NSArray<NSString *> *texts;
+    SGLyricsPageLines(sheet.lines, &starts, &texts);
+    sheet.starts = starts;
+    sheet.texts = texts;
+}
+
 // [01:02], [01:02.3], [01:02.34], [01:02.345], [101:02:34]: minutes of one to three digits, and a ":"
 // before the fraction as some editors write it. A line sung more than once carries a stamp per time.
 static SGLRCSheet *sheetFrom(NSString *lrc) {
@@ -187,11 +196,7 @@ static SGLRCSheet *sheetFrom(NSString *lrc) {
         }
         sheet.lines = SGKaraokeEstimatedLines(starts, texts);
         sheet.synced = YES;
-        NSArray<NSNumber *> *pageStarts;
-        NSArray<NSString *> *pageTexts;
-        SGLyricsPageLines(sheet.lines, &pageStarts, &pageTexts);
-        sheet.starts = pageStarts;
-        sheet.texts = pageTexts;
+        setPageLines(sheet);
     } else if (plain.count) {
         sheet.lines = SGKaraokeStaticLines(plain);
         NSMutableArray<NSNumber *> *zeros = [NSMutableArray array];
@@ -232,11 +237,7 @@ static SGLRCSheet *sheetFromTTML(NSString *ttml) {
     sheet.lines = lines;
     sheet.synced = YES;
     sheet.wordTimed = SGKaraokeLinesTiming(lines) == SGKaraokeTimingWords;
-    NSArray<NSNumber *> *pageStarts;
-    NSArray<NSString *> *pageTexts;
-    SGLyricsPageLines(lines, &pageStarts, &pageTexts);
-    sheet.starts = pageStarts;
-    sheet.texts = pageTexts;
+    setPageLines(sheet);
     return sheet;
 }
 
@@ -594,7 +595,7 @@ static void changed(NSArray<NSString *> *touched) {
         NSDictionary<NSString *, NSString *> *after = indexedIDs();
         NSMutableSet<NSString *> *tracks = [NSMutableSet set];
         for (NSString *key in touched) {
-            NSString *spotify = [key hasPrefix:kTrackPrefix] ? spotifyID(key) : nil;
+            NSString *spotify = spotifyID(key);
             if (spotify) [tracks addObject:spotify];
         }
         for (NSString *spotify in [before.allKeys arrayByAddingObjectsFromArray:after.allKeys]) {
