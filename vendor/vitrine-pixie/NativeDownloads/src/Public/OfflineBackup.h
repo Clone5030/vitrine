@@ -22,3 +22,19 @@ void SAPInstallOfflineBackup(void);
 void SAPAddOfflineBackupToLibraryOnce(void (^completion)(NSData *reply, NSString *error));
 BOOL SAPOfflineBackupLibraryAccepted(NSData *reply);
 BOOL SAPOfflineBackupLibraryInCore(NSString *version);
+
+// Pixie 1.5's Offline Backup page.
+extern NSString *const SAPOfflineBackupService;
+// Posted when Offline access changes, from Spotify's settings or from Pixie.
+extern NSString *const SAPOfflineAccessDidChangeNotification;
+NSData *SAPOfflineBackupTracksRequest(NSUInteger length);
+// The backup's track count from a GetTracks reply, or -1 when it is missing, unreadable or refused.
+NSInteger SAPOfflineBackupTrackCount(NSData *reply);
+// Reads the count (one read-only call); -1 when Spotify did not answer.
+void SAPOfflineBackupRefreshCount(void (^completion)(NSInteger count));
+// The last count read this launch, -1 before the first one.
+NSInteger SAPOfflineBackupLastCount(void);
+// Offline access as last reported by Spotify: 1 on, 0 off, -1 not reported yet.
+NSInteger SAPOfflineAccessLastState(void);
+// Sets Offline access as Spotify's own switch does. Turning it off removes every download, as Spotify warns.
+void SAPOfflineAccessSet(BOOL enabled, void (^completion)(BOOL accepted, NSString *error));

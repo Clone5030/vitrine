@@ -3,7 +3,7 @@
   "spotify_version": "9.1.90",
   "spotify_build": "919002269",
   "uuid": "fbce22c17e1b3e0d9be866ff9291943e",
-  "pixie_version": "1.4",
+  "pixie_version": "1.5",
   "minimum_ios": "15.0",
   "preferred_address": "0x100000000",
   "native": {

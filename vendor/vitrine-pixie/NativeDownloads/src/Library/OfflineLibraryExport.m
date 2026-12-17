@@ -4,6 +4,7 @@
 #import "../Export/M4AConversionQueue.h"
 #import "../Export/ExportArtwork.h"
 #import "../Export/ExportShareFolder.h"
+#import "../Export/ExportObservation.h"
 
 @class SAPOfflineLibraryExportJob;
 static NSMapTable<NSProgress *,SAPOfflineLibraryExportJob *> *activeJobs;
@@ -129,6 +130,8 @@ static NSMapTable<NSProgress *,SAPOfflineLibraryExportJob *> *activeJobs;
         self.ownsCurrentExport=NO;if(self.finished)return;
         if(self.operation.cancelled){[self cancel];return;}
         if([error isEqual:@"Another export is already running."]){[self finish:nil error:error];return;}
+        // This Spotify build has no export points: every track would fail the same way, so stop at once.
+        if(!SAPExportAvailable()){[self finish:nil error:error];return;}
         NSURL *file=files.count==1?files.firstObject:nil;
         NSDictionary *resolved=SAPAttachedExportArtwork(file)[@"encoding_metadata"];
         NSDictionary *encodingTrack=track;

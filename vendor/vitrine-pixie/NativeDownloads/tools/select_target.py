@@ -12,6 +12,7 @@ from patch_native_restrictions import layout
 from target_patterns import scan, scan_context, scan_similar, find_import_stubs, related_candidates, setter_candidates, setter_initial_field_offsets, setter_limit_fields, reservation_fields, reservation_flag_offsets, manager_vtable_candidates, provider_candidates, request_failure_callback, request_function_candidates, cache_key_candidates, stream_key_candidates, offline_success_layout, cache_storage_profile, stream_success_layout
 
 root = Path(__file__).resolve().parents[1]
+NO_PROFILE = 3
 # Check only, saving the chosen profile so a later build need not scan again.
 profile_out = None
 if sys.argv[2:3] == ["--profile-out"] and len(sys.argv) == 4:
@@ -171,7 +172,10 @@ if len(matches) != 1:
         for (first, second), pairs in related_candidates(context, similar).items():
             formatted = ", ".join(f"{hex(a)} / {hex(b)}" for a, b in pairs[:5])
             print(f"  {first} / {second}: {formatted or 'none'}", file=sys.stderr)
-    raise SystemExit("A verified target profile is required before applying Pixie.")
+    # Exit code 3 means only "this executable has no profile and discovery found none"; a crash
+    # exits 1, so scripts/pipeline.sh can tell the two apart.
+    print("A verified target profile is required before applying Pixie.", file=sys.stderr)
+    raise SystemExit(NO_PROFILE)
 selected = json.loads(matches[0].read_text())
 if str(selected.get("spotify_build", "")) != build:
     raise SystemExit("Spotify bundle build does not match the selected Pixie target profile.")

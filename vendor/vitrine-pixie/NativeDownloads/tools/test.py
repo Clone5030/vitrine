@@ -79,6 +79,7 @@ FIXTURES = (
     Fixture("journal_lazy_payload", "diagnostics", ("journal_lazy_payload.m",)),
     Fixture("native_setup_status", "config", ("native_setup_status.m",)),
     Fixture("key_mode_policy", "config", ("key_mode_policy.c",), frameworks=()),
+    Fixture("restriction_setter_shape", "config", ("restriction_setter_shape.c",), frameworks=()),
     Fixture("process_scope", "config", ("process_scope.m",)),
     Fixture("localization", "config", ("Localization.m", "localization.m"), scenarios=(("English", "-AppleLanguages", "(en-GB)"), ("English", "-AppleLanguages", "(ru-RU)"))),
     Fixture("player_trace", "diagnostics", ("PlayerTrace.m", "WireProto.m", "player_trace.m"), diagnostics=True),

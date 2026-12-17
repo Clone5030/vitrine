@@ -208,9 +208,6 @@ static NSDictionary *SAPSourceReport(void) {
     return @{ @"report":report, @"diagnostics":message, @"journal_summary":@"",
         @"download_active":@(SAPTrackDownloadActive()), @"key_request_mode":SAPKeyRequestModeReport() };
 }
-+ (void)setKeyRequestMode:(NSInteger)mode completion:(void (^)(BOOL,NSString *))completion {
-    SAPSetKeyRequestMode(mode,completion);
-}
 + (void)refreshDownloadCompatibility:(void (^)(NSDictionary *))completion {
     SAPRefreshDownloadCompatibility(completion);
 }

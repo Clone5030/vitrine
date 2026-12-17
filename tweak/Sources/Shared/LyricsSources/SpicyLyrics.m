@@ -13,6 +13,7 @@
 // track for the session, a rate limit is waited out, and a refused key is not tried again for a while.
 #import "Core/SGLRU.h"
 #import <Security/Security.h>
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -48,18 +49,29 @@ static NSString *storedKey(void) {
     return key.length ? key : nil;
 }
 
+// Whether a key is kept: read from the Keychain once, then updated by storeKey. Callers ask on settings changes,
+// some on the main thread, where a Keychain read each time is too slow. -1 until it is read.
+static _Atomic int sg_keyKept = -1;
+
 static void storeKey(NSString *key) {
     SecItemDelete((__bridge CFDictionaryRef)keyQuery());
+    atomic_store(&sg_keyKept, 0);
     if (!key.length) return;
     NSMutableDictionary *item = [keyQuery() mutableCopy];
     item[(__bridge id)kSecValueData] = [key dataUsingEncoding:NSUTF8StringEncoding];
     item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
     OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
     if (status != errSecSuccess) SGLog(@"spicy lyrics: the key could not be kept (%d)", (int)status);
+    else atomic_store(&sg_keyKept, 1);
 }
 
 BOOL SGSpicyLyricsKeySet(void) {
-    return storedKey() != nil;
+    int kept = atomic_load(&sg_keyKept);
+    if (kept < 0) {
+        kept = storedKey() != nil;
+        atomic_store(&sg_keyKept, kept);
+    }
+    return kept;
 }
 
 #pragma mark - the response
