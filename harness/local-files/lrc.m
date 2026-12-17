@@ -161,7 +161,7 @@ int main(void) {
         CHECK([wideName isEqualToString:@"wide.ttml"]);
         CHECK(SGTTMLLines([NSString stringWithContentsOfFile:[documents stringByAppendingPathComponent:@"Vitrine/Lyrics/wide.ttml"]
                                                     encoding:NSUTF8StringEncoding error:nil]).count == 1);
-        CHECK(SGDeleteImportedLRC(wideName));
+        CHECK(delete(wideName));
 
         // Apple's TTML, word timed, its translation in the head; no metadata, so matched by its name.
         NSString *apple = @"<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:itunes=\"http://music.apple.com/lyric-ttml-internal\" "

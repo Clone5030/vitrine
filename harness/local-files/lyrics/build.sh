@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh: builds the native look's lyrics page for a local file and the Imported LRC files page as the
+# build.sh: builds the native look's lyrics page for a local file and the Imported lyrics page as the
 # tweak compiles them into an app for the simulator and, given a booted simulator's UDID, runs it and saves
 # a screenshot at each SHOT into ../build/lyrics/shots/. `settings` as the second argument shows the
 # settings page instead of the lyrics page.
