@@ -123,8 +123,9 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
             @"spotifyglass.djqueue.session",
-            // The update check, the signing warning, the tour and the other notes this install has shown.
-            @"spotifyglass.update.", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",
+            // What the update check last fetched and told, the signing warning, the tour and the other notes this
+            // install has shown. The update check's two choices (its notice and betas) are settings and travel.
+            @"spotifyglass.update.checked", @"spotifyglass.update.releases", @"spotifyglass.update.told", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",
             @"spotifyglass.settingsNewSeen", @"spotifyglass.environment.told", @"spotifyglass.environment.chromaCleanupOffered",
             @"spotifyglass.addon.updateOffered",
             // Spotify's own values kept to be put back, and state that follows what this install played or saw.
