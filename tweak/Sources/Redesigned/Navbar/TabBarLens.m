@@ -21,7 +21,7 @@ static const CGFloat kLensHeldBend = SGRLegacyHeldBend;
 
 // The held bubble is this much wider than the pill (and taller by 2 * heldOutset, so it stands out of the capsule's
 // rim, as the system's does), and may be dragged this far past the first and the last tab.
-static const CGFloat kLensGrow = 20, kLensOverscroll = 8;
+static const CGFloat kLensGrow = SGRLegacyLensLiftWidth, kLensOverscroll = 8;
 // Keep the same 8pt optical limit on both outer ends.
 static const CGFloat kLensLeftOverscroll = 8;
 // Optical glass, black base, selected-colour mask and inverse white cutout
@@ -232,7 +232,7 @@ static CAKeyframeAnimation *lensLinearScalarTrack(NSString *path,
     self.clipsToBounds = YES;
     self.layer.cornerCurve = kCACornerCurveCircular;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    _heldOutset = 8;
+    _heldOutset = SGRLegacyLensLiftOutset;
     _rest = [UIView new];
     // Apple's resting selection is lighter than its surrounding dark platter.
     // In fallback chrome mode (Legacy Liquid Glass off) invert that balance
@@ -612,6 +612,7 @@ static UIView *SGRLensPlatterInHost(UIView *host, UIView *fallback) {
 }
 
 - (void)setHidden:(BOOL)hidden {
+    if (hidden && !self.hidden) [self resetToRest];
     [super setHidden:hidden];
     _rimOverlay.hidden = hidden;
 }
@@ -725,6 +726,7 @@ static UIView *SGRLensPlatterInHost(UIView *host, UIView *fallback) {
 - (void)setRestFrame:(CGRect)frame animated:(BOOL)animated {
     BOOL first = CGRectIsEmpty(_restFrame);
     BOOL resized = !CGSizeEqualToSize(_restFrame.size, frame.size);
+    if (resized && (_touching || _glassOn || _playback)) [self resetToRest];
     _restFrame = frame;
     if (resized) {
         [UIView performWithoutAnimation:^{
@@ -1040,6 +1042,25 @@ static CGPathRef newNormalCutoutPath(CGRect bounds, CGRect hole) {
     // through the raised lens and caused the release flash.
     [self playToTargets];
     [self dropGlassAfterPlayback];
+}
+
+- (void)cancelTouch {
+    if (!_touching) return;
+    // endTouch retains the current presentation pose, without the quick-tap rise.
+    _touchDownTime = -1;
+    [self endTouch];
+}
+
+- (void)resetToRest {
+    ++_pulseGeneration;
+    _touching = NO;
+    _needsQuickTapLift = NO;
+    _lift = _vLift = _liftTarget = 0;
+    [self setFingerHighlightPressed:NO];
+    [self stop];
+    [self dropPlayback];
+    [self showGlass:NO animated:NO];
+    [self snapToRest];
 }
 
 - (void)flush {

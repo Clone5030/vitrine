@@ -55,7 +55,6 @@ static inline BOOL SGRIsMinimizedCircleCompact(void) {
 static const CGFloat kNavItemWidth = 90;    // fixed, so the capsule hugs its items instead of stretching them
 static const CGFloat kSelPillInset = 4;     // a slightly taller bubble with more tab title headroom
 static const CGFloat kLensOverhang = 4;     // the held bubble stands a little taller above and below the capsule
-static const CGFloat kBarPressScale = 1.057; // uniformly enlarge the platter, glyphs, accent and raised lens
 static __weak UIView *sg_stockBar;
 // See "compact". The circles' frames in the host's coordinates, the trailing one empty when no tab is set apart.
 static BOOL sg_minimized;
@@ -247,7 +246,7 @@ static void applyCreatePose(UIView *disc, UIView *glyph, BOOL open) {
 // The last requested state, not a presentation-layer alpha, is authoritative.
 // Every transition gets a generation; an interrupted close cannot restore a
 // rotated glyph after a newer open has started (or vice versa).
-static void turnCreate(UIView *disc, UIView *glyph, BOOL open) {
+static void turnCreate(UIView *disc, UIView *glyph, BOOL open, void (^layoutPose)(void)) {
     NSNumber *target = objc_getAssociatedObject(disc, &kCreateTargetKey);
     if (target && target.boolValue == open) return;
     NSUInteger generation = [objc_getAssociatedObject(disc, &kCreateGenerationKey) unsignedIntegerValue] + 1;
@@ -259,12 +258,13 @@ static void turnCreate(UIView *disc, UIView *glyph, BOOL open) {
     UIImage *image = [glyph isKindOfClass:UIImageView.class] ? ((UIImageView *)glyph).image : nil;
     disc.layer.mask = tinted ? discHole(image, disc.bounds.size.width) : nil;
     if (!target && !open) {
-        [UIView performWithoutAnimation:^{ applyCreatePose(disc, glyph, NO); }];
+        [UIView performWithoutAnimation:^{ applyCreatePose(disc, glyph, NO); if (layoutPose) layoutPose(); }];
         return;
     }
     [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.8 initialSpringVelocity:0
         options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
         applyCreatePose(disc, glyph, open);
+        if (layoutPose) layoutPose();
     } completion:^(__unused BOOL finished) {
         NSNumber *current = objc_getAssociatedObject(disc, &kCreateGenerationKey);
         if (current.unsignedIntegerValue != generation) return;
@@ -692,7 +692,7 @@ static char kNavDimKey, kCircleDimKey;
     }
     [self setNeedsLayout];
     [self layoutIfNeeded];
-    turnCreate(_disc, _glyph, open);
+    turnCreate(_disc, _glyph, open, nil);
 }
 
 - (void)tapped {
@@ -1025,7 +1025,7 @@ static void paintGlyphs(UITabBar *bar) {
         CGRect nativeFrame = native ? native.frame : overlay.frame;
         CGPoint nativeCenter = CGPointMake(CGRectGetMidX(nativeFrame), CGRectGetMidY(nativeFrame));
         if (native && !CGSizeEqualToSize(overlay.bounds.size, nativeFrame.size)) overlay.bounds = (CGRect){CGPointZero, nativeFrame.size};
-        if (native && !CGPointEqualToPoint(overlay.center, nativeCenter)) overlay.center = nativeCenter;
+        if (native && !createAnimating && !CGPointEqualToPoint(overlay.center, nativeCenter)) overlay.center = nativeCenter;
         if (overlay.image != want) overlay.image = want;
         // Color is applied by the clipped accent copy, not as a whole-item tint.
         UIColor *tint = UIColor.whiteColor;
@@ -1042,7 +1042,7 @@ static void paintGlyphs(UITabBar *bar) {
         if (rollingGlyph) {
             [UIView performWithoutAnimation:^{ overlay.alpha = 0; }];
             [overlay.layer removeAnimationForKey:@"opacity"];
-        } else if (fabs(overlay.alpha - glyphAlpha) > 0.01) overlay.alpha = glyphAlpha;
+        } else if (!createAnimating && fabs(overlay.alpha - glyphAlpha) > 0.01) overlay.alpha = glyphAlpha;
         // UIKit doesn't reliably refresh the name during an in-place selection change.
         for (UIView *v in button.subviews) {
             if (![v isKindOfClass:UILabel.class]) continue;
@@ -1227,6 +1227,8 @@ static void syncLensAccent(SGRLegacyTabBar *bar, UIView *host, SGRLegacyLens *le
 
 // Spotify's own Create item turns its plus onto a white disc while the menu is open (turnCreate). That runs on the
 // hidden stock view, so the glass bar does the same on its own Create button.
+static const CGFloat kNativeIconY = 8, kNativeTitleY = 35;
+static BOOL nativeTabLayout(UITabBar *bar);
 static void setCreateOpen(SGRLegacyTabBar *bar, BOOL open) {
     // Create on the apart tab's own button: that button does it, and the capsule has no Create.
     if (bar.apartSource && isCreateSource(bar.apartSource) && (!bar.folded || sg_minimized)) {
@@ -1262,10 +1264,19 @@ static void setCreateOpen(SGRLegacyTabBar *bar, BOOL open) {
         disc.bounds = CGRectMake(0, 0, discSize, discSize);
         disc.layer.cornerRadius = discSize / 2;
     }
-    disc.center = overlay.center;
-    // Repeated layout passes may call this during the rotation. The requested
-    // state is checked in turnCreate; never restart a half-finished animation.
-    turnCreate(disc, overlay, open);
+    // A closed disc can follow layout changes before the next opening spring.
+    if (![objc_getAssociatedObject(disc, &kCreateTargetKey) boolValue] && !disc.layer.animationKeys.count)
+        disc.center = overlay.center;
+    // Join the label and vertical movement to the existing rotation/scale
+    // spring. Repeated layouts no longer start a second layout animation.
+    turnCreate(disc, overlay, open, ^{
+        BOOL hidden = SGHidden(SGRKeyNavbarHideLabels) || open;
+        CGFloat y = hidden ? CGRectGetMidY(button.bounds) : kNativeIconY + 12;
+        if (nativeTabLayout(bar)) overlay.center = CGPointMake(CGRectGetMidX(button.bounds), y);
+        disc.center = overlay.center;
+        for (UIView *sub in button.subviews)
+            if ([sub isKindOfClass:UILabel.class]) sub.alpha = hidden ? 0 : 1;
+    });
 }
 
 #pragma mark - the system bar
@@ -1293,28 +1304,18 @@ static void setBarPressed(SGRLegacyTabBar *bar, BOOL pressed) {
             [CATransaction commit];
         }
     }
-    CATransform3D target = pressed
-        ? CATransform3DMakeScale(kBarPressScale, 1.055, 1)
-        : CATransform3DIdentity;
-    if (CATransform3DEqualToTransform(host.layer.sublayerTransform, target)) return;
-    CALayer *shown = host.layer.presentationLayer;
-    CATransform3D from = shown ? shown.sublayerTransform : host.layer.sublayerTransform;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    host.layer.sublayerTransform = target;
-    [CATransaction commit];
-    CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"sublayerTransform"];
-    anim.fromValue = [NSValue valueWithCATransform3D:from];
-    anim.toValue = [NSValue valueWithCATransform3D:target];
-    anim.duration = pressed ? 0.31 : 0.48;
-    anim.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.18 :0.0 :0.22 :1.0];
-    [host.layer addAnimation:anim forKey:@"vitrine.legacyTabPress"];
+    [host.layer removeAnimationForKey:@"vitrine.legacyTabPress"];
+    if (!CATransform3DIsIdentity(host.layer.sublayerTransform)) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        host.layer.sublayerTransform = CATransform3DIdentity;
+        [CATransaction commit];
+    }
 }
 
 // Measured iOS 26: four 100.333pt visual slots, overlapping by 16.444pt,
 // with centers 83.889pt apart. This is visual layout only; the existing
 // nearest-center drag recognizer remains authoritative for hit testing.
-static const CGFloat kNativeIconY = 8, kNativeTitleY = 35;
 static BOOL nativeTabLayout(UITabBar *bar) {
     return SGRTabNativeSlotWidth(bar.bounds.size.width, bar.items.count) > 0;
 }
@@ -1341,18 +1342,24 @@ static void alignTabContent(UITabBar *bar) {
             button.frame = frame;
             [button layoutIfNeeded];
         }
-        if (!native) continue;
+        SGRLegacyTabBar *legacy = (SGRLegacyTabBar *)bar;
+        BOOL create = i < legacy.sources.count && isCreateSource(legacy.sources[i]);
+        UIView *disc = create ? objc_getAssociatedObject(button, &kCreateDiscKey) : nil;
+        BOOL createOpen = create && [objc_getAssociatedObject(disc, &kCreateTargetKey) boolValue];
+        BOOL hideLabels = SGHidden(SGRKeyNavbarHideLabels) || createOpen;
         UIImageView *icon = objc_getAssociatedObject(button, &kGlyphOverlayKey);
-        if (icon && !icon.hidden) {
+        if (icon && !icon.hidden && native) {
             icon.bounds = CGRectMake(0, 0, 24, 24);
-            // With captions gone, the 24pt glyph is centred on the 62pt capsule.
-            icon.center = CGPointMake(slotWidth / 2,
-                                      SGHidden(SGRKeyNavbarHideLabels) ? kNavButtonHeight / 2 : kNativeIconY + 12);
+            CGFloat y = hideLabels ? CGRectGetMidY(button.bounds) : kNativeIconY + 12;
+            CGPoint center = CGPointMake(CGRectGetMidX(button.bounds), y);
+            if (!CGPointEqualToPoint(icon.center, center)) icon.center = center;
+            if (disc && !CGPointEqualToPoint(disc.center, center)) disc.center = center;
         }
         for (UIView *sub in button.subviews) {
             if (![sub isKindOfClass:UILabel.class]) continue;
             UILabel *title = (UILabel *)sub;
-            if (title.bounds.size.height < 1) continue;
+            if (create && title.alpha != (hideLabels ? 0 : 1)) title.alpha = hideLabels ? 0 : 1;
+            if (!native || title.bounds.size.height < 1) continue;
             title.center = CGPointMake(slotWidth / 2, kNativeTitleY + title.bounds.size.height / 2);
         }
     }
@@ -1631,12 +1638,12 @@ static void alignTabContent(UITabBar *bar) {
             syncBar(stockBar);
         }
         self.gestureStartItem = nil;
-    } else if (g.state == UIGestureRecognizerStateCancelled) {
+    } else if (g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
         setBarPressed(self, NO);
         // A cancelled drag (e.g. an incoming modal) must not leave Create
         // selected when its menu was never opened.
         if (self.gestureStartItem && !self.awaitingCreateClose) self.selectedItem = self.gestureStartItem;
-        [[self lens] endTouch];
+        [[self lens] cancelTouch];
         if (stockBar) syncBar(stockBar);
         self.gestureStartItem = nil;
     }
