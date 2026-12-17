@@ -4,7 +4,7 @@
 // Each table is English text and its translation by turns, ended by 0 (Core/Languages/<code>.m).
 // scripts/check-languages.py holds them to one set of English lines and to the same format specifiers.
 extern const char *const SGLanguage_zh_Hans[], *const SGLanguage_nl[], *const SGLanguage_fr[], *const SGLanguage_de[],
-    *const SGLanguage_it[], *const SGLanguage_ko[], *const SGLanguage_pt_BR[], *const SGLanguage_es[], *const SGLanguage_ru[], *const SGLanguage_vi[];
+    *const SGLanguage_it[], *const SGLanguage_ja[], *const SGLanguage_ko[], *const SGLanguage_pt_BR[], *const SGLanguage_es[], *const SGLanguage_ru[], *const SGLanguage_vi[];
 
 static const struct { const char *code, *name, *english; const char *const *pairs; } kLanguages[] = {
     {"zh-Hans", "简体中文", "Chinese, Simplified", SGLanguage_zh_Hans},
@@ -12,6 +12,7 @@ static const struct { const char *code, *name, *english; const char *const *pair
     {"fr", "Français", "French", SGLanguage_fr},
     {"de", "Deutsch", "German", SGLanguage_de},
     {"it", "Italiano", "Italian", SGLanguage_it},
+    {"ja", "日本語", "Japanese", SGLanguage_ja},
     {"ko", "한국어", "Korean", SGLanguage_ko},
     {"pt-BR", "Português (Brasil)", "Portuguese, Brazil", SGLanguage_pt_BR},
     {"es", "Español", "Spanish", SGLanguage_es},

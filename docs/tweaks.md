@@ -1405,9 +1405,9 @@ and English when there is no translation for that language. A regional form uses
 traditional script. The language is read once, at the first text
 drawn, so a change needs a restart of Spotify, which the page offers.
 
-The text in the code is English. There are nine translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ko`, `pt-BR`,
-`es` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-` in the file
-name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
+The text in the code is English. There are eleven translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
+`pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
+in the file name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
 them. The page says so.
 
 `SGL(text)` (Core/SGLanguage.h) returns the text in the chosen language, or the English text when the table has
