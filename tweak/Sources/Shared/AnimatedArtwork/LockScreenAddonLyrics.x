@@ -22,6 +22,7 @@
 //
 // Threading: main queue, but the file's writing, which has a queue of its own.
 #import <notify.h>
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "AnimatedArtwork.h"
 #import "Shared/Haptics/SGHapticRelay.h"
@@ -46,8 +47,10 @@ static BOOL sg_clockPlaying;
 static CFAbsoluteTime sg_clockAt;
 
 // The lyrics picked over the Canvas with the large cover's button, as SpringBoard last told it; and whether all of it was
-// wanted at the last look, to tell a turn on from the next settings write.
-static BOOL sg_picked, sg_wasWanted;
+// wanted at the last look, to tell a turn on from the next settings write. Both are written on main; the pick is also
+// read on the thread that writes a setting, and sg_wasWanted is YES only while it is.
+static _Atomic BOOL sg_picked;
+static BOOL sg_wasWanted;
 
 BOOL SGLockCoverLyricsPicked(void) {
     return sg_picked;
@@ -240,6 +243,8 @@ static void follow(SPTPlayerState *state) {
     // song playing, and a change of the look or the Lyrics page's settings writes the lines again.
     sg_wasWanted = wanted();
     [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        // With the Canvas picked nothing is wanted and nothing was, so main would have nothing to do.
+        if (!sg_picked) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             BOOL now = wanted();
             BOOL turnedOn = now && !sg_wasWanted;

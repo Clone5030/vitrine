@@ -48,6 +48,17 @@ void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **st
     *texts = @[];
 }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
+// What the imported files ask of the engine and the sources: nothing is playing by a Spotify id here, no source is
+// picked, and a track asked again has no engine to ask.
+NSString *SGLyricsTranslationLanguage(void) { return nil; }
+void SGKaraokeAskAgain(NSString *trackID) {}
+void SGLyricsRestoreKept(NSString *trackID, id kept) {}
+NSNotificationName const SGLyricsSourceChosenNotification = @"harness.sourceChosen";
+NSString *SGKaraokePlayingTrack(void) { return nil; }
+id SGLyricsKeptAnswer(NSString *trackID) { return nil; }
+SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) { return [SGLyricsQuery new]; }
+NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
+void SGLyricsDropChoice(NSString *trackID, NSString *key) {}
 NSInteger SGKaraokeDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
 
 #pragma mark - the run

@@ -50,6 +50,7 @@ static void probeLog(NSString *line) {
         SGAddPlayerStateObserver(probe);
         static uint64_t seen;
         static double speed = 1;
+        // timer: exact (the speed probe is built only with SG_DRIVER, for a test log whose samples line up on a 0.25 s grid)
         [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
             double now = SGPlayerSpeed();
             if (now != speed) probeLog([NSString stringWithFormat:@"speed %.2f -> %.2f", speed, now]);

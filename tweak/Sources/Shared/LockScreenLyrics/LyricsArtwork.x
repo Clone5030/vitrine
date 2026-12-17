@@ -17,6 +17,7 @@
 #import "SGLyricsClip.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
 
@@ -85,9 +86,13 @@ static dispatch_queue_t sg_queue;   // writes the clips, one at a time
 // Draws the previews, apart from the clips: one waiting behind a clip that takes seconds left the lock screen blank.
 static dispatch_queue_t sg_previewQueue;
 
+static NSURL *caches(void) {
+    return [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+}
+
+// A folder of the clips' own, as it is emptied at every track: LyricsCache.m keeps the saved lyrics in Vitrine/Lyrics.
 static NSURL *folder(void) {
-    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-    return [caches URLByAppendingPathComponent:@"Vitrine/Lyrics" isDirectory:YES];
+    return [caches() URLByAppendingPathComponent:@"Vitrine/LyricsClips" isDirectory:YES];
 }
 
 // The blurred cover, made once per cover and shared by both queues; the caller releases it.
@@ -176,8 +181,13 @@ static BOOL writeClip(NSString *artworkID, SGLockLine *line, CGSize size) {
 static void drawAhead(NSString *artworkID, SGLockLine *line) {
     CFAbsoluteTime time = CFAbsoluteTimeGetCurrent();
     CGSize size = SGLyricsClipSize(SGMotionPixels());
-    if (time - sg_previewAskedAt <= 15) dispatch_async(sg_previewQueue, ^{ previewFor(artworkID, line, size); });
-    if (time - sg_askedAt <= 15) dispatch_async(sg_queue, ^{ writeClip(artworkID, line, size); });
+    // In the background, as no one waits on them yet; a request for the line on the same queue lifts it to its own QoS.
+    if (time - sg_previewAskedAt <= 15) {
+        dispatch_async(sg_previewQueue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{ previewFor(artworkID, line, size); }));
+    }
+    if (time - sg_askedAt <= 15) {
+        dispatch_async(sg_queue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{ writeClip(artworkID, line, size); }));
+    }
 }
 
 API_AVAILABLE(ios(26.0))
@@ -230,14 +240,24 @@ void SGLyricsArtworkSetMotion(NSString *uri, NSURL *file) {
     tickSoon();
 }
 
+// The line's translation, nil for none or for one that reads the same as the line, as Lyrics leaves it out.
+static NSString *translationAt(NSArray<SGKaraokeLine *> *lines, NSInteger index) {
+    if (index < 0 || index >= (NSInteger)lines.count) return nil;
+    NSString *translation = lines[index].translation;
+    if (!translation.length || [SGLyricsBareText(translation) isEqualToString:SGLyricsBareText(SGKaraokeLineText(lines[index]))]) return nil;
+    return translation;
+}
+
 // What the artwork for line `index` shows, `resting` once its break has come (index -1, before the first line,
-// always rests). Over moving artwork, the stretch of song from when it shows until the next artwork does.
+// always rests). Over moving artwork, the stretch of song from when it shows until the next artwork does. With
+// `translated`, a line's translation takes the dimmed place under it, where the next line goes.
 static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL resting, NSURL *motion,
-                          UIImage *cover, SGLyricsClipStyle style) {
+                          UIImage *cover, SGLyricsClipStyle style, BOOL translated) {
     SGLockLine *shown = [SGLockLine new];
     // Resting, the line sung is let go and the one coming shows alone.
     shown.line = resting ? nil : textAt(lines, index);
-    shown.next = textAt(lines, index + 1);
+    NSString *translation = translated && !resting ? translationAt(lines, index) : nil;
+    shown.next = translation ?: textAt(lines, index + 1);
     shown.previous = motion && !resting ? textAt(lines, index - 1) : nil;
     shown.cover = cover;
     shown.style = style;
@@ -287,6 +307,9 @@ static NSTimeInterval update(void) {
             // A look that ends posts SGKaraokeLinesKeptNotification; a lost one is asked again after a pause that posts nothing.
             return (lines || SGKaraokeLooking(trackID)) ? -1 : kAskAgain;
         }
+        // The saved translations reach the lines here too, so the lock screen has them without the lyrics page opened.
+        BOOL translated = SGFlag(SGKeyLockScreenLyricsTranslation, NO);
+        if (translated) SGLyricsSyncSavedTranslationOnce(trackID, lines);
         NSInteger position = SGKaraokePositionMs();
         if (position < 0) return kTick;
         position -= SGKaraokeDelayMs();
@@ -300,15 +323,22 @@ static NSTimeInterval update(void) {
         NSURL *motion = SGLockScreenArtwork() == SGLockArtworkMotionLyrics && [sg_motionURI isEqualToString:SGURIString(state.track.URI)]
             ? sg_motion : nil;
         if (motion && motionFailed(motion)) motion = nil;
-        // A line over moving artwork decodes and encodes up to 240 frames, one over the cover a still frame: a phone
-        // already hot gets the cover, as Sing.x keeps its model below Serious, and the motion back once it cools.
-        if (motion && NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
+        // A line over moving artwork decodes and encodes up to 240 frames, an animated one over the cover draws and
+        // encodes 60, a still one a single frame: a phone already hot gets the still line over the cover, as Sing.x
+        // keeps its model below Serious, and so does one in Low Power Mode. The look is in the artwork's id, so
+        // the motion and the animation come back at the next line once the phone cools or the mode is off.
+        BOOL hot = NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious;
+        if ((motion || style != SGLyricsClipStill) && (hot || NSProcessInfo.processInfo.lowPowerModeEnabled)) {
             static CFAbsoluteTime told;
-            if (CFAbsoluteTimeGetCurrent() - told > 60) SGLog(@"lock lyrics: the phone is hot, the lines go over the cover");
+            if (CFAbsoluteTimeGetCurrent() - told > 60) {
+                SGLog(@"lock lyrics: %@, the lines are still and go over the cover", hot ? @"the phone is hot" : @"Low Power Mode");
+            }
             told = CFAbsoluteTimeGetCurrent();
             motion = nil;
+            style = SGLyricsClipStill;
         }
-        NSString *look = SGLyricsClipLook(motion, style);
+        // A t for translations, so switching them re-offers the line showing.
+        NSString *look = [SGLyricsClipLook(motion, style) stringByAppendingString:translated ? @"t" : @""];
         NSString *artworkID = [NSString stringWithFormat:@"%@-%ld%@-%@", trackID, (long)index, resting ? @"r" : @"", look];
         if ([artworkID isEqualToString:sg_shownID]) return wait;
         // Spotify's request block for its cover, read on main and kept once it is this track's.
@@ -324,11 +354,11 @@ static NSTimeInterval update(void) {
         setShown(artworkID);
         SGLockMotionShowPlain(NO);
         SGNowPlayingSetExtras(@"lyrics", @{MPNowPlayingInfoProperty3x4AnimatedArtwork:
-                                               artworkFor(artworkID, lineAt(lines, index, resting, motion, sg_cover, style))},
+                                               artworkFor(artworkID, lineAt(lines, index, resting, motion, sg_cover, style, translated))},
                               state.track.trackTitle);
         if (index + 1 < (NSInteger)lines.count) {
             NSString *ahead = [NSString stringWithFormat:@"%@-%ld-%@", trackID, (long)index + 1, look];
-            drawAhead(ahead, lineAt(lines, index + 1, NO, motion, sg_cover, style));
+            drawAhead(ahead, lineAt(lines, index + 1, NO, motion, sg_cover, style, translated));
         }
         return wait;
     }
@@ -404,6 +434,18 @@ static void tick(void) {
         sg_previews = [NSCache new];
         sg_failedMotion = [NSMutableSet set];
         sg_previews.countLimit = 4;
+        // Clips were once written to Vitrine/Lyrics among the saved lyrics: those left there are taken out, never the
+        // lyrics' plists, once, until the clips' own folder is there.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            if ([NSFileManager.defaultManager fileExistsAtPath:folder().path]) return;
+            NSURL *old = [caches() URLByAppendingPathComponent:@"Vitrine/Lyrics" isDirectory:YES];
+            NSUInteger removed = 0;
+            for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:old includingPropertiesForKeys:nil options:0 error:nil]) {
+                if ([file.pathExtension isEqualToString:@"mp4"] && [NSFileManager.defaultManager removeItemAtURL:file error:nil]) removed++;
+            }
+            [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
+            if (removed) SGLog(@"lock lyrics: %lu clips taken out of the saved lyrics' folder", (unsigned long)removed);
+        });
         static SGLyricsArtwork *observer;
         observer = [SGLyricsArtwork new];
         SGAddPlayerStateObserver(observer);
@@ -411,17 +453,21 @@ static void tick(void) {
         // without waiting only when one moved (AGENTS.md).
         static SGLockArtwork choice;
         static NSInteger style, delay;
+        static BOOL translated;
         choice = SGLockScreenArtwork();
         style = SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill);
         delay = SGKaraokeDelayMs();
+        translated = SGFlag(SGKeyLockScreenLyricsTranslation, NO);
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
-            // The style and the lyrics' delay apply at once, and move the artwork or its next change.
+            // The style, the translations and the lyrics' delay apply at once, and move the artwork or its next change.
             SGPrefsChanged();
             NSInteger nowStyle = SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill), nowDelay = SGKaraokeDelayMs();
-            if (nowStyle != style || nowDelay != delay) {
+            BOOL nowTranslated = SGFlag(SGKeyLockScreenLyricsTranslation, NO);
+            if (nowStyle != style || nowDelay != delay || nowTranslated != translated) {
                 style = nowStyle;
                 delay = nowDelay;
+                translated = nowTranslated;
                 tickSoon();
             }
             SGLockArtwork picked = SGLockScreenArtwork();

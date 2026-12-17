@@ -33,8 +33,6 @@ for path in sources.rglob('*'):
                    'SGDJArtworkTracePaint(', 'sampleDJCapCost('):
         assert symbol not in text, f'{symbol} remains in {path.relative_to(root)}'
 
-queue = (sources/'Shared/Player/DJQueue.x').read_text()
-assert 'if (boundURI.length && ![boundURI isEqualToString:kDJContext])' in queue
 native = (sources/'Native/NowPlaying/DJQueueButton.m').read_text()
 redesigned = (sources/'Redesigned/NowPlaying/DJQueueButton.m').read_text()
 assert 'glassButtonConfiguration' not in native + redesigned

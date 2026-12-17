@@ -294,6 +294,7 @@ static CGFloat height(float rms) {
     if (_timer || !self.window) return;
     __weak typeof(self) weakSelf = self;
     _timer = [NSTimer timerWithTimeInterval:kPoll repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
+    _timer.tolerance = kPoll / 10;
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
 }
 

@@ -17,6 +17,9 @@ on:
         type: choice
         options: [artifacts, filebin, both]
 
+permissions:
+  contents: read
+
 env:
   THEOS: ${{ github.workspace }}/theos
 
@@ -32,9 +35,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # Pinned with release.yml's and checks.yml's, and bumped in all three on purpose.
       - uses: actions/checkout@v5
         with:
           repository: theos/theos
+          ref: cdc3404953920f96877a4701ed083f64616d7d4c
           path: theos
           submodules: recursive
 
@@ -43,13 +48,18 @@ jobs:
           brew install make dpkg ldid
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
 
+      # Inputs reach the shell through the environment, never pasted into the script, so a link cannot run code.
       - name: Download IPA
+        env:
+          IPA_URL: ${{ inputs.ipa_url }}
         run: |
           mkdir -p ipa
-          curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
+          curl -fsSL "$IPA_URL" -o ipa/spotify.ipa
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - run: make release PIXIE=${{ inputs.pixie && '1' || '0' }}
+      - env:
+          PIXIE: ${{ inputs.pixie && '1' || '0' }}
+        run: make release PIXIE="$PIXIE"
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'

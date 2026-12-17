@@ -233,6 +233,8 @@ def swift_init(binary, thunk):
 
 
 def main():
+    if len(sys.argv) < 2:
+        sys.exit('usage: scripts/extract-flags.py <decrypted IPA>')
     ipa = Path(sys.argv[1])
     # Binary reads all it needs at init, so the 200+ MB copy goes right after.
     with tempfile.TemporaryDirectory() as tmp:

@@ -39,6 +39,10 @@ static void storeEdits(NSDictionary<NSString *, NSDictionary *> *edits) {
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLocalFileEdits];
 }
 
+NSDictionary<NSString *, NSDictionary *> *SGLocalFileEditsTable(void) {
+    return allEdits();
+}
+
 NSDictionary<NSString *, id> *SGLocalFileEditFor(NSString *uri) {
     if (!SGLocalFileIs(uri)) return nil;
     id edit = allEdits()[uri];

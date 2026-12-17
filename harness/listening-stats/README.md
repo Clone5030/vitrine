@@ -1,13 +1,46 @@
 # Listening stats harness
 
-`SGPlayLog.m` run on the Mac against synthetic files in both shapes of Spotify's data export
-(`StreamingHistory_music_*.json` and the extended `Streaming_History_Audio_*.json`), loose and inside zips
-made by `/usr/bin/zip` both stored and deflated. Checks podcasts, nulls and plays under 30 s are left out,
-that a play already recorded, the same play in both shapes and a second import of the same files add
-nothing, that the log reads back what it wrote, and that the week, month, year and all-time tops add up.
-It also times parsing, merging, loading and adding up 100k extended rows.
+Listening stats keeps a log of plays on the phone and shows the top songs, artists and albums from it. The tweak
+appends each play as it ends. The Listening stats page (Mod Settings → Listening stats) can also merge in the
+history files from Spotify's data export, and write the log out as a file the import reads back.
+The log, the import, the export and the top lists are all `tweak/Sources/Shared/ListeningStats/SGPlayLog.m`, which
+needs only Foundation, so this harness (`main.m`) builds that file on a Mac and runs it without a phone. It does
+not build on Linux. Run it from the repository's root after a change to `SGPlayLog.m`:
 
-    ./build.sh && build/listening-stats
+    cd harness/listening-stats && ./build.sh && build/listening-stats
+
+`build.sh` needs Xcode's command line tools. The test plays and the results expected from them are written out in
+`main.m`, so no export from Spotify is needed, and a
+new check goes there as one more `CHECK(condition, "what it shows")` line. The harness writes its test files and
+the log into `listening-stats-harness` under the system's temporary directory, and empties that folder at the
+start of each run. It prints `ok` or `FAIL` for each check, then one line of timings, then `all passed` or the
+number that failed, and exits non-zero if any failed.
+
+Spotify's privacy page offers two downloads, and their history files differ in shape: "Account data" holds
+`StreamingHistory_music_*.json`, and "Extended streaming history" holds `Streaming_History_Audio_*.json`. Either
+can arrive as loose files or inside a zip. The log is written out in the extended shape. `SGPlayLog.m` reads the
+zip format itself, so the harness gives it zips made by `/usr/bin/zip`, which macOS ships.
+
+What the harness checks:
+
+- A zip is read whether `/usr/bin/zip` stored its files or deflated them, and a file that is not a zip, or a zip
+  that is cut off, reads as holding no files.
+- Podcast episodes, rows without a timestamp, and plays shorter than 30 s do not reach the log. The one exception
+  is a row the mod's export marks `vitrine_counted`: the recorder counts a play under 30 s when it is at least
+  half of the track, which a track under a minute allows, and such a play is read back.
+- Two plays are the same play when the title and artist match, whatever the letter case, and the end times are
+  at most 90 s apart. So a play the log already holds is not added again, a play present in both export shapes is
+  added once, and importing the same files a second time adds nothing.
+- A log written to disk loads as the same plays.
+- The log written out as an extended history file (`SGExtendedHistoryJSON`) parses to the same plays, and
+  importing that file adds nothing.
+- The top songs, artists and albums for the week, month and year before a fixed test date (`now` in `main.m`),
+  and for all time, match what the test files hold, and a top list is cut to the number of entries asked for.
+
+The timings line gives, in milliseconds, how long 100,000 rows of extended history take in each stage: parsing
+the JSON, merging the plays into the log (and merging them again, when all are duplicates), loading the log from
+disk, and adding up the top lists. Nothing fails on these times. To see what a change costs, run the harness
+before and after it and compare them.
 
 ## The page and the recorder in the simulator (`sim/`)
 

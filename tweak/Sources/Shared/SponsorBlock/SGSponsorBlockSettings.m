@@ -4,6 +4,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "SGSponsorBlock.h"
+#import "SGSponsorBlockAPI.h"
 #import "SGSponsorBlockOverlay.h"
 
 typedef struct {
@@ -187,18 +188,25 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
                                                                        message:SGL(@"Enter custom SponsorBlock API server address (default: https://sponsor.ajay.app)")
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         __weak UIAlertController *weakAlert = alert;
+        UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            UITextField *tf = weakAlert.textFields.firstObject;
+            SGSetSponsorBlockServerURL(tf.text);
+            [weakPage.tableView reloadData];
+        }];
+        // An address that is not https with a host would be stored as the default without a word, so Save waits
+        // for one that is; an empty field is the default and can be saved.
+        __weak UIAlertAction *weakSave = save;
         [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
             textField.placeholder = @"https://sponsor.ajay.app";
             textField.text = SGSponsorBlockServerURL();
             textField.keyboardType = UIKeyboardTypeURL;
             textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
             textField.autocorrectionType = UITextAutocorrectionTypeNo;
+            [textField addAction:[UIAction actionWithHandler:^(UIAction *action) {
+                weakSave.enabled = SGSponsorBlockServerURLIsValid(weakAlert.textFields.firstObject.text);
+            }] forControlEvents:UIControlEventEditingChanged];
         }];
-        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            UITextField *tf = weakAlert.textFields.firstObject;
-            SGSetSponsorBlockServerURL(tf.text);
-            [weakPage.tableView reloadData];
-        }]];
+        [alert addAction:save];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset to Default") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGSetSponsorBlockServerURL(nil);
             [weakPage.tableView reloadData];

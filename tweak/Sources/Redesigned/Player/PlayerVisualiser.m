@@ -438,7 +438,8 @@ static void shape(CAShapeLayer *layer, const float *bands, CGFloat width, CGFloa
 - (void)draw {
     CGRect bounds = self.bounds;
     if (bounds.size.width <= 0 || bounds.size.height <= 0) return;
-    float opacity = kPulseFloor + (1 - kPulseFloor) * _pulse;
+    // To 1/256, a step too small to see: the pulse decays on in silence long after the opacity it shows stands still.
+    float opacity = roundf((kPulseFloor + (1 - kPulseFloor) * _pulse) * 256) / 256;
     if (CGRectEqualToRect(bounds, _drawn.bounds) && _baseline == _drawn.baseline && _screenHeight == _drawn.screenHeight
         && opacity == _drawn.opacity && !memcmp(_front, _drawn.front, sizeof _front) && !memcmp(_back, _drawn.back, sizeof _back)) return;
     _drawn.bounds = bounds;

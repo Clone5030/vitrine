@@ -6,15 +6,6 @@
 #import "AudioEffectsPage.h"
 #import "AudioEffectsPresets.h"
 
-static void tick(UITableViewCell *cell, BOOL on) {
-    if (on) {
-        UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGAccentMark();
-        cell.accessoryView = tick;
-    }
-    cell.accessibilityTraits = on ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
-}
-
 #pragma mark - presets
 
 // A pick replaces every effect's settings, so the first pick each time the page opens saves them first,
@@ -116,7 +107,7 @@ static NSArray<NSString *> *userPresetNames(void) {
     if (builtIn || [name isEqualToString:SGDSPBeforePresets]) name = SGL(name);
     SGFillCell(cell, name, builtIn ? SGL(SGDSPBuiltInPresetDetail(path.row)) : nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    tick(cell, [path isEqual:_picked]);
+    SGCheckCell(cell, [path isEqual:_picked], SGAccentMark());
     return cell;
 }
 
@@ -417,7 +408,7 @@ static NSString *correctionName(NSString *path) {
     if (path.section == SGDSPHeadphoneNone) {
         SGFillCell(cell, SGL(@"None"), nil, nil, nil);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        tick(cell, !headphoneInUse());
+        SGCheckCell(cell, !headphoneInUse(), SGAccentMark());
         return cell;
     }
     if (!_shown.count) {
@@ -438,7 +429,7 @@ static NSString *correctionName(NSString *path) {
         cell.accessibilityValue = SGL(@"Applying");
         return cell;
     }
-    tick(cell, headphoneInUse() && [headphone.path isEqualToString:SGDSPString(SGKeyDSPGraphicEqHeadphone)]);
+    SGCheckCell(cell, headphoneInUse() && [headphone.path isEqualToString:SGDSPString(SGKeyDSPGraphicEqHeadphone)], SGAccentMark());
     return cell;
 }
 

@@ -147,6 +147,7 @@ static void watchLiveLyrics(void) {
         watcher = [SGRLiveLyricsWatcher new];
         watcher.track = SGKaraokePlayingTrack();
         SGAddPlayerStateObserver(watcher);
+        // posted on main: Shared/LyricsSources/LyricsPick.m posts it from a dispatch_async to the main queue.
         offers = [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsOffersDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             if ([note.object isEqual:SGKaraokePlayingTrack()])
                 [NSNotificationCenter.defaultCenter postNotificationName:kLiveLyricsRowsChanged object:nil];

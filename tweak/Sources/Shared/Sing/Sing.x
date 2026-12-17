@@ -128,6 +128,8 @@ static atomic_bool sg_formatTaken;          // Spotify's output is in a format S
 static _Atomic double sg_rate = kSGSingRate; // its rate, for an engine made after it was seen
 static atomic_bool sg_staged;               // the stage has run: Spotify's sound comes through the chain
 static atomic_bool sg_formatRefused;        // the stage was handed buffers it does not take
+static _Atomic double sg_refusedRate;       // the last format Sing did not take, for the failure's details; 0 unread
+static atomic_uint sg_refusedChannels;
 static atomic_bool sg_outputStarted;        // Spotify has started or connected the music's output
 static atomic_bool sg_rendered;             // the stage ran since tick last looked
 static BOOL sg_outputReachable;             // Shared/Player watches the music's output for Sing
@@ -194,7 +196,15 @@ static void musicOutputChanged(AudioUnit output) {
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (changed && engine) SGSingEngineFlush(engine);
     if (takes && engine) SGSingEngineSetRate(engine, format.mSampleRate);
-    if (takes != atomic_exchange(&sg_formatTaken, takes) || (changed && !takes)) {
+    if (output && !takes) {
+        atomic_store(&sg_refusedRate, known ? format.mSampleRate : 0);
+        atomic_store(&sg_refusedChannels, known ? format.mChannelsPerFrame : 0);
+    }
+    BOOL wasTaken = atomic_exchange(&sg_formatTaken, takes);
+    // Once Spotify hands a format Sing takes, a refusal seen before was the old format's; with no output nothing is
+    // refused, and Sing waits for Spotify to play rather than showing a failure.
+    if (takes || !output) atomic_store(&sg_formatRefused, false);
+    if (takes != wasTaken || (changed && !takes)) {
         SGLog(@"sing: Spotify hands the music's output %.0f Hz, %u channels, %u bits, flags 0x%x: %@", format.mSampleRate,
               (unsigned)format.mChannelsPerFrame, (unsigned)format.mBitsPerChannel, (unsigned)format.mFormatFlags,
               takes ? @"Sing takes it" : output ? @"not a format Sing takes, its sound passes as it is" : @"no music output now");
@@ -752,6 +762,14 @@ NSString *SGSingStatusDetail(void) {
             if (error) return error;
             if (!sg_outputReachable) return @"Spotify's output could not be reached.";
             if (!atomic_load(&sg_staged) && !SGPlayerSpeedAllowed()) return @"Spotify's output could not be taken over, so Karaoke cannot reach its sound.";
+            // Only rate and channels can be what Sing refuses: the stage runs only where Speed and pitch took the output
+            // over, which it does only for float with a buffer per channel.
+            double rate = atomic_load(&sg_refusedRate);
+            unsigned channels = atomic_load(&sg_refusedChannels);
+            if (rate > 0 && channels > 0) {
+                return [NSString stringWithFormat:@"Spotify's output is %g kHz, %u %@, not 44.1 or 48 kHz stereo, which the voice model needs, so the song plays as it is.",
+                        rate / 1000, channels, channels == 1 ? @"channel" : @"channels"];
+            }
             return @"Spotify's output is not 44.1 or 48 kHz stereo, which the voice model needs, so the song plays as it is.";
         }
         default:

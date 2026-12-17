@@ -509,6 +509,14 @@ bool SGDSPEngineSetGraphicEq(SGDSPEngine *engine, bool on, const char *nodes, ch
         copyError(error, errorSize, "Not in AutoEq's GraphicEQ format (\"GraphicEQ: 20 -1.2; 21 -1.1; ...\")");
         return false;
     }
+    // A flat curve would be a convolution with a single impulse, so no stage is run for it.
+    bool flat = true;
+    for (int i = 0; i < curve.count && flat; i++) flat = curve.gains[i] == 0;
+    if (flat) {
+        SGDSPFreeGraphicEq(&curve);
+        install(engine, SlotGraphicEq, NULL);
+        return true;
+    }
     int taps = 0;
     float *impulse = SGDSPDesignGraphicEq(&curve, engine->rate, &taps);
     SGDSPFreeGraphicEq(&curve);

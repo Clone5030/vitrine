@@ -349,8 +349,8 @@ static BOOL isClearChip(UIView *view) {
 static void unclipChip(UIView *chip) {
     if (!SGUseLegacyGlass() || !inLibraryChips(chip)) return;
     SGRUnclipUpTo(chip.superview, ^BOOL(UIView *v) {
-        NSString *name = NSStringFromClass(v.class);
-        return [name hasSuffix:@"YourLibraryHeaderContentFiltersView"] || [name containsString:@"AssistedCurationFiltersElement"]
+        Class cls = v.class;
+        return SGClassEndsWith(cls, @"YourLibraryHeaderContentFiltersView") || SGClassNamed(cls, @"AssistedCurationFiltersElement")
             || [v.accessibilityIdentifier isEqualToString:SGRSearchFiltersIdentifier];
     });
 }

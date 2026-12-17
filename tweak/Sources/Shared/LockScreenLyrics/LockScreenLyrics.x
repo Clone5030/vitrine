@@ -14,6 +14,7 @@
 #import "Core/SGCore.h"
 #import "LockScreenLyrics.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Haptics/SGHapticRelay.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -107,7 +108,21 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     }
     SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
     // The player's track can lag behind the now playing info; its lyrics would then be another song's.
-    if (![state.track.trackTitle isEqualToString:info[MPMediaItemPropertyTitle]]) return nil;
+    // That lag is a moment's. Titles that stay apart (another device's song, a title Spotify writes two ways) are
+    // looked at less and less often, not four times a second for the whole track with the screen off.
+    static NSString *apart;
+    static int looks;
+    NSString *title = info[MPMediaItemPropertyTitle];
+    if (![state.track.trackTitle isEqualToString:title]) {
+        if (!(apart == title || [apart isEqualToString:title])) {
+            apart = title;
+            looks = 0;
+        }
+        looks++;
+        *wait = looks <= 12 ? kTick : looks <= 24 ? 1 : kAskAgain;
+        return nil;
+    }
+    apart = nil;
     NSString *trackID = SGKaraokePlayingTrack();
     // An episode or an ad has no id, and has none until the next track's info comes.
     if (!trackID) {
@@ -133,6 +148,7 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     if (index < 0) return nil;
     BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > SGKaraokeBreakMs;
     if (position > lines[index].end + SGKaraokeBreakMs && nextFarOff) return nil;
+    if (sg_translation) SGLyricsSyncSavedTranslationOnce(trackID, lines);
     SGKaraokeLine *line = (sg_translation ? translatedLine(lines[index]) : nil);
     if (!line && SGFlag(SGKeyLyricsRomanised, NO) && SGFlag(SGKeyLyricsRomanisedReplace, NO)) {
         line = SGLyricsRomanisedLine(lines[index], SGLyricsLooksJapanese(lines));

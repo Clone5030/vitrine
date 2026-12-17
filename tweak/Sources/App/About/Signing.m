@@ -72,6 +72,8 @@ static void showFix(void) {
         SGOpenURL([SGRepoURL stringByAppendingString:@"#signing"]);
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    // Shown at launch too, over whatever is on top, where the alert would take the system's style.
+    SGPresentDark(sheet);
     [top presentViewController:sheet animated:YES completion:nil];
 }
 

@@ -137,6 +137,30 @@ int main(void) {
         CHECK([last.title isEqualToString:@"Tab here"] && [last.artist isEqualToString:@"New line"], "tab and newline become spaces");
         CHECK([reread.plays.firstObject.uri isEqualToString:@"spotify:track:b"] && reread.plays.firstObject.ms == 61000, "the recorded play round-trips");
 
+        // The log exported as an extended streaming history and read back: the same plays, field for field, and
+        // merged into the log they came from, nothing new.
+        NSData *exported = SGExtendedHistoryJSON(reread.plays);
+        NSArray<SGPlay *> *back = SGPlaysFromExport(exported);
+        NSArray<SGPlay *> *byEnd = [reread.plays sortedArrayUsingComparator:^NSComparisonResult(SGPlay *a, SGPlay *b) {
+            return a.end < b.end ? NSOrderedAscending : a.end > b.end ? NSOrderedDescending : NSOrderedSame;
+        }];
+        BOOL same = back.count == byEnd.count;
+        for (NSUInteger i = 0; same && i < back.count; i++) {
+            SGPlay *a = byEnd[i], *b = back[i];
+            same = a.end == b.end && a.ms == b.ms && [a.title isEqualToString:b.title] && [a.artist isEqualToString:b.artist]
+                && [a.album isEqualToString:b.album] && [a.uri isEqualToString:b.uri];
+        }
+        CHECK(same, "export: %lu plays read back as they were, oldest first: %lu", (unsigned long)byEnd.count, (unsigned long)back.count);
+        NSArray *rows = [NSJSONSerialization JSONObjectWithData:exported options:0 error:nil];
+        NSUInteger plain = [byEnd indexOfObjectPassingTest:^BOOL(SGPlay *p, NSUInteger i, BOOL *stop) { return !p.uri.length; }];
+        CHECK(rows.count == byEnd.count && [rows.firstObject[@"ts"] isEqual:stamp(byEnd.firstObject.end, YES)] && plain != NSNotFound
+              && rows[plain][@"spotify_track_uri"] == NSNull.null && rows[plain][@"master_metadata_album_album_name"] == NSNull.null,
+              "export: ts as the extended export writes it, a basic play's missing URI and album as null");
+        CHECK([reread merge:back] == 0, "export: imported again into its own log, it adds nothing");
+        NSArray<SGPlay *> *brief = SGPlaysFromExport(SGExtendedHistoryJSON(@[play(now - 2 * day, 26000, @"Short song", @"Artist 5", @"")]));
+        CHECK(brief.count == 1 && brief.firstObject.ms == 26000, "export: a counted play under 30 s is read back");
+        CHECK(SGExtendedHistoryJSON(@[]).length == 2 && SGPlaysFromExport(SGExtendedHistoryJSON(@[])).count == 0, "export: an empty log is an empty file");
+
         // Periods from the fixed now. Week: Song A x2, Song B, Song F, Tab here. Month adds Song C, year
         // Song D, all time the old Song A.
         NSArray *plays = reread.plays;

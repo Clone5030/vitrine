@@ -22,9 +22,15 @@ BOOL SGPlayCounts(double listenedSeconds, double durationSeconds);
 
 // The plays in one of the export's JSON files, either shape: StreamingHistory_music_*.json (endTime,
 // artistName, trackName, msPlayed) or the extended Streaming_History_Audio_*.json (ts, ms_played,
-// master_metadata_*, spotify_track_uri). Podcasts and plays under SGPlayMinimumMs are left out. Nil when
+// master_metadata_*, spotify_track_uri). Podcasts and plays under SGPlayMinimumMs are left out, but for the
+// short plays SGExtendedHistoryJSON marks as counted. Nil when
 // the data is not one of those files.
 NSArray<SGPlay *> *SGPlaysFromExport(NSData *json);
+// The plays as an extended streaming history file, oldest first, with the keys SGPlaysFromExport reads: ts
+// (the end, "2024-05-01T18:04:12Z" in UTC), ms_played, master_metadata_track_name,
+// master_metadata_album_artist_name, master_metadata_album_album_name and spotify_track_uri (null when empty).
+// Imported again it adds nothing, as merge already has every play in it.
+NSData *SGExtendedHistoryJSON(NSArray<SGPlay *> *plays);
 // The .json files inside a zip, such as the export as Spotify mails it. Empty when it is not a zip.
 NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 

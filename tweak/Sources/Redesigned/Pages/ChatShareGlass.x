@@ -39,10 +39,10 @@ static UIView *actionWithText(UIView *label, UIView *root) {
     for (UIView *v = label; v && v != root; v = v.superview) {
         if (v.bounds.size.width < 28 || v.bounds.size.height < 26 ||
             v.bounds.size.height > 78 || v.bounds.size.width > root.bounds.size.width) continue;
-        NSString *type = NSStringFromClass(v.class);
+        Class type = v.class;
         BOOL hit = [v isKindOfClass:UIControl.class] ||
-            [type containsString:@"Interactable"] || [type containsString:@"BackingButton"] ||
-            [type containsString:@"Button"] || [type containsString:@"ListRow"] ||
+            SGClassNamed(type, @"Interactable") || SGClassNamed(type, @"BackingButton") ||
+            SGClassNamed(type, @"Button") || SGClassNamed(type, @"ListRow") ||
             [v.accessibilityIdentifier hasSuffix:@".Row"];
         if (hit) return v;
         if (!fallback && (v.gestureRecognizers.count > 0 ||
@@ -100,10 +100,10 @@ static void removeWideGlassFromShareRow(UIView *row) {
     for (NSUInteger depth = 0; owner && depth < 3; ++depth, owner = owner.superview) {
         NSArray<UIView *> *children = [owner.subviews copy];
         for (UIView *child in children) {
-            NSString *type = NSStringFromClass(child.class);
-            if (![type hasSuffix:@"LegacyGlassView"] &&
-                ![type hasSuffix:@"SGGlassView"] &&
-                ![type isEqualToString:@"SGLegacyGlassView"]) continue;
+            Class type = child.class;
+            if (!SGClassEndsWith(type, @"LegacyGlassView") &&
+                !SGClassEndsWith(type, @"SGGlassView") &&
+                !SGClassIs(type, @"SGLegacyGlassView")) continue;
             if (child.bounds.size.width < 280 ||
                 fabs(child.bounds.size.width - row.bounds.size.width) > 3) continue;
             [child removeFromSuperview];

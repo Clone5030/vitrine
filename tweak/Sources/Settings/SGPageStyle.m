@@ -107,8 +107,8 @@ static CGFloat barsHeight(UIView *view) {
     UIWindow *window = view.window;
     __block CGFloat top = window.bounds.size.height;
     SGForEachView(window, ^(UIView *v) {
-        NSString *name = NSStringFromClass(v.class);
-        BOOL bar = [name containsString:@"NowPlaying_BarPageImpl"] || [name isEqualToString:@"_TtC23NavigationUI_TabBarImpl10TabBarView"];
+        // The cached class tests: this walks the whole window on every layout of every settings page.
+        BOOL bar = SGClassNamed(v.class, @"NowPlaying_BarPageImpl") || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
         if (!bar || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) return;
         top = MIN(top, SGFrameIn(v, window).origin.y);
     });
@@ -271,6 +271,13 @@ UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
 }
 
+void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color) {
+    UIImageView *tick = checked ? SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16) : nil;
+    tick.tintColor = color;
+    cell.accessoryView = tick;
+    cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
+}
+
 // The rows' titles are the font most of the list's labels between 13 and 18 pt have: 13 pt in 9.1.78's settings
 // list (App/ModSettings.x), larger in the drawer and in 9.1.90's, where the 13 pt subtitles are as many as the
 // titles, so a tie goes to the larger. The drawer's 13 pt labels count only when it has no larger one: the
@@ -308,6 +315,14 @@ UIViewController *SGTopController(void) {
     }
     while (top.presentedViewController) top = top.presentedViewController;
     return top;
+}
+
+void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done) {
+    UIViewController *top = SGTopController();
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
+    if (done) sheet.completionWithItemsHandler = done;
+    sheet.popoverPresentationController.sourceView = top.view;
+    [top presentViewController:sheet animated:YES completion:nil];
 }
 
 BOOL SGIsAlertController(UIViewController *controller) {

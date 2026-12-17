@@ -40,7 +40,7 @@ assert 'SGDJQueueSetModeSkip)' in settings
 assert 'SGSwitchRow(@"DJ queue"' in settings
 assert 'SGSwitchRow(@"Next DJ Set button"' in settings
 assert 'button.waitsOn = SGKeyDJQueue' in settings
-assert 'action.visible' in settings and 'SGEnabled(SGKeyDJQueuePickButton)' in settings
+assert 'action.waitsOn = SGKeyDJQueuePickButton' in settings
 assert 'SGDJPickRequest(queuePlayer()' in queue
 assert 'New DJ set button' not in settings
 assert 'Neutral request fallback' not in settings

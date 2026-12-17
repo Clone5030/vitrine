@@ -410,11 +410,11 @@ static BOOL refreshFridayAccentDay(void) {
 }
 
 // The ring's turn, on only while it can be seen: a ring faded out with the material keeps no endless animation going
-// under a page scrolled down, nor under Reduce Motion.
+// under a page scrolled down, nor under Reduce Motion or in Low Power Mode, where it stands still.
 static void turnRing(CALayer *ring, BOOL on) {
     CALayer *colors = ring.sublayers.firstObject;
     if (!colors) return;
-    if (!on || SGRReduceMotion()) {
+    if (!on || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
         [colors removeAnimationForKey:@"turn"];
         return;
     }

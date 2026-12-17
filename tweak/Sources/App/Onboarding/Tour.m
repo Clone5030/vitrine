@@ -141,6 +141,14 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
         [row.topAnchor constraintEqualToAnchor:self.topAnchor constant:16],
         [row.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-16],
     ]];
+    // A card with the check is one element for VoiceOver, read as its name with the line under it as the hint;
+    // a card with an accessory is set up by the page that owns the accessory.
+    if (!accessory) {
+        self.isAccessibilityElement = YES;
+        self.accessibilityLabel = title;
+        self.accessibilityHint = subtitle;
+        self.accessibilityTraits = UIAccessibilityTraitButton;
+    }
     return self;
 }
 
@@ -158,6 +166,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
                            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]];
     _check.tintColor = selected ? SGGreen() : SGGrey();
     self.layer.borderWidth = selected && !_sharedGlass ? 2 : 0;
+    if (_check) self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
 }
 
 - (void)setHighlighted:(BOOL)highlighted {

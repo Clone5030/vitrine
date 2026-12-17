@@ -7,7 +7,8 @@
 // names the music's output (SGPlayerMusicOutput); that one gets a render notify. After each render the notify
 // reads the buffer bound for the speaker into float lanes, runs the engine over them and writes them back, in
 // place: the way the first version of Pitch worked on the phone. A notify stays on a unit that was the music's
-// once and does nothing there, so one engine never runs on two render threads. Speed and pitch feeds the
+// once and does nothing there, and the music can move to another output while the old one's render is still in
+// the notify, so a flag lets one render thread in at a time: one engine never runs on two. Speed and pitch feeds the
 // unit's input, so its sound reaches the notify changed. After the engine, with the switch on or off, the notify
 // hands the music's buffer mixed to mono to one reader (SGAudioSetOutputReader), the player's Visualizer, which
 // only reads it.
@@ -205,11 +206,17 @@ static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags
     }
 }
 
+// Held while a render thread is in the engine, the scratch lanes or the reader. The music's output can move
+// while the old one is still inside: the new one's buffer then passes as it is, untouched and unread.
+static atomic_flag sg_inNotify = ATOMIC_FLAG_INIT;
+
 // `refCon` is the unit; only the music's output is processed and read.
 static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
                          UInt32 frames, AudioBufferList *data) {
     if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0 || !data || !data->mNumberBuffers || !frames) return noErr;
     if (refCon != SGPlayerMusicOutput()) return noErr;
+    if (!atomic_load_explicit(&sg_running, memory_order_relaxed) && !atomic_load_explicit(&sg_reader, memory_order_relaxed)) return noErr;
+    if (atomic_flag_test_and_set_explicit(&sg_inNotify, memory_order_acquire)) return noErr;
     if (atomic_load_explicit(&sg_running, memory_order_acquire)) {
         SGDSPEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
         // A new rate is being set up on the queue: until then the sound passes as it is.
@@ -217,6 +224,7 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
     }
     SGAudioOutputReader reader = atomic_load_explicit(&sg_reader, memory_order_acquire);
     if (reader) readOut(reader, *flags, frames, data);
+    atomic_flag_clear_explicit(&sg_inNotify, memory_order_release);
     return noErr;
 }
 
@@ -381,7 +389,11 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         double values[7];
         for (int i = 0; i < 7; i++) values[i] = gains[i].doubleValue;
         double time = SGDSPNumber(SGKeyDSPCompanderTime);
-        SGDSPEngineSetCompander(engine, on, time, SGDSPCompanderFrequencies, values);
+        // With every amount at 0 it changes only the phase, so it is not run; as with the switch, moving an
+        // amount off 0 or back crossfades.
+        BOOL any = NO;
+        for (int i = 0; i < 7; i++) any = any || values[i] != 0;
+        SGDSPEngineSetCompander(engine, on && any, time, SGDSPCompanderFrequencies, values);
         what = [NSString stringWithFormat:@"compander %@, %.2f s, amounts %@", onOff(on), time, gainsText(gains)];
     } else if ([effect isEqualToString:SGKeyDSPBass]) {
         double gain = SGDSPNumber(SGKeyDSPBassGain);

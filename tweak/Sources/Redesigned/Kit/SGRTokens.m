@@ -63,7 +63,33 @@ UIColor *SGRGlassFilmColor(void) {
 }
 
 UIColor *SGRHairline(void) {
-    return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.20 : 0.12];
+    static UIColor *normal, *contrast;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        normal = [UIColor colorWithWhite:1 alpha:0.12];
+        contrast = [UIColor colorWithWhite:1 alpha:0.20];
+    });
+    return SGRIncreaseContrast() ? contrast : normal;
+}
+
+void SGRLayoutHairline(UIView *row, const void *key, CGFloat x, CGFloat width) {
+    CALayer *line = objc_getAssociatedObject(row, key);
+    if (!line) {
+        line = [CALayer layer];
+        line.zPosition = 1;
+        objc_setAssociatedObject(row, key, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // Kept as a UIColor, so the CGColor it owns lives until the write.
+    UIColor *color = SGRHairline();
+    if (!CGColorEqualToColor(line.backgroundColor, color.CGColor)) line.backgroundColor = color.CGColor;
+    if (line.superlayer != row.layer) [row.layer addSublayer:line];
+    CGFloat thickness = 1.0 / MAX(1, row.traitCollection.displayScale);
+    CGRect frame = CGRectMake(x, row.bounds.size.height - thickness, width, thickness);
+    if (CGRectEqualToRect(line.frame, frame)) return;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    line.frame = frame;
+    [CATransaction commit];
 }
 
 UIColor *SGRElevated(UIColor *field) {

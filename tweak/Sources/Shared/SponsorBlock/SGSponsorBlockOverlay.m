@@ -176,9 +176,8 @@ static BOOL isFiniteRect(CGRect r) {
 
 static BOOL isVisualElementView(UIView *view) {
     if (!view) return NO;
-    NSString *name = NSStringFromClass(view.class);
-    return [name isEqualToString:@"_UISlideriOSVisualElement"] ||
-           [name isEqualToString:@"_UISliderFluidVisualElement"];
+    return SGClassIs(view.class, @"_UISlideriOSVisualElement") ||
+           SGClassIs(view.class, @"_UISliderFluidVisualElement");
 }
 
 static BOOL isFluidSlider(UIView *visualElement) {
@@ -191,9 +190,8 @@ static BOOL isFluidSlider(UIView *visualElement) {
 
 static BOOL isThumbClass(Class cls) {
     if (!cls) return NO;
-    NSString *name = NSStringFromClass(cls);
-    return [name isEqualToString:@"_UISliderThumbView"] ||
-           [name isEqualToString:@"UISliderThumbView"];
+    return SGClassIs(cls, @"_UISliderThumbView") ||
+           SGClassIs(cls, @"UISliderThumbView");
 }
 
 static BOOL isThumbLayer(CALayer *layer) {

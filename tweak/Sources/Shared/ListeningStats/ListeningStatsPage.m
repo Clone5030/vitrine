@@ -1,6 +1,6 @@
 // ListeningStats.h says what Listening stats is. This is its page: the switch, a row per period opening
-// its tops, the export picked and merged in, and the log erased. Built from SGModPage's rows, so it looks
-// the same under either look.
+// its tops, the export picked and merged in, the log shared as an export of its own, and the log erased.
+// Built from SGModPage's rows, so it looks the same under either look.
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -115,6 +115,44 @@ static void pickExport(UITableViewController *page) {
     [SGTopController() presentViewController:picker animated:YES completion:nil];
 }
 
+#pragma mark - export
+
+// From the tap until the share sheet: the export row reads Exporting… and takes no second tap.
+static BOOL sg_exporting;
+
+// The plays are not in the settings backup, so they leave as a file of Spotify's extended streaming history,
+// which the import above reads back. The file is built off the main thread, as the log can hold 100k plays;
+// the share sheet waits on it, so at the import's QoS.
+static void exportHistory(UITableViewController *page) {
+    if (sg_exporting) return;
+    NSArray<SGPlay *> *plays = [SGListeningLog().plays copy];
+    if (!plays.count) {
+        SGShowNotice(nil, SGL(@"Nothing to export"), SGL(@"No plays are recorded or imported yet."));
+        return;
+    }
+    sg_exporting = YES;
+    [page.tableView reloadData];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSData *data = SGExtendedHistoryJSON(plays);
+        NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"Streaming_History_Audio_Vitrine.json"]];
+        BOOL written = data && [data writeToURL:url atomically:YES];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            sg_exporting = NO;
+            [page.tableView reloadData];
+            SGLog(@"stats: %lu plays %@", (unsigned long)plays.count, written ? @"exported" : @"not exported, the file was not written");
+            if (!written) {
+                SGShowNotice(nil, SGL(@"Not exported"), SGL(@"The file could not be written."));
+                return;
+            }
+            // The file can run to tens of MB, so it goes once the sheet is done with it: when an activity completed,
+            // or the sheet was closed without one. An activity cancelled with no completion leaves the sheet up.
+            SGShareFile(url, ^(UIActivityType activity, BOOL completed, NSArray *items, NSError *error) {
+                if (completed || !activity) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+            });
+        });
+    });
+}
+
 static void confirmErase(UITableViewController *page) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Erase listening history?")
                                                                   message:SGL(@"Every play recorded on this phone and every one imported is deleted. Spotify's own history is untouched.")
@@ -144,6 +182,9 @@ UIViewController *SGListeningStatsPage(void) {
 
     SGModRow *import = SGWithSymbol(SGStatActionRow(@"Import Spotify's data export", nil,
                                                     ^NSString *{ return sg_importing ? @"Importing…" : nil; }, nil), @"square.and.arrow.down");
+    SGModRow *exportRow = SGWithSymbol(SGStatActionRow(@"Export listening history",
+                                                       @"Every play here, as a Streaming_History_Audio file that this page imports again",
+                                                       ^NSString *{ return sg_exporting ? @"Exporting…" : nil; }, nil), @"square.and.arrow.up");
     SGModRow *erase = SGWithSymbol(SGActionRow(@"Erase listening history", nil, nil), @"trash");
     erase.color = SGRed();
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
@@ -153,11 +194,13 @@ UIViewController *SGListeningStatsPage(void) {
         SGNotedSection(nil, @[
             SGStatRow(@"Plays", ^NSString *{ return [NSString stringWithFormat:@"%lu", (unsigned long)SGListeningLog().plays.count]; }),
             import,
+            exportRow,
         ], @"In Spotify's account privacy settings, ask for your data: the account data's StreamingHistory_music files, or the extended streaming history's Streaming_History_Audio files. Pick the JSON files or the zip they came in. Plays already here are skipped."),
         SGSection(nil, @[erase]),
     ] footer:nil];
     __weak SGModPage *weakPage = page;
     import.action = ^{ pickExport(weakPage); };
+    exportRow.action = ^{ exportHistory(weakPage); };
     erase.action = ^{ confirmErase(weakPage); };
     return page;
 }

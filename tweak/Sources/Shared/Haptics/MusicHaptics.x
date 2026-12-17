@@ -7,7 +7,8 @@
 // keeps them apart and names the music's output (SGPlayerMusicOutput), and that one gets a render notify:
 // after each render, the buffer bound for the speaker is mixed to mono and handed to the analyzer
 // (SGMusicAnalyzer.h) on the render thread, which puts what it hears into a ring of events. A notify stays on
-// a unit that was the music's once and does nothing there, so the one analyzer never hears two outputs. That
+// a unit that was the music's once and does nothing there, and a flag lets one render thread in at a time
+// while the music moves between outputs, so the one analyzer never hears two outputs. That
 // buffer is in the unit's output format, the hardware's, not the one Spotify hands the unit (in the simulator
 // 48 kHz float with a buffer per channel, whatever the client: harness/audio-effects/sim, harness/haptics/sim),
 // so the analyzer runs at the hardware's rate, and Shared/Player says when it changes. The render timestamp says when
@@ -127,33 +128,30 @@ static inline float sampleAt(const void *data, UInt32 index, UInt32 bytes, BOOL 
 
 // The hardware's format is float with a buffer per channel, but it is read rather than assumed (readFormat),
 // and buffers not laid out the way it says are left alone rather than read as noise: the format read at the
-// start can be a moment old. `refCon` is the unit; only the music's output is heard.
-static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
-                         UInt32 frames, AudioBufferList *data) {
-    if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0 || !data || !data->mNumberBuffers || !frames) return noErr;
-    if (!atomic_load_explicit(&sg_listening, memory_order_relaxed) || refCon != SGPlayerMusicOutput()) return noErr;
-    if (*flags & kAudioUnitRenderAction_OutputIsSilence) return noErr;
+// start can be a moment old.
+static void hear(AudioUnitRenderActionFlags flags, const AudioTimeStamp *timestamp, UInt32 frames, const AudioBufferList *data) {
+    if (flags & kAudioUnitRenderAction_OutputIsSilence) return;
 
     uint64_t layout = atomic_load_explicit(&sg_layout, memory_order_relaxed);
     UInt32 formatFlags = (UInt32)layout, channels = (UInt32)(layout >> 32) & 0xffff, bytes = (UInt32)(layout >> 48);
     BOOL isFloat = (formatFlags & kAudioFormatFlagIsFloat) != 0;
     BOOL split = (formatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
     UInt32 fraction = (formatFlags & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;
-    if ((bytes != 2 && bytes != 4) || channels < 1) return noErr;
+    if ((bytes != 2 && bytes != 4) || channels < 1) return;
     BOOL fits = split ? data->mNumberBuffers == channels : data->mNumberBuffers == 1 && data->mBuffers[0].mNumberChannels == channels;
     for (UInt32 b = 0; fits && b < data->mNumberBuffers; b++) {
         fits = data->mBuffers[b].mData && data->mBuffers[b].mDataByteSize == frames * bytes * (split ? 1 : channels);
     }
     if (!fits) {
         atomic_fetch_add_explicit(&sg_skipped, 1, memory_order_relaxed);
-        return noErr;
+        return;
     }
 
     double sampleRate = loadDouble(&sg_sampleRateBits);
     static double analyzedRate;
     static unsigned analyzedGeneration;
     unsigned generation = atomic_load_explicit(&sg_generation, memory_order_relaxed);
-    if (sampleRate <= 0) return noErr;
+    if (sampleRate <= 0) return;
     if (sampleRate != analyzedRate || generation != analyzedGeneration) {
         SGMusicAnalyzerReset(&sg_analyzer, sampleRate, 1 / sg_secondsPerTick);
         analyzedRate = sampleRate;
@@ -178,6 +176,20 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
         done += count;
     }
     if (atomic_load_explicit(&sg_head, memory_order_relaxed) != headBefore) dispatch_semaphore_signal(sg_wake);
+}
+
+// Held while a render thread is in the analyzer, the mono lane or the ring, which have one writer. The music's
+// output can move while the old one is still inside: the new one's buffer then goes unheard.
+static atomic_flag sg_inNotify = ATOMIC_FLAG_INIT;
+
+// `refCon` is the unit; only the music's output is heard.
+static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
+                         UInt32 frames, AudioBufferList *data) {
+    if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0 || !data || !data->mNumberBuffers || !frames) return noErr;
+    if (!atomic_load_explicit(&sg_listening, memory_order_relaxed) || refCon != SGPlayerMusicOutput()) return noErr;
+    if (atomic_flag_test_and_set_explicit(&sg_inNotify, memory_order_acquire)) return noErr;
+    hear(*flags, timestamp, frames, data);
+    atomic_flag_clear_explicit(&sg_inNotify, memory_order_release);
     return noErr;
 }
 
@@ -721,9 +733,11 @@ void SGMusicHapticsWatchTaps(void (^watcher)(float intensity)) {
     sg_wake = dispatch_semaphore_create(0);
     readSettings();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    // posted on main: HapticsSettings.m posts it from the Vibrations page's switches, whose actions UIKit runs on main.
     [center addObserverForName:SGMusicHapticsSwitchesChangedNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         updateListening();
     }];
+    // posted on main: SGHapticRelay.m posts it from a notify_register_dispatch handler on the main queue.
     [center addObserverForName:SGHapticRelayAvailableNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         updateListening();
     }];

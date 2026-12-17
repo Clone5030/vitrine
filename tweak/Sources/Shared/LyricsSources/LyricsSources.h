@@ -53,6 +53,9 @@
 // The source picked for the track from the player's ⋯ answered with this (SGLyricsKeepChosen), so it stands
 // over Spotify's own lines however either is timed. The walk's own answer never is, a pick standing or not.
 @property (nonatomic) BOOL picked;
+// The user's own file for the track (Shared/LocalFiles/LocalLyrics.m), linked to it or naming it by its Spotify id: the
+// walk ends with it and keeps it as picked, so it stands over every source and over Spotify's own lines.
+@property (nonatomic) BOOL linked;
 @end
 
 // What is known about the track when a source is asked. Only trackID is always there; the rest is
@@ -151,6 +154,12 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error);
 // line's translation and pronunciation added where the head has them; nil when the document holds no
 // line the page could show.
 NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml);
+// The same with the head's AMLL metadata (<amll:meta key="musicName" value="…"/>) in `meta`, each key's values
+// in the document's order; nil when it has none. `translated` says whether the document has any translation, in
+// any language, so whether its lines depend on SGLyricsTranslationLanguage. Any thread.
+NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta, BOOL *translated);
+// Whether it is a Spotify track's 22 character base62 id. Any thread.
+BOOL SGLyricsIsSpotifyID(NSString *trackID);
 // A line's pronunciation: timed `words` where the source has them, else `plain` estimated across the
 // line's own time; nil when it has neither or reads the same as `of`.
 SGKaraokeLine *SGLyricsPronunciation(NSArray<SGKaraokeWord *> *words, NSString *plain, SGKaraokeLine *of);

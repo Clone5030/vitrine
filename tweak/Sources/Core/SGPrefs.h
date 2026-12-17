@@ -46,6 +46,11 @@ void SGMigrateKey(NSString *from, NSString *to);
 // Quits Spotify so the hooks read the switches afresh on the next launch; the writes reach cfprefsd first.
 void SGRestartSpotify(void);
 
+// Whether a key of the mod's belongs to this install rather than to its user's choices: a token or session a
+// service handed this install, a counter, a timestamp, a cache, or the record of what it has already shown.
+// Such keys stay out of a settings export, are kept through an import, and are left out of the diagnostics.
+BOOL SGPrefsKeyIsInstallState(NSString *key);
+
 // Apple Music's red, 0xRRGGBB, offered under either look's accent color.
 #define SGAppleMusicRed 0xFA2D48
 // Spotify's own green, the token either look's accent replaces.

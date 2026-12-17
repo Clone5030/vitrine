@@ -46,7 +46,13 @@ Rules:
 - Imports run one way: `Core <- Settings <- Shared <- Native | Redesigned <- App`. Native and
   Redesigned never import each other. `scripts/check-layers.sh` runs before every build and on every pull
   request, and fails on a violation, or on a `%ctor` in `Native/` or `Redesigned/` that does not open with
-  its gate from the table above. Don't work around it.
+  its gate from the table above. Don't work around it. `scripts/check-traps.sh` runs at the same two times and
+  fails on four mistakes a script can find, which the timer bullet and Known traps under "Working on it"
+  explain: a main-queue observer of a notification other threads may post, a repeating timer with no
+  tolerance, `alloc`/`init` sent through a cast `objc_msgSend` and left to ARC, and a display link capped at
+  60 Hz. A deliberate exception says why in a comment on the line before: `// posted on main: <who posts it>`
+  for a notification only ever posted on the main thread, `// timer: exact (<why>)`, `// alloc: <why>` or
+  `// display link: 60 Hz (<why>)`.
 - Change one look without touching the other. When both need the same thing, each side keeps its own
   copy under its own names (`SG…` native, `SGR…` redesign) and its own keys. Examples are the tab bar
   composition and editor, AMOLED and the accent color. Don't merge copies back into
@@ -73,7 +79,7 @@ Rules:
 - Look at Spotify's views through recorded trees (`make session` records clean ones into
   `trees/clean/`) before hooking anything. Prove every class and selector against the tree or the binary.
 - Device log: `make log` (`[spotifyglass]` lines).
-- Releases: Release Please (`.github/workflows/release.yml`). Commit as `feat:` / `fix:` (they bump
+- Releases: Release Please (`.github/workflows/release.yml`). Commit as `feat:` / `fix:` / `perf:` (they bump
   `version.txt` and fill `CHANGELOG.md`; `chore:`, `refactor:` and `docs:` stay out). Merging its
   release PR tags `vX.Y.Z` and builds the tweak to check it compiles; nothing is attached. Never edit `version.txt` by hand.
 - A hook, timer or audio callback does no work while its feature is off, or while its setting has the value that
@@ -116,7 +122,8 @@ Rules:
 - A repeating `NSTimer` gets a `tolerance` of 10% of its interval (0.1 s on a 1 s timer), so the system can fire it
   together with other timers. A repeating GCD timer gets at least 10% as the leeway of `dispatch_source_set_timer`.
   A short poll whose delay the user sees, and which ends on its own (the 0.1 s wait for a menu's rows in
-  `Redesigned/ContextMenu/ContextMenu.x`), keeps exact timing. A timer that only refreshes what is on screen returns at once while Spotify is in the background, as
+  `Redesigned/ContextMenu/ContextMenu.x`), keeps exact timing and says so with `// timer: exact (<why>)` on the
+  line before. A timer that only refreshes what is on screen returns at once while Spotify is in the background, as
   `tick` in `Settings/SGModPage.m` does.
 - A walk over every view of a sheet or list tests classes with the cached helpers in `Core/SGViewTree.h`
   (`SGClassIs`, `SGClassEndsWith`, `SGClassNamed`), not `NSStringFromClass`, which builds a new string for each view

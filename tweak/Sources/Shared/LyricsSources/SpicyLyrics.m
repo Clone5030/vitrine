@@ -290,14 +290,6 @@ static NSTimeInterval uptime(void) {
     return NSProcessInfo.processInfo.systemUptime;
 }
 
-// Spotify's 22 character base62 id, the only thing the API takes.
-static BOOL isTrackID(NSString *trackID) {
-    if (trackID.length != 22) return NO;
-    NSCharacterSet *base62 = [NSCharacterSet characterSetWithCharactersInString:
-        @"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"];
-    return [trackID rangeOfCharacterFromSet:base62.invertedSet].location == NSNotFound;
-}
-
 // A header's wait in seconds: a number of seconds, a Unix time (a RateLimit-Reset some servers send),
 // or an HTTP date; 0 when it says none.
 static NSTimeInterval secondsIn(NSString *value, NSDate *now) {
@@ -370,7 +362,7 @@ void SGSpicyLyricsForget(NSString *trackID) {
 void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLyricsResult *result));
 void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *trackID = query.trackID;
-    if (!key.length || !isTrackID(trackID)) {
+    if (!key.length || !SGLyricsIsSpotifyID(trackID)) {
         done(nil);
         return;
     }
@@ -460,7 +452,7 @@ static void askForKey(NSString *problem) {
                     @"No origin header allowed, and paste its publishable key (sl_pk_). The key stays on this iPhone.";
     NSString *refused = SGSpicyLyricsKeySet() ? SGSpicyLyricsStatus() : nil;
     NSString *lead = problem ?: refused ? [refused stringByAppendingString:@"."] : nil;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Spicy Lyrics Key"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Spicy Lyrics key"
         message:lead ? [NSString stringWithFormat:@"%@\n\n%@", lead, how] : how
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {

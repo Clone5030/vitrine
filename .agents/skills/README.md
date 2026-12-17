@@ -13,6 +13,8 @@ reads. `.claude/skills/` links each one back here, so Claude Code and the agents
     review-animations/     a strict review of motion code, `/review-animations`; STANDARDS.md holds the values
     animation-vocabulary/  the name of a motion effect you can describe but not name
     phone-check/           install a build on the phone, drive it, take screenshots, read the tree and log
+    issue-repro/           turn a GitHub issue into a reproduction on the Simulator or phone, its video cut into
+                           frames and the view measured before and after the action
     clean-room-describer/  learn what upstream changed or what its users report, as behavior only
     spotify-version-check/ check the tweak against a new Spotify version, and read a Spotify method from the binary
 
@@ -23,7 +25,7 @@ is `UIAccessibilityIsReduceMotionEnabled()`.
 
 ## Where they come from
 
-`phone-check` and `clean-room-describer` are Vitrine's own. The rest are
+`phone-check`, `issue-repro`, `clean-room-describer` and `spotify-version-check` are Vitrine's own. The rest are
 copied unchanged unless noted. To update one, copy the upstream directory over it and redo the note.
 
 | Skill | Upstream | Commit | License |

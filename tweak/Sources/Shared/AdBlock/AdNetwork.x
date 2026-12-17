@@ -496,7 +496,8 @@ static Class checkedDelegate(NSString *name) {
     if (httpClient) {
         %init(HttpClient, _TtC26Connectivity_HttpClientKit20HttpClientURLSession = httpClient);
     }
-    if (ads || !modern) {
+    // Only ad requests are touched on the core's path, so with Hide ads off its hooks would only pass every request on.
+    if (ads) {
         Class coreDelegate = modern ? checkedDelegate(@"SPTCoreURLSessionDataDelegate")
                                     : objc_getClass("SPTCoreURLSessionDataDelegate");
         if (coreDelegate) {
