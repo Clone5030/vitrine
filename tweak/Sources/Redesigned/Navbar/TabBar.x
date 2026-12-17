@@ -179,6 +179,27 @@ static BOOL appleIconsOn(void) {
 // on the full bar (Search 21.6 pt against the Music app's 21.7) and 1.22 in a minimized circle.
 static const CGFloat kGlyphCanvas = 24, kGlyphScale = 1.12, kMinimizedGlyphScale = 1.22;
 
+// An Apple-style stand-in for one of Spotify's glyphs, at a size of its own: left to UIKit it stood taller than the
+// now playing bar's glyphs above it. 18 pt draws the tallest, the Library's, at about their 21 pt. Drawn into a
+// bitmap on the glyph canvas, because a UITabBar sizes a symbol image itself and ignores its point size.
+static UIImage *appleGlyph(NSString *name) {
+    if (!name.length) return nil;
+    static NSCache<NSString *, UIImage *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    UIImage *image = [cache objectForKey:name];
+    if (image) return image;
+    UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
+    UIImage *symbol = [SGSymbolImageWithConfig(name, size) imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+    if (!symbol) return nil;
+    CGSize canvas = CGSizeMake(kGlyphCanvas, kGlyphCanvas), drawn = symbol.size;
+    image = [[[[UIGraphicsImageRenderer alloc] initWithSize:canvas] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [symbol drawInRect:CGRectMake((canvas.width - drawn.width) / 2, (canvas.height - drawn.height) / 2, drawn.width, drawn.height)];
+    }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    if (image) [cache setObject:image forKey:name];
+    return image;
+}
+
 // The selected tab's glyph on a minimized circle, in the accent (UIKit shows no bubble there): one object per
 // glyph and color, for the same reason.
 static UIImage *tintedGlyph(UIImage *image, UIColor *color) {
@@ -212,15 +233,18 @@ static UIImage *renderScaledEncoreView(SPTEncoreIconView *view, CGSize size, CGF
 static UIImage *drawGlyph(UIView *live, id icon, BOOL active, BOOL minimized) {
     if (!live) return nil;
     NSString *symbol = SGTabIconSymbolName(live), *activeSymbol = symbol;
+    BOOL standIn = NO;
     if (symbol.length) {
         if (active && ![symbol hasSuffix:@".fill"]) activeSymbol = [symbol stringByAppendingString:@".fill"];
     } else if (appleIconsOn()) {
         NSArray<NSString *> *pair = appleSymbols(live, icon);
         symbol = pair.firstObject;
         activeSymbol = active ? pair.lastObject : symbol;
+        standIn = YES;
     }
     if (symbol.length) {
-        UIImage *glyph = symbolGlyph(activeSymbol) ?: symbolGlyph(symbol);
+        UIImage *glyph = standIn ? appleGlyph(activeSymbol) ?: appleGlyph(symbol)
+                                 : symbolGlyph(activeSymbol) ?: symbolGlyph(symbol);
         if (glyph) return glyph;
     }
     CGSize size = live.bounds.size;
