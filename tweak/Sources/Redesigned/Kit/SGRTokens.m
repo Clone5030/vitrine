@@ -63,7 +63,13 @@ UIColor *SGRGlassFilmColor(void) {
 }
 
 UIColor *SGRHairline(void) {
-    return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.20 : 0.12];
+    static UIColor *normal, *contrast;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        normal = [UIColor colorWithWhite:1 alpha:0.12];
+        contrast = [UIColor colorWithWhite:1 alpha:0.20];
+    });
+    return SGRIncreaseContrast() ? contrast : normal;
 }
 
 void SGRLayoutHairline(UIView *row, const void *key, CGFloat x, CGFloat width) {

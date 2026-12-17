@@ -215,6 +215,7 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
                          UInt32 frames, AudioBufferList *data) {
     if (!(*flags & kAudioUnitRenderAction_PostRender) || bus != 0 || !data || !data->mNumberBuffers || !frames) return noErr;
     if (refCon != SGPlayerMusicOutput()) return noErr;
+    if (!atomic_load_explicit(&sg_running, memory_order_relaxed) && !atomic_load_explicit(&sg_reader, memory_order_relaxed)) return noErr;
     if (atomic_flag_test_and_set_explicit(&sg_inNotify, memory_order_acquire)) return noErr;
     if (atomic_load_explicit(&sg_running, memory_order_acquire)) {
         SGDSPEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);

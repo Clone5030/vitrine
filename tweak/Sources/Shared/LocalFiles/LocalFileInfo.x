@@ -95,8 +95,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri, NSDictionar
     static char kLocalKey;
     NSNumber *local = objc_getAssociatedObject(self, &kLocalKey);
     if (local && !local.boolValue) return metadata;
-    NSString *uri = SGURIString(self.URI);
-    if (!local) objc_setAssociatedObject(self, &kLocalKey, local = @(SGLocalFileIs(uri)), OBJC_ASSOCIATION_RETAIN);
+    if (!local) objc_setAssociatedObject(self, &kLocalKey, local = @(SGLocalFileIs(SGURIString(self.URI))), OBJC_ASSOCIATION_RETAIN);
     if (!local.boolValue) return metadata;
     // The edited copy is made once and handed out again while Spotify hands out the same dictionary and no edit
     // was stored since: the table of edits is replaced whole on every store (LocalFiles.h).
@@ -107,7 +106,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri, NSDictionar
     kept = [SGLocalFileEdited new];
     kept->metadata = metadata;
     kept->edits = edits;
-    NSDictionary *edited = withEdit(metadata, uri, edits);
+    NSDictionary *edited = withEdit(metadata, SGURIString(self.URI), edits);
     // An edited copy is handed out again, so it is made as unchangeable as the dictionary Spotify hands out.
     kept->result = edited == metadata ? metadata : [edited copy];
     objc_setAssociatedObject(self, &kEditedKey, kept, OBJC_ASSOCIATION_RETAIN);
