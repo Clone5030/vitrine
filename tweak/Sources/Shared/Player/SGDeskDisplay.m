@@ -52,6 +52,7 @@ static void deskLyricsFetch(NSString *trackID, BOOL (^stillCurrent)(void), void 
 }
 
 static NSString *const kEnabled = @"spotifyglass.deskDisplay.enabled";
+static NSString *const kShowNext = @"spotifyglass.deskDisplay.shareNext";
 static NSString *const kShowSheet = @"spotifyglass.deskDisplay.lyricSheet";
 static NSString *const kShowLyric = @"spotifyglass.deskDisplay.lyric";
 static NSString *const kHost = @"spotifyglass.deskDisplay.host";
@@ -106,6 +107,25 @@ static NSString *deskTruncate(NSString *text, NSUInteger limit) {
     if (text.length <= limit) return text ?: @"";
     NSRange cluster = [text rangeOfComposedCharacterSequenceAtIndex:limit];
     return [text substringToIndex:cluster.location];
+}
+// Expose one song title only. In particular, no queue IDs, URI, artwork, device or context leaves the phone.
+static NSString *deskNextTitle(SPTPlayerState *state) {
+    if (!SGFlag(kShowNext, NO) || ![state respondsToSelector:@selector(future)]) return @"";
+    if ([state.options respondsToSelector:@selector(repeatingTrack)] && state.options.repeatingTrack) return @"";
+    NSArray *future = state.future;
+    if (![future isKindOfClass:NSArray.class]) return @"";
+    Class cls = NSClassFromString(@"SPTPlayerTrack");
+    NSUInteger inspected = 0;
+    for (id item in future) {
+        if (++inspected > 15) break;
+        if (![item isKindOfClass:cls]) continue;
+        SPTPlayerTrack *candidate = item;
+        NSString *uri = SGURIString(candidate.URI);
+        if (![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:local:"]) continue;
+        NSString *title = candidate.trackTitle;
+        if (title.length) return deskTruncate(title, 180);
+    }
+    return @"";
 }
 static NSArray *deskSheetRow(SGKaraokeLine *line, BOOL includeWords, NSUInteger *budget) {
     if (line.timing == SGKaraokeTimingNone || line.start < 0 || line.start > 86400000) return nil;
@@ -336,7 +356,7 @@ static SGDeskPublisher *publisher;
     }
     if (full && displayLines.count) [self prepareSheet:displayLines forTrack:track.uri source:source credits:safeCredits];
     else if (self.sheetTrack) [self clearSheet];
-    return @{@"v":@1, @"lyric":lyric, @"credits":safeCredits, @"lyricSource":lyric.length ? deskTruncate(source,160) : @"", @"album":deskTruncate(track.album,180),
+    return @{@"v":@1, @"lyric":lyric, @"credits":safeCredits, @"lyricSource":lyric.length ? deskTruncate(source,160) : @"", @"album":deskTruncate(track.album,180), @"nextTitle":deskNextTitle(state),
              @"sheetKey":self.sheetRevision ? self.sheetKey : @"", @"sheetRevision":self.sheetRevision ?: @"", @"lyricDelay":@(full ? SGKaraokeDelayMs() : 0),
              @"lyricStatus": !lyricEnabled ? @"off" : available ? @"available" : self.lyricPending ? @"pending" : @"missing", @"state":state.isPaused ? @"paused" : @"playing", @"title":title, @"artist":artist, @"art":cover ?: @"",
              @"pos":@(round(fmax(0, fmin(state.duration, pos)) * 1000)), @"duration":@(round(state.duration * 1000)), @"rate":@(rate)};
@@ -350,7 +370,7 @@ static SGDeskPublisher *publisher;
     BOOL idle = [next[@"state"] isEqual:@"idle"];
     NSTimeInterval elapsed = now - self.lastSent;
     BOOL change = self.dirty || !last;
-    for (NSString *key in @[@"state", @"title", @"artist", @"art", @"album", @"duration", @"rate", @"lyric", @"lyricStatus", @"lyricSource", @"credits", @"sheetKey", @"sheetRevision", @"lyricDelay"]) {
+    for (NSString *key in @[@"state", @"title", @"artist", @"art", @"album", @"nextTitle", @"duration", @"rate", @"lyric", @"lyricStatus", @"lyricSource", @"credits", @"sheetKey", @"sheetRevision", @"lyricDelay"]) {
         if (next[key] != last[key] && ![next[key] isEqual:last[key]]) change = YES;
     }
     double predicted = [last[@"pos"] doubleValue];
@@ -419,7 +439,7 @@ UIViewController *SGDeskDisplaySettingsPage(void) {
     SGModRow *share = SGOptionRow(@"Share now playing", @"Off by default. Turn off before private listening.", kEnabled);
     share.changed = ^(BOOL on) { [publisher toggle]; };
     return [[SGModPage alloc] initWithTitle:@"Desk display" intro:@"Send your current Spotify track to your paired screen. No audio or listening history is sent."
-        sections:@[SGSection(nil, @[share, SGOptionRow(@"Show synced lyrics", @"Use your existing Vitrine lyrics sources and send only the current line", kShowLyric), SGOptionRow(@"Send full lyrics", @"Send the timed sheet through your relay to the paired display. Requires Show synced lyrics.", kShowSheet), SGActionRow(@"Pair relay", @"Set the address and publisher key", ^{ configure(); }),
+        sections:@[SGSection(nil, @[share, SGOptionRow(@"Show synced lyrics", @"Use your existing Vitrine lyrics sources and send only the current line", kShowLyric), SGOptionRow(@"Send full lyrics", @"Send the timed sheet through your relay to the paired display. Requires Show synced lyrics.", kShowSheet), SGOptionRow(@"Show next track", @"Send only the next song title to the paired display.", kShowNext), SGActionRow(@"Pair relay", @"Set the address and publisher key", ^{ configure(); }),
                       SGStatRow(@"Connection", ^NSString *{ return publisher.status ?: @"Off"; })])]
         footer:@"This switch is separate from Spotify's Private Session. The desk display clears if the phone stops sending updates."];
 }
