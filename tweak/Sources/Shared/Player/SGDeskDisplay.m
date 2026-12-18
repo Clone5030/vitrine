@@ -52,6 +52,7 @@ static void deskLyricsFetch(NSString *trackID, BOOL (^stillCurrent)(void), void 
 }
 
 static NSString *const kEnabled = @"spotifyglass.deskDisplay.enabled";
+static NSString *const kShowSheet = @"spotifyglass.deskDisplay.lyricSheet";
 static NSString *const kShowLyric = @"spotifyglass.deskDisplay.lyric";
 static NSString *const kHost = @"spotifyglass.deskDisplay.host";
 
@@ -98,6 +99,50 @@ static void alertInfo(NSString *title, NSString *detail) {
     [SGTopController() presentViewController:a animated:YES completion:nil];
 }
 
+static NSString *deskRandomKey(void) {
+    return [[[NSUUID UUID].UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""] lowercaseString];
+}
+static NSString *deskTruncate(NSString *text, NSUInteger limit) {
+    if (text.length <= limit) return text ?: @"";
+    NSRange cluster = [text rangeOfComposedCharacterSequenceAtIndex:limit];
+    return [text substringToIndex:cluster.location];
+}
+static NSArray *deskSheetRow(SGKaraokeLine *line, BOOL includeWords, NSUInteger *budget) {
+    if (line.timing == SGKaraokeTimingNone || line.start < 0 || line.start > 86400000) return nil;
+    NSMutableString *text = [NSMutableString string];
+    NSMutableArray *words = [NSMutableArray array];
+    for (SGKaraokeWord *word in line.words) {
+        if (!word.text.length) continue;
+        if (text.length && !word.joined) [text appendString:@" "];
+        NSUInteger from = text.length;
+        [text appendString:word.text];
+        if (text.length > 360) return nil;
+        if (includeWords && line.timing == SGKaraokeTimingWords && *budget && words.count < 96 &&
+            word.start >= 0 && word.end >= word.start && word.end <= 86400000) {
+            [words addObject:@[@(from), @(text.length), @(word.start), @(word.end)]];
+            *budget -= 1;
+        }
+    }
+    if (!text.length) return nil;
+    NSInteger end = MIN(86400000, MAX(line.start, line.end));
+    return words.count ? @[@(line.start), @(end), text, words] : @[@(line.start), @(end), text];
+}
+static NSArray *deskSheetRows(NSArray<SGKaraokeLine *> *lines, BOOL includeWords) {
+    NSMutableArray *sorted = [NSMutableArray array];
+    for (SGKaraokeLine *line in lines) {
+        if (line.timing != SGKaraokeTimingNone) [sorted addObject:line];
+        if (line.backing && line.backing.timing != SGKaraokeTimingNone) [sorted addObject:line.backing];
+    }
+    NSMutableArray *rows = [NSMutableArray array];
+    NSUInteger budget = 2200;
+    for (SGKaraokeLine *line in SGKaraokeInTimeOrder(sorted)) {
+        NSArray *row = deskSheetRow(line, includeWords, &budget);
+        if (row) [rows addObject:row];
+        if (rows.count >= 220) break;
+    }
+    return rows;
+}
+
 @interface SGDeskPublisher : NSObject <SGPlayerStateObserver, NSURLSessionTaskDelegate>
 @property(nonatomic, copy) NSString *status;
 @property(nonatomic) BOOL dirty;
@@ -109,7 +154,11 @@ static void alertInfo(NSString *title, NSString *detail) {
 @property(nonatomic, copy) NSArray<SGLyricsLink *> *fetchedLinks;
 @property(nonatomic) BOOL lyricPending;
 @property(nonatomic) NSURLSession *session;
-@property(nonatomic) NSURLSessionDataTask *task;
+@property(nonatomic) NSURLSessionDataTask *task, *sheetTask;
+@property(nonatomic, copy) NSString *sheetTrack, *sheetKey, *sheetRevision;
+@property(nonatomic, strong) NSArray<SGKaraokeLine *> *sheetLines;
+@property(nonatomic, strong) NSData *sheetJSON;
+@property(nonatomic) NSTimeInterval nextSheetAttempt;
 @property(nonatomic) NSTimer *timer;
 - (void)toggle;
 @end
@@ -128,6 +177,59 @@ static SGDeskPublisher *publisher;
     config.timeoutIntervalForRequest = 4;
     config.timeoutIntervalForResource = 6;
     self.session = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:nil];
+}
+- (void)clearSheet {
+    [self.sheetTask cancel];
+    self.sheetTask = nil;
+    self.sheetTrack = nil; self.sheetKey = nil; self.sheetRevision = nil;
+    self.sheetLines = nil; self.sheetJSON = nil; self.nextSheetAttempt = 0;
+}
+- (void)prepareSheet:(NSArray<SGKaraokeLine *> *)lines forTrack:(NSString *)track source:(NSString *)source credits:(NSArray *)credits {
+    if (![self.sheetTrack isEqualToString:track]) {
+        [self clearSheet];
+        self.sheetTrack = track;
+        self.sheetKey = deskRandomKey();
+    }
+    if (self.sheetLines == lines) return;
+    self.sheetLines = lines;
+    [self.sheetTask cancel]; self.sheetTask = nil;
+    self.sheetJSON = nil; self.sheetRevision = nil; self.nextSheetAttempt = 0;
+    NSString *revision = deskRandomKey();
+    for (NSNumber *useWords in @[@YES, @NO]) {
+        NSArray *rows = deskSheetRows(lines, useWords.boolValue);
+        if (!rows.count) return;
+        NSDictionary *body = @{@"v":@1, @"type":@"lyrics-sheet", @"sheetKey":self.sheetKey, @"revision":revision,
+                               @"rows":rows, @"source":deskTruncate(source, 160), @"credits":credits ?: @[]};
+        NSData *encoded = [NSJSONSerialization dataWithJSONObject:body options:0 error:NULL];
+        if (encoded.length > 0 && encoded.length <= 120 * 1024) {
+            self.sheetRevision = revision; self.sheetJSON = encoded; return;
+        }
+    }
+}
+- (void)submitSheetTo:(NSURL *)base token:(NSString *)token forFrame:(NSDictionary *)frame {
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (!SGFlag(kEnabled, NO) || !SGFlag(kShowLyric, NO) || !SGFlag(kShowSheet, NO) || self.sheetTask ||
+        now < self.nextSheetAttempt || !self.sheetJSON || ![self.sheetKey isEqualToString:frame[@"sheetKey"]] ||
+        ![self.sheetRevision isEqualToString:frame[@"sheetRevision"]]) return;
+    self.nextSheetAttempt = now + 6;
+    NSString *revision = self.sheetRevision;
+    NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:[base URLByAppendingPathComponent:@"lyrics"]];
+    r.HTTPMethod = @"POST";
+    [r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    r.HTTPBody = self.sheetJSON;
+    __weak SGDeskPublisher *weak = self;
+    self.sheetTask = [self.session dataTaskWithRequest:r completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGDeskPublisher *p = weak;
+            if (![p.sheetRevision isEqualToString:revision]) return;
+            p.sheetTask = nil;
+            NSInteger code = [(NSHTTPURLResponse *)response statusCode];
+            if (code == 400 || code == 413) { p.sheetJSON = nil; p.sheetRevision = nil; }
+            if (error || code == 429 || code >= 500) p.nextSheetAttempt = NSProcessInfo.processInfo.systemUptime + 16;
+        });
+    }];
+    [self.sheetTask resume];
 }
 - (void)submit:(NSDictionary *)frame {
     NSURL *base = endpoint([NSUserDefaults.standardUserDefaults stringForKey:kHost]);
@@ -149,6 +251,11 @@ static SGDeskPublisher *publisher;
             if (code == 401 || code == 403 || code == 429 || error) p.failuresUntil = NSProcessInfo.processInfo.systemUptime + (code == 401 || code == 403 ? 60 : 15);
             p.status = !SGFlag(kEnabled, NO) ? @"Off" : code == 401 ? @"Check publisher key" :
                        code >= 200 && code < 300 && !error ? @"Connected" : @"Waiting for relay";
+            if (code == 200 && data.length && data.length <= 512) {
+                id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+                id need = [parsed isKindOfClass:NSDictionary.class] ? parsed[@"needsLyrics"] : nil;
+                if ([need isKindOfClass:NSNumber.class] && [need boolValue]) [p submitSheetTo:base token:token forFrame:frame];
+            }
         });
     }];
     [self.task resume];
@@ -157,7 +264,10 @@ static SGDeskPublisher *publisher;
     SPTPlayerState *state = SGPlayerState();
     SGShownTrack *track = SGShownTrackNow();
     if (!track.current || ![track.uri hasPrefix:@"spotify:track:"] || !track.title.length || !state ||
-        (!state.isPlaying && !state.isPaused) || !isfinite(state.duration) || state.duration <= 0 || state.duration > 86400) return @{@"v":@1, @"state":@"idle"};
+        (!state.isPlaying && !state.isPaused) || !isfinite(state.duration) || state.duration <= 0 || state.duration > 86400) {
+        if (self.sheetTrack) [self clearSheet];
+        return @{@"v":@1, @"state":@"idle"};
+    }
     NSURL *art = track.artworkURL;
     NSString *cover = [art.scheme isEqualToString:@"https"] && [art.host isEqualToString:@"i.scdn.co"] &&
                       !art.query && !art.fragment && [art.path hasPrefix:@"/image/"] ? art.absoluteString : @"";
@@ -165,12 +275,12 @@ static SGDeskPublisher *publisher;
     double rate = [state respondsToSelector:@selector(playbackSpeed)] ? state.playbackSpeed : 1;
     if (!isfinite(pos)) pos = 0;
     if (!isfinite(rate) || rate < .25 || rate > 4) rate = 1;
-    NSString *title = track.title.length > 180 ? [track.title substringToIndex:180] : track.title;
-    NSString *artist = track.artist ?: @"";
-    if (artist.length > 160) artist = [artist substringToIndex:160];
+    NSString *title = deskTruncate(track.title, 180);
+    NSString *artist = deskTruncate(track.artist, 160);
     NSString *lyric = @"", *source = @"";
     NSArray<SGLyricsLink *> *links = nil;
-    BOOL lyricEnabled = SGFlag(kShowLyric, NO), available = NO;
+    BOOL lyricEnabled = SGFlag(kShowLyric, NO), full = lyricEnabled && SGFlag(kShowSheet, NO), available = NO;
+    NSArray<SGKaraokeLine *> *displayLines = nil;
     if (lyricEnabled) {
         NSString *trackID = SGKaraokePlayingTrack();
         if (trackID && ![trackID isEqualToString:self.lyricTrack]) {
@@ -204,18 +314,19 @@ static SGDeskPublisher *publisher;
             links = self.fetchedLinks;
         }
         available = lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
+        if (available) displayLines = lines;
         NSInteger ms = (NSInteger)(pos * 1000) - SGKaraokeDelayMs();
         NSInteger index = ms >= 0 && available ? SGKaraokeLeadLine(lines, ms) : -1;
         if (index >= 0 && (NSUInteger)index < lines.count) {
             SGKaraokeLine *line = lines[(NSUInteger)index];
             if (line.timing != SGKaraokeTimingNone && ms >= line.start && ms <= SGKaraokeSungEnd(line) + 900) {
                 lyric = SGKaraokeLineText(line) ?: @"";
-                if (lyric.length > 240) lyric = [lyric substringToIndex:240];
+                lyric = deskTruncate(lyric, 240);
             }
         }
     }
     NSMutableArray *safeCredits = [NSMutableArray array];
-    if (lyric.length) for (SGLyricsLink *link in links) {
+    if (lyric.length || full) for (SGLyricsLink *link in links) {
         NSURL *url = link.url;
         if ([url.scheme isEqualToString:@"https"] && url.host.length && !url.user && !url.password &&
             !url.query && !url.fragment && link.title.length && url.absoluteString.length <= 250) {
@@ -223,7 +334,10 @@ static SGDeskPublisher *publisher;
             if (safeCredits.count >= 2) break;
         }
     }
-    return @{@"v":@1, @"lyric":lyric, @"credits":safeCredits, @"lyricSource":lyric.length ? (source ?: @"") : @"", @"album":track.album ?: @"",
+    if (full && displayLines.count) [self prepareSheet:displayLines forTrack:track.uri source:source credits:safeCredits];
+    else if (self.sheetTrack) [self clearSheet];
+    return @{@"v":@1, @"lyric":lyric, @"credits":safeCredits, @"lyricSource":lyric.length ? deskTruncate(source,160) : @"", @"album":deskTruncate(track.album,180),
+             @"sheetKey":self.sheetRevision ? self.sheetKey : @"", @"sheetRevision":self.sheetRevision ?: @"", @"lyricDelay":@(full ? SGKaraokeDelayMs() : 0),
              @"lyricStatus": !lyricEnabled ? @"off" : available ? @"available" : self.lyricPending ? @"pending" : @"missing", @"state":state.isPaused ? @"paused" : @"playing", @"title":title, @"artist":artist, @"art":cover ?: @"",
              @"pos":@(round(fmax(0, fmin(state.duration, pos)) * 1000)), @"duration":@(round(state.duration * 1000)), @"rate":@(rate)};
 }
@@ -236,7 +350,7 @@ static SGDeskPublisher *publisher;
     BOOL idle = [next[@"state"] isEqual:@"idle"];
     NSTimeInterval elapsed = now - self.lastSent;
     BOOL change = self.dirty || !last;
-    for (NSString *key in @[@"state", @"title", @"artist", @"art", @"album", @"duration", @"rate", @"lyric", @"lyricStatus", @"lyricSource", @"credits"]) {
+    for (NSString *key in @[@"state", @"title", @"artist", @"art", @"album", @"duration", @"rate", @"lyric", @"lyricStatus", @"lyricSource", @"credits", @"sheetKey", @"sheetRevision", @"lyricDelay"]) {
         if (next[key] != last[key] && ![next[key] isEqual:last[key]]) change = YES;
     }
     double predicted = [last[@"pos"] doubleValue];
@@ -256,6 +370,7 @@ static SGDeskPublisher *publisher;
     if (!SGFlag(kEnabled, NO)) {
         // Cancel any metadata in flight. The receiver clears its own display if old updates stop.
         [self.task cancel];
+        [self clearSheet];
         [self.timer invalidate]; self.timer = nil;
         self.lastFrame = nil; self.lyricTrack = nil; self.fetchedLines = nil; self.fetchedSource = nil; self.fetchedLinks = nil; self.lyricPending = NO;
         self.status = @"Off";
@@ -304,7 +419,7 @@ UIViewController *SGDeskDisplaySettingsPage(void) {
     SGModRow *share = SGOptionRow(@"Share now playing", @"Off by default. Turn off before private listening.", kEnabled);
     share.changed = ^(BOOL on) { [publisher toggle]; };
     return [[SGModPage alloc] initWithTitle:@"Desk display" intro:@"Send your current Spotify track to your paired screen. No audio or listening history is sent."
-        sections:@[SGSection(nil, @[share, SGOptionRow(@"Show synced lyrics", @"Use your existing Vitrine lyrics sources and send only the current line", kShowLyric), SGActionRow(@"Pair relay", @"Set the address and publisher key", ^{ configure(); }),
+        sections:@[SGSection(nil, @[share, SGOptionRow(@"Show synced lyrics", @"Use your existing Vitrine lyrics sources and send only the current line", kShowLyric), SGOptionRow(@"Send full lyrics", @"Send the timed sheet through your relay to the paired display. Requires Show synced lyrics.", kShowSheet), SGActionRow(@"Pair relay", @"Set the address and publisher key", ^{ configure(); }),
                       SGStatRow(@"Connection", ^NSString *{ return publisher.status ?: @"Off"; })])]
         footer:@"This switch is separate from Spotify's Private Session. The desk display clears if the phone stops sending updates."];
 }
