@@ -3,25 +3,10 @@ name: Build IPA from your own Spotify IPA
 on:
   workflow_dispatch:
     inputs:
-      ipa_url:
-        description: "Direct link to a decrypted Spotify IPA"
-        required: true
-        type: string
       pixie:
         description: "Build in Pixie, the download manager (see docs/pixie.md)"
         default: false
         type: boolean
-      upload_method:
-        description: "Where to put the result"
-        default: filebin
-        type: choice
-        options: [artifacts, filebin, both]
-
-      telemetry_url:
-        description: "Debug report address (optional)"
-        required: false
-        default: ""
-        type: string
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -32,7 +17,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: levibostian/action-hide-sensitive-inputs@v1
+      - name: Check private build configuration
+        env:
+          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
+          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+        run: |
+          if [[ "$IPA_SOURCE_URL" != https://* || "$BUILD_DELIVERY_URL" != https://* ]]; then
+            echo 'Set SPOTIFY_IPA_URL and BUILD_DELIVERY_URL in Actions secrets before starting a build.'
+            exit 1
+          fi
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -50,32 +43,16 @@ jobs:
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
 
       - name: Download IPA
+        env:
+          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
         run: |
           mkdir -p ipa
-          curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
+          curl -fsL --proto '=https' --proto-redir '=https' -o ipa/spotify.ipa -- "$IPA_SOURCE_URL"
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
       - run: make release PIXIE=${{ inputs.pixie && '1' || '0' }}
 
-      - uses: actions/upload-artifact@v5
-        if: inputs.upload_method != 'filebin'
-        with:
-          name: vitrine.ipa
-          path: out/*.ipa
-          if-no-files-found: error
-
-      - name: Upload to filebin.net
-        if: inputs.upload_method != 'artifacts'
-        run: |
-          BIN="v-$(openssl rand -hex 16)"
-          LINKS=""
-          for f in out/*.ipa; do
-            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-            LINKS="$LINKS https://filebin.net/$BIN/$(basename "$f")"
-          done
-          echo "IPA uploaded to a private bin; the download link is delivered through the debug-report channel, not printed."
-          if [ -n "${{ inputs.telemetry_url }}" ]; then
-            printf 'install build-delivery · run %s · %s\nLinks:%s\n' "${{ github.run_id }}" "$(date -u +%FT%TZ)" "$LINKS" | curl -fsS -X POST --data-binary @- "${{ inputs.telemetry_url }}" || echo "::warning::could not deliver the download link"
-          else
-            echo "::warning::no debug-report address given, so the download link cannot be delivered"
-          fi
+      - name: Deliver via Gofile
+        env:
+          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+        run: bash scripts/deliver-gofile.sh out/*.ipa
