@@ -52,6 +52,7 @@ static void deskLyricsFetch(NSString *trackID, BOOL (^stillCurrent)(void), void 
 }
 
 static NSString *const kEnabled = @"spotifyglass.deskDisplay.enabled";
+static NSString *const kExtraPlayback = @"spotifyglass.deskDisplay.extraPlayback";
 static NSString *const kShowNext = @"spotifyglass.deskDisplay.shareNext";
 static NSString *const kShowSheet = @"spotifyglass.deskDisplay.lyricSheet";
 static NSString *const kShowLyric = @"spotifyglass.deskDisplay.lyric";
@@ -108,12 +109,35 @@ static NSString *deskTruncate(NSString *text, NSUInteger limit) {
     NSRange cluster = [text rangeOfComposedCharacterSequenceAtIndex:limit];
     return [text substringToIndex:cluster.location];
 }
-// Expose one song title only. In particular, no queue IDs, URI, artwork, device or context leaves the phone.
-static NSString *deskNextTitle(SPTPlayerState *state) {
-    if (!SGFlag(kShowNext, NO) || ![state respondsToSelector:@selector(future)]) return @"";
-    if ([state.options respondsToSelector:@selector(repeatingTrack)] && state.options.repeatingTrack) return @"";
+// Read only metadata Spotify already exposes. No IDs, playlist names, history or queue entries beyond one song.
+static NSString *deskNextArt(NSDictionary *metadata) {
+    for (NSString *key in @[@"image_url", @"image_large_url", @"image_xlarge_url"]) {
+        id value = metadata[key];
+        if (![value isKindOfClass:NSString.class] || ![value length] || [value length] > 220) continue;
+        NSString *link = value;
+        if ([link hasPrefix:@"spotify:image:"]) link = [@"https://i.scdn.co/image/" stringByAppendingString:[link substringFromIndex:14]];
+        NSURLComponents *parts = [NSURLComponents componentsWithString:link];
+        if ([parts.scheme isEqualToString:@"https"] && [parts.host isEqualToString:@"i.scdn.co"] && [parts.path hasPrefix:@"/image/"] &&
+            !parts.query && !parts.fragment && !parts.port && !parts.user && !parts.password) return link;
+    }
+    return @"";
+}
+static NSDictionary *deskPlaybackDetails(SPTPlayerState *state) {
+    BOOL more = SGFlag(kExtraPlayback, NO), next = SGFlag(kShowNext, NO);
+    if (!more && !next) return @{};
+    NSMutableDictionary *out = [NSMutableDictionary dictionary];
+    SPTPlayerOptions *options = state.options;
+    BOOL repeatsTrack = [options respondsToSelector:@selector(repeatingTrack)] && options.repeatingTrack;
+    if (more) {
+        if ([options respondsToSelector:@selector(shufflingContext)]) out[@"shuffle"] = @(options.shufflingContext);
+        if ([options respondsToSelector:@selector(repeatingTrack)] && [options respondsToSelector:@selector(repeatingContext)]) {
+            out[@"repeatMode"] = repeatsTrack ? @"track" : options.repeatingContext ? @"context" : @"off";
+        }
+    }
+    if (!next || repeatsTrack || ![state respondsToSelector:@selector(future)]) return out;
     NSArray *future = state.future;
-    if (![future isKindOfClass:NSArray.class]) return @"";
+    if (![future isKindOfClass:NSArray.class]) return out;
+    if (more) out[@"queuePreviewCount"] = @(MIN(future.count, 999)); // available to Spotify's player, not the full queue length
     Class cls = NSClassFromString(@"SPTPlayerTrack");
     NSUInteger inspected = 0;
     for (id item in future) {
@@ -123,9 +147,22 @@ static NSString *deskNextTitle(SPTPlayerState *state) {
         NSString *uri = SGURIString(candidate.URI);
         if (![uri hasPrefix:@"spotify:track:"] && ![uri hasPrefix:@"spotify:local:"]) continue;
         NSString *title = candidate.trackTitle;
-        if (title.length) return deskTruncate(title, 180);
+        if (![title isKindOfClass:NSString.class] || !title.length) continue;
+        out[@"nextTitle"] = deskTruncate(title, 180);
+        id performer = [candidate respondsToSelector:@selector(artistName)] ? candidate.artistName : nil;
+        if ([performer isKindOfClass:NSString.class] && [performer length]) out[@"nextArtist"] = deskTruncate(performer, 160);
+        if (more) {
+            id data = [candidate respondsToSelector:@selector(metadata)] ? candidate.metadata : nil;
+            if ([data isKindOfClass:NSDictionary.class]) {
+                id album = data[@"album_title"];
+                if ([album isKindOfClass:NSString.class] && [album length]) out[@"nextAlbum"] = deskTruncate(album, 180);
+                NSString *art = deskNextArt(data);
+                if (art.length) out[@"nextArt"] = art;
+            }
+        }
+        break;
     }
-    return @"";
+    return out;
 }
 static NSArray *deskSheetRow(SGKaraokeLine *line, BOOL includeWords, NSUInteger *budget) {
     if (line.timing == SGKaraokeTimingNone || line.start < 0 || line.start > 86400000) return nil;
@@ -356,10 +393,12 @@ static SGDeskPublisher *publisher;
     }
     if (full && displayLines.count) [self prepareSheet:displayLines forTrack:track.uri source:source credits:safeCredits];
     else if (self.sheetTrack) [self clearSheet];
-    return @{@"v":@1, @"lyric":lyric, @"credits":safeCredits, @"lyricSource":lyric.length ? deskTruncate(source,160) : @"", @"album":deskTruncate(track.album,180), @"nextTitle":deskNextTitle(state),
+    NSMutableDictionary *frame = [@{@"v":@1, @"lyric":lyric, @"credits":safeCredits, @"lyricSource":lyric.length ? deskTruncate(source,160) : @"", @"album":deskTruncate(track.album,180), 
              @"sheetKey":self.sheetRevision ? self.sheetKey : @"", @"sheetRevision":self.sheetRevision ?: @"", @"lyricDelay":@(full ? SGKaraokeDelayMs() : 0),
              @"lyricStatus": !lyricEnabled ? @"off" : available ? @"available" : self.lyricPending ? @"pending" : @"missing", @"state":state.isPaused ? @"paused" : @"playing", @"title":title, @"artist":artist, @"art":cover ?: @"",
-             @"pos":@(round(fmax(0, fmin(state.duration, pos)) * 1000)), @"duration":@(round(state.duration * 1000)), @"rate":@(rate)};
+             @"pos":@(round(fmax(0, fmin(state.duration, pos)) * 1000)), @"duration":@(round(state.duration * 1000)), @"rate":@(rate)} mutableCopy];
+    [frame addEntriesFromDictionary:deskPlaybackDetails(state)];
+    return frame;
 }
 - (void)check {
     if (!SGFlag(kEnabled, NO) || self.task) return;
@@ -370,7 +409,7 @@ static SGDeskPublisher *publisher;
     BOOL idle = [next[@"state"] isEqual:@"idle"];
     NSTimeInterval elapsed = now - self.lastSent;
     BOOL change = self.dirty || !last;
-    for (NSString *key in @[@"state", @"title", @"artist", @"art", @"album", @"nextTitle", @"duration", @"rate", @"lyric", @"lyricStatus", @"lyricSource", @"credits", @"sheetKey", @"sheetRevision", @"lyricDelay"]) {
+    for (NSString *key in @[@"state", @"title", @"artist", @"art", @"album", @"nextTitle", @"nextArtist", @"nextAlbum", @"nextArt", @"shuffle", @"repeatMode", @"queuePreviewCount", @"duration", @"rate", @"lyric", @"lyricStatus", @"lyricSource", @"credits", @"sheetKey", @"sheetRevision", @"lyricDelay"]) {
         if (next[key] != last[key] && ![next[key] isEqual:last[key]]) change = YES;
     }
     double predicted = [last[@"pos"] doubleValue];
@@ -439,7 +478,7 @@ UIViewController *SGDeskDisplaySettingsPage(void) {
     SGModRow *share = SGOptionRow(@"Share now playing", @"Off by default. Turn off before private listening.", kEnabled);
     share.changed = ^(BOOL on) { [publisher toggle]; };
     return [[SGModPage alloc] initWithTitle:@"Desk display" intro:@"Send your current Spotify track to your paired screen. No audio or listening history is sent."
-        sections:@[SGSection(nil, @[share, SGOptionRow(@"Show synced lyrics", @"Use your existing Vitrine lyrics sources and send only the current line", kShowLyric), SGOptionRow(@"Send full lyrics", @"Send the timed sheet through your relay to the paired display. Requires Show synced lyrics.", kShowSheet), SGOptionRow(@"Show next track", @"Send only the next song title to the paired display.", kShowNext), SGActionRow(@"Pair relay", @"Set the address and publisher key", ^{ configure(); }),
+        sections:@[SGSection(nil, @[share, SGOptionRow(@"Show synced lyrics", @"Use your existing Vitrine lyrics sources and send only the current line", kShowLyric), SGOptionRow(@"Send full lyrics", @"Send the timed sheet through your relay to the paired display. Requires Show synced lyrics.", kShowSheet), SGOptionRow(@"Show next track", @"Send the next song’s title and artist to the paired display.", kShowNext), SGOptionRow(@"Send more playback details", @"Send shuffle, repeat, and, with Show next track on, the next album, cover, and available queue count.", kExtraPlayback), SGActionRow(@"Pair relay", @"Set the address and publisher key", ^{ configure(); }),
                       SGStatRow(@"Connection", ^NSString *{ return publisher.status ?: @"Off"; })])]
         footer:@"This switch is separate from Spotify's Private Session. The desk display clears if the phone stops sending updates."];
 }
