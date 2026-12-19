@@ -134,6 +134,8 @@ void SGSingComputeUnitsChanged(void);
 // What the main page's Sing row reads out: On, Off, or how far the model has come.
 NSString *SGSingSummary(void);
 UIViewController *SGSingSettingsPage(void);
+// Compare models (SGSingCompare.m): one clip through the four anvuew models, each one's vocals as a WAV file.
+UIViewController *SGSingCompareController(void);
 
 #pragma mark - the model (SGSingModel.m)
 
@@ -143,6 +145,11 @@ UIViewController *SGSingSettingsPage(void);
 typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
+    SGSingModelAnvuew3s,    // the 3-second window of anvuew's karaoke (test build)
+    SGSingModelAnvuew3p75s, // the 3.75-second window (test build)
+    SGSingModelAnvuew4s,    // the 4-second window (test build)
+    SGSingModelKim,         // main's own model, Kimberley Jensen's, 2-second window (test build)
+    SGSingModelCount,
 };
 SGSingModelKind SGSingChosenModel(void);
 // Stored, a running download stopped (it keeps what came in for when its model is chosen again), and announced.
@@ -184,6 +191,8 @@ void SGSingDeleteModel(void);
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
 // Support/Vitrine/Sing/dev/<separator-ane or separator-light>.mlmodelc by hand comes first, unchecked.
 NSURL *SGSingModelURL(void);
+// The compiled folder of one model, whichever is chosen, when it is on the iPhone and every file checked; else nil.
+NSURL *SGSingModelURLOfKind(SGSingModelKind kind);
 // The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
 // That update downloading (SGSingModelProgress and the rest say how far).

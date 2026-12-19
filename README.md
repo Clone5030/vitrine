@@ -1,5 +1,3 @@
-> **This is my personal fork, not the real Vitrine.** For the actual project use [My-Name-Is-Jeff/vitrine](https://github.com/My-Name-Is-Jeff/vitrine). Builds from this fork send debug reports to my own server, so use them at your own risk.
-
 <h1 align="center">Vitrine</h1>
 
 <p align="center">Spotify, in glass.</p>

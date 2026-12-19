@@ -4,9 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       pixie:
-        description: "Build in Pixie, the download manager (see docs/pixie.md)"
-        default: false
+        description: "Build Pixie in (downloads and audio export; needs Spotify 9.1.90 build 919002269 or 9.2.2 or 9.2.4)"
+        required: false
+        default: true
         type: boolean
+      telemetry_url:
+        description: "Debug report address (optional)"
+        required: false
+        default: ""
+        type: string
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -16,6 +22,20 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Check private build configuration
+        env:
+          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
+          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+        run: |
+          if [[ "$IPA_SOURCE_URL" != https://* || "$BUILD_DELIVERY_URL" != https://* ]]; then
+            echo 'Set SPOTIFY_IPA_URL and BUILD_DELIVERY_URL in Actions secrets before starting a build.'
+            exit 1
+          fi
+          if [[ ! -f tweak/Sources/Shared/SGDeviceLock.m ]]; then
+            echo 'Choose a personal branch with the install lock. Unlocked builds are not uploaded to Gofile.'
+            exit 1
+          fi
 
       - name: Check private build configuration
         env:
@@ -54,7 +74,28 @@ jobs:
           curl -fsL --proto '=https' --proto-redir '=https' -o ipa/spotify.ipa -- "$IPA_SOURCE_URL"
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - run: make release PIXIE=${{ inputs.pixie && '1' || '0' }}
+      - name: Spotify build identity
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/ident
+          unzip -q -o ipa/spotify.ipa 'Payload/*.app/Info.plist' -d /tmp/ident
+          APP=$(ls -d /tmp/ident/Payload/*.app | head -1)
+          EXE=$(plutil -extract CFBundleExecutable raw -o - "$APP/Info.plist")
+          unzip -q -o ipa/spotify.ipa "Payload/$(basename "$APP")/$EXE" -d /tmp/ident
+          LINE="Spotify $(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist") build $(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist") $(dwarfdump --uuid "$APP/$EXE" | head -1)"
+          echo "$LINE"
+          echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the IPA
+        run: |
+          if [ "${{ inputs.pixie }}" = "true" ]; then
+            ./scripts/pipeline.sh ipa/spotify.ipa --no-flex --pixie
+          else
+            make release
+          fi
+        env:
+          SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
+          SG_RUN_ID: ${{ github.run_id }}
 
       - name: Deliver via Gofile
         env:

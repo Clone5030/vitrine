@@ -9,6 +9,9 @@ KEEP_LOGOS_INTERMEDIATES := 1
 # stamps PACKAGE_VERSION into the .deb (control has no Version line) and reads it while common.mk
 # loads, so it is set above the include.
 SG_VERSION := $(or $(shell cat ../version.txt 2>/dev/null),0.0.0)
+# The short commit (and the CI run id, when the workflow passes one) for the debug report's build line
+# (Shared/Sing/SGSingTelemetry.m), which posts only in a build made with SG_TELEMETRY_URL.
+SG_BUILD_ID := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)$(if $(SG_RUN_ID),+run$(SG_RUN_ID),)
 # A pre-release's hyphen becomes a tilde in the .deb, so dpkg sorts 1.0.0~beta.1 before 1.0.0.
 PACKAGE_VERSION := $(subst -,~,$(SG_VERSION))
 
@@ -25,7 +28,7 @@ TWEAK_NAME := spotifyglass
 # Every source under Sources/, so a new feature needs no Makefile edit. Shared/Flags/SGFlagList.m
 # is generated from the IPA by scripts/extract-flags.py.
 spotifyglass_FILES := $(shell find Sources -name '*.m' -o -name '*.x' -o -name '*.swift' | sort)
-spotifyglass_CFLAGS := -fobjc-arc -ISources -DSG_VERSION=\"$(SG_VERSION)\"
+spotifyglass_CFLAGS := -fobjc-arc -ISources -DSG_VERSION=\"$(SG_VERSION)\" -DSG_BUILD_ID=\"$(SG_BUILD_ID)\" -DSG_TELEMETRY_URL=\"$(SG_TELEMETRY_URL)\"
 # The phone driver (Diagnostics/Driver.m) goes only into builds that carry FLEX: scripts/pipeline.sh sets
 # SG_DRIVER=1 for those, and every other build (make release, the release workflow's .deb) leaves it out.
 SG_DRIVER ?= 0

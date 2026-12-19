@@ -27,6 +27,9 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer);
 SPTPlayerState *SGPlayerState(void);
 // The SPTEsperantoPlayer the mod observes, nil until the app has added its first observer.
 id SGPlayer(void);
+// The player the platform reports to, nil until its first state report. Read-only anchor for
+// Shared/Player/SGMemProbe.m's heap walk.
+id SGPlatformPlayerObject(void);
 // What Spotify's now playing platform is told of each state, in place of the state itself: one lens (the DJ queue's
 // order, Shared/Player/DJQueue.x). It runs on the thread the state comes on and returns the state when it has nothing
 // to change. The mod's own observers still hear the state as the core reported it.

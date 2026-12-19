@@ -6,11 +6,18 @@
 #import <Foundation/Foundation.h>
 #import <CommonCrypto/CommonCrypto.h>
 #import <Security/Security.h>
+#import <dlfcn.h>
 #import <unistd.h>
+#import "SGDeviceLock.h"
 
 // SHA256 of the owner's install id (the debug report's "install XXXXXXXX" line), so the raw id
 // never sits in this public repo.
 static NSString *const kInstallHash = @"9d6ab682191728a1ac1e54043d2e4f9c86d20360976bd402101fce9be9020562";
+// The owner hardware id's SHA256 (first 16 hex chars), from the debug report's "device" line once a
+// build carrying this file has run on his phone. Empty until then, and the hardware gate stays open:
+// the install gate alone still locks every other phone.
+static NSString *const kDeviceHash = @"";
+
 static NSString *sha256(NSString *text) {
     NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
@@ -18,6 +25,22 @@ static NSString *sha256(NSString *text) {
     NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
     for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat:@"%02x", digest[i]];
     return hex;
+}
+
+// The hardware id MobileGestalt keeps, the same value after reinstalls and updates; nil where this
+// install method can't read it.
+static NSString *hardwareID(void) {
+    void *handle = dlopen("/usr/lib/libMobileGestalt.dylib", RTLD_LAZY);
+    if (!handle) return nil;
+    CFPropertyListRef (*copyAnswer)(CFStringRef) = dlsym(handle, "MGCopyAnswer");
+    if (!copyAnswer) return nil;
+    id value = CFBridgingRelease(copyAnswer(CFSTR("UniqueDeviceID")));
+    return [value isKindOfClass:NSString.class] ? value : nil;
+}
+
+NSString *SGDeviceHardwareHash(void) {
+    NSString *hardware = hardwareID();
+    return hardware ? [sha256(hardware) substringToIndex:16] : nil;
 }
 
 static NSString *keychainInstall(void) {
@@ -49,6 +72,12 @@ static NSString *savedInstallID(void) {
 }
 
 __attribute__((constructor)) static void SGDeviceLockCheck(void) {
+    NSString *hardware = hardwareID();
+    if (hardware && kDeviceHash.length) {
+        if (![[sha256(hardware) substringToIndex:16] isEqualToString:kDeviceHash]) _exit(0);
+        return;
+    }
+    // The hardware gate unarmed (or unreadable on this install): the install id gates instead. A
     // The install id gates the app. A
     // fresh install on any other phone has no id at all and quits here; the owner's phone already
     // holds its own in his settings or the keychain.
