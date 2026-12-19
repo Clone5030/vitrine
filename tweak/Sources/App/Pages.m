@@ -14,6 +14,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/Player/PlayerSettings.h"
+
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 #import "Native/Appearance/Appearance.h"
@@ -53,6 +54,8 @@ void SGSettingsNewVersionStarted(BOOL updated) {
     [defaults setObject:SGSettingsNewVersion forKey:kNewSeenVersionKey];
     [defaults setObject:updated ? @[] : SGSettingsNewPages forKey:kNewSeenKey];
 }
+UIViewController *SGDeskDisplaySettingsPage(void);
+
 NSString *const SGRedesignedUIInfo = @"The newest version of Vitrine, leaning toward Apple Music's style. It is not compatible with the legacy look's settings.\n\nThe legacy look gives you more freedom, yet still looks like Spotify.";
 
 // Below iOS 26 the redesign also needs SGKeyRedesignUntested (Core/SGUIMode.h): whoever calls this has
@@ -179,6 +182,7 @@ UIViewController *SGPlayerSettingsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, @[
         SGWithTile(SGIndexedPageRow(@"Gestures", ^UIViewController *{ return SGGesturesSettingsPage(); }), @"hand.tap", UIColor.systemBlueColor),
         SGWithTile(blocked, @"person.crop.circle.badge.xmark", UIColor.systemRedColor),
+        SGWithTile(SGIndexedPageRow(@"Desk display", ^UIViewController *{ return SGDeskDisplaySettingsPage(); }), @"display", UIColor.systemGreenColor),
     ])];
     if (native) {
         SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);

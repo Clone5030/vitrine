@@ -78,6 +78,7 @@ __attribute__((constructor)) static void SGDeviceLockCheck(void) {
         return;
     }
     // The hardware gate unarmed (or unreadable on this install): the install id gates instead. A
+    // The install id gates the app. A
     // fresh install on any other phone has no id at all and quits here; the owner's phone already
     // holds its own in his settings or the keychain.
     NSString *install = savedInstallID();

@@ -23,7 +23,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: levibostian/action-hide-sensitive-inputs@v1
+      - name: Check private build configuration
+        env:
+          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
+          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+        run: |
+          if [[ "$IPA_SOURCE_URL" != https://* || "$BUILD_DELIVERY_URL" != https://* ]]; then
+            echo 'Set SPOTIFY_IPA_URL and BUILD_DELIVERY_URL in Actions secrets before starting a build.'
+            exit 1
+          fi
+          if [[ ! -f tweak/Sources/Shared/SGDeviceLock.m ]]; then
+            echo 'Choose a personal branch with the install lock. Unlocked builds are not uploaded to Gofile.'
+            exit 1
+          fi
 
       - name: Check private build configuration
         env:
