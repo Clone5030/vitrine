@@ -79,6 +79,8 @@ static char kTintKey, kCardDimKey, kStripDimKey;
 // The track's glass frame in the container's view as the bar was last styled, the strip cut off: the row
 // takes the card's height and middle from it, never the bar's, which in a Jam has the strip on top.
 static CGRect sg_trackFrame = {{INFINITY, INFINITY}, {0, 0}};
+static CGFloat sg_scrollSquish;
+static CGFloat sg_searchShiftY;
 static __weak UIView *sg_cardArtwork;
 static __weak UIView *sg_progress;
 static __weak UIViewController *sg_container;
@@ -1390,12 +1392,29 @@ static BOOL edgesTo(UIView *bar, CGRect r, CGPoint origin) {
     return !CGRectIsNull(r) && setEdges(bar, CGRectGetMinX(r) - origin.x, CGRectGetMaxX(r) - origin.x);
 }
 
-// Centers the 48 pt compact pill vertically inside Spotify's taller track when not docked inline.
+// Centers the 48 pt compact pill vertically inside Spotify's taller track when not docked inline
+// (plus any bottom-search row clearance), and applies pre-minimize downward scroll squish when
+// SGRKeyNavbarScrollSquish is enabled.
 static CGAffineTransform uninlineTransform(UIView *bar) {
     BOOL compact = SGRIsEffectiveCompact();
     CGFloat trackH = bar ? MAX(0, bar.bounds.size.height - SGRNowPlayingStripHeight()) : 0;
-    CGFloat dy = (compact && trackH > 48.0 && trackH <= 80.0) ? round((trackH - 48.0) / 2.0) : 0;
-    return fabs(dy) > 0.01 ? CGAffineTransformMakeTranslation(0, dy) : CGAffineTransformIdentity;
+    CGFloat compactDy = (compact && trackH > 48.0 && trackH <= 80.0) ? round((trackH - 48.0) / 2.0) : 0;
+    CGFloat dy = compactDy + sg_searchShiftY;
+    BOOL squishActive = !sg_inline && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish) && !SGRReduceMotion() && sg_scrollSquish > 0;
+    return SGRTabBarSquishTransform(squishActive ? sg_scrollSquish : 0, dy);
+}
+
+void SGRNowPlayingBarSetScrollSquish(CGFloat progress) {
+    if (SGRLegacyTabBarOn()) return;
+    if (!SGHidden(SGRKeyNavbarScrollSquish) || SGRReduceMotion()) progress = 0;
+    progress = MIN(1.0, MAX(0.0, progress));
+    if (fabs(progress - sg_scrollSquish) < 0.001) return;
+    sg_scrollSquish = progress;
+    UIViewController *container = sg_container;
+    if (!container.isViewLoaded || sg_inline) return;
+    UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
+    CGAffineTransform rest = uninlineTransform(bar);
+    if (!CGAffineTransformEqualToTransform(container.view.transform, rest)) container.view.transform = rest;
 }
 
 static void placeInline(UIViewController *container) {
@@ -1426,8 +1445,8 @@ static void placeInline(UIViewController *container) {
         BOOL search = SGRTabBarSearchMode() && !CGRectIsNull(row) && !CGRectIsNull(track);
         // Only the lower search row is compact. Keep the player at its
         // regular height and width above it, including its 8pt clearance.
-        CGFloat dy = search ? SGRTabSearchPlayerShift(CGRectGetMinY(row), SGRLegacySearchGap, track.size.height, origin.y, CGRectGetMidY(track)) : 0;
-        CGAffineTransform move = CGAffineTransformTranslate(uninlineTransform(bar), 0, dy);
+        sg_searchShiftY = search ? SGRTabSearchPlayerShift(CGRectGetMinY(row), SGRLegacySearchGap, track.size.height, origin.y, CGRectGetMidY(track)) : 0;
+        CGAffineTransform move = uninlineTransform(bar);
         if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
         sg_searchShift = search ? view : nil;
         CGRect playerRow = search && SGRLegacyTabBarOn() ? SGRLegacyTabBarExpandedGlassRow(view.superview) : row;
@@ -1443,8 +1462,10 @@ static void placeInline(UIViewController *container) {
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(track));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
     sg_inline = view;
+    sg_scrollSquish = 0;
     tuckExtras(bar, YES);
     sg_searchShift = nil;
+    sg_searchShiftY = 0;
     placeTexts(bar);
     static dispatch_once_t once;
     dispatch_once(&once, ^{

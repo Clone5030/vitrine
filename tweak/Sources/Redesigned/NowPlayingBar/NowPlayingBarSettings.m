@@ -9,7 +9,10 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     // The tab bar reads the switch as each scroll goes; a bar minimized when it goes off grows back at once.
     SGModRow *minimize = SGSwitchRow(@"Apple Music style", @"Between two tabs as a page scrolls down", SGRKeyNavbarMinimize);
     minimize.changed = ^(BOOL on) {
-        if (!on) SGRSetTabBarMinimized(NO, NO);
+        if (!on) {
+            SGRSetTabBarScrollSquish(0, NO);
+            SGRSetTabBarMinimized(NO, NO);
+        }
         SGRRefreshTabBar();
         SGRNowPlayingBarFollowTabBar();
     };
@@ -40,6 +43,13 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     // The capsule bar (iOS < 26) only: the glass bar always comes back as the page is scrolled up.
     SGModRow *expandOnUp = SGRLegacyTabBarOn() ? SGOptionRow(@"Expand on scroll up", @"Off: only at the top of the page or on a tap on a tab", SGRKeyNavbarExpandOnScrollUp) : nil;
     expandOnUp.waitsOn = SGRKeyNavbarMinimize;
+    SGModRow *scrollSquish = !SGRLegacyTabBarOn() ? SGOptionRow(@"Scroll squish", @"Compresses the bar before minimizing", SGRKeyNavbarScrollSquish) : nil;
+    scrollSquish.waitsOn = SGRKeyNavbarMinimize;
+    scrollSquish.changed = ^(BOOL on) {
+        if (!on) SGRSetTabBarScrollSquish(0, NO);
+    };
+    SGModRow *keepMinimized = !SGRLegacyTabBarOn() ? SGOptionRow(@"Stay minimized in player", @"Keep the bar minimized when opening the player", SGRKeyNavbarKeepMinimized) : nil;
+    keepMinimized.waitsOn = SGRKeyNavbarMinimize;
     SGModRow *inlineConnect = SGOptionRow(@"Device button", @"Kept on the bar between the tabs", SGRKeyBarInlineConnect);
     inlineConnect.waitsOn = SGRKeyNavbarMinimize;
     inlineConnect.changed = ^(BOOL on) {
@@ -51,6 +61,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObject:minimize];
     if (expandOnUp) [rows addObject:expandOnUp];
+    if (scrollSquish) [rows addObject:scrollSquish];
+    if (keepMinimized) [rows addObject:keepMinimized];
     [rows addObjectsFromArray:@[
         compactBar,
         progressBar,

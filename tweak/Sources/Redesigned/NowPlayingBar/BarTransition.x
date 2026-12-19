@@ -27,6 +27,8 @@
 // and the log says which fired.
 #import "Core/SGCore.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Navbar/Navbar.h"
 
 @interface SPTBarOverlayPresentationTransition : NSObject
 - (UIView *)bottomBarView;
@@ -303,6 +305,7 @@ void SGRTabBarStandInDropped(UIView *standIn) {
     }
 }
 
+
 static void backWithGlass(UIView *snapshot, UIView *source, NSString *what, BOOL hideRealBar) {
     if (!snapshot || !source) return;
     if (objc_getAssociatedObject(snapshot, &kDroppedKey) ||
@@ -370,22 +373,28 @@ static id ivarNamed(id object, const char *name) {
     return ivar ? object_getIvar(object, ivar) : nil;
 }
 
-static void backCompactSnapshots(id transition) {
-    backWithGlass(ivarNamed(transition, "npbSnapshotView"), ivarNamed(transition, "npbView"), @"bar", NO);
+static void backCompactSnapshots(id transition, id<UIViewControllerContextTransitioning> context) {
+    UIView *npbView = ivarNamed(transition, "npbView");
+    UIView *sizeView = context.containerView ?: npbView;
+    BOOL compactWidth = sizeView && sizeView.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
+    BOOL keepMini = !SGRReduceMotion() && compactWidth && !SGRLegacyTabBarOn() &&
+                    SGHidden(SGRKeyNavbarKeepMinimized) && SGRTabBarMinimized() &&
+                    SGRNowPlayingBarGlassPane() != nil;
+    if (!keepMini) backWithGlass(ivarNamed(transition, "npbSnapshotView"), npbView, @"bar", NO);
     backWithGlass(ivarNamed(transition, "tabBarSnapshotView"), ivarNamed(transition, "tabBarView"), @"tab bar", YES);
 }
 
 %hook _TtC19MainUI_TabBarUIImpl24CompactOverlayTransition
-- (void)animateTransition:(id)context {
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
     %orig;
-    backCompactSnapshots(self);
+    backCompactSnapshots(self, context);
 }
-- (void)startInteractiveTransition:(id)context {
+- (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)context {
     %orig;
     // Interactive NPV opens/cancels never pass through animateTransition:
     // on every Spotify build. The snapshot must carry Legacy Glass *before*
     // the finger reverses, otherwise only its avatar/title survive.
-    if (SGBelowiOS26()) backCompactSnapshots(self);
+    if (SGBelowiOS26()) backCompactSnapshots(self, context);
 }
 %end
 

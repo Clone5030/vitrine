@@ -16,6 +16,7 @@
 #import "TabBarGeometry.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Settings/SGPage.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
@@ -43,6 +44,8 @@ static CGRect sg_glassRow = {{INFINITY, INFINITY}, {0, 0}};
 static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
 // See "minimized". sg_keepApart holds the second bar on screen while the main one grows back under it.
 static BOOL sg_minimized, sg_minimizedTarget, sg_keepApart, sg_transitioning, sg_searchMode;
+static CGFloat sg_scrollSquish;
+static NSInteger sg_playerMorphActive;
 static __weak UIView *sg_lastNonSearchTab;
 
 @interface SGRSystemTabBar : UITabBar <UITabBarDelegate, UIGestureRecognizerDelegate>
@@ -982,7 +985,12 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
     CGFloat width = bounds.size.width;
     CGFloat height = MAX(bounds.size.height, SGRTabBarGlassHeight(bar, stockBar));
     CGRect frame = CGRectMake(0, CGRectGetMaxY(bounds) - height, width, height);
-    if (!CGRectEqualToRect(host.frame, frame)) host.frame = frame;
+    // Set bounds and center rather than frame so a scroll-squish scale transform on host never inflates host.bounds.
+    CGRect hostBounds = CGRectMake(0, 0, width, height);
+    CGPoint anchor = host.layer.anchorPoint;
+    CGPoint hostCenter = CGPointMake(frame.origin.x + width * anchor.x, frame.origin.y + height * anchor.y);
+    if (!CGRectEqualToRect(host.bounds, hostBounds)) host.bounds = hostBounds;
+    if (!CGPointEqualToPoint(host.center, hostCenter)) host.center = hostCenter;
     placeFade(stockBar, frame, minimized);
     CGRect mainFrame = host.bounds, apartFrame = CGRectZero;
     CGFloat side = kApartItemWidth + 2 * kPlatterInset;
@@ -1167,6 +1175,10 @@ BOOL SGRTabBarIsTransitioning(void) {
     return sg_transitioning;
 }
 
+void SGRSetPlayerMorphActive(BOOL active) {
+    sg_playerMorphActive = MAX(0, sg_playerMorphActive + (active ? 1 : -1));
+}
+
 static void setMinimized(BOOL minimized, BOOL animated);
 
 // The scroll asks from inside -[UIScrollView setContentOffset:], which Spotify can call inside an animation of
@@ -1191,6 +1203,7 @@ void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {
     NSUInteger request = ++sg_request;
     sg_minimizedTarget = minimized;
     if (!animated) {
+        SGRSetTabBarScrollSquish(0, NO);
         [UIView performWithoutAnimation:^{ applyMinimized(minimized, NO); }];
         return;
     }
@@ -1201,6 +1214,34 @@ void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (request == sg_request) applyMinimized(minimized, YES);
     });
+}
+
+// Compresses the tab bar with rubber-band resistance as the user drags down before the minimize threshold.
+static void applyScrollSquish(UIView *host, CGFloat progress) {
+    CGFloat active = (!sg_minimized && !SGRReduceMotion() && progress > 0) ? progress : 0;
+    CGAffineTransform transform = SGRTabBarSquishTransform(active, 0);
+    if (host && !CGAffineTransformEqualToTransform(host.transform, transform)) {
+        host.transform = transform;
+    }
+}
+
+void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {
+    if (SGRLegacyTabBarOn()) return;
+    if (!SGHidden(SGRKeyNavbarScrollSquish) || SGRReduceMotion() || sg_minimized) progress = 0;
+    progress = MIN(1.0, MAX(0.0, progress));
+    if (fabs(progress - sg_scrollSquish) < 0.001) return;
+    sg_scrollSquish = progress;
+    UIView *stockBar = sg_stockBar;
+    UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
+    void (^apply)(void) = ^{
+        applyScrollSquish(host, progress);
+        SGRNowPlayingBarSetScrollSquish(progress);
+    };
+    if (animated && host.window && !SGRReduceMotion()) {
+        SGRAnimate(SGRIsNavbarCompact() ? SGRMotionCompactBar : SGRMotionBar, apply, nil);
+    } else {
+        [UIView performWithoutAnimation:apply];
+    }
 }
 
 #pragma mark - one move
@@ -1282,6 +1323,12 @@ static UILabel *labelPicture(UILabel *label, UIView *host) {
     return copy;
 }
 
+static UILabel *buttonLabel(UIView *button) {
+    return (UILabel *)SGFirstView(button, ^BOOL(UIView *v) {
+        return [v isKindOfClass:UILabel.class] && isVisibleInHost(v, button) && ((UILabel *)v).text.length > 0;
+    });
+}
+
 // A picture of a tab button, in the host: its glyph and its title, drawn again the way UIKit shows them.
 static UIView *buttonPicture(UIView *button, UIView *host) {
     CGRect shown = shownIn(button, host);
@@ -1298,12 +1345,11 @@ static UIView *buttonPicture(UIView *button, UIView *host) {
         copy.frame = CGRectOffset(inHost, -shown.origin.x, -shown.origin.y);
         [picture addSubview:copy];
     }
-    for (UIView *sub in button.subviews) {
-        if (![sub isKindOfClass:UILabel.class] || sub.hidden || sub.alpha <= 0.01) continue;
-        UILabel *copy = labelPicture((UILabel *)sub, host);
+    UILabel *label = buttonLabel(button);
+    if (label) {
+        UILabel *copy = labelPicture(label, host);
         copy.frame = CGRectOffset(copy.frame, -shown.origin.x, -shown.origin.y);
         [picture addSubview:copy];
-        break;
     }
     return picture;
 }
@@ -1329,11 +1375,9 @@ static SGRBarState barState(UIView *host) {
         // The lit copy is left out, or its picture would show the tab lit outside the bubble.
         if (isLitCopy(v, host)) return;
         [state.buttons setObject:buttonPicture(v, host) forKey:v];
-        for (UIView *sub in v.subviews) {
-            if ([sub isKindOfClass:UILabel.class] && !sub.hidden && sub.alpha > 0.01) {
-                [state.labels setObject:labelPicture((UILabel *)sub, host) forKey:v];
-                break;
-            }
+        UILabel *label = buttonLabel(v);
+        if (label) {
+            [state.labels setObject:labelPicture(label, host) forKey:v];
         }
     });
     return state;
@@ -1530,7 +1574,11 @@ static UIView *anyPlatterIn(UIView *bar) {
 
 static void setMinimized(BOOL minimized, BOOL animated) {
     UIView *stockBar = sg_stockBar;
-    if (minimized == sg_minimized || (minimized && SGRLegacySearchTransitionBlocksMinimize())) return;
+    if (minimized == sg_minimized) return;
+    if (minimized && SGRLegacySearchTransitionBlocksMinimize()) {
+        sg_minimizedTarget = sg_minimized;
+        return;
+    }
     // Spotify's regular width bar is not the glass one's row of tabs; it stays as it is. One tab has nothing to
     // shrink to.
     if (minimized && (!stockBar.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact || tabItems(stockBar).count < 2)) {
@@ -1607,7 +1655,12 @@ static void setMinimized(BOOL minimized, BOOL animated) {
             syncBar(stockBar);
             [host layoutIfNeeded];
         }
-        if (!animated) SGRNowPlayingBarFollowTabBar();
+        if (!animated) {
+            sg_scrollSquish = 0;
+            applyScrollSquish(host, 0);
+            SGRNowPlayingBarSetScrollSquish(0);
+            SGRNowPlayingBarFollowTabBar();
+        }
     }];
     if (!animated) {
         sg_transitioning = NO;
@@ -1620,6 +1673,9 @@ static void setMinimized(BOOL minimized, BOOL animated) {
     NSString *apartName = trailItem.accessibilityLabel ?: trailItem.title;
     BOOL splitTransition = !hasPermanentSplit && (minimized ? willAutoSplit : wasShowingApart);
     moveFrom(host, before, bar, apartName, splitTransition, ^{
+        sg_scrollSquish = 0;
+        applyScrollSquish(host, 0);
+        SGRNowPlayingBarSetScrollSquish(0);
         SGRNowPlayingBarFollowTabBar();
     }, ^(BOOL finished) {
         SGRNowPlayingBarMoving(NO);
@@ -1648,7 +1704,10 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     UIView *stockBar = sg_stockBar;
     UIView *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
     UIView *apartBar = stockBar ? objc_getAssociatedObject(stockBar, &kApartBarKey) : nil;
-    if (!sg_minimized || !host || !bar.window || stockBar.hidden || stockBar.alpha < 0.01) return CGRectNull;
+    BOOL keepMinimizedActive = !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion();
+    BOOL playerTransitionOrOpen = SGPlayerIsOpen() || SGPlayerTransitionEnds() > 0 || sg_playerMorphActive > 0;
+    BOOL stockHiddenAllowed = keepMinimizedActive && playerTransitionOrOpen && (stockBar.window != nil);
+    if (!sg_minimized || !host || !bar.window || (!stockHiddenAllowed && (stockBar.hidden || stockBar.alpha < 0.01))) return CGRectNull;
     // Calculated from the bars' settled frames, never from live platter subview frames which moveFrom resets
     // to their pre-animation start rects before invoking SGRNowPlayingBarFollowTabBar.
     BOOL hasApart = apartBar && (!apartBar.hidden || ((SGRSystemTabBar *)apartBar).sources.count > 0);
@@ -1751,7 +1810,8 @@ static void itemDidLayOut(UIView *item) {
 - (void)setSelectedViewController:(UIViewController *)controller {
     %orig;
     dispatch_async(dispatch_get_main_queue(), ^{
-        // Another tab brings the minimized bar back (HIG, Tab bars).
+        // Another tab brings the minimized bar back (HIG, Tab bars) and releases any leftover scroll squish.
+        SGRSetTabBarScrollSquish(0, YES);
         SGRSetTabBarMinimized(NO, YES);
         UIView *bar = sg_stockBar;
         if (bar) syncBar(bar);

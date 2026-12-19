@@ -136,6 +136,11 @@ void SGRNavbarForgetTab(void);
 // The capsule bar (iOS < 26) comes back as the page is scrolled up when this is on; off until asked for, it
 // comes back only at the top of the page or on a tap on its tab (TabBarMinimize.x). The glass bar always does.
 #define SGRKeyNavbarExpandOnScrollUp @"spotifyglass.redesign.navbar.minimize.expandOnScrollUp"
+// Compresses the bar proportionally on downward scroll before reaching the minimize threshold (TabBarMinimize.x). Off unless set.
+#define SGRKeyNavbarScrollSquish @"spotifyglass.redesign.navbar.minimize.scrollSquish"
+// Keeps the iOS 26 glass bar minimized when opening/closing the full screen player (unless Reduce Motion is on), expanding only on
+// scroll or tab/circle transitions (TabBarMinimize.x). Off unless set.
+#define SGRKeyNavbarKeepMinimized @"spotifyglass.redesign.navbar.minimize.keepMinimized"
 BOOL SGRTabBarMinimized(void);
 // What the last SGRSetTabBarMinimized call asked for, updated immediately even when the animated layout is
 // deferred to the next run loop turn, so TabBarRoom.m treats a pending minimize as a minimized bar.
@@ -147,6 +152,19 @@ BOOL SGRTabBarIsTransitioning(void);
 // animation, on the main queue's next turn (SGRTabBarMinimized changes then too). `animated` NO is a cut, made
 // at once.
 void SGRSetTabBarMinimized(BOOL minimized, BOOL animated);
+void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated);
+void SGRSetPlayerMorphActive(BOOL active);
+// Shared scroll-squish curve and vertical drop so the card and tab bar compress together.
+static inline CGAffineTransform SGRTabBarSquishTransform(CGFloat progress, CGFloat baseDy) {
+    CGFloat r = progress > 0 ? progress / (1.0 + 0.45 * progress) : 0;
+    CGFloat totalDy = baseDy + 2.5 * r;
+    CGAffineTransform t = fabs(totalDy) > 0.01 ? CGAffineTransformMakeTranslation(0, totalDy) : CGAffineTransformIdentity;
+    if (r > 0.0005) {
+        CGFloat scale = 1.0 - 0.036 * r;
+        t = CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale), t);
+    }
+    return t;
+}
 // The room between the minimized bar's two tabs, `height` high and centered on them, in `host`'s
 // coordinates: where the now playing card goes. CGRectNull while the bar is not minimized or not on screen.
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height);

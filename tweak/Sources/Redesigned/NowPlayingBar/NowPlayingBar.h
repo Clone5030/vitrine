@@ -42,6 +42,7 @@ UIView *SGRNowPlayingBarGlassPane(void);
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host);
 // Corner radius for card artwork of `width`, matching the mini player's selected artwork shape.
 CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width);
+void SGRNowPlayingBarSetScrollSquish(CGFloat progress);
 // Lays the bar out again at once, into the minimized tab bar's slot or back above the bar
 // (Navbar.h's SGRTabBarInlineSlot); TabBar.x calls it inside its own animation.
 void SGRNowPlayingBarFollowTabBar(void);
@@ -49,7 +50,7 @@ void SGRNowPlayingBarFollowTabBar(void);
 void SGRRefreshNowPlayingBar(void);
 // Restyle the real mini card after an interactive player open is cancelled.
 void SGRNowPlayingBarRestoreLegacyCard(void);
-// The player's morph keeps the real tab bar where it is and drops Spotify's tab bar stand-in (BarTransition.x).
+// The player's morph keeps the real tab bar and now playing bar where they are and drops stand-ins (BarTransition.x).
 void SGRTabBarStandInDropped(UIView *standIn);
 // How far the bar stands below where Spotify puts it, in the minimized tab bar's row; 0 with the tab bar expanded. The
 // toast over the bar (Kit/SGRSnackbar.x) is moved by the same, which follows the bar from the call above.
