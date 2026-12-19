@@ -11,6 +11,7 @@
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/LyricsTranslation/BatchTranslation.h"
 #import "ContextMenu.h"
+#import "Redesigned/Playlist/Playlist.h"
 
 // After a pick of Spotify's, how long its sheet has to start going, or to push a page of its own (which shows
 // it at once), before it is taken to have stayed up for some other reason and is shown.
@@ -1241,12 +1242,20 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     else dropSheet();
 }
 
+- (BOOL)hidesPinnedSortRow:(NSString *)title identifier:(NSString *)identifier {
+    NSString *sortTitle = nil;
+    BOOL visible = NO;
+    UIView *source = SGRPlaylistMoreSortSource(self.spotify ?: self.anchor.superview, &sortTitle, &visible);
+    return source && visible && SGRPlaylistMatchesSortRow(sortTitle, title, identifier);
+}
+
 - (NSArray<UIMenuElement *> *)rowElements {
     NSMutableArray<UIMenuElement *> *groups = [NSMutableArray array];
     for (NSArray<SGRSheetRow *> *group in _groups) {
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
         for (SGRSheetRow *row in group) {
-            if (!row.quick) [actions addObject:[self elementFor:row]];
+            if (!row.quick && ![self hidesPinnedSortRow:row.title identifier:row.identifier])
+                [actions addObject:[self elementFor:row]];
         }
         if (actions.count) [groups addObject:inlineGroup(actions)];
     }
@@ -1309,7 +1318,7 @@ static void rememberPage(NSString *kind) {
         NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
         for (NSDictionary *row in group) {
             NSString *title = [row isKindOfClass:NSDictionary.class] ? row[@"title"] : nil;
-            if (![title isKindOfClass:NSString.class]) continue;
+            if (![title isKindOfClass:NSString.class] || [self hidesPinnedSortRow:title identifier:row[@"identifier"]]) continue;
             UIImage *image = SGRContextMenuStoredGlyph(title, row);
             UIAction *action = [UIAction actionWithTitle:title image:image identifier:nil handler:^(UIAction *picked) {
                 weakSelf.pick = ^{ [weakSelf fireTitle:title]; };

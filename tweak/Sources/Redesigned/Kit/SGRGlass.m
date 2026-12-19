@@ -209,7 +209,11 @@ void SGRGlassGroupMenuTransition(UIView *source, BOOL opening, id<UIContextMenuI
     SGRGlassGroup *group = glassGroupForSource(source);
     UIView *holder = group.holder;
     UIView *pane = group.pane;
-    if (!pane || group.controls.count < 2 || (opening && source.window != holder.window)) return;
+    // A collapsed playlist still uses the shared holder even though More
+    // is its only live control. Hide that holder too, not only the glyph.
+    BOOL collapsedPlaylist = group.controls.count == 1 &&
+        [holder.accessibilityIdentifier isEqualToString:@"Vitrine.PlaylistTrailingGroup"];
+    if (!pane || (!collapsedPlaylist && group.controls.count < 2) || (opening && source.window != holder.window)) return;
     if (opening ? group.source != nil : group.source != source) return;
     if (opening) {
         group.source = source;

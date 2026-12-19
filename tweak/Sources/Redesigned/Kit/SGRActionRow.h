@@ -32,6 +32,13 @@
 // than scrolling with its header, so it is left where it is, concealed, and this stands in for it.
 @interface SGRMirrorButton : UIControl
 @property (nonatomic, weak, readonly) UIView *source;
+// The two controls remain direct children of their page (menu routing uses that parent).
+// When a shared pane is installed behind them, omit each button's own glass.
+@property (nonatomic) BOOL sharedGlass;
+// An optional source claim before the native action runs (e.g. the Sort dropdown).
+@property (nonatomic, copy) void (^willActivate)(SGRMirrorButton *button);
+// Return YES to own presentation; the native action is otherwise unchanged.
+@property (nonatomic, copy) BOOL (^activateInstead)(SGRMirrorButton *button);
 // Drawn, in white, when Spotify's button has no image view to copy (a glyph it draws itself).
 @property (nonatomic, strong) UIImage *fallbackGlyph;
 // YES draws fallbackGlyph centred at its own size and never Spotify's image: for a control whose own image has

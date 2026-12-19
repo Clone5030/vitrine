@@ -464,7 +464,40 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
     return reserved - full;
 }
 
-static void applyToolbar(UIView *headerRoot) {
+// The toolbar reserves space for the mirrored Sort button even after its original
+// view stops drawing. Reclaim that space on the shared content view's layout.
+static void fillFindToolbar(UIView *field, UIView *sort) {
+    CGRect frame = field.frame;
+    CGRect occupied = CGRectUnion(frame, sort.frame);
+    frame.origin.x = CGRectGetMinX(occupied);
+    frame.size.width = CGRectGetWidth(occupied);
+    if (!CGRectEqualToRect(field.frame, frame)) field.frame = frame;
+}
+
+static void expandFindField(UIView *field, UIView *sort) {
+    UIView *content = field.superview;
+    if (!content || sort.superview != content) return;
+    static char kExpandedFindFieldKey;
+    SGRWeakView *observed = objc_getAssociatedObject(content, &kExpandedFindFieldKey);
+    if (observed.view != sort) {
+        __weak UIView *weakField = field, *weakSort = sort;
+        if (SGRObserveLayout(content, ^(UIView *laidOut) {
+            UIView *input = weakField;
+            UIView *sortSlot = weakSort;
+            if (input.superview != laidOut || sortSlot.superview != laidOut || !sortSlot.layer.hidden) return;
+            fillFindToolbar(input, sortSlot);
+        })) {
+            if (!observed) {
+                observed = [SGRWeakView new];
+                objc_setAssociatedObject(content, &kExpandedFindFieldKey, observed, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            observed.view = sort;
+        }
+    }
+    fillFindToolbar(field, sort);
+}
+
+static void applyToolbar(UIView *headerRoot, UIViewController *headerVC) {
     static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey;
     static char kFieldDimKey, kSortDimKey;
     SGRPinnedBack(SGRPlaylistPageOf(headerRoot), headerRoot);
@@ -472,7 +505,15 @@ static void applyToolbar(UIView *headerRoot) {
     // field alone, straight in the header.
     UIView *toolbar = SGRFindByIdentifier(headerRoot, @"Components.Header.UI.Toolbar.Content", &kToolbarKey);
     UIView *field = SGRFindByIdentifier(toolbar ?: headerRoot, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey);
-    UIView *sort = toolbar ? SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey) : nil;
+    UIView *sort = SGRFindByIdentifier(toolbar ?: headerRoot, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey);
+    UIView *page = SGRPlaylistPageOf(headerRoot);
+    UIView *nativeSort = SGRFindByIdentifier(sort, @"Components.Header.UI.Toolbar.Button", &kSortKey);
+    UIView *more = objc_getAssociatedObject(page, &kPinnedMoreKey);
+    if (nativeSort && SGRPlaylistPlaceSort(page, nativeSort, more, headerVC)) {
+        conceal(sort);
+        if (!SGBelowiOS26() && field) expandFindField(field, sort);
+        sort = nil;
+    }
     if (SGBelowiOS26()) {
         UIView *searchGlass = SGRGlassFlatBox(field, &kFieldGlassKey, NO);
         UIView *sortGlass = SGRGlassFlatBox(sort, &kSortGlassKey, NO);
@@ -600,12 +641,12 @@ static void applyHeader(UIView *layout) {
     UIView *fullbleed = fullbleedIn(layout);
     UIView *cover = SGRFindByIdentifier(layout, @"Components.Header.UI.ArtworkImage", &kCoverKey) ?: fullbleed;
     UIView *block = blockIn(layout, cover, fullbleed);
-    if (!block) return;
+    if (!block) { applyToolbar(headerRoot, headerVC); return; }
 
     UIView *plane = applyBackground(layout);
-    applyToolbar(headerRoot);
     applyScrims(headerRoot);
     SGRHeaderInfo *info = applyInfo(block, headerRoot, headerVC);
+    applyToolbar(headerRoot, headerVC);
     fadeUnderBar(info, SGRPlaylistPageOf(headerRoot));
 
     // How far the page is pulled down past the top: the plane grows by that much and the block moves with it,
