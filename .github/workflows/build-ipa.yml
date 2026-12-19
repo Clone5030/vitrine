@@ -3,11 +3,6 @@ name: Build IPA from your own Spotify IPA
 on:
   workflow_dispatch:
     inputs:
-      pixie:
-        description: "Build Pixie in (downloads and audio export; needs Spotify 9.1.90 build 919002269 or 9.2.2 or 9.2.4)"
-        required: false
-        default: true
-        type: boolean
       telemetry_url:
         description: "Debug report address (optional)"
         required: false
@@ -37,20 +32,6 @@ jobs:
             exit 1
           fi
 
-      - name: Check private build configuration
-        env:
-          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
-          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
-        run: |
-          if [[ "$IPA_SOURCE_URL" != https://* || "$BUILD_DELIVERY_URL" != https://* ]]; then
-            echo 'Set SPOTIFY_IPA_URL and BUILD_DELIVERY_URL in Actions secrets before starting a build.'
-            exit 1
-          fi
-          if [[ ! -f tweak/Sources/Shared/SGDeviceLock.m ]]; then
-            echo 'Choose a personal branch with the install lock. Unlocked builds are not uploaded to Gofile.'
-            exit 1
-          fi
-
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
@@ -64,7 +45,7 @@ jobs:
       - name: Install tools
         run: |
           brew install make dpkg ldid
-          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          python3 -m pip install --break-system-packages https://codeload.github.com/asdfzxcvbn/pyzule-rw/zip/740d3716dcd98c20c000f12cdb88f1f0b2a533a4
 
       - name: Download IPA
         env:
@@ -86,16 +67,28 @@ jobs:
           echo "$LINE"
           echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Exclude the optional downloads companion
+        run: rm -rf -- "$GITHUB_WORKSPACE/vendor/vitrine-pixie"
+
       - name: Build the IPA
-        run: |
-          if [ "${{ inputs.pixie }}" = "true" ]; then
-            ./scripts/pipeline.sh ipa/spotify.ipa --no-flex --pixie
-          else
-            make release
-          fi
+        run: make release PIXIE=0
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
           SG_RUN_ID: ${{ github.run_id }}
+
+      - name: Verify package before delivery
+        run: |
+          python3 - <<'PYTHON'
+          import glob
+          import zipfile
+
+          paths = glob.glob('out/*.ipa')
+          if len(paths) != 1:
+              raise SystemExit('Expected exactly one IPA')
+          with zipfile.ZipFile(paths[0]) as ipa:
+              if any('pixie' in n.lower() or 'nativedownloads' in n.lower() for n in ipa.namelist()):
+                  raise SystemExit('Optional downloads companion was present; refusing to deliver')
+          PYTHON
 
       - name: Deliver via Gofile
         env:
