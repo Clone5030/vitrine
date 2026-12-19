@@ -25,8 +25,16 @@ can be given. `SGRedesignAvailable()` (`Core/SGUIMode.h`) says whether this OS h
 redesign runs only after a warning that it is untested there (`SGKeyRedesignUntested`, stored by
 `SGSetRedesignedUI` in `App/Pages.m`), and a launch with it that hangs (issue #37) is followed by one in
 the native look with both switches off. The native look's floor is iOS 16.1, which is
-Spotify 9.1.78's own. Vitrine is made for Spotify 9.2.4 and also supports 9.1.78, 9.1.88 and 9.1.90. It likely works on 9.2.0, 9.2.2 and 9.2.6.
-Spotify 9.2.6 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
+the iOS version that Spotify 9.2.10 and 9.1.90 both require. Vitrine is made for Spotify 9.2.10, also supports 9.1.90,
+and likely works on 9.2.0, 9.2.2, 9.2.4 and 9.2.6 (a supported version is one the mod is kept working on and that skips the
+install warning). 9.1.90 is supported because Spotify changed parts of the app in 9.2.x
+that the mod may not fully handle yet, so 9.1.90 is the version to fall back to. Spotify 9.1.78 and 9.1.88
+are not supported or tested and get the install warning. The tweak keeps its code for 9.1.78, 9.1.88 and 9.1.90
+(9.1.x class names, selectors and fallbacks, and the 9.1 side of each check of `SGSpotifyUses92Architecture()`, which
+is YES on 9.2.0 and later), so 9.1.90 keeps working and a user who injects Vitrine into 9.1.78 or 9.1.88 may get a
+working mod. Remove 9.1.x code only in a change made for that purpose, after checking with the `spotify-version-check` skill that
+9.1.90 does not run it, and never in passing.
+Spotify 9.2.10 is the daily test build. The install warning skips supported versions. A new version goes in one of the two lists
 in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`, `SGSpotifyLikelyWorksVersions`), and the warning's text
 and About follow. The IPA build reads
 Spotify's flag table from the IPA it builds, and again when the version changes.
@@ -98,7 +106,7 @@ Rules:
   read, so it reads them once for each state. Prove such a result on every Spotify
   version it ships to: add a temporary `NSLog` that also reads the value from Spotify again at each call and counts the calls
   where the two differ, play through several track changes, read the count with `make log`, then remove the
-  `NSLog`. As of 2026-12-11 both were proved on Spotify 9.2.6 only; 9.2.4, 9.1.78, 9.1.88 and 9.1.90 are owed the same run.
+  `NSLog`. As of 2026-12-11 both were proved on Spotify 9.2.6 only; 9.2.4 is owed the same run.
 - Per-frame writes and reads from the system also happen only when the value can have changed. An animation rounds its value to a step too
   small to see and skips the write when the rounded value is unchanged, so a view at rest is not written again:
   `floatAt:` in `Shared/Lyrics/KaraokeLines.m`, which lifts each lyric word a little as it is sung, moves it in
