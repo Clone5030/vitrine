@@ -143,10 +143,11 @@ __attribute__((constructor)) static void sgMemProbeInit(void) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         __block NSMutableDictionary<NSString *, NSNumber *> *previous = [NSMutableDictionary dictionary];
-        [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
+        NSTimer *pollTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
             SPTPlayerState *state = SGPlayerState();
             sgProbeTick(previous, state && !state.isPaused);
         }];
+        pollTimer.tolerance = 0.1 * 1.0;
     });
     SGLog(@"memprobe armed (read-only)");
 }

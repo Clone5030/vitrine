@@ -73,7 +73,7 @@ jobs:
       - name: Build the IPA
         run: make release
         env:
-          SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
+          SG_TELEMETRY_URL: ${{ inputs.telemetry_url || secrets.VITRINE_TELEMETRY_URL }}
           SG_RUN_ID: ${{ github.run_id }}
 
       - name: Verify package before delivery

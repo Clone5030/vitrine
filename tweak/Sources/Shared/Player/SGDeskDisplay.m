@@ -464,6 +464,7 @@ static SGDeskPublisher *publisher;
     self.dirty = YES; self.failuresUntil = 0;
     if (!self.timer) {
         self.timer = [NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer *t) { [publisher check]; }];
+        self.timer.tolerance = 0.1 * self.timer.timeInterval;
         [NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];
     }
     [self check];
