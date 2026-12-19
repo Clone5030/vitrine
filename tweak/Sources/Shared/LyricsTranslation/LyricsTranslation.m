@@ -277,9 +277,9 @@ static const SGAIProvider kProviders[] = {
     {@"gemini", @"Gemini", @"Google", @"Vitrine.Gemini",
      @"Translate with Gemini sends the song's lyrics to Google, on your own key from Google AI Studio. The key stays on this iPhone.",
      @"Answer with a JSON array of the {count} translations as strings.",
-     // Default to Gemini 4 Hydrogen (highest lyric/idiom accuracy on free-tier keys with thinkingLevel=low),
-     // followed by 3.6 Flash (fastest reliable GA Flash), 3 Flash Preview, and 3.5 Flash Lite (fastest overall).
-     {@"gemini-4-hydrogen", @"gemini-3.6-flash", @"gemini-3-flash-preview", @"gemini-3.5-flash-lite"}, {@"4 Hydrogen (Recommended)", @"3.6 Flash", @"3 Flash Preview", @"3.5 Flash Lite"},
+     // Default to Gemini Helium (GA 2026-12-18, free tier, succeeds 4 Hydrogen), then 4 Hydrogen, 3.6 Flash (fastest
+     // reliable GA Flash) and 3.5 Flash Lite (fastest overall).
+     {@"gemini-helium", @"gemini-4-hydrogen", @"gemini-3.6-flash", @"gemini-3.5-flash-lite"}, {@"Helium (Recommended)", @"4 Hydrogen", @"3.6 Flash", @"3.5 Flash Lite"},
      YES, {@"thinking"}, geminiRequest, geminiAnswer},
     {@"openai", @"OpenAI-compatible", nil, @"Vitrine.OpenAI",
      @"Sends the song's lyrics to the server below: OpenAI's own unless you name another, such as OpenRouter, or an "
@@ -1511,10 +1511,11 @@ static NSInteger geminiModelWeightRank(NSString *modelID) {
     static NSArray<NSString *> *ordered;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        // Quality & reliability first from live lyric benchmarks:
+        // Helium first as the newest GA model (not benchmarked on lyrics yet). Then, from live lyric benchmarks:
         // 4 Hydrogen leads idiom/poetic nuance (30/30 lines, free-tier compatible); 3 Flash Preview closely follows
         // on idioms; 3.6 Flash is the fastest reliable GA Flash (30/30 in ~2.2s); then 3.5 Flash, Lite, and stalling models.
         ordered = @[
+            @"gemini-helium",
             @"gemini-4-hydrogen",
             @"gemini-3-flash-preview",
             @"gemini-3.6-flash",
@@ -1551,7 +1552,7 @@ static void processFetchedGeminiModels(NSArray *models, const SGAIProvider *p) {
         if ([seen containsObject:name]) continue;
         [seen addObject:name];
         NSString *lower = name.lowercaseString;
-        if (![lower containsString:@"flash"] && ![lower containsString:@"hydrogen"]) continue;
+        if (![lower containsString:@"flash"] && ![lower containsString:@"hydrogen"] && ![lower containsString:@"helium"]) continue;
         if ([lower containsString:@"tts"] || [lower containsString:@"image"] || [lower containsString:@"banana"] ||
             [lower containsString:@"audio"] || [lower containsString:@"omni"] || [lower containsString:@"transcribe"] ||
             [lower containsString:@"realtime"]) continue;
