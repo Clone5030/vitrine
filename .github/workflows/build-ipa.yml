@@ -69,7 +69,7 @@ jobs:
           
       - name: Build the IPA
         run: |
-          ./scripts/pipeline.sh ipa/spotify.ipa --no-flex --pixie
+          ./scripts/pipeline.sh ipa/spotify.ipa --no-flex
           make release
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
