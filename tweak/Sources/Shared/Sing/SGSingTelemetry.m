@@ -204,13 +204,14 @@ static void post(void) {
 
 static void start(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        [NSTimer scheduledTimerWithTimeInterval:kPollEvery repeats:YES block:^(NSTimer *timer) {
+        NSTimer *pollTimer = [NSTimer scheduledTimerWithTimeInterval:kPollEvery repeats:YES block:^(NSTimer *timer) {
             poll();
             CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
             if (now - sg_lastPost < kPostEvery) return;
             sg_lastPost = now;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ post(); });
         }];
+        pollTimer.tolerance = 0.1 * kPollEvery;
     });
 }
 
