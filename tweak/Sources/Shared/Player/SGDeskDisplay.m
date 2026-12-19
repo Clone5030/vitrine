@@ -5,7 +5,6 @@
 #import "PlayerState.h"
 #import "SGLastTrack.h"
 #import "Shared/Lyrics/Lyrics.h"
-#import "Redesigned/Lyrics/LyricsText.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import <Security/Security.h>
@@ -53,6 +52,8 @@ static void deskLyricsFetch(NSString *trackID, BOOL (^stillCurrent)(void), void 
 }
 
 static NSString *const kEnabled = @"spotifyglass.deskDisplay.enabled";
+// Reuse the lyrics view’s persisted preference without importing its UI layer.
+static NSString *const kBackingOnCue = @"spotifyglass.redesign.lyrics.backingOnCue";
 static NSString *const kExtraPlayback = @"spotifyglass.deskDisplay.extraPlayback";
 static NSString *const kShowNext = @"spotifyglass.deskDisplay.shareNext";
 static NSString *const kShowSheet = @"spotifyglass.deskDisplay.lyricSheet";
@@ -265,7 +266,7 @@ static SGDeskPublisher *publisher;
         self.sheetTrack = track;
         self.sheetKey = deskRandomKey();
     }
-    BOOL cue = SGFlag(SGRKeyLyricsBackingOnCue, NO);
+    BOOL cue = SGFlag(kBackingOnCue, NO);
     if (self.sheetLines == lines && self.sheetBackingOnCue == cue) return;
     self.sheetLines = lines; self.sheetBackingOnCue = cue;
     [self.sheetTask cancel]; self.sheetTask = nil;
