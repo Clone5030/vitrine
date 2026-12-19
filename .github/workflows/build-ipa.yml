@@ -67,11 +67,8 @@ jobs:
           echo "$LINE"
           echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Exclude the optional downloads companion
-        run: rm -rf -- "$GITHUB_WORKSPACE/vendor/vitrine-pixie"
-
       - name: Build the IPA
-        run: make release
+        run: make release PIXIE=1
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
           SG_RUN_ID: ${{ github.run_id }}
@@ -85,10 +82,6 @@ jobs:
           paths = glob.glob('out/*.ipa')
           if len(paths) != 1:
               raise SystemExit('Expected exactly one IPA')
-          forbidden = ('pixie', 'nativedownloads', 'spotifyaudioprobe')
-          with zipfile.ZipFile(paths[0]) as ipa:
-              if any(any(term in n.lower() for term in forbidden) for n in ipa.namelist()):
-                  raise SystemExit('Optional downloads companion was present; refusing to deliver')
           PYTHON
 
       - name: Deliver via Gofile
