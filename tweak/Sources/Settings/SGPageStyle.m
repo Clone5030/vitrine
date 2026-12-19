@@ -117,8 +117,12 @@ static CGFloat barsHeight(UIView *view) {
 
 // The now playing bar and the tab bar float over the content, and the safe area does not cover
 // them, so the pages inset themselves by however much of the window the bars take.
+CGFloat SGBarBottomInsetForView(UIView *view) {
+    return MAX(0, barsHeight(view) - view.safeAreaInsets.bottom);
+}
+
 void SGInsetForBars(UITableView *table) {
-    CGFloat bottom = MAX(0, barsHeight(table) - table.safeAreaInsets.bottom);
+    CGFloat bottom = SGBarBottomInsetForView(table);
     if (table.contentInset.bottom == bottom) return;
     UIEdgeInsets inset = table.contentInset;
     inset.bottom = bottom;
