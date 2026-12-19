@@ -91,10 +91,19 @@ static void showArtwork(SGRArtworkField *field, BOOL animated) {
 // Fluid, Animated and the Visualizer are all the Fluid field. Black is set last: leaving it reads the artwork again
 // for the flags set before it.
 void SGRPlayerFieldSetBackground(SGRArtworkField *field, SGRPlayerBackgroundKind background) {
-    field.flows = background == SGRPlayerBackgroundColours;
-    field.fluid = background >= SGRPlayerBackgroundFluid && background < SGRPlayerBackgroundBlack;
+    if (!field) return;
+    BOOL black = background >= SGRPlayerBackgroundBlack;
+    if (black) field.solidBlack = YES;
+    if (background == SGRPlayerBackgroundColours) {
+        field.flows = YES;
+    } else if (background >= SGRPlayerBackgroundFluid && background < SGRPlayerBackgroundBlack) {
+        field.fluid = YES;
+    } else {
+        field.flows = NO;
+        field.fluid = NO;
+    }
     field.photo = background == SGRPlayerBackgroundPhoto ? SGRPlayerPhoto() : nil;
-    field.solidBlack = background >= SGRPlayerBackgroundBlack;
+    if (!black) field.solidBlack = NO;
 }
 
 void SGRPlayerFieldApplyBackground(void) {

@@ -493,8 +493,9 @@ static CGFloat contentHeight(UIMenu *menu, BOOL withHeader) {
     CGFloat height = withHeader ? kHeader + 10 : 0;
     NSArray<NSArray<SGRDropdownItem *> *> *groups = groupsOf(menu);
     height += topPadding(groups, withHeader);
+    BOOL keepGaps = [menu.identifier isEqualToString:@"com.vitrine.player.background"];
     for (NSUInteger i = 0; i < groups.count; ++i) {
-        height += gapBeforeGroup(groups, i, withHeader);
+        height += gapBeforeGroup(groups, i, withHeader && !keepGaps);
         NSArray<SGRDropdownItem *> *group = groups[i];
         if (group.firstObject.tile) height += quickHeight(group.count);
         else for (SGRDropdownItem *item in group) height += rowHeight(item.element);
@@ -2137,10 +2138,11 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
         y = kHeader+10;
     }
     NSArray<NSArray<SGRDropdownItem *> *> *groups = groupsOf(menu);
+    BOOL keepGaps = [menu.identifier isEqualToString:@"com.vitrine.player.background"];
     y += topPadding(groups, title.length > 0 || self.liveSourceRows);
     for (NSUInteger i=0; i<groups.count; ++i) {
         NSArray<SGRDropdownItem *> *group = groups[i];
-        CGFloat gap = gapBeforeGroup(groups, i, title.length > 0);
+        CGFloat gap = gapBeforeGroup(groups, i, title.length > 0 && !keepGaps);
         if (gap > 0) {
             CGFloat lineY = y + (gap == kSubmenuSectionGap ? 10 :
                                  groups[i-1].firstObject.tile ? 0 : 5);

@@ -147,9 +147,19 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 
 #pragma mark - the moving field
 
+- (void)reloadArtworkIfNeeded {
+    if (_solidBlack || !_image) return;
+    UIImage *image = _image;
+    NSString *identity = _identity;
+    _image = nil;
+    _identity = nil;
+    [self setArtwork:image identity:identity animated:NO];
+}
+
 - (void)setFluid:(BOOL)fluid {
     if (fluid == _fluid) return;
     _fluid = fluid;
+    _generation++;
     if (fluid) self.flows = NO;
     if (fluid && !_fluidLayer) {
         _fluidLayer = [SGRFluidLayer layer];
@@ -157,9 +167,10 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     }
     // The fluid field is the whole picture, as the moving one is.
     _fluidLayer.hidden = !fluid || _covered;
-    _black.hidden = fluid || _flows;
+    _black.hidden = fluid || _flows || _solidBlack;
     if (fluid) _backdrop.hidden = YES;
     if (fluid && _image) [_fluidLayer setArtwork:_image animated:NO];
+    else if (!fluid && !_flows) [self reloadArtworkIfNeeded];
     [self watch];
     [self updateMotion];
     [self setNeedsLayout];
@@ -168,6 +179,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 - (void)setFlows:(BOOL)flows {
     if (flows == _flows) return;
     _flows = flows;
+    _generation++;
     if (flows) self.fluid = NO;
     if (flows && !_flow) {
         _flow = [SGRFlowLayer layer];
@@ -175,9 +187,10 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
         [self.layer insertSublayer:_flow above:_solid];
     }
     // The moving field is the whole picture: no still backdrop over it, no fade to black under it.
-    _black.hidden = flows;
+    _black.hidden = flows || _fluid || _solidBlack;
     if (flows) _backdrop.hidden = YES;
     else _flow.hidden = YES;
+    if (flows || !_fluid) [self reloadArtworkIfNeeded];
     [self watch];
     [self updateMotion];
     [self setNeedsLayout];
@@ -200,12 +213,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     _black.hidden = black || _fluid || _flows;
     if (black) _backdrop.hidden = YES;
     [CATransaction commit];
-    if (black || !_image) return;
-    UIImage *image = _image;
-    NSString *identity = _identity;
-    _image = nil;
-    _identity = nil;
-    [self setArtwork:image identity:identity animated:NO];
+    [self reloadArtworkIfNeeded];
 }
 
 - (void)setPhoto:(UIImage *)photo {

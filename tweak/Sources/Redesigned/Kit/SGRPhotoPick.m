@@ -256,6 +256,14 @@ static void showAlert(NSString *title, NSString *message) {
 
 static void present(NSURL *destination, CGSize fill, CGFloat longSide, BOOL video, NSData *(^encode)(UIImage *),
                     void (^done)(UIImage *image, NSURL *clip)) {
+    // The previous controller (e.g. a menu) may still be going away, and nothing can be presented until it has.
+    id<UIViewControllerTransitionCoordinator> leaving = SGTopController().isBeingDismissed ? SGTopController().transitionCoordinator : nil;
+    if (leaving) {
+        [leaving animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            present(destination, fill, longSide, video, encode, done);
+        }];
+        return;
+    }
     static SGRPhotoPicker *delegate;
     if (!delegate) delegate = [SGRPhotoPicker new];
     PHPickerConfiguration *configuration = [PHPickerConfiguration new];
