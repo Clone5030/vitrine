@@ -189,6 +189,11 @@ int main(void) {
         CHECK(!SGSleepTimerOnLastOfContext(state(b, @[c, a], @[a], YES)), "repeating, mid album: not the last");
         CHECK(!SGSleepTimerOnLastOfContext(state(c, @[a, b], @[b, a], NO)), "not repeating, a track played before to come: not the last");
         CHECK(!SGSleepTimerOnLastOfContext(state(b, @[@"not a track", c], @[a], NO)), "what is not a track is skipped");
+        SPTPlayerTrack *delimiter = track(@"x", @"context", @{@"hidden": @"true"});
+        delimiter.URI = [NSURL URLWithString:@"spotify:delimiter"];
+        CHECK(SGSleepTimerOnLastOfContext(state(c, @[delimiter, a, b], @[a, b], NO)), "the context's delimiter, the album again past it: the last");
+        CHECK(SGSleepTimerOnLastOfContext(state(c, @[delimiter, autoplay], @[a, b], NO)), "the delimiter, then autoplay's: the last");
+        CHECK(!SGSleepTimerOnLastOfContext(state(b, @[c, delimiter, a], @[a], NO)), "a track of the album before the delimiter: not the last");
 
         // The timer, in real time.
         sg_player = [MockPlayer new];

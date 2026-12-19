@@ -27,6 +27,7 @@ extern __weak UIView *sgr_sheetChromeRoot;
 // That sheet watched from now on: its own layouts and those of the lists in it clear the grey Spotify paints on views
 // it puts in later, before their first frame. Called by SGRGlassSheetChrome as it glasses the sheet.
 void SGRWatchSheetPaint(UIView *root);
+void SGRSetSheetPaintRoot(UIView *root);
 // Spotify Code: preserve the pane under its late-built full-width navigation/content backing.
 void SGRKeepCodeSheetClear(UIView *content, UIView *pane);
 void SGRStopKeepingCodeSheetClear(UIView *content);

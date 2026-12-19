@@ -128,6 +128,11 @@ static NSString *validatedServerURL(NSString *url) {
     return trimmed;
 }
 
+BOOL SGSponsorBlockServerURLIsValid(NSString *text) {
+    NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return !trimmed.length || validatedServerURL(trimmed) != nil;
+}
+
 NSString *SGSponsorBlockServerURL(void) {
     NSString *stored = SGString(SGKeySponsorBlockServerURL);
     NSString *validated = validatedServerURL(stored);

@@ -18,6 +18,11 @@ static NSInteger chosen(void) {
     return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;
 }
 
+static struct {
+    CGFloat gr, gg, gb;
+    CGFloat outR, outG, outB;
+} sg_targets[sizeof(kGreens) / sizeof(kGreens[0])];
+
 static void unpack(uint32_t rgb, CGFloat *r, CGFloat *g, CGFloat *b) {
     *r = ((rgb >> 16) & 0xFF) / 255.0;
     *g = ((rgb >> 8) & 0xFF) / 255.0;
@@ -32,16 +37,12 @@ NSInteger SGAccentRGB(void) {
 // A darker green than the token comes out as the accent darkened by the same amount, so the two
 // keep their relation.
 static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
+    if (*g < 0.71 || *g > 0.86) return NO;
     for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
-        CGFloat gr, gg, gb;
-        unpack(kGreens[i], &gr, &gg, &gb);
-        if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
-        CGFloat ar, ag, ab;
-        unpack((uint32_t)sg_accent, &ar, &ag, &ab);
-        CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
-        *r = MIN(1, ar * factor);
-        *g = MIN(1, ag * factor);
-        *b = MIN(1, ab * factor);
+        if (fabs(*r - sg_targets[i].gr) > 0.01 || fabs(*g - sg_targets[i].gg) > 0.01 || fabs(*b - sg_targets[i].gb) > 0.01) continue;
+        *r = sg_targets[i].outR;
+        *g = sg_targets[i].outG;
+        *b = sg_targets[i].outB;
         return YES;
     }
     return NO;
@@ -130,5 +131,19 @@ static id swappedValue(id value) {
 %ctor {
     if (!SGNativeUI()) return;
     sg_accent = chosen();
-    if (sg_accent >= 0) %init;
+    if (sg_accent < 0) return;
+    CGFloat ar, ag, ab;
+    unpack((uint32_t)sg_accent, &ar, &ag, &ab);
+    for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
+        CGFloat gr, gg, gb;
+        unpack(kGreens[i], &gr, &gg, &gb);
+        CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
+        sg_targets[i].gr = gr;
+        sg_targets[i].gg = gg;
+        sg_targets[i].gb = gb;
+        sg_targets[i].outR = MIN(1, ar * factor);
+        sg_targets[i].outG = MIN(1, ag * factor);
+        sg_targets[i].outB = MIN(1, ab * factor);
+    }
+    %init;
 }

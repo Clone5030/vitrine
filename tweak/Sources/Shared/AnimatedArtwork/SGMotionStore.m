@@ -9,9 +9,13 @@
 static const NSUInteger kFiles = 40;
 
 static NSURL *folder(void) {
-    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *url = [caches URLByAppendingPathComponent:@"Vitrine/Motion" isDirectory:YES];
-    [NSFileManager.defaultManager createDirectoryAtURL:url withIntermediateDirectories:YES attributes:nil error:nil];
+    static NSURL *url;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+        url = [caches URLByAppendingPathComponent:@"Vitrine/Motion" isDirectory:YES];
+        [NSFileManager.defaultManager createDirectoryAtURL:url withIntermediateDirectories:YES attributes:nil error:nil];
+    });
     return url;
 }
 
@@ -25,19 +29,33 @@ static NSURL *localFor(NSString *key) {
 }
 
 static void trim(void) {
-    NSArray<NSURLResourceKey> *keys = @[NSURLContentModificationDateKey];
-    NSArray<NSURL *> *files = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder() includingPropertiesForKeys:keys
-                                                                             options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
-    // The catalog keeps its album answers in this folder too (SGMotionCatalog.m), and they are not videos to trim.
-    files = [files filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"pathExtension != 'plist'"]];
-    if (files.count <= kFiles) return;
-    NSArray<NSURL *> *oldestFirst = [files sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
-        NSDate *left = nil, *right = nil;
-        [a getResourceValue:&left forKey:NSURLContentModificationDateKey error:nil];
-        [b getResourceValue:&right forKey:NSURLContentModificationDateKey error:nil];
-        return [left compare:right];
-    }];
-    for (NSUInteger i = 0; i + kFiles < oldestFirst.count; i++) [NSFileManager.defaultManager removeItemAtURL:oldestFirst[i] error:nil];
+    static dispatch_queue_t trimQueue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0);
+        trimQueue = dispatch_queue_create("spotifyglass.motion.trim", attr);
+    });
+    NSURL *dir = folder();
+    dispatch_async(trimQueue, ^{
+        NSArray<NSURLResourceKey> *keys = @[NSURLContentModificationDateKey];
+        NSArray<NSURL *> *files = [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:keys
+                                                                                 options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
+        // The catalog keeps its album answers in this folder too (SGMotionCatalog.m), and they are not videos to trim.
+        NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+        for (NSURL *file in files) {
+            if ([file.pathExtension isEqualToString:@"plist"]) continue;
+            NSDate *date = nil;
+            [file getResourceValue:&date forKey:NSURLContentModificationDateKey error:nil];
+            [entries addObject:@{@"url": file, @"date": date ?: NSDate.distantPast}];
+        }
+        if (entries.count <= kFiles) return;
+        [entries sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+            return [a[@"date"] compare:b[@"date"]];
+        }];
+        for (NSUInteger i = 0; i + kFiles < entries.count; i++) {
+            [NSFileManager.defaultManager removeItemAtURL:entries[i][@"url"] error:nil];
+        }
+    });
 }
 
 CGFloat SGMotionPixels(void) {

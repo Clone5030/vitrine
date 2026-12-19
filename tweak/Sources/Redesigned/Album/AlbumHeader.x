@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Album.h"
 
 // The dissolve and the scrim are the Kit's stretching hero's (SGRStretchHero.h), the playlist's numbers.
@@ -186,9 +187,11 @@ static void *kReadyContext = &kReadyContext;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                                       NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
-                                      UIAccessibilityVideoAutoplayStatusDidChangeNotification]) {
+                                      UIAccessibilityVideoAutoplayStatusDidChangeNotification, SGRCoveringWindowDidChangeNotification]) {
         [center addObserver:self selector:@selector(sgr_updateMotionSoon) name:name object:nil];
     }
+    // The open player covers the page: the clip holds its frame under it, and moves again as the player starts down.
+    SGRObservePlayerTransition(self, ^(id owner) { [owner sgr_updateMotion]; }, ^(id owner) { [owner sgr_updateMotion]; });
     // The Kit's hero takes no touches; this one takes the long press of its cover. Its content stays inert.
     self.userInteractionEnabled = YES;
     [self addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
@@ -518,7 +521,7 @@ static void *kReadyContext = &kReadyContext;
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     BOOL seen = _motionSeen = [self sgr_seen];
     BOOL may = seen && front && !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled
-            && UIAccessibilityIsVideoAutoplayEnabled();
+            && UIAccessibilityIsVideoAutoplayEnabled() && !SGPlayerIsOpen() && !SGRCoveredByWindow(self);
     if (may == _motionOn) return;
     _motionOn = may;
     if (may) [_player play];

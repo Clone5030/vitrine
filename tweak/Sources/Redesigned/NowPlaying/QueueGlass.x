@@ -227,34 +227,50 @@ static UIView *morphGlass(UIView *host) {
     return glass;
 }
 
-// Before Spotify's setHidden: notes the control that goes. After it: flows the noted one into the control that came.
-static void editControlWillHide(UIView *control, BOOL hidden) {
-    if (hidden && !control.hidden) SGRGlassNoteLeaving(control);
+// The native header may show Edit before hiding Close (and may hide Clear
+// in the same pass). Pair only the two actual controls and schedule from
+// the outgoing control, so either visibility-update order works.
+static BOOL isQueueEdit(UIView *view) {
+    return SGClassIs(view.class, kPillButtonClass) &&
+        SGRFindByIdentifier(view, @"queue-edit-button", NULL) != nil;
 }
 
-static void editControlDidShow(UIView *control, BOOL was, BOOL hidden) {
-    if (hidden || !was || !sgr_sheetChromeRoot || !SGIsInside(control, sgr_sheetChromeRoot)) return;
-    SGRGlassMorphFromLeaving(control, ^UIView *(UIView *host) { return morphGlass(host); });
+static void editControlWillHide(UIView *control, BOOL hidden) {
+    if (!hidden || control.hidden || !sgr_sheetChromeRoot || !SGIsInside(control, sgr_sheetChromeRoot) ||
+        !control.window || control.bounds.size.width < 1) return;
+    BOOL close = [control.accessibilityIdentifier isEqualToString:@"queue-close-edit-button"];
+    if (!close && !isQueueEdit(control)) return;
+    SGRGlassNoteLeaving(control);
+    __weak UIView *weakRoot = sgr_sheetChromeRoot, *weakOutgoing = control;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *root = weakRoot, *outgoing = weakOutgoing;
+        if (!root.window || root != sgr_sheetChromeRoot || !outgoing.hidden || !SGIsInside(outgoing, root)) return;
+        [root layoutIfNeeded];
+        UIView *incoming = SGFirstView(root, ^BOOL(UIView *view) {
+            if (view == outgoing || view.bounds.size.width < 1) return NO;
+            BOOL matches = close ? isQueueEdit(view) : [view.accessibilityIdentifier isEqualToString:@"queue-close-edit-button"];
+            if (!matches) return NO;
+            for (UIView *ancestor = view; ancestor && ancestor != root; ancestor = ancestor.superview) {
+                if (ancestor.hidden || ancestor.alpha <= 0.01) return NO;
+            }
+            return YES;
+        });
+        if (incoming) SGRGlassMorphFromLeaving(incoming, ^UIView *(UIView *host) { return morphGlass(host); });
+    });
 }
 
 %hook _TtCOOO17NowPlaying_ECMKit11QueueHeader2UI7Private10PillButton
 - (void)setHidden:(BOOL)hidden {
-    UIView *pill = (UIView *)self;
-    BOOL was = pill.hidden;
-    editControlWillHide(pill, hidden);
+    editControlWillHide((UIView *)self, hidden);
     %orig;
-    editControlDidShow(pill, was, hidden);
 }
 %end
 
 %hook _TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary
 - (void)setHidden:(BOOL)hidden {
     UIView *button = (UIView *)self;
-    BOOL close = [button.accessibilityIdentifier isEqualToString:@"queue-close-edit-button"];
-    BOOL was = button.hidden;
-    if (close) editControlWillHide(button, hidden);
+    if ([button.accessibilityIdentifier isEqualToString:@"queue-close-edit-button"]) editControlWillHide(button, hidden);
     %orig;
-    if (close) editControlDidShow(button, was, hidden);
 }
 %end
 

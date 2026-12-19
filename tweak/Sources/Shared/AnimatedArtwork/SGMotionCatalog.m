@@ -21,18 +21,36 @@ static NSMutableArray<void (^)(NSString *)> *sg_tokenWaiting;
 static const NSTimeInterval kAlbumAnswerLife = 7 * 24 * 3600;
 
 static NSURL *albumAnswersFile(void) {
-    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
-    return [caches URLByAppendingPathComponent:@"Vitrine/Motion/album answers.plist"];
+    static NSURL *file;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+        file = [caches URLByAppendingPathComponent:@"Vitrine/Motion/album answers.plist"];
+    });
+    return file;
 }
 
 // Key to {url: the address, "" for none; at: when it was asked}.
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_albumAnswers;
 
+static void writeAlbumAnswersAsync(void) {
+    static dispatch_queue_t writeQueue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0);
+        writeQueue = dispatch_queue_create("spotifyglass.motion.answers", attr);
+    });
+    NSDictionary *snapshot = [sg_albumAnswers copy];
+    NSURL *file = albumAnswersFile();
+    dispatch_async(writeQueue, ^{
+        [NSFileManager.defaultManager createDirectoryAtURL:file.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        [snapshot writeToURL:file atomically:YES];
+    });
+}
+
 static void keepAlbumAnswer(NSString *key, NSURL *remote) {
     sg_albumAnswers[key] = @{@"url": remote.absoluteString ?: @"", @"at": NSDate.date};
-    NSURL *file = albumAnswersFile();
-    [NSFileManager.defaultManager createDirectoryAtURL:file.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    [sg_albumAnswers writeToURL:file atomically:YES];
+    writeAlbumAnswersAsync();
 }
 
 static void setUp(void) {
@@ -269,8 +287,12 @@ static const NSTimeInterval kCatalogPause = 600;
 static NSDate *sg_catalogPausedUntil;
 
 static NSString *escaped(NSString *value) {
-    NSCharacterSet *unreserved = [NSCharacterSet characterSetWithCharactersInString:
-        @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+    static NSCharacterSet *unreserved;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        unreserved = [NSCharacterSet characterSetWithCharactersInString:
+            @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+    });
     return [value stringByAddingPercentEncodingWithAllowedCharacters:unreserved] ?: @"";
 }
 
@@ -444,7 +466,7 @@ void SGMotionSetAlbumEdition(NSString *artist, NSString *album, NSString *editio
         [sg_waiting removeObjectForKey:kept];
         [sg_albumAnswers removeObjectForKey:kept];
     }
-    [sg_albumAnswers writeToURL:albumAnswersFile() atomically:YES];
+    writeAlbumAnswersAsync();
 }
 
 void SGMotionAlbumEditions(NSString *artist, NSString *album, void (^done)(NSArray<NSString *> *names)) {

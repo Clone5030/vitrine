@@ -131,13 +131,23 @@ static void closeUpTitle(UIView *header) {
 // the same clip, so the picture ends in a straight line well above the buttons. With the switch on,
 // the photo's lower part dissolves into a blurred copy of itself that reaches the header's bottom
 // and fades out there.
+
+// The blurred copy is drawn from a small version of the photo: blurred this much, the full size adds no detail
+// and only costs time. The sigma is scaled with the picture, so the look is the one a blur of the full size gives.
+static const CGFloat kBlurSide = 256;
+
 static UIImage *blurred(UIImage *image) {
     static CIContext *context;
-    if (!context) context = [CIContext contextWithOptions:nil];
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
     CIImage *input = [CIImage imageWithCGImage:image.CGImage];
     if (!input) return nil;
-    CIImage *output = [[input imageByClampingToExtent] imageByApplyingGaussianBlurWithSigma:MAX(input.extent.size.width / 18, 6)];
+    CGFloat sigma = MAX(input.extent.size.width / 18, 6);
+    CGFloat scale = MIN(1, kBlurSide / MAX(input.extent.size.width, input.extent.size.height));
+    if (scale < 1) input = [input imageByApplyingTransform:CGAffineTransformMakeScale(scale, scale)];
+    CIImage *output = [[input imageByClampingToExtent] imageByApplyingGaussianBlurWithSigma:sigma * scale];
     CGImageRef cg = [context createCGImage:[output imageByCroppingToRect:input.extent] fromRect:input.extent];
+    if (!cg) return nil;
     UIImage *result = [UIImage imageWithCGImage:cg];
     CGImageRelease(cg);
     return result;
@@ -179,23 +189,45 @@ static void applyPhotoFade(UIView *header) {
         objc_setAssociatedObject(header, &backdropKey, backdrop, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (header.subviews.firstObject != backdrop) [header insertSubview:backdrop atIndex:0];
-    if (source.image && objc_getAssociatedObject(header, &sourceKey) != source.image) {
-        UIImage *soft = blurred(source.image);
-        if (soft) {
-            objc_setAssociatedObject(header, &sourceKey, source.image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            backdrop.image = soft;
-        }
+    UIImage *image = source.image;
+    if (image && objc_getAssociatedObject(header, &sourceKey) != image) {
+        // The blur runs off the main thread. The photo is kept under sourceKey while it runs, so later layout
+        // passes do not start it again, and its result is shown only if the header still holds that photo.
+        // Until then the backdrop keeps what it showed, as it does while the photo loads.
+        objc_setAssociatedObject(header, &sourceKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        __weak UIView *weakHeader = header;
+        __weak UIImageView *weakBackdrop = backdrop;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            UIImage *soft = blurred(image);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIView *liveHeader = weakHeader;
+                UIImageView *liveBackdrop = weakBackdrop;
+                if (!liveHeader || !liveBackdrop || objc_getAssociatedObject(liveHeader, &sourceKey) != image) return;
+                // A photo that could not be blurred leaves no backdrop, and is not tried again at every layout.
+                liveBackdrop.image = soft;
+            });
+        });
     }
 
+    // Every layout of the header comes here, so only a changed value is written.
+    static NSArray<NSNumber *> *backdropStops, *clipStops;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        backdropStops = @[@0, @0.7, @1];
+        clipStops = @[@0, @0.55, @1];
+    });
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     CGRect photo = [artwork convertRect:artwork.bounds toView:header];
     CGFloat side = MAX(CGRectGetWidth(photo), CGRectGetHeight(header.bounds));
-    backdrop.frame = CGRectMake(CGRectGetMidX(photo) - side / 2, 0, side, CGRectGetHeight(header.bounds));
-    backdrop.subviews.firstObject.frame = backdrop.bounds;
-    backdrop.alpha = MIN(1, MAX(0, artwork.alpha));
-    fadeMask(backdrop.layer, @[@0, @0.7, @1]);
-    fadeMask(clip.layer, @[@0, @0.55, @1]);
+    CGRect frame = CGRectMake(CGRectGetMidX(photo) - side / 2, 0, side, CGRectGetHeight(header.bounds));
+    if (!CGRectEqualToRect(backdrop.frame, frame)) backdrop.frame = frame;
+    UIView *shade = backdrop.subviews.firstObject;
+    if (!CGRectEqualToRect(shade.frame, backdrop.bounds)) shade.frame = backdrop.bounds;
+    CGFloat alpha = MIN(1, MAX(0, artwork.alpha));
+    if (backdrop.alpha != alpha) backdrop.alpha = alpha;
+    fadeMask(backdrop.layer, backdropStops);
+    fadeMask(clip.layer, clipStops);
     [CATransaction commit];
 }
 
@@ -210,11 +242,13 @@ static void applyPhotoFade(UIView *header) {
 
 // The buttons arrive after the header has laid out, and a row that keeps its size never lays the
 // header out again.
+static Class sg_imageHeaderClass;
+
 %hook UIStackView
 - (void)layoutSubviews {
     %orig;
     UIView *header = self.superview;
-    if (!SGClassNamed(header.class, @"ImageHeaderKit")) return;
+    if (!sg_imageHeaderClass || ![header isKindOfClass:sg_imageHeaderClass]) return;
     applyHeader(header);
     closeUpTitle(header);
 }
@@ -268,7 +302,7 @@ static BOOL sectionHidden(NSString *title) {
     for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
         NSString *wanted = sections[i].title;
         BOOL match = sections[i].prefix
-            ? [title.lowercaseString hasPrefix:wanted.lowercaseString]
+            ? [title rangeOfString:wanted options:NSCaseInsensitiveSearch | NSAnchoredSearch].location != NSNotFound
             : [title caseInsensitiveCompare:wanted] == NSOrderedSame;
         if (match) return SGHidden(sections[i].key);
     }
@@ -282,6 +316,19 @@ static BOOL anySectionSwitch(void) {
     return NO;
 }
 
+static NSNumber *cellKey(NSInteger section, NSInteger item) {
+    return @(((uint64_t)(uint32_t)section << 32) | (uint32_t)item);
+}
+
+static BOOL onArtistList(UICollectionView *list) {
+    static char kOnArtistListKey;
+    NSNumber *cached = objc_getAssociatedObject(list, &kOnArtistListKey);
+    if (cached) return cached.boolValue;
+    BOOL on = onArtistPage(list);
+    if (list.window) objc_setAssociatedObject(list, &kOnArtistListKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return on;
+}
+
 // The heading's title, or @"" for a cell that is not a heading.
 static NSString *headingIn(UIView *cell) {
     __block NSString *title = nil;
@@ -292,8 +339,8 @@ static NSString *headingIn(UIView *cell) {
     return title ?: @"";
 }
 
-// Per list: index path -> heading title, @"" for every other cell sized so far.
-static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionView *list) {
+// Per list: packed (section, item) -> heading title, @"" for every other cell sized so far.
+static NSMutableDictionary<NSNumber *, NSString *> *headingsOf(UICollectionView *list) {
     static char key;
     NSMutableDictionary *headings = objc_getAssociatedObject(list, &key);
     if (!headings) {
@@ -305,18 +352,12 @@ static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionVi
 
 // The title of the section the cell falls under; nil above the first heading, or where a cell
 // between it and its heading has not been sized yet.
-static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSIndexPath *, NSString *> *headings) {
+static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString *> *headings) {
+    NSInteger section = path.section;
     for (NSInteger item = path.item; item >= 0; item--) {
-        NSString *title = headings[[NSIndexPath indexPathForItem:item inSection:path.section]];
+        NSString *title = headings[cellKey(section, item)];
         if (!title) return nil;
         if (title.length) return title;
-    }
-    return nil;
-}
-
-static UICollectionView *listOf(UIView *cell) {
-    for (UIView *v = cell.superview; v; v = v.superview) {
-        if ([v isKindOfClass:UICollectionView.class]) return (UICollectionView *)v;
     }
     return nil;
 }
@@ -324,18 +365,18 @@ static UICollectionView *listOf(UIView *cell) {
 static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
     BOOL hideLiked = SGHidden(SGHideArtistLikedSongs), anySection = anySectionSwitch();
     if (!hideLiked && !anySection) return NO;
+    UICollectionView *list = nil;
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides
+        if (!list && [v isKindOfClass:UICollectionView.class]) list = (UICollectionView *)v;
     }
-    if (!onArtistPage(cell)) return NO;
+    if (!list || !onArtistList(list)) return NO;
     static char likedKey;
     if (hideLiked && SGFindIdentifier(cell, @"Components.UI.LikedSongs.Row", &likedKey)) return YES;
     if (!anySection || !path) return NO;
 
-    UICollectionView *list = listOf(cell);
-    if (!list) return NO;
     NSMutableDictionary *headings = headingsOf(list);
-    headings[path] = headingIn(cell);
+    headings[cellKey(path.section, path.item)] = headingIn(cell);
     NSString *section = sectionOf(path, headings);
     return section && sectionHidden(section);
 }
@@ -354,6 +395,7 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
 
 %ctor {
     if (!SGNativeUI()) return;
+    sg_imageHeaderClass = NSClassFromString(@"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView");
     %init;
     SGRequireClasses(@[
         @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView",

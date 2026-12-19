@@ -71,6 +71,7 @@ typedef struct {
     SGMusicBiquad lowPass[2], highPass[2], midPass[2];
     SGMusicBand kick, snap, mid;   // the bass, the top, and the middle (only its average is read)
     double bassEnvelope, brightness;
+    double brightnessDecay, bassAttackDecay, bassReleaseDecay;
     int levelCountdown;
     int sinceKick;        // hops since the bass last hit
 } SGMusicAnalyzer;

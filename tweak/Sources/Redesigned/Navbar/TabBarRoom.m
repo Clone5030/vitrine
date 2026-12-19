@@ -42,7 +42,7 @@ void SGRHoldHomeForModSettings(UIView *stockBar) {
 // the now playing bar, the pages and the hide out for the glass bar itself, and moves them all with the
 // message bar. The capsule bar below iOS 26 is a UITabBar too and is given its room the same way.
 static const CGFloat kStockRow = 49;
-static CGFloat sg_room, sg_glassHeight;
+static CGFloat sg_room, sg_glassHeight, sg_roomInset = -1;
 
 CGFloat SGRTabBarRoom(void) {
     return sg_room;
@@ -51,24 +51,48 @@ CGFloat SGRTabBarRoom(void) {
 // UIKit asks for 62 + max(21, inset) on a phone with a home button, max(83, 49 + inset) on a Face ID
 // phone, by the safe area of the view the bar stands in. The bar's host keeps the room out of that; if
 // it ever reached the bar again, the bar would ask for more room every pass, so what it asks for with
-// no room made is what is kept.
+// no room made is what is kept. The height is measured and cached once from the expanded full bar on screen
+// (and room adjustments freeze while minimized unless the underlying external safe area changes): a minimized bar
+// holds fewer items and asks for another height, and changing room mid-minimize feeds back into
+// -[UIScrollView setContentOffset:].
 CGFloat SGRTabBarGlassHeight(UITabBar *bar, UIView *stockBar) {
-    if (sg_room < 0.5 || sg_glassHeight <= 0) sg_glassHeight = [bar sizeThatFits:CGSizeMake(stockBar.bounds.size.width, kStockRow)].height;
-    return sg_glassHeight;
+    if (sg_glassHeight > 0) return sg_glassHeight;
+    if (bar && !SGRTabBarMinimized() && !SGRTabBarMinimizedTarget()) {
+        CGFloat w = stockBar.bounds.size.width > 0 ? stockBar.bounds.size.width : 390.0;
+        CGFloat height = [bar sizeThatFits:CGSizeMake(w, kStockRow)].height;
+        if (height > 0 && bar.window && bar.items.count > 0) sg_glassHeight = height;
+        else if (height > 0) return height;
+    }
+    return sg_glassHeight > 0 ? sg_glassHeight : 83.0;
 }
 
 void SGRMakeTabBarRoom(UIViewController *container, UIView *stockBar, UITabBar *bar) {
     if (!bar.window || !container.isViewLoaded || ![stockBar isDescendantOfView:container.view]) return;
+    static BOOL sg_makingRoom;
+    if (sg_makingRoom) return;
+    // Never mutate safe area insets during a minimize transition or while minimized unless the external safe area changed.
+    if (SGRTabBarIsTransitioning()) return;
+    sg_makingRoom = YES;
     UIEdgeInsets extra = container.additionalSafeAreaInsets;
     CGFloat inset = container.view.safeAreaInsets.bottom - extra.bottom;
+    if ((SGRTabBarMinimized() || SGRTabBarMinimizedTarget()) && (sg_roomInset < 0 || fabs(inset - sg_roomInset) < 0.5)) {
+        if (sg_roomInset < 0) sg_roomInset = inset;
+        sg_makingRoom = NO;
+        return;
+    }
+    sg_roomInset = inset;
     CGFloat height = SGRTabBarGlassHeight(bar, stockBar);
     // Spotify's regular width bar is a fixed 76 pt that ignores the inset.
     BOOL compact = container.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact;
     CGFloat room = compact ? MAX(0, ceil(height - kStockRow - inset)) : 0;
-    if (fabs(extra.bottom - room) < 0.5) return;
+    if (fabs(extra.bottom - room) < 0.5) {
+        sg_makingRoom = NO;
+        return;
+    }
     sg_room = extra.bottom = room;
     container.additionalSafeAreaInsets = extra;
     SGLog(@"tab bar: %.0f pt of room made under Spotify's bar for the glass bar's %.0f, over an inset of %.0f", room, height, inset);
+    sg_makingRoom = NO;
 }
 
 #pragma mark - Create's menu

@@ -71,7 +71,7 @@ jobs:
         run: rm -rf -- "$GITHUB_WORKSPACE/vendor/vitrine-pixie"
 
       - name: Build the IPA
-        run: make release PIXIE=0
+        run: make release
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
           SG_RUN_ID: ${{ github.run_id }}
@@ -85,8 +85,9 @@ jobs:
           paths = glob.glob('out/*.ipa')
           if len(paths) != 1:
               raise SystemExit('Expected exactly one IPA')
+          forbidden = ('pixie', 'nativedownloads', 'spotifyaudioprobe')
           with zipfile.ZipFile(paths[0]) as ipa:
-              if any('pixie' in n.lower() or 'nativedownloads' in n.lower() for n in ipa.namelist()):
+              if any(any(term in n.lower() for term in forbidden) for n in ipa.namelist()):
                   raise SystemExit('Optional downloads companion was present; refusing to deliver')
           PYTHON
 

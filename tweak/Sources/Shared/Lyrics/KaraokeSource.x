@@ -17,22 +17,26 @@
 #import "Headers/SPTPlayer.h"
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
+#import "Core/SGLRU.h"
 
 static const NSUInteger kKeptTracks = 40;
 static const NSUInteger kSeenTracks = 200;
+// Seen tracks let go of together, so the metadata notes of every track are emptied once per batch, not per track.
+static const NSUInteger kSeenSlack = 50;
 // A track whose request was lost may be asked for again after this long, twice as long after each loss
 // in a row up to the most: soon enough for the song still playing, not so soon that a busy server is pressed.
 static const NSTimeInterval kRetryPause = 10, kRetryPauseMost = 60;
 // What spclient needs from a request to answer it as the signed-in app.
 static NSString *const kSpclientHeaders[] = {@"authorization", @"client-token", @"app-platform", @"spotify-app-version", @"user-agent", @"accept-language"};
 
-static NSMutableDictionary<NSString *, NSArray<SGKaraokeLine *> *> *sg_lyrics;
+static SGLRU<NSString *, NSArray<SGKaraokeLine *> *> *sg_lyrics;   // least recently used go first (setUp below)
 static NSMutableSet<NSString *> *sg_requested;
 // Of those, the ones with a request still out or waiting out its pause. A full cache spares their lines
 // and leaves them asked for, so no second request runs beside the first.
 static NSMutableSet<NSString *> *sg_asking;
 static NSMutableDictionary<NSString *, NSNumber *> *sg_losses;   // requests lost in a row, by track
 static NSMutableSet<NSString *> *sg_looking;   // asked of the sources or spclient right now (SGKaraokeLooking)
+static NSMutableSet<NSString *> *sg_askAfter;  // of those, the ones SGKaraokeAskAgain asked again, once the look ends
 static NSDictionary<NSString *, NSString *> *sg_spclientHeaders;
 static NSMutableArray<void (^)(NSDictionary<NSString *, NSString *> *)> *sg_headersWaiting;   // SGSpclientHeaders
 static __weak id sg_player;
@@ -40,8 +44,8 @@ static __weak id sg_player;
 // playing at the moment it is asked: a lyrics request routinely lands a beat before the player
 // moves on to its track. The last object seen is kept by pointer so the check on each call is free,
 // and its id behind it, since the player hands out a fresh object with every state it reports.
-static NSMutableDictionary<NSString *, SPTPlayerTrack *> *sg_seenTracks;
-static __weak SPTPlayerTrack *sg_lastSeen;
+static SGLRU<NSString *, SPTPlayerTrack *> *sg_seenTracks;
+static SPTPlayerTrack *sg_lastSeen;
 static NSString *sg_lastSeenID;
 static BOOL sg_ownSources;   // a source of the mod's answers the color-lyrics request, not Spotify
 static char kBodyKey;
@@ -64,28 +68,69 @@ static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
     objc_setAssociatedObject(task, &kHeadersReadKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     NSURLRequest *request = task.currentRequest;
     if (![request.URL.host containsString:@"spclient"]) return;
-    NSMutableDictionary<NSString *, NSString *> *all = [NSMutableDictionary dictionary];
-    [session.configuration.HTTPAdditionalHeaders enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL *stop) {
-        if ([key isKindOfClass:NSString.class] && [value isKindOfClass:NSString.class]) all[[key lowercaseString]] = value;
-    }];
-    [request.allHTTPHeaderFields enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *value, BOOL *stop) {
-        all[key.lowercaseString] = value;
-    }];
-    if (!all[@"authorization"]) return;
-    NSMutableDictionary<NSString *, NSString *> *headers = [NSMutableDictionary dictionary];
+    NSDictionary *additional = session.configuration.HTTPAdditionalHeaders;
+    NSString *auth = [request valueForHTTPHeaderField:@"authorization"] ?: additional[@"authorization"];
+    if (!auth) {
+        for (id key in additional) {
+            if ([key isKindOfClass:NSString.class] && [key caseInsensitiveCompare:@"authorization"] == NSOrderedSame
+                && [additional[key] isKindOfClass:NSString.class]) {
+                auth = additional[key];
+                break;
+            }
+        }
+    }
+    if (!auth) return;
+    // Every spclient request comes here, and most carry the headers the last one did: check against `last`
+    // directly before allocating a dictionary.
+    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    static NSDictionary<NSString *, NSString *> *last;
+    NSString *vals[sizeof(kSpclientHeaders) / sizeof(*kSpclientHeaders)];
     for (NSUInteger i = 0; i < sizeof(kSpclientHeaders) / sizeof(*kSpclientHeaders); i++) {
         NSString *name = kSpclientHeaders[i];
-        if (all[name]) headers[name] = all[name];
+        NSString *val = [request valueForHTTPHeaderField:name];
+        if (!val && additional.count) {
+            id raw = additional[name];
+            if ([raw isKindOfClass:NSString.class]) val = raw;
+            else {
+                for (id key in additional) {
+                    if ([key isKindOfClass:NSString.class] && [key caseInsensitiveCompare:name] == NSOrderedSame
+                        && [additional[key] isKindOfClass:NSString.class]) {
+                        val = additional[key];
+                        break;
+                    }
+                }
+            }
+        }
+        vals[i] = val;
     }
+    os_unfair_lock_lock(&lock);
+    BOOL same = last != nil;
+    if (same) {
+        for (NSUInteger i = 0; i < sizeof(kSpclientHeaders) / sizeof(*kSpclientHeaders); i++) {
+            NSString *prev = last[kSpclientHeaders[i]];
+            if (vals[i] != prev && ![vals[i] isEqualToString:prev]) { same = NO; break; }
+        }
+    }
+    if (same) {
+        os_unfair_lock_unlock(&lock);
+        return;
+    }
+    NSMutableDictionary<NSString *, NSString *> *headers = [NSMutableDictionary dictionary];
+    for (NSUInteger i = 0; i < sizeof(kSpclientHeaders) / sizeof(*kSpclientHeaders); i++) {
+        if (vals[i]) headers[kSpclientHeaders[i]] = vals[i];
+    }
+    NSDictionary<NSString *, NSString *> *fresh = [headers copy];
+    last = fresh;
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL first = !sg_spclientHeaders;
-        sg_spclientHeaders = headers;
+        sg_spclientHeaders = fresh;
         NSArray *waiting = sg_headersWaiting;
         sg_headersWaiting = nil;
-        for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(headers);
+        for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(fresh);
         // A look made before this had nothing to ask Spotify with, and the readers ask again only slowly.
         if (first) askForPlaying();
     });
+    os_unfair_lock_unlock(&lock);
 }
 
 void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers)) {
@@ -125,30 +170,29 @@ static void translate(NSString *track) {
 
 NSNotificationName const SGKaraokeLinesKeptNotification = @"spotifyglass.karaoke.linesKept";
 
-// Main queue only.
+// Main queue only. At each look's end (and at each keep): a track asked again while its look was out is asked
+// again now, though not from inside the look's end, which still has its answer to put away and may ask Spotify next.
 static void announce(NSString *track) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
+    if (!track || ![sg_askAfter containsObject:track]) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // Left noted while a look is out again (Spotify asked next for timing): its end announces once more.
+        if (![sg_askAfter containsObject:track] || SGKaraokeLooking(track)) return;
+        // Taken off first: SGKaraokeAskAgain announces too.
+        [sg_askAfter removeObject:track];
+        // The look that ended kept its answer with the sources, which the fresh ask must not get back.
+        SGLyricsRestoreKept(track, nil);
+        SGKaraokeAskAgain(track);
+    });
 }
 
 BOOL SGKaraokeLooking(NSString *trackID) {
     return trackID && [sg_looking containsObject:trackID];
 }
 
-// Main queue only. A full cache is emptied but for the track playing, the one up next and those still
-// being asked for; what goes can be asked for again.
+// Main queue only. Past kKeptTracks the track used least recently goes, but never the track playing, the one up
+// next or one still being asked for (sg_lyrics.spare); what goes is no longer requested, so it can be asked for again.
 static void keep(NSString *track, NSArray<SGKaraokeLine *> *lines) {
-    if (sg_lyrics.count >= kKeptTracks && !sg_lyrics[track]) {
-        NSMutableSet<NSString *> *spared = [sg_asking mutableCopy];
-        SPTPlayerState *state = playerState();
-        NSString *playing = idOf(state.track), *next = idOf(upNextIn(state));
-        if (playing) [spared addObject:playing];
-        if (next) [spared addObject:next];
-        for (NSString *kept in sg_lyrics.allKeys) {
-            if ([spared containsObject:kept]) continue;
-            [sg_lyrics removeObjectForKey:kept];
-            [sg_requested removeObject:kept];
-        }
-    }
     sg_lyrics[track] = SGKaraokeInTimeOrder(lines);
     if (lines.count) translate(track);
     announce(track);
@@ -170,7 +214,9 @@ static void completed(NSURLSessionTask *task, NSError *error) {
     NSMutableData *body = objc_getAssociatedObject(task, &kBodyKey);
     if (!body) {
         NSString *path = task.currentRequest.URL.path;
-        if (!sg_ownSources && [path.lowercaseString containsString:@"lyrics"]) SGLog(@"karaoke: lyrics request not read: %@ (error %@)", path, error);
+        if (!sg_ownSources && path && [path rangeOfString:@"lyrics" options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            SGLog(@"karaoke: lyrics request not read: %@ (error %@)", path, error);
+        }
         return;
     }
     objc_setAssociatedObject(task, &kBodyKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -301,10 +347,14 @@ static BOOL requestFromSpotify(NSString *trackID) {
     return YES;
 }
 
-// Main queue only. The track's lines are forgotten, but for a look still out, and the track playing is asked
-// for again as on a first play.
+// Main queue only. The track's lines are forgotten, and the track playing is asked for again as on a first play.
+// A look still out would put its answer away after that, so the track is noted and asked again as it ends (announce).
 void SGKaraokeAskAgain(NSString *trackID) {
-    if (!trackID || [sg_looking containsObject:trackID]) return;
+    if (!trackID) return;
+    if ([sg_looking containsObject:trackID]) {
+        [sg_askAfter addObject:trackID];
+        return;
+    }
     [sg_lyrics removeObjectForKey:trackID];
     [sg_requested removeObject:trackID];
     [sg_asking removeObject:trackID];
@@ -369,7 +419,9 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
     [sg_asking addObject:trackID];
     [sg_looking addObject:trackID];
     void (^answered)(SGLyricsResult *) = ^(SGLyricsResult *lyrics) {
-        [sg_looking removeObject:trackID];
+        // The look is over here, except while Pixie's saved lines are read below: the track stays in sg_looking
+        // until their callback runs, so SGKaraokeAskAgain waits for them.
+        if (lyrics.karaokeLines || local) [sg_looking removeObject:trackID];
         if (lyrics.karaokeLines) {
             [sg_asking removeObject:trackID];
             [sg_losses removeObjectForKey:trackID];
@@ -386,6 +438,25 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
             announce(trackID);
             return;
         }
+        // No source answered, as offline: a song Pixie downloaded has the lines saved for it, kept and credited as a
+        // source's answer is. Then Spotify is asked as below (for timing, when the saved lines have none).
+        if (!lyrics.karaokeLines && SGPixieSavedLines(trackID, ^(NSArray<SGKaraokeLine *> *saved, NSString *provider) {
+                [sg_looking removeObject:trackID];
+                BOOL kept = saved.count && !sg_lyrics[trackID];
+                if (kept) {
+                    keep(trackID, saved);
+                    SGLyricsSetCredit(trackID, provider);
+                }
+                [sg_asking removeObject:trackID];
+                [sg_requested removeObject:trackID];
+                if (saved.count && SGKaraokeLinesTiming(saved) != SGKaraokeTimingNone) {
+                    // The look ends here; keep announced it, else it is announced now (a re-ask noted meanwhile).
+                    if (!kept) announce(trackID);
+                    return;
+                }
+                if (!requestFromSpotify(trackID)) announce(trackID);
+            })) return;
+        [sg_looking removeObject:trackID];
         [sg_asking removeObject:trackID];
         [sg_requested removeObject:trackID];
         // Spotify is asked next, so the look goes on; with nothing to ask it with, it is over.
@@ -508,19 +579,11 @@ static NSString *idOf(SPTPlayerTrack *track) {
     return trackID;
 }
 
-// Tracks come in from the player and from every list that reads their metadata, so when the table
-// is full it is emptied, all but the track playing, whose name the next lyrics request needs.
+// Tracks come in from the player and from every list that reads their metadata. Past kSeenTracks the ones seen least
+// recently go, kSeenSlack at a time; the track playing stays (SGLRUSetPlaying in seen()), since seen()
+// remembers it only when it changes.
 static void remember(SPTPlayerTrack *track, NSString *trackID) {
-    @synchronized (sg_seenTracks) {
-        if (sg_seenTracks.count >= kSeenTracks) {
-            [sg_seenTracks removeAllObjects];
-            SGLyricsNotesEmptied();
-            SPTPlayerTrack *playing = sg_lastSeen;
-            NSString *playingID = playing ? idOf(playing) : nil;
-            if (playingID) sg_seenTracks[playingID] = playing;
-        }
-        sg_seenTracks[trackID] = track;
-    }
+    @synchronized (sg_seenTracks) { sg_seenTracks[trackID] = track; }
 }
 
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) {
@@ -543,7 +606,14 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
     BOOL local = SGLocalFileIs(trackID);
     if (local) dispatch_async(dispatch_get_main_queue(), ^{ SGKaraokeRequestLyrics(trackID); });
     if (!sg_ownSources) return;
-    if (!local) SGLyricsPrefetch(trackID);
+    if (!local) {
+        SGLyricsPrefetch(trackID);
+        // Spotify asks for lyrics only online: offline it reads a downloaded song's from its own table and sends
+        // nothing for LyricsHook to answer, so the lines (and the lyrics button) never came. The track playing is
+        // asked for here, as when the app comes back (askForPlaying); it joins the walk just begun. Only with Pixie's
+        // offline lyrics: without them there are no saved lines to show, and nothing changes.
+        if (SGPixieOfflineLyricsOn()) dispatch_async(dispatch_get_main_queue(), ^{ askForPlaying(); });
+    }
     SPTPlayerTrack *next = upNextIn(state);
     NSString *nextID = idOf(next);
     if (!nextID || [nextID isEqualToString:trackID]) return;
@@ -563,6 +633,7 @@ static void seen(SPTPlayerState *state) {
         trackID = idOf(track);
         if (!trackID || [trackID isEqualToString:sg_lastSeenID]) return;
         sg_lastSeenID = trackID;
+        SGLRUSetPlaying(trackID);
     }
     remember(track, trackID);
     prefetch(track, trackID, state);
@@ -653,12 +724,23 @@ static void askForPlaying(void) {
         %init(SGSpclientHeadersOnly);
         return;
     }
-    sg_seenTracks = [NSMutableDictionary dictionary];
-    sg_lyrics = [NSMutableDictionary dictionary];
+    sg_seenTracks = [[SGLRU alloc] initWithLimit:kSeenTracks];
+    sg_seenTracks.slack = kSeenSlack;
+    // The metadata hook remembers a track again only after SGLyricsNotesEmptied, so a batch let go must say so. Each
+    // call makes every track's -metadata note rebuild, so it comes once per batch of kSeenSlack, not per track.
+    sg_seenTracks.trimmed = ^{ SGLyricsNotesEmptied(); };
+    sg_lyrics = [[SGLRU alloc] initWithLimit:kKeptTracks];
+    sg_lyrics.spare = ^BOOL(NSString *track, NSArray<SGKaraokeLine *> *lines) {
+        if ([sg_asking containsObject:track]) return YES;
+        SPTPlayerState *state = playerState();
+        return [track isEqualToString:idOf(state.track)] || [track isEqualToString:idOf(upNextIn(state))];
+    };
+    sg_lyrics.evicted = ^(NSString *track, NSArray<SGKaraokeLine *> *lines) { [sg_requested removeObject:track]; };
     sg_requested = [NSMutableSet set];
     sg_asking = [NSMutableSet set];
     sg_losses = [NSMutableDictionary dictionary];
     sg_looking = [NSMutableSet set];
+    sg_askAfter = [NSMutableSet set];
     sg_ownSources = SGLyricsEnabled();
     // A rename gives the file playing a new lyrics key at once, with no new state from the player to
     // bring it here, so the new key is asked for now; the redesign's lyrics view shows what comes in.

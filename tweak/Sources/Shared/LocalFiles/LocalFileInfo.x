@@ -20,9 +20,10 @@
 #import "Shared/Player/PlayerState.h"
 #import "LocalFiles.h"
 
-static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
-    NSDictionary *edit = SGLocalFileEditFor(uri);
-    if (!edit) return metadata;
+// The edit is taken from `edits`, the table the caller keeps its result with.
+static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri, NSDictionary *edits) {
+    NSDictionary *edit = edits[uri];
+    if (![edit isKindOfClass:NSDictionary.class]) return metadata;
     NSMutableDictionary *edited = metadata ? [metadata mutableCopy] : [NSMutableDictionary dictionary];
     if ([edit[@"title"] length]) edited[@"title"] = edit[@"title"];
     if ([edit[@"artist"] length]) edited[@"artist_name"] = edit[@"artist"];
@@ -78,16 +79,39 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri) {
 
 #pragma mark - hooks
 
+// A local track's edited metadata, kept on the track with the dictionary and the table of edits it was made from.
+@interface SGLocalFileEdited : NSObject {
+    @public
+    NSDictionary *metadata, *edits, *result;
+}
+@end
+@implementation SGLocalFileEdited
+@end
+
 %hook SPTPlayerTrack
 - (NSDictionary *)metadata {
     NSDictionary *metadata = %orig;
+    if (!SGHasLocalFileEdits()) return metadata;
     // Read for every track many times a second, and a track keeps its URI: whether it is a local file is kept on it.
     static char kLocalKey;
     NSNumber *local = objc_getAssociatedObject(self, &kLocalKey);
     if (local && !local.boolValue) return metadata;
-    NSString *uri = SGURIString(self.URI);
-    if (!local) objc_setAssociatedObject(self, &kLocalKey, local = @(SGLocalFileIs(uri)), OBJC_ASSOCIATION_RETAIN);
-    return local.boolValue ? withEdit(metadata, uri) : metadata;
+    if (!local) objc_setAssociatedObject(self, &kLocalKey, local = @(SGLocalFileIs(SGURIString(self.URI))), OBJC_ASSOCIATION_RETAIN);
+    if (!local.boolValue) return metadata;
+    // The edited copy is made once and handed out again while Spotify hands out the same dictionary and no edit
+    // was stored since: the table of edits is replaced whole on every store (LocalFiles.h).
+    static char kEditedKey;
+    NSDictionary *edits = SGLocalFileEditsTable();
+    SGLocalFileEdited *kept = objc_getAssociatedObject(self, &kEditedKey);
+    if (kept && kept->metadata == metadata && kept->edits == edits) return kept->result;
+    kept = [SGLocalFileEdited new];
+    kept->metadata = metadata;
+    kept->edits = edits;
+    NSDictionary *edited = withEdit(metadata, SGURIString(self.URI), edits);
+    // An edited copy is handed out again, so it is made as unchangeable as the dictionary Spotify hands out.
+    kept->result = edited == metadata ? metadata : [edited copy];
+    objc_setAssociatedObject(self, &kEditedKey, kept, OBJC_ASSOCIATION_RETAIN);
+    return kept->result;
 }
 %end
 

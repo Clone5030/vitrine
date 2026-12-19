@@ -5,6 +5,10 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 
+// The held Music lens was 116.667 x 70 versus 100.667 x 54 at rest.
+// Keep this independent of the platter and shared by all lens tracks.
+#define SGRLegacyLensLiftWidth 16.0
+#define SGRLegacyLensLiftOutset 8.0
 #define SGRLegacyHeldMagnification 0.92
 #define SGRLegacyHeldBlur 0.08
 #define SGRLegacyHeldBend 1.14

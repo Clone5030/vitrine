@@ -177,6 +177,8 @@ void SGRPlayerLyricsChanged(void) {
     [glyph.glyph setSymbol:open ? kLyricsSymbolOpen : kLyricsSymbol animated:animated];
     void (^mark)(void) = ^{
         glyph.enabled = enabled;
+        // After -setEnabled:, which writes the traits afresh: VoiceOver hears the open lyrics as the filled glyph shows them.
+        glyph.accessibilityTraits = (glyph.accessibilityTraits & ~UIAccessibilityTraitSelected) | (open ? UIAccessibilityTraitSelected : 0);
         glyph.glyph.tintColor = open ? SGRPrimary() : SGRSecondary();
         if (SGRPlayerSpotifyIcons())
             SGRPlayerEncoreGlyphIn(glyph, open ? @"quoteActive" : @"quote");
@@ -599,17 +601,26 @@ void SGRPlayerAppleMiniConnectIn(UIView *bar) {
 // of the row's other two; Spotify's own views inside still handle them. The square is kept on that view, and
 // its class answers from it, as it does for every other view of the class.
 static char kConnectHitKey;
-static NSMutableDictionary<NSString *, NSValue *> *sg_origPointInside;   // class name -> original IMP
+typedef struct { Class cls; IMP orig; } SGConnectHook;
+static SGConnectHook sg_connectHooks[8];
+static NSUInteger sg_connectHookCount;
+
+static IMP origPointInsideFor(Class cls) {
+    for (NSUInteger i = 0; i < sg_connectHookCount; i++) {
+        if (sg_connectHooks[i].cls == cls) return sg_connectHooks[i].orig;
+    }
+    return NULL;
+}
 
 static BOOL connectPointInside(UIView *self, SEL _cmd, CGPoint point, UIEvent *event) {
     NSValue *square = objc_getAssociatedObject(self, &kConnectHitKey);
     if (square) return CGRectContainsPoint(square.CGRectValue, point);
     // The nearest hooked class up the chain holds the original this view would have run.
     for (Class cls = self.class; cls; cls = class_getSuperclass(cls)) {
-        NSValue *orig = sg_origPointInside[NSStringFromClass(cls)];
+        IMP orig = origPointInsideFor(cls);
         // A subclass hooked after its parent got the parent's hook as its original; that one is skipped.
-        if (orig && orig.pointerValue != (void *)connectPointInside)
-            return ((BOOL (*)(UIView *, SEL, CGPoint, UIEvent *))orig.pointerValue)(self, _cmd, point, event);
+        if (orig && orig != (IMP)connectPointInside)
+            return ((BOOL (*)(UIView *, SEL, CGPoint, UIEvent *))orig)(self, _cmd, point, event);
     }
     return NO;
 }
@@ -617,12 +628,11 @@ static BOOL connectPointInside(UIView *self, SEL _cmd, CGPoint point, UIEvent *e
 void SGRPlayerCoverConnect(UIView *arranged, UIView *glyph) {
     if (!arranged || !glyph) return;
     // The ordinary footer and the DJ's can hand over views of different classes; each class is hooked once.
-    if (!sg_origPointInside) sg_origPointInside = [NSMutableDictionary new];
-    NSString *name = NSStringFromClass(arranged.class);
-    if (!sg_origPointInside[name]) {
+    Class cls = arranged.class;
+    if (!origPointInsideFor(cls) && sg_connectHookCount < sizeof(sg_connectHooks) / sizeof(sg_connectHooks[0])) {
         IMP orig = NULL;
-        MSHookMessageEx(arranged.class, @selector(pointInside:withEvent:), (IMP)connectPointInside, &orig);
-        sg_origPointInside[name] = [NSValue valueWithPointer:(void *)orig];
+        MSHookMessageEx(cls, @selector(pointInside:withEvent:), (IMP)connectPointInside, &orig);
+        sg_connectHooks[sg_connectHookCount++] = (SGConnectHook){cls, orig};
     }
     CGRect drawn = [glyph convertRect:glyph.bounds toView:arranged];
     CGRect square = CGRectMake(CGRectGetMidX(drawn) - 22, CGRectGetMidY(drawn) - 22, 44, 44);

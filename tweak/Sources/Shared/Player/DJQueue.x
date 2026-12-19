@@ -12,8 +12,8 @@
 // (ESPGetStateRequest.nextTracksCap), two at first; it is raised here so the state's future is the whole segment. The
 // subscription is made once, at launch, before any context is known. Scoping it by the
 // *current* state would permanently leave DJ with two tracks when playback starts later;
-// do not do so. Only a request carrying an explicit context can be scoped. Remaining
-// context-free subscriptions retain the larger cap outside DJ (see docs/pr227-getstate-cap-measurement.md). The core gives no more than one segment whatever the cap (9.1.90: with a
+// do not do so. No request names its context (9.1.90), so every one is raised, and the
+// subscriptions keep the larger cap outside DJ (see docs/pr227-getstate-cap-measurement.md). The core gives no more than one segment whatever the cap (9.1.90: with a
 // cap of 80 the DJ's future was its 4 tracks and 2 voices); the next segment is made when the core comes to the last
 // track of this one. The core asks for it itself: the app gives it no context page then (no play, updateContext or
 // updateContextPage, 9.1.90), so there is nothing here to ask it earlier with.
@@ -195,11 +195,17 @@ static void drawNewSegmentButton(UIView *page) {
     static BOOL drawing;
     if (!page || drawing) return;
     drawing = YES;
+    // Outside the DJ's session, or with the button switched off, the page is not walked for Edit: a hidden
+    // button is drawn without it.
+    if (!(SGEnabled(SGKeyDJQueuePickButton) && sDJActive && isDJSession(SGPlayerState()))) {
+        hideNextDJSet(page);
+        drawing = NO;
+        return;
+    }
     UIView *edit = descendant(page, ^BOOL(UIView *view) {
         return [view.accessibilityIdentifier isEqualToString:@"queue-edit-button"];
     });
-    BOOL visible = SGEnabled(SGKeyDJQueuePickButton) && sDJActive && isDJSession(SGPlayerState()) && edit &&
-        ![objc_getAssociatedObject(page, &kNewSegmentEditPending) boolValue] && !queueInEdit(page);
+    BOOL visible = edit && ![objc_getAssociatedObject(page, &kNewSegmentEditPending) boolValue] && !queueInEdit(page);
     for (UIView *view = edit; view && view != page; view = view.superview) {
         if (view.hidden || view.alpha <= 0.01) { visible = NO; break; }
     }
@@ -273,9 +279,21 @@ static void placeReorderHandle(UITableViewCell *cell) {
 static void alignHeaderPlay(UIView *page) {
     UIView *handle = sUIKitHandle;
     if (!page || !handle.window) return;
-    UIView *row = descendant(page, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"TrackRowQueue.Header"]; });
-    UIView *play = row ? descendant(row.superview ?: row, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"header-play-button"]; }) : nil;
-    if (!play.superview || play.window != handle.window) return;
+    static __weak UIView *sHeaderPage, *sHeaderRow, *sHeaderPlay, *sHeaderContent;
+    UIView *row = (sHeaderPage == page && sHeaderRow.window == page.window && [sHeaderRow isDescendantOfView:page])
+        ? sHeaderRow
+        : descendant(page, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"TrackRowQueue.Header"]; });
+    UIView *playHost = row.superview ?: row;
+    UIView *play = (row && row == sHeaderRow && sHeaderPlay.window == page.window && [sHeaderPlay isDescendantOfView:playHost])
+        ? sHeaderPlay
+        : (row ? descendant(playHost, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"header-play-button"]; }) : nil);
+    if (!play.superview || play.window != handle.window) {
+        sHeaderPage = page;
+        sHeaderRow = row;
+        sHeaderPlay = play;
+        sHeaderContent = nil;
+        return;
+    }
     CGFloat want = [handle.superview convertPoint:handle.center toView:play.superview].x;
     CGFloat dx = want - play.center.x;
     if (fabs(dx) > 60) return;
@@ -284,7 +302,13 @@ static void alignHeaderPlay(UIView *page) {
     }
     // Spotify lays the title out up to where the button was, so moved left the button sat over the text and the text
     // showed past it: the row's text fades out before the button.
-    UIView *content = descendant(row, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"Track.Row.Content"]; });
+    UIView *content = (row == sHeaderRow && sHeaderContent.window == page.window && [sHeaderContent isDescendantOfView:row])
+        ? sHeaderContent
+        : descendant(row, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"Track.Row.Content"]; });
+    sHeaderPage = page;
+    sHeaderRow = row;
+    sHeaderPlay = play;
+    sHeaderContent = content;
     if (!content || content.bounds.size.width <= 0) return;
     CGFloat cut = [play.superview convertRect:play.frame toView:content].origin.x - 8;
     CGFloat width = content.bounds.size.width, fade = 16;

@@ -20,6 +20,7 @@
 #import <stdlib.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Haptics/Haptics.h"
 #import "Player.h"
 
 // The row's height (the touch area) and the glyphs' point size and gap to the track.
@@ -477,6 +478,9 @@ static UIImageView *glyph(NSString *symbol) {
 
 @end
 
+// How far a drag goes back from an end before reaching it again plays the edge feedback again.
+static const CGFloat kEdgeClear = 0.004;
+
 @implementation SGRVolumeRow {
     MPVolumeView *_system;
     UISlider *_systemSlider;
@@ -484,6 +488,7 @@ static UIImageView *glyph(NSString *symbol) {
     UIImageView *_quiet, *_loud;
     CGFloat _value, _startValue, _startX, _trackMin, _trackMax;
     BOOL _held, _dirtyDuringHold;
+    BOOL _atEdge;   // the drag is at 0 or 1 and has played its feedback there
     CFTimeInterval _lastPush;
     NSUInteger _refreshGeneration;
     NSHashTable<UIGestureRecognizer *> *_suspended;
@@ -765,6 +770,8 @@ static UIImageView *glyph(NSString *symbol) {
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     _startX = [touch locationInView:self].x;
     _startValue = _value;
+    // As the scrubber's grab (ControlHaptics.x): a drag that starts at an end plays nothing there until it has left it.
+    _atEdge = _value <= 0 || _value >= 1;
     [self setHeld:YES];
     return YES;
 }
@@ -773,6 +780,14 @@ static UIImageView *glyph(NSString *symbol) {
     if (!_held) return NO;
     CGFloat span = MAX(1, _trackMax - _trackMin);
     [self setValue:_startValue + ([touch locationInView:self].x - _startX) / span fromUser:YES];
+    // The scrubber's feedback at either end, once, and again only after the finger has moved clear of it, so a
+    // finger resting on the end does not buzz with every tremor.
+    if (_value <= 0 || _value >= 1) {
+        if (!_atEdge) SGPlayFeedback(SGFeedbackEdge);
+        _atEdge = YES;
+    } else if (_value > kEdgeClear && _value < 1 - kEdgeClear) {
+        _atEdge = NO;
+    }
     return YES;
 }
 

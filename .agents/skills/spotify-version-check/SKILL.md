@@ -112,6 +112,6 @@ selector takes an object. Build the argument the old wrapper built.
 
 ## After the sweep
 
-- A fix for one version keeps the old version's path first where it still exists, so a supported version runs
-  the code it ran before (`AGENTS.md`: 9.1.78 is the version Vitrine is made for).
+- A fix for a new Spotify version leaves the code path of every version Vitrine has code for unchanged where that
+  path exists: the supported, the likely-works and the unsupported 9.1.x versions `AGENTS.md` lists.
 - Check each fix on the phone with `phone-check`, and say which versions were run and which were not.

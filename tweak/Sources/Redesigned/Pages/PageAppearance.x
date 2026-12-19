@@ -102,6 +102,7 @@ static void barLaidOut(UIView *bar) {
         });
     };
     for (NSNotificationName name in @[UIApplicationWillEnterForegroundNotification, UIApplicationDidBecomeActiveNotification]) {
+        // posted on main: UIKit posts both of these application notifications on the main thread.
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:comeback];
     }
 }

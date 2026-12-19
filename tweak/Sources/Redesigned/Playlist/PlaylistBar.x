@@ -40,16 +40,20 @@ static BOOL isPremiumBar(UIView *bar) {
 }
 
 
-static BOOL isLikedSongs(UIViewController *headerVC) {
+NSString *SGRPlaylistFormatListType(UIViewController *headerVC) {
     SEL controllerSel = NSSelectorFromString(@"headerController"), modelSel = NSSelectorFromString(@"defaultHeaderViewModel"),
         typeSel = NSSelectorFromString(@"formatListType");
-    if (![headerVC respondsToSelector:controllerSel]) return NO;
+    if (![headerVC respondsToSelector:controllerSel]) return nil;
     id controller = ((id (*)(id, SEL))objc_msgSend)(headerVC, controllerSel);
-    if (![controller respondsToSelector:modelSel]) return NO;
+    if (![controller respondsToSelector:modelSel]) return nil;
     id model = ((id (*)(id, SEL))objc_msgSend)(controller, modelSel);
-    if (![model respondsToSelector:typeSel]) return NO;
+    if (![model respondsToSelector:typeSel]) return nil;
     id type = ((id (*)(id, SEL))objc_msgSend)(model, typeSel);
-    return [type isKindOfClass:NSString.class] && [type isEqualToString:@"liked-songs"];
+    return [type isKindOfClass:NSString.class] ? type : nil;
+}
+
+BOOL SGRPlaylistIsLikedSongs(UIViewController *headerVC) {
+    return [SGRPlaylistFormatListType(headerVC) isEqualToString:@"liked-songs"];
 }
 
 // A GradientView of a page the redesign dresses -- playlist (Liked Songs apart), album, artist, profile, Live Events gallery -- that is not
@@ -59,7 +63,7 @@ static BOOL isPageScrim(UIView *view) {
         if ([v isKindOfClass:UICollectionViewCell.class] || [v isKindOfClass:UITableViewCell.class]) return NO;
     }
     UIViewController *headerVC = SGRPlaylistHeaderOf(view);
-    if (headerVC) return !isLikedSongs(headerVC);
+    if (headerVC) return !SGRPlaylistIsLikedSongs(headerVC);
     // A dressed profile's wash (the HeaderView's GradientView, still #000 at 57% over the header) and the bar's scrim go
     // the same way, and so do the two of a Live Events gallery page (Pages/LiveEvents.x).
     return isDressedPage(view) || SGRGalleryPageOf(view) != nil;
@@ -89,7 +93,7 @@ static BOOL isDressedPage(UIView *bar) {
 
 static BOOL handles(UIView *bar) {
     UIViewController *headerVC = SGRPlaylistHeaderOf(bar);
-    return isPremiumBar(bar) || (headerVC ? !isLikedSongs(headerVC) : isDressedPage(bar));
+    return isPremiumBar(bar) || (headerVC ? !SGRPlaylistIsLikedSongs(headerVC) : isDressedPage(bar));
 }
 
 static void apply(UIView *bar) {

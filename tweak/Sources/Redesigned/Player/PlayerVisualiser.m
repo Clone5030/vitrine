@@ -1,6 +1,6 @@
 // Player redesign: the Visualizer background, a calm spectrum of what is playing behind the player, in the
-// cover's colors, over the Fluid field held still (PlayerField.x keeps the field Fluid for this choice, as for
-// Animated, so the ⋯ menu moves between the three without a restart).
+// cover's colors, over the Fluid field held still (PlayerField.x sets the field for this choice,
+// and the ⋯ menu's Player Background submenu switches between backgrounds live).
 //
 // The sound is Spotify's output as it plays, read on the render thread through the audio effects' notify
 // (SGAudioSetOutputReader, Shared/AudioEffects/AudioEffects.h) into SGRSpectrum.m's bands. Here, on the main
@@ -438,7 +438,8 @@ static void shape(CAShapeLayer *layer, const float *bands, CGFloat width, CGFloa
 - (void)draw {
     CGRect bounds = self.bounds;
     if (bounds.size.width <= 0 || bounds.size.height <= 0) return;
-    float opacity = kPulseFloor + (1 - kPulseFloor) * _pulse;
+    // To 1/256, a step too small to see: the pulse decays on in silence long after the opacity it shows stands still.
+    float opacity = roundf((kPulseFloor + (1 - kPulseFloor) * _pulse) * 256) / 256;
     if (CGRectEqualToRect(bounds, _drawn.bounds) && _baseline == _drawn.baseline && _screenHeight == _drawn.screenHeight
         && opacity == _drawn.opacity && !memcmp(_front, _drawn.front, sizeof _front) && !memcmp(_back, _drawn.back, sizeof _back)) return;
     _drawn.bounds = bounds;
@@ -518,10 +519,10 @@ void SGRPlayerVisualiserUpdate(void) {
 
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind) {
     SGRPlayerBackgroundKind current = SGRPlayerBackground();
-    if (!SGPlayerMenuOffersAnimatedArtwork() || kind < SGRPlayerBackgroundFluid || kind == current) return;
+    if (!SGRedesignedUI() || kind < SGRPlayerBackgroundStill || kind > SGRPlayerBackgroundPhoto || kind == current) return;
     SGSetInt(SGRKeyPlayerBackground, kind);
     if (kind == SGRPlayerBackgroundAnimated || current == SGRPlayerBackgroundAnimated) SGRPlayerMotionFollowBackground();
     SGLog(@"redesign player: background switched to %@ from the menu", SGRPlayerBackgroundNames()[(NSUInteger)kind]);
-    SGRPlayerFieldApplyBackground();
     SGRPlayerVisualiserUpdate();
+    SGRPlayerFieldApplyBackground();
 }

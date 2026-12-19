@@ -61,6 +61,8 @@ BOOL SGHidden(NSString *key) {
 }
 
 void SGSetEnabled(NSString *key, BOOL on) {
+    id current = stored(key);
+    if (current && [current boolValue] == on) return;
     [NSUserDefaults.standardUserDefaults setBool:on forKey:key];
     SGPrefsChanged();
 }
@@ -82,6 +84,8 @@ NSArray *SGArray(NSString *key) {
 }
 
 void SGSetInt(NSString *key, NSInteger value) {
+    id current = stored(key);
+    if (current && [current integerValue] == value) return;
     [NSUserDefaults.standardUserDefaults setInteger:value forKey:key];
     SGPrefsChanged();
 }
@@ -109,4 +113,36 @@ void SGMigrateKey(NSString *from, NSString *to) {
 void SGRestartSpotify(void) {
     [NSUserDefaults.standardUserDefaults synchronize];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+}
+
+BOOL SGPrefsKeyIsInstallState(NSString *key) {
+    // Prefixes, so a family of keys (the update check's, the tour's) is covered by one line.
+    static NSArray<NSString *> *prefixes;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        prefixes = @[
+            // Counters and what they add up.
+            @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
+            @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
+            // Tokens and sessions services handed this install; another install adopting them would share them.
+            @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
+            @"spotifyglass.djqueue.session",
+            // What the update check last fetched and told, the signing warning, the tour and the other notes this
+            // install has shown. The update check's two choices (its notice and betas) are settings and travel.
+            @"spotifyglass.update.checked", @"spotifyglass.update.releases", @"spotifyglass.update.told", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",
+            @"spotifyglass.settingsNewSeen", @"spotifyglass.environment.told", @"spotifyglass.environment.chromaCleanupOffered",
+            @"spotifyglass.addon.updateOffered",
+            // Spotify's own values kept to be put back, and state that follows what this install played or saw.
+            @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock",
+            @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
+            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack",
+            @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",
+            // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.
+            @"spotifyglass.sing.neuralReadyOn", @"spotifyglass.sing.downloadPaused", @"spotifyglass.sing.light.downloadPaused",
+        ];
+    });
+    for (NSString *prefix in prefixes) {
+        if ([key hasPrefix:prefix]) return YES;
+    }
+    return NO;
 }

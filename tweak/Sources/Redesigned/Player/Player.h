@@ -51,7 +51,7 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundBlack,      // plain black, nothing moving; last, so stored choices keep their meaning
     SGRPlayerBackgroundPhoto,      // a picture of the user's over black, nothing moving (PlayerPhoto.m)
 };
-// The player's ⋯ menu switches between Fluid, Animated, the Visualizer and Black, which share the field of the Fluid launch, without a restart.
+// The player's ⋯ menu switches between backgrounds without a restart.
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
@@ -71,6 +71,8 @@ void SGRPlayerFieldSetBackground(SGRArtworkField *field, SGRPlayerBackgroundKind
 
 // The stored picture, decoded once off the main thread and kept; nil when none was picked and until it is decoded
 // (the player's field gets it then).
+// YES once the user has picked a photo (present on disk or already decoded), even before SGRPlayerPhoto() finishes decoding.
+BOOL SGRPlayerHasPhoto(void);
 UIImage *SGRPlayerPhoto(void);
 // Opens the system photo picker over the top controller. The picked image replaces the stored one, then `done`
 // runs on main. A picture that cannot be read or written is logged, leaves the old one and does not run `done`.
@@ -99,6 +101,13 @@ BOOL SGRPlayerLyricsAvailable(void);
 // Whether the playing track has none: its grace is over and nothing is looking for them any more.
 BOOL SGRPlayerLyricsNone(void);
 BOOL SGRPlayerLyricsOpen(void);
+// The thumbnail on screen while the lyrics are open, in `host`'s coordinates; CGRectNull when lyrics are closed
+// or the thumbnail has not laid out.
+CGRect SGRPlayerLyricsThumbFrameIn(UIView *host);
+// Hides the lyrics thumbnail (or shows it again) while PlayerMorph.x flies a stand-in cover in its place.
+void SGRPlayerSetLyricsThumbHidden(BOOL hidden);
+// YES when the lyrics thumbnail is visible (open and not faded out while controls auto-hide).
+BOOL SGRPlayerLyricsThumbShown(void);
 // Hides a control that does not fit or while the lines are alone; records it in sg_faded when it fits.
 BOOL SGRPlayerLyricsFadeView(UIView *view, BOOL fits);
 // Shows them, or puts the cover back; does nothing when there are none to show.
@@ -183,6 +192,8 @@ UIView *SGRPlayerEncoreGlyphIn(SGRGlyphButton *button, NSString *name);
 // The screen stays on while the lyrics are open and a song plays (PlayerLyrics.x). On until switched off. Applies when the
 // lyrics next open or the player next changes.
 #define SGRKeyLyricsKeepAwake @"spotifyglass.redesign.lyrics.keepAwake"
+// Leave the lyrics open when the player minimizes (PlayerLyrics.x). Off until switched on.
+#define SGRKeyLyricsKeepOnMinimize @"spotifyglass.redesign.lyrics.keepOnMinimize"
 void SGRPlayerShowLandscape(BOOL show);
 // The playing track's lines came in, or turned out to be none: the landscape screen lays out for it.
 void SGRPlayerLandscapeLinesChanged(void);
@@ -221,8 +232,7 @@ BOOL SGRPlayerVisualiserShowing(void);
 void SGRPlayerVisualiserUpdate(void);
 // A view of its own drawing the same hills, for the Player page's showcase. It moves only in a window.
 UIView *SGRPlayerVisualiserPreview(void);
-// Switches the background to `kind` from the ⋯ menu, at once: Fluid, Animated, Visualizer or Black, while it is
-// one of them (SGPlayerMenuOffersAnimatedArtwork); nothing otherwise.
+// Switches the background to `kind` from the ⋯ menu or Player settings.
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind);
 
 #pragma mark - Mod Settings (PlayerSettings.m)

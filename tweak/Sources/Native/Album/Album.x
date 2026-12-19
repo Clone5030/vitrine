@@ -125,7 +125,7 @@ static BOOL sectionHidden(NSString *title) {
     for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
         NSString *wanted = sections[i].title;
         BOOL match = sections[i].prefix
-            ? [title.lowercaseString hasPrefix:wanted.lowercaseString]
+            ? [title rangeOfString:wanted options:NSCaseInsensitiveSearch | NSAnchoredSearch].location != NSNotFound
             : [title caseInsensitiveCompare:wanted] == NSOrderedSame;
         if (match) return SGHidden(sections[i].key);
     }
@@ -139,6 +139,19 @@ static BOOL anySectionSwitch(void) {
     return NO;
 }
 
+static NSNumber *cellKey(NSInteger section, NSInteger item) {
+    return @(((uint64_t)(uint32_t)section << 32) | (uint32_t)item);
+}
+
+static BOOL onAlbumList(UICollectionView *list) {
+    static char kOnAlbumListKey;
+    NSNumber *cached = objc_getAssociatedObject(list, &kOnAlbumListKey);
+    if (cached) return cached.boolValue;
+    BOOL on = albumPageOf(list) != nil;
+    if (list.window) objc_setAssociatedObject(list, &kOnAlbumListKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return on;
+}
+
 // The heading's title, the copyright's identifier, or @"" for any other cell.
 static NSString *headingIn(UIView *cell) {
     __block NSString *title = nil;
@@ -150,7 +163,7 @@ static NSString *headingIn(UIView *cell) {
     return title ?: @"";
 }
 
-static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionView *list) {
+static NSMutableDictionary<NSNumber *, NSString *> *headingsOf(UICollectionView *list) {
     static char key;
     NSMutableDictionary *headings = objc_getAssociatedObject(list, &key);
     if (!headings) {
@@ -161,9 +174,10 @@ static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionVi
 }
 
 // nil above the first heading, or where a cell between this one and its heading is not sized yet.
-static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSIndexPath *, NSString *> *headings) {
+static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString *> *headings) {
+    NSInteger section = path.section;
     for (NSInteger item = path.item; item >= 0; item--) {
-        NSString *title = headings[[NSIndexPath indexPathForItem:item inSection:path.section]];
+        NSString *title = headings[cellKey(section, item)];
         if (!title) return nil;
         if (title.length) return title;
     }
@@ -177,9 +191,9 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides
         if (!list && [v isKindOfClass:UICollectionView.class]) list = (UICollectionView *)v;
     }
-    if (!list || !albumPageOf(list)) return NO;
+    if (!list || !onAlbumList(list)) return NO;
     NSMutableDictionary *headings = headingsOf(list);
-    headings[path] = headingIn(cell);
+    headings[cellKey(path.section, path.item)] = headingIn(cell);
     NSString *section = sectionOf(path, headings);
     return section && sectionHidden(section);
 }

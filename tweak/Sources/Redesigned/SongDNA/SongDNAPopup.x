@@ -38,8 +38,7 @@ static void dressPopup(UIView *popup) {
     card.backgroundColor = UIColor.clearColor;
 
     SGForEachView(popup, ^(UIView *view) {
-        NSString *name = NSStringFromClass(view.class);
-        if ([name hasSuffix:@"ChevronView"] && view.bounds.size.width > 1) {
+        if (SGClassEndsWith(view.class, @"ChevronView") && view.bounds.size.width > 1) {
             SGRGlassInside(view, &kChevronKey, kChevronSide);
         } else if ([view.accessibilityIdentifier isEqualToString:@"dna-blend-button-cta"]) {
             view.layer.borderWidth = 0;

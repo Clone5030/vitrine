@@ -136,7 +136,7 @@ Rebuilt from behavior-only descriptions; each commit credits the PR's author.
 | PR | Item |
 |---|---|
 | 165, 192 | QQ Music and KuGou lyrics sources; Thai, Lao, Burmese and Khmer lines wrap |
-| 153 | Imported LRC files, a native-look lyrics page for local files, local covers |
+| 153 | Imported lyrics files, a native-look lyrics page for local files, local covers |
 | 179, 184 | A scrub never closes the player; lyrics left alone keep the title and scroll |
 | 195 | The Live Activity ends when Spotify is swiped away |
 | 200 | Music Haptics: None, Generated or Native iOS, by exact ISRC |

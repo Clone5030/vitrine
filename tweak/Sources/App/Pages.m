@@ -14,6 +14,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/SGDeskDisplay.h"
 
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -54,7 +55,12 @@ void SGSettingsNewVersionStarted(BOOL updated) {
     [defaults setObject:SGSettingsNewVersion forKey:kNewSeenVersionKey];
     [defaults setObject:updated ? @[] : SGSettingsNewPages forKey:kNewSeenKey];
 }
-UIViewController *SGDeskDisplaySettingsPage(void);
+static BOOL deskBackingCue(void) {
+    return SGFlag(SGRKeyLyricsBackingOnCue, NO);
+}
+__attribute__((constructor)) static void setupDeskLyricsPreference(void) {
+    SGDeskDisplaySetBackingCueReader(deskBackingCue);
+}
 
 NSString *const SGRedesignedUIInfo = @"The newest version of Vitrine, leaning toward Apple Music's style. It is not compatible with the legacy look's settings.\n\nThe legacy look gives you more freedom, yet still looks like Spotify.";
 
@@ -151,6 +157,7 @@ static UIViewController *lyricsPage(void) {
                 SGRLyricsHideRow(),
                 SGOptionRow(@"Show backing vocals on cue", @"Backing vocals come in as they are sung, then go", SGRKeyLyricsBackingOnCue),
                 SGSwitchRow(@"Landscape lyrics", @"Turn the phone with the lyrics open", SGRKeyLyricsLandscape),
+                SGOptionRow(@"Keep lyrics open", @"Leave the lyrics open when the player minimizes", SGRKeyLyricsKeepOnMinimize),
                 SGSwitchRow(@"Keep screen on", @"While the lyrics are open and a song plays", SGRKeyLyricsKeepAwake)]),
             timing,
             SGSection(@"Translation", [[[@[SGLyricsTranslationLanguageRow(), SGTranslateEverySongRow()] arrayByAddingObjectsFromArray:SGOnDeviceTranslatorRows()]

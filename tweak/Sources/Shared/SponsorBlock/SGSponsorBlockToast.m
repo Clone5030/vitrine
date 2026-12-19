@@ -116,6 +116,12 @@
     [SGSponsorBlockToast dismissImmediate:NO];
 }
 
+// VoiceOver's two-finger scrub puts the toast away, as the swipe up does.
+- (BOOL)accessibilityPerformEscape {
+    [SGSponsorBlockToast dismissImmediate:NO];
+    return YES;
+}
+
 @end
 
 static SGSponsorBlockToastView *sg_currentToast;
@@ -191,12 +197,16 @@ static NSString *formatSegmentDuration(NSTimeInterval duration) {
         toast.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
         [toast layoutIfNeeded];
 
+        // Under Reduce Motion the toast only fades in, without growing.
+        BOOL still = UIAccessibilityIsReduceMotionEnabled();
         toast.alpha = 0;
-        toast.transform = CGAffineTransformMakeScale(0.85, 0.85);
+        if (!still) toast.transform = CGAffineTransformMakeScale(0.85, 0.85);
         [parent addSubview:toast];
         sg_currentToast = toast;
         sg_currentToastSegmentUUID = [segmentUUID copy];
         sg_toastShownStamp = CACurrentMediaTime();
+        // The toast goes away by itself, so VoiceOver reads it out when it comes rather than waiting to be led to it.
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, message);
 
         [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction animations:^{
             toast.alpha = 1.0;
@@ -324,9 +334,10 @@ static NSString *formatSegmentDuration(NSTimeInterval duration) {
             return;
         }
 
+        BOOL still = UIAccessibilityIsReduceMotionEnabled();
         [UIView animateWithDuration:0.2 animations:^{
             toast.alpha = 0;
-            toast.transform = CGAffineTransformMakeScale(0.9, 0.9);
+            if (!still) toast.transform = CGAffineTransformMakeScale(0.9, 0.9);
         } completion:^(BOOL finished) {
             [toast removeFromSuperview];
         }];

@@ -15,8 +15,8 @@ static NSCache<NSString *, UIFont *> *sg_made;   // the font made for each reque
 // A font name ("SpotifyMixUI-Bold") or family name ("Spotify Mix UI", which is how Spotify's text components ask) of
 // Spotify's: the family name has spaces, and matching only the font name left most of the app in Spotify's font.
 static BOOL spotifys(NSString *name) {
-    NSString *joined = [name stringByReplacingOccurrencesOfString:@" " withString:@""];
-    return [joined hasPrefix:@"CircularSp"] || [joined hasPrefix:@"SpotifyMix"] || [joined hasPrefix:@"Circular"];
+    if (!name.length) return NO;
+    return [name hasPrefix:@"Circular"] || [name hasPrefix:@"SpotifyMix"] || [name hasPrefix:@"Spotify Mix"];
 }
 
 // The weight a descriptor's attributes ask for: its traits', else its variable font's weight axis ('wght', 100 to 900), else
@@ -136,21 +136,31 @@ static CGFloat fitScale(UIFontWeight weight) {
 }
 %end
 
+static UIFont *designedCached(UIFont *font, CGFloat size, UIFontWeight weight, NSInteger kind) {
+    if (sg_font < SGAppFontRounded || !font) return font;
+    NSString *key = [NSString stringWithFormat:@"design:%ld:%a:%g", (long)kind, size, weight];
+    UIFont *cached = [sg_made objectForKey:key];
+    if (cached) return cached;
+    UIFont *made = designed(font);
+    if (made) [sg_made setObject:made forKey:key];
+    return made;
+}
+
 %group Designs
 %hook UIFont
 + (UIFont *)systemFontOfSize:(CGFloat)size weight:(UIFontWeight)weight {
     UIFont *font = %orig;
-    return designed(font);
+    return designedCached(font, size, weight, 0);
 }
 
 + (UIFont *)systemFontOfSize:(CGFloat)size {
     UIFont *font = %orig;
-    return designed(font);
+    return designedCached(font, size, 0, 1);
 }
 
 + (UIFont *)boldSystemFontOfSize:(CGFloat)size {
     UIFont *font = %orig;
-    return designed(font);
+    return designedCached(font, size, 0, 2);
 }
 %end
 %end

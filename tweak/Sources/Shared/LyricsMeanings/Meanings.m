@@ -1,3 +1,4 @@
+#import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Headers/SPTPlayer.h"
@@ -9,6 +10,9 @@ static const NSUInteger kMostPages = 5, kPerPage = 50;
 // Shorter than this, a fragment found inside a line is more likely a common phrase than the line.
 static const NSUInteger kLeastContained = 10;
 static const double kLeastShared = 0.75;
+// Tracks whose meanings stay in memory, past which the least recently used goes: a long listening session
+// would otherwise keep every song's annotations.
+static const NSUInteger kKeptTracks = 40;
 
 @implementation SGLyricsMeaning
 @end
@@ -145,11 +149,11 @@ static void fetchReferents(NSNumber *song, NSUInteger page, NSMutableArray<SGLyr
 #pragma mark - asking once per track
 
 // Main queue only: every meaning Genius has for a track, empty for none.
-static NSMutableDictionary<NSString *, NSArray<SGLyricsMeaning *> *> *sg_meanings;
+static SGLRU<NSString *, NSArray<SGLyricsMeaning *> *> *sg_meanings;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 
 static void answer(NSString *trackID, NSArray<SGLyricsMeaning *> *meanings, BOOL keep) {
-    if (keep) sg_meanings[trackID] = meanings;
+    if (keep) [sg_meanings setObject:meanings forKey:trackID];
     NSArray *waiting = sg_waiting[trackID];
     [sg_waiting removeObjectForKey:trackID];
     for (void (^each)(NSArray<SGLyricsMeaning *> *) in waiting) each(meanings);
@@ -157,10 +161,10 @@ static void answer(NSString *trackID, NSArray<SGLyricsMeaning *> *meanings, BOOL
 
 static void meaningsOf(NSString *trackID, void (^done)(NSArray<SGLyricsMeaning *> *meanings)) {
     if (!sg_meanings) {
-        sg_meanings = [NSMutableDictionary dictionary];
+        sg_meanings = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_waiting = [NSMutableDictionary dictionary];
     }
-    NSArray<SGLyricsMeaning *> *known = sg_meanings[trackID];
+    NSArray<SGLyricsMeaning *> *known = [sg_meanings objectForKey:trackID];
     if (known) {
         done(known);
         return;

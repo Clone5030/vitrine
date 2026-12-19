@@ -8,11 +8,21 @@
 @property (nonatomic, copy) NSString *title, *subtitle, *identifier;
 @property (nonatomic, strong) UIImage *image;
 @property (nonatomic) BOOL enabled, checked;
+// A real native playback control, not a row selection. Re-resolve on tap.
+// 0 = table cell, 1 = table header, 2 = table footer.
+@property (nonatomic) BOOL nativePlay;
+@property (nonatomic) NSInteger nativePlaySlot;
+@property (nonatomic, weak) UIView *nativePlayRoot;
+@property (nonatomic, copy) NSString *nativePlayOwner;
 // The quick item this row is, by its row title in quickItems(); nil for none.
 @property (nonatomic, copy) NSString *quick;
 @end
 
+BOOL SGRContextMenuIsPlayTitle(NSString *title);
+UIControl *SGRContextMenuPlayControl(UIView *root);
+BOOL SGRContextMenuPlayEnabled(UIControl *control, UIView *root);
 SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path);
+SGRSheetRow *SGRContextMenuReadDJRow(UITableView *table, NSIndexPath *path);
 
 UIImage *SGRContextMenuGlyph(UIView *root, NSString *title);
 

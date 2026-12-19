@@ -49,12 +49,14 @@ NSData *SGStripFeed(NSData *body) {
     NSMutableArray<SGPBField *> *sections = SGPBParse(container.payload);
     if (!sections) return nil;
     NSMutableArray<SGPBField *> *kept = [NSMutableArray array];
+    NSUInteger seen = 0, stopped = 0;
     for (SGPBField *section in sections) {
         if (section.number != 1 || section.wire != 2) return nil;
-        SGAdBlockSawOne(@"Feed sections");
-        if (adSection(section.payload)) SGAdBlockCountOne(@"Feed sections");
+        seen++;
+        if (adSection(section.payload)) stopped++;
         else [kept addObject:section];
     }
+    SGAdBlockAddCounts(@"Feed sections", seen, stopped);
     if (kept.count == sections.count) return nil;
     SGLog(@"dropped %lu of %lu feed sections", (unsigned long)(sections.count - kept.count), (unsigned long)sections.count);
     container.payload = SGPBSerialize(kept);

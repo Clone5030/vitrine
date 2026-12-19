@@ -34,7 +34,7 @@ static char kPlateKey;
 // Whether `controller` is the page's controller or holds it among its children (the hosting controller of Navigation's page API
 // and the page template's loader are in between).
 static BOOL holdsPage(UIViewController *controller, int depth) {
-    if ([NSStringFromClass(controller.class) containsString:kPageMarker]) return YES;
+    if (SGClassNamed(controller.class, kPageMarker)) return YES;
     if (depth > 6) return NO;
     for (UIViewController *child in controller.childViewControllers) {
         if (holdsPage(child, depth + 1)) return YES;
@@ -86,7 +86,7 @@ static void dressPlate(UIView *view) {
     if (fabs(size.width - host.bounds.size.width) > 1) return;
     CGFloat below = CGRectGetMaxY(view.frame) - host.bounds.size.height;
     if (below < -1 || below > 160) return;
-    if (!dressed && ![NSStringFromClass(host.class) containsString:kPageMarker]) return;
+    if (!dressed && !SGClassNamed(host.class, kPageMarker)) return;
     if (!SGBelowiOS26()) return;
 
     // The capsule sits 8 under the plate's top and, with the home indicator's inset, 38 over its bottom: the pane goes up by the

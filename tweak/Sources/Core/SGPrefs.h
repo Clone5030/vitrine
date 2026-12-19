@@ -2,6 +2,7 @@
 // owns it, in that feature's header, and starts with "spotifyglass.": Reset all settings on the Mod
 // page sweeps by that prefix and knows no key by name. The accessors here are what the hooks and the
 // pages share.
+#ifdef __OBJC__
 #import <Foundation/Foundation.h>
 
 // Set by the reset, after the sweep: an unset switch then reads off rather than the way the build
@@ -46,7 +47,16 @@ void SGMigrateKey(NSString *from, NSString *to);
 // Quits Spotify so the hooks read the switches afresh on the next launch; the writes reach cfprefsd first.
 void SGRestartSpotify(void);
 
-// Apple Music's red, 0xRRGGBB, offered under either look's accent color.
+// Whether a key of the mod's belongs to this install rather than to its user's choices: a token or session a
+// service handed this install, a counter, a timestamp, a cache, or the record of what it has already shown.
+// Such keys stay out of a settings export, are kept through an import, and are left out of the diagnostics.
+BOOL SGPrefsKeyIsInstallState(NSString *key);
+#endif
+
+// Apple Music's current dark-mode blue (Assets.car UIAppearanceDark systemBlueColor; light mode is 0x0088FF, which
+// would need updating if Vitrine or Spotify ever supports light appearance) and classic red, 0xRRGGBB, offered under
+// either look's accent color.
+#define SGAppleMusicBlue 0x0091FF
 #define SGAppleMusicRed 0xFA2D48
 // Spotify's own green, the token either look's accent replaces.
 #define SGSpotifyGreen 0x1ED760

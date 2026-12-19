@@ -70,7 +70,9 @@ static void glassBehindRoundButtons(UIViewController *unit) {
 
 static char kBackdropKey;
 
-static UIImage *sg_cover;       // the cover the backdrop stands on, compared by pointer
+// The cover the backdrop stands on, compared by pointer. Weak: only the small sample is the backdrop's, and the
+// full cover need not outlive the player that shows it.
+static __weak UIImage *sg_cover;
 static UIImage *sg_coverSmall;
 static __weak UIImageView *sg_coverView;
 

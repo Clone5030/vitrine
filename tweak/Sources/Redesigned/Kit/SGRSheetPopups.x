@@ -21,89 +21,94 @@ static void clearOpaque(UIView *view) {
 // A part of the class name of the controller that fills each sheet above: the module, where every class of the
 // module is that page, and the class itself where the module is UIKit's old picker.
 static NSArray<NSString *> *contentMarkers(void) {
-    return @[@"Connect_VolumeUXImpl",
-             @"Jam_InvitationFlowImpl",
-             @"Jam_ParticipantSettingsPageImpl",
-             @"AssistedCuration_",
-             @"SPTSortingFilteringPickerViewController",
-             @"FilterAndSort_PresentingImpl",
-             @"SmartShuffle_CoreImpl.PlayModePickerViewController",
-             @"ShowPage_SortAndFilterImpl",
-             @"TrackCredits_CreditsPageImpl",
-             @"PlaylistCuration_AddToPlaylistImpl",
-             @"Offline_ContentOffliningUIImpl",
-             @"PlaylistMixing_MessagingImpl",
-             @"MixingEditMoreMenuViewController",
-             @"SongDNA_AboutSongDNAPageImpl",
-             @"FolderRenameViewController",
-             @"Jam_MessagingSheetImpl",
-             @"SongDNA_ContributorSheetPageImpl",
-             @"AccountSwitching_AccountPickerImpl",
-             @"Settings_ConfirmationDialogPageImpl",
-             @"PlaylistCollaboration_PlaylistEditorsPickerPageImpl",
-             @"MusicVideos_VideoConnectSheetImpl",
-             @"VideoSettingsBottomSheetViewController",
-             @"VideoDisabledByPolicySheetViewController",
-             @"ArtistBadgesSheetViewController",
-             @"Audiobook_SupplementaryContentBottomSheetImpl",
-             @"DSA_MessagingImpl",
-             @"DSA_InlineToggleImpl",
-             @"AdsPlatform_AdsContextMenuKit",
-             @"MarqueeContextMenuViewController",
-             @"DisclaimerSheetViewController",
-             @"Campfire_ChatDisclaimerImpl",
-             @"Campfire_ChatSettingsPageImpl",
-             @"ChatPhotoPickerViewController",
-             @"Campfire_ChatGifPickerPageImpl",
-             @"Campfire_ChatEntityPickerPageImpl",
-             @"Campfire_ChatContentPickerPageImpl",
-             @"PodcastMembershipBottomSheetViewController",
-             @"GatedContent_GatedContentBottomSheetPageImpl",
-             @"ModalReactionPickerViewController",
-             @"PodcastInteractivity_CommentsImpl",
-             @"ScannablesImageViewController",
-             @"ReactionSheetViewController",
-             @"ReactionSheetPageViewController",
-             @"PodcastInteractivity_TermsSheetPageImpl",
-             @"Contribution_ContextMenuImpl",
-             @"Creator_AgentsPresentationImpl",
-             @"Reflection_SurveySheetPageImpl",
-             @"OnTour_MultiEventBottomSheetImpl",
-             @"LiveEvents_FilterSheetImpl",
-             @"Merchandising_BottomSheetDialogKit",
-             @"FontPickerViewController",
-             @"ColorPickerViewController",
-             @"ImagePickerViewController",
-             @"StickerPickerViewController",
-             @"Transcript_TranscriptSelectionImpl",
-             @"AllBoarding_AllBoardingPlatformImpl",
-             @"SocialListeningPartnerIntegrations_UIImpl",
-             @"ClientMessagingPlatformBottomSheetPageViewController",
-             @"SongDNA_MapKit",
-             @"Connect_DevicePickerPageImpl",
-             @"DevicePredictability_",
-             @"YourLibrary_YourLibraryXImpl25BottomSheetViewController",
-             @"AIPlaylist_PlaylistCreationPageImpl25BottomSheetViewController",
-             @"Share_MenuImpl",
-             @"ReinventFree_DownloadUpsellPageImpl",
-             @"ContextualShuffle_UpsellImpl",
-             @"Upsells_SheetPageImpl",
-             @"EReader_EReaderPageImpl",
-             @"VersionSunsetting_DialogPageImpl",
-             @"SpotifyTap_AccessoryOnboardingImpl",
-             @"Profile_KidsProfileAvatarPickerImpl",
-             @"HighlightsStats_StatsDetailsPageImpl",
-             @"ModalContainerViewController",
-             @"PodcastUIPlatform_MemberButtonElementKit",
-             @"LiveEvents_MultiEventsBottomSheetPageImpl",
-             @"VenueBadgeDetailsViewController",
-             @"MusicQuiz_",
-             @"SubscriptionManagement_AllocationRequestDialogPageImpl",
-             @"PromptablePlaylists_",
-             @"PromptedPlaylistRefining_",
-             @"PersonalizedEpisodes_",
-             @"Home_PromptEntryKit",
-             @"Blend_SocialPromptingImpl"];
+    static NSArray<NSString *> *markers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        markers = @[@"Connect_VolumeUXImpl",
+                    @"Jam_InvitationFlowImpl",
+                    @"Jam_ParticipantSettingsPageImpl",
+                    @"AssistedCuration_",
+                    @"SPTSortingFilteringPickerViewController",
+                    @"FilterAndSort_PresentingImpl",
+                    @"SmartShuffle_CoreImpl.PlayModePickerViewController",
+                    @"ShowPage_SortAndFilterImpl",
+                    @"TrackCredits_CreditsPageImpl",
+                    @"PlaylistCuration_AddToPlaylistImpl",
+                    @"Offline_ContentOffliningUIImpl",
+                    @"PlaylistMixing_MessagingImpl",
+                    @"MixingEditMoreMenuViewController",
+                    @"SongDNA_AboutSongDNAPageImpl",
+                    @"FolderRenameViewController",
+                    @"Jam_MessagingSheetImpl",
+                    @"SongDNA_ContributorSheetPageImpl",
+                    @"AccountSwitching_AccountPickerImpl",
+                    @"Settings_ConfirmationDialogPageImpl",
+                    @"PlaylistCollaboration_PlaylistEditorsPickerPageImpl",
+                    @"MusicVideos_VideoConnectSheetImpl",
+                    @"VideoSettingsBottomSheetViewController",
+                    @"VideoDisabledByPolicySheetViewController",
+                    @"ArtistBadgesSheetViewController",
+                    @"Audiobook_SupplementaryContentBottomSheetImpl",
+                    @"DSA_MessagingImpl",
+                    @"DSA_InlineToggleImpl",
+                    @"AdsPlatform_AdsContextMenuKit",
+                    @"MarqueeContextMenuViewController",
+                    @"DisclaimerSheetViewController",
+                    @"Campfire_ChatDisclaimerImpl",
+                    @"Campfire_ChatSettingsPageImpl",
+                    @"ChatPhotoPickerViewController",
+                    @"Campfire_ChatGifPickerPageImpl",
+                    @"Campfire_ChatEntityPickerPageImpl",
+                    @"Campfire_ChatContentPickerPageImpl",
+                    @"PodcastMembershipBottomSheetViewController",
+                    @"GatedContent_GatedContentBottomSheetPageImpl",
+                    @"ModalReactionPickerViewController",
+                    @"PodcastInteractivity_CommentsImpl",
+                    @"ScannablesImageViewController",
+                    @"ReactionSheetViewController",
+                    @"ReactionSheetPageViewController",
+                    @"PodcastInteractivity_TermsSheetPageImpl",
+                    @"Contribution_ContextMenuImpl",
+                    @"Creator_AgentsPresentationImpl",
+                    @"Reflection_SurveySheetPageImpl",
+                    @"OnTour_MultiEventBottomSheetImpl",
+                    @"LiveEvents_FilterSheetImpl",
+                    @"Merchandising_BottomSheetDialogKit",
+                    @"FontPickerViewController",
+                    @"ColorPickerViewController",
+                    @"ImagePickerViewController",
+                    @"StickerPickerViewController",
+                    @"Transcript_TranscriptSelectionImpl",
+                    @"AllBoarding_AllBoardingPlatformImpl",
+                    @"SocialListeningPartnerIntegrations_UIImpl",
+                    @"ClientMessagingPlatformBottomSheetPageViewController",
+                    @"SongDNA_MapKit",
+                    @"Connect_DevicePickerPageImpl",
+                    @"DevicePredictability_",
+                    @"YourLibrary_YourLibraryXImpl25BottomSheetViewController",
+                    @"AIPlaylist_PlaylistCreationPageImpl25BottomSheetViewController",
+                    @"Share_MenuImpl",
+                    @"ReinventFree_DownloadUpsellPageImpl",
+                    @"ContextualShuffle_UpsellImpl",
+                    @"Upsells_SheetPageImpl",
+                    @"EReader_EReaderPageImpl",
+                    @"VersionSunsetting_DialogPageImpl",
+                    @"SpotifyTap_AccessoryOnboardingImpl",
+                    @"Profile_KidsProfileAvatarPickerImpl",
+                    @"HighlightsStats_StatsDetailsPageImpl",
+                    @"ModalContainerViewController",
+                    @"PodcastUIPlatform_MemberButtonElementKit",
+                    @"LiveEvents_MultiEventsBottomSheetPageImpl",
+                    @"VenueBadgeDetailsViewController",
+                    @"MusicQuiz_",
+                    @"SubscriptionManagement_AllocationRequestDialogPageImpl",
+                    @"PromptablePlaylists_",
+                    @"PromptedPlaylistRefining_",
+                    @"PersonalizedEpisodes_",
+                    @"Home_PromptEntryKit",
+                    @"Blend_SocialPromptingImpl"];
+    });
+    return markers;
 }
 
 static BOOL containsController(UIViewController *root, NSString *marker, int depth) {
@@ -122,14 +127,21 @@ static BOOL queueReorderUpsell(UIViewController *sheet) {
 }
 
 static BOOL isContent(UIViewController *controller) {
-    NSString *name = NSStringFromClass(controller.class);
+    Class cls = controller.class;
     // Spotify 9.2.2 moved About SongDNA into SongDNAPages_AboutSongDNAPageImpl.
-    if (SGUseLegacyGlass() && [name containsString:@"SongDNAPages_AboutSongDNAPageImpl"] &&
-        [name containsString:@"AboutSongDNASheetViewController"]) return YES;
+    if (SGUseLegacyGlass() && SGClassNamed(cls, @"SongDNAPages_AboutSongDNAPageImpl") &&
+        SGClassNamed(cls, @"AboutSongDNASheetViewController")) return YES;
+    static NSMutableDictionary *cache;
+    if (!cache) cache = [NSMutableDictionary dictionary];
+    NSNumber *cached = cache[(id<NSCopying>)cls];
+    if (cached) return cached.boolValue;
+    NSString *name = NSStringFromClass(cls);
+    BOOL matched = NO;
     for (NSString *marker in contentMarkers()) {
-        if ([name containsString:marker]) return YES;
+        if ([name containsString:marker]) { matched = YES; break; }
     }
-    return NO;
+    cache[(id<NSCopying>)cls] = @(matched);
+    return matched;
 }
 
 // The first controller inside the sheet's that is one of those pages, looked for through the hosting controllers
@@ -284,10 +296,11 @@ static void chrome(UIViewController *sheet) {
 
 #pragma mark - the share menu and the listening modes picker
 
-// A view of the class whose name ends in `suffix`, near the top of the controller's view.
+// A view of the class whose name ends in `suffix`, near the top of the controller's view. `suffix` is a string
+// literal at every call, as SGClassEndsWith needs.
 static UIView *sheetNamed(UIView *root, NSString *suffix, int depth) {
     if (!root || depth > 4) return nil;
-    if ([NSStringFromClass(root.class) hasSuffix:suffix]) return root;
+    if (SGClassEndsWith(root.class, suffix)) return root;
     for (UIView *sub in root.subviews) {
         UIView *found = sheetNamed(sub, suffix, depth + 1);
         if (found) return found;
@@ -324,10 +337,10 @@ static char kShareFirstAction, kShareThirdAction, kShareCopyLink, kShareMore;
 // graphics with the same runtime classes elsewhere in the application.
 static BOOL inNativeShareSection(UIView *view, BOOL onPlatform) {
     NSString *target = onPlatform ? @"OnPlatformSectionElement" : @"OffPlatformSectionElement";
+    NSString *other = onPlatform ? @"OffPlatformSectionElement" : @"OnPlatformSectionElement";
     for (UIView *v = view.superview; v; v = v.superview) {
-        NSString *name = NSStringFromClass(v.class);
-        if ([name containsString:target]) return YES;
-        if ([name containsString:onPlatform ? @"OffPlatformSectionElement" : @"OnPlatformSectionElement"]) return NO;
+        if (SGClassNamed(v.class, target)) return YES;
+        if (SGClassNamed(v.class, other)) return NO;
     }
     return NO;
 }

@@ -56,7 +56,7 @@ static void fadeToolbar(UIView *toolbar, UIScrollView *list, UIView *page) {
     // Own the chip collection's layer, not the toolbar's native alpha. The
     // model repeatedly restores toolbar alpha during sticky-cell layout.
     for (UIView *part in toolbar.subviews) {
-        if (![NSStringFromClass(part.class) isEqualToString:@"Toolbar_Core.ToolbarChipCollectionView"]) continue;
+        if (!SGClassIs(part.class, @"Toolbar_Core.ToolbarChipCollectionView")) continue;
         [CATransaction begin]; [CATransaction setDisableActions:YES];
         if (fabs(part.layer.opacity-alpha) > 0.005) part.layer.opacity = alpha;
         [CATransaction commit];
@@ -78,7 +78,7 @@ static void glassToolbarChip(UIView *button) {
     UIView *toolbar = nil;
     UIScrollView *list = nil;
     for (UIView *v = button.superview; v; v = v.superview) {
-        if ([NSStringFromClass(v.class) isEqualToString:@"Toolbar_Core.ToolbarBarView"]) toolbar = v;
+        if (SGClassIs(v.class, @"Toolbar_Core.ToolbarBarView")) toolbar = v;
         if ([v isKindOfClass:UIScrollView.class] && [v.accessibilityIdentifier isEqualToString:SGRPlaylistListIdentifier]) {
             list = (UIScrollView *)v; break;
         }
@@ -91,7 +91,7 @@ static void glassToolbarChip(UIView *button) {
     if (glass) {
         for (UIView *part in button.subviews) {
             if (part == glass || !CGSizeEqualToSize(part.bounds.size, button.bounds.size)) continue;
-            if ([NSStringFromClass(part.class) containsString:@"Loading"]) continue;
+            if (SGClassNamed(part.class, @"Loading")) continue;
             part.backgroundColor = UIColor.clearColor;
             for (UIView *sub in part.subviews)
                 if ([sub isKindOfClass:UIVisualEffectView.class]) SGRConceal(sub);
@@ -116,8 +116,7 @@ static void glassActionChip(UIView *button) {
     if (!button.window) return;
     BOOL isToolbarChip = NO;
     for (UIView *view = button.superview; view; view = view.superview) {
-        NSString *name = NSStringFromClass(view.class);
-        if ([name isEqualToString:@"Toolbar_Core.ToolbarChipCell"] ||
+        if (SGClassIs(view.class, @"Toolbar_Core.ToolbarChipCell") ||
             [view.accessibilityIdentifier isEqualToString:SGRPlaylistCurationIdentifier]) {
             isToolbarChip = YES;
             break;
@@ -171,7 +170,7 @@ static BOOL isChipsCell(UIView *cell) {
     SGRPassView(NSClassFromString(@"Toolbar_Core.ToolbarBarView"), ^(UIView *toolbar) { fadeToolbarInPage(toolbar); });
     SGRPassView(NSClassFromString(@"Toolbar_Core.ToolbarChipCollectionView"), ^(UIView *collection) {
         UIView *toolbar = collection.superview;
-        if ([NSStringFromClass(toolbar.class) isEqualToString:@"Toolbar_Core.ToolbarBarView"]) fadeToolbarInPage(toolbar);
+        if (SGClassIs(toolbar.class, @"Toolbar_Core.ToolbarBarView")) fadeToolbarInPage(toolbar);
     });
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell",
                        @"_TtCE15Encore_ChipsKitO16EncoreFoundation6Encore8ChipView"]);

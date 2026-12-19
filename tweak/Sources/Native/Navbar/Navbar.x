@@ -245,13 +245,15 @@ void SGComposeTabBar(UIView *tabBar) {
 // once the slot changes. Assigning the centers back sends them through the hooks below, which look no further
 // up for the slot than the deepest of these views sits in one.
 static NSUInteger sg_slotDepth;
+static CGFloat slotCentreX(UIView *view);
 static void centreContents(UIView *item) {
     SGForEachView(item, ^(UIView *v) {
         if (![v isKindOfClass:%c(SPTEncoreIconView)] && ![v isKindOfClass:%c(SPTEncoreLabel)]) return;
         NSUInteger depth = 1;
         for (UIView *up = v.superview; up && up != item; up = up.superview) depth++;
         if (depth > sg_slotDepth) sg_slotDepth = depth;
-        v.center = v.center;
+        CGFloat target = slotCentreX(v);
+        if (!isnan(target) && fabs(v.center.x - target) > 0.01) v.center = v.center;
     });
 }
 

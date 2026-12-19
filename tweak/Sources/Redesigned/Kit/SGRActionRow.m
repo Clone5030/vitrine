@@ -3,6 +3,7 @@
 // of its own, and taken for the glyph it put a soft green ring in the capsule (device, 2026-09-17) -- and
 // it is watched afterward, because Spotify swaps play for pause without laying the header out again.
 #import "Core/SGCore.h"
+#import "Settings/SGPage.h"
 #import "SGRActionRow.h"
 #import "SGRGlass.h"
 #import "SGRPass.h"
@@ -250,10 +251,22 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         return;
     }
     // A page's Back and ⋯ (and the circles pinned beside them) dimmed as the tab bar's glass is, below iOS 26.
-    SGRDarkenGlass(SGRGlassInside(self, &kMirrorGlassKey, SGRGlassCircleSize), &kMirrorDimKey, SGRGlassCircleSize / 2, SGRBarDim);
+    if (self.sharedGlass) {
+        ((UIView *)objc_getAssociatedObject(self, &kMirrorGlassKey)).hidden = YES;
+    } else {
+        UIView *glass = SGRGlassInside(self, &kMirrorGlassKey, SGRGlassCircleSize);
+        SGRDarkenGlass(glass, &kMirrorDimKey, SGRGlassCircleSize / 2, SGRBarDim);
+    }
     _glyph.frame = CGRectMake(round((bounds.size.width - kMirrorGlyph) / 2), round((bounds.size.height - kMirrorGlyph) / 2),
                               kMirrorGlyph, kMirrorGlyph);
     _download.frame = _glyph.frame;
+}
+
+- (void)setSharedGlass:(BOOL)sharedGlass {
+    if (_sharedGlass == sharedGlass) return;
+    _sharedGlass = sharedGlass;
+    ((UIView *)objc_getAssociatedObject(self, &kMirrorGlassKey)).hidden = sharedGlass;
+    [self setNeedsLayout];
 }
 
 - (void)didMoveToWindow {
@@ -450,7 +463,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 }
 
 - (void)sgr_down {
-    if (SGUseLegacyGlass() && objc_getAssociatedObject(self, &kMirrorGlassKey)) return;    // the glass answers the press itself
+    if (SGUseLegacyGlass() && (self.sharedGlass || objc_getAssociatedObject(self, &kMirrorGlassKey))) return;    // the glass answers the press itself
     SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformMakeScale(0.92, 0.92); }, nil);
 }
 
@@ -459,6 +472,8 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 }
 
 - (void)sgr_tap {
+    if (self.activateInstead && self.activateInstead(self)) return;
+    if (self.willActivate) self.willActivate(self);
     UIView *source = self.source;
     // Spotify's own button is off, so a tap on it would do nothing either.
     if ([source isKindOfClass:UIControl.class] && !((UIControl *)source).enabled) return;
@@ -567,7 +582,8 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
         BOOL displaced = SGBelowiOS26() && CGRectGetMinY(inWindow) > 1 && fabs(inWindow.size.width - page.bounds.size.width) > 0.5;
         if (!displaced) y = [page convertPoint:CGPointMake(0, y) fromView:nil].y;
         // An iPad's page column starts below the status bar: centred in the navigation bar, as Spotify's back button is.
-        if (y < 0) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
+        BOOL settingsBack = leading && SGBelowiOS26() && [page.nextResponder isKindOfClass:SGPage.class];
+        if (y < 0 && !settingsBack) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
     }
     // A page in a sheet (the Add songs sheet's Find) has no status bar over it: its bar is the sheet's own row,
     // kSheetBarHeight high, with the circle centred in it.

@@ -220,7 +220,9 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
         SGUpdateRow *row = [self rowAt:[self.tableView indexPathForCell:cell]];
         UILabel *label = (UILabel *)cell.accessoryView;
         if (!row.value || ![label isKindOfClass:UILabel.class]) continue;
-        label.text = row.value();
+        NSString *next = row.value();
+        if ([label.text isEqualToString:next]) continue;
+        label.text = next;
         [label sizeToFit];
         [cell setNeedsLayout];
     }

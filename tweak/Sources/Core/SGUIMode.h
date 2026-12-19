@@ -13,7 +13,7 @@
 
 // The redesign is Liquid Glass, and Liquid Glass is UIGlassEffect, which the system renders and which
 // no older OS can be given. Below iOS 26 the glass calls in Core/SGGlass.m and Redesigned/Kit/SGRGlass.m
-// fall back to a blur, and the redesign runs untested against an older UIKit (issue #37, iOS 17: a
+// fall back to Legacy Liquid Glass (Core/SGLegacyGlass.h) while its switch is on, or else a blur, and the redesign runs untested against an older UIKit (issue #37, iOS 17: a
 // scene-update watchdog hang). So below 26 it runs only after a warning has been accepted, which stores
 // SGKeyRedesignUntested (App/Pages.m's SGSetRedesignedUI does it), and only while it starts: a launch
 // whose main queue neither ran for 15 s nor saw Spotify leave the front is followed by one in the native

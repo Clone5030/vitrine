@@ -212,7 +212,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
     SGModRow *addonUpdate = SGActionRow(@"Update Vitrine Addon", @"A newer add-on comes with this Vitrine", ^{ shareAddon(); });
     addonUpdate.visible = ^BOOL { return SGHapticAddonOutdated(); };
 
-    SGModRow *background = SGOptionRow(@"In the Background", nil, SGKeyMusicHapticsBackground);
+    SGModRow *background = SGOptionRow(@"In the background", nil, SGKeyMusicHapticsBackground);
     background.info = kBackgroundInfo;
     background.changed = switched;
     background.visible = ^BOOL { return backgroundAvailable(); };
@@ -220,11 +220,11 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
     SGModRow *status = SGStatRow(@"Status", ^NSString *{ return SGMusicHapticsStatus(); });
     status.visible = ^BOOL { return SGMusicHapticsInBackground() && SGSystemMusicHapticsOn(); };
     // Under In the Background while the install lacks the key iOS lists apps for Music Haptics by.
-    SGModRow *unlisted = SGWarningRow(@"Background Haptics Unavailable", @"Tap for why", ^{
+    SGModRow *unlisted = SGWarningRow(@"Background haptics unavailable", @"Tap for why", ^{
         NSString *message = SGIsLiveContainer()
             ? SGL(@"Under LiveContainer, iOS checks LiveContainer itself for Music Haptics, not Spotify inside it. Because this LiveContainer lacks that support, vibrations stop when Spotify leaves the screen.\n\nMusic Haptics above still work while Spotify is open. Install a build of LiveContainer with Music Haptics to get both.")
             : SGL(@"iOS plays Music Haptics only for apps that say they support it, which only Vitrine's IPA build adds to Spotify. If Spotify was installed another way—such as injecting the tweak alone—vibrations stop when Spotify leaves the screen.\n\nMusic Haptics above still work while Spotify is open. Build the IPA with Vitrine to get both.");
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Background Haptics Unavailable")
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Background haptics unavailable")
             message:message
             preferredStyle:UIAlertControllerStyleAlert];
         SGPresentDark(alert);

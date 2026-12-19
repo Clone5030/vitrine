@@ -23,6 +23,10 @@ static void showPhoto(UIImage *image) {
     if (field.solidBlack && SGRPlayerBackground() == SGRPlayerBackgroundPhoto) field.photo = image;
 }
 
+BOOL SGRPlayerHasPhoto(void) {
+    return sg_photo != nil || [NSFileManager.defaultManager fileExistsAtPath:photoURL().path];
+}
+
 UIImage *SGRPlayerPhoto(void) {
     if (!sg_loaded) {
         sg_loaded = YES;
@@ -44,6 +48,6 @@ void SGRPlayerPickPhoto(void (^done)(void)) {
     SGRPickPhotoToFill(photoURL(), screen, 2 * MAX(screen.width, screen.height), ^(UIImage *image) {
         sg_loaded = YES;
         showPhoto(image);
-        done();
+        if (done) done();
     });
 }

@@ -82,21 +82,30 @@ static UIImage *blurred(UIImage *image, BOOL contrast, CGFloat radius, CGFloat s
     if (!bitmap) { CGImageRelease(cg); return nil; }
     CGContextDrawImage(bitmap, CGRectMake(0, 0, width, height), cg);
     CGImageRelease(cg);
+    static float srgbToLinear[256];
+    static unsigned char linearToSrgb[4096];
+    static dispatch_once_t lutOnce;
+    dispatch_once(&lutOnce, ^{
+        for (int i = 0; i < 256; i++) {
+            double v = i / 255.0;
+            srgbToLinear[i] = (float)(v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4));
+        }
+        for (int i = 0; i < 4096; i++) {
+            double v = i / 4095.0;
+            double encoded = v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055;
+            linearToSrgb[i] = (unsigned char)floor(255.0 * encoded);
+        }
+    });
     unsigned char *pixels = CGBitmapContextGetData(bitmap);
     CGFloat ceiling = contrast ? 0.04 : 0.07;
     for (size_t i = 0; i < width * height; i++) {
         unsigned char *p = pixels + i * 4;
-        CGFloat rgb[3];
-        for (int c = 0; c < 3; c++) {
-            CGFloat v = p[c] / 255.0;
-            rgb[c] = v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4);
-        }
-        CGFloat light = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        float r = srgbToLinear[p[0]], g = srgbToLinear[p[1]], b = srgbToLinear[p[2]];
+        CGFloat light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         CGFloat cap = MIN(gain * (light > ceiling ? ceiling / light : 1), ceiling / light);
-        for (int c = 0; c < 3; c++) {
-            CGFloat v = MIN(1, rgb[c] * cap);
-            p[c] = floor(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055));
-        }
+        p[0] = linearToSrgb[(size_t)floor(MIN(1.0, r * cap) * 4095.0 + 0.5)];
+        p[1] = linearToSrgb[(size_t)floor(MIN(1.0, g * cap) * 4095.0 + 0.5)];
+        p[2] = linearToSrgb[(size_t)floor(MIN(1.0, b * cap) * 4095.0 + 0.5)];
         p[3] = 255;
     }
     cg = CGBitmapContextCreateImage(bitmap);

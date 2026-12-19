@@ -25,6 +25,9 @@ void SGRSuppress(UIView *view);
 // change current opacity, interaction, accessibility or direct layer animation.
 BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void));
 
+// Filter hits only on this view. Passing nil restores normal hit testing.
+BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit));
+
 // Digits of one width in the label, kept through Spotify's own setText:, setAttributedText: and
 // setFont: by a runtime subclass of the instance, like SGRSuppress. Idempotent.
 void SGRMonospacedDigits(UILabel *label);
@@ -142,3 +145,5 @@ BOOL SGRFire(UIControl *control);
 // other scroll view off it: for text that stays over a page scrolling under it (Home's kept title, HomeHeader.x).
 // iOS 26 on; nothing before.
 void SGRHardTopEdge(UIScrollView *scrollView);
+
+BOOL SGRSendSearchAction(UIControl *control);

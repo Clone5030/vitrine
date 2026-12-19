@@ -16,6 +16,8 @@ import sys
 import tempfile
 import zipfile
 
+if len(sys.argv) < 4:
+    sys.exit("usage: scripts/merge-appintents.py <ipa> <Payload/X.app/> <Metadata.appintents dir>")
 ipa, app_dir, ours = sys.argv[1:4]
 member = f"{app_dir}Metadata.appintents/extract.actionsdata"
 version = f"{app_dir}Metadata.appintents/version.json"

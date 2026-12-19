@@ -31,6 +31,7 @@ BOOL SGRArtistLogoIsWhite(NSString *artistID) {
 }
 
 void SGRArtistSetLogoWhite(NSString *artistID, BOOL white) {
+    if (SGRArtistLogoIsWhite(artistID) == white) return;
     NSMutableArray *ids = [SGArray(kWhiteKey) mutableCopy] ?: [NSMutableArray array];
     [ids removeObject:artistID];
     if (white) [ids addObject:artistID];
@@ -79,7 +80,9 @@ static CGImageRef cutOut(CGImageRef picture) {
             SGLog(@"redesign artist: logo not cut out: %@", failure.localizedDescription);
             return CGImageRetain(picture);
         }
-        CIContext *context = [CIContext contextWithOptions:nil];
+        static CIContext *context;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
         CIImage *image = [CIImage imageWithCVPixelBuffer:masked];
         CGImageRef cut = [context createCGImage:image fromRect:image.extent];
         CVPixelBufferRelease(masked);

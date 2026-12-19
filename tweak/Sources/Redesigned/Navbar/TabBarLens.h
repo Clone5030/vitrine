@@ -37,6 +37,10 @@
 - (void)moveTouchToX:(CGFloat)x;
 // The finger is up or the touch was taken away: the bubble goes back to the rest frame.
 - (void)endTouch;
+// Cancellation is not a tap: do not synthesize a fresh lifted pulse.
+- (void)cancelTouch;
+// A different navbar mode owns the glass; discard pending playback and lift.
+- (void)resetToRest;
 // Gets whatever the lens has to show onto the screen now rather than at the end of the run loop turn: the bar calls it
 // right after endTouch, before the tab it picked starts loading, which can hold the main thread for a while.
 - (void)flush;

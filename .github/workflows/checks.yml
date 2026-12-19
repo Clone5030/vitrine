@@ -1,0 +1,90 @@
+# The checks the tweak's Makefile runs before every build, and the C tests under scripts/tests, on every pull
+# request: none of them needs Theos or a Mac, so a contributor learns of a layer or language-table problem
+# before the release build does. A pull request is also built on a Mac the way release.yml builds main, so a
+# change that does not compile is caught before it is merged.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request makes its earlier runs moot; runs on main each finish.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Layers and %ctor gates
+        run: sh scripts/check-layers.sh tweak/Sources
+
+      - name: Known traps
+        run: sh scripts/check-traps.sh tweak/Sources
+
+      - name: Language tables
+        run: python3 scripts/check-languages.py tweak/Sources
+
+      - name: C tests
+        run: |
+          for test in scripts/tests/*.c; do
+            echo "::group::$test"
+            cc -std=c11 -O1 -Wall -Werror -I scripts/tests/shim -Wno-deprecated -Wno-unknown-pragmas \
+              -o "$RUNNER_TEMP/test" "$test" -lm
+            "$RUNNER_TEMP/test"
+            echo "::endgroup::"
+          done
+
+  # The tweak built as release.yml builds it, with the same Theos and tools. The flag table is read out of
+  # Spotify's binary and comes to release.yml from a secret a pull request cannot see, so an empty one is
+  # written here: it compiles every user of the table, and only the All flags page would show nothing.
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # Pinned with release.yml's and build-ipa.yml's, and bumped in all three on purpose, so a change in Theos shows up as its own commit.
+      - uses: actions/checkout@v5
+        with:
+          repository: theos/theos
+          ref: cdc3404953920f96877a4701ed083f64616d7d4c
+          path: theos
+          submodules: recursive
+
+      - name: Install tools
+        run: brew install make dpkg ldid
+
+      - name: Flag table
+        run: |
+          cat > tweak/Sources/Shared/Flags/SGFlagList.m <<'EOF'
+          // An empty stand-in for the flag table scripts/extract-flags.py reads out of a Spotify IPA, for a
+          // build that only has to compile.
+          #import "Flags.h"
+
+          const SGFlagDef SGFlagTable[] = {
+              {"", SGFlagUnknown, 0, 0, 0},
+          };
+          const NSUInteger SGFlagCount = 0;
+          EOF
+
+      - name: Build
+        run: env -u MAKELEVEL gmake -C tweak clean package
+
+      - name: Foundation tests
+        run: |
+          clang -fobjc-arc -framework Foundation -I tweak/Sources scripts/tests/sglru.m tweak/Sources/Core/SGLRU.m -o "$RUNNER_TEMP/sglru"
+          "$RUNNER_TEMP/sglru"

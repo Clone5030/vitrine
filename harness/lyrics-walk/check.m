@@ -19,6 +19,7 @@
 // that search by name are asked at once.
 NSString *const SGSpicyLyricsKey = @"spicylyrics";
 NSString *const SGImportedLRCKey = @"importedLRC";
+NSString *SGImportedLyricsLinkFor(NSString *track) { return nil; }
 NSString *SGSpicyLyricsStatus(void) { return nil; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return @{@"title": @"a", @"artist": @"b", @"seconds": @200}; }
@@ -267,7 +268,7 @@ int main(int argc, char **argv) {
         SGPrefsChanged();
         [sg_asked removeAllObjects];
         got = fetch(@"t4");
-        CHECK([sg_asked isEqualToArray:@[@"importedLRC:t4"]] && [got.provider isEqualToString:@"Imported LRC"]);
+        CHECK([sg_asked isEqualToArray:@[@"importedLRC:t4"]] && [got.provider isEqualToString:@"Imported lyrics"]);
         [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"importedLRC", @"lrclib"],
                                                                  SGKeyLyricsPreferWordTiming: @YES} forName:NSArgumentDomain];
         SGPrefsChanged();
@@ -342,7 +343,7 @@ int main(int argc, char **argv) {
         CHECK([fetch(@"c1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:@[@"importedLRC:c1"]]);
         walkOthers(NO);
         sg_answers[@"importedLRC"] = lines(YES);
-        CHECK([fetch(@"c1").provider isEqualToString:@"Imported LRC"]);
+        CHECK([fetch(@"c1").provider isEqualToString:@"Imported lyrics"]);
         walkOthers(NO);
         sg_answers[@"importedLRC"] = nil;
         [sg_asked removeAllObjects];

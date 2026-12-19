@@ -145,6 +145,7 @@ static void watch(SPTPlayerState *state) {
         return;
     }
     sg_check = [NSTimer timerWithTimeInterval:kCheckEvery repeats:YES block:^(NSTimer *timer) { check(); }];
+    sg_check.tolerance = kCheckEvery / 10;
     [NSRunLoop.mainRunLoop addTimer:sg_check forMode:NSRunLoopCommonModes];
 }
 

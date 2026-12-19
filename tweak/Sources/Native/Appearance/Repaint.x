@@ -9,7 +9,7 @@ __weak UIView *sg_npvBackdropRoot = nil;
 
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
-    if (!color) {
+    if (!color || CGColorGetAlpha(color) == 0) {
         %orig;
         return;
     }

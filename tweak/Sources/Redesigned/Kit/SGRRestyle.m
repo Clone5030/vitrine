@@ -5,7 +5,7 @@
 #import "SGRTokens.h"
 
 static char kPlateKey, kImageObserverKey, kLayoutObserverKey, kSuppressedKey;
-static char kTemporaryAlphaGuardKey;
+static char kTemporaryAlphaGuardKey, kHitTestFilterKey;
 
 #pragma mark - instance subclasses
 
@@ -89,6 +89,7 @@ static BOOL overrideOnClass(Class cls, SEL selector, id (^make)(IMP replaced)) {
 
 // Said once per class: what could not be watched at all, and what had to be watched through its class.
 static void logWatch(UIView *view, SEL selector, BOOL kept, BOOL onClass) {
+    if (kept && !onClass) return;
     static NSMutableSet<NSString *> *logged;
     if (!logged) logged = [NSMutableSet set];
     NSString *name = NSStringFromClass(object_getClass(view));
@@ -96,10 +97,28 @@ static void logWatch(UIView *view, SEL selector, BOOL kept, BOOL onClass) {
     if ([logged containsObject:mark]) return;
     [logged addObject:mark];
     if (!kept) SGLog(@"redesign kit: %@ cannot be watched for %s", name, sel_getName(selector));
-    else if (onClass) SGLog(@"redesign kit: %@ watched for %s through its class", name, sel_getName(selector));
+    else SGLog(@"redesign kit: %@ watched for %s through its class", name, sel_getName(selector));
 }
 
 #pragma mark - views
+
+BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit)) {
+    if (!view) return NO;
+    if (filter && !objc_getAssociatedObject(view, &kHitTestFilterKey)) {
+        BOOL kept = adopt(view, "SGRHitTest_", ^(Class subclass, Class original) {
+            SEL selector = @selector(hitTest:withEvent:);
+            IMP replaced = class_getMethodImplementation(original, selector);
+            addOverride(subclass, original, selector, ^UIView *(UIView *self, CGPoint point, UIEvent *event) {
+                UIView *hit = ((UIView *(*)(id, SEL, CGPoint, UIEvent *))replaced)(self, selector, point, event);
+                UIView *(^apply)(UIView *) = objc_getAssociatedObject(self, &kHitTestFilterKey);
+                return apply ? apply(hit) : hit;
+            });
+        });
+        if (!kept) return NO;
+    }
+    objc_setAssociatedObject(view, &kHitTestFilterKey, filter, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    return YES;
+}
 
 // Share the class-level setter with permanent suppression, so the two features
 // cannot replace one another's hook on the same Encore class.
@@ -607,4 +626,14 @@ UICollectionView *SGRPageListIn(UIView *view, const void *key) {
     return (UICollectionView *)SGFindRemembered(view, key, ^BOOL(UIView *v) {
         return [v isKindOfClass:UICollectionView.class] && v.bounds.size.width >= wide;
     });
+}
+
+BOOL SGRSendSearchAction(UIControl *control) {
+    for (NSNumber *event in @[@(UIControlEventTouchUpInside), @(UIControlEventPrimaryActionTriggered)]) {
+        if (control.allControlEvents & event.unsignedIntegerValue) {
+            [control sendActionsForControlEvents:event.unsignedIntegerValue];
+            return YES;
+        }
+    }
+    return NO;
 }

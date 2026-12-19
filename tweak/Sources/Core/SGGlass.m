@@ -92,28 +92,43 @@ void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule) {
     // The classes and what they answer to are fixed once loaded; whether this pane takes a configuration is asked each time.
     static Class config, cornerRadius;
     static BOOL capsules, uniform;
+    static id cachedCapsule;
+    static NSCache<NSNumber *, id> *uniformShapes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         config = NSClassFromString(@"UICornerConfiguration");
         cornerRadius = NSClassFromString(@"UICornerRadius");
         capsules = [config respondsToSelector:@selector(capsuleConfiguration)];
         uniform = [config respondsToSelector:@selector(configurationWithUniformRadius:)] && [cornerRadius respondsToSelector:@selector(fixedRadius:)];
+        if (capsules) cachedCapsule = [config capsuleConfiguration];
+        if (uniform) {
+            uniformShapes = [NSCache new];
+            uniformShapes.countLimit = 32;
+        }
     });
     id shape = nil;
     if (config && [glass respondsToSelector:@selector(setCornerConfiguration:)]) {
         if (capsule && capsules) {
-            shape = [config capsuleConfiguration];
+            shape = cachedCapsule;
         } else if (uniform) {
-            shape = [config configurationWithUniformRadius:[cornerRadius fixedRadius:radius]];
+            NSNumber *radiusKey = @(radius);
+            shape = [uniformShapes objectForKey:radiusKey];
+            if (!shape) {
+                shape = [config configurationWithUniformRadius:[cornerRadius fixedRadius:radius]];
+                if (shape) [uniformShapes setObject:shape forKey:radiusKey];
+            }
         }
     }
     if (shape) {
-        [glass setCornerConfiguration:shape];
-        glass.clipsToBounds = NO;
+        BOOL same = [glass respondsToSelector:@selector(cornerConfiguration)] &&
+                    [((id (*)(id, SEL))objc_msgSend)(glass, @selector(cornerConfiguration)) isEqual:shape];
+        if (!same) [glass setCornerConfiguration:shape];
+        if (glass.clipsToBounds) glass.clipsToBounds = NO;
     } else {
-        glass.layer.cornerRadius = capsule ? glass.bounds.size.height / 2 : radius;
-        glass.layer.cornerCurve = kCACornerCurveContinuous;
-        glass.clipsToBounds = YES;
+        CGFloat wantRadius = capsule ? glass.bounds.size.height / 2 : radius;
+        if (glass.layer.cornerRadius != wantRadius) glass.layer.cornerRadius = wantRadius;
+        if (glass.layer.cornerCurve != kCACornerCurveContinuous) glass.layer.cornerCurve = kCACornerCurveContinuous;
+        if (!glass.clipsToBounds) glass.clipsToBounds = YES;
     }
 }
 

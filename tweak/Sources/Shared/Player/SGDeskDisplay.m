@@ -3,12 +3,14 @@
 #import "Settings/SGPageStyle.h"
 
 #import "PlayerState.h"
+#import "SGDeskDisplay.h"
 #import "SGLastTrack.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import <Security/Security.h>
 #import <math.h>
+#import <stdatomic.h>
 
 static BOOL lyricsHasName(SGLyricsQuery *query) { return query.title.length && query.artist.length; }
 static void deskLyricsStep(SGLyricsQuery *query, NSArray<NSString *> *order, NSUInteger i, NSString *pick,
@@ -53,7 +55,10 @@ static void deskLyricsFetch(NSString *trackID, BOOL (^stillCurrent)(void), void 
 
 static NSString *const kEnabled = @"spotifyglass.deskDisplay.enabled";
 // Reuse the lyrics view’s persisted preference without importing its UI layer.
-static NSString *const kBackingOnCue = @"spotifyglass.redesign.lyrics.backingOnCue";
+static _Atomic(SGDeskBackingCueReader) deskBackingCueReader;
+void SGDeskDisplaySetBackingCueReader(SGDeskBackingCueReader reader) {
+    atomic_store(&deskBackingCueReader, reader);
+}
 static NSString *const kExtraPlayback = @"spotifyglass.deskDisplay.extraPlayback";
 static NSString *const kShowNext = @"spotifyglass.deskDisplay.shareNext";
 static NSString *const kShowSheet = @"spotifyglass.deskDisplay.lyricSheet";
@@ -266,7 +271,8 @@ static SGDeskPublisher *publisher;
         self.sheetTrack = track;
         self.sheetKey = deskRandomKey();
     }
-    BOOL cue = SGFlag(kBackingOnCue, NO);
+    SGDeskBackingCueReader cueReader = atomic_load(&deskBackingCueReader);
+    BOOL cue = cueReader ? cueReader() : NO;
     if (self.sheetLines == lines && self.sheetBackingOnCue == cue) return;
     self.sheetLines = lines; self.sheetBackingOnCue = cue;
     [self.sheetTask cancel]; self.sheetTask = nil;

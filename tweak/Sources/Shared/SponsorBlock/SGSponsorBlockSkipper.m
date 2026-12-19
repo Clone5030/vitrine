@@ -159,6 +159,11 @@ static NSArray<NSString *> *enabledCategories(void) {
     return cats;
 }
 
+// What a fetch's empty and failed results are remembered under: the episode and the categories asked for.
+static NSString *episodeKeyFor(NSString *episodeID, NSArray<NSString *> *cats) {
+    return [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
+}
+
 static void performSeek(double targetSec) {
     id player = SGPlayer() ?: SGKaraokePlayer();
     if (player && [player respondsToSelector:@selector(seekTo:)]) {
@@ -398,7 +403,7 @@ static void performSeek(double targetSec) {
         NSSet<NSString *> *wantedSet = [NSSet setWithArray:cats];
         NSSet<NSString *> *coveredSet = [NSSet setWithArray:self->_fetchInFlight ? self->_fetchingCategories : self->_loadedCategories];
         if (!coveredSet.count || ![wantedSet isSubsetOfSet:coveredSet]) {
-            NSString *episodeKey = [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
+            NSString *episodeKey = episodeKeyFor(episodeID, cats);
             self->_currentSegments = @[];
             self->_loadedCategories = @[];
             [self fetchSegmentsForEpisode:episodeID categories:cats episodeKey:episodeKey];
@@ -466,15 +471,15 @@ static void performSeek(double targetSec) {
     double speed = ([state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed > 0) ? state.playbackSpeed : 1.0;
     CFTimeInterval now = CACurrentMediaTime();
 
-    NSArray<NSString *> *cats = enabledCategories();
-    NSString *episodeKey = [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
-
+    // The categories and the episode key are built only where a fetch can start: this runs for every report.
     BOOL isNewEpisode = ![episodeID isEqualToString:_currentEpisodeID];
     if (isNewEpisode) {
         [self resetPerEpisodeState];
         _currentEpisodeID = episodeID;
         _episodeDuration = (isfinite(state.duration) && state.duration > 0) ? state.duration : 0;
         _isLoading = isLoading;
+        NSArray<NSString *> *cats = enabledCategories();
+        NSString *episodeKey = episodeKeyFor(episodeID, cats);
         [self fetchSegmentsForEpisode:episodeID categories:cats episodeKey:episodeKey];
     }
 
@@ -569,7 +574,9 @@ static void performSeek(double targetSec) {
         }
     }
 
-    if (!isNewEpisode && _currentSegments.count == 0 && !_fetchInFlight && cats.count > 0) {
+    NSArray<NSString *> *cats = !isNewEpisode && _currentSegments.count == 0 && !_fetchInFlight ? enabledCategories() : nil;
+    if (cats.count > 0) {
+        NSString *episodeKey = episodeKeyFor(episodeID, cats);
         BOOL alreadyCovered = (_loadedCategories.count > 0 &&
                                [[NSSet setWithArray:cats] isSubsetOfSet:[NSSet setWithArray:_loadedCategories]]);
         if (!alreadyCovered && ![_emptyEpisodeKeys containsObject:episodeKey]) {

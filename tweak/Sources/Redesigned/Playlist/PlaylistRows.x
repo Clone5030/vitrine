@@ -23,8 +23,9 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
 
-// Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
-static const CGFloat kHairline = 0.5, kHairlineGap = 12;
+// Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears the
+// page margin.
+static const CGFloat kHairlineGap = 12;
 
 static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey;
 
@@ -45,22 +46,7 @@ static void clearSurface(UIView *view) {
 }
 
 static void applyHairline(UIView *row, CGFloat leading) {
-    CALayer *line = objc_getAssociatedObject(row, &kLineKey);
-    if (!line) {
-        line = [CALayer layer];
-        line.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
-        line.zPosition = 1;
-        objc_setAssociatedObject(row, &kLineKey, line, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (line.superlayer != row.layer) [row.layer addSublayer:line];
-    CGRect bounds = row.bounds;
-    CGRect frame = CGRectMake(leading, bounds.size.height - kHairline,
-                              MAX(0, bounds.size.width - leading - SGRSideMargin), kHairline);
-    if (CGRectEqualToRect(line.frame, frame)) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    line.frame = frame;
-    [CATransaction commit];
+    SGRLayoutHairline(row, &kLineKey, leading, MAX(0, row.bounds.size.width - leading - SGRSideMargin));
 }
 
 // Where the artwork has no Encore.ImageView of its own (Track.Row): the holder the picture is drawn in, a private

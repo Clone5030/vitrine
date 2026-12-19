@@ -66,6 +66,35 @@ UIImage *SGRContextMenuGlyph(UIView *root, NSString *title) {
     return [picture imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
+// Only mirror a real, visible native playback button, never invent a Play
+// action from a DJ title or a cover. The sheet may be intentionally hidden
+// by the dropdown; visibility is measured relative to its live content.
+BOOL SGRContextMenuIsPlayTitle(NSString *title) {
+    NSString *name = [[title stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] lowercaseString];
+    return [@[@"play", @"play preview", @"play dj", @"play dj preview", @"preview dj", @"preview", @"pause", @"pause preview", @"stop preview", @"play voice preview", @"pause voice preview", @"stop voice preview", @"preview voice", @"play sample", @"pause sample"] containsObject:name ?: @""] || [name hasPrefix:@"play preview of "] || [name hasPrefix:@"pause preview of "];
+}
+
+UIControl *SGRContextMenuPlayControl(UIView *root) {
+    if (!root || !SGRContextMenuShows(root)) return nil;
+    __block UIControl *found = nil;
+    SGForEachView(root, ^(UIView *view) {
+        if (found || ![view isKindOfClass:UIControl.class] || !SGRContextMenuShowsIn(view, root) ||
+            !SGRContextMenuIsPlayTitle(view.accessibilityLabel) || CGRectIsEmpty(view.bounds)) return;
+        found = (UIControl *)view;
+    });
+    return found;
+}
+
+BOOL SGRContextMenuPlayEnabled(UIControl *control, UIView *root) {
+    if (!control || !root || !control.enabled || (control.accessibilityTraits & UIAccessibilityTraitNotEnabled) ||
+        !SGRContextMenuShows(root) || !SGRContextMenuShowsIn(control, root)) return NO;
+    for (UIView *view = control; view; view = view.superview) {
+        if (!view.userInteractionEnabled) return NO;
+        if (view == root) return YES;
+    }
+    return NO;
+}
+
 static BOOL rowEnabled(UITableView *table, NSIndexPath *path, UITableViewCell *cell, UILabel *title) {
     if (!cell.userInteractionEnabled) return NO;
     id<UITableViewDelegate> delegate = table.delegate;
@@ -122,7 +151,7 @@ void SGRContextMenuStoreGlyphs(NSArray<NSArray<SGRSheetRow *> *> *groups) {
     if (changed) [defaults setObject:all forKey:kGlyphStoreKey];
 }
 
-SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
+static SGRSheetRow *readRow(UITableView *table, NSIndexPath *path, BOOL readPlay) {
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     if (!cell && [table.dataSource respondsToSelector:@selector(tableView:cellForRowAtIndexPath:)]) {
         cell = [table.dataSource tableView:table cellForRowAtIndexPath:path];
@@ -136,6 +165,19 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
         [cell layoutIfNeeded];
     }
     NSArray<UILabel *> *labels = SGRContextMenuLabels(cell);
+    // Some preview rows are icon-only; their native control has a label
+    // but no UILabel, and a table delegate is not their tap target.
+    UIControl *play = readPlay ? SGRContextMenuPlayControl(cell) : nil;
+    if (play && (!labels.count || SGRContextMenuIsPlayTitle(labels.firstObject.text))) {
+        SGRSheetRow *row = [SGRSheetRow new];
+        row.path = path;
+        row.title = play.accessibilityLabel;
+        row.identifier = play.accessibilityIdentifier;
+        row.image = SGRContextMenuGlyph(play, row.title) ?: [UIImage systemImageNamed:@"play.fill"];
+        row.enabled = SGRContextMenuPlayEnabled(play, cell);
+        row.nativePlay = YES;
+        return row;
+    }
     if (!labels.count) return nil;
     SGRSheetRow *row = [SGRSheetRow new];
     row.path = path;
@@ -146,6 +188,14 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
     row.enabled = rowEnabled(table, path, cell, labels[0]);
     row.checked = SGRContextMenuChecked(cell);
     return row;
+}
+
+SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
+    return readRow(table, path, NO);
+}
+
+SGRSheetRow *SGRContextMenuReadDJRow(UITableView *table, NSIndexPath *path) {
+    return readRow(table, path, YES);
 }
 
 static __weak UIView *sg_libraryCreateSource;

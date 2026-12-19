@@ -23,6 +23,8 @@
 // The mic stays when the extras go, for a host that lets it take its own touches while its controls are
 // hidden (the player's lines on their own, Redesigned/Player/PlayerLyrics.x), so Sing is always in reach.
 @property (nonatomic) BOOL keepsSing;
+// Pauses the display link whenever the Now Playing player is minimized (PlayerLyrics.x sets YES on its view).
+@property (nonatomic) BOOL pausesWhenPlayerClosed;
 // How far down a tap on the lines seeks, from the view's top; 0 is all the way. Below it, and above
 // seeksBelow, the tap is the host's (the player's lines on their own, over the controls that faded).
 @property (nonatomic) CGFloat seeksAbove;

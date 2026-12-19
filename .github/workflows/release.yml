@@ -9,15 +9,20 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
+# Each job asks for what it needs: only Release Please writes, to cut the release PR and the release.
+permissions: {}
 
 jobs:
   # Forks have no releases to cut and no SG_FLAG_LIST secret for the build.
   release-please:
     if: github.repository == 'My-Name-Is-Jeff/vitrine'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    # One at a time, so two quick pushes do not edit the release PR at once; neither is cancelled.
+    concurrency:
+      group: release-${{ github.ref }}
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
@@ -28,6 +33,8 @@ jobs:
   build:
     if: github.repository == 'My-Name-Is-Jeff/vitrine'
     runs-on: macos-latest
+    permissions:
+      contents: read
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
@@ -37,9 +44,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # Pinned, and bumped on purpose (with checks.yml's and build-ipa.yml's), so a change in Theos shows up as its own commit.
       - uses: actions/checkout@v5
         with:
           repository: theos/theos
+          ref: cdc3404953920f96877a4701ed083f64616d7d4c
           path: theos
           submodules: recursive
 

@@ -27,6 +27,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMotion/CoreMotion.h>
+#import <os/lock.h>
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
@@ -64,16 +65,22 @@ static __weak id sg_platform;
 // Spotify's platforms wrap one another, so the one kept can change often: logged once per class.
 static void keepPlatform(id platform) {
     if (platform == sg_platform || ![platform respondsToSelector:@selector(addURL:showUIConfirmation:completion:)]) return;
-    NSString *name = NSStringFromClass([platform class]);
-    static NSMutableSet<NSString *> *logged;
+    Class cls = [platform class];
+    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    static Class logged[16];
+    static int loggedCount;
+    BOOL seen = NO;
     // Spotify asks for its state provider from any thread.
-    @synchronized (NSObject.class) {
-        sg_platform = platform;
-        if (!logged) logged = [NSMutableSet set];
-        if ([logged containsObject:name]) return;
-        [logged addObject:name];
+    os_unfair_lock_lock(&lock);
+    sg_platform = platform;
+    for (int i = 0; i < loggedCount; i++) {
+        if (logged[i] == cls) { seen = YES; break; }
     }
-    SGLog(@"head gestures: collection platform %@", name);
+    if (!seen && loggedCount < (int)(sizeof(logged) / sizeof(logged[0]))) {
+        logged[loggedCount++] = cls;
+    }
+    os_unfair_lock_unlock(&lock);
+    if (!seen) SGLog(@"head gestures: collection platform %@", NSStringFromClass(cls));
 }
 
 %hook SPTCollectionPlatformImplementation

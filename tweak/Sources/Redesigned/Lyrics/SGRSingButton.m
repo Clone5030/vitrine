@@ -23,7 +23,7 @@ static char kButtonGlassKey, kPanelGlassKey;
 @implementation SGRSingButton {
     UIButton *_button;   // holds no glass, so its alpha is free to fade
     CAShapeLayer *_ring;
-    BOOL _ringShown;
+    BOOL _ringShown, _turns;
     NSString *_glyph;
     UIView *_panel;
     UISlider *_slider;
@@ -149,7 +149,7 @@ static char kButtonGlassKey, kPanelGlassKey;
     // A turning ring under Reduce Motion is a quarter of one standing still: repetitive motion is what it asks
     // to be left out.
     _ringShown = progress >= 0;
-    BOOL turns = progress > 1 && !SGRReduceMotion();
+    _turns = progress > 1 && !SGRReduceMotion();
     if (progress > 1) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
@@ -158,23 +158,29 @@ static char kButtonGlassKey, kPanelGlassKey;
     } else if (progress >= 0) {
         _ring.strokeEnd = progress;
     }
-    if (turns && ![_ring animationForKey:@"turn"]) {
-        CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
-        turn.fromValue = @0;
-        turn.toValue = @(2 * M_PI);
-        turn.duration = 1;
-        turn.repeatCount = HUGE_VALF;
-        turn.removedOnCompletion = NO;
-        [_ring addAnimation:turn forKey:@"turn"];
-    } else if (!turns && progress >= 0) {
-        [_ring removeAnimationForKey:@"turn"];
-    }
     [self showRing];
 }
 
-// The ring fades rather than popping in and out; a turning one keeps turning until it is gone.
+// The ring fades rather than popping in and out; a turning one keeps turning until it is gone. The turn is on only
+// while the ring is up: one started under a tucked button has no fade to end it, and the render server would go on
+// turning a ring nobody sees.
 - (void)showRing {
-    float opacity = _ringShown && !_tucked ? 1 : 0;
+    BOOL shown = _ringShown && !_tucked;
+    if (shown && _turns) {
+        if (![_ring animationForKey:@"turn"]) {
+            CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+            turn.fromValue = @0;
+            turn.toValue = @(2 * M_PI);
+            turn.duration = 1;
+            turn.repeatCount = HUGE_VALF;
+            turn.removedOnCompletion = NO;
+            turn.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
+            [_ring addAnimation:turn forKey:@"turn"];
+        }
+    } else if (shown || _ring.opacity == 0) {
+        [_ring removeAnimationForKey:@"turn"];
+    }
+    float opacity = shown ? 1 : 0;
     if (_ring.opacity == opacity) return;
     [CATransaction begin];
     [CATransaction setAnimationDuration:SGRCrossfade];

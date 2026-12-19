@@ -4,6 +4,7 @@
 //
 // A track whose metadata names no Canvas has it asked of Spotify's Canvas service, the way Spotify's own
 // player is told of one, as the signed-in app (SGSpclientHeaders).
+#import "Core/SGLRU.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGSourcesPage.h"
@@ -44,12 +45,13 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
 
 // What the service answered for each track this launch, its Canvas's address or NSNull for none, and the
 // askers waiting on an answer in flight. A request that failed is not kept, so the next walk asks again.
-static NSMutableDictionary<NSString *, id> *sg_answers;
+static SGLRU<NSString *, id> *sg_answers;   // past kKeptAnswers the least recently used goes
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_asking;
+static const NSUInteger kKeptAnswers = 100;
 
 static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
     // Songs only: a local file, an episode or an ad has no Canvas to ask for.
-    id answer = [uri hasPrefix:@"spotify:track:"] ? sg_answers[uri] : NSNull.null;
+    id answer = [uri hasPrefix:@"spotify:track:"] ? [sg_answers objectForKey:uri] : NSNull.null;
     if (answer) {
         done([answer isKindOfClass:NSString.class] ? [NSURL URLWithString:answer] : nil);
         return;
@@ -70,7 +72,9 @@ static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
         done(nil);
         return;
     }
-    if (!sg_answers) sg_answers = [NSMutableDictionary dictionary];
+    if (!sg_answers) {
+        sg_answers = [[SGLRU alloc] initWithLimit:kKeptAnswers];
+    }
     if (!sg_asking) sg_asking = [NSMutableDictionary dictionary];
     sg_asking[uri] = [NSMutableArray arrayWithObject:[done copy]];
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://spclient.wg.spotify.com/canvaz-cache/v0/canvases"]];
@@ -87,7 +91,7 @@ static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
         dispatch_async(dispatch_get_main_queue(), ^{
             static NSUInteger logged;
             if (logged++ < 5 || status != 200) SGLog(@"motion: Canvas service for %@: %ld, %@", uri, (long)status, address ? @"a video" : @"none");
-            if (status == 200) sg_answers[uri] = address ?: (id)NSNull.null;
+            if (status == 200) [sg_answers setObject:address ?: (id)NSNull.null forKey:uri];
             NSArray *waiting = sg_asking[uri];
             [sg_asking removeObjectForKey:uri];
             for (void (^waiter)(NSURL *) in waiting) waiter(address ? [NSURL URLWithString:address] : nil);

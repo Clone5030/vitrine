@@ -17,7 +17,7 @@ a rename's key and gone with a delete, and the match by title and artist, folded
 "Artist - Title" name's sides worked out from the track.
 
 It does not cover the hooks in `LocalFileInfo.x`, the lyrics engine asking for the new key
-(`Shared/Lyrics/KaraokeSource.x`) or the Imported LRC files page.
+(`Shared/Lyrics/KaraokeSource.x`) or the Imported lyrics page.
 
 `cover.m` runs the fallback-cover resolver against malformed and unrelated URLs, absolute
 paths, file URLs and escaped Spotify local-image URIs. It also checks the next metadata
@@ -44,7 +44,7 @@ It does not cover the pickers themselves, the keyboard over the sheet, or Spotif
 (`Native/LocalFiles/LocalLyricsPage.m`) with `LocalLyrics.m` as the tweak compiles them, over a stand-in
 player whose clock runs at four times the song's speed. It imports and links an `.lrc` file, opens the
 page, checks that every line shows and that the line being sung is the one lit, then moves to a track with
-no file and checks that the lines go. `settings` as the second argument shows the Imported LRC files page
+no file and checks that the lines go. `settings` as the second argument shows the Imported lyrics page
 instead. Screenshots go into `build/lyrics/shots/`.
 
     lyrics/build.sh <udid> [settings]
