@@ -5,6 +5,7 @@
 #import "PlayerState.h"
 #import "SGLastTrack.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Redesigned/Lyrics/LyricsText.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import <Security/Security.h>
@@ -164,8 +165,12 @@ static NSDictionary *deskPlaybackDetails(SPTPlayerState *state) {
     }
     return out;
 }
-static NSArray *deskSheetRow(SGKaraokeLine *line, BOOL includeWords, NSUInteger *budget) {
-    if (line.timing == SGKaraokeTimingNone || line.start < 0 || line.start > 86400000) return nil;
+static NSArray *deskSheetRow(SGKaraokeLine *line, SGKaraokeLine *parent, BOOL includeWords, NSUInteger *budget) {
+    if (!line) return nil;
+    BOOL untimed = line.timing == SGKaraokeTimingNone || (parent && line.end <= line.start);
+    if (untimed && !parent) return nil;
+    NSInteger start = untimed ? parent.start : line.start;
+    if (start < 0 || start > 86400000) return nil;
     NSMutableString *text = [NSMutableString string];
     NSMutableArray *words = [NSMutableArray array];
     for (SGKaraokeWord *word in line.words) {
@@ -174,28 +179,40 @@ static NSArray *deskSheetRow(SGKaraokeLine *line, BOOL includeWords, NSUInteger 
         NSUInteger from = text.length;
         [text appendString:word.text];
         if (text.length > 360) return nil;
-        if (includeWords && line.timing == SGKaraokeTimingWords && *budget && words.count < 96 &&
+        if (includeWords && !untimed && line.timing == SGKaraokeTimingWords && *budget && words.count < 96 &&
             word.start >= 0 && word.end >= word.start && word.end <= 86400000) {
             [words addObject:@[@(from), @(text.length), @(word.start), @(word.end)]];
             *budget -= 1;
         }
     }
     if (!text.length) return nil;
-    NSInteger end = MIN(86400000, MAX(line.start, line.end));
-    return words.count ? @[@(line.start), @(end), text, words] : @[@(line.start), @(end), text];
+    NSInteger end = MIN(86400000, MAX(start, untimed ? parent.end : line.end));
+    return words.count ? @[@(start), @(end), text, words] : @[@(start), @(end), text];
 }
+
 static NSArray *deskSheetRows(NSArray<SGKaraokeLine *> *lines, BOOL includeWords) {
-    NSMutableArray *sorted = [NSMutableArray array];
-    for (SGKaraokeLine *line in lines) {
-        if (line.timing != SGKaraokeTimingNone) [sorted addObject:line];
-        if (line.backing && line.backing.timing != SGKaraokeTimingNone) [sorted addObject:line.backing];
-    }
+    NSMutableDictionary<NSString *, NSNumber *> *voices = [NSMutableDictionary dictionary];
     NSMutableArray *rows = [NSMutableArray array];
-    NSUInteger budget = 2200;
-    for (SGKaraokeLine *line in SGKaraokeInTimeOrder(sorted)) {
-        NSArray *row = deskSheetRow(line, includeWords, &budget);
-        if (row) [rows addObject:row];
-        if (rows.count >= 220) break;
+    NSUInteger budget = 2200, totalRows = 0;
+    for (SGKaraokeLine *line in SGKaraokeInTimeOrder(lines)) {
+        NSArray *base = deskSheetRow(line, nil, includeWords, &budget);
+        if (!base) continue;
+        ++totalRows;
+        NSMutableDictionary *detail = [NSMutableDictionary dictionary];
+        if (line.align == SGKaraokeAlignTrailing) detail[@"align"] = @1;
+        if (line.voice.length && !voices[line.voice] && voices.count < 16) voices[line.voice] = @(voices.count);
+        NSNumber *voice = line.voice.length ? voices[line.voice] : nil;
+        if (voice) detail[@"voice"] = voice; // anonymous, stable within this sheet only
+        if (totalRows < 220) {
+            NSArray *backing = deskSheetRow(line.backing, line, includeWords, &budget);
+            if (backing) { detail[@"backing"] = backing; ++totalRows; }
+        }
+        if (detail.count) {
+            NSMutableArray *row = [base mutableCopy];
+            if (row.count == 3) [row addObject:@[]];
+            [row addObject:detail]; [rows addObject:row];
+        } else [rows addObject:base];
+        if (totalRows >= 220) break;
     }
     return rows;
 }
@@ -214,6 +231,7 @@ static NSArray *deskSheetRows(NSArray<SGKaraokeLine *> *lines, BOOL includeWords
 @property(nonatomic) NSURLSessionDataTask *task, *sheetTask;
 @property(nonatomic, copy) NSString *sheetTrack, *sheetKey, *sheetRevision;
 @property(nonatomic, strong) NSArray<SGKaraokeLine *> *sheetLines;
+@property(nonatomic) BOOL sheetBackingOnCue;
 @property(nonatomic, strong) NSData *sheetJSON;
 @property(nonatomic) NSTimeInterval nextSheetAttempt;
 @property(nonatomic) NSTimer *timer;
@@ -247,8 +265,9 @@ static SGDeskPublisher *publisher;
         self.sheetTrack = track;
         self.sheetKey = deskRandomKey();
     }
-    if (self.sheetLines == lines) return;
-    self.sheetLines = lines;
+    BOOL cue = SGFlag(SGRKeyLyricsBackingOnCue, NO);
+    if (self.sheetLines == lines && self.sheetBackingOnCue == cue) return;
+    self.sheetLines = lines; self.sheetBackingOnCue = cue;
     [self.sheetTask cancel]; self.sheetTask = nil;
     self.sheetJSON = nil; self.sheetRevision = nil; self.nextSheetAttempt = 0;
     NSString *revision = deskRandomKey();
@@ -256,7 +275,7 @@ static SGDeskPublisher *publisher;
         NSArray *rows = deskSheetRows(lines, useWords.boolValue);
         if (!rows.count) return;
         NSDictionary *body = @{@"v":@1, @"type":@"lyrics-sheet", @"sheetKey":self.sheetKey, @"revision":revision,
-                               @"rows":rows, @"source":deskTruncate(source, 160), @"credits":credits ?: @[]};
+                               @"rows":rows, @"backingOnCue":@(cue), @"source":deskTruncate(source, 160), @"credits":credits ?: @[]};
         NSData *encoded = [NSJSONSerialization dataWithJSONObject:body options:0 error:NULL];
         if (encoded.length > 0 && encoded.length <= 120 * 1024) {
             self.sheetRevision = revision; self.sheetJSON = encoded; return;
