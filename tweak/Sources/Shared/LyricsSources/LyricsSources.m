@@ -328,6 +328,7 @@ static void emptyKeepingPlaying(NSMutableDictionary *table) {
 static NSMutableDictionary<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableSet<NSString *> *sg_missing;
+static _Atomic uint64_t sg_missingEpoch = 1;
 static SGLRU<NSString *, NSString *> *sg_credits;
 // Spotify's own has_lyrics per track, as its metadata said. The player's metadata is read many
 // times a second while a list scrolls, so a value already noted costs one lookup and no write. A dictionary, not
@@ -345,6 +346,24 @@ static void setUp(void) {
         sg_credits = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_spotifyHas = [NSMutableDictionary dictionary];
     });
+}
+
+static void addMissing(NSString *trackID) {
+    if (!trackID.length) return;
+    @synchronized (sg_missing) {
+        if ([sg_missing containsObject:trackID]) return;
+        [sg_missing addObject:trackID];
+        atomic_fetch_add_explicit(&sg_missingEpoch, 1, memory_order_release);
+    }
+}
+
+static void removeMissing(NSString *trackID) {
+    if (!trackID.length) return;
+    @synchronized (sg_missing) {
+        if (![sg_missing containsObject:trackID]) return;
+        [sg_missing removeObject:trackID];
+        atomic_fetch_add_explicit(&sg_missingEpoch, 1, memory_order_release);
+    }
 }
 
 // Whether the source's lines are better than what the walk already has: any lines beat none, and
@@ -487,9 +506,7 @@ static void finish(SGLyricsWalk *walk) {
         // against Spotify's own lines as any walk's does, and the next walk asks the pick first again.
         if (sg_kept.count >= kKeptTracks) emptyKeepingPlaying(sg_kept);
         sg_kept[trackID] = lyrics ?: NSNull.null;
-        if (!lyrics) {
-            @synchronized (sg_missing) { [sg_missing addObject:trackID]; }
-        }
+        if (!lyrics) addMissing(trackID);
         if (sure && walk.saveAs) {
             // The merged answer names its source and no more; the credit's links and whether it must show are
             // noted by its text, in memory, so they go into the file with the lines.
@@ -716,6 +733,10 @@ void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result)) {
     });
 }
 
+uint64_t SGLyricsMissingEpoch(void) {
+    return atomic_load_explicit(&sg_missingEpoch, memory_order_acquire);
+}
+
 BOOL SGLyricsMayHave(NSString *trackID) {
     setUp();
     @synchronized (sg_missing) { return ![sg_missing containsObject:trackID]; }
@@ -862,7 +883,7 @@ void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result) {
     result.picked = YES;
     if (sg_kept.count >= kKeptTracks) emptyKeepingPlaying(sg_kept);
     sg_kept[trackID] = result;
-    @synchronized (sg_missing) { [sg_missing removeObject:trackID]; }
+    removeMissing(trackID);
 }
 
 id SGLyricsKeptAnswer(NSString *trackID) {
@@ -874,8 +895,6 @@ void SGLyricsRestoreKept(NSString *trackID, id kept) {
     setUp();
     if (kept) sg_kept[trackID] = kept;
     else [sg_kept removeObjectForKey:trackID];
-    @synchronized (sg_missing) {
-        if (kept == NSNull.null) [sg_missing addObject:trackID];
-        else [sg_missing removeObject:trackID];
-    }
+    if (kept == NSNull.null) addMissing(trackID);
+    else removeMissing(trackID);
 }

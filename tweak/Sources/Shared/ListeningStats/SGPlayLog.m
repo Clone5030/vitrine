@@ -167,7 +167,10 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip) {
 
 static NSString *field(NSString *text) {
     if (!text) return @"";
-    NSArray *parts = [text componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\t\r\n"]];
+    static NSCharacterSet *tabsAndLines;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ tabsAndLines = [NSCharacterSet characterSetWithCharactersInString:@"\t\r\n"]; });
+    NSArray *parts = [text componentsSeparatedByCharactersInSet:tabsAndLines];
     return [parts componentsJoinedByString:@" "];
 }
 
@@ -183,15 +186,21 @@ static NSString *keyOf(SGPlay *play) {
 @implementation SGPlayLog {
     NSString *_path;
     NSMutableArray<SGPlay *> *_plays;
+    dispatch_queue_t _writeQueue;
 }
 
 - (instancetype)initWithPath:(NSString *)path {
-    if ((self = [super init])) _path = [path copy];
+    if ((self = [super init])) {
+        _path = [path copy];
+        _writeQueue = dispatch_queue_create("vitrine.listeningstats.log",
+                                            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+    }
     return self;
 }
 
 - (NSArray<SGPlay *> *)plays {
     if (_plays) return _plays;
+    dispatch_sync(_writeQueue, ^{});
     _plays = [NSMutableArray array];
     NSString *text = [NSString stringWithContentsOfFile:_path encoding:NSUTF8StringEncoding error:nil];
     for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
@@ -209,21 +218,26 @@ static NSString *keyOf(SGPlay *play) {
     return _plays;
 }
 
-- (void)append:(NSArray<SGPlay *> *)plays {
-    if (!plays.count) return;
-    [NSFileManager.defaultManager createDirectoryAtPath:_path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    NSMutableString *text = [NSMutableString string];
-    for (SGPlay *play in plays) [text appendString:lineOf(play)];
-    FILE *file = fopen(_path.fileSystemRepresentation, "a");
-    if (!file) return;
-    fputs(text.UTF8String, file);
-    fclose(file);
+- (void)appendText:(NSString *)text {
+    if (!text.length) return;
+    NSString *path = _path;
+    dispatch_async(_writeQueue, ^{
+        [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+        FILE *file = fopen(path.fileSystemRepresentation, "a");
+        if (!file) return;
+        fputs(text.UTF8String, file);
+        fclose(file);
+    });
+}
+
+- (void)flush {
+    dispatch_sync(_writeQueue, ^{});
 }
 
 // Not loaded for it: a play ending should not read the whole log on the main thread.
 - (void)record:(SGPlay *)play {
     [_plays addObject:play];
-    [self append:@[play]];
+    [self appendText:lineOf(play)];
 }
 
 - (NSUInteger)merge:(NSArray<SGPlay *> *)incoming {
@@ -246,12 +260,19 @@ static NSString *keyOf(SGPlay *play) {
         [added addObject:play];
     }
     [_plays addObjectsFromArray:added];
-    [self append:added];
+    if (added.count) {
+        NSMutableString *text = [NSMutableString string];
+        for (SGPlay *play in added) [text appendString:lineOf(play)];
+        [self appendText:text];
+    }
     return added.count;
 }
 
 - (void)erase {
-    [NSFileManager.defaultManager removeItemAtPath:_path error:nil];
+    NSString *path = _path;
+    dispatch_async(_writeQueue, ^{
+        [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    });
     _plays = [NSMutableArray array];
 }
 

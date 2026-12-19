@@ -64,8 +64,13 @@ static NSInteger msOfClock(NSString *clock) {
     double total = 0;
     NSArray<NSString *> *parts = [text componentsSeparatedByString:@":"];
     if (parts.count > 3) return -1;
+    static NSCharacterSet *nonClock;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        nonClock = [NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet;
+    });
     for (NSString *part in parts) {
-        if (!part.length || [part rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet].location != NSNotFound) return -1;
+        if (!part.length || [part rangeOfCharacterFromSet:nonClock].location != NSNotFound) return -1;
         total = total * 60 + part.doubleValue;
     }
     return (NSInteger)llround(total * (parts.count > 1 ? 1000 : scale));

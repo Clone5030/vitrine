@@ -81,6 +81,7 @@ static void markMotionFailed(NSURL *file, NSString *artworkID) {
 static NSString *sg_track;     // the track the clips are for
 static UIImage *sg_cover;      // its cover, once Spotify's now playing info has one for it
 static NSString *sg_shownID;   // the artwork handed over last, nil for none; read on sg_queue too
+static NSString *sg_aheadID;   // the next artwork queued ahead; read on sg_queue / sg_previewQueue too
 static NSObject *sg_lock;
 static dispatch_queue_t sg_queue;   // writes the clips, one at a time
 // Draws the previews, apart from the clips: one waiting behind a clip that takes seconds left the lock screen blank.
@@ -179,14 +180,23 @@ static BOOL writeClip(NSString *artworkID, SGLockLine *line, CGSize size) {
 // The next line's preview and clip, drawn while this one shows: a line change then hands both over at once, where
 // drawing them on request left the lock screen on the plain cover for half a second.
 static void drawAhead(NSString *artworkID, SGLockLine *line) {
+    @synchronized (sg_lock) { sg_aheadID = artworkID; }
     CFAbsoluteTime time = CFAbsoluteTimeGetCurrent();
     CGSize size = SGLyricsClipSize(SGMotionPixels());
     // In the background, as no one waits on them yet; a request for the line on the same queue lifts it to its own QoS.
     if (time - sg_previewAskedAt <= 15) {
-        dispatch_async(sg_previewQueue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{ previewFor(artworkID, line, size); }));
+        dispatch_async(sg_previewQueue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+            BOOL active;
+            @synchronized (sg_lock) { active = [sg_aheadID isEqualToString:artworkID] || [sg_shownID isEqualToString:artworkID]; }
+            if (active) previewFor(artworkID, line, size);
+        }));
     }
     if (time - sg_askedAt <= 15) {
-        dispatch_async(sg_queue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{ writeClip(artworkID, line, size); }));
+        dispatch_async(sg_queue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+            BOOL active;
+            @synchronized (sg_lock) { active = [sg_aheadID isEqualToString:artworkID] || [sg_shownID isEqualToString:artworkID]; }
+            if (active) writeClip(artworkID, line, size);
+        }));
     }
 }
 

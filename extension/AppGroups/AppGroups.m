@@ -21,6 +21,7 @@
 // swapped for one the signature has, the same in the app and every extension.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <os/lock.h>
 #import <os/log.h>
 
 typedef struct __SecTask *SecTaskRef;
@@ -56,23 +57,42 @@ static NSArray<NSString *> *EntitledGroups(CFStringRef entitlement) {
 // has no group at all to put it in).
 static NSURL *RedirectedContainer(NSString *group) {
   if (![group isKindOfClass:NSString.class] || ![group hasPrefix:@"group."]) return nil;
-  if ([sEntitled containsObject:group]) return nil;
-  NSFileManager *fm = NSFileManager.defaultManager;
-  // AltStore and SideStore register the original group with the team appended, which is the
-  // real thing already.
-  NSString *prefix = [group stringByAppendingString:@"."];
-  for (NSString *entitled in sEntitled) {
-    if ([entitled hasPrefix:prefix]) return sOrigContainerURL(fm, @selector(containerURLForSecurityApplicationGroupIdentifier:), entitled);
+  static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+  static NSMutableDictionary<NSString *, id> *cache;
+  os_unfair_lock_lock(&lock);
+  id cached = cache[group];
+  os_unfair_lock_unlock(&lock);
+  if (cached) return cached == NSNull.null ? nil : cached;
+
+  NSURL *resolved = nil;
+  if (![sEntitled containsObject:group]) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    // AltStore and SideStore register the original group with the team appended, which is the
+    // real thing already.
+    NSString *prefix = [group stringByAppendingString:@"."];
+    for (NSString *entitled in sEntitled) {
+      if ([entitled hasPrefix:prefix]) {
+        resolved = sOrigContainerURL(fm, @selector(containerURLForSecurityApplicationGroupIdentifier:), entitled);
+        break;
+      }
+    }
+    if (!resolved) {
+      for (NSString *entitled in sEntitled) {
+        NSURL *host = sOrigContainerURL(fm, @selector(containerURLForSecurityApplicationGroupIdentifier:), entitled);
+        if (!host) continue;
+        NSURL *url = [host URLByAppendingPathComponent:group isDirectory:YES];
+        [fm createDirectoryAtURL:[url URLByAppendingPathComponent:@"Library/Preferences" isDirectory:YES]
+            withIntermediateDirectories:YES attributes:nil error:NULL];
+        resolved = url;
+        break;
+      }
+    }
   }
-  for (NSString *entitled in sEntitled) {
-    NSURL *host = sOrigContainerURL(fm, @selector(containerURLForSecurityApplicationGroupIdentifier:), entitled);
-    if (!host) continue;
-    NSURL *url = [host URLByAppendingPathComponent:group isDirectory:YES];
-    [fm createDirectoryAtURL:[url URLByAppendingPathComponent:@"Library/Preferences" isDirectory:YES]
-        withIntermediateDirectories:YES attributes:nil error:NULL];
-    return url;
-  }
-  return nil;
+  os_unfair_lock_lock(&lock);
+  if (!cache) cache = [NSMutableDictionary dictionary];
+  cache[group] = resolved ?: NSNull.null;
+  os_unfair_lock_unlock(&lock);
+  return resolved;
 }
 
 static NSURL *SGContainerURL(id self, SEL _cmd, NSString *group) {

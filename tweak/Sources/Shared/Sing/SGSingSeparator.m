@@ -171,6 +171,11 @@ static BOOL readOutput(MLMultiArray *array, float *into) {
             memcpy(into, bytes, kSGSingSpectrumFloats * sizeof(float));
             return;
         }
+        if (contiguous && type == MLMultiArrayDataTypeFloat16) {
+            vImage_Buffer src = {(void *)bytes, 1, kSGSingSpectrumFloats, kSGSingSpectrumFloats * sizeof(uint16_t)};
+            vImage_Buffer dst = {into, 1, kSGSingSpectrumFloats, kSGSingSpectrumFloats * sizeof(float)};
+            if (vImageConvert_Planar16FtoPlanarF(&src, &dst, kvImageNoFlags) == kvImageNoError) return;
+        }
         for (NSInteger row = 0; row < 2 * kSGSingBins; row++) {
             for (NSInteger frame = 0; frame < kSGSingSTFTFrames; frame++) {
                 for (NSInteger part = 0; part < 2; part++) {

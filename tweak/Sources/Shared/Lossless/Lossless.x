@@ -23,6 +23,7 @@ static dispatch_queue_t sg_storeQueue;
     NSString *_next;
     NSTimer *_ticker;
     NSDate *_folderChanged;
+    double _folderCheckedAt;
     int _failures;
     uint64_t _gaveUpEpoch;
     double _retryAt;
@@ -78,22 +79,31 @@ static dispatch_queue_t sg_storeQueue;
     id upcoming = [future isKindOfClass:NSArray.class] ? [(NSArray *)future firstObject] : nil;
     SPTPlayerTrack *next = [upcoming isKindOfClass:objc_getClass("SPTPlayerTrack")] ? upcoming : nil;
     NSString *nextURI = SGURIString(next.URI);
-    // Again when the folder changes: a file can arrive while the song before plays.
-    NSDate *changed = [NSFileManager.defaultManager attributesOfItemAtPath:SGLosslessStoreDirectory() error:NULL].fileModificationDate;
-    if (!_nextLooking && (![nextURI isEqualToString:_next] || ![changed isEqualToDate:_folderChanged])) {
+    // Again when the next track or folder changes (off main): a file can arrive while the song before plays.
+    BOOL trackChanged = (nextURI != _next && ![nextURI isEqualToString:_next]);
+    double now = CFAbsoluteTimeGetCurrent();
+    if (!_nextLooking && (trackChanged || (nextURI && now - _folderCheckedAt >= 2.5))) {
         _next = nextURI;
-        _folderChanged = changed;
-        _nextHas = NO;
+        _folderCheckedAt = now;
+        if (trackChanged) _nextHas = NO;
         if (nextURI) {
             // Spotify's quality stays as it is until the answer is in; a tick then sets it.
             _nextLooking = YES;
             NSString *title = next.trackTitle ?: @"";
+            NSDate *prevChanged = _folderChanged;
+            BOOL prevHas = _nextHas;
             dispatch_async(sg_storeQueue, ^{
-                BOOL has = SGLosslessStoreHas(nextURI, title);
+                NSDate *changed = [NSFileManager.defaultManager attributesOfItemAtPath:SGLosslessStoreDirectory() error:NULL].fileModificationDate;
+                BOOL sameFolder = !trackChanged && (changed == prevChanged || [changed isEqualToDate:prevChanged]);
+                BOOL has = sameFolder ? prevHas : SGLosslessStoreHas(nextURI, title);
                 dispatch_async(dispatch_get_main_queue(), ^{
                     self->_nextLooking = NO;
-                    self->_nextHas = has;
-                    [self tick];
+                    self->_folderCheckedAt = CFAbsoluteTimeGetCurrent();
+                    if (!sameFolder) self->_folderChanged = changed;
+                    if (nextURI == self->_next || [nextURI isEqualToString:self->_next]) {
+                        self->_nextHas = has;
+                    }
+                    if (!sameFolder || trackChanged) [self tick];
                 });
             });
         }
@@ -104,7 +114,6 @@ static dispatch_queue_t sg_storeQueue;
     if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingOn()) return;
     uint64_t epoch = SGPlayerSourceEpoch();
     if (_gaveUpEpoch && _gaveUpEpoch == epoch) return;
-    double now = CFAbsoluteTimeGetCurrent();
     if (now < _retryAt) return;
 
     _busy = YES;
@@ -118,7 +127,9 @@ static dispatch_queue_t sg_storeQueue;
             if (![track isEqualToString:self->_track]) return;
             if (anchored) {
                 self->_failures = 0;
-                SGLosslessStoreRemember(track, path);
+                dispatch_async(sg_storeQueue, ^{
+                    SGLosslessStoreRemember(track, path);
+                });
                 SGLog(@"lossless: playing %@ from %.2f s", path.lastPathComponent, [anchored[@"file_seconds"] doubleValue]);
                 return;
             }

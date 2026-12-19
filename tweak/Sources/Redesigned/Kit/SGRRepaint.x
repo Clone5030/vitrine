@@ -155,75 +155,65 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
 
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
-    if (!color) {
+    BOOL legacyLook = SGBelowiOS26();
+    // A clear color changes nothing below but a sheet pill's, whose glass is told it was painted.
+    if (!color || (CGColorGetAlpha(color) == 0 && !(legacyLook && SGRSheetPillsLive()))) {
         %orig;
         return;
     }
-    BOOL legacyLook = SGBelowiOS26();
+    BOOL onMain = NSThread.isMainThread;
+    UIView *delegateView = nil;
+    id rawDelegate = self.delegate;
+    if ([rawDelegate isKindOfClass:UIView.class] && ((UIView *)rawDelegate).layer == self) delegateView = (UIView *)rawDelegate;
     // The Code page can paint after its controller's first pass without
     // laying out the outer sheet. Suppress only its dark full-width backing
     // at write time, independently of the generic sheet/card detection.
-    if (legacyLook && codeContentRoot && NSThread.isMainThread && SGRIsSheetSurface(color)) {
-        UIView *owner = (UIView *)self.delegate;
-        if ([owner isKindOfClass:UIView.class] && owner.layer == self && codeBackingView(owner)) {
-            %orig(NULL);
-            return;
-        }
+    if (legacyLook && codeContentRoot && onMain && delegateView && SGRIsSheetSurface(color) && codeBackingView(delegateView)) {
+        %orig(NULL);
+        return;
     }
-    if (legacyLook && color && CGColorGetAlpha(color) > 0.5) {
-        UIView *header = (UIView *)self.delegate;
-        if ([header isKindOfClass:UIView.class] && header.layer == self && isLibraryHeader(header)) color = NULL;
+    if (legacyLook && delegateView && CGColorGetAlpha(color) > 0.5 && isLibraryHeader(delegateView)) {
+        color = NULL;
     }
     // The search results header's backing and the grey in its field: the glass of the field stands in its place, the header has none.
-    if (legacyLook && color && (sgr_searchHeaderRoot || sgr_searchFieldFill)) {
-        id owner = self.delegate;
-        if (owner == sgr_searchHeaderRoot && CGColorGetAlpha(color) > 0.5) color = NULL;
-        else if (owner == sgr_searchFieldFill && (isNeutralTint(color) || CGColorGetAlpha(color) > 0.5)) color = NULL;
+    if (legacyLook && color && delegateView && (sgr_searchHeaderRoot || sgr_searchFieldFill)) {
+        if (delegateView == sgr_searchHeaderRoot && CGColorGetAlpha(color) > 0.5) color = NULL;
+        else if (delegateView == sgr_searchFieldFill && (isNeutralTint(color) || CGColorGetAlpha(color) > 0.5)) color = NULL;
     }
     // The podcast search page's field: the grey goes, the glass (Pages/ShowSearch.x) stands in its place.
-    if (legacyLook && color && sgr_showSearchField && self.delegate == sgr_showSearchField && (isNeutralTint(color) || CGColorGetAlpha(color) > 0.5)) color = NULL;
+    if (legacyLook && color && sgr_showSearchField && delegateView == sgr_showSearchField && (isNeutralTint(color) || CGColorGetAlpha(color) > 0.5)) color = NULL;
     // The podcast search page's header, Spotify's black behind the field row: it goes and the field and Cancel float.
-    if (legacyLook && color && sgr_showSearchHeader && self.delegate == sgr_showSearchHeader && CGColorGetAlpha(color) > 0.5) color = NULL;
+    if (legacyLook && color && sgr_showSearchHeader && delegateView == sgr_showSearchHeader && CGColorGetAlpha(color) > 0.5) color = NULL;
     // The Add songs sheet's search bar: its grey goes, the glass (Playlist/PlaylistAddSearch.x) stands in its place.
-    if (legacyLook && color && sgr_addSongsSearchBar && self.delegate == sgr_addSongsSearchBar && CGColorGetAlpha(color) > 0.5) color = NULL;
+    if (legacyLook && color && sgr_addSongsSearchBar && delegateView == sgr_addSongsSearchBar && CGColorGetAlpha(color) > 0.5) color = NULL;
     // A class the Kit holds clear (SGRHoldClearClass), whichever view of it is painted.
-    if (legacyLook && color && heldClearClassCount && CGColorGetAlpha(color) > 0.05 && ofHeldClearClass(self.delegate)
-        && ((UIView *)self.delegate).layer == self) color = NULL;
+    if (legacyLook && color && heldClearClassCount && delegateView && CGColorGetAlpha(color) > 0.05 && ofHeldClearClass(delegateView)) color = NULL;
     // A fill the Kit holds clear (SGRHoldClear): the button or disc is on glass, and Spotify's paint goes whenever it is set.
-    if (legacyLook && color && heldClear.count && CGColorGetAlpha(color) > 0.05 && NSThread.isMainThread) {
-        UIView *held = (UIView *)self.delegate;
-        if ([held isKindOfClass:UIView.class] && held.layer == self && [heldClear containsObject:held]) color = NULL;
-    }
+    if (legacyLook && color && onMain && delegateView && heldClear.count && CGColorGetAlpha(color) > 0.05 && [heldClear containsObject:delegateView]) color = NULL;
     // A chip's fill painted: the grey goes, and either way the chip's glass is told (below, once the paint is
     // in), because selecting and deselecting a chip repaints the fill and lays nothing out, so the glass kept
     // whatever state the last layout gave it (hidden under a selected colour that was gone again).
     UIView *paintedChip = nil;
     BOOL dressedChip = NO;
-    if (legacyLook && color && (isNeutralTint(color) || CGColorGetAlpha(color) > 0.5)) {
-        UIView *fill = (UIView *)self.delegate;
-        if ([fill isKindOfClass:UIView.class] && fill.layer == self) {
-            if (isChipFill(fill) && SGRIsGlassChip(fill.superview)) {
-                paintedChip = fill.superview;
-            } else if (SGRIsDressedChipPill(fill)) {
-                // The pill of a chip dressed by the Kit (SGRChips.h): the genres over Liked Songs, Recents' chips.
-                paintedChip = fill.superview;
-                dressedChip = YES;
-            }
-            if (paintedChip && (isNeutralTint(color) || (dressedChip && SGRIsSheetSurface(color)))) color = NULL;
-            // A selected chip's solid colour lands as a tint over the chip's glass (SGRChips.h).
-            else if (paintedChip) color = SGRSelectedChipPaint(color);
+    if (legacyLook && color && delegateView && (isNeutralTint(color) || CGColorGetAlpha(color) > 0.5)) {
+        if (isChipFill(delegateView) && SGRIsGlassChip(delegateView.superview)) {
+            paintedChip = delegateView.superview;
+        } else if (SGRIsDressedChipPill(delegateView)) {
+            // The pill of a chip dressed by the Kit (SGRChips.h): the genres over Liked Songs, Recents' chips.
+            paintedChip = delegateView.superview;
+            dressedChip = YES;
         }
+        if (paintedChip && (isNeutralTint(color) || (dressedChip && SGRIsSheetSurface(color)))) color = NULL;
+        // A selected chip's solid colour lands as a tint over the chip's glass (SGRChips.h).
+        else if (paintedChip) color = SGRSelectedChipPaint(color);
     }
     // A pill of the Add to playlist sheet (SGRSheetPills.x): its grey goes, and the pill's glass is told once the
     // paint is in, since selecting a pill repaints it and lays nothing out. The dressed mark is one lookup.
     UIView *paintedPill = nil;
-    if (legacyLook && color && SGRSheetPillsLive()) {
-        UIView *pill = (UIView *)self.delegate;
-        if ([pill isKindOfClass:UIView.class] && pill.layer == self && SGRIsSheetPill(pill)) {
-            paintedPill = pill;
-            if (SGRIsPillGrey(color)) color = NULL;
-            else color = SGRSelectedChipPaint(color);
-        }
+    if (legacyLook && color && delegateView && SGRSheetPillsLive() && SGRIsSheetPill(delegateView)) {
+        paintedPill = delegateView;
+        if (SGRIsPillGrey(color)) color = NULL;
+        else color = SGRSelectedChipPaint(color);
     }
     UIView *nowPlaying = sgr_nowPlayingRoot, *lyrics = sgr_lyricsPageRoot;
     UIView *playlist = sgr_playlistRoot, *album = sgr_albumRoot, *artist = sgr_artistRoot;
@@ -231,49 +221,48 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
     // A page only ever loses the base surface, so another color asks after the player and the lyrics alone.
     if (color && (playlist || album || artist) && !SGIsBaseSurface(color)) playlist = album = artist = nil;
     // A fully clear color draws the same as none, so it needs no walk.
-    if (color && CGColorGetAlpha(color) > 0 && (nowPlaying || lyrics || playlist || album || artist || sheet)) {
-        UIView *view = (UIView *)self.delegate;
-        if ([view isKindOfClass:UIView.class] && view.layer == self && !SGKeepsColor(view)) {
-            NSUInteger inside = 0;
-            for (UIView *v = view; v && !(inside & kInNowPlaying); v = v.superview) {
-                if ([v isKindOfClass:UIVisualEffectView.class]) break;
-                if (v == nowPlaying) inside |= kInNowPlaying;
-                if (v == lyrics) inside |= kInLyrics;
-                if (v == playlist || v == album || v == artist) inside |= kInPage;
-            }
-            if (inside & kInNowPlaying) {
-                // Its size is judged when the bar picks its card: Spotify can paint a card before it sizes it.
-                // The Jam strip's avatar keeps its colour, or only its initial is left.
-                if (!SGRIsStripAvatar(view)) {
-                    if (SGIsVisibleColor(color)) {
-                        // The bar reads the table on main, and Spotify also paints layers off main.
-                        void (^learn)(UIView *) = ^(UIView *painted) {
-                            if (!painted || [sgr_nowPlayingPainted containsObject:painted]) return;
-                            [sgr_nowPlayingPainted addObject:painted];
-                            dispatch_async(dispatch_get_main_queue(), ^{ [nowPlaying.superview setNeedsLayout]; });
-                        };
-                        if (NSThread.isMainThread) {
-                            learn(view);
-                        } else {
-                            __weak UIView *weakView = view;
-                            dispatch_async(dispatch_get_main_queue(), ^{ learn(weakView); });
-                        }
+    if (color && CGColorGetAlpha(color) > 0 && delegateView && (nowPlaying || lyrics || playlist || album || artist || sheet) && !SGKeepsColor(delegateView)) {
+        enum { kInSheet = 8 };
+        NSUInteger inside = 0;
+        for (UIView *v = delegateView; v && !(inside & kInNowPlaying); v = v.superview) {
+            if ([v isKindOfClass:UIVisualEffectView.class]) break;
+            if (v == nowPlaying) inside |= kInNowPlaying;
+            if (v == lyrics) inside |= kInLyrics;
+            if (v == playlist || v == album || v == artist) inside |= kInPage;
+            if (v == sheet) inside |= kInSheet;
+        }
+        if (inside & kInNowPlaying) {
+            // Its size is judged when the bar picks its card: Spotify can paint a card before it sizes it.
+            // The Jam strip's avatar keeps its colour, or only its initial is left.
+            if (!SGRIsStripAvatar(delegateView)) {
+                if (SGIsVisibleColor(color)) {
+                    // The bar reads the table on main, and Spotify also paints layers off main.
+                    void (^learn)(UIView *) = ^(UIView *painted) {
+                        if (!painted || [sgr_nowPlayingPainted containsObject:painted]) return;
+                        [sgr_nowPlayingPainted addObject:painted];
+                        dispatch_async(dispatch_get_main_queue(), ^{ [nowPlaying.superview setNeedsLayout]; });
+                    };
+                    if (onMain) {
+                        learn(delegateView);
+                    } else {
+                        __weak UIView *weakView = delegateView;
+                        dispatch_async(dispatch_get_main_queue(), ^{ learn(weakView); });
                     }
-                    color = NULL;
                 }
-            } else if (inside & (kInLyrics | kInPage)) {
                 color = NULL;
-            } else if (sheet) {
-                if (SGRIsSwiftUICard(view) && SGRIsSheetSurface(color) && SGIsInside(view, sheet)) {
-                    // The device picker's cards: translucent rather than an opaque grey on the glass.
-                    color = SGRSheetCardFill();
-                } else if (SGIsVisibleColor(color) && SGRIsSheetChromeArea(view, sheet) && !SGRIsSheetCard(view)) {
-                    color = NULL;
-                } else if (SGRIsSheetSurface(color) && !SGRIsSheetCard(view) && SGIsInside(view, sheet)
-                           && sheet.bounds.size.width > 1 && view.bounds.size.width >= sheet.bounds.size.width * SGRSheetBandShare) {
-                    // A band in the sheet's own list (the queue's QueueCell and TrackRowQueue.Cell, #1F1F1F).
-                    color = NULL;
-                }
+            }
+        } else if (inside & (kInLyrics | kInPage)) {
+            color = NULL;
+        } else if (inside & kInSheet) {
+            if (SGRIsSwiftUICard(delegateView) && SGRIsSheetSurface(color)) {
+                // The device picker's cards: translucent rather than an opaque grey on the glass.
+                color = SGRSheetCardFill();
+            } else if (SGIsVisibleColor(color) && SGRIsSheetChromeArea(delegateView, sheet) && !SGRIsSheetCard(delegateView)) {
+                color = NULL;
+            } else if (SGRIsSheetSurface(color) && !SGRIsSheetCard(delegateView)
+                       && sheet.bounds.size.width > 1 && delegateView.bounds.size.width >= sheet.bounds.size.width * SGRSheetBandShare) {
+                // A band in the sheet's own list (the queue's QueueCell and TrackRowQueue.Cell, #1F1F1F).
+                color = NULL;
             }
         }
     }

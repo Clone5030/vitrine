@@ -2870,9 +2870,12 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     SGRDarkenGlass(navGlass, &kNavDimKey, glassFrame.size.height / 2,
                   SGUseLegacyGlass() ? 0.63 : SGRBarDim);
 
+    static UIColor *legacyTintColor;
+    static dispatch_once_t legacyTintOnce;
+    dispatch_once(&legacyTintOnce, ^{ legacyTintColor = [UIColor colorWithWhite:1 alpha:0.05]; });
     UIView *navTint = SGRGlassFilm(host, &kNavTintKey, navGlass, glassFrame.size.height / 2);
-    navTint.backgroundColor = SGUseLegacyGlass()
-        ? [UIColor colorWithWhite:1 alpha:0.05] : SGRGlassFilmColor();
+    UIColor *wantTintColor = SGUseLegacyGlass() ? legacyTintColor : SGRGlassFilmColor();
+    if (![navTint.backgroundColor isEqual:wantTintColor]) navTint.backgroundColor = wantTintColor;
     // SGRGlassFilm sets the film's frame from the pane's; the film is given the pane's bounds and center as well.
     if (!CGSizeEqualToSize(navTint.bounds.size, glassFrame.size)) navTint.bounds = (CGRect){CGPointZero, glassFrame.size};
     if (!CGPointEqualToPoint(navTint.center, glassCenter)) navTint.center = glassCenter;

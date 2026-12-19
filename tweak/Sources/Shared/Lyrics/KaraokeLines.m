@@ -109,6 +109,7 @@ static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect f
 @property (nonatomic) BOOL whole;
 @property (nonatomic) double riseStart, riseEnd;
 - (void)fillTo:(CGFloat)cursor;
+- (void)showPlain;
 - (void)floatAt:(double)ms;
 - (void)settle;   // land and unglow at once
 - (void)land;     // back down from its float
@@ -203,7 +204,22 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
 // same one turned around: white from the word's right edge, the feather `local` in from it. The white
 // runs kGlowReach past the word on each side, and the edge follows the cursor that far past it, so a
 // word's glow is cut only where the sweep has not reached yet.
+- (void)setWhole:(BOOL)whole {
+    _whole = whole;
+    if (whole && _fill) {
+        _lit.layer.mask = nil;
+        _fill = nil;
+    }
+}
+
+- (void)showPlain {
+    self.whole = YES;
+    _lit.hidden = NO;
+    _lit.alpha = 1;
+}
+
 - (void)fillTo:(CGFloat)cursor {
+    if (_whole || !_fill) return;
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
     CGFloat local = MAX(-kFillEdge / 2, MIN(width + kGlowReach + kFillEdge / 2, cursor - _offset));
     if (local == _filled) return;
@@ -948,11 +964,7 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
 
 - (void)showPlain {
     self.accessibilityTraits = UIAccessibilityTraitStaticText;
-    for (SGKaraokeWordView *word in _words) {
-        word.lit.hidden = NO;
-        word.lit.alpha = 1;
-        [word fillTo:CGFLOAT_MAX];
-    }
+    for (SGKaraokeWordView *word in _words) [word showPlain];
     _translation.alpha = _romanised.alpha = kTranslationLit;
     [_backing showPlain];
 }

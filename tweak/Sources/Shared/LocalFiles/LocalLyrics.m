@@ -35,12 +35,35 @@ static BOOL isTTML(NSString *name) {
     return [name.pathExtension.lowercaseString isEqualToString:@"ttml"];
 }
 
+static NSDate *folderStamp(void) {
+    return [NSFileManager.defaultManager attributesOfItemAtPath:directory() error:nil].fileModificationDate;
+}
+
+static os_unfair_lock sg_filesLock = OS_UNFAIR_LOCK_INIT;
+static NSDate *sg_filesStamp;
+static BOOL sg_filesValid;
+static NSArray<NSString *> *sg_filesCached;
+
 NSArray<NSString *> *SGImportedLRCFiles(void) {
+    NSDate *stamp = folderStamp();
+    os_unfair_lock_lock(&sg_filesLock);
+    if (sg_filesValid && (sg_filesStamp == stamp || [sg_filesStamp isEqualToDate:stamp])) {
+        NSArray<NSString *> *cached = sg_filesCached;
+        os_unfair_lock_unlock(&sg_filesLock);
+        return cached;
+    }
+    os_unfair_lock_unlock(&sg_filesLock);
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory() error:nil]) {
         if ([name.pathExtension.lowercaseString isEqualToString:@"lrc"] || isTTML(name)) [names addObject:name];
     }
-    return [names sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+    NSArray<NSString *> *sorted = [names sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+    os_unfair_lock_lock(&sg_filesLock);
+    sg_filesStamp = stamp;
+    sg_filesCached = sorted;
+    sg_filesValid = YES;
+    os_unfair_lock_unlock(&sg_filesLock);
+    return sorted;
 }
 
 #pragma mark - the links
@@ -348,10 +371,6 @@ static SGLyricsIndex *sg_index;
 static BOOL sg_indexBuilding;
 static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_pending;
 static os_unfair_lock sg_indexLock = OS_UNFAIR_LOCK_INIT;
-
-static NSDate *folderStamp(void) {
-    return [NSFileManager.defaultManager attributesOfItemAtPath:directory() error:nil].fileModificationDate;
-}
 
 static dispatch_queue_t indexQueue(void) {
     static dispatch_queue_t queue;

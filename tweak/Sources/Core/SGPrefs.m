@@ -61,6 +61,8 @@ BOOL SGHidden(NSString *key) {
 }
 
 void SGSetEnabled(NSString *key, BOOL on) {
+    id current = stored(key);
+    if (current && [current boolValue] == on) return;
     [NSUserDefaults.standardUserDefaults setBool:on forKey:key];
     SGPrefsChanged();
 }
@@ -82,6 +84,8 @@ NSArray *SGArray(NSString *key) {
 }
 
 void SGSetInt(NSString *key, NSInteger value) {
+    id current = stored(key);
+    if (current && [current integerValue] == value) return;
     [NSUserDefaults.standardUserDefaults setInteger:value forKey:key];
     SGPrefsChanged();
 }

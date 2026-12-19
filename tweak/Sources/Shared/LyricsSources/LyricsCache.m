@@ -146,10 +146,11 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
 void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *result) {
     NSURL *file = fileFor(trackID);
     if (!file) return;
-    NSData *data = [NSPropertyListSerialization dataWithPropertyList:plistOf(result, trackID, order) format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-    if (!data) return;
+    NSDictionary *plist = plistOf(result, trackID, order);
     // Saves and deletes run in the background, as nothing waits on them; reads keep the QoS of who asks.
     dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:plist format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+        if (!data) return;
         [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
         [data writeToURL:file atomically:YES];
         NSArray<NSURL *> *all = files();
@@ -157,13 +158,31 @@ void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *resul
             changed();
             return;
         }
-        NSArray<NSURL *> *oldestFirst = [all sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
-            NSDate *da, *db;
-            [a getResourceValue:&da forKey:NSURLContentAccessDateKey error:nil];
-            [b getResourceValue:&db forKey:NSURLContentAccessDateKey error:nil];
-            return [da ?: NSDate.distantPast compare:db ?: NSDate.distantPast];
-        }];
-        for (NSUInteger i = 0; i < all.count - kKept; i++) [NSFileManager.defaultManager removeItemAtURL:oldestFirst[i] error:nil];
+        if (all.count == kKept + 1) {
+            NSURL *oldest = nil;
+            NSDate *oldestDate = nil;
+            for (NSURL *candidate in all) {
+                NSDate *d = nil;
+                [candidate getResourceValue:&d forKey:NSURLContentAccessDateKey error:nil];
+                NSDate *effective = d ?: NSDate.distantPast;
+                if (!oldest || [effective compare:oldestDate] == NSOrderedAscending) {
+                    oldest = candidate;
+                    oldestDate = effective;
+                }
+            }
+            if (oldest) [NSFileManager.defaultManager removeItemAtURL:oldest error:nil];
+        } else {
+            NSMutableArray<NSArray *> *dated = [NSMutableArray arrayWithCapacity:all.count];
+            for (NSURL *candidate in all) {
+                NSDate *d = nil;
+                [candidate getResourceValue:&d forKey:NSURLContentAccessDateKey error:nil];
+                [dated addObject:@[d ?: NSDate.distantPast, candidate]];
+            }
+            [dated sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+                return [a[0] compare:b[0]];
+            }];
+            for (NSUInteger i = 0; i < dated.count - kKept; i++) [NSFileManager.defaultManager removeItemAtURL:dated[i][1] error:nil];
+        }
         changed();
     }));
 }

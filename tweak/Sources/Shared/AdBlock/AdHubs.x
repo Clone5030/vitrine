@@ -8,12 +8,10 @@
 
 // Bare "ad" and "ads" are absent on purpose: as substrings they hit made-for-you and release-radar.
 static NSString *const adWords[] = {
-    @"sponsored", @"upsell", @"campaign", @"promoted", @"premium-upsell", @"billboard", @"interstitial", @"marquee",
+    @"upsell", @"campaign", @"promoted", @"billboard", @"interstitial", @"marquee",
     @"leavebehind", @"leave-behind", @"displayad", @"display-ad", @"fullbleed", @"full-bleed", @"leaderboard",
     @"advertisement", @"sponsor", @"native-ad", @"mobile-ads", @"on-surface", @"onsurface", @"search-ad", @"home-ad",
-    @"sponsored-content", @"sponsored-ad", @"ad-card", @"native-ad-home-shelf", @"sponsored-shelf", @"sponsored-row",
-    @"ad-shelf", @"ad-row", @"sponsored-item", @"ad-item", @"upgrade-component", @"mobile-display-ad-card",
-    @"mobile-ads-display-ad-element",
+    @"ad-card", @"ad-shelf", @"ad-row", @"ad-item", @"upgrade-component",
 };
 static NSString *const intentWords[] = {@"premium", @"upgrade", @"offer", @"marketing", @"promo", @"promotion", @"subscribe", @"subscription"};
 static NSString *const surfaceWords[] = {@"banner", @"card", @"popup", @"pop-up", @"sheet", @"overlay", @"component", @"message"};
@@ -73,34 +71,37 @@ static BOOL isAd(NSDictionary *component) {
 }
 
 // The same array when no ad was found in it, so a page without ads is passed on as it came.
-static NSArray *filtered(NSArray *components) {
+static NSArray *filtered(NSArray *components, NSUInteger *seenOut, NSUInteger *stoppedOut) {
     if (![components isKindOfClass:NSArray.class]) return components;
-    NSMutableArray *kept = [NSMutableArray array];
-    BOOL changed = NO;
+    NSMutableArray *kept = nil;
+    NSUInteger index = 0;
     for (NSDictionary *component in components) {
         if (![component isKindOfClass:NSDictionary.class]) {
-            [kept addObject:component];
+            if (kept) [kept addObject:component];
+            index++;
             continue;
         }
-        SGAdBlockSawOne(@"Page components");
+        (*seenOut)++;
         if (isAd(component)) {
-            SGAdBlockCountOne(@"Page components");
+            (*stoppedOut)++;
             SGLog(@"dropped page component %@", component[@"id"] ?: component[@"component"]);
-            changed = YES;
+            if (!kept) kept = [[components subarrayWithRange:NSMakeRange(0, index)] mutableCopy];
+            index++;
             continue;
         }
         NSMutableDictionary *copy = nil;
         for (size_t i = 0; i < COUNT(childKeys); i++) {
             id children = component[childKeys[i]];
-            id left = children ? filtered(children) : nil;
+            id left = children ? filtered(children, seenOut, stoppedOut) : nil;
             if (left == children) continue;
             if (!copy) copy = [component mutableCopy];
             copy[childKeys[i]] = left;
         }
-        changed |= copy != nil;
-        [kept addObject:copy ?: component];
+        if (copy && !kept) kept = [[components subarrayWithRange:NSMakeRange(0, index)] mutableCopy];
+        if (kept) [kept addObject:copy ?: component];
+        index++;
     }
-    return changed ? kept : components;
+    return kept ?: components;
 }
 
 %hook HUBViewModelBuilderImplementation
@@ -109,22 +110,36 @@ static NSArray *filtered(NSArray *components) {
         %orig;
         return;
     }
-    NSMutableDictionary *copy = [dictionary mutableCopy];
+    NSUInteger seen = 0, stopped = 0;
+    NSMutableDictionary *copy = nil;
     for (NSString *key in @[@"body", @"overlays", @"sections"]) {
-        if (copy[key]) copy[key] = filtered(copy[key]);
-    }
-    NSDictionary *header = copy[@"header"];
-    if ([header isKindOfClass:NSDictionary.class]) {
-        if (isAd(header)) {
-            SGAdBlockCountOne(@"Page components");
-            [copy removeObjectForKey:@"header"];
-        } else if (header[@"children"]) {
-            NSMutableDictionary *headerCopy = [header mutableCopy];
-            headerCopy[@"children"] = filtered(header[@"children"]);
-            copy[@"header"] = headerCopy;
+        id value = dictionary[key];
+        if (!value) continue;
+        id next = filtered(value, &seen, &stopped);
+        if (next != value) {
+            if (!copy) copy = [dictionary mutableCopy];
+            copy[key] = next;
         }
     }
-    %orig(copy);
+    NSDictionary *header = dictionary[@"header"];
+    if ([header isKindOfClass:NSDictionary.class]) {
+        if (isAd(header)) {
+            stopped++;
+            if (!copy) copy = [dictionary mutableCopy];
+            [copy removeObjectForKey:@"header"];
+        } else if (header[@"children"]) {
+            id children = header[@"children"];
+            id next = filtered(children, &seen, &stopped);
+            if (next != children) {
+                NSMutableDictionary *headerCopy = [header mutableCopy];
+                headerCopy[@"children"] = next;
+                if (!copy) copy = [dictionary mutableCopy];
+                copy[@"header"] = headerCopy;
+            }
+        }
+    }
+    SGAdBlockAddCounts(@"Page components", seen, stopped);
+    %orig(copy ?: dictionary);
 }
 %end
 

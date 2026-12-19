@@ -69,13 +69,24 @@ static void scaleCover(UIView *tilt, CGFloat scale) {
 // The tilt view of the cover on screen: the queue is a cover per cell and the cells out of view are
 // kept hidden (player/02.txt:521), so the one showing is the one in a window with nothing hidden over it. On the first
 // open the cells off to the side are not hidden yet, so it must also sit across the screen, not a page off it.
+static BOOL tiltIsShowing(UIView *tilt) {
+    UIWindow *window = tilt.window;
+    if (!window) return NO;
+    if (!SGShownUnder(tilt, nil)) return NO;
+    CGFloat middle = CGRectGetMidX([tilt convertRect:tilt.bounds toView:nil]);
+    return middle >= 0 && middle <= CGRectGetWidth(window.bounds);
+}
+
 static UIView *showingTilt(void) {
+    static __weak UIView *sg_lastTilt;
+    UIView *last = sg_lastTilt;
+    if (last && [sg_tilts containsObject:last] && tiltIsShowing(last)) return last;
     for (UIView *tilt in sg_tilts) {
-        UIWindow *window = tilt.window;
-        if (!window) continue;
-        if (!SGShownUnder(tilt, nil)) continue;
-        CGFloat middle = CGRectGetMidX([tilt convertRect:tilt.bounds toView:nil]);
-        if (middle >= 0 && middle <= CGRectGetWidth(window.bounds)) return tilt;
+        if (tilt == last) continue;
+        if (tiltIsShowing(tilt)) {
+            sg_lastTilt = tilt;
+            return tilt;
+        }
     }
     return nil;
 }

@@ -11,9 +11,11 @@
 
 // What the mod's answers cost as Spotify starts, logged once (harness/launch measures it on the Mac).
 static _Atomic uint64_t sg_reads, sg_mainReads, sg_ticks;
+static _Atomic bool sg_counting = true;
 static const NSTimeInterval kCountFor = 15;
 
 static id forced(NSString *key) {
+    if (!atomic_load_explicit(&sg_counting, memory_order_relaxed)) return SGForcedFlagValue(key);
     uint64_t start = mach_absolute_time();
     id value = SGForcedFlagValue(key);
     atomic_fetch_add_explicit(&sg_ticks, mach_absolute_time() - start, memory_order_relaxed);
@@ -92,6 +94,7 @@ static id enumFor(NSString *key, id orig) {
     ]);
     // Off the main queue, so a main thread held up at launch does not hold the report back with it.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCountFor * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        atomic_store_explicit(&sg_counting, false, memory_order_relaxed);
         mach_timebase_info_data_t base;
         mach_timebase_info(&base);
         double ms = (double)atomic_load(&sg_ticks) * base.numer / base.denom / 1e6;

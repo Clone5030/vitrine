@@ -8,7 +8,9 @@ static NSString *const kScroll = @"sg.marquee";
 @implementation SGMarqueeLabel {
     UILabel *_label;
     CAGradientLayer *_fade;
-    CGFloat _scrolled;   // how far the running animation travels, 0 while still
+    CGFloat _scrolled;        // how far the running animation travels, 0 while still
+    CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
+    CGFloat _lastWidth;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -19,8 +21,11 @@ static NSString *const kScroll = @"sg.marquee";
     _label = [UILabel new];
     [self addSubview:_label];
     _fade = [CAGradientLayer layer];
+    _fade.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
     _fade.startPoint = CGPointMake(0, 0.5);
     _fade.endPoint = CGPointMake(1, 0.5);
+    _measuredWidth = -1;
+    _lastWidth = -1;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     return self;
@@ -38,12 +43,14 @@ static NSString *const kScroll = @"sg.marquee";
     if ([text isEqualToString:_label.text]) return;
     _label.text = text;
     self.accessibilityLabel = text;
+    _measuredWidth = -1;
     _scrolled = -1;   // starts over from its start
     [self setNeedsLayout];
 }
 
 - (void)setFont:(UIFont *)font {
     _label.font = font;
+    _measuredWidth = -1;
     _scrolled = -1;
     [self setNeedsLayout];
 }
@@ -62,20 +69,24 @@ static NSString *const kScroll = @"sg.marquee";
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
-    CGFloat textWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, size.height)].width);
+    if (_measuredWidth < 0) _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
+    CGFloat textWidth = _measuredWidth;
     CGFloat overflow = textWidth - size.width;
     BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window;
     _label.lineBreakMode = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     CGRect frame = CGRectMake(0, 0, scrolls ? textWidth : size.width, size.height);
     if (!CGRectEqualToRect(_label.frame, frame)) _label.frame = frame;
 
-    self.layer.mask = scrolls ? _fade : nil;
+    CALayer *wantMask = scrolls ? _fade : nil;
+    if (self.layer.mask != wantMask) self.layer.mask = wantMask;
     if (scrolls) {
-        _fade.frame = self.bounds;
-        CGFloat edge = MIN(kFade / size.width, 0.2);
-        // The trailing edge fades, where the text runs on; its start stays crisp at rest.
-        _fade.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
-        _fade.locations = @[@0, @(1 - edge), @1];
+        if (!CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
+        if (size.width != _lastWidth) {
+            _lastWidth = size.width;
+            CGFloat edge = size.width > 0 ? MIN(kFade / size.width, 0.2) : 0;
+            // The trailing edge fades, where the text runs on; its start stays crisp at rest.
+            _fade.locations = @[@0, @(1 - edge), @1];
+        }
     }
 
     CGFloat travel = scrolls ? overflow + kFade : 0;

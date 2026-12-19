@@ -98,6 +98,7 @@ BOOL SGLyricsEnabled(void);   // any source at all is on
 void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result));
 // NO once every source has said it has nothing for the track; safe from any thread.
 BOOL SGLyricsMayHave(NSString *trackID);
+uint64_t SGLyricsMissingEpoch(void);
 // Starts the walk for a track before anyone has asked, so the answer is in when Spotify's request
 // comes; a walk already run or running is left alone. Safe from any thread.
 void SGLyricsPrefetch(NSString *trackID);

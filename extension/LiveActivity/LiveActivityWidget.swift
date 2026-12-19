@@ -71,8 +71,32 @@ private extension View {
     }
 }
 
+private enum CoverImageCache {
+    private static let lock = NSLock()
+    private static var lastData: Data?
+    private static var lastImage: UIImage?
+
+    static func image(for data: Data?) -> UIImage? {
+        guard let data else { return nil }
+        lock.lock()
+        if let lastData, lastData == data, let lastImage {
+            lock.unlock()
+            return lastImage
+        }
+        lock.unlock()
+        let decoded = UIImage(data: data)
+        if let decoded {
+            lock.lock()
+            lastData = data
+            lastImage = decoded
+            lock.unlock()
+        }
+        return decoded
+    }
+}
+
 private func coverImage(_ state: State) -> UIImage? {
-    state.cover.flatMap(UIImage.init(data:))
+    CoverImageCache.image(for: state.cover)
 }
 
 // The cover, a few dozen pixels a side and drawn larger, so it reads as the cover and not as a picture of it.

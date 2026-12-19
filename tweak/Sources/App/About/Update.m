@@ -153,9 +153,15 @@ NSArray<SGUpdateChange *> *SGUpdateChangesIn(NSString *body) {
 // well as at the check, by GitHub's mark or, for a list stored before the mark was, by the "-" in the
 // version.
 NSArray<SGUpdateRelease *> *SGUpdateReleases(void) {
+    static NSArray *cachedStored;
+    static BOOL cachedBetas;
+    static NSArray<SGUpdateRelease *> *cachedReleases;
     NSArray *stored = [NSUserDefaults.standardUserDefaults arrayForKey:kReleases];
-    NSMutableArray<SGUpdateRelease *> *releases = [NSMutableArray array];
     BOOL betas = SGUpdateIncludesBetas();
+    if (cachedReleases && cachedBetas == betas && (cachedStored == stored || [cachedStored isEqualToArray:stored])) {
+        return cachedReleases;
+    }
+    NSMutableArray<SGUpdateRelease *> *releases = [NSMutableArray array];
     for (id entry in stored) {
         if (![entry isKindOfClass:NSDictionary.class]) continue;
         NSString *version = stringOr(entry[@"version"], nil);
@@ -170,7 +176,10 @@ NSArray<SGUpdateRelease *> *SGUpdateReleases(void) {
         release.changes = SGUpdateChangesIn(stringOr(entry[@"notes"], @""));
         [releases addObject:release];
     }
-    return releases;
+    cachedStored = stored;
+    cachedBetas = betas;
+    cachedReleases = [releases copy];
+    return cachedReleases;
 }
 
 SGUpdateRelease *SGUpdateNewestRelease(void) {

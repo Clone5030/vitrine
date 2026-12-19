@@ -280,6 +280,7 @@ typedef struct {
     CGRect soft;          // the rows behind the words, across the cut, in the stored frame
     uint8_t *blurred;     // those rows blurred, NULL with no words
     uint16_t *feather;    // how much of the blurred rows each row takes, of 256, fading in and out at the top and bottom
+    void *blurScratch;    // temporary buffer for vImageTentConvolve_ARGB8888, freed in freeOver
 } Over;
 
 // How dark row `y` of `height` (from the top) is made: kBandDim across the middle 40% of the band about the
@@ -306,6 +307,10 @@ static Over makeOver(Motion motion, NSString *previous, NSString *line, NSString
     over.blurred = malloc(width * height * 4);
     over.feather = malloc(height * sizeof(uint16_t));
     for (size_t y = 0; y < height; y++) over.feather[y] = (uint16_t)(256 * MIN(1.0, MIN(y, height - 1 - y) / (double)fade));
+    uint32_t kernel = (uint32_t)(width * kSoftWidth) | 1;
+    vImage_Buffer probe = {NULL, height, width, width * 4};
+    vImage_Error scratchSize = vImageTentConvolve_ARGB8888(&probe, &probe, NULL, 0, 0, kernel, kernel, NULL, kvImageEdgeExtend | kvImageGetTempBufferSize);
+    if (scratchSize > 0) over.blurScratch = malloc((size_t)scratchSize);
     return over;
 }
 
@@ -314,6 +319,7 @@ static void freeOver(Over over) {
     free(over.keep);
     free(over.blurred);
     free(over.feather);
+    free(over.blurScratch);
 }
 
 // The softening, the dimming and the words, drawn into `buffer`, a BGRA frame of the video: the rows behind
@@ -342,7 +348,7 @@ static BOOL drawOver(CVPixelBufferRef buffer, Motion motion, Over over) {
         uint8_t *rows = base + top * bytesPerRow + (size_t)over.soft.origin.x * 4;
         vImage_Buffer from = {rows, height, width, bytesPerRow}, to = {over.blurred, height, width, rowBytes};
         uint32_t kernel = (uint32_t)(width * kSoftWidth) | 1;
-        if (vImageTentConvolve_ARGB8888(&from, &to, NULL, 0, 0, kernel, kernel, NULL, kvImageEdgeExtend) == kvImageNoError) {
+        if (vImageTentConvolve_ARGB8888(&from, &to, over.blurScratch, 0, 0, kernel, kernel, NULL, kvImageEdgeExtend) == kvImageNoError) {
             for (size_t y = 0; y < height; y++) {
                 uint8_t *sharp = rows + y * bytesPerRow;
                 const uint8_t *soft = over.blurred + y * rowBytes;

@@ -1,6 +1,14 @@
 #import <dlfcn.h>
+#if __has_feature(ptrauth_calls)
+#import <ptrauth.h>
+#endif
+#import <mach-o/dyld.h>
+#import <mach-o/getsect.h>
+#import <mach-o/loader.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <os/lock.h>
+#import <string.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import "Core/SGCore.h"
 #import "Shared/Haptics/Haptics.h"
@@ -97,23 +105,68 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
 }
 %end
 
+typedef struct {
+    uintptr_t start, end;
+} SGTextRange;
+
+static BOOL isMediaCaller(void *returnAddress) {
+#if __has_feature(ptrauth_calls)
+    returnAddress = ptrauth_strip(returnAddress, ptrauth_key_return_address);
+#endif
+    uintptr_t addr = (uintptr_t)returnAddress;
+
+    static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+    static SGTextRange *ranges;
+    static uint32_t rangeCount, rangeCap, scannedImages;
+
+    os_unfair_lock_lock(&lock);
+    uint32_t count = _dyld_image_count();
+    if (count < scannedImages) {
+        rangeCount = 0;
+        scannedImages = 0;
+    }
+    if (count != scannedImages) {
+        for (uint32_t i = scannedImages; i < count; i++) {
+            const char *name = _dyld_get_image_name(i);
+            if (!name || !(strstr(name, "MediaRemote") ||
+                           strstr(name, "MediaPlayer") ||
+                           strstr(name, "MediaAccessibility") ||
+                           strstr(name, "AVFAudio") ||
+                           strstr(name, "AudioToolbox"))) continue;
+            const struct mach_header *hdr = _dyld_get_image_header(i);
+            if (!hdr || hdr->magic != MH_MAGIC_64) continue;
+            unsigned long size = 0;
+            uintptr_t start = (uintptr_t)getsegmentdata((const struct mach_header_64 *)hdr, SEG_TEXT, &size);
+            if (!start || !size) continue;
+            if (rangeCount == rangeCap) {
+                uint32_t nextCap = rangeCap ? rangeCap * 2 : 8;
+                SGTextRange *next = realloc(ranges, nextCap * sizeof(*ranges));
+                if (!next) continue;
+                ranges = next;
+                rangeCap = nextCap;
+            }
+            ranges[rangeCount++] = (SGTextRange){start, start + size};
+        }
+        scannedImages = count;
+    }
+    BOOL hit = NO;
+    for (uint32_t i = 0; i < rangeCount; i++) {
+        if (addr >= ranges[i].start && addr < ranges[i].end) {
+            hit = YES;
+            break;
+        }
+    }
+    os_unfair_lock_unlock(&lock);
+    return hit;
+}
+
 // Installed only under LiveContainer (%ctor): every other install keeps NSBundle and MediaRemote's clients as they are.
 %group SGLiveContainerHooks
 %hook NSBundle
 - (NSString *)bundleIdentifier {
-    if (self == NSBundle.mainBundle) {
-        Dl_info info = {0};
-        if (dladdr(__builtin_return_address(0), &info) && info.dli_fbase) {
-            const char *fname = info.dli_fname;
-            if (fname && (strstr(fname, "MediaRemote") ||
-                          strstr(fname, "MediaPlayer") ||
-                          strstr(fname, "MediaAccessibility") ||
-                          strstr(fname, "AVFAudio") ||
-                          strstr(fname, "AudioToolbox"))) {
-                NSBundle *host = SGHostBundle();
-                if (host.bundleIdentifier.length) return host.bundleIdentifier;
-            }
-        }
+    if (self == NSBundle.mainBundle && isMediaCaller(__builtin_return_address(0))) {
+        NSString *hostID = SGHostBundle().bundleIdentifier;
+        if (hostID.length) return hostID;
     }
     return %orig;
 }

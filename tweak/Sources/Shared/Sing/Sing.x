@@ -1204,8 +1204,9 @@ static void readHeat(void) {
 %hook SPTPlayerState
 // For a paused state, which holds still there.
 - (double)positionAsOfTimestamp {
+    if (sg_rawPosition || !atomic_load_explicit(&sg_engine, memory_order_acquire)) return %orig;
     double position = %orig;
-    if (sg_rawPosition || position < 0) return position;
+    if (position < 0) return position;
     double lead = SGSingLeadOf(self);
     return lead != 0 ? MAX(0, position - lead) : position;
 }

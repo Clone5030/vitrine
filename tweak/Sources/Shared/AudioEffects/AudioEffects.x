@@ -397,13 +397,17 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         what = [NSString stringWithFormat:@"compander %@, %.2f s, amounts %@", onOff(on), time, gainsText(gains)];
     } else if ([effect isEqualToString:SGKeyDSPBass]) {
         double gain = SGDSPNumber(SGKeyDSPBassGain);
-        SGDSPEngineSetBassBoost(engine, on, gain);
+        SGDSPEngineSetBassBoost(engine, on && gain > 0, gain);
         what = [NSString stringWithFormat:@"bass boost %@, %.1f dB", onOff(on), gain];
     } else if ([effect isEqualToString:SGKeyDSPEqualizer]) {
         NSArray<NSNumber *> *gains = SGDSPGains(SGKeyDSPEqualizerGains);
         double values[15];
-        for (int i = 0; i < 15; i++) values[i] = gains[i].doubleValue;
-        SGDSPEngineSetEqualizer(engine, on, SGDSPEqualizerFrequencies, values);
+        BOOL anyNonZero = NO;
+        for (int i = 0; i < 15; i++) {
+            values[i] = gains[i].doubleValue;
+            if (fabs(values[i]) > 1e-6) anyNonZero = YES;
+        }
+        SGDSPEngineSetEqualizer(engine, on && anyNonZero, SGDSPEqualizerFrequencies, values);
         what = [NSString stringWithFormat:@"equalizer %@, gains %@", onOff(on), gainsText(gains)];
     } else if ([effect isEqualToString:SGKeyDSPGraphicEq]) {
         NSString *nodes = SGDSPString(SGKeyDSPGraphicEqNodes);
@@ -441,7 +445,8 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         what = [NSString stringWithFormat:@"Liveprog %@%@%@", onOff(on), on ? @", " : @"", on ? [NSString stringWithFormat:@"%@ compiled in %.0f ms",
                 path.lastPathComponent, (CFAbsoluteTimeGetCurrent() - start) * 1000] : @""];
     } else if ([effect isEqualToString:SGKeyDSPReverb]) {
-        SGDSPEngineSetReverb(engine, on, (int)SGDSPNumber(SGKeyDSPReverbPreset), (float)SGDSPNumber(SGKeyDSPReverbAmount));
+        float amount = (float)SGDSPNumber(SGKeyDSPReverbAmount);
+        SGDSPEngineSetReverb(engine, on && amount > 0, (int)SGDSPNumber(SGKeyDSPReverbPreset), amount);
         what = [NSString stringWithFormat:@"reverb %@, %@", onOff(on), choice(SGDSPReverbPresetNames(), SGKeyDSPReverbPreset)];
     } else if ([effect isEqualToString:SGKeyDSPStereoWide]) {
         double level = SGDSPNumber(SGKeyDSPStereoWideLevel);

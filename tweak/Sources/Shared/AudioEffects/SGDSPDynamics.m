@@ -107,6 +107,9 @@ static const float kBias = 0.25f;
 // The filter of both the doubling and the halving: a low pass at a quarter of the doubled rate, minimum
 // phase, so it delays by a few samples rather than half its length. Made once, the same at every rate.
 static float sg_halfband[kTaps];
+static float sg_halfbandEvenRev[kTaps / 2];
+static float sg_halfbandOddRev[kTaps / 2];
+static float sg_halfbandRev[kTaps];
 
 static double besselI0(double x) {
     double sum = 1, term = 1;
@@ -137,6 +140,13 @@ static void designHalfband(void) {
         magnitude[k] = hypot(re, im);
     }
     SGDSPMinimumPhase(magnitude, kLog2n, sg_halfband, kTaps);
+    for (int k = 0; k < kTaps / 2; k++) {
+        sg_halfbandEvenRev[kPhaseHistory - k] = sg_halfband[2 * k];
+        sg_halfbandOddRev[kPhaseHistory - k] = sg_halfband[2 * k + 1];
+    }
+    for (int k = 0; k < kTaps; k++) {
+        sg_halfbandRev[kHistory - k] = sg_halfband[k];
+    }
 }
 
 struct SGDSPTube {
@@ -170,26 +180,19 @@ static void shape(SGDSPTube *tube, int channel, float *lane, uint32_t frames) {
     float *input = tube->input[channel], *doubled = tube->doubled[channel], *curve = tube->scratch;
     memcpy(input + kPhaseHistory, lane, frames * sizeof(float));
     // Doubled: each output phase is every other tap over the input, times two for the zeros stuffed between.
-    for (uint32_t n = 0; n < frames; n++) {
-        const float *x = input + kPhaseHistory + n;
-        float even = 0, odd = 0;
-        for (int k = 0; k < kTaps / 2; k++) {
-            even += sg_halfband[2 * k] * x[-k];
-            odd += sg_halfband[2 * k + 1] * x[-k];
-        }
-        curve[2 * n] = 2 * even * tube->drive + kBias;
-        curve[2 * n + 1] = 2 * odd * tube->drive + kBias;
-    }
+    vDSP_conv(input, 1, sg_halfbandEvenRev, 1, curve, 2, frames, kTaps / 2);
+    vDSP_conv(input, 1, sg_halfbandOddRev, 1, curve + 1, 2, frames, kTaps / 2);
+    float scale = 2.0f * tube->drive, bias = kBias;
+    vDSP_vsmsa(curve, 1, &scale, &bias, curve, 1, 2 * frames);
     int count = (int)(2 * frames);
     vvtanhf(curve, curve, &count);
     float *shaped = doubled + kHistory;
     for (int i = 0; i < count; i++) shaped[i] = (curve[i] - tube->offset) * tube->normalize;
     // Halved: the same filter, every other output.
+    vDSP_desamp(doubled, 2, sg_halfbandRev, lane, frames, kTaps);
     double in = tube->dcIn[channel], out = tube->dcOut[channel];
     for (uint32_t n = 0; n < frames; n++) {
-        const float *u = shaped + 2 * n;
-        float sum = 0;
-        for (int k = 0; k < kTaps; k++) sum += sg_halfband[k] * u[-k];
+        float sum = lane[n];
         out = sum - in + tube->dcCoefficient * out;
         in = sum;
         lane[n] = (float)out;

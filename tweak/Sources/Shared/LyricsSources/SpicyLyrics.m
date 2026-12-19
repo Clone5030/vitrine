@@ -12,6 +12,7 @@
 // entry allowed, as the API's docs ask; a secret key is for a server. Answers and misses are kept per
 // track for the session, a rate limit is waited out, and a refused key is not tried again for a while.
 #import "Core/SGLRU.h"
+#import <os/lock.h>
 #import <Security/Security.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -39,38 +40,69 @@ static NSDictionary *keyQuery(void) {
              (__bridge id)kSecAttrService: kService, (__bridge id)kSecAttrAccount: kAccount};
 }
 
+static os_unfair_lock sg_keyLock = OS_UNFAIR_LOCK_INIT;
+static BOOL sg_keyLoaded;
+static NSString *sg_keyCached;
+// Whether a key is kept: read from the Keychain once, then updated by storeKey.
+static _Atomic int sg_keyKept = -1;
+
 static NSString *storedKey(void) {
+    os_unfair_lock_lock(&sg_keyLock);
+    if (sg_keyLoaded) {
+        NSString *cached = sg_keyCached;
+        os_unfair_lock_unlock(&sg_keyLock);
+        return cached;
+    }
+    os_unfair_lock_unlock(&sg_keyLock);
+
     NSMutableDictionary *query = [keyQuery() mutableCopy];
     query[(__bridge id)kSecReturnData] = @YES;
     query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
     CFTypeRef data = NULL;
-    if (SecItemCopyMatching((__bridge CFDictionaryRef)query, &data) != errSecSuccess || !data) return nil;
-    NSString *key = [[NSString alloc] initWithData:(__bridge_transfer NSData *)data encoding:NSUTF8StringEncoding];
-    return key.length ? key : nil;
+    NSString *key = nil;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &data);
+    if (status == errSecSuccess && data) {
+        NSString *read = [[NSString alloc] initWithData:(__bridge_transfer NSData *)data encoding:NSUTF8StringEncoding];
+        if (read.length) key = read;
+    } else if (data) {
+        CFRelease(data);
+    }
+    if (status == errSecSuccess || status == errSecItemNotFound) {
+        os_unfair_lock_lock(&sg_keyLock);
+        sg_keyCached = [key copy];
+        sg_keyLoaded = YES;
+        os_unfair_lock_unlock(&sg_keyLock);
+        atomic_store(&sg_keyKept, key != nil);
+    }
+    return key;
 }
-
-// Whether a key is kept: read from the Keychain once, then updated by storeKey. Callers ask on settings changes,
-// some on the main thread, where a Keychain read each time is too slow. -1 until it is read.
-static _Atomic int sg_keyKept = -1;
 
 static void storeKey(NSString *key) {
     SecItemDelete((__bridge CFDictionaryRef)keyQuery());
     atomic_store(&sg_keyKept, 0);
+    os_unfair_lock_lock(&sg_keyLock);
+    sg_keyCached = nil;
+    sg_keyLoaded = YES;
+    os_unfair_lock_unlock(&sg_keyLock);
     if (!key.length) return;
     NSMutableDictionary *item = [keyQuery() mutableCopy];
     item[(__bridge id)kSecValueData] = [key dataUsingEncoding:NSUTF8StringEncoding];
     item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
     OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
-    if (status != errSecSuccess) SGLog(@"spicy lyrics: the key could not be kept (%d)", (int)status);
-    else atomic_store(&sg_keyKept, 1);
+    if (status != errSecSuccess) {
+        SGLog(@"spicy lyrics: the key could not be kept (%d)", (int)status);
+    } else {
+        os_unfair_lock_lock(&sg_keyLock);
+        sg_keyCached = [key copy];
+        sg_keyLoaded = YES;
+        os_unfair_lock_unlock(&sg_keyLock);
+        atomic_store(&sg_keyKept, 1);
+    }
 }
 
 BOOL SGSpicyLyricsKeySet(void) {
     int kept = atomic_load(&sg_keyKept);
-    if (kept < 0) {
-        kept = storedKey() != nil;
-        atomic_store(&sg_keyKept, kept);
-    }
+    if (kept < 0) return storedKey() != nil;
     return kept;
 }
 

@@ -6,67 +6,117 @@
 // NSNumber @YES/@NO values from forcedAttributes() are expressed as the string the ObjC
 // getter surface expects ("1" / "0").
 static NSString *sg_forcedStringForKey(NSString *key) {
-    if ([key isEqualToString:@"type"])                                 return @"premium";
-    if ([key isEqualToString:@"catalogue"])                            return @"premium";
-    if ([key isEqualToString:@"product"])                              return @"premium";
-    if ([key isEqualToString:@"name"])                                 return @"Spotify Premium";
-    if ([key isEqualToString:@"player-license"])                       return @"premium";
-    if ([key isEqualToString:@"player-license-v2"])                    return @"premium";
-    if ([key isEqualToString:@"financial-product"])                    return @"pr:premium,tc:0";
-    if ([key isEqualToString:@"ads"])                                  return @"0";
-    if ([key isEqualToString:@"ab-ad-player-targeting"])               return @"0";
-    if ([key isEqualToString:@"allow-advertising-id-transmission"])    return @"0";
-    if ([key isEqualToString:@"restrict-advertising-id-transmission"]) return @"1";
-    if ([key isEqualToString:@"audio-ad-frequency"])                   return @"0";
-    if ([key isEqualToString:@"video-ad-frequency"])                   return @"0";
-    if ([key isEqualToString:@"ad-formats"])                           return @"";
-    if ([key isEqualToString:@"on-demand"])                            return @"1";
-    if ([key isEqualToString:@"unrestricted"])                         return @"1";
-    if ([key isEqualToString:@"shuffle-eligible"])                     return @"1";
-    if ([key isEqualToString:@"high-bitrate"])                         return @"1";
-    if ([key isEqualToString:@"streaming-rules"])                      return @"";
-    if ([key isEqualToString:@"previous-streaming-rules"])             return @"";
-    if ([key isEqualToString:@"shuffle"])                              return @"0";
-    if ([key isEqualToString:@"shuffle-mode"])                         return @"0";
-    if ([key isEqualToString:@"pick-and-shuffle"])                     return @"0";
-    if ([key isEqualToString:@"forced_logout"])                        return @"";
-    if ([key isEqualToString:@"forced_logout_abroad_since"])           return @"";
-    if ([key isEqualToString:@"force_logout"])                         return @"";
-    if ([key isEqualToString:@"logout_required"])                      return @"0";
-    if ([key isEqualToString:@"session_invalidated"])                  return @"0";
-    return nil;
+    if (!key) return nil;
+    static NSDictionary<NSString *, NSString *> *forced;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        forced = @{
+            @"type": @"premium",
+            @"catalogue": @"premium",
+            @"product": @"premium",
+            @"name": @"Spotify Premium",
+            @"player-license": @"premium",
+            @"player-license-v2": @"premium",
+            @"financial-product": @"pr:premium,tc:0",
+            @"ads": @"0",
+            @"ab-ad-player-targeting": @"0",
+            @"allow-advertising-id-transmission": @"0",
+            @"restrict-advertising-id-transmission": @"1",
+            @"audio-ad-frequency": @"0",
+            @"video-ad-frequency": @"0",
+            @"ad-formats": @"",
+            @"on-demand": @"1",
+            @"unrestricted": @"1",
+            @"shuffle-eligible": @"1",
+            @"high-bitrate": @"1",
+            @"streaming-rules": @"",
+            @"previous-streaming-rules": @"",
+            @"shuffle": @"0",
+            @"shuffle-mode": @"0",
+            @"pick-and-shuffle": @"0",
+            @"forced_logout": @"",
+            @"forced_logout_abroad_since": @"",
+            @"force_logout": @"",
+            @"logout_required": @"0",
+            @"session_invalidated": @"0",
+        };
+    });
+    return forced[key];
 }
 
 // Keys whose presence causes the client to validate state against the server or offer a trial.
 static BOOL sg_isStrippedKey(NSString *key) {
-    if ([key isEqualToString:@"payment-state"])                return YES;
-    if ([key isEqualToString:@"last-premium-activation-date"]) return YES;
-    if ([key isEqualToString:@"on-demand-trial"])              return YES;
-    if ([key isEqualToString:@"on-demand-trial-in-progress"])  return YES;
-    if ([key isEqualToString:@"smart-shuffle"])                return YES;
-    if ([key hasPrefix:@"is-premium-eligible"])                return YES;
-    return NO;
+    if (!key) return NO;
+    static NSSet<NSString *> *stripped;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        stripped = [NSSet setWithObjects:@"payment-state", @"last-premium-activation-date",
+                    @"on-demand-trial", @"on-demand-trial-in-progress", @"smart-shuffle", nil];
+    });
+    return [stripped containsObject:key] || [key hasPrefix:@"is-premium-eligible"];
 }
 
 // Core seed set — must exist in the dict even if the server did not supply them.
 static NSArray<NSString *> *sg_seedKeys(void) {
-    return @[@"type", @"catalogue", @"product",
-             @"ads", @"on-demand", @"unrestricted", @"shuffle-eligible",
-             @"player-license", @"player-license-v2"];
+    static NSArray<NSString *> *seeds;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        seeds = @[@"type", @"catalogue", @"product",
+                  @"ads", @"on-demand", @"unrestricted", @"shuffle-eligible",
+                  @"player-license", @"player-license-v2"];
+    });
+    return seeds;
 }
 
 static NSDictionary *sg_rewriteProductStateDict(NSDictionary *dict) {
     if (!dict) return dict;
+    NSArray<NSString *> *seeds = sg_seedKeys();
+    __block BOOL needsRewrite = NO;
+    for (NSString *key in dict) {
+        if (sg_isStrippedKey(key)) { needsRewrite = YES; break; }
+        NSString *forced = sg_forcedStringForKey(key);
+        if (forced && ![dict[key] isEqual:forced]) { needsRewrite = YES; break; }
+    }
+    if (!needsRewrite) {
+        for (NSString *key in seeds) {
+            if (!dict[key]) { needsRewrite = YES; break; }
+        }
+    }
+    if (!needsRewrite) return dict;
     NSMutableDictionary *out = [NSMutableDictionary dictionaryWithDictionary:dict];
     for (NSString *key in dict) {
         if (sg_isStrippedKey(key)) { [out removeObjectForKey:key]; continue; }
         NSString *forced = sg_forcedStringForKey(key);
         if (forced && ![out[key] isEqual:forced]) out[key] = forced;
     }
-    for (NSString *key in sg_seedKeys()) {
+    for (NSString *key in seeds) {
         if (!out[key]) out[key] = sg_forcedStringForKey(key);
     }
     return [out copy];
+}
+
+@interface SGProductStateDictCache : NSObject {
+@public
+    NSDictionary *orig;
+    NSDictionary *rewritten;
+}
+@end
+@implementation SGProductStateDictCache
+@end
+
+static char kValuesCacheKey, kOrigValuesCacheKey;
+
+static NSDictionary *sg_cachedRewrite(id state, const void *key, NSDictionary *dict) {
+    if (!dict) return nil;
+    if ([dict isKindOfClass:NSMutableDictionary.class]) return sg_rewriteProductStateDict(dict);
+    SGProductStateDictCache *cache = objc_getAssociatedObject(state, key);
+    if (cache && cache->orig == dict) return cache->rewritten;
+    NSDictionary *rewritten = sg_rewriteProductStateDict(dict);
+    cache = [SGProductStateDictCache new];
+    cache->orig = dict;
+    cache->rewritten = rewritten;
+    objc_setAssociatedObject(state, key, cache, OBJC_ASSOCIATION_RETAIN);
+    return rewritten;
 }
 
 %group SGProductStateForce
@@ -74,10 +124,14 @@ static NSDictionary *sg_rewriteProductStateDict(NSDictionary *dict) {
 %hook SPTCoreProductState
 
 - (void)setOriginalValues:(NSDictionary *)dict {
+    objc_setAssociatedObject(self, &kValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(self, &kOrigValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
     %orig(sg_rewriteProductStateDict(dict));
 }
 
 - (void)setOverrides:(NSDictionary *)dict {
+    objc_setAssociatedObject(self, &kValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
+    objc_setAssociatedObject(self, &kOrigValuesCacheKey, nil, OBJC_ASSOCIATION_RETAIN);
     %orig(sg_rewriteProductStateDict(dict));
 }
 
@@ -92,13 +146,11 @@ static NSDictionary *sg_rewriteProductStateDict(NSDictionary *dict) {
 }
 
 - (NSDictionary *)values {
-    NSDictionary *values = %orig;
-    return sg_rewriteProductStateDict(values);
+    return sg_cachedRewrite(self, &kValuesCacheKey, %orig);
 }
 
 - (NSDictionary *)originalValues {
-    NSDictionary *values = %orig;
-    return sg_rewriteProductStateDict(values);
+    return sg_cachedRewrite(self, &kOrigValuesCacheKey, %orig);
 }
 
 %end

@@ -2,6 +2,7 @@
 // Pixie (SpotifyAudioProbe.dylib) may not be in the IPA, so they are found with dlsym.
 #import <UIKit/UIKit.h>
 
+BOOL SGPixieLoaded(void);
 BOOL SGPixieCanShowArtistDownloads(void);
 // Presents Pixie's download picker for the artist at `uri` over `presenter`. Main thread.
 void SGPixieShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter);

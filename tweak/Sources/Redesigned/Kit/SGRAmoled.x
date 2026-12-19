@@ -18,8 +18,17 @@ static BOOL isBaseGrey(CGColorRef color) {
 }
 
 // Layers get set from background threads too, so no autoreleased UIColor here.
+static CGColorRef opaqueBlack(void) {
+    static CGColorRef black;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ black = CGColorCreateGenericGray(0, 1); });
+    return black;
+}
+
 static CGColorRef copyBlack(CGColorRef color) {
-    return CGColorCreateGenericGray(0, CGColorGetAlpha(color));
+    CGFloat alpha = CGColorGetAlpha(color);
+    if (alpha >= 1.0) return CGColorRetain(opaqueBlack());
+    return CGColorCreateGenericGray(0, alpha);
 }
 
 %hook CALayer

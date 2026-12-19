@@ -582,6 +582,7 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     UILabel *_subtitle;
     UIButton *_colorButton;
     UISegmentedControl *_segmentedControl;
+    UIColor *_lastSwatchColor;
 }
 
 static const CGFloat kSegmentTop = 11, kSegmentSubGap = 3, kSegmentGap = 9, kSegmentHeight = 32, kSegmentBottom = 11;
@@ -670,10 +671,15 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
 
     if (row.swatch) {
         _colorButton.hidden = NO;
-        [_colorButton setBackgroundImage:colorDotImage(row.swatch(), kColorDotSize) forState:UIControlStateNormal];
+        UIColor *swatch = row.swatch();
+        if (![_lastSwatchColor isEqual:swatch]) {
+            _lastSwatchColor = swatch;
+            [_colorButton setBackgroundImage:colorDotImage(swatch, kColorDotSize) forState:UIControlStateNormal];
+        }
         _colorButton.accessibilityLabel = [NSString stringWithFormat:SGL(@"%@ color"), SGL(row.title)];
     } else {
         _colorButton.hidden = YES;
+        _lastSwatchColor = nil;
     }
 
     [self setNeedsLayout];
@@ -733,7 +739,11 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
     NSInteger sel = _row.segmentIndex();
     _segmentedControl.selectedSegmentIndex = (sel >= 0 && sel < (NSInteger)_row.segments.count) ? sel : UISegmentedControlNoSegment;
     if (_row.swatch) {
-        [_colorButton setBackgroundImage:colorDotImage(_row.swatch(), kColorDotSize) forState:UIControlStateNormal];
+        UIColor *swatch = _row.swatch();
+        if (![_lastSwatchColor isEqual:swatch]) {
+            _lastSwatchColor = swatch;
+            [_colorButton setBackgroundImage:colorDotImage(swatch, kColorDotSize) forState:UIControlStateNormal];
+        }
     }
 }
 @end
@@ -776,6 +786,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     UIView *_footer;
     NSTimer *_ticker;
     BOOL _live;
+    BOOL _hasVisiblePredicates;
     SGModRow *_searchFocus;
     NSIndexPath *_nudgeAfterScroll;   // the switch a waiting row's tap is scrolling to
 }
@@ -790,7 +801,10 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
     // by itself (a download that finished brings its Remove row), and a Reset row can move a slider.
-    for (SGModSection *s in sections) for (SGModRow *row in s.rows) _live |= row.value || row.visible || row.number || row.segments.count > 0;
+    for (SGModSection *s in sections) for (SGModRow *row in s.rows) {
+        _live |= row.value || row.visible || row.number || row.segments.count > 0;
+        _hasVisiblePredicates |= (row.visible != nil);
+    }
     return self;
 }
 
@@ -800,6 +814,12 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     _sections = [sections copy];
     _shown = [self rowsToShow];
     _nudgeAfterScroll = nil;
+    _live = NO;
+    _hasVisiblePredicates = NO;
+    for (SGModSection *s in _sections) for (SGModRow *row in s.rows) {
+        _live |= row.value || row.visible || row.number || row.segments.count > 0;
+        _hasVisiblePredicates |= (row.visible != nil);
+    }
     [self.tableView reloadData];
 }
 
@@ -1052,7 +1072,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
 - (void)tick {
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    [self showRows:NO then:nil];
+    if (_hasVisiblePredicates) [self showRows:NO then:nil];
     [self readValues];
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         NSIndexPath *path = [self.tableView indexPathForCell:cell];
@@ -1107,7 +1127,9 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         }
         UILabel *label = (UILabel *)cell.accessoryView;
         if (!row.value || row.page || ![label isKindOfClass:UILabel.class]) continue;
-        label.text = shownValue(row);
+        NSString *next = shownValue(row);
+        if ([label.text isEqualToString:next]) continue;
+        label.text = next;
         [label sizeToFit];
         [cell setNeedsLayout];
     }

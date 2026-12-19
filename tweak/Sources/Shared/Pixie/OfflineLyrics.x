@@ -13,6 +13,7 @@
 #import "Core/SGCore.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
+#import "PixieDownloads.h"
 
 @interface SGOfflineLyricsStore : NSObject
 + (void)save:(NSString *)trackID texts:(NSArray<NSString *> *)texts starts:(NSArray<NSNumber *> *)starts synced:(BOOL)synced
@@ -36,6 +37,7 @@ static BOOL patched(void) {
     static BOOL patched;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        if (!SGPixieLoaded()) return;
         BOOL (*exported)(void) = dlsym(RTLD_DEFAULT, "SAPOfflineLyricsPatched");
         patched = exported && exported();
         sg_metadata = dlsym(RTLD_DEFAULT, "SAPFetchOfflineLyricsMetadata");
@@ -133,8 +135,12 @@ static NSString *sourcesSignature(void) {
 }
 static void saveRefresh(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    if (sg_refresh.count) [defaults setObject:sg_refresh.array forKey:kRefreshKey];
-    else [defaults removeObjectForKey:kRefreshKey];
+    if (sg_refresh.count) {
+        NSArray *items = sg_refresh.array;
+        SGPrefsWriteUnmemoized(^{ [defaults setObject:items forKey:kRefreshKey]; });
+    } else if ([defaults objectForKey:kRefreshKey] != nil) {
+        SGPrefsWriteUnmemoized(^{ [defaults removeObjectForKey:kRefreshKey]; });
+    }
 }
 // Asks the current sources again for these saved songs, shown on the Lyrics page as a batch.
 static void queueRefresh(NSArray<NSString *> *ids) {
@@ -172,10 +178,10 @@ static void checkSources(void) {
     SGLog(@"offline lyrics: sources changed (%@ -> %@), asking again for %lu saved songs", before ?: @"not recorded", now,
           (unsigned long)sg_saved.count);
     NSArray<NSString *> *order = sg_library ?: @[];
-    NSMutableArray<NSString *> *ids = [NSMutableArray array];
+    NSMutableOrderedSet<NSString *> *ids = [NSMutableOrderedSet orderedSetWithCapacity:sg_saved.count];
     for (NSString *trackID in order) if ([sg_saved containsObject:trackID]) [ids addObject:trackID];
-    for (NSString *trackID in sg_saved) if (![ids containsObject:trackID]) [ids addObject:trackID];
-    queueRefresh(ids);
+    [ids unionSet:sg_saved];
+    queueRefresh(ids.array);
 }
 // Asked again while a read is out: read once more when it is back, so the page never keeps an old size.
 static BOOL sg_statsAgain;

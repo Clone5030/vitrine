@@ -51,46 +51,68 @@ static Class sg_hosting;
 // feedback pages, the reports of Lyrics and AI playlists, the AI disclosure, Martini's history). Pages of these
 // modules that turn out to be sheets or to have a header of their own come out of the list, as above.
 static NSArray<NSString *> *pageMarkers(void) {
-    return @[@"EntitySegmentsViewController", @"UserTimelineViewController", @"StatsDetailsViewController",
-             @"YourPremiumViewController", @"PlanOverviewViewController", @"SongDNAViewController",
-             @"SubscriptionManagement_AvailablePlansPageImpl", @"SubscriptionManagement_PlanDetailsPageImpl",
-             @"SubscriptionManagement_BillingPageImpl", @"SubscriptionManagement_AddOnManagementPageImpl",
-             @"SubscriptionManagement_MemberDetailsPageImpl", @"SubscriptionManagement_RegularMemberSubAccountDetailsPageImpl",
-             @"SubscriptionManagement_DenominationSelectionPageImpl",
-             @"ListeningActivity_ListeningActivityDetailsPageImpl", @"ListeningActivity_GroupDetailsPageImpl",
-             @"ListeningActivity_AudienceSettingPageImpl",
-             @"HighlightsStats_SummaryPageImpl", @"HighlightsStats_HighlightDetailsPageImpl",
-             @"Profile_FriendsListPageImpl", @"CollectionPodcast_NewEpisodesPageImpl",
-             @"SubscriptionManagement_AddChildPlanMemberPageImpl", @"SubscriptionManagement_AddOnConsiderationPageImpl",
-             @"SubscriptionManagement_AudiobookConsiderationPageImpl", @"SubscriptionManagement_MemberDetailsUpdateNamePageImpl",
-             @"SubscriptionManagement_MemberDetailsUpdateBirthdayPageImpl", @"SubscriptionManagement_PlanMemberInvitationImpl",
-             @"SubscriptionManagement_RemoveMemberPageImpl", @"SubscriptionManagement_VideoSettingsPageImpl",
-             @"ListeningActivity_GroupAudienceSelectionPageImpl",
-             @"Profile_BlockedListImpl", @"Profile_EditBioPageImpl", @"Profile_EditSocialHandlePageImpl",
-             @"Profile_PronounsPageImpl", @"Profile_CompletionImpl",
-             @"Notifications_NotificationPreferencesImpl", @"Notifications_PodcastNewEpisodeNotificationImpl",
-             @"PodcastSettings_CommonImpl", @"AutoDownload_CommonImpl", @"Language_LanguageSettingsImpl",
-             @"Fitness_SettingsPageImpl", @"LegalInformation_BusinessInformationPageImpl",
-             @"RemoteDownloads_RemoteDownloadsUIImpl", @"CollectionEpisodes_EpisodesSettingsImpl",
-             @"YourLibraryOfflineSyncViewController", @"Settings_SearchPageImpl",
-             @"Endless_DJSettingsLanguagePageImpl", @"Endless_DJSubmitFeedbackPageImpl",
-             @"Lyrics_ReportPageImpl", @"AIPlaylist_ReportAProblemPageImpl",
-             @"Martini_AiDisclosurePageImpl", @"Martini_HistoryPageImpl",
-             @"Campfire_RecentChatsPageImpl", @"SettingsListViewController"];
+    static NSArray<NSString *> *markers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        markers = @[@"EntitySegmentsViewController", @"UserTimelineViewController", @"StatsDetailsViewController",
+                    @"YourPremiumViewController", @"PlanOverviewViewController", @"SongDNAViewController",
+                    @"SubscriptionManagement_AvailablePlansPageImpl", @"SubscriptionManagement_PlanDetailsPageImpl",
+                    @"SubscriptionManagement_BillingPageImpl", @"SubscriptionManagement_AddOnManagementPageImpl",
+                    @"SubscriptionManagement_MemberDetailsPageImpl", @"SubscriptionManagement_RegularMemberSubAccountDetailsPageImpl",
+                    @"SubscriptionManagement_DenominationSelectionPageImpl",
+                    @"ListeningActivity_ListeningActivityDetailsPageImpl", @"ListeningActivity_GroupDetailsPageImpl",
+                    @"ListeningActivity_AudienceSettingPageImpl",
+                    @"HighlightsStats_SummaryPageImpl", @"HighlightsStats_HighlightDetailsPageImpl",
+                    @"Profile_FriendsListPageImpl", @"CollectionPodcast_NewEpisodesPageImpl",
+                    @"SubscriptionManagement_AddChildPlanMemberPageImpl", @"SubscriptionManagement_AddOnConsiderationPageImpl",
+                    @"SubscriptionManagement_AudiobookConsiderationPageImpl", @"SubscriptionManagement_MemberDetailsUpdateNamePageImpl",
+                    @"SubscriptionManagement_MemberDetailsUpdateBirthdayPageImpl", @"SubscriptionManagement_PlanMemberInvitationImpl",
+                    @"SubscriptionManagement_RemoveMemberPageImpl", @"SubscriptionManagement_VideoSettingsPageImpl",
+                    @"ListeningActivity_GroupAudienceSelectionPageImpl",
+                    @"Profile_BlockedListImpl", @"Profile_EditBioPageImpl", @"Profile_EditSocialHandlePageImpl",
+                    @"Profile_PronounsPageImpl", @"Profile_CompletionImpl",
+                    @"Notifications_NotificationPreferencesImpl", @"Notifications_PodcastNewEpisodeNotificationImpl",
+                    @"PodcastSettings_CommonImpl", @"AutoDownload_CommonImpl", @"Language_LanguageSettingsImpl",
+                    @"Fitness_SettingsPageImpl", @"LegalInformation_BusinessInformationPageImpl",
+                    @"RemoteDownloads_RemoteDownloadsUIImpl", @"CollectionEpisodes_EpisodesSettingsImpl",
+                    @"YourLibraryOfflineSyncViewController", @"Settings_SearchPageImpl",
+                    @"Endless_DJSettingsLanguagePageImpl", @"Endless_DJSubmitFeedbackPageImpl",
+                    @"Lyrics_ReportPageImpl", @"AIPlaylist_ReportAProblemPageImpl",
+                    @"Martini_AiDisclosurePageImpl", @"Martini_HistoryPageImpl",
+                    @"Campfire_RecentChatsPageImpl", @"SettingsListViewController"];
+    });
+    return markers;
 }
 
 // The pages above that have no ⋯ of their own and keep what Spotify has at the trailing edge.
 static NSArray<NSString *> *backOnlyMarkers(void) {
-    return @[@"SettingsListViewController"];
+    static NSArray<NSString *> *markers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ markers = @[@"SettingsListViewController"]; });
+    return markers;
+}
+
+static BOOL classInMarkers(Class cls, NSArray<NSString *> *markers) {
+    static NSMapTable<NSArray *, NSMutableDictionary *> *cache;
+    if (!cache) cache = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality
+                                               valueOptions:NSPointerFunctionsStrongMemory];
+    NSMutableDictionary *answers = [cache objectForKey:markers];
+    if (!answers) [cache setObject:(answers = [NSMutableDictionary dictionary]) forKey:markers];
+    NSNumber *cached = answers[(id<NSCopying>)cls];
+    if (cached) return cached.boolValue;
+    NSString *name = NSStringFromClass(cls);
+    BOOL matched = NO;
+    for (NSString *marker in markers) {
+        if ([name containsString:marker]) { matched = YES; break; }
+    }
+    answers[(id<NSCopying>)cls] = @(matched);
+    return matched;
 }
 
 static BOOL holdsMarker(UIViewController *controller, NSArray<NSString *> *markers, int depth) {
     if (depth > 6) return NO;
     for (UIViewController *child in controller.childViewControllers) {
-        // Every marker is a literal, which SGClassNamed's cache needs.
-        for (NSString *marker in markers) {
-            if (SGClassNamed(child.class, marker)) return YES;
-        }
+        if (classInMarkers(child.class, markers)) return YES;
         if (holdsMarker(child, markers, depth + 1)) return YES;
     }
     return NO;
@@ -99,9 +121,15 @@ static BOOL holdsMarker(UIViewController *controller, NSArray<NSString *> *marke
 static BOOL isPage(UIViewController *controller, int depth) {
     // 9.2.2's SongDNA artist page is nested below LoadableTemplateViewController,
     // just like the already dressed track page. Its own class moved modules.
-    if (SGUseLegacyGlass() && holdsMarker(controller, @[@"SongDNAPages_ArtistsDNAPageImpl"], depth)) {
+    static NSArray<NSString *> *artistDNA, *artistDNAController;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        artistDNA = @[@"SongDNAPages_ArtistsDNAPageImpl"];
+        artistDNAController = @[@"ArtistsDNAViewController"];
+    });
+    if (SGUseLegacyGlass() && holdsMarker(controller, artistDNA, depth)) {
         // Only the artist page is known to have this plain navigation bar.
-        if (holdsMarker(controller, @[@"ArtistsDNAViewController"], depth)) return YES;
+        if (holdsMarker(controller, artistDNAController, depth)) return YES;
     }
     return holdsMarker(controller, pageMarkers(), depth);
 }

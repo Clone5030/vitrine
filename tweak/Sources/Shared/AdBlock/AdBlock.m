@@ -215,6 +215,22 @@ void SGAdBlockSawOne(NSString *label) {
     }
 }
 
+void SGAdBlockAddCounts(NSString *label, NSUInteger seen, NSUInteger stopped) {
+    if (!seen && !stopped) return;
+    @synchronized (kCounts) {
+        NSMutableDictionary<NSString *, NSNumber *> *counts = countsLocked();
+        if (seen) {
+            NSString *key = checkedKey(label);
+            counts[key] = @(counts[key].unsignedIntegerValue + seen);
+        }
+        if (stopped) {
+            counts[label] = @(counts[label].unsignedIntegerValue + stopped);
+        }
+        sg_unsaved = YES;
+        saveLocked(NO);
+    }
+}
+
 NSUInteger SGAdBlockChecked(NSString *label) {
     @synchronized (kCounts) {
         return countsChecks(label) ? countsLocked()[checkedKey(label)].unsignedIntegerValue : NSNotFound;

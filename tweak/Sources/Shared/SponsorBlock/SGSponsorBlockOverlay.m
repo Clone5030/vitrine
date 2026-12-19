@@ -33,6 +33,7 @@ enum {
 @property (nonatomic) NSArray<SGSponsorBlockSegment *> *cachedRawSegments;
 @property (nonatomic) BOOL needsRebuild;
 @property (nonatomic) BOOL didScanSubviews;
+@property (nonatomic) NSUInteger lastScannedSubviewCount;
 @property (nonatomic) BOOL usedRenderedTrack;
 @property (nonatomic) BOOL lastHighlighted;
 @property (nonatomic) BOOL pendingPostLayout;
@@ -228,9 +229,13 @@ static BOOL isDirectRenderedLayer(CALayer *layer) {
     if (layer.compositingFilter != nil || layer.filters.count > 0 || layer.backgroundFilters.count > 0) {
         return YES;
     }
-    Class backdropCls = NSClassFromString(@"CABackdropLayer");
+    static Class backdropCls, portalCls;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        backdropCls = NSClassFromString(@"CABackdropLayer");
+        portalCls = NSClassFromString(@"CAPortalLayer");
+    });
     if (backdropCls && [layer isKindOfClass:backdropCls]) return YES;
-    Class portalCls = NSClassFromString(@"CAPortalLayer");
     if (portalCls && [layer isKindOfClass:portalCls]) return YES;
     return NO;
 }
@@ -866,6 +871,7 @@ static UIView *overlayAnchor(UIView *slider, UIView *bufferingView, UIView *visu
     UIView *bufferingView = prevBufferingView;
     UIView *visualElement = prevVisualElement;
     if (!container || !prevDidScan ||
+        (!bufferingView && container.lastScannedSubviewCount != slider.subviews.count) ||
         (bufferingView && bufferingView.superview != slider) ||
         (visualElement && visualElement.superview != slider)) {
         bufferingView = nil;
@@ -881,7 +887,8 @@ static UIView *overlayAnchor(UIView *slider, UIView *bufferingView, UIView *visu
         if (container) {
             container.cachedTrackView = bufferingView;
             container.cachedVisualElement = visualElement;
-            container.didScanSubviews = (visualElement != nil && bufferingView != nil);
+            container.didScanSubviews = (visualElement != nil);
+            container.lastScannedSubviewCount = slider.subviews.count;
             // If the anchor views changed, the cached track frame belongs to the old layout.
             if (bufferingView != prevBufferingView || visualElement != prevVisualElement) {
                 container.hasCachedTrackFrame = NO;
@@ -979,13 +986,14 @@ static UIView *overlayAnchor(UIView *slider, UIView *bufferingView, UIView *visu
             container.backgroundColor = [UIColor clearColor];
             container.cachedTrackView = bufferingView;
             container.cachedVisualElement = visualElement;
-            container.didScanSubviews = (visualElement != nil && bufferingView != nil);
+            container.didScanSubviews = (visualElement != nil);
             UIView *anchor = overlayAnchor(slider, bufferingView, visualElement);
             if (anchor) {
                 [slider insertSubview:container aboveSubview:anchor];
             } else {
                 [slider addSubview:container];
             }
+            container.lastScannedSubviewCount = slider.subviews.count;
         }
         container.cachedRawSegments = segments;
         [container rebuildWithSegments:visible duration:duration episodeID:episodeID trackFrame:trackFrame];

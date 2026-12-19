@@ -30,6 +30,7 @@ NSUInteger SGAdBlockCount(NSString *label);
 // second. SGAdBlockChecked is NSNotFound for a kind that counts no checks, and 0 for one whose hook has
 // not run, which on a new Spotify can mean it never will.
 void SGAdBlockSawOne(NSString *label);
+void SGAdBlockAddCounts(NSString *label, NSUInteger seen, NSUInteger stopped);
 NSUInteger SGAdBlockChecked(NSString *label);
 void SGResetAdBlock(void);
 

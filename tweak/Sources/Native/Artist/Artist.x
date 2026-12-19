@@ -242,11 +242,13 @@ static void applyPhotoFade(UIView *header) {
 
 // The buttons arrive after the header has laid out, and a row that keeps its size never lays the
 // header out again.
+static Class sg_imageHeaderClass;
+
 %hook UIStackView
 - (void)layoutSubviews {
     %orig;
     UIView *header = self.superview;
-    if (!SGClassNamed(header.class, @"ImageHeaderKit")) return;
+    if (!sg_imageHeaderClass || ![header isKindOfClass:sg_imageHeaderClass]) return;
     applyHeader(header);
     closeUpTitle(header);
 }
@@ -300,7 +302,7 @@ static BOOL sectionHidden(NSString *title) {
     for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); i++) {
         NSString *wanted = sections[i].title;
         BOOL match = sections[i].prefix
-            ? [title.lowercaseString hasPrefix:wanted.lowercaseString]
+            ? [title rangeOfString:wanted options:NSCaseInsensitiveSearch | NSAnchoredSearch].location != NSNotFound
             : [title caseInsensitiveCompare:wanted] == NSOrderedSame;
         if (match) return SGHidden(sections[i].key);
     }
@@ -314,6 +316,19 @@ static BOOL anySectionSwitch(void) {
     return NO;
 }
 
+static NSNumber *cellKey(NSInteger section, NSInteger item) {
+    return @(((uint64_t)(uint32_t)section << 32) | (uint32_t)item);
+}
+
+static BOOL onArtistList(UICollectionView *list) {
+    static char kOnArtistListKey;
+    NSNumber *cached = objc_getAssociatedObject(list, &kOnArtistListKey);
+    if (cached) return cached.boolValue;
+    BOOL on = onArtistPage(list);
+    if (list.window) objc_setAssociatedObject(list, &kOnArtistListKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return on;
+}
+
 // The heading's title, or @"" for a cell that is not a heading.
 static NSString *headingIn(UIView *cell) {
     __block NSString *title = nil;
@@ -324,8 +339,8 @@ static NSString *headingIn(UIView *cell) {
     return title ?: @"";
 }
 
-// Per list: index path -> heading title, @"" for every other cell sized so far.
-static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionView *list) {
+// Per list: packed (section, item) -> heading title, @"" for every other cell sized so far.
+static NSMutableDictionary<NSNumber *, NSString *> *headingsOf(UICollectionView *list) {
     static char key;
     NSMutableDictionary *headings = objc_getAssociatedObject(list, &key);
     if (!headings) {
@@ -337,18 +352,12 @@ static NSMutableDictionary<NSIndexPath *, NSString *> *headingsOf(UICollectionVi
 
 // The title of the section the cell falls under; nil above the first heading, or where a cell
 // between it and its heading has not been sized yet.
-static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSIndexPath *, NSString *> *headings) {
+static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString *> *headings) {
+    NSInteger section = path.section;
     for (NSInteger item = path.item; item >= 0; item--) {
-        NSString *title = headings[[NSIndexPath indexPathForItem:item inSection:path.section]];
+        NSString *title = headings[cellKey(section, item)];
         if (!title) return nil;
         if (title.length) return title;
-    }
-    return nil;
-}
-
-static UICollectionView *listOf(UIView *cell) {
-    for (UIView *v = cell.superview; v; v = v.superview) {
-        if ([v isKindOfClass:UICollectionView.class]) return (UICollectionView *)v;
     }
     return nil;
 }
@@ -356,18 +365,18 @@ static UICollectionView *listOf(UIView *cell) {
 static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
     BOOL hideLiked = SGHidden(SGHideArtistLikedSongs), anySection = anySectionSwitch();
     if (!hideLiked && !anySection) return NO;
+    UICollectionView *list = nil;
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides
+        if (!list && [v isKindOfClass:UICollectionView.class]) list = (UICollectionView *)v;
     }
-    if (!onArtistPage(cell)) return NO;
+    if (!list || !onArtistList(list)) return NO;
     static char likedKey;
     if (hideLiked && SGFindIdentifier(cell, @"Components.UI.LikedSongs.Row", &likedKey)) return YES;
     if (!anySection || !path) return NO;
 
-    UICollectionView *list = listOf(cell);
-    if (!list) return NO;
     NSMutableDictionary *headings = headingsOf(list);
-    headings[path] = headingIn(cell);
+    headings[cellKey(path.section, path.item)] = headingIn(cell);
     NSString *section = sectionOf(path, headings);
     return section && sectionHidden(section);
 }
@@ -386,6 +395,7 @@ static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
 
 %ctor {
     if (!SGNativeUI()) return;
+    sg_imageHeaderClass = NSClassFromString(@"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView");
     %init;
     SGRequireClasses(@[
         @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView",

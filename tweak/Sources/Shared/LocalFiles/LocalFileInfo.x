@@ -91,6 +91,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri, NSDictionar
 %hook SPTPlayerTrack
 - (NSDictionary *)metadata {
     NSDictionary *metadata = %orig;
+    if (!SGHasLocalFileEdits()) return metadata;
     // Read for every track many times a second, and a track keeps its URI: whether it is a local file is kept on it.
     static char kLocalKey;
     NSNumber *local = objc_getAssociatedObject(self, &kLocalKey);

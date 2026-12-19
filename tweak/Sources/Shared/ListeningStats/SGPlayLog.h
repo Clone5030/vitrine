@@ -39,6 +39,8 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 // Every play, read from the file the first time it is asked for.
 @property (nonatomic, readonly) NSArray<SGPlay *> *plays;
 - (void)record:(SGPlay *)play;
+// Waits for the writes record, merge and erase queued: the app is about to exit.
+- (void)flush;
 // Adds the plays the log does not have yet, and answers how many that was: a play it has is the same
 // track and artist ending within 90 s of it, which covers the basic export's whole minutes and a
 // clock's drift, so importing a file twice, or both shapes of one export, adds nothing.

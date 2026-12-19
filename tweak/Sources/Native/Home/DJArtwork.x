@@ -96,7 +96,7 @@ static void SGDJDraw(UIView *holder) {
 %hook SGDJCardImage
 - (void)didMoveToWindow {
     %orig;
-    SGDJDraw((UIView *)self);
+    if (((UIView *)self).window) SGDJDraw((UIView *)self);
 }
 - (void)layoutSubviews {
     %orig;

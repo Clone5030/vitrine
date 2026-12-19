@@ -223,13 +223,21 @@ static void styleSearchField(UIView *button) {
 
 %hook UILabel
 - (void)setTextColor:(UIColor *)color {
-    %orig(SGIsInside((UIView *)self, sg_searchField) ? UIColor.whiteColor : color);
+    UIView *field = sg_searchField;
+    if (field && color != UIColor.whiteColor && ((UIView *)self).window == field.window && SGIsInside((UIView *)self, field)) {
+        color = UIColor.whiteColor;
+    }
+    %orig(color);
 }
 %end
 
 %hook SPTEncoreIconView
 - (void)setForegroundColor:(UIColor *)color {
-    %orig(SGIsInside((UIView *)self, sg_searchField) ? UIColor.whiteColor : color);
+    UIView *field = sg_searchField;
+    if (field && color != UIColor.whiteColor && ((UIView *)self).window == field.window && SGIsInside((UIView *)self, field)) {
+        color = UIColor.whiteColor;
+    }
+    %orig(color);
 }
 %end
 

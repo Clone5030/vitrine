@@ -17,13 +17,14 @@ static BOOL readVarint(const uint8_t *bytes, NSUInteger length, NSUInteger *at, 
 }
 
 static void appendVarint(NSMutableData *data, uint64_t value) {
+    uint8_t buf[10];
+    NSUInteger n = 0;
     while (value >= 0x80) {
-        uint8_t byte = (value & 0x7f) | 0x80;
-        [data appendBytes:&byte length:1];
+        buf[n++] = (value & 0x7f) | 0x80;
         value >>= 7;
     }
-    uint8_t byte = value;
-    [data appendBytes:&byte length:1];
+    buf[n++] = value;
+    [data appendBytes:buf length:n];
 }
 
 NSMutableArray<SGPBField *> *SGPBParse(NSData *data) {

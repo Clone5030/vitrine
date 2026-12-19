@@ -279,9 +279,21 @@ static void placeReorderHandle(UITableViewCell *cell) {
 static void alignHeaderPlay(UIView *page) {
     UIView *handle = sUIKitHandle;
     if (!page || !handle.window) return;
-    UIView *row = descendant(page, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"TrackRowQueue.Header"]; });
-    UIView *play = row ? descendant(row.superview ?: row, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"header-play-button"]; }) : nil;
-    if (!play.superview || play.window != handle.window) return;
+    static __weak UIView *sHeaderPage, *sHeaderRow, *sHeaderPlay, *sHeaderContent;
+    UIView *row = (sHeaderPage == page && sHeaderRow.window == page.window && [sHeaderRow isDescendantOfView:page])
+        ? sHeaderRow
+        : descendant(page, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"TrackRowQueue.Header"]; });
+    UIView *playHost = row.superview ?: row;
+    UIView *play = (row && row == sHeaderRow && sHeaderPlay.window == page.window && [sHeaderPlay isDescendantOfView:playHost])
+        ? sHeaderPlay
+        : (row ? descendant(playHost, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"header-play-button"]; }) : nil);
+    if (!play.superview || play.window != handle.window) {
+        sHeaderPage = page;
+        sHeaderRow = row;
+        sHeaderPlay = play;
+        sHeaderContent = nil;
+        return;
+    }
     CGFloat want = [handle.superview convertPoint:handle.center toView:play.superview].x;
     CGFloat dx = want - play.center.x;
     if (fabs(dx) > 60) return;
@@ -290,7 +302,13 @@ static void alignHeaderPlay(UIView *page) {
     }
     // Spotify lays the title out up to where the button was, so moved left the button sat over the text and the text
     // showed past it: the row's text fades out before the button.
-    UIView *content = descendant(row, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"Track.Row.Content"]; });
+    UIView *content = (row == sHeaderRow && sHeaderContent.window == page.window && [sHeaderContent isDescendantOfView:row])
+        ? sHeaderContent
+        : descendant(row, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"Track.Row.Content"]; });
+    sHeaderPage = page;
+    sHeaderRow = row;
+    sHeaderPlay = play;
+    sHeaderContent = content;
     if (!content || content.bounds.size.width <= 0) return;
     CGFloat cut = [play.superview convertRect:play.frame toView:content].origin.x - 8;
     CGFloat width = content.bounds.size.width, fade = 16;

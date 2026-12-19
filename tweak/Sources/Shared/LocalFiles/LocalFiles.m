@@ -1,6 +1,7 @@
 // Threading: the edits are read on whatever thread Spotify reads a track's metadata on, so the table is
 // swapped whole under a lock; they are written on the main thread.
 #import <os/lock.h>
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "LocalFiles.h"
 
@@ -12,6 +13,7 @@ NSNotificationName const SGLocalFileEditsDidChangeNotification = @"spotifyglass.
 
 static NSDictionary<NSString *, NSDictionary *> *sg_edits;
 static os_unfair_lock sg_lock = OS_UNFAIR_LOCK_INIT;
+static _Atomic BOOL sg_hasEdits;
 
 BOOL SGLocalFileIs(NSString *uri) {
     return [uri isKindOfClass:NSString.class] && [uri hasPrefix:kLocalPrefix];
@@ -23,6 +25,7 @@ static NSDictionary<NSString *, NSDictionary *> *allEdits(void) {
         id stored = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLocalFileEdits];
         os_unfair_lock_lock(&sg_lock);
         sg_edits = [stored isKindOfClass:NSDictionary.class] ? stored : @{};
+        atomic_store_explicit(&sg_hasEdits, sg_edits.count > 0, memory_order_release);
         os_unfair_lock_unlock(&sg_lock);
     });
     os_unfair_lock_lock(&sg_lock);
@@ -31,9 +34,15 @@ static NSDictionary<NSString *, NSDictionary *> *allEdits(void) {
     return edits;
 }
 
+BOOL SGHasLocalFileEdits(void) {
+    allEdits();
+    return atomic_load_explicit(&sg_hasEdits, memory_order_acquire);
+}
+
 static void storeEdits(NSDictionary<NSString *, NSDictionary *> *edits) {
     os_unfair_lock_lock(&sg_lock);
     sg_edits = [edits copy];
+    atomic_store_explicit(&sg_hasEdits, sg_edits.count > 0, memory_order_release);
     os_unfair_lock_unlock(&sg_lock);
     if (edits.count) [NSUserDefaults.standardUserDefaults setObject:edits forKey:SGKeyLocalFileEdits];
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLocalFileEdits];

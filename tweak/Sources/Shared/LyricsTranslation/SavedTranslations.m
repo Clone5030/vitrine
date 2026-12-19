@@ -19,7 +19,11 @@ static NSURL *folder(void) {
 }
 
 static NSURL *fileFor(NSString *track, NSString *language) {
-    NSCharacterSet *unsafe = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"].invertedSet;
+    static NSCharacterSet *unsafe;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        unsafe = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"].invertedSet;
+    });
     NSString *tag = [[language componentsSeparatedByCharactersInSet:unsafe] componentsJoinedByString:@"_"];
     return [folder() URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@.json", track, tag]];
 }
@@ -100,6 +104,12 @@ static dispatch_queue_t writes(void) {
     return queue;
 }
 
+static NSString *sg_summary;
+
+static void summaryChanged(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{ sg_summary = nil; });
+}
+
 SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source) {
     if (!track.length || !language.length) return nil;
     NSMutableDictionary<NSString *, NSString *> *saved = [NSMutableDictionary dictionary];
@@ -113,25 +123,45 @@ SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language
     NSMutableDictionary *file = [@{@"lines": saved, @"made": @(floor(now.timeIntervalSince1970))} mutableCopy];
     if (source.by) file[@"by"] = source.by;
     if (source.model) file[@"model"] = source.model;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:file options:0 error:nil];
     atomic_fetch_add(&sg_saving, 1);
     dispatch_async(writes(), ^{
+        NSData *data = [NSJSONSerialization dataWithJSONObject:file options:0 error:nil];
         [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
         [data writeToURL:fileFor(track, language) atomically:YES];
         atomic_fetch_sub(&sg_saving, 1);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!sg_savedFor) sg_savedFor = [NSMutableDictionary dictionary];
             sg_savedFor[track] = @(sg_savedFor[track].unsignedIntegerValue + 1);
+            sg_summary = nil;
         });
         NSArray<NSURL *> *all = files();
         if (all.count <= kKept) return;
-        NSArray<NSURL *> *oldestFirst = [all sortedArrayUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
-            NSDate *da, *db;
-            [a getResourceValue:&da forKey:NSURLContentModificationDateKey error:nil];
-            [b getResourceValue:&db forKey:NSURLContentModificationDateKey error:nil];
-            return [da ?: NSDate.distantPast compare:db ?: NSDate.distantPast];
-        }];
-        for (NSUInteger i = 0; i < all.count - kKept; i++) [NSFileManager.defaultManager removeItemAtURL:oldestFirst[i] error:nil];
+        if (all.count == kKept + 1) {
+            NSURL *oldest = nil;
+            NSDate *oldestDate = nil;
+            for (NSURL *candidate in all) {
+                NSDate *d = nil;
+                [candidate getResourceValue:&d forKey:NSURLContentModificationDateKey error:nil];
+                NSDate *effective = d ?: NSDate.distantPast;
+                if (!oldest || [effective compare:oldestDate] == NSOrderedAscending) {
+                    oldest = candidate;
+                    oldestDate = effective;
+                }
+            }
+            if (oldest) [NSFileManager.defaultManager removeItemAtURL:oldest error:nil];
+        } else {
+            NSMutableArray<NSArray *> *dated = [NSMutableArray arrayWithCapacity:all.count];
+            for (NSURL *candidate in all) {
+                NSDate *d = nil;
+                [candidate getResourceValue:&d forKey:NSURLContentModificationDateKey error:nil];
+                [dated addObject:@[d ?: NSDate.distantPast, candidate]];
+            }
+            [dated sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
+                return [a[0] compare:b[0]];
+            }];
+            for (NSUInteger i = 0; i < dated.count - kKept; i++) [NSFileManager.defaultManager removeItemAtURL:dated[i][1] error:nil];
+        }
+        summaryChanged();
     });
     return [SGTranslationSource by:source.by model:source.model made:now];
 }
@@ -147,6 +177,7 @@ static void deleteQueued(NSURL *url, NSString *what) {
         [NSFileManager.defaultManager removeItemAtURL:url error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{
             sg_filesChanged++;
+            sg_summary = nil;
             SGLog(@"translation: %@ deleted", what);
             [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
         });
@@ -160,15 +191,16 @@ void SGLyricsDeleteSavedTranslation(NSString *track, NSString *language) {
 }
 
 static NSString *summary(void) {
+    if (sg_summary) return sg_summary;
     NSArray<NSURL *> *all = files();
-    if (!all.count) return @"None";
+    if (!all.count) return sg_summary = @"None";
     long long bytes = 0;
     for (NSURL *file in all) {
         NSNumber *size;
         [file getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
         bytes += size.longLongValue;
     }
-    return [NSString stringWithFormat:@"%lu · %@", (unsigned long)all.count,
+    return sg_summary = [NSString stringWithFormat:@"%lu · %@", (unsigned long)all.count,
             [NSByteCountFormatter stringFromByteCount:bytes countStyle:NSByteCountFormatterCountStyleFile]];
 }
 

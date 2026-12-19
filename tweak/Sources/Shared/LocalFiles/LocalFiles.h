@@ -38,6 +38,7 @@ NSDictionary<NSString *, id> *SGLocalFileEditFor(NSString *uri);
 // Every edit by URI. Each store replaces the table with another object and none changes it in place, so a
 // result worked out from one table stays right while the same table is handed out. Safe from any thread.
 NSDictionary<NSString *, NSDictionary *> *SGLocalFileEditsTable(void);
+BOOL SGHasLocalFileEdits(void);
 // Stores the names (an empty or missing one, or one the file already has, falls back to the file's
 // own) and a new cover when `cover` is set; `keepCover` NO drops the stored one. The file's own names
 // with no cover remove the edit. Main thread.

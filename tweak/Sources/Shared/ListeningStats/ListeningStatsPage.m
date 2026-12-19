@@ -48,9 +48,27 @@ static UIViewController *periodPage(NSString *title, int64_t since) {
 }
 
 // The period rows' values are asked each time the page appears, so they sum without the tops.
-static int64_t msSince(int64_t since) {
+// Cached per (days, count, day-minute bucket) so the 1 s timer does not rescan 100k+ plays 4x/sec.
+static int64_t cachedMsForDays(NSInteger daysCount) {
+    static NSUInteger cachedCount = NSUIntegerMax;
+    static int64_t cachedBucket = -1;
+    static NSMutableDictionary<NSNumber *, NSNumber *> *cachedValues;
+    NSArray<SGPlay *> *plays = SGListeningLog().plays;
+    NSUInteger count = plays.count;
+    int64_t now = (int64_t)time(NULL);
+    int64_t bucket = now / 60;
+    if (count != cachedCount || bucket != cachedBucket) {
+        cachedCount = count;
+        cachedBucket = bucket;
+        cachedValues = [NSMutableDictionary dictionaryWithCapacity:4];
+    }
+    NSNumber *key = @(daysCount);
+    NSNumber *hit = cachedValues[key];
+    if (hit) return hit.longLongValue;
+    int64_t since = daysCount ? now - daysCount * kDay : 0;
     int64_t ms = 0;
-    for (SGPlay *play in SGListeningLog().plays) if (play.end >= since) ms += play.ms;
+    for (SGPlay *play in plays) if (play.end >= since) ms += play.ms;
+    cachedValues[key] = @(ms);
     return ms;
 }
 
@@ -173,10 +191,11 @@ UIViewController *SGListeningStatsPage(void) {
     NSArray *days = @[@7, @30, @365, @0];
     for (NSUInteger i = 0; i < names.count; i++) {
         NSString *name = names[i];
-        int64_t back = [days[i] longLongValue] * kDay;
+        NSInteger daysCount = [days[i] integerValue];
+        int64_t back = (int64_t)daysCount * kDay;
         int64_t (^since)(void) = ^int64_t { return back ? (int64_t)time(NULL) - back : 0; };
         SGModRow *row = SGPageRow(name, ^UIViewController *{ return periodPage(name, since()); });
-        row.value = ^NSString *{ return duration(msSince(since())); };
+        row.value = ^NSString *{ return duration(cachedMsForDays(daysCount)); };
         [periods addObject:row];
     }
 

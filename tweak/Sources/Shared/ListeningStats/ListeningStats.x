@@ -64,6 +64,11 @@ static BOOL isMusic(NSString *uri) {
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    if (!SGEnabled(SGKeyListeningStats)) {
+        _play = nil;
+        _since = 0;
+        return;
+    }
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     if (_since) _listened += now - _since;
     _since = 0;
@@ -86,6 +91,8 @@ static BOOL isMusic(NSString *uri) {
     if (_since) _listened += CFAbsoluteTimeGetCurrent() - _since;
     _since = 0;
     [self finish];
+    // The process exits when this returns, before a queued write would run.
+    [SGListeningLog() flush];
 }
 
 @end

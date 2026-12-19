@@ -68,10 +68,10 @@ static BOOL isDedicatedDJComponent(UIView *card) {
     // Unlike a title, Spotify's dedicated DJ Home component is not an
     // arbitrary playlist and cannot be impersonated by naming a playlist DJ.
     for (UIView *v = card, *stop = card.superview.superview.superview.superview; v && v != stop; v = v.superview) {
-        NSString *name = NSStringFromClass(v.class);
-        if ([name containsString:@"DJMDCView"] ||
-            [name containsString:@"DJMDCElement"] ||
-            [name containsString:@"Discovery_DJElementKit"]) return YES;
+        Class cls = v.class;
+        if (SGClassNamed(cls, @"DJMDCView") ||
+            SGClassNamed(cls, @"DJMDCElement") ||
+            SGClassNamed(cls, @"Discovery_DJElementKit")) return YES;
         // These hooks are used from an image under a known card: do not walk
         // outside the card into neighbouring, unrelated Home elements.
         if ([v isKindOfClass:UIWindow.class]) break;

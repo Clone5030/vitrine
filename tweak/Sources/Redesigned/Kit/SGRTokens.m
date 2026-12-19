@@ -35,24 +35,42 @@ UIColor *SGRPrimary(void) {
 }
 
 UIColor *SGRSecondary(void) {
-    return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.80 : 0.65];
+    static UIColor *normal, *contrast;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        normal = [UIColor colorWithWhite:1 alpha:0.65];
+        contrast = [UIColor colorWithWhite:1 alpha:0.80];
+    });
+    return SGRIncreaseContrast() ? contrast : normal;
 }
 
 UIColor *SGRTertiary(void) {
-    return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.60 : 0.40];
+    static UIColor *normal, *contrast;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        normal = [UIColor colorWithWhite:1 alpha:0.40];
+        contrast = [UIColor colorWithWhite:1 alpha:0.60];
+    });
+    return SGRIncreaseContrast() ? contrast : normal;
 }
 
 // Read per call: the accent is stored as it is picked, and the color row reads it the same way.
 UIColor *SGRAccent(void) {
-    return SGRAccentColor() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1];
+    static UIColor *fallback;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ fallback = [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; });
+    return SGRAccentColor() ?: fallback;
 }
 
 UIColor *SGRNeutralField(void) {
-    return [UIColor colorWithRed:0x12 / 255.0 green:0x12 / 255.0 blue:0x12 / 255.0 alpha:1];
+    static UIColor *color;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ color = [UIColor colorWithRed:0x12 / 255.0 green:0x12 / 255.0 blue:0x12 / 255.0 alpha:1]; });
+    return color;
 }
 
 UIColor *SGRSolidGlassFill(void) {
-    return [UIColor colorWithWhite:1 alpha:0.16];
+    return SGRGlassFilmColor();
 }
 
 UIColor *SGRGlassFilmColor(void) {
@@ -121,9 +139,19 @@ UIFont *SGRFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategor
 
 UIFont *SGRMonospacedDigitsFont(UIFont *font) {
     if (!font) return nil;
+    static NSCache<UIFont *, UIFont *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = [NSCache new];
+        cache.countLimit = 32;
+    });
+    UIFont *cached = [cache objectForKey:font];
+    if (cached) return cached;
     NSArray *features = @[@{UIFontFeatureTypeIdentifierKey: @(kNumberSpacingType), UIFontFeatureSelectorIdentifierKey: @(kMonospacedNumbersSelector)}];
     UIFontDescriptor *descriptor = [font.fontDescriptor fontDescriptorByAddingAttributes:@{UIFontDescriptorFeatureSettingsAttribute: features}];
-    return [UIFont fontWithDescriptor:descriptor size:font.pointSize];
+    UIFont *made = [UIFont fontWithDescriptor:descriptor size:font.pointSize];
+    if (made) [cache setObject:made forKey:font];
+    return made;
 }
 
 BOOL SGRReduceMotion(void) {
