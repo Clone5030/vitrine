@@ -6,11 +6,11 @@
 #import "SGRHeaderInfo.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
-// presets existed stays in effect: Apple Music's red reads as Apple Music, Spotify's own (-1) as Spotify, and
-// any other color as Custom, the redesign's own green when nothing is stored among them. The custom color
-// is put aside while a preset is in place, so Custom brings it back.
+// presets existed stays in effect: Apple Music's current blue reads as Apple Music, its classic red as Apple
+// Music (Classic), Spotify's own (-1) as Spotify, and any other color as Custom, the redesign's own green when
+// nothing is stored among them. The custom color is put aside while a preset is in place, so Custom brings it back.
 static NSArray<NSString *> *presets(void) {
-    return @[@"Spotify", @"Apple Music", @"Custom"];
+    return @[@"Spotify", @"Apple Music", @"Apple Music (Classic)", @"Custom"];
 }
 
 // A switch where the device has the private APIs legacy glass leans on (SGLegacyGlassAvailable()); where
@@ -41,14 +41,20 @@ static SGModRow *legacyGlassRow(void) {
 static NSInteger preset(void) {
     NSInteger rgb = SGInt(SGRKeyAccent, SGRDefaultAccent);
     if (rgb < 0 || rgb > 0xFFFFFF) return 0;
-    return rgb == SGAppleMusicRed ? 1 : 2;
+    if (rgb == SGAppleMusicBlue) return 1;
+    if (rgb == SGAppleMusicRed) return 2;
+    return 3;
 }
 
 static void choosePreset(NSInteger index) {
-    if (preset() == 2) SGSetInt(SGRKeyAccentCustom, SGRAccentRGB());
+    NSInteger current = SGInt(SGRKeyAccent, SGRDefaultAccent);
+    NSInteger currentPreset = preset();
+    if (index == 3 && currentPreset == 3) return;
+    if (currentPreset == 3 && SGInt(SGRKeyAccentCustom, -1) != current) SGSetInt(SGRKeyAccentCustom, current);
     NSInteger custom = SGInt(SGRKeyAccentCustom, SGRDefaultAccent);
     if (custom < 0 || custom > 0xFFFFFF) custom = SGRDefaultAccent;
-    SGSetInt(SGRKeyAccent, index == 0 ? -1 : index == 1 ? SGAppleMusicRed : custom);
+    NSInteger next = (index == 0) ? -1 : (index == 1) ? SGAppleMusicBlue : (index == 2) ? SGAppleMusicRed : custom;
+    if (next != current) SGSetInt(SGRKeyAccent, next);
 }
 
 // The redesign's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in effect,

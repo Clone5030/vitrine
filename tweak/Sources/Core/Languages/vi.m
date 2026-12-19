@@ -189,6 +189,7 @@ const char *const SGLanguage_vi[] = {
     "Apple Intelligence", "Apple Intelligence",
     "Apple Intelligence in the lyrics' translate menu", "Apple Intelligence trong menu dịch lời bài hát",
     "Apple Music", "Apple Music",
+    "Apple Music (Classic)", "Apple Music (Cổ điển)",
     "Apple Music artwork", "Ảnh bìa Apple Music",
     "Apple Music style", "Kiểu Apple Music",
     "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Kiểu Apple Music đưa thanh đang phát vào giữa hai tab khi bạn cuộn xuống.",

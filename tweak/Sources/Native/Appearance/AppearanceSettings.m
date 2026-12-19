@@ -4,23 +4,30 @@
 #import "Appearance.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
-// presets existed stays in effect: Apple Music's red reads as Apple Music, any other color as Custom, none
-// as Spotify. The custom color is put aside while a preset is in place, so Custom brings it back.
+// presets existed stays in effect: Apple Music's current blue reads as Apple Music, its classic red as Apple
+// Music (Classic), any other color as Custom, none as Spotify. The custom color is put aside while a preset
+// is in place, so Custom brings it back.
 static NSArray<NSString *> *presets(void) {
-    return @[@"Spotify", @"Apple Music", @"Custom"];
+    return @[@"Spotify", @"Apple Music", @"Apple Music (Classic)", @"Custom"];
 }
 
 static NSInteger preset(void) {
     NSInteger rgb = SGInt(SGKeyAccent, -1);
     if (rgb < 0 || rgb > 0xFFFFFF) return 0;
-    return rgb == SGAppleMusicRed ? 1 : 2;
+    if (rgb == SGAppleMusicBlue) return 1;
+    if (rgb == SGAppleMusicRed) return 2;
+    return 3;
 }
 
 static void choosePreset(NSInteger index) {
-    if (preset() == 2) SGSetInt(SGKeyAccentCustom, SGInt(SGKeyAccent, -1));
+    NSInteger current = SGInt(SGKeyAccent, -1);
+    NSInteger currentPreset = preset();
+    if (index == 3 && currentPreset == 3) return;
+    if (currentPreset == 3 && SGInt(SGKeyAccentCustom, -1) != current) SGSetInt(SGKeyAccentCustom, current);
     NSInteger custom = SGInt(SGKeyAccentCustom, SGSpotifyGreen);
     if (custom < 0 || custom > 0xFFFFFF) custom = SGSpotifyGreen;
-    SGSetInt(SGKeyAccent, index == 0 ? -1 : index == 1 ? SGAppleMusicRed : custom);
+    NSInteger next = (index == 0) ? -1 : (index == 1) ? SGAppleMusicBlue : (index == 2) ? SGAppleMusicRed : custom;
+    if (next != current) SGSetInt(SGKeyAccent, next);
 }
 
 // The native look's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in

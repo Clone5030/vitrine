@@ -189,6 +189,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Apple Intelligence", "Apple Intelligence",
     "Apple Intelligence in the lyrics' translate menu", "歌词翻译菜单中的 Apple Intelligence",
     "Apple Music", "Apple Music",
+    "Apple Music (Classic)", "Apple Music（经典）",
     "Apple Music artwork", "Apple Music 封面",
     "Apple Music style", "Apple Music 风格",
     "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Apple Music 风格会在你向下滚动时，把正在播放栏移到两个标签页之间。",

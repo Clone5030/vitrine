@@ -1158,7 +1158,7 @@ line that is right as it is says why in a comment on the line before, in the for
 `// display link: 60 Hz (<why>)`.
 
 On every pull request and push to main, .github/workflows/checks.yml runs both scripts,
-`scripts/check-languages.py` and every C test in scripts/tests/ on Linux: dsp-filters.c holds the Graphic EQ,
+`scripts/check-languages.py` and every C test in scripts/tests/ on Linux: accent-presets.c checks the accent color constants in SGPrefs.h, dsp-filters.c holds the Graphic EQ,
 DDC and equalizer math of SGDSPFilters.m to what SGDSPFilters.h promises, with scripts/tests/shim standing in for
 Accelerate, and translation-language-codes.c checks SGTranslationCodes.h. A pull request is also built on a Mac
 as release.yml builds main, with an empty flag table in place of the one read from Spotify, and runs the
@@ -1248,8 +1248,8 @@ release, for the version in `SGSettingsNewVersion`: the release the list ships i
 version.txt at the time of editing) wear a "New" capsule until the page is opened, kept in `spotifyglass.settingsNewSeen`;
 a fresh install, search results, and a row with a value or too narrow for the capsule show none. It is checked in the simulator
 against harness/mod-settings/. The Appearance page has, in the native look, AMOLED (the redesign is always black), then the stored look's Accent color
-preset, a pull-down of Spotify, Apple Music and Custom read off the color stored (a color set before the presets
-existed reads as Custom, Apple Music's red as Apple Music), and Accent color, the hex and a swatch of the color in
+preset, a pull-down of Spotify, Apple Music, Apple Music (Classic) and Custom read off the color stored (a color set before the presets
+existed reads as Custom, Apple Music's blue as Apple Music, its classic red as Apple Music (Classic)), and Accent color, the hex and a swatch of the color in
 effect, which opens the system picker in a sheet that stores only from its checkmark, as Custom. The custom color is
 kept aside while a preset is in place, so Custom brings it back. From iOS 26 the redesign's page then has a Liquid Glass section (`SGRGlassSection`):
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the

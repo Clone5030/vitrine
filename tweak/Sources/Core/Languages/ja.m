@@ -189,6 +189,7 @@ const char *const SGLanguage_ja[] = {
     "Apple Intelligence", "Apple Intelligence",
     "Apple Intelligence in the lyrics' translate menu", "歌詞の翻訳メニューのApple Intelligence",
     "Apple Music", "Apple Music",
+    "Apple Music (Classic)", "Apple Music（従来）",
     "Apple Music artwork", "Apple Musicのアートワーク",
     "Apple Music style", "Apple Musicスタイル",
     "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Apple Musicスタイルでは、下にスクロールすると再生中バーが2つのタブの間に移動します。",

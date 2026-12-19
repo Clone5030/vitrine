@@ -189,6 +189,7 @@ const char *const SGLanguage_nl[] = {
     "Apple Intelligence", "Apple Intelligence",
     "Apple Intelligence in the lyrics' translate menu", "Apple Intelligence in het vertaalmenu van de songtekst",
     "Apple Music", "Apple Music",
+    "Apple Music (Classic)", "Apple Music (Klassiek)",
     "Apple Music artwork", "Apple Music-artwork",
     "Apple Music style", "Apple Music-stijl",
     "Apple Music style moves the now playing bar in between two tabs as you scroll down.", "Bij Apple Music-stijl schuift de balk Huidig nummer tussen twee tabs als je omlaag scrolt.",
