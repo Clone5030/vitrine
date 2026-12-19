@@ -921,6 +921,8 @@ const char *const SGLanguage_es[] = {
     "Search results take the color of the first result", "Los resultados de búsqueda toman el color del primer resultado",
     "Recently visited settings", "Ajustes visitados recientemente",
     "Clear recently visited settings", "Borrar los ajustes visitados recientemente",
+    "Bottom Search", "Búsqueda inferior",
+    "Moves the search field to the bottom tab bar.", "Mueve el campo de búsqueda a la barra de pestañas inferior.",
     "Search settings", "Buscar ajustes",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "Las secciones se distinguen por su nombre en inglés. Con Spotify en otro idioma, Todo lo demás las cubre todas.",
     "Seek back", "Saltar atrás",

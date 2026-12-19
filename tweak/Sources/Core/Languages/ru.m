@@ -920,6 +920,8 @@ const char *const SGLanguage_ru[] = {
     "Search icons", "Поиск иконок",
     "Search mod settings", "Поиск по настройкам мода",
     "Search results take the color of the first result", "Экран поиска окрашивается в цвет первого результата",
+    "Bottom Search", "Поиск снизу",
+    "Moves the search field to the bottom tab bar.", "Переносит поле поиска на нижнюю панель вкладок.",
     "Search settings", "Поиск настроек",
     "Recently visited settings", "Недавно открытые настройки",
     "Clear recently visited settings", "Очистить недавно открытые настройки",

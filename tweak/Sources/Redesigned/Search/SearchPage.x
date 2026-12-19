@@ -18,6 +18,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
+#import "Redesigned/Navbar/Navbar.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRGlass.h"
 
@@ -139,11 +140,44 @@ static void clearStatusPlate(UIView *page) {
 
 // The title and the avatar scroll away with the page, as Home's do (HomeHeader.x, followScroll): they rise with what is
 // under them and fade over the row's height. Spotify slid and faded the row itself on earlier builds; on this one it
-// stays, and with the black plate gone (clearStatusPlate) the two stood over the cards scrolling under them. The avatar's
-// glass takes no alpha (SGRGlass.h): it goes once the row is half faded and comes back with it.
+// stays, and with the black plate gone (clearStatusPlate) the two stood over the cards scrolling under them.
+// Legacy glass and the foreground use the same scroll phase. A native blur
+// fallback uses a single visibility transition for both, without fading its ancestor.
 static __weak UIView *sg_face;
 static BOOL sg_faceGlassShown = YES;
 static __weak UIView *sg_camera, *sg_headerPane;
+static NSMapTable<UIView *, NSNumber *> *sg_faceContentBase, *sg_faceContentApplied;
+
+// UIVisualEffectView must not be faded through an ancestor. For the solo
+// avatar's native fallback, fade only its foreground siblings, preserving
+// each child's original opacity and restoring it when the material changes.
+static void restoreFaceContent(void) {
+    for (UIView *part in sg_faceContentApplied.keyEnumerator) {
+        NSNumber *applied = [sg_faceContentApplied objectForKey:part];
+        NSNumber *base = [sg_faceContentBase objectForKey:part];
+        if (base && applied && fabs(part.alpha-applied.doubleValue) < 0.001) part.alpha = base.doubleValue;
+    }
+    [sg_faceContentBase removeAllObjects];
+    [sg_faceContentApplied removeAllObjects];
+}
+static void fadeFaceContent(UIView *face, UIView *glass, CGFloat alpha) {
+    if (!sg_faceContentBase) {
+        sg_faceContentBase = [NSMapTable weakToStrongObjectsMapTable];
+        sg_faceContentApplied = [NSMapTable weakToStrongObjectsMapTable];
+    }
+    for (UIView *part in face.subviews) {
+        if (part == glass || [glass isDescendantOfView:part]) continue;
+        NSNumber *base = [sg_faceContentBase objectForKey:part];
+        NSNumber *applied = [sg_faceContentApplied objectForKey:part];
+        if (!base || !applied || fabs(part.alpha-applied.doubleValue) > 0.001) {
+            base = @(part.alpha);
+            [sg_faceContentBase setObject:base forKey:part];
+        }
+        CGFloat target = base.doubleValue * alpha;
+        [sg_faceContentApplied setObject:@(target) forKey:part];
+        if (part.alpha != target) part.alpha = target;
+    }
+}
 
 static void rise(UIView *view, CGAffineTransform transform, CGFloat alpha) {
     if (!view) return;
@@ -151,7 +185,7 @@ static void rise(UIView *view, CGAffineTransform transform, CGFloat alpha) {
     if (view.alpha != alpha) view.alpha = alpha;
 }
 
-static void followScroll(UIScrollView *list) {
+static void followStockScroll(UIScrollView *list) {
     UIStackView *row = sg_row;
     if (!list || !row || !SGBelowiOS26()) return;
     CGFloat height = MAX(1, row.bounds.size.height);
@@ -170,13 +204,70 @@ static void followScroll(UIScrollView *list) {
     }
     BOOL shown = alpha > 0.5;
     UIView *glass = sg_headerPane;
-    // Written only when it moves, as rise() writes: this runs on every frame of a scroll.
     UIView *pane = glass.superview;
     if (camera && pane && !CGAffineTransformEqualToTransform(pane.transform, up)) pane.transform = up;
     if (glass && shown != sg_faceGlassShown) {
         sg_faceGlassShown = shown;
         [UIView animateWithDuration:0.15 animations:^{ SGRShowGlass(glass, shown); }];
     }
+}
+
+static void followScroll(UIScrollView *list) {
+    if (!SGHidden(SGRKeyBottomSearch)) {
+        restoreFaceContent();
+        followStockScroll(list);
+        return;
+    }
+    UIStackView *row = sg_row;
+    if (!list || !row || !SGBelowiOS26()) return;
+    UILabel *title = objc_getAssociatedObject(row, &kTitleKey);
+    // Same distance and scroll phase as HomeHeader.x: the height of the
+    // large title, not the height of the taller toolbar stack.
+    CGFloat height = MAX(1, title ? title.bounds.size.height : row.bounds.size.height);
+    CGFloat scrolled = MAX(0, list.contentOffset.y + list.adjustedContentInset.top);
+    CGAffineTransform up = CGAffineTransformMakeTranslation(0, -MIN(scrolled, height));
+    CGFloat alpha = 1 - MIN(1, scrolled / height);
+    [UIView performWithoutAnimation:^{ rise(title, up, alpha); }];
+    UIView *face = sg_face;
+    if (!face) return;
+    UIView *camera = sg_camera;
+    UIView *glass = sg_headerPane;
+    BOOL solo = glass && [glass isDescendantOfView:face];
+    UIView *holder = camera && glass.superview != row ? glass.superview : nil;
+    CGAffineTransform position = camera.transform;
+    position.ty = up.ty;
+    if (![glass isKindOfClass:UIVisualEffectView.class]) {
+        restoreFaceContent();
+        // A solo pane is a child of the avatar: it already inherits the
+        // opacity of the button. A grouped pane is a sibling, so apply the
+        // same alpha explicitly, once, to all three visual components.
+        [UIView performWithoutAnimation:^{
+            rise(face, up, alpha);
+            rise(camera, position, alpha);
+            if (holder && !CGAffineTransformEqualToTransform(holder.transform, up)) holder.transform = up;
+            CGFloat paneAlpha = solo ? 1 : alpha;
+            if (glass && glass.alpha != paneAlpha) glass.alpha = paneAlpha;
+        }];
+        return;
+    }
+    BOOL shown = alpha > 0.5;
+    CGFloat visible = shown ? 1 : 0;
+    if (!solo) restoreFaceContent();
+    rise(face, up, face.alpha);
+    rise(camera, position, camera.alpha);
+    if (holder && !CGAffineTransformEqualToTransform(holder.transform, up)) holder.transform = up;
+    void (^apply)(void) = ^{
+        if (solo) {
+            face.alpha = 1;
+            fadeFaceContent(face, glass, visible);
+        } else face.alpha = visible;
+        if (camera) camera.alpha = visible;
+        SGRShowGlass(glass, shown);
+    };
+    if (shown != sg_faceGlassShown) {
+        sg_faceGlassShown = shown;
+        [UIView animateWithDuration:0.15 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:apply completion:nil];
+    } else apply();
 }
 
 static void layoutHeader(UIStackView *row) {
@@ -205,6 +296,8 @@ static void layoutHeader(UIStackView *row) {
     }
 
     UILabel *title = titleIn(row);
+    // Measure the resting title, not a frame already translated by followScroll.
+    if (SGBelowiOS26() && SGHidden(SGRKeyBottomSearch)) title.transform = CGAffineTransformIdentity;
     if (![title.text isEqualToString:text]) {
         title.text = text;
         title.accessibilityLabel = text;
@@ -235,15 +328,20 @@ static void layoutHeader(UIStackView *row) {
         }
     }
     sg_camera = grouped ? camera : nil;
+    // The group helper measures in row coordinates. Clear its previous
+    // scroll transform BEFORE assigning its resting frame, not afterwards.
+    UIView *oldHolder = objc_getAssociatedObject(row, &kHeaderGroupKey);
+    if (SGBelowiOS26() && SGHidden(SGRKeyBottomSearch)) oldHolder.transform = CGAffineTransformIdentity;
     UIView *pane = SGRGlassGroupPill(row, grouped ? @[camera, face] : @[], &kHeaderGroupKey, 44, 4);
     UIView *facePane = objc_getAssociatedObject(face, &kFaceGlassKey);
     if (pane) {
         facePane.hidden = YES;
-        pane.superview.transform = CGAffineTransformIdentity;
+        if (!SGHidden(SGRKeyBottomSearch) || pane.superview != row) pane.superview.transform = CGAffineTransformIdentity;
     } else if (face && SGBelowiOS26()) {
         pane = SGRGlassInside(face, &kFaceGlassKey, 44);
     }
     if (pane != sg_headerPane) {
+        restoreFaceContent();
         sg_headerPane = pane;
         sg_faceGlassShown = YES;
         SGRShowGlass(pane, YES);
@@ -262,19 +360,57 @@ static void layoutHeader(UIStackView *row) {
     }
 }
 
+%group SGRBottomSearchBrowseLifecycle
+%hook _TtC21Browse_BrowsePageImpl24BrowsePageViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    SGRRefreshSearchPresentation();
+}
+%end
+%end
+
 %hook _TtC21Browse_BrowsePageImpl24BrowsePageViewController
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!view || !findParts(view)) return;
-    layoutHeader(sg_row);
+    if (!SGHidden(SGRKeyBottomSearch)) {
+        layoutHeader(sg_row);
+        if (SGBelowiOS26()) {
+            clearHeaderBlock(sg_row, view);
+            clearStatusPlate(view);
+            SGRFollowOffset(sg_list, &kFollowerKey, ^(UIScrollView *scroll) { followScroll(scroll); });
+            followStockScroll(sg_list);
+        }
+        SGRSearchCloseGap(sg_list);
+        SGRSearchSetHostedHeaderGap(sg_list, 0);
+        return;
+    }
     if (SGBelowiOS26()) {
+        // Group geometry is measured untransformed by layoutHeader, then
+        // scroll appearance is reapplied in the same nonanimated pass.
+        [UIView performWithoutAnimation:^{
+            layoutHeader(sg_row);
+            if (SGUseLegacyGlass()) followScroll(sg_list);
+        }];
         clearHeaderBlock(sg_row, view);
         clearStatusPlate(view);
         SGRFollowOffset(sg_list, &kFollowerKey, ^(UIScrollView *scroll) { followScroll(scroll); });
-        followScroll(sg_list);
+        if (!SGUseLegacyGlass()) followScroll(sg_list);
+    } else layoutHeader(sg_row);
+    // The proxy releases the native Browse button's reserved slot.
+    UIView *field = SGHidden(SGRKeyBottomSearch) ? findOutsideList(view, @"SearchHeaderFind.SearchBar") : nil;
+    CGFloat hostedGap = 0;
+    if (SGRLegacyBrowseSearchIsHosted(field)) {
+        UIView *slot = field.superview;
+        UIView *toolbar = sg_row;
+        while (toolbar.superview && toolbar.superview != slot.superview) toolbar = toolbar.superview;
+        if (slot.superview && toolbar.superview == slot.superview) {
+            hostedGap = CGRectGetHeight(slot.frame) + MAX(0, CGRectGetMinY(slot.frame) - CGRectGetMaxY(toolbar.frame));
+        } else hostedGap = CGRectGetHeight(field.bounds);
     }
     SGRSearchCloseGap(sg_list);
+    SGRSearchSetHostedHeaderGap(sg_list, hostedGap);
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
@@ -286,6 +422,7 @@ static void layoutHeader(UIStackView *row) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (SGHidden(SGRKeyBottomSearch)) { %init(SGRBottomSearchBrowseLifecycle); }
     SGRequireClasses(@[
         @"_TtC21Browse_BrowsePageImpl24BrowsePageViewController",
         @"_TtC29ListeningActivity_ElementsKit21AdaptiveFaceContainer",

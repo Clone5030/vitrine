@@ -93,7 +93,11 @@ static UIViewController *modSettingsPage(void) {
     redesignedHome.visible = redesigned;
     SGModRow *search = pageRow(@"Search", @"magnifyingglass", UIColor.systemBlueColor, ^UIViewController *{
         return [[SGModPage alloc] initWithTitle:@"Search" intro:SGRestartNote sections:@[
-            SGSection(nil, @[SGRSearchCodesRow(), SGRSearchResultColorRow()]),
+            SGSection(nil, @[
+                SGHideRow(@"Bottom Search", @"Moves the search field to the bottom tab bar.", SGRKeyBottomSearch),
+                SGRSearchCodesRow(),
+                SGRSearchResultColorRow(),
+            ]),
         ] footer:nil];
     });
     search.visible = redesigned;

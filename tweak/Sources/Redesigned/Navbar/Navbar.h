@@ -67,6 +67,8 @@ BOOL SGRLegacyTabBarOn(void);
 // On that bar the split tab joins the capsule while the bar is expanded when the bar has this many tabs or fewer
 // (the split one counted), and stands on its round button only while it is minimized.
 #define SGRLegacyFoldLimit 3
+#define SGRKeyBottomSearch @"spotifyglass.redesign.navbar.bottomSearch"
+#define SGRLegacySearchGap 8.0
 // TabBarLegacy.x's own minimized bar, the same three as below for the capsule bar: TabBar.x's functions hand over
 // to them where SGRLegacyTabBarOn() says that bar is the one in place. SGRLegacyApplyTabBarMinimized makes the change
 // at once; SGRSetTabBarMinimized decides when it is made, for both bars.
@@ -74,6 +76,43 @@ BOOL SGRLegacyTabBarMinimized(void);
 BOOL SGRLegacyNowPlayingHeld(void);
 void SGRLegacyApplyTabBarMinimized(BOOL minimized, BOOL animated);
 CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height);
+CGRect SGRLegacyTabBarGlassRow(UIView *host);
+CGRect SGRLegacyTabBarExpandedGlassRow(UIView *host);
+BOOL SGRTabBarSearchMode(void);
+BOOL SGRLegacyTabBarSearchMode(void);
+// SearchField.x owns the original Browse button. The navbar may present a
+// bottom proxy only while that exact button is live; taps still go to Spotify.
+UIView *SGRLegacyBrowseSearchField(void);
+void SGRLegacySetBrowseSearchHosted(UIView *field);
+BOOL SGRLegacyBrowseSearchIsHosted(UIView *field);
+// Browse visibility can change without changing its UIView or the selected tab.
+void SGRRefreshSearchPresentation(void);
+void SGRLegacyRefreshSearchPresentation(void);
+BOOL SGRIsSearchTab(UIView *source);
+@interface SGRBrowseSearchPill : UIControl
+@property (nonatomic, weak) UIView *source;
+- (void)updateSource:(UIView *)source frame:(CGRect)frame from:(CGRect)collapsed;
+- (void)showPrompt:(BOOL)show;
+- (void)showGlyph:(BOOL)show;
+@end
+
+// Local search features register their dock when present.
+void SGRRegisterLocalSearchDock(BOOL (*active)(void), void (*layout)(void));
+BOOL SGRLocalSearchDockActive(void);
+void SGRLocalSearchDockDidLayout(void);
+
+BOOL SGRLegacySearchInputActive(void);
+// The real trailing search slot, in the requested view coordinate space.
+BOOL SGRSearchTabBarCanHost(UIView *view);
+BOOL SGRLegacySearchTabBarCanHost(UIView *view);
+CGRect SGRSearchTabBarSlot(UIView *view);
+CGRect SGRLegacySearchTabBarSlot(UIView *view);
+void SGRLegacyMainSearchTabBarDidLayout(BOOL selected);
+BOOL SGRLegacySearchTransitionBlocksMinimize(void);
+void SGRLegacyBeginSearchInputTransition(UIView *source);
+BOOL SGRLegacySearchTransitionOwnsPill(UIView *pill);
+void SGRLegacySearchPillShowsPrompt(UIView *pill, BOOL show);
+void SGRLegacySearchPillShowsGlyph(UIView *pill, BOOL show);
 
 // TabBarRoom.m, the same for both bars. The hold on Spotify's Home that opens Mod Settings, added once.
 void SGRHoldHomeForModSettings(UIView *stockBar);
