@@ -19,6 +19,9 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
+@class SGRSearchDock;
+SGRSearchDock *SGRPlaylistSearchDock(UIViewController *controller);
+
 // The page's list (trees/clean/playlist/02.txt:23).
 extern NSString *const SGRPlaylistListIdentifier;
 // PlaylistMenu.x. The row of curation pills over the first track (own-playlist/01.txt:33).
@@ -32,6 +35,12 @@ void SGRPlaylistTakeSort(UIView *page, UIView *button);
 BOOL SGRPlaylistMatchesSortRow(NSString *sortTitle, NSString *title, NSString *identifier);
 UIView *SGRPlaylistMoreSortSource(UIView *more, NSString **title, BOOL *visible);
 BOOL SGRPlaylistPlaceSort(UIView *page, UIView *headerButton, UIView *moreButton, UIViewController *header);
+// An in-flight pull preview consumed only by the playlist's native find page.
+UIView *SGRPlaylistPendingPullPreview(UIWindow *window);
+void SGRPlaylistConsumePullPreview(UIWindow *window, UIView *preview);
+void SGRPlaylistHoldPullBackdrop(UIView *preview, BOOL hold);
+void SGRPlaylistReleasePullBackdrop(UIView *preview, BOOL animated);
+void SGRPlaylistFindDidReturn(UIView *page);
 
 // The playlist page `view` is on, or nil: SPTFreeTierPlaylistEncoreHeaderViewController's own view, the one
 // the tree names PL.Header, for anything under the header, and FTPViewController's view for the list.

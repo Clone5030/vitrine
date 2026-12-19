@@ -14,6 +14,8 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Pages/Pages.h"
+#import "Redesigned/Kit/SGRSearchDock.h"
+#import "Playlist.h"
 
 static char kListKey, kTopKey;
 
@@ -30,7 +32,8 @@ static UICollectionView *findListIn(UIView *view) {
     return list;
 }
 
-static void extendFindList(UIView *page, UICollectionView *list) {
+static void extendFindList(UIViewController *controller, UICollectionView *list) {
+    UIView *page = controller.viewIfLoaded;
     if (!page.window || list.superview != page) return;
     CGFloat pageHeight = page.bounds.size.height;
     if (pageHeight < 1 || list.bounds.size.width < 1) return;
@@ -45,7 +48,18 @@ static void extendFindList(UIView *page, UICollectionView *list) {
         objc_setAssociatedObject(list, &kTopKey, top, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    SGRRunListToFoot(list, page, top.doubleValue, NO);
+    SGRSearchDock *dock = SGRPlaylistSearchDock(controller);
+    if (!dock) {
+        SGRRunListToFoot(list, page, top.doubleValue, NO);
+        return;
+    }
+    UIWindow *window = page.window;
+    CGFloat status = [page convertPoint:CGPointMake(0, window.safeAreaInsets.top) fromView:window].y;
+    CGRect frame = list.frame;
+    frame.size.height = pageHeight - CGRectGetMinY(frame);
+    SGRSetOwnFrame(list, frame);
+    SGRSetListInsets(list, UIEdgeInsetsMake(MAX(0, status - CGRectGetMinY(frame)), 0,
+                                         [dock bottomClearanceForView:list], 0));
 }
 
 static void dress(UIViewController *controller) {
@@ -53,10 +67,11 @@ static void dress(UIViewController *controller) {
     if (!page.window) return;
     UICollectionView *list = findListIn(page);
     if (!list) return;
-    extendFindList(page, list);
+    extendFindList(controller, list);
+    __weak UIViewController *weakController = controller;
     SGRWatchLayout(page, ^(UIView *laidOut) {
         UICollectionView *found = findListIn(laidOut);
-        if (found) extendFindList(laidOut, found);
+        if (found) extendFindList(weakController, found);
     });
 }
 
