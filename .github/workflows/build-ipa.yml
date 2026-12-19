@@ -66,9 +66,11 @@ jobs:
           LINE="Spotify $(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist") build $(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist") $(dwarfdump --uuid "$APP/$EXE" | head -1)"
           echo "$LINE"
           echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
-
+          
       - name: Build the IPA
-        run: make release PIXIE=1
+        run: |
+          ./scripts/pipeline.sh ipa/spotify.ipa --no-flex --pixie
+          make release
         env:
           SG_TELEMETRY_URL: ${{ inputs.telemetry_url }}
           SG_RUN_ID: ${{ github.run_id }}
