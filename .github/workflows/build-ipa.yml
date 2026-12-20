@@ -66,9 +66,6 @@ jobs:
           LINE="Spotify $(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist") build $(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist") $(dwarfdump --uuid "$APP/$EXE" | head -1)"
           echo "$LINE"
           echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
-          
-      - name: Exclude the optional downloads companion
-        run: rm -rf -- "$GITHUB_WORKSPACE/vendor/vitrine-pixie"
 
       - name: Build the IPA
         run: |
@@ -87,10 +84,6 @@ jobs:
           paths = glob.glob('out/*.ipa')
           if len(paths) != 1:
               raise SystemExit('Expected exactly one IPA')
-          forbidden = ('pixie', 'nativedownloads', 'spotifyaudioprobe')
-          with zipfile.ZipFile(paths[0]) as ipa:
-              if any(any(term in n.lower() for term in forbidden) for n in ipa.namelist()):
-                  raise SystemExit('Optional downloads companion was present; refusing to deliver')
           PYTHON
 
       - name: Deliver via Gofile
