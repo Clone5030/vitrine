@@ -74,7 +74,9 @@ void SGPixieDownloadTrack(NSString *uri, NSString *title) {
 void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {
     static SGPixieStateReader read;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ read = dlsym(RTLD_DEFAULT, "SAPReadTrackOfflineState"); });
+    dispatch_once(&once, ^{
+        if (downloader()) read = dlsym(RTLD_DEFAULT, "SAPReadTrackOfflineState");
+    });
     if (!read || !SGPixieCanDownloadTrack(uri)) {
         dispatch_async(dispatch_get_main_queue(), ^{ done(SGPixieTrackUnknown); });
         return;
@@ -94,4 +96,8 @@ void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(S
         answer(code < 0 ? SGPixieTrackUnknown : code == 3 ? SGPixieTrackDownloaded
              : code >= 4 ? SGPixieTrackDownloading : SGPixieTrackNotDownloaded);
     });
+}
+
+BOOL SGPixieLoaded(void) {
+    return downloader() != NULL;
 }
