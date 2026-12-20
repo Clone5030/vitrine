@@ -1,0 +1,78 @@
+{
+  "reference_uuid": "bedf0071845d39bbb2d096f9a8095e66",
+  "reference_version": "9.2.2",
+  "reference_build": "920202587",
+  "diagnostic_only": true,
+  "signatures": [
+    {
+      "name": "trace_Success",
+      "reference": "0x1098d0a10",
+      "offset": 32,
+      "bytes": "602200912f3ee897e00313aafd7b41a9702b3914480040f9280000f9c0035fd6ff4301d1f44f03a9fd7b04a9fd030191130040f92000c03de003803d20c0c03ce0c3803c688640f8000540f9ff2300b9e103009195ffff97e00313aa2d2dea97",
+      "mask": "ffffffff000000fcffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffff000000fc"
+    },
+    {
+      "name": "trace_Failure",
+      "reference": "0x1098d0a98",
+      "offset": 32,
+      "bytes": "602200910d3ee897e00313aafd7b41a94e2b3914480040f9280000f9c0035fd6ff4301d1f44f03a9fd7b04a9fd030191130040f9688640f8000540f9e18b00a948008052e82b00b9e123009175ffff97e00313aa0d2dea97fd7b44a93f2b3914",
+      "mask": "ffffffff000000fcffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffff000000fcffffffff000000fc"
+    },
+    {
+      "name": "export_CacheKey",
+      "reference": "0x1092c36e8",
+      "offset": 32,
+      "bytes": "fd830091ac5c4f94255d4f943e935694c15c4f94e00314aafd7b42a9c65c4f14ff0301d1fd7b03a9fdc30091e20308aa08c842b9e81300b908e00a910001c03de003803d2000c03de043813c281040b9e82700b928504039e8a30039ffa70039",
+      "mask": "ffffffff000000fc000000fc000000fc000000fcffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "name": "export_StreamKey",
+      "reference": "0x109ee7bcc",
+      "offset": 32,
+      "bytes": "530000b413532394e00313aafd7b41a937532314480040f9280000f9c0035fd6ff0302d1f65705a9f44f06a9fd7b07a9fdc30191f40301aac7522394000a00371b532394c00900347a522394608203b9755643f9950100b481bc00f021641091",
+      "mask": "1f0000ff000000fcffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fc1f0000ff000000fc1f0000ff000000fcffffffffffffffff1f0000ff1f00009fffffffff"
+    },
+    {
+      "name": "export_CacheCipher",
+      "reference": "0x10936b554",
+      "offset": 32,
+      "bytes": "88078052081000b9001e80526cf45394600600f9fd7b41a9f44fc2a8c0035fd6f657bda9f44f01a9fd7b02a9fd830091f50302aaf40301aaf30300aaeaffff9768524039600640f9a2721d53e10314aa1f050071a100005403008052040080d2",
+      "mask": "ffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffff1f0000ffffffffffffffffff"
+    },
+    {
+      "name": "export_CacheCipherApple",
+      "reference": "0x10936b8a8",
+      "offset": 32,
+      "bytes": "3f0108ebca0000540078e93c0078284e0078a93c29050091faffff17c0035fd6fa67bba9f85f01a9f65702a9f44f03a9fd7b04a9fd030191f50302aaf60301aaf30300aad3ffff97770640f9b8721d531f030371c8018052890180522801881a",
+      "mask": "ffffffff1f0000ffffffffffffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "name": "export_MediaKeyPath",
+      "reference": "0x1098d054c",
+      "offset": 32,
+      "bytes": "f6574da9ff030491c0035fd6f30300aae0030091e266fa97e00313aaf45d3e94ff4305d1fc6f0fa9fa6710a9f85f11a9f65712a9f44f13a9fd7b14a9fd030591f60302aaf80300aaf50308aa1fc004391f0005390007805264603e94f30300aa",
+      "mask": "ffffffffffffffffffffffffffffffffffffffff000000fcffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffff"
+    },
+    {
+      "name": "export_MediaKeyBlob",
+      "reference": "0x10993139c",
+      "offset": 32,
+      "bytes": "e803192a008118aafd7b44a9f44f43a9f65742a9f85f41a9fa67c5a8c0035fd6f657bda9f44f01a9fd7b02a9fd830091f30302aaf40301aaf50300aaa8a6c1a9360108cbc1920091e00315aaf250e697a02640f9e10316aaa1feff97a82640f9",
+      "mask": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffffffffffff000000fcffffffff"
+    },
+    {
+      "name": "export_MediaRecord",
+      "reference": "0x10993142c",
+      "offset": 32,
+      "bytes": "e20313aa00013fd6a0820091e10314aaa0feff97160000f928008052a8620039fd7b42a91ec4371408a453291f01096be0379f1ac0035fd6f44fbea9fd7b01a9fd430091f30301aa00a040b913dc3c94080013eb0d01005409488852e901a072",
+      "mask": "ffffffffffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffff1f0000ffffffffffffffffff"
+    },
+    {
+      "name": "export_UnsealedMediaKey",
+      "reference": "0x109362d60",
+      "offset": 32,
+      "bytes": "e81b00b9e3430091e00316aa4100805202209152822cbb72dd1d4d94c04af83ce003803de00315aa031e4d94170080d2761240b975520091f803009119028052ff3e00f148040054683240b9df02086b03020054600640f9621640f9080040f9",
+      "mask": "ffffffffffffffffffffffffffffffffffffffffffffffff000000fcffffffffffffffffffffffff000000fcffffffffffffffffffffffffffffffffffffffffffffffff1f0000ffffffffffffffffff1f0000ffffffffffffffffffffffffff"
+    }
+  ]
+}
