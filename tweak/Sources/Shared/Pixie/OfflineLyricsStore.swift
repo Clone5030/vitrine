@@ -48,6 +48,34 @@ public final class SGOfflineLyricsStore: NSObject {
         }
     }
 
+    /// What the store holds for Pixie's Lyrics page: the track ids with rows of ours and those rows' bytes. `done`
+    /// gets them on the store's queue, empty when the table cannot be read yet.
+    @objc public static func statistics(_ done: @escaping ([String], Int64) -> Void) {
+        queue.async {
+            guard let stats = try? openDatabase().statistics() else { done([], 0); return }
+            done(stats.uris.map { $0.hasPrefix("spotify:track:") ? String($0.dropFirst(14)) : $0 }, stats.bytes)
+        }
+    }
+
+    /// The lines saved for the track by us (page lines, starts in milliseconds, whether they are line-timed, and the
+    /// source named), read back from our own row, for the player when the sources cannot be asked. `done` gets nil
+    /// texts when there is no row of ours, on the store's queue.
+    @objc public static func lines(_ trackID: String,
+                                   done: @escaping ([String]?, [NSNumber], Bool, String?) -> Void) {
+        queue.async {
+            guard let entity = try? openDatabase().injected("spotify:track:" + trackID),
+                  let root = try? JSONSerialization.jsonObject(with: entity) as? [String: Any],
+                  let stored = root["lyricsLines"] as? [[String: Any]], !stored.isEmpty else {
+                done(nil, [], false, nil)
+                return
+            }
+            let texts = stored.map { $0["text"] as? String ?? "" }
+            let starts = stored.map { ($0["startTime"] as? NSNumber) ?? 0 }
+            let provider = (root["provider"] as? [String: Any])?["providerDisplayName"] as? String
+            done(texts, starts, root["syncType"] as? String == Codec.lineSynced, provider)
+        }
+    }
+
     private static func openDatabase() throws -> Database {
         if let database { return database }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -264,6 +292,22 @@ public final class SGOfflineLyricsStore: NSObject {
                 found = (blob($0, 0), blob($0, 1) ?? Data())
             }
             return found
+        }
+
+        /// Our row for the track, while it is still the one Spotify reads (not replaced by Spotify since).
+        func injected(_ uri: String) throws -> Data? {
+            guard let own = try ownership(uri), try row(uri) == own.injected else { return nil }
+            return own.injected
+        }
+
+        func statistics() throws -> (uris: [String], bytes: Int64) {
+            var uris: [String] = []
+            var bytes: Int64 = 0
+            try query("SELECT track_uri, length(injected) FROM vitrine_lyrics_projection_v1", []) {
+                if let text = sqlite3_column_text($0, 0) { uris.append(String(cString: text)) }
+                bytes += sqlite3_column_int64($0, 1)
+            }
+            return (uris, bytes)
         }
 
         private func owned() throws -> [String] {
