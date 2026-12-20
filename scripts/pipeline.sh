@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the spotifyglass tweak and injects it (plus FLEX) into a decrypted Spotify IPA.
 #
-#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa] [--no-flex] [--install] [--name N] [--icon P.png] [--keep-watch]
+#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa] [--no-flex] [--install] [--name N] [--icon P.png] [--keep-watch] [--pixie]
 #   (or: make build / make install)
 #
 # --keep-watch keeps Spotify's Apple Watch app, untested. Only its arm64 build is decrypted in an IPA dumped on an
@@ -33,7 +33,7 @@ FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
 BUNDLE_ID="${BUNDLE_ID:-}"
 mkdir -p "$ROOT/out"
 
-IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH=""
+IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
@@ -41,6 +41,7 @@ while [ $# -gt 0 ]; do
     --icon) ICON="$2"; shift 2 ;;
     --no-flex) WITH_FLEX=0; shift ;;
     --install) INSTALL=1; shift ;;
+    --pixie) PIXIE=1; shift ;;
     --keep-watch) KEEP_WATCH=1; shift ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) IN="$1"; shift ;;
@@ -75,6 +76,34 @@ MOD_VERSION="$(cat "$ROOT/version.txt" 2>/dev/null || true)"
 : "${MOD_VERSION:=0.0.0}"
 OUT="${OUT:-$ROOT/out/vitrine-$MOD_VERSION.ipa}"
 echo "==> Vitrine $MOD_VERSION on Spotify $SPOTIFY_VERSION -> $OUT"
+if [ "$PIXIE" = 1 ]; then
+  # Checked before the long build; the injected IPA keeps this executable's UUID, so the build reuses the profile.
+  PIXIE_TOOLS="$ROOT/vendor/vitrine-pixie/NativeDownloads/tools"
+  PIXIE_PROFILE="$ROOT/out/.pixie-target.json"
+  PIXIE_GENERIC=0
+  # A Spotify build with no target profile can still get Pixie 1.5: its patches are found by code shape, and
+  # only export and the profile's diagnostics need a profile. That is used only when select_target.py says no
+  # profile exists (exit 3, not a crash) and only for the Spotify versions it was run on; set
+  # PIXIE_CODE_SHAPE_VERSIONS to try another one.
+  PIXIE_CODE_SHAPE_VERSIONS="${PIXIE_CODE_SHAPE_VERSIONS:-9.2.8}"
+  PIXIE_STATUS=0
+  PIXIE_REASON="$(python3 "$PIXIE_TOOLS/select_target.py" "$IN" --profile-out "$PIXIE_PROFILE" 2>&1 >/dev/null)" || PIXIE_STATUS=$?
+  if [ "$PIXIE_STATUS" != 0 ]; then
+    rm -f "$PIXIE_PROFILE"
+    if [ "$PIXIE_STATUS" != 3 ]; then
+      printf '%s\n' "$PIXIE_REASON" >&2
+      echo "Pixie target selection failed for Spotify $SPOTIFY_VERSION" >&2; exit 1
+    fi
+    case " $PIXIE_CODE_SHAPE_VERSIONS " in
+      *" $SPOTIFY_VERSION "*) ;;
+      *) printf '%s\n' "$PIXIE_REASON" | tail -1 >&2
+         echo "no Pixie target profile for Spotify $SPOTIFY_VERSION, and the code-shape build has not been run on it" \
+              "(tested: $PIXIE_CODE_SHAPE_VERSIONS)" >&2; exit 1 ;;
+    esac
+    PIXIE_GENERIC=1
+    echo "==> no Pixie target profile for Spotify $SPOTIFY_VERSION; Pixie will be built by code shape, without export"
+  fi
+fi
 
 # The flag table is generated rather than committed, so it always matches the IPA being built: again whenever
 # the Spotify it was read from (its first line) is not this one.
@@ -212,6 +241,24 @@ if [ -n "${EXT_DIR:-}" ]; then
   "$ROOT/scripts/merge-appintents.py" "$OUT" "$APP_DIR" "$EXT_DIR/app/Metadata.appintents"
 fi
 
+if [ "$PIXIE" = 1 ]; then
+  echo "==> applying Pixie to Spotify $SPOTIFY_VERSION"
+  PIXIE_OUT="$(mktemp "${OUT}.pixie.XXXXXXXX")"
+  rm -f "$PIXIE_OUT"
+  if [ "$PIXIE_GENERIC" = 1 ]; then
+    PIXIE_BUILD=(python3 "$PIXIE_TOOLS/build_vitrine_9190.py" "$OUT" --generic --output "$PIXIE_OUT")
+  else
+    PIXIE_BUILD=(env PIXIE_TARGET_PROFILE="$PIXIE_PROFILE" python3 "$PIXIE_TOOLS/build_vitrine_9190.py" "$OUT" --output "$PIXIE_OUT")
+  fi
+  if ! "${PIXIE_BUILD[@]}"; then
+    # The IPA without Pixie would carry the name asked for one with it.
+    rm -f "$PIXIE_OUT" "$OUT" "$PIXIE_PROFILE"
+    echo "Pixie could not be applied; no IPA was written" >&2
+    exit 1
+  fi
+  mv -f "$PIXIE_OUT" "$OUT"
+  rm -f "$PIXIE_PROFILE"
+fi
 echo "==> done: $OUT"
 [ "$INSTALL" = 1 ] && exec "$ROOT/scripts/install.sh" "$OUT"
 exit 0
