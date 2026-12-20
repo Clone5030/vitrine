@@ -6,6 +6,10 @@ IPA ?= $(firstword $(wildcard ipa/*.ipa))
 FLEX ?= 0
 FLEX_ARG := $(if $(filter 0,$(FLEX)),--no-flex,)
 
+# Pixie, the download manager (docs/pixie.md), is built in only when asked for: make release PIXIE=1.
+PIXIE ?= 0
+PIXIE_ARG := $(if $(filter 1,$(PIXIE)),--pixie,)
+
 # A local install is renamed and re-iconed so it is told apart from the released app on the home
 # screen.
 DEV_NAME ?= spoti.dev
