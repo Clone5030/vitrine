@@ -926,6 +926,7 @@ const char *const SGLanguage_ja[] = {
     "Clear recently visited settings", "最近開いた設定を消去",
     "Bottom Search", "下部検索",
     "Moves the search field to the bottom tab bar.", "検索欄を画面下部のタブバーに移動します。",
+    "Find on this page", "このページ内を検索",
     "Search settings", "設定を検索",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "セクションは英語名で区別されます。Spotifyが別の言語のときは、「その他すべて」がすべてを対象にします。",
     "Seek back", "前にシーク",

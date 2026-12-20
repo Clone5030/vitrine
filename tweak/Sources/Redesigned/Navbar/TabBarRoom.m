@@ -55,7 +55,7 @@ CGFloat SGRTabBarRoom(void) {
 // (and room adjustments freeze while minimized unless the underlying external safe area changes): a minimized bar
 // holds fewer items and asks for another height, and changing room mid-minimize feeds back into
 // -[UIScrollView setContentOffset:].
-CGFloat SGRTabBarGlassHeight(UITabBar *bar, UIView *stockBar) {
+static CGFloat measuredGlassHeight(UITabBar *bar, UIView *stockBar) {
     if (sg_glassHeight > 0) return sg_glassHeight;
     if (bar && !SGRTabBarMinimized() && !SGRTabBarMinimizedTarget()) {
         CGFloat w = stockBar.bounds.size.width > 0 ? stockBar.bounds.size.width : 390.0;
@@ -64,6 +64,12 @@ CGFloat SGRTabBarGlassHeight(UITabBar *bar, UIView *stockBar) {
         else if (height > 0) return height;
     }
     return sg_glassHeight > 0 ? sg_glassHeight : 83.0;
+}
+
+CGFloat SGRTabBarGlassHeight(UITabBar *bar, UIView *stockBar) {
+    CGFloat height = measuredGlassHeight(bar, stockBar);
+    if (SGRLegacyTabBarOn()) height = MAX(height, SGRLegacyTabBarMinimumHeight(stockBar));
+    return height;
 }
 
 void SGRMakeTabBarRoom(UIViewController *container, UIView *stockBar, UITabBar *bar) {

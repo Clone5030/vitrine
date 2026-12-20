@@ -88,6 +88,10 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
     UIView *page = ((UIViewController *)self).viewIfLoaded;
     if (page) sgr_playlistRoot = page;
 }
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (SGBelowiOS26()) SGRPlaylistFindDidReturn(((UIViewController *)self).viewIfLoaded);
+}
 %end
 
 // The songs liked by one artist (CollectionArtistView: the list, then the 207pt header over it, as here).

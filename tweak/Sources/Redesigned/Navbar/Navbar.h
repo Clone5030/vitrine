@@ -119,6 +119,7 @@ void SGRHoldHomeForModSettings(UIView *stockBar);
 // The room made under Spotify's bar for the taller bar of the mod's (see "room for the glass bar" there): the bottom
 // safe area `container` (TabBarContainerImpl) is given, and what UIKit's `bar` asks for with no room made.
 CGFloat SGRTabBarRoom(void);
+CGFloat SGRLegacyTabBarMinimumHeight(UIView *stockBar);
 CGFloat SGRTabBarGlassHeight(UITabBar *bar, UIView *stockBar);
 void SGRMakeTabBarRoom(UIViewController *container, UIView *stockBar, UITabBar *bar);
 // Whether Create's menu is on screen in the window `view` is in.
