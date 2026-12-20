@@ -40,6 +40,7 @@ extern const CGFloat SGTileRowInset;
 UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
 // The now playing bar and the tab bar float over the content, so a page insets itself under them.
+CGFloat SGBarBottomInsetForView(UIView *view);
 void SGInsetForBars(UITableView *table);
 
 CGFloat SGSectionHeaderHeight(void);   // grows with the header's text

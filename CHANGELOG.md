@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0-beta.24](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.23...v1.0.0-beta.24) (2026-12-19)
+
+
+### Features
+
+* dock Mod Settings search in the compact tab bar ([#360](https://github.com/My-Name-Is-Jeff/vitrine/issues/360)) ([654effd](https://github.com/My-Name-Is-Jeff/vitrine/commit/654effd4b79a9c4c880343aabf6538aef88e8b42))
+* **navbar,player:** Pre-minimize squish, scroll guards, full + fixed mini-player morph ([#274](https://github.com/My-Name-Is-Jeff/vitrine/issues/274)) ([80c5cdd](https://github.com/My-Name-Is-Jeff/vitrine/commit/80c5cdd300f7a3976b9d60c5395650817691ba8a))
+* park Library search in the compact tab bar ([#361](https://github.com/My-Name-Is-Jeff/vitrine/issues/361)) ([c44a66f](https://github.com/My-Name-Is-Jeff/vitrine/commit/c44a66f7cb7f58613da1d07ca218773d35537224))
+* pull to find within a playlist ([#362](https://github.com/My-Name-Is-Jeff/vitrine/issues/362)) ([f263ef3](https://github.com/My-Name-Is-Jeff/vitrine/commit/f263ef36cf7016554e7780bf048efcbab8aa1cf0))
+
+
+### Fixes
+
+* **chrome:** anchor dropdowns to their source and restore the submenu stack ([#366](https://github.com/My-Name-Is-Jeff/vitrine/issues/366)) ([2663efd](https://github.com/My-Name-Is-Jeff/vitrine/commit/2663efd5079609559beffaa2d01826201870e2d4))
+* preserve Legacy tab bar geometry above Spotify banners ([#390](https://github.com/My-Name-Is-Jeff/vitrine/issues/390)) ([e4cd5f1](https://github.com/My-Name-Is-Jeff/vitrine/commit/e4cd5f15be9ccd95a92a60f5b1b2484f929bf952))
+
 ## [1.0.0-beta.23](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.22...v1.0.0-beta.23) (2026-12-19)
 
 

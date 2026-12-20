@@ -926,6 +926,7 @@ const char *const SGLanguage_vi[] = {
     "Clear recently visited settings", "Xóa cài đặt đã mở gần đây",
     "Bottom Search", "Tìm kiếm ở dưới cùng",
     "Moves the search field to the bottom tab bar.", "Chuyển ô tìm kiếm xuống thanh tab ở dưới cùng.",
+    "Find on this page", "Tìm trên trang này",
     "Search settings", "Tìm cài đặt",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "Các mục được phân biệt theo tên tiếng Anh. Khi Spotify dùng ngôn ngữ khác, Mọi thứ khác sẽ bao gồm tất cả.",
     "Seek back", "Tua lùi",
