@@ -83,7 +83,15 @@ jobs:
           if len(paths) != 1:
               raise SystemExit('Expected exactly one IPA')
           PYTHON
-
+        
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitrine-ipa
+          path: out/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+          
       - name: Deliver via Gofile
         env:
           BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
