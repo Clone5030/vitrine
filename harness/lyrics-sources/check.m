@@ -40,6 +40,46 @@ NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
 static id (^sg_answer)(NSURL *url, id body);
 void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) { done(sg_answer(url, nil)); }
 void SGLyricsPostJSON(NSURL *url, NSDictionary *headers, id body, void (^done)(id root)) { done(sg_answer(url, body)); }
+void SGLyricsPostFormThen(NSURL *url, NSDictionary *fields, id (^parse)(NSData *body), void (^done)(id parsed)) { done(parse(sg_answer(url, fields))); }
+
+// A PetitLyrics timing sheet (lyricsType 2) holding `count` line starts in centiseconds, each XORed with `key`, the
+// key's id written as `id`, swapped (flag set) or not.
+static NSData *petitSheet(const uint16_t *cs, uint32_t count, uint16_t id, uint16_t key, BOOL swapped) {
+    NSMutableData *sheet = [NSMutableData dataWithLength:0xCC + 2 * count];
+    uint8_t *bytes = sheet.mutableBytes;
+    memcpy(bytes, "MHDROBJT", 8);
+    memcpy(bytes + 0x2C, "MLRCOBJT", 8);
+    bytes[0x19] = swapped;
+    bytes[0x1A] = id & 0xFF; bytes[0x1B] = id >> 8;
+    memcpy(bytes + 0x38, &count, 4);
+    for (uint32_t i = 0; i < count; i++) {
+        uint16_t value = cs[i] ^ key;
+        bytes[0xCC + 2 * i] = value & 0xFF; bytes[0xCC + 2 * i + 1] = value >> 8;
+    }
+    return sheet;
+}
+
+// A PetitLyrics reply holding these songs, each with these fields.
+static NSData *petitReply(NSArray<NSDictionary<NSString *, NSString *> *> *songs) {
+    NSMutableString *xml = [@"<?xml version='1.0' encoding='UTF-8' ?><response><status>00000000</status><songs>" mutableCopy];
+    for (NSDictionary *song in songs) {
+        [xml appendString:@"<song>"];
+        [song enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) { [xml appendFormat:@"<%@>%@</%@>", name, value, name]; }];
+        [xml appendString:@"</song>"];
+    }
+    [xml appendString:@"</songs></response>"];
+    return [xml dataUsingEncoding:NSUTF8StringEncoding];
+}
+
+static SGLyricsResult *petitAnswer(SGLyricsQuery *query) {
+    __block SGLyricsResult *got = nil;
+    __block BOOL answered = NO;
+    SGPetitLyricsAsk(query, ^(SGLyricsResult *result) { got = result; answered = YES; });
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    CHECK(answered);
+    return got;
+}
 
 // LRCLIB reads a Lyricsfile off the main queue and answers back on it, so this runs the main queue
 // until the answer comes. answeredAtOnce says whether it came before the ask returned.
@@ -482,6 +522,143 @@ int main(int argc, char **argv) {
                   @{@"id": @14, @"trackName": @"a", @"artistName": @"b", @"duration": NSNull.null, @"instrumental": NSNull.null, @"syncedLyrics": twoLines}];
         got = lrclibAnswer(query, nil);
         CHECK(got.synced && got.karaokeLines.count == 2);
+
+        // PetitLyrics' timing sheet. The first three values of a real sheet (id 0xCC80, swapped, so key 0xF200) read as
+        // the starts LRCLIB has for the same lines, give or take half a second; an unswapped id is the key itself; a
+        // start past 65535 centiseconds wraps; and a sheet of another shape, or cut short, is refused.
+        const uint16_t real[] = {62070, 61566, 63130};
+        NSMutableData *realSheet = [NSMutableData dataWithLength:0xCC + 6];
+        uint8_t *rb = realSheet.mutableBytes;
+        memcpy(rb, "MHDROBJT", 8); memcpy(rb + 0x2C, "MLRCOBJT", 8);
+        rb[0x19] = 1; rb[0x1A] = 0x80; rb[0x1B] = 0xCC; rb[0x38] = 3;
+        for (int i = 0; i < 3; i++) { rb[0xCC + 2 * i] = real[i] & 0xFF; rb[0xCC + 2 * i + 1] = real[i] >> 8; }
+        CHECK([SGPetitLyricsLineStarts(realSheet) isEqual:(@[@1180, @6380, @11780])]);
+        const uint16_t wrapping[] = {100, 65000, 200};
+        CHECK([SGPetitLyricsLineStarts(petitSheet(wrapping, 3, 0x1234, 0x1234, NO)) isEqual:(@[@1000, @650000, @(((NSUInteger)200 + 65536) * 10)])]);
+        NSMutableData *other = [petitSheet(wrapping, 3, 0x1234, 0x1234, NO) mutableCopy];
+        ((uint8_t *)other.mutableBytes)[0x2C] = 'X';
+        CHECK(!SGPetitLyricsLineStarts(other));
+        CHECK(!SGPetitLyricsLineStarts([petitSheet(wrapping, 3, 0x1234, 0x1234, NO) subdataWithRange:NSMakeRange(0, 0xCC + 4)]));
+        CHECK(!SGPetitLyricsLineStarts([@"one\ntwo" dataUsingEncoding:NSUTF8StringEncoding]));
+
+        // PetitLyrics' word timed XML: a Latin word comes a letter at a time and a space is a word of its own, a
+        // Japanese line a character at a time, joined; an empty time keeps the one before it; anything but <wsy>
+        // (the type 2 sheet, another root, a DOCTYPE) is refused.
+        NSString *wsy = @"<?xml version='1.0' encoding='utf-8'?><wsy><linenum>2</linenum>"
+            "<line><linestring>may be</linestring><wordnum>6</wordnum>"
+            "<word><starttime>1000</starttime><endtime>1100</endtime><wordstring>m</wordstring></word>"
+            "<word><starttime>1100</starttime><endtime>1200</endtime><wordstring>a</wordstring></word>"
+            "<word><starttime>1200</starttime><endtime>1300</endtime><wordstring>y</wordstring></word>"
+            "<word><starttime>1300</starttime><endtime>1400</endtime><wordstring> </wordstring></word>"
+            "<word><starttime>1400</starttime><endtime>1500</endtime><wordstring>b</wordstring></word>"
+            "<word><starttime></starttime><endtime>1700</endtime><wordstring>e</wordstring></word></line>"
+            "<line><linestring>夢なら</linestring><wordnum>3</wordnum>"
+            "<word><starttime>3000</starttime><endtime>3200</endtime><wordstring>夢</wordstring></word>"
+            "<word><starttime>3200</starttime><endtime>3400</endtime><wordstring>な</wordstring></word>"
+            "<word><starttime>3400</starttime><endtime>3600</endtime><wordstring>ら</wordstring></word></line></wsy>";
+        NSArray<SGKaraokeLine *> *wordLines = SGPetitLyricsWordLines([wsy dataUsingEncoding:NSUTF8StringEncoding]);
+        CHECK(wordLines.count == 2);
+        CHECK(wordLines[0].words.count == 2 && [wordLines[0].words[0].text isEqualToString:@"may"] && [wordLines[0].words[1].text isEqualToString:@"be"]);
+        CHECK(wordLines[0].start == 1000 && wordLines[0].words[1].start == 1400 && wordLines[0].end == 1700);
+        CHECK(wordLines[1].words.count == 3 && wordLines[1].words[1].joined && wordLines[1].words[2].start == 3400);
+        CHECK(!SGPetitLyricsWordLines([@"<response><line><word><wordstring>x</wordstring></word></line></response>" dataUsingEncoding:NSUTF8StringEncoding]));
+        CHECK(!SGPetitLyricsWordLines([@"<!DOCTYPE wsy [<!ENTITY a 'x'>]><wsy><line><word><wordstring>&a;</wordstring></word></line></wsy>" dataUsingEncoding:NSUTF8StringEncoding]));
+        CHECK(!SGPetitLyricsWordLines(realSheet));
+
+        // The PetitLyrics ask: the one song its search finds is taken when its title, artist and length are the
+        // track's, or its artist is in another script and the title and length agree; its lines are paired with the
+        // sheet's starts, and kept untimed when the counts differ.
+        __block NSArray *petitSongs = nil;
+        __block NSString *petitFetched = nil;
+        __block NSArray *petitTitleSongs = nil;
+        __block BOOL petitSearchFails = NO;
+        __block int petitSearches = 0;
+        __block NSData *petitWords = nil;
+        __block NSMutableArray *petitTypes = [NSMutableArray array];
+        __block NSString *petitText = nil;
+        __block NSData *petitTimes = nil;
+        __block NSDictionary *petitAsked = nil;
+        sg_answer = ^id(NSURL *url, id fields) {
+            CHECK([url.host isEqualToString:@"p1.petitlyrics.com"]);
+            if (fields[@"key_title"]) {
+                petitAsked = fields;
+                petitSearches++;
+                if (petitSearchFails) return nil;
+                return petitReply(fields[@"key_artist"] || !petitTitleSongs ? petitSongs : petitTitleSongs);
+            }
+            petitFetched = fields[@"key_lyricsId"];
+            NSString *type = fields[@"lyricsType"];
+            [petitTypes addObject:type];
+            if (petitWords && [type isEqualToString:@"3"]) return petitReply(@[@{@"lyricsId": fields[@"key_lyricsId"], @"lyricsData": [petitWords base64EncodedStringWithOptions:0]}]);
+            NSData *sheet = [type isEqualToString:@"1"] ? [petitText dataUsingEncoding:NSUTF8StringEncoding] : petitTimes;
+            return petitReply(@[@{@"lyricsId": fields[@"key_lyricsId"], @"lyricsData": [sheet base64EncodedStringWithOptions:0]}]);
+        };
+        const uint16_t threeLines[] = {100, 600, 1100};
+        petitTimes = petitSheet(threeLines, 3, 7, 7, NO);
+        petitText = @"one\ntwo\nthree\n\n";
+        SGLyricsQuery *petit = [SGLyricsQuery new];
+        petit.title = @"Lemon";
+        petit.artist = @"Kenshi Yonezu";
+        petit.seconds = 255;
+        petitSongs = @[@{@"lyricsId": @"42", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        got = petitAnswer(petit);
+        CHECK([petitAsked[@"key_artist"] isEqualToString:@"Kenshi Yonezu"]);
+        CHECK([petitAsked[@"maxCount"] isEqualToString:@"20"] && [petitAsked[@"key_duration"] isEqualToString:@"255000"]);
+        CHECK(got.synced && !got.wordTimed && got.karaokeLines.count == 3 && got.karaokeLines[1].start == 6000);
+        petitSongs = @[@{@"lyricsId": @"42", @"title": @"Lemon", @"artist": @"米津玄師", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        CHECK(petitAnswer(petit).synced);
+        petitSongs = @[@{@"lyricsId": @"42", @"title": @"Lemon", @"artist": @"米津玄師", @"duration": @"200000", @"availableLyricsType": @"3"}];
+        CHECK(!petitAnswer(petit));
+        petitSongs = @[@{@"lyricsId": @"42", @"title": @"Orange", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        CHECK(!petitAnswer(petit));
+        petitSongs = @[@{@"lyricsId": @"42", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        petitText = @"one\ntwo";
+        got = petitAnswer(petit);
+        CHECK(got && !got.synced && got.karaokeLines.count == 2);
+        // When the search with the artist finds nothing that fits, the title alone is searched: a copy whose artist
+        // is in another script is taken, one by another artist in the same script is not, and a search that failed
+        // is not asked again.
+        petitSongs = @[];
+        petitTitleSongs = @[@{@"lyricsId": @"5", @"title": @"Lemon", @"artist": @"米津玄師", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        petitText = @"one\ntwo\nthree";
+        petitSearches = 0;
+        CHECK(petitAnswer(petit).synced && petitSearches == 2 && !petitAsked[@"key_artist"] && [petitFetched isEqualToString:@"5"]);
+        petitTitleSongs = @[@{@"lyricsId": @"6", @"title": @"Lemon", @"artist": @"Someone Else", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        CHECK(!petitAnswer(petit));
+        petitSearchFails = YES;
+        petitSearches = 0;
+        CHECK(!petitAnswer(petit) && petitSearches == 1);
+        petitSearchFails = NO;
+        petitTitleSongs = nil;
+
+        // Word timing, when the server sends it, is taken as it is, without the text apart.
+        petitSongs = @[@{@"lyricsId": @"8", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        petitWords = [wsy dataUsingEncoding:NSUTF8StringEncoding];
+        [petitTypes removeAllObjects];
+        got = petitAnswer(petit);
+        CHECK(got.wordTimed && got.karaokeLines.count == 2 && [petitTypes isEqual:@[@"3"]]);
+        petitWords = nil;
+        [petitTypes removeAllObjects];
+        CHECK(petitAnswer(petit).synced && [petitTypes isEqual:(@[@"3", @"1"])]);
+
+        // A reply with more songs than are read keeps the first ones rather than counting as a failed request.
+        NSMutableArray *manySongs = [NSMutableArray arrayWithObject:@{@"lyricsId": @"7", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"3"}];
+        for (int i = 0; i < 25; i++) [manySongs addObject:@{@"lyricsId": @(100 + i).stringValue, @"title": @"Orange", @"artist": @"Someone", @"duration": @"1000"}];
+        petitSongs = manySongs;
+        petitSearches = 0;
+        CHECK(petitAnswer(petit).synced && petitSearches == 1 && [petitFetched isEqualToString:@"7"]);
+
+        // Of several copies, another song is passed over, the official copy wins, and else the nearest length.
+        petitSongs = @[@{@"lyricsId": @"1", @"title": @"Orange", @"artist": @"Kenshi Yonezu", @"duration": @"255000", @"availableLyricsType": @"3"},
+                       @{@"lyricsId": @"2", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"257000", @"availableLyricsType": @"3"},
+                       @{@"lyricsId": @"3", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255100", @"availableLyricsType": @"3"}];
+        petitText = @"one\ntwo\nthree";
+        CHECK(petitAnswer(petit).synced && [petitFetched isEqualToString:@"3"]);
+        petitSongs = [petitSongs arrayByAddingObject:@{@"lyricsId": @"4", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"259000", @"isOfficial": @"1", @"availableLyricsType": @"3"}];
+        CHECK(petitAnswer(petit).synced && [petitFetched isEqualToString:@"4"]);
+        petitSongs = @[@{@"lyricsId": @"42", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"1"}];
+        got = petitAnswer(petit);
+        CHECK(got && !got.synced);
 
         for (int i = 1; i < argc; i++) checkLive(@(argv[i]));
         printf("lyrics-sources: all checks passed\n");

@@ -79,6 +79,7 @@ ASK(SGLrcLibAsk, @"lrclib")
 ASK(SGSpicyLyricsAsk, @"spicylyrics")
 ASK(SGQQMusicAsk, @"qqmusic")
 ASK(SGKuGouAsk, @"kugou")
+ASK(SGPetitLyricsAsk, @"petitlyrics")
 ASK(SGImportedLRCAsk, @"importedLRC")
 ASK(SGGeniusAsk, @"genius")
 
