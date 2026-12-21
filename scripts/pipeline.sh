@@ -83,9 +83,7 @@ if [ "$PIXIE" = 1 ]; then
   PIXIE_GENERIC=0
   # A Spotify build with no target profile can still get Pixie 1.5: its patches are found by code shape, and
   # only export and the profile's diagnostics need a profile. That is used only when select_target.py says no
-  # profile exists (exit 3, not a crash) and only for the Spotify versions it was run on; set
-  # PIXIE_CODE_SHAPE_VERSIONS to try another one.
-  PIXIE_CODE_SHAPE_VERSIONS="${PIXIE_CODE_SHAPE_VERSIONS:-9.2.8}"
+  # profile exists (exit 3, not a crash). Each patch checks its own shape and skips with a warning when it is not found.
   PIXIE_STATUS=0
   PIXIE_REASON="$(python3 "$PIXIE_TOOLS/select_target.py" "$IN" --profile-out "$PIXIE_PROFILE" 2>&1 >/dev/null)" || PIXIE_STATUS=$?
   if [ "$PIXIE_STATUS" != 0 ]; then
@@ -94,12 +92,6 @@ if [ "$PIXIE" = 1 ]; then
       printf '%s\n' "$PIXIE_REASON" >&2
       echo "Pixie target selection failed for Spotify $SPOTIFY_VERSION" >&2; exit 1
     fi
-    case " $PIXIE_CODE_SHAPE_VERSIONS " in
-      *" $SPOTIFY_VERSION "*) ;;
-      *) printf '%s\n' "$PIXIE_REASON" | tail -1 >&2
-         echo "no Pixie target profile for Spotify $SPOTIFY_VERSION, and the code-shape build has not been run on it" \
-              "(tested: $PIXIE_CODE_SHAPE_VERSIONS)" >&2; exit 1 ;;
-    esac
     PIXIE_GENERIC=1
     echo "==> no Pixie target profile for Spotify $SPOTIFY_VERSION; Pixie will be built by code shape, without export"
   fi

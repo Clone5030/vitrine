@@ -14,6 +14,14 @@ The default is located by shape, not by address or UUID:
 Every call site's `bl H` becomes `bl H1`. Every call site must have that shape and a twin, otherwise nothing
 changes and the report says why. The nearest twin in branch range is used. Verified on Spotify 9.2.2 and 9.2.6
 (two call sites: registration and read).
+
+Spotify 9.2.10 loads the name inline and shares the default with another flag of the same lengths:
+
+    block: adrp x1 ; add x1, scope ; adrp x3 ; add x3, name ; b tail
+    tail:  movz w2, #len(scope) ; movz w4, #len(name) ; movz w5, #0 ; b T     (also used by always_allow_key_cache)
+
+and has no default-true twin, so each block's `b tail` goes to a copy of its tail with `movz w5, #1`, written to
+padding. Verified on 9.2.10 (two blocks: registration and read).
 """
 import argparse
 import json
@@ -22,11 +30,13 @@ import struct
 from array import array
 from pathlib import Path
 
+from cave_allocator import CaveAllocator
 from macho_text import _commands, _text_section, _uuid
 
 LC_SEGMENT_64 = 0x19
-NAME = b"\0core-offline\0offline_playable_cache\0"
-NAME_OFFSET = len(b"\0core-offline\0")
+SCOPE = b"core-offline"
+NAME = SCOPE + b"\0offline_playable_cache\0"   # 9.2.10 has no zero byte before the scope
+NAME_OFFSET = len(SCOPE) + 1
 MOVZ_W5_0 = 0x52800005
 MOVZ_W5_1 = 0x52800025
 RET = 0xD65F03C0
@@ -74,6 +84,61 @@ def _adrp_page(word, pc):
     return word & 31, (pc & ~0xFFF) + (imm << 12)
 
 
+def _name_loads(data, words, base, length, fileoff, name):
+    """Word indexes of every add x3, x3, #lo12(name) that has its adrp x3 within the 3 words before."""
+    add = struct.pack("<I", 0x91000063 | ((name & 0xFFF) << 10))
+    loads = []
+    for match in re.finditer(re.escape(add), data[fileoff:fileoff + length]):
+        index = match.start() // 4
+        if not match.start() % 4 and any(
+                index >= back and _adrp_page(words[index - back], base + (index - back) * 4) == (3, name & ~0xFFF)
+                for back in range(1, 4)):
+            loads.append(index)
+    return loads
+
+
+def _find_tails(words, base, loads):
+    """9.2.10: every name load is followed by `b tail`, tail = movz w2 ; movz w4 ; movz w5, #0 ; b T, with the scope's
+    and the name's lengths. Returns (sites, reason); a site is (branch_index, tail_address, tail words)."""
+    lengths = (0x52800002 | len(SCOPE) << 5, 0x52800004 | (len(NAME) - NAME_OFFSET - 1) << 5)
+    sites = []
+    for index in loads:
+        branch = index + 1
+        tail = _branch_target(words[branch], base + branch * 4) if branch < len(words) else None
+        if tail is None or words[branch] & 0xFC000000 != 0x14000000:
+            return [], "the name load at %s is not followed by a branch" % hex(base + index * 4)
+        first = (tail - base) // 4
+        body = tuple(words[first:first + 4])
+        if len(body) != 4 or body[:3] != lengths + (MOVZ_W5_0,) or body[3] & 0xFC000000 != 0x14000000:
+            return [], "the default tail at %s has another shape" % hex(tail)
+        sites.append((branch, tail, body))
+    return sites, None
+
+
+def _patch_tails(data, sites, base, fileoff):
+    """Point each block's `b tail` at a copy of its tail in padding that passes 1 instead of 0."""
+    caves = CaveAllocator(data)
+    result = bytearray(data)
+    copies = {}
+    patched = []
+    for branch, tail, body in sites:
+        address = base + branch * 4
+        if tail not in copies:
+            cave = caves.allocate(address, 16)
+            target = _branch_target(body[3], tail + 12)
+            words = (body[0], body[1], MOVZ_W5_1, 0x14000000 | (_bl(cave + 12, target) & 0x3FFFFFF))
+            offset = cave - caves.vm + caves.fileoff
+            result[offset:offset + 16] = struct.pack("<4I", *words)
+            copies[tail] = cave
+        cave = copies[tail]
+        offset = fileoff + branch * 4
+        old = bytes(result[offset:offset + 4])
+        result[offset:offset + 4] = struct.pack("<I", 0x14000000 | (_bl(address, cave) & 0x3FFFFFF))
+        patched.append({"file_offset": offset, "address": hex(address), "from": hex(tail), "to": hex(cave),
+                        "old_bytes": old.hex(), "new_bytes": result[offset:offset + 4].hex()})
+    return bytes(result), patched
+
+
 def find(data):
     """Returns (sites, reason). Each site: (call_file_offset, call_address, twin_address, helper_address)."""
     text = _text_section(data)
@@ -89,31 +154,21 @@ def find(data):
     if position < 0 or data.find(NAME, position + 1) >= 0:
         return [], "the flag's name is missing or not unique"
     name = _address(data, position + NAME_OFFSET)
-    # add x3, x3, #lo12(name), preceded within the fragment by adrp x3, page(name).
-    add = struct.pack("<I", 0x91000063 | ((name & 0xFFF) << 10))
+    loads = _name_loads(data, words, base, length, fileoff, name)
     fragments = []
-    for match in re.finditer(re.escape(add), data[fileoff:fileoff + length]):
-        if match.start() % 4:
-            continue
-        index = match.start() // 4
-        for back in range(1, 4):
-            page = _adrp_page(words[index - back], base + (index - back) * 4) if index >= back else None
-            if page == (3, name & ~0xFFF):
-                break
-        else:
-            continue
+    for index in loads:
         start = index
         while start > 0 and index - start < 8 and words[start - 1] != RET:
             start -= 1
         if words[start - 1] == RET:
             fragments.append(base + start * 4)
-    if len(fragments) != 1:
-        return [], "the flag's fragment is missing or ambiguous (%d)" % len(fragments)
-    fragment = fragments[0]
-
-    calls = [i for i, word in enumerate(words) if (word & 0xFC000000) == 0x94000000 and _branch_target(word, base + i * 4) == fragment]
+    calls = [i for i, word in enumerate(words) if (word & 0xFC000000) == 0x94000000
+             and _branch_target(word, base + i * 4) in fragments] if len(fragments) == 1 else []
     if not calls:
-        return [], "the flag's fragment is never called"
+        tails, reason = _find_tails(words, base, loads) if loads else ([], "the flag's name is never loaded")
+        if tails:
+            return ("tails", tails, base, fileoff), None
+        return [], "no called fragment (%d fragments) and %s" % (len(fragments), reason)
     twins = {}
     sites = []
     for index in calls:
@@ -147,6 +202,13 @@ def patch(data):
     report["uuid"] = _uuid(data)
     result = bytearray(data)
     patched = []
+    if sites[0] == "tails":
+        try:
+            result, patched = _patch_tails(data, *sites[1:])
+        except ValueError as error:
+            report["reason"] = str(error)
+            return data, report
+        sites = []
     for offset, address, twin, helper in sites:
         old = bytes(result[offset:offset + 4])
         result[offset:offset + 4] = struct.pack("<I", _bl(address, twin))
