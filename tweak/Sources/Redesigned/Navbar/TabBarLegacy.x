@@ -2242,7 +2242,9 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
     if (lead) {
         if (tintedTabs() && leadImage) leadImage = templateOf(leadImage);
         if (lead.glyph.image != leadImage) lead.glyph.image = leadImage;
-        UIColor *leadTint = !trailSelected && leadItem == bar.selectedItem ? openTabColor() : UIColor.whiteColor;
+        // Search occupies the trailing field; the leading circle represents the last active tab.
+        BOOL leadActive = leadItem && (searchMode || (!trailSelected && leadItem == bar.selectedItem));
+        UIColor *leadTint = leadActive ? openTabColor() : UIColor.whiteColor;
         if (![lead.glyph.tintColor isEqual:leadTint]) lead.glyph.tintColor = leadTint;
         lead.item = leadItem;
         UIView *labelSource = sourceForItem(bar, leadItem);
