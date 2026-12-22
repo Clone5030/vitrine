@@ -9,6 +9,7 @@
 #import "OfflineLibrarySelection.h"
 #import "OfflineLibraryChrome.h"
 #import "OfflineLibraryProgress.h"
+#import "OfflineBackup.h"
 #import "DiagnosticTrace.h"
 #import "../UI/ArtistDownloadComponents.h"
 #import "../UI/ArtistListAppearance.h"
@@ -183,11 +184,16 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     });
     [root updateLoading];
 }
+// The library's pages: those on the stack, and the root while it stands inside another page.
+- (NSArray<UIViewController *> *)pages {
+    NSArray *stack=self.navigation.viewControllers?:@[];
+    return self.root && ![stack containsObject:self.root]?[stack arrayByAddingObject:self.root]:stack;
+}
 - (void)refresh {
     NSMutableDictionary *byURI=NSMutableDictionary.dictionary,*byArtist=NSMutableDictionary.dictionary;
     for(NSDictionary *row in self.tracks)byURI[row[@"uri"]]=row;
     for(NSDictionary *artist in self.artists)byArtist[artist[@"key"]]=artist;
-    for(UIViewController *controller in self.navigation.viewControllers) {
+    for(UIViewController *controller in self.pages) {
         if([controller isKindOfClass:SAPOfflineLibraryController.class]) {
             SAPOfflineLibraryController *page=(id)controller;
             if(page.level>0&&self.tracks) {
@@ -217,11 +223,11 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     }
 }
 - (void)refreshSelection {
-    for(UIViewController *controller in self.navigation.viewControllers)
+    for(UIViewController *controller in self.pages)
         if([controller isKindOfClass:SAPOfflineLibraryController.class] && controller.isViewLoaded)[(SAPOfflineLibraryController *)controller refreshSelection];
 }
 - (void)refreshProgress {
-    for(UIViewController *controller in self.navigation.viewControllers)
+    for(UIViewController *controller in self.pages)
         if([controller isKindOfClass:SAPOfflineLibraryController.class] && controller.isViewLoaded) {
             SAPOfflineLibraryController *page=(id)controller;[page updateToolbar];
             if(page.level==2)for(NSIndexPath *path in page.tableView.indexPathsForVisibleRows)
@@ -463,7 +469,7 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     self.exportMenu=[self buildExportMenu];
     self.deleteButton=[[UIBarButtonItem alloc]initWithTitle:SAPT(@"Delete") style:UIBarButtonItemStylePlain target:self action:@selector(deleteSelection)];self.deleteButton.tintColor=UIColor.systemRedColor;
     if(self.level==0) {
-        UIBarButtonItem *refresh=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshCatalog)];refresh.tintColor=UIColor.whiteColor;
+        UIBarButtonItem *refresh=[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshCatalog)];
         self.navigationItem.rightBarButtonItems=@[self.selectButton,refresh];
     }else self.navigationItem.rightBarButtonItem=self.selectButton;
     self.catalogDataSource=[[UITableViewDiffableDataSource alloc]initWithTableView:self.tableView cellProvider:^UITableViewCell *(UITableView *table,NSIndexPath *path,NSString *identifier){
@@ -530,7 +536,10 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     [super viewWillDisappear:animated];[self.bottomChrome detach];self.exportToolbar.hidden=YES;
 }
 - (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];[self updateBottomControls];[self updateProgressPanel];if(self.level==0 && !self.state.catalogCancel && !self.state.catalogGeneration)[self.state load];
+    [super viewDidAppear:animated];[self updateBottomControls];[self updateProgressPanel];
+    // A second library, opened from the page this one stands in, may have deleted tracks since.
+    NSArray *cached=SAPOfflineLibraryCachedTracks();
+    if(self.level==0 && !self.state.catalogCancel && (!self.state.catalogGeneration || (cached && ![cached isEqualToArray:self.state.tracks])))[self.state load];
 }
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];[self.bottomChrome detach];
@@ -608,8 +617,15 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     if(self.exportToolbar.items.firstObject!=self.deleteButton)self.exportToolbar.items=@[self.deleteButton,[UIBarButtonItem flexibleSpaceItem],self.exportButton];
     [self updateBottomControls];[self updateProgressPanel];
 }
+// On screen as the top page, or inside it (Spotify's Download Center, which hides the view around it).
+- (BOOL)isOnTopPage {
+    for(UIView *view=self.view;view;view=view.superview)if(view.hidden)return NO;
+    UIViewController *page=self,*top=self.navigationController.topViewController;
+    while(page && page!=top)page=page.parentViewController;
+    return page!=nil;
+}
 - (void)updateBottomControls {
-    if(self.updatingBottomControls || !self.isViewLoaded || !self.view.window || self.navigationController.topViewController!=self)return;
+    if(self.updatingBottomControls || !self.isViewLoaded || !self.view.window || !self.isOnTopPage)return;
     self.updatingBottomControls=YES;
     UIView *host=self.navigationController.view;[self.bottomChrome attachToView:host];
     BOOL visible=self.state.selecting;
@@ -651,7 +667,7 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
     self.state.pendingSave=NO;[self.state reviewPackage];
 }
 - (void)updateProgressPanel {
-    if(self.updatingProgressPanel || !self.isViewLoaded || !self.view.window || self.navigationController.topViewController!=self)return;
+    if(self.updatingProgressPanel || !self.isViewLoaded || !self.view.window || !self.isOnTopPage)return;
     self.updatingProgressPanel=YES;
     NSDictionary *snapshot=[self.state.progressModel snapshotForTracks:self.level==0?nil:self.scope];
     BOOL deleting=self.state.deleteProgress!=nil,visible=deleting||[snapshot[@"visible"]boolValue];
@@ -933,11 +949,17 @@ static NSString *SAPOfflineTrackCount(NSUInteger count) {
 }
 @end
 
+static SAPOfflineLibraryController *SAPOfflineLibraryRoot(UINavigationController *navigation) {
+    SAPOfflineLibraryState *state=SAPOfflineLibraryState.new;state.navigation=navigation;state.originalToolbarHidden=navigation.toolbarHidden;
+    SAPOfflineLibraryController *root=SAPOfflineLibraryController.new;root.state=state;root.level=0;root.title=SAPT(@"Downloaded tracks");state.root=root;
+    return root;
+}
+UIViewController *SAPCreateOfflineLibrary(UINavigationController *navigation) {
+    return navigation && SAPOfflineAccessLastState()!=0?SAPOfflineLibraryRoot(navigation):nil;
+}
 void SAPShowOfflineLibrary(UIViewController *presenter) {
     if(!NSThread.isMainThread){dispatch_async(dispatch_get_main_queue(),^{SAPShowOfflineLibrary(presenter);});return;}
     UINavigationController *navigation=presenter.navigationController;
     if(!navigation || presenter.presentedViewController)return;
-    SAPOfflineLibraryState *state=SAPOfflineLibraryState.new;state.navigation=navigation;state.originalToolbarHidden=navigation.toolbarHidden;
-    SAPOfflineLibraryController *root=SAPOfflineLibraryController.new;root.state=state;root.level=0;root.title=SAPT(@"Downloaded tracks");state.root=root;
-    [navigation pushViewController:root animated:YES];
+    [navigation pushViewController:SAPOfflineLibraryRoot(navigation) animated:YES];
 }

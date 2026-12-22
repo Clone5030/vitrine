@@ -679,7 +679,8 @@ Shared:
                   lists its files); see Lossless below
     Pixie/        Pixie's functions that either look calls, found with dlsym as Pixie may not be in the IPA (the
                   player menu's track download, the artist header's picker; PixieDownloads.h), and the lyrics of
-                  Pixie's downloads written into Spotify's offline lyrics table (OfflineLyrics.x); see docs/pixie.md
+                  Pixie's downloads written into Spotify's offline lyrics table (OfflineLyrics.x), and Pixie's list in Spotify's
+                  Download Center (DownloadCenter.x); see docs/pixie.md
 
 Native:
 

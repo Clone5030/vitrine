@@ -28,6 +28,10 @@ repository root. Mod Settings and the native and redesigned looks are described 
   Pixie's track download function, `SAPDownloadTrackReporting`, with `dlsym`, and shows one banner
   when the download starts and one with the result. A song that is already downloaded or
   downloading reads Downloaded or Downloading… and is dimmed (`SAPReadTrackOfflineState`).
+- **Spotify's Download Center** (9.2.10, the arrow in Your Library's header). It lists only what Spotify is downloading or
+  just downloaded. While it has nothing to list, Pixie's Downloaded tracks stands in the place of Spotify's message, with
+  its Select and Refresh in the page's bar; not while Offline access is off. A gear in the bar opens Pixie Download Manager
+  (`tweak/Sources/Shared/Pixie/DownloadCenter.x`, which gets the list from `SAPCreateOfflineLibrary`).
 - **Banners.** The result of every Pixie action shows in a glass banner at the top of the screen,
   with a vibration (`src/UI/PixieFeedback.m`, `SAPShowBanner`). The vibration follows Vitrine's
   Vibrations > Controls switch. Questions and confirmations use alerts.
