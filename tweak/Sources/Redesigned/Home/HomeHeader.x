@@ -1213,6 +1213,9 @@ static CGFloat sg_firstTop;
 
 // Room between the header's row (the title and the pill) and the first row of cards, which sat right under it.
 static const CGFloat kFeedGap = 12;
+// From iOS 26 the feed starts at the header row's bottom, 2pt above the first tile. With this much inset the tile
+// starts 8pt under the row, where the Library's chips and the Search field do.
+static const CGFloat kGlassFeedInset = 6;
 
 // The feed's top inset is Spotify's own plus what keeps its first content at sg_firstTop under the safe area it has
 // now. The safe area changes after the container rises (8pt became 56pt, and a lift worked out once left Home 48pt
@@ -1220,12 +1223,25 @@ static const CGFloat kFeedGap = 12;
 // was added last, unless Spotify has set the inset again since (it is no longer the value written here): then all of
 // it is Spotify's, as LibraryHeader.x's raiseList reads it.
 static void insetFeed(UIScrollView *feed) {
-    if (sg_firstTop <= 0 || !feed) return;
+    BOOL glass = !SGBelowiOS26();
+    if (!feed || (!glass && sg_firstTop <= 0)) return;
     // Setting the inset makes UIKit move the offset at once, which the follower hears (SGRFollowOffset) and answers
     // with followScroll, so this is entered again before it has finished: that inner pass is left to the outer one.
     static BOOL inside;
     if (inside) return;
     inside = YES;
+    // Spotify leaves the top inset at 0 here. A floor rather than a sum, so it cannot be added twice.
+    if (glass) {
+        UIEdgeInsets inset = feed.contentInset;
+        if (inset.top < kGlassFeedInset) {
+            BOOL atRest = feed.contentOffset.y <= -feed.adjustedContentInset.top + 1;
+            inset.top = kGlassFeedInset;
+            feed.contentInset = inset;
+            if (atRest) feed.contentOffset = CGPointMake(feed.contentOffset.x, -feed.adjustedContentInset.top);
+        }
+        inside = NO;
+        return;
+    }
     // Legacy already restores Spotify's original first-content position.
     // Do not add a second spacer above the first cards.
     CGFloat gap = SGBelowiOS26() && SGUseLegacyGlass() ? 0 : kFeedGap;
