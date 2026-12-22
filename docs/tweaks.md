@@ -917,7 +917,10 @@ Redesigned:
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
-                  misc.scdn.co and cached, is drawn as a playlist's cover is.
+                  misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
+                  `spotifyglass.redesign.liked.colors`, applies at once) picks a gradient instead from picture cards, drawn here with the white
+                  heart and no download: five of the mod's or one from the accent color (`SGRLikedSongsPicture`). 0, the
+                  default, is Spotify's picture. Spotify's own views of it (Your Library, Home) keep Spotify's.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the artist's photo for a cover, found through
                   Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height

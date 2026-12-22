@@ -8,7 +8,9 @@
 // from, and what the list is inset by, so the collapse and the scroll position follow (read from the 9.2.4
 // binary, 2026-12-13).
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGModPage.h"
 #import "Playlist.h"
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -48,7 +50,7 @@ static NSString *const kArtworkURL = @"https://misc.scdn.co/liked-songs/liked-so
 
 static UIImage *sArtwork;
 static NSDate *sAsked;
-// The headers on screen without their picture, each laid out again when one arrives.
+// The headers without their picture, or with Liked Songs', each laid out again when one arrives or its colors change.
 static NSHashTable<UIView *> *sWaiting;
 
 static void waitForPicture(UIView *layout) {
@@ -56,7 +58,7 @@ static void waitForPicture(UIView *layout) {
     [sWaiting addObject:layout];
 }
 
-static void pictureArrived(void) {
+void SGRLikedSongsCoverChanged(void) {
     NSArray<UIView *> *waiting = sWaiting.allObjects;
     sWaiting = nil;
     for (UIView *layout in waiting) [layout setNeedsLayout];
@@ -82,41 +84,89 @@ static void store(NSData *data, NSString *path) {
     });
 }
 
-// What Liked Songs shows until the picture is in, and for as long as there is no network: the same thing drawn here. The
-// picture is one diagonal gradient with a white heart 201 of its 640px wide in the middle (its pixels, 2026-12-22).
-static UIImage *drawnLikedArtwork(void) {
-    static UIImage *art;
-    static NSUInteger tries;
-    if (art || tries >= 5) return art;
-    tries++;
-    art = SGRGlyphCover(@"heartActive", @"heart.fill", UIColor.whiteColor, 201.0 / 640, ^(CGContextRef context) {
-        NSArray *colors = @[(id)[UIColor colorWithRed:0x41 / 255.0 green:0 blue:0xF5 / 255.0 alpha:1].CGColor,
-                            (id)[UIColor colorWithRed:0xC3 / 255.0 green:0xF0 / 255.0 blue:0xD9 / 255.0 alpha:1].CGColor];
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
-        CGContextDrawLinearGradient(context, gradient, CGPointZero, CGPointMake(SGRGlyphCoverSide, SGRGlyphCoverSide), 0);
-        CGGradientRelease(gradient);
-        CGColorSpaceRelease(space);
-    });
-    return art;
+// The colors of the cover drawn here, top left to bottom right, by the value of SGRKeyLikedColors: Spotify's own two
+// (its picture is one diagonal gradient, its pixels, 2026-12-22), then ours, each dark enough for the white heart to
+// stand at 3:1 or more over all of it. The accent's follows them.
+static const uint32_t kGradients[][2] = {
+    {0x4100F5, 0xC3F0D9},   // Spotify
+    {0xE0482E, 0x6D1B7B},   // Sunset
+    {0x0A84C6, 0x0B2A6F},   // Ocean
+    {0x2E8B57, 0x0B3D2E},   // Forest
+    {0xD6336C, 0x4A1259},   // Berry
+    {0x6E7480, 0x1C1E24},   // Graphite
+};
+static const NSInteger kGradientCount = sizeof(kGradients) / sizeof(kGradients[0]);   // and the accent's index
+
+// `rgb` darkened until its luminance is at most `most`: white on any accent, a white one included.
+static UIColor *dimmed(NSInteger rgb, CGFloat most) {
+    for (double keep = 1;; keep -= 0.02) {
+        NSInteger r = lround(((rgb >> 16) & 0xFF) * keep), g = lround(((rgb >> 8) & 0xFF) * keep), b = lround((rgb & 0xFF) * keep);
+        UIColor *color = SGColorRGB((r << 16) | (g << 8) | b);
+        if (SGLuminance(color) <= most) return color;
+    }
 }
 
+// The colors of `choice` over a square of `side`.
+static void drawGradient(CGContextRef context, NSInteger choice, CGFloat side) {
+    BOOL accent = choice == kGradientCount;
+    UIColor *from = accent ? dimmed(SGRAccentRGB(), 0.25) : SGColorRGB(kGradients[choice][0]);
+    UIColor *to = accent ? dimmed(SGRAccentRGB(), 0.04) : SGColorRGB(kGradients[choice][1]);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)@[(id)from.CGColor, (id)to.CGColor], NULL);
+    CGContextDrawLinearGradient(context, gradient, CGPointZero, CGPointMake(side, side), 0);
+    CGGradientRelease(gradient);
+    CGColorSpaceRelease(space);
+}
+
+// Spotify's heart, 201 of its 640px picture wide; nil when it drew nothing, which is tried again a few times.
+static UIImage *heart(void) {
+    static UIImage *glyph;
+    static NSUInteger tries;
+    if (!glyph && tries++ < 5) glyph = SGRCoverGlyph(@"heartActive", @"heart.fill", UIColor.whiteColor, 201.0 / 640);
+    return glyph;
+}
+
+// The same image for the same colors, as the header's hero and the field go by that.
+static UIImage *gradientCover(NSInteger choice) {
+    if (choice < 0 || choice > kGradientCount) choice = 0;   // a stored value of another version's
+    // Not an NSCache, which the system empties in the background: an open page would take the redrawn one for a new cover.
+    static UIImage *art;
+    static NSInteger drawn;
+    NSInteger key = choice == kGradientCount ? kGradientCount + SGRAccentRGB() : choice;
+    if (art && drawn == key) return art;
+    if (!heart()) return nil;
+    drawn = key;
+    return art = SGRGlyphCover(heart(), ^(CGContextRef context) { drawGradient(context, choice, SGRGlyphCoverSide); });
+}
+
+UIImage *SGRLikedSongsPicture(NSInteger index, CGFloat side) {
+    UIImage *glyph = heart();
+    CGFloat across = glyph.size.width * side / SGRGlyphCoverSide;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        drawGradient(context.CGContext, index, side);
+        [glyph drawInRect:CGRectMake((side - across) / 2, (side - across) / 2, across, across)];
+    }];
+}
+
+// Until Spotify's picture is in, and for as long as there is no network, the same thing is drawn here.
 static UIImage *likedArtwork(UIView *layout) {
+    waitForPicture(layout);
+    NSInteger choice = SGInt(SGRKeyLikedColors, 0);
+    if (choice) return gradientCover(choice);
     if (sArtwork) return sArtwork;
     NSString *path = cachePath(@"SGR-liked-songs-640.png");
     // The file is read once, before the first download: it is written only after sArtwork is set.
     if (!sAsked) sArtwork = [UIImage imageWithContentsOfFile:path];
     if (sArtwork) return sArtwork;
-    waitForPicture(layout);
-    if (sAsked && -sAsked.timeIntervalSinceNow < 60) return drawnLikedArtwork();
+    if (sAsked && -sAsked.timeIntervalSinceNow < 60) return gradientCover(0);
     sAsked = [NSDate date];
     download([NSURL URLWithString:kArtworkURL], ^(UIImage *image, NSData *data) {
         if (!image) return;
         sArtwork = image;
         store(data, path);
-        pictureArrived();
+        SGRLikedSongsCoverChanged();
     });
-    return drawnLikedArtwork();
+    return gradientCover(0);
 }
 
 #pragma mark - an artist's photo
@@ -168,7 +218,7 @@ static void askForPhoto(NSString *artist, NSString *path) {
             [sPhotos setObject:image forKey:artist];
             store(data, path);
         }
-        pictureArrived();
+        SGRLikedSongsCoverChanged();
     };
     NSURL *url = [NSURL URLWithString:[@"https://open.spotify.com/oembed?url=spotify:artist:" stringByAppendingString:artist]];
     [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *json, NSURLResponse *response, NSError *error) {
@@ -443,4 +493,10 @@ void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root) {
     if (!SGRedesignedUI()) return;
     %init;
     SGRequireClasses(@[@"SPTFreeTierPlaylistEncoreBaseHeaderControllerImplementation"]);
+    // The Play capsule's ink is the field's color, read as the header is laid out, and a new cover's color comes after
+    // that: the header is laid out once more, or a change of colors left the old cover's ink on the new one.
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        // Every field posts, the player's too.
+        for (UIView *layout in sWaiting.allObjects) if (SGRPlaylistFieldOn(layout) == note.object) [layout setNeedsLayout];
+    }];   // posted on main: SGRArtworkField
 }

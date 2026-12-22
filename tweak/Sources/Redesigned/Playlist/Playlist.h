@@ -23,7 +23,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
-@class SGRSearchDock;
+@class SGRSearchDock, SGRArtworkField;
 SGRSearchDock *SGRPlaylistSearchDock(UIViewController *controller);
 
 // The page's list (trees/clean/playlist/02.txt:23).
@@ -63,6 +63,8 @@ UIView *SGRPlaylistPageOf(UIView *view);
 // The color the page's field is showing, SGRNeutralField() before one has been read: what the header's
 // cover has to dissolve into for there to be no seam.
 UIColor *SGRPlaylistFieldColor(UIView *view);
+// The field of the page `view` is on.
+SGRArtworkField *SGRPlaylistFieldOn(UIView *view);
 // The cover of the page `view` is on, for its field to take its color from. The same image again is a no-op.
 void SGRPlaylistSetArtwork(UIView *view, UIImage *image);
 // The page `view` is on has no cover to wait for, or one still being downloaded: shown now rather than after the field's limit.
@@ -82,6 +84,13 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
 BOOL SGRPlaylistModelIsLiked(id model);
 BOOL SGRPlaylistModelHasDrawnCover(id model);
 UIImage *SGRPlaylistDrawnCover(id model, UIView *layout);
+// The colors of Liked Songs' cover: 0, the default, is Spotify's picture; 1 to 5 are gradients of the mod's and 6 one
+// from the accent color, each drawn here with no download.
+#define SGRKeyLikedColors @"spotifyglass.redesign.liked.colors"
+// The drawn cover with the colors of `index`, `side` across; 0 is Spotify's colors.
+UIImage *SGRLikedSongsPicture(NSInteger index, CGFloat side);
+// A picture came in or the stored colors changed: the headers waiting for one or showing Liked Songs' are laid out again.
+void SGRLikedSongsCoverChanged(void);
 // The photo of the artist whose liked songs the header with the content view `root` is of: nil while it is being fetched,
 // when `layout` is laid out again as it arrives, and Liked Songs' picture when there is none to be had.
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout);

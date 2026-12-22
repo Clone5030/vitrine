@@ -145,8 +145,7 @@ static UIColor *lookAccent(void) {
 }
 
 UIColor *SGGreen(void) { return lookAccent() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }
-// Relative sRGB luminance, shared by filled controls and small marks on the dark cards.
-static CGFloat luminance(UIColor *color) {
+CGFloat SGLuminance(UIColor *color) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     [color getRed:&r green:&g blue:&b alpha:&a];
     CGFloat (^linear)(CGFloat) = ^CGFloat(CGFloat c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); };
@@ -154,12 +153,12 @@ static CGFloat luminance(UIColor *color) {
 }
 
 UIColor *SGOnAccent(void) {
-    CGFloat light = luminance(SGGreen());
+    CGFloat light = SGLuminance(SGGreen());
     return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? UIColor.blackColor : UIColor.whiteColor;
 }
 
 UIColor *SGAccentMark(void) {
-    CGFloat contrast = (luminance(SGGreen()) + 0.05) / (luminance(SGCardBackground()) + 0.05);
+    CGFloat contrast = (SGLuminance(SGGreen()) + 0.05) / (SGLuminance(SGCardBackground()) + 0.05);
     return contrast >= (UIAccessibilityDarkerSystemColorsEnabled() ? 4.5 : 3) ? SGGreen() : UIColor.whiteColor;
 }
 

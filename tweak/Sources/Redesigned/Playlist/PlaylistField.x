@@ -28,7 +28,7 @@ static char kFieldKey;
 
 #pragma mark - the page's field
 
-static SGRArtworkField *fieldOn(UIView *view) {
+SGRArtworkField *SGRPlaylistFieldOn(UIView *view) {
     for (UIView *v = view; v; v = v.superview) {
         SGRArtworkField *field = objc_getAssociatedObject(v, &kFieldKey);
         if (field) return field;
@@ -37,16 +37,16 @@ static SGRArtworkField *fieldOn(UIView *view) {
 }
 
 UIColor *SGRPlaylistFieldColor(UIView *view) {
-    SGRArtworkField *field = fieldOn(view);
+    SGRArtworkField *field = SGRPlaylistFieldOn(view);
     return field.fieldColor ?: SGRNeutralField();
 }
 
 void SGRPlaylistSetArtwork(UIView *view, UIImage *image) {
-    if (image) [fieldOn(view) setArtwork:image identity:nil animated:YES];
+    if (image) [SGRPlaylistFieldOn(view) setArtwork:image identity:nil animated:YES];
 }
 
 void SGRPlaylistShowPage(UIView *view) {
-    [fieldOn(view) showPage];
+    [SGRPlaylistFieldOn(view) showPage];
 }
 
 static SGRArtworkField *fieldIn(UIView *page) {

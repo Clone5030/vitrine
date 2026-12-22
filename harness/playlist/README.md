@@ -9,7 +9,7 @@ on the Mac without the phone.
     xcrun simctl launch booted com.vojta.playlistharness
     xcrun simctl io booted screenshot shot.png
 
-`build.sh` runs `logos.pl -c generator=internal` over the three `.x` files and links them with the
+`build.sh` runs `logos.pl -c generator=internal` over the five `.x` files and links them with the
 real `Core/` and `Redesigned/Kit/` sources; `stubs.m` stands in for the two hook files the harness
 does not compile (`SGRAccent.x`, `SGRRepaint.x`).
 
@@ -45,9 +45,24 @@ the fade under it and Spotify's own 45pt title. Before any other pass it runs th
 where the block has no width yet and that view is the only child of the layout wide enough to be taken for
 it — which is what used to conceal the picture for good and leave the hero black.
 
-`liked` on the launch line (`xcrun simctl launch booted com.vojta.playlistharness liked`) builds Liked Songs
-instead, from `trees/continuous/1.txt` (2026-09-18): no cover, a 238pt header, the count in a stack of its own,
-the play button 80x48, and `LiquidGlass.gradientContainer`, which it fades in at 3 s as a scroll does.
+`liked` on the launch line builds the Liked Songs page in place of a playlist, from `trees/continuous/1.txt`
+(2026-09-18), and runs none of the scripted states above. Spotify's page has no cover there: a 238pt header, the song
+count in a stack of its own, the play button 80x48, and `LiquidGlass.gradientContainer`, which the mock fades in at 3 s as a
+scroll does. The redesign adds a cover, so the mock's header is taller by the room `PlaylistLiked.x` asks for. In
+the app that cover is by default the Liked Songs picture from Spotify's image server. The harness blocks every request,
+so it always shows the gradient and heart that the redesign draws until the picture has come.
+
+With `liked`, `-spotifyglass.redesign.liked.colors <n>` picks the cover's colors: 0 Spotify (the default), 1 Sunset, 2 Ocean,
+3 Forest, 4 Berry, 5 Graphite, 6 from the accent color. With 6, `-spotifyglass.redesign.accent <n>` sets the accent, as
+the decimal value of its RRGGBB hex. For a yellow accent, #FFD60A:
+
+    xcrun simctl launch booted com.vojta.playlistharness liked -spotifyglass.redesign.liked.colors 6 -spotifyglass.redesign.accent 16766474
+
+`liked change` opens on Spotify's colors and picks Ocean at 8 s. The cover, the page's color and the Play button's
+glyph and label must all turn blue while the page stays open.
+
+`settings` on the launch line shows the redesign's Library page of Mod Settings. Its Liked
+Songs colors row has a card for each of the seven choices, more than fit, so the row scrolls sideways.
 
 `download` on the launch line plays the download button's states instead of the header's (issue #65), from
 `../download-mock.h`: Spotify's button drawn by Lottie with no image view, its state in its accessibility

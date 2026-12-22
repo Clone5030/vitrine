@@ -6,7 +6,7 @@
 
 const CGFloat SGRGlyphCoverSide = 640;
 
-UIImage *SGRGlyphCover(NSString *name, NSString *symbol, UIColor *color, CGFloat share, void (^ground)(CGContextRef)) {
+UIImage *SGRCoverGlyph(NSString *name, NSString *symbol, UIColor *color, CGFloat share) {
     // Encore's glyphs fill 22 of their 24pt canvas.
     CGFloat canvas = round(SGRGlyphCoverSide * share * 24 / 22);
     UIView *view = SGTabIconView(name, NO, color);
@@ -22,11 +22,16 @@ UIImage *SGRGlyphCover(NSString *name, NSString *symbol, UIColor *color, CGFloat
     UIImage *glyph = [[[UIGraphicsImageRenderer alloc] initWithSize:view.bounds.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [view.layer renderInContext:context.CGContext];
     }];
-    if (!hasInk(glyph)) return nil;
+    return hasInk(glyph) ? glyph : nil;
+}
+
+UIImage *SGRGlyphCover(UIImage *glyph, void (^ground)(CGContextRef)) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
     format.opaque = YES;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(SGRGlyphCoverSide, SGRGlyphCoverSide) format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         ground(context.CGContext);
-        [glyph drawAtPoint:CGPointMake((SGRGlyphCoverSide - canvas) / 2, (SGRGlyphCoverSide - canvas) / 2)];
+        [glyph drawAtPoint:CGPointMake((SGRGlyphCoverSide - glyph.size.width) / 2, (SGRGlyphCoverSide - glyph.size.height) / 2)];
     }];
 }
 
@@ -39,7 +44,8 @@ UIImage *SGRLocalFilesCover(void) {
     if (art || tries >= 5) return art;   // one that drew nothing is tried again on the next passes, a few times
     tries++;
     UIColor *green = [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1];
-    art = SGRGlyphCover(@"folderActive", @"folder.fill", green, 66.0 / 192, ^(CGContextRef context) {
+    UIImage *folder = SGRCoverGlyph(@"folderActive", @"folder.fill", green, 66.0 / 192);
+    if (folder) art = SGRGlyphCover(folder, ^(CGContextRef context) {
         CGContextSetFillColorWithColor(context, [UIColor colorWithRed:0x20 / 255.0 green:0x2F / 255.0 blue:0x72 / 255.0 alpha:1].CGColor);
         CGContextFillRect(context, CGRectMake(0, 0, SGRGlyphCoverSide, SGRGlyphCoverSide));
     });

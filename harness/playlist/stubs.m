@@ -19,30 +19,35 @@ __weak UIView *sgr_sheetChromeRoot = nil;
 void SGRWatchSheetPaint(UIView *root) {}
 void SGRHoldClear(UIView *view) {}
 
-// PlaylistLiked.x: no drawn covers, so Liked Songs is a page with no artwork.
-#import "Redesigned/Playlist/Playlist.h"
-BOOL SGRPlaylistModelIsLiked(id model) { return NO; }
-BOOL SGRPlaylistModelHasDrawnCover(id model) { return NO; }
-UIImage *SGRPlaylistDrawnCover(id model, UIView *layout) { return nil; }
-UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) { return nil; }
-void SGRPlaylistLikedFit(UIView *layout, UIScrollView *list, UIView *bar) {}
-void SGRPlaylistLikedScrolled(UIScrollView *list) {}
-CGFloat SGRPlaylistLikedPull(UIScrollView *list, CGFloat bar) { return 0; }
-void SGRPlaylistArtistFit(UIView *root, UIView *layout) {}
-void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root) {}
-void SGRPlaylistArtistTighten(UITableView *list, UIView *layout) {}
-NSString *SGRPlaylistArtistCount(UITableView *list) { return nil; }
-void SGRPlaylistArtistListed(UITableView *list) {}
-
-// PlaylistBar.x, the sort and search dropdowns, the glass morph and the find pull hint: not exercised here.
-#import "Redesigned/ContextMenu/ContextMenu.h"
+// What PlaylistHeader.x, PlaylistMenu.x and the Kit call in files the harness does not compile: no lyrics page covers
+// the page, no glass morph, no pull hint and no sort sheet here.
+#import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRGlassMotion.h"
-#import "Redesigned/Kit/SGRSearchDock.h"
-NSString *SGRPlaylistFormatListType(UIViewController *headerVC) { return nil; }
-void SGRNotePlaylistSortSource(UIView *button) {}
-BOOL SGROpenLegacyPlaylistSort(UIView *anchor, UIView *nativeSource) { return NO; }
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
+BOOL SGRCoveredByWindow(UIView *view) { return NO; }
 void SGRGlassNoteLeaving(UIView *view) {}
 void SGRGlassMorphFromLeaving(UIView *to, SGRGlassMaker glass) {}
 void SGRStyleSearchPullHint(UIView *hint, const void *paneKey, const void *dimKey) {}
 void SGRLayoutSearchPullHint(UIView *hint, UIImageView *glyph, UILabel *label, CGRect frame, BOOL expanded,
                              const void *paneKey, const void *dimKey) {}
+void SGRNotePlaylistSortSource(UIView *button) {}
+BOOL SGROpenLegacyPlaylistSort(UIView *anchor, UIView *nativeSource) { return NO; }
+void SGRSetSheetPaintRoot(UIView *root) {}
+NSString *SGRPlaylistFormatListType(UIViewController *headerVC) { return nil; }
+// The accent as SGRAccent.x reads it, its hooks apart.
+NSInteger SGRAccentRGB(void) {
+    id stored = [NSUserDefaults.standardUserDefaults objectForKey:@"spotifyglass.redesign.accent"];
+    return stored ? [stored integerValue] : 0x37F200;
+}
+// Spotify's glyphs: the system's heart stands in, as SGRGlyphCover takes it on a Spotify without the glyph.
+UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) {
+    UIImageView *view = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol ? name : @"heart.fill"]];
+    view.tintColor = color;
+    view.contentMode = UIViewContentModeScaleAspectFit;
+    return view;
+}
+NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
+// MSHookMessageEx, as the hooks on a header controller's height use it: the mock has neither class.
+void MSHookMessageEx(Class cls, SEL sel, IMP replacement, IMP *original) {}
+// The id check of SGRPhotoPick.m, asked only for an artist's photo, which the harness shows none of.
+NSString *SGRPlainID(NSString *identifier) { return nil; }
