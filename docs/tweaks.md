@@ -11,7 +11,8 @@
     tweak/Sources/Settings/     the Mod Settings framework: SGPage (a page on Spotify's stack), SGModPage (sections
                                 of rows: switches, choices, sliders, links, rows shown only while a choice
                                 asks for them, and rows grayed out while the switch they wait on is off, a tap
-                                on one nudging that switch), SGPageStyle (the system Settings look), SGGlowSwitch,
+                                on one nudging that switch, a preview pinned over them), SGPageStyle (the system
+                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch,
                                 SGMarquee (a title that glides side to side when it is too long, for every layer)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
@@ -1265,14 +1266,52 @@ Spotify behind a symbol on a tile of its own color, gray chevrons and footnote h
 page. It sorts every
 setting by the part of Spotify it changes, so a part's glass, its hide switches and its flags sit on
 one page, the mod's own rows first and Spotify's flags below them or on a sub page named after what
-they change. Its main page groups the rows by what they are, in cards with no headings as Settings has its own,
-under the signing and environment warnings: Redesigned UI, Appearance and Tab bar, with a restart note; Home (Home &
-Library in the native look), Player, Lyrics, Albums and Artists; Karaoke, Spatial voice (where the iPhone reads headphone
-motion), Audio effects, AutoMix, Live Activity, AirPods gestures and Listening stats; Lock screen, Vibrations and Premium, ads &
-privacy; Labs and All flags; App language (see App language below) and Mod. After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
+they change.
+
+The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under headings:
+
+| Heading | Rows |
+|---|---|
+| Look | Redesigned UI, Appearance, Tab bar, App language |
+| Screens | Home, Search, Library, Albums, Artists (redesign); Home & Library (native look); Player, Lyrics and DJ (both) |
+| Sound | Karaoke, Spatial voice (where the iPhone reads headphone motion), Audio effects, AutoMix, Vibrations |
+| Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures |
+| Advanced | Premium, ads & privacy; Labs; All flags |
+| More | Listening stats, Mod |
+
+Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
+Spotify (`SGSigningWarningRow`), another Spotify mod injected too (EeveeSpotify), an unsupported Spotify version, an install without the IPA
+build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`). The page has a search field; under each
+result it shows the pages that lead to the setting.
+
+A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
+redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
+The row's `value` block gives the text (the Player row in App/ModSettings.x is an example). The page runs it every
+second, so keep it to reading what is stored.
+
+Six pages have a live preview over their rows: the redesign's Player and Lyrics, Live Activity, Vibrations, Karaoke and
+Spatial voice. Such a page calls `[self leadWithPreview:preview below:@[control, note]]` (`Settings/SGModPage.h`) in
+`viewDidLoad`. The preview is pinned under the navigation bar, and the rows fade out as they pass under it. The views given
+as `below` sit between the preview and the first row and scroll away with the rows; pass nil for none. The preview is not
+pinned, and scrolls away too, when it is taller than 56% of the room between the bars or while VoiceOver or Switch Control
+is on. When the page scrolls to a row by itself (a search result, or the switch a gray row waits on), the row stops clear of
+the preview. A pinned preview keeps running for as long as the page is open, so keep what it does each second cheap.
+
+A glass bar at the bottom of the settings pages (`Settings/SGRestartBar.m`) counts the settings that differ from what
+Spotify was launched with. Its Restart button asks, then closes Spotify. The bar is hidden while the main page is being
+searched, and pages presented in a sheet have none. To make a setting count:
+
+- A switch or choice row: give its page or section the note `SGRestartNote`, which counts every row in it. If the note has
+  other words, wrap each row that waits in `SGNeedsRestart(row)`.
+- A row under `SGRestartNote` that applies at once: wrap it in `SGAppliesAtOnce(row)`, and it is not counted.
+- A menu row, or a page that stores its setting itself (Font, App language, the accent color): call `SGRestartWillChange`
+  (`Core/SGPrefs.h`) just before the write. It keeps the value from launch, so a setting put back stops counting.
+- A Spotify flag set through `SGSetFlagOverride`: nothing to do.
+
+After an update the rows named in `App/Pages.m`'s `SGSettingsNewPages` (edited at each
 release, for the version in `SGSettingsNewVersion`: the release the list ships in, which is the version after the one in
-version.txt at the time of editing) wear a "New" capsule until the page is opened, kept in `spotifyglass.settingsNewSeen`;
-a fresh install, search results, and a row with a value or too narrow for the capsule show none. It is checked in the simulator
+version.txt at the time of editing) wear a "New" capsule right after the title until the page is opened, kept in `spotifyglass.settingsNewSeen`;
+a fresh install, search results, and a row whose title and value leave no room for the capsule show none. It is checked in the simulator
 against harness/mod-settings/. The Appearance page has, in the native look, AMOLED (the redesign is always black), then the stored look's Accent color
 preset, a pull-down of Spotify, Apple Music, Apple Music (Classic) and Custom read off the color stored (a color set before the presets
 existed reads as Custom, Apple Music's blue as Apple Music, its classic red as Apple Music (Classic)), and Accent color, the hex and a swatch of the color in
@@ -1281,23 +1320,23 @@ kept aside while a preset is in place, so Custom brings it back. From iOS 26 the
 Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear), Tint glass (`spotifyglass.redesign.glassTint`, a 20% tint of the
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast and the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
-`SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws. Last come the Font, under either look and on any
+`SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws. Then comes the Font, under either look and on any
 iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's), San Francisco, SF
 Rounded, New York and SF Mono; More fonts, the families iOS carries of a fixed few (Avenir Next to American
 Typewriter), each weight taken as the family's nearest face; and Your fonts, the files of one family (.ttf, .otf, .ttc or .otc, picked
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
 and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Everything on the page applies after a restart. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Last is the App icon. Everything else on the page applies after a restart. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it offers to restart Spotify. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps Home & Library for
-Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
+the redesign's Home, Search, Library, Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
 its own list of tabs. Lyrics, on the main page of its own: in the redesign a live preview of the lyrics first, with the presets of their look
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
 the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics
-(applied at once), and the translation's language. Karaoke, under either look, on the main page and as Lyrics' first row, the row reading out On,
+(applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
@@ -1423,7 +1462,7 @@ in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edi
 
 ### App language
 
-App language, on the main page of Mod Settings above Mod, picks the language the settings pages are shown in.
+App language, under Look on the main page of Mod Settings, picks the language the settings pages are shown in.
 The choice is stored under `spotifyglass.language` (`SGKeyLanguage`) as a language code (`en` for English). With nothing
 stored the page shows Automatic (picking Automatic removes the key), which follows the language Spotify itself is shown in: the first of `NSBundle.mainBundle.preferredLocalizations`,
 and English when there is no translation for that language. A regional form uses its language's translation
@@ -1442,7 +1481,7 @@ no line for it. The lookup is by the exact English text. These places call it:
 - SGModPage (Settings/SGModPage.m), for everything a row built from Settings/SGModPage.h shows: its title,
   subtitle, ⓘ text, value, choices and menu, and the page's title and section footers.
 - `SGNote` (the gray note above or below a page) and `SGSectionHeader`, both in Settings/SGPageStyle.m.
-- `SGOfferRestart`, the restart alert.
+- `SGOfferRestart`, the restart alert, and `Settings/SGRestartBar.m`, the restart bar.
 - Settings search (App/ModSearchPage.m), which finds a row by its English text and by the text shown.
 
 So a page built from those rows is translated with no code of its own. Code that draws its own text must call
@@ -1487,7 +1526,8 @@ build. On the simulator that is under
    `SGFlagRow`/`SGChoiceRow`/`SGSliderRow` (Settings/SGModPage.h), and put it on the page of the part of
    Spotify it changes in `App/Pages.m` or `App/ModSettings.x`. Write its text in English and add each line to
    every table in `Core/Languages/`. Rows from SGModPage.h are translated when drawn; text the feature draws itself
-   goes through `SGL()` (see App language).
+   goes through `SGL()` (see App language). A setting read once at launch counts in the restart bar (see Mod Settings):
+   give its page or section `SGRestartNote`, or its row `SGNeedsRestart`.
 5. `make install`. Log lines are prefixed `[spotifyglass]`. A FLEX build serves the visible screen's
    tree on the phone's port 8085, which `make trees` reaches over USB through iproxy.
 

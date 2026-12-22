@@ -155,7 +155,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 @end
 
 @implementation SGRLyricsPage {
-    UIView *_header, *_card;
+    UIView *_card;
     SGRKaraokeView *_preview;
     UIScrollView *_strip;          // the presets, scrolled sideways when they do not all fit
     NSArray<UIButton *> *_chips;
@@ -177,7 +177,6 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _header = [UIView new];
     _card = [UIView new];
     _card.backgroundColor = SGCardBackground();
     _card.layer.cornerRadius = kCardRadius;
@@ -188,7 +187,6 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _preview = [[SGRKaraokeView alloc] initWithSampleLines:SGRLyricsSampleLines() length:SGRLyricsSampleLength()];
     _preview.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_card addSubview:_preview];
-    [_header addSubview:_card];
 
     _strip = [UIScrollView new];
     _strip.showsHorizontalScrollIndicator = NO;
@@ -205,11 +203,10 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _adjust = [UIButton buttonWithType:UIButtonTypeSystem];
     [_adjust addTarget:self action:@selector(adjustTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
     [_strip addSubview:_adjust];
-    [_header addSubview:_strip];
-    [_header addSubview:_note];
     _feedback = [UISelectionFeedbackGenerator new];
     [self showLook];
-    self.tableView.tableHeaderView = _header;
+    // The card alone stays over the rows: with the strip kept too, half an iPhone's room would be gone.
+    [self leadWithPreview:_card below:@[_strip, _note]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsLookDidChangeNotification object:nil];
 }
 
@@ -227,7 +224,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     adjust.contentInsets = NSDirectionalEdgeInsetsZero;
     _adjust.configuration = adjust;
     _adjust.accessibilityLabel = SGL(@"Adjust");
-    _adjust.accessibilityValue = SGL(chosen < 0 ? @"Custom" : names[(NSUInteger)chosen]);
+    _adjust.accessibilityValue = SGL(SGRLyricsLookSummary());
     _adjust.accessibilityHint = SGL(@"Opens the sliders");
     _adjust.accessibilityTraits = UIAccessibilityTraitButton | (chosen < 0 ? UIAccessibilityTraitSelected : 0);
     _showChosen = YES;
@@ -245,14 +242,10 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     presentStyleSheet(self);
 }
 
-// The header keeps the height it is given, so it is measured here and handed back to the table when it
-// changes: the card at the table's inset, the presets and then the sliders' button in a strip that scrolls
-// from edge to edge of the screen, and the note under them.
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width, inset = table.layoutMargins.left, inner = width - 2 * inset;
-    if (inner <= 0) return;
+// The card at the table's inset, the presets and then the sliders' button in a strip that scrolls from edge to
+// edge of the screen, and the note under them.
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    CGFloat inset = self.tableView.layoutMargins.left, inner = width - 2 * inset;
     _card.frame = CGRectMake(inset, SGRGrid, inner, kPreviewHeight);
     CGFloat x = 0, top = CGRectGetMaxY(_card.frame) + kStripGap;
     for (UIButton *chip in _chips) {
@@ -277,10 +270,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _showChosen = NO;
     CGFloat noteHeight = _note.text.length ? ceil([_note sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) : 0;
     _note.frame = CGRectMake(inset, CGRectGetMaxY(_strip.frame) + kNoteGap - kStripPad, inner, noteHeight);
-    CGSize size = CGSizeMake(width, CGRectGetMaxY(_note.frame));
-    if (CGSizeEqualToSize(_header.bounds.size, size)) return;
-    _header.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = _header;
+    return CGRectGetMaxY(_note.frame);
 }
 
 @end

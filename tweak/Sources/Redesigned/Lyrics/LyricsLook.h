@@ -24,6 +24,8 @@ NSArray<NSString *> *SGRLyricsLookPresetNames(void);
 SGRLyricsLook SGRLyricsLookPreset(NSUInteger index);
 // The preset the look is, or -1 for a look of the sliders' own.
 NSInteger SGRLyricsLookPresetIndex(SGRLyricsLook look);
+// The name of the preset the look is now, or Custom.
+NSString *SGRLyricsLookSummary(void);
 
 // A few lines of the preview's own, words timed, one held long enough to glow and wave, and how long
 // they take to come round again.

@@ -39,7 +39,8 @@ extern const CGFloat SGTileRowInset;
 // A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
 UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
-// The now playing bar and the tab bar float over the content, so a page insets itself under them.
+// The now playing bar and the tab bar float over the content, and so does the restart bar (SGRestartBar.h) above them,
+// so a page insets itself under them.
 CGFloat SGBarBottomInsetForView(UIView *view);
 void SGInsetForBars(UITableView *table);
 

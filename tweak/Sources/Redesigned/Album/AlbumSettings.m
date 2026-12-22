@@ -7,7 +7,7 @@ UIViewController *SGRAlbumSettingsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
-            SGOptionRow(@"Download in Low Data Mode", nil, SGKeyMotionLowData),
+            SGAppliesAtOnce(SGOptionRow(@"Download in Low Data Mode", nil, SGKeyMotionLowData)),
         ], @"Only the album's name is sent to Apple Music. A cover stays still in Low Power Mode."),
         SGSection(@"Tracks", @[
             SGSwitchRow(@"Track numbers", @"The number of each track, before its title", SGRKeyAlbumTrackNumbers),

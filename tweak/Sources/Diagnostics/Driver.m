@@ -235,7 +235,8 @@ static NSString *textOf(UIView *view) {
     if ([view isKindOfClass:UIButton.class]) return ((UIButton *)view).currentTitle;
     if (![view respondsToSelector:@selector(text)] || [view methodSignatureForSelector:@selector(text)].methodReturnType[0] != '@') return nil;
     id text = ((id (*)(id, SEL))objc_msgSend)(view, @selector(text));
-    return [text isKindOfClass:NSString.class] ? text : nil;
+    // A Mod Settings title wearing "New" ends in the capsule's attachment character.
+    return [text isKindOfClass:NSString.class] ? [text stringByReplacingOccurrencesOfString:@"\uFFFC" withString:@""] : nil;
 }
 
 static BOOL isShown(UIView *view) {

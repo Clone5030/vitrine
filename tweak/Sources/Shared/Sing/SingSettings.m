@@ -124,18 +124,7 @@ static void modelTapped(UITableViewController *page) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     _preview = [[SGSpatialPreview alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 0)];
-    self.tableView.tableHeaderView = _preview;
-}
-
-// Its caption follows Dynamic Type and what the preview is doing, so the header is sized to it, and handed back
-// only when that size changes (SGFitNote's way: the table lays out again on every handing back).
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGSize size = [_preview sizeThatFits:CGSizeMake(table.bounds.size.width, 0)];
-    if (CGSizeEqualToSize(_preview.bounds.size, size)) return;
-    _preview.frame = (CGRect){_preview.frame.origin, size};
-    table.tableHeaderView = _preview;
+    [self leadWithPreview:_preview below:nil];
 }
 
 @end
@@ -174,27 +163,15 @@ UIViewController *SGSpatialVoiceSettingsPage(void) {
     return made;
 }
 
-// The Sing page: the card (SGSingCard.m) as the table's header, sized to Dynamic Type, then its rows.
+// The Sing page: the card (SGSingCard.m), sized to Dynamic Type, over its rows.
 @interface SGSingPage : SGModPage
 @end
 
-@implementation SGSingPage {
-    UIView *_card;
-}
+@implementation SGSingPage
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _card = SGSingCardView();
-    self.tableView.tableHeaderView = _card;
-}
-
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGSize size = [_card sizeThatFits:CGSizeMake(table.bounds.size.width, 0)];
-    if (CGSizeEqualToSize(_card.bounds.size, size)) return;
-    _card.frame = (CGRect){_card.frame.origin, size};
-    table.tableHeaderView = _card;
+    [self leadWithPreview:SGSingCardView() below:nil];
 }
 
 @end

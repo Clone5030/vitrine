@@ -202,6 +202,10 @@ static NSString *chosenLabel(void) {
     return SGAppFontNames()[font];
 }
 
+static void fontWillChange(void) {
+    SGRestartWillChange(SGKeyAppFont, ^id { return chosenLabel(); });
+}
+
 typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYours };
 
 @interface SGFontPage : SGPage
@@ -237,6 +241,11 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     SGFitNote(self.tableView, _footer, 8, 24);
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    SGInsetForBars(self.tableView);
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -314,6 +323,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
+    fontWillChange();
     if (path.section == SGFontBuiltIn) {
         SGSetInt(SGKeyAppFont, path.row);
     } else if (path.section == SGFontMore) {
@@ -323,7 +333,10 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
         SGSetInt(SGKeyAppFont, SGAppFontCustom);
     } else {
         __weak SGFontPage *page = self;
-        pickFont(^{ [page refresh]; });
+        pickFont(^{
+            fontWillChange();   // again, for the bar to count the font just stored
+            [page refresh];
+        });
         return;
     }
     [table reloadData];
@@ -334,6 +347,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
     if (path.section != SGFontYours || path.row != 0 || !self.importedName.length) return nil;
     UIContextualAction *delete = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Delete"
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
+            fontWillChange();
             removeImported();
             [self refresh];
             done(YES);

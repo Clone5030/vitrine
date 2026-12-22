@@ -46,6 +46,12 @@ static NSInteger preset(void) {
     return 3;
 }
 
+// Either row stores the color through this.
+static void setAccent(NSInteger rgb) {
+    SGRestartWillChange(SGRKeyAccent, ^id { return @(SGInt(SGRKeyAccent, SGRDefaultAccent)); });
+    SGSetInt(SGRKeyAccent, rgb);
+}
+
 static void choosePreset(NSInteger index) {
     NSInteger current = SGInt(SGRKeyAccent, SGRDefaultAccent);
     NSInteger currentPreset = preset();
@@ -54,7 +60,7 @@ static void choosePreset(NSInteger index) {
     NSInteger custom = SGInt(SGRKeyAccentCustom, SGRDefaultAccent);
     if (custom < 0 || custom > 0xFFFFFF) custom = SGRDefaultAccent;
     NSInteger next = (index == 0) ? -1 : (index == 1) ? SGAppleMusicBlue : (index == 2) ? SGAppleMusicRed : custom;
-    if (next != current) SGSetInt(SGRKeyAccent, next);
+    if (next != current) setAccent(next);
 }
 
 // The redesign's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in effect,
@@ -64,7 +70,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
                                ^(NSInteger index) { choosePreset(index); });
     SGModRow *colour = SGStatActionRow(@"Accent color", nil, ^NSString *{ return [NSString stringWithFormat:@"#%06lX", (long)SGRAccentRGB()]; }, ^{
         SGPickColor(SGL(@"Accent color"), SGRAccentRGB(), ^(NSInteger rgb) {
-            SGSetInt(SGRKeyAccent, rgb);
+            setAccent(rgb);
             SGSetInt(SGRKeyAccentCustom, rgb);
         });
     });
@@ -85,7 +91,10 @@ SGModSection *SGRGlassSection(void) {
     if (SGBelowiOS26()) return nil;
     NSArray<NSString *> *styles = @[@"Regular", @"Clear"];
     SGModRow *style = SGMenuRow(@"Glass", styles, ^NSString *{ return styles[SGRGlassStyle()]; },
-                                ^(NSInteger index) { SGSetInt(SGRKeyGlassStyle, index); });
+                                ^(NSInteger index) {
+        SGRestartWillChange(SGRKeyGlassStyle, ^id { return @(SGRGlassStyle()); });
+        SGSetInt(SGRKeyGlassStyle, index);
+    });
     return SGNotedSection(@"Liquid Glass", @[
         SGWithSymbol(style, @"circle.lefthalf.filled"),
         SGWithSymbol(SGOptionRow(@"Tint glass", @"A light tint of the accent color", SGRKeyGlassTint), @"drop"),

@@ -66,6 +66,7 @@ UIViewController *SGAdsSettingsPage(void) {
                                                       @"Skip sponsored segments and filler in episodes",
                                                       SGKeySponsorBlockEnabled), @"shield.lefthalf.filled");
     sponsorBlock.changed = ^(BOOL on) { SGSponsorBlockPreferencesDidChange(); };
+    sponsorBlock.appliesAtOnce = YES;
     SGModRow *sponsorBlockPage = SGWithSymbol(SGIndexedPageRow(@"Categories & behavior", ^UIViewController *{ return SGSponsorBlockSettingsPage(); }), @"slider.horizontal.3");
     sponsorBlockPage.value = ^NSString *{ return SGSponsorBlockSummary(); };
     sponsorBlockPage.waitsOn = SGKeySponsorBlockEnabled;

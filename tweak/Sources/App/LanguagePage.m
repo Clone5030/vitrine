@@ -24,6 +24,7 @@ UIViewController *SGLanguagePage(void) {
     SGModRow *(^languageRow)(NSString *, NSString *, NSString *) = ^SGModRow *(NSString *title, NSString *subtitle, NSString *code) {
         SGModRow *row = SGActionRow(title, subtitle, ^{
             if (chosen(code)) return;
+            SGRestartWillChange(SGKeyLanguage, ^id { return SGString(SGKeyLanguage); });
             [NSUserDefaults.standardUserDefaults setObject:code forKey:SGKeyLanguage];
             SGPrefsChanged();
             [page.tableView reloadData];

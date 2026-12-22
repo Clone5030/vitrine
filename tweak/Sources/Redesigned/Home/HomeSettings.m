@@ -11,6 +11,7 @@ UIViewController *SGRHomeSettingsPage(void) {
     NSArray<NSString *> *shelves = SGRHomeShelvesSeen();
     NSArray<NSString *> *sources = [@[kFirstShelf] arrayByAddingObjectsFromArray:shelves];
     SGModRow *from = SGMenuRow(@"Cards from", sources, ^NSString *{ return SGRHomeTopPicksFrom() ?: kFirstShelf; }, ^(NSInteger index) {
+        SGRestartWillChange(SGRKeyHomeTopPicksFrom, ^id { return SGRHomeTopPicksFrom(); });
         if (index == 0) [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyHomeTopPicksFrom];
         else [NSUserDefaults.standardUserDefaults setObject:sources[(NSUInteger)index] forKey:SGRKeyHomeTopPicksFrom];
         SGPrefsChanged();

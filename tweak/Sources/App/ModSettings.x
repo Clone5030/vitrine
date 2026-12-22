@@ -1,10 +1,10 @@
 // Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
-// grouped by what they are as the system Settings app groups its own, in cards with no headings: what the
-// app looks like (Redesigned UI's switch, Appearance, Tab bar), the screens a page of its own changes
-// (Home & Library in the native look, Player, Lyrics, and Albums and Artists in the redesign), the features
-// that work under either look (Sing, Spatial voice, Audio effects, AutoMix, Live Activity, AirPods gestures, Listening
-// stats), the system's side (Lock screen, Vibrations; Premium, ads & privacy), the advanced pages (Labs, All flags, a
-// searchable list of every flag with an override per flag) and Mod, the build, its updates and links. The
+// grouped by what they are under a heading each: Look (Redesigned UI's switch, Appearance, Tab bar, App language),
+// Screens (Player, Lyrics and DJ in both looks, Home & Library in the native one, Home, Search, Library, Albums and
+// Artists in the redesign), Sound (Karaoke, Spatial voice, Audio effects, AutoMix, Vibrations), Outside Spotify (Lock
+// screen, Live Activity, AirPods gestures), Advanced (Premium, ads & privacy, Labs, and All flags, a searchable list
+// of every flag with an override per flag) and More (Listening stats, and Mod, the build, its updates and links).
+// Warnings lead the page with no heading. A row whose page is mostly one setting reads it out beside its chevron. The
 // same row leads the side drawer's list (trees/test6.txt), above Your plan, so the page is a tap from
 // Home, and holding Home on the tab bar opens it too. The tweaks read the switches when they run, so a
 // change shows after Spotify restarts; the tab editor on the Tab bar page applies as soon as the bar lays
@@ -33,12 +33,15 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "App/About/About.h"
 #import "App/Onboarding/Onboarding.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Search/Search.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Player/Player.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
@@ -51,6 +54,8 @@ static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIVi
     row.opened = ^{ SGSettingsPageOpened(title); };
     return row;
 }
+
+static NSString *onOrOff(BOOL on) { return on ? @"On" : @"Off"; }
 
 static UIViewController *modSettingsPage(void) {
     SGCheckForUpdate(NO);
@@ -76,10 +81,13 @@ static UIViewController *modSettingsPage(void) {
     [sections addObject:SGSection(nil, @[addonUpdate])];
 
     // The tile colors are the system palette's, in dark mode except where SGColorRGB gives a lighter or deeper shade.
-    [sections addObject:SGNotedSection(nil, @[
+    SGModRow *language = pageRow(@"App language", @"globe", SGColorRGB(0x5E5CE6), ^UIViewController *{ return SGLanguagePage(); });
+    language.value = ^NSString *{ return SGLanguageSummary(); };
+    [sections addObject:SGNotedSection(@"Look", @[
         SGRedesignedUIRow(),
         pageRow(@"Appearance", @"paintpalette.fill", UIColor.systemPurpleColor, ^UIViewController *{ return SGAppearancePage(); }),
         pageRow(@"Tab bar", @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
+        language,
     ], SGRestartNote)];
 
     // Home & Library holds only the native look's switches; the redesign has its album and artist pages instead.
@@ -103,57 +111,67 @@ static UIViewController *modSettingsPage(void) {
     search.visible = redesigned;
     SGModRow *redesignedLibrary = pageRow(@"Library", @"books.vertical.fill", UIColor.systemIndigoColor, ^UIViewController *{ return SGRLibrarySettingsPage(); });
     redesignedLibrary.visible = redesigned;
-    [sections addObject:SGSection(nil, @[
+    // The player's background and the lyrics' look are the redesign's; an empty value shows the chevron alone.
+    SGModRow *player = pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); });
+    player.value = ^NSString *{ return redesigned() ? SGRPlayerBackgroundNames()[(NSUInteger)SGRPlayerBackground()] : @""; };
+    SGModRow *lyrics = pageRow(@"Lyrics", @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); });
+    lyrics.value = ^NSString *{ return redesigned() ? SGRLyricsLookSummary() : @""; };
+    [sections addObject:SGSection(@"Screens", @[
         redesignedHome,
         search,
         redesignedLibrary,
         home,
-        pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
-        pageRow(@"Lyrics", @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+        player,
+        lyrics,
         albums,
         artists,
+        pageRow(@"DJ", @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); }),
     ])];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
     SGModRow *sing = pageRow(@"Karaoke", @"mic.fill", SGColorRGB(0x8C42B3), ^UIViewController *{ return SGSingSettingsPage(); });
+    sing.value = ^NSString *{ return SGSingSummary(); };
     SGModRow *audioEffects = pageRow(@"Audio effects", @"slider.vertical.3", UIColor.systemRedColor, ^UIViewController *{ return SGDSPSettingsPage(); });
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
     // Spatial voice is Sing's too, and shows where the iPhone reads headphone motion, as on Sing's page.
     SGModRow *spatial = pageRow(@"Spatial voice", @"person.wave.2.fill", SGColorRGB(0x5856D6), ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
+    spatial.value = ^NSString *{ return onOrOff(SGSingSpatial()); };
     spatial.visible = ^BOOL { return SGSingSpatialAvailable(); };
     // AutoMix sets Spotify's own Automix and Crossfade, which its player does under either look.
     SGModRow *autoMix = pageRow(@"AutoMix", @"arrow.triangle.merge", SGColorRGB(0xF05D6C), ^UIViewController *{ return SGAutoMixSettingsPage(); });
     autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
-    NSMutableArray<SGModRow *> *features = [NSMutableArray arrayWithObjects:sing, spatial, audioEffects, autoMix, nil];
+    // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
+    SGModRow *vibrations = pageRow(@"Vibrations", @"waveform", UIColor.systemGreenColor, ^UIViewController *{ return SGVibrationsSettingsPage(); });
+    vibrations.value = ^NSString *{ return SGVibrationsSummary(); };
+    [sections addObject:SGSection(@"Sound", @[sing, spatial, audioEffects, autoMix, vibrations])];
+
+    SGModRow *lockScreen = pageRow(@"Lock screen", @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); });
+    // Below iOS 26 its page has no artwork to pick.
+    if (@available(iOS 26.0, *)) lockScreen.value = ^NSString *{ return SGLockScreenArtworkSummary(); };
+    NSMutableArray<SGModRow *> *outside = [NSMutableArray arrayWithObject:lockScreen];
     // The Live Activity works under both looks, where ActivityKit's card does.
     if (@available(iOS 17.0, *)) {
         SGModRow *liveActivity = pageRow(@"Live Activity", @"iphone", UIColor.systemOrangeColor, ^UIViewController *{ return SGLiveActivitySettingsPage(); });
-        [features addObject:liveActivity];
+        liveActivity.value = ^NSString *{ return onOrOff(SGFlag(SGKeyLiveActivity, NO)); };
+        [outside addObject:liveActivity];
     }
-    [features addObjectsFromArray:@[
-        pageRow(@"AirPods gestures", @"airpods", UIColor.systemCyanColor, ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),
-        pageRow(@"Listening stats", @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
-    ]];
-    [sections addObject:SGSection(nil, features)];
+    SGModRow *headGestures = pageRow(@"AirPods gestures", @"airpods", UIColor.systemCyanColor, ^UIViewController *{ return SGHeadGesturesSettingsPage(); });
+    headGestures.value = ^NSString *{ return onOrOff(SGFlag(SGKeyHeadGestures, NO)); };
+    [outside addObject:headGestures];
+    [sections addObject:SGSection(@"Outside Spotify", outside)];
 
-    SGModRow *dj = pageRow(@"DJ", @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); });
     SGModRow *mod = pageRow(@"Mod", @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); });
     mod.value = ^NSString *{ return @(SG_VERSION); };
-    SGModRow *language = pageRow(@"App language", @"globe", SGColorRGB(0x5E5CE6), ^UIViewController *{ return SGLanguagePage(); });
-    language.value = ^NSString *{ return SGLanguageSummary(); };
     [sections addObjectsFromArray:@[
-        SGSection(nil, @[
-            pageRow(@"Lock screen", @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
-            // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
-            pageRow(@"Vibrations", @"waveform", UIColor.systemGreenColor, ^UIViewController *{ return SGVibrationsSettingsPage(); }),
+        SGSection(@"Advanced", @[
             pageRow(@"Premium, ads & privacy", @"hand.raised.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGAdsSettingsPage(); }),
-        ]),
-        SGSection(nil, @[
             pageRow(@"Labs", @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
-            dj,
             pageRow(@"All flags", @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
         ]),
-        SGSection(nil, @[language, mod]),
+        SGSection(@"More", @[
+            pageRow(@"Listening stats", @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
+            mod,
+        ]),
     ]];
     // These pages own their own data model, rather than SGModPage rows. Index their named controls
     // without instantiating the editors, loading data or enumerating Spotify's full flag table.

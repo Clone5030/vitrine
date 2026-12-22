@@ -376,8 +376,8 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     return kDateTop + ceil(_date.font.lineHeight) + ceil(_clock.font.lineHeight) + kCardGap + kClip + kSliceBottom;
 }
 
-- (CGFloat)heightForWidth:(CGFloat)width {
-    return kTop + [self sliceHeight] + kBottom;
+- (CGSize)sizeThatFits:(CGSize)size {
+    return CGSizeMake(size.width, kTop + [self sliceHeight] + kBottom);
 }
 
 - (void)layoutSubviews {

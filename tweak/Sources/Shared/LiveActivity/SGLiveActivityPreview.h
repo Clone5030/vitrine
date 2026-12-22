@@ -12,5 +12,5 @@
 // Reads the page's settings again. Another view crossfades in from its first step.
 - (void)reload;
 // The same at every width: the card is clipped at the 160 points iOS gives it, so the slice never changes height.
-- (CGFloat)heightForWidth:(CGFloat)width;
+- (CGSize)sizeThatFits:(CGSize)size;
 @end

@@ -1,6 +1,7 @@
 #import "ModSearchPage.h"
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
+#import "Settings/SGRestartBar.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRSearchDock.h"
 #import "Redesigned/Navbar/Navbar.h"
@@ -194,7 +195,8 @@ static void collectEntries(NSArray<SGModSection *> *sections, NSArray<NSString *
             step.sectionTitle = section.title;
             NSArray *path = [prefix arrayByAddingObject:step];
             NSArray *crumbs = parents;
-            if (section.title.length && ![section.title isEqualToString:parents.lastObject]) crumbs = [parents arrayByAddingObject:section.title];
+            // The root's headings only group its rows: a result there reads "Vitrine", as its pages' settings read.
+            if (prefix.count && section.title.length && ![section.title isEqualToString:parents.lastObject]) crumbs = [parents arrayByAddingObject:section.title];
             appendEntry(entries, row, row.title, crumbs, path, symbol, tint, NO);
             for (NSString *alias in row.searchAliases) appendEntry(entries, row, alias, crumbs, path, symbol, tint, YES);
             if (!row.searchChildren || !row.page) return;
@@ -381,7 +383,8 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
     else {
         [parts addObject:@"path"];
         for (SGModSearchStep *step in entry.steps) {
-            [parts addObject:step.sectionTitle ?: @""];
+            // The root's rows were stored before its sections had headings, and may move from one to another.
+            [parts addObject:step == entry.steps.firstObject ? @"" : step.sectionTitle ?: @""];
             [parts addObject:step.key.length ? step.key : step.title ?: @""];
         }
     }
@@ -751,6 +754,7 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 }
 
 - (void)updateSettingsInsets {
+    SGHideRestartBar(self, _filtering);   // the search field and the keyboard take its place
     if (!_filtering) { [super updateSettingsInsets]; return; }
     UITableView *table = self.tableView;
     UIEdgeInsets inset = table.contentInset;

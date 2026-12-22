@@ -44,6 +44,11 @@
 // The key of a switch row on the same page this row works under: while that switch is off the row stays
 // where it is, grayed out, and a tap on it nudges the switch.
 @property (nonatomic, copy) NSString *waitsOn;
+// Spotify runs with what the switch or the choice held at launch, so a change counts in the restart bar (SGRestartBar.h).
+// Set for every row of a page or a section whose note is SGRestartNote but those that apply at once; a flag row always
+// counts. Whatever else writes such a setting (a menu row's block, a page of its own) calls SGRestartWillChange itself.
+@property (nonatomic) BOOL needsRestart;
+@property (nonatomic) BOOL appliesAtOnce;
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list
@@ -66,8 +71,8 @@
 // One of a few rows picked from on the page itself (an action row each): a checkmark against it while this answers
 // YES, read as the row is drawn, so its action reloads the table.
 @property (nonatomic, copy) BOOL (^checked)(void);
-// A page row's "New" capsule before its chevron, shown while this answers YES (asked as the row is drawn; a row
-// with a value, or with no room beside its title, shows none). `opened` runs when a tap opens the row's page,
+// A page row's "New" capsule right after its title, shown while this answers YES (asked as the row is drawn; a row
+// whose value and chevron leave it no room beside the title shows none). `opened` runs when a tap opens the row's page,
 // not when search builds the page to index it.
 @property (nonatomic, copy) BOOL (^isNew)(void);
 @property (nonatomic, copy) void (^opened)(void);
@@ -90,6 +95,15 @@
 - (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections;
 - (void)revealSettingRow:(SGModRow *)row;
 - (void)updateSettingsInsets;
+
+// The page opens with `preview`, and `below` under it in the same header; called from -viewDidLoad. The preview then
+// stays under the navigation bar while the rows go under it and fade, and only `below` scrolls away. It scrolls away
+// too where it is much more than half the room between the bars (landscape, a small screen, a large text size), and while
+// VoiceOver or Switch Control moves through the rows, which would stop behind it.
+- (void)leadWithPreview:(UIView *)preview below:(NSArray<UIView *> *)below;
+// Lays the header out at `width` and answers its height, asked on every layout pass. As it is, the preview alone, from
+// edge to edge with the table's side margins as its own, at the height of its -sizeThatFits:.
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width;
 @end
 
 // The intro of every page whose switches the hooks read at launch.
@@ -138,5 +152,7 @@ SGModSection *SGNotedSection(NSString *title, NSArray<SGModRow *> *rows, NSStrin
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol);
 // The same on a tile of `color`, the way Settings colors the icon of each of its rows.
 SGModRow *SGWithTile(SGModRow *row, NSString *symbol, UIColor *color);
+SGModRow *SGNeedsRestart(SGModRow *row);
+SGModRow *SGAppliesAtOnce(SGModRow *row);
 
 BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections);

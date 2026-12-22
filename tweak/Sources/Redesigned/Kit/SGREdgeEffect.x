@@ -5,6 +5,7 @@
 // on arrival, in case UIKit resolves the style again after the page appears.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Settings/SGPage.h"
 #import "SGRRestyle.h"
 
 // The style last set here, so a layout pass the setter itself causes does not set it again; and whether a page asked
@@ -15,7 +16,9 @@ static void styleTopEdge(UIScrollView *scrollView) {
     if (@available(iOS 26.0, *)) {
         UIScrollEdgeEffect *top = scrollView.topEdgeEffect;
         if (top.style == objc_getAssociatedObject(scrollView, &setKey)) return;
-        top.style = objc_getAssociatedObject(scrollView, &hardKey) ? UIScrollEdgeEffectStyle.hardStyle : UIScrollEdgeEffectStyle.softStyle;
+        // The mod's own pages have a title with no glass under it, which rows would show through.
+        BOOL hard = objc_getAssociatedObject(scrollView, &hardKey) || [scrollView.delegate isKindOfClass:SGPage.class];
+        top.style = hard ? UIScrollEdgeEffectStyle.hardStyle : UIScrollEdgeEffectStyle.softStyle;
         objc_setAssociatedObject(scrollView, &setKey, top.style, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"soft top edge: first scroll view %@", NSStringFromClass(scrollView.class)); });

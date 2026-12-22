@@ -69,6 +69,11 @@ NSInteger SGRLyricsLookPresetIndex(SGRLyricsLook look) {
     return -1;
 }
 
+NSString *SGRLyricsLookSummary(void) {
+    NSInteger preset = SGRLyricsLookPresetIndex(SGRLyricsLookNow());
+    return preset < 0 ? @"Custom" : SGRLyricsLookPresetNames()[(NSUInteger)preset];
+}
+
 #pragma mark - the preview's song
 
 // Each word as [text, start, end] in ms; a line runs from its first word's start to its last word's end.

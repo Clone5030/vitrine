@@ -21,19 +21,7 @@ static NSArray<NSString *> *viewNames(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.preview = [SGLiveActivityPreview new];
-    self.tableView.tableHeaderView = self.preview;
-}
-
-// Handed back to the table only when its size changes (SGFitNote's way: the table lays out again on every handing back).
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width;
-    self.preview.layoutMargins = UIEdgeInsetsMake(0, table.layoutMargins.left, 0, table.layoutMargins.right);
-    CGSize size = CGSizeMake(width, [self.preview heightForWidth:width]);
-    if (CGSizeEqualToSize(self.preview.bounds.size, size)) return;
-    self.preview.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = self.preview;
+    [self leadWithPreview:self.preview below:nil];
 }
 
 // Back from Shows' or Text size's list, the preview reads them again.

@@ -55,9 +55,14 @@ void SGSettingsNewVersionStarted(BOOL updated) {
 }
 NSString *const SGRedesignedUIInfo = @"The newest version of Vitrine, leaning toward Apple Music's style. It is not compatible with the legacy look's settings.\n\nThe legacy look gives you more freedom, yet still looks like Spotify.";
 
+static void lookWillChange(void) {
+    SGRestartWillChange(SGKeyRedesign, ^id { return @(SGRedesignedUIStored()); });
+}
+
 // Below iOS 26 the redesign also needs SGKeyRedesignUntested (Core/SGUIMode.h): whoever calls this has
 // shown the warning. Turning it off takes that back, so turning it on again warns again.
 void SGSetRedesignedUI(BOOL on) {
+    lookWillChange();
     SGSetEnabled(SGKeyRedesign, on);
     SGSetEnabled(SGKeyRedesignUntested, on && !SGRedesignAvailable());
 }
@@ -77,6 +82,7 @@ static void offerRestart(BOOL on) {
 // Below iOS 26 the switch stores the warning's key, not the look's: it is on only once the warning has
 // been accepted, which restarts Spotify at once, so the switch never reads on for a look that is not coming.
 static SGModRow *untestedRow(void) {
+    lookWillChange();   // read here: the switch writes its own key before SGSetRedesignedUI is called
     SGModRow *row = SGOptionRow(@"Redesigned UI", [NSString stringWithFormat:SGL(@"Untested on iOS %@"), UIDevice.currentDevice.systemVersion], SGKeyRedesignUntested);
     row.glows = YES;
     row.info = SGRedesignedUIInfo;
@@ -97,7 +103,7 @@ static SGModRow *untestedRow(void) {
         }]];
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     };
-    return SGWithTile(row, @"sparkles", UIColor.systemIndigoColor);
+    return SGWithTile(SGAppliesAtOnce(row), @"sparkles", UIColor.systemIndigoColor);
 }
 
 SGModRow *SGRedesignedUIRow(void) {
@@ -185,7 +191,7 @@ UIViewController *SGPlayerSettingsPage(void) {
         SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);
         remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
         remember.forceTile = YES;
-        [sections insertObject:SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]) atIndex:0];
+        [sections insertObject:SGSection(nil, @[SGWithTile(SGAppliesAtOnce(remember), @"speedometer", UIColor.systemOrangeColor)]) atIndex:0];
         [sections addObject:SGSection(nil, @[
             SGWithTile(SGIndexedPageRow(@"Now playing bar", ^UIViewController *{ return SGNowPlayingBarSettingsPage(); }), @"rectangle.bottomthird.inset.filled", UIColor.systemPinkColor),
             SGWithTile(SGIndexedPageRow(@"Queue & devices", ^UIViewController *{ return SGQueueSettingsPage(); }), @"text.line.first.and.arrowtriangle.forward", UIColor.systemIndigoColor),
@@ -193,16 +199,16 @@ UIViewController *SGPlayerSettingsPage(void) {
         [sections addObjectsFromArray:SGNativePlayerScreenSections()];
     }
     // Switch to video is the same chip of Spotify's player under either look.
-    SGModRow *video = SGHideRow(@"Switch to video", @"The chip over the title of a song with a music video", SGKeyHideVideoSwitch);
+    SGModRow *video = SGNeedsRestart(SGHideRow(@"Switch to video", @"The chip over the title of a song with a music video", SGKeyHideVideoSwitch));
     // Spotify's own, under either look: a tap on the cover opens it full screen, where it turns a little with the phone.
-    SGModRow *tilt = SGHideRow(@"Full screen cover", @"What a tap on the cover opens", SGKeyHideFullScreenCover);
+    SGModRow *tilt = SGAppliesAtOnce(SGHideRow(@"Full screen cover", @"What a tap on the cover opens", SGKeyHideFullScreenCover));
     // The native look's Shuffle and Repeat rows are in its Hide on the player section, with their own keys.
     NSArray<SGModRow *> *hidden = native ? @[video, tilt]
-        : @[SGHideRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle), SGHideRow(@"Repeat", nil, SGRKeyPlayerHideRepeat), video, tilt];
+        : @[SGNeedsRestart(SGHideRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle)), SGNeedsRestart(SGHideRow(@"Repeat", nil, SGRKeyPlayerHideRepeat)), video, tilt];
     [sections addObject:SGSection(native ? nil : @"Hide on the player", hidden)];
 
     [sections addObject:SGNotedSection(@"Lossless", @[
-        SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless),
+        SGNeedsRestart(SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless)),
     ], @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
        @"and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still "
        @"streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than "

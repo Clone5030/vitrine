@@ -1,4 +1,5 @@
 #import "SGPageStyle.h"
+#import "SGRestartBar.h"
 #import "Core/SGCore.h"
 
 // The rows' title font of Spotify's settings list ([0]) and of its side drawer ([1]).
@@ -123,6 +124,8 @@ CGFloat SGBarBottomInsetForView(UIView *view) {
 
 void SGInsetForBars(UITableView *table) {
     CGFloat bottom = SGBarBottomInsetForView(table);
+    SGPlaceRestartBar(table, bottom);
+    bottom += SGRestartBarRoom(table);
     if (table.contentInset.bottom == bottom) return;
     UIEdgeInsets inset = table.contentInset;
     inset.bottom = bottom;

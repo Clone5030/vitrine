@@ -96,8 +96,28 @@ id SGFlagOverride(NSString *key) {
     return [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
 }
 
+void (^SGRestartMayHaveChanged)(void);
+static NSMutableDictionary<NSString *, BOOL (^)(void)> *sg_differs;   // from the value at launch
+
+void SGRestartWillChange(NSString *setting, id (^value)(void)) {
+    // After the write this call comes before.
+    dispatch_async(dispatch_get_main_queue(), ^{ if (SGRestartMayHaveChanged) SGRestartMayHaveChanged(); });
+    if (sg_differs[setting]) return;
+    if (!sg_differs) sg_differs = [NSMutableDictionary dictionary];
+    id launch = value() ?: NSNull.null;
+    sg_differs[setting] = ^BOOL { return ![launch isEqual:value() ?: NSNull.null]; };
+}
+
+NSUInteger SGRestartCount(void) {
+    NSUInteger count = 0;
+    for (NSString *setting in sg_differs) count += sg_differs[setting]();
+    return count;
+}
+
 void SGSetFlagOverride(NSString *key, id value) {
+    NSString *flag = key;
     key = [SGFlagOverridePrefix stringByAppendingString:key];
+    SGRestartWillChange(key, ^id { return SGFlagOverride(flag); });
     if (value) [NSUserDefaults.standardUserDefaults setObject:value forKey:key];
     else [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
 }

@@ -15,7 +15,7 @@ UIViewController *SGHomeGradientPage(void) {
                                       intro:@"Turning it on or off applies after you restart Spotify."
                                    sections:@[
         SGSection(@"Gradient", @[
-            SGOptionRow(@"Show", nil, SGKeyHomeGradient),
+            SGNeedsRestart(SGOptionRow(@"Show", nil, SGKeyHomeGradient)),
             choiceRow(@"Color", nil, SGHomeChoiceTint),
             choiceRow(@"Strength", nil, SGHomeChoiceStrength),
             choiceRow(@"Height", nil, SGHomeChoiceHeight),

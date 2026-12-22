@@ -406,7 +406,9 @@ static CAGradientLayer *floorLight(CGPoint at, CGFloat size, UIColor *color, CGF
         _caption.text = text;
     }
     // A caption of another length makes the header another height, which the page reads as it lays out.
-    [self.superview setNeedsLayout];
+    UIView *table = self.superview;
+    while (table && ![table isKindOfClass:UITableView.class]) table = table.superview;
+    [table setNeedsLayout];
 }
 
 - (NSString *)accessibilityLabel {

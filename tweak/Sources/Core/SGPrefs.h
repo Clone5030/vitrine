@@ -44,6 +44,15 @@ void SGSetFlagOverride(NSString *key, id value);
 // switch someone already flipped is still the one they get.
 void SGMigrateKey(NSString *from, NSString *to);
 
+// The settings Spotify runs with until it restarts. Whoever writes one calls the first just before the write: `value`
+// reads the setting as it is, and its first answer since launch is what Spotify runs with. The count is how many read
+// otherwise now, so a setting put back no longer counts. A flag's override is kept by SGSetFlagOverride itself.
+// Main thread only.
+void SGRestartWillChange(NSString *setting, id (^value)(void));
+NSUInteger SGRestartCount(void);
+// Run on the main queue after each such write, set by the bar that shows the count (Settings/SGRestartBar.m).
+extern void (^SGRestartMayHaveChanged)(void);
+
 // Quits Spotify so the hooks read the switches afresh on the next launch; the writes reach cfprefsd first.
 void SGRestartSpotify(void);
 
