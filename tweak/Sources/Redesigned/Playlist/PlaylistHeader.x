@@ -309,8 +309,8 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         [hero takeImage:art];
         return;
     }
-    // Flexible height as well, for a plane resized after this pass in the same frame.
-    hero.autoresizingMask = UIViewAutoresizingFlexibleHeight;
+    // Both flexible, for a plane resized after this pass in the same frame.
+    hero.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     CGRect frame = CGRectMake(0, 0, plane.bounds.size.width, bottom);
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
     [hero followCover:coverImageIn(cover)];
@@ -1107,9 +1107,11 @@ static UIView *fullbleedIn(UIView *layout) {
 // only child wide enough to be taken for it -- which drew the redesign inside it and concealed the picture
 // along with the rest of what it holds, leaving a black hero for good, since concealing does not come undone
 // (trees/continuous/3.txt against 4.txt, 2026-09-20). It is never the block, so it is skipped like the cover.
+//
+// On an iPad the block is as wide as the songs' column, not the page: 656 of 1194pt sideways.
 static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed) {
     UIView *block = nil;
-    CGFloat wide = layout.bounds.size.width * 0.6;
+    CGFloat wide = MIN(layout.bounds.size.width, SGRHeaderColumn) * 0.6;
     for (UIView *sub in layout.subviews) {
         if (sub == cover || sub == fullbleed || [sub isKindOfClass:SGRPlaylistHero.class] || sub.bounds.size.width < wide) continue;
         if (!block || CGRectGetMinY(sub.frame) > CGRectGetMinY(block.frame)) block = sub;

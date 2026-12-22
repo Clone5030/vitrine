@@ -115,6 +115,7 @@ static UILabel *titleIn(UIView *header) {
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = 0.6;
         title.userInteractionEnabled = NO;
+        title.autoresizingMask = UIViewAutoresizingFlexibleWidth;   // its pass tells of the header's new width (layoutHeader)
         objc_setAssociatedObject(header, &kTitleKey, title, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (title.superview != header) [header addSubview:title];
@@ -124,6 +125,8 @@ static UILabel *titleIn(UIView *header) {
 // The header's views, found once: the page lays out again as it appears, and the walk names classes.
 static __weak UIView *sg_header;
 static __weak UIStackView *sg_stack;
+// The stack's place the header was last laid out for.
+static CGRect sg_stackPlace;
 // Spotify's feed chip can finish its state transition after the menu is
 // dismissed. Remember the selection made *through this menu* so reopening it
 // immediately shows one checked action even while the hidden chip is stale.
@@ -1417,8 +1420,16 @@ static void layoutHeader(UIViewController *page) {
 
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(SGRSideMargin, round(CGRectGetMidY(untransformed(stack)) - height / 2), MAX(0, trailing - SGRSideMargin), height);
+    sg_stackPlace = untransformed(stack);
+    CGRect frame = CGRectMake(SGRSideMargin, round(CGRectGetMidY(sg_stackPlace) - height / 2), MAX(0, trailing - SGRSideMargin), height);
     place(title, frame);
+    // Turning an iPad, and opening its player beside the page, size the header after the page's own pass. The title
+    // stretches with it, so its pass tells; Spotify watches the header itself, whose class the kit leaves alone.
+    __weak UIViewController *weakPage = page;
+    SGRWatchLayout(title, ^(UIView *laidOut) {
+        UIViewController *shown = weakPage;
+        if (shown && sg_stack && laidOut.superview == sg_header && !CGRectEqualToRect(untransformed(sg_stack), sg_stackPlace)) layoutHeader(shown);
+    });
     follow(view);
 
     static dispatch_once_t once;
