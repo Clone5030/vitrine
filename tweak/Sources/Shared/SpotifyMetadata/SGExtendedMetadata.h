@@ -6,9 +6,9 @@
 #import <Foundation/Foundation.h>
 #import "Shared/AdBlock/Protobuf.h"
 
-// ExtensionKind, as many as the mod asks for: spotify.metadata.Track, and
+// ExtensionKind, as many as the mod asks for: spotify.metadata.Track and .Show, and
 // spotify.contentagnostic.v2.OnPlatformReputationTrait.
-enum { SGMetadataTrack = 10, SGMetadataReputation = 185 };
+enum { SGMetadataTrack = 10, SGMetadataShow = 11, SGMetadataReputation = 185 };
 
 NSData *SGMetadataRequest(NSArray<NSString *> *uris, NSArray<NSNumber *> *kinds);
 // Each message in the reply that was answered with a 200, with what it is of and its kind.

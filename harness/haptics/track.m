@@ -6,6 +6,7 @@
 #import "Shared/Haptics/SGHapticTrack.h"
 #import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
 #import "Shared/SpotifyMetadata/SGPlayCounts.h"
+#import "Shared/SpotifyMetadata/SGShowCover.h"
 
 static int failures;
 
@@ -106,6 +107,19 @@ int main(void) {
         NSDictionary *counts = SGPlayCountsIn(message(@[said(10, @{@"a": @"Espresso"}), said(185, @{@"a": @3294567486, @"b": @0, @"c": @7})]));
         check([counts isEqual:(@{@"a": @3294567486, @"c": @7})], @"counts by track, none for 0 or of another kind");
         check(SGPlayCountsIn([NSData data]).count == 0 && SGPlayCountsIn([@"junk" dataUsingEncoding:NSUTF8StringEncoding]).count == 0, @"no counts in nothing or in junk");
+
+        NSData *(^picture)(uint8_t, uint64_t) = ^NSData *(uint8_t digit, uint64_t width) {
+            NSMutableData *file = [NSMutableData dataWithLength:20];
+            memset(file.mutableBytes, digit, 20);
+            return message(@[SGPBBytes(1, file), SGPBVarint(3, width * 2)]);
+        };
+        NSData *(^show)(uint64_t, NSData *) = ^NSData *(uint64_t kind, NSData *body) {
+            NSData *entry = message(@[SGPBBytes(1, message(@[SGPBVarint(1, 200)])), SGPBString(2, @"spotify:show:a"), SGPBBytes(3, message(@[SGPBBytes(2, body)]))]);
+            return message(@[SGPBBytes(2, message(@[SGPBVarint(2, kind), SGPBBytes(3, entry)]))]);
+        };
+        NSData *pictures = message(@[SGPBString(2, @"Show"), SGPBBytes(69, message(@[SGPBBytes(1, picture(0x11, 300)), SGPBBytes(1, picture(0xab, 640)), SGPBBytes(1, picture(0x22, 64))]))]);
+        check([SGShowCoverIn(show(11, pictures)) isEqualToString:[@"" stringByPaddingToLength:40 withString:@"ab" startingAtIndex:0]], @"a show's widest cover");
+        check(!SGShowCoverIn(show(10, pictures)) && !SGShowCoverIn(show(11, message(@[SGPBString(2, @"Show")]))) && !SGShowCoverIn([NSData data]), @"no cover of another kind, in a show without one or in nothing");
 
         printf("%s: %d failed\n", failures ? "FAILED" : "all passed", failures);
     }

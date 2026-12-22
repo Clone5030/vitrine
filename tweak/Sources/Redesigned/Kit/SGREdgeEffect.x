@@ -32,6 +32,13 @@ void SGRHardTopEdge(UIScrollView *scrollView) {
     styleTopEdge(scrollView);
 }
 
+void SGRHideTopEdge(UIView *view) {
+    if (@available(iOS 26.0, *)) {
+        UIScrollView *scroll = [view isKindOfClass:UIScrollView.class] ? (UIScrollView *)view : nil;
+        if (scroll && !scroll.topEdgeEffect.hidden) scroll.topEdgeEffect.hidden = YES;
+    }
+}
+
 %hook UIScrollView
 - (void)didMoveToWindow {
     %orig;

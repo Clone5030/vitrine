@@ -156,9 +156,9 @@ static SGRArtworkField *fieldIn(UIView *page) {
     %orig;
     UIView *list = (UIView *)self;
     if (!SGRAlbumPageOf(list)) return;
-    if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
-    for (UIView *sub in list.subviews) {
-        if (sub.backgroundColor && SGIsBaseSurface(sub.backgroundColor.CGColor)) sub.backgroundColor = UIColor.clearColor;
+    // Its container too: a podcast's tab filled in late (DeferredTabContainerView, 9.1.90) is painted before it is on the page.
+    for (UIView *view in [@[list.superview, list] arrayByAddingObjectsFromArray:list.subviews]) {
+        if (view.backgroundColor && SGIsBaseSurface(view.backgroundColor.CGColor)) view.backgroundColor = UIColor.clearColor;
     }
 }
 %end
@@ -289,17 +289,44 @@ static void dressEpisodeComments(UIView *cell) {
 // cover's color arrives after that pass, so the headers on screen are painted again when a field's changes.
 static NSString *const kFilterHeading = @"Components.UI.SortAndFilterHeading";
 static NSHashTable<UIView *> *sg_filterHeaders;
+static char kFilterListKey, kFilterFillKey;
 
 static void paintFilterHeader(UIView *header, BOOL animated) {
     UIView *heading = SGRFindByIdentifier(header, kFilterHeading, NULL);
     if (!heading) return;
     // Kept before the color check: a heading that already matches must still follow the field's next color.
     [sg_filterHeaders addObject:header];
+    // Nothing passes under it until the list has moved, and at the page's foot the field is darker than its own color.
+    UIScrollView *list = (UIScrollView *)header.superview;
+    BOOL over = NO;
+    if ([list isKindOfClass:UIScrollView.class]) {
+        over = list.contentOffset.y > 0.5;
+        __block BOOL was = over;
+        // Followed once for each list, whose header can be another by then.
+        SGRFollowOffset(list, &kFilterListKey, ^(UIScrollView *scroll) {
+            if (was == (scroll.contentOffset.y > 0.5)) return;
+            was = !was;
+            for (UIView *other in sg_filterHeaders.allObjects) {
+                if (other.superview == scroll) paintFilterHeader(other, NO);
+            }
+        });
+    }
+    // The color is an image view's, which the repaint hook leaves alone: on a black field it takes the heading's own away.
+    UIView *fill = objc_getAssociatedObject(heading, &kFilterFillKey);
+    if (!fill) {
+        fill = [[UIImageView alloc] initWithFrame:heading.bounds];
+        fill.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [heading insertSubview:fill atIndex:0];
+        objc_setAssociatedObject(heading, &kFilterFillKey, fill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // Black counts as no visible color (SGIsVisibleColor), and 9.1.90 paints it before the page's hook knows the view.
+    if (CGColorGetAlpha(heading.layer.backgroundColor) > 0) heading.backgroundColor = UIColor.clearColor;
+    if (fill.hidden == over) fill.hidden = !over;
     UIColor *color = SGRAlbumFieldColor(header);
-    if ([heading.backgroundColor isEqual:color]) return;
+    if ([fill.backgroundColor isEqual:color]) return;
     // With the field, which fades to its new color over the same time.
-    if (animated) [UIView animateWithDuration:SGRCrossfade animations:^{ heading.backgroundColor = color; }];
-    else heading.backgroundColor = color;
+    if (animated) [UIView animateWithDuration:SGRCrossfade animations:^{ fill.backgroundColor = color; }];
+    else fill.backgroundColor = color;
 }
 
 %hook _TtC12Element_List21SupplementaryItemView

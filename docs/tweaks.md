@@ -476,7 +476,7 @@ Shared:
                   requests (SpotifyMetadata.h): an album's track URIs from context-resolve, which AlbumQueue/ uses too, and
                   messages about tracks from extended-metadata (SGExtendedMetadata.m builds the request and reads the
                   reply). Music Haptics takes a track's ISRC from it, the redesign's album page each track's play count
-                  (SGPlayCounts.m: extension kind 185, OnPlatformReputationTrait, field 3). Checked by harness/haptics/track.m and
+                  (SGPlayCounts.m: extension kind 185, OnPlatformReputationTrait, field 3), and its podcast page the show's large cover (SGShowCover.m: kind 11, ShowV4). Checked by harness/haptics/track.m and
                   harness/album-queue/
     SpotifyPrefs/ Spotify's preferences object, the one Settings > Playback writes, captured as Spotify makes it at
                   launch, for Lossless's streaming quality and AutoMix. Its user's settings read 0 until they are read
@@ -966,7 +966,15 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Laid out on the Mac against harness/album/
+                  they are on. Its cover is always the square the Library's Local Files has, whatever Full bleed covers
+                  says, because podcast artwork carries the name up to its edges; Spotify loads it small, so the large one is asked for by the
+                  show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
+                  trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
+                  a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by
+                  the line that left. To shorten a row, change the constraint that pins its foot to its cell's, never
+                  its frame: a held frame makes UIKit lay the cell out without end during a sheet's animation, and the
+                  app hangs. The header's buttons were laid out on the Mac against
+                  harness/album/, the rest on the simulator
     Artist/       the artist page on the same field and header (Artist.h lists its files), whose one row is a glass "i"
                   that opens About (Spotify's own spotify:artist:<id>:about link), a round white Play drawn play or
                   pause by the player's context (the artist's own, or its popular tracks' list, which ends in artist_<id>; not its radio), and Follow, no shuffle; its Music / Video / Merch

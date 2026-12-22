@@ -2,6 +2,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "SGAlbumTracks.h"
 #import "SGPlayCounts.h"
+#import "SGShowCover.h"
 #import "SpotifyMetadata.h"
 
 // A POST with a body, a GET without. `done` runs off the main queue.
@@ -64,5 +65,38 @@ void SGSpotifyPlayCounts(NSString *albumURI, void (^done)(NSDictionary<NSString 
                 done(counts);
             });
         });
+    });
+}
+
+void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *cover)) {
+    static NSCache<NSString *, UIImage *> *kept;
+    if (!kept) {
+        kept = [NSCache new];
+        kept.countLimit = 10;
+    }
+    UIImage *known = [kept objectForKey:showURI];
+    if (known) {
+        done(known);
+        return;
+    }
+    void (^finish)(UIImage *) = ^(UIImage *cover) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (cover) [kept setObject:cover forKey:showURI];
+            done(cover);
+        });
+    };
+    SGSpotifyMetadata(SGMetadataRequest(@[showURI], @[@(SGMetadataShow)]), ^(NSData *data, NSInteger status, NSError *failure) {
+        NSString *picture = status == 200 ? SGShowCoverIn(data) : nil;
+        if (!picture) {
+            SGLog(@"spotify metadata: no show cover, status %ld", (long)status);
+            finish(nil);
+            return;
+        }
+        NSURL *url = [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:picture]];
+        [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *bytes, NSURLResponse *response, NSError *error) {
+            UIImage *cover = bytes ? [[UIImage imageWithData:bytes] imageByPreparingForDisplay] : nil;
+            SGLog(@"spotify metadata: show cover %@", cover ? NSStringFromCGSize(cover.size) : error);
+            finish(cover);
+        }] resume];
     });
 }

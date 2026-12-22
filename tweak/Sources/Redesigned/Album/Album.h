@@ -18,6 +18,7 @@
 //     AlbumCounts.m    how often each track was played, on its second line
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
 //     AlbumNote.m      Apple Music's note about the album, under the line that counts its songs, and its genre
+//     ShowPage.x       a podcast's page, on the same template: its tabs and its episodes' rows
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
 //                      back once its switch is off
@@ -77,6 +78,14 @@ BOOL SGRCreditRepeatsAlbum(NSString *albumArtist, NSString *rowArtist, NSString 
 
 // AlbumHeader.x. Whether the page is Local Files, which some accounts have on this template. Kept on the page once known.
 BOOL SGRAlbumIsLocalFiles(UIView *page);
+// Whether the page is a podcast's, with its episodes.
+BOOL SGRAlbumIsShow(UIView *page);
+// ShowPage.x. The podcast page's tabs as a segmented control over Spotify's, and its trailer's card in the page's color.
+void SGRShowDressPage(UIView *page);
+// ShowPage.x. Lays an episode's row out the redesign's way; NO for any other row.
+BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row);
+// AlbumLocalRows.m. Moves a view by a transform, written only when it is another one.
+void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y);
 // AlbumLocalRows.m. Places a Local Files row, laid out already, as a playlist's: `title` is its TitleView, `artists` the
 // label with the artists. Returns the room its cover takes before the text, 0 without one.
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);

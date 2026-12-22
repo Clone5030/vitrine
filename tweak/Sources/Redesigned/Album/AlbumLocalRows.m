@@ -26,7 +26,7 @@ static const CGFloat kMoreShift = 7;
 
 static char kArtKey, kMoreKey, kLeadKey, kImportKey, kImportGlassKey;
 
-static void move(UIView *view, CGFloat x, CGFloat y) {
+void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y) {
     CGAffineTransform to = CGAffineTransformMakeTranslation(x, y);
     if (!CGAffineTransformEqualToTransform(view.transform, to)) view.transform = to;
 }
@@ -63,10 +63,10 @@ static void orderLine(UIView *line, UIView *artists, BOOL rtl) {
         if (v == holder) continue;
         // The filler after the artists stays as well.
         BOOL first = rtl ? v.center.x > CGRectGetMaxX(place) : v.center.x < place.origin.x;
-        move(v, first ? sign * lead : 0, 0);
+        SGRAlbumMove(v, first ? sign * lead : 0, 0);
     }
     for (UIView *v in artists.superview.subviews) {
-        if (v != artists) move(v, lead > 0 ? -sign * before : 0, 0);
+        if (v != artists) SGRAlbumMove(v, lead > 0 ? -sign * before : 0, 0);
     }
 }
 
@@ -81,15 +81,15 @@ static void closeGap(UIView *row, UIView *title, UIView *line, UIView *artists) 
         if (v == holder) break;
     }
     if (line.hidden || text <= 0) {
-        move(title, 0, 0);
-        move(line, 0, 0);
+        SGRAlbumMove(title, 0, 0);
+        SGRAlbumMove(line, 0, 0);
         return;
     }
     CGFloat height = title.bounds.size.height, scale = MAX(1, row.traitCollection.displayScale);
     CGFloat middle = [row convertPoint:CGPointMake(0, CGRectGetMidY(row.bounds)) toView:column].y;
     CGFloat top = round((middle - (height + text) / 2) * scale) / scale;
-    move(title, 0, top + height / 2 - title.center.y);
-    move(line, 0, top + height + text / 2 - line.center.y);
+    SGRAlbumMove(title, 0, top + height / 2 - title.center.y);
+    SGRAlbumMove(line, 0, top + height + text / 2 - line.center.y);
 }
 
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) {
@@ -101,12 +101,12 @@ CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) {
         objc_setAssociatedObject(artists, &kLeadKey, @(leadOf(artists, rtl)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     } else {
         // A cell shown again for a file with no artist line.
-        for (UIView *v in title.superview.subviews) move(v, 0, 0);
+        for (UIView *v in title.superview.subviews) SGRAlbumMove(v, 0, 0);
     }
 
     // The element around the button, as the button's own transform is Spotify's to animate a press with.
     UIView *more = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMoreKey).superview;
-    if (more) move(more, rtl ? -kMoreShift : kMoreShift, 0);
+    if (more) SGRAlbumMove(more, rtl ? -kMoreShift : kMoreShift, 0);
 
     UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey);
     if (!art) return 0;

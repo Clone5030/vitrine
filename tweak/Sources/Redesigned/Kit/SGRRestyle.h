@@ -152,5 +152,7 @@ BOOL SGRFire(UIControl *control);
 // other scroll view off it: for text that stays over a page scrolling under it (Home's kept title, HomeHeader.x).
 // iOS 26 on; nothing before.
 void SGRHardTopEdge(UIScrollView *scrollView);
+// Takes the top edge effect off a scroll view that holds its own header: it blurred the header. Nothing for any other view.
+void SGRHideTopEdge(UIView *scrollView);
 
 BOOL SGRSendSearchAction(UIControl *control);

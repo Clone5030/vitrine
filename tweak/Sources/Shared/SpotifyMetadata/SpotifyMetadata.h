@@ -1,5 +1,6 @@
 // What the mod asks Spotify's own servers about its catalog, with the headers of Spotify's own requests
 // (SGSpclientHeaders in Shared/Lyrics/Lyrics.h), which are never logged. Main queue.
+#import <UIKit/UIKit.h>
 #import "SGExtendedMetadata.h"
 
 // Sends a body SGMetadataRequest made, once. `done` runs off the main queue; the status is 0 for no answer.
@@ -10,3 +11,5 @@ void SGSpotifyAlbumTracks(NSString *albumURI, void (^done)(NSArray<NSString *> *
 // How often each of the album's tracks was played on Spotify, by URI (SGPlayCounts.h), nil when it could not be asked.
 // Kept for the launch. `done` runs on the main queue.
 void SGSpotifyPlayCounts(NSString *albumURI, void (^done)(NSDictionary<NSString *, NSNumber *> *counts));
+// The podcast's cover at its largest, nil when it could not be fetched. Kept for the launch. `done` runs on the main queue.
+void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *cover));
