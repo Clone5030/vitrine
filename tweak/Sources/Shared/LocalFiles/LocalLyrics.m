@@ -163,11 +163,14 @@ static void setPageLines(SGLRCSheet *sheet) {
 // [01:02], [01:02.3], [01:02.34], [01:02.345], [101:02:34]: minutes of one to three digits, and a ":"
 // before the fraction as some editors write it. A line sung more than once carries a stamp per time.
 static SGLRCSheet *sheetFrom(NSString *lrc) {
-    static NSRegularExpression *stamp, *tag;
+    static NSRegularExpression *stamp, *tag, *wordStamp;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         stamp = [NSRegularExpression regularExpressionWithPattern:@"\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]" options:0 error:nil];
         tag = [NSRegularExpression regularExpressionWithPattern:@"^\\[(ti|ar|offset)\\s*:([^\\]]*)\\]" options:NSRegularExpressionCaseInsensitive error:nil];
+        // Enhanced LRC's <mm:ss.xx> before each word, which would otherwise show as words. One after a space takes
+        // the space after it too, so no double space is left.
+        wordStamp = [NSRegularExpression regularExpressionWithPattern:@"(?<=^|\\s)<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>\\s*|<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>" options:0 error:nil];
     });
     SGLRCSheet *sheet = [SGLRCSheet new];
     NSString *title = nil, *artist = nil;
@@ -190,7 +193,8 @@ static SGLRCSheet *sheetFrom(NSString *lrc) {
             if (row.length && ![row hasPrefix:@"["]) [plain addObject:row];
             continue;
         }
-        NSString *text = trimmed([stamp stringByReplacingMatchesInString:row options:0 range:NSMakeRange(0, row.length) withTemplate:@""]);
+        NSString *sung = [stamp stringByReplacingMatchesInString:row options:0 range:NSMakeRange(0, row.length) withTemplate:@""];
+        NSString *text = trimmed([wordStamp stringByReplacingMatchesInString:sung options:0 range:NSMakeRange(0, sung.length) withTemplate:@""]);
         if (!text.length) continue;
         for (NSTextCheckingResult *match in found) {
             NSInteger minutes = [row substringWithRange:[match rangeAtIndex:1]].integerValue;

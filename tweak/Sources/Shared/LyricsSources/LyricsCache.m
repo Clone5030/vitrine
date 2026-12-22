@@ -65,7 +65,7 @@ static void changed(void) {
 }
 
 static NSDictionary *plistOf(SGLyricsResult *result, NSString *trackID, NSString *order) {
-    NSMutableDictionary *plist = [@{@"track": trackID, @"order": order, @"lines": SGKaraokeLinesPlist(result.karaokeLines),
+    NSMutableDictionary *plist = [@{@"track": trackID, @"order": order, @"language": SGLyricsTranslationLanguage() ?: @"", @"lines": SGKaraokeLinesPlist(result.karaokeLines),
                                     @"synced": @(result.synced), @"wordTimed": @(result.wordTimed),
                                     @"creditRequired": @(result.creditRequired), @"seconds": @(result.seconds)} mutableCopy];
     for (NSString *key in kTexts) plist[key] = [result valueForKey:key];
@@ -129,14 +129,19 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
         done(nil, NO);
         return;
     }
+    NSString *language = SGLyricsTranslationLanguage() ?: @"";
     dispatch_async(queue(), ^{
         NSData *data = [NSData dataWithContentsOfURL:file];
-        SGLyricsResult *result = resultFrom(data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil, trackID, order);
+        id plist = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
+        SGLyricsResult *result = resultFrom(plist, trackID, order);
         BOOL expired = NO;
         if (result) {
             NSDate *fetched;
             [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
             expired = SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingWords && -fetched.timeIntervalSinceNow > kFresh;
+            // The lines carry the translation of the language they were fetched in. Expired rather than unread on
+            // another, so they still show offline; a file that names none is taken as it is.
+            if (plist[@"language"] && ![language isEqual:plist[@"language"]]) expired = YES;
             [file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil];
         }
         dispatch_async(dispatch_get_main_queue(), ^{ done(result, expired); });

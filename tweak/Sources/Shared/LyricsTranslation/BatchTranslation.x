@@ -398,11 +398,11 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 __block void (^processChunk)(NSUInteger);
                 processChunk = ^(NSUInteger chunkIndex) {
                     if (chunkIndex >= chunks.count) {
-                        processChunk = nil;
                         sg_translating = NO;
                         NSString *detail = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
                         [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"%@ Translated", entityName] detail:detail symbol:@"checkmark.circle" persistent:NO];
                         [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
+                        processChunk = nil;   // last: it frees this block and what it captured
                         return;
                     }
                     NSArray<SGBatchCandidateSong *> *chunk = chunks[chunkIndex];
@@ -479,7 +479,6 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 __block void (^translateNext)(NSUInteger);
                 translateNext = ^(NSUInteger idx) {
                     if (idx >= total) {
-                        translateNext = nil;
                         sg_translating = NO;
                         if (completed == total) {
                             NSString *detail = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
@@ -494,6 +493,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                         if (completed > 0) {
                             [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
                         }
+                        translateNext = nil;   // last, as processChunk above
                         return;
                     }
                     SGBatchCandidateSong *song = candidates[idx];
