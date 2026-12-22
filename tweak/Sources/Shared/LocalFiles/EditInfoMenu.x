@@ -3,21 +3,22 @@
 //
 // The menu is Spotify's context menu sheet, ContextMenu_InternalImpl.ContextMenuViewController, whose
 // rows come from Swift item factories with no way in (Shared/Player/SpeedPitchMenu.x says more). So the
-// row is the table's footer, as Speed and pitch is its header, and the sheet is the player's by
-// Speed and pitch's own test. Speed and pitch takes the footer when Spotify has a header of its own in
-// the table, so then the footer is left to it and Edit info is left out.
+// row is in the table's footer (Core/SGMenuFooter.h), as Speed and pitch is its header, and the sheet is the
+// player's by Speed and pitch's own test. Speed and pitch takes the footer when Spotify has a header of its own
+// in the table, so then the footer is left to it and Edit info is left out.
 //
 // The menu says nothing of the track it is for, so the row is only offered on the player's own menu,
 // which is for the track playing.
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGMenuFooter.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "LocalFiles.h"
 
 // The sheet's own measures, as Speed and pitch has them.
-static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24;
+static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24, kTitleGap = 12;
 
 static char kRowKey, kDecidedKey;
 
@@ -420,7 +421,7 @@ void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri) {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width;
     _icon.frame = CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide);
-    CGFloat titleX = kSideMargin + kIconSide + kSideMargin;
+    CGFloat titleX = kSideMargin + kIconSide + kTitleGap;
     _title.frame = CGRectMake(titleX, 0, MAX(0, width - titleX - kSideMargin), kRowHeight);
 }
 
@@ -480,28 +481,21 @@ static void install(UIViewController *menu) {
         }
         UIView *header = table.tableHeaderView;
         BOOL headerOurs = freeSlot(header) || SGClassStartsWith(header.class, @"SG");
-        if (!headerOurs || !freeSlot(table.tableFooterView)) {
+        row = [[SGEditInfoRow alloc] initWithFrame:CGRectMake(0, 0, width, kRowHeight)];
+        row.uri = uri;
+        row.menu = menu;
+        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!headerOurs || !SGMenuFooterPlace(table, row)) {
             SGLog(@"local files: the menu's table has %@ and %@, Edit info left out",
                   header ? NSStringFromClass(header.class) : @"no header", table.tableFooterView ? NSStringFromClass(table.tableFooterView.class) : @"no footer");
             decide(menu, NO);
             return;
         }
         decide(menu, YES);
-        row = [[SGEditInfoRow alloc] initWithFrame:CGRectMake(0, 0, width, kRowHeight)];
-        row.uri = uri;
-        row.menu = menu;
-        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        table.tableFooterView = row;
-        [table invalidateIntrinsicContentSize];
         SGLog(@"local files: Edit info offered for %@", uri);
         return;
     }
-    // Spotify replaced the footer, or the table changed width: put it back at the table's width.
-    if (table.tableFooterView != row || fabs(row.frame.size.width - width) > 0.5) {
-        row.frame = CGRectMake(0, row.frame.origin.y, width, kRowHeight);
-        table.tableFooterView = row;
-        [table invalidateIntrinsicContentSize];
-    }
+    SGMenuFooterPlace(table, row);
 }
 
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController

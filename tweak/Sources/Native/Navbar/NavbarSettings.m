@@ -3,6 +3,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
 #import "Shared/Navigation/AddTabSheet.h"
+#import "Shared/Navigation/StockTabs.h"
 
 // What "Add a tab" offers: URIs Spotify's own router resolves to a page of its own, each with the
 // name of the SPTEncoreIcon class method that draws its glyph.
@@ -39,11 +40,13 @@ static NSMutableArray<NSMutableDictionary *> *navbarEntries(void) {
         if (![ident isKindOfClass:NSString.class] || [seen containsObject:ident]) continue;
         if (!entry[SGNavbarURI] && ![stock containsObject:ident]) continue;
         [seen addObject:ident];
-        [entries addObject:[entry mutableCopy]];
+        NSMutableDictionary *shown = [entry mutableCopy];
+        if (!entry[SGNavbarURI]) shown[SGNavbarTitle] = SGStockTabTitle(ident);   // in the language of now
+        [entries addObject:shown];
     }
     for (NSString *ident in stock) {
         if ([seen containsObject:ident]) continue;
-        [entries addObject:[@{SGNavbarID: ident, SGNavbarTitle: ident} mutableCopy]];
+        [entries addObject:[@{SGNavbarID: ident, SGNavbarTitle: SGStockTabTitle(ident)} mutableCopy]];
     }
     return entries;
 }

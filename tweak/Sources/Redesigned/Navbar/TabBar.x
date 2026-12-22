@@ -21,6 +21,7 @@
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
 #import "Shared/Navigation/TabIcons.h"
+#import "Shared/Navigation/StockTabs.h"
 #import <objc/message.h>
 
 static inline BOOL SGRIsNavbarCompact(void) {
@@ -317,7 +318,7 @@ UIImage *SGRNavbarSourceGlyph(UIView *source, BOOL active) {
 }
 
 // For the Tab bar page's list and preview: a tab of Spotify's drawn from its item on the bar, hidden or not,
-// found by the label its entry is named after, unless the entry gives it an icon; a tab of the mod's own drawn
+// found by the tab its label names, unless the entry gives it an icon; a tab of the mod's own drawn
 // from its entry, as Navbar.x draws it on the bar. Nil while Spotify's item has not been built.
 UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
     if (entry[SGRNavbarURI] || (entry[SGRNavbarIcon] && !SGRLegacyTabBarOn())) {
@@ -332,7 +333,7 @@ UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
     }
     for (UIView *item in SGRowIn(sg_stockBar).arrangedSubviews) {
         if (SGClassIs(item.class, @"SGRTabItemView")) continue;
-        if ([labelIn(item).text isEqualToString:entry[SGRNavbarID]]) return glyphOf(item, active);
+        if ([SGStockTabID(labelIn(item).text) isEqualToString:entry[SGRNavbarID]]) return glyphOf(item, active);
     }
     return nil;
 }
@@ -667,8 +668,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     return bar;
 }
 
-// What the user gave each of Spotify's tabs (NavbarLayout.m), found by its label, which is also how the list names
-// it; NSNull for a tab with nothing given and for a tab of the mod's own. The list is cached in NavbarLayout.m:
+// What the user gave each of Spotify's tabs (NavbarLayout.m), found by the tab its label names (StockTabs.h);
+// NSNull for a tab with nothing given and for a tab of the mod's own. The list is cached in NavbarLayout.m:
 // fillBar runs on every pass of the bar.
 static NSArray *ownsOf(NSArray<UIView *> *sources) {
     NSArray<NSDictionary *> *owned = SGEnabled(SGRKeyNavbar) ? SGRNavbarOwnedStock() : nil;
@@ -677,9 +678,9 @@ static NSArray *ownsOf(NSArray<UIView *> *sources) {
     NSMutableArray *owns = [NSMutableArray arrayWithCapacity:sources.count];
     for (UIView *source in sources) {
         id own = NSNull.null;
-        NSString *label = SGClassIs(source.class, @"SGRTabItemView") ? nil : labelIn(source).text;
-        if (label) for (NSDictionary *entry in owned) {
-            if (![entry[SGRNavbarID] isEqual:label]) continue;
+        NSString *ident = SGClassIs(source.class, @"SGRTabItemView") ? nil : SGStockTabID(labelIn(source).text);
+        if (ident) for (NSDictionary *entry in owned) {
+            if (![entry[SGRNavbarID] isEqual:ident]) continue;
             own = entry;
             break;
         }

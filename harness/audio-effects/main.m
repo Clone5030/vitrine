@@ -9,7 +9,7 @@
 // - the Graphic EQ's FIR against its curve; the convolver: Dirac responses as identity, a random 4 path
 //   response against direct convolution, resampling, the modes, the files it refuses;
 // - ViPER DDC files in either feedback sign, at their rates and moved to another; Liveprog scripts, their
-//   errors with the file's lines, memory without allocation;
+//   errors with the file's lines, memory without allocation, endless ones stopped;
 // - reverb tails by preset, stereo widening, crossfeed keeping mono mono, the tube's harmonics and aliases,
 //   the compander flat at zero and evening out or widening dynamics;
 // - crossfades without clicks, everything on (finite, under the ceiling, no allocation on the render thread,
@@ -772,6 +772,46 @@ static void checkLiveprog(void) {
     ok = SGDSPEngineSetLiveprog(engine, true, functions, error, sizeof error);
     measured = stepGain(engine, 440, 0.5, kRate, NULL);
     CHECK(ok && fabs(measured) < 0.001, "a function from @init called in @sample: %+.4f dB%s%s", measured, ok ? "" : ": ", ok ? "" : error);
+
+    // Scripts that never end, or take far longer than the sound they are given: each may hold one block up, not hang it.
+    struct { const char *what, *script; } slow[] = {
+        {"an endless loop", "@sample\nwhile(1);\nspl0 = 0;\n"},
+        {"an endless loop in @block", "@block\nwhile(1) ( while(1); );\n@sample\nspl0 = spl0;\n"},
+        {"functions calling each other 2^30 times", "@init\nfunction f0(x) ( x + 1; );\n%s@sample\nx = f30(x);\n"},
+        {"a megabyte cleared every sample", "@sample\nmemset(0, 0, 1000000);\n"},
+    };
+#if SG_COUNTS_ALLOCATIONS
+    const double patience = 1;
+#else
+    const double patience = 30;   // a sanitizer's own slowness
+#endif
+    NSMutableString *calls = [NSMutableString string];
+    for (int f = 1; f <= 30; f++) [calls appendFormat:@"function f%d(x) ( f%d(f%d(x)); );\n", f, f - 1, f - 1];
+    for (size_t i = 0; i < sizeof slow / sizeof *slow; i++) {
+        NSString *script = [@(slow[i].script) stringByReplacingOccurrencesOfString:@"%s" withString:calls];
+        ok = SGDSPEngineSetLiveprog(engine, true, script.UTF8String, error, sizeof error);
+        Audio sound = tone(1000, 0.5, 0.5, kRate, false);
+        uint64_t start = mach_absolute_time();
+        run(engine, sound, kPattern1024);
+        double took = ticksToMS(mach_absolute_time() - start);
+        double level = toneLevel(sound.left + 12000, 9600, 1000, kRate);
+        bool dropped = SGDSPEngineDropStoppedLiveprog(engine), again = SGDSPEngineDropStoppedLiveprog(engine);
+        CHECK(ok && took < 100 * patience && dropped && !again && fabs(level - 20 * log10(0.5)) < 0.01,
+              "%s: half a second of sound took %.1f ms, the script turned off, the tone at %.2f dB%s%s", slow[i].what, took, level, ok ? "" : ": ", ok ? "" : error);
+        freeAudio(sound);
+    }
+    uint64_t start = mach_absolute_time();
+    ok = SGDSPEngineSetLiveprog(engine, true, "@init\nwhile(1) ( while(1); );\n@sample\nspl0 = 0;\n", error, sizeof error);
+    double took = ticksToMS(mach_absolute_time() - start);
+    CHECK(!ok && took < 2000 * patience, "an endless @init is refused after %.0f ms: \"%s\"", took, error);
+    // Heavy, but in real time: it has to stay on.
+    ok = SGDSPEngineSetLiveprog(engine, true, "@sample\ni = 0;\nsum = 0;\nloop(300, sum += i[0] * i[1000]; i += 1);\nspl0 += sum;\n", error, sizeof error);
+    Audio sound = tone(1000, 0.5, 1, kRate, false);
+    start = mach_absolute_time();
+    run(engine, sound, kPattern1024);
+    took = ticksToMS(mach_absolute_time() - start);
+    CHECK(ok && !SGDSPEngineDropStoppedLiveprog(engine), "a loop of 300 every sample stays on: a second of sound took %.0f ms", took);
+    freeAudio(sound);
     SGDSPEngineFree(engine);
 }
 

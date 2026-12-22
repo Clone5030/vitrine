@@ -618,6 +618,15 @@ bool SGDSPEngineSetLiveprog(SGDSPEngine *engine, bool on, const char *script, ch
     return !on || liveprog;
 }
 
+bool SGDSPEngineDropStoppedLiveprog(SGDSPEngine *engine) {
+    SGDSPLiveprog *liveprog = running(engine, SlotLiveprog);
+    if (!liveprog) return false;
+    bool stopped = SGDSPLiveprogStopped(liveprog);
+    done(engine);
+    if (stopped) install(engine, SlotLiveprog, NULL);
+    return stopped;
+}
+
 #pragma mark - curves
 
 void SGDSPEngineEqualizerCurve(const double bandFrequencies[15], const double gains[15], int count, double *frequencies, double *decibels) {

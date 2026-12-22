@@ -156,7 +156,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.settingsNewSeen", @"spotifyglass.environment.told", @"spotifyglass.environment.chromaCleanupOffered",
             @"spotifyglass.addon.updateOffered",
             // Spotify's own values kept to be put back, and state that follows what this install played or saw.
-            @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock",
+            @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
             @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack",
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",

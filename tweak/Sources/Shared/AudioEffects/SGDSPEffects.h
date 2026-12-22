@@ -82,8 +82,10 @@ void SGDSPAmbientRun(void *ambient, float *left, float *right, uint32_t frames);
 
 // A script in JSFX's shape: a desc: line and sliderN: defaults, then @init, @slider, @block and @sample
 // sections, spl0 and spl1 the samples, srate the rate. NULL and why, with the file's line, when it does
-// not compile.
+// not compile or takes too long to start. One that takes too long on the render thread is stopped there: the
+// sound then passes it as it is.
 typedef struct SGDSPLiveprog SGDSPLiveprog;
 SGDSPLiveprog *SGDSPLiveprogCreate(const char *script, double rate, char *error, size_t errorSize);
 void SGDSPLiveprogRun(void *liveprog, float *left, float *right, uint32_t frames);
 void SGDSPLiveprogFree(void *liveprog);
+bool SGDSPLiveprogStopped(const SGDSPLiveprog *liveprog);

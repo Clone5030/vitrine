@@ -110,6 +110,8 @@ extern NSNotificationName const SGSystemMusicHapticsChangedNotification;
 // A Spotify track URI's ISRC from Spotify's own metadata (SystemMusicHaptics.x), nil for none, on the main queue.
 // Kept for the last 100 tracks; `tries` asks again 4 s apart when Spotify does not answer.
 void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc));
+// The ISRC when it is one of those kept, with nothing asked; nil when it is not, or has none.
+NSString *SGKnownISRC(NSString *uri);
 
 // A strength key's percentage as a factor, 1 for 100%, kept within its range.
 double SGHapticsStrength(NSString *key);

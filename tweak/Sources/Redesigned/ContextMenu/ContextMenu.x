@@ -29,6 +29,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/LyricsTranslation/BatchTranslation.h"
 #import "ContextMenu.h"
 #import "ContextMenuNative26.h"
@@ -1928,6 +1929,7 @@ static void rememberPage(NSString *kind) {
     if (!table || rowCount(table) == 0) return NO;
     SGAlbumQueueInstall(self.sheet);
     SGBatchTranslationInstall(self.sheet);
+    SGSongBlockInstall(self.sheet);
     CFTimeInterval started = CACurrentMediaTime();
     [table layoutIfNeeded];
     _table = table;

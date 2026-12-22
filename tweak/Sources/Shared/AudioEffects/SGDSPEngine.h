@@ -55,6 +55,8 @@ bool SGDSPEngineSetConvolver(SGDSPEngine *engine, bool on, const char *path, int
 bool SGDSPEngineSetDDC(SGDSPEngine *engine, bool on, const char *text, char *error, size_t errorSize);
 // A Liveprog script's text; an error names the file's line.
 bool SGDSPEngineSetLiveprog(SGDSPEngine *engine, bool on, const char *script, char *error, size_t errorSize);
+// Whether the script took too long for the sound it was given and was stopped; the effect is off once this said so.
+bool SGDSPEngineDropStoppedLiveprog(SGDSPEngine *engine);
 
 #pragma mark - the render thread
 

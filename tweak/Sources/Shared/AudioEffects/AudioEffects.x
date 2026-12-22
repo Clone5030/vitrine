@@ -496,8 +496,8 @@ static void applyAll(SGDSPEngine *engine) {
     for (NSString *effect in SGDSPEffectSwitches()) applyEffect(engine, effect);
 }
 
-// Once a second while the engine lives: what the effects replaced freed, an engine gone non-finite started
-// over, and now and then a summary.
+// Once a second while the engine lives: what the effects replaced freed, a script that ran too long turned off,
+// an engine gone non-finite started over, and now and then a summary.
 static void tend(void) {
     SGDSPEngine *engine = atomic_load(&sg_engine);
     static uint64_t faults, blocks, skipped;
@@ -508,6 +508,9 @@ static void tend(void) {
     if (seen == seenBefore && atomic_load(&sg_skipped) == skipped) return;
     seenBefore = seen;
     SGDSPEngineCollect(engine);
+    if (SGDSPEngineDropStoppedLiveprog(engine)) {
+        setError(SGKeyDSPLiveprog, @"The script takes too long to play in real time, so it was turned off. It may have a loop that never ends");
+    }
     SGDSPEngineStats stats = SGDSPEngineReadStats(engine, true);
     if (stats.faults != faults) {
         faults = stats.faults;

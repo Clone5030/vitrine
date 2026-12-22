@@ -3,21 +3,21 @@
 // reads Downloaded or Downloading… instead, once Pixie has looked up its state.
 //
 // The menu is Spotify's context menu sheet, ContextMenu_InternalImpl.ContextMenuViewController, whose rows come
-// from Swift item factories with no way in (Shared/Player/SpeedPitchMenu.x). Speed and pitch is its header and
-// Edit info (Shared/LocalFiles/EditInfoMenu.x) its footer while a local file plays. So this row is the footer, and
-// only once Speed and pitch stands in the header: with a header of Spotify's, Speed and pitch takes the footer, and
-// the row stays out. A local file is never a spotify:track: URI, so the row and Edit info never meet.
+// from Swift item factories with no way in (Shared/Player/SpeedPitchMenu.x). Speed and pitch is its header and the
+// mod's other rows share its footer (Core/SGMenuFooter.h). This row joins them only once Speed and pitch stands in
+// the header: with a header of Spotify's, Speed and pitch takes the footer, and the row stays out.
 //
 // The menu says nothing of the track it is for, so the row is offered on the player's own menu only
 // (SGPlayerMenuIsPlayers), which is for the track playing.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGMenuFooter.h"
 #import "Shared/Pixie/PixieDownloads.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 
 // The sheet's own measures, as Speed and pitch and Edit info have them.
-static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24;
+static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24, kTitleGap = 12;
 
 static char kRowKey, kDecidedKey;
 
@@ -80,7 +80,7 @@ static UIFont *rowFont(void) {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width;
     _icon.frame = CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide);
-    CGFloat labelX = kSideMargin + kIconSide + kSideMargin;
+    CGFloat labelX = kSideMargin + kIconSide + kTitleGap;
     _label.frame = CGRectMake(labelX, 0, MAX(0, width - labelX - kSideMargin), kRowHeight);
 }
 
@@ -140,30 +140,23 @@ static void install(UIViewController *menu) {
         // Speed and pitch decides first on the same pass or an earlier one; until it stands in the header, wait.
         UIView *header = table.tableHeaderView;
         if (freeSlot(header)) return;
-        if (!SGClassStartsWith(header.class, @"SG") || !freeSlot(table.tableFooterView)) {
+        row = [[SGPlayerDownloadRow alloc] initWithFrame:CGRectMake(0, 0, width, kRowHeight)];
+        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!SGClassStartsWith(header.class, @"SG") || !SGMenuFooterPlace(table, row)) {
             SGLog(@"pixie: the menu's table has %@ and %@, Download left out", NSStringFromClass(header.class),
                   table.tableFooterView ? NSStringFromClass(table.tableFooterView.class) : @"no footer");
             decide(menu, NO);
             return;
         }
         decide(menu, YES);
-        row = [[SGPlayerDownloadRow alloc] initWithFrame:CGRectMake(0, 0, width, kRowHeight)];
         row.uri = uri;
         row.title = track.trackTitle;
         row.menu = menu;
         __weak SGPlayerDownloadRow *weakRow = row;
         SGPixieReadTrackState(uri, 1, ^(SGPixieTrackState state) { [weakRow showState:state]; });
-        objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        table.tableFooterView = row;
-        [table invalidateIntrinsicContentSize];
         return;
     }
-    // Spotify replaced the footer, or the table changed width: put it back at the table's width.
-    if (table.tableFooterView != row || fabs(row.frame.size.width - width) > 0.5) {
-        row.frame = CGRectMake(0, row.frame.origin.y, width, kRowHeight);
-        table.tableFooterView = row;
-        [table invalidateIntrinsicContentSize];
-    }
+    SGMenuFooterPlace(table, row);
 }
 
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController

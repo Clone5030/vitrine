@@ -1,38 +1,123 @@
 #import "ArtistBlock.h"
+#import "Core/SGPrefs.h"
 #import "Headers/SPTPlayer.h"
+#import "Shared/Haptics/Haptics.h"
 
 NSString *const SGArtistURI = @"uri";
 NSString *const SGArtistName = @"name";
+NSString *const SGSongArtist = @"artist";
+NSString *const SGSongISRC = @"isrc";
+
+static const NSUInteger kISRCTries = 3;
 
 static const NSInteger kMaxCredits = 32;
 
-NSArray<NSDictionary *> *SGBlockedArtists(void) {
-    NSArray *list = [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyArtistBlockList];
-    return list ?: @[];
+// More than an album side by one artist in a playlist, few enough that an endless list stops in seconds.
+const NSInteger SGSkipsInARow = 10;
+// A track heard for longer than this was not skipped: the next skip starts a new run.
+static const CFTimeInterval kSkipGap = 10;
+
+BOOL SGSkipRunTakes(SGSkipRun *run, BOOL blocked, CFTimeInterval now) {
+    if (!blocked || now - run->last > kSkipGap) run->skips = 0;
+    if (!blocked || run->skips >= SGSkipsInARow) return NO;
+    run->skips++;
+    run->last = now;
+    return YES;
 }
 
-static void save(NSArray<NSDictionary *> *list) {
-    [NSUserDefaults.standardUserDefaults setObject:list forKey:SGKeyArtistBlockList];
+static NSArray<NSDictionary *> *listAt(NSString *key) {
+    return SGArray(key) ?: @[];
+}
+
+static BOOL listed(NSString *key, NSString *uri) {
+    return uri.length && [[listAt(key) valueForKey:SGArtistURI] containsObject:uri];
+}
+
+static void add(NSString *key, NSDictionary *item) {
+    if (listed(key, item[SGArtistURI])) return;
+    [NSUserDefaults.standardUserDefaults setObject:[listAt(key) arrayByAddingObject:item] forKey:key];
+}
+
+static void removeFrom(NSString *key, NSString *field, NSString *value) {
+    NSPredicate *other = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, NSDictionary *bindings) {
+        return ![item[field] isEqual:value];
+    }];
+    [NSUserDefaults.standardUserDefaults setObject:[listAt(key) filteredArrayUsingPredicate:other] forKey:key];
+}
+
+NSArray<NSDictionary *> *SGBlockedArtists(void) {
+    return listAt(SGKeyArtistBlockList);
 }
 
 BOOL SGArtistBlocked(NSString *uri) {
-    if (!uri.length) return NO;
-    for (NSDictionary *artist in SGBlockedArtists()) {
-        if ([artist[SGArtistURI] isEqualToString:uri]) return YES;
-    }
-    return NO;
+    return listed(SGKeyArtistBlockList, uri);
 }
 
 void SGBlockArtist(NSDictionary *artist) {
-    if (SGArtistBlocked(artist[SGArtistURI])) return;
-    save([SGBlockedArtists() arrayByAddingObject:artist]);
+    add(SGKeyArtistBlockList, artist);
 }
 
 void SGUnblockArtist(NSString *uri) {
-    NSPredicate *other = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *artist, NSDictionary *bindings) {
-        return ![artist[SGArtistURI] isEqualToString:uri];
-    }];
-    save([SGBlockedArtists() filteredArrayUsingPredicate:other]);
+    removeFrom(SGKeyArtistBlockList, SGArtistURI, uri);
+}
+
+NSArray<NSDictionary *> *SGBlockedSongs(void) {
+    return listAt(SGKeySongBlockList);
+}
+
+static BOOL recordingListed(NSString *isrc) {
+    return isrc && [[SGBlockedSongs() valueForKey:SGSongISRC] containsObject:isrc];
+}
+
+BOOL SGSongBlocked(NSString *uri) {
+    return listed(SGKeySongBlockList, uri) || recordingListed(SGKnownISRC(uri));
+}
+
+void SGAskSongBlocked(NSString *uri, void (^answer)(BOOL blocked)) {
+    BOOL blocked = SGSongBlocked(uri), codes = NO;
+    for (NSDictionary *song in SGBlockedSongs()) if (song[SGSongISRC]) codes = YES;
+    if (blocked || !codes || ![uri hasPrefix:@"spotify:track:"]) {
+        answer(blocked);
+        return;
+    }
+    // Asked of the list again: the song can have been unblocked meanwhile.
+    SGSpotifyISRC(uri, kISRCTries, ^(NSString *isrc) { answer(listed(SGKeySongBlockList, uri) || recordingListed(isrc)); });
+}
+
+static void fillISRC(NSString *uri, NSUInteger tries) {
+    SGSpotifyISRC(uri, tries, ^(NSString *isrc) {
+        if (!isrc) return;
+        NSMutableArray<NSDictionary *> *songs = [NSMutableArray array];
+        for (NSDictionary *song in SGBlockedSongs()) {
+            NSMutableDictionary *now = [song mutableCopy];
+            if ([song[SGArtistURI] isEqualToString:uri]) now[SGSongISRC] = isrc;
+            [songs addObject:now];
+        }
+        [NSUserDefaults.standardUserDefaults setObject:songs forKey:SGKeySongBlockList];
+    });
+}
+
+void SGFillSongISRCs(void) {
+    // One a call, in turn: a song Spotify never answers for holds none of the others up.
+    static NSUInteger turn;
+    NSArray<NSDictionary *> *missing = [SGBlockedSongs() filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"%K == nil", SGSongISRC]];
+    if (missing.count) fillISRC(missing[turn++ % missing.count][SGArtistURI], 1);
+}
+
+void SGBlockSong(NSString *uri, NSString *title, NSString *artist) {
+    if (!uri.length) return;
+    if (!SGSongBlocked(uri)) {
+        add(SGKeySongBlockList, @{SGArtistURI: uri, SGArtistName: title.length ? title : uri, SGSongArtist: artist ?: @""});
+        fillISRC(uri, kISRCTries);
+    }
+    SGSkipIfPlaying(uri);
+}
+
+void SGUnblockSong(NSString *uri) {
+    NSString *isrc = SGKnownISRC(uri);
+    for (NSDictionary *song in SGBlockedSongs()) if ([song[SGArtistURI] isEqualToString:uri]) isrc = song[SGSongISRC] ?: isrc;
+    removeFrom(SGKeySongBlockList, SGArtistURI, uri);
+    if (isrc) removeFrom(SGKeySongBlockList, SGSongISRC, isrc);
 }
 
 static NSString *uriString(id value) {

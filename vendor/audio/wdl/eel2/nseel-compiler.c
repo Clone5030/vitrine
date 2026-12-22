@@ -5186,6 +5186,14 @@ had_error:
 }
 
 //------------------------------------------------------------------------------
+// Vitrine: with a budget (glue_port.h), and without the machine code targets' part.
+void NSEEL_code_execute_budget(NSEEL_CODEHANDLE code, WDL_INT64 *budget)
+{
+  codeHandleType *h = (codeHandleType *)code;
+  if (h && h->code) GLUE_CALL_CODE_BUDGET((INT_PTR)h->workTable,(INT_PTR)h->code,(INT_PTR)h->ramPtr,budget);
+}
+
+#define GLUE_CALL_CODE(bp,cp,rt) do { WDL_INT64 all = WDL_INT64_CONST(0x7fffffffffffffff); GLUE_CALL_CODE_BUDGET(bp,cp,rt,&all); } while (0)
 void NSEEL_code_execute(NSEEL_CODEHANDLE code)
 {
 #ifndef GLUE_TABPTR_IGNORED

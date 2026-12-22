@@ -93,6 +93,11 @@ void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)
     askSpotify(uri, MAX(tries, 1), done);
 }
 
+NSString *SGKnownISRC(NSString *uri) {
+    id kept = [sg_isrcs objectForKey:uri];
+    return kept == NSNull.null ? nil : kept;
+}
+
 #pragma mark - iOS
 
 // MediaPlayer's iTunes Store identifier key: exported as _MPNowPlayingInfoPropertyiTunesStoreIdentifier

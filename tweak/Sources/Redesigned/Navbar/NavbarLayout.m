@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Navigation/StockTabs.h"
 
 NSString *const SGRNavbarID = @"id";
 NSString *const SGRNavbarTitle = @"title";
@@ -85,9 +86,16 @@ void SGRMigrateNavbarSplit(void) {
     [store removeObjectForKey:kNavbarSplitWas];
 }
 
+void SGRMigrateNavbarNames(void) {
+    NSArray *layout = SGStockTabsByID(SGRNavbarLayout()), *split = SGStockTabsByID(SGRNavbarSplit());
+    if (![layout isEqualToArray:SGRNavbarLayout()]) SGRSetNavbarLayout(layout);
+    if (![split isEqualToArray:SGRNavbarSplit()]) SGRSetNavbarSplit(split);
+}
+
 NSString *SGRNavbarShownTitle(NSDictionary *entry) {
     // The capsule bar keeps Spotify's names, so a name left from the glass bar is not shown for it.
-    return (SGRLegacyTabBarOn() ? nil : entry[SGRNavbarCustomTitle]) ?: entry[SGRNavbarTitle];
+    return (SGRLegacyTabBarOn() ? nil : entry[SGRNavbarCustomTitle])
+        ?: (entry[SGRNavbarURI] ? entry[SGRNavbarTitle] : SGStockTabTitle(entry[SGRNavbarID]));
 }
 
 NSDictionary *SGRNavbarStockEntry(NSString *ident) {

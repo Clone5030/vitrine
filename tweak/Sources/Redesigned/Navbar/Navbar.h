@@ -1,7 +1,7 @@
 // The redesign's navbar: the glass tab bar (TabBar.x) over Spotify's own, composed from its own list
 // (Navbar.x, NavbarLayout.m), which the redesign keeps apart from the native look's: an ordered list of
 // entries, each a dictionary. An entry with a URI is a tab of the mod's own; one without names
-// one of Spotify's, by the label under its icon. No list at all is Spotify's order, all shown.
+// one of Spotify's, by its identity (Shared/Navigation/StockTabs.h). No list at all is Spotify's order, all shown.
 #import <UIKit/UIKit.h>
 
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
@@ -25,10 +25,10 @@ extern NSString *const SGRNavbarIcon;    // NSString, an SPTEncoreIcon class met
                                          // on one of Spotify's tabs, the icon that replaces its glyph
 extern NSString *const SGRNavbarIconSet; // NSString, SGTabIconSetSymbols when the icon is an SF Symbol; none is Encore
 extern NSString *const SGRNavbarCustomTitle; // NSString, one of Spotify's tabs only: the name that replaces its label
-// The name under a tab: the custom one on one of Spotify's tabs that has one, else SGRNavbarTitle.
+// The name under a tab: SGRNavbarTitle, or on one of Spotify's tabs the custom one, else the one Spotify has now.
 NSString *SGRNavbarShownTitle(NSDictionary *entry);
-// The entry of the bar's list that carries the rename and icon of one of Spotify's tabs, found by the label it is
-// named after. Nil with the custom bar off, or when the list does not name the tab.
+// The entry of the bar's list that carries the rename and icon of one of Spotify's tabs, found by its
+// identity. Nil with the custom bar off, or when the list does not name the tab.
 NSDictionary *SGRNavbarStockEntry(NSString *ident);
 extern NSString *const SGRNavbarHidden;  // NSNumber
 NSArray<NSDictionary *> *SGRNavbarLayout(void);
@@ -50,6 +50,9 @@ void SGRMigrateNavbarSplit(void);
 // Spotify's own tabs in Spotify's order, as Navbar.x last saw them on the bar.
 NSArray<NSString *> *SGRNavbarStock(void);
 void SGRSetNavbarStock(NSArray<NSString *> *stock);
+// The lists from when Spotify's tabs were named by their label moved over to their identities. Run before the bar is
+// first composed.
+void SGRMigrateNavbarNames(void);
 // What a tab of the mod's own opens: its URI as typed or pasted, share links made spotify: URIs, and
 // the URIs of presets that never opened (spotify:collection:playlists, up to 0.20) moved to the ones
 // that replaced them, so a tab saved back then works without being added again.

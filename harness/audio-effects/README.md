@@ -17,7 +17,7 @@ and 471 in turn, 512, and a mix down to single frames), and each check prints a 
   4 path response past the head against `vDSP_conv`, a 44.1 kHz response resampled, the three modes, `.irs`,
   FLAC, 16-bit, and the files it refuses;
 - ViPER DDC files written by the harness, feedback added or subtracted, at 44.1, 48 and 96 kHz; Liveprog: channel
-  swap, a slider default, a delay line in script memory, @block, functions, errors with the file's line;
+  swap, a slider default, a delay line in script memory, @block, functions, errors with the file's line, scripts that never end stopped within a block;
 - reverb tails by preset, stereo widening (mono stays mono), crossfeed (mono stays mono, presets lightest to
   strongest), the tube (level kept, 2nd over 3rd harmonic, aliases, its filters' delay), the compander (flat at 0,
   dynamics narrowed at +1 and widened at -1);

@@ -457,8 +457,16 @@ static void *GLUE_realAddress(void *fn, int *size)
 
 
 
-static void GLUE_CALL_CODE(INT_PTR bp, INT_PTR cp, INT_PTR rt) 
+// Vitrine: *budget is how many bytecodes may still run, counted down here; the code is left where it is once
+// it is spent, and *budget is then below 0. A bulk memory function counts for the values it goes through.
+static void GLUE_CALL_CODE_BUDGET(INT_PTR bp, INT_PTR cp, INT_PTR rt, WDL_INT64 *budget)
 {
+  WDL_INT64 left = *budget;
+#define EEL_BC_BULK(lenptr) do { \
+    double bulk_len = *(lenptr); \
+    if (bulk_len > 0) left -= (WDL_INT64) (wdl_min(bulk_len, NSEEL_RAM_BLOCKS*NSEEL_RAM_ITEMSPERBLOCK) / 4); \
+    if (left < 0) { *budget = left; return; } \
+  } while (0)
   char __stack[EEL_BC_STACKSIZE];
   char *iptr = (char*)cp;
   char *stackptr=__stack + EEL_BC_STACKSIZE;
@@ -475,6 +483,7 @@ static void GLUE_CALL_CODE(INT_PTR bp, INT_PTR cp, INT_PTR rt)
   {
     EEL_BC_TYPE inst = *(EEL_BC_TYPE *)iptr;
     iptr += sizeof(EEL_BC_TYPE);
+    if (--left < 0) { *budget = left; return; }
     switch (inst)
     {
       case EEL_BC_FXCH:
@@ -489,6 +498,7 @@ static void GLUE_CALL_CODE(INT_PTR bp, INT_PTR cp, INT_PTR rt)
       case EEL_BC_RET: 
         if (EEL_BC_STACK_POP() > __stack+EEL_BC_STACKSIZE) 
         {
+          *budget = left;
           return;
         }
         iptr = *(void **)(stackptr - EEL_BC_STACK_POP_SIZE);
@@ -922,6 +932,7 @@ static void GLUE_CALL_CODE(INT_PTR bp, INT_PTR cp, INT_PTR rt)
       case EEL_BC_GENERIC3PARM:
         {
           EEL_F *(*f)(void *,EEL_F*,EEL_F*,EEL_F*) = *(EEL_F *(**)(void *, EEL_F *, EEL_F *, EEL_F *)) (iptr+sizeof(void *));
+          if ((void *)f == (void *)&__NSEEL_RAM_MemSet || (void *)f == (void *)&__NSEEL_RAM_MemCpy) EEL_BC_BULK(p1);
           p1 = f(*(void **)iptr,p3, p2, p1);
           iptr += sizeof(void *)*2;
         }
@@ -950,6 +961,8 @@ static void GLUE_CALL_CODE(INT_PTR bp, INT_PTR cp, INT_PTR rt)
       case EEL_BC_GENERIC3PARM_RETD:
         {
           EEL_F (*f)(void *,EEL_F*,EEL_F*,EEL_F*) = *(EEL_F (**)(void *, EEL_F *, EEL_F *, EEL_F *)) (iptr+sizeof(void *));
+          if ((void *)f == (void *)&__NSEEL_RAM_MemSumProducts) EEL_BC_BULK(p1);
+          if ((void *)f == (void *)&__NSEEL_RAM_MemInsertShuffle) EEL_BC_BULK(p2);
           fp_push(f(*(void **)iptr,p3, p2, p1));
           iptr += sizeof(void *)*2;
         }

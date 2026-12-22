@@ -47,6 +47,7 @@ SGModSection *SGRGlassSection(void) { return nil; }
 SGModSection *SGLyricsSourcesSection(BOOL namingSource) { return SGSection(nil, @[]); }
 NSArray<SGModSection *> *SGNativePlayerScreenSections(void) { return @[]; }
 NSArray<NSDictionary *> *SGBlockedArtists(void) { return @[]; }
+NSArray<NSDictionary *> *SGBlockedSongs(void) { return @[]; }
 
 NSString *SGDSPSummary(void) { return @"Off"; }
 NSString *SGAutoMixSummary(void) { return @"Off"; }
