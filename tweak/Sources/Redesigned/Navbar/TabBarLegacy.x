@@ -2641,8 +2641,9 @@ static void syncBar(UIView *stockBar) {
     }
     BOOL autoSplit = SGHidden(SGRKeyNavbarAutoSplit);
     UIView *trailSig = trailingSource(all) ?: (autoSplit ? autoSplitTrailingSource(all) : nil);
-    NSString *sig = [NSString stringWithFormat:@"%lu|%p|%d|%d|%d|%d|%p", (unsigned long)all.count, trailSig,
-                     SGHidden(SGRKeyNavbarHideLabels) ? 1 : 0, sg_minimized ? 1 : 0, SGRIsMinimizedCircleCompact() ? 1 : 0, autoSplit ? 1 : 0, browse];
+    NSString *sig = [NSString stringWithFormat:@"%lu|%p|%d|%d|%d|%d|%d|%p", (unsigned long)all.count, trailSig,
+                     SGHidden(SGRKeyNavbarHideLabels) ? 1 : 0, sg_minimized ? 1 : 0, SGRIsMinimizedCircleCompact() ? 1 : 0, autoSplit ? 1 : 0,
+                     SGRLegacyGroupsShortTabs(all.count) ? 1 : 0, browse];
     NSString *prev = objc_getAssociatedObject(stockBar, &kLayoutSigKey);
     if (![sig isEqualToString:prev]) objc_setAssociatedObject(stockBar, &kLayoutSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
     BOOL moves = prev && ![sig isEqualToString:prev] && host.window && !SGRReduceMotion()
@@ -2735,7 +2736,7 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     if (autoSplitFold) apartSource = autoSplitTrailingSource(allSources);
     // With few tabs (or when auto-split is active only while minimized) the apart one stays inside the capsule
     // while expanded, and only the minimized bar gives it its round trailing button (placeCompact).
-    BOOL fold = apartSource && (autoSplitFold || allSources.count <= SGRLegacyFoldLimit);
+    BOOL fold = apartSource && (autoSplitFold || SGRLegacyGroupsShortTabs(allSources.count));
     bar.searchSource = bottomSearch ? searchSourceIn(allSources) : nil;
     BOOL pinnedSearch = canShowSearchRow(stockBar, allSources.count) && SGRIsSearchTab(apartSource) && !fold;
     bar.pinnedSearch = pinnedSearch;
@@ -2971,13 +2972,16 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     syncLensAccent(bar, host, selPill);
     // The now playing card fills what the circles leave of the row, and follows them when they move.
     static CGRect lastLead, lastTrail;
-    static BOOL following, lastInputActive;
+    static BOOL following, lastInputActive, lastPinnedSearch;
     BOOL inputChanged = lastInputActive != inputActive;
     lastInputActive = inputActive;
+    // The card over the expanded bar takes the row's width from pinnedSearch (SGRLegacyTabBarExpandedGlassRow).
+    BOOL pinnedChanged = lastPinnedSearch != pinnedSearch;
+    lastPinnedSearch = pinnedSearch;
     BOOL circlesMoved = !CGRectEqualToRect(lastLead, sg_leadFrame) || !CGRectEqualToRect(lastTrail, sg_trailFrame);
     lastLead = sg_leadFrame;
     lastTrail = sg_trailFrame;
-    if ((inputChanged || wasSearchMode != sg_searchMode || (circlesMoved && (sg_minimized || sg_searchMode))) && !following) {
+    if ((inputChanged || pinnedChanged || wasSearchMode != sg_searchMode || (circlesMoved && (sg_minimized || sg_searchMode))) && !following) {
         following = YES;
         SGRNowPlayingBarFollowTabBar();
         following = NO;

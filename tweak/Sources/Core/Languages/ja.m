@@ -1028,6 +1028,8 @@ const char *const SGLanguage_ja[] = {
     "Spicy Lyrics is always credited after the last line: its terms ask for it", "Spicy Lyricsは最後の行のあとに必ずクレジットを表示します。その規約が求めているためです",
     "Spicy Lyrics key", "Spicy Lyricsのキー",
     "Split", "分割",
+    "Keep short tab bars split", "短いタブバーでもタブを分離",
+    "Keep the split tab separate with three tabs or fewer", "タブが3つ以下でも分離したタブを別に表示",
     "Split Search when minimized", "最小化時に検索を分割",
     "Split tabs", "分割したタブ",
     "Split Tabs", "分割したタブ",

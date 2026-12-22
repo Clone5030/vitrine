@@ -1028,6 +1028,8 @@ const char *const SGLanguage_ko[] = {
     "Spicy Lyrics is always credited after the last line: its terms ask for it", "Spicy Lyrics는 약관에 따라 마지막 줄 뒤에 항상 크레딧이 표시돼요",
     "Spicy Lyrics key", "Spicy Lyrics 키",
     "Split", "분할",
+    "Keep short tab bars split", "짧은 탭 막대에서도 탭 분리",
+    "Keep the split tab separate with three tabs or fewer", "탭이 3개 이하일 때도 분리된 탭을 따로 표시",
     "Split Search when minimized", "최소화 시 검색 분리",
     "Split tabs", "탭 분할",
     "Split Tabs", "탭 분할",

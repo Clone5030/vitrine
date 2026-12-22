@@ -189,6 +189,10 @@ static NSMutableDictionary<NSString *, SGRTabItemView *> *customItems(UIStackVie
     return items;
 }
 
+BOOL SGRLegacyGroupsShortTabs(NSUInteger count) {
+    return count <= SGRLegacyFoldLimit && !SGHidden(SGRKeyNavbarKeepShortTabsSplit);
+}
+
 void SGRComposeTabBar(UIView *tabBar) {
     UIStackView *stack = SGRowIn(tabBar);
     if (!stack) return;
@@ -296,7 +300,7 @@ void SGRComposeTabBar(UIView *tabBar) {
     // The fallback bar folds a short bar's split tab into its one capsule (TabBarLegacy.x), and there it is a tab
     // like the rest: it stands where the tab list in the settings puts it, not at the end. A split tab the list
     // does not name (one of the mod's own picked only for the split) has no place there and stays last.
-    BOOL fold = apartCount && SGRLegacyTabBarOn() && order.count + trailing.count <= SGRLegacyFoldLimit;
+    BOOL fold = apartCount && SGRLegacyTabBarOn() && SGRLegacyGroupsShortTabs(order.count + trailing.count);
     NSSet<UIView *> *apartSet = [NSSet setWithArray:trailing];
     if (fold) {
         for (UIView *item in trailing) {

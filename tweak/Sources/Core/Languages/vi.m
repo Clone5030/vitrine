@@ -1028,6 +1028,8 @@ const char *const SGLanguage_vi[] = {
     "Spicy Lyrics is always credited after the last line: its terms ask for it", "Spicy Lyrics luôn được ghi công sau dòng cuối: điều khoản của nó yêu cầu như vậy",
     "Spicy Lyrics key", "Khóa Spicy Lyrics",
     "Split", "Tách",
+    "Keep short tab bars split", "Giữ thanh ít tab ở dạng tách",
+    "Keep the split tab separate with three tabs or fewer", "Giữ tab riêng khi có tối đa ba tab",
     "Split Search when minimized", "Tách Tìm kiếm khi thu gọn",
     "Split tabs", "Tab tách riêng",
     "Split Tabs", "Tab tách riêng",

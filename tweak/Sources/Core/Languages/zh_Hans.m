@@ -1028,6 +1028,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Spicy Lyrics is always credited after the last line: its terms ask for it", "Spicy Lyrics 始终在最后一行之后署名：其条款要求这样做",
     "Spicy Lyrics key", "Spicy Lyrics 密钥",
     "Split", "分开",
+    "Keep short tab bars split", "较短的标签栏保持分离",
+    "Keep the split tab separate with three tabs or fewer", "标签页不超过三个时仍单独显示分离的标签页",
     "Split Search when minimized", "最小化时拆分搜索",
     "Split tabs", "分开的标签页",
     "Split Tabs", "分开的标签页",

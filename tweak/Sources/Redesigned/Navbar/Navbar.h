@@ -67,6 +67,8 @@ BOOL SGRLegacyTabBarOn(void);
 // On that bar the split tab joins the capsule while the bar is expanded when the bar has this many tabs or fewer
 // (the split one counted), and stands on its round button only while it is minimized.
 #define SGRLegacyFoldLimit 3
+#define SGRKeyNavbarKeepShortTabsSplit @"spotifyglass.redesign.navbar.keepShortTabsSplit"
+BOOL SGRLegacyGroupsShortTabs(NSUInteger count);
 #define SGRKeyBottomSearch @"spotifyglass.redesign.navbar.bottomSearch"
 #define SGRLegacySearchGap 8.0
 // TabBarLegacy.x's own minimized bar, the same three as below for the capsule bar: TabBar.x's functions hand over

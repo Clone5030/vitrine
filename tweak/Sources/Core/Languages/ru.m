@@ -1029,6 +1029,8 @@ const char *const SGLanguage_ru[] = {
     "Spicy Lyrics is always credited after the last line: its terms ask for it", "Упоминание Spicy Lyrics всегда выводится после последней строки по условиям сервиса",
     "Spicy Lyrics key", "Ключ Spicy Lyrics",
     "Split", "Раздельно",
+    "Keep short tab bars split", "Не объединять короткие панели вкладок",
+    "Keep the split tab separate with three tabs or fewer", "Оставлять отдельную вкладку снаружи, когда вкладок три или меньше",
     "Split Search when minimized", "Отделять Поиск в свёрнутом виде",
     "Split tabs", "Отдельные вкладки",
     "Split Tabs", "Отдельные вкладки",

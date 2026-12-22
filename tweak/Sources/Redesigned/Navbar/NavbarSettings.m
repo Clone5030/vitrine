@@ -491,7 +491,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     if (custom) [apart addObjectsFromArray:SGRNavbarSplit()];
     // The fallback bar folds the split tab into the capsule when the bar is this short (TabBarLegacy.x).
     // The split tab stands where the tab list puts it, as on the bar.
-    if (SGRLegacyTabBarOn() && main.count && apart.count && main.count + apart.count <= SGRLegacyFoldLimit) {
+    if (SGRLegacyTabBarOn() && main.count && apart.count && SGRLegacyGroupsShortTabs(main.count + apart.count)) {
         NSSet<NSString *> *apartIDs = [NSSet setWithArray:[apart valueForKey:SGRNavbarID]];
         NSMutableArray<NSDictionary *> *merged = [NSMutableArray array];
         NSMutableSet<NSString *> *mergedIDs = [NSMutableSet set];
@@ -803,7 +803,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
     // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
     // Apple-style icons is the glass bar's only: the capsule bar learns its glyphs from Spotify's live icon views.
-    if (section == SGRNavbarSectionSwitch) return SGRLegacyTabBarOn() ? 2 : 3;
+    if (section == SGRNavbarSectionSwitch) return 3;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
 
@@ -908,6 +908,19 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     cell.accessibilityTraits = UIAccessibilityTraitNone;
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
+            if (path.row == 2 && SGRLegacyTabBarOn()) {
+                NSString *title = SGL(@"Keep short tab bars split");
+                NSString *subtitle = SGL(@"Keep the split tab separate with three tabs or fewer");
+                SGFillCell(cell, title, subtitle, nil, nil);
+                UISwitch *toggle = [UISwitch new];
+                toggle.onTintColor = SGGreen();
+                toggle.on = SGHidden(SGRKeyNavbarKeepShortTabsSplit);
+                toggle.accessibilityLabel = title;
+                toggle.accessibilityHint = subtitle;
+                [toggle addTarget:self action:@selector(keepShortTabsSplitToggled:) forControlEvents:UIControlEventValueChanged];
+                cell.accessoryView = toggle;
+                break;
+            }
             if (path.row == 2) {
                 SGFillCell(cell, SGL(@"Apple-style icons"), SGL(@"SF Symbols in place of Spotify's glyphs"), nil, nil);
                 UISwitch *toggle = [UISwitch new];
@@ -1097,6 +1110,12 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNowPlayingBarFollowTabBar();
 }
 
+- (void)keepShortTabsSplitToggled:(UISwitch *)toggle {
+    SGSetEnabled(SGRKeyNavbarKeepShortTabsSplit, toggle.on);
+    SGRRefreshTabBar();
+    [self showChoices];
+}
+
 - (void)accentToggled:(UISwitch *)toggle {
     SGSetEnabled(SGRKeyTabAccent, toggle.on);
     SGRRefreshTabBar();
@@ -1157,6 +1176,6 @@ NSArray<NSString *> *SGRNavbarSearchTerms(void) {
         @"Add a tab", @"Split tabs", @"Use Spotify's tabs"
     ]];
     [terms addObject:SGRLegacyTabBarOn() ? @"Tabs in the accent" : @"Fade under the bar"];
-    if (!SGRLegacyTabBarOn()) [terms addObject:@"Apple-style icons"];
+    [terms addObject:SGRLegacyTabBarOn() ? @"Keep short tab bars split" : @"Apple-style icons"];
     return terms;
 }

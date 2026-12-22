@@ -1028,6 +1028,8 @@ const char *const SGLanguage_de[] = {
     "Spicy Lyrics is always credited after the last line: its terms ask for it", "Spicy Lyrics wird immer nach der letzten Zeile genannt: Seine Bedingungen verlangen es",
     "Spicy Lyrics key", "Spicy-Lyrics-Schlüssel",
     "Split", "Geteilt",
+    "Keep short tab bars split", "Kurze Tableisten getrennt lassen",
+    "Keep the split tab separate with three tabs or fewer", "Den abgetrennten Tab bei höchstens drei Tabs separat anzeigen",
     "Split Search when minimized", "Suche beim Minimieren absetzen",
     "Split tabs", "Geteilte Tabs",
     "Split Tabs", "Geteilte Tabs",
