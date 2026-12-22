@@ -35,6 +35,9 @@ both. With main's ModSettings.x before the fix it read 0 and 0 for the drawer an
 `AnimatedArtworkSettings.m`'s `SGLockScreenArtworkNeedsRow`), and `tap=<section>.<row>` selects a row and logs the
 alert it brings up: "Full-screen artwork", "Needs iOS 26", and an alert naming the iOS version.
 
+`styles` pushes the same section as iOS 26 gets it, with Full-screen artwork on Lyrics, so the Lyrics style cards show.
+It logs how long the page took to lay out, without the cards, which fill in as they are drawn.
+
 2026-10-06, iPhone 17 Pro on iOS 27.0: the warning row leads; then Redesigned UI (glowing, with its ⓘ), Appearance
 and Tab bar; Player, Lyrics, Albums and Artists (Home & Library in the native look); Sing, Spatial voice, Audio
 effects, Vibrations, Live Activity, AirPods gestures and Listening stats; Lock screen and Premium, ads & privacy; Labs and

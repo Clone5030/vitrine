@@ -14,7 +14,7 @@
 // section of twelve rows shown only while the switch is on, and a row that comes by itself), later (that row
 // let come; the page's ticker brings it), top (scrolled to the start), layout (the scroll offset, and each
 // section's rows and heading and note heights, to the log), needs (the Lock screen artwork section below iOS
-// 26), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
+// 26), styles (the same section from iOS 26, with Lyrics chosen), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
 // Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -168,6 +168,14 @@ static UIViewController *gatedPage(void) {
         [self.nav pushViewController:[[SGModPage alloc] initWithTitle:@"Lock screen" intro:nil sections:@[
             SGSection(@"Lock screen artwork", @[SGLockScreenArtworkNeedsRow()]),
         ] footer:nil] animated:NO];
+    } else if ([verb isEqualToString:@"styles"]) {
+        SGSetInt(SGKeyLockScreenArtwork, SGLockArtworkLyrics);
+        [self.nav pushViewController:[[SGModPage alloc] initWithTitle:@"Lock screen" intro:nil sections:@[
+            SGSection(@"Lock screen artwork", SGLockScreenMotionRows()),
+        ] footer:nil] animated:NO];
+        CFTimeInterval start = CACurrentMediaTime();
+        [self.nav.view layoutIfNeeded];
+        NSLog(@"[harness] styles: the page laid out in %.0f ms", (CACurrentMediaTime() - start) * 1000);
     } else if ([verb isEqualToString:@"tap"]) {
         NSIndexPath *path = [self pathFrom:value];
         [table.delegate tableView:table didSelectRowAtIndexPath:path];

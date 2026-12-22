@@ -96,19 +96,21 @@ static NSURL *folder(void) {
     return [caches() URLByAppendingPathComponent:@"Vitrine/LyricsClips" isDirectory:YES];
 }
 
-// The blurred cover, made once per cover and shared by both queues; the caller releases it.
-static CGImageRef copyBackdropFor(UIImage *cover, CGSize size) {
+// The style's backdrop, made once per cover and shared by both queues; the caller releases it.
+static CGImageRef copyBackdropFor(UIImage *cover, CGSize size, SGLyricsClipStyle style) {
     static id made;
+    static SGLyricsClipStyle madeStyle;
     static CGImageRef backdrop;
     static NSObject *lock;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ lock = [NSObject new]; });
     @synchronized (lock) {
         id key = cover ?: NSNull.null;
-        if (!backdrop || made != key) {
+        if (!backdrop || made != key || madeStyle != style) {
             CGImageRelease(backdrop);
-            backdrop = SGLyricsClipBackdrop(cover.CGImage, size);
+            backdrop = SGLyricsClipBackdrop(cover.CGImage, size, style);
             made = key;
+            madeStyle = style;
         }
         return CGImageRetain(backdrop);
     }
@@ -144,8 +146,8 @@ static UIImage *previewFor(NSString *artworkID, SGLockLine *line, CGSize size) {
     CGImageRef frame = tryMotion ? SGLyricsClipMotionFrame(line.motion, line.previous, line.line, line.next, line.from) : NULL;
     if (tryMotion && !frame) markMotionFailed(line.motion, artworkID);
     if (!frame) {
-        CGImageRef backdrop = copyBackdropFor(line.cover, size);
-        frame = SGLyricsClipFrame(backdrop, line.line, line.next, size);
+        CGImageRef backdrop = copyBackdropFor(line.cover, size, line.style);
+        frame = SGLyricsClipFrame(backdrop, line.line, line.next, size, line.style);
         CGImageRelease(backdrop);
     }
     if (frame) [sg_previews setObject:(preview = [UIImage imageWithCGImage:frame]) forKey:artworkID];
@@ -164,7 +166,7 @@ static BOOL writeClip(NSString *artworkID, SGLockLine *line, CGSize size) {
     if (tryMotion && !over) markMotionFailed(line.motion, artworkID);
     BOOL ok = over;
     if (!ok) {
-        CGImageRef backdrop = copyBackdropFor(line.cover, size);
+        CGImageRef backdrop = copyBackdropFor(line.cover, size, line.style);
         ok = SGLyricsClipWrite(file, backdrop, line.line, line.next, size, line.style);
         CGImageRelease(backdrop);
     }
@@ -337,14 +339,15 @@ static NSTimeInterval update(void) {
         // keeps its model below Serious, and so does one in Low Power Mode. The look is in the artwork's id, so
         // the motion and the animation come back at the next line once the phone cools or the mode is off.
         BOOL hot = NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious;
-        if ((motion || style != SGLyricsClipStill) && (hot || NSProcessInfo.processInfo.lowPowerModeEnabled)) {
+        if ((motion || style == SGLyricsClipAnimated) && (hot || NSProcessInfo.processInfo.lowPowerModeEnabled)) {
             static CFAbsoluteTime told;
             if (CFAbsoluteTimeGetCurrent() - told > 60) {
                 SGLog(@"lock lyrics: %@, the lines are still and go over the cover", hot ? @"the phone is hot" : @"Low Power Mode");
             }
             told = CFAbsoluteTimeGetCurrent();
             motion = nil;
-            style = SGLyricsClipStill;
+            // The designs after Animated are single frames already.
+            if (style == SGLyricsClipAnimated) style = SGLyricsClipStill;
         }
         // Spotify's request block for its cover, read on main and kept once it is this track's.
         if (!sg_cover) {
@@ -355,8 +358,8 @@ static NSTimeInterval update(void) {
             }
         }
         // A t for translations, so switching them re-offers the line showing; an n for no cover yet, so a clip drawn
-        // ahead without it is not handed over once it is in. Lines over moving artwork never draw the cover.
-        NSString *look = [NSString stringWithFormat:@"%@%@%@", SGLyricsClipLook(motion, style), translated ? @"t" : @"", sg_cover || motion ? @"" : @"n"];
+        // ahead without it is not handed over once it is in. Lines over moving artwork and Chat never draw the cover.
+        NSString *look = [NSString stringWithFormat:@"%@%@%@", SGLyricsClipLook(motion, style), translated ? @"t" : @"", sg_cover || motion || style == SGLyricsClipChat ? @"" : @"n"];
         NSString *artworkID = [NSString stringWithFormat:@"%@-%ld%@-%@", trackID, (long)index, resting ? @"r" : @"", look];
         if ([artworkID isEqualToString:sg_shownID]) return wait;
         if (![sg_shownID hasPrefix:trackID]) SGLog(@"lock lyrics: lines offered for %@", trackID);
