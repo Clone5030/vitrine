@@ -1699,14 +1699,19 @@ static CGRect platterEdges(UIView *stockBar, UIView *host) {
     return CGRectInset([stockBar convertRect:stockBar.bounds toView:host], kPlatterInset, 0);
 }
 
+BOOL SGRTabBarKeepsMinimized(void) {
+    // At an iPad's width Spotify's own transition runs (followTransition in PlayerMorph.x).
+    return !SGRLegacyTabBarOn() && SGEnabled(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion() &&
+           sg_stockBar.window.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
+}
+
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     if (SGRLegacyTabBarOn()) return SGRLegacyTabBarInlineSlot(host, height);
     UIView *stockBar = sg_stockBar;
     UIView *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
     UIView *apartBar = stockBar ? objc_getAssociatedObject(stockBar, &kApartBarKey) : nil;
-    BOOL keepMinimizedActive = !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion();
     BOOL playerTransitionOrOpen = SGPlayerIsOpen() || SGPlayerTransitionEnds() > 0 || sg_playerMorphActive > 0;
-    BOOL stockHiddenAllowed = keepMinimizedActive && playerTransitionOrOpen && (stockBar.window != nil);
+    BOOL stockHiddenAllowed = SGRTabBarKeepsMinimized() && playerTransitionOrOpen && (stockBar.window != nil);
     if (!sg_minimized || !host || !bar.window || (!stockHiddenAllowed && (stockBar.hidden || stockBar.alpha < 0.01))) return CGRectNull;
     // Calculated from the bars' settled frames, never from live platter subview frames which moveFrom resets
     // to their pre-animation start rects before invoking SGRNowPlayingBarFollowTabBar.

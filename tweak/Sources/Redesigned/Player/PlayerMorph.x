@@ -9,7 +9,7 @@
 //
 // The morph rides on that progress, after Spotify's own, so taps, drags and canceled drags follow:
 //   the sheet   a rounded rect from the card's frame and radius to the screen's, filled with the
-//               field's color, under the player, showing at once;
+//               field's color, under the player, showing at once (in the player on 9.1.90 and later, followFrom:);
 //   the player  masked to the sheet, its content scaled and moved so its top left is the sheet's
 //               (sublayerTransform, and the frame's top moved to the sheet's; Spotify's gesture code
 //               reads back only the frame's height), its own background color lifted off meanwhile
@@ -41,6 +41,7 @@
 @end
 
 static const CGFloat kScreenRadiusFallback = 55;
+static const CGFloat kPlayerShownAt = 0.55;   // the player covers the minimized bar's glass sheet from here on
 static char kMorphCardDimKey;
 static char kMorphCardGlassKey;
 static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CGRect artworkInContainer) {
@@ -85,8 +86,7 @@ static UIImage *captureMiniContent(UIView *container, CGRect cardInContainer, CG
 }
 
 static UIImage *captureMiniContentBeforeTransition(id<UIViewControllerContextTransitioning> context) {
-    if (SGRReduceMotion() || !context || SGRLegacyTabBarOn() || !SGHidden(SGRKeyNavbarKeepMinimized)) return nil;
-    if (!SGRTabBarMinimized() || !SGRNowPlayingBarGlassPane()) return nil;
+    if (!context || !SGRPlayerMeetsMinimizedBar()) return nil;
     UIView *container = context.containerView;
     if (!container || container.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular) return nil;
     CGFloat radius = 0;
@@ -300,6 +300,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     UIView *_miniGlass;
     UIView *_fieldFill;
     UIView *_miniDim;
+    UIView *_playerFill;   // the glass sheet's color inside the player, standing in for the sheet while no glass shows
     CGFloat _lastGlassRadius;
     UIImageView *_miniContent;
     CGFloat _savedBarAlpha;
@@ -376,21 +377,22 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             if (_sheet && _sheet.superview != _sheetHost) {
                 [_sheetHost addSubview:_sheet];
             }
-            UIView *coverCarrier = _coverClip ?: _cover;
-            if (coverCarrier) {
-                if (!_coverHost) {
-                    _coverHost = [UIView new];
-                    _coverHost.userInteractionEnabled = NO;
-                    _coverHost.backgroundColor = UIColor.clearColor;
-                    [container insertSubview:_coverHost aboveSubview:overlay];
-                }
-                if (coverCarrier.superview != _coverHost) {
-                    [_coverHost addSubview:coverCarrier];
-                }
-            }
-            if (_sheetHost) syncHostLayer(self->_sheetHost.layer, overlay.layer);
-            if (_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);
+            _playerFill = [UIView new];
+            _playerFill.userInteractionEnabled = NO;
+            _playerFill.backgroundColor = _fieldFill.backgroundColor;
+            [overlay insertSubview:_playerFill atIndex:0];
         }
+    } else if (!_miniMorph) {
+        // Placed on screen by the display link, the sheet was a frame behind the player under a fast finger, a dark band over
+        // its top. In the player it moves and fades with it.
+        [_overlay insertSubview:_sheet atIndex:0];
+    }
+    UIView *coverCarrier = _coverClip ?: _cover;
+    if (coverCarrier && (_syncsHost || !_miniMorph)) {
+        _coverHost = [UIView new];
+        _coverHost.userInteractionEnabled = NO;
+        [_container insertSubview:_coverHost aboveSubview:_overlay];
+        [_coverHost addSubview:coverCarrier];
     }
     // Next turn, once every hook on the transition's start has run: a close's glass copies (BarTransition.x) exist by
     // then whichever hook runs first. At either end the strip sits in the stand-in at Spotify's own alpha, so the turn
@@ -495,9 +497,8 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     _spotifyAlpha = overlay.alpha;
 
     // _miniMorph runs only on Legacy Glass when minimized (main's behavior on iOS < 26) or on 9.1.90 with
-    // iOS 26 glass when "Stay minimized in player" is explicitly turned on and the bar is currently minimized.
-    BOOL keepMinimizedMorph = follows && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarKeepMinimized) &&
-                              SGRTabBarMinimized() && SGRNowPlayingBarGlassPane() != nil;
+    // iOS 26 glass when the bar is minimized and stays so.
+    BOOL keepMinimizedMorph = follows && SGRPlayerMeetsMinimizedBar();
     _miniMorph = (SGUseLegacyGlass() && SGRLegacyTabBarMinimized()) || keepMinimizedMorph;
     _syncsHost = keepMinimizedMorph;
 
@@ -607,11 +608,10 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
 
     if (_follows) {
         // Where Spotify's animation has the player now: its frame's model value is already the end. Not drawn yet (an
-        // open's first frame), it is at the bar and transparent.
+        // open's first frame), it is at the bar.
         CALayer *drawn = overlay.layer.presentationLayer;
         CGFloat defaultY = (_syncsHost && _closing) ? 0 : self.restY;
         _spotifyFrame = drawn ? drawn.frame : (CGRect){{_spotifyFrame.origin.x, defaultY}, _spotifyFrame.size};
-        _spotifyAlpha = drawn ? drawn.opacity : (_syncsHost && _closing ? 1.0 : 0.0);
     }
     CGRect full = container.bounds;
     CGRect sheet = lerpRect(_card, full, t);
@@ -642,11 +642,15 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
         }
 
+        // The sublayerTransform below moves the mask with the content, so the mask is the sheet in the player's own coordinates.
+        CGFloat safeScale = MAX(0.01, scale);
+        self->_mask.frame = CGRectMake(0, 0, sheet.size.width / safeScale, sheet.size.height / safeScale);
+        self->_mask.cornerRadius = radius / safeScale;
+
         CGFloat coverSX = 1, coverSY = 1, coverAvgScale = 1;
         CGRect coverSheetRect = sheet;
 
         if (self->_syncsHost) {
-            CGFloat safeScale = MAX(0.01, scale);
             CGPoint ap = overlay.layer.anchorPoint;
             CGPoint anchor = CGPointMake(size.width * ap.x, size.height * ap.y);
             CGFloat sx = (size.width > 0 && self->_spotifyFrame.size.width > 1) ? MAX(0.05, self->_spotifyFrame.size.width / size.width) : 1.0;
@@ -662,25 +666,27 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
 
             overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shiftLocal.x, shiftLocal.y, 0), scaleX, scaleY, 1);
 
-            // CALayer.mask is in overlay.layer's own bounds space (not sublayerTransform space), matching sheetInHost.
-            self->_mask.frame = sheetInHost;
-            self->_mask.cornerRadius = radiusInHost;
-            self->_mask.opacity = self->_closing ? ramp(0.08, 0.55, t) : 1.0;
+            self->_mask.opacity = self->_closing ? ramp(0.08, kPlayerShownAt, t) : 1.0;
 
             if (self->_sheetHost) syncHostLayer(self->_sheetHost.layer, overlay.layer);
             if (self->_coverHost) syncHostLayer(self->_coverHost.layer, overlay.layer);
 
             UIColor *opaqueColor = [self opaqueFieldColor:SGRPlayerField().fieldColor];
-            if (opaqueColor && ![opaqueColor isEqual:self->_fieldFill.backgroundColor]) self->_fieldFill.backgroundColor = opaqueColor;
-            self->_sheet.frame = sheetInHost;
-            self->_sheet.layer.cornerRadius = radiusInHost;
-            updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, t);
-            self->_sheet.alpha = 1;
-            if (self->_miniContent) {
-                CGFloat contentW = self->_card.size.width / sx;
-                CGFloat contentH = self->_card.size.height / sy;
-                self->_miniContent.frame = CGRectMake((sheetInHost.size.width - contentW) * 0.5, 0, contentW, contentH);
-                self->_miniContent.alpha = 1 - ramp(0, 0.18, t);
+            if (opaqueColor && ![opaqueColor isEqual:self->_fieldFill.backgroundColor]) self->_fieldFill.backgroundColor = self->_playerFill.backgroundColor = opaqueColor;
+            // Covers the same lag as in followFrom:.
+            self->_playerFill.frame = self->_mask.frame;
+            self->_sheet.hidden = t >= kPlayerShownAt;
+            if (!self->_sheet.hidden) {
+                self->_sheet.frame = sheetInHost;
+                self->_sheet.layer.cornerRadius = radiusInHost;
+                updateGlassSheet(self->_sheet, self->_miniGlass, self->_fieldFill, &self->_lastGlassRadius, radiusInHost, t);
+                self->_sheet.alpha = 1;
+                if (self->_miniContent) {
+                    CGFloat contentW = self->_card.size.width / sx;
+                    CGFloat contentH = self->_card.size.height / sy;
+                    self->_miniContent.frame = CGRectMake((sheetInHost.size.width - contentW) * 0.5, 0, contentW, contentH);
+                    self->_miniContent.alpha = 1 - ramp(0, 0.18, t);
+                }
             }
             self->_coverClip.frame = sheetInHost;
             self->_coverClip.layer.cornerRadius = radiusInHost;
@@ -696,13 +702,19 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             CGPoint shift = CGPointMake(target.x - middle.x + scale * middle.x, target.y - middle.y + scale * middle.y);
 
             overlay.layer.sublayerTransform = CATransform3DScale(CATransform3DMakeTranslation(shift.x, shift.y, 0), scale, scale, 1);
-            self->_mask.frame = CGRectMake(target.x, target.y, sheet.size.width, sheet.size.height);
-            self->_mask.cornerRadius = radius;
             self->_mask.opacity = 1;
             if (!self->_follows) overlay.alpha = ramp(0.08, 0.55, t);
 
-            self->_sheet.frame = sheet;
-            self->_sheet.layer.cornerRadius = radius;
+            BOOL inPlayer = self->_sheet.superview == overlay;
+            self->_sheet.frame = inPlayer ? self->_mask.frame : sheet;
+            self->_sheet.layer.cornerRadius = inPlayer ? 0 : radius;
+            if (self->_coverHost) {
+                syncHostLayer(self->_coverHost.layer, overlay.layer);
+                coverSheetRect = (CGRect){target, sheet.size};
+            }
+            // The first open makes the field after the sheet, which was black until then.
+            UIColor *fieldColor = SGRPlayerField().fieldColor;
+            if (fieldColor && !self->_miniMorph && ![fieldColor isEqual:self->_sheet.backgroundColor]) self->_sheet.backgroundColor = fieldColor;
             if (self->_miniMorph && SGUseLegacyGlass()) {
                 // Do NOT fade the entire sheet: it now contains real glass. Keep
                 // its corner radius and the overlay's clipping mask identical.
@@ -719,7 +731,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
                 self->_coverClip.frame = sheet;
                 self->_coverClip.layer.cornerRadius = radius;
             } else {
-                self->_sheet.alpha = self->_follows ? self->_spotifyAlpha : ramp(0, 0.15, t);
+                self->_sheet.alpha = inPlayer ? 1 : ramp(0, 0.15, t);
             }
         }
 
@@ -813,6 +825,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     [_sheetHost.layer removeAllAnimations];
     [_coverHost.layer removeAllAnimations];
     [_sheet removeFromSuperview];
+    [_playerFill removeFromSuperview];
     [_sheetHost removeFromSuperview];
     [_coverClip removeFromSuperview];
     [_cover removeFromSuperview];
@@ -831,6 +844,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
     _coverHost = nil;
     _miniGlass = nil;
     _fieldFill = nil;
+    _playerFill = nil;
     _miniDim = nil;
     _mask = nil;
     _lastFieldColor = nil;
@@ -891,6 +905,10 @@ static SGRPlayerMorph *morphFor(SPTBarOverlayPresentationTransition *transition,
 // has the player and morphs to match, so Spotify's frame, alpha and completion stay its own. It is let go once the
 // transition is no longer interactive and the player has no animation left and holds still a few frames.
 static const CFTimeInterval kGiveUp = 0.9;   // ticking with no move this long; UIKit's whole presentation runs about 0.5 s
+// The first open after a launch lays the player out for some 0.4 s on the main thread while the animation runs on the
+// render server: the morph was drawn at its start and its end only. An open waits at its start until two frames come this
+// close together after the main queue's first turn, and no longer than kHoldMost.
+static const CFTimeInterval kSteadyFrame = 0.04, kHoldMost = 1.5;
 static const float kCloseSpeed = 1.5;         // how much faster than Spotify's a close it runs on its own plays
 
 @interface SGRMorphFollower : NSObject
@@ -904,6 +922,7 @@ static const float kCloseSpeed = 1.5;         // how much faster than Spotify's 
 @property (nonatomic) CFTimeInterval settledSince;   // when it last moved or was driven by a finger, or began
 @property (nonatomic) CFTimeInterval lastTick;
 @property (nonatomic) BOOL sped;                     // the container's layer runs at kCloseSpeed until let go
+@property (nonatomic) CFTimeInterval heldSince;      // an open's animation waits at its start since then, 0 when it runs
 @property (nonatomic) BOOL closing, wasInteractive;
 @property (nonatomic) BOOL departed;                 // the player has been seen away from the bar
 @property (nonatomic) BOOL morphActive;
@@ -942,6 +961,14 @@ static void runAtSpeed(CALayer *layer, float speed) {
     CGFloat y = drawn ? drawn.frame.origin.y : (self.morph.syncsHost && self.closing ? 0 : rest);
     self.lastT = rest > 0 ? MIN(1, MAX(0, 1 - y / rest)) : 1;
     [self.morph apply:self.lastT];
+    CFTimeInterval now = CACurrentMediaTime();
+    if (self.heldSince) {
+        BOOL steady = self.lastTick && now - self.lastTick < kSteadyFrame;
+        self.lastTick = now;
+        if (!steady && now - self.heldSince < kHoldMost) return;
+        runAtSpeed(container.layer, 1);
+        self.heldSince = 0;
+    }
     BOOL interactive = self.context.isInteractive;
     // A close dragged by a finger runs faster from the moment it is let go.
     if (self.closing && self.wasInteractive && !interactive && !self.sped) {
@@ -963,7 +990,6 @@ static void runAtSpeed(CALayer *layer, float speed) {
     // would keep its glass buttons from drawing. Counted from the last move and over ticks only, so a stall of the main
     // thread before the slide (a cold open's first layout) does not use it up. On a host-synced open, wait until the
     // overlay actually leaves the bar before counting stillness so pre-flight ticks never drop the morph early.
-    CFTimeInterval now = CACurrentMediaTime();
     if (interactive || moved || !self.settledSince || now - self.lastTick > kGiveUp / 4) self.settledSince = now;
     self.lastTick = now;
     BOOL settled = self.still >= 3 && (!self.morph.syncsHost || self.closing || self.departed);
@@ -976,8 +1002,13 @@ static void runAtSpeed(CALayer *layer, float speed) {
     if (logged++ < 3) SGLog(@"player morph: let go after %.2f s still, %@", CACurrentMediaTime() - self.settledSince, wasSettled ? @"settled" : @"given up");
     [self.link invalidate];
     self.link = nil;
-    // Back to 1 from where its animations are, so a close Spotify has not finished does not jump back.
-    if (self.sped) runAtSpeed(self.container.layer, 1);
+    // A close Spotify has not finished goes on from where it is. Otherwise back to the real time, or the player's next
+    // animation starts late by the hold.
+    if (wasSettled || !self.closing) {
+        CALayer *layer = self.container.layer;
+        layer.speed = 1;
+        layer.beginTime = layer.timeOffset = 0;
+    } else if (self.sped) runAtSpeed(self.container.layer, 1);
     // Whether a close in a Jam ends at t 0: Spotify parks the player at its bar frame's top, the strip's, and restY is the card's.
     if (self.closing && self.morph.masksStrip) {
         static dispatch_once_t once;
@@ -1041,8 +1072,6 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     if (!overlay || overlay.superview != container) return;
     SGRMorphFollower *old = objc_getAssociatedObject(transition, &kFollowerKey);
     [old finish];
-    SGRMorphFollower *active = sg_activeFollower;
-    if (active && active != old && active.overlay == overlay && active.morph.syncsHost) [active finish];
     SGRPlayerMorph *morph = [[SGRPlayerMorph alloc] initWithContainer:container overlay:overlay bar:ivarOf(transition, "npbSnapshotView") barRest:CGRectZero follows:YES];
     if (!morph) return;
     morph.closing = !to.isBeingPresented;
@@ -1069,6 +1098,9 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     if (follower.closing && !context.isInteractive) {
         runAtSpeed(container.layer, kCloseSpeed);
         follower.sped = YES;
+    } else if (!follower.closing && !context.isInteractive) {
+        runAtSpeed(container.layer, 0);
+        follower.heldSince = CACurrentMediaTime();
     }
     follower.link = [CADisplayLink displayLinkWithTarget:follower selector:@selector(tick:)];
     follower.link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
@@ -1076,6 +1108,14 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
     objc_setAssociatedObject(transition, &kFollowerKey, follower, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sg_activeFollower = follower;
     [follower tick:follower.link];
+    if (follower.heldSince) {
+        // Two ticks can come right after each other before the layout, so they count from the next turn.
+        follower.link.paused = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            follower.lastTick = 0;
+            follower.link.paused = NO;
+        });
+    }
     static NSUInteger logged;
     if (logged++ < 3) SGLog(@"player morph: follows CompactOverlayTransition (%@)", to.isBeingPresented ? @"open" : @"close");
 }
@@ -1083,7 +1123,6 @@ static void followTransition(id transition, id<UIViewControllerContextTransition
 static void finishActiveFollowerForContext(id<UIViewControllerContextTransitioning> context) {
     SGRMorphFollower *active = sg_activeFollower;
     if (!active || !context) return;
-    if (!active.morph.syncsHost) return;
     UIView *toView = [context viewForKey:UITransitionContextToViewKey];
     UIView *fromView = [context viewForKey:UITransitionContextFromViewKey];
     if (active.overlay == toView || active.overlay == fromView) [active finish];

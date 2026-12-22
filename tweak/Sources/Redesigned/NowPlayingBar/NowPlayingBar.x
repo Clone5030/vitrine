@@ -95,6 +95,10 @@ UIView *SGRNowPlayingBarGlassPane(void) {
     return sg_cardGlass.window ? sg_cardGlass : nil;
 }
 
+BOOL SGRPlayerMeetsMinimizedBar(void) {
+    return SGRTabBarKeepsMinimized() && SGRTabBarMinimized() && SGRNowPlayingBarGlassPane() != nil;
+}
+
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     UIView *glass = sg_cardGlass;
     if (!glass.superview || !glass.window || !host) return CGRectNull;
