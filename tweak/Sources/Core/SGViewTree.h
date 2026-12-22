@@ -33,6 +33,10 @@ UIView *SGFindRemembered(UIView *root, const void *key, BOOL (^match)(UIView *vi
 void SGFindRememberedAll(UIView *root, NSUInteger count, const void *const keys[], BOOL (^match)(NSUInteger i, UIView *view), UIView *__strong out[]);
 // SGFindRemembered for the first view whose accessibility identifier starts with `prefix`.
 UIView *SGFindIdentifier(UIView *root, NSString *prefix, const void *key);
+// The view that draws what list cell `cell` shows, which from iOS 26 is not always in it: Spotify can draw a cell's
+// content in the page, over the list, and leave a LiquidGlass.ElevatedContentProxyView in the cell that holds it and
+// gives it the cell's frame (the playlist's action row on 9.1.90 and 9.2.10). `cell` itself otherwise.
+UIView *SGCellContent(UIView *cell);
 // SGFindRememberedAll for `count` identifier prefixes.
 void SGFindIdentifiers(UIView *root, NSUInteger count, NSString *const prefixes[], const void *const keys[], UIView *__strong out[]);
 

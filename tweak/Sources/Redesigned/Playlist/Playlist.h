@@ -15,7 +15,7 @@
 //     PlaylistLiked.x   the covers of Liked Songs, Local Files and the songs liked by one artist, which Spotify's
 //                       headers have none of: their pictures, and each header's height made room for one
 //     PlaylistRows.x    the track rows on the field with no surface of their own, rounded artwork, a
-//                       hairline between them, and the curation pills collapsed
+//                       hairline between them, and the curation pills collapsed unless Glass playlist chips is on
 //     PlaylistMenu.x    Sort and Mix, the two of the curation pills the ⋯ menu does not already offer,
 //                       put on that menu's own sheet
 //
@@ -30,6 +30,8 @@ SGRSearchDock *SGRPlaylistSearchDock(UIViewController *controller);
 extern NSString *const SGRPlaylistListIdentifier;
 // PlaylistMenu.x. The row of curation pills over the first track (own-playlist/01.txt:33).
 extern NSString *const SGRPlaylistCurationIdentifier;
+// That row where `cell` is the one it belongs to, else nil.
+UIView *SGRPlaylistCurationIn(UIView *cell);
 // The page keeps the curation row the cell `cell` is laying out, so the ⋯ sheet has Spotify's own Sort and
 // Mix buttons to fire once the list has scrolled past them. Does nothing for any other cell.
 void SGRPlaylistTakeCuration(UIView *cell);

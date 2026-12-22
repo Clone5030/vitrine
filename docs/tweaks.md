@@ -856,14 +856,14 @@ Redesigned:
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
                   Play capsule taking its glyph and its word from Spotify's own button, and Add or Download when Spotify supplies them), the find bar
-                  and the curation pills collapsed on iOS 26 and later, and the track rows on the field with a hairline
-                  between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
+                  and the curation pills collapsed on iOS 26 and later (Glass playlist chips keeps them), and the track
+                  rows on the field with a hairline between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
                   are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons.
                   Glass playlist chips (the Library page of Mod Settings from iOS 26, `spotifyglass.redesign.playlist.glassChips`,
                   off until switched on, read at launch) puts Liked Songs' genres on Liquid Glass, padded as the
-                  library's filter chips are, and a playlist's Add, Mix, Video and Edit where the row still shows, as it
-                  does on Spotify 9.2.10 (PlaylistChipsGlass.x). A picked genre stays Spotify's solid green; the ✕
+                  library's filter chips are, and keeps a playlist's row of Add, Mix, Video and Edit, on glass too
+                  (PlaylistChipsGlass.x). A picked genre stays Spotify's solid green; the ✕
                   that clears it and "Make this a playlist" are glass. Picking or clearing, the picked genre slides to
                   its place on one spring with the button riding after it, and a cleared one fades from green to glass.
                   Right to left, the genres' widths, places and motion stay Spotify's.

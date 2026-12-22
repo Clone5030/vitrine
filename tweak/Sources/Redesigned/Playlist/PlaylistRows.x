@@ -11,7 +11,8 @@
 // the Kit's would be cut off by the box the element framework measured for it.
 //
 // The playlist action row keeps its measured height below iOS 26 so its glass chips can draw and respond
-// to taps. On iOS 26 and later it collapses, with the actions available from the playlist's ⋯ menu.
+// to taps. On iOS 26 and later it collapses, with the actions available from the playlist's ⋯ menu, unless Glass
+// playlist chips is on, which shows the row on glass (PlaylistChipsGlass.x).
 // The menu uses Spotify's own controls on both paths.
 //
 // Not every cell of the list is a track row. Under the tracks Spotify puts the extender -- Recommended
@@ -27,7 +28,9 @@
 // page margin.
 static const CGFloat kHairlineGap = 12;
 
-static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey, kToolbarKey;
+static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey;
+// Whether the action row closes up, as of launch.
+static BOOL sCollapsesActions;
 
 @interface SGRRowArtHolder : NSObject
 @property (nonatomic, weak) UIView *view;
@@ -116,10 +119,14 @@ static BOOL applyRow(UIView *cell) {
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewLayoutAttributes *result = %orig;
-    if (SGBelowiOS26()) return result;
-    if (!SGRFindByIdentifier((UIView *)self, SGRPlaylistCurationIdentifier, &kToolbarKey)) return result;
+    // A track row, remembered on its cell, is not searched for the action row.
+    if (!sCollapsesActions || rowIn((UIView *)self) || !SGRPlaylistCurationIn((UIView *)self)) return result;
     result.size = CGSizeMake(result.size.width, 0);
-    ((UIView *)self).clipsToBounds = YES;
+    // Drawn outside the cell, the row is not cut off with it, and Spotify 9.1.90 leaves it on screen once the closed
+    // cell is hidden (simulator, 2026-12-22). The cell itself is reused for other rows, so it is only clipped.
+    UIView *content = SGCellContent((UIView *)self);
+    if (content == (UIView *)self) content.clipsToBounds = YES;
+    else SGRConceal(content);
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign playlist: curation pills asked for a height, answered 0"); });
     return result;
@@ -140,6 +147,7 @@ static BOOL applyRow(UIView *cell) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    sCollapsesActions = !SGBelowiOS26() && !SGHidden(SGRKeyPlaylistGlassChips);
     %init;
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell", @"SPTEncoreSwipeableTableViewCell"]);
 }

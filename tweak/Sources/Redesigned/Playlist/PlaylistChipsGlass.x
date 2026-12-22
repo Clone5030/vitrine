@@ -28,9 +28,8 @@
 // Right to left, the genres keep Spotify's widths, places and motion, and only the material changes.
 //
 // A playlist's Add, Video, Edit... are ToolbarChipControls over a thin dark blur, and Mix is a capsule over Spotify's
-// frosted view; both keep their own 12 and 16pt padding, and only the material changes. PlaylistRows.x collapses that
-// row by its identifier; on Spotify 9.2.10 it is a Reprise_ActionsBarKit.ActionsBarView with none, and stays
-// (simulator tree, 2026-12-22).
+// frosted view; both keep their own 12 and 16pt padding, and only the material changes. PlaylistRows.x
+// closes that row up while this switch is off, and leaves it while it is on.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"

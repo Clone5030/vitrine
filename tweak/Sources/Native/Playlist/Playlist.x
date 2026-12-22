@@ -235,14 +235,29 @@ static void applyBackdrop(UIView *layout) {
 
 // The pills are a cell of the track list. ListUXPlatform_LayoutKit.ListLayout gives every item its
 // height, so a cell can only close up where the layout asks it how tall it wants to be; if it
-// never asks, the log stays quiet and the pills stay.
+// never asks, the log stays quiet and the pills stay. The row has the identifier on 9.1.90 and only the class on
+// 9.2.10 (simulator trees, 2026-12-22).
+static BOOL isPillsRow(UIView *view) {
+    return [view.accessibilityIdentifier hasPrefix:@"PlaylistCuration.Row.CurationActionsToolbar"]
+        || SGClassNamed(view.class, @"DefaultToolbarElementUI");
+}
+
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UICollectionViewLayoutAttributes *result = %orig;
-    if (!SGHidden(SGHidePlaylistPills)
-        || !SGFindIdentifier((UIView *)self, @"PlaylistCuration.Row.CurationActionsToolbar", &kPillsKey)) return result;
+    if (!SGHidden(SGHidePlaylistPills)) return result;
+    UIView *content = SGCellContent((UIView *)self);
+    if (!SGFindRemembered(content, &kPillsKey, ^BOOL(UIView *v) { return isPillsRow(v); })) return result;
     result.size = CGSizeMake(result.size.width, 0);
-    ((UIView *)self).clipsToBounds = YES;
+    // Drawn outside the cell, the row is not cut off with it, and Spotify 9.1.90 leaves it on screen once the closed
+    // cell is hidden (simulator, 2026-12-22). The cell itself is reused for other rows, so it is only clipped.
+    if (content == (UIView *)self) {
+        content.clipsToBounds = YES;
+    } else {
+        if (!content.layer.mask) content.layer.mask = [CALayer layer];
+        content.userInteractionEnabled = NO;
+        content.accessibilityElementsHidden = YES;
+    }
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"playlist pills: asked for a height, answered 0"); });
     return result;
