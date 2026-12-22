@@ -12,16 +12,19 @@
 // Actions: spatial (the Spatial voice row tapped), toggle=<section>.<row> (that row's switch flipped the way a tap
 // does), pop, dump (the rows, the header's height and what VoiceOver reads on the preview, to the log), lag (how far
 // the disc on screen trails the head over the next 3 s, to the log), lines (how the Sing card's lines move over the
-// next 5 s: the frames where they jump back or ahead, to the log).
+// next 5 s: the frames where they jump back or ahead, to the log), scroll[=<points further>] (the Voice model section scrolled to), choose=<SGSingModelKind> and press=<a card button's title, _ for a space>
+// (a tap on that card, after scroll).
 // The Sing page's card: state=<SGSingState number> (Sing on for the states that are on), level=<0 to 2>, playing,
 // paused=<MB> (no model, a stopped download that kept that much), title=<text> (the track's title, _ for a space), none (no track
 // and none ever played), last (no track, Holocene the last one played), chunk=<ms> (the engine's tenths moving on in
-// renders this long), busy (the main thread held up to 30 ms at a time).
+// renders this long), model=<SGSingModelKind>, waiting, checking, failed (the last download), others=<MB> (the models
+// not chosen), busy (the main thread held up to 30 ms at a time).
 #import <CoreMotion/CoreMotion.h>
 #import <objc/runtime.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Sing/Sing.h"
 
@@ -35,6 +38,8 @@ extern double sg_renderChunk;
 extern NSString *sg_trackTitle;
 extern long sg_newestTenth;
 extern BOOL sg_noTrack;
+extern BOOL sg_waiting, sg_checking, sg_failed;
+extern long long sg_otherBytes;
 extern double sg_sentYaw;
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
@@ -152,7 +157,14 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         else if ([arg hasPrefix:@"paused="]) {
             sg_singState = SGSingStateNoModel;
             sg_pausedBytes = [arg substringFromIndex:7].longLongValue * 1000 * 1000;
-        } else if ([arg isEqualToString:@"playing"]) sg_playing = YES;
+        } else if ([arg hasPrefix:@"model="]) [store setInteger:[arg substringFromIndex:6].integerValue forKey:SGKeySingModel];
+        else if ([arg isEqualToString:@"waiting"]) sg_waiting = YES;
+        else if ([arg isEqualToString:@"checking"]) sg_checking = YES;
+        else if ([arg isEqualToString:@"failed"]) {
+            sg_singState = SGSingStateNoModel;
+            sg_failed = YES;
+        } else if ([arg hasPrefix:@"others="]) sg_otherBytes = [arg substringFromIndex:7].longLongValue * 1000 * 1000;
+        else if ([arg isEqualToString:@"playing"]) sg_playing = YES;
         else if ([arg hasPrefix:@"chunk="]) sg_renderChunk = [arg substringFromIndex:6].doubleValue / 1000;
         else if ([arg hasPrefix:@"title="]) sg_trackTitle = [[arg substringFromIndex:6] stringByReplacingOccurrencesOfString:@"_" withString:@" "];
         else if ([arg isEqualToString:@"none"] || [arg isEqualToString:@"last"]) {
@@ -194,7 +206,7 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
     if ([verb isEqualToString:@"spatial"]) {
-        [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]];
+        [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:3]];
     } else if ([verb isEqualToString:@"toggle"]) {
         NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
         UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue]];
@@ -203,6 +215,31 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         UISwitch *toggle = switches.firstObject;
         [toggle setOn:!toggle.on animated:YES];
         [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+    } else if ([verb isEqualToString:@"choose"] || [verb isEqualToString:@"press"]) {
+        // On the Voice model card, scrolled to before: a segment chosen or a button pressed the way a tap does.
+        BOOL choose = [verb isEqualToString:@"choose"];
+        NSString *title = [value stringByReplacingOccurrencesOfString:@"_" withString:@" "];
+        NSMutableArray *found = [NSMutableArray array];
+        findViews([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]], choose ? UISegmentedControl.class : UIButton.class, found);
+        for (UIControl *control in found) {
+            if (choose) {
+                ((UISegmentedControl *)control).selectedSegmentIndex = value.integerValue;
+                [control sendActionsForControlEvents:UIControlEventValueChanged];
+                continue;
+            }
+            UIButton *button = (UIButton *)control;
+            NSString *shown = (button.configuration.attributedTitle ?: [button attributedTitleForState:UIControlStateNormal]).string;
+            if (![shown isEqualToString:title]) continue;
+            [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+        }
+        NSLog(@"[harness] %@: %lu controls", action, (unsigned long)found.count);
+    } else if ([verb isEqualToString:@"scroll"]) {
+        // The Voice model section's header at the top of what shows.
+        // Under the pinned card; at the accessibility sizes the card scrolls away with the rows.
+        CGFloat lead = SGAccessibilityTextSize() ? 0 : table.tableHeaderView.bounds.size.height;
+        CGFloat y = [table rectForSection:1].origin.y - table.adjustedContentInset.top - lead;
+        [table setContentOffset:CGPointMake(0, y + value.doubleValue) animated:NO];
+        NSLog(@"[harness] section %@ inset %.0f lead %.0f, scrolled to %.0f", NSStringFromCGRect([table rectForSection:1]), table.adjustedContentInset.top, lead, y);
     } else if ([verb isEqualToString:@"lag"]) {
         // How far the disc drawn on screen trails the head's last angle, read every frame for 3 s: the mean and the
         // largest gap in degrees, and the mean as time at the head's speed then.

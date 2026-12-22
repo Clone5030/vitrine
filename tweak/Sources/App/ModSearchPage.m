@@ -152,7 +152,7 @@ static void appendEntry(NSMutableArray<SGModSearchEntry *> *entries, SGModRow *r
     if (!title.length) return;
     SGModSearchEntry *entry = [SGModSearchEntry new];
     entry.title = title;
-    NSArray<NSString *> *path = alias ? [parents arrayByAddingObject:row.title] : parents;
+    NSArray<NSString *> *path = alias && ![parents.lastObject isEqualToString:row.title] ? [parents arrayByAddingObject:row.title] : parents;
     entry.breadcrumb = joined(path);
     entry.normalizedTitle = normalized(SGL(title));
     entry.normalizedEnglish = normalized(title);

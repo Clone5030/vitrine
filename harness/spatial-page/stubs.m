@@ -12,6 +12,9 @@
 SGSingState sg_singState = SGSingStateOff;
 long long sg_pausedBytes;
 BOOL sg_playing;
+// The voice model's: error, waiting, checking and others=<MB> on the launch line.
+BOOL sg_waiting, sg_checking, sg_failed;
+long long sg_otherBytes;
 static float sg_level = 0.15f;
 
 NSString *const SGSingChangedNotification = @"SGSingChangedNotification";
@@ -86,13 +89,13 @@ SGSingModelState SGSingModelCurrentState(void) {
     return sg_singState == SGSingStateDownloading ? SGSingModelDownloading : sg_singState == SGSingStateNoModel ? SGSingModelMissing : SGSingModelReady;
 }
 double SGSingModelProgress(void) { return 0.42; }
-BOOL SGSingModelWaitingForNetwork(void) { return NO; }
-BOOL SGSingModelChecking(void) { return NO; }
+BOOL SGSingModelWaitingForNetwork(void) { return sg_waiting; }
+BOOL SGSingModelChecking(void) { return sg_checking; }
 BOOL SGSingModelOverCellular(void) { return NO; }
 void SGSingDownloadModelOverCellular(void) {}
 long long SGSingModelPausedBytes(void) { return SGSingModelCurrentState() == SGSingModelMissing ? sg_pausedBytes : 0; }
-NSString *SGSingModelError(void) { return nil; }
-NSString *SGSingModelSizeText(void) { return @"210.4 MB"; }
+NSString *SGSingModelError(void) { return sg_failed ? @"The request timed out." : nil; }
+NSString *SGSingModelSizeText(void) { return SGSingModelSizeTextOf(SGSingChosenModel()); }
 // `-update 1` on the launch line: the old model in place, its update not downloaded.
 BOOL SGSingModelUpdateAvailable(void) { return SGSingModelCurrentState() == SGSingModelReady && [NSUserDefaults.standardUserDefaults boolForKey:@"update"]; }
 BOOL SGSingModelUpdateDownloading(void) { return NO; }
@@ -105,7 +108,7 @@ void SGSetSingChosenModel(SGSingModelKind kind) { [NSUserDefaults.standardUserDe
 NSString *SGSingModelSizeTextOf(SGSingModelKind kind) { return @[@"210.4 MB", @"30.8 MB", @"21.9 MB"][kind]; }
 float SGSingInstrument(NSString *key) { NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:key]; return stored ? stored.floatValue : 1; }
 void SGSetSingInstrument(NSString *key, float level) { [NSUserDefaults.standardUserDefaults setFloat:level forKey:key]; }
-long long SGSingOtherModelsBytes(void) { return 0; }
+long long SGSingOtherModelsBytes(void) { return sg_otherBytes; }
 void SGSingDeleteOtherModels(void) {}
 NSArray<NSString *> *SGSingComputeUnitNames(void) { return @[@"Automatic", @"CPU only"]; }
 BOOL SGSingOSSupported(void) { return YES; }

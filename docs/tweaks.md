@@ -512,8 +512,8 @@ Shared:
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by
                   file over Wi-Fi unless cellular is allowed,
                   a stop keeping what came in for the next download to carry on from; the 489 MB model downloaded
-                  before is kept and loaded on the CPU alone until this one is in (the Voice model row then reads
-                  Update available), and deleted as its download ends or at a launch that finds both
+                  before is kept and loaded on the CPU alone until this one is in (the Voice model card then
+                  offers Update), and deleted as its download ends or at a launch that finds both
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
@@ -1424,10 +1424,11 @@ and the rest traced live from the engine's loudness, Karaoke running on the play
 from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Spatial voice
 (where the iPhone reads headphone motion; a page of its own, reading out On or Off, with a live preview at its top that
 follows the head through AirPods, or sways gently without them and holds still under Reduce Motion, a line under it
-saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Best quality,
-Light and Instruments, a checkmark against the chosen one, each with its size; then the chosen model's download, Paused and Checking
-among its states, and its removal; and Remove the other models, with their size, while one not chosen, or the old
-model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
+saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
+Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
+voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
+Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
+chosen, or the old model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
 Keep backing vocals; Rest in long breaks), with Instruments chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main

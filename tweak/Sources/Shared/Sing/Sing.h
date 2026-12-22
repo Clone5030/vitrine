@@ -11,6 +11,7 @@
 //                         chain), Spotify's clock and seeks kept true to what plays, the heat, what Sing is doing,
 //                         and the head's turn for spatial voice (Shared/HeadGestures' motion)
 //     SingSettings.m      the Sing page, and Spatial voice's under it
+//     SGSingModelPicker.m the Sing page's Voice model: a segmented control over one card for the model chosen
 //     SGSingCard.m        the Sing page's card: the song, Sing's state, the vocals and the rest traced live, the level
 //     SGSpatialPreview.m  the Spatial voice page's preview: the voice in front of the listener on a field of dots,
 //                         turned by the head the way the audio is

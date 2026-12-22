@@ -11,6 +11,23 @@ second while the preview listens; it also answers Motion & Fitness's permission 
     xcrun simctl io <udid> screenshot shot.png
 
 Other agents use the simulator too: make a device of your own (`xcrun simctl create`) and address it by UDID.
+
+The Karaoke page (Sing in the code) also has a Voice model card, where the user picks, downloads and removes the model
+that takes the voice out of a song. This opens the page scrolled to that card, with Instruments chosen and its download
+paused at 12 MB:
+
+    xcrun simctl launch <udid> com.vojta.spatialpageharness model=2 paused=12 scroll
+
+- `scroll` brings the card on screen. Without it the page opens at the top.
+- `model=` is the model chosen: 0 Best quality (used when `model=` is left out), 1 Light, 2 Instruments.
+- The card shows the model downloaded unless one of these is given: `state=1` not downloaded, `state=2` downloading,
+  `state=2 waiting` for a network, `state=2 checking` the finished files, `paused=<MB>` paused with that much
+  in, `failed` the last try failed, `-update 1` an update to download. The `state` numbers are `SGSingState`'s in
+  `Shared/Sing/Sing.h`.
+- `others=<MB>` is the size on the phone of the two models not chosen, together. It shows Remove the other models.
+- After `scroll`, `choose=<0 to 2>` picks a model as a tap on its segment does, and `press=<title>` taps the card's
+  button with that title, `_` for each space: `press=Remove_voice_model`.
+
 `main.m` lists the setup words (`on`, `allowed`, `denied`, `head=sweep`, `head=<degrees>`, `width=<points>`,
 `slow`) and the actions, played one every 0.7 s from 1 s in: `spatial` opens the page, `toggle`, `pop`, and `dump`,
 which logs the rows, the header's size and what VoiceOver reads on the preview, and `lag`, which reads the disc on
