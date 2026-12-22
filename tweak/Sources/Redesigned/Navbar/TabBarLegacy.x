@@ -2158,10 +2158,13 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
     // When compact mode is active on either the tab bar or mini player, match iOS 26's 48pt visible circle
     // (56pt hit target with 4pt quiet glass inset) at symmetric 28pt visual outer margins.
     BOOL compactSizing = SGRIsMinimizedCircleCompact();
-    // Bottom Search owns its row; the general compact tab setting sizes the other tabs.
-    CGFloat targetCompactSide = searchMode ? kBottomSearchSide : (compactSizing ? 56 : kNavCompactCircleSide);
-    CGFloat normalCompactEdge = compactSizing ? kNavGlassMargin + 8 : kNavGlassMargin + 5;
-    CGFloat compactEdge = searchMode ? (sg_minimized ? 21 : kBottomSearchMargin) : normalCompactEdge;
+    // Bottom Search and the minimized player share the same 48 pt controls across tabs. Not tied to sg_minimized: the
+    // expanding capsule starts from this same circle.
+    BOOL matchPlayerSizing = searchMode || SGHidden(SGRKeyBottomSearch);
+    CGFloat targetCompactSide = matchPlayerSizing ? kBottomSearchSide : (compactSizing ? 56 : kNavCompactCircleSide);
+    // The compact circle's visible edge matches the player card's 28 pt trailing margin.
+    CGFloat normalCompactEdge = compactSizing ? kNavGlassMargin + (matchPlayerSizing ? 12 : 8) : kNavGlassMargin + 5;
+    CGFloat compactEdge = searchMode && !sg_minimized ? kBottomSearchMargin : normalCompactEdge;
     CGRect card = SGRNowPlayingCardFrameIn(host, NULL);
     CGFloat side = compact ? MIN(targetCompactSide, platter.size.height)
                            : MIN(CGRectIsNull(card) ? kNavCircleSide : card.size.height, platter.size.height);
@@ -2175,7 +2178,7 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
     CGFloat leadSide = MIN(targetCompactSide, platter.size.height);
     CGRect compactLead = CGRectMake(compactEdge,
                                    CGRectGetMidY(platter) - leadSide / 2, leadSide, leadSide);
-    CGRect quietCircle = searchMode ? compactLead : CGRectInset(compactLead, 4, 4);
+    CGRect quietCircle = matchPlayerSizing ? compactLead : CGRectInset(compactLead, 4, 4);
     if (wideSearch) sg_trailFrame = wideSearchSlot(host, platter);
     else if (searchMode && sg_minimized) sg_trailFrame = CGRectMake(CGRectGetWidth(host.bounds) - compactMargin - side, circleY, side, side);
     else if (!trailSource) sg_trailFrame = CGRectZero;
@@ -2211,8 +2214,9 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
         [trail setOutwardRefractionGuardOnLeft:NO];
     }
     [lead setCompactSizing:YES];
-    [lead setBottomSearchSizing:searchMode];
+    [lead setBottomSearchSizing:matchPlayerSizing];
     [trail setCompactSizing:compact];
+    [trail setBottomSearchSizing:compact && matchPlayerSizing];
     UIView *leadSource = leavingSearch ? (sourceForItem(bar, lead.item) ?: bar.lastNonSearchSource) : bar.lastNonSearchSource;
     CGRect leadOrigin = tabOriginFrame(bar, leadSource, platter, apartFrame, leadSide);
     if (enteringSearch && !wasCompact && !CGRectIsEmpty(leadOrigin) && UIView.inheritedAnimationDuration > 0) {
