@@ -320,7 +320,7 @@ typedef struct {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionEndedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsTextDidChangeNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGLyricsRomanisedDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGLyricsDisplayDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationsChanged) name:SGLyricsTranslationsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
@@ -818,20 +818,28 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _browsing = NO;
     _scroll.contentOffset = CGPointZero;
     _builtWidth = self.bounds.size.width;
-    CGFloat width = _builtWidth - 2 * _margin;
-    if (width <= 0) return;
+    if (_builtWidth <= 2 * _margin) return;
     _font = [UIFont systemFontOfSize:_fontSize weight:UIFontWeightBold];
-    SGKaraokeStyle *style = _style = [self styleNow];
+    _style = [self styleNow];
+    [self measure:_style then:^(NSArray<NSNumber *> *tops, NSArray<NSNumber *> *rooms) {
+        [self takeTops:tops rooms:rooms];
+        [self placeLinesAnimated:NO];
+    }];
+}
+
+// Measures the song in the style, and finds its rhymes, off the main thread, then hands the answer over.
+- (void)measure:(SGKaraokeStyle *)style then:(void (^)(NSArray<NSNumber *> *tops, NSArray<NSNumber *> *rooms))done {
     NSArray<SGKaraokeLine *> *lines = _lines;
-    CGFloat gap = _lineGap;
+    CGFloat width = _builtWidth - 2 * _margin, gap = _lineGap;
     NSUInteger build = _build;
+    BOOL rhyming = SGFlag(SGKeyLyricsRhymes, NO);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
         NSArray<NSNumber *> *rooms;
         NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap, &rooms);
+        if (rhyming) style.rhymes = SGLyricsRhymes(lines);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (build != self->_build) return;   // the song or the width moved on meanwhile
-            [self takeTops:tops rooms:rooms];
-            [self placeLinesAnimated:NO];
+            done(tops, rooms);
         });
     });
 }
@@ -859,17 +867,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     [self offerExtras];
     if (!_lines || !_tops || _builtWidth <= 0) return;   // the next build picks the style up
     SGKaraokeStyle *style = [self styleNow];
-    NSArray<SGKaraokeLine *> *lines = _lines;
-    CGFloat width = _builtWidth - 2 * _margin, gap = _lineGap;
-    NSUInteger build = ++_build;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
-        NSArray<NSNumber *> *rooms;
-        NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap, &rooms);
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (build != self->_build) return;
-            [self showStyle:style tops:tops rooms:rooms];
-        });
-    });
+    _build++;
+    [self measure:style then:^(NSArray<NSNumber *> *tops, NSArray<NSNumber *> *rooms) {
+        [self showStyle:style tops:tops rooms:rooms];
+    }];
 }
 
 // SGKaraokeLineTops' answer: the lines' tops, and the stack's end apart from them.

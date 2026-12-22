@@ -12,6 +12,11 @@ UIColor *SGRAccentColor(void) { return nil; }
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
+BOOL SGPlayerIsOpen(void) { return YES; }
+double SGPlayerSpeed(void) { return 1; }
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"spotifyglass.coveringWindow";
+BOOL SGRCoveredByWindow(UIView *view) { return NO; }
+void SGRSetSheetPaintRoot(UIView *root) {}
 
 void SGRPlayFeedback(NSInteger feedback) {}
 void SGPlayFeedback(NSInteger feedback) {}

@@ -27,7 +27,8 @@
     scripts/                    pipeline.sh (build + inject), build-extension.sh (the widget extension, without an
                                 Xcode project), merge-appintents.py (the widget's intents into Spotify's), insert-dylib.py (a load command into
                                 Spotify's extensions), install.sh (sign + install), record-trees.py, record-session.py,
-                                dump-log.sh, extract-flags.py, check-layers.sh (the one-way imports between layers),
+                                dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
+                                Pronouncing Dictionary), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
@@ -146,7 +147,9 @@ Shared:
                   times (KaraokeTiming.m, which splits Thai, Lao, Khmer and Burmese at the system's dictionary words), which line to name where two voices sing at once (the one that came in first,
                   for the lock screen and the Live Activity), a line in another alphabet in Latin letters, offline by Apple's
                   transforms, kanji read the Japanese way in a song with kana (Romanise.m; checked on the simulator by
-                  harness/lyrics' -romanise), and the Lyrics page's parts. Lines are kept in time order
+                  harness/lyrics' -romanise), the search for the words that rhyme, which the redesign's lyrics view colors when the
+                  Lyrics page's Highlight rhymes is on (Rhymes.m: English lyrics, on the phone, from the table Rhymes.bin that
+                  scripts/make-rhymes.py makes; checked on the Mac by harness/rhymes/), and the Lyrics page's parts. Lines are kept in time order
                   whatever order a source lists them in. The Lyrics page's Delay (Timing, 0 to 1000 ms, either look)
                   shows every line that much later than the song, for Bluetooth headphones: whatever times lines
                   against the position takes it off first (the redesign's lyrics view and its word sweep, the lock
@@ -792,6 +795,11 @@ Redesigned:
                   (LyricsText.h). With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
+                  With the Lyrics page's Highlight rhymes on (`spotifyglass.lyricsRhymes`, off by default), words of
+                  English lyrics that rhyme share one of six colors, each on a chip of it: the ends of lines at most
+                  four apart, or two where they only nearly rhyme (time, line), and the words inside those lines that
+                  fully rhyme with them. They are found with the lines' measuring, off the main thread, and the
+                  chips are plain layers with no work per frame.
                   A word held 0.9 s or more glows and its letters rise in a wave as the sweep reaches
                   them. With the Lyrics page's Show backing vocals on cue on (`spotifyglass.redesign.lyrics.backingOnCue`,
                   off by default), a backing vocal's row is out of the stack until 0.6 s before its first word, grows
@@ -1340,7 +1348,7 @@ its own list of tabs. Lyrics, on the main page of its own: in the redesign a liv
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
 the redesign also which of the lyrics, their pronunciation and their translation is set largest, Romanized lyrics
-(applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
+and Highlight rhymes (both applied at once), and the translation's language. Karaoke, under either look, on the main page and as the first row of Lyrics, the row reading out On,
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider

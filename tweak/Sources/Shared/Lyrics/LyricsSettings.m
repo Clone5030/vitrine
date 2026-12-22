@@ -64,22 +64,26 @@ SGModRow *SGLyricsTranslationLanguageRow(void) {
     return row;
 }
 
-// Only the redesign's lyrics view draws it, and every one there is redrawn as the switch flips.
-SGModRow *SGLyricsRomanisedRow(void) {
-    SGModRow *row = SGOptionRow(@"Romanized lyrics", @"Lines in other alphabets, again in Latin letters", SGKeyLyricsRomanised);
+// Only the redesign's lyrics view draws these, and every one there is redrawn as the switch flips.
+static SGModRow *redrawsLyrics(SGModRow *row) {
     row.changed = ^(BOOL on) {
-        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRomanisedDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDisplayDidChangeNotification object:nil];
     };
     return row;
+}
+
+SGModRow *SGLyricsRomanisedRow(void) {
+    return redrawsLyrics(SGOptionRow(@"Romanized lyrics", @"Lines in other alphabets, again in Latin letters", SGKeyLyricsRomanised));
 }
 
 SGModRow *SGLyricsRomanisedReplaceRow(void) {
     SGModRow *row = SGOptionRow(@"In place of original", @"Show the Latin letters instead of the original script", SGKeyLyricsRomanisedReplace);
     row.waitsOn = SGKeyLyricsRomanised;
-    row.changed = ^(BOOL on) {
-        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRomanisedDidChangeNotification object:nil];
-    };
-    return row;
+    return redrawsLyrics(row);
+}
+
+SGModRow *SGLyricsRhymesRow(void) {
+    return redrawsLyrics(SGOptionRow(@"Highlight rhymes", @"Rhyming words in English lyrics share a color", SGKeyLyricsRhymes));
 }
 
 // Only the redesign's lyrics view sweeps words.

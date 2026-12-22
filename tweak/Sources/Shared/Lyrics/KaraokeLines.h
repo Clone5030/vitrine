@@ -63,6 +63,8 @@ BOOL SGKaraokeAlignsRight(SGKaraokeLine *line);
 // A backing row stays out of its line's height, under everything else of the line, until the line view is told
 // to show it (backingShown), as Apple Music's come in when they are sung. Off: it is always there, under the words.
 @property (nonatomic) BOOL backingOnCue;
+// The line's own words that rhyme, each with its color's number (Lyrics.h's SGLyricsRhymes); nil for none marked.
+@property (nonatomic, strong) NSMapTable<SGKaraokeWord *, NSNumber *> *rhymes;
 - (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation
                    romanised:(BOOL)romanised;
 @end
