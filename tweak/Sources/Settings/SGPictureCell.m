@@ -119,6 +119,12 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     BOOL _reveal;   // bring the chosen card into view on the next layout
 }
 
++ (CGFloat)widthFor:(SGModRow *)row {
+    CGFloat width = 2 * kSide + (row.segments.count - 1) * kCardGap;
+    for (NSString *choice in row.segments) width += columnWidth(SGL(choice), CGSizeMake(kWidest, 0));
+    return width;
+}
+
 + (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width {
     CGSize picture = pictureSize(row, width);
     CGRect title, subtitle;
@@ -160,7 +166,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
         card.enabled = !waiting;
         card.name.font = SGTitleFont();
         card.name.text = SGL(choice);
-        card.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", SGL(row.title), SGL(choice)];
+        card.accessibilityLabel = row.title ? [NSString stringWithFormat:@"%@, %@", SGL(row.title), SGL(choice)] : SGL(choice);
         card.accessibilityTraits = UIAccessibilityTraitButton | (waiting ? UIAccessibilityTraitNotEnabled : 0);
         [card addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
         [self->_strip addSubview:card];
@@ -245,15 +251,16 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     NSInteger (^get)(void) = _row.segmentIndex;
     NSInteger index = card.tag;
     [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:YES];
-    if (index == get()) return;
-    // The row has no key, so it is counted under its title and choices.
-    if (_row.needsRestart) {
-        SGRestartWillChange([NSString stringWithFormat:@"picture.%@.%@", _row.title, [_row.segments componentsJoinedByString:@"."]],
-                            ^id { return @(get()); });
+    if (index != get()) {
+        // The row has no key, so it is counted under its title and choices.
+        if (_row.needsRestart) {
+            SGRestartWillChange([NSString stringWithFormat:@"picture.%@.%@", _row.title, [_row.segments componentsJoinedByString:@"."]],
+                                ^id { return @(get()); });
+        }
+        _row.setSegmentIndex(index);
+        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+        [self readSegment];
     }
-    _row.setSegmentIndex(index);
-    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-    [self readSegment];
     if (self.picked) self.picked();
 }
 

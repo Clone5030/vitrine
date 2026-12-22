@@ -8,11 +8,12 @@
 //
 // Setup: keep (the stored settings stay; otherwise every spotifyglass.accent / .redesign.accent / .font key is
 // cleared first), redesign (the redesign's rows), albums (the redesign's Albums page instead), pictures (a test page:
-// picture rows of four and six cards, the second waiting on a switch, both counted in the restart bar), narrow (a
+// picture rows of four and six cards, the second waiting on a switch, both counted in the restart bar), looks (every
+// pair of drawings an ⓘ shows, in the order of SGRMiniatures.h), narrow (a
 // window 375 pt wide, the smallest iPhone's), accent=<hex|-1>, raccent=<hex|-1>, font=<n>.
 // Actions: swatch=<n> (the redesign's nth accent circle tapped), open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
 // picked), select=<section>.<row> (a tap on the row), color=<hex> (the open picker moved there), confirm (its
-// checkmark), card=<section>.<row>:<n> (a picture row's nth card tapped), show=<section>.<row> (scrolled to it), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
+// checkmark), card=<section>.<row>:<n> (a picture row's nth card tapped), show=<section>.<row> (scrolled to it), info=<section>.<row> (the row's ⓘ tapped), pick=<0|1> (Off or On in what it opened), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
 // Files would), dismiss (whatever is presented goes), dump (the stored keys and every row with what it reads).
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -79,6 +80,20 @@ static SGModRow *thumbed(SGModRow *row) {
     ] footer:nil];
 }
 
+- (UIViewController *)looksPage {
+    static const SGRMiniature pairs[][2] = {
+        {SGRMiniatureSquareCover, SGRMiniatureDiscCover}, {SGRMiniatureArtistName, SGRMiniatureArtistLogo}, {SGRMiniatureArtists, SGRMiniatureAIBadge},
+        {SGRMiniatureCircledTick, SGRMiniaturePlainTick}, {SGRMiniatureLibrary, SGRMiniatureLibraryColor}, {SGRMiniatureBar, SGRMiniatureBarNext},
+        {SGRMiniatureBar, SGRMiniatureBarProgress}, {SGRMiniatureBar, SGRMiniatureBarCompact},
+    };
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+    for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i += 2) {
+        [rows addObject:SGPictureRow([NSString stringWithFormat:@"%zu", i], @[@"Off", @"On", @"Off ", @"On "], ^NSInteger { return 1; }, ^(NSInteger index) {},
+                                     ^UIImage *(NSInteger index, CGSize size) { return SGRMiniatureImage(pairs[i + index / 2][index % 2], size); })];
+    }
+    return [[SGModPage alloc] initWithTitle:@"Looks" intro:nil sections:@[SGSection(nil, rows)] footer:nil];
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
@@ -101,14 +116,14 @@ static SGModRow *thumbed(SGModRow *row) {
         else if ([arg hasPrefix:@"accent="]) SGSetInt(SGKeyAccent, hex([arg substringFromIndex:7]));
         else if ([arg hasPrefix:@"raccent="]) SGSetInt(SGRKeyAccent, hex([arg substringFromIndex:8]));
         else if ([arg hasPrefix:@"font="]) SGSetInt(SGKeyAppFont, [arg substringFromIndex:5].integerValue);
-        else if (![arg isEqualToString:@"keep"] && ![arg isEqualToString:@"albums"] && ![arg isEqualToString:@"pictures"] && ![arg isEqualToString:@"narrow"] && ![arg hasPrefix:@"-"] && ![arg hasPrefix:@"UICT"]) [actions addObject:arg];
+        else if (![arg isEqualToString:@"keep"] && ![arg isEqualToString:@"albums"] && ![arg isEqualToString:@"pictures"] && ![arg isEqualToString:@"looks"] && ![arg isEqualToString:@"narrow"] && ![arg hasPrefix:@"-"] && ![arg hasPrefix:@"UICT"]) [actions addObject:arg];
     }
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     if ([args containsObject:@"narrow"]) self.window.frame = CGRectMake(0, 0, 375, 667);
     self.nav = [[UINavigationController alloc] initWithRootViewController:[args containsObject:@"albums"] ? SGRAlbumSettingsPage()
-        : [args containsObject:@"pictures"] ? [self picturePage] : [self appearancePage]];
+        : [args containsObject:@"looks"] ? [self looksPage] : [args containsObject:@"pictures"] ? [self picturePage] : [self appearancePage]];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
 
@@ -169,6 +184,16 @@ static SGModRow *thumbed(SGModRow *row) {
         if (card.enabled) [card sendActionsForControlEvents:UIControlEventTouchUpInside];
         NSLog(@"[harness] full bleed %d, selected trait %d, restart count %lu", SGEnabled(SGRKeyFullBleedCovers),
               (card.accessibilityTraits & UIAccessibilityTraitSelected) != 0, (unsigned long)SGRestartCount());
+    } else if ([verb isEqualToString:@"info"]) {
+        [[self buttonAt:value] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    } else if ([verb isEqualToString:@"pick"]) {
+        UIViewController *panel = self.nav.presentedViewController;
+        NSMutableArray<UIControl *> *cards = [NSMutableArray array];
+        findViews(panel.view, NSClassFromString(@"SGPictureCard"), cards);
+        NSLog(@"[harness] %@ of %.0f x %.0f pt offers %@", panel.popoverPresentationController.class, panel.view.bounds.size.width, panel.view.bounds.size.height,
+              [[cards valueForKey:@"accessibilityLabel"] componentsJoinedByString:@" / "]);
+        NSLog(@"[harness] hint %@, selected %d", cards.firstObject.accessibilityHint, (int)[[cards valueForKey:@"selected"] indexOfObject:@YES]);
+        [cards[(NSUInteger)value.integerValue] sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"show"]) {
         [table scrollToRowAtIndexPath:[self pathFrom:value] atScrollPosition:UITableViewScrollPositionTop animated:NO];
     } else if ([verb isEqualToString:@"toggle"]) {

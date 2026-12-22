@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Playlist/Playlist.h"
 #import "Library.h"
 
@@ -19,7 +20,8 @@ UIViewController *SGRLibrarySettingsPage(void) {
         ^UIImage *(NSInteger index, CGSize size) { return SGRLikedSongsPicture(index, size.height); }));
     return [[SGModPage alloc] initWithTitle:@"Library" intro:SGRestartNote sections:@[
         SGSection(nil, @[
-            SGOptionRow(@"Playing song's color", @"Your Library takes the color of the song in the player", SGRKeyLibraryPlayingColour),
+            SGRWithLooks(SGOptionRow(@"Playing song's color", @"Your Library takes the color of the song in the player", SGRKeyLibraryPlayingColour),
+                         SGRMiniatureLibrary, SGRMiniatureLibraryColor),
             liked,
             chips,
             add,

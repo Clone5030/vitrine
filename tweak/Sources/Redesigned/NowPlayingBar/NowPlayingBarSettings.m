@@ -2,6 +2,7 @@
 // (Redesigned/Player/PlayerSettings.m puts them there).
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "NowPlayingBar.h"
 
@@ -17,14 +18,17 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         SGRNowPlayingBarFollowTabBar();
     };
     SGModRow *nextButton = SGOptionRow(@"Next button", @"Skip forward button next to play", SGRKeyBarNextButton);
+    SGRWithLooks(nextButton, SGRMiniatureBar, SGRMiniatureBarNext);
     nextButton.changed = ^(BOOL on) {
         SGRRefreshNowPlayingBar();
     };
     SGModRow *progressBar = SGSwitchRow(@"Progress bar", @"Playback progress line along the bottom edge", SGRKeyBarProgress);
+    SGRWithLooks(progressBar, SGRMiniatureBar, SGRMiniatureBarProgress);
     progressBar.changed = ^(BOOL on) {
         SGRRefreshNowPlayingBar();
     };
     SGModRow *compactBar = SGOptionRow(@"Compact mini player", @"48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", SGRKeyBarCompact);
+    SGRWithLooks(compactBar, SGRMiniatureBar, SGRMiniatureBarCompact);
     compactBar.changed = ^(BOOL on) {
         SGRRefreshTabBar();
         SGRRefreshNowPlayingBar();

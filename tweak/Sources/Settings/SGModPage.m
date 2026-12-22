@@ -1432,7 +1432,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         // A disabled switch would swallow the tap; letting it through is what gets the row asked.
         toggle.userInteractionEnabled = !locked;
         [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = row.info ? [self infoButtonBeside:toggle] : toggle;
+        cell.accessoryView = row.info || row.looks ? [self infoButtonBeside:toggle] : toggle;
         cell.selectionStyle = locked ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     } else if (row.page) {
         UIView *link = row.value && !SGAccessibilityTextSize() ? valueAndChevron(shownValue(row)) : SGChevronView();
@@ -1534,9 +1534,54 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     NSIndexPath *path = [self pathOf:button];
     if (!path) return;
     SGModRow *row = [self rowAt:path];
+    if (row.looks) {
+        [self showLooksOf:row from:button];
+        return;
+    }
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(row.title) message:SGL(row.info) preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
+}
+
+// A pick closes the popover and flips the row's own switch, so it is stored, counted and followed as a flip by hand is.
+- (void)showLooksOf:(SGModRow *)row from:(UIButton *)button {
+    __block NSInteger picked = [self switchOf:row].isOn;
+    UIImage *(^looks)(BOOL, CGSize) = row.looks;
+    SGModRow *pictures = SGPictureRow(nil, @[@"Off", @"On"], ^NSInteger { return picked; }, ^(NSInteger index) { picked = index; },
+                                      ^UIImage *(NSInteger index, CGSize size) { return looks(index == 1, size); });
+    SGPictureCell *cell = [[SGPictureCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.backgroundColor = UIColor.clearColor;
+    [cell showRow:pictures waiting:NO];
+    cell.accessibilityHint = SGL(row.title);   // seen, the arrow says which row this is
+    UIViewController *panel = [UIViewController new];
+    CGFloat width = [SGPictureCell widthFor:pictures];
+    panel.preferredContentSize = CGSizeMake(width, [SGPictureCell heightFor:pictures width:width]);
+    cell.translatesAutoresizingMaskIntoConstraints = NO;
+    [panel.view addSubview:cell];
+    UILayoutGuide *room = panel.view.safeAreaLayoutGuide;   // leaves out the arrow
+    [NSLayoutConstraint activateConstraints:@[
+        [cell.topAnchor constraintEqualToAnchor:room.topAnchor], [cell.bottomAnchor constraintEqualToAnchor:room.bottomAnchor],
+        [cell.leadingAnchor constraintEqualToAnchor:room.leadingAnchor], [cell.trailingAnchor constraintEqualToAnchor:room.trailingAnchor],
+    ]];
+    __weak typeof(self) weakSelf = self;
+    __weak UIViewController *weakPanel = panel;
+    cell.picked = ^{
+        weakPanel.view.userInteractionEnabled = NO;   // a second tap while it closes
+        [weakPanel.presentingViewController dismissViewControllerAnimated:YES completion:^{
+            UISwitch *toggle = [weakSelf switchOf:row];
+            if (toggle.isOn == picked) return;
+            [toggle setOn:picked animated:YES];
+            [toggle sendActionsForControlEvents:UIControlEventValueChanged];
+        }];
+    };
+    SGPresentPopover(panel, button);
+}
+
+// The switch of a row on screen.
+- (UISwitch *)switchOf:(SGModRow *)row {
+    NSIndexPath *path = [self pathOfRow:row];
+    UITableViewCell *cell = path ? [self.tableView cellForRowAtIndexPath:path] : nil;
+    return cell ? (UISwitch *)controlsIn(cell).lastObject : nil;
 }
 
 // Reloads the table once no slider on it is under a finger. A reload mid-drag gave the dragged slider's cell to another

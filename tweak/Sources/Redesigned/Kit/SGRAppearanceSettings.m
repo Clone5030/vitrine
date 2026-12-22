@@ -49,7 +49,8 @@ static SGModRow *coverRow(void) {
 NSArray<SGModRow *> *SGRAppearanceRows(void) {
     NSMutableArray<SGModRow *> *rows = [@[
         SGRAccentRow(),
-        SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
+        SGRWithLooks(SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
+                     SGRMiniatureCircledTick, SGRMiniaturePlainTick),
         coverRow(),
     ] mutableCopy];
     // From iOS 26 the system draws the glass itself, so the switch gets no row.

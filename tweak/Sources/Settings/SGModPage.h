@@ -37,6 +37,9 @@
 @property (nonatomic) BOOL inverted;
 // An ⓘ button beside the row's switch, whose tap reads this out under the row's title.
 @property (nonatomic, copy) NSString *info;
+// What a switch row changes, drawn: its ⓘ shows the two pictures, Off and On, in place of `info`, and a tap on one
+// sets the switch.
+@property (nonatomic, copy) UIImage *(^looks)(BOOL on, CGSize size);
 // The row shows only while this answers YES, asked again whenever a switch on the page is flipped, the
 // page comes back from a choice's list or it is told to (-refreshVisibility): the row fades in or out where
 // it sits. Nil shows it always. A row that only waits on a switch takes `waitsOn` instead.
