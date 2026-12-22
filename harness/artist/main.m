@@ -64,7 +64,7 @@ __attribute__((visibility("default"))) void SAPShowArtistDownloads(NSString *uri
 @implementation MockButton @end
 
 // The collection platform as 9.1.78 has it: SPTCollectionPlatformState is an option set (saved 1, banned 2,
-// none 4), and the provider answers subscribeCollectionStateForURL:completion: with a token to cancel.
+// none 4; 9.2.10 dropped its -contains:), and the provider answers subscribeCollectionStateForURL:completion: with a token to cancel.
 @interface SPTCollectionPlatformState : NSObject
 @property (nonatomic, readonly) NSInteger rawValue;
 @end
@@ -76,7 +76,6 @@ __attribute__((visibility("default"))) void SAPShowArtistDownloads(NSString *uri
 + (instancetype)saved { return [[self alloc] initWithRawValue:1]; }
 + (instancetype)banned { return [[self alloc] initWithRawValue:2]; }
 + (instancetype)none { return [[self alloc] initWithRawValue:4]; }
-- (BOOL)contains:(SPTCollectionPlatformState *)other { return (_rawValue & other.rawValue) == other.rawValue; }
 @end
 
 @interface MockRequestToken : NSObject
