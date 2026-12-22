@@ -8,7 +8,7 @@ BOOL SGRedesignAvailable(void) {
     return NO;
 }
 
-static NSString *const kStarting = @"spotifyglass.redesign.untested.starting";
+static NSString *const kStarting = SGKeyRedesignStarting;
 static const NSTimeInterval kStarted = 15;
 static BOOL sg_fellBack;
 

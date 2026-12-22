@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "NowPlaying.h"
+#import "Shared/Flags/Flags.h"
 
 NSArray<SGModSection *> *SGNativePlayerScreenSections(void) {
     return @[
@@ -43,7 +44,7 @@ SGModRow *SGGlassLyricsRow(void) {
 }
 
 UIViewController *SGQueueSettingsPage(void) {
-    return [[SGModPage alloc] initWithTitle:@"Queue & devices" intro:SGRestartNote sections:@[
+    return [[SGModPage alloc] initWithTitle:@"Queue & devices" intro:SGRestartNote sections:SGKnownFlags(@[
         SGSection(@"Bottom sheets", @[
             SGFlagRow(@"Queue as a bottom sheet", @"ios-feature-nowplaying.bottom_sheet_queue_enabled"),
             SGFlagRow(@"Connect as a bottom sheet", @"ios-feature-nowplaying-elements.enable_connect_bottom_sheet"),
@@ -52,6 +53,8 @@ UIViewController *SGQueueSettingsPage(void) {
         SGSection(@"Queue", @[
             SGFlagRow(@"Queue flip transition", @"ios-feature-nowplaying.queue_flip_transition_enabled"),
             SGFlagRow(@"Play next in the context menu", @"ios-feature-queue.is_play_next_context_menu_enabled"),
+            // Its name on 9.2.10; a build shows the row of the name its Spotify has.
+            SGFlagRow(@"Play next in the context menu", @"ios-feature-queue.is_play_next_in_context_menus_enabled"),
         ]),
-    ] footer:nil];
+    ]) footer:nil];
 }

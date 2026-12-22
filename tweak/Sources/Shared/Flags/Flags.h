@@ -13,6 +13,9 @@ UIViewController *SGAllFlagsPage(void);
 UIViewController *SGLabsPage(void);
 @class SGModSection, SGModRow;
 SGModSection *SGDJLabsSection(void);
+// Only the rows for flags this Spotify has: the table comes from the IPA the build is for, and a flag it lacks would
+// force nothing. Rows that force no flag stay, and a section left empty goes.
+NSArray<SGModSection *> *SGKnownFlags(NSArray<SGModSection *> *sections);
 
 // Spotify's labels for AI artists and AI in song credits (AIBadges.m). Off until switched on, read at launch.
 #define SGKeyAIBadges @"spotifyglass.aiBadges"

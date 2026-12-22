@@ -261,7 +261,7 @@ UIColor *SGColorRGB(NSInteger rgb) {
 
 void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rgb)) {
     UIColorPickerViewController *picker = [UIColorPickerViewController new];
-    picker.navigationItem.title = title;
+    picker.navigationItem.title = SGL(title);
     picker.supportsAlpha = NO;
     picker.selectedColor = SGColorRGB(initial);
     SGColorSheet *sheet = [SGColorSheet new];

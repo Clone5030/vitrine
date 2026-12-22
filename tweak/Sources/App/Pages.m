@@ -230,7 +230,8 @@ UIViewController *SGDJSettingsPage(void) {
         SGKillRow(@"DJ button", @"ios-home-evopage-impl.idj_show_dj_button"),
         SGKillRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
     ]];
-    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[SGDJSettingsSection(), SGSection(@"On Home", home)]];
+    NSString *heading = SGRedesignedUIStored() ? @"On Home" : @"Hide on Home";   // the native switches are on to hide
+    NSMutableArray *sections = [NSMutableArray arrayWithArray:@[SGDJSettingsSection(), SGSection(heading, home)]];
     SGModSection *labs = SGDJLabsSection();
     if (labs) [sections addObject:labs];
     return [[SGModPage alloc] initWithTitle:@"DJ" intro:SGRestartNote sections:sections footer:nil];

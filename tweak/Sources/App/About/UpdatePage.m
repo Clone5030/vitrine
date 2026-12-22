@@ -296,6 +296,8 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
         label.text = row.value();
         [label sizeToFit];
         cell.accessoryView = label;
+    } else {
+        cell.accessoryView = nil;
     }
     cell.selectionStyle = row.action ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     cell.accessibilityTraits = row.action ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
