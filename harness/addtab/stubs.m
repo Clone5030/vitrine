@@ -4,6 +4,9 @@
 #import <UIKit/UIKit.h>
 #import "Redesigned/Navbar/Navbar.h"
 #import "Shared/Navigation/TabIcons.h"
+#import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
 void SGOpenModSettings(UIView *source) {}
 void SGRRefreshTabBar(void) {}
@@ -28,6 +31,15 @@ UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
     UIView *icon = SGTabIconView(entry[SGRNavbarIcon], [entry[SGRNavbarIconSet] isEqual:SGTabIconSetSymbols], UIColor.whiteColor);
     return [icon isKindOfClass:UIImageView.class] ? ((UIImageView *)icon).image : nil;
 }
+
+// The editor's preview and its relayout: no motion, no dim (the Kit's on iOS 26 too), no now playing bar here.
+void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL finished)) {
+    if (animations) animations();
+    if (completion) completion(YES);
+}
+UIView *SGRDarkenGlass(UIView *pane, const void *key, CGFloat radius, CGFloat alpha) { return nil; }
+BOOL SGRLegacyGroupsShortTabs(NSUInteger count) { return NO; }
+void SGRNowPlayingBarFollowTabBar(void) {}
 
 // TabBarLegacy.x, the bar below iOS 26 with Legacy Liquid Glass: the editor the harness shows is the one main has.
 BOOL SGRLegacyTabBarOn(void) { return NO; }

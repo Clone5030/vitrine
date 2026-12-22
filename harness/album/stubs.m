@@ -36,3 +36,24 @@ void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *)) { }
 void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }
 UIViewController *SGTopController(void) { return nil; }
+
+#import "Redesigned/Kit/SGRLogo.h"
+#import "Redesigned/Kit/SGRDrawnCover.h"
+#import "Shared/Player/PlayerEvents.h"
+#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
+BOOL SGPlayerIsOpen(void) { return NO; }
+BOOL SGRHasLogo(NSString *itemID) { return NO; }
+void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *)) { if (done) done(nil); }
+UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) { return nil; }
+UIImage *SGRLocalFilesCover(void) { return nil; }
+void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *)) { if (done) done(nil); }
+
+// AlbumCounts.m, AlbumLocalRows.m and ShowPage.x: the mock is an album with no play counts, not Local Files or a show.
+void SGRAlbumAskCounts(UIView *page, NSString *albumID) {}
+NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming) { *coming = NO; return nil; }
+UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end) { return nil; }
+BOOL SGRAlbumGlassImport(UICollectionViewCell *cell) { return NO; }
+BOOL SGRAlbumLocalLineChanged(UIView *artists) { return NO; }
+CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) { return 0; }
+void SGRShowDressPage(UIView *page) {}
+BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) { return NO; }

@@ -21,3 +21,15 @@ __weak UIView *sgr_sheetChromeRoot = nil;
 void SGRWatchSheetPaint(UIView *root) {}
 // SGRSheetPills.x, for Encore's chips with a pill: the harness's chips are the Library's own, which have none.
 BOOL SGRPillIsSelected(UIView *pill) { return NO; }
+
+// SGRRepaint.x.
+#import "Redesigned/Kit/SGRRepaint.h"
+void SGRHoldClear(UIView *view) {}
+
+// LibraryPlayingColour.x, off by default, and the Create menus: the harness opens none.
+#import "Redesigned/Library/Library.h"
+#import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/ContextMenu/SGRContextMenuRows.h"
+void SGRLibraryWash(UIView *page, UIView *header) {}
+void SGRWatchLibraryCreateMenu(UIView *source) {}
+void SGRWatchLegacyLibraryCreateDropdown(UIView *source) {}

@@ -76,6 +76,9 @@ MOD_VERSION="$(cat "$ROOT/version.txt" 2>/dev/null || true)"
 : "${MOD_VERSION:=0.0.0}"
 OUT="${OUT:-$ROOT/out/vitrine-$MOD_VERSION.ipa}"
 echo "==> Vitrine $MOD_VERSION on Spotify $SPOTIFY_VERSION -> $OUT"
+# The IPA is patched in several steps under a hidden name, so a failed step leaves none for make quick to pick up.
+FINAL="$OUT"
+OUT="$(dirname "$FINAL")/.partial-$(basename "$FINAL")"
 if [ "$PIXIE" = 1 ]; then
   # Checked before the long build; the injected IPA keeps this executable's UUID, so the build reuses the profile.
   PIXIE_TOOLS="$ROOT/vendor/vitrine-pixie/NativeDownloads/tools"
@@ -251,6 +254,8 @@ if [ "$PIXIE" = 1 ]; then
   mv -f "$PIXIE_OUT" "$OUT"
   rm -f "$PIXIE_PROFILE"
 fi
+mv -f "$OUT" "$FINAL"
+OUT="$FINAL"
 echo "==> done: $OUT"
 [ "$INSTALL" = 1 ] && exec "$ROOT/scripts/install.sh" "$OUT"
 exit 0

@@ -5,6 +5,17 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Lyrics/LyricsLook.h"
+#import "App/ModSearchPage.h"
+#import "App/Pages.h"
+#import "Redesigned/Library/Library.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Search/Search.h"
+#import "Shared/AudioEffects/AudioEffectsPage.h"
+#import "Shared/Flags/Flags.h"
+#import "Shared/Haptics/SGHapticRelay.h"
+#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/SpeedPitch.h"
 
 extern BOOL SGHarnessWarning;
 
@@ -61,3 +72,25 @@ NSArray<SGModRow *> *SGEnvironmentWarningRows(void) {
 SGModRow *SGLyricsRomanisedRow(void) { return SGOptionRow(@"Romanized lyrics", nil, @"spotifyglass.harness.romanised"); }
 // The lock screen's source order row (MotionSources.m), for AnimatedArtworkSettings.m.
 SGModRow *SGMotionSourcesRow(void) { return SGStatRow(@"Sources", ^NSString *{ return @"Canvas, Apple Music"; }); }
+
+// Rows, sections, search words and pages added to Mod Settings since: the same stand-ins. The add-on is current
+// and offers nothing for the lock screen.
+ROW(SGAIBadgesRow) ROW(SGLockScreenArtistInTitleRow) ROW(SGLockScreenTranslationRow) ROW(SGLyricsRhymesRow)
+ROW(SGLyricsRomanisedReplaceRow) ROW(SGRLyricsHideRow) ROW(SGRSearchCodesRow) ROW(SGRSearchCompletionRow)
+ROW(SGRSearchResultColorRow) ROW(SGRSearchTopCardRow)
+PAGE(SGLanguagePage) PAGE(SGRLibrarySettingsPage)
+NSString *SGLanguageSummary(void) { return @"English"; }
+SGModSection *SGDJLabsSection(void) { return SGSection(nil, @[]); }
+SGModSection *SGDJSettingsSection(void) { return SGSection(nil, @[]); }
+NSArray<NSString *> *SGDSPSettingsSearchTerms(void) { return @[]; }
+NSArray<NSString *> *SGRNavbarSearchTerms(void) { return @[]; }
+void SGPlayerRememberSpeedPitchChanged(BOOL on) {}
+void SGHapticAddonExplain(NSString *feature) {}
+BOOL SGHapticAddonOutdated(void) { return NO; }
+void SGHapticAddonShareSoon(void) {}
+BOOL SGHapticEverywhereOffered(void) { return NO; }
+BOOL SGHapticRelayAvailable(void) { return NO; }
+void SGHapticRelaySendLockArt(void) {}
+// The root page without its pull-to-search (ModSearchPage.m).
+@implementation SGModSearchPage
+@end

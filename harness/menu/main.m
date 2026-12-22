@@ -16,6 +16,7 @@
 // `animated` offers the redesign's Animated artwork switch: it is flipped, then the block opened and
 // closed, and where the switch's row sits is reported each time.
 #import <UIKit/UIKit.h>
+#import "Shared/Player/SpeedPitch.h"
 
 #pragma mark - what SpeedPitchMenu.x calls
 
@@ -31,6 +32,8 @@ BOOL SGPlayerSpeedAllowed(void) { return sg_speedAllowed; }
 void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
 float SGPlayerPitch(void) { return sg_pitch; }
 void SGSetPlayerPitch(float semitones) { sg_pitch = semitones; NSLog(@"[harness] pitch %.0f", semitones); }
+void SGRememberPlayerSpeed(void) { NSLog(@"[harness] speed remembered"); }
+void SGRememberPlayerPitch(void) { NSLog(@"[harness] pitch remembered"); }
 BOOL SGPlayerPitchAvailable(void) { return YES; }
 static BOOL sg_follows = YES;
 BOOL SGPlayerPitchFollowsSpeed(void) { return sg_follows; }

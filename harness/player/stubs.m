@@ -276,3 +276,51 @@ void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old) {
     if (old) *old = method_getImplementation(method);
     if (!class_addMethod(_class, message, hook, method_getTypeEncoding(method))) method_setImplementation(method, hook);
 }
+
+#pragma mark - reached from the sources build.sh lists, defined in ones it does not
+
+#import "Settings/SGPage.h"
+#import "Shared/Navigation/Links.h"
+#import "Shared/Player/PlayerEvents.h"
+#import "Shared/Player/SpeedPitch.h"
+#import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
+#import "Redesigned/Kit/SGRRepaint.h"
+#import "Redesigned/Kit/SGRRestyle.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Redesigned/Player/Player.h"
+
+void SGOpenModSettings(UIView *source) {}
+BOOL SGOpenSpotifyURI(NSURL *uri) { NSLog(@"[harness] open %@", uri); return NO; }
+// The harness's player is the whole screen from the start.
+BOOL SGPlayerIsOpen(void) { return YES; }
+void SGPlayerRememberSpeedPitchChanged(BOOL on) {}
+// SingSettings.m's default where Sing runs: the mic is on the lyrics.
+BOOL SGSingButtonShown(void) { return YES; }
+BOOL SGKaraokeInAnotherLanguage(NSArray<SGKaraokeLine *> *lines, NSString *language) { return NO; }
+NSString *SGLyricsErrorTitle(NSString *error) { return @"Translation Failed"; }
+@implementation SGSponsorBlockOverlay
++ (void)attachToSlider:(UIView *)slider {}
++ (void)refreshAll {}
+@end
+
+// SGREdgeEffect.x and SGRRepaint.x.
+void SGRHideTopEdge(UIView *view) {
+    if (@available(iOS 26.0, *)) {
+        if ([view isKindOfClass:UIScrollView.class]) ((UIScrollView *)view).topEdgeEffect.hidden = YES;
+    }
+}
+void SGRHoldClear(UIView *view) {}
+void SGRSetSheetPaintRoot(UIView *root) {}
+
+// The tab bar and now playing bar, which are not in this harness.
+BOOL SGRLegacyTabBarOn(void) { return NO; }
+void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {}
+void SGRNowPlayingBarFollowTabBar(void) {}
+void SGRRefreshNowPlayingBar(void) {}
+
+// PlayerPhoto.m: no photo picked.
+UIImage *SGRPlayerPhoto(void) { return nil; }
+void SGRPlayerPickPhoto(void (^done)(void)) {}
+// PlayerMenu.m: no system menu over the header in the harness.
+void SGRDJPlayerMenuWatch(UIView *button) {}

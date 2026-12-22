@@ -15,8 +15,3 @@ NSArray<NSString *> *SGSleepTimerFadeNames(void) {
 NSInteger SGSleepTimerFadeChoice(void) {
     return SGInt(SGKeySleepTimerFade, 1);
 }
-
-// Redesigned/Pages/ModPageBar.x, the bar below iOS 26 over a page of the mod's on Spotify's stack: none here.
-void SGDressPageBar(UIViewController *page) {}
-void SGUndressPageBar(UIViewController *page) {}
-void SGPlacePageBar(UIViewController *page) {}

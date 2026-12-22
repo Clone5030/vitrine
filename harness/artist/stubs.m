@@ -32,3 +32,9 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri 
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { }
 SPTPlayerState *SGPlayerState(void) { return nil; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
+
+// Shared/Pixie/PixieDownloads.m: the picker is always there, and is main.m's test presenter.
+#import "Shared/Pixie/PixieDownloads.h"
+extern void SAPShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter);
+BOOL SGPixieCanShowArtistDownloads(void) { return YES; }
+void SGPixieShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter) { SAPShowArtistDownloads(uri, name, presenter); }

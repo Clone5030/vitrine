@@ -3,6 +3,16 @@
 // The preview's watcher is kept, for the harness's pulse to hand a tap to.
 #import "Core/SGCore.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Shared/Haptics/SGHapticRelay.h"
+
+// SGHapticRelay.m's side on a phone without the add-on: nothing offered, so the page hides those rows.
+NSNotificationName const SGHapticRelayAvailableNotification = @"SGHapticRelayAvailableNotification";
+BOOL SGHapticRelayAvailable(void) { return NO; }
+BOOL SGHapticEverywhereOffered(void) { return NO; }
+BOOL SGHapticAddonOutdated(void) { return NO; }
+void SGHapticAddonExplain(NSString *feature) {}
+void SGHapticAddonShareSoon(void) {}
+void SGHapticRelaySendLockScreen(void) {}
 
 __attribute__((constructor)) static void sg_logSwitches(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:SGMusicHapticsSwitchesChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

@@ -7,7 +7,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/MorphHarness.app"
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/Redesigned/Player" -isysroot "$SDK" -Wno-deprecated-declarations \
-    "$(dirname "$0")/main.m" "$OUT/gen/PlayerMorph.m" \
+    "$(dirname "$0")/main.m" "$(dirname "$0")/stubs.m" "$OUT/gen/PlayerMorph.m" \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation \
     -o "$OUT/MorphHarness.app/MorphHarness"
 cat > "$OUT/MorphHarness.app/Info.plist" <<'PLIST'

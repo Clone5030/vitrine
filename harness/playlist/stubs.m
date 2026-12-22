@@ -18,3 +18,31 @@ void SGAlbumQueueMarkSource(UIView *view) {}
 __weak UIView *sgr_sheetChromeRoot = nil;
 void SGRWatchSheetPaint(UIView *root) {}
 void SGRHoldClear(UIView *view) {}
+
+// PlaylistLiked.x: no drawn covers, so Liked Songs is a page with no artwork.
+#import "Redesigned/Playlist/Playlist.h"
+BOOL SGRPlaylistModelIsLiked(id model) { return NO; }
+BOOL SGRPlaylistModelHasDrawnCover(id model) { return NO; }
+UIImage *SGRPlaylistDrawnCover(id model, UIView *layout) { return nil; }
+UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) { return nil; }
+void SGRPlaylistLikedFit(UIView *layout, UIScrollView *list, UIView *bar) {}
+void SGRPlaylistLikedScrolled(UIScrollView *list) {}
+CGFloat SGRPlaylistLikedPull(UIScrollView *list, CGFloat bar) { return 0; }
+void SGRPlaylistArtistFit(UIView *root, UIView *layout) {}
+void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root) {}
+void SGRPlaylistArtistTighten(UITableView *list, UIView *layout) {}
+NSString *SGRPlaylistArtistCount(UITableView *list) { return nil; }
+void SGRPlaylistArtistListed(UITableView *list) {}
+
+// PlaylistBar.x, the sort and search dropdowns, the glass morph and the find pull hint: not exercised here.
+#import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/Kit/SGRGlassMotion.h"
+#import "Redesigned/Kit/SGRSearchDock.h"
+NSString *SGRPlaylistFormatListType(UIViewController *headerVC) { return nil; }
+void SGRNotePlaylistSortSource(UIView *button) {}
+BOOL SGROpenLegacyPlaylistSort(UIView *anchor, UIView *nativeSource) { return NO; }
+void SGRGlassNoteLeaving(UIView *view) {}
+void SGRGlassMorphFromLeaving(UIView *to, SGRGlassMaker glass) {}
+void SGRStyleSearchPullHint(UIView *hint, const void *paneKey, const void *dimKey) {}
+void SGRLayoutSearchPullHint(UIView *hint, UIImageView *glyph, UILabel *label, CGRect frame, BOOL expanded,
+                             const void *paneKey, const void *dimKey) {}
