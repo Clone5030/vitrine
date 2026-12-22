@@ -22,7 +22,7 @@ static NSString *sg_wantedURI, *sg_wantedKey;
 // Every picture published, held weakly, with the key it was published as. A view still showing one of
 // these while another picture is wanted is showing the last track's.
 static NSMapTable<UIImage *, NSString *> *sg_published;
-static NSURLSessionDataTask *sg_fetch;
+static NSURLSessionDataTask *sg_fetch, *sg_aheadFetch;
 
 // Retries of a fetch that failed, and how long before each.
 static const NSTimeInterval kFetchRetry = 2;
@@ -174,9 +174,31 @@ static void followPlayer(void) {
     sg_wantedKey = key;
     [sg_fetch cancel];
     sg_fetch = nil;
+    [sg_aheadFetch cancel];   // or a quick skip downloads the same picture twice
+    sg_aheadFetch = nil;
     if ([key isEqualToString:sg_artworkKey] && sg_artworkQuality == SGRArtworkQualityExact) return;
     if (url) fetchPicture(key, url, 0);
     else publishLocalCover();
+}
+
+// The next track's picture, fetched once into the session's store while this track plays, so a skip finds it there.
+// Not in Low Power Mode or Low Data Mode, as the clip fetched ahead (SGMotionFollower.m).
+static void fetchAhead(SPTPlayerState *state) {
+    static NSString *ahead;
+    if (NSProcessInfo.processInfo.lowPowerModeEnabled) return;
+    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
+    id next = [future isKindOfClass:NSArray.class] ? [(NSArray *)future firstObject] : nil;
+    if (![next isKindOfClass:objc_getClass("SPTPlayerTrack")]) return;
+    NSURL *url = nil;
+    NSString *key = pictureOf(next, &url);
+    if (!key || !url || url.isFileURL || (sg_aheadFetch && [key isEqualToString:ahead]) || [key isEqualToString:sg_wantedKey]) return;
+    ahead = key;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.allowsConstrainedNetworkAccess = NO;
+    [sg_aheadFetch cancel];
+    sg_aheadFetch = [artworkSession() dataTaskWithRequest:request];
+    sg_aheadFetch.priority = NSURLSessionTaskPriorityLow;
+    [sg_aheadFetch resume];
 }
 
 void SGRSetNowPlayingArtwork(UIImage *image, NSString *trackURI, SGRArtworkQuality quality) {
@@ -214,6 +236,7 @@ UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) {
 @implementation SGRArtworkFollower
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     followPlayer();
+    fetchAhead(state);
 }
 @end
 
