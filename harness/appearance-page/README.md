@@ -20,7 +20,7 @@ cards, the second row waiting on a switch; `narrow` makes the window 375 pt wide
 card, `show=<section>.<row>` scrolls to a row and `toggle=<section>.<row>` flips a switch. The log says `drew` for
 each picture drawn, which should be once each.
 
-    xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness redesign card=1.3:0
+    xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness redesign card=1.2:0
     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness pictures narrow toggle=0.1 card=0.2:4
 
 2026-10-05, iPhone 17 Pro on iOS 27.0 (before Apple Music (Classic) was added and Custom moved to index 3): an old Apple Music red reads Apple Music, an old #123456 reads Custom, nothing
