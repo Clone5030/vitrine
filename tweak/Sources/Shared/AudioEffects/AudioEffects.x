@@ -43,12 +43,6 @@ static const double kSummaryEvery = 60;
 
 enum { kScratchFrames = 4096 };
 
-// The switches of the effects, in the order they are set when everything is.
-static NSArray<NSString *> *effectSwitches(void) {
-    return @[SGKeyDSPCompander, SGKeyDSPBass, SGKeyDSPEqualizer, SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC,
-             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube];
-}
-
 #pragma mark - shared between the threads
 
 typedef enum { SGOutputUnseen, SGOutputPCM, SGOutputUnsupported } SGOutputState;
@@ -210,6 +204,16 @@ static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags
 // while the old one is still inside: the new one's buffer then passes as it is, untouched and unread.
 static atomic_flag sg_inNotify = ATOMIC_FLAG_INIT;
 
+static uint64_t sg_processedAt;   // the host time of the last buffer the engine had
+
+BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) {
+    if (!atomic_load_explicit(&sg_running, memory_order_acquire)) return NO;
+    if (atomic_flag_test_and_set_explicit(&sg_inNotify, memory_order_acquire)) return NO;
+    BOOL alone = hostTime == sg_processedAt && SGDSPEngineMusic(atomic_load_explicit(&sg_engine, memory_order_acquire), mono, frames);
+    atomic_flag_clear_explicit(&sg_inNotify, memory_order_release);
+    return alone;
+}
+
 // `refCon` is the unit; only the music's output is processed and read.
 static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
                          UInt32 frames, AudioBufferList *data) {
@@ -220,7 +224,11 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
     if (atomic_load_explicit(&sg_running, memory_order_acquire)) {
         SGDSPEngine *engine = atomic_load_explicit(&sg_engine, memory_order_acquire);
         // A new rate is being set up on the queue: until then the sound passes as it is.
-        if (engine && SGDSPEngineSampleRate(engine) == loadDouble(&sg_rateBits)) processBuffer(engine, flags, frames, data);
+        if (engine && SGDSPEngineSampleRate(engine) == loadDouble(&sg_rateBits)) {
+            SGDSPEngineSetSourceGain(engine, SGPlayerGainNow());
+            processBuffer(engine, flags, frames, data);
+            sg_processedAt = timestamp->mHostTime;
+        }
     }
     SGAudioOutputReader reader = atomic_load_explicit(&sg_reader, memory_order_acquire);
     if (reader) readOut(reader, *flags, frames, data);
@@ -308,6 +316,7 @@ static NSString *effectName(NSString *effect) {
         SGKeyDSPCompander: @"compander", SGKeyDSPBass: @"bass boost", SGKeyDSPEqualizer: @"equalizer", SGKeyDSPGraphicEq: @"graphic EQ",
         SGKeyDSPConvolver: @"convolver", SGKeyDSPDDC: @"DDC", SGKeyDSPLiveprog: @"Liveprog", SGKeyDSPReverb: @"reverb",
         SGKeyDSPStereoWide: @"stereo widening", SGKeyDSPCrossfeed: @"crossfeed", SGKeyDSPTube: @"analog modeling",
+        SGKeyDSPAmbient: @"ambient sound",
     };
     return names[effect] ?: effect;
 }
@@ -460,6 +469,10 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         double drive = SGDSPNumber(SGKeyDSPTubeDrive);
         SGDSPEngineSetTube(engine, on, drive);
         what = [NSString stringWithFormat:@"analog modeling %@, %.1f dB", onOff(on), drive];
+    } else if ([effect isEqualToString:SGKeyDSPAmbient]) {
+        double level = SGDSPNumber(SGKeyDSPAmbientLevel);
+        SGDSPEngineSetAmbient(engine, on && level > 0, (int)SGDSPNumber(SGKeyDSPAmbientSound), level);
+        what = [NSString stringWithFormat:@"ambient sound %@, %@, %.0f%%", onOff(on), choice(SGDSPAmbientSoundNames(), SGKeyDSPAmbientSound), level];
     } else {
         return;
     }
@@ -480,7 +493,7 @@ static dispatch_queue_t applyQueue(void) {
 
 static void applyAll(SGDSPEngine *engine) {
     applyOutput(engine);
-    for (NSString *effect in effectSwitches()) applyEffect(engine, effect);
+    for (NSString *effect in SGDSPEffectSwitches()) applyEffect(engine, effect);
 }
 
 // Once a second while the engine lives: what the effects replaced freed, an engine gone non-finite started

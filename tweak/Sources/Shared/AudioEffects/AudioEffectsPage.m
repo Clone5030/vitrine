@@ -212,6 +212,10 @@ static NSArray<SGDSPEffect *> *effects(void) {
         effect(SGKeyDSPTube, @"Analog modeling", @"Tube amplifier warmth", @[
             slider(@"Drive", SGKeyDSPTubeDrive, @" dB"),
         ]),
+        effect(SGKeyDSPAmbient, @"Ambient sound", @"Rain, waves or noise under the music", @[
+            choice(@"Sound", SGKeyDSPAmbientSound, SGDSPAmbientSoundNames()),
+            slider(@"Level", SGKeyDSPAmbientLevel, @"%"),
+        ]),
     ];
 }
 

@@ -427,7 +427,10 @@ Shared:
                   buffer passes untouched: one engine never runs on two threads. A flat Graphic EQ curve installs no
                   stage, the compander with every amount at 0 is not run, and a frequency a GraphicEQ text gives twice
                   keeps the gain given last (SGDSPFilters.m). The effects are the SGDSP*.m files, on Accelerate,
-                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). Settings apply as they change, on a queue of
+                  Apple's Reverb2 unit, libbs2b and EEL2 (vendor/audio). Ambient sound (SGDSPAmbient.m) adds rain,
+                  waves, wind or a colored noise to the music, made from random numbers as it plays, so there are no
+                  sound files. It runs last, so no other effect changes it. Music Haptics
+                  hears the music without it (SGAudioMusicAlone). Settings apply as they change, on a queue of
                   its own; the file effects read their files from Documents/Vitrine/Audio effects
                   (AudioEffectsFiles.m). Presets and Headphones (AudioEffectsPresets.h lists their files): seven
                   built-in presets over a reset that keep the Graphic EQ, the user's own as a copy of every dsp key, the
@@ -1445,7 +1448,7 @@ the effects' switch with what the engine is doing under it, Presets (built-in on
 and deleted there) and Headphones (AutoEq's corrections, searched and applied to the Graphic EQ, with Use for <the
 output playing now> keeping the pick for that output and the remembered outputs listed, a swipe removing one), either of which
 turns the effects on, then a card per effect, each opening out into its sliders, choices, curve or file library
-while its switch is on (Reverb has its Room and its Amount, the amount the player's ⋯ menu also sets), everything
+while its switch is on (Reverb has its Room and its Amount, the amount the player's ⋯ menu also sets; Ambient sound its Sound and its Level), everything
 applying as it changes; Output control's Balance slider (L 100 to R 100, catching on Center) is for the output playing now, named under it; the row reads out Off, On or how many effects are on. Home & Library, in the native look only:
 the Gradient page (the wash behind the top of Home in one of eight colors, at three strengths and
 four heights) and the Home flags, the parts of Home to hide including the DJ button and badge, the

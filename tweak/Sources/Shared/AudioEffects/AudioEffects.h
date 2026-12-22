@@ -4,8 +4,8 @@
 //
 // What it offers: output gain and limiter, a multiband compander, dynamic bass boost, a 15 band equalizer,
 // the Graphic EQ (any curve, as AutoEq writes them), the convolver (impulse responses), ViPER DDC files,
-// Liveprog (EEL2 scripts), reverb, stereo widening, crossfeed and analog modeling. Each effect has a switch
-// and its own values, kept under its own keys.
+// Liveprog (EEL2 scripts), reverb, stereo widening, crossfeed, analog modeling and ambient sounds. Each
+// effect has a switch and its own values, kept under its own keys.
 //
 // Unlike the mod's other switches these apply as they change, not at launch: every setter below stores the
 // value and hands the effect it belongs to to the engine, which re-reads that effect's keys off the main
@@ -70,6 +70,10 @@
 #define SGKeyDSPTube                    @"spotifyglass.dsp.tube"
 #define SGKeyDSPTubeDrive               @"spotifyglass.dsp.tube.drive"          // dB
 
+#define SGKeyDSPAmbient                 @"spotifyglass.dsp.ambient"
+#define SGKeyDSPAmbientSound            @"spotifyglass.dsp.ambient.sound"       // SGDSPAmbientSoundNames index
+#define SGKeyDSPAmbientLevel            @"spotifyglass.dsp.ambient.level"       // %
+
 #pragma mark - values
 
 // A number setting's bounds, the value it has until set, and the step a slider moves it by.
@@ -104,6 +108,7 @@ extern const double SGDSPCompanderGainLimit;           // ±1.2
 NSArray<NSString *> *SGDSPConvolverModeNames(void);
 NSArray<NSString *> *SGDSPCrossfeedModeNames(void);
 NSArray<NSString *> *SGDSPReverbPresetNames(void);
+NSArray<NSString *> *SGDSPAmbientSoundNames(void);
 // The equalizer's presets, names and their 15 gains.
 NSArray<NSString *> *SGDSPEqualizerPresetNames(void);
 NSArray<NSNumber *> *SGDSPEqualizerPreset(NSInteger index);
@@ -151,3 +156,8 @@ typedef void (*SGAudioOutputReader)(const float *samples, uint32_t count, double
 // One reader at a time; NULL takes it off. Any thread. A reader taken off can still be in a call that began
 // before, so what it touches has to outlive it.
 void SGAudioSetOutputReader(SGAudioOutputReader reader);
+
+// The music output's buffer of up to 4096 frames, mono, as it was before an ambient sound was added to it, for a
+// listener that follows the music (Music Haptics). `hostTime` is the render's. Answers NO, and writes nothing, when
+// the buffer has no ambient sound in it. That output's render thread only, after the effects' notify.
+BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames);

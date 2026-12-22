@@ -1243,6 +1243,8 @@ void SGPlayerSetGain(float gain) {
     storeFloat(&sg_gainBits, fmaxf(0, fminf(gain, 1)));
 }
 
+float SGPlayerGainNow(void) { return sg_gainNow; }
+
 AudioUnit SGPlayerMusicOutput(void) {
     Output *output = music();
     return output ? atomic_load(&output->unit) : NULL;

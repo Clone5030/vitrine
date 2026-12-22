@@ -26,6 +26,10 @@
 #import "Core/SGCore.h"
 #import "Shared/Haptics/Haptics.h"
 #import "fakehaptics.h"
+#import "Shared/AudioEffects/AudioEffects.h"
+
+// Shared/AudioEffects/AudioEffects.x: no effects, so no ambient sound to leave out.
+BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) { return NO; }
 
 // Shared/Player/PlayerState.x, for SpeedPitch.x's SGSetPlayerSpeed: no player state here.
 @class SPTPlayerState;

@@ -43,6 +43,7 @@
 #import <pthread.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Haptics.h"
 #import "SGMusicAnalyzer.h"
@@ -165,9 +166,11 @@ static void hear(AudioUnitRenderActionFlags flags, const AudioTimeStamp *timesta
 
     uint64_t hostTime = (timestamp->mFlags & kAudioTimeStampHostTimeValid) ? timestamp->mHostTime : mach_absolute_time();
     unsigned headBefore = atomic_load_explicit(&sg_head, memory_order_relaxed);
+    // Rain or noise under the music would tap and rumble too.
+    BOOL alone = frames <= kMonoFrames && SGAudioMusicAlone(timestamp->mHostTime, sg_mono, frames);
     for (UInt32 done = 0; done < frames;) {
         UInt32 count = MIN(frames - done, (UInt32)kMonoFrames);
-        for (UInt32 i = 0; i < count; i++) {
+        for (UInt32 i = 0; i < count && !alone; i++) {
             UInt32 at = (done + i) * stride;
             sg_mono[i] = 0.5f * (sampleAt(left, at, bytes, isFloat, fraction) + sampleAt(right, at + rightOffset, bytes, isFloat, fraction));
         }

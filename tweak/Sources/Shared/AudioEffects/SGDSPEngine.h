@@ -43,6 +43,8 @@ void SGDSPEngineSetStereoWide(SGDSPEngine *engine, bool on, double levelPercent)
 // preset: an index of SGDSPCrossfeedPresetCount, lightest first.
 void SGDSPEngineSetCrossfeed(SGDSPEngine *engine, bool on, int preset);
 void SGDSPEngineSetTube(SGDSPEngine *engine, bool on, double driveDB);
+// sound: an index of SGDSPAmbientSoundCount; another one crossfades. It plays over silence too.
+void SGDSPEngineSetAmbient(SGDSPEngine *engine, bool on, int sound, double levelPercent);
 
 // These answer false and say why in `error` when the effect could not take; it is then off.
 // AutoEq's GraphicEQ format, "GraphicEQ: 20 -1.2; 21 -1.1; ...".
@@ -58,6 +60,11 @@ bool SGDSPEngineSetLiveprog(SGDSPEngine *engine, bool on, const char *script, ch
 
 // Replaces `frames` samples of each lane with the processed sound one block before them.
 void SGDSPEngineProcess(SGDSPEngine *engine, float *left, float *right, uint32_t frames);
+// The volume the samples come in at, 1 until set: the ambient sound, which is not in them, is turned down with them.
+void SGDSPEngineSetSourceGain(SGDSPEngine *engine, float gain);
+// The last `frames` samples SGDSPEngineProcess gave back, mono and without the ambient sound. Answers false, and
+// writes nothing, when there was none in them. The render thread, up to 4096 frames.
+bool SGDSPEngineMusic(const SGDSPEngine *engine, float *mono, uint32_t frames);
 // The next SGDSPEngineProcess starts over from a block of silence, for a stream that stopped and starts
 // again (the sound held from before it would otherwise play first). Any thread.
 void SGDSPEngineRestart(SGDSPEngine *engine);
