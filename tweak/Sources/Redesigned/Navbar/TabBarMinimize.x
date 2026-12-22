@@ -4,7 +4,7 @@
 // other way (a tap on its circle, a tab, the player), only a new touch minimizes it again: the fling still
 // running would otherwise undo the tap at once; another tab (TabBar.x);
 // and the full screen player opening or closing, which takes Spotify's pictures of the bars to move with it
-// and would have moved the card from the tab bar's row back up to its place above the bar (unless SGRKeyNavbarKeepMinimized is set on iOS 26).
+// and would have moved the card from the tab bar's row back up to its place above the bar (unless SGRTabBarKeepsMinimized).
 //
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
@@ -176,8 +176,8 @@ static void attachPanWatcher(UIScrollView *scrollView) {
                                                 usingBlock:^(NSNotification *note) {
         // The capsule bar (iOS < 26) stays as it is: Spotify's pictures of the bars are of the minimized row, and
         // growing the real bar back under them drew a full bar beneath the circles (two bars in the swipe that
-        // opens the player from the minimized bar). On iOS 26, keep it minimized only when opted in and Reduce Motion is off.
-        if (SGRLegacyTabBarOn() || (SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion())) {
+        // opens the player from the minimized bar). On iOS 26 it stays minimized unless that is switched off or Reduce Motion is on.
+        if (SGRLegacyTabBarOn() || SGRTabBarKeepsMinimized()) {
             if (!SGRLegacyTabBarOn()) SGRSetTabBarScrollSquish(0, NO);
             return;
         }

@@ -375,12 +375,7 @@ static id ivarNamed(id object, const char *name) {
 
 static void backCompactSnapshots(id transition, id<UIViewControllerContextTransitioning> context) {
     UIView *npbView = ivarNamed(transition, "npbView");
-    UIView *sizeView = context.containerView ?: npbView;
-    BOOL compactWidth = sizeView && sizeView.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
-    BOOL keepMini = !SGRReduceMotion() && compactWidth && !SGRLegacyTabBarOn() &&
-                    SGHidden(SGRKeyNavbarKeepMinimized) && SGRTabBarMinimized() &&
-                    SGRNowPlayingBarGlassPane() != nil;
-    if (!keepMini) backWithGlass(ivarNamed(transition, "npbSnapshotView"), npbView, @"bar", NO);
+    if (!SGRPlayerMeetsMinimizedBar()) backWithGlass(ivarNamed(transition, "npbSnapshotView"), npbView, @"bar", NO);
     backWithGlass(ivarNamed(transition, "tabBarSnapshotView"), ivarNamed(transition, "tabBarView"), @"tab bar", YES);
 }
 

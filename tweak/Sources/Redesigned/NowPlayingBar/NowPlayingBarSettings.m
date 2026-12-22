@@ -48,7 +48,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     scrollSquish.changed = ^(BOOL on) {
         if (!on) SGRSetTabBarScrollSquish(0, NO);
     };
-    SGModRow *keepMinimized = !SGRLegacyTabBarOn() ? SGOptionRow(@"Stay minimized in player", @"Keep the bar minimized when opening the player", SGRKeyNavbarKeepMinimized) : nil;
+    SGModRow *keepMinimized = !SGRLegacyTabBarOn() ? SGSwitchRow(@"Stay minimized in player", @"Keep the bar minimized when opening the player", SGRKeyNavbarKeepMinimized) : nil;
     keepMinimized.waitsOn = SGRKeyNavbarMinimize;
     SGModRow *inlineConnect = SGOptionRow(@"Device button", @"Kept on the bar between the tabs", SGRKeyBarInlineConnect);
     inlineConnect.waitsOn = SGRKeyNavbarMinimize;

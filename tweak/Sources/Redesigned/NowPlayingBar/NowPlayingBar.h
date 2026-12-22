@@ -38,6 +38,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void);
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius);
 // Live glass pane owned by the real mini-card. Never reparent it during Spotify's interactive transition.
 UIView *SGRNowPlayingBarGlassPane(void);
+// Whether the player now opens from, or closes into, the minimized glass bar as it stands (SGRTabBarKeepsMinimized).
+BOOL SGRPlayerMeetsMinimizedBar(void);
 // The round artwork on that card in `host`'s coordinates; CGRectNull when none was found.
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host);
 // Corner radius for card artwork of `width`, matching the mini player's selected artwork shape.
