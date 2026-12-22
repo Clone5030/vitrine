@@ -2060,7 +2060,9 @@ static void openWhenUp(SGR26MenuSession *session, UIViewController *sheet, int t
 
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
-    if (sg_redirecting) {
+    // UIKit's own menu is neither the sheet asked for nor the picked row's page. Taken as the page, it stayed up unseen,
+    // and nothing could be presented until a relaunch.
+    if (sg_redirecting || SGRContextMenuIsSystem(presented)) {
         %orig;
         return;
     }

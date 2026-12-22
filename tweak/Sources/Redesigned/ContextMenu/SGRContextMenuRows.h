@@ -18,6 +18,9 @@
 @property (nonatomic, copy) NSString *quick;
 @end
 
+// Whether `presented` is what UIKit puts up for a context menu of its own (a button's or an interaction's), with a preview
+// or without: UIKit presents it with a transitioning delegate of its own. An alert has one too and is not counted.
+BOOL SGRContextMenuIsSystem(UIViewController *presented);
 BOOL SGRContextMenuIsPlayTitle(NSString *title);
 UIControl *SGRContextMenuPlayControl(UIView *root);
 BOOL SGRContextMenuPlayEnabled(UIControl *control, UIView *root);

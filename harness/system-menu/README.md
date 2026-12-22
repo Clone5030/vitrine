@@ -46,6 +46,9 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `podcast`: a sheet with no Add to playlist row: once its rows are in, the quick row drops Add to Playlist while
   the menu is up, and More holds Go to show.
 - `close`: closing the menu with no pick takes the hidden sheet away within 1 s, and a second tap opens again.
+- `again`: Go to album is picked and the ⋯ touched again 0.7 s later, while the pick is still held: the menu opens and
+  stays, and the next touch opens it too (UIKit's menu was taken for the picked row's page, after which nothing could
+  be presented).
 - `subpage`: the quick Share taps Spotify's Share, which pushes a page inside the sheet: the sheet is shown over
   the player, on that page; closed, the mod's window goes back under the app's.
 - `sleep`: More's Sleep timer (item 51) is picked: the menu goes, Spotify's row is tapped on the hidden sheet, which

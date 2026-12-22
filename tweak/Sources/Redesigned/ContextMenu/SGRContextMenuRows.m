@@ -1,6 +1,7 @@
 #import <objc/runtime.h>
 #import "SGRContextMenuRows.h"
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
 
 @implementation SGRSheetRow
 @end
@@ -8,6 +9,11 @@
 static NSString *const kGlyphStoreKey = @"spotifyglass.redesign.player.menuRows.glyphs";
 static const NSUInteger kStoredGlyphs = 64;
 static NSMutableDictionary<NSString *, UIImage *> *sg_glyphs;
+
+BOOL SGRContextMenuIsSystem(UIViewController *presented) {
+    id transition = presented.transitioningDelegate;
+    return transition && [NSBundle bundleForClass:[transition class]] == [NSBundle bundleForClass:UIView.class] && !SGIsAlertController(presented);
+}
 
 BOOL SGRContextMenuShows(UIView *view) {
     return !view.hidden && view.alpha > 0.01;
