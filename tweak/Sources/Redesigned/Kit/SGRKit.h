@@ -22,6 +22,7 @@
 //     SGRRepaint.h   the areas the redesign keeps transparent when Spotify repaints them
 //     SGRAccent.h    the redesign's accent color; its AMOLED black is SGRAmoled.x, always on
 //     SGRDrawnText.h the text and the white of a SwiftUI card put on glass (the toasts, the tooltips)
+//     SGRDrawnCover.h covers drawn here for Liked Songs and Local Files
 //     Settings/SGMarquee.h  a title that glides when it is too long, every layer's, imported here for the screens
 //
 // Every hook file of the redesign starts its %ctor with `if (!SGRedesignedUI()) return;` and every one
@@ -47,4 +48,5 @@
 #import "SGRRepaint.h"
 #import "SGRAccent.h"
 #import "SGRDrawnText.h"
+#import "SGRDrawnCover.h"
 #import "Settings/SGMarquee.h"

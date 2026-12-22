@@ -9,7 +9,7 @@
 //
 // So the field is the page's bottom-most view, the size of the view and bleeding past it, with no backdrop
 // of its own: the sharp cover at the top of the header is the picture, and PlaylistHeader.x fades it into
-// exactly this field's color. What Spotify paints over the field -- the page, the list and every row, all
+// exactly this field's color. Liked Songs has no cover of Spotify's and is given one (PlaylistLiked.x). What Spotify paints over the field -- the page, the list and every row, all
 // of them the base surface -- is kept clear by the Kit's repaint hook while sgr_playlistRoot is this page.
 //
 // The color is the main color of the cover the header shows (PlaylistHeader.x hands it over), not its
@@ -62,7 +62,7 @@ static SGRArtworkField *fieldIn(UIView *page) {
 
 // The field goes under the page as its bottom-most view and the repaint hook keeps what Spotify paints over it
 // clear. The same for the playlist page and for the page of the songs the user liked by one artist, which is
-// Liked Songs' header kit with no cover: its field stays the neutral one.
+// Liked Songs' header kit and is given the artist's photo.
 static SGRArtworkField *putFieldUnder(UIView *page) {
     sgr_playlistRoot = page;
     SGRArtworkField *field = fieldIn(page);
@@ -95,12 +95,12 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
 %end
 
 // The songs liked by one artist (CollectionArtistView: the list, then the 207pt header over it, as here).
-// No cover to wait for, so the page is not held.
+// Held for its cover as the playlist page is.
 %hook _TtC27CollectionArtist_ArtistImpl30CollectionArtistViewController
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *page = ((UIViewController *)self).viewIfLoaded;
-    if (page && page.bounds.size.height >= 200) putFieldUnder(page);
+    if (page && page.bounds.size.height >= 200) [putFieldUnder(page) holdPage:page];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -121,6 +121,7 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
     %orig;
     UIScrollView *list = (UIScrollView *)self;
     if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
+    SGRPlaylistLikedScrolled(list);
     for (UIView *sub in list.subviews) {
         if ([sub isMemberOfClass:UICollectionViewCell.class]) SGRClearCellPaint(sub);
     }
@@ -134,6 +135,8 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
     %orig;
     UIView *list = (UIView *)self;
     if (![list.accessibilityIdentifier isEqualToString:@"CollectionArtistView.tableView"]) return;
+    SGRPlaylistCoverScrolled((UIScrollView *)self, 0);
+    SGRPlaylistArtistListed((UITableView *)self);
     if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
 }
 %end

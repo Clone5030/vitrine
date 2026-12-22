@@ -859,8 +859,17 @@ Redesigned:
                   between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
                   are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons.
+                  Local Files is treated the same way, with a cover drawn here (its Library tile, a folder on navy).
+                  Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
+                  no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h).
+                  Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
+                  (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
+                  misc.scdn.co and cached, is drawn as a playlist's cover is.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
-                  with no cover and goes through the same files: the neutral field, the wash and the bar's scrim
+                  with no cover and goes through the same files: the artist's photo for a cover, found through
+                  Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
+                  constraints raised for it (`SGRPlaylistArtistFit`), under the name how many songs and releases
+                  the list holds, worded as the artist page's "You liked" row, the first song as far under Play as an album's, the wash and the bar's scrim
                   gone, the one row of shuffle, Play and download, and its rows as the playlist's are. Its pinned ⋯
                   opens the system menu, as every other redesigned page's does. Its download button is the plain one, not the Granular one, so its state is read from its
                   owner's `currentStatus`, whose cases are its own (none, waiting, downloading, downloaded); it keeps no
