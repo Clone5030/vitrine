@@ -1086,6 +1086,16 @@ static void applyHeader(UIView *header, UIView *page) {
     [hero playMotionForArtist:artist album:album];
     // Only an album has an id: the template serves shows and playlists too.
     if (!hero.albumID) return;
+    if (!info.titleMenu) {
+        NSString *albumID = hero.albumID;
+        // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
+        if (!SGRFullBleedCovers()) info.titleImageMaxHeight = 36;
+        __weak SGRHeaderInfo *weakInfo = info;
+        void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
+        // A long press of the name or the logo, as on an artist's page.
+        info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, show); };
+        if (SGRHasLogo(albumID)) show();
+    }
     __weak UIView *weakHeader = header, *weakPage = page;
     SGRAlbumAskCounts(page, hero.albumID);
     SGRAlbumAskAbout(page, artist, album, ^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); });

@@ -12,6 +12,7 @@
 //     SGRActionRow.h the Play capsule and the stand-in button of a page's action row
 //     SGRDownload.h  Spotify's download state, read, and the glyph drawn for it
 //     SGRHeaderInfo.h a page header's title, creator, length, row and description, the Music app's
+//     SGRLogo.h      the user's own logo for an artist or an album, in place of the name
 //     SGRChips.h     Encore's filter chips on glass (Liked Songs, Recents)
 //     SGRStretchHero.h a page header's picture, dissolving into the field and stretching on a pull (album, artist)
 //     SGRRestyle.h   keeping Spotify's views restyled: suppress, digits, lookups, shadows, firing
@@ -45,6 +46,7 @@
 #import "SGRPlayingColour.h"
 #import "SGRPass.h"
 #import "SGRPhotoPick.h"
+#import "SGRLogo.h"
 #import "SGRRepaint.h"
 #import "SGRAccent.h"
 #import "SGRDrawnText.h"

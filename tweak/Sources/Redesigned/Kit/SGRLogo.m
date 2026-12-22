@@ -1,40 +1,37 @@
-// An artist's own logo: a picture the user picks for one artist, its background taken off with Vision, kept as a PNG
-// with alpha at Application Support/Vitrine/Logos/<artist id>.png (the base-62 id of its spotify:artist: URI, from
-// SGRArtistID), cropped to what is drawn and its longest side at most kLogoSide pixels. ArtistHeader.x shows it in
-// place of Apple Music's logo.
-//
-// Threading: main thread; the pick is scaled, cut out and written on the picker's queue, the file decoded on a global queue.
+// A picture the user picks, its background taken off with Vision, kept as a PNG with alpha at
+// Application Support/Vitrine/Logos/<id>.png, cropped to what is drawn and its longest side at most kLogoSide pixels.
+// Artists and albums share the folder and the list of white ones: Spotify's ids do not repeat between them.
 #import <Vision/Vision.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
-#import "Artist.h"
 
 static const CGFloat kLogoSide = 1024;
 // Vision's mask is soft; a pixel fainter than this is not part of the logo's bounds.
 static const uint8_t kAlphaFloor = 8;
 
-static NSURL *logoURL(NSString *artistID) {
+static NSURL *logoURL(NSString *itemID) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL *folder = [support URLByAppendingPathComponent:@"Vitrine/Logos" isDirectory:YES];
-    return [folder URLByAppendingPathComponent:[artistID stringByAppendingString:@".png"]];
+    return [folder URLByAppendingPathComponent:[itemID stringByAppendingString:@".png"]];
 }
 
-BOOL SGRArtistHasLogo(NSString *artistID) {
-    return [NSFileManager.defaultManager fileExistsAtPath:logoURL(artistID).path];
+BOOL SGRHasLogo(NSString *itemID) {
+    return [NSFileManager.defaultManager fileExistsAtPath:logoURL(itemID).path];
 }
 
-// The artists whose logo is shown in white: a dark logo does not read on the page. The file keeps its colors.
+// The artists and albums whose logo is shown in white: a dark logo does not read on the page. The file keeps its colors.
+// The key says artist because albums came later.
 static NSString *const kWhiteKey = @"spotifyglass.redesign.artist.logo.white";
 
-BOOL SGRArtistLogoIsWhite(NSString *artistID) {
-    return [SGArray(kWhiteKey) containsObject:artistID];
+static BOOL isWhite(NSString *itemID) {
+    return [SGArray(kWhiteKey) containsObject:itemID];
 }
 
-void SGRArtistSetLogoWhite(NSString *artistID, BOOL white) {
-    if (SGRArtistLogoIsWhite(artistID) == white) return;
+static void setWhite(NSString *itemID, BOOL white) {
+    if (isWhite(itemID) == white) return;
     NSMutableArray *ids = [SGArray(kWhiteKey) mutableCopy] ?: [NSMutableArray array];
-    [ids removeObject:artistID];
-    if (white) [ids addObject:artistID];
+    [ids removeObject:itemID];
+    if (white) [ids addObject:itemID];
     [NSUserDefaults.standardUserDefaults setObject:ids.count ? ids : nil forKey:kWhiteKey];
     SGPrefsChanged();
 }
@@ -51,9 +48,9 @@ static UIImage *whitened(UIImage *logo) {
     }];
 }
 
-void SGRArtistLoadLogo(NSString *artistID, void (^done)(UIImage *logo)) {
-    NSURL *url = logoURL(artistID);
-    BOOL white = SGRArtistLogoIsWhite(artistID);
+void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *logo)) {
+    NSURL *url = logoURL(itemID);
+    BOOL white = isWhite(itemID);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         UIImage *logo = [UIImage imageWithContentsOfFile:url.path];
         // The white one is drawn just now, so it is decoded already.
@@ -70,14 +67,14 @@ static CGImageRef cutOut(CGImageRef picture) {
         VNGenerateForegroundInstanceMaskRequest *request = [VNGenerateForegroundInstanceMaskRequest new];
         NSError *failure = nil;
         if (![handler performRequests:@[request] error:&failure]) {
-            SGLog(@"redesign artist: no subject found for the logo: %@", failure.localizedDescription);
+            SGLog(@"redesign logo: no subject found: %@", failure.localizedDescription);
             return CGImageRetain(picture);
         }
         VNInstanceMaskObservation *mask = request.results.firstObject;
         if (!mask.allInstances.count) return CGImageRetain(picture);
         CVPixelBufferRef masked = [mask generateMaskedImageOfInstances:mask.allInstances fromRequestHandler:handler croppedToInstancesExtent:NO error:&failure];
         if (!masked) {
-            SGLog(@"redesign artist: logo not cut out: %@", failure.localizedDescription);
+            SGLog(@"redesign logo: not cut out: %@", failure.localizedDescription);
             return CGImageRetain(picture);
         }
         static CIContext *context;
@@ -122,11 +119,26 @@ static NSData *encodeLogo(UIImage *scaled) {
     return png;
 }
 
-void SGRArtistPickLogo(NSString *artistID, void (^done)(void)) {
-    SGRPickPhotoAs(logoURL(artistID), kLogoSide, ^NSData *(UIImage *scaled) { return encodeLogo(scaled); }, ^(UIImage *scaled) { done(); });
-}
-
-void SGRArtistRemoveLogo(NSString *artistID) {
-    SGRRemovePhoto(logoURL(artistID));
-    SGRArtistSetLogoWhite(artistID, NO);
+UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) {
+    NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
+        [UIAction actionWithTitle:@"Choose logo" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
+            SGRPickPhotoAs(logoURL(itemID), kLogoSide, ^NSData *(UIImage *scaled) { return encodeLogo(scaled); }, ^(UIImage *scaled) { changed(); });
+        }]];
+    if (SGRHasLogo(itemID)) {
+        BOOL white = isWhite(itemID);
+        UIAction *whiten = [UIAction actionWithTitle:@"White logo" image:[UIImage systemImageNamed:@"circle.lefthalf.filled"] identifier:nil handler:^(UIAction *action) {
+            setWhite(itemID, !white);
+            changed();
+        }];
+        whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:whiten];
+        UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+            SGRRemovePhoto(logoURL(itemID));
+            setWhite(itemID, NO);
+            changed();
+        }];
+        remove.attributes = UIMenuElementAttributesDestructive;
+        [actions addObject:remove];
+    }
+    return [UIMenu menuWithChildren:actions];
 }

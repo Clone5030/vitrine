@@ -144,7 +144,7 @@ static NSString *trimmed(NSString *text) {
 @end
 static char kLogoNameKey, kPlayWatchKey, kLogoTokenKey;
 
-// The artist's own logo (ArtistLogo.m) in place of the name, else Apple Music's logo for the artist, where Apple Music
+// The artist's own logo (Kit/SGRLogo.h) in place of the name, else Apple Music's logo for the artist, where Apple Music
 // has one. Asked once per name (a pick or a removal clears the memory); the catalog remembers Apple's
 // answer for the launch. Of the answers that come back only the newest is shown.
 static NSString *artistIDOf(UIView *header);
@@ -171,9 +171,9 @@ static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {
         CGFloat pixels = UIScreen.mainScreen.bounds.size.width * UIScreen.mainScreen.scale;
         SGMotionArtistLogo(name, pixels, ^(UIImage *logo) { show(logo, @"Apple Music's"); });
     };
-    if (!artistID || !SGRArtistHasLogo(artistID)) return apple();
+    if (!artistID || !SGRHasLogo(artistID)) return apple();
     // A file that cannot be read leaves Apple's logo.
-    SGRArtistLoadLogo(artistID, ^(UIImage *own) { if (own) show(own, @"the own"); else apple(); });
+    SGRLoadLogo(artistID, ^(UIImage *own) { if (own) show(own, @"the own"); else apple(); });
 }
 
 static NSString *firstText(UIView *root) {
@@ -427,26 +427,7 @@ static void applyHeader(UIView *header, BOOL full) {
                 objc_setAssociatedObject(weakInfo, &kLogoNameKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
                 if (weakHeader) applyHeader(weakHeader, YES);
             };
-            NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
-                [UIAction actionWithTitle:@"Choose logo" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
-                    SGRArtistPickLogo(artistID, changed);
-                }]];
-            if (SGRArtistHasLogo(artistID)) {
-                BOOL white = SGRArtistLogoIsWhite(artistID);
-                UIAction *whiten = [UIAction actionWithTitle:@"White logo" image:[UIImage systemImageNamed:@"circle.lefthalf.filled"] identifier:nil handler:^(UIAction *action) {
-                    SGRArtistSetLogoWhite(artistID, !white);
-                    changed();
-                }];
-                whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
-                [actions addObject:whiten];
-                UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
-                    SGRArtistRemoveLogo(artistID);
-                    changed();
-                }];
-                remove.attributes = UIMenuElementAttributesDestructive;
-                [actions addObject:remove];
-            }
-            return [UIMenu menuWithChildren:actions];
+            return SGRLogoMenu(artistID, changed);
         };
         info.trailingOffSymbol = @"person.badge.plus";
         info.trailingOnSymbol = @"person.fill.checkmark";

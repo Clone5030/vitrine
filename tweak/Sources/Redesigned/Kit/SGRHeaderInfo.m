@@ -51,6 +51,8 @@ static BOOL setText(UILabel *label, NSString *text) {
 
 // The most a title picture takes: a share of the text's width, and a height near three lines of the title.
 static const CGFloat kLogoWidthShare = 0.8, kLogoMaxHeight = 64;
+// Under the title, and under a picture in its place.
+static const CGFloat kLineGap = 2, kPictureBelow = 8;
 // Between the creator's picture and the name.
 static const CGFloat kPictureGap = 8;
 
@@ -200,6 +202,7 @@ static char kInfoGlassKey, kInfoDimKey;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     _measuredWidth = -1;
+    _titleImageMaxHeight = kLogoMaxHeight;
     _title = infoLabel(self, 2, NSTextAlignmentCenter);
     _title.accessibilityTraits = UIAccessibilityTraitHeader;
     _creator = infoLabel(self, 1, NSTextAlignmentCenter);
@@ -303,15 +306,15 @@ static char kInfoGlassKey, kInfoDimKey;
 
 // The space under a line: a picture needs more room under it than a line of text does.
 - (CGFloat)sgr_gapAfter:(UILabel *)label {
-    if (label == _title && _titleImage) return 8;
-    return label == _creator ? 4 : 2;
+    if (label == _title && _titleImage) return kPictureBelow;
+    return label == _creator ? 4 : kLineGap;
 }
 
 - (CGSize)sgr_sizeOf:(UILabel *)label width:(CGFloat)text {
     if (label != _title || !_titleImage) return [label sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)];
     CGSize image = _titleImage.size;
     if (image.width <= 0 || image.height <= 0) return CGSizeZero;
-    CGFloat scale = MIN(text * kLogoWidthShare / image.width, kLogoMaxHeight / image.height);
+    CGFloat scale = MIN(text * kLogoWidthShare / image.width, _titleImageMaxHeight / image.height);
     return CGSizeMake(round(image.width * scale), round(image.height * scale));
 }
 
@@ -585,7 +588,13 @@ static char kInfoGlassKey, kInfoDimKey;
     CGFloat width = self.bounds.size.width, text = MAX(0, width - 2 * kSide);
     CGFloat content = [self contentHeightForWidth:width];
     CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
-    if (self.pinnedTop > 0 && self.pinnedTop + content <= self.bounds.size.height) y = round(self.pinnedTop);
+    CGFloat top = self.pinnedTop;
+    // A picture too tall to start where the name does rises over it, and the lines under it stay where the name has them.
+    if (top > 0 && top + content > self.bounds.size.height && _titleImage && !_title.hidden) {
+        top += ceil([_title sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height) + kLineGap
+             - ceil([self sgr_sizeOf:_title width:text].height) - kPictureBelow;
+    }
+    if (top > 0 && top + content <= self.bounds.size.height) y = round(top);
     // No name, no picture: it belongs to the line.
     _picture.hidden = !_picture.image || _creator.hidden;
 
