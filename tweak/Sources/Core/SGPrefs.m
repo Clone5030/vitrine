@@ -147,6 +147,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Counters and what they add up.
             @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
             @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
+            @"spotifyglass.trimSilence.saved",
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
             @"spotifyglass.djqueue.session",

@@ -64,7 +64,11 @@ NSTimeInterval SGSponsorBlockTimeSaved(void) {
 }
 
 NSString *SGSponsorBlockFormattedTimeSaved(void) {
-    NSInteger seconds = (NSInteger)llround(SGSponsorBlockTimeSaved());
+    return SGFormattedTimeSaved(SGSponsorBlockTimeSaved());
+}
+
+NSString *SGFormattedTimeSaved(NSTimeInterval saved) {
+    NSInteger seconds = (NSInteger)llround(saved);
     if (seconds <= 0) return @"0 s";
     if (seconds < 60) return [NSString stringWithFormat:@"%ld s", (long)seconds];
     NSInteger mins = seconds / 60;

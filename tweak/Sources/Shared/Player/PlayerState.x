@@ -70,6 +70,10 @@ static void publish(SPTPlayerState *state) {
     for (id<SGPlayerStateObserver> observer in sg_stateObservers.allObjects) [observer playerStateDidChange:state];
 }
 
+void SGReportPlayerStateAgain(void) {
+    if (sg_playerState) publish(sg_playerState);
+}
+
 static void report(id state, BOOL platform) {
     if (![state isKindOfClass:objc_getClass("SPTPlayerState")]) return;
     dispatch_block_t apply = ^{

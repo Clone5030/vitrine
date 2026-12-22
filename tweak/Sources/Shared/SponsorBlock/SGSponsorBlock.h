@@ -48,6 +48,8 @@ BOOL SGSponsorBlockSubSwitchEnabled(NSString *key);
 NSUInteger SGSponsorBlockSkipCount(void);
 NSTimeInterval SGSponsorBlockTimeSaved(void);
 NSString *SGSponsorBlockFormattedTimeSaved(void);
+// A length of time as that writes it.
+NSString *SGFormattedTimeSaved(NSTimeInterval saved);
 void SGRecordSponsorBlockSkip(NSTimeInterval duration);
 void SGUndoRecordSponsorBlockSkip(NSTimeInterval duration);
 void SGResetSponsorBlockStats(void);

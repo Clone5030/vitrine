@@ -1721,5 +1721,8 @@ const char *const SGLanguage_fr[] = {
     "%d changes need a restart", "%d changements nécessitent un redémarrage",
     "Restart", "Redémarrer",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Tes changements s'appliquent au prochain démarrage de Spotify. Spotify se ferme maintenant ; rouvre-le pour les voir.",
+    "Trim silence", "Réduire les silences",
+    "Shorten long pauses in podcasts and audiobooks", "Raccourcir les longues pauses des podcasts et livres audio",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Une courte pause reste toujours. Sans effet sur la musique, quand Karaoke est activé ou sur un autre appareil.",
     0,
 };

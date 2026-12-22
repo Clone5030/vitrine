@@ -43,6 +43,10 @@
 // (sg_clock). A seek, skip, stop, new track or stall (SGSpeedObserver) hands the clock back to Spotify's, and
 // away from 1x takes Spotify's next report as the new start.
 //
+// Trim silence (TrimSilence.x) sits right after the mixer, before Sing's stage: SGTrimSilence.m pulls ahead in a pause
+// of an episode and leaves part of it out. The own clock counts then too, at 1x as well, as Spotify's cannot know of
+// what was left out.
+//
 // When the music's output was never connected, pitch falls back to the way it first shipped: a render notify
 // on the RemoteIO unit runs each finished buffer through a unit working in place; speed is then unavailable.
 // Those buffers are in the unit's output format, the hardware's, not the one Spotify hands the unit
@@ -70,6 +74,7 @@
 #import "SpeedPitch.h"
 #import "SGMixerLimit.h"
 #import "SGTimePitch.h"
+#import "SGTrimSilence.h"
 #import "Shared/Lossless/SGAnchor.h"
 
 // The unit stays in this long after speed and pitch both came back to normal.
@@ -146,6 +151,9 @@ static _Atomic(SGTimePitch *) sg_pull, sg_inPlace;
 static atomic_bool sg_engaged;
 static pthread_mutex_t sg_buildLock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(SGPlayerStage) sg_stage;
+// The music's silence trimmer, NULL until Trim silence first runs, and whether it is asked for.
+static _Atomic(SGTrimSilence *) sg_trim;
+static atomic_bool sg_trims;
 static _Atomic(SGPlayerSourceSelector) sg_sourceSelector;
 static atomic_uint_fast64_t sg_sourceEpoch = 1;
 
@@ -168,6 +176,12 @@ static _Atomic uint64_t sg_playedMicros;
 
 static double playedSeconds(void) {
     return atomic_load_explicit(&sg_playedMicros, memory_order_relaxed) / 1e6;
+}
+
+// The same less what the trimmer holds, so what it left out counts as played.
+static double heardSeconds(void) {
+    SGTrimSilence *trim = atomic_load(&sg_trim);
+    return playedSeconds() - (trim ? SGTrimSilenceHeld(trim) : 0);
 }
 
 // Whether the music's output is fed through this file's callback.
@@ -325,7 +339,7 @@ static OSStatus pullSource(Output *output, AudioUnit source, const AudioTimeStam
             silence(target);
         } else if (output == music()) {
             double rate = rateOf(&output->client);
-            if (rate > 0) atomic_fetch_add_explicit(&sg_playedMicros, (uint64_t)(count * 1e6 / rate), memory_order_relaxed);
+            if (rate > 0) atomic_fetch_add_explicit(&sg_playedMicros, (uint64_t)llround(count * 1e6 / rate), memory_order_relaxed);
         }
         SGPlayerSourceSelector selector = atomic_load(&sg_sourceSelector);
         if (selector && output == music()) {
@@ -361,12 +375,20 @@ static OSStatus pullMixer(void *context, UInt32 frames, AudioBufferList *data, U
     return pullSource(mixer->output, mixer->source, mixer->time, frames, data, sounding);
 }
 
-// The music's mixer's sound, through the stage when one is set.
+// The mixer through the trimmer, while it is on or still holds sound. One made for another rate is passed by until
+// SGPlayerSetTrimsSilence makes the next.
+static OSStatus pullTrimmed(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding) {
+    MixerPull *mixer = context;
+    SGTrimSilence *trim = atomic_load(&sg_trim);
+    if (!trim || !SGTrimSilenceNeeded(trim) || SGTrimSilenceRate(trim) != rateOf(&mixer->output->client)) return pullMixer(context, frames, data, sounding);
+    return SGTrimSilencePull(trim, frames, data, sounding, pullMixer, context);
+}
+
+// The music's mixer's sound, through the trimmer and the stage when one is set.
 static OSStatus pullChain(Output *output, AudioUnit source, const AudioTimeStamp *time, UInt32 frames, AudioBufferList *data) {
     SGPlayerStage stage = atomic_load_explicit(&sg_stage, memory_order_acquire);
-    if (!stage) return pullSource(output, source, time, frames, data, NULL);
     MixerPull mixer = {output, source, time};
-    return stage(frames, data, pullMixer, &mixer);
+    return stage ? stage(frames, data, pullTrimmed, &mixer) : pullTrimmed(&mixer, frames, data, NULL);
 }
 
 // Whether the time and pitch unit pulled the mixer during the render under way. The music's render thread only.
@@ -1087,14 +1109,32 @@ BOOL SGPlayerSpeedAllowed(void) {
 static _Thread_local double sg_spotifyPosition;
 
 // The own clock (see the top), in what is heard: `on` while it counts, from `position` song seconds heard when
-// `played` was playedSeconds() and Sing held `lead` ahead, for `track`. `armed` takes the first report stamped at or
-// after `notBefore` as its start. What it hands back is in Spotify's terms, a report's own lead on top, which Sing's
+// `heard` was heardSeconds() and Sing held `lead` ahead, for `track`, at `speed`: an episode's own speed, which Spotify's
+// core applies before the mixer. `armed` takes the first report stamped at or after `notBefore` as its start, once the
+// mixer has handed over sound since `played`: playing on another device it never does, and Spotify's clock stays.
+// For the same reason it is `silent`, and Spotify's clock shows, once a report from when the sound stopped or later is
+// kNoSound old and `played` still stands at `playedAt`. With no such report it waits where it is: Spotify's would run on
+// from the last one, at the speed of now. The sound back, it counts on, or from a report newer than `silent`.
+// What it hands back is in Spotify's terms, a report's own lead on top, which Sing's
 // -position (outside this one) takes off again: a report after the lead was built carries all of it, one before it none.
 static struct {
     BOOL on, armed;
-    CFAbsoluteTime notBefore;
-    double position, played, lead;
+    CFAbsoluteTime notBefore, playedAt, silent;
+    double position, heard, speed, lead, played;
 } sg_clock;
+static const double kNoSound = 2;
+
+// Whether Spotify's clock cannot be right between its reports.
+static BOOL needsClock(void) {
+    return loadFloat(&sg_speedBits) != 1 || atomic_load(&sg_trims);
+}
+
+// The speed the mixer's sound was made at, 1 but for an episode. A state that stands still may not say: the clock's then.
+// Under sg_clockLock.
+static double sourceSpeed(SPTPlayerState *state) {
+    double speed = state.isPaused ? 0 : state.playbackSpeed / MAX(0.25, loadFloat(&sg_speedBits));
+    return speed > 0 ? speed : sg_clock.on ? sg_clock.speed : 1;
+}
 
 // Sing's -position asks [self position] again for the raw one, and its readers below may too, so this hook may run
 // inside itself; only the outer one corrects.
@@ -1126,7 +1166,7 @@ static double leadOfState(SPTPlayerState *state) {
 // (sg_speedChangedAt). A false stall moves it 1.2 s at most.
 static struct {
     CFAbsoluteTime stamp;
-    double asOf, speed;
+    double asOf, speed, leftOut;
 } sg_lastReport;
 static CFAbsoluteTime sg_speedChangedAt;
 static const double kSeekGap = 3;
@@ -1144,10 +1184,28 @@ static NSString *trackOf(SPTPlayerState *state) {
     return track;
 }
 
-// Away from 1x, Spotify's next report from now starts the own clock over.
-static void rearmClock(void) {
+// While it is needed, Spotify's first report stamped at or after `from` starts the own clock over.
+static void rearmClock(CFAbsoluteTime from) {
     os_unfair_lock_lock(&sg_clockLock);
-    sg_clock = (typeof(sg_clock)){.armed = loadFloat(&sg_speedBits) != 1, .notBefore = CFAbsoluteTimeGetCurrent()};
+    if (sg_clock.armed) from = MAX(from, sg_clock.notBefore);
+    sg_clock = (typeof(sg_clock)){.armed = needsClock(), .notBefore = from, .played = playedSeconds()};
+    os_unfair_lock_unlock(&sg_clockLock);
+}
+
+// Starts the own clock from Spotify's, which is right until the speed leaves 1x or the first silence is left out, so
+// before either. The position is read as Spotify counts it: Sing's -position, outside this file's, takes its lead off
+// what this one returns.
+static void startClock(void) {
+    SPTPlayerState *state = SGPlayerState();
+    sg_spotifyPosition = -1;
+    [state position];
+    double position = sg_spotifyPosition, lead = leadOfState(state), held = heldLeadNow();
+    os_unfair_lock_lock(&sg_clockLock);
+    if (!sg_clock.on && !sg_clock.armed && state && position >= 0) {
+        sg_clock = (typeof(sg_clock)){.on = YES, .position = position - lead, .heard = heardSeconds(), .speed = sourceSpeed(state), .lead = held,
+                                      .played = playedSeconds(), .playedAt = CFAbsoluteTimeGetCurrent()};
+        sg_clockTrack = trackOf(state);
+    }
     os_unfair_lock_unlock(&sg_clockLock);
 }
 
@@ -1162,28 +1220,67 @@ static void resetUnit(void) {
 
 // Spotify's clock again from here, and the unit starts clean at the new place.
 static void handBack(void) {
-    rearmClock();
+    rearmClock(CFAbsoluteTimeGetCurrent());
     resetUnit();
+    SGTrimSilence *trim = atomic_load(&sg_trim);
+    if (trim) SGTrimSilenceReset(trim);
+}
+
+// Trimming, the chain may take 2x at any speed: the most seen to play without a stall (notes/speed-rebuffer.md).
+static const float kMostPull = 2;
+
+static void setPullLimits(void) {
+    SGTrimSilence *trim = atomic_load(&sg_trim);
+    if (trim) SGTrimSilenceSetPullRatio(trim, kMostPull / sg_speed);
+    SGMixerLimitSetSpeed(atomic_load(&sg_trims) ? kMostPull : sg_speed);
+}
+
+static double sg_leftOutBefore;     // by the trimmers replaced
+
+void SGPlayerSetTrimsSilence(BOOL on) {
+    Output *output = music();
+    on = on && tapped();
+    SGTrimSilence *trim = atomic_load(&sg_trim);
+    double rate = output ? rateOf(&output->client) : 0;
+    UInt32 channels = output ? atomic_load(&output->client.channels) : 0;
+    if (on && (!trim || SGTrimSilenceRate(trim) != rate || SGTrimSilenceChannels(trim) != channels)) {
+        SGTrimSilence *next = SGTrimSilenceCreate(rate, channels);
+        if (trim) sg_leftOutBefore += SGTrimSilenceCut(trim);
+        // The one replaced is never freed: the render thread or a reader of the position may hold it, and a format
+        // change is rare.
+        atomic_store(&sg_trim, next);
+        trim = next;
+        SGLog(@"trim silence: %@ for %.0f Hz, %u channels", trim ? @"runs" : @"does not run", rate, (unsigned)channels);
+        if (trim) setPullLimits();
+    }
+    on = on && trim;
+    if (on == atomic_load(&sg_trims)) {
+        if (on) SGTrimSilenceSetOn(trim, true);
+        return;
+    }
+    if (on) startClock();
+    // Off, the own clock counts on until a seek or the next track: Spotify's lacks what was left out since its report.
+    atomic_store(&sg_trims, on);
+    setPullLimits();
+    if (trim) SGTrimSilenceSetOn(trim, on);
+    SGLog(@"trim silence: %@, %.1f s left out in %u cuts since the launch, %u pulls came up short", on ? @"on" : @"off", SGPlayerSilenceLeftOut(),
+          trim ? SGTrimSilenceCuts(trim) : 0, trim ? SGTrimSilenceShortPulls(trim) : 0);
+}
+
+double SGPlayerSilenceLeftOut(void) {
+    SGTrimSilence *trim = atomic_load(&sg_trim);
+    return sg_leftOutBefore + (trim ? SGTrimSilenceCut(trim) : 0);
 }
 
 void SGSetPlayerSpeed(double speed) {
     if (!tapped()) return;
-    // Spotify's clock is right until the speed leaves 1x, so it is read before, as Spotify counts it: Sing's
-    // -position, outside this file's, takes its lead off what this one returns.
-    SPTPlayerState *state = SGPlayerState();
-    sg_spotifyPosition = -1;
-    [state position];
-    double position = sg_spotifyPosition, lead = leadOfState(state), held = heldLeadNow();
+    if (speed != 1) startClock();
     os_unfair_lock_lock(&sg_clockLock);
-    if (!sg_clock.on && !sg_clock.armed && speed != 1 && state && position >= 0) {
-        sg_clock = (typeof(sg_clock)){.on = YES, .position = position - lead, .played = playedSeconds(), .lead = held};
-        sg_clockTrack = trackOf(state);
-    }
     if ((float)speed != sg_speed) sg_speedChangedAt = CFAbsoluteTimeGetCurrent();
     os_unfair_lock_unlock(&sg_clockLock);
     sg_speed = (float)speed;
     storeFloat(&sg_speedBits, sg_speed);
-    SGMixerLimitSetSpeed(sg_speed);
+    setPullLimits();
     apply();
 }
 
@@ -1347,34 +1444,51 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
     double position = %orig;
     sg_correcting = NO;
     sg_spotifyPosition = position;
-    // At 1x with the own clock off and not armed, nothing below is read: a report from before a speed change is
+    // With the own clock off and not armed, nothing below is read: a report from before a speed change is
     // never compared (sg_speedChangedAt), so the many reads a second at normal speed stop here.
     BOOL counting = sg_clock.on || sg_clock.armed;
     if (position < 0 || !counting) return position;
     NSString *track = trackOf(self);
-    double played = playedSeconds();
-    CFAbsoluteTime stamp = self.timestamp.timeIntervalSinceReferenceDate;
+    double played = playedSeconds(), heard = heardSeconds();
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent(), stamp = self.timestamp.timeIntervalSinceReferenceDate;
     // Spotify's own, from the position it counted: Sing's positionAsOfTimestamp has its lead taken off, which
     // turning Sing on or off would show as a seek.
-    double speed = self.isPaused ? 0 : self.playbackSpeed, asOf = position - (CFAbsoluteTimeGetCurrent() - stamp) * speed;
+    double speed = self.isPaused ? 0 : self.playbackSpeed, asOf = position - (now - stamp) * speed;
     // Read before the lock, as Sing's readers may come back through this hook.
-    double lead = leadOfState(self), held = heldLeadNow();
+    double lead = leadOfState(self), held = heldLeadNow(), leftOut = SGPlayerSilenceLeftOut();
     os_unfair_lock_lock(&sg_clockLock);
+    double source = sourceSpeed(self);
     BOOL seeked = NO;
     if (stamp > sg_lastReport.stamp) {
-        if (sg_lastReport.stamp > sg_speedChangedAt) seeked = fabs(asOf - (sg_lastReport.asOf + (stamp - sg_lastReport.stamp) * sg_lastReport.speed)) > kSeekGap;
-        sg_lastReport = (typeof(sg_lastReport)){stamp, asOf, speed};
+        if (sg_lastReport.stamp > sg_speedChangedAt) seeked = fabs(asOf - (sg_lastReport.asOf + (stamp - sg_lastReport.stamp) * sg_lastReport.speed + (leftOut - sg_lastReport.leftOut) * source)) > kSeekGap;
+        sg_lastReport = (typeof(sg_lastReport)){stamp, asOf, speed, leftOut};
     }
     BOOL seekedAway = sg_clock.on && seeked;
     if (seekedAway || (sg_clock.on && ![track isEqualToString:sg_clockTrack])) {
-        sg_clock = (typeof(sg_clock)){.armed = loadFloat(&sg_speedBits) != 1};
+        sg_clock = (typeof(sg_clock)){.armed = needsClock(), .played = -1};
+    } else if (sg_clock.on && source != sg_clock.speed) {
+        sg_clock.position += (heard - sg_clock.heard) * sg_clock.speed;
+        sg_clock.heard = heard;
+        sg_clock.speed = source;
     }
-    if (!sg_clock.on && sg_clock.armed && stamp >= sg_clock.notBefore) {
-        sg_clock = (typeof(sg_clock)){.on = YES, .position = position - lead, .played = played, .lead = held};
+    if (sg_clock.on && (played != sg_clock.played || self.isPaused)) {
+        if (sg_clock.silent && stamp > sg_clock.silent) {
+            sg_clock = (typeof(sg_clock)){.armed = needsClock(), .played = -1};
+        } else {
+            sg_clock.silent = 0;
+            sg_clock.played = played;
+            sg_clock.playedAt = now;
+        }
+    } else if (sg_clock.on && !sg_clock.silent && now - MAX(sg_clock.playedAt, stamp) > kNoSound && stamp > sg_clock.playedAt - kNoSound) {
+        sg_clock.silent = stamp;
+    }
+    if (!sg_clock.on && sg_clock.armed && stamp >= sg_clock.notBefore && (played != sg_clock.played || self.isPaused)) {
+        sg_clock = (typeof(sg_clock)){.on = YES, .position = position - lead - (played - heard) * source, .heard = heard, .speed = source, .lead = held,
+                                      .played = played, .playedAt = now};
         sg_clockTrack = track;
     }
     // Paused too: the paused report is as far behind. Heard is what was pulled less what Sing holds ahead of it.
-    if (sg_clock.on) position = sg_clock.position + (played - sg_clock.played) - (held - sg_clock.lead) + lead;
+    if (sg_clock.on && !sg_clock.silent) position = MAX(0, sg_clock.position + (heard - sg_clock.heard) * sg_clock.speed - (held - sg_clock.lead) + lead);
     os_unfair_lock_unlock(&sg_clockLock);
     if (seekedAway) SGLog(@"speed: Spotify moved to %.1f s without a seek here; its clock starts over", asOf);
     return position;
@@ -1411,11 +1525,12 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
 @implementation SGSpeedObserver
 - (void)playerStateDidChange:(SPTPlayerState *)state {}
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (loadFloat(&sg_speedBits) == 1 || !state.isPlaying || state.isPaused) return;
+    if (!(needsClock() || sg_clock.on) || !state.isPlaying || state.isPaused) return;
     static SEL isBuffering;
     if (!isBuffering) isBuffering = NSSelectorFromString(@"isBuffering");
     BOOL buffering = [state respondsToSelector:isBuffering] && [[state valueForKey:@"isBuffering"] boolValue];
-    if (buffering || state.playbackSpeed == 0) rearmClock();
+    // Any report after this one, not after now: on a busy phone the one that plays on is made before this one arrives.
+    if (buffering || state.playbackSpeed == 0) rearmClock(state.timestamp.timeIntervalSinceReferenceDate + 0.001);
 }
 @end
 

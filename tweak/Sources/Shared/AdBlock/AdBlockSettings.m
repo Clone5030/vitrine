@@ -2,6 +2,7 @@
 #import "Settings/SGModPage.h"
 #import "AdBlock.h"
 #import "Shared/Flags/Flags.h"
+#import "Shared/Player/PlayerSettings.h"
 #import "Shared/Privacy/Privacy.h"
 #import "Shared/SponsorBlock/SGSponsorBlock.h"
 
@@ -78,6 +79,7 @@ UIViewController *SGAdsSettingsPage(void) {
             sponsorBlock,
             sponsorBlockPage,
         ], @"Skips segments submitted to sponsor.ajay.app. Changes take effect immediately."),
+        SGTrimSilenceSection(),
         SGNotedSection(@"Premium", @[
             SGWithSymbol(fakePremium, @"crown"),
         ], @"Free accounts only."),

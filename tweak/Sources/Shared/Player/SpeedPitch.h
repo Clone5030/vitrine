@@ -7,6 +7,7 @@
 //     SpeedPitch.x       speed and pitch done to Spotify's audio, between its mixer and its speaker unit, and
 //                        Spotify's outputs kept apart, one of them the music's (SGPlayerMusicOutput)
 //     SGTimePitch.m      Apple's time and pitch unit, pulling the mixer or working in place
+//     SGTrimSilence.m    leaves out part of a long pause, right after the mixer (TrimSilence.x)
 //
 // Threading: main thread only, except what SGTimePitch.h says runs on the render thread.
 #import <UIKit/UIKit.h>
@@ -81,6 +82,11 @@ void SGPlayerStylePanel(UIView *content);
 typedef OSStatus (*SGPlayerPull)(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding);
 typedef OSStatus (*SGPlayerStage)(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context);
 void SGPlayerSetStage(SGPlayerStage stage);
+// Leaves out part of the long pauses in the sound playing (TrimSilence.x, for episodes). Main thread. Asked again for as
+// long as it is wanted, as it needs Spotify's output taken over and is made for its format.
+void SGPlayerSetTrimsSilence(BOOL on);
+// The seconds of sound left out since the launch, at the speed Spotify's mixer hands it over.
+double SGPlayerSilenceLeftOut(void);
 @class SPTPlayerState;
 // Sing's lead, for the own clock -[SPTPlayerState position] keeps away from 1x (SpeedPitch.x): the seconds it holds ahead
 // of what plays now, and the correction it takes off a report. Set once by Sing.x.

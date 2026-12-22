@@ -1722,5 +1722,8 @@ const char *const SGLanguage_ru[] = {
     "%d changes need a restart", "Изменений, требующих перезапуска: %d",
     "Restart", "Перезапустить",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "Изменения вступят в силу при следующем запуске Spotify. Сейчас Spotify закроется — откройте его снова.",
+    "Trim silence", "Сокращать тишину",
+    "Shorten long pauses in podcasts and audiobooks", "Укорачивать долгие паузы в подкастах и аудиокнигах",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "Короткая пауза всегда остаётся. Не действует для музыки, при включённом Караоке и на другом устройстве.",
     0,
 };

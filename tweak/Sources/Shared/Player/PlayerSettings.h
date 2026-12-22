@@ -13,5 +13,11 @@ UIViewController *SGLockScreenWidgetPage(void);
 // handleTap hook on CoverArtTiltView (PlayerGestures.x) returns before Spotify's. Off until switched on.
 #define SGKeyHideFullScreenCover @"spotifyglass.hide.fullScreenCover"
 
+// Long pauses in podcasts and audiobooks play shorter, under either look (TrimSilence.x). Off until switched on.
+#define SGKeyTrimSilence @"spotifyglass.trimSilence"
+#define SGKeyTrimSilenceSaved @"spotifyglass.trimSilence.saved"   // seconds
+void SGTrimSilenceChanged(void);
+
 @class SGModSection;
+SGModSection *SGTrimSilenceSection(void);
 SGModSection *SGDJSettingsSection(void);

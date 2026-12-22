@@ -1721,5 +1721,8 @@ const char *const SGLanguage_ko[] = {
     "%d changes need a restart", "변경 사항 %d개를 적용하려면 재시작이 필요해요",
     "Restart", "재시작",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "변경 사항은 Spotify를 다시 시작하면 적용돼요. 지금 Spotify가 종료돼요. 다시 열어 확인하세요.",
+    "Trim silence", "무음 줄이기",
+    "Shorten long pauses in podcasts and audiobooks", "팟캐스트와 오디오북의 긴 공백 줄이기",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "짧은 공백은 항상 남아요. 음악, Karaoke가 켜져 있을 때, 다른 기기에서는 작동하지 않아요.",
     0,
 };

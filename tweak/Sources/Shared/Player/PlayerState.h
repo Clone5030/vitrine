@@ -25,6 +25,8 @@ NSString *SGURIString(id uri);
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer);
 // The last state reported, nil before the player has reported one.
 SPTPlayerState *SGPlayerState(void);
+// Reports the last state to the observers again: its position moved with no word from Spotify (TrimSilence.x). Main thread.
+void SGReportPlayerStateAgain(void);
 // The SPTEsperantoPlayer the mod observes, nil until the app has added its first observer.
 id SGPlayer(void);
 // What Spotify's now playing platform is told of each state, in place of the state itself: one lens (the DJ queue's

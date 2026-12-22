@@ -9,3 +9,5 @@
 
 // `extras` nil or empty clears the owner's. Main thread.
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title);
+// Sends the info again with this elapsed time, when the position moved with no word from Spotify. Main thread.
+void SGNowPlayingSetElapsed(double seconds);

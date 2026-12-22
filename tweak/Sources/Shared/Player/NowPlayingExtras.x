@@ -76,6 +76,15 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
     }
 }
 
+void SGNowPlayingSetElapsed(double seconds) {
+    @synchronized (sg_lock) {
+        if (!sg_clockAt) return;    // Spotify has sent no clock yet
+        sg_elapsed = seconds;
+        sg_clockAt = CFAbsoluteTimeGetCurrent();
+    }
+    resend(@[]);
+}
+
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
     updateCenterClient(self);

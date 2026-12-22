@@ -540,7 +540,8 @@ static void performSeek(double targetSec) {
         double elapsed = (!firstStateForEpisode && _isPlaying) ? (now - _lastPositionStamp) : 0.0;
         double expected = _lastPosition + elapsed * _playbackSpeed;
         double delta = pos - expected;
-        isManualSeek = (!firstStateForEpisode && fabs(delta) > 2.0);
+        // Two seconds of listening: Trim silence moves the position on by up to 1.8 s between two reports.
+        isManualSeek = (!firstStateForEpisode && fabs(delta) > 2.0 * MAX(1.0, _playbackSpeed));
     }
 
     if (seekTimedOut) {

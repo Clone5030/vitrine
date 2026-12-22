@@ -1721,5 +1721,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "%d changes need a restart", "%d 项更改需要重新启动",
     "Restart", "重新启动",
     "Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.", "更改会在 Spotify 再次启动时生效。Spotify 现在会关闭；请重新打开以查看。",
+    "Trim silence", "修剪静音",
+    "Shorten long pauses in podcasts and audiobooks", "缩短播客和有声书中的长停顿",
+    "A short pause always stays. Does nothing for music, while Karaoke is on or on another device.", "总会保留短暂的停顿。对音乐、开启 Karaoke 时或在其他设备上播放时不起作用。",
     0,
 };
