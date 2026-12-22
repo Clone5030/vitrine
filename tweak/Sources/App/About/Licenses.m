@@ -60,6 +60,7 @@ UIViewController *SGLicensesPage(void) {
     SGModRow *voice = SGLinkRow(@"Karaoke's voice model", @"Mel-Band RoFormer · MIT License", @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing");
     SGModRow *lightVoice = SGLinkRow(@"Karaoke's light voice model", @"Mini-BS-RoFormer-18M · MIT License",
                                      @"https://huggingface.co/HiDolen/Mini-BS-RoFormer-18M");
+    SGModRow *stemsVoice = SGLinkRow(@"Karaoke's instruments model", @"SCNet · MIT License", @"https://github.com/starrytong/SCNet");
     SGModRow *cmu = SGLinkRow(@"CMU Pronouncing Dictionary", @"Highlight rhymes · BSD License", @"https://github.com/cmusphinx/cmudict");
     return [[SGModPage alloc] initWithTitle:@"Licenses" intro:@"The mod's own license, and the code from others it includes." sections:@[
         SGSection(nil, @[mod]),
@@ -85,6 +86,12 @@ UIViewController *SGLicensesPage(void) {
                                             @"Core ML export of its vocals, the light model Karaoke downloads: Vitrine, in float16, from "
                                             @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing.\n\n"
                                             @"Copyright (c) HiDolen (the model card gives no year)\n\n" stringByAppendingString:kMIT]),
+        SGNotedSection(nil, @[stemsVoice], [@"SCNet by starrytong (Weinan Tong and others), with the checkpoint published in "
+                                            @"https://github.com/ZFTurbo/Music-Source-Separation-Training, trained on MUSDB18-HQ, a data set "
+                                            @"licensed for educational use.\n"
+                                            @"Core ML export, the Instruments model Karaoke downloads: Vitrine, in float16, from "
+                                            @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing.\n\n"
+                                            @"Copyright (c) 2024 starrytong\n\n" stringByAppendingString:kMIT]),
         SGNotedSection(nil, @[cmu], [@"The rhymes' table is made from it.\n\nCopyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.\n\n"
                                      stringByAppendingString:kCMU]),
     ] footer:nil];

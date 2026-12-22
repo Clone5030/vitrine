@@ -463,6 +463,14 @@ void SGSetSingSpatialSound(double meters, double roomPercent, double frontSecond
     applySpatialSound(atomic_load(&sg_engine));
 }
 
+float SGSingInstrument(NSString *key) {
+    return SGSingChosenModel() == SGSingModelStems ? storedNumber(key, 1, 0, 1) : 1;
+}
+
+static void applyInstruments(SGSingEngine *engine) {
+    if (engine) SGSingEngineSetInstruments(engine, SGSingInstrument(SGKeySingDrums), SGSingInstrument(SGKeySingBass), SGSingInstrument(SGKeySingOther));
+}
+
 static void updateRest(void);
 
 void SGSetSingSpatial(BOOL on) {
@@ -478,8 +486,8 @@ void SGSetSingSpatial(BOOL on) {
 
 static void watch(void);
 
-// Resting: nothing needs the model, so the engine is held as for the heat and the song plays straight. The vocals are
-// as sung (which plays exactly the song), Spatial voice is off, and no page traces the lines: the Sing page's card
+// Resting: nothing needs the model, so the engine is held as for the heat and the song plays straight. The vocals and
+// the instruments are as sung (which plays exactly the song), Spatial voice is off, and no page traces the lines: the Sing page's card
 // reads them thirty times a second while it shows with Spotify in front (SGSingReadLevels), so a second without a
 // read is the page gone (popped, covered or in the background). The lyrics page reads none: it is not a viewer.
 static const CFTimeInterval kLinesGoneAfter = 1;
@@ -489,6 +497,7 @@ static BOOL sg_resting;
 static BOOL restful(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
     return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
+           && SGSingInstrument(SGKeySingDrums) == 1 && SGSingInstrument(SGKeySingBass) == 1 && SGSingInstrument(SGKeySingOther) == 1
            && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
 }
 
@@ -502,6 +511,7 @@ static void apply(void) {
             return;
         }
         SGSingEngineSetLevel(engine, SGSingLevel());
+        applyInstruments(engine);
         applySpatialSound(engine);
         atomic_store(&sg_engine, engine);
         // musicOutputChanged may tell the engine a newer rate while this runs: told again until the rate is still sg_rate.
@@ -520,10 +530,10 @@ static void apply(void) {
     BOOL rest = restful(), toRest = rest && !sg_resting;
     if (rest != sg_resting) {
         sg_resting = rest;
-        if (rest) SGLog(@"sing: rests, the vocals as sung, Spatial voice off and the lines not shown: the song plays as it is, the model kept %.0f s",
+        if (rest) SGLog(@"sing: rests, the vocals and the instruments as sung, Spatial voice off and the lines not shown: the song plays as it is, the model kept %.0f s",
                         SGSingLoaderKeepSeconds);
-        else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, Spatial voice %@, the lines %@)", SGSingLevel(),
-                   SGSingSpatial() ? @"on" : @"off", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
+        else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, the drums, the bass and the rest at %.2f, %.2f and %.2f, Spatial voice %@, the lines %@)",
+                   SGSingLevel(), SGSingInstrument(SGKeySingDrums), SGSingInstrument(SGKeySingBass), SGSingInstrument(SGKeySingOther), SGSingSpatial() ? @"on" : @"off", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
     }
     if (sg_stopped || sg_refused) on = NO;
     else if (!on) SGSingLoaderRelease();
@@ -599,6 +609,12 @@ void SGSetSingLevel(float level) {
     [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLevel(engine, level);
+    updateRest();
+}
+
+void SGSetSingInstrument(NSString *key, float level) {
+    [NSUserDefaults.standardUserDefaults setFloat:level forKey:key];
+    applyInstruments(atomic_load(&sg_engine));
     updateRest();
 }
 
@@ -1360,6 +1376,9 @@ static void readHeat(void) {
             announce();
         }];
         [center addObserverForName:SGSingChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            // The model chosen may be another, with or without the instruments apart.
+            applyInstruments(atomic_load(&sg_engine));
+            updateRest();
             if (SGSingModelCurrentState() != SGSingModelReady) {
                 SGSingLoaderPurge(@"the voice model is gone from the iPhone");
             } else if (SGSingOn() && sg_active && !sg_resting && !(sg_hot && !SGHidden(SGKeySingIgnoreHeat))

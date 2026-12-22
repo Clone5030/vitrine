@@ -1,9 +1,9 @@
-// The voice model on the phone (Sing.h): the one Voice model chooses (SGKeySingModel), the full separator-ane.mlmodelc
-// or the light separator-light.mlmodelc, each the five files of a compiled model, downloaded one by one from the
+// The voice model on the phone (Sing.h): the one Voice model chooses (SGKeySingModel), the full separator-ane.mlmodelc,
+// the light separator-light.mlmodelc or Instruments' separator-stems.mlmodelc, each the five files of a compiled model, downloaded one by one from the
 // Hugging Face repo's folder of that name, each kept only once its size and SHA-256 are the ones pinned here, then
-// moved together into Application Support/Vitrine/Sing/<folder>, which backups leave out (210 or 31 MB that can be
-// downloaded again). Each model has its own staging folder, resume data and paused bytes, so either can be on the
-// iPhone, downloaded or removed without the other. A dropped connection carries on from where it stopped, three times
+// moved together into Application Support/Vitrine/Sing/<folder>, which backups leave out (210, 31 or 22 MB that can be
+// downloaded again). Each model has its own staging folder, resume data and paused bytes, so each can be on the
+// iPhone, downloaded or removed without the others. A dropped connection carries on from where it stopped, three times
 // per file, and a stopped download keeps the file it was in the middle of (NSURLSession's resume data, kept beside the
 // staging folder) for the next one to carry on from. A resumed request is answered 206, with the whole file handed
 // over all the same. On a FLEX build a copy put in Sing/dev/<folder> by hand comes first.
@@ -49,6 +49,14 @@ static const SGSingFile kLightFiles[kFileCount] = {
     {@"model.mil", 715945, "d3b62a7972344d1a8eec5de8a21130a19272738bce1135871d8bab098585a841"},
     {@"weights/weight.bin", 30040968, "ad460549f68898eab7fe946e9675efaa2551d37b93f73796958c73d4881897fc"},
 };
+// SCNet's vocals, drums and bass, harness/sing/export_stems.py.
+static const SGSingFile kStemsFiles[kFileCount] = {
+    {@"metadata.json", 2482, "850fdd764601c0874c054b9411f7b7d22cf05e77e315f3149f4d19a06575f8a3"},
+    {@"coremldata.bin", 493, "0a6d7d195483fe63f498cb6c4d882fc9f5ef591fe8f49512126e1a3101bd45d1"},
+    {@"analytics/coremldata.bin", 243, "407a2872ae90b88ea28ea21fcfb3332223dd56ed31d65ae29f42db22f8497aa5"},
+    {@"model.mil", 541661, "94b0158cd768985f025e1c71846162e8f648e657e68160082cabefcf792ebc62"},
+    {@"weights/weight.bin", 21359424, "6bf4c786d6b21271b3da006954dde139a4702638a757693f96b1d2795a266430"},
+};
 
 typedef struct {
     NSString *__unsafe_unretained folder;      // the compiled model, in the repo and in Sing/
@@ -61,7 +69,9 @@ typedef struct {
 static const SGSingModelFiles kModels[] = {
     {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kFullFiles},
     {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles},
+    {@"separator-stems.mlmodelc", @"download-stems", @"spotifyglass.sing.stems.downloadPaused", kStemsFiles},
 };
+enum { kModelCount = sizeof kModels / sizeof kModels[0] };
 // The old model's, checked by size only: it was checked as it came in.
 static const SGSingFile kOldFiles[] = {
     {@"metadata.json", 2431, NULL},
@@ -77,7 +87,8 @@ NSString *const SGSingChangedNotification = @"SGSingChangedNotification";
 static NSUInteger sg_modelGeneration;
 
 SGSingModelKind SGSingChosenModel(void) {
-    return [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel] == SGSingModelLight ? SGSingModelLight : SGSingModelFull;
+    NSInteger kind = [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel];
+    return kind > 0 && kind < kModelCount ? kind : SGSingModelFull;
 }
 
 static const SGSingModelFiles *chosen(void) {
@@ -180,7 +191,7 @@ static BOOL sg_waitingForNetwork;   // offline, or on cellular unless allowed: t
 static BOOL sg_cellular;            // the download may use cellular and Low Data Mode networks
 static BOOL sg_checking;            // the weights' checksum is being read
 // Removals of each model (kModels' order), main thread: a stopped download's late resume data checks it.
-static NSUInteger sg_removals[2];
+static NSUInteger sg_removals[kModelCount];
 
 @implementation SGSingDownloader {
     NSURLSession *_session;
@@ -421,7 +432,7 @@ NSURL *SGSingModelURL(void) {
 
 void SGSetSingChosenModel(SGSingModelKind kind) {
     if (kind == SGSingChosenModel()) return;
-    // The other model's download stops, keeping what came in under its own name for when it is chosen again.
+    // The model before's download stops, keeping what came in under its own name for when it is chosen again.
     if (sg_downloader) SGSingCancelModelDownload();
     [NSUserDefaults.standardUserDefaults setInteger:kind forKey:SGKeySingModel];
     sg_lastError = nil;
@@ -544,7 +555,7 @@ static BOOL removeAll(NSArray<NSURL *> *urls, long long *freed) {
 }
 
 // What the old model's download left: its staging folder and resume data, one per file (named one by one:
-// download-ane-N.resume and download-light-N.resume are the two models' own).
+// download-ane-N.resume and its like are the models' own).
 static NSArray<NSURL *> *oldLeftovers(void) {
     NSMutableArray<NSURL *> *leftovers = [NSMutableArray arrayWithObject:[singFolder() URLByAppendingPathComponent:@"download"]];
     for (int i = 0; i < 5; i++) [leftovers addObject:[singFolder() URLByAppendingPathComponent:[NSString stringWithFormat:@"download-%d.resume", i]]];
@@ -563,10 +574,6 @@ static NSArray<NSURL *> *filesOf(const SGSingModelFiles *model) {
     return urls;
 }
 
-static const SGSingModelFiles *unchosen(void) {
-    return &kModels[SGSingChosenModel() == SGSingModelFull ? SGSingModelLight : SGSingModelFull];
-}
-
 static void removeModel(const SGSingModelFiles *model) {
     sg_removals[model - kModels]++;
     long long freed = 0;
@@ -582,18 +589,24 @@ void SGSingDeleteModel(void) {
     removeModel(chosen());
 }
 
-long long SGSingOtherModelBytes(void) {
-    NSFileManager *files = NSFileManager.defaultManager;
+static long long bytesOf(const SGSingModelFiles *model) {
     long long bytes = 0;
-    for (NSURL *url in filesOf(unchosen())) {
-        if ([files fileExistsAtPath:url.path]) bytes += bytesIn(url);
+    for (NSURL *url in filesOf(model)) {
+        if ([NSFileManager.defaultManager fileExistsAtPath:url.path]) bytes += bytesIn(url);
     }
     return bytes;
 }
 
-// No download of it runs: choosing the other model stopped it.
-void SGSingDeleteOtherModel(void) {
-    removeModel(unchosen());
+long long SGSingOtherModelsBytes(void) {
+    long long bytes = 0;
+    for (int i = 0; i < kModelCount; i++) if (&kModels[i] != chosen()) bytes += bytesOf(&kModels[i]);
+    return bytes;
+}
+
+// No download of them runs: choosing another model stopped it. Every one is counted as removed, on the iPhone or not:
+// the resume data of a download just stopped may still be on its way (cancel).
+void SGSingDeleteOtherModels(void) {
+    for (int i = 0; i < kModelCount; i++) if (&kModels[i] != chosen()) removeModel(&kModels[i]);
 }
 
 void SGSingRemoveOldModel(void) {
@@ -602,18 +615,18 @@ void SGSingRemoveOldModel(void) {
     long long freed = 0;
     BOOL left = removeAll(oldLeftovers(), &freed);
     if (left) [NSUserDefaults.standardUserDefaults removeObjectForKey:full->pausedKey];
-    // The old model itself only once the full model is in: until then Karaoke runs on it. The light model is left alone.
+    // The old model itself only once the full model is in: until then Karaoke runs on it. The other models are left alone.
     BOOL there = [NSFileManager.defaultManager fileExistsAtPath:oldFolder().path], replaced = complete(full);
     BOOL old = there && replaced && removeAll(@[oldFolder()], &freed);
     NSString *size = [NSByteCountFormatter stringFromByteCount:freed countStyle:NSByteCountFormatterCountStyleFile];
     if (old) SGLog(@"sing: the old voice model (separator.mlmodelc) is deleted, %@ freed; the full model is separator-ane.mlmodelc", size);
     else if (left) SGLog(@"sing: what the old voice model's download left is deleted, %@ freed", size);
-    // Which model is in use: a FLEX build's dev copy of the new one comes before the old, and Light needs neither.
+    // Which model is in use: a FLEX build's dev copy of the new one comes before the old, and the other models need neither.
     if (there && !replaced) {
         SGLog(SGSingModelUpdateAvailable()
               ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded, and Karaoke runs on it, on the CPU alone"
-              : SGSingChosenModel() == SGSingModelLight
-              ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; Voice model is Light, so it is not in use"
+              : SGSingChosenModel() != SGSingModelFull
+              ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; Voice model is another, so it is not in use"
               : @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; the dev copy is in use");
     }
 }

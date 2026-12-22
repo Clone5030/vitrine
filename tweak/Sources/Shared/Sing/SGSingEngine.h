@@ -54,6 +54,10 @@ bool SGSingEngineOn(SGSingEngine *engine);
 bool SGSingEngineSeparating(SGSingEngine *engine);
 // The vocals' level from 0 (gone) through 1 (as the song has them) to 2 (the vocals alone, the rest gone).
 void SGSingEngineSetLevel(SGSingEngine *engine, float level);
+// The levels, 0 (gone) to 1 (as the song has it), of the drums, the bass and everything else but the vocals, under the
+// level above. Only a model that gives the drums and the bass can tell them apart (SGSingSeparator's stems): with another,
+// all of it is `other`. 1 each until set.
+void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, float other);
 // Where the separated voice sounds, in radians to the listener's right of straight ahead (left is negative,
 // behind sounds as the front does): 0, where it starts, leaves the vocals exactly as the song has them. The
 // render glides to a new angle over a few tens of milliseconds, so it can be set as often as the head moves.
@@ -129,7 +133,7 @@ typedef struct {
     bool budgetHeld;           // none spent while a faster copy loads (SGSingEngineHoldBudget)
 } SGSingEngineStats;
 SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
-// The loudness (RMS) of the separated vocals and of the rest of the song, per tenth of a second, for the `count`
+// The loudness (RMS) of the separated vocals and of the rest of the song at its instruments' levels, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; 0 where none was separated. For the Sing page to draw: a few atomic
 // reads, the measuring done on the worker.
 void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, int count);

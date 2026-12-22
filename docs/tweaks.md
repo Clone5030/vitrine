@@ -493,8 +493,10 @@ Shared:
                   the default, is Mel-Band RoFormer, MIT, exported by Vitrine for the Neural Engine and palettized to
                   6 bits: separator-ane.mlmodelc, 210 MB; Light is the vocals of HiDolen's Mini-BS-RoFormer-18M, MIT,
                   exported in float16 by harness/sing/export_light.py with the same input and output:
-                  separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; both
-                  from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
+                  separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; Instruments is
+                  SCNet, MIT, exported in float16 by harness/sing/export_stems.py: separator-stems.mlmodelc, 22 MB, which finds
+                  the drums and the bass besides the vocals, so the page shows a level for each and for the rest of the song
+                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); all three from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
                   bytes; on a FLEX build a copy of the chosen one in Sing/dev/<its folder> comes first; a switch
                   stops a running download, keeping what came in, and Sing.x loads the chosen model at once, no
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by
@@ -505,10 +507,10 @@ Shared:
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
-                  process (0.4 GB for Light, and 1.6 or 0.65 GB beside a load still out; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
+                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
                   in, in the background too, each load with a deadline and kept a minute after the mic goes off; the
-                  Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light), its first load after every install
+                  Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), its first load after every install
                   compiling it for up to ten minutes while Karaoke runs on the CPU (while it loads, the CPU's falling
                   behind spends none of the 8 s after which Karaoke gives a song up, nor counts toward its three in a
                   row), unless Prepare after updates (on by default) compiled it already: with the model in and the mic off, 15 s after
@@ -1391,10 +1393,10 @@ and the rest traced live from the engine's loudness, Karaoke running on the play
 from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Spatial voice
 (where the iPhone reads headphone motion; a page of its own, reading out On or Off, with a live preview at its top that
 follows the head through AirPods, or sways gently without them and holds still under Reduce Motion, a line under it
-saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Best quality
-and Light, a checkmark against the chosen one, each with its size; then the chosen model's download, Paused and Checking
-among its states, and its removal; and Remove the other model, with its size, while the one not chosen, or the old
-model with the full one, is on the iPhone), Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
+saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Best quality,
+Light and Instruments, a checkmark against the chosen one, each with its size; then the chosen model's download, Paused and Checking
+among its states, and its removal; and Remove the other models, with their size, while one not chosen, or the old
+model with the full one, is on the iPhone), with Instruments chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,

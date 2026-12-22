@@ -1,7 +1,8 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
 // (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
 // level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (Best quality or Light, the chosen one's download and removal, and the other's removal), spatial voice's page (its preview, SGSpatialPreview.m, and its switch), and Runs on under
+// model (Best quality, Light or Instruments, the chosen one's download and removal, and the others' removal), the
+// drums', the bass's and the rest's levels with Instruments, spatial voice's page (its preview, SGSpatialPreview.m, and its switch), and Runs on under
 // Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
 // the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
 // its slider sets are heard at once; popped, covered or in the background, the page no longer counts.
@@ -85,8 +86,8 @@ static void modelTapped(UITableViewController *page) {
                                  update ? SGL(@"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
                                  SGSingModelSizeText()];
             if (untestedChip()) {
-                message = [message stringByAppendingString:SGL(SGSingChosenModel() == SGSingModelLight
-                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model."
+                message = [message stringByAppendingString:SGL(SGSingChosenModel() != SGSingModelFull
+                    ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with a small model."
                     : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.")];
             }
             NSString *title = SGL(SGSingModelPausedBytes() ? (update ? @"Carry on with the update?" : @"Carry on with the download?")
@@ -209,7 +210,7 @@ UIViewController *SGSingSettingsPage(void) {
     });
     remove.color = SGRed();
     remove.visible = ^BOOL { return SGSingModelCurrentState() == SGSingModelReady || SGSingModelPausedBytes() > 0; };
-    // The two models, picked on the page: the rows below follow the one with the checkmark.
+    // The models, picked on the page: the rows below follow the one with the checkmark.
     SGModRow *(^choice)(NSString *, NSString *, SGSingModelKind) = ^SGModRow *(NSString *title, NSString *format, SGSingModelKind kind) {
         SGModRow *row = SGActionRow(title, [NSString stringWithFormat:SGL(format), SGSingModelSizeTextOf(kind)], ^{
             if (SGSingChosenModel() == kind) return;
@@ -228,17 +229,25 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *full = choice(@"Best quality", @"The full model, %@: the cleanest result, for recent iPhones", SGSingModelFull);
     SGModRow *light = choice(@"Light", @"A small model, %@, for older iPhones: more of the voice is left in, and the music dips under it",
                              SGSingModelLight);
-    SGModRow *other = SGStatActionRow(@"Remove the other model", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
-        NSString *name = SGL(SGSingChosenModel() == SGSingModelFull ? @"Light" : @"Best quality");
-        ask(SGL(@"Remove the other model?"), [NSString stringWithFormat:SGL(@"%@ is not in use. Removing it frees %@, and choosing it again downloads it again."),
-                                         name, bytes(SGSingOtherModelBytes())],
+    SGModRow *stems = choice(@"Instruments", @"The drums and the bass apart too, %@: each has its own slider, and a little more of the voice is left in",
+                             SGSingModelStems);
+    SGModRow *other = SGStatActionRow(@"Remove the other models", nil, ^NSString *{ return bytes(SGSingOtherModelsBytes()); }, ^{
+        ask(SGL(@"Remove the other models?"), [NSString stringWithFormat:SGL(@"Karaoke uses only the chosen model. Removing the others frees %@, and choosing one again downloads it again."),
+                                         bytes(SGSingOtherModelsBytes())],
             SGL(@"Remove"), YES, ^{
-                SGSingDeleteOtherModel();
+                SGSingDeleteOtherModels();
                 [page refreshVisibility];
             });
     });
     other.color = SGRed();
-    other.visible = ^BOOL { return SGSingOtherModelBytes() > 0; };
+    other.visible = ^BOOL { return SGSingOtherModelsBytes() > 0; };
+    SGModRow *(^instrument)(NSString *, NSString *) = ^SGModRow *(NSString *title, NSString *key) {
+        SGModRow *row = SGSliderRow(title, nil, 0, 100, 5, ^double { return SGSingInstrument(key) * 100; },
+                                    ^(double value) { SGSetSingInstrument(key, value / 100); },
+                                    ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
+        row.visible = ^BOOL { return SGSingChosenModel() == SGSingModelStems; };
+        return row;
+    };
     SGModRow *spatial = SGIndexedPageRow(@"Spatial voice", ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
     spatial.subtitle = @"With AirPods, the voice stays in front of you as you turn your head";
     spatial.value = ^NSString *{ return SGSingSpatial() ? @"On" : @"Off"; };
@@ -256,9 +265,12 @@ UIViewController *SGSingSettingsPage(void) {
                                     @"Readies the Neural Engine in the background after Vitrine or iOS updates, so Karaoke starts at full speed", SGKeySingPrepareAhead);
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
-        SGNotedSection(@"Voice model", @[full, light, model, remove, other],
+        SGNotedSection(@"Voice model", @[full, light, stems, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
+        SGNotedSection(@"Instruments", @[instrument(@"Drums", SGKeySingDrums), instrument(@"Bass", SGKeySingBass), instrument(@"Other", SGKeySingOther)],
+                       @"How loud each part plays while Karaoke is on: 0% takes it out, 100% leaves it as recorded. Other is "
+                       @"everything but the vocals, the drums and the bass."),
         SGSection(nil, @[spatial]),
         SGNotedSection(@"Advanced", @[units, prepare],
                        @"Karaoke turns a song's vocals down to sing over, or the rest down to hear the vocals alone, with a voice model that "

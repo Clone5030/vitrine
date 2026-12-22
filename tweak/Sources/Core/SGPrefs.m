@@ -159,6 +159,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",
             // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.
             @"spotifyglass.sing.neuralReadyOn", @"spotifyglass.sing.downloadPaused", @"spotifyglass.sing.light.downloadPaused",
+            @"spotifyglass.sing.stems.downloadPaused",
         ];
     });
     for (NSString *prefix in prefixes) {

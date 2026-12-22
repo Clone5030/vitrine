@@ -4,6 +4,9 @@ Three parts: the separator and the engine on the Mac, Sing end to end in the sim
 
 ## The separator and the engine on the Mac (`main.m`)
 
+Karaoke, called Sing in the code, turns a song's vocals down as it plays. A Core ML model finds them in windows of two
+seconds, a new window every 1.5 s, a few seconds ahead of what is heard.
+
 Sing's loader, separator and engine (`tweak/Sources/Shared/Sing/SGSingLoader.m`, `SGSingSeparator.m`,
 `SGSingEngine.m`) as the tweak compiles them, their log lines printed through `shim/Core/SGLog.h`, on the Mac, over the voice model as the app downloads it (the `separator-ane.mlmodelc` folder of
 five files from https://huggingface.co/My-Name-Is-Jeff/vitrine-sing, the 6-bit Neural Engine export, MIT), which is both
@@ -66,6 +69,11 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   gives up reads unfailed (falling behind is the budget's, and the copy keeps its place); one that fails a window has
   the window done on the CPU's, and it still reads failed after the next window ran on the CPU's; a fresh copy put
   in its place reads unfailed;
+- the instruments' levels, without a model, at 44.1 and 48 kHz: the song is four tones, and a separator written for the
+  check hands three of them back as the vocals, the drums and the bass; the fourth is the rest of the song. With every
+  level at 100% the song plays unchanged; each level, the vocals' too, moves its own tone alone; with a separator
+  that hands back the vocals alone, the drums' and the bass's levels do nothing; the loudness the Karaoke page draws for
+  everything but the vocals follows the levels; and nothing is allocated on the render thread;
 - the front spatial voice holds the voice off (SGSpatialVoiceAngle, shared with the Spatial voice page's preview),
   fed at 25 Hz: a head turned 60 degrees left has the voice 60 degrees right, and 20 s on 22 (the front's 1/e);
   yaw wrapping across 180 degrees moves the voice by the 1 degree it turned; a gap of 2 s starts it ahead again.
@@ -76,6 +84,12 @@ second apart over 30 seconds.
     ./build.sh && build/sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (both copies, the default, or the CPU's alone)
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
     ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, spatial voice and falling behind)
+
+    ./build.sh && build/sing instruments                                    (the instruments' levels alone; runs in 50 s)
+    ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
+
+`uv run harness/sing/export_stems.py <out dir>` downloads the checkpoint and writes the `separator-stems.mlmodelc` that
+`stems` takes.
 
 The out dir gets `mix.wav`, `vocals.wav`, `accompaniment.wav`, `engine.wav` (what played) and `spatial.wav` (the
 tone turned; the temporary folder's with `spatial` alone).
@@ -208,6 +222,29 @@ and loads it (the same files through a link stand in for the update); `ane` pass
 on the Neural Engine). The old `separator.mlmodelc` as the CPU copy (`cpu`, what Karaoke runs until the update is in)
 loads, warms and finds the vocals at 28.2 dB, every loader check passing, but took 1.8 s a window at load 10-15, so the
 engine fell behind and its score failed: as on the iPhone (2-3.5 s a window), the old model on the CPU does not keep up.
+
+### The Instruments model
+
+The Karaoke page's Voice model offers three models. Best quality (`separator-ane.mlmodelc`, 210 MB, the default) and Light
+(`separator-light.mlmodelc`, 31 MB) find the vocals alone. Instruments (`separator-stems.mlmodelc`, 22 MB) also finds the drums and the bass, so the page can show a
+level for each of them and for the rest, which is what the song is without the three. The app downloads it from
+huggingface.co/My-Name-Is-Jeff/vitrine-sing, as it does the others. It is SCNet's base model (starrytong/SCNet, MIT) with the MUSDB18-HQ
+checkpoint of ZFTurbo/Music-Source-Separation-Training v1.0.6, exported in float16 by `export_stems.py`, which says how it
+differs from the published network and why.
+
+Measured 2026-12-22 on an M5 Pro, on the 50 test tracks of MUSDB18's 7 s previews in windows of 2 s, a new one every
+1.5 s. Signal to error in dB, higher is better, median over the tracks, on the Neural Engine at 50 ms a window. On the CPU a
+window takes about 62 ms:
+
+| | drums | bass | rest | vocals |
+|---|---|---|---|---|
+| the part by itself | 9.06 | 7.49 | 5.45 | 9.15 |
+| the song with the part taken out | 13.84 | 14.61 | 10.60 | 14.54 |
+
+Best quality's vocals score 11.62 on the same tracks, 2.5 dB more, so it is the one for turning the vocals alone down.
+The table comes from a Python copy of the app's processing; `build/sing stems` scores within 0.01 dB of it on the track
+checked. Not measured on an iPhone, where a window must be done before the
+next one starts, in 1.5 s.
 
 ## Sing end to end in the simulator (`sim/main.m`)
 

@@ -98,11 +98,13 @@ NSString *SGSingModelInUseSizeText(void) { return SGSingModelUpdateAvailable() ?
 void SGSingDownloadModel(void) {}
 void SGSingCancelModelDownload(void) {}
 void SGSingDeleteModel(void) {}
-SGSingModelKind SGSingChosenModel(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel] == 1 ? SGSingModelLight : SGSingModelFull; }
+SGSingModelKind SGSingChosenModel(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeySingModel]; }
 void SGSetSingChosenModel(SGSingModelKind kind) { [NSUserDefaults.standardUserDefaults setInteger:kind forKey:SGKeySingModel]; }
-NSString *SGSingModelSizeTextOf(SGSingModelKind kind) { return kind == SGSingModelLight ? @"30.8 MB" : @"210.4 MB"; }
-long long SGSingOtherModelBytes(void) { return 0; }
-void SGSingDeleteOtherModel(void) {}
+NSString *SGSingModelSizeTextOf(SGSingModelKind kind) { return @[@"210.4 MB", @"30.8 MB", @"21.9 MB"][kind]; }
+float SGSingInstrument(NSString *key) { NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:key]; return stored ? stored.floatValue : 1; }
+void SGSetSingInstrument(NSString *key, float level) { [NSUserDefaults.standardUserDefaults setFloat:level forKey:key]; }
+long long SGSingOtherModelsBytes(void) { return 0; }
+void SGSingDeleteOtherModels(void) {}
 NSArray<NSString *> *SGSingComputeUnitNames(void) { return @[@"Automatic", @"CPU only"]; }
 BOOL SGSingOSSupported(void) { return YES; }
 BOOL SGSingDeviceSupported(void) { return YES; }

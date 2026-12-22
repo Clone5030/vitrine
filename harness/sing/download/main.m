@@ -124,15 +124,15 @@ static int checkLight(NSURL *sing) {
     runUntil(^BOOL { return SGSingModelProgress() >= 0.3 || SGSingModelCurrentState() != SGSingModelDownloading; }, 600);
     CHECK(SGSingModelCurrentState() == SGSingModelDownloading, @"Light's download runs into its weights (%.0f%%)", SGSingModelProgress() * 100);
     SGSetSingChosenModel(SGSingModelFull);
-    SGSingDeleteOtherModel();
+    SGSingDeleteOtherModels();
     runUntil(^BOOL { return NO; }, 5);
     NSArray *after = [NSFileManager.defaultManager contentsOfDirectoryAtPath:sing.path error:nil];
-    CHECK(SGSingOtherModelBytes() == 0 && ![[after componentsJoinedByString:@" "] containsString:@"light"],
+    CHECK(SGSingOtherModelsBytes() == 0 && ![[after componentsJoinedByString:@" "] containsString:@"light"],
           @"switched and removed mid-download, nothing of Light is left (%@)", [after componentsJoinedByString:@", "]);
     SGSetSingChosenModel(SGSingModelLight);
     CHECK(SGSingModelPausedBytes() == 0, @"and Light has no paused bytes");
     CHECK(SGSingModelCurrentState() == SGSingModelMissing && !SGSingModelURL(), @"chosen, Light reads missing: the full model does not stand in for it");
-    CHECK(SGSingOtherModelBytes() > 209077208, @"the other model's bytes count the full model and the old one (%lld)", SGSingOtherModelBytes());
+    CHECK(SGSingOtherModelsBytes() > 209077208, @"the other model's bytes count the full model and the old one (%lld)", SGSingOtherModelsBytes());
     printf("Light's size reads %s, the full model's %s\n", SGSingModelSizeText().UTF8String, SGSingModelSizeTextOf(SGSingModelFull).UTF8String);
 
     SGSingDownloadModelOverCellular();
@@ -148,8 +148,8 @@ static int checkLight(NSURL *sing) {
     SGSetSingChosenModel(SGSingModelLight);
     CHECK([SGSingModelURL().path isEqualToString:light.path], @"and Light again");
 
-    SGSingDeleteOtherModel();
-    CHECK(!exists(full) && !exists(old) && exists(light) && SGSingOtherModelBytes() == 0, @"removing the other model removes the full one and the old one, not Light");
+    SGSingDeleteOtherModels();
+    CHECK(!exists(full) && !exists(old) && exists(light) && SGSingOtherModelsBytes() == 0, @"removing the other model removes the full one and the old one, not Light");
     SGSingDeleteModel();
     NSArray *left = [NSFileManager.defaultManager contentsOfDirectoryAtPath:sing.path error:nil];
     CHECK(!left.count && SGSingModelCurrentState() == SGSingModelMissing, @"removing Light leaves Sing/ empty (%@)", [left componentsJoinedByString:@", "]);

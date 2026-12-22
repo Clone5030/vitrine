@@ -26,25 +26,27 @@ static const unsigned long long kNeuralRoom = 500ull * 1000 * 1000;
 // second copies' rooms: 0.4 GB and 0.65 GB. Its Neural Engine copy added 0.03-0.05 GB of footprint against the full
 // one's 0.08 GB; 0.25 GB is five times that, as the full one's is. An earlier export took 0.3 GB of footprint on an
 // iPhone 15 Pro with the CPU copy warm, so 0.4 GB still covers it, and leaves the Neural Engine copy its room after.
-static const unsigned long long kLightFirstRoom = 400ull * 1000 * 1000, kLightCopyRoom = 650ull * 1000 * 1000,
-                                kLightNeuralRoom = 250ull * 1000 * 1000;
+static const unsigned long long kSmallFirstRoom = 400ull * 1000 * 1000, kSmallCopyRoom = 650ull * 1000 * 1000,
+                                kSmallNeuralRoom = 250ull * 1000 * 1000;
 static const int kStillEvery = 30;
 
-// The rooms of the model at `url`: the light model's by its folder's name, which its dev copy shares.
-static BOOL isLight(NSURL *url) {
-    return [url.lastPathComponent isEqualToString:@"separator-light.mlmodelc"];
+// The rooms of the model at `url`, by its folder's name, which its dev copy shares. Instruments (separator-stems.mlmodelc,
+// 22 MB) has the light model's: on an M4 its CPU copy warm took 0.02 GB of footprint, its Neural Engine copy 0.16 GB more.
+static BOOL isSmall(NSURL *url) {
+    NSString *name = url.lastPathComponent;
+    return [name isEqualToString:@"separator-light.mlmodelc"] || [name isEqualToString:@"separator-stems.mlmodelc"];
 }
 
 static unsigned long long firstRoom(NSURL *url) {
-    return isLight(url) ? kLightFirstRoom : kFirstRoom;
+    return isSmall(url) ? kSmallFirstRoom : kFirstRoom;
 }
 
 static unsigned long long copyRoom(NSURL *url) {
-    return isLight(url) ? kLightCopyRoom : kCopyRoom;
+    return isSmall(url) ? kSmallCopyRoom : kCopyRoom;
 }
 
 static unsigned long long neuralRoom(NSURL *url) {
-    return isLight(url) ? kLightNeuralRoom : kNeuralRoom;
+    return isSmall(url) ? kSmallNeuralRoom : kNeuralRoom;
 }
 
 // One load of one copy.
