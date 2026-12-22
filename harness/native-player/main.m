@@ -10,6 +10,13 @@
 //             and a small cover and a tilt view outside the cover cell untouched
 #import <UIKit/UIKit.h>
 #import "Native/Player/NowPlaying.h"
+#import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
+
+// PlayerScrub.x hands the slider to SponsorBlock's segment bar, which is not under test here.
+@implementation SGSponsorBlockOverlay
++ (void)attachToSlider:(UIView *)slider {}
++ (void)refreshAll {}
+@end
 
 #pragma mark - Spotify's classes, mocked
 

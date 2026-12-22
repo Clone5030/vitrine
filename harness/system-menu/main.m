@@ -107,9 +107,6 @@ UIView *SGRPinnedMoreRecentButton(void) { return nil; }
 @class SGRMirrorButton;
 void (*SGRPinnedMoreHook)(SGRMirrorButton *button);
 void SGRPinnedMoreNoteTap(UIView *button) {}
-void SGRAnimate(NSInteger motion, void (^animations)(void), void (^completion)(BOOL finished)) {
-    [UIView animateWithDuration:0.2 animations:animations completion:completion];
-}
 
 // Every action and submenu the menu makes, by its title, so the harness can pick or open one.
 static NSMutableDictionary<NSString *, UIMenuElement *> *sg_elements;

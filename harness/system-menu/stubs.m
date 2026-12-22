@@ -1,0 +1,26 @@
+// What the menu's real sources call that this harness does not exercise: the playlist's Sort, the player's
+// background photo, Pixie downloads, lyrics refetch and the glass repaint hooks all do nothing.
+#import <UIKit/UIKit.h>
+#import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRRepaint.h"
+#import "Redesigned/Player/Player.h"
+#import "Redesigned/Playlist/Playlist.h"
+#import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/Pixie/PixieDownloads.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SpeedPitch.h"
+
+UIColor *SGRAccentColor(void) { return nil; }
+void SGRSetSheetPaintRoot(UIView *root) {}
+void SGRHoldClear(UIView *view) {}
+BOOL SGRPlaylistMatchesSortRow(NSString *sortTitle, NSString *title, NSString *identifier) { return NO; }
+UIView *SGRPlaylistMoreSortSource(UIView *more, NSString **title, BOOL *visible) { return nil; }
+NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still", @"Colors", @"Fluid", @"Animated", @"Visualizer", @"Black", @"Photo"]; }
+BOOL SGRPlayerHasPhoto(void) { return NO; }
+void SGRPlayerPickPhoto(void (^done)(void)) {}
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+void SGLyricsFetchAgain(NSString *trackID) {}
+BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }
+void SGPixieDownloadTrack(NSString *uri, NSString *title) {}
+void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {}
+UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }

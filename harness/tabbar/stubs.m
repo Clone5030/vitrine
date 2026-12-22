@@ -1,6 +1,13 @@
 // What the harness does not compile: the accent hook (SGRAccent.x), the repaint hook (SGRRepaint.x), the
 // tab bar's composition (Navbar.x) and Mod Settings. Spotify's order of tabs stays as the mock has it.
 #import <UIKit/UIKit.h>
+#import "Redesigned/Kit/SGRRepaint.h"
+#import "Redesigned/Kit/SGRRestyle.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Pages/Pages.h"
+#import "Redesigned/Player/Player.h"
+#import "Shared/Player/PlayerEvents.h"
+#import "Shared/Player/PlayerState.h"
 
 UIColor *SGRAccentColor(void) { return nil; }
 __weak UIView *sgr_nowPlayingRoot = nil;
@@ -55,3 +62,37 @@ Class SGRSwiftClass(NSString *module, NSString *name) {
     NSString *mangled = [NSString stringWithFormat:@"_TtC%lu%@%lu%@", (unsigned long)module.length, module, (unsigned long)name.length, name];
     return NSClassFromString(mangled) ?: NSClassFromString([NSString stringWithFormat:@"%@.%@", module, name]);
 }
+// Player state (PlayerState.x, PlayerEvents.x): nothing plays and the player is shut.
+NSString *SGURIString(id uri) { return nil; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+SPTPlayerState *SGPlayerState(void) { return nil; }
+id SGPlayer(void) { return nil; }
+CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
+BOOL SGPlayerIsOpen(void) { return NO; }
+// Search, the chat composer and the mini player's Connect button, which the harness does not mock.
+@implementation SGRBrowseSearchPill
+- (void)updateSource:(UIView *)source frame:(CGRect)frame from:(CGRect)collapsed {}
+- (void)showPrompt:(BOOL)show {}
+- (void)showGlyph:(BOOL)show {}
+@end
+BOOL SGRIsSearchTab(UIView *source) { return NO; }
+void SGRChatComposerFollowTabBar(void) {}
+void SGRPlayerAppleMiniConnectIn(UIView *bar) {}
+void SGRSetSheetPaintRoot(UIView *root) {}
+void SGRHoldClear(UIView *view) {}
+BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
+BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
+// The rest of the legacy bar, reached only behind SGRLegacyTabBarOn().
+BOOL SGRLegacyNowPlayingHeld(void) { return NO; }
+CGRect SGRLegacyTabBarGlassRow(UIView *host) { return CGRectNull; }
+CGRect SGRLegacyTabBarExpandedGlassRow(UIView *host) { return CGRectNull; }
+BOOL SGRLegacyTabBarSearchMode(void) { return NO; }
+UIView *SGRLegacyBrowseSearchField(void) { return nil; }
+void SGRLegacySetBrowseSearchHosted(UIView *field) {}
+void SGRLegacyRefreshSearchPresentation(void) {}
+BOOL SGRLegacySearchInputActive(void) { return NO; }
+BOOL SGRLegacySearchTabBarCanHost(UIView *view) { return NO; }
+CGRect SGRLegacySearchTabBarSlot(UIView *view) { return CGRectNull; }
+void SGRLegacyMainSearchTabBarDidLayout(BOOL selected) {}
+BOOL SGRLegacySearchTransitionBlocksMinimize(void) { return NO; }
+CGFloat SGRLegacyTabBarMinimumHeight(UIView *stockBar) { return 0; }

@@ -21,3 +21,26 @@ __weak UIView *sgr_sheetChromeRoot = nil;
 void SGRWatchSheetPaint(UIView *root) {}
 // SGRSheetPills.x, for Encore's chips with a pill: the harness's chips are the Library's own, which have none.
 BOOL SGRPillIsSelected(UIView *pill) { return NO; }
+
+// SGRBridges.x: no window of the mod's covers the harness's.
+#import "Redesigned/Kit/SGRBridges.h"
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
+BOOL SGRCoveredByWindow(UIView *view) { return NO; }
+
+// SGRRepaint.x, as above.
+#import "Redesigned/Kit/SGRRepaint.h"
+void SGRSetSheetPaintRoot(UIView *root) {}
+void SGRHoldClear(UIView *view) {}
+
+// Settings/SGPage.m: the action row only asks whether a page is one of the mod's, and none here is.
+#import "Settings/SGPage.h"
+@implementation SGPage
+@end
+
+// LibraryPlayingColour.x, off by default, and the Create menus: the harness opens none.
+#import "Redesigned/Library/Library.h"
+#import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/ContextMenu/SGRContextMenuRows.h"
+void SGRLibraryWash(UIView *page, UIView *header) {}
+void SGRWatchLibraryCreateMenu(UIView *source) {}
+void SGRWatchLegacyLibraryCreateDropdown(UIView *source) {}

@@ -32,3 +32,23 @@ NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri 
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { }
 SPTPlayerState *SGPlayerState(void) { return nil; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
+
+// SGRBridges.x: no window of the mod's covers the harness's.
+#import "Redesigned/Kit/SGRBridges.h"
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
+BOOL SGRCoveredByWindow(UIView *view) { return NO; }
+
+// SGRRepaint.x, as above.
+#import "Redesigned/Kit/SGRRepaint.h"
+void SGRSetSheetPaintRoot(UIView *root) {}
+
+// Settings/SGPage.m: the action row only asks whether a page is one of the mod's, and none here is.
+#import "Settings/SGPage.h"
+@implementation SGPage
+@end
+
+// Shared/Pixie/PixieDownloads.m: the picker is always there, and is main.m's test presenter.
+#import "Shared/Pixie/PixieDownloads.h"
+extern void SAPShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter);
+BOOL SGPixieCanShowArtistDownloads(void) { return YES; }
+void SGPixieShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter) { SAPShowArtistDownloads(uri, name, presenter); }

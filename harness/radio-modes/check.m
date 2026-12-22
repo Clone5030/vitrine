@@ -139,6 +139,12 @@ static void setReasons(SPTPlayerRestrictions *r, NSSet *v) {
     r.disallowTogglingRepeatContextReasons = v;
     r.disallowTogglingRepeatTrackReasons = v;
 }
+// Spotify replaces the state when anything in it changes, and the tweak reads each state once.
+static void renewState(SPTEsperantoPlayer *player) {
+    SPTPlayerState *old = player.state, *state = [SPTPlayerState new];
+    state.playbackId = old.playbackId; state.contextURI = old.contextURI; state.restrictions = old.restrictions;
+    player.state = state;
+}
 int main(void) { @autoreleasepool {
     BOOL active = SGHidden(nil);
     CHECK(!SGRadioModeReasonsOnly(nil));
@@ -236,23 +242,24 @@ int main(void) { @autoreleasepool {
     };
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:YES]).options.overrideRestrictions == active);
     // Empty optimistic updates retain only positive evidence for this playback.
-    setReasons(r, [NSSet setWithObject:@"radio"]); (void)player.state;
+    renewState(player); setReasons(r, [NSSet setWithObject:@"radio"]); (void)player.state;
     setReasons(r, [NSSet set]);
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:NO]).options.overrideRestrictions == active);
     // An explicit new restriction revokes the evidence, even if followed by emptiness.
-    setReasons(r, [NSSet setWithObject:@"ad_disallow"]); (void)player.state;
+    renewState(player); setReasons(r, [NSSet setWithObject:@"ad_disallow"]); (void)player.state;
     setReasons(r, [NSSet set]);
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:YES]).options == originalOptions);
-    setReasons(r, [NSSet setWithObject:@"radio"]); (void)player.state;
+    renewState(player); setReasons(r, [NSSet setWithObject:@"radio"]); (void)player.state;
     setReasons(r, [NSSet set]); player.state.playbackId = @"new-playback";
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:YES]).options == originalOptions);
-    setReasons(r, [NSSet setWithObject:@"radio"]); (void)player.state;
+    renewState(player); setReasons(r, [NSSet setWithObject:@"radio"]); (void)player.state;
     setReasons(r, [NSSet set]); player.state.contextURI = @"new-context";
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:YES]).options == originalOptions);
     setReasons(r, [NSSet setWithObject:@"radio"]); player.state.playbackId = nil;
     CHECK(((ESPSetShufflingContextRequest *)[player setShufflingContext:YES]).options == originalOptions);
     // A repeated read of the same state records nothing new.
     player.state.playbackId = @"playback-123"; player.state.contextURI = @"context-A";
+    renewState(player);
     r.disallowTogglingShuffleReasons = [CountingSet new];
     (void)player.state;
     int counted = setCounts;
