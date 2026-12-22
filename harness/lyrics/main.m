@@ -38,6 +38,7 @@
 #import <objc/message.h>
 #import <mach/mach_time.h>
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "Shared/Lyrics/KaraokeLines.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Shared/Sing/Sing.h"
 // HEAD's sources (build.sh old) may be from before the lyrics had anything but their words.
@@ -484,6 +485,35 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     host.frame = frame;
     [karaoke layoutIfNeeded];
     expect(anchorMiss(karaoke) < 2, [NSString stringWithFormat:@"and back (off by %.1f)", anchorMiss(karaoke)]);
+
+    // The player's lines alone and back: the host names the anchor with the new frame, and the sung line stays where it
+    // was on screen, following the song and scrolled by hand alike.
+    CGRect alone = CGRectMake(frame.origin.x, frame.origin.y - 75, frame.size.width, frame.size.height + 300);
+    CGFloat rest = frame.size.height * SGKaraokeAnchor;
+    UIView *sung = [karaoke valueForKey:@"shown"][[karaoke valueForKey:@"focus"]];
+    CGFloat (^onScreen)(void) = ^CGFloat { return [sung.superview convertPoint:sung.center toView:nil].y; };
+    CGFloat was = onScreen();
+    host.frame = alone;
+    karaoke.anchor = rest + 75;
+    [karaoke layoutIfNeeded];
+    expect(fabs(onScreen() - was) < 1, [NSString stringWithFormat:@"alone, the sung line keeps its place on screen (moved %.1f)", onScreen() - was]);
+    host.frame = frame;
+    karaoke.anchor = rest;
+    [karaoke layoutIfNeeded];
+    expect(fabs(onScreen() - was) < 1, [NSString stringWithFormat:@"and back (moved %.1f)", onScreen() - was]);
+    [(id<UIScrollViewDelegate>)karaoke scrollViewWillBeginDragging:[karaoke valueForKey:@"scroll"]];
+    id openBreak = [karaoke valueForKey:@"openBreak"];
+    [karaoke setValue:[karaoke valueForKey:@"focus"] forKey:@"openBreak"];
+    host.frame = alone;
+    karaoke.anchor = rest + 75;
+    [karaoke layoutIfNeeded];
+    expect(![[karaoke valueForKey:@"dots"] superview], @"a break that opened since the scroll began has no dots over the lines");
+    [karaoke setValue:openBreak forKey:@"openBreak"];
+    expect(fabs(onScreen() - was) < 1, [NSString stringWithFormat:@"scrolled by hand as the controls go, the lines stay under the finger (moved %.1f)", onScreen() - was]);
+    [karaoke setValue:@NO forKey:@"browsing"];
+    host.frame = frame;
+    karaoke.anchor = 0;
+    [karaoke layoutIfNeeded];
 
     // The mic to VoiceOver: one adjustable button, two of the slider's steps a swipe.
     SGRSingButton *mic = findView(karaoke, SGRSingButton.class);

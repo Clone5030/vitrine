@@ -31,6 +31,7 @@
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/Lyrics/KaraokeLines.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Player.h"
@@ -208,6 +209,7 @@ typedef struct {
     CGRect cover;     // where Spotify draws the cover now, in the player
     CGRect thumb;     // where it goes
     CGRect stage;     // where the lines go
+    CGFloat anchor;   // where the sung line rests, in the player: the same with the lines alone and not
     CGFloat lift;     // how far the title row rises
     CGFloat shift;    // how far the title slides right to clear the thumbnail, 0 when it sits under it
 } SGRLyricsLayout;
@@ -241,6 +243,7 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     l.shift = title ? kThumbSide + kThumbGap : 0;
     CGFloat lines = MAX(CGRectGetMaxY(l.thumb), top + row.size.height) + kLyricsTop;
     l.stage = CGRectMake(CGRectGetMinX(area), lines, area.size.width, CGRectGetMinY(bar) - kLyricsBottom - lines);
+    l.anchor = lines + l.stage.size.height * SGKaraokeAnchor;
     l.ok = l.stage.size.height > kLivingHeight / 2 && l.lift < 0;
     return l;
 }
@@ -390,6 +393,7 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
     plate.center = CGPointMake(CGRectGetMidX(overlay.thumb.bounds), CGRectGetMidY(overlay.thumb.bounds));
     overlay.stage.bounds = (CGRect){CGPointZero, stage.size};
     overlay.stage.center = CGPointMake(CGRectGetMidX(stage), CGRectGetMidY(stage));
+    overlay.lyrics.anchor = l.anchor - CGRectGetMinY(l.stage);
 }
 
 // Where the thumbnail's view has to go to land on `l.thumb`, as a transform about its own center: the
@@ -669,8 +673,8 @@ static void setAlone(BOOL alone, BOOL animated) {
         if (!overlay.superview || !l.ok) return;
         place(overlay, host, l);
         overlay.thumb.transform = thumbTransform(l);
-        // The lines take the new height in this same spring, so the sung line rides with the stage rather than
-        // springing to the new anchor at the next line (SGRKaraokeView's layoutSubviews).
+        // The lines take the new height and anchor in this same spring, so the sung line holds its place on screen
+        // as the stage moves (SGRKaraokeView's layoutSubviews).
         [overlay.lyrics layoutIfNeeded];
     };
     void (^fade)(void) = ^{

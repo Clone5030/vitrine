@@ -199,7 +199,7 @@ typedef struct {
     UIScrollView *_scroll;
     BOOL _browsing;
     // The anchor and the open break as they were when the page was taken by hand, which the stack keeps to
-    // until it follows the song again (topOfLine:).
+    // until it follows the song again (topOfLine:). Only setAnchor: moves the first meanwhile.
     CGFloat _browseAnchor;
     NSInteger _browseBreak;
     CADisplayLink *_link;
@@ -497,7 +497,7 @@ typedef struct {
     [self stir];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
     if (!_browsing) {
-        _browseAnchor = self.bounds.size.height * SGKaraokeAnchor;
+        _browseAnchor = [self restingAnchor];
         _browseBreak = _openBreak;
     }
     _browsing = YES;
@@ -701,9 +701,23 @@ typedef struct {
         // here, inside whatever animation resized the page, so the sung line rides along with it rather than
         // springing to the new anchor at the next line, and the band the height opens is filled in.
         _sightOffset = -CGFLOAT_MAX;
-        [self placeLinesAnimated:NO];
+        if (_browsing) [self placeShownLinesAnimated:NO];
+        else [self placeLinesAnimated:NO];
     }
     _placedHeight = self.bounds.size.height;
+}
+
+- (CGFloat)restingAnchor {
+    return _anchor > 0 ? _anchor : self.bounds.size.height * SGKaraokeAnchor;
+}
+
+// Lines scrolled by hand move with the anchor too, so they stay under the finger as the view grows around them.
+- (void)setAnchor:(CGFloat)anchor {
+    if (anchor == _anchor) return;
+    if (_browsing) _browseAnchor += anchor - [self restingAnchor];
+    _anchor = anchor;
+    _placedHeight = -1;
+    [self setNeedsLayout];
 }
 
 // The lines fade out above the bottom row (the mic and the extras button) and stay clear under
@@ -1126,9 +1140,9 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 // While the page is scrolled by hand the stack stands still, and so does what places it: the room can
 // change meanwhile (the player's controls go as a scroll starts, and the anchor moves with the height)
 // and a break can open or close, and a line made for the view then went by the new anchor while the
-// lines beside it kept the old one, the two running into each other.
+// lines beside it kept the old one, the two running into each other. A host's new anchor moves them all alike.
 - (CGFloat)topOfLine:(NSInteger)index {
-    CGFloat anchor = _browsing ? _browseAnchor : self.bounds.size.height * SGKaraokeAnchor;
+    CGFloat anchor = _browsing ? _browseAnchor : [self restingAnchor];
     NSInteger openBreak = _browsing ? _browseBreak : _openBreak;
     CGFloat top = anchor + _tops[index].doubleValue + [self roomBefore:index] - _focusTop;
     return openBreak >= 0 && index >= openBreak ? top + [self breakRoom] : top;
@@ -1290,20 +1304,25 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     memcpy(_open, _cued, sizeof(_open));
     _openCount = _cuedCount;
     _focusTop = _tops[(NSUInteger)MAX(_focus, 0)].doubleValue + [self roomBefore:MAX(_focus, 0)];
-    [self showLinesInSight];
-    for (NSNumber *key in _shown) [self placeLine:_shown[key] at:key.integerValue animated:animated];
-    [self placeBreak];
-    [self placeCreditAnimated:animated];
+    [self placeShownLinesAnimated:animated];
     // Room to scroll until the first line or the last one reaches the anchor.
     CGFloat lastTop = _tops.lastObject.doubleValue + [self roomBefore:(NSInteger)_tops.count - 1] + (_openBreak >= 0 ? [self breakRoom] : 0);
     _scroll.contentInset = UIEdgeInsetsMake(_focusTop, 0, MAX(0, lastTop - _focusTop), 0);
+}
+
+- (void)placeShownLinesAnimated:(BOOL)animated {
+    [self showLinesInSight];
+    for (NSNumber *key in _shown) [self placeLine:_shown[key] at:key.integerValue animated:animated];
+    // Lines scrolled by hand left no room for a break that opened since.
+    if (!_browsing || _openBreak < 0 || _openBreak == _browseBreak) [self placeBreak];
+    [self placeCreditAnimated:animated];
 }
 
 // The credit, under the last line as Spotify's and Apple Music's are: it moves with the stack, so it is seen at the
 // song's end or scrolled to, rather than over every line.
 - (void)placeCreditAnimated:(BOOL)animated {
     if (!_tops.count || !_credit.text.length) return;
-    CGFloat anchor = _browsing ? _browseAnchor : self.bounds.size.height * SGKaraokeAnchor;
+    CGFloat anchor = _browsing ? _browseAnchor : [self restingAnchor];
     NSInteger openBreak = _browsing ? _browseBreak : _openBreak;
     CGFloat width = MAX(self.bounds.size.width - 2 * _margin, 0);
     CGSize size = [_credit sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
