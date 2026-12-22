@@ -1184,6 +1184,8 @@ const char *const SGLanguage_ja[] = {
     "Total", "合計",
     "Album notes", "アルバムの解説",
     "What Apple Music writes about an album, under its tracks, and its genre", "Apple Musicによるアルバムの解説を曲の下に、ジャンルも表示します",
+    "Play counts", "再生回数",
+    "How often each track was played on Spotify, under its title", "各曲がSpotifyで再生された回数を曲名の下に表示します",
     "Track numbers", "曲番号",
     "Tracks", "曲",
     "Translate any song", "どの曲でも翻訳",

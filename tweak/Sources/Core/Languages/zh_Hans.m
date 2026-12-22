@@ -1184,6 +1184,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Total", "总计",
     "Album notes", "专辑简介",
     "What Apple Music writes about an album, under its tracks, and its genre", "Apple Music 对专辑的介绍，显示在歌曲下方，并显示流派",
+    "Play counts", "播放次数",
+    "How often each track was played on Spotify, under its title", "在歌名下方显示每首歌在 Spotify 上的播放次数",
     "Track numbers", "曲目编号",
     "Tracks", "曲目",
     "Translate any song", "翻译任意歌曲",

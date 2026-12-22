@@ -1184,6 +1184,8 @@ const char *const SGLanguage_es[] = {
     "Total", "Total",
     "Album notes", "Notas del álbum",
     "What Apple Music writes about an album, under its tracks, and its genre", "Lo que Apple Music escribe sobre un álbum, bajo sus canciones, y su género",
+    "Play counts", "Reproducciones",
+    "How often each track was played on Spotify, under its title", "Cuántas veces se ha reproducido cada canción en Spotify, bajo su título",
     "Track numbers", "Números de pista",
     "Tracks", "Pistas",
     "Translate any song", "Traducir cualquier canción",

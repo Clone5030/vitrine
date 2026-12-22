@@ -1087,6 +1087,7 @@ static void applyHeader(UIView *header, UIView *page) {
     // Only an album has an id: the template serves shows and playlists too.
     if (!hero.albumID) return;
     __weak UIView *weakHeader = header, *weakPage = page;
+    SGRAlbumAskCounts(page, hero.albumID);
     SGRAlbumAskAbout(page, artist, album, ^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); });
 }
 

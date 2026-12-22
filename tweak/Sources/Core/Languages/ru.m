@@ -1185,6 +1185,8 @@ const char *const SGLanguage_ru[] = {
     "Total", "Всего",
     "Album notes", "Об альбоме",
     "What Apple Music writes about an album, under its tracks, and its genre", "Что Apple Music пишет об альбоме, под его треками, и его жанр",
+    "Play counts", "Число прослушиваний",
+    "How often each track was played on Spotify, under its title", "Сколько раз каждый трек прослушали в Spotify, под его названием",
     "Track numbers", "Номера треков",
     "Tracks", "Треки",
     "Translate any song", "Перевод любых песен",

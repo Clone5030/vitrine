@@ -15,6 +15,7 @@
 //     AlbumCover.m     the picture the user picks for one album, stored by its id, shown by the header
 //     AlbumRows.x      the track rows on the field with no surface of their own and a hairline between them,
 //                      and no artist line where it only repeats the album's (AlbumCredits.m decides)
+//     AlbumCounts.m    how often each track was played, on its second line
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
 //     AlbumNote.m      Apple Music's note about the album, under the line that counts its songs, and its genre
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
@@ -51,11 +52,22 @@ void SGRAlbumRemoveNote(UICollectionViewCell *cell);
 #define SGRKeyAlbumHideOther @"spotifyglass.redesign.album.hide.other"
 
 // AlbumRows.x. A track row's artist line goes when it only repeats the album's artist, with the explicit badge
-// moved up beside the title; on until switched off (AlbumSettings.m).
+// moved up beside the title where it fits; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumHideTrackArtists @"spotifyglass.redesign.album.hide.trackArtists"
 // AlbumRows.x. Each track row's number at its leading edge, as the Music app has it; on until switched off
 // (AlbumSettings.m).
 #define SGRKeyAlbumTrackNumbers @"spotifyglass.redesign.album.trackNumbers"
+// AlbumCounts.m. How often each track was played on Spotify, on its second line; off until switched on.
+#define SGRKeyAlbumPlayCounts @"spotifyglass.redesign.album.playCounts"
+// Asks once for each album the page shows, and lays the rows out again when the answer came. The switch is read here.
+void SGRAlbumAskCounts(UIView *page, NSString *albumID);
+// The count of the row's track, written out, or nil. `coming` says the page still waits for its counts.
+NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming);
+// The text from where the row's artists start to `end`, both in the row's coordinates. The label stays on the row and is
+// hidden to take the count off again.
+UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end);
+// AlbumRows.x. Lays the page's track rows out again.
+void SGRAlbumLayRows(UIView *page);
 // The album's artist as the header of the page `view` is on shows it, for the rows to compare theirs with. A
 // change lays the page's track rows out again; the same artist again is a no-op.
 void SGRAlbumSetArtist(UIView *view, NSString *artist);

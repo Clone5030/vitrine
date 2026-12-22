@@ -472,6 +472,12 @@ Shared:
                   flipped before Spotify has read its settings takes effect once it has. While the switch
                   is on, one log line per track change (the probe) gives the current and next track's automix.* and md_*
                   metadata and the settings
+    SpotifyMetadata/ what the mod asks Spotify's own servers about its catalog, with the headers of Spotify's own
+                  requests (SpotifyMetadata.h): an album's track URIs from context-resolve, which AlbumQueue/ uses too, and
+                  messages about tracks from extended-metadata (SGExtendedMetadata.m builds the request and reads the
+                  reply). Music Haptics takes a track's ISRC from it, the redesign's album page each track's play count
+                  (SGPlayCounts.m: extension kind 185, OnPlatformReputationTrait, field 3). Checked by harness/haptics/track.m and
+                  harness/album-queue/
     SpotifyPrefs/ Spotify's preferences object, the one Settings > Playback writes, captured as Spotify makes it at
                   launch, for Lossless's streaming quality and AutoMix. Its user's settings read 0 until they are read
                   in, about 3 s into a launch, so SGSpotifyPreferences is nil until the playback speed (a percent, never
@@ -939,10 +945,13 @@ Redesigned:
                   one picked is kept per album (spotifyglass.motion.editions) and shows wherever the album's animated
                   cover does. A track's artist line
                   goes where it only repeats the album's artist (with the guests the title names after "feat." and the
-                  like), its explicit badge drawn after the title instead (AlbumCredits.m decides, checked on the Mac
+                  like), its explicit badge drawn after the title instead, or left on the second line where the title is too long for it (AlbumCredits.m decides, checked on the Mac
                   by harness/album-credits/; a switch on the Albums page; from Spotify 9.1.90 the row's views are others, the
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
-                  AlbumRows.x reads those once a row has them). Under the tracks
+                  AlbumRows.x reads those once a row has them). With the Albums page's Play counts switch on (off until
+                  switched on), that second line has how often the track was played on Spotify, before the artists where
+                  they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
+                  and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
                   everything the server sends is dropped -- more by the artist, videos, concerts, merch, you might also
                   like, and whatever it adds next -- but the album's own line and its copyright. Between the two is
                   what Apple Music's editors wrote about the album, a line or two with the whole text in a sheet at a tap,
