@@ -21,7 +21,8 @@ BOOL SGRPlainCheckOn(void) {
 
 static UIView *animationIn(UIButton *button) {
     UIView *found = objc_getAssociatedObject(button, &kAnimationKey);
-    if (found.superview) return found;
+    // Retained, not assigned: the pointer is read after Spotify may have replaced the animation.
+    if ([found isDescendantOfView:button]) return found;
     static Class lottie;
     if (!lottie) lottie = NSClassFromString(@"Lottie.LottieAnimationView");
     found = nil;
@@ -30,7 +31,7 @@ static UIView *animationIn(UIButton *button) {
             if (lottie && [inner isKindOfClass:lottie]) found = inner;
         }
     }
-    objc_setAssociatedObject(button, &kAnimationKey, found, OBJC_ASSOCIATION_ASSIGN);
+    objc_setAssociatedObject(button, &kAnimationKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return found;
 }
 

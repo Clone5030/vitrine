@@ -72,7 +72,7 @@ static void dressClearButtons(UIView *table) {
             return cross != nil;
         });
         if (!cross) continue;
-        objc_setAssociatedObject(cell, &kCellClearKey, cross, OBJC_ASSOCIATION_ASSIGN);
+        objc_setAssociatedObject(cell, &kCellClearKey, cross, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGRGlassInside(cross, &kClearGlassKey, MIN(cross.bounds.size.width, cross.bounds.size.height));
     }
 }

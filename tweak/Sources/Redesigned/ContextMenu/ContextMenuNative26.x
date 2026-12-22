@@ -60,6 +60,8 @@ static __weak SGR26MenuSession *sg_firing;
 // The player's menu asking Spotify for its sheet, and when: the next presentation is that sheet.
 static __weak SGR26MenuSession *sg_requesting;
 static CFTimeInterval sg_requestedAt;
+// When the sheet asked for came: the ⋯ touch noted for it (requestSheet) is spent, though it still reads as recent.
+static CFTimeInterval sg_adoptedAt;
 // The session whose sheet is in the mod's own window, and the presentation the mod is making itself.
 static __weak SGR26MenuSession *sg_hosted;
 static BOOL sg_redirecting;
@@ -669,7 +671,7 @@ static void openAnchorMenu(SGR26MenuAnchor *anchor, BOOL (^up)(void)) {
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion {
     self.presented = presented;
     self.presenter = presenter;
-    self.takenAt = CACurrentMediaTime();
+    self.takenAt = sg_adoptedAt = CACurrentMediaTime();
     objc_setAssociatedObject(presented, &kSessionKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sg_hosted = self;
     SGR26SheetWindow *host = hostWindow(presenter.viewIfLoaded.window.windowScene ?: self.anchor.window.windowScene);
@@ -1983,6 +1985,8 @@ static SGR26MenuSession *takeOver(UIViewController *presented, NSString *via) {
     if (sg_pageSheet && outermost(presented) == sg_pageSheet) return nil;
     BOOL library = [sheet isKindOfClass:SGRLibraryCreateSheetClass()];
     UIView *button = library ? SGRTakeLibraryCreateSource() : SGRPinnedMoreRecentButton();
+    // A long press within the claim's window is another sheet, not this ⋯'s.
+    if (!library && CACurrentMediaTime() - sg_adoptedAt <= SGRPinnedMoreWindow) button = nil;
     CFTimeInterval touchedAt = 0;
     if (!button) {
         whyNot(via, recent, @"no page's ⋯ was touched");

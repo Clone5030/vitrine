@@ -1504,6 +1504,8 @@ void SGRRefreshNowPlayingBar(void) {
     if (!container.isViewLoaded) return;
     resetArtworkTransform(sg_card);
     styleNowPlayingBar(container);
+    // The bar's own pass too, where BarConnect.x hides or shows the device button.
+    [container.childViewControllers.firstObject.viewIfLoaded setNeedsLayout];
     [container.view layoutIfNeeded];
     SGRSnackbarFollowNowPlayingBar();
     SGRTooltipFollowNowPlayingBar();

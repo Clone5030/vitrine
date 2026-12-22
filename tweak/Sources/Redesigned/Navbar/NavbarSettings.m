@@ -852,7 +852,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     cell.backgroundColor = UIColor.clearColor;
     cell.backgroundConfiguration = [UIBackgroundConfiguration clearConfiguration];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    if (_withNames.superview != cell.contentView) {
+    if (_withNames.superview.superview != cell.contentView) {
         UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_withNames, _iconsOnly]];
         row.distribution = UIStackViewDistributionFillEqually;
         row.spacing = 12;

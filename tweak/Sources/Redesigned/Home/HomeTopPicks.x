@@ -341,7 +341,8 @@ static void topFromFeed(UICollectionView *list) {
     NSString *from = SGRHomeTopPicksFrom();
     if (sg_topIndex != NSIntegerMax || !from || SGRHomeShelfHidden(from)) return;
     NSArray *identities = feed(list);
-    NSUInteger section = [identities indexOfObject:from];
+    // nil answers indexOfObject: with 0, not NSNotFound: the top would be taken for section 0.
+    NSUInteger section = identities ? [identities indexOfObject:from] : NSNotFound;
     if (section == NSNotFound || ([identities isEqualToArray:sg_overruled] && [from isEqualToString:sg_overruledFrom])) return;
     sg_topIndex = (NSInteger)section * 10000;
     sg_topFeed = identities;

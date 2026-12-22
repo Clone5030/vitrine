@@ -13,14 +13,30 @@ static BOOL insideClass(UIView *view, NSString *marker) {
     return NO;
 }
 
+// What this file hid, so the switch going off shows it again. The alpha too: an item the minimized tab bar's row also
+// tucked away (NowPlayingBar.x) is left faded out while this switch is on.
+static NSHashTable<UIView *> *sg_hidden;
+
 static void hideConnectButton(UIView *bar) {
+    if (!SGHidden(SGRHideBarConnect)) {
+        for (UIView *item in sg_hidden.allObjects) {
+            item.hidden = NO;
+            item.alpha = 1;
+        }
+        [sg_hidden removeAllObjects];
+        return;
+    }
+    if (!sg_hidden) sg_hidden = [NSHashTable weakObjectsHashTable];
     SGForEachView(bar, ^(UIView *v) {
         Class cls = v.class;
         if (!SGClassNamed(cls, @"ConnectButtonView") && !SGClassNamed(cls, @"ConnectStateView")) return;
         if (insideClass(v, @"InformationContainer")) return;
         UIView *item = v;
         while (item.superview && ![item.superview isKindOfClass:UIStackView.class]) item = item.superview;
-        if (item.superview && !item.hidden) item.hidden = YES;
+        if (!item.superview) return;
+        // One already hidden and not faded is Spotify's doing, and stays Spotify's.
+        if (!item.hidden || item.alpha == 0) [sg_hidden addObject:item];
+        if (!item.hidden) item.hidden = YES;
     });
 }
 
@@ -32,7 +48,7 @@ static void hideConnectButton(UIView *bar) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI() || !SGHidden(SGRHideBarConnect)) return;
+    if (!SGRedesignedUI()) return;
     %init;
     SGRequireClasses(@[@"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController"]);
 }

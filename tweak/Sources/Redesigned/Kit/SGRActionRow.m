@@ -64,6 +64,8 @@ static UIFont *capsuleFont(void) {
     UIImageView *_glyph;
     UILabel *_title;
     __weak UIImageView *_watchedGlyph;
+    // Spotify's own image, as it was taken: a template copy of it is another object.
+    UIImage *_takenGlyph;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -142,7 +144,8 @@ static UIFont *capsuleFont(void) {
     }
     if (![_glyph.tintColor isEqual:content]) _glyph.tintColor = content;
 
-    if (glyph.image && _glyph.image != glyph.image) {
+    if (glyph.image && _takenGlyph != glyph.image) {
+        _takenGlyph = glyph.image;
         // The first glyph moves the word over and widens the capsule.
         if (!_glyph.image) {
             [self setNeedsLayout];
