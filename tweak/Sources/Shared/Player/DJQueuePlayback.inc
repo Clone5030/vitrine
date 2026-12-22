@@ -1,6 +1,6 @@
 // Internal implementation of DJ Queue, compiled through DJQueue.x.
 // Kept in one translation unit while the Spotify Logos hooks share session state.
-static BOOL sAdvancing, sOwnQueueCommand;
+static BOOL sAdvancing;
 
 static id skipForward(SPTPlayerTrack *to) {
     // Log our own targeted skips so a fast succession of player.state events

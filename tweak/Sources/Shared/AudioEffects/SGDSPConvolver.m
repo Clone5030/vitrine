@@ -389,7 +389,8 @@ bool SGDSPReadImpulse(const char *path, double rate, SGDSPImpulseMode mode, SGDS
         power[output] += sum;
     }
     double loudest = fmax(power[0], power[1]);
-    if (!(loudest > 1e-12) || !isfinite(loudest)) {
+    // fmax passes over a NaN, so both outputs are tested: a NaN sample would fault every block.
+    if (!(loudest > 1e-12) || !isfinite(power[0] + power[1])) {
         SGDSPFreeImpulse(impulse);
         copyError(error, errorSize, "The impulse response is silent");
         return false;

@@ -203,7 +203,8 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
         return;
     }
 
-    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", episodeID, [categories componentsJoinedByString:@","]];
+    NSString *server = SGSponsorBlockServerURL();
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%@", server, episodeID, [categories componentsJoinedByString:@","]];
     NSArray<SGSponsorBlockSegment *> *cached = [segmentCache() objectForKey:cacheKey];
     if (cached) {
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(cached, nil); });
@@ -217,9 +218,12 @@ static NSString *nonEmptyString(id value, NSString *fallback) {
     }
     NSString *catsJSON = [NSString stringWithFormat:@"[%@]", [quoted componentsJoinedByString:@","]];
 
-    NSURLComponents *components = [NSURLComponents componentsWithString:SGSponsorBlockServerURL()];
+    NSURLComponents *components = [NSURLComponents componentsWithString:server];
     if (!components) components = [NSURLComponents componentsWithString:@"https://sponsor.ajay.app"];
-    components.path = [NSString stringWithFormat:@"/api/skipSegments/%@", prefix];
+    // A custom server's own path stays in front, and one saved with its /api is not asked for /api twice.
+    NSString *base = components.path;
+    if ([base hasSuffix:@"/api"]) base = [base substringToIndex:base.length - 4];
+    components.path = [base stringByAppendingFormat:@"/api/skipSegments/%@", prefix];
     components.queryItems = @[
         [NSURLQueryItem queryItemWithName:@"service" value:@"Spotify"],
         [NSURLQueryItem queryItemWithName:@"categories" value:catsJSON],

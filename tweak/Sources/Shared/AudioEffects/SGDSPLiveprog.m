@@ -104,7 +104,8 @@ static bool compile(SGDSPLiveprog *liveprog, const char *script, char *error, si
         return false;
     }
     for (int s = 0; s < SectionCount; s++) {
-        if (!starts[s]) continue;
+        // A section with nothing under its marker: EEL2 refuses empty code, with no error to name.
+        if (!starts[s] || starts[s] == ends[s]) continue;
         size_t length = (size_t)(ends[s] - starts[s]);
         char *code = malloc(length + 1);
         if (!code) {
