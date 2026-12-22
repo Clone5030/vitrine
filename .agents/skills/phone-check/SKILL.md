@@ -80,7 +80,7 @@ Neural Engine; those stay checks for the phone.
   list and hashes are in `Shared/Sing/SGSingModel.m`) into `Library/Application Support/Vitrine/Sing/` of
   `xcrun simctl get_app_container <udid> com.spotify.client data`, set `spotifyglass.sing.model` to 1,
   `spotifyglass.sing` to 1 and `spotifyglass.sing.level` to 0, and relaunch. Its status is "Too slow" (about 2.1 s
-  a window on the CPU, where 1.5 s keeps up): the simulator has no Neural Engine. The `sing:` lines still show
+  a window on the CPU, where 1.75 s keeps up): the simulator has no Neural Engine. The `sing:` lines still show
   the load, the format it takes, the lead and the windows. Remove the model and the three prefs after.
 
 ## Screenshots

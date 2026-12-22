@@ -74,6 +74,7 @@
 #import "SGSingEngine.h"
 #import "SGSingLoader.h"
 #import "SGSingSeparator.h"
+#import "SingParts.h"
 
 #if SG_DRIVER
 // Test builds only: a stand-in for the voice model that hands every window back as all vocals, as harness/sing's does,
@@ -112,6 +113,11 @@ static SGSingSeparator *separatorNow(void) {
     return standIn() ?: SGSingLoaderSeparator();
 }
 
+static double speedOf(SPTPlayerState *state) {
+    double speed = [state respondsToSelector:@selector(playbackSpeed)] ? state.playbackSpeed : 1;
+    return speed > 0 ? speed : 1;
+}
+
 // The vocals' level until one is chosen: down to a guide.
 static const float kDefaultLevel = 0.15f;
 // How often what Sing is doing is read while the mic is on.
@@ -133,6 +139,7 @@ static atomic_uint sg_refusedChannels;
 static atomic_bool sg_outputStarted;        // Spotify has started or connected the music's output
 static atomic_bool sg_rendered;             // the stage ran since tick last looked
 static BOOL sg_outputReachable;             // Shared/Player watches the music's output for Sing
+static _Atomic CFAbsoluteTime sg_commandAt; // a seek or a skip on its way (commanded), 0 with none
 
 #pragma mark - the render thread
 
@@ -494,12 +501,106 @@ static const CFTimeInterval kLinesGoneAfter = 1;
 static CFAbsoluteTime sg_linesReadAt;
 static BOOL sg_resting;
 
-static BOOL restful(void) {
-    BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
-    return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
-           && SGSingInstrument(SGKeySingDrums) == 1 && SGSingInstrument(SGKeySingBass) == 1 && SGSingInstrument(SGKeySingOther) == 1
+// Whether nothing but the vocals' level needs the model: no place for the voice, no level for an instrument, no page
+// reading the lines.
+static BOOL onlyTheVocals(void) {
+    return !SGSingSpatial() && SGSingInstrument(SGKeySingDrums) == 1 && SGSingInstrument(SGKeySingBass) == 1 && SGSingInstrument(SGKeySingOther) == 1
            && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
 }
+
+static BOOL restful(void) {
+    BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
+    return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && onlyTheVocals();
+}
+
+#pragma mark - the parts the lyrics name
+
+// Another part is sung, so the vocals stay in (updatePart). Main thread.
+static BOOL sg_stays;
+
+// The vocals' level as heard: the slider's, or as sung while only what stays is sung.
+static float levelNow(void) {
+    float level = SGSingLevel();
+    return sg_stays ? fmaxf(level, 1) : level;
+}
+
+static void setPart(SGSingEngine *engine, BOOL stays) {
+    if (stays == sg_stays) return;
+    sg_stays = stays;
+    SGLog(@"sing: the vocals %@ (%.2f s into the song)", stays ? @"stay in: another part is sung" : @"go: the user's part is next", SGKaraokePositionMs() / 1000.0);
+    SGSingEngineSetLevel(engine, levelNow());
+}
+
+// Reads who sings now (SingParts.h), sets the vocals by it, and comes back when that changes. Every tick, state of the
+// player and change of its settings starts it over, so a turn is aimed at from half a second off at most and a seek is
+// caught up with.
+static void updatePart(void) {
+    static unsigned turn;
+    static BOOL followed;
+    static NSArray<SGKaraokeLine *> *lines;
+    static SGSingPart part;
+    static BOOL keep, breaks;
+    static NSIndexSet *others, *idle;
+    static const CFTimeInterval kAskAgain = 10;
+    static NSString *asked;
+    static CFAbsoluteTime askedAt;
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    // Above as sung the slider is after the vocals alone: no part of them is taken out.
+    BOOL follows = engine && SGKaraokeRuns() && SGSingFollowsLyrics() && SGSingOn() && SGSingLevel() < 1;
+    if (!follows && !followed) return;
+    followed = follows;
+    unsigned thisTurn = ++turn;
+    NSString *track = follows ? SGKaraokePlayingTrack() : nil;
+    NSArray<SGKaraokeLine *> *now = track ? SGKaraokeLinesForTrack(track) : nil;
+    // Again now and then, as an answer can be lost; not at every tick, which for a song no source has starts the search over.
+    if (track && !now && (![track isEqualToString:asked] || CFAbsoluteTimeGetCurrent() - askedAt >= kAskAgain)) {
+        asked = track;
+        askedAt = CFAbsoluteTimeGetCurrent();
+        SGKaraokeRequestLyrics(track);
+    }
+    NSInteger ms = now ? SGKaraokePositionMs() : -1;
+    if (ms < 0) {
+        setPart(engine, NO);
+        SGSingEngineSetBreak(engine, 0, 0);
+        return;
+    }
+    SGSingPart partNow = (SGSingPart)SGInt(SGKeySingPart, SGSingPartAll);
+    BOOL keepNow = SGHidden(SGKeySingKeepBacking), breaksNow = SGHidden(SGKeySingBreaks);
+    if (now != lines || partNow != part || keepNow != keep || breaksNow != breaks) {
+        lines = now;
+        part = partNow;
+        keep = keepNow;
+        breaks = breaksNow;
+        NSIndexSet *mine, *theirs;
+        SGSingWhoSings(lines, part, keep, &mine, &theirs);
+        others = theirs;
+        // Through another part the vocals are in whether the model runs or not, so it rests there without being asked to.
+        idle = breaks ? SGSingOutside(mine) : others;
+    }
+    // The song's own offset moves its lyrics onto its sound; the Lyrics page's Delay is for headphones that play late,
+    // which this sound has yet to reach.
+    ms -= SGLyricsTrackOffsetMs(track);
+    setPart(engine, ms >= 0 && [others containsIndex:(NSUInteger)ms]);
+
+    SPTPlayerState *state = SGPlayerState();
+    BOOL plays = state.isPlaying && !state.isPaused;
+    // A seek on its way: the position is not yet the sound's.
+    NSRange gap = plays && !atomic_load(&sg_commandAt) && onlyTheVocals() ? SGSingBreak(idle, ms, (NSInteger)(state.duration * 1000)) : NSMakeRange(0, 0);
+    SGSingEngineSetBreak(engine, ((double)gap.location - ms) / 1000, gap.length ? ((double)NSMaxRange(gap) - ms) / 1000 : 0);
+
+    NSInteger next = plays ? SGSingNextTurn(others, ms) : -1;
+    double seconds = next / 1000.0 / speedOf(state);
+    if (next < 0 || seconds > 1.5 * kWatchEvery) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (thisTurn == turn) updatePart();
+    });
+}
+
+void SGSingPartChanged(void) {
+    updatePart();
+}
+
+#pragma mark - on and off
 
 static void apply(void) {
     BOOL on = SGSingOn() && !SGSingMissing();
@@ -510,7 +611,7 @@ static void apply(void) {
             sg_setupError = @"Karaoke could not set aside memory for the song.";
             return;
         }
-        SGSingEngineSetLevel(engine, SGSingLevel());
+        SGSingEngineSetLevel(engine, levelNow());
         applyInstruments(engine);
         applySpatialSound(engine);
         atomic_store(&sg_engine, engine);
@@ -548,6 +649,7 @@ static void apply(void) {
     double lead = SGSingEngineLead(engine);
     if ((!on || held || rest || sg_interrupted) && lead > 0.05) SGLog(@"sing: keeps the %.2f s held ahead, played as it is, until Spotify pauses, seeks or skips", lead);
     updateSpatial();
+    updatePart();
     watch();
 }
 
@@ -591,7 +693,7 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
     if (!engine || SGSingCurrentState() != SGSingStateSinging) return NO;
     SGSingEngineReadLevels(engine, vocals, rest, count);
     // As heard: the vocals' gain up to 1, then the rest's down to nothing at 2.
-    float level = SGSingLevel(), vocalsGain = fminf(level, 1), restGain = level <= 1 ? 1 : 2 - level;
+    float level = levelNow(), vocalsGain = fminf(level, 1), restGain = level <= 1 ? 1 : 2 - level;
     for (int k = 0; k < count; k++) {
         vocals[k] *= vocalsGain;
         rest[k] *= restGain;
@@ -606,9 +708,12 @@ float SGSingLevel(void) {
 
 void SGSetSingLevel(float level) {
     level = fmaxf(0, fminf(level, 2));
+    BOOL crosses = (SGSingLevel() < 1) != (level < 1);
     [NSUserDefaults.standardUserDefaults setFloat:level forKey:SGKeySingLevel];
+    // The parts are followed only below as sung.
+    if (crosses) updatePart();
     SGSingEngine *engine = atomic_load(&sg_engine);
-    if (engine) SGSingEngineSetLevel(engine, level);
+    if (engine) SGSingEngineSetLevel(engine, levelNow());
     updateRest();
 }
 
@@ -637,6 +742,7 @@ void SGSetSingIgnoresHeat(BOOL ignores) {
 }
 
 NSString *SGSingMissing(void) {
+    if (standIn()) return nil;
     if (!SGSingOSSupported()) return [NSString stringWithFormat:@"Karaoke needs iOS 18, the first its voice model runs on. This iPhone has iOS %@.", UIDevice.currentDevice.systemVersion];
     if (SGSingModelCurrentState() != SGSingModelReady) return [NSString stringWithFormat:@"Karaoke needs its voice model, which is downloaded from Mod Settings > Karaoke (%@).", SGSingModelSizeText()];
     return nil;
@@ -644,7 +750,7 @@ NSString *SGSingMissing(void) {
 
 SGSingState SGSingCurrentState(void) {
     if (!SGSingOSSupported()) return SGSingStateUnavailable;
-    SGSingModelState model = SGSingModelCurrentState();
+    SGSingModelState model = standIn() ? SGSingModelReady : SGSingModelCurrentState();
     if (model == SGSingModelDownloading) return SGSingStateDownloading;
     if (model != SGSingModelReady) return SGSingStateNoModel;
     if (!SGSingOn()) return SGSingStateOff;
@@ -764,7 +870,7 @@ NSString *SGSingStatusDetail(void) {
         case SGSingStateBehind: {
             SGSingEngine *engine = atomic_load(&sg_engine);
             double ms = engine ? SGSingEngineReadStats(engine).averageMS : 0;
-            return [NSString stringWithFormat:@"The voice model takes %.1f s for every 1.5 s of song on this iPhone, so the vocals stay in until it catches up. %@",
+            return [NSString stringWithFormat:@"The voice model takes %.1f s for every 1.75 s of song on this iPhone, so the vocals stay in until it catches up. %@",
                     ms / 1000, runsOnNote()];
         }
         case SGSingStateHot:
@@ -856,8 +962,7 @@ static double rawAsOf(SPTPlayerState *state) {
 // ponytail: a line first seen through a state stamped after it began reads the lead of that later moment; Spotify's
 // own UI, the lyrics and tick read the player at least twice a second, so that is a fill's half second at most.
 static CFAbsoluteTime lineStart(SPTPlayerState *state, CFAbsoluteTime at, double asOf) {
-    double speed = [state respondsToSelector:@selector(playbackSpeed)] ? state.playbackSpeed : 1;
-    if (!(speed > 0)) speed = 1;
+    double speed = speedOf(state);
     bool paused = state.isPaused;
     double origin = paused ? asOf : asOf - at * speed;
     CFAbsoluteTime first = at;
@@ -995,7 +1100,6 @@ static void dropLead(NSString *why, SPTPlayerState *state) {
 // track watcher clear it on main.
 static const NSTimeInterval kLandWithin = 5;
 static const double kLandedNear = 0.3;
-static _Atomic CFAbsoluteTime sg_commandAt;   // 0 with none on its way
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
 // On the queue's last track the lead is let play out a second before Spotify's decoder reaches the end, where Spotify
@@ -1075,6 +1179,7 @@ static void routeChanged(AVAudioSessionRouteChangeReason reason) {
 static void tick(void) {
     // The Sing page gone a second ago: Sing may rest.
     updateRest();
+    updatePart();
     SGSingState state = SGSingCurrentState();
     NSString *text = SGSingStatusText();
     if (state != sg_shown || ![text isEqualToString:sg_shownText]) {
@@ -1136,10 +1241,10 @@ static void tick(void) {
             : [NSString stringWithFormat:@"Neural Engine copy %@, %llu at %.0f ms",
                @[@"not started", @"loading", @"ready", @"skipped", @"failed", @"timed out"][(NSUInteger)SGSingLoaderFastState()], copies.windows[1], copies.averageMS[1]];
         NSString *last = copies.windows[0] + copies.windows[1] == 0 ? @"none run yet" : copies.fast ? @"the last on the Neural Engine" : @"the last on the CPU";
-        SGLog(@"sing: %@, %llu windows at %.0f ms each (1500 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
+        SGLog(@"sing: %@, %llu windows at %.0f ms each and %llu passed in breaks (1750 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
               @"lead %.2f s of %.2f s (the clock's %.2f s), %.2f s separated ahead, %llu frames dry, %.1f s dropped, %.1f s of 8 s short%@, %llu failures, Spotify %@, "
               @"thermal state %s, %@, Runs on %@%@",
-              SGSingStatusText(), stats.windows, stats.averageMS, copies.windows[0], copies.averageMS[0], fastPart,
+              SGSingStatusText(), stats.windows, stats.averageMS, stats.rested, copies.windows[0], copies.averageMS[0], fastPart,
               copies.fallbacks, last, stats.lead, stats.targetLead, player ? SGSingLeadOf(player) : 0, stats.ready,
               stats.dryFrames, stats.dropped, stats.budgetSpent, stats.budgetHeld ? @" (held while the Neural Engine copy loads)" : @"", stats.failures, sg_active ? @"active" : @"not active", SGSingThermalName(),
               SGSingMemoryText(), runsOnName(),
@@ -1171,6 +1276,7 @@ static void watch(void) {
     }
     updateSpatial();
     checkLanding(state);
+    updatePart();
     // Paused while not separating: the lead is dropped with nothing heard lost. Not through an interruption, which
     // holds the worker and keeps the lead for when Spotify plays again.
     SGSingEngine *engine = atomic_load(&sg_engine);

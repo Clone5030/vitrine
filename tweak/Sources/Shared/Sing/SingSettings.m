@@ -9,6 +9,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Sing.h"
 #import <sys/utsname.h>
 
@@ -248,6 +249,16 @@ UIViewController *SGSingSettingsPage(void) {
         row.visible = ^BOOL { return SGSingChosenModel() == SGSingModelStems; };
         return row;
     };
+    SGModRow *part = SGChoiceRow(@"Your part", nil, SGKeySingPart, @[@"All vocals", @"First singer", @"Second singer"], 0);
+    part.choiceNotes = @[@"The vocals go down for the whole song", @"The singer heard first goes down for you, and the other stays",
+                         @"The singer heard second goes down for you, and the other stays"];
+    part.choiceFooter = @"For duets whose lyrics say who sings each line. Lines everyone sings count as yours, and any other song plays as with All vocals.";
+    part.chosen = ^(NSInteger index) { SGSingPartChanged(); };
+    SGModRow *backing = SGOptionRow(@"Keep backing vocals", @"They come back between the lines you sing", SGKeySingKeepBacking);
+    SGModRow *breaks = SGOptionRow(@"Rest in long breaks", @"Less heat and battery, but singing the lyrics leave out is heard there", SGKeySingBreaks);
+    backing.changed = breaks.changed = ^(BOOL on) { SGSingPartChanged(); };
+    // In the native look with nothing else reading the lyrics, they come in from the next launch.
+    if (!SGKaraokeRuns()) part.needsRestart = backing.needsRestart = breaks.needsRestart = YES;
     SGModRow *spatial = SGIndexedPageRow(@"Spatial voice", ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
     spatial.subtitle = @"With AirPods, the voice stays in front of you as you turn your head";
     spatial.value = ^NSString *{ return SGSingSpatial() ? @"On" : @"Off"; };
@@ -265,6 +276,9 @@ UIViewController *SGSingSettingsPage(void) {
                                     @"Readies the Neural Engine in the background after Vitrine or iOS updates, so Karaoke starts at full speed", SGKeySingPrepareAhead);
     SGSingPage *made = [[SGSingPage alloc] initWithTitle:@"Karaoke" intro:nil sections:@[
         SGSection(nil, @[sing, button, heat, memory]),
+        SGNotedSection(@"With the lyrics", @[part, backing, breaks],
+                       @"These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the "
+                       @"backing vocals. Two people singing at the same moment cannot be told apart."),
         SGNotedSection(@"Voice model", @[full, light, stems, model, remove, other],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),

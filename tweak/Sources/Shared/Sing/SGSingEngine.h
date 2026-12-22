@@ -4,8 +4,8 @@
 // between Spotify's mixer and its output and pulls the mixer ahead of what plays: up to twice what a
 // render asks for, until the sound it holds (the lead) is a window plus the model's time, and never past sound Spotify
 // has not decoded yet (a part its mixer marks silent is left out, and read again at the next render). A worker thread
-// takes the held sound two seconds at a time, every 1.5 s, runs the separator and writes the vocals into a
-// second ring beside it, the half second the windows share crossfaded. Each render plays the held sound
+// takes the held sound two seconds at a time, every 1.75 s, runs the separator and writes the vocals into a
+// second ring beside it, the quarter second the windows share crossfaded. Each render plays the held sound
 // from the oldest frame on, the vocals turned down by the level once a hop of them is in ahead, and dry once fewer
 // than the reserve are (as the lead fills, or when the model falls behind), with a budget for falling behind. Not
 // separating (switched off, held, given up, without a model), it plays the lead it holds on as it is, dry, and lets it
@@ -32,7 +32,7 @@
 @class SGSingSeparator;
 
 enum {
-    kSGSingEngineHop = 66150,   // 1.5 s between windows, so neighbors share half a second
+    kSGSingEngineHop = 77175,   // 1.75 s between windows, so neighbors share a quarter (0.04 dB worse than 1.5 s, harness/sing/README.md)
     kSGSingEngineRate48 = 48000,   // the other rate the engine takes besides kSGSingRate
 };
 
@@ -102,6 +102,10 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 // at half speed, every frame played. Sing.x reads nothing ahead of a seek or a skip Spotify has not carried out yet
 // (0), and on the queue's last track nothing past a second before its end, where Spotify's output may stop.
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
+// A stretch with no vocals to take out (nothing sung, or only another singer's part), in seconds ahead of what plays now
+// (`from` may be behind it): windows all inside it go by without the model, their vocals silence. One at a time, the last
+// one set; none with `to` not after `from`, and a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
 // The rate of Spotify's sound, 44100 until told otherwise, or 48000: every second the engine reports or is told is in frames of it,
@@ -125,6 +129,7 @@ typedef struct {
     double averageMS;          // a window's separation, a running average
     double voiceAngle;         // radians, as last set
     unsigned long long windows, failures, dryFrames;   // dry: frames played unseparated while separating
+    unsigned long long rested;   // windows in a break, passed without the model
     double dropped;            // seconds of held sound never played (flushes), since the engine was made
     unsigned long long aheadStops;   // renders whose reading ahead stopped where Spotify's mixer had no sound yet
     unsigned long long written, played;   // frames pulled from Spotify's mixer and played, since the engine was made

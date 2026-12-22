@@ -296,7 +296,7 @@ static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeaturePro
     _stats.averageMS[copy] = n == 1 ? ms : _stats.averageMS[copy] * 0.8 + ms * 0.2;
     _stats.fast = copy == 1;
     os_unfair_lock_unlock(&_lock);
-    if (n <= kLoggedWindows) SGLog(@"sing: window %llu on the %@ copy took %.0f ms (1500 ms keeps up), thermal state %s", n, name, ms, SGSingThermalName());
+    if (n <= kLoggedWindows) SGLog(@"sing: window %llu on the %@ copy took %.0f ms (1750 ms keeps up), thermal state %s", n, name, ms, SGSingThermalName());
     if (n == kLoggedWindows) SGLog(@"sing: memory after %llu windows on the %@ copy: %@", n, name, SGSingMemoryText());
 }
 

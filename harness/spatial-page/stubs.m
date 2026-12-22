@@ -34,6 +34,8 @@ void SGSetSingLevel(float level) {
     NSLog(@"[harness] level %.2f", level);
 }
 void SGSetSingIgnoresHeat(BOOL ignores) {}
+void SGSingPartChanged(void) {}
+BOOL SGKaraokeRuns(void) { return YES; }
 BOOL SGSingSpatialAvailable(void) { return YES; }
 BOOL SGSingSpatial(void) { return SGHidden(SGKeySingSpatial); }
 void SGSetSingSpatial(BOOL on) {

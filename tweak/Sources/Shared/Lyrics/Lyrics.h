@@ -87,7 +87,7 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *words;
 @property (nonatomic) NSInteger start, end;
 // The voice singing the line, named as the source names it ("v1", "v2"), nil when it names none.
-// SGKaraokeAlignVoices turns these into alignments; nothing else reads it.
+// SGKaraokeAlignVoices turns these into alignments, and Karaoke tells a duet's singers by them (SingParts.m).
 @property (nonatomic, copy) NSString *voice;
 @property (nonatomic) SGKaraokeAlign align;
 // How finely the source timed it; the words of a line built here from timed words are timed.
@@ -193,6 +193,8 @@ void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers
 // Asks spclient for a track's lyrics once, with the headers of Spotify's own requests, for when no
 // page of Spotify's has asked for them, e.g. with the app in the background.
 void SGKaraokeRequestLyrics(NSString *trackID);
+// Whether lyrics are caught and kept in this launch: something read them when Spotify started.
+BOOL SGKaraokeRuns(void);
 // Asks Spotify's JSON lyrics for the track once, and keeps its lines only if they are more finely
 // timed than the ones kept: the lyrics view was left with plain text, and Spotify may have it timed.
 void SGKaraokeAskSpotifyForTiming(NSString *trackID);

@@ -29,6 +29,7 @@
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
+#import "Core/SGPrefs.h"
 
 @class SPTPlayerState;
 
@@ -47,6 +48,15 @@ BOOL SGSingButtonShown(void);
 #define SGKeySingDrums @"spotifyglass.sing.drums"
 #define SGKeySingBass @"spotifyglass.sing.bass"
 #define SGKeySingOther @"spotifyglass.sing.other"
+// What the song's lyrics let Karaoke do (SingParts.h), all off until chosen, and only where the lyrics have times: the
+// part the user sings, an SGSingPart, so the vocals go only for it and the other singer stays; the backing vocals kept
+// where no lead is sung over them; and the model resting through long breaks, where singing the lyrics leave out is heard.
+#define SGKeySingPart @"spotifyglass.sing.part"
+#define SGKeySingKeepBacking @"spotifyglass.sing.keepBacking"
+#define SGKeySingBreaks @"spotifyglass.sing.restInBreaks"
+static inline BOOL SGSingFollowsLyrics(void) {
+    return SGInt(SGKeySingPart, 0) != 0 || SGHidden(SGKeySingKeepBacking) || SGHidden(SGKeySingBreaks);
+}
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
 // Keeps the model through iOS's memory warnings, which otherwise let it go and stop Karaoke until the next song.
@@ -111,6 +121,8 @@ BOOL SGSingReadLevels(float *vocals, float *rest, int count);
 // A level as the slider reads it out: Gone, a percentage, As sung, Backing and a percentage, Vocals only.
 NSString *SGSingLevelText(double level);
 void SGSetSingIgnoresHeat(BOOL ignores);
+// One of the three above changed: heard at once.
+void SGSingPartChanged(void);
 // Seconds of Spotify's sound Sing holds ahead of what plays now, as the render thread left it; 0 when none.
 double SGSingHeldLead(void);
 // The seconds to take off `state`'s position for what is heard: the lead held when the clock's line `state` is on
