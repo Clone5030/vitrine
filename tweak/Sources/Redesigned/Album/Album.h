@@ -29,6 +29,9 @@
 // Apple Music's animated cover at the top of an album; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumMotion @"spotifyglass.redesign.album.motion"
 UIViewController *SGRAlbumSettingsPage(void);
+// AlbumHeader.x. The square cover with a CD of it slid out from behind; off until switched on. While on it wins over
+// Full bleed covers on an album's page.
+#define SGRKeyAlbumDisc @"spotifyglass.redesign.album.disc"
 
 // AlbumNote.m. What Apple Music writes about the album, and its genre before the kind in the header; on until switched off.
 #define SGRKeyAlbumNotes @"spotifyglass.redesign.album.notes"

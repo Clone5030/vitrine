@@ -31,6 +31,29 @@ Since 2026-09-18 the header is the Kit's `SGRHeaderInfo` over Spotify's blanked 
 longer tests anything the redesign moves; it still shows Spotify's column staying blank. The metadata row's
 cells arrive after the header's pass, which is what `AlbumHeader.x`'s re-read answers.
 
+The CD cover, a setting that draws a square cover with a disc sliding out from behind it, is off by default. In
+Mod Settings it is CD cover on the Albums page. To see it on the mock album, with the log in the terminal:
+
+    xcrun simctl launch --console-pty booted com.vojta.albumharness -spotifyglass.redesign.album.disc YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.notes NO
+
+The mock carries a real album's id, so the page would download what Apple Music has for it. The last two settings turn
+that off: `album.motion` is the animated cover, which would hide the disc, and `album.notes` the album's text and genre.
+
+The disc slides out once as the page opens and ends beside the cover. The log has a `[harness] disc at` line at 0.4 s,
+which has to read "slide running, tilt effects 1", and at 3 s, "slide none, tilt effects 1". With the word `reduce`, listed below, both
+read "slide none, tilt effects 0". The tilt effect turns the disc's highlight as the phone is tilted, which the Simulator
+cannot show.
+
+These words, put right after `com.vojta.albumharness`, set up a screenshot of the page. All but `slide` work without the
+CD cover too:
+
+- `slide`: at 5 s the disc slides out again and stops for good a tenth of a second into the slide, part way out.
+- `scroll`: at 4.5 s the page is scrolled part way up.
+- `pull`: at 4.5 s the page is pulled down past its top.
+- `long`: the album has a title on two lines.
+- `own`: the user has set a picture in place of the album's cover, which has to show on the cover and the disc.
+- `reduce`: Reduce Motion is on, for this app alone, so the disc is beside the cover from the start.
+
 `late` on the launch line (`xcrun simctl launch booted com.vojta.albumharness late`) opens the album the way a
 first open has it, with no add in the row, and adds it at 2.5 s as an arranged subview of the row, which lays out
 nothing above the row. At 3 s the log says what the row shows on Play's right: "Add" once `AlbumHeader.x` watches

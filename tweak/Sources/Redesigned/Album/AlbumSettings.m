@@ -11,6 +11,10 @@ static SGModRow *drawn(SGModRow *row, SGRMiniature kind) {
 
 UIViewController *SGRAlbumSettingsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
+        SGSection(nil, @[
+            SGAppliesAtOnce(SGOptionRow(@"CD cover", @"A square cover with a disc of it that slides out from behind; "
+                                        @"an animated cover still fills the top", SGRKeyAlbumDisc)),
+        ]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
             drawn(SGSwitchRow(@"Album notes", @"What Apple Music writes about an album, under its tracks, and its genre", SGRKeyAlbumNotes), SGRMiniatureNote),

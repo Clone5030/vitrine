@@ -192,6 +192,8 @@ const char *const SGLanguage_nl[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "Een benadering van het glas van iOS 26 voor de navigatiebalk en ronde knoppen, op iOS %@.",
     "Analog modeling", "Analoge modellering",
     "Animated", "Geanimeerd",
+    "CD cover", "Cd-hoes",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Een vierkante hoes waarachter een cd met dezelfde afbeelding tevoorschijn schuift; een geanimeerde hoes vult nog steeds de bovenkant",
     "Animated covers", "Geanimeerde hoezen",
     "Anthropic", "Anthropic",
     "Any credit on the track", "Elke vermelding bij het nummer",

@@ -192,6 +192,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "在 iOS %@ 上，为导航栏和圆形按钮近似呈现 iOS 26 的玻璃效果。",
     "Analog modeling", "模拟建模",
     "Animated", "动画",
+    "CD cover", "CD 封面",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "正方形封面背后滑出一张印着同一图案的唱片；动态封面仍会铺满顶部",
     "Animated covers", "动态封面",
     "Anthropic", "Anthropic",
     "Any credit on the track", "曲目上的任何署名",

@@ -29,9 +29,22 @@ BOOL SGMotionAppleMusicOn(void) { return YES; }
 void SGAlbumQueueMarkSource(UIView *view) {}
 #import "Redesigned/Album/Album.h"
 #import "Settings/SGPageStyle.h"
-NSString *SGRAlbumIDOf(UIView *page) { return nil; }
-BOOL SGRAlbumHasCover(NSString *albumID) { return NO; }
-void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *, NSURL *)) { if (done) done(nil, nil); }
+#import "Settings/SGPage.h"
+// An id, as a real album page has one. `own` on the launch line: the album has a picture of the user's own.
+static BOOL argument(NSString *name) { return [NSProcessInfo.processInfo.arguments containsObject:name]; }
+NSString *SGRAlbumIDOf(UIView *page) { return @"harness"; }
+BOOL SGRAlbumHasCover(NSString *albumID) { return argument(@"own"); }
+void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *, NSURL *)) {
+    UIImage *own = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(300, 300)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
+        [UIColor.systemOrangeColor setFill];
+        UIRectFill(CGRectMake(0, 0, 300, 300));
+        [UIColor.systemIndigoColor setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(50, 30, 200, 200)] fill];
+    }];
+    done(own, nil);
+}
+// build.sh renames UIKit's Reduce Motion to this, so `reduce` on the launch line turns it on for the harness alone.
+BOOL SGRHarnessReduceMotion(void) { return argument(@"reduce"); }
 void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *)) { }
 void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }

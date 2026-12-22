@@ -192,6 +192,8 @@ const char *const SGLanguage_vi[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "Mô phỏng kính của iOS 26 cho thanh điều hướng và nút tròn, trên iOS %@.",
     "Analog modeling", "Mô phỏng analog",
     "Animated", "Động",
+    "CD cover", "Ảnh bìa kèm đĩa CD",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Ảnh bìa vuông, phía sau trượt ra một chiếc đĩa in cùng hình; ảnh bìa động vẫn lấp đầy phần trên",
     "Animated covers", "Ảnh bìa động",
     "Anthropic", "Anthropic",
     "Any credit on the track", "Mọi ghi công trên bài",

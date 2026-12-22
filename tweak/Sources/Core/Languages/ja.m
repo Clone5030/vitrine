@@ -192,6 +192,8 @@ const char *const SGLanguage_ja[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "iOS %@で、ナビバーと丸ボタンにiOS 26のガラス風の見た目を近似します。",
     "Analog modeling", "アナログモデリング",
     "Animated", "アニメーション",
+    "CD cover", "CDジャケット",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "正方形のジャケットの後ろから、同じ絵柄のディスクがスライドして出てきます。アニメーションジャケットは上部いっぱいに表示されます",
     "Animated covers", "アニメーションジャケット",
     "Anthropic", "Anthropic",
     "Any credit on the track", "曲のクレジットすべて",

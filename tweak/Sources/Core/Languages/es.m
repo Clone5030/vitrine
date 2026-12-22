@@ -192,6 +192,8 @@ const char *const SGLanguage_es[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "Una aproximación del cristal de iOS 26 para la barra de navegación y los botones redondos, en iOS %@.",
     "Analog modeling", "Modelado analógico",
     "Animated", "Animado",
+    "CD cover", "Portada con CD",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Una portada cuadrada de la que sale por detrás un disco con su imagen; una portada animada sigue ocupando la parte superior",
     "Animated covers", "Portadas animadas",
     "Anthropic", "Anthropic",
     "Any credit on the track", "Cualquier crédito en la pista",

@@ -192,6 +192,8 @@ const char *const SGLanguage_ko[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "iOS %@에서 내비게이션 바와 둥근 버튼에 iOS 26의 글래스 효과를 비슷하게 재현해요.",
     "Analog modeling", "아날로그 모델링",
     "Animated", "애니메이션",
+    "CD cover", "CD 커버",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "정사각형 커버 뒤에서 같은 그림의 디스크가 미끄러져 나옵니다. 애니메이션 커버는 그대로 상단을 채워요",
     "Animated covers", "애니메이션 커버",
     "Anthropic", "Anthropic",
     "Any credit on the track", "트랙의 모든 크레딧",

@@ -40,6 +40,11 @@ static const CGFloat kMinHero = 120, kMinCover = 80;
 // The square cover's corners with Full bleed covers off: Spotify's own (its ImageViewHolder, r=4), so the album's
 // square is the playlist's, which is Spotify's square left in place.
 static const CGFloat kSquareRadius = 4;
+// The CD cover (SGRKeyAlbumDisc): the disc's diameter against the square's side, how much of the disc shows beside
+// the square, and the least the pair keeps from the page's sides.
+static const CGFloat kDiscSize = 0.92, kDiscShows = 0.52, kDiscMargin = 16;
+// From the safe area's top to the pair: under the pinned back and ⋯ buttons, which the pair is wide enough to reach.
+static const CGFloat kDiscTop = 52;
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
@@ -154,6 +159,10 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 // The album the page is, whose own picture (AlbumCover.m) shows in place of Spotify's cover while there is one; a long
 // press of the cover offers to choose or remove it. The picture is decoded once, when the id is first given.
 @property (nonatomic, copy) NSString *albumID;
+// Whether the picture runs across the top of the page: Full bleed covers, unless this album shows its CD cover.
+@property (nonatomic, readonly) BOOL fullBleed;
+// The CD cover, for a hero that has its album id when it is made, before its first layout.
+- (void)addDisc;
 @end
 
 @implementation SGRAlbumHero {
@@ -171,6 +180,8 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
     AVPlayerLooper *_looper;
     BOOL _motionOn;   // what the player was last asked, so a scroll's steps ask it nothing again
     BOOL _motionSeen; // whether the hero was on screen when the player was last asked
+    SGRDiscView *_disc;   // the CD beside the square, in the content under it; nil unless the option is on
+    BOOL _discSlid;       // it has come out from behind the square
 }
 
 static void *kReadyContext = &kReadyContext;
@@ -326,6 +337,41 @@ static void *kReadyContext = &kReadyContext;
     });
 }
 
+- (BOOL)fullBleed {
+    return !_disc && SGRFullBleedCovers();
+}
+
+// In the content, so an animated cover covers it as it covers the square; the square's shadow moves in with it, to
+// fall on the disc.
+- (void)addDisc {
+    _disc = [SGRDiscView new];
+    _disc.artwork = _picture.image;
+    [self.content insertSubview:_disc atIndex:0];
+    [self.content.layer insertSublayer:_shadow above:_disc.layer];
+    // Set here, over Spotify's own: the square has to stand off a disc with the same picture on it.
+    _shadow.shadowOpacity = 0.45;
+    _shadow.shadowRadius = 10;
+    _shadow.shadowOffset = CGSizeMake(0, 4);
+    [self setNeedsLayout];
+}
+
+// Once, from behind the square, when there is a cover printed on it. Only the drawing moves: the frame is where the
+// disc ends, so a pull or a scroll meanwhile takes it along.
+- (void)sgr_slideDiscFrom:(CGFloat)x {
+    if (_discSlid || !_disc.artwork || !self.window || _disc.bounds.size.width < 1) return;
+    _discSlid = YES;
+    if (SGRReduceMotion()) return;
+    CABasicAnimation *slide = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];
+    slide.fromValue = @(x - _disc.center.x);
+    slide.toValue = @0;
+    slide.duration = 0.7;
+    // After the page has come in.
+    slide.beginTime = [_disc.layer convertTime:CACurrentMediaTime() fromLayer:nil] + 0.25;
+    slide.fillMode = kCAFillModeBackwards;
+    slide.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.23 :1 :0.32 :1];
+    [_disc.layer addAnimation:slide forKey:@"slide"];
+}
+
 // nil puts Spotify's cover back. Apple's animated cover would show over the picture, so an own picture has none; an own
 // video goes through the same player, under the same gates (sgr_updateMotion) and the switch for animated covers.
 - (void)setOwn:(UIImage *)image clip:(NSURL *)clip {
@@ -384,15 +430,15 @@ static void *kReadyContext = &kReadyContext;
     if (CGRectEqualToRect(_square, square)) return;
     _square = square;
     // A path, so the shadow is drawn from it rather than from an offscreen pass over the layer every frame. In the
-    // layer's own coordinates, so it holds wherever -layoutSubviews puts the layer.
-    _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
+    // layer's own coordinates, so it holds wherever -layoutSubviews puts the layer; beside a disc that sizes it too.
+    if (!_disc) _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
     [self setNeedsLayout];
 }
 
 - (void)layoutSubviews {
     // A square cover's mask follows whether a clip covers the whole hero: the square itself reaches into the
     // dissolve, so only a clip is masked. Set before the Kit lays the content out, so both land in one pass.
-    BOOL full = SGRFullBleedCovers(), bleeds = _motion.opacity == 1;
+    BOOL full = self.fullBleed, bleeds = _motion.opacity == 1;
     self.dissolves = full || bleeds;
     [super layoutSubviews];
     CGRect bounds = self.bounds;
@@ -413,14 +459,29 @@ static void *kReadyContext = &kReadyContext;
     } else {
         // Stays square under an animated cover too: the clip covers the whole hero, so nothing moves under its fade.
         CGRect square = CGRectOffset(_square, 0, stretch);
+        if (_disc) {
+            CGFloat over = self.window.safeAreaInsets.top + kDiscTop - _square.origin.y;
+            if (over > 0 && over < square.size.height / 2) {
+                square = CGRectMake(square.origin.x + over / 2, square.origin.y + over, square.size.width - over, square.size.height - over);
+            }
+            // The square and what shows of the disc are centered together, as far as the margins let the disc out.
+            CGFloat across = square.size.width * kDiscSize;
+            CGFloat shows = MAX(0, MIN(across * kDiscShows, bounds.size.width - square.size.width - 2 * kDiscMargin));
+            square.origin.x -= shows / 2;
+            _disc.frame = CGRectMake(CGRectGetMaxX(square) + shows - across, CGRectGetMidY(square) - across / 2, across, across);
+            [self sgr_slideDiscFrom:CGRectGetMidX(square)];
+        }
         UIView *holder = _extension ?: _picture;
         holder.frame = square;
         holder.layer.cornerRadius = kSquareRadius;
         holder.layer.cornerCurve = kCACornerCurveContinuous;
         holder.clipsToBounds = YES;
         if (_extension) _picture.frame = _extension.bounds;
+        BOOL resized = !CGSizeEqualToSize(_shadow.frame.size, square.size);
         _shadow.frame = square;
+        if (_disc && resized) _shadow.shadowPath = [UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, square.size} cornerRadius:kSquareRadius].CGPath;
         _shadow.hidden = bleeds;
+        if (!bleeds) _disc.covered = NO;
         self.scrim.hidden = !bleeds;
     }
     _motion.frame = bounds;
@@ -473,7 +534,7 @@ static void *kReadyContext = &kReadyContext;
     [_motion removeFromSuperlayer];
     _motion = nil;
     // A square cover's scrim, mask and shadow follow whether a clip covers it.
-    if (!SGRFullBleedCovers()) [self setNeedsLayout];
+    if (!self.fullBleed) [self setNeedsLayout];
 }
 
 // The Kit watches the page's list for the pull; on the same steps, with a clip, whether the hero has left the
@@ -501,11 +562,14 @@ static void *kReadyContext = &kReadyContext;
     // A square cover's hero has no scrim and no mask until the clip fills it. Its layout pass, run now, gives it
     // both, and they come in with the clip, the mask from opaque all the way down, so the square under the clip
     // is not cut into as it fades in.
-    BOOL square = !SGRFullBleedCovers();
+    BOOL square = !self.fullBleed;
     if (square) {
         [self setNeedsLayout];
         [self layoutIfNeeded];
     }
+    // Once the clip is in over the disc, not under its fade.
+    __weak SGRAlbumHero *weakSelf = self;
+    [CATransaction setCompletionBlock:^{ [weakSelf sgr_coverDisc]; }];
     if (self.window) {
         CAMediaTimingFunction *curve = [CAMediaTimingFunction functionWithControlPoints:0.23 :1 :0.32 :1];
         CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
@@ -517,6 +581,10 @@ static void *kReadyContext = &kReadyContext;
         if (square) [self revealDissolveOver:fade.duration curve:curve];
     }
     [CATransaction commit];
+}
+
+- (void)sgr_coverDisc {
+    _disc.covered = _motion.opacity == 1;
 }
 
 // The power state is reported off the main thread.
@@ -547,6 +615,7 @@ static void *kReadyContext = &kReadyContext;
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [self sgr_updateMotion];
+    if (_disc) [self setNeedsLayout];   // the safe area it keeps under is the window's
 }
 
 - (void)takeShadowFrom:(UIView *)cover {
@@ -585,6 +654,10 @@ static void *kReadyContext = &kReadyContext;
     UIImage *image = _own ?: source.image;
     if (!image || source.bounds.size.width < kMinCover || _picture.image == image) return;
     _picture.image = image;
+    if (_disc) {
+        _disc.artwork = image;
+        [self setNeedsLayout];   // the slide waits for the cover
+    }
     SGRAlbumSetArtwork(self, image);
     static BOOL logged;
     if (late && !logged) {
@@ -625,6 +698,8 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
         // Read once, by reflection: the header has its cover by now, so the page's controller has its URI. A podcast
         // episode, which shares this header, has no album id and keeps Spotify's cover.
         hero.albumID = SGRAlbumIDOf(SGRAlbumPageOf(header));
+        // So only an album has a disc: a podcast, an episode and Local Files have no album id.
+        if (hero.albumID && SGHidden(SGRKeyAlbumDisc)) [hero addDisc];
     }
     if (hero.superview != header) [header insertSubview:hero atIndex:0];
     else if (header.subviews.firstObject != hero) [header sendSubviewToBack:hero];
@@ -641,7 +716,7 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
     // Spotify's square at full size, in the header's coordinates, which are the hero's: grow-only like the height,
     // so the square stays put while the header fades and collapses. Its bottom too, since the cover can reach its
     // full size before the header's top inset is in.
-    if (!SGRFullBleedCovers()) {
+    if (!hero.fullBleed) {
         CGRect square = [cover convertRect:cover.bounds toView:header];
         if (square.size.width >= kMinCover && (square.size.width > hero.square.size.width + 0.5
                                                || CGRectGetMaxY(square) > CGRectGetMaxY(hero.square) + 0.5)) hero.square = square;
@@ -1150,7 +1225,7 @@ static void applyHeader(UIView *header, UIView *page) {
     if (!info.titleMenu) {
         NSString *albumID = hero.albumID;
         // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
-        if (!SGRFullBleedCovers()) info.titleImageMaxHeight = 36;
+        if (!hero.fullBleed) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
         void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
         // A long press of the name or the logo, as on an artist's page.

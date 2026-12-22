@@ -193,6 +193,8 @@ const char *const SGLanguage_ru[] = {
     "An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@.", "Имитация стекла iOS 26 для панели навигации и круглых кнопок на iOS %@.",
     "Analog modeling", "Аналоговое моделирование",
     "Animated", "Анимированный",
+    "CD cover", "Обложка с диском",
+    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Квадратная обложка, из-за которой выезжает диск с тем же изображением; анимированные обложки всё равно заполняют верх экрана",
     "Animated covers", "Анимированные обложки",
     "Anthropic", "Anthropic",
     "Any credit on the track", "Любое упоминание в треке",

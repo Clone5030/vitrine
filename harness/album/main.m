@@ -223,8 +223,12 @@ static NSString *trailingLabel(UIView *root) {
     UIView *page = box(root.view, _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView.class,
                        CGRectMake(0, 0, W, H), @"CreativeWorkPlatform.CreativeWorkTemplateView");
 
+    // `long`: a title on two lines, and the header a line taller, as Spotify's own title row makes it.
+    BOOL longTitle = [NSProcessInfo.processInfo.arguments containsObject:@"long"];
+    CGFloat line = longTitle ? 26 : 0;
+
     // Spotify's color wash behind the header, the height of the header at rest.
-    UIView *wash = box(page, _TtCO19LegacyUI_ECMCoreKit5Views10HeaderView.class, CGRectMake(0, 0, W, 486.67), nil);
+    UIView *wash = box(page, _TtCO19LegacyUI_ECMCoreKit5Views10HeaderView.class, CGRectMake(0, 0, W, 486.67 + line), nil);
     UIView *gradient = box(wash, _TtC19LegacyUI_ECMCoreKit12GradientView.class, wash.bounds, nil);
     // The color Spotify read off the whole cover, down to its base surface.
     ((CAGradientLayer *)gradient.layer).colors = @[(id)[UIColor colorWithRed:0.29 green:0.22 blue:0.62 alpha:1].CGColor,
@@ -236,12 +240,12 @@ static NSString *trailingLabel(UIView *root) {
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     UIStackView *stack = (UIStackView *)box(scroll, UIStackView.class, CGRectMake(0, 0, W, 2200), nil);
 
-    UIView *headerElement = box(stack, UIView.class, CGRectMake(0, 0, W, 486.67), @"CreativeWorkPlatform.Header");
+    UIView *headerElement = box(stack, UIView.class, CGRectMake(0, 0, W, 486.67 + line), @"CreativeWorkPlatform.Header");
     UIView *header = box(headerElement, UIView.class, headerElement.bounds, @"CreativeWorkPlatform.Components.UI.CreativeWorkHeader");
-    UIView *inset = box(header, UIView.class, CGRectMake(0, 78, W, 400.67), nil);
+    UIView *inset = box(header, UIView.class, CGRectMake(0, 78, W, 400.67 + line), nil);
     UIStackView *outer = (UIStackView *)box(inset, UIStackView.class, inset.bounds, nil);
 
-    UIView *topGroup = box(outer, UIView.class, CGRectMake(0, 0, W, 321.33), nil);
+    UIView *topGroup = box(outer, UIView.class, CGRectMake(0, 0, W, 321.33 + line), nil);
     UIStackView *groupStack = (UIStackView *)box(topGroup, UIStackView.class, topGroup.bounds, nil);
 
     UIView *artRow = box(groupStack, UIView.class, CGRectMake(0, 0, W, 248), nil);
@@ -255,10 +259,10 @@ static NSString *trailingLabel(UIView *root) {
     [cover addSubview:coverPicture];
     box(groupStack, UIView.class, CGRectMake(0, 256, 0, 0), nil);
 
-    _titleBlock = box(groupStack, UIView.class, CGRectMake(0, 264, 215.33, 57.33), nil);
+    _titleBlock = box(groupStack, UIView.class, CGRectMake(0, 264, 215.33, 57.33 + line), nil);
     _titleStack = box(_titleBlock, UIStackView.class, CGRectMake(16, 0, 183.33, 57.33), nil);
     label(_titleStack, CGRectZero, @"", 17, UIColor.whiteColor, @"CreativeWorkPlatform.Components.UI.PreTitleRow");
-    label(_titleStack, CGRectMake(0, 0, 183.33, 25.33), @"Hurry Up Tomorrow", 21, UIColor.whiteColor,
+    label(_titleStack, CGRectMake(0, 0, 183.33, 25.33), longTitle ? @"Hurry Up Tomorrow (Expanded Anniversary Edition, Remastered)" : @"Hurry Up Tomorrow", 21, UIColor.whiteColor,
           @"CreativeWorkPlatform.Components.UI.TitleRow");
     UIView *parentElement = box(_titleStack, UIView.class, CGRectMake(0, 33.33, 96, 24), nil);
     UIView *parentRow = box(parentElement, MockEncoreButton.class, parentElement.bounds, @"CreativeWorkPlatform.Components.UI.ParentRow");
@@ -291,7 +295,7 @@ static NSString *trailingLabel(UIView *root) {
     });
     label(parentRow, CGRectMake(32, 4.33, 72, 15.33), @"The Weeknd", 11, UIColor.whiteColor, @"Encore.Label");
 
-    UIView *bottomGroup = box(outer, UIView.class, CGRectMake(0, 329.33, W, 71.33), nil);
+    UIView *bottomGroup = box(outer, UIView.class, CGRectMake(0, 329.33 + line, W, 71.33), nil);
     UIStackView *bottomStack = (UIStackView *)box(bottomGroup, UIStackView.class, bottomGroup.bounds, nil);
 
     UIView *metaWrap = box(bottomStack, UIView.class, CGRectMake(0, 0, W, 15.33), nil);
@@ -331,7 +335,7 @@ static NSString *trailingLabel(UIView *root) {
     }
 
     _listView = box(stack, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class,
-                    CGRectMake(0, 486.67, W, 700), nil);
+                    CGRectMake(0, 486.67 + line, W, 700), nil);
     _listView.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
     UIView *collection = box(_listView, UIView.class, _listView.bounds, nil);
     collection.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
@@ -531,6 +535,38 @@ static NSString *trailingLabel(UIView *root) {
 
     [self.window makeKeyAndVisible];
     if (downloads) downloadScript();
+    // `scroll`: the page part way up. `pull`: pulled down past its top. `slide`: the CD cover's slide run again at
+    // 5 s and held a tenth of a second in. The log says whether it ran when the page opened.
+    NSArray<NSString *> *launch = NSProcessInfo.processInfo.arguments;
+    UIView *(^hero)(void) = ^UIView *{
+        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root.view];
+        while (queue.count) {
+            UIView *v = queue.firstObject;
+            [queue removeObjectAtIndex:0];
+            if ([NSStringFromClass(v.class) isEqualToString:@"SGRAlbumHero"]) return v;
+            [queue addObjectsFromArray:v.subviews];
+        }
+        return nil;
+    };
+    for (NSNumber *when in @[@0.4, @3]) {
+        at(when.doubleValue, ^{
+            UIView *disc = [hero() valueForKey:@"_disc"];
+            NSLog(@"[harness] disc at %@s: %@, slide %@, tilt effects %lu", when, disc ? NSStringFromCGRect(disc.frame) : @"none",
+                  [disc.layer animationForKey:@"slide"] ? @"running" : @"none", (unsigned long)disc.subviews.lastObject.motionEffects.count);
+        });
+    }
+    if ([launch containsObject:@"slide"]) at(5, ^{
+        UIView *shown = hero();
+        [shown setValue:@NO forKey:@"_discSlid"];
+        [shown setNeedsLayout];
+        [shown layoutIfNeeded];
+        CALayer *disc = ((UIView *)[shown valueForKey:@"_disc"]).layer;
+        CFTimeInterval begin = [disc animationForKey:@"slide"].beginTime;
+        disc.speed = 0;
+        disc.timeOffset = begin + 0.1;
+    });
+    CGFloat offset = [launch containsObject:@"scroll"] ? 150 : [launch containsObject:@"pull"] ? -110 : 0;
+    if (offset) at(4.5, ^{ scroll.contentOffset = CGPointMake(0, offset); });
     if ([NSProcessInfo.processInfo.arguments containsObject:@"separate-controls"]) {
         at(2, ^{
             SGRMirrorButton *download = (SGRMirrorButton *)SGRFindByIdentifier(root.view, @"Vitrine.Header.Download", NULL);
@@ -679,7 +715,7 @@ static NSString *trailingLabel(UIView *root) {
         [cell layoutIfNeeded];
         y += answer.size.height;
     }
-    _listView.frame = CGRectMake(0, 486.67, width, y + 24);
+    _listView.frame = CGRectMake(0, CGRectGetMinY(_listView.frame), width, y + 24);
     _listView.subviews.firstObject.frame = _listView.bounds;
     UIScrollView *scroll = (UIScrollView *)_listView.superview.superview;
     if ([scroll isKindOfClass:UIScrollView.class]) scroll.contentSize = CGSizeMake(width, CGRectGetMaxY(_listView.frame));
