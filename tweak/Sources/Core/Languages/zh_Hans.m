@@ -6,6 +6,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · 设备 %@ · 缓存 %@\n\n此设备上缓存的曲目可能无法再离线播放。命令完成后会检查注册和空余名额。",
     "48 pt circles and scaled glyphs when minimized", "最小化时采用 48 pt 圆形和缩放图标",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "48 pt 胶囊与 32 pt 封面；同时将最小化标签栏缩小为 48 pt 圆形",
+    "Artist in the title", "在标题中显示艺人",
+    "While a line is sung, the title reads Song · Artist and the row under it holds the line", "唱到歌词时，标题显示为 歌曲 · 艺人，下面一行显示该句歌词",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nKaraoke 已在 iPhone 15 Pro 上测试。在比 iPhone 12 更早的 iPhone 上，即使使用轻量模型也可能跟不上。",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nKaraoke 已在 iPhone 15 Pro 上测试。在比 iPhone 12 更早的 iPhone 上可能跟不上；轻量模型的胜算更大。",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "“3 / 214”表示检查了 214 项，其中 3 项已停止。“0 / 0”表示 Spotify 从未询问，所以这部分在此版本上不起作用。",

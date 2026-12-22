@@ -6,6 +6,8 @@ const char *const SGLanguage_ru[] = {
     "%@ tracks · open in Spotify", "Треков: %@ · открыть в Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Устройство %@ · Кэш %@\n\nСохранённые треки на этом устройстве могут стать недоступны офлайн. После команды Pixie проверит регистрацию и свободный слот.",
     "48 pt circles and scaled glyphs when minimized", "Круги 48 pt и увеличенные значки в свёрнутом виде",
+    "Artist in the title", "Исполнитель в названии",
+    "While a line is sung, the title reads Song · Artist and the row under it holds the line", "Пока поётся строка, название выглядит как Песня · Исполнитель, а строка показана под ним",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nКараоке протестировано на iPhone 15 Pro. На iPhone старше iPhone 12 оно может не успевать даже с облегчённой моделью.",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nКараоке протестировано на iPhone 15 Pro. На iPhone старше iPhone 12 оно может не успевать; с облегчённой моделью шансов больше.",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "«3 из 214» означает: заблокировано 3 из 214 проверенных. «0 из 0» значит, что Spotify ни разу не отправлял запрос, поэтому в этой версии этот модуль ничего не делает.",

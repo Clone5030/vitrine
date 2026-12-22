@@ -9,11 +9,13 @@ It checks that:
 
 - once lock screen lyrics let a line go, the info sent with the artist back carries the elapsed time moved
   on, not the one Spotify reported a while ago, and a later resend of an extra is not pulled back by it
+- while a line shows it is in the artist's place, and with Artist in the title on the title is "Song · Artist"; in a
+  break both are Spotify's own, and an extra stays on through both
 - an extra cleared while the info still carries it (the next track has the same title, or Spotify copied
   it onto its next info) is taken off at once, another owner's extra stays, and nothing is sent when there
   is nothing to take off
 
-It runs once with lock screen lyrics off and once with it on (`LSL=1`).
+It runs with lock screen lyrics off, with it on (`LSL=1`), and with Artist in the title on too (`LSL=1 TITLE=1`).
 
     THEOS=$HOME/theos ./build.sh
 

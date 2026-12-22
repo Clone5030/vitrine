@@ -6,6 +6,8 @@ const char *const SGLanguage_nl[] = {
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Apparaat %@ · Cache %@\n\nGecachete nummers op dit apparaat kunnen offline onbeschikbaar worden. De registratie en vrije plek worden daarna gecontroleerd.",
     "48 pt circles and scaled glyphs when minimized", "Cirkels van 48 pt en geschaalde symbolen in geminimaliseerde stand",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "Pil van 48 pt met hoes van 32 pt; verkleint de geminimaliseerde tabbalk tot cirkels van 48 pt",
+    "Artist in the title", "Artiest in de titel",
+    "While a line is sung, the title reads Song · Artist and the row under it holds the line", "Terwijl een regel wordt gezongen, toont de titel Nummer · Artiest en staat de regel eronder",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nKaraoke is getest op de iPhone 15 Pro. Op iPhones ouder dan de iPhone 12 kan het misschien niet bijhouden, zelfs met het lichte model.",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nKaraoke is getest op de iPhone 15 Pro. Op iPhones ouder dan de iPhone 12 kan het misschien niet bijhouden; het lichte model heeft meer kans.",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "\"3 van 214\" betekent 3 gestopt van 214 gecontroleerd. 0 van 0 betekent dat Spotify nooit iets vroeg, dus dit onderdeel doet niets op deze versie.",

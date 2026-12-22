@@ -508,9 +508,12 @@ static BOOL looksLoaded(UIImage *cover) {
     return !(chroma < 0.08 && shades <= 3 && edgeSpread < 0.03);
 }
 
-// The song, by its title and album: not its artist, which Vitrine's lock screen lyrics write each line into.
+// The song, by its album and its length in whole seconds: not its artist, which Vitrine's lock screen lyrics write each
+// line into, nor its title, which has the artist added while a line shows (Artist in the title). Two songs of one album
+// and one length read as one here; kSGRelayLockClipNone still says the second began.
 static NSString *trackOf(NSDictionary *info) {
-    return [NSString stringWithFormat:@"%@\n%@", info[@"kMRMediaRemoteNowPlayingInfoTitle"] ?: @"", info[@"kMRMediaRemoteNowPlayingInfoAlbum"] ?: @""];
+    return [NSString stringWithFormat:@"%@\n%.0f", info[@"kMRMediaRemoteNowPlayingInfoAlbum"] ?: @"",
+                                      [info[@"kMRMediaRemoteNowPlayingInfoDuration"] doubleValue]];
 }
 
 // Spotify's still cover from the now playing info, read again as the info changes; another app's is not taken. Two XPC

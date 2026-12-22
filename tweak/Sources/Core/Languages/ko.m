@@ -6,6 +6,8 @@ const char *const SGLanguage_ko[] = {
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · 기기 %@ · 캐시 %@\n\n이 기기에 저장된 트랙을 오프라인에서 사용할 수 없게 될 수 있습니다. 등록과 빈 슬롯은 명령 후에 확인합니다.",
     "48 pt circles and scaled glyphs when minimized", "최소화 시 48pt 원형 버튼 및 글리프 크기 조정",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "32pt 아트워크가 적용된 48pt 캡슐; 최소화된 탭 막대도 48pt 원형으로 줄입니다",
+    "Artist in the title", "제목에 아티스트 표시",
+    "While a line is sung, the title reads Song · Artist and the row under it holds the line", "가사가 불리는 동안 제목은 곡 · 아티스트로 표시되고, 아래 줄에 그 가사가 나옵니다",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nKaraoke는 iPhone 15 Pro에서 테스트했어요. iPhone 12보다 오래된 iPhone에서는 경량 모델을 써도 따라가지 못할 수 있어요.",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nKaraoke는 iPhone 15 Pro에서 테스트했어요. iPhone 12보다 오래된 iPhone에서는 따라가지 못할 수 있어요. 경량 모델이 더 나을 거예요.",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "\"3 / 214\"는 확인한 214개 중 3개를 막았다는 뜻이에요. 0 / 0은 Spotify가 요청한 적이 없다는 뜻이며, 이 버전에서는 해당 부분이 아무 작업도 하지 않아요.",

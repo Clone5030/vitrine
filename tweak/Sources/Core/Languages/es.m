@@ -6,6 +6,8 @@ const char *const SGLanguage_es[] = {
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Dispositivo %@ · Caché %@\n\nLas canciones guardadas en este dispositivo pueden dejar de estar disponibles sin conexión. El registro y el espacio libre se comprobarán después.",
     "48 pt circles and scaled glyphs when minimized", "Círculos de 48 pt y glifos escalados al minimizar",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "Cápsula de 48 pt con carátula de 32 pt; reduce la barra de pestañas minimizada a círculos de 48 pt",
+    "Artist in the title", "Artista en el título",
+    "While a line is sung, the title reads Song · Artist and the row under it holds the line", "Mientras se canta una línea, el título muestra Canción · Artista y debajo aparece la línea",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nKaraoke se ha probado en el iPhone 15 Pro. En iPhones anteriores al iPhone 12 puede que no aguante el ritmo, ni siquiera con el modelo ligero.",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nKaraoke se ha probado en el iPhone 15 Pro. En iPhones anteriores al iPhone 12 puede que no aguante el ritmo; el modelo ligero tiene más posibilidades.",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "“3 de 214” son 3 detenidos de 214 comprobados. “0 de 0” significa que Spotify nunca lo pidió, así que esa parte no hace nada en esta versión.",

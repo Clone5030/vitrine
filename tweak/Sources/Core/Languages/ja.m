@@ -6,6 +6,8 @@ const char *const SGLanguage_ja[] = {
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · デバイス %@ · キャッシュ %@\n\nこのコピーにキャッシュされた曲は、オフラインで利用できなくなる場合があります。登録と空き枠は、この操作のあとで確認されます。",
     "48 pt circles and scaled glyphs when minimized", "最小化時に48ptの円形とスケールしたアイコン",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "32ptのアートワーク付き48ptのピル。最小化したタブバーを48ptの円形に縮めます",
+    "Artist in the title", "タイトルにアーティストを表示",
+    "While a line is sung, the title reads Song · Artist and the row under it holds the line", "歌詞の行が歌われている間、タイトルは「曲名 · アーティスト」になり、その下の行に歌詞が表示されます",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with the light model.", "\n\nカラオケはiPhone 15 Proで動作を確認しています。iPhone 12より古いiPhoneでは、軽量モデルでも追いつかない場合があります。",
     "\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.", "\n\nカラオケはiPhone 15 Proで動作を確認しています。iPhone 12より古いiPhoneでは追いつかない場合があります。軽量モデルのほうが動きやすいです。",
     "\"3 of 214\" is 3 stopped of 214 checked. 0 of 0 means Spotify never asked, so that part does nothing on this version.", "「214件中3件」は、確認した214件のうち3件を止めたという意味です。0件中0件はSpotifyが一度も要求しなかったという意味で、このバージョンではその部分は何も行いません。",
