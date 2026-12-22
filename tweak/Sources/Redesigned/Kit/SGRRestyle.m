@@ -534,15 +534,24 @@ void SGRClearCellPaint(UIView *cell) {
     clearPaint(cell, cell, cell.bounds.size.width * kPaintedShare);
 }
 
+static char kHeldKey;   // the frame a cell's content was put at
+
 BOOL SGRHoldContent(UICollectionViewCell *cell, CGRect frame) {
     UIView *content = cell.contentView;
     if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    if (CGRectEqualToRect(content.frame, frame)) return NO;
-    content.frame = frame;
-    return YES;
+    BOOL moves = !CGRectEqualToRect(content.frame, frame);
+    if (moves) content.frame = frame;
+    if (!SGRContentHeld(cell)) objc_setAssociatedObject(cell, &kHeldKey, [NSValue valueWithCGRect:content.frame], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return moves;
+}
+
+BOOL SGRContentHeld(UICollectionViewCell *cell) {
+    NSValue *held = objc_getAssociatedObject(cell, &kHeldKey);
+    return held && CGRectEqualToRect(cell.contentView.frame, held.CGRectValue);
 }
 
 void SGRReleaseContent(UICollectionViewCell *cell) {
+    objc_setAssociatedObject(cell, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     cell.contentView.autoresizingMask |= UIViewAutoresizingFlexibleHeight;
     cell.contentView.frame = cell.bounds;
 }

@@ -289,8 +289,8 @@ static void takeOff(UICollectionViewCell *cell) {
 }
 
 - (void)layoutSubviews {
-    %orig;
     SGRSearchTopCard *card = objc_getAssociatedObject(self, &kCardKey);
+    if (!card || !SGRContentHeld((UICollectionViewCell *)self)) %orig;
     if (card) layoutCard((UICollectionViewCell *)self, card);
 }
 

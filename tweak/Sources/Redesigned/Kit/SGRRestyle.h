@@ -136,6 +136,10 @@ void SGRClearCellPaint(UIView *cell);
 // again. Spotify's content squeezed or stretched with its cell breaks its required constraints on every layout pass
 // (Home/HomeSections.x). Returns whether the frame changed.
 BOOL SGRHoldContent(UICollectionViewCell *cell, CGRect frame);
+// Whether the content is still where it was put. The layoutSubviews hook of the feature that holds it, and no other,
+// leaves %orig out then: UIKit's pass fills the cell with its content, holding it moves it back, and inside an animation
+// each of the two starts another pass. On an iPad, opening the player beside a page with such a cell never ended.
+BOOL SGRContentHeld(UICollectionViewCell *cell);
 void SGRReleaseContent(UICollectionViewCell *cell);
 
 // Fires one of Spotify's own buttons the way a tap on it would: the first control under `source`, through

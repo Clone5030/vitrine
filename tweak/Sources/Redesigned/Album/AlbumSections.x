@@ -58,9 +58,7 @@ static UIView *keptIn(UIView *content) {
 static void settle(UICollectionViewCell *cell, CGFloat natural, CGFloat lead) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, @[@(natural), @(lead)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, lead, cell.bounds.size.width, natural);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    SGRHoldContent(cell, CGRectMake(0, lead, cell.bounds.size.width, natural));
     BOOL dropped = lead == 0;
     if (content.hidden != dropped) content.hidden = dropped;
     if (!cell.clipsToBounds) cell.clipsToBounds = YES;
@@ -71,8 +69,7 @@ static void unsettle(UICollectionViewCell *cell) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGRAlbumRemoveNote(cell);
-    content.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    content.frame = cell.bounds;
+    SGRReleaseContent(cell);
     content.hidden = NO;
     cell.clipsToBounds = NO;
     cell.accessibilityElementsHidden = NO;
@@ -227,8 +224,9 @@ static void logOnce(NSString *what) {
 }
 
 - (void)layoutSubviews {
-    %orig;
     NSArray<NSNumber *> *settled = objc_getAssociatedObject(self, &kSettledKey);
+    if (settled && SGRContentHeld((UICollectionViewCell *)self)) SGRClearCellPaint((UIView *)self);   // AlbumField.x's pass may be under the one left out
+    else %orig;
     if (!settled) return;
     settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
     SGRAlbumLayNote((UICollectionViewCell *)self, settled[0].doubleValue + settled[1].doubleValue);

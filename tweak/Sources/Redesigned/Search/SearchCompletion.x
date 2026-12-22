@@ -322,8 +322,9 @@ static void refreshSoon(void) {
 }
 
 - (void)layoutSubviews {
-    %orig;
-    if (objc_getAssociatedObject(self, &kNaturalKey)) fold((UICollectionViewCell *)self);
+    BOOL folded = objc_getAssociatedObject(self, &kNaturalKey) != nil;
+    if (!folded || !SGRContentHeld((UICollectionViewCell *)self)) %orig;
+    if (folded) fold((UICollectionViewCell *)self);
 }
 
 - (void)prepareForReuse {
