@@ -16,6 +16,7 @@
 //     AlbumRows.x      the track rows on the field with no surface of their own and a hairline between them,
 //                      and no artist line where it only repeats the album's (AlbumCredits.m decides)
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
+//     AlbumNote.m      Apple Music's note about the album, under the line that counts its songs, and its genre
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
 //                      back once its switch is off
@@ -26,6 +27,19 @@
 // Apple Music's animated cover at the top of an album; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumMotion @"spotifyglass.redesign.album.motion"
 UIViewController *SGRAlbumSettingsPage(void);
+
+// AlbumNote.m. What Apple Music writes about the album, and its genre before the kind in the header; on until switched off.
+#define SGRKeyAlbumNotes @"spotifyglass.redesign.album.notes"
+// Asks once for each album the page shows; `arrived` runs when something came for the album still on it. The switch is
+// read here.
+void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void));
+// The genre of the album on the page, nil before it is known.
+NSString *SGRAlbumGenre(UIView *page);
+// The room the note takes under the line in `cell`, 0 without one. The cell is measured again when the note comes.
+CGFloat SGRAlbumNoteRoom(UICollectionViewCell *cell, CGFloat width);
+// Lays the note SGRAlbumNoteRoom made, from `top` down; nothing without one.
+void SGRAlbumLayNote(UICollectionViewCell *cell, CGFloat top);
+void SGRAlbumRemoveNote(UICollectionViewCell *cell);
 
 // AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched off; the last
 // is every section none of the others names.

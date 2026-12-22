@@ -1182,6 +1182,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "The likeliest search completes what you type, the others are a row of pills", "最可能的搜索会补全你输入的内容，其他建议排成一行",
     "Complete to %@", "补全为 %@",
     "Total", "总计",
+    "Album notes", "专辑简介",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Apple Music 对专辑的介绍，显示在歌曲下方，并显示流派",
     "Track numbers", "曲目编号",
     "Tracks", "曲目",
     "Translate any song", "翻译任意歌曲",

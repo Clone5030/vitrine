@@ -915,6 +915,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     *album = firstText(title);
     *artist = line ?: trimmed(parent.accessibilityLabel);
     // Local Files' line comes late (reserveLine): a blank one keeps its place, or Play and the cover move as it comes.
+    NSString *genre = length ? SGRAlbumGenre(page) : nil;
+    if (genre) length = [NSString stringWithFormat:@"%@ • %@", genre, length];
     [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:nil];
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     SGRAlbumSetArtist(page, line);
@@ -1082,6 +1084,10 @@ static void applyHeader(UIView *header, UIView *page) {
     else if (SGRAlbumIsLocalFiles(page)) applyDrawnCover(header, info, bottom);
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     [hero playMotionForArtist:artist album:album];
+    // Only an album has an id: the template serves shows and playlists too.
+    if (!hero.albumID) return;
+    __weak UIView *weakHeader = header, *weakPage = page;
+    SGRAlbumAskAbout(page, artist, album, ^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); });
 }
 
 // Find on this page sits above the cover the way it does on a playlist (PlaylistHeader.x), and the

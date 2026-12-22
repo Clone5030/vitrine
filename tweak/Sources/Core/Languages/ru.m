@@ -1183,6 +1183,8 @@ const char *const SGLanguage_ru[] = {
     "The likeliest search completes what you type, the others are a row of pills", "Самый вероятный запрос дополняет введённый текст, остальные стоят в один ряд",
     "Complete to %@", "Дополнить до «%@»",
     "Total", "Всего",
+    "Album notes", "Об альбоме",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Что Apple Music пишет об альбоме, под его треками, и его жанр",
     "Track numbers", "Номера треков",
     "Tracks", "Треки",
     "Translate any song", "Перевод любых песен",

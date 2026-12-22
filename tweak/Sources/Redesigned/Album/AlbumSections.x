@@ -39,18 +39,18 @@ static BOOL isFooterContent(UIView *content) {
 
 // The two the album says about itself, restyled as it is kept: Spotify draws both in white, and under a
 // track list they are a footnote, not a line to read.
-static BOOL isKept(UIView *content) {
+static UIView *keptIn(UIView *content) {
     UIView *kept = nil;
     for (NSString *identifier in @[@"Album.ConsumptionExperience", @"Album.Copyright"]) {
         kept = kept ?: SGRFindByIdentifier(content, identifier, NULL);
     }
-    if (!kept) return NO;
+    if (!kept) return nil;
     SGForEachView(kept, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
         if (![label.textColor isEqual:SGRTertiary()]) label.textColor = SGRTertiary();
     });
-    return YES;
+    return kept;
 }
 
 // The content laid at `lead` down the cell, at the height it measured at, and the cell sized for both.
@@ -70,6 +70,7 @@ static void settle(UICollectionViewCell *cell, CGFloat natural, CGFloat lead) {
 static void unsettle(UICollectionViewCell *cell) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRAlbumRemoveNote(cell);
     content.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     content.frame = cell.bounds;
     content.hidden = NO;
@@ -197,10 +198,14 @@ static void logOnce(NSString *what) {
     }
     UICollectionViewLayoutAttributes *result = %orig;
     CGFloat natural = MAX(1, result.size.height);
-    if (isKept(content)) {
+    UIView *kept = keptIn(content);
+    if (kept) {
         shown(cell, content, attributes.indexPath, YES);
         settle(cell, natural, kLead);
-        result.size = CGSizeMake(result.size.width, natural + kLead);
+        BOOL counts = [kept.accessibilityIdentifier isEqualToString:@"Album.ConsumptionExperience"];
+        CGFloat note = counts ? SGRAlbumNoteRoom(cell, result.size.width) : 0;
+        if (note == 0) SGRAlbumRemoveNote(cell);
+        result.size = CGSizeMake(result.size.width, natural + kLead + note);
         logOnce(@"the album's own line and its copyright kept under the tracks");
     } else if (shown(cell, content, attributes.indexPath, NO)) {
         if (settled) unsettle(cell);
@@ -216,7 +221,9 @@ static void logOnce(NSString *what) {
 - (void)layoutSubviews {
     %orig;
     NSArray<NSNumber *> *settled = objc_getAssociatedObject(self, &kSettledKey);
-    if (settled) settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
+    if (!settled) return;
+    settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
+    SGRAlbumLayNote((UICollectionViewCell *)self, settled[0].doubleValue + settled[1].doubleValue);
 }
 
 - (void)prepareForReuse {

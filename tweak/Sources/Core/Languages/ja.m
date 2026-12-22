@@ -1182,6 +1182,8 @@ const char *const SGLanguage_ja[] = {
     "The likeliest search completes what you type, the others are a row of pills", "最も可能性の高い検索が入力を補完し、ほかの候補は横一列に並びます",
     "Complete to %@", "%@と補完",
     "Total", "合計",
+    "Album notes", "アルバムの解説",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Apple Musicによるアルバムの解説を曲の下に、ジャンルも表示します",
     "Track numbers", "曲番号",
     "Tracks", "曲",
     "Translate any song", "どの曲でも翻訳",

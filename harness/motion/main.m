@@ -5,6 +5,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/AnimatedArtwork/SGMotionClip.h"
+#import "Shared/AnimatedArtwork/SGAlbumAbout.h"
 
 static int failures;
 
@@ -191,6 +192,23 @@ int main(void) {
         check(SGMotionCanvasOutranks(appleFirst, nil), @"Apple Music first with nothing: asked");
         check(!SGMotionCanvasOutranks(@[@"applemusic"], nil), @"Canvas switched off: not asked");
         check(!SGMotionCanvasOutranks(@[], nil), @"no sources: not asked");
+
+        printf("what is said about an album\n");
+        SGAlbumAbout *about = [SGAlbumAbout aboutIn:@{@"genreNames": @[@"Pop", @"Music"],
+            @"editorialNotes": @{@"short": @"Enjoy <i>Short n&#x27;&nbsp;Sweet</i>.", @"standard": @"One &amp;lt; two.<br/>Three."}}];
+        check([about.genre isEqualToString:@"Pop"], @"the first genre");
+        check([about.teaser isEqualToString:@"Enjoy Short n' Sweet."], @"the short note, without its marks");
+        check([about.note isEqualToString:@"One &lt; two.\nThree."], @"the whole note, each escape read once");
+        check([about.genreAlone.genre isEqualToString:@"Pop"] && !about.genreAlone.teaser && !about.genreAlone.note, @"another edition gives its genre alone");
+        NSString *longNote = [@"" stringByPaddingToLength:400 withString:@"some words " startingAtIndex:0];
+        about = [SGAlbumAbout aboutIn:@{@"editorialNotes": @{@"standard": longNote}}];
+        check(about.teaser.length <= 121 && [about.teaser hasSuffix:@"words…"] || [about.teaser hasSuffix:@"some…"], @"a long note alone is cut at a word");
+        check(about.note.length > 390 && !about.genre, @"and kept whole");
+        about = [SGAlbumAbout aboutIn:@{@"editorialNotes": @{@"standard": [@"" stringByPaddingToLength:400 withString:@"\U0001F3B5" startingAtIndex:0]}}];
+        check([about.teaser canBeConvertedToEncoding:NSUTF8StringEncoding], @"never cut inside a character");
+        about = [SGAlbumAbout aboutIn:@{@"editorialNotes": @{@"standard": @"Brief."}, @"genreNames": @[@"Music"]}];
+        check([about.teaser isEqualToString:@"Brief."] && !about.note && !about.genre, @"a brief note has nothing more, Music is no genre");
+        check(![SGAlbumAbout aboutIn:@{@"genreNames": @[]}] && ![SGAlbumAbout aboutIn:nil] && ![SGAlbumAbout aboutIn:@{@"editorialNotes": @"x", @"genreNames": @3}], @"nothing said, or of another shape");
 
         printf(failures ? "motion: %d FAILED\n" : "motion: all passed\n", failures);
         return failures ? 1 : 0;

@@ -1182,6 +1182,8 @@ const char *const SGLanguage_ko[] = {
     "The likeliest search completes what you type, the others are a row of pills", "가장 가능성 높은 검색어가 입력을 완성하고 나머지는 한 줄로 표시됩니다",
     "Complete to %@", "%@(으)로 완성",
     "Total", "합계",
+    "Album notes", "앨범 소개",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Apple Music이 쓴 앨범 소개를 곡 아래에, 장르도 함께 표시",
     "Track numbers", "트랙 번호",
     "Tracks", "트랙",
     "Translate any song", "모든 곡 번역",

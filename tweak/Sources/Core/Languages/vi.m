@@ -1182,6 +1182,8 @@ const char *const SGLanguage_vi[] = {
     "The likeliest search completes what you type, the others are a row of pills", "Tìm kiếm khả dĩ nhất hoàn thành nội dung bạn gõ, các gợi ý khác nằm trên một hàng",
     "Complete to %@", "Hoàn thành thành %@",
     "Total", "Tổng",
+    "Album notes", "Ghi chú album",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Những gì Apple Music viết về album, bên dưới các bài hát, và thể loại",
     "Track numbers", "Số thứ tự bài",
     "Tracks", "Bài hát",
     "Translate any song", "Dịch bất kỳ bài hát nào",

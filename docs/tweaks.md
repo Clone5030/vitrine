@@ -944,7 +944,11 @@ Redesigned:
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
                   AlbumRows.x reads those once a row has them). Under the tracks
                   everything the server sends is dropped -- more by the artist, videos, concerts, merch, you might also
-                  like, and whatever it adds next -- but the album's own line and its copyright, each section back
+                  like, and whatever it adds next -- but the album's own line and its copyright. Between the two is
+                  what Apple Music's editors wrote about the album, a line or two with the whole text in a sheet at a tap,
+                  and the album's genre comes before the kind in the header (AlbumNote.m; the switch Album notes, on until
+                  switched off). Both come from the catalog search the animated cover makes, one search for the two, in
+                  the US catalog, so in English. Each dropped section is back
                   once its switch on the Albums page is off (told apart by its English heading; in another
                   language Everything else covers them all; Album.h lists its files). A podcast's episode page is the same template, so it is given the same field, and what it
                   paints over it is taken off. A podcast show's page uses the album page's template too, but Spotify

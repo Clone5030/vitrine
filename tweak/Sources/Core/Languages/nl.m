@@ -1182,6 +1182,8 @@ const char *const SGLanguage_nl[] = {
     "The likeliest search completes what you type, the others are a row of pills", "De waarschijnlijkste zoekopdracht vult aan wat je typt, de andere staan op een rij",
     "Complete to %@", "Aanvullen tot %@",
     "Total", "Totaal",
+    "Album notes", "Albumteksten",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Wat Apple Music over een album schrijft, onder de nummers, en het genre",
     "Track numbers", "Tracknummers",
     "Tracks", "Tracks",
     "Translate any song", "Vertaal elk nummer",

@@ -1182,6 +1182,8 @@ const char *const SGLanguage_fr[] = {
     "The likeliest search completes what you type, the others are a row of pills", "La recherche la plus probable complète votre saisie, les autres forment une rangée de boutons",
     "Complete to %@", "Compléter avec %@",
     "Total", "Total",
+    "Album notes", "Notes sur l'album",
+    "What Apple Music writes about an album, under its tracks, and its genre", "Ce qu'Apple Music écrit sur un album, sous ses titres, et son genre",
     "Track numbers", "Numéros de piste",
     "Tracks", "Pistes",
     "Translate any song", "Traduire n'importe quel titre",
