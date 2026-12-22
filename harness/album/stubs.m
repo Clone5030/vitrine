@@ -37,20 +37,6 @@ void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }
 UIViewController *SGTopController(void) { return nil; }
 
-// SGRBridges.x: no window of the mod's covers the harness's.
-#import "Redesigned/Kit/SGRBridges.h"
-NSNotificationName const SGRCoveringWindowDidChangeNotification = @"SGRCoveringWindowDidChange";
-BOOL SGRCoveredByWindow(UIView *view) { return NO; }
-
-// SGRRepaint.x, as above.
-#import "Redesigned/Kit/SGRRepaint.h"
-void SGRSetSheetPaintRoot(UIView *root) {}
-
-// Settings/SGPage.m: the action row only asks whether a page is one of the mod's, and none here is.
-#import "Settings/SGPage.h"
-@implementation SGPage
-@end
-
 #import "Redesigned/Kit/SGRLogo.h"
 #import "Redesigned/Kit/SGRDrawnCover.h"
 #import "Shared/Player/PlayerEvents.h"
