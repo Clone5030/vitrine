@@ -10,7 +10,7 @@
 // cleared first), redesign (the redesign's rows), albums (the redesign's Albums page instead), pictures (a test page:
 // picture rows of four and six cards, the second waiting on a switch, both counted in the restart bar), narrow (a
 // window 375 pt wide, the smallest iPhone's), accent=<hex|-1>, raccent=<hex|-1>, font=<n>.
-// Actions: open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
+// Actions: swatch=<n> (the redesign's nth accent circle tapped), open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
 // picked), select=<section>.<row> (a tap on the row), color=<hex> (the open picker moved there), confirm (its
 // checkmark), card=<section>.<row>:<n> (a picture row's nth card tapped), show=<section>.<row> (scrolled to it), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
 // Files would), dismiss (whatever is presented goes), dump (the stored keys and every row with what it reads).
@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Album/Album.h"
+#import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Shared/Fonts/Fonts.h"
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
@@ -130,9 +131,13 @@ static SGModRow *thumbed(SGModRow *row) {
 }
 
 - (UIButton *)buttonAt:(NSString *)text {
+    return [self buttonAt:text index:0];
+}
+
+- (UIButton *)buttonAt:(NSString *)text index:(NSInteger)index {
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
     findViews([self.table cellForRowAtIndexPath:[self pathFrom:text]], UIButton.class, buttons);
-    return buttons.firstObject;
+    return index < (NSInteger)buttons.count ? buttons[(NSUInteger)index] : nil;
 }
 
 - (UIColorPickerViewController *)picker {
@@ -171,6 +176,8 @@ static SGModRow *thumbed(SGModRow *row) {
         findViews([table cellForRowAtIndexPath:[self pathFrom:value]].accessoryView ?: [table cellForRowAtIndexPath:[self pathFrom:value]], UISwitch.class, toggles);
         [toggles.firstObject setOn:!toggles.firstObject.on animated:YES];
         [toggles.firstObject sendActionsForControlEvents:UIControlEventValueChanged];
+    } else if ([verb isEqualToString:@"swatch"]) {
+        [[self buttonAt:@"1.0" index:value.integerValue] sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"select"]) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[self pathFrom:value]];
     } else if ([verb isEqualToString:@"color"]) {
@@ -212,7 +219,15 @@ static SGModRow *thumbed(SGModRow *row) {
                 UIButton *button = [self buttonAt:[NSString stringWithFormat:@"%ld.%ld", (long)section, (long)row]];
                 NSString *reads = button ? [NSString stringWithFormat:@"menu \"%@\" (VoiceOver: %@, %@)", button.configuration.attributedTitle.string, button.accessibilityLabel, button.accessibilityValue]
                                          : labels.firstObject.text;
-                [rows addObject:[NSString stringWithFormat:@"%@ [%@]", [(UIListContentConfiguration *)cell.contentConfiguration text], reads ?: @""]];
+                NSString *title = [(UIListContentConfiguration *)cell.contentConfiguration text];
+                if ([cell isKindOfClass:NSClassFromString(@"SGRAccentCell")]) {
+                    findViews(cell.contentView, UIButton.class, (NSMutableArray *)(labels = [NSMutableArray array]));
+                    title = @"circles";
+                    for (UIButton *circle in (NSArray<UIButton *> *)labels) {
+                        if (circle.selected) reads = [NSString stringWithFormat:@"%lu circles, selected %@ %@, %.1f x %.1f pt", (unsigned long)labels.count, circle.accessibilityLabel, circle.accessibilityValue ?: @"", circle.bounds.size.width, circle.bounds.size.height];
+                    }
+                }
+                [rows addObject:[NSString stringWithFormat:@"%@ [%@]", title, reads ?: @""]];
             }
             NSLog(@"[harness] section %ld: %@", (long)section, [rows componentsJoinedByString:@", "]);
         }

@@ -42,6 +42,7 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) { return @[SGPageRow(@"SGOnD
 NSArray<SGModRow *> *SGAppFontRows(void) { return @[]; }
 NSArray<SGModRow *> *SGNativeAppearanceRows(void) { return @[]; }
 NSArray<SGModRow *> *SGRAppearanceRows(void) { return @[]; }
+NSInteger SGRAccentRGB(void) { return 0x37F200; }
 SGModSection *SGRGlassSection(void) { return nil; }
 SGModSection *SGLyricsSourcesSection(BOOL namingSource) { return SGSection(nil, @[]); }
 NSArray<SGModSection *> *SGNativePlayerScreenSections(void) { return @[]; }

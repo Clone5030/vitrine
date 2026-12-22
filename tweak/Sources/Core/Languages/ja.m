@@ -875,6 +875,7 @@ const char *const SGLanguage_ja[] = {
     "Prompt used when translating multiple songs at once", "複数の曲をまとめて翻訳するときのプロンプト",
     "Pronunciation and translation are turned on from the button in the lyrics' corner.", "発音と翻訳は歌詞の角のボタンからオンにします。",
     "Pull to refresh", "引っ張って更新",
+    "Orange", "オレンジ",
     "Purple", "パープル",
     "Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than 1x keep Spotify's sound. Applies after you restart Spotify.", "FLACまたはALACファイルを「ファイル」>「Spotify」>「Lossless」に入れてください。曲のタイトルと長さが一致し、音がSpotifyの再生と合っていれば、曲の開始やシークから約4秒後よりそのファイルが再生されます。Spotifyは自身のコピーもストリーミングし、次の曲にファイルがある間は最低音質になります。カラオケと1x以外の速度ではSpotifyの音が使われます。Spotifyの再起動後に反映されます。",
     "QQ Music", "QQ Music",

@@ -875,6 +875,7 @@ const char *const SGLanguage_ko[] = {
     "Prompt used when translating multiple songs at once", "여러 곡을 한꺼번에 번역할 때 쓰는 프롬프트",
     "Pronunciation and translation are turned on from the button in the lyrics' corner.", "발음과 번역은 가사 모서리의 버튼에서 켜요.",
     "Pull to refresh", "당겨서 새로고침",
+    "Orange", "주황색",
     "Purple", "보라색",
     "Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than 1x keep Spotify's sound. Applies after you restart Spotify.", "FLAC 또는 ALAC 파일을 파일 › Spotify › Lossless에 넣으세요. 제목과 길이가 곡과 맞고 소리가 Spotify 재생음과 일치하면 파일이 재생돼요. 곡이 시작되거나 탐색한 지 약 4초 뒤부터예요. Spotify는 여전히 자체 사본을 스트리밍하며, 다음 곡에 파일이 있는 동안은 가장 낮은 음질로 받아요. Karaoke와 1x가 아닌 속도에서는 Spotify의 소리를 써요. Spotify를 다시 시작하면 적용돼요.",
     "QQ Music", "QQ Music",

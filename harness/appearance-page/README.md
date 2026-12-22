@@ -11,7 +11,7 @@ font keys the way the Logos files do.
     xcrun simctl io <udid> screenshot shot.png
 
 Make a simulator of your own (`xcrun simctl create`) and address it by UDID. `main.m` lists the setup words
-(`redesign`, `accent=`, `raccent=`, `font=`, `keep`) and the actions: a menu item picked, a row tapped, the
+(`redesign`, `accent=`, `raccent=`, `font=`, `keep`) and the actions: an accent circle tapped, a menu item picked, a row tapped, the
 color sheet moved, confirmed or closed, a font file handed to the import as Files would, and `dump`, which logs the
 stored keys, the color in effect, what the launch would register for the font and what every row reads.
 

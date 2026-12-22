@@ -875,6 +875,7 @@ const char *const SGLanguage_es[] = {
     "Prompt used when translating multiple songs at once", "Instrucción que se usa al traducir varias canciones a la vez",
     "Pronunciation and translation are turned on from the button in the lyrics' corner.", "La pronunciación y la traducción se activan desde el botón de la esquina de la letra.",
     "Pull to refresh", "Deslizar para actualizar",
+    "Orange", "Naranja",
     "Purple", "Morado",
     "Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than 1x keep Spotify's sound. Applies after you restart Spotify.", "Pon archivos FLAC o ALAC en Archivos › Spotify › Lossless. Un archivo suena cuando su título y duración coinciden con la canción y su sonido coincide con lo que reproduce Spotify, desde unos 4 s después de que empiece la canción o de un salto. Spotify sigue descargando su propia copia, con la calidad más baja mientras la siguiente canción tenga archivo. Karaoke y las velocidades distintas de 1x mantienen el sonido de Spotify. Se aplica al reiniciar Spotify.",
     "QQ Music", "QQ Music",

@@ -27,6 +27,7 @@
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Redesigned/Kit/SGRGlassLook.h"
 
 // Edited at each release: the main page's rows that wear "New", and the release this list ships in. That is
