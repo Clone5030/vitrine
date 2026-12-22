@@ -188,6 +188,14 @@ static void logOnce(NSString *what) {
         if (settled) unsettle(cell);
         return %orig;
     }
+    // Every dropped cell near the screen is asked for its size on every pass. While it holds the same content at the
+    // same width (prepareForReuse unsettles it) the answer is still 0, without Spotify measuring the carousel again.
+    if (settled && settled[1].doubleValue == 0 && cell.contentView.bounds.size.width == attributes.size.width &&
+        !keptIn(content) && !shown(cell, content, attributes.indexPath, NO)) {
+        UICollectionViewLayoutAttributes *zero = [attributes copy];
+        zero.size = CGSizeMake(zero.size.width, 0);
+        return zero;
+    }
     // A kept cell is measured from the top and settled again below: content settle() moved down its lead measures
     // that much taller on every pass, and the collection view asks again until the answer holds still. Only the
     // lead is undone; a dropped cell's content is never squeezed to the cell's 0 (see the top of the file).

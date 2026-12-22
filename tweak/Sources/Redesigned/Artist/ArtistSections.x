@@ -190,6 +190,15 @@ static void logOnce(NSString *what) {
         if (objc_getAssociatedObject(cell, &kSettledKey)) unsettle(cell);
         return %orig;
     }
+    // Still dropped, with the content and the width it was measured at: 0 without measuring it again (Album/AlbumSections.x).
+    if (objc_getAssociatedObject(cell, &kSettledKey) && cell.contentView.bounds.size.width == attributes.size.width &&
+        [droppedOf(list) containsObject:attributes.indexPath]) {
+        // A shelf measured before its heading takes it along once that is measured.
+        if (kindsOf(list)[attributes.indexPath].integerValue >= SGRArtistCellVideos) dropHeadingOf(list, attributes.indexPath);
+        UICollectionViewLayoutAttributes *zero = [attributes copy];
+        zero.size = CGSizeMake(zero.size.width, 0);
+        return zero;
+    }
     UICollectionViewLayoutAttributes *result = %orig;
     NSIndexPath *path = attributes.indexPath;
     UIView *content = cell.contentView.subviews.firstObject ?: cell.contentView;
