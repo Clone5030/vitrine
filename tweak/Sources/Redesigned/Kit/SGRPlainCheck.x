@@ -20,19 +20,9 @@ BOOL SGRPlainCheckOn(void) {
 }
 
 static UIView *animationIn(UIButton *button) {
-    UIView *found = objc_getAssociatedObject(button, &kAnimationKey);
-    // Retained, not assigned: the pointer is read after Spotify may have replaced the animation.
-    if ([found isDescendantOfView:button]) return found;
     static Class lottie;
     if (!lottie) lottie = NSClassFromString(@"Lottie.LottieAnimationView");
-    found = nil;
-    for (UIView *child in button.subviews) {
-        for (UIView *inner in child.subviews) {
-            if (lottie && [inner isKindOfClass:lottie]) found = inner;
-        }
-    }
-    objc_setAssociatedObject(button, &kAnimationKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    return found;
+    return SGFindRemembered(button, &kAnimationKey, ^BOOL(UIView *v) { return lottie && [v isKindOfClass:lottie]; });
 }
 
 static void showState(UIButton *button) {

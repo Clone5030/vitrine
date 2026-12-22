@@ -1502,10 +1502,13 @@ void SGRNowPlayingBarFollowTabBar(void) {
 void SGRRefreshNowPlayingBar(void) {
     UIViewController *container = sg_container;
     if (!container.isViewLoaded) return;
+    // The bar's own pass first: BarConnect.x hides or shows the device button in it, and the minimized row then tucks
+    // away one it showed.
+    UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
+    [bar setNeedsLayout];
+    [bar layoutIfNeeded];
     resetArtworkTransform(sg_card);
     styleNowPlayingBar(container);
-    // The bar's own pass too, where BarConnect.x hides or shows the device button.
-    [container.childViewControllers.firstObject.viewIfLoaded setNeedsLayout];
     [container.view layoutIfNeeded];
     SGRSnackbarFollowNowPlayingBar();
     SGRTooltipFollowNowPlayingBar();

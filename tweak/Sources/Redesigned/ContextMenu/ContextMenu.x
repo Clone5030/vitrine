@@ -83,8 +83,6 @@ static __weak SGRMenuSession *sg_requesting;
 static SGRMenuSession *sg_pendingSpecial;
 static __weak SGRMenuSession *sg_dispatchingSpecial;
 static CFTimeInterval sg_requestedAt;
-// When the sheet asked for came: the ⋯ touch noted for it (requestSheet) is spent, though it still reads as recent.
-static CFTimeInterval sg_adoptedAt;
 // The session whose sheet is in the mod's own window, and the presentation the mod is making itself.
 static __weak SGRMenuSession *sg_hosted;
 static BOOL sg_redirecting;
@@ -667,7 +665,8 @@ static void raiseHost(UIWindow *window) {
 - (void)adoptSheet:(UIViewController *)presented from:(UIViewController *)presenter completion:(void (^)(void))completion {
     self.presented = presented;
     self.presenter = presenter;
-    self.takenAt = sg_adoptedAt = CACurrentMediaTime();
+    self.takenAt = CACurrentMediaTime();
+    SGRPinnedMoreSpend();
     objc_setAssociatedObject(presented, &kSessionKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sg_hosted = self;
     SGRSheetWindow *host = hostWindow(presenter.viewIfLoaded.window.windowScene ?: self.anchor.window.windowScene);
@@ -2565,8 +2564,6 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     if (sg_pageSheet && outermost(presented) == sg_pageSheet) return nil;
     BOOL library = [sheet isKindOfClass:SGRLibraryCreateSheetClass()];
     UIView *button = library ? SGRTakeLibraryCreateSource() : SGRPinnedMoreRecentButton();
-    // A long press within the claim's window is another sheet, not this ⋯'s.
-    if (!library && CACurrentMediaTime() - sg_adoptedAt <= SGRPinnedMoreWindow) button = nil;
     CFTimeInterval touchedAt = 0;
     if (!button) {
         whyNot(via, recent, @"no page's ⋯ was touched");
@@ -2594,6 +2591,7 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     session.anchor = anchorIn(button);
     if (library) specialKinds(button, session);
     else pageKinds(button, session);
+    if (!library) SGRPinnedMoreSpend();
     objc_setAssociatedObject(presented, &kSessionKey, session, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLog(@"system menu: the ⋯ sheet taken over %@ (%@)", via, session.items ? @"the player's" : @"a page's");
     return session;

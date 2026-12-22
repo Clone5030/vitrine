@@ -233,8 +233,8 @@ Shared:
                   file records the sources order it was made under, the Prefer word-by-word timing switch and
                   whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
                   overwrites it. Lyrics that are not timed word by word (line timed or untimed) are
-                  asked for again 30 days after they were fetched, and the saved ones show until the sources
-                  answer, and so are lyrics saved while another translation language was chosen. The 500 files read most recently are kept: each read sets the file's access date.
+                  asked for again 30 days after they were fetched, and lyrics saved under another
+                  translation language at once; the saved ones show until the sources answer. The 500 files read most recently are kept: each read sets the file's access date.
                   Saves and deletes run at QOS_CLASS_UTILITY. The Lyrics page's Saved lyrics row shows their count and
                   size and deletes them all; the count, the size and the pruning see the plists alone. The last
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved file, drops its pick and

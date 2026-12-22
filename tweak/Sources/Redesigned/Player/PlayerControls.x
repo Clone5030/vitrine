@@ -520,7 +520,7 @@ static void watchSlider(UIView *host) {
         tap = [[SGRSeekTap alloc] initWithTarget:nil action:nil];
         [tap addTarget:tap action:@selector(sgr_seek)];
         [host addGestureRecognizer:tap];
-        objc_setAssociatedObject(host, &kSeekTapKey, tap, OBJC_ASSOCIATION_ASSIGN);
+        objc_setAssociatedObject(host, &kSeekTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGLog(@"redesign player: a tap around the progress bar seeks");
     }
     tap.slider = slider;

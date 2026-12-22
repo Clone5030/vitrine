@@ -211,7 +211,7 @@ static void performSeek(double targetSec) {
     BOOL respectManual = SGSponsorBlockSubSwitchEnabled(SGKeySponsorBlockRespectManual);
     double minDelay = -1.0;
     BOOL background = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
-    BOOL promptShowing = _activePromptSegment && [SGSponsorBlockToast isPresentingPromptForSegment:_activePromptSegment];
+    BOOL promptShowing = [SGSponsorBlockToast isPresentingPromptForSegment:_activePromptSegment];
 
     if (_activePromptSegment) {
         double delta = _activePromptSegment.end - pos;

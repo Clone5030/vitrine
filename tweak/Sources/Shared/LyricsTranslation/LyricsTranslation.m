@@ -1900,8 +1900,8 @@ NSArray<SGModRow *> *SGAITranslatorRows(void) {
             NSArray *polledNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_names"];
             // Its place first, for two models of one name.
             NSUInteger at = (NSUInteger)index < polledNames.count && [polledNames[(NSUInteger)index] isEqualToString:name]
-                ? (NSUInteger)index : polledNames ? [polledNames indexOfObject:name] : NSNotFound;
-            if (at != NSNotFound && at < polledIDs.count) picked = polledIDs[at];
+                ? (NSUInteger)index : [polledNames indexOfObject:name];
+            if (at < polledIDs.count) picked = polledIDs[at];
         }
         for (NSUInteger i = 0; !picked && i < 4 && p->models[i]; i++) {
             if ([p->modelNames[i] isEqualToString:name]) picked = p->models[i];

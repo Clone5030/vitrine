@@ -31,7 +31,7 @@ static NSString *safeName(NSString *name) {
     while([result hasPrefix:@"."])result=[result substringFromIndex:1];
     if(result.length>100)result=[result substringToIndex:[result rangeOfComposedCharacterSequencesForRange:NSMakeRange(0,100)].length];
     while([result lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>180){NSRange last=[result rangeOfComposedCharacterSequenceAtIndex:result.length-1];result=[result substringToIndex:last.location];}
-    return result.length&&![result isEqual:@"."]&&![result isEqual:@".."]?result:@"Track";
+    return result.length?result:@"Track";
 }
 #ifndef SAP_RESEARCH_DUMP
 #define SAP_RESEARCH_DUMP 0

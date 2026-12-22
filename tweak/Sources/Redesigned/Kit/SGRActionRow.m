@@ -527,6 +527,10 @@ SGRMirrorButton *SGRPinnedMoreRecentButton(void) {
     return sg_moreButton;
 }
 
+void SGRPinnedMoreSpend(void) {
+    sg_moreButton = nil;
+}
+
 @interface SGRPinnedMoreRecorder : NSObject
 @end
 @implementation SGRPinnedMoreRecorder
