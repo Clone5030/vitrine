@@ -1277,6 +1277,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Your Library takes the color of the song in the player", "音乐库采用播放器中歌曲的颜色",
     "Glass playlist chips", "玻璃播放列表标签",
     "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "“已点赞的歌曲”中的流派以及播放列表的添加、混音和编辑按钮采用 Liquid Glass",
+    "Glass add buttons", "玻璃添加按钮",
+    "Add songs in a playlist and Import in Local Files on Liquid Glass", "播放列表的“添加歌曲”和本地文件的“导入”按钮采用 Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "你的音乐会保留。等待中的歌词下载将停止。你可以重新下载歌词。",
     "Your nod is learned. Next, five shakes.", "已学会你的点头。接下来是五次摇头。",
     "Your order, hidden tabs and tabs you add", "你的顺序、已隐藏的标签页和你添加的标签页",

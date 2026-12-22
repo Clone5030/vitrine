@@ -43,7 +43,7 @@ static const CGFloat kSquareRadius = 4;
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
-static char kLocalFilesKey, kDrawnHostKey;
+static char kLocalFilesKey, kDrawnHostKey, kLineRoomKey;
 // Local Files' cover, where a playlist's square is on a 402pt page (68pt down, 80pt in), and from its bottom to the title.
 static const CGFloat kDrawnTop = 68, kDrawnInset = 80, kDrawnGap = 24;
 // Spotify's column of rows sits this far down its header.
@@ -53,6 +53,9 @@ static const CGFloat kDrawnColumnTop = 8;
 static const CGFloat kDrawnFadeStart = 24, kDrawnFadeEnd = 167, kDrawnShrink = 0.42 / 250, kDrawnInfoFade = 60;
 // A pull uncovers the find field by moving the page 52pt; the square gives up this much of its side to clear it.
 static const CGFloat kDrawnFindPull = 52, kDrawnFindClear = 42;
+
+// The line under the title ("5 items • 0 of 100 import hours used"), as tall as Spotify lays it.
+static const CGFloat kDrawnLine = 18;
 
 #pragma mark - moving Spotify's views
 
@@ -740,7 +743,7 @@ static void *kFadedContext = &kFadedContext;
 
 @end
 
-static BOOL isLocalFiles(UIView *page) {
+BOOL SGRAlbumIsLocalFiles(UIView *page) {
     NSNumber *known = objc_getAssociatedObject(page, &kLocalFilesKey);
     if (known) return known.boolValue;
     SEL sel = NSSelectorFromString(@"URI");
@@ -753,6 +756,26 @@ static BOOL isLocalFiles(UIView *page) {
         return local;
     }
     return NO;
+}
+
+static void applyHeader(UIView *header, UIView *page);
+
+// Spotify's line under the title has no height until the import hours have loaded, a quarter of a second into the page:
+// the header was 371pt tall and then 389, which moved the title and Play down 22pt and the cover 9 (9.2.10, 2026-12-22).
+// So the line's place in the column, over the row of buttons, has its height from the first pass. The place and not the
+// line, which comes after Spotify has measured the header, too late for a constraint on it to count.
+static void reserveLine(UIStackView *column) {
+    UIStackView *rows = nil;
+    for (UIView *v = column.arrangedSubviews.lastObject; v && !rows; v = v.subviews.firstObject) {
+        if ([v isKindOfClass:UIStackView.class]) rows = (UIStackView *)v;
+    }
+    UIView *place = rows.arrangedSubviews.count > 1 ? rows.arrangedSubviews.firstObject : nil;
+    if (!place || objc_getAssociatedObject(place, &kLineRoomKey)) return;
+    NSLayoutConstraint *room = [place.heightAnchor constraintGreaterThanOrEqualToConstant:kDrawnLine];
+    // Gives way where Spotify hides the line.
+    room.priority = UILayoutPriorityRequired - 1;
+    room.active = YES;
+    objc_setAssociatedObject(place, &kLineRoomKey, room, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // The room is a margin over the rows of Spotify's own column in the header, so the header itself is that much taller:
@@ -774,6 +797,7 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom)
     // row itself is no measure of that, as it moves with every step of the scroll.
     CGFloat width = header.bounds.size.width, inset = round(list.safeAreaInsets.top - kDrawnFindPull);
     if (inset <= 0) return;   // not on the page yet
+    reserveLine(column);
     // The title's place without the room, the same before and after the column has been laid out with it. Measured in the
     // column, which nothing outside it moves.
     CGFloat titleTop = kDrawnColumnTop + [title convertRect:title.bounds toView:column].origin.y - CGRectGetMinY(first.frame);
@@ -787,6 +811,13 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom)
         column.directionalLayoutMargins = margins;
         column.layoutMarginsRelativeArrangement = YES;
         SGLog(@"redesign album: Local Files' header %.0fpt taller for a cover", room);
+        // The header has its new height by the next turn of the run loop, and no pass of ours hears of it before the import
+        // hours come: until then the title and the cover were where a header without the room has them.
+        __weak UIView *weakHeader = header;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIView *page = weakHeader ? SGRAlbumPageOf(weakHeader) : nil;
+            if (page) applyHeader(weakHeader, page);
+        });
     }
     UIView *host = objc_getAssociatedObject(header, &kDrawnHostKey);
     SGRDrawnCoverHero *hero = host.subviews.firstObject;
@@ -853,8 +884,6 @@ static NSString *metadataText(UIView *metadata) {
     return parts.count ? [parts componentsJoinedByString:@" "] : nil;
 }
 
-static void applyHeader(UIView *header, UIView *page);
-
 // The Kit's view over the whole header, its content on the header's bottom edge; Spotify's own column goes.
 static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist, NSString **album) {
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
@@ -885,17 +914,22 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     NSString *length = metadataText(metadata), *line = firstText(parent);
     *album = firstText(title);
     *artist = line ?: trimmed(parent.accessibilityLabel);
-    [info showTitle:*album creator:*artist length:length about:nil];
+    // Local Files' line comes late (reserveLine): a blank one keeps its place, or Play and the cover move as it comes.
+    [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:nil];
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     SGRAlbumSetArtist(page, line);
     // The kind and the date are cells the metadata row's collection view makes on its own pass, after the
     // header's, and nothing lays the header out again when they arrive; the collection is Spotify's own Swift
-    // class, which cannot be watched. So an empty row is read again a moment later, a few times at most.
+    // class, which cannot be watched. So an empty row is read again a moment later, a few times at most. Local Files'
+    // line has its room before it comes (reserveLine), so not even the header's size tells of it: that one is read for
+    // half a minute, less and less often.
     NSInteger tries = [objc_getAssociatedObject(header, &kRetryKey) integerValue];
-    if (!length && metadata && tries < 6) {
+    BOOL local = SGRAlbumIsLocalFiles(page);
+    if (!length && (metadata || local) && tries < (local ? 12 : 6)) {
         objc_setAssociatedObject(header, &kRetryKey, @(tries + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIView *weakHeader = header, *weakPage = page;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        double wait = tries < 6 ? 0.25 : 0.25 * (1 << (tries - 5));
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
         });
     }
@@ -1045,7 +1079,7 @@ static void applyHeader(UIView *header, UIView *page) {
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:header.bounds.size.width] + SGRHeaderInfoTitleRise;
     UIView *cover = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kCoverKey);
     if (cover) applyHero(header, cover, bottom);
-    else if (isLocalFiles(page)) applyDrawnCover(header, info, bottom);
+    else if (SGRAlbumIsLocalFiles(page)) applyDrawnCover(header, info, bottom);
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     [hero playMotionForArtist:artist album:album];
 }

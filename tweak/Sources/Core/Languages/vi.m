@@ -1277,6 +1277,8 @@ const char *const SGLanguage_vi[] = {
     "Your Library takes the color of the song in the player", "Thư viện lấy màu của bài hát trong trình phát",
     "Glass playlist chips", "Chip playlist bằng kính",
     "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "Các thể loại trong Bài hát đã thích và nút Thêm, Mix, Chỉnh sửa của playlist trên Liquid Glass",
+    "Glass add buttons", "Nút thêm bằng kính",
+    "Add songs in a playlist and Import in Local Files on Liquid Glass", "Thêm bài hát trong playlist và Nhập trong Tệp trên thiết bị trên Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "Nhạc của bạn vẫn còn. Các lượt tải lời bài hát đang chờ sẽ dừng lại. Bạn có thể tải lại lời bài hát.",
     "Your nod is learned. Next, five shakes.", "Đã học xong cử chỉ gật của bạn. Tiếp theo, năm lần lắc đầu.",
     "Your order, hidden tabs and tabs you add", "Thứ tự của bạn, tab đã ẩn và tab bạn thêm",

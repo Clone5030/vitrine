@@ -1277,6 +1277,8 @@ const char *const SGLanguage_ko[] = {
     "Your Library takes the color of the song in the player", "내 라이브러리가 플레이어에 있는 곡의 색상을 따라가요",
     "Glass playlist chips", "유리 플레이리스트 칩",
     "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "좋아요 표시한 곡의 장르와 플레이리스트의 추가, 믹스, 수정 버튼을 Liquid Glass로 표시해요",
+    "Glass add buttons", "유리 추가 버튼",
+    "Add songs in a playlist and Import in Local Files on Liquid Glass", "플레이리스트의 곡 추가와 로컬 파일의 가져오기 버튼을 Liquid Glass로 표시해요",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "음악은 그대로 남습니다. 대기 중인 가사 다운로드는 멈춥니다. 가사는 다시 받을 수 있습니다.",
     "Your nod is learned. Next, five shakes.", "끄덕임을 학습했어요. 이제 고개 젓기 다섯 번이에요.",
     "Your order, hidden tabs and tabs you add", "내 순서, 숨긴 탭, 추가한 탭",

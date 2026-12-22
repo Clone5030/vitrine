@@ -1277,6 +1277,8 @@ const char *const SGLanguage_nl[] = {
     "Your Library takes the color of the song in the player", "Je bibliotheek neemt de kleur aan van het nummer in de speler",
     "Glass playlist chips", "Afspeellijstchips van glas",
     "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "De genres in Nummers die je leuk vindt en Toevoegen, Mixen en Bewerken van een afspeellijst op Liquid Glass",
+    "Glass add buttons", "Toevoegknoppen van glas",
+    "Add songs in a playlist and Import in Local Files on Liquid Glass", "Nummers toevoegen in een afspeellijst en Importeren in Lokale bestanden op Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "Je muziek blijft. Wachtende songtekstdownloads stoppen. Je kunt de songteksten opnieuw downloaden.",
     "Your nod is learned. Next, five shakes.", "Je knik is geleerd. Nu vijf keer schudden.",
     "Your order, hidden tabs and tabs you add", "Jouw volgorde, verborgen tabs en tabs die je toevoegt",

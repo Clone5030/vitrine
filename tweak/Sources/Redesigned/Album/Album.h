@@ -15,6 +15,7 @@
 //     AlbumCover.m     the picture the user picks for one album, stored by its id, shown by the header
 //     AlbumRows.x      the track rows on the field with no surface of their own and a hairline between them,
 //                      and no artist line where it only repeats the album's (AlbumCredits.m decides)
+//     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
 //                      back once its switch is off
@@ -47,6 +48,17 @@ void SGRAlbumSetArtist(UIView *view, NSString *artist);
 // AlbumCredits.m. Whether a row's artist line says nothing the album's header does not: it is the album's
 // artist, or the album's artist and the guests the title names after "feat.", "ft.", "featuring" or "with".
 BOOL SGRCreditRepeatsAlbum(NSString *albumArtist, NSString *rowArtist, NSString *title);
+
+// AlbumHeader.x. Whether the page is Local Files, which some accounts have on this template. Kept on the page once known.
+BOOL SGRAlbumIsLocalFiles(UIView *page);
+// AlbumLocalRows.m. Places a Local Files row, laid out already, as a playlist's: `title` is its TitleView, `artists` the
+// label with the artists. Returns the room its cover takes before the text, 0 without one.
+CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);
+// The Import row's square in `cell` on glass, as a playlist's Add songs is (SGRKeyGlassAddButtons, Playlist/Playlist.h). Nothing
+// for a cell without one. Returns whether the switch is on.
+BOOL SGRAlbumGlassImport(UICollectionViewCell *cell);
+// Whether the badges before `artists` take other room than when the row was placed; NO for a row that never was.
+BOOL SGRAlbumLocalLineChanged(UIView *artists);
 
 // The album page `view` is on, or nil: the CreativeWorkTemplateView that carries the header, the list and
 // the two floating controls (trees/clean/album/01.txt:22).

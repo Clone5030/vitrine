@@ -1277,6 +1277,8 @@ const char *const SGLanguage_de[] = {
     "Your Library takes the color of the song in the player", "Deine Bibliothek nimmt die Farbe des Songs im Player an",
     "Glass playlist chips", "Playlist-Chips aus Glas",
     "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "Die Genres in „Lieblingssongs“ sowie Hinzufügen, Mixen und Bearbeiten einer Playlist auf Liquid Glass",
+    "Glass add buttons", "Hinzufügen-Tasten aus Glas",
+    "Add songs in a playlist and Import in Local Files on Liquid Glass", "„Songs hinzufügen“ in einer Playlist und „Importieren“ in „Lokale Dateien“ auf Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "Deine Musik bleibt. Ausstehende Songtext-Downloads werden gestoppt. Du kannst die Songtexte erneut laden.",
     "Your nod is learned. Next, five shakes.", "Dein Nicken ist gelernt. Als Nächstes fünfmal schütteln.",
     "Your order, hidden tabs and tabs you add", "Deine Reihenfolge, ausgeblendete und hinzugefügte Tabs",

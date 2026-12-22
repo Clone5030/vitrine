@@ -83,7 +83,8 @@ static void keepFilm(UIView *shape, BOOL prominent, SGRGlassMode mode) {
     }
 }
 
-static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL capsule, BOOL prominent) {
+// `radius` below 0 means half the shorter side.
+static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL capsule, BOOL prominent, CGFloat radius) {
     if (!control || !key) return nil;
     SGRGlassMode mode = glassMode();
     UIView *shape = objc_getAssociatedObject(control, key);
@@ -112,7 +113,7 @@ static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL c
     CGRect bounds = CGRectMake(0, 0, size.width, size.height);
     if (!CGRectEqualToRect(shape.bounds, bounds)) {
         shape.bounds = bounds;
-        SGShapeGlass(shape, MIN(size.width, size.height) / 2, capsule);
+        SGShapeGlass(shape, radius < 0 ? MIN(size.width, size.height) / 2 : radius, capsule);
     }
     keepFilm(shape, prominent, mode);
     // Every glass inside a control answers a press below iOS 26. From 26 it does not: the shape takes no touches,
@@ -124,11 +125,15 @@ static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL c
 }
 
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) {
-    return glassInside(control, key, CGSizeMake(side, side), YES, NO);
+    return glassInside(control, key, CGSizeMake(side, side), YES, NO, -1);
 }
 
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) {
-    return glassInside(control, key, size, YES, prominent);
+    return glassInside(control, key, size, YES, prominent, -1);
+}
+
+UIView *SGRGlassRoundedInside(UIView *control, const void *key, CGSize size, CGFloat radius) {
+    return glassInside(control, key, size, NO, NO, radius);
 }
 
 // How far apart two controls may stand and still share a group's capsule.

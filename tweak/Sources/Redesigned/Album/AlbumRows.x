@@ -32,6 +32,8 @@
 // fills the row's height, so it is centred whichever of the two layouts above the title has. It is no
 // accessibility element: the row's own label stands.
 //
+// **Local Files**, on the accounts that have it on this template, gets a playlist's row instead (AlbumLocalRows.m).
+//
 // Everything changed is put back at the start of the cell's next pass and when the cell is prepared for reuse,
 // which also asks for a pass: Spotify can show a cached row again at the same size without one, and the last
 // row's state would stay on it.
@@ -45,7 +47,7 @@ static const CGFloat kBadgeGap = 4;
 static const CGFloat kNumberGap = 12;
 
 static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
-static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey;
+static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
@@ -380,10 +382,22 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
 
 #pragma mark - the rows
 
+// The size the row had at its pass, for rowResized.
+static void noteSize(UIView *row) {
+    NSValue *sized = objc_getAssociatedObject(row, &kRowSizeKey);
+    if (sized && CGSizeEqualToSize(sized.CGSizeValue, row.bounds.size)) return;
+    objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
     if (!row) {
+        if (SGRAlbumIsLocalFiles(page) && SGRAlbumGlassImport((UICollectionViewCell *)cell)) {
+            // Its cell has one pass, with the row still 0x0: the row's own brings the next.
+            UIView *import = SGRFindByIdentifier(cell, @"Encore.ListRow", &kImportRowKey);
+            if (import) noteSize(import);
+        }
         noteBreak((UICollectionViewCell *)cell, NO);
         return;
     }
@@ -393,7 +407,7 @@ static void applyRow(UIView *cell, UIView *page) {
     }
 
     BOOL own;
-    titleViewOf(row, &own);
+    UIView *title = titleViewOf(row, &own);
     UIView *subtitle = subtitleViewOf(row, own);
     SGForEachView(subtitle, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
@@ -404,11 +418,21 @@ static void applyRow(UIView *cell, UIView *page) {
     SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
     // Before the artist line, which measures the title in the room that is left.
     CGFloat inset = applyNumber((UICollectionViewCell *)cell, row, page);
+    if (own && SGRAlbumIsLocalFiles(page)) {
+        // The content's own pass first: a new row has no size in its text before it.
+        [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
+        inset = SGRAlbumPlaceLocalRow(row, title, subtitle);
+    }
     applyHairline(row, inset);
     if (hidesCredits()) applyCredit(cell, row, page, inset);
-    NSValue *sized = objc_getAssociatedObject(row, &kRowSizeKey);
-    if (!sized || !CGSizeEqualToSize(sized.CGSizeValue, row.bounds.size)) {
-        objc_setAssociatedObject(row, &kRowSizeKey, [NSValue valueWithCGSize:row.bounds.size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    noteSize(row);
+}
+
+static void layOutCellOf(UIView *view) {
+    for (UIView *v = view.superview; v; v = v.superview) {
+        if (![v isKindOfClass:%c(_TtC12Element_List18CollectionViewCell)]) continue;
+        [v setNeedsLayout];
+        return;
     }
 }
 
@@ -419,11 +443,13 @@ static void applyRow(UIView *cell, UIView *page) {
 static void rowResized(UIView *row) {
     NSValue *was = objc_getAssociatedObject(row, &kRowSizeKey);
     if (!was || CGSizeEqualToSize(was.CGSizeValue, row.bounds.size)) return;
-    for (UIView *v = row.superview; v; v = v.superview) {
-        if (![v isKindOfClass:%c(_TtC12Element_List18CollectionViewCell)]) continue;
-        [v setNeedsLayout];
-        return;
-    }
+    layOutCellOf(row);
+}
+
+// A badge that comes or goes (a download that ends) lays out the row's second line alone.
+static void subtitleLaidOut(UIView *view) {
+    UIView *artists = SGRFindByIdentifier(view, @"RetrievalRowElementUI.Subtitle.Label", &kSubtitleKey);
+    if (artists && SGRAlbumLocalLineChanged(artists)) layOutCellOf(view);
 }
 
 #pragma mark - the cells
@@ -463,4 +489,5 @@ static BOOL isTrackContent(UIView *content) {
     %init;
     SGRequireClasses(@[@"_TtC12Element_List18CollectionViewCell"]);
     SGRPassView(NSClassFromString(@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"), ^(UIView *v) { rowResized(v); });
+    SGRPassView(NSClassFromString(@"_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI12SubtitleView"), ^(UIView *v) { subtitleLaidOut(v); });
 }

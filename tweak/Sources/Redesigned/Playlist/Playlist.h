@@ -70,6 +70,9 @@ void SGRPlaylistShowPage(UIView *view);
 
 // PlaylistChipsGlass.x. Liked Songs' genres and a playlist's chips on Liquid Glass, from iOS 26. Off until switched on; read at launch.
 #define SGRKeyPlaylistGlassChips @"spotifyglass.redesign.playlist.glassChips"
+// PlaylistAddSongs.x and Album/AlbumLocalRows.m. The square of a playlist's Add songs row, and that of Local Files' Import row, on
+// Liquid Glass, from iOS 26. Off until switched on; read at launch. Below iOS 26 Add songs has its glass circle whatever this says.
+#define SGRKeyGlassAddButtons @"spotifyglass.redesign.playlist.glassAddButtons"
 
 CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
 
