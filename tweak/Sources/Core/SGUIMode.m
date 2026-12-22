@@ -8,7 +8,6 @@ BOOL SGRedesignAvailable(void) {
     return NO;
 }
 
-static NSString *const kStarting = @"spotifyglass.redesign.untested.starting";
 static const NSTimeInterval kStarted = 15;
 static BOOL sg_fellBack;
 
@@ -29,9 +28,9 @@ static BOOL startsUntested(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     // How far the launch with the mark got: "loaded", "launched" (didFinishLaunching, in front) or "active", so the
     // log of the next one tells a hang before the first frame from one later, or from a crash.
-    id reached = [store objectForKey:kStarting];
+    id reached = [store objectForKey:SGKeyRedesignStarting];
     if (reached) {
-        [store removeObjectForKey:kStarting];
+        [store removeObjectForKey:SGKeyRedesignStarting];
         SGSetEnabled(SGKeyRedesign, NO);
         SGSetEnabled(SGKeyRedesignUntested, NO);
         sg_fellBack = YES;
@@ -39,24 +38,24 @@ static BOOL startsUntested(void) {
               NSProcessInfo.processInfo.operatingSystemVersionString, [reached isKindOfClass:NSString.class] ? reached : @"loaded");
         return NO;
     }
-    [store setObject:@"loaded" forKey:kStarting];
+    [store setObject:@"loaded" forKey:SGKeyRedesignStarting];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kStarted * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [store removeObjectForKey:kStarting];
+        [store removeObjectForKey:SGKeyRedesignStarting];
     });
     NSMutableArray *tokens = [NSMutableArray array];
     void (^started)(NSNotification *) = ^(NSNotification *note) {
         if ([note.name isEqualToString:UIApplicationDidFinishLaunchingNotification]
             && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) {
-            if ([store objectForKey:kStarting]) [store setObject:@"launched" forKey:kStarting];
+            if ([store objectForKey:SGKeyRedesignStarting]) [store setObject:@"launched" forKey:SGKeyRedesignStarting];
             return;
         }
         if ([note.name isEqualToString:UIApplicationDidBecomeActiveNotification]) {
-            if ([store objectForKey:kStarting]) [store setObject:@"active" forKey:kStarting];
+            if ([store objectForKey:SGKeyRedesignStarting]) [store setObject:@"active" forKey:SGKeyRedesignStarting];
             return;
         }
         for (id token in tokens) [NSNotificationCenter.defaultCenter removeObserver:token];
         [tokens removeAllObjects];
-        [store removeObjectForKey:kStarting];
+        [store removeObjectForKey:SGKeyRedesignStarting];
     };
     for (NSNotificationName name in @[UIApplicationDidFinishLaunchingNotification, UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                                       UIApplicationDidEnterBackgroundNotification]) {

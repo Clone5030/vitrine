@@ -75,8 +75,8 @@ NSString *SGLosslessStoreFile(NSString *uri, NSString *title, double duration) {
     return duration > 0 ? find(uri, title, duration) : find(uri, @"", 0);
 }
 
-BOOL SGLosslessStoreHas(NSString *uri, NSString *title) {
-    return find(uri, title, -1) != nil;
+BOOL SGLosslessStoreHas(NSString *uri, NSString *title, double duration) {
+    return find(uri, title, duration) != nil;
 }
 
 void SGLosslessStoreRemember(NSString *uri, NSString *path) {

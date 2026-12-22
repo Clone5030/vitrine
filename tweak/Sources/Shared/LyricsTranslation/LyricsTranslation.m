@@ -885,16 +885,18 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         sg_done = [[SGLRU alloc] initWithLimit:kKeptTranslations];
     }
     NSString *song = [NSString stringWithFormat:@"%@|%@|", trackID, languageTag];
+    NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
+    for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line) ?: @""];
+    // In both memos: the answers go on by place, and another source's lyrics for the song may have as many lines.
+    NSString *words = fingerprint([texts componentsJoinedByString:@"\n"]);
     if (isMachine(p)) {
         // A machine translator's answer depends on nothing but the lines and the language.
-        NSString *memo = p->tag;
+        NSString *memo = [NSString stringWithFormat:@"%@|%@", p->tag, words];
         NSArray<NSString *> *known = trackID ? [sg_done objectForKey:song][memo] : nil;
         if (known && known.count == lines.count) {
             done(known, nil);
             return;
         }
-        NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
-        for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line) ?: @""];
         machineSong(p, key, texts, languageTag, QOS_CLASS_USER_INITIATED, ^(NSArray<NSString *> *translations, NSString *error) {
             if (translations && trackID) {
                 NSMutableDictionary *kept = [[sg_done objectForKey:song] mutableCopy] ?: [NSMutableDictionary dictionary];
@@ -905,7 +907,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         });
         return;
     }
-    NSString *memo = [NSString stringWithFormat:@"%@|%@|%@|%@|%@", p->tag,
+    NSString *memo = [NSString stringWithFormat:@"%@|%@|%@|%@|%@|%@", words, p->tag,
                       isOpenAI(p) ? openAIServer() : @"", modelID,
                       [p->tag isEqualToString:@"gemini"] ? geminiThinkingLevel() : @"", template];
     NSArray<NSString *> *known = trackID ? [sg_done objectForKey:song][memo] : nil;
@@ -913,8 +915,6 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
         done(known, nil);
         return;
     }
-    NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
-    for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line) ?: @""];
     NSString *language = englishName(languageTag);
     NSData *input = [NSJSONSerialization dataWithJSONObject:texts options:0 error:nil];
     // Filled in by replacing, never as a format: the template is the user's own text. The provider's own
@@ -1888,23 +1888,27 @@ NSArray<SGModRow *> *SGAITranslatorRows(void) {
     __weak SGModRow *weakModels = models;
     models.chosen = ^(NSInteger index) {
         const SGAIProvider *p = chosen();
+        NSArray<NSString *> *menu = weakModels.menu;
+        if (index >= (NSInteger)menu.count - 1) {   // Other…, always last
+            askForModel();
+            return;
+        }
+        // By the name picked, not its place: the menu can be older than the list fetched from Google, or newer.
+        NSString *name = menu[(NSUInteger)index], *picked = nil;
         if ([p->tag isEqualToString:@"gemini"]) {
             NSArray *polledIDs = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_ids"];
-            if (polledIDs.count > 0) {
-                if (index < (NSInteger)polledIDs.count) {
-                    NSString *picked = polledIDs[(NSUInteger)index];
-                    if ([picked isEqualToString:p->models[0]]) [NSUserDefaults.standardUserDefaults removeObjectForKey:modelKey(p)];
-                    else [NSUserDefaults.standardUserDefaults setObject:picked forKey:modelKey(p)];
-                } else {
-                    askForModel();
-                }
-                translatorChanged();
-                return;
-            }
+            NSArray *polledNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_names"];
+            // Its place first, for two models of one name.
+            NSUInteger at = (NSUInteger)index < polledNames.count && [polledNames[(NSUInteger)index] isEqualToString:name]
+                ? (NSUInteger)index : [polledNames indexOfObject:name];
+            if (at < polledIDs.count) picked = polledIDs[at];
         }
-        if (index == 0 && p->models[0]) [NSUserDefaults.standardUserDefaults removeObjectForKey:modelKey(p)];
-        else if (index < 4 && p->models[index]) [NSUserDefaults.standardUserDefaults setObject:p->models[index] forKey:modelKey(p)];
-        else askForModel();
+        for (NSUInteger i = 0; !picked && i < 4 && p->models[i]; i++) {
+            if ([p->modelNames[i] isEqualToString:name]) picked = p->models[i];
+        }
+        if (!picked) return;
+        if ([picked isEqualToString:p->models[0]]) [NSUserDefaults.standardUserDefaults removeObjectForKey:modelKey(p)];
+        else [NSUserDefaults.standardUserDefaults setObject:picked forKey:modelKey(p)];
         translatorChanged();
     };
     // A machine translator has no model and no prompt, so their rows go while one is chosen.

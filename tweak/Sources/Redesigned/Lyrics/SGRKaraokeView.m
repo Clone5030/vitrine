@@ -569,8 +569,11 @@ typedef struct {
         // The scroll goes back with the browsing: lines are placed for an offset of 0, and one left from a page
         // scrolled and closed before followSong drew every line off the anchor, none of them lit.
         [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
+        BOOL browsed = _browsing;
         _browsing = NO;
         _scroll.contentOffset = CGPointZero;
+        // The stack stood still while browsing: put back on the song, which a paused one would never do.
+        if (browsed) [self placeLinesAnimated:NO];
     }
     [self scheduleLink];
 }
@@ -605,6 +608,11 @@ typedef struct {
     _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
     _stirredAt = CACurrentMediaTime();
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    // Core Animation drops the dots' timeline with the window and in the background: set it again.
+    if (_dots.superview) {
+        _dotsLine = -1;
+        [self placeBreak];
+    }
 }
 
 // The frame being drawn, or now while the link is paused.
@@ -1073,6 +1081,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _lines = nil;
     _passedOver = nil;
     _builtWidth = 0;
+    _seekAt = 0;   // a tap's hold is on the old song's time
     [self creditTo:nil];
     [self dropLineViews];
     [self offerExtras];
@@ -1320,6 +1329,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
     if (!_dots) {
         _dots = [[SGKaraokeBreakView alloc] initWithFont:_font];
+    }
+    // Off the page they lost their timeline, so they are timed again as they come back.
+    if (_dots.superview != _scroll) {
+        [_scroll addSubview:_dots];
         _dotsLine = -1;
     }
     if (_dotsLine != _openBreak) {
@@ -1334,7 +1347,6 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         }
         _dotsLine = _openBreak;
     }
-    if (_dots.superview != _scroll) [_scroll addSubview:_dots];
     SGKaraokeLine *dotLine = _lines[(NSUInteger)_openBreak];
     if (_style.romanisedReplace) {
         SGKaraokeLine *rom = SGLyricsRomanisedLine(dotLine, _style.japanese);
@@ -1404,8 +1416,9 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     BOOL running = raw != _reported;   // a paused player reports the same position every frame
     if (running) _stillSince = 0;
     else if (!_stillSince) _stillSince = shown;
-    double reported = raw + (running ? (shown - CACurrentMediaTime()) * 1000 : 0);
-    double predicted = _clock + (running ? (shown - _clockTime) * 1000 : 0);
+    double speed = _sample ? 1 : SGPlayerSpeed();
+    double reported = raw + (running ? (shown - CACurrentMediaTime()) * 1000 * speed : 0);
+    double predicted = _clock + (running ? (shown - _clockTime) * 1000 * speed : 0);
     double error = reported - predicted;
     // Read by the poll a few times a second, a clock run on at 1x would fall behind a faster song between
     // readings, so the position is taken as it is; the link eases on from there once it is back.

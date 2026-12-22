@@ -934,7 +934,7 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
     if (!sources.count) return;
     BOOL hideLabels = SGHidden(SGRKeyNavbarHideLabels);
     BOOL input = search && inputOwnsBar(active);
-    if (input) sg_minimized = NO;
+    if (input) sg_minimized = sg_minimizedTarget = NO;
     if (SGHidden(SGRKeyBottomSearch) && active && !SGRIsSearchTab(active)) sg_lastNonSearchTab = active;
 
     NSMutableArray<UIView *> *main = [NSMutableArray array], *apart = [NSMutableArray array];

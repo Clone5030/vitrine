@@ -2232,6 +2232,12 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
     self.headerChevron.transform=CGAffineTransformMakeRotation(M_PI_2*reveal);
 }
 - (void)backTapped { if (self.back) self.back(); }
+// The outside control is no accessibility element, so VoiceOver's two-finger scrub is its way out.
+- (BOOL)accessibilityPerformEscape {
+    if (!self.back) return NO;
+    self.back();
+    return YES;
+}
 @end
 
 @class SGRDropdownPresentation;
@@ -2786,7 +2792,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     self.window.rootViewController = self.root;
     UIControl *outside = [[UIControl alloc] initWithFrame:self.root.view.bounds];
     outside.autoresizingMask = UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
-    [outside addTarget:self action:@selector(outsideTapped) forControlEvents:UIControlEventTouchUpInside];
+    [outside addTarget:self action:@selector(outsideTapped:event:) forControlEvents:UIControlEventTouchUpInside];
     [self.root.view addSubview:outside];
     // Capture before the new window can cancel UIControl tracking or hide
     // its source during the morph. Only accept the actual anchor subtree.
@@ -2863,7 +2869,14 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
         if (!child.waitingForDeferred) [self applyStackParent:self.panels[i-1] child:child offset:8 rowAlpha:0];
     }
 }
-- (void)outsideTapped { [self dismiss:nil]; }
+- (void)outsideTapped:(UIControl *)outside event:(UIEvent *)event {
+    // A moving panel takes no touches, so a tap on it lands here and is not a tap outside.
+    CGPoint point = [[event touchesForView:outside].anyObject locationInView:self.root.view];
+    if (!self.panels.lastObject.userInteractionEnabled)
+        for (SGRDropdownPanel *panel in self.panels)
+            if (panel.alpha > 0.01 && CGRectContainsPoint(panel.frame, point)) return;
+    [self dismiss:nil];
+}
 - (void)backTapped { [self popMenu]; }
 // Freeze the visible compositor pose before cancelling a finger's elastic
 // return. Chrome must close from what is on screen, not the resting model.
@@ -3160,6 +3173,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
             SGRDropdownPresentation *owner=weakSelf; SGRDropdownPanel *live=weakPanel;
             if (!owner || !live || owner.closing || owner.morphLink || ![owner.panels containsObject:live]) return;
             for (SGRDropdownPanel *other in owner.panels) if ([other elasticInteractionActive]) return;
+            [owner refreshContentSize:owner.embedded]; // a size that arrived under a finger
             if (owner.liveRowsPending) { [owner refreshLiveRows]; return; }
             UIMenu *pending=owner.morphPendingRoot; owner.morphPendingRoot=nil;
             if (pending) { [owner update:pending]; return; }
@@ -3730,7 +3744,6 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     self.morphLink = nil;
     SGRDropdownPanel *panel = self.morphPanel;
     if (!panel) return;
-    BOOL wasHosted = self.morphHosted;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     panel.transform = CGAffineTransformIdentity;
@@ -3773,7 +3786,8 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     UIMenu *pendingRoot = self.morphPendingRoot;
     self.morphPendingRoot = nil;
     if (self.closing || !self.window) return;
-    if (wasHosted) [self refreshContentSize:self.embedded];
+    // Also after an opening morph: its ticks undo a size that arrived meanwhile.
+    [self refreshContentSize:self.embedded];
     if (self.liveRowsPending) [self refreshLiveRows];
     if (pendingRoot) [self update:pendingRoot];
     for (SGRDropdownPanel *visible in [self.panels copy]) {

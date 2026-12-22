@@ -54,9 +54,18 @@ static BOOL isMusic(NSString *uri) {
     if (_duration <= 0) _duration = state.duration;
 }
 
+// The play ends when its sound last stopped, not when the next track takes over, which after a pause can be days
+// later, and would put it in the wrong week and past the 90 s by which an import knows it.
+- (void)count:(CFAbsoluteTime)now {
+    if (_since) {
+        _listened += now - _since;
+        _play.end = (int64_t)time(NULL);
+    }
+    _since = 0;
+}
+
 - (void)finish {
     if (_play && _play.title.length && _play.artist.length && SGPlayCounts(_listened, _duration) && SGEnabled(SGKeyListeningStats)) {
-        _play.end = (int64_t)time(NULL);
         _play.ms = (int64_t)(_listened * 1000);
         [SGListeningLog() record:_play];
     }
@@ -70,8 +79,7 @@ static BOOL isMusic(NSString *uri) {
         return;
     }
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (_since) _listened += now - _since;
-    _since = 0;
+    [self count:now];
     NSString *uri = SGURIString(state.track.URI);
     if (![uri isEqualToString:_play.uri]) {
         [self finish];
@@ -88,8 +96,7 @@ static BOOL isMusic(NSString *uri) {
 }
 
 - (void)terminate {
-    if (_since) _listened += CFAbsoluteTimeGetCurrent() - _since;
-    _since = 0;
+    [self count:CFAbsoluteTimeGetCurrent()];
     [self finish];
     // The process exits when this returns, before a queued write would run.
     [SGListeningLog() flush];

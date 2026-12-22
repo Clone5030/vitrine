@@ -6,9 +6,7 @@ static int compareKey(const void *key, const void *def) {
     return strcmp(key, ((const SGFlagDef *)def)->key);
 }
 
-// Only the rows for flags this Spotify has: the table comes from the IPA the build is for, and a flag
-// it lacks would force nothing. A section left empty goes too.
-static NSArray<SGModSection *> *known(NSArray<SGModSection *> *sections) {
+NSArray<SGModSection *> *SGKnownFlags(NSArray<SGModSection *> *sections) {
     NSMutableArray<SGModSection *> *kept = [NSMutableArray array];
     for (SGModSection *section in sections) {
         NSIndexSet *rows = [section.rows indexesOfObjectsPassingTest:^BOOL(SGModRow *row, NSUInteger i, BOOL *stop) {
@@ -22,7 +20,7 @@ static NSArray<SGModSection *> *known(NSArray<SGModSection *> *sections) {
 }
 
 static UIViewController *martiniPage(void) {
-    return [[SGModPage alloc] initWithTitle:@"AI Chat (Martini)" intro:SGRestartNote sections:known(@[
+    return [[SGModPage alloc] initWithTitle:@"AI Chat (Martini)" intro:SGRestartNote sections:SGKnownFlags(@[
         SGSection(@"On Home", @[
             SGFlagRow(@"Chat entry point", @"ios-home-evopage-impl.interactive_entrypoint_enabled"),
             SGFlagRow(@"Martini behind it", @"ios-home-evopage-impl.interactive_entrypoint_martini_enabled"),
@@ -43,7 +41,7 @@ static UIViewController *martiniPage(void) {
 }
 
 UIViewController *SGLabsPage(void) {
-    return [[SGModPage alloc] initWithTitle:@"Labs" intro:@"Unreleased features; some do nothing on your version. Changes apply after you restart Spotify." sections:known(@[
+    return [[SGModPage alloc] initWithTitle:@"Labs" intro:@"Unreleased features; some do nothing on your version. Changes apply after you restart Spotify." sections:SGKnownFlags(@[
         SGSection(nil, @[
             SGWithSymbol(SGIndexedPageRow(@"AI Chat (Martini)", ^UIViewController *{ return martiniPage(); }), @"bubble.left.and.bubble.right"),
         ]),
@@ -70,7 +68,7 @@ UIViewController *SGLabsPage(void) {
 }
 
 SGModSection *SGDJLabsSection(void) {
-    return known(@[SGSection(@"Labs", @[
+    return SGKnownFlags(@[SGSection(@"Labs", @[
         SGFlagRow(@"Auto mix", @"ios-playlistcuration-mats.auto_mix_enabled_for_dj"),
         SGFlagRow(@"Auto mix in the context menu", @"ios-playlistcuration-mats.dj_auto_mix_context_menu_enabled"),
     ])]).firstObject;

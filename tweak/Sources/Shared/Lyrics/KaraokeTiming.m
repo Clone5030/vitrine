@@ -14,7 +14,7 @@
     copy.timing = _timing;
     copy.backing = _backing;
     copy.pronunciation = _pronunciation;
-    copy.translation = _translation;
+    copy.translation = self.translation;
     copy.translationMade = _translationMade;
     return copy;
 }

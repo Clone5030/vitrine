@@ -1,5 +1,6 @@
 #import "SGPrefs.h"
 #import <os/lock.h>
+#import "SGUIMode.h"
 
 // Hooks read switches on every layout and frame, and a defaults read takes CFPreferences' lock: each key's
 // stored value (NSNull for none) is kept after its first read and all are dropped whenever the defaults
@@ -131,6 +132,8 @@ void SGMigrateKey(NSString *from, NSString *to) {
 }
 
 void SGRestartSpotify(void) {
+    // A restart inside the first seconds is not the hang SGUIMode.m looks for.
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignStarting];
     [NSUserDefaults.standardUserDefaults synchronize];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
 }

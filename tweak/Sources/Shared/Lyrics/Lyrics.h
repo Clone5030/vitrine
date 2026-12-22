@@ -100,7 +100,8 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 // backing. nil where the source has none, or where it reads the same as the line.
 @property (nonatomic, strong) SGKaraokeLine *pronunciation;
 // The line in another language, the backing's words with it; nil where the source has none.
-@property (nonatomic, copy) NSString *translation;
+// Atomic: a translator writes it on main while the lines are measured on another thread.
+@property (copy) NSString *translation;
 // The translation came from a translator of the lyrics' menu (LyricsTranslation), not from the lyrics' source.
 @property (nonatomic) BOOL translationMade;
 @end

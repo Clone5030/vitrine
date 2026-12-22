@@ -233,8 +233,8 @@ Shared:
                   file records the sources order it was made under, the Prefer word-by-word timing switch and
                   whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
                   overwrites it. Lyrics that are not timed word by word (line timed or untimed) are
-                  asked for again 30 days after they were fetched, and the saved ones show until the sources
-                  answer. The 500 files read most recently are kept: each read sets the file's access date.
+                  asked for again 30 days after they were fetched, and lyrics saved under another
+                  translation language at once; the saved ones show until the sources answer. The 500 files read most recently are kept: each read sets the file's access date.
                   Saves and deletes run at QOS_CLASS_UTILITY. The Lyrics page's Saved lyrics row shows their count and
                   size and deletes them all; the count, the size and the pruning see the plists alone. The last
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved file, drops its pick and
@@ -1061,7 +1061,7 @@ and Live Activity. The root page in `App/ModSettings.x` links the Appearance pag
 
 ## Lossless
 
-Off unless `spotifyglass.lossless` is set; there is no settings row yet. A FLAC or ALAC file in Spotify's
+Off until Lossless files on the Player page is switched on (`spotifyglass.lossless`). A FLAC or ALAC file in Spotify's
 Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of Spotify's sound for the same recording.
 
 - **Which file:** the folder's index (`.index.plist`, track URI to file name), else a file whose title tag (or
@@ -1074,7 +1074,7 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
 - **Playback:** a static 2^19-frame ring that a worker thread fills ahead of where Spotify plays. A block the
   ring does not hold yet keeps Spotify's sound. The swap is in Shared/Player's source selector, before Sing.
 - **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while
-  the next song in its queue has a file, Spotify's quality is set to low, and the user's value comes back
+  the next song in its queue has a file, at 1x with Karaoke off, Spotify's quality is set to low, and the user's value comes back
   afterwards, also at the next launch (`LosslessQuality.x`).
 - **Not yet:** Karaoke and speeds other than 1 keep Spotify's sound; the first 4 s after each start, seek or
   resume are Spotify's; a silent block drops the anchor until the next try. Sources that download files are a

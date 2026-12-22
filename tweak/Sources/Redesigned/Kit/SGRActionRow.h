@@ -93,6 +93,8 @@ UIView *SGRPinnedMoreRecentPage(void);
 // The pinned ⋯ itself, tapped within that window, or nil: what the redesign's system menu opens from
 // (Redesigned/ContextMenu).
 SGRMirrorButton *SGRPinnedMoreRecentButton(void);
+// The touch's sheet has come, so a sheet that follows within the window (a long press on a row) is not that ⋯'s.
+void SGRPinnedMoreSpend(void);
 
 // The mirror of SGRPinnedMore at the leading edge: one glass circle, the same size and inset, in place of
 // Spotify's own back button, which is hidden. Resizing and glassing Spotify's box in place fought the

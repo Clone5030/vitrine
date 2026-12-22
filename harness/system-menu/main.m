@@ -104,6 +104,7 @@ void SGRPlayerMenuSetBackground(NSInteger kind) { sg_background = kind; SGPlayer
 SPTPlayerState *SGPlayerState(void) { return nil; }
 NSString *SGURIString(id uri) { return nil; }
 UIView *SGRPinnedMoreRecentButton(void) { return nil; }
+void SGRPinnedMoreSpend(void) {}
 @class SGRMirrorButton;
 void (*SGRPinnedMoreHook)(SGRMirrorButton *button);
 void SGRPinnedMoreNoteTap(UIView *button) {}

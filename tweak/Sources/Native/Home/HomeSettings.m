@@ -4,6 +4,7 @@
 #import "Native/Playlist/Playlist.h"
 #import "Native/Artist/Artist.h"
 #import "Native/Album/Album.h"
+#import "Shared/Flags/Flags.h"
 
 static SGModRow *choiceRow(NSString *title, NSString *subtitle, SGHomeChoice choice) {
     return SGChoiceRow(title, subtitle, SGHomeChoiceKey(choice), SGHomeChoiceNames(choice),
@@ -24,7 +25,7 @@ UIViewController *SGHomeGradientPage(void) {
 }
 
 static UIViewController *libraryPage(void) {
-    return [[SGModPage alloc] initWithTitle:@"Library" intro:nil sections:@[
+    return [[SGModPage alloc] initWithTitle:@"Library" intro:nil sections:SGKnownFlags(@[
         SGSection(@"Library", @[
             SGFlagRow(@"Denser rows", @"ios-feature-yourlibaryx.denser_rows_enabled"),
             SGFlagRow(@"Sort playlists by recently updated", @"ios-feature-yourlibaryx.recently_updated_playlists_sort_enabled"),
@@ -34,7 +35,7 @@ static UIViewController *libraryPage(void) {
             SGFlagRow(@"Library settings", @"ios-feature-yourlibaryx.library_settings_enabled"),
             SGFlagRow(@"Library Pro", @"ios-feature-yourlibaryx.your_library_pro_enabled"),
         ]),
-    ] footer:nil];
+    ]) footer:nil];
 }
 
 UIViewController *SGHomeSettingsPage(void) {

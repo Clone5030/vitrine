@@ -321,6 +321,23 @@ int main(int argc, char **argv) {
         [sg_asked removeAllObjects];
         CHECK(fetch(@"c3").synced && [sg_asked isEqualToArray:@[@"musixmatch:c3"]]);
 
+        // Lyrics saved in another translation language are asked for again.
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib"], SGKeyLyricsTranslationLanguage: @1} forName:NSArgumentDomain];
+        SGPrefsChanged();
+        walkOthers(NO);
+        sg_answers[@"musixmatch"] = lines(YES);
+        [sg_asked removeAllObjects];
+        CHECK(fetch(@"c1") && [sg_asked isEqualToArray:@[@"musixmatch:c1"]]);
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        CHECK(fetch(@"c1") && !sg_asked.count);
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: @[@"musixmatch", @"lrclib"]} forName:NSArgumentDomain];
+        SGPrefsChanged();
+        walkOthers(NO);
+        sg_answers[@"musixmatch"] = lines(YES);
+        [sg_asked removeAllObjects];
+        CHECK(fetch(@"c1") && [sg_asked isEqualToArray:@[@"musixmatch:c1"]]);
+
         // A pick is not saved, and is asked whatever is saved; a file saved under another order is not read.
         walkOthers(NO);
         offers(@"c1");

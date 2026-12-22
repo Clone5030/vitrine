@@ -20,18 +20,9 @@ BOOL SGRPlainCheckOn(void) {
 }
 
 static UIView *animationIn(UIButton *button) {
-    UIView *found = objc_getAssociatedObject(button, &kAnimationKey);
-    if (found.superview) return found;
     static Class lottie;
     if (!lottie) lottie = NSClassFromString(@"Lottie.LottieAnimationView");
-    found = nil;
-    for (UIView *child in button.subviews) {
-        for (UIView *inner in child.subviews) {
-            if (lottie && [inner isKindOfClass:lottie]) found = inner;
-        }
-    }
-    objc_setAssociatedObject(button, &kAnimationKey, found, OBJC_ASSOCIATION_ASSIGN);
-    return found;
+    return SGFindRemembered(button, &kAnimationKey, ^BOOL(UIView *v) { return lottie && [v isKindOfClass:lottie]; });
 }
 
 static void showState(UIButton *button) {

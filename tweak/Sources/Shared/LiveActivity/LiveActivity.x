@@ -198,12 +198,14 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     if (lines && SGFlag(SGKeyLiveActivityTranslation, NO)) SGLyricsSyncSavedTranslationOnce(trackID, lines);
     *none = !lines && [sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID);
     NSInteger position = SGKaraokePositionMs();
-    if (position >= 0 && !SGPlayerState().isPaused) position += kRenderLeadMs;
-    if (position >= 0) position -= SGKaraokeDelayMs();
+    BOOL known = position >= 0;
+    if (known && !SGPlayerState().isPaused) position += kRenderLeadMs;
+    // Below 0 at a track's start under a long delay, where the first line's wake is still to be armed.
+    if (known) position -= SGKaraokeDelayMs();
     // With two voices at once, the one that came in first, and the one singing over it as the next.
     NSInteger index = SGKaraokeLeadLine(lines, position);
     // Only the lyrics follow the song line by line, and only while it plays; the bar runs by itself from its dates.
-    if (lines && position >= 0 && !SGPlayerState().isPaused) *changeMs = SGKaraokeMsToChange(lines, position, -1);
+    if (lines && known && !SGPlayerState().isPaused) *changeMs = SGKaraokeMsToChange(lines, position, -1);
     BOOL replace = SGFlag(SGKeyLyricsRomanised, NO) && SGFlag(SGKeyLyricsRomanisedReplace, NO);
     BOOL japanese = replace && SGLyricsLooksJapanese(lines);
     if (index + 1 < (NSInteger)lines.count) {

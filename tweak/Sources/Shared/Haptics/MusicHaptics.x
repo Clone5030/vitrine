@@ -115,7 +115,7 @@ static void pushEvent(const SGMusicEvent *event, void *context) {
     unsigned tail = atomic_load_explicit(&sg_tail, memory_order_relaxed);
     if (head - tail >= kRingSize) return;
     sg_ring[head & (kRingSize - 1)] = *event;
-    atomic_store_explicit(&sg_head, head + 1, memory_order_relaxed);
+    atomic_store_explicit(&sg_head, head + 1, memory_order_release);   // the event before the head that shows it
 }
 
 static inline float sampleAt(const void *data, UInt32 index, UInt32 bytes, BOOL isFloat, UInt32 fraction) {

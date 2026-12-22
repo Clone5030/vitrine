@@ -90,12 +90,15 @@ static dispatch_queue_t sg_storeQueue;
             // Spotify's quality stays as it is until the answer is in; a tick then sets it.
             _nextLooking = YES;
             NSString *title = next.trackTitle ?: @"";
+            // In milliseconds. Without it a file of the same title counts, another song's too.
+            id length = next.metadata[@"duration"];
+            double duration = [length respondsToSelector:@selector(doubleValue)] && [length doubleValue] > 0 ? [length doubleValue] / 1000 : -1;
             NSDate *prevChanged = _folderChanged;
             BOOL prevHas = _nextHas;
             dispatch_async(sg_storeQueue, ^{
                 NSDate *changed = [NSFileManager.defaultManager attributesOfItemAtPath:SGLosslessStoreDirectory() error:NULL].fileModificationDate;
                 BOOL sameFolder = !trackChanged && (changed == prevChanged || [changed isEqualToDate:prevChanged]);
-                BOOL has = sameFolder ? prevHas : SGLosslessStoreHas(nextURI, title);
+                BOOL has = sameFolder ? prevHas : SGLosslessStoreHas(nextURI, title, duration);
                 dispatch_async(dispatch_get_main_queue(), ^{
                     self->_nextLooking = NO;
                     self->_folderCheckedAt = CFAbsoluteTimeGetCurrent();
@@ -108,7 +111,8 @@ static dispatch_queue_t sg_storeQueue;
             });
         }
     }
-    if (!_nextLooking) SGLosslessLowerQuality(_nextHas);
+    // Away from 1x or with Karaoke on no file plays, so Spotify's own sound keeps its quality.
+    if (!_nextLooking) SGLosslessLowerQuality(_nextHas && SGPlayerSpeed() == 1 && !SGSingOn());
 
     if (!_path || _busy || SGLosslessPlaying()) return;
     if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingOn()) return;

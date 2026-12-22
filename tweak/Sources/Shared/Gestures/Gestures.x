@@ -101,15 +101,18 @@ static void perform(SGGestureAction action) {
 
 #pragma mark - the recognizer
 
-@interface SGGestureTarget : NSObject
+@interface SGGestureTarget : NSObject <UIGestureRecognizerDelegate>
 @end
 
 @implementation SGGestureTarget
 
+// The recognizer outlives the switch: it stays on the player once attached. Given no touch while the switch is
+// off, it takes no double tap and holds no single tap back.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)tap shouldReceiveTouch:(UITouch *)touch {
+    return SGFlag(SGKeyGestures, NO);
+}
+
 - (void)doubleTapped:(UITapGestureRecognizer *)tap {
-    // The recognizer outlives the switch: it stays on the player once attached, so the switch is
-    // read here as well and the gesture stops the moment it goes off.
-    if (!SGFlag(SGKeyGestures, NO)) return;
     // The host is the queue scrolled sideways, so a tap lands in content coordinates a few million
     // points out; its bounds origin is that scroll, and taking it off gives the point on screen.
     UIView *host = tap.view;
@@ -160,6 +163,7 @@ void SGGestureAttach(UIView *host) {
     if (!tap) {
         tap = [[UITapGestureRecognizer alloc] initWithTarget:target() action:@selector(doubleTapped:)];
         tap.numberOfTapsRequired = 2;
+        tap.delegate = target();
         [host addGestureRecognizer:tap];
         objc_setAssociatedObject(host, &kTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }

@@ -7,8 +7,9 @@ static NSString *component(NSString *value,NSString *fallback) {
     if(![value isKindOfClass:NSString.class]||!value.length)value=fallback;
     value=[[value componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:\n\r\t"]]componentsJoinedByString:@"_"];
     value=[value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    while([value hasPrefix:@"."])value=[value substringFromIndex:1];
     while([value lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>160)value=[value substringToIndex:[value rangeOfComposedCharacterSequenceAtIndex:value.length-1].location];
-    return !value.length||[value isEqual:@"."]||[value isEqual:@".."]?fallback:value;
+    return value.length?value:fallback;
 }
 static BOOL safePath(NSURL *root,NSURL *url) {
     if(!root.isFileURL||!url.isFileURL||![root.lastPathComponent isEqual:@"Pixie Exports"])return NO;

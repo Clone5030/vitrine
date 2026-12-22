@@ -164,6 +164,12 @@ static NSString *episodeKeyFor(NSString *episodeID, NSArray<NSString *> *cats) {
     return [NSString stringWithFormat:@"%@|%@", episodeID, [cats componentsJoinedByString:@","]];
 }
 
+// A stalled player still says it is playing, at speed 0 with the position held; advancing the estimate through a
+// stall would read its end as a seek back.
+static BOOL positionAdvances(SPTPlayerState *state) {
+    return state.isPlaying && !state.isPaused && !([state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed == 0);
+}
+
 static void performSeek(double targetSec) {
     id player = SGPlayer() ?: SGKaraokePlayer();
     if (player && [player respondsToSelector:@selector(seekTo:)]) {
@@ -204,6 +210,8 @@ static void performSeek(double targetSec) {
     NSTimeInterval minDuration = SGSponsorBlockMinDuration();
     BOOL respectManual = SGSponsorBlockSubSwitchEnabled(SGKeySponsorBlockRespectManual);
     double minDelay = -1.0;
+    BOOL background = UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
+    BOOL promptShowing = [SGSponsorBlockToast isPresentingPromptForSegment:_activePromptSegment];
 
     if (_activePromptSegment) {
         double delta = _activePromptSegment.end - pos;
@@ -220,7 +228,8 @@ static void performSeek(double targetSec) {
 
         BOOL manualDismissed = (respectManual && [_dismissedUUIDs containsObject:seg.uuid]);
         BOOL wantsAutoSkip = (beh == SGSponsorBlockBehaviorSkip && !manualDismissed);
-        BOOL wantsPrompt = (beh == SGSponsorBlockBehaviorPrompt || manualDismissed) && ![_promptedUUIDs containsObject:seg.uuid];
+        // No prompt is shown in the background (didBecomeActive looks again), so none is waited for there.
+        BOOL wantsPrompt = !background && (beh == SGSponsorBlockBehaviorPrompt || manualDismissed) && ![_promptedUUIDs containsObject:seg.uuid];
 
         if (pos >= seg.start && pos < seg.end) {
             double remaining = seg.end - pos;
@@ -233,7 +242,10 @@ static void performSeek(double targetSec) {
                     return 0.0;
                 }
             } else if (wantsPrompt && remaining >= 1.0) {
-                if ([SGSponsorBlockToast isPresentingUndoToast] && _lastSeekStamp > 0) {
+                if (promptShowing) {
+                    // checkAndSkip waits for the prompt on screen to go before it shows this one.
+                    if (minDelay < 0.0 || 0.5 < minDelay) minDelay = 0.5;
+                } else if ([SGSponsorBlockToast isPresentingUndoToast] && _lastSeekStamp > 0) {
                     NSTimeInterval grace = MIN(4.0, MAX(1.5, remaining - 2.0));
                     NSTimeInterval graceRemaining = grace - (now - _lastSeekStamp);
                     if (graceRemaining > 0.0) {
@@ -312,7 +324,7 @@ static void performSeek(double targetSec) {
     if (isfinite(live.duration) && live.duration > 0) {
         _episodeDuration = live.duration;
     }
-    _isPlaying = live.isPlaying && !live.isPaused;
+    _isPlaying = positionAdvances(live);
     _isLoading = NO;
     return YES;
 }
@@ -465,7 +477,7 @@ static void performSeek(double targetSec) {
     }
 
     BOOL isLoading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
-    BOOL isPlaying = state.isPlaying && !state.isPaused;
+    BOOL isPlaying = positionAdvances(state);
     double rawPos = state.isPaused ? state.positionAsOfTimestamp : state.position;
     double pos = (isfinite(rawPos) && rawPos >= 0) ? rawPos : 0.0;
     double speed = ([state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed > 0) ? state.playbackSpeed : 1.0;
