@@ -1,18 +1,24 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
 #import "Album.h"
+
+static SGModRow *drawn(SGModRow *row, SGRMiniature kind) {
+    row.thumbnail = ^UIImage *(CGSize size) { return SGRMiniatureImage(kind, size); };
+    return row;
+}
 
 UIViewController *SGRAlbumSettingsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
-            SGSwitchRow(@"Album notes", @"What Apple Music writes about an album, under its tracks, and its genre", SGRKeyAlbumNotes),
+            drawn(SGSwitchRow(@"Album notes", @"What Apple Music writes about an album, under its tracks, and its genre", SGRKeyAlbumNotes), SGRMiniatureNote),
             SGAppliesAtOnce(SGOptionRow(@"Download in Low Data Mode", nil, SGKeyMotionLowData)),
         ], @"Only the album's name is sent to Apple Music. A cover stays still in Low Power Mode."),
         SGSection(@"Tracks", @[
-            SGSwitchRow(@"Track numbers", @"The number of each track, before its title", SGRKeyAlbumTrackNumbers),
-            SGAppliesAtOnce(SGOptionRow(@"Play counts", @"How often each track was played on Spotify, under its title", SGRKeyAlbumPlayCounts)),
+            drawn(SGSwitchRow(@"Track numbers", @"The number of each track, before its title", SGRKeyAlbumTrackNumbers), SGRMiniatureTrackNumbers),
+            drawn(SGAppliesAtOnce(SGOptionRow(@"Play counts", @"How often each track was played on Spotify, under its title", SGRKeyAlbumPlayCounts)), SGRMiniaturePlayCounts),
         ]),
         SGSection(@"Hide on an album's page", @[
             SGSwitchRow(@"Repeated track artists", @"The artist under a track when it is the album's own", SGRKeyAlbumHideTrackArtists),

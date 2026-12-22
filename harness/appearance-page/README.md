@@ -15,6 +15,14 @@ Make a simulator of your own (`xcrun simctl create`) and address it by UDID. `ma
 color sheet moved, confirmed or closed, a font file handed to the import as Files would, and `dump`, which logs the
 stored keys, the color in effect, what the launch would register for the font and what every row reads.
 
+`albums` opens the redesign's Albums page (rows with thumbnails) and `pictures` a page of four and six picture
+cards, the second row waiting on a switch; `narrow` makes the window 375 pt wide. `card=<section>.<row>:<n>` taps a
+card, `show=<section>.<row>` scrolls to a row and `toggle=<section>.<row>` flips a switch. The log says `drew` for
+each picture drawn, which should be once each.
+
+    xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness redesign card=1.3:0
+    xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness pictures narrow toggle=0.1 card=0.2:4
+
 2026-10-05, iPhone 17 Pro on iOS 27.0 (before Apple Music (Classic) was added and Custom moved to index 3): an old Apple Music red reads Apple Music, an old #123456 reads Custom, nothing
 stored reads Spotify (native) or Custom #37F200 (redesign); Custom → Spotify → Custom brings #123456 back; the sheet's
 close keeps the color, its checkmark stores it as Custom; a text file named .ttf is refused with nothing stored;

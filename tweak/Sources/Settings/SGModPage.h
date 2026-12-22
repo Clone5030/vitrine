@@ -1,8 +1,8 @@
 // A page of sections of rows, the shape of every feature's settings page.
 #import "SGPage.h"
 
-// A row is a switch when it has a key, a link to another page when it has a page and a slider when it has
-// a number. A flag row
+// A row is a switch when it has a key, a link to another page when it has a page, a slider when it has
+// a number and a strip of picture cards when it has a picture. A flag row
 // switches one of Spotify's remote-config flags: on forces it (off for a forceOff row, which is how
 // a flag Spotify ships on is turned off), the switch off leaves Spotify's own value. A row
 // with a value reads one out on the right and is asked again while the page is open; a page row
@@ -61,6 +61,17 @@
 @property (nonatomic, copy) NSString *(^format)(double value);
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
+// A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.
+@property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
+// A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
+@property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
+// `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.
+@property (nonatomic) BOOL slowPicture;
+// What `thumbnail` and `picture` have drawn for this row, so each is drawn once.
+@property (nonatomic, readonly) NSMutableDictionary<NSString *, UIImage *> *drawn;
+// The row's own cell, asked for each time the row is drawn, in place of everything else the page would draw. The cell
+// sizes itself with constraints.
+@property (nonatomic, copy) UITableViewCell *(^cell)(UITableView *table);
 // A small rounded square of this color before the row's value.
 @property (nonatomic, copy) UIColor *(^swatch)(void);
 // A segmented row's (SGSegmentRow): its segment names, index getter and setter, and optional color picker action.
@@ -136,6 +147,11 @@ SGModRow *SGSliderRow(NSString *title, NSString *subtitle, double minimum, doubl
 // A setting picked from a segmented control under the row's title, with an optional color swatch button.
 SGModRow *SGSegmentRow(NSString *title, NSString *subtitle, NSArray<NSString *> *segments,
                        NSInteger (^get)(void), void (^set)(NSInteger index));
+// A setting with a few looks, picked by its picture: the title over one card for each choice, `picture` drawn on
+// it and its name under it, a ring round the one `get` answers. Two to four fit across the smallest iPhone; more
+// scroll sideways. A tap stores through `set`; a row that needs a restart is counted without `set` doing it.
+SGModRow *SGPictureRow(NSString *title, NSArray<NSString *> *choices, NSInteger (^get)(void), void (^set)(NSInteger index),
+                       UIImage *(^picture)(NSInteger index, CGSize size));
 // A setting picked from a short list without leaving the page: the value is a button whose pull-down menu
 // lists `choices`, a checkmark against the one `value` reads, and picking one runs `chosen` with its index,
 // after which the page reads every row again.

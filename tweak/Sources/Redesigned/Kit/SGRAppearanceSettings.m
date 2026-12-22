@@ -4,6 +4,7 @@
 #import "SGRAccent.h"
 #import "SGRGlassLook.h"
 #import "SGRHeaderInfo.h"
+#import "SGRMiniatures.h"
 
 // The preset is read off the color stored, so the hooks keep the one key they read and a color set before
 // presets existed stays in effect: Apple Music's current blue reads as Apple Music, its classic red as Apple
@@ -63,6 +64,18 @@ static void choosePreset(NSInteger index) {
     if (next != current) setAccent(next);
 }
 
+// Full bleed covers (SGRHeaderInfo.h) as the two looks it chooses between: index 0 is off, the square cover.
+static SGModRow *coverRow(void) {
+    SGModRow *row = SGPictureRow(@"Cover", @[@"Square", @"Full width"], ^NSInteger { return SGEnabled(SGRKeyFullBleedCovers); },
+                                 ^(NSInteger index) { SGSetEnabled(SGRKeyFullBleedCovers, index == 1); },
+                                 ^UIImage *(NSInteger index, CGSize size) {
+        return SGRMiniatureImage(index == 1 ? SGRMiniatureFullCover : SGRMiniatureSquareCover, size);
+    });
+    row.subtitle = @"An animated cover still fills the top";
+    row.searchTerms = @[@"Full bleed covers"];   // the setting's name while it was a switch
+    return row;
+}
+
 // The redesign's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in effect,
 // which opens the picker; a color stored from there is Custom. AMOLED has no row: the redesign is always black.
 NSArray<SGModRow *> *SGRAppearanceRows(void) {
@@ -79,8 +92,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGWithSymbol(menu, @"paintpalette"),
         SGWithSymbol(colour, @"eyedropper"),
         SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
-        SGWithSymbol(SGSwitchRow(@"Full bleed covers", @"Album and playlist covers across the top. Off, a square cover; "
-                                 @"an animated cover still fills the top", SGRKeyFullBleedCovers), @"photo"),
+        coverRow(),
     ] mutableCopy];
     // From iOS 26 the system draws the glass itself, so the switch gets no row.
     if (SGBelowiOS26()) [rows addObject:legacyGlassRow()];

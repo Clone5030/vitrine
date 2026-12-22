@@ -9,7 +9,7 @@
                                 translations of the settings pages (SGLanguage.h, Languages/)
     tweak/Sources/Headers/      reverse-engineered Spotify classes, one header each, only the selectors used
     tweak/Sources/Settings/     the Mod Settings framework: SGPage (a page on Spotify's stack), SGModPage (sections
-                                of rows: switches, choices, sliders, links, rows shown only while a choice
+                                of rows: switches, choices, picture cards, sliders, links, rows shown only while a choice
                                 asks for them, and rows grayed out while the switch they wait on is off, a tap
                                 on one nudging that switch, a preview pinned over them), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch,
@@ -985,8 +985,8 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Its cover is always the square the Library's Local Files has, whatever Full bleed covers
-                  says, because podcast artwork carries the name up to its edges; Spotify loads it small, so the large one is asked for by the
+                  they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
+                  choice says, because podcast artwork carries the name up to its edges; Spotify loads it small, so the large one is asked for by the
                   show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
                   trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
                   a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by
@@ -1585,7 +1585,8 @@ build. On the simulator that is under
    Spotify's paint, and end with `%ctor { %init; SGRequireClasses(@[...]); }`, gated first on the layer's look
    (`SGNativeUI()` or `SGRedesignedUI()`) in Native/ and Redesigned/.
 4. Add `<Feature>Settings.m` returning an `SGModPage` of `SGSection`s of `SGSwitchRow`/`SGHideRow`/
-   `SGFlagRow`/`SGChoiceRow`/`SGSliderRow` (Settings/SGModPage.h), and put it on the page of the part of
+   `SGFlagRow`/`SGChoiceRow`/`SGSliderRow` (Settings/SGModPage.h; an option that is easier to see than to read
+   is an `SGPictureRow` of drawn cards, or carries a small drawing in the row's `thumbnail`), and put it on the page of the part of
    Spotify it changes in `App/Pages.m` or `App/ModSettings.x`. Write its text in English and add each line to
    every table in `Core/Languages/`. Rows from SGModPage.h are translated when drawn; text the feature draws itself
    goes through `SGL()` (see App language). A setting read once at launch counts in the restart bar (see Mod Settings):

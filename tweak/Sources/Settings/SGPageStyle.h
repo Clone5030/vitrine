@@ -20,6 +20,7 @@ BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's va
 // A slider row's text, laid out by hand: the title with its value at the trailing edge, or at the accessibility
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
+CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width);   // wrapped at `width`, 0 for no text
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
 // Takes the rows' title font off Spotify's own settings list or side drawer, once for each, for the Mod Settings row

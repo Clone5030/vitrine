@@ -26,7 +26,7 @@ BOOL SGAccessibilityTextSize(void) {
     return UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory);
 }
 
-static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
+CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width) {
     if (!text.length) return 0;
     return ceil([text boundingRectWithSize:CGSizeMake(MAX(1, width), CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
                                 attributes:@{NSFontAttributeName: font} context:nil].size.height);
@@ -34,8 +34,8 @@ static CGFloat textHeight(NSString *text, UIFont *font, CGFloat width) {
 
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width) {
     CGFloat line = ceil(SGTitleFont().lineHeight);
-    CGFloat height = SGAccessibilityTextSize() ? textHeight(title, SGTitleFont(), width) + line : line;
-    return height + textHeight(subtitle, SGSubtitleFont(), width);
+    CGFloat height = SGAccessibilityTextSize() ? SGTextHeight(title, SGTitleFont(), width) + line : line;
+    return height + SGTextHeight(subtitle, SGSubtitleFont(), width);
 }
 
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width) {
@@ -44,7 +44,7 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     title.numberOfLines = stacked ? 0 : 1;
     value.textAlignment = stacked ? NSTextAlignmentNatural : NSTextAlignmentRight;
     if (stacked) {
-        CGFloat height = textHeight(title.text, title.font, width);
+        CGFloat height = SGTextHeight(title.text, title.font, width);
         title.frame = CGRectMake(x, y, width, height);
         y += height;
         value.frame = CGRectMake(x, y, width, line);
@@ -57,7 +57,7 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     y += line;
     if (subtitle && !subtitle.hidden && subtitle.text.length) {
         subtitle.numberOfLines = 0;
-        CGFloat height = textHeight(subtitle.text, subtitle.font, width);
+        CGFloat height = SGTextHeight(subtitle.text, subtitle.font, width);
         subtitle.frame = CGRectMake(x, y, width, height);
         y += height;
     }
