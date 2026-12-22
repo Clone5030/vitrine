@@ -201,6 +201,8 @@ const char *const SGLanguage_vi[] = {
     "Apart, on the right", "Tách riêng, bên phải",
     "API key", "Khóa API",
     "App icon", "Biểu tượng ứng dụng",
+    "AI badges", "Huy hiệu AI",
+    "Spotify's own labels on AI artists and in song credits", "Nhãn của chính Spotify trên nghệ sĩ AI và trong phần ghi công bài hát",
     "App language", "Ngôn ngữ ứng dụng",
     "Appearance", "Giao diện",
     "Appears on", "Xuất hiện trong",

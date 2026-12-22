@@ -11,5 +11,9 @@ extern const NSUInteger SGFlagCount;
 
 UIViewController *SGAllFlagsPage(void);
 UIViewController *SGLabsPage(void);
-@class SGModSection;
+@class SGModSection, SGModRow;
 SGModSection *SGDJLabsSection(void);
+
+// Spotify's labels for AI artists and AI in song credits (AIBadges.m). Off until switched on, read at launch.
+#define SGKeyAIBadges @"spotifyglass.aiBadges"
+SGModRow *SGAIBadgesRow(void);

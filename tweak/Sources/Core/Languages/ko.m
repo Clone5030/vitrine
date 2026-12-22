@@ -201,6 +201,8 @@ const char *const SGLanguage_ko[] = {
     "Apart, on the right", "오른쪽에 따로",
     "API key", "API 키",
     "App icon", "앱 아이콘",
+    "AI badges", "AI 배지",
+    "Spotify's own labels on AI artists and in song credits", "AI 아티스트와 곡 크레딧에 표시되는 Spotify 자체 라벨",
     "App language", "앱 언어",
     "Appearance", "외관",
     "Appears on", "참여 앨범",

@@ -201,6 +201,8 @@ const char *const SGLanguage_ja[] = {
     "Apart, on the right", "右側に分けて表示",
     "API key", "APIキー",
     "App icon", "アプリアイコン",
+    "AI badges", "AIバッジ",
+    "Spotify's own labels on AI artists and in song credits", "AIアーティストと曲のクレジットに付くSpotify独自のラベル",
     "App language", "アプリの言語",
     "Appearance", "外観",
     "Appears on", "参加作品",

@@ -118,12 +118,13 @@ SGModRow *SGRedesignedUIRow(void) {
     return SGWithTile(redesign, @"sparkles", UIColor.systemIndigoColor);
 }
 
-// The stored look's own rows, then the font and the app icon, which work under either look on any iOS.
+// The stored look's own rows, then the font, the app icon and the AI badges, which work under either look on any iOS.
 // Redesigned UI itself leads Mod Settings' main page.
 UIViewController *SGAppearancePage(void) {
     NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
     SGModRow *icon = SGAppIconRow();
     if (icon) [everywhere addObject:icon];
+    [everywhere addObject:SGAIBadgesRow()];
     NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, SGRedesignedUIStored() ? SGRAppearanceRows() : SGNativeAppearanceRows()),
     ] mutableCopy];

@@ -202,6 +202,8 @@ const char *const SGLanguage_ru[] = {
     "Apart, on the right", "Отдельно справа",
     "API key", "API-ключ",
     "App icon", "Иконка приложения",
+    "AI badges", "Метки ИИ",
+    "Spotify's own labels on AI artists and in song credits", "Собственные метки Spotify у ИИ-артистов и в сведениях о песне",
     "App language", "Язык интерфейса",
     "Appearance", "Оформление",
     "Appears on", "Встречается в",

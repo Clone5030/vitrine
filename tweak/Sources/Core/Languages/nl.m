@@ -201,6 +201,8 @@ const char *const SGLanguage_nl[] = {
     "Apart, on the right", "Apart, rechts",
     "API key", "API-sleutel",
     "App icon", "Appicoon",
+    "AI badges", "AI-badges",
+    "Spotify's own labels on AI artists and in song credits", "Spotify's eigen labels bij AI-artiesten en in de credits van nummers",
     "App language", "Taal van de app",
     "Appearance", "Weergave",
     "Appears on", "Verschijnt op",

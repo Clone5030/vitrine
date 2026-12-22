@@ -201,6 +201,8 @@ const char *const SGLanguage_fr[] = {
     "Apart, on the right", "À part, à droite",
     "API key", "Clé API",
     "App icon", "Icône de l'app",
+    "AI badges", "Badges IA",
+    "Spotify's own labels on AI artists and in song credits", "Les mentions de Spotify sur les artistes IA et dans les crédits des titres",
     "App language", "Langue de l'app",
     "Appearance", "Apparence",
     "Appears on", "Apparaît sur",

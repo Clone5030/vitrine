@@ -1,6 +1,7 @@
 #import <objc/message.h>
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Core/SGCore.h"
+#import "Shared/Navigation/TabItems.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
 
@@ -548,7 +549,8 @@ void SGRReleaseContent(UICollectionViewCell *cell) {
 
 // The way a tap on Spotify's own button would fire it: the first control under it, through the actions
 // it registered, and through accessibility for an Encore control that reads its touches from a gesture
-// recognizer instead -- which is every one of Spotify's own Swift controls.
+// recognizer instead -- which is every one of Spotify's own Swift controls. A plain view with a tap on it (the artist's
+// AI Persona badge) does not answer accessibility, so its recognizer is fired.
 void SGRActivate(UIView *source) {
     if (!source) return;
     UIControl *control = (UIControl *)SGFirstView(source, ^BOOL(UIView *v) {
@@ -563,7 +565,8 @@ void SGRActivate(UIView *source) {
         [logged addObject:name];
         SGLog(@"redesign kit: %@ fired through accessibility", name);
     }
-    [target accessibilityActivate];
+    // Only a plain view, which does nothing when activated: a control that acted and answered NO would act twice.
+    if (![target accessibilityActivate] && [target class] == UIView.class) fireTapRecognizers(target);
 }
 
 BOOL SGRFire(UIControl *control) {

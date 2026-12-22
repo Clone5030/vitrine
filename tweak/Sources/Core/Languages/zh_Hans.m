@@ -201,6 +201,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Apart, on the right", "单独放在右侧",
     "API key", "API 密钥",
     "App icon", "App 图标",
+    "AI badges", "AI 标识",
+    "Spotify's own labels on AI artists and in song credits", "Spotify 自带的标签，显示在 AI 艺人和歌曲制作信息中",
     "App language", "App 语言",
     "Appearance", "外观",
     "Appears on", "参与作品",

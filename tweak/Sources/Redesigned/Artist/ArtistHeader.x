@@ -388,8 +388,12 @@ static void applyHeader(UIView *header, BOOL full) {
     objc_setAssociatedObject(header, &kSizeKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *bar = keepBar(header);
+    // Spotify's "AI Persona", in a plain view that has the tap; there only for such an artist, with Spotify's flag on
+    // (Shared/Flags/AIBadges.m). Looked for here, not through the whole header: this runs on every step of a scroll.
+    UIView *badge = nil;
     for (UIView *sub in header.subviews) {
         if (sub != bar) blank(sub);
+        if (!badge && [sub.subviews.firstObject.accessibilityIdentifier isEqualToString:@"ImageHeaderView.AiPersonaBadge"]) badge = sub;
     }
 
     SGRHeaderInfo *info = objc_getAssociatedObject(container, &kInfoKey);
@@ -439,7 +443,9 @@ static void applyHeader(UIView *header, BOOL full) {
     UIView *title = SGRFindByIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey);
     UIView *listeners = SGRFindByIdentifier(header, @"Components.Header.UI.Metadata", &kMetaKey);
     NSString *name = firstText(title) ?: firstText(bar);
-    full |= [info showTitle:name creator:nil length:firstText(listeners) about:nil];
+    // The badge on the line under the name; a tap opens Spotify's explanation of it.
+    full |= [info showTitle:name creator:firstText(badge) length:firstText(listeners) about:nil];
+    [info showCreatorLink:badge];
     // Play's glyph and word are drawn in the field's color, which lands whenever the photo's has been read.
     UIColor *fieldColor = SGRArtistFieldColor(container);
     full |= ![fieldColor isEqual:info.handedPlayColor];
