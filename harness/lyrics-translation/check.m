@@ -19,6 +19,7 @@ SGModRow *SGOptionRow(NSString *t, NSString *s, NSString *k) { return nil; }
 SGModRow *SGSwitchRow(NSString *t, NSString *s, NSString *k) { return nil; }
 id SGKaraokeTrackFor(NSString *trackID) { return nil; }
 UIViewController *SGTopController(void) { return nil; }
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {}
 SGModRow *SGMenuRow(NSString *t, NSArray<NSString *> *c, NSString *(^v)(void), void (^ch)(NSInteger)) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
 BOOL SGFlag(NSString *key, BOOL fallback) {

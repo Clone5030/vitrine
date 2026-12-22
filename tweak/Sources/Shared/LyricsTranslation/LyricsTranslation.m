@@ -166,7 +166,7 @@ static NSString *geminiAnswer(NSDictionary *reply, NSString *speaker, NSString *
 }
 
 // A server URL as typed or stored: http or https with a host, no user, password or query (which could carry a
-// secret into the log and the key row), and without /chat/completions if it was pasted whole.
+// secret into the log and the messages), and without /chat/completions if it was pasted whole.
 NSString *SGAIServerIn(NSString *text) {
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSURLComponents *url = trimmed.length ? [NSURLComponents componentsWithString:trimmed] : nil;
@@ -374,21 +374,27 @@ static NSString *storedSecret(const SGAIProvider *p, NSString *account) {
     return value;
 }
 
-static void storeSecret(const SGAIProvider *p, NSString *account, NSString *value) {
-    SecItemDelete((__bridge CFDictionaryRef)keyQuery(p, account));
+// errSecSuccess once `value` is kept, or gone when it is nil. A stored value is changed in place: deleted first, a
+// value that iOS then turns down would leave a key with no server, which is OpenAI's.
+static OSStatus storeSecret(const SGAIProvider *p, NSString *account, NSString *value) {
+    NSDictionary *query = keyQuery(p, account);
     NSString *cacheKey = secretCacheKey(p, account);
-    os_unfair_lock_lock(&sg_secretLock);
-    if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
     if (!value.length) {
+        OSStatus deleted = SecItemDelete((__bridge CFDictionaryRef)query);
+        os_unfair_lock_lock(&sg_secretLock);
+        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
         sg_secretCache[cacheKey] = NSNull.null;
         os_unfair_lock_unlock(&sg_secretLock);
-        return;
+        return deleted == errSecItemNotFound ? errSecSuccess : deleted;
     }
-    os_unfair_lock_unlock(&sg_secretLock);
-    NSMutableDictionary *item = [keyQuery(p, account) mutableCopy];
-    item[(__bridge id)kSecValueData] = [value dataUsingEncoding:NSUTF8StringEncoding];
-    item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    OSStatus status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    NSDictionary *kept = @{(__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
+                           (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
+    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)kept);
+    if (status == errSecItemNotFound) {
+        NSMutableDictionary *item = [query mutableCopy];
+        [item addEntriesFromDictionary:kept];
+        status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    }
     if (status != errSecSuccess) {
         SGLog(@"ai: the %@ %@ could not be kept (%d)", p->tag, account, (int)status);
         os_unfair_lock_lock(&sg_secretLock);
@@ -396,9 +402,11 @@ static void storeSecret(const SGAIProvider *p, NSString *account, NSString *valu
         os_unfair_lock_unlock(&sg_secretLock);
     } else {
         os_unfair_lock_lock(&sg_secretLock);
+        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
         sg_secretCache[cacheKey] = [value copy];
         os_unfair_lock_unlock(&sg_secretLock);
     }
+    return status;
 }
 
 
@@ -1484,15 +1492,16 @@ static void fetchGeminiModels(void);
 static void askForKey(void) {
     const SGAIProvider *p = chosen();
     BOOL server = isOpenAI(p), stored = storedSecret(p, kKeyAccount) != nil;
-    NSString *message = [p->keyNote stringByAppendingString:@"\n\nCopy the key, then tap Paste Key."];
+    NSString *how = stored ? @"A key is saved. To replace it, copy the new key, then tap Paste Key." : @"Copy the key, then tap Paste Key.";
+    NSString *message = [NSString stringWithFormat:@"%@\n\n%@", p->keyNote, how];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%@ API key", p->name]
                                                                    message:message preferredStyle:UIAlertControllerStyleAlert];
     alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // over the dark settings, whatever the system's
     __weak UIAlertController *weakAlert = alert;
-    void (^saveServer)(void) = ^{
-        if (!server) return;
+    OSStatus (^saveServer)(void) = ^OSStatus {
+        if (!server) return errSecSuccess;
         NSString *url = SGAIServerIn(weakAlert.textFields.firstObject.text);
-        storeSecret(p, kServerAccount, [url isEqualToString:kOpenAIDefaultURL] ? nil : url);
+        return storeSecret(p, kServerAccount, [url isEqualToString:kOpenAIDefaultURL] ? nil : url);
     };
     UIAlertAction *paste = [UIAlertAction actionWithTitle:@"Paste Key" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         // A key copied with the quotes around it, as from a code sample, is turned down as it stands.
@@ -1501,16 +1510,17 @@ static void askForKey(void) {
         UIPasteboard *board = UIPasteboard.generalPasteboard;
         NSString *key = [board.string stringByTrimmingCharactersInSet:around];
         if (!key.length || [key rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound) {
-            UIAlertController *none = [UIAlertController alertControllerWithTitle:@"No key on the clipboard"
-                                                                          message:@"Copy the API key, then tap Paste Key again."
-                                                                   preferredStyle:UIAlertControllerStyleAlert];
-            none.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-            [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
-            [SGTopController() presentViewController:none animated:YES completion:nil];
+            // Refused at iOS's paste prompt, the text reads as nil while the clipboard still says it has some.
+            if (!key && board.hasStrings) SGShowNotice(nil, @"The key was not pasted", @"iOS did not let Spotify read the clipboard. Tap Paste Key again, then Allow Paste.");
+            else SGShowNotice(nil, @"No key on the clipboard", @"Copy the API key, then tap Paste Key again.");
             return;
         }
-        saveServer();
-        storeSecret(p, kKeyAccount, key);
+        OSStatus status = saveServer();
+        if (status == errSecSuccess) status = storeSecret(p, kKeyAccount, key);
+        if (status != errSecSuccess) {
+            SGShowNotice(nil, @"The key was not saved", [NSString stringWithFormat:@"iOS could not keep it (error %d). It is still on the clipboard.", (int)status]);
+            return;
+        }
         if ([p->tag isEqualToString:@"gemini"]) fetchGeminiModels();
         
         // Left on the clipboard, Universal Clipboard would hand the key on to the user's other devices.
@@ -1910,7 +1920,7 @@ NSArray<SGModRow *> *SGAITranslatorRows(void) {
     SGModRow *key = SGStatActionRow(@"API key", @"Translate any song from the lyrics' corner menu", ^NSString *{
         const SGAIProvider *p = chosen();
         if (!storedSecret(p, kKeyAccount)) return @"Off";
-        return isOpenAI(p) ? serverHost() ?: @"Server not usable" : @"Set";
+        return isOpenAI(p) && !serverHost() ? @"Server not usable" : @"Set";
     }, ^{ askForKey(); });
     SGModRow *prompt = SGStatActionRow(@"Translation prompt", @"What the AI translator is told to do with a song's lines",
                                        ^NSString *{ return storedString(SGKeyAIPrompt) ? @"Edited" : @"Default"; }, ^{
