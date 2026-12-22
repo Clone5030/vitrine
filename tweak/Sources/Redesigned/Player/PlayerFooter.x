@@ -528,7 +528,7 @@ static void standInForConnect(UIImageView *drawn, NSString *connectName) {
     if (!glyph) return;
     if (![sg_connectViews containsObject:drawn]) [sg_connectViews addObject:drawn];
     BOOL handled = takeConnectImage(drawn);
-    if (!made) SGRObserveImage(drawn, ^(UIImageView *view) { takeConnectImage(view); });
+    if (!made) SGRObserveImage(drawn, NULL, ^(UIImageView *view) { takeConnectImage(view); });
     if (!handled && (!made || nameChanged)) {
         BOOL lit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
         UIColor *ink = objc_getAssociatedObject(drawn, &kConnectInkKey);

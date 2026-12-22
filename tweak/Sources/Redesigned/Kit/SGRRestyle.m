@@ -230,14 +230,19 @@ void SGRMonospacedDigits(UILabel *label) {
 
 // Only the views that asked: everything else of the class carrying the override goes straight back out.
 static void reportImage(UIImageView *view) {
-    void (^block)(UIImageView *) = objc_getAssociatedObject(view, &kImageObserverKey);
-    if (block) block(view);
+    NSDictionary<NSValue *, void (^)(UIImageView *)> *blocks = objc_getAssociatedObject(view, &kImageObserverKey);
+    for (void (^block)(UIImageView *) in blocks.allValues) block(view);
 }
 
-BOOL SGRObserveImage(UIImageView *view, void (^changed)(UIImageView *view)) {
+BOOL SGRObserveImage(UIImageView *view, const void *key, void (^changed)(UIImageView *view)) {
     if (![view isKindOfClass:UIImageView.class]) return NO;
-    BOOL first = objc_getAssociatedObject(view, &kImageObserverKey) == nil;
-    objc_setAssociatedObject(view, &kImageObserverKey, changed, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    NSMutableDictionary<NSValue *, void (^)(UIImageView *)> *blocks = objc_getAssociatedObject(view, &kImageObserverKey);
+    BOOL first = blocks == nil;
+    if (first) {
+        blocks = [NSMutableDictionary dictionary];
+        objc_setAssociatedObject(view, &kImageObserverKey, blocks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    blocks[[NSValue valueWithPointer:key]] = changed;
     BOOL kept = adopt(view, "SGRImageObserved_", ^(Class subclass, Class original) {
         addOverride(subclass, original, @selector(setImage:), ^(UIImageView *self, UIImage *image) {
             struct objc_super parent = {self, original};
@@ -526,6 +531,19 @@ static void clearPaint(UIView *view, UIView *cell, CGFloat wide) {
 void SGRClearCellPaint(UIView *cell) {
     if (!cell) return;
     clearPaint(cell, cell, cell.bounds.size.width * kPaintedShare);
+}
+
+BOOL SGRHoldContent(UICollectionViewCell *cell, CGRect frame) {
+    UIView *content = cell.contentView;
+    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
+    if (CGRectEqualToRect(content.frame, frame)) return NO;
+    content.frame = frame;
+    return YES;
+}
+
+void SGRReleaseContent(UICollectionViewCell *cell) {
+    cell.contentView.autoresizingMask |= UIViewAutoresizingFlexibleHeight;
+    cell.contentView.frame = cell.bounds;
 }
 
 // The way a tap on Spotify's own button would fire it: the first control under it, through the actions

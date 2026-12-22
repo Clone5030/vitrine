@@ -347,7 +347,7 @@ static char kInfoGlassKey, kInfoDimKey;
     if (source != _pictureSource) {
         _pictureSource = source;
         __weak SGRHeaderInfo *weakSelf = self;
-        if (source) SGRObserveImage(source, ^(UIImageView *view) {
+        if (source) SGRObserveImage(source, NULL, ^(UIImageView *view) {
             SGRHeaderInfo *info = weakSelf;
             if (info && view == info->_pictureSource) [info sgr_takePicture:view.image];
         });

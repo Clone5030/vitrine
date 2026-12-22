@@ -254,7 +254,7 @@ static NSString *artistIDOf(UIView *header) {
     if (_artwork == source) return;
     _artwork = source;
     __weak SGRArtistHero *weakSelf = self;
-    SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeArtwork:view late:YES]; });
+    SGRObserveImage(source, NULL, ^(UIImageView *view) { [weakSelf takeArtwork:view late:YES]; });
 }
 
 // The mean luminance of the band of `image` the scrim covers, as the hero shows it (aspect fill, the top of a picture

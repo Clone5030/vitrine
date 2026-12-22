@@ -284,7 +284,7 @@ static BOOL findBarButtons(UIView *bar) {
         if (![inner isKindOfClass:UIImageView.class] || objc_getAssociatedObject(inner, &kObservedKey)) return;
         objc_setAssociatedObject(inner, &kObservedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         // The tint set back reports too, and stops there: the image is the tint made for this cover.
-        SGRObserveImage((UIImageView *)inner, ^(UIImageView *changed) { paintImageView(changed); });
+        SGRObserveImage((UIImageView *)inner, NULL, ^(UIImageView *changed) { paintImageView(changed); });
     });
     return foundConnect || foundLike;
 }

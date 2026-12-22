@@ -23,7 +23,6 @@
 
 // Home's wash is 480pt tall (HomeHeader.x).
 static const CGFloat kWashHeight = 480;
-static NSString *const kListIdentifier = @"search.results";
 
 @interface SGRSearchWash : UIView
 @end
@@ -71,7 +70,7 @@ static UIImage *coverIn(UIView *cell, void (^changed)(UIImageView *view)) {
     SGForEachView(cell, ^(UIView *v) {
         if (![v isKindOfClass:UIImageView.class]) return;
         // A picture that lands later lays nothing out, so each image view tells of it.
-        SGRObserveImage((UIImageView *)v, changed);
+        SGRObserveImage((UIImageView *)v, &kCellKey, changed);
         UIImage *image = ((UIImageView *)v).image;
         if (!found && image.size.width >= 40 && image.size.height >= 40) found = image;
     });
@@ -157,7 +156,7 @@ SGModRow *SGRSearchResultColorRow(void) {
     SGRPassView(list, ^(UIView *view) {
         // The page a filter chip shows (FilterSERPViewController) has the same list with no identifier of its own;
         // its page's view carries the name.
-        if ([view.accessibilityIdentifier isEqualToString:kListIdentifier] ||
+        if ([view.accessibilityIdentifier isEqualToString:SGRSearchResultsIdentifier] ||
             [view.superview.accessibilityIdentifier isEqualToString:@"FilterSERPViewController"]) refresh((UICollectionView *)view, YES);
     });
     Class cell = SGRSwiftClass(@"Element_List", @"CollectionViewCell");

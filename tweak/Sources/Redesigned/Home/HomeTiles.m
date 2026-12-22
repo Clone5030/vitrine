@@ -282,7 +282,7 @@ void SGRHomeStyleTile(UIView *tile) {
     if (!cover) return;
     __weak UIView *weakTile = tile;
     // The block is replaced on every pass, so a cover taken into another tile tells the tile it is in now.
-    SGRObserveImage(cover, ^(UIImageView *view) {
+    SGRObserveImage(cover, NULL, ^(UIImageView *view) {
         UIView *strongTile = weakTile;
         if (strongTile && [view isDescendantOfView:strongTile]) refresh(strongTile);
     });

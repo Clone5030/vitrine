@@ -189,7 +189,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     if (_cover == source) return;
     _cover = source;
     __weak SGRPlaylistHero *weakSelf = self;
-    SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
+    SGRObserveImage(source, NULL, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
 }
 
 // Spotify loads the artwork at the size the cover square is asking for, and the square shrinks as the

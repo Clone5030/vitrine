@@ -161,7 +161,7 @@ static UIFont *capsuleFont(void) {
         _watchedGlyph = glyph;
         __weak SGRPlayCapsule *weakSelf = self;
         __weak UIView *weakSource = source;
-        SGRObserveImage(glyph, ^(UIImageView *view) {
+        SGRObserveImage(glyph, NULL, ^(UIImageView *view) {
             if (weakSelf && weakSource) [weakSelf feedFrom:weakSource];
         });
     }
@@ -456,7 +456,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         _watchedGlyph = glyph;
         __weak SGRMirrorButton *weakSelf = self;
         __weak UIView *weakSource = source;
-        SGRObserveImage(glyph, ^(UIImageView *view) {
+        SGRObserveImage(glyph, NULL, ^(UIImageView *view) {
             if (weakSelf && weakSource) [weakSelf feedFrom:weakSource];
         });
     }

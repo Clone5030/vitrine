@@ -572,7 +572,7 @@ static void *kReadyContext = &kReadyContext;
     if (_cover == source) return;
     _cover = source;
     __weak SGRAlbumHero *weakSelf = self;
-    SGRObserveImage(source, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
+    SGRObserveImage(source, NULL, ^(UIImageView *view) { [weakSelf takeCover:view late:YES]; });
 }
 
 // `late` is a cover that arrived after the header had laid out -- an album opened for the first time, whose

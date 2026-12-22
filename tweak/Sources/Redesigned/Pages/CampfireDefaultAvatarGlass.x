@@ -68,7 +68,7 @@ static void dressDefault(UIView *stack) {
     if (source && !objc_getAssociatedObject(source, &kFallbackImageWatch)) {
         objc_setAssociatedObject(source, &kFallbackImageWatch, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak UIView *weakStack = stack;
-        SGRObserveImage(source, ^(UIImageView *changed) {
+        SGRObserveImage(source, NULL, ^(UIImageView *changed) {
             if (weakStack.window) dressDefault(weakStack);
         });
     }

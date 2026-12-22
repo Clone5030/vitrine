@@ -105,6 +105,8 @@ static UIViewController *modSettingsPage(void) {
                 SGHideRow(@"Bottom Search", @"Moves the search field to the bottom tab bar.", SGRKeyBottomSearch),
                 SGRSearchCodesRow(),
                 SGRSearchResultColorRow(),
+                SGRSearchTopCardRow(),
+                SGRSearchCompletionRow(),
             ]),
         ] footer:nil];
     });
