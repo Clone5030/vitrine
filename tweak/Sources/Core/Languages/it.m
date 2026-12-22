@@ -1272,6 +1272,8 @@ const char *const SGLanguage_it[] = {
     "You won't be able to play content when you're offline on this device. All your downloads will be removed.", "Non potrai riprodurre contenuti offline su questo dispositivo. Tutti i tuoi download verranno rimossi.",
     "Your fonts", "I tuoi caratteri",
     "Your Library takes the color of the song in the player", "La tua libreria prende il colore del brano nel player",
+    "Glass playlist chips", "Pulsanti playlist in vetro",
+    "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "I generi in Brani che ti piacciono e Aggiungi, Mixa e Modifica di una playlist su Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "La tua musica resta. I download dei testi in attesa si fermeranno. Potrai scaricare di nuovo i testi.",
     "Your nod is learned. Next, five shakes.", "Il tuo cenno è stato imparato. Ora cinque scosse.",
     "Your order, hidden tabs and tabs you add", "Il tuo ordine, schede nascoste e schede che aggiungi",

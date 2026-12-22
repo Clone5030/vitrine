@@ -1272,6 +1272,8 @@ const char *const SGLanguage_vi[] = {
     "You won't be able to play content when you're offline on this device. All your downloads will be removed.", "Bạn sẽ không thể phát nội dung khi ngoại tuyến trên thiết bị này. Tất cả bản tải xuống sẽ bị xóa.",
     "Your fonts", "Phông chữ của bạn",
     "Your Library takes the color of the song in the player", "Thư viện lấy màu của bài hát trong trình phát",
+    "Glass playlist chips", "Chip playlist bằng kính",
+    "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "Các thể loại trong Bài hát đã thích và nút Thêm, Mix, Chỉnh sửa của playlist trên Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "Nhạc của bạn vẫn còn. Các lượt tải lời bài hát đang chờ sẽ dừng lại. Bạn có thể tải lại lời bài hát.",
     "Your nod is learned. Next, five shakes.", "Đã học xong cử chỉ gật của bạn. Tiếp theo, năm lần lắc đầu.",
     "Your order, hidden tabs and tabs you add", "Thứ tự của bạn, tab đã ẩn và tab bạn thêm",

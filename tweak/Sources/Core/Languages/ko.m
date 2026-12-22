@@ -1272,6 +1272,8 @@ const char *const SGLanguage_ko[] = {
     "You won't be able to play content when you're offline on this device. All your downloads will be removed.", "이 기기에서 오프라인일 때 콘텐츠를 재생할 수 없게 됩니다. 다운로드한 항목은 모두 삭제됩니다.",
     "Your fonts", "내 글꼴",
     "Your Library takes the color of the song in the player", "내 라이브러리가 플레이어에 있는 곡의 색상을 따라가요",
+    "Glass playlist chips", "유리 플레이리스트 칩",
+    "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "좋아요 표시한 곡의 장르와 플레이리스트의 추가, 믹스, 수정 버튼을 Liquid Glass로 표시해요",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "음악은 그대로 남습니다. 대기 중인 가사 다운로드는 멈춥니다. 가사는 다시 받을 수 있습니다.",
     "Your nod is learned. Next, five shakes.", "끄덕임을 학습했어요. 이제 고개 젓기 다섯 번이에요.",
     "Your order, hidden tabs and tabs you add", "내 순서, 숨긴 탭, 추가한 탭",

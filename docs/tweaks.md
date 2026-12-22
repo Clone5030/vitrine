@@ -860,6 +860,13 @@ Redesigned:
                   between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
                   are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons.
+                  Glass playlist chips (the Library page of Mod Settings from iOS 26, `spotifyglass.redesign.playlist.glassChips`,
+                  off until switched on, read at launch) puts Liked Songs' genres on Liquid Glass, padded as the
+                  library's filter chips are, and a playlist's Add, Mix, Video and Edit where the row still shows, as it
+                  does on Spotify 9.2.10 (PlaylistChipsGlass.x). A picked genre stays Spotify's solid green; the ✕
+                  that clears it and "Make this a playlist" are glass. Picking or clearing, the picked genre slides to
+                  its place on one spring with the button riding after it, and a cleared one fades from green to glass.
+                  Right to left, the genres' widths, places and motion stay Spotify's.
                   Local Files is treated the same way, with a cover drawn here (its Library tile, a folder on navy).
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
                   no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h).

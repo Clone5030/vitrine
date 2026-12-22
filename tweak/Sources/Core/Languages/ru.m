@@ -1273,6 +1273,8 @@ const char *const SGLanguage_ru[] = {
     "You won't be able to play content when you're offline on this device. All your downloads will be removed.", "Вы не сможете слушать музыку офлайн на этом устройстве. Все загрузки будут удалены.",
     "Your fonts", "Ваши шрифты",
     "Your Library takes the color of the song in the player", "«Моя медиатека» окрашивается в цвет текущего трека",
+    "Glass playlist chips", "Стеклянные кнопки плейлиста",
+    "Liked Songs' genres and a playlist's Add, Mix and Edit on Liquid Glass", "Жанры в «Любимых треках» и кнопки «Добавить», «Микс» и «Изменить» в плейлисте на Liquid Glass",
     "Your music stays. Pending lyrics downloads will stop. You can download lyrics again.", "Музыка останется. Ожидающие загрузки текстов остановятся. Тексты можно будет скачать снова.",
     "Your nod is learned. Next, five shakes.", "Кивки откалиброваны. Теперь пять покачиваний головой.",
     "Your order, hidden tabs and tabs you add", "Ваш порядок, скрытые и добавленные вкладки",
