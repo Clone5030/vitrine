@@ -415,6 +415,9 @@ Shared:
                   block stays out of it unless the sheet itself is shown (SGPlayerMenuReplaced). Switch to video,
                   the chip over the title of a song with a music video, is hidden under either look on request
                   (VideoSwitch.x, spotifyglass.hide.videoSwitch), by its identifier in FloatingElementsUnit.
+                  Picture in Picture (VideoPiP.x, spotifyglass.pictureInPicture, on until switched off) is Spotify's own:
+                  the switch only answers whether the player's video surface allows it, which Spotify leaves to a server
+                  flag on the iPhone and refuses for music videos on the iPad. It applies from the next video.
                   Full screen cover hidden (spotifyglass.hide.fullScreenCover) stops a tap on the cover from opening
                   Spotify's full screen cover, under either look: each look's handleTap hook on CoverArtTiltView
                   (PlayerGestures.x) returns before Spotify's, as it does while Gestures is on. Spotify's own flag

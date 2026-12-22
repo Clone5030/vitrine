@@ -201,6 +201,9 @@ UIViewController *SGPlayerSettingsPage(void) {
         ])];
         [sections addObjectsFromArray:SGNativePlayerScreenSections()];
     }
+    [sections addObject:SGSection(nil, @[
+        SGWithTile(SGAppliesAtOnce(SGSwitchRow(@"Picture in Picture", @"A video keeps playing in a small window when you leave Spotify", SGKeyPictureInPicture)), @"pip", UIColor.systemTealColor),
+    ])];
     // Switch to video is the same chip of Spotify's player under either look.
     SGModRow *video = SGNeedsRestart(SGHideRow(@"Switch to video", @"The chip over the title of a song with a music video", SGKeyHideVideoSwitch));
     // Spotify's own, under either look: a tap on the cover opens it full screen, where it turns a little with the phone.
