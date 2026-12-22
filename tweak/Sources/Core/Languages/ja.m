@@ -1631,5 +1631,7 @@ const char *const SGLanguage_ja[] = {
     "The file is over 1 MB, too large for lyrics.", "ファイルが1MBを超えており、歌詞としては大きすぎます。",
     "The file is not UTF-8 or UTF-16 text.", "ファイルがUTF-8またはUTF-16のテキストではありません。",
     "The file has no LRC tags or timestamps.", "ファイルにLRCタグもタイムスタンプもありません。",
+    "Glass shortcut tiles", "ショートカットタイルをガラスにする",
+    "The tiles are clear Liquid Glass, without their cover's color", "タイルがカバーの色のない透明なLiquid Glassになります",
     0,
 };

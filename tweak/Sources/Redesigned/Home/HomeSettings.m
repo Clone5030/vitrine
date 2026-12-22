@@ -23,6 +23,8 @@ UIViewController *SGRHomeSettingsPage(void) {
     colour.waitsOn = SGRKeyHomeTopPicks;
     SGModRow *heading = SGOptionRow(@"Show Top picks heading", @"The shelf's own heading over its cards", SGRKeyHomeTopPicksHeading);
     heading.waitsOn = SGRKeyHomeTopPicks;
+    SGModRow *glass = SGOptionRow(@"Glass shortcut tiles", @"The tiles are clear Liquid Glass, without their cover's color", SGRKeyHomeGlassTiles);
+    glass.waitsOn = SGRKeyHomeLook;
     // The wash lives with the Home look (HomeHeader.x).
     SGModRow *playing = SGOptionRow(@"Playing song's color", @"Home takes the color of the song in the player", SGRKeyHomePlayingColour);
     playing.waitsOn = SGRKeyHomeLook;
@@ -32,7 +34,7 @@ UIViewController *SGRHomeSettingsPage(void) {
     if (!rows.count) [rows addObject:SGStatRow(@"None seen yet", ^NSString *{ return @""; })];
 
     return [[SGModPage alloc] initWithTitle:@"Home" intro:SGRestartNote sections:@[
-        SGNotedSection(nil, @[look, topPicks, from, colour, heading],
+        SGNotedSection(nil, @[look, glass, topPicks, from, colour, heading],
                        @"A shelf Home does not show today leaves Top picks off until it is back."),
         SGSection(@"On Home", @[
             playing,

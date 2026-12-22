@@ -1631,5 +1631,7 @@ const char *const SGLanguage_ko[] = {
     "The file is over 1 MB, too large for lyrics.", "파일이 1 MB를 넘어 가사로 쓰기에는 너무 커요.",
     "The file is not UTF-8 or UTF-16 text.", "파일이 UTF-8 또는 UTF-16 텍스트가 아니에요.",
     "The file has no LRC tags or timestamps.", "파일에 LRC 태그나 타임스탬프가 없어요.",
+    "Glass shortcut tiles", "유리 바로가기 타일",
+    "The tiles are clear Liquid Glass, without their cover's color", "타일이 커버 색상 없는 투명한 Liquid Glass가 됩니다",
     0,
 };

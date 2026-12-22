@@ -1632,5 +1632,7 @@ const char *const SGLanguage_ru[] = {
     "The file is over 1 MB, too large for lyrics.", "Файл больше 1 МБ — слишком большой для текста песни.",
     "The file is not UTF-8 or UTF-16 text.", "Файл не является текстом в UTF-8 или UTF-16.",
     "The file has no LRC tags or timestamps.", "В файле нет тегов LRC и временных меток.",
+    "Glass shortcut tiles", "Стеклянные плитки быстрого доступа",
+    "The tiles are clear Liquid Glass, without their cover's color", "Плитки из прозрачного Liquid Glass, без цвета обложки",
     0,
 };

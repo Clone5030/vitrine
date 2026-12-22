@@ -1631,5 +1631,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "The file is over 1 MB, too large for lyrics.", "文件超过 1 MB，作为歌词太大。",
     "The file is not UTF-8 or UTF-16 text.", "文件不是 UTF-8 或 UTF-16 文本。",
     "The file has no LRC tags or timestamps.", "文件中没有 LRC 标签或时间戳。",
+    "Glass shortcut tiles", "玻璃快捷方式卡片",
+    "The tiles are clear Liquid Glass, without their cover's color", "卡片为透明的 Liquid Glass，不带封面颜色",
     0,
 };

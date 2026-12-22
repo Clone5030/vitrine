@@ -1631,5 +1631,7 @@ const char *const SGLanguage_it[] = {
     "The file is over 1 MB, too large for lyrics.", "Il file supera 1 MB, troppo grande per un testo.",
     "The file is not UTF-8 or UTF-16 text.", "Il file non è testo UTF-8 o UTF-16.",
     "The file has no LRC tags or timestamps.", "Il file non ha tag LRC né timestamp.",
+    "Glass shortcut tiles", "Riquadri rapidi in vetro",
+    "The tiles are clear Liquid Glass, without their cover's color", "I riquadri sono in Liquid Glass trasparente, senza il colore della copertina",
     0,
 };
