@@ -117,12 +117,14 @@ NSInteger SGKaraokeSungEnd(SGKaraokeLine *line);
 // this is the earliest line still being sung; between lines, the last one begun; -1 before the first.
 // The lock screen and the Live Activity show this one.
 NSInteger SGKaraokeLeadLine(NSArray<SGKaraokeLine *> *lines, NSInteger ms);
-// Past a line's end by this much, with the next line at least this far off, the lock screen lets the line go.
+// Past a line's sung end by this much, with the next line still at least this far off then, the lock screen and the
+// Live Activity let the line go until the next one starts.
 static const NSInteger SGKaraokeBreakMs = 4000;
+// Whether line `index`, the lead line at `ms`, is let go.
+BOOL SGKaraokeInBreak(NSArray<SGKaraokeLine *> *lines, NSInteger index, NSInteger ms);
 // The ms after `position` at which the lock screen's line can next change, -1 for never: where SGKaraokeLeadLine
-// or a break turns over (each line's start, SGKaraokeBreakMs before it, its sung end, and a ms past
-// SGKaraokeBreakMs after its end and its sung end), and the word starts of line `wordsOf`, -1 for none. Some are
-// only a wake that finds the same line.
+// or SGKaraokeInBreak turns over (each line's start, its sung end, and a ms past SGKaraokeBreakMs after that), and
+// the word starts of line `wordsOf`, -1 for none. Some are only a wake that finds the same line.
 NSInteger SGKaraokeMsToChange(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger wordsOf);
 // Whether the text is written in a script that does not space its words, so the pieces of a line
 // are words in their own right rather than halves of one.

@@ -51,8 +51,6 @@ typedef NS_ENUM(NSInteger, SGLiveActivityTab) {
 // The longest wait in front, and while the cover is not read yet. Polling the lyrics four times a second
 // woke a locked phone 240 times a minute; the line now wakes it only when it turns over.
 static const NSTimeInterval kLooseTick = 1;
-// Past a line's sung end by this much, with the next line at least this far off, the line gives way to a note.
-static const NSInteger kBreakMs = 4000;
 // Seconds between attempts to start one, so a refused request (activities turned off) is not retried every tick.
 static const NSTimeInterval kStartRetry = 10;
 // A card that has not changed for this long is sent again, so its stale date (the bridge's staleAfter,
@@ -218,8 +216,7 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     if (index < 0) return @"♪";
     SGKaraokeLine *current = lines[index];
     if (replace) current = SGLyricsRomanisedLine(current, japanese) ?: current;
-    BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > kBreakMs;
-    if (position > current.end + kBreakMs && nextFarOff) return @"♪";
+    if (SGKaraokeInBreak(lines, index, position)) return @"♪";
     *translation = current.translation;
     return SGKaraokeLineText(current);
 }

@@ -55,12 +55,18 @@ NSInteger SGKaraokeLeadLine(NSArray<SGKaraokeLine *> *lines, NSInteger ms) {
     return last;
 }
 
+BOOL SGKaraokeInBreak(NSArray<SGKaraokeLine *> *lines, NSInteger index, NSInteger ms) {
+    NSInteger sungEnd = SGKaraokeSungEnd(lines[(NSUInteger)index]);
+    if (ms <= sungEnd + SGKaraokeBreakMs) return NO;
+    // The whole gap, not what is left of it: measured from `ms`, the line came back for the last SGKaraokeBreakMs.
+    return index + 1 == (NSInteger)lines.count || lines[(NSUInteger)index + 1].start - sungEnd > 2 * SGKaraokeBreakMs;
+}
+
 NSInteger SGKaraokeMsToChange(NSArray<SGKaraokeLine *> *lines, NSInteger position, NSInteger wordsOf) {
     NSInteger next = NSIntegerMax;
     for (SGKaraokeLine *line in lines) {
         NSInteger sungEnd = SGKaraokeSungEnd(line);
-        NSInteger ats[] = {line.start, line.start - SGKaraokeBreakMs, sungEnd, line.end + SGKaraokeBreakMs + 1,
-                           sungEnd + SGKaraokeBreakMs + 1};
+        NSInteger ats[] = {line.start, sungEnd, sungEnd + SGKaraokeBreakMs + 1};
         for (size_t i = 0; i < sizeof ats / sizeof *ats; i++) {
             if (ats[i] > position && ats[i] < next) next = ats[i];
         }

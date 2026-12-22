@@ -97,10 +97,10 @@ static double elapsedAt(NSDictionary *info, CFAbsoluteTime reportedAt, CFAbsolut
     return [info[MPNowPlayingInfoPropertyElapsedPlaybackTime] doubleValue] + rate * (now - reportedAt);
 }
 
-// nil between lines and for a track without synced lyrics, plain text included. Past a line's end by
-// SGKaraokeBreakMs, with the next line at least that far off, the artist comes back. With translations on, a
-// line that has one shows it instead. `wait` is the playback time in seconds until it can change: kTick or kAskAgain
-// while it cannot be worked out yet, negative for not again.
+// nil between lines and for a track without synced lyrics, plain text included. In a break
+// (SGKaraokeInBreak) the artist comes back. With translations on, a line that has one shows it instead. `wait` is
+// the playback time in seconds until it can change: kTick or kAskAgain while it cannot be worked out yet, negative
+// for not again.
 static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wait) {
     *wait = kTick;
     // Only while the large cover's lyrics are switched on and picked: a MediaRemoteUI that went away with them up left the
@@ -149,8 +149,7 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     // A ms on, past the truncation of `position` above.
     if (ms > 0) *wait = (ms + 1) / 1000.0;
     if (index < 0) return nil;
-    BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > SGKaraokeBreakMs;
-    if (position > lines[index].end + SGKaraokeBreakMs && nextFarOff) return nil;
+    if (SGKaraokeInBreak(lines, index, position)) return nil;
     if (sg_translation) SGLyricsSyncSavedTranslationOnce(trackID, lines);
     SGKaraokeLine *line = (sg_translation ? translatedLine(lines[index]) : nil);
     if (!line && SGFlag(SGKeyLyricsRomanised, NO) && SGFlag(SGKeyLyricsRomanisedReplace, NO)) {

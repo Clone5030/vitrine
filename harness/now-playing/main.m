@@ -154,11 +154,12 @@ static void titleRow(BOOL joined) {
     check([sg_system[MPMediaItemPropertyTitle] isEqual:@"Song"] && [sg_system[MPMediaItemPropertyArtist] isEqual:@"Artist"],
           @"in the break the title and artist are Spotify's own");
     check([sg_system[key] isEqual:@"ISRC"], @"and the extra is still on");
-    // The next line, brought in from the break by the timer rather than by an info of Spotify's. From
-    // SGKaraokeBreakMs before it the last line shows again, so the break is read ahead of that.
-    center.nowPlayingInfo = spotifyInfo(@"Song", 55, 4);
-    check([sg_system[MPMediaItemPropertyTitle] isEqual:@"Song"], @"later in the break the title is still Spotify's own");
-    runFor(1.5);
+    // The next line, at 60 s, brought in from the break by the timer rather than by an info of Spotify's. The line
+    // let go stays gone right up to it.
+    center.nowPlayingInfo = spotifyInfo(@"Song", 57, 4);
+    check([sg_system[MPMediaItemPropertyTitle] isEqual:@"Song"] && [sg_system[MPMediaItemPropertyArtist] isEqual:@"Artist"],
+          @"3 s before the next line the title and artist are still Spotify's own");
+    runFor(1);
     check([sg_system[MPMediaItemPropertyTitle] isEqual:title] && [sg_system[MPMediaItemPropertyArtist] isEqual:@"Later"],
           @"the next line brings its title and itself in");
     check([sg_system[key] isEqual:@"ISRC"], @"and the extra stays on through it");

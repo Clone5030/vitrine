@@ -281,9 +281,9 @@ static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL
 }
 
 // Offers the artwork for where the song is, and says in how many seconds of the song's time to look again:
-// kTick or kAskAgain while it cannot be worked out yet, negative for not until something else changes. Past a line's sung
-// end by SGKaraokeBreakMs, with the next line at least that far off, the line rests: it is let go and only the
-// next one shows, dimmed (as the artist row does in LockScreenLyrics.x).
+// kTick or kAskAgain while it cannot be worked out yet, negative for not until something else changes. In a break
+// (SGKaraokeInBreak) the line rests: it is let go and only the next one shows, dimmed (as the artist row does in
+// LockScreenLyrics.x).
 static NSTimeInterval update(void) {
     if (@available(iOS 26.0, *)) {
         SPTPlayerState *state = SGPlayerState();
@@ -327,8 +327,7 @@ static NSTimeInterval update(void) {
         NSInteger ms = SGKaraokeMsToChange(lines, position, -1);
         // A ms on, past the truncation of the position.
         NSTimeInterval wait = ms > 0 ? (ms + 1) / 1000.0 : -1;
-        BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > SGKaraokeBreakMs;
-        BOOL resting = index < 0 || (position > SGKaraokeSungEnd(lines[index]) + SGKaraokeBreakMs && nextFarOff);
+        BOOL resting = index < 0 || SGKaraokeInBreak(lines, index, position);
         SGLyricsClipStyle style = (SGLyricsClipStyle)SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill);
         NSURL *motion = SGLockScreenArtwork() == SGLockArtworkMotionLyrics && [sg_motionURI isEqualToString:SGURIString(state.track.URI)]
             ? sg_motion : nil;
