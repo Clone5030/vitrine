@@ -62,7 +62,8 @@ static UIFont *family(CGFloat size, UIFontWeight weight) {
 
 static UIFont *designed(UIFont *font) {
     if (sg_font < SGAppFontRounded || !font) return font;
-    if (sg_font >= SGAppFontCustom) return family(font.pointSize, [font.fontDescriptor.fontAttributes[UIFontDescriptorTraitsAttribute][UIFontWeightTrait] doubleValue]) ?: font;
+    // objectForKey:, since a system font's fontAttributes name a UI usage and no traits, and bold would read as regular.
+    if (sg_font >= SGAppFontCustom) return family(font.pointSize, [[font.fontDescriptor objectForKey:UIFontDescriptorTraitsAttribute][UIFontWeightTrait] doubleValue]) ?: font;
     UIFontDescriptor *descriptor = [font.fontDescriptor fontDescriptorWithDesign:designOf(sg_font)];
     return descriptor ? [UIFont fontWithDescriptor:descriptor size:font.pointSize] : font;
 }
