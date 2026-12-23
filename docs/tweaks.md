@@ -1001,7 +1001,7 @@ Redesigned:
                   in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
                   (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
                   the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
-                  field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
+                  field, the clip and the visualizer under it stop, the cover does not fly between the bar and the player, and the lyrics page fades in and out in place (PlayerLyrics.x). With
                   Standard no hook of PlayerSkin.x is installed
                   App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
                   tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook

@@ -50,6 +50,7 @@
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 
 void SGRHarnessPlayFrom(NSInteger ms);
+extern BOOL sgr_harnessStyled;   // stubs.m
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);
@@ -656,6 +657,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     else if ([scenario() isEqualToString:@"settings"]) [self runSettingsChecks];
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
+    else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
@@ -1298,6 +1300,58 @@ static UIView *firstOfClass(UIView *root, NSString *name) {
         expectBackground(@"Animated again", YES, NO, YES, NO);
         NSLog(@"[harness] settings checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks,
               self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
+static UIView *withIdentifier(UIView *root, NSString *identifier) {
+    if ([root.accessibilityIdentifier isEqualToString:identifier]) return root;
+    for (UIView *sub in root.subviews) {
+        UIView *found = withIdentifier(sub, identifier);
+        if (found) return found;
+    }
+    return nil;
+}
+
+// The lyrics opened and closed under a player style, looked at 60 times a second: the thumbnail and the lines fade at one
+// size and the title is never on its way between its two places. HARNESS_STYLED=0 runs it under Standard, where it fails.
+- (void)runStyledChecks {
+    const char *styled = getenv("HARNESS_STYLED");
+    sgr_harnessStyled = !styled || atoi(styled);
+    NSMutableArray<NSNumber *> *titles = [NSMutableArray array];
+    NSMutableSet<NSNumber *> *sizes = [NSMutableSet set], *lines = [NSMutableSet set], *alphas = [NSMutableSet set];
+    __block BOOL looking = NO;
+    CGFloat (^rounded)(CGFloat) = ^CGFloat(CGFloat value) { return round(value * 2) / 2; };
+    [NSTimer scheduledTimerWithTimeInterval:1 / 60.0 repeats:YES block:^(NSTimer *timer) {
+        if (!looking) return;
+        CALayer *title = withIdentifier(self.window, @"now-playing-title-label").layer.presentationLayer;
+        if (title) [titles addObject:@(rounded([title convertPoint:CGPointZero toLayer:self.window.layer.presentationLayer].y))];
+        UIView *overlay = firstOfClass(self.window, @"SGRPlayerLyricsOverlay");
+        UIView *thumb = [overlay valueForKey:@"thumb"], *stage = [overlay valueForKey:@"stage"];
+        CALayer *shown = thumb.layer.presentationLayer;
+        if (!shown) return;
+        [sizes addObject:@(rounded(shown.frame.size.width))];
+        [lines addObject:@(round([[stage.layer.presentationLayer valueForKeyPath:@"transform.scale.x"] doubleValue] * 100))];
+        [alphas addObject:@(round(shown.opacity * 20))];
+    }];
+    void (^look)(void) = ^{
+        [titles removeAllObjects];
+        for (NSMutableSet *set in @[sizes, lines, alphas]) [set removeAllObjects];
+        SGRPlayerToggleLyrics();
+        looking = YES;
+    };
+    void (^judge)(NSString *, NSUInteger) = ^(NSString *step, NSUInteger places) {
+        looking = NO;
+        NSUInteger found = [NSSet setWithArray:titles].count;
+        [self expect:titles.count > 20 && found == places && sizes.count == 1 && lines.count == 1 && alphas.count > 4 step:step
+              detail:[NSString stringWithFormat:@"%lu looks, the title at %lu places, the thumbnail %lu wide, the lines at %lu scales, %lu opacities",
+                      (unsigned long)titles.count, (unsigned long)found, (unsigned long)sizes.count, (unsigned long)lines.count, (unsigned long)alphas.count]];
+    };
+    after(3, look);
+    after(4.5, ^{ judge(@"the lyrics fading in", 1); });
+    after(5, look);
+    after(6.5, ^{
+        judge(@"the lyrics fading out", 2);   // where it was, then its own place once the style is over it
+        NSLog(@"[harness] styled checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
     });
 }
 

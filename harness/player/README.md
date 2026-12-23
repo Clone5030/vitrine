@@ -97,6 +97,9 @@ come late, out of order, or not at all.
   it without asking the server again. Fluid and then Animated again bring it back at once. The clip's address is
   the run's own, so the store never has it from a run before. The log ends with
   `preview checks: n of 7 right -- PASS` or `FAIL`; on the sources before the fix it read 5 of 7.
+- `styled` opens and closes the lyrics as if a player style (`Theme/PlayerSkin.x`, a stub here) were on, and looks 60
+  times a second: the thumbnail and the lines fade at one size and the title is never between its two places. The log
+  ends with `styled checks: n of 2 right -- PASS` or `FAIL`; `HARNESS_STYLED=0` is the Standard player, which fails both.
 - `card` plays nothing and opens the Player page at 1 s, then logs the card's title, artist and cover size: with
   no track ever played, Not Playing over the accent's gradient; with `HARNESS_LAST=1`, a last track played with a
   long title (gliding), its cover from the picture server and a Canvas of the run's own (`HARNESS_CANVAS_FILE`).

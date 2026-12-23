@@ -344,7 +344,8 @@ void SGScrubMoved(float position) {}
 BOOL SGRAppTurns(void) { return NO; }
 void SGRAppPlaceUnderPlayer(void) {}
 
-// Theme/PlayerSkin.x: the Standard player style.
-BOOL SGRPlayerSkinShowing(void) { return NO; }
+// Theme/PlayerSkin.x: the Standard player style, or in `styled` another, which the open lyrics take away.
+BOOL sgr_harnessStyled;
+BOOL SGRPlayerSkinShowing(void) { return sgr_harnessStyled && !SGRPlayerLyricsOpen(); }
 void SGRPlayerSkinUpdate(void) {}
 SGModRow *SGRPlayerStyleRow(void) { return [SGModRow new]; }
