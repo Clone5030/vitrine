@@ -30,3 +30,6 @@ NSArray<NSString *> *SGAppFontNames(void) {
 NSArray<NSString *> *SGAppFontFamilies(void) {
     return @[@"Avenir Next", @"Georgia"];
 }
+
+// Theme/LookPictures.m: the App look row, whose pictures the harness does not draw.
+SGModRow *SGRLookRow(void) { return [SGModRow new]; }

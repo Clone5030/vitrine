@@ -117,9 +117,11 @@ static void perform(SGGestureAction action) {
 @implementation SGGestureTarget
 
 // The recognizer outlives the switch: it stays on the player once attached. Given no touch while the switch is
-// off, it takes no double tap and holds no single tap back.
+// off, it takes no double tap and holds no single tap back. Two quick taps on a button are the button's where the host
+// has some: a player style (Redesigned/Theme/). Spotify's cover list has none, and the cover in it (CoverArtTiltView) is
+// itself a UIControl.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)tap shouldReceiveTouch:(UITouch *)touch {
-    return SGFlag(SGKeyGestures, NO);
+    return SGFlag(SGKeyGestures, NO) && ([tap.view isKindOfClass:UICollectionView.class] || ![touch.view isKindOfClass:UIControl.class]);
 }
 
 - (void)doubleTapped:(UITapGestureRecognizer *)tap {

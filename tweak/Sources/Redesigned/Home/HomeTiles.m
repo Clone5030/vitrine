@@ -18,11 +18,12 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Theme/AppLook.h"
 
 // How far the cover sits in from the tile's top, bottom and leading edges, and its corners there (the reference's
 // 37pt covers at 5pt in, with corners of about 6).
 static const CGFloat kInset = 5, kCoverRadius = 6, kCoverRadiusBefore = 4;   // Before: with the Home look off.
-const CGFloat SGRHomeTileRadius = 14;
+CGFloat SGRHomeTileRadius = 14;
 // The glass rim: a hairline of white around the tile, lit at the top and bottom edges and faint along the sides,
 // as the reference's pills are (brightness 178 over a fill of 65 in the first pixel row, none at the sides).
 static const CGFloat kRimAlpha = 0.5, kRimSideShare = 0.3;
@@ -227,6 +228,7 @@ void SGRHomeUnstyleTile(UIView *button) {
 
 static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
     color = color ?: untinted();
+    if (SGRLookNow().tile) color = SGRLookNow().tile(color);
     if ([surface.backgroundColor isEqual:color]) return;
     if (!animated || !tile.window) {
         surface.backgroundColor = color;

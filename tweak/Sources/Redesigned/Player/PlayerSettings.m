@@ -33,6 +33,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
 #import "PlayerQuality.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 
 // The card's height as a share of its width, kept between the two bounds.
 static const CGFloat kCardAspect = 0.5, kCardMinHeight = 168, kCardMaxHeight = 220;
@@ -370,6 +371,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerRefreshConnect();
     };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
+        SGSection(nil, @[SGRPlayerStyleRow()]),
         SGSection(nil, @[choosePhoto, sources, lowData]),
         SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),

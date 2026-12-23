@@ -92,7 +92,8 @@ void SGRHomeStyleTile(UIView *tile);
 // tile's surface and rim otherwise.
 void SGRHomeUnstyleTile(UIView *button);
 // A tile's corner radius: 14, measured off the reference's 48pt pills (41px at 3px/pt), continuous.
-extern const CGFloat SGRHomeTileRadius;
+extern CGFloat SGRHomeTileRadius;   // a look with square tiles takes it to 0 at launch (Theme/LookPages.x)
+extern CGFloat SGRHomeCardRadius;   // Top picks' cards', the same way
 
 // The surface color a cover gives a tile or a card (Kit/SGRPalette.h, +tintForImage:), kept by the image while it
 // lives: from the cache at once, else worked out off the main thread. nil when the image has no bitmap to read.
@@ -102,6 +103,7 @@ void SGRHomeTintForCover(UIImage *image, void (^completion)(UIColor *color));
 // Styles a shelf card (id=Components.UI.HomeCard) drawn large by Top picks (HomeTopPicks.x): a footer in the
 // cover's color under the cover. NO, and the card left as Spotify's, for one at Spotify's own size.
 BOOL SGRHomeStyleLargeCard(UIView *card);
+UIImageView *SGRHomeLargeCardCover(UIView *card);   // what it draws the cover with; nil for a card at Spotify's own size
 
 // Whether `view` is in the shelf Top picks draws large (HomeTopPicks.x), whose heading goes unless Show Top picks
 // heading is on (HomeHeadings.x).

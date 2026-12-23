@@ -22,6 +22,7 @@
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 
 static UIImage *symbol(NSString *name) {
     return [UIImage systemImageNamed:name];
@@ -441,6 +442,8 @@ static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     if (timing) [items addObject:timing];
     UIMenuElement *download = downloadItem();
     if (download) [items addObject:download];
+    UIAction *device = SGRPlayerSkinDeviceItem();
+    if (device) [items addObject:device];
     if (SGSponsorBlockContributeAvailable()) {
         [items addObject:[UIAction actionWithTitle:@"SponsorBlock" image:symbol(@"shield.lefthalf.filled") identifier:nil
                                            handler:^(__unused UIAction *action) { SGSponsorBlockShowContribute(); }]];

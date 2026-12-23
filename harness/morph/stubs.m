@@ -36,3 +36,6 @@ BOOL SGRPlayerLyricsOpen(void) { return NO; }
 CGRect SGRPlayerLyricsThumbFrameIn(UIView *host) { return CGRectNull; }
 BOOL SGRPlayerLyricsThumbShown(void) { return NO; }
 void SGRPlayerSetLyricsThumbHidden(BOOL hidden) {}
+
+// Theme/PlayerSkin.x: the Standard player style.
+BOOL SGRPlayerSkinShowing(void) { return NO; }

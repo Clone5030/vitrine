@@ -33,6 +33,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "SGRSpectrum.h"
 
 // The two bands under 80 Hz stay out of the picture: sub-bass is quieter than the kick above it in most mixes,
@@ -309,7 +310,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance) {
 - (void)updateMotion {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updateMotion) object:nil];
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    BOOL may = self.window && front && !NSProcessInfo.processInfo.lowPowerModeEnabled && !SGRCoveredByWindow(self);
+    BOOL may = self.window && front && !NSProcessInfo.processInfo.lowPowerModeEnabled && !SGRCoveredByWindow(self) && !SGRPlayerSkinShowing();
     NSTimeInterval wait = SGPlayerTransitionEnds() - CACurrentMediaTime();
     if (may && (wait > 0 || SGRPlayerIsTransitioning())) {
         may = NO;

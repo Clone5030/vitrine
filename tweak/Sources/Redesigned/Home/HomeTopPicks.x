@@ -561,6 +561,7 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 #pragma mark - the large card
 
 static char kPartsKey, kCoverKey, kShownKey;
+CGFloat SGRHomeCardRadius = 16;
 
 @interface SGRLargeCardParts : NSObject
 @property (nonatomic, strong) UIView *surface;
@@ -656,6 +657,10 @@ static void tintCard(UIView *card, UIImageView *cover) {
     });
 }
 
+UIImageView *SGRHomeLargeCardCover(UIView *card) {
+    return ((SGRLargeCardParts *)objc_getAssociatedObject(card, &kPartsKey)).cover;
+}
+
 static BOOL styleLargeCard(UIView *card);
 BOOL SGRHomeStyleLargeCard(UIView *card) {
     CFTimeInterval began = SGRHomeProbeBegin();
@@ -709,7 +714,7 @@ static BOOL styleLargeCard(UIView *card) {
         tintCard(strongCard, view);
     });
     CALayer *layer = card.layer;
-    if (layer.cornerRadius != SGRRadiusCard) layer.cornerRadius = SGRRadiusCard;
+    if (layer.cornerRadius != SGRHomeCardRadius) layer.cornerRadius = SGRHomeCardRadius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // The card's own corners round the cover's top; its bottom meets the footer square. Spotify's holder goes

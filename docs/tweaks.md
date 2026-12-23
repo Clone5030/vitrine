@@ -906,6 +906,26 @@ Redesigned:
                   (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
                   whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
                   against harness/player/ (`landscape`)
+    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page and read at launch: Print, Record,
+                  Handheld and Deep water. Each is one opaque view in the player's list, over Spotify's own controls, which
+                  stay laid out under it and are fired from the style's buttons. It shows for songs and local files on an
+                  upright iPhone; podcasts, ads, the AI DJ, a music video, iPad and the open lyrics keep the
+                  Standard player. The landscape screen has one look in every style; the style waits under it, still. Each style's colors, type and measures are at the top of its own file (SkinPrint.m and so on),
+                  in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
+                  (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
+                  the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
+                  field, the clip and the visualizer under it stop, and the cover does not fly between the bar and the player. With
+                  Standard no hook of PlayerSkin.x is installed
+                  App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
+                  tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook
+                  in AppLook.m, which holds its colors, type and shapes. It draws under or over Spotify's own views, which keep
+                  their touches and VoiceOver. The backdrop is one picture, drawn once per page size off the main thread, and it
+                  stands still: scrolling moves it only on Home, and only until its water fills the page. A light look puts dark
+                  text on Library and on Home's title and tiles (the UILabel hooks of LookPages.x). Pixel night has Core
+                  Animation keep a small picture of each cover and show its pixels (SGRLookCoarsen), and sets the pages in
+                  the system's monospaced type. Bubbles cuts small covers round, gives large ones soft corners, and draws its backdrop from the playing cover, once
+                  for each cover, off the main thread. With Standard no hook of
+                  LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
                   which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
@@ -998,7 +1018,10 @@ Redesigned:
                   sorting a library is not something the page can do without, and Spotify already draws them on the
                   system's own glass. Playing song's color (the Library page of Mod Settings, off until switched on, read at
                   launch) lays the playing cover's tint behind the header, fading to clear at the header's foot since the
-                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x)
+                  rows paint their own black, with no view while nothing is in the player (LibraryPlayingColour.x). Pinned items in a row (the same page,
+                  `spotifyglass.redesign.library.pinnedRow`, off until switched on, read at launch) forces Spotify's own
+                  unreleased Pins group and lays its section out sideways with large covers (LibraryPinnedRow.x); from Spotify
+                  9.1.90, whose Pins section it is made of
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a

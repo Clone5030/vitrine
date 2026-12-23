@@ -96,3 +96,10 @@ CGRect SGRLegacySearchTabBarSlot(UIView *view) { return CGRectNull; }
 void SGRLegacyMainSearchTabBarDidLayout(BOOL selected) {}
 BOOL SGRLegacySearchTransitionBlocksMinimize(void) { return NO; }
 CGFloat SGRLegacyTabBarMinimumHeight(UIView *stockBar) { return 0; }
+
+// Theme/: the Standard app look.
+@class SGRLook;
+SGRLook *SGRLookNow(void) { return nil; }
+void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
+void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
+UIFont *SGRLookFont(UIFont *font) { return font; }

@@ -28,6 +28,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "Core/SGLegacyGlass.h"
 #import "Redesigned/Navbar/Navbar.h"
 
@@ -290,6 +291,11 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
 @property (nonatomic, readonly) BOOL syncsHost;
 @property (nonatomic) BOOL closing;
 @end
+
+// Where the cover lands in Spotify's player. A player style (Theme/PlayerSkin.h) prints, sinks or turns it, so none flies there.
+static CGRect coverTarget(UIView *overlay) {
+    return SGRPlayerSkinShowing() ? CGRectNull : SGRPlayerCoverFrameIn(overlay);
+}
 
 @implementation SGRPlayerMorph {
     __weak UIView *_container, *_overlay, *_bar;
@@ -630,7 +636,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
         }
         if (!self->_follows) overlay.frame = (CGRect){origin, self->_spotifyFrame.size};
         BOOL lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
-        CGRect coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
+        CGRect coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : coverTarget(overlay);
         BOOL canAttemptLayout = lyricsOpen ? !self->_attemptedLyricsThumbLayout
                                            : (self->_syncsHost && !self->_attemptedCoverLayout);
         if (CGRectIsNull(coverInPlayer) && self->_cover && canAttemptLayout) {
@@ -639,7 +645,7 @@ static void syncHostLayer(CALayer *dst, CALayer *src) {
             [overlay setNeedsLayout];
             [overlay layoutIfNeeded];
             lyricsOpen = SGHidden(SGRKeyLyricsKeepOnMinimize) && SGRPlayerLyricsOpen();
-            coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : SGRPlayerCoverFrameIn(overlay);
+            coverInPlayer = lyricsOpen ? SGRPlayerLyricsThumbFrameIn(overlay) : coverTarget(overlay);
         }
 
         // The sublayerTransform below moves the mask with the content, so the mask is the sheet in the player's own coordinates.

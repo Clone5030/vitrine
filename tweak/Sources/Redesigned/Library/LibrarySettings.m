@@ -9,6 +9,8 @@ UIViewController *SGRLibrarySettingsPage(void) {
     chips.visible = ^BOOL { return SGRedesignAvailable(); };
     SGModRow *add = SGOptionRow(@"Glass add buttons", @"Add songs in a playlist and Import in Local Files on Liquid Glass", SGRKeyGlassAddButtons);
     add.visible = ^BOOL { return SGRedesignAvailable(); };
+    SGModRow *pinned = SGOptionRow(@"Pinned items in a row", @"Large covers above the list in Your Library, scrolled sideways", SGRKeyLibraryPinnedRow);
+    pinned.visible = ^BOOL { return SGRLibraryPinnedRowAvailable(); };
     SGModRow *liked = SGAppliesAtOnce(SGPictureRow(@"Liked Songs colors",
         @[@"Spotify", @"Sunset", @"Ocean", @"Forest", @"Berry", @"Graphite", @"Accent"],
         ^NSInteger { return SGInt(SGRKeyLikedColors, 0); },
@@ -22,6 +24,7 @@ UIViewController *SGRLibrarySettingsPage(void) {
         SGSection(nil, @[
             SGRWithLooks(SGOptionRow(@"Playing song's color", @"Your Library takes the color of the song in the player", SGRKeyLibraryPlayingColour),
                          SGRMiniatureLibrary, SGRMiniatureLibraryColor),
+            pinned,
             liked,
             chips,
             add,

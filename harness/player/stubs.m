@@ -338,3 +338,8 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
 // ControlHaptics.x.
 void SGScrubBegan(float position) {}
 void SGScrubMoved(float position) {}
+
+// Theme/PlayerSkin.x: the Standard player style.
+BOOL SGRPlayerSkinShowing(void) { return NO; }
+void SGRPlayerSkinUpdate(void) {}
+SGModRow *SGRPlayerStyleRow(void) { return [SGModRow new]; }

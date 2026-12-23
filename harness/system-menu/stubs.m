@@ -24,3 +24,5 @@ BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }
 void SGPixieDownloadTrack(NSString *uri, NSString *title) {}
 void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {}
 UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
+// Theme/PlayerSkin.x: the Standard player style adds no row.
+UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
