@@ -884,11 +884,12 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
         switchNight();
         if (nightEnds()) tell(SGL(@"Not me tonight"), nightShown(), @"moon.fill");
     });
+    night.subtitle = SGL(@"No learning until morning");   // true before the tap and while it is on
     night.state = nightEnds() ? UIMenuElementStateOn : UIMenuElementStateOff;
     // The reason once more, in full: the player's line has room for a short one.
     return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[
                  item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
-                 item(@"Go back to the last set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); })]],
+                 item(@"Previous set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); })]],
              [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[night]]];
 }
 

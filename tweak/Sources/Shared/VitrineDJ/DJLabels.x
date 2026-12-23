@@ -43,7 +43,7 @@ void SGVitrineDJReasonChanged(void) {
         [title appendAttributedString:[NSAttributedString attributedStringWithAttachment:mark]];
     }
     look.attributedTitle = title;
-    look.attributedSubtitle = reason ? [[NSAttributedString alloc] initWithString:reason attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:sFont.pointSize - 1], NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.7]}] : nil;
+    look.attributedSubtitle = reason ? [[NSAttributedString alloc] initWithString:reason attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:13], NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.7]}] : nil;
     heading.configuration = look;
     heading.userInteractionEnabled = plays;
     heading.accessibilityLabel = @"DJ";

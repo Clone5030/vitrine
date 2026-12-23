@@ -105,7 +105,7 @@ static SGModRow *delayRow(NSString *title, NSInteger (^get)(void), void (^set)(N
 }
 
 NSArray<SGModRow *> *SGLyricsDelayRows(void) {
-    SGModRow *general = delayRow(@"Delay", ^NSInteger { return SGInt(SGKeyLyricsDelay, 0); }, ^(NSInteger ms) {
+    SGModRow *general = delayRow(@"General delay", ^NSInteger { return SGInt(SGKeyLyricsDelay, 0); }, ^(NSInteger ms) {
         SGSetInt(SGKeyLyricsDelay, ms);
         SGLyricsDelayMoved();
     });
@@ -113,13 +113,13 @@ NSArray<SGModRow *> *SGLyricsDelayRows(void) {
     BOOL (^known)(void) = ^BOOL { return SGAutoEqOutputUID() != nil; };
     SGModRow *output = SGStatRow(@"Playing on", ^NSString *{ return SGAutoEqOutputName(); });
     output.visible = known;
-    NSArray<NSString *> *choices = @[@"General delay", @"Its own"];
-    SGModRow *which = SGMenuRow(@"Delay on this output", choices, ^NSString *{ return choices[SGLyricsOutputDelayMs() >= 0]; }, ^(NSInteger index) {
+    NSArray<NSString *> *choices = @[@"General", @"Custom"];
+    SGModRow *which = SGMenuRow(@"Delay for this output", choices, ^NSString *{ return choices[SGLyricsOutputDelayMs() >= 0]; }, ^(NSInteger index) {
         if (index == (SGLyricsOutputDelayMs() >= 0)) return;
         SGLyricsSetOutputDelayMs(index ? SGLyricsDelayMs() : -1);
     });
     which.visible = known;
-    SGModRow *own = delayRow(@"This output's delay", ^NSInteger { return SGLyricsDelayMs(); }, ^(NSInteger ms) { SGLyricsSetOutputDelayMs(ms); });
+    SGModRow *own = delayRow(@"Custom delay", ^NSInteger { return SGLyricsDelayMs(); }, ^(NSInteger ms) { SGLyricsSetOutputDelayMs(ms); });
     own.visible = ^BOOL { return SGLyricsOutputDelayMs() >= 0; };
     return @[general, output, which, own];
 }

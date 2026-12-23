@@ -1,4 +1,4 @@
-// The Lyrics page's Delay, and one of its own for an audio output (Lyrics.h). Which output plays is AutoEq.m's, told of
+// The Lyrics page's General delay, and one of its own for an audio output (Lyrics.h). Which output plays is AutoEq.m's, told of
 // every route change off the audio session's thread.
 #import <os/lock.h>
 #import "Core/SGCore.h"

@@ -193,13 +193,13 @@ Shared:
                   ones as a word is made (SGKaraokeWord), the search for the words that rhyme, which the redesign's lyrics view colors when the
                   Lyrics page's Highlight rhymes is on (Rhymes.m: English lyrics, on the phone, from the table Rhymes.bin that
                   scripts/make-rhymes.py makes; checked on the Mac by harness/rhymes/), and the Lyrics page's parts. Lines are kept in time order
-                  whatever order a source lists them in. The Lyrics page's Delay (Timing, 0 to 1000 ms, either look)
+                  whatever order a source lists them in. The Lyrics page's General delay (Timing, 0 to 1000 ms, either look)
                   shows every line that much later than the song, for Bluetooth headphones: whatever times lines
                   against the position takes it off first (the redesign's lyrics view and its word sweep, the lock
                   screen's line and artwork, the Live Activity, the native look's lyrics page for local files), and a
-                  tap on a line seeks to its start plus the delay. Delay on this output gives the output that plays now one
+                  tap on a line seeks to its start plus the delay. Delay for this output, set to Custom, gives the output that plays now one
                   of its own (LyricsDelay.m, spotifyglass.lyricsOutputDelays: the last 20, by the audio session port's
-                  UID), which stands in for the Delay whenever that output plays; the others keep the Delay. Which output
+                  UID), which stands in for the General delay whenever that output plays; the others keep the general one. Which output
                   plays is what the audio effects follow (AutoEq.m). SGLyricsDelayDidChangeNotification wakes what sleeps
                   until the next line, so a change of output moves every surface at once. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
                   playing (±2 s in steps of 0.1 and 0.5 s, shown for timed lyrics only): that song's offset, added to the Delay
@@ -505,7 +505,7 @@ Shared:
                   spotifyglass.speed.pitchFollows) plays the speed through Apple's Varispeed instead, faster and higher
                   together like a record; Varispeed also carries 1x while it is on, so a return to normal speed changes
                   nothing, and the stretch is left for pitch alone at 1x, the two swapped only through a reset. Under it, Keep
-                  for this song gives the song playing its own speed and pitch (spotifyglass.speed.songs, the last 300
+                  speed & pitch for song gives the song playing its own speed and pitch (spotifyglass.speed.songs, the last 300
                   songs; not the reverb, and not for an episode): it starts with them each time, and the sliders change
                   them alone while it plays. The general speed and pitch, which every other song plays at, go back to what
                   they were as the song began. Off forgets the song's. SpeedPitch.x changes over on the player's report of
@@ -1606,9 +1606,9 @@ The heading "DJ" at the top of the player is a button. Under it is one line that
   Of a request for songs like another one, the sets lean towards the radio of that song or artist. Of any other request the menu does not offer it, since no source is like it.
 - **Less like this:** another set starts at once. For 2 hours the kind of that set is held back, and so is the radio made from it. It plays only when no other source has songs. Of a request, the DJ goes back to its own sets, and no kind is held back.
 - The newest tap on a kind counts. A tap changes no score of a source, a song or an artist. The last 100 are kept under `taps` in the DJ's memory: `at` (Unix seconds), `more`, `source`, and when known `kind` (`SGDJKind`), `seed`, and `guest` for one made during "Not me tonight".
-- **Go back to the last set** plays the set before from its start, without an introduction. Each further tap goes back one more, up to the last 10 sets, also after a relaunch, but not to a set of another account.
+- **Previous set** plays the set before from its start, without an introduction. Each further tap goes back one more, up to the last 10 sets, also after a relaunch, but not to a set of another account.
   It is a new session, as after a press of the DJ button, so the listener's queue is kept in the same way. The set that was ready plays after it.
-- **Not me tonight** is for when someone else picks the music. Until 6:00 the songs that play do not count for the DJ: not for the most played songs, "I see you've been listening to", the radios or the scores of the sources. It is in the menu, with a check mark, and on the
+- **Not me tonight** is for when someone else picks the music. Until 6:00 the songs that play do not count for the DJ: not for the most played songs, "I see you've been listening to", the radios or the scores of the sources. It is in the menu, with a check mark while it is on, and on the
   settings page, which says until when it is on. A second tap ends it. The time is that of the phone's clock: in another time zone it ends when it is 6:00 there, and after 24 hours at the latest. It also ends when the clock is set back to before it was turned on.
   It covers only Vitrine DJ. Listening stats and Spotify itself count the songs as always, so Spotify's own playlists can still change by them.
 
@@ -2239,7 +2239,8 @@ and would then be shown as that line's translation. So a row whose subtitle is f
 Not translated, because their code does not call `SGL`: the names of Spotify's pages in the tab editor (a
 name becomes the tab's stored title), icon names, the Karaoke state line ("Needs its voice model"), the mock lock
 screen in the Live Activity preview, the dates on the Updates page, error text that iOS or a server wrote,
-context menus, most of the tour, and all text outside Mod Settings, including the Karaoke level in the player.
+context menus, most of the tour, and most text outside Mod Settings, including the Karaoke level in the player
+(the speed and pitch panel and the DJ's menu are translated).
 This list is not complete: the test language described below shows
 what a page leaves in English.
 

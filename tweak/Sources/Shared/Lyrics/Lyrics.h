@@ -248,13 +248,13 @@ BOOL SGLyricsStandAsideForEevee(void);
 // The base62 id, a local file's lyrics key (Shared/LocalFiles), nil before the player reported.
 NSString *SGKaraokePlayingTrack(void);
 NSInteger SGKaraokePositionMs(void);     // negative when unknown
-// The Lyrics page's Delay: every line shows this many ms later than the song, for headphones that play
+// The Lyrics page's General delay: every line shows this many ms later than the song, for headphones that play
 // behind it. Whatever times lines against the position compares them with the position less this, and a
 // tap on a line seeks to its start plus this. Read at every call, so a change applies at once. It is that Delay
 // plus the playing song's own offset (below), so every reader of it times that song the same.
 #define SGKeyLyricsDelay @"spotifyglass.lyricsDelay"
 NSInteger SGKaraokeDelayMs(void);
-// An audio output's own delay, which stands in for the Delay whenever it plays (LyricsDelay.m): a list of the last 20
+// An audio output's own delay, which stands in for the General delay whenever it plays (LyricsDelay.m): a list of the last 20
 // outputs given one, by the audio session port's UID (SGKeepFor). Negative for an output without one, and setting that
 // forgets it. Set on the main thread, read on any.
 #define SGKeyLyricsOutputDelays @"spotifyglass.lyricsOutputDelays"
