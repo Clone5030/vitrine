@@ -97,7 +97,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "播放满 30 秒（较短的曲目为一半）才算一次播放。所有数据都只保存在这部手机上。",
     "A preset of the same name is replaced.", "同名预设将被替换。",
     "A room around the music", "音乐周围的空间",
-    "A saved song's tick without its circle, in the accent", "已保存歌曲的对勾，不带圆圈，使用强调色",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "不带圆圈：添加歌曲时为加号，保存后为强调色的对勾",
     "A share link or a spotify: URI.", "分享链接或 spotify: URI。",
     "A shelf Home does not show today leaves Top picks off until it is back.", "如果主页今天没有显示某个栏目，“精选推荐”会保持关闭，直到该栏目回来。",
     "A video keeps playing in a small window when you leave Spotify", "离开 Spotify 后，视频会在小窗口中继续播放",

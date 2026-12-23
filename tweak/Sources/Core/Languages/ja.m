@@ -97,7 +97,7 @@ const char *const SGLanguage_ja[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "再生回数は30秒、短い曲では半分まで再生すると1回と数えます。データはすべてこのiPhone内に留まります。",
     "A preset of the same name is replaced.", "同じ名前のプリセットは置き換えられます。",
     "A room around the music", "音楽を包む空間",
-    "A saved song's tick without its circle, in the accent", "保存した曲のチェックだけを円なしでアクセントカラーで表示",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "円なし：曲の追加はプラス、保存後はアクセントカラーのチェックで表示",
     "A share link or a spotify: URI.", "共有リンクまたはspotify: URI。",
     "A shelf Home does not show today leaves Top picks off until it is back.", "今日ホームに表示されていない棚があると、戻るまでトップピックは表示されません。",
     "A video keeps playing in a small window when you leave Spotify", "Spotifyを離れても、ビデオが小さなウインドウで再生され続けます",

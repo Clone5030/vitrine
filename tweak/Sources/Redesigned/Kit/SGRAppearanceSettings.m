@@ -51,7 +51,7 @@ static SGModRow *coverRow(void) {
 NSArray<SGModRow *> *SGRAppearanceRows(void) {
     NSMutableArray<SGModRow *> *rows = [@[
         SGRAccentRow(),
-        SGRWithLooks(SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
+        SGRWithLooks(SGWithSymbol(SGOptionRow(@"Plain checkmark", @"No circles: a plus to add a song, a checkmark in the accent once saved", SGRKeyPlainCheck), @"checkmark"),
                      SGRMiniatureCircledTick, SGRMiniaturePlainTick),
         coverRow(),
         SGRLookRow(),

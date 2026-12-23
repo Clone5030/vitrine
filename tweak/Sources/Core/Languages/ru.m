@@ -98,7 +98,7 @@ const char *const SGLanguage_ru[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "Прослушивание засчитывается через 30 секунд или после половины короткого трека. Все данные хранятся на этом iPhone.",
     "A preset of the same name is replaced.", "Пресет с таким же именем будет заменён.",
     "A room around the music", "Пространство вокруг музыки",
-    "A saved song's tick without its circle, in the accent", "Галочка сохранённого трека без кружка, в акцентном цвете",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "Без кружков: плюс — добавить трек, галочка в акцентном цвете — трек сохранён",
     "A share link or a spotify: URI.", "Ссылка «Поделиться» или spotify: URI.",
     "A shelf Home does not show today leaves Top picks off until it is back.", "Если выбранный раздел сегодня не отображается на Главной, «Лучший выбор» скрывается до его возвращения.",
     "A video keeps playing in a small window when you leave Spotify", "Видео продолжает идти в маленьком окне, когда вы выходите из Spotify",

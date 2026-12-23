@@ -97,7 +97,7 @@ const char *const SGLanguage_vi[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "Một lượt phát được tính sau 30 giây, hoặc một nửa với bài ngắn hơn. Mọi dữ liệu chỉ nằm trên iPhone này.",
     "A preset of the same name is replaced.", "Cài đặt sẵn trùng tên sẽ bị thay thế.",
     "A room around the music", "Một căn phòng quanh bản nhạc",
-    "A saved song's tick without its circle, in the accent", "Dấu tick của bài đã lưu, không có vòng tròn, theo màu nhấn",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "Không có vòng tròn: dấu cộng để thêm bài hát, dấu tick theo màu nhấn khi đã lưu",
     "A share link or a spotify: URI.", "Liên kết chia sẻ hoặc URI spotify:.",
     "A shelf Home does not show today leaves Top picks off until it is back.", "Nếu Trang chủ hôm nay không hiện một mục, Gợi ý hàng đầu sẽ bỏ mục đó cho đến khi mục quay lại.",
     "A video keeps playing in a small window when you leave Spotify", "Video tiếp tục phát trong cửa sổ nhỏ khi bạn rời Spotify",

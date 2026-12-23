@@ -97,7 +97,7 @@ const char *const SGLanguage_es[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "Una reproducción cuenta cuando pasan 30 segundos, o la mitad de una pista más corta. Todo se queda en este iPhone.",
     "A preset of the same name is replaced.", "Un preajuste con el mismo nombre se sustituye.",
     "A room around the music", "Una sala alrededor de la música",
-    "A saved song's tick without its circle, in the accent", "La marca de una canción guardada, sin el círculo, en el color de acento",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "Sin círculos: un más para añadir una canción y una marca en el color de acento una vez guardada",
     "A share link or a spotify: URI.", "Un enlace para compartir o un URI spotify:.",
     "A shelf Home does not show today leaves Top picks off until it is back.", "Si Inicio hoy no muestra una sección, Destacados se queda sin ella hasta que vuelva.",
     "A video keeps playing in a small window when you leave Spotify", "El vídeo sigue en una ventana pequeña cuando sales de Spotify",

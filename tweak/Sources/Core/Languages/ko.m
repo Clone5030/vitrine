@@ -97,7 +97,7 @@ const char *const SGLanguage_ko[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "30초 동안 재생했거나 더 짧은 곡은 절반을 들으면 1회로 세요. 모든 기록은 이 iPhone에만 남아요.",
     "A preset of the same name is replaced.", "이름이 같은 프리셋은 덮어써요.",
     "A room around the music", "음악을 감싸는 공간",
-    "A saved song's tick without its circle, in the accent", "저장한 곡의 체크 표시만, 원 없이 강조 색상으로 표시해요",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "원 없이 표시해요. 곡을 추가할 때는 더하기, 저장한 뒤에는 강조 색상의 체크 표시예요",
     "A share link or a spotify: URI.", "공유 링크 또는 spotify: URI",
     "A shelf Home does not show today leaves Top picks off until it is back.", "홈에 오늘 표시되지 않는 섹션이 있으면 다시 나타날 때까지 인기 추천이 빠져요.",
     "A video keeps playing in a small window when you leave Spotify", "Spotify를 나가도 비디오가 작은 창에서 계속 재생됩니다",

@@ -97,7 +97,7 @@ const char *const SGLanguage_fr[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "Une lecture compte après 30 secondes, ou la moitié d'un titre plus court. Tout reste sur ce téléphone.",
     "A preset of the same name is replaced.", "Un préréglage du même nom est remplacé.",
     "A room around the music", "Une pièce autour de la musique",
-    "A saved song's tick without its circle, in the accent", "La coche d'un titre enregistré, sans son cercle, dans la couleur d'accentuation",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "Sans cercles : un plus pour ajouter un titre, une coche dans la couleur d'accentuation une fois enregistré",
     "A share link or a spotify: URI.", "Un lien de partage ou un URI spotify:.",
     "A shelf Home does not show today leaves Top picks off until it is back.", "Si une rangée n'apparaît pas aujourd'hui sur l'Accueil, la Sélection reste masquée jusqu'à son retour.",
     "A video keeps playing in a small window when you leave Spotify", "La vidéo continue dans une petite fenêtre quand tu quittes Spotify",

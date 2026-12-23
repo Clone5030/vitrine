@@ -14,3 +14,7 @@ void SGRSetSheetPaintRoot(UIView *root) {}
 #import "Settings/SGPage.h"
 @implementation SGPage
 @end
+
+// Kit/SGRPlainCheck.x: Plain checkmark is off, as it is by default.
+BOOL SGRPlainCheckOn(void) { return NO; }
+void SGRBounceCheck(UIImageView *check) {}

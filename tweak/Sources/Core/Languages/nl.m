@@ -97,7 +97,7 @@ const char *const SGLanguage_nl[] = {
     "A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone.", "Een weergave telt na 30 seconden, of de helft van een korter nummer. Alles blijft op deze telefoon.",
     "A preset of the same name is replaced.", "Een voorinstelling met dezelfde naam wordt vervangen.",
     "A room around the music", "Een ruimte rond de muziek",
-    "A saved song's tick without its circle, in the accent", "Het vinkje van een bewaard nummer zonder cirkel, in de accentkleur",
+    "No circles: a plus to add a song, a checkmark in the accent once saved", "Zonder cirkels: een plus om een nummer toe te voegen, een vinkje in de accentkleur zodra het bewaard is",
     "A share link or a spotify: URI.", "Een deellink of een spotify:-URI.",
     "A shelf Home does not show today leaves Top picks off until it is back.", "Een rij die Home vandaag niet toont, laat Topkeuzes weg tot hij terug is.",
     "A video keeps playing in a small window when you leave Spotify", "Een video speelt door in een klein venster als je Spotify verlaat",

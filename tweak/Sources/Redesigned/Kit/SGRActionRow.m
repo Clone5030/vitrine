@@ -367,13 +367,19 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 // Draws `offSymbol`, or `onSymbol` in the accent color, switching between them in place.
 - (void)sgr_showOn:(BOOL)on off:(NSString *)offSymbol on:(NSString *)onSymbol source:(UIView *)source {
     if (_stateShown != on) {
-        UIImage *image = [UIImage systemImageNamed:on ? onSymbol : offSymbol];
+        // Plain checkmark's are bold, as in the rows, and bounce on a save.
+        BOOL plain = SGRPlainCheckOn() && [onSymbol isEqualToString:@"checkmark"];
+        UIImage *image = plain ? [UIImage systemImageNamed:on ? onSymbol : offSymbol withConfiguration:[UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightBold]]
+                               : [UIImage systemImageNamed:on ? onSymbol : offSymbol];
         BOOL animated = _stateShown >= 0 && self.window && !SGRReduceMotion();
         BOOL first = _stateShown < 0;
         _stateShown = on;
         _takenGlyph = nil;
         _glyph.hidden = NO;
-        if (@available(iOS 17.0, *)) {
+        if (plain) {
+            _glyph.image = image;
+            if (animated && on) SGRBounceCheck(_glyph);
+        } else if (@available(iOS 17.0, *)) {
             if (animated) [_glyph setSymbolImage:image withContentTransition:[NSSymbolReplaceContentTransition replaceDownUpTransition]];
             else _glyph.image = image;
         } else {
