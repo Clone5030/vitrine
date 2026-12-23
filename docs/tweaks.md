@@ -857,8 +857,13 @@ Redesigned:
                   instrumental break of 7 s or more held by three dots
                   that breathe and fill over its length on a Core Animation timeline laid against the song's clock; and
                   a line's pronunciation (under the words it spells) and translation, switched on from a glass button in
-                  the lyrics' corner that shows only for a song that has them, in the order of sizes the Lyrics page sets
-                  (LyricsText.h). With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
+                  the lyrics' corner, in the order of sizes the Lyrics page sets (LyricsText.h). That button's menu ends in
+                  Share Lyrics; for a song with nothing to pronounce or translate it is a share button. A hold on a line
+                  opens a menu with Copy (the translation too while it shows), Share Lyrics and, when Genius has one,
+                  Show Meaning; VoiceOver has the same three as the line's actions. Share Lyrics (LyricsShare.m) is a list
+                  of the song's lines to choose up to five of, starting on the held or the sung one, and shares a picture of
+                  them with the cover, title and artist. Spotify's own line picker is not used: it has no way in from
+                  Objective-C and knows only Spotify's lines, and these can come from another source. With the Lyrics page's Romanized lyrics on, a line in another alphabet has the same
                   again in Latin letters right under its words (the source's own pronunciation where it is hidden, none
                   where it shows), before the translation, at the pronunciation's size, lit with its line but never swept.
                   With the Lyrics page's Highlight rhymes on (`spotifyglass.lyricsRhymes`, off by default), words of

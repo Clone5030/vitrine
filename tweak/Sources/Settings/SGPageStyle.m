@@ -346,6 +346,21 @@ BOOL SGIsAlertController(UIViewController *controller) {
 }
 @end
 
+void SGPresentAfterMenu(UIViewController *controller) {
+    __block int tries = 0;
+    __block void (^present)(void);
+    present = ^{
+        UIViewController *top = SGTopController();
+        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
+            return;
+        }
+        present = nil;
+        [top presentViewController:controller animated:YES completion:nil];
+    };
+    dispatch_async(dispatch_get_main_queue(), present);
+}
+
 void SGPresentPopover(UIViewController *panel, UIView *from) {
     if (!from.window) return;
     static SGPopoverStyle *style;
@@ -357,18 +372,7 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     popover.permittedArrowDirections = UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
     SGPresentDark(panel);
-    __block int tries = 0;
-    __block void (^present)(void);
-    present = ^{
-        UIViewController *top = SGTopController();
-        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
-            return;
-        }
-        present = nil;
-        [top presentViewController:panel animated:YES completion:nil];
-    };
-    dispatch_async(dispatch_get_main_queue(), present);
+    SGPresentAfterMenu(panel);
 }
 
 // The fork's repo. Its links stay hidden while this is nil.

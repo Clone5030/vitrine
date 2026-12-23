@@ -85,6 +85,9 @@ UIView *SGRPlayerCoverList(void);
 // The cover on screen as it is drawn, its paused shrink included, in `host`'s coordinates; CGRectNull
 // when no cover has laid out.
 CGRect SGRPlayerCoverFrameIn(UIView *host);
+// The cover on screen as a picture of what Spotify draws there, for when no artwork has been read; nil when no cover
+// has laid out.
+UIImage *SGRPlayerCoverPicture(void);
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);

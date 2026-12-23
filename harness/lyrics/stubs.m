@@ -135,7 +135,11 @@ id SGKaraokeTrackFor(NSString *trackID) {
     track.artistName = [NSUserDefaults.standardUserDefaults stringForKey:@"artist"];
     return track;
 }
-// lyrics-page links the real Settings/ framework, which has both.
+// Share Lyrics asks the player for the song and its cover; here there is no cover.
+id SGPlayerState(void) { return nil; }
+NSString *SGURIString(id uri) { return nil; }
+UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) { return nil; }
+// lyrics-page links the real Settings/ framework, which has these.
 #ifndef SG_HARNESS_SETTINGS
 id SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArray *choices, NSInteger fallback) { return nil; }
 UIViewController *SGTopController(void) {
@@ -143,6 +147,15 @@ UIViewController *SGTopController(void) {
     UIViewController *top = scene.windows.firstObject.rootViewController;
     while (top.presentedViewController) top = top.presentedViewController;
     return top;
+}
+void SGPresentAfterMenu(UIViewController *controller) { [SGTopController() presentViewController:controller animated:YES completion:nil]; }
+void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done) { NSLog(@"harness: shares %@", file.path); }
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) { NSLog(@"harness: %@, %@", title, message); }
+UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
+    return [table dequeueReusableCellWithIdentifier:identifier] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
+}
+void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color) {
+    cell.accessoryType = checked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
 }
 #endif
 

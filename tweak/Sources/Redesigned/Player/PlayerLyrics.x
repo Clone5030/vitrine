@@ -118,6 +118,7 @@ static BOOL keepsLyricsOnMinimize(void) {
     _cover = [[UIImageView alloc] initWithFrame:CGRectZero];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
+    _cover.backgroundColor = SGRElevated(SGRNeutralField());   // seen only when there is no picture, instead of a hole
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_thumb addSubview:_cover];
@@ -706,13 +707,6 @@ static void setOpen(BOOL open, BOOL animated) {
         SGLog(@"redesign player: the lyrics have nowhere to go (stage %.0fx%.0f, lift %.0f)", l.stage.size.width, l.stage.size.height, l.lift);
         return;
     }
-    // The thumbnail is the Kit's picture drawn again, and Spotify's cover goes as it appears: without a
-    // picture there would be a hole where the cover was, so the cover stays and the lyrics wait.
-    UIImage *picture = SGRNowPlayingArtwork(NULL, NULL);
-    if (open && !picture) {
-        SGLog(@"redesign player: no artwork read yet, the lyrics stay down");
-        return;
-    }
     NSUInteger transition = ++sg_lyricsTransition;
     if (!open) setAlone(NO, NO);
     else if (host.window) sg_playerVisible = YES;
@@ -750,7 +744,8 @@ static void setOpen(BOOL open, BOOL animated) {
     // Under Reduce Motion the lines only fade, without growing.
     CGAffineTransform entering = SGRReduceMotion() ? CGAffineTransformIdentity : CGAffineTransformMakeScale(kLyricsEnterScale, kLyricsEnterScale);
     if (open) {
-        overlay.cover.image = SGRNowPlayingArtwork(NULL, NULL);
+        // Offline no artwork may ever be read: the thumbnail is then Spotify's cover as it is drawn, its placeholder too.
+        overlay.cover.image = SGRNowPlayingArtwork(NULL, NULL) ?: SGRPlayerCoverPicture();
         overlay.stage.alpha = 0;
         overlay.stage.transform = entering;
         // Once a drag, as it starts: the lines resize then and not again under the finger. Scrolling on hides,

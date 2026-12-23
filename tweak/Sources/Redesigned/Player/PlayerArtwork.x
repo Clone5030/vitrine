@@ -105,6 +105,14 @@ CGRect SGRPlayerCoverFrameIn(UIView *host) {
     return cover && host ? [host convertRect:cover.bounds fromView:cover] : CGRectNull;
 }
 
+UIImage *SGRPlayerCoverPicture(void) {
+    UIView *cover = coverIn(showingTilt());
+    if (CGRectIsEmpty(cover.bounds)) return nil;
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:cover.bounds.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [cover.layer renderInContext:context.CGContext];
+    }];
+}
+
 CGFloat SGRPlayerCoverScale(void) {
     return currentScale();
 }

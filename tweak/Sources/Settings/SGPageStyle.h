@@ -81,6 +81,9 @@ void SGShowNotice(UIViewController *owner, NSString *title, NSString *message);
 // Whether `controller` is a system alert or action sheet, or the mod's stand-in for one.
 BOOL SGIsAlertController(UIViewController *controller);
 
-// `panel` as a dark popover from `from`, at its preferredContentSize, a popover on iPhone too. Picked from a
-// system menu, which is still going away, it waits for the menu.
+// Presents `controller` from the top controller. Picked from a system menu, which is a presentation still going away,
+// it waits for the menu.
+void SGPresentAfterMenu(UIViewController *controller);
+// `panel` as a dark popover from `from`, at its preferredContentSize, a popover on iPhone too, after the menu it was
+// picked from.
 void SGPresentPopover(UIViewController *panel, UIView *from);

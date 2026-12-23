@@ -170,6 +170,8 @@ static void followPlayer(void) {
     NSURL *url = nil;
     // A track whose metadata names no picture is its own key: only the screens can show it then.
     NSString *key = pictureOf(track, &url) ?: [@"track:" stringByAppendingString:uri];
+    // The next song of an album has the picture already in, which is not published again.
+    if ([key isEqualToString:sg_artworkKey]) sg_artworkURI = uri;
     if ([key isEqualToString:sg_wantedKey]) return;
     sg_wantedKey = key;
     [sg_fetch cancel];

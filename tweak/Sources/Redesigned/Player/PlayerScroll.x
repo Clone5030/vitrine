@@ -30,7 +30,11 @@ static void holdAtTop(UIScrollView *list) {
     CGPoint offset = list.contentOffset;
     if (offset.y <= top) return;
     CGFloat past = offset.y - top;
-    list.contentOffset = CGPointMake(offset.x, top);
+    CGPoint held = CGPointMake(offset.x, top);
+    // A plain write leaves the list decelerating in place, and a decelerating list takes the next tap to stop itself.
+    // The scroll this reports back is at the top, so it ends in the check above.
+    if (list.isDecelerating) [list setContentOffset:held animated:NO];
+    else list.contentOffset = held;
 
     if (sg_loggedList == list) return;
     sg_loggedList = list;
