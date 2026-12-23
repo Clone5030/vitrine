@@ -5,7 +5,8 @@
 //
 // HARNESS_SCENARIO (simctl launch passes it as SIMCTL_CHILD_HARNESS_SCENARIO) picks what it does:
 //     lyrics   (default) the lyrics opened at 2 s, closed at 6, opened again at 10
-//     look     one track playing, a second one from another album at 8 s, nothing opened
+//     look     one track playing, a second one from another album at 8 s, nothing opened; the log says whether the
+//              footer's glyphs take their touches, at 3 s and again after a switch to video and back at 5
 //     scroll   the list moved up and down in code; the log says whether it stayed at its top, then a scrub of
 //              the progress bar begun and ended in code; the log says whether it held the list's pan
 //     cover    the lyric preview given room under a smaller cover, as Spotify lays a track with lyrics out;
@@ -38,6 +39,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import "Core/SGViewTree.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerLandscape.h"
@@ -1815,7 +1817,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
     UIImage *second = secondArtwork();
     // Issue #54: the footer row moved down past the bottom stack's bounds must still take its touches,
     // at the bottom edge of each glyph as well as the middle.
-    after(3, ^{
+    void (^touchFooter)(void) = ^{
         CGFloat bottom = 0;
         for (NSString *symbol in @[@"list.bullet", @"airpods.pro"]) {
             __block UIView *found = nil;
@@ -1837,6 +1839,19 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
             }
         }
         NSLog(@"[harness] footer glyphs end at %.0f of %.0f", bottom, self.window.bounds.size.height);
+    };
+    after(3, touchFooter);
+    // A switch to video and back to audio: Spotify takes the bottom stack out and puts it in again, over what the
+    // redesign added meanwhile, with an empty view under it down to the player's bottom edge.
+    after(5, ^{
+        UIView *stack = SGFirstView(self->_host, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:@"npv.bottomStackView"]; });
+        [stack removeFromSuperview];
+        [self->_host addSubview:stack];
+        CGFloat end = CGRectGetMaxY(stack.frame);
+        [self->_host addSubview:[[UIView alloc] initWithFrame:CGRectMake(0, end, self->_host.bounds.size.width, self->_host.bounds.size.height - end)]];
+        [self layOut];
+        NSLog(@"[harness] back from video");
+        touchFooter();
     });
     after(8, ^{
         serve(imageURI(@"ffff"), second, 0.25, NO);
