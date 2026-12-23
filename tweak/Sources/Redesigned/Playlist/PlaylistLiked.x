@@ -148,6 +148,10 @@ UIImage *SGRLikedSongsPicture(NSInteger index, CGFloat side) {
     }];
 }
 
+UIImage *SGRLikedSongsCover(void) {
+    return gradientCover(SGInt(SGRKeyLikedColors, 0));
+}
+
 // Until Spotify's picture is in, and for as long as there is no network, the same thing is drawn here.
 static UIImage *likedArtwork(UIView *layout) {
     waitForPicture(layout);

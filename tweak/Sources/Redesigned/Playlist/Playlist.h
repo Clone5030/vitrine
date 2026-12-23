@@ -112,6 +112,10 @@ UIImage *SGRPlaylistDrawnCover(id model, UIView *layout);
 #define SGRKeyLikedColors @"spotifyglass.redesign.liked.colors"
 // The drawn cover with the colors of `index`, `side` across; 0 is Spotify's colors.
 UIImage *SGRLikedSongsPicture(NSInteger index, CGFloat side);
+// The drawn cover in the stored colors, 640 across, Spotify's two for 0; nil when it could not be drawn. Main thread only.
+UIImage *SGRLikedSongsCover(void);
+// LikedCovers.x: the stored colors changed, so every other cover of Liked Songs in the app goes from `before` to `now`.
+void SGRLikedCoversChanged(UIImage *before, UIImage *now);
 // A picture came in or the stored colors changed: the headers waiting for one or showing Liked Songs' are laid out again.
 void SGRLikedSongsCoverChanged(void);
 // The photo of the artist whose liked songs the header with the content view `root` is of: nil while it is being fetched,

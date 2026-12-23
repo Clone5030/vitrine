@@ -15,8 +15,10 @@ UIViewController *SGRLibrarySettingsPage(void) {
         @[@"Spotify", @"Sunset", @"Ocean", @"Forest", @"Berry", @"Graphite", @"Accent"],
         ^NSInteger { return SGInt(SGRKeyLikedColors, 0); },
         ^(NSInteger index) {
+            UIImage *before = SGRLikedSongsCover();
             SGSetInt(SGRKeyLikedColors, index);
             SGRLikedSongsCoverChanged();
+            SGRLikedCoversChanged(before, SGRLikedSongsCover());
         },
         // The cover is square and the card is not: drawn square, the card cuts its sides.
         ^UIImage *(NSInteger index, CGSize size) { return SGRLikedSongsPicture(index, size.height); }));

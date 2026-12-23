@@ -1137,7 +1137,11 @@ Redesigned:
                   misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
                   `spotifyglass.redesign.liked.colors`, applies at once) picks a gradient instead from picture cards, drawn here with the white
                   heart and no download: five of the mod's or one from the accent color (`SGRLikedSongsPicture`). 0, the
-                  default, is Spotify's picture. Spotify's own views of it (Your Library, Home) keep Spotify's.
+                  default, is Spotify's picture. LikedCovers.x puts the same colors on every cover Spotify shows of Liked Songs
+                  (Home, Your Library, Search, the Saved in sheet): `SPTImageLoaderImplementation` hands each loaded image to its
+                  view in one method, where the one from `/liked-songs/` is exchanged, after Spotify's caches. Covers already
+                  loaded when a color is picked are found by comparing a 10 px thumbnail with the cover before, since
+                  Home redraws its images with round corners. Spotify's Home Screen widget keeps Spotify's picture.
                   The page of the songs the user liked by one artist (CollectionArtist) is Liked Songs' header kit
                   with no cover and goes through the same files: the artist's photo for a cover, found through
                   Spotify's public oEmbed by the id in the page's link and kept a week in Caches, with the header's height
