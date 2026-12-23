@@ -175,7 +175,10 @@ Shared:
     LyricsSources/ the sources lyrics come from, asked in the order the Lyrics page puts them in and merged into the
                   best answer (LyricsSources.m, the list to drag built by SGSourcesPageMake in Settings/SGSourcesPage.m): Apple Music's TTML from
                   BiniLyrics.m (now lrc.red: first the TTML filed under Spotify's ISRC for the track, from
-                  SGSpotifyISRC in Haptics/SystemMusicHaptics.x, else its search by name) and Unison.m, read by SGTTML.m,
+                  SGSpotifyISRC in Haptics/SystemMusicHaptics.x, else its search by name), Unison.m and
+                  AMLL.m (the AMLL TTML DB's API, api.amll.dev, by Spotify's track id alone; a
+                  small CC0 collection timed by the word, after BiniLyrics, which files most of the same songs; a miss is
+                  kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
                   which carries a second voice and the backing vocals, and in its head Apple's translation and its
                   pronunciation of a line, each keyed to the line by its itunes:key or lrc:key, the pronunciation
                   timed word by word (the translation taken in the Lyrics page's language); from a file made with AMLL's

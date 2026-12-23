@@ -201,13 +201,14 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             provider.detail = detail;
             // A source that matches by Spotify's own track id has everything it needs from the
             // start; the rest wait for the player to name the track before they can search.
-            provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:SGSpicyLyricsKey];
+            provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:@"amll"] && ![key isEqualToString:SGSpicyLyricsKey];
             provider.untimed = [key isEqualToString:@"genius"];
             provider.ask = ask;
             return provider;
         };
         all = @[
             make(@"binilyrics", @"BiniLyrics", @"Apple Music word timing", SGBiniLyricsAsk),
+            make(@"amll", @"AMLL", @"Community word timing, few songs", SGAMLLAsk),
             make(@"musixmatch", @"Musixmatch", @"Spotify's licensed catalog", SGMusixmatchAsk),
             make(@"unison", @"Unison", @"Hand-timed, few tracks", SGUnisonAsk),
             make(@"netease", @"NetEase", @"Word timing, censored", SGNetEaseAsk),
@@ -244,7 +245,7 @@ static NSArray<NSString *> *fromLegacyKeys(void) {
 // words under everything.
 // Spicy Lyrics passes straight on without its key.
 static NSArray<NSString *> *defaultOrder(void) {
-    return @[SGImportedLRCKey, SGSpicyLyricsKey, @"binilyrics", @"musixmatch", @"unison", @"netease", @"lrclib", @"qqmusic", @"kugou", @"petitlyrics", @"genius"];
+    return @[SGImportedLRCKey, SGSpicyLyricsKey, @"binilyrics", @"amll", @"musixmatch", @"unison", @"netease", @"lrclib", @"qqmusic", @"kugou", @"petitlyrics", @"genius"];
 }
 
 NSArray<NSString *> *SGLyricsOrder(void) {

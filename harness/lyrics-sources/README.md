@@ -18,6 +18,9 @@
   over a closer one without, passing over a search record that is not the track (another song, another
   artist), and counting a record's words only once its Lyricsfile reads. The ask reads a Lyricsfile off the
   main queue and answers on it, later than a record without one.
+- AMLL (`AMLL.m`, read by `SGTTML.m`): made-up TTML in AMLL's form read with its second voice, backing line,
+  translation and romanization; lines past the track's end refused; a miss and a broken file remembered until
+  forgotten; a slow server waited for, and a lost request, a 429 or a 503 asked again.
 - PetitLyrics (`PetitLyrics.m`): its binary timing sheet read from made-up sheets and from the first three starts
   of a real one (as plain numbers), swapped and unswapped keys, a start past 65535 centiseconds, and sheets of
   another shape or cut short refused; its word timed XML read from a made-up document (letters run into words,

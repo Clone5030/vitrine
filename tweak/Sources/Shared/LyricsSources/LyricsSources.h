@@ -3,8 +3,8 @@
 // keeping the best answer rather than the first: a source with only plain text does not shut out a
 // later one that times every word.
 //
-// SGTTML.m reads the TTML that Apple Music's own lyrics are written in, which is what BiniLyrics and
-// Unison serve. It is the only shape carrying a second voice and the (oh, aye) sung under a line; every other source times lines, or the words inside them, and nothing more.
+// SGTTML.m reads the TTML that Apple Music's own lyrics are written in, which is what BiniLyrics,
+// Unison and AMLL serve. It is the only shape carrying a second voice and the (oh, aye) sung under a line; every other source times lines, or the words inside them, and nothing more.
 #import <UIKit/UIKit.h>
 #import "Shared/Lyrics/Lyrics.h"
 
@@ -178,6 +178,9 @@ NSString *SGLyricsTranslationLanguage(void);
 
 
 extern SGLyricsAsk SGBiniLyricsAsk;
+extern SGLyricsAsk SGAMLLAsk;
+// AMLL.m. Forgets that the track was not there.
+void SGAMLLForget(NSString *trackID);
 extern SGLyricsAsk SGMusixmatchAsk;
 // Musixmatch's community translations of a track into `language`, by SGMusixmatchLineKey of each original
 // line, or nil when there are none. Main queue, and at once when the answer is in. Asked once per

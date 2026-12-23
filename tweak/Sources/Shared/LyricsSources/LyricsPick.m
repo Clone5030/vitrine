@@ -218,6 +218,7 @@ void SGLyricsFetchAgain(NSString *trackID) {
     SGLyricsRestoreKept(trackID, nil);
     SGMusixmatchForget(trackID);
     SGSpicyLyricsForget(trackID);
+    SGAMLLForget(trackID);
     SGKaraokeAskAgain(trackID);
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:trackID];
 }

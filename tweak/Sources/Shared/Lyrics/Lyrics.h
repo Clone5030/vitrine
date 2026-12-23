@@ -141,6 +141,9 @@ NSInteger SGKaraokeMsToChange(NSArray<SGKaraokeLine *> *lines, NSInteger positio
 // Whether the text is written in a script that does not space its words, so the pieces of a line
 // are words in their own right rather than halves of one.
 BOOL SGKaraokeUnspacedScript(NSString *text);
+// The text is in a script that leaves no space between words, so a row may break beside it even where nothing
+// separates the pieces. Korean spaces its words, and so is not one here.
+BOOL SGKaraokeWrapsBetweenPieces(NSString *text);
 // Gives every line the alignment its voice earns: the voice heard first leads, the next one to be
 // named trails, and any after that lead again. A track naming one voice or none is left alone.
 void SGKaraokeAlignVoices(NSArray<SGKaraokeLine *> *lines);

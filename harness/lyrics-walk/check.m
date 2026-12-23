@@ -33,6 +33,7 @@ void SGLyricsCacheUseFolder(NSURL *folder);
 static NSMutableArray<NSString *> *sg_forgotten;
 void SGMusixmatchForget(NSString *trackID) { [sg_forgotten addObject:trackID]; }
 void SGSpicyLyricsForget(NSString *trackID) {}
+void SGAMLLForget(NSString *trackID) {}
 BOOL SGSpicyLyricsKeySet(void) { return NO; }
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGSource *> *all,
                                     NSArray<NSString *> *(^order)(void), void (^setOrder)(NSArray<NSString *> *keys)) { return nil; }
@@ -72,6 +73,7 @@ static void answer(NSString *key, SGLyricsQuery *query, void (^done)(SGLyricsRes
 }
 #define ASK(name, key) SGLyricsAsk name = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { answer(key, query, done); };
 ASK(SGBiniLyricsAsk, @"binilyrics")
+ASK(SGAMLLAsk, @"amll")
 ASK(SGMusixmatchAsk, @"musixmatch")
 ASK(SGUnisonAsk, @"unison")
 ASK(SGNetEaseAsk, @"netease")

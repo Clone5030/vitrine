@@ -400,20 +400,37 @@ static const CGFloat kPairTighten = 2, kPairGap = 4, kPartGap = 6;
 
 // A run of words set in rows as wide as the page: where each goes along its row, which row, and where
 // it sits along the sweep, the rows laid end to end. A joined word follows the one before it flush:
-// the scripts that do not space their words would otherwise read with a gap between every syllable.
+// the scripts that do not space their words would otherwise read with a gap between every syllable. A word
+// the source times by the syllable keeps its syllables on one row, unless it is wider than a row.
 typedef struct {
     CGFloat x, width, offset;
     NSUInteger row;
 } SGKaraokePlace;
 
+// Whether a piece runs on from the one before it with no row break allowed between them: the next syllable of a word.
+static BOOL runsOn(NSArray<SGKaraokeWord *> *words, NSUInteger i) {
+    return i > 0 && words[i].joined && !SGKaraokeWrapsBetweenPieces(words[i - 1].text) && !SGKaraokeWrapsBetweenPieces(words[i].text);
+}
+
+// Whether piece i, set at x, starts the next row: it does not fit, or it starts a word whose pieces fit together on a
+// row but not on what is left of this one. The pieces' widths are in `places`; the run ends before `end`.
+static BOOL wraps(NSArray<SGKaraokeWord *> *words, const SGKaraokePlace *places, NSUInteger i, NSUInteger end, CGFloat x, CGFloat width) {
+    CGFloat whole = places[i].width;
+    if (x + whole > width) return YES;
+    if (runsOn(words, i)) return NO;
+    for (NSUInteger k = i + 1; k < end && runsOn(words, k); k++) whole += places[k].width;
+    return whole <= width && x + whole > width;
+}
+
 static NSUInteger flow(NSArray<SGKaraokeWord *> *words, UIFont *font, CGFloat width, SGKaraokePlace *places) {
     NSDictionary *attributes = @{NSFontAttributeName: font};
     CGFloat space = ceil([@" " sizeWithAttributes:attributes].width), x = 0, offset = 0;
     NSUInteger row = 0;
+    for (NSUInteger i = 0; i < words.count; i++) places[i].width = ceil([words[i].text sizeWithAttributes:attributes].width);
     for (NSUInteger i = 0; i < words.count; i++) {
-        CGFloat wide = ceil([words[i].text sizeWithAttributes:attributes].width);
+        CGFloat wide = places[i].width;
         CGFloat lead = x > 0 && !words[i].joined ? space : 0;
-        if (x > 0 && x + lead + wide > width) {
+        if (x > 0 && wraps(words, places, i, words.count, x + lead, width)) {
             x = lead = 0;
             row++;
         }
@@ -534,7 +551,7 @@ static CGFloat layPair(NSArray<SGKaraokeWord *> *lead, UIFont *leadFont, NSArray
             reached = 0;
             for (NSUInteger k = from; k < until; k++) {
                 CGFloat wide = places[leads + k].width, lead = reached > 0 && !under[k].joined ? space : 0;
-                if (reached > 0 && reached + lead + wide > width) {
+                if (reached > 0 && wraps(under, places + leads, k, until, reached + lead, width)) {
                     subRow++;
                     reached = lead = 0;
                 }

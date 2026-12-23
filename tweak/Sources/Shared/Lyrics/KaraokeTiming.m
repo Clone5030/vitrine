@@ -225,7 +225,7 @@ SGKaraokeLine *SGKaraokePieceLine(NSArray<SGKaraokePiece *> *pieces, NSInteger s
 // Thai, Lao, Burmese and Khmer, which leave no space between words either, but whose syllables are a
 // letter with marks around it: they are split where the system's dictionary finds a word, not a
 // character at a time.
-static BOOL dictionaryScript(NSString *text) {
+static NSCharacterSet *dictionaryScripts(void) {
     static NSCharacterSet *set;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -233,6 +233,22 @@ static BOOL dictionaryScript(NSString *text) {
         [building addCharactersInRange:NSMakeRange(0x0E00, 0x100)];   // Thai and Lao
         [building addCharactersInRange:NSMakeRange(0x1000, 0xA0)];    // Myanmar
         [building addCharactersInRange:NSMakeRange(0x1780, 0x80)];    // Khmer
+        set = [building copy];
+    });
+    return set;
+}
+
+static BOOL dictionaryScript(NSString *text) {
+    return [text rangeOfCharacterFromSet:dictionaryScripts()].location != NSNotFound;
+}
+
+BOOL SGKaraokeWrapsBetweenPieces(NSString *text) {
+    static NSCharacterSet *set;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableCharacterSet *building = [unspacedScript() mutableCopy];
+        [building removeCharactersInRange:NSMakeRange(0xAC00, 0x2BA4)];   // Korean spaces its words
+        [building formUnionWithCharacterSet:dictionaryScripts()];
         set = [building copy];
     });
     return [text rangeOfCharacterFromSet:set].location != NSNotFound;

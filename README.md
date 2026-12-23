@@ -123,5 +123,7 @@ The app keeps Spotify's bundle id, so it installs over the real Spotify.
 the view trees are read through. The ad blocking, the Premium state, and SponsorBlock are ported from
 [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated). Pixie, the download manager, is
 [Glongq](https://github.com/Glongq)'s [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie).
+The AMLL lyrics source reads [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) (CC0), lyrics its
+contributors timed word by word.
 
 GPL-3.0. Not affiliated with Spotify.

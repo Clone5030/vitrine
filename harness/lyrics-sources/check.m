@@ -42,6 +42,84 @@ void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) {
 void SGLyricsPostJSON(NSURL *url, NSDictionary *headers, id body, void (^done)(id root)) { done(sg_answer(url, body)); }
 void SGLyricsPostFormThen(NSURL *url, NSDictionary *fields, id (^parse)(NSData *body), void (^done)(id parsed)) { done(parse(sg_answer(url, fields))); }
 
+// AMLL.m's request, answered by sg_reply with a status, after sg_delay as a slow server would.
+static id (^sg_reply)(NSURL *url, NSInteger *status);
+static NSTimeInterval sg_delay;
+void SGLyricsGetJSONReply(NSURL *url, NSDictionary *headers, void (^done)(id root, NSHTTPURLResponse *response)) {
+    NSInteger status = 200;
+    id root = sg_reply(url, &status);
+    NSHTTPURLResponse *reply = status ? [[NSHTTPURLResponse alloc] initWithURL:url statusCode:status HTTPVersion:nil headerFields:nil] : nil;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(root, reply); });
+}
+NSString *SGLyricsTranslationLanguage(void) { return nil; }
+
+static SGLyricsResult *amllAnswer(NSString *trackID, NSInteger seconds) {
+    SGLyricsQuery *query = [SGLyricsQuery new];
+    query.trackID = trackID;
+    query.seconds = seconds;
+    __block SGLyricsResult *got = nil;
+    __block BOOL answered = NO;
+    SGAMLLAsk(query, ^(SGLyricsResult *result) { got = result; answered = YES; });
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    CHECK(answered);
+    return got;
+}
+
+static void checkAMLL(void) {
+    // Made up, in the shape AMLL's files have: a second voice, a backing line, a translation and a romanization.
+    NSString *ttml = @"<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\" xmlns:amll=\"http://www.example.com/ns/amll\">"
+        "<head><metadata><ttm:agent type=\"person\" xml:id=\"v1\"/><amll:meta key=\"musicName\" value=\"Made Up\"/></metadata></head><body><div>"
+        "<p begin=\"00:01.000\" end=\"00:03.000\" ttm:agent=\"v1\"><span begin=\"00:01.000\" end=\"00:02.000\">made</span> <span begin=\"00:02.000\" end=\"00:03.000\">up</span>"
+        "<span ttm:role=\"x-translation\" xml:lang=\"zh-CN\">编的</span><span ttm:role=\"x-roman\">meido appu</span>"
+        "<span ttm:role=\"x-bg\"><span begin=\"00:02.500\" end=\"00:03.000\">(oh)</span></span></p>"
+        "<p begin=\"00:04.000\" end=\"00:06.000\" ttm:agent=\"v2\"><span begin=\"00:04.000\" end=\"00:06.000\">words</span></p></div></body></tt>";
+    __block NSInteger requests = 0, answerStatus = 200;
+    __block id answer = @{@"status": @200, @"data": @{@"lyrics": ttml, @"format": @"ttml"}};
+    sg_reply = ^id(NSURL *url, NSInteger *status) {
+        requests++;
+        CHECK([url.absoluteString hasPrefix:@"https://api.amll.dev/v1/lyrics/get?spotifyId="]);
+        *status = answerStatus;
+        return answer;
+    };
+
+    SGLyricsResult *got = amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa1", 200);
+    CHECK(got.synced && got.wordTimed && got.karaokeLines.count == 2 && got.starts.count == 2);
+    CHECK(got.karaokeLines[0].words.count == 2 && [got.karaokeLines[0].translation isEqualToString:@"编的"]);
+    CHECK(got.karaokeLines[0].pronunciation && got.karaokeLines[0].backing);
+    CHECK(got.karaokeLines[0].align != got.karaokeLines[1].align);
+    // Too long for the track: refused, and not asked again. Without a known length it is taken.
+    CHECK(!amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa2", 1) && !amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa2", 1) && requests == 2);
+    CHECK(amllAnswer(@"aaaaaaaaaaaaaaaaaaaaa3", 0));
+    // A local file is not asked for.
+    requests = 0;
+    CHECK(!amllAnswer(@"spotify:local:a:b:c:1", 200) && requests == 0);
+
+    // A miss and a broken file are remembered until forgotten.
+    answerStatus = 404;
+    answer = @{@"status": @404};
+    CHECK(!amllAnswer(@"bbbbbbbbbbbbbbbbbbbbb1", 200) && !amllAnswer(@"bbbbbbbbbbbbbbbbbbbbb1", 200) && requests == 1);
+    SGAMLLForget(@"bbbbbbbbbbbbbbbbbbbbb1");
+    CHECK(!amllAnswer(@"bbbbbbbbbbbbbbbbbbbbb1", 200) && requests == 2);
+    requests = 0;
+    answerStatus = 200;
+    answer = @{@"status": @200, @"data": @{@"lyrics": @"<tt><body><p begin="}};
+    CHECK(!amllAnswer(@"bbbbbbbbbbbbbbbbbbbbb2", 200) && !amllAnswer(@"bbbbbbbbbbbbbbbbbbbbb2", 200) && requests == 1);
+
+    // A slow server is waited for; a request that never got an answer, or a busy server, is asked again.
+    answer = nil;
+    sg_delay = 0.3;
+    for (NSNumber *status in @[@0, @429, @503]) {
+        requests = 0;
+        answerStatus = status.integerValue;
+        CHECK(!amllAnswer(@"ccccccccccccccccccccc1", 200) && !amllAnswer(@"ccccccccccccccccccccc1", 200) && requests == 2);
+    }
+    answerStatus = 200;
+    answer = @{@"data": @{@"lyrics": ttml}};
+    CHECK(amllAnswer(@"ccccccccccccccccccccc1", 200));
+    sg_delay = 0;
+}
+
 // A PetitLyrics timing sheet (lyricsType 2) holding `count` line starts in centiseconds, each XORed with `key`, the
 // key's id written as `id`, swapped (flag set) or not.
 static NSData *petitSheet(const uint16_t *cs, uint32_t count, uint16_t id, uint16_t key, BOOL swapped) {
@@ -659,6 +737,8 @@ int main(int argc, char **argv) {
         petitSongs = @[@{@"lyricsId": @"42", @"title": @"Lemon", @"artist": @"Kenshi Yonezu", @"duration": @"255499", @"availableLyricsType": @"1"}];
         got = petitAnswer(petit);
         CHECK(got && !got.synced);
+
+        checkAMLL();
 
         for (int i = 1; i < argc; i++) checkLive(@(argv[i]));
         printf("lyrics-sources: all checks passed\n");

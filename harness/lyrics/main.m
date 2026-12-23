@@ -476,6 +476,38 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
         [lineView removeFromSuperview];
     });
 
+    // A row breaks between words, not between the syllables of one ("+" runs on from the piece before), unless the word
+    // alone is wider than the row; Japanese and Thai, which space no words, still wrap between any two pieces.
+    NSString *(^rows)(NSString *, CGFloat) = ^NSString *(NSString *text, CGFloat width) {
+        SGKaraokeLine *sung = timed(0, text, @"v1");
+        for (SGKaraokeWord *piece in sung.words) {
+            if (![piece.text hasPrefix:@"+"]) continue;
+            piece.text = [piece.text substringFromIndex:1];
+            piece.joined = YES;
+        }
+        UIView *laid = ((id (*)(id, SEL, id, CGFloat, id, id, BOOL, BOOL))objc_msgSend)([NSClassFromString(@"SGKaraokeLineView") alloc],
+            NSSelectorFromString(@"initWithLine:width:style:under:blurred:sweepsEstimates:"), sung, width, style, nil, NO, NO);
+        NSMutableString *read = [NSMutableString string];
+        CGFloat y = NAN;
+        for (UIView *word in [laid valueForKey:@"words"]) {
+            NSUInteger i = [[laid valueForKey:@"words"] indexOfObject:word];
+            if (!isnan(y) && word.center.y > y + 1) [read appendString:@"/"];
+            else if (i && !sung.words[i].joined) [read appendString:@" "];
+            [read appendString:sung.words[i].text];
+            y = word.center.y;
+        }
+        return read;
+    };
+    for (NSArray *wrap in @[@[@"The kettle sits by the win +dow, on, off", @365, @"The kettle sits by the/window, on, off"],
+                            @[@"cold wa +ter", @130, @"cold/water"],
+                            @[@"oh un +be +liev +a +ble", @110, @"oh un/believa/ble"],
+                            @[@"너를 사 +랑 +해 +요", @140, @"너를/사랑해요"],
+                            @[@"君 +の +名 +前 +を", @100, @"君の名/前を"],
+                            @[@"สวัสดี +ครับ +ฉัน", @130, @"สวัสดีครับ/ฉัน"]]) {
+        NSString *read = rows(wrap[0], [wrap[1] doubleValue]);
+        expect([read isEqualToString:wrap[2]], [NSString stringWithFormat:@"rows of \"%@\": %@", wrap[2], read]);
+    }
+
     // The sung line stays on the anchor through a change of height, and is placed for the new one at once.
     expect(anchorMiss(karaoke) < 2, [NSString stringWithFormat:@"the sung line is at the anchor (off by %.1f)", anchorMiss(karaoke)]);
     CGRect frame = host.frame;
