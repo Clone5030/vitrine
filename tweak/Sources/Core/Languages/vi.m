@@ -1238,7 +1238,7 @@ const char *const SGLanguage_vi[] = {
     "Complete to %@", "Hoàn thành thành %@",
     "Total", "Tổng",
     "Album notes", "Ghi chú album",
-    "What Apple Music writes about an album, under its tracks, and its genre", "Những gì Apple Music viết về album, bên dưới các bài hát, và thể loại",
+    "What Apple Music writes about an album, above its tracks, and its genre", "Những gì Apple Music viết về album, bên trên các bài hát, và thể loại",
     "Play counts", "Số lượt phát",
     "How often each track was played on Spotify, under its title", "Số lần mỗi bài hát được phát trên Spotify, bên dưới tên bài",
     "Track numbers", "Số thứ tự bài",

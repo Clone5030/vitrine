@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AnimatedArtwork/SGAlbumAbout.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Album.h"
@@ -49,7 +50,7 @@ static const CGFloat kDiscTop = 52;
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
-static char kPageURIKey, kDrawnHostKey, kLineRoomKey, kShowAskedKey, kShowCoverKey;
+static char kPageURIKey, kDrawnHostKey, kLineRoomKey, kShowAskedKey, kShowCoverKey, kRoomWaitsKey;
 // Local Files' cover, where a playlist's square is on a 402pt page (68pt down, 80pt in), and from its bottom to the title.
 static const CGFloat kDrawnTop = 68, kDrawnInset = 80, kDrawnGap = 24;
 // Spotify's column of rows sits this far down its header.
@@ -903,6 +904,15 @@ static CGFloat showRoom(UIView *header, UIStackView *column, SGRHeaderInfo *info
     return MAX(0, round(wanted - own - 2 * kDrawnColumnTop));
 }
 
+// Spotify's own column of rows in the header, the outermost of its stacks.
+static UIStackView *columnIn(UIView *header) {
+    UIStackView *column = nil;
+    for (UIView *v = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey).superview; v && v != header; v = v.superview) {
+        if ([v isKindOfClass:UIStackView.class]) column = (UIStackView *)v;
+    }
+    return column;
+}
+
 static UIScrollView *listAbove(UIView *header) {
     UIView *v = header.superview;
     while (v && ![v isKindOfClass:UIScrollView.class]) v = v.superview;
@@ -949,10 +959,7 @@ static void holdHeight(UIView *header, CGFloat height) {
 static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom, UIImage *image, UIView *page) {
     BOOL show = SGRAlbumIsShow(page);
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
-    UIStackView *column = nil;
-    for (UIView *v = title.superview; v && v != header; v = v.superview) {
-        if ([v isKindOfClass:UIStackView.class]) column = (UIStackView *)v;
-    }
+    UIStackView *column = columnIn(header);
     UIScrollView *list = listAbove(header);
     if (!image || !column.arrangedSubviews.count || !list || title.bounds.size.height < 1) return;
     // The list rests with the find row hidden: its content 64pt down, under a safe area of 116 (9.2.10, 2026-12-22). The
@@ -1025,6 +1032,87 @@ static void applyShowCover(UIView *header, UIView *cover, SGRHeaderInfo *info, U
     conceal(cover);
 }
 
+#pragma mark - the note's room
+
+// Spotify's header is as tall as its own column, which has no description. The note's height goes under the column's rows
+// as a margin, as a drawn cover's goes over them (applyDrawnCover), so the header grows by it and the tracks start under it.
+// Answers how much more it is than before.
+static CGFloat setNoteRoom(UIView *header, UIStackView *column, CGFloat room) {
+    // The column ignored its margins until now, so its other sides are to have none.
+    NSDirectionalEdgeInsets margins = column.layoutMarginsRelativeArrangement ? column.directionalLayoutMargins : NSDirectionalEdgeInsetsZero;
+    CGFloat more = room - margins.bottom;
+    if (fabs(more) < 0.5) return 0;
+    margins.bottom = room;
+    column.insetsLayoutMarginsFromSafeArea = NO;
+    column.directionalLayoutMargins = margins;
+    column.layoutMarginsRelativeArrangement = YES;
+    SGLog(@"redesign album: header %.0fpt taller for the note", room);
+    // As for a drawn cover: the header has its new height by the next turn of the run loop.
+    __weak UIView *weakHeader = header;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *page = weakHeader ? SGRAlbumPageOf(weakHeader) : nil;
+        if (page) applyHeader(weakHeader, page);
+    });
+    return more;
+}
+
+// Whether the page is scrolled to where nothing of the header is left under the bar. Sideways the header has a height of its
+// own (holdHeight), which no room changes. A page not scrolled at all may have a header with no height yet.
+static BOOL scrolledPast(UIView *header, UIScrollView *list) {
+    if (list.contentOffset.y <= 0 || SGRSideways(header)) return NO;
+    return CGRectGetMaxY([header convertRect:header.bounds toView:list]) <= list.contentOffset.y + list.safeAreaInsets.top;
+}
+
+static void showLateNote(UIView *header, UIView *page);
+
+// A header out of sight grows with the list moved on by as much, so the songs on the screen stay where they are. Outside its
+// own pass, so both are in one frame, and only once the list is still: a new offset stops a fling, and a drag goes by the
+// offset it began at. A page back at its header by then gets the note as one that came late.
+static void growOutOfSight(UIView *header, NSTimeInterval wait) {
+    __weak UIView *weakHeader = header;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIView *header = weakHeader;
+        if (!header) return;
+        UIScrollView *list = listAbove(header);
+        BOOL past = scrolledPast(header, list);
+        if (past && (list.tracking || list.dragging || list.decelerating)) {
+            growOutOfSight(header, 0.25);
+            return;
+        }
+        objc_setAssociatedObject(header, &kRoomWaitsKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIView *page = SGRAlbumPageOf(header);
+        UIStackView *column = columnIn(header);
+        if (!page || !column) return;
+        if (!past) {
+            showLateNote(header, page);
+            return;
+        }
+        SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
+        CGFloat more = setNoteRoom(header, column, [info aboutHeightForWidth:header.bounds.size.width]);
+        [page layoutIfNeeded];
+        list.contentOffset = CGPointMake(list.contentOffset.x, list.contentOffset.y + more);
+    });
+}
+
+static void applyNoteRoom(UIView *header, SGRHeaderInfo *info) {
+    UIStackView *column = columnIn(header);
+    if (!column) return;
+    CGFloat room = [info aboutHeightForWidth:header.bounds.size.width];
+    // The rows do not move for the room, so what is under them tells whether the header has it yet.
+    UIView *rows = column.arrangedSubviews.lastObject;
+    CGFloat under = header.bounds.size.height - CGRectGetMaxY([rows convertRect:rows.bounds toView:header]);
+    info.aboutRoom = under >= room ? room : 0;
+    if (objc_getAssociatedObject(header, &kRoomWaitsKey)) return;
+    if (!scrolledPast(header, listAbove(header))) {
+        setNoteRoom(header, column, room);
+        return;
+    }
+    CGFloat has = column.layoutMarginsRelativeArrangement ? column.directionalLayoutMargins.bottom : 0;
+    if (fabs(room - has) < 0.5) return;
+    objc_setAssociatedObject(header, &kRoomWaitsKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    growOutOfSight(header, 0);
+}
+
 #pragma mark - what the header shows
 
 static NSString *trimmed(NSString *text) {
@@ -1072,6 +1160,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
     if (!info) {
         info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
+        info.aboutLines = 0;   // cut to a line or two already, with "More" at its end
         objc_setAssociatedObject(header, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (info.superview != header) [header addSubview:info];
@@ -1104,7 +1193,15 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     // Local Files' line comes late (reserveLine): a blank one keeps its place, or Play and the cover move as it comes.
     NSString *genre = length ? SGRAlbumGenre(page) : nil;
     if (genre) length = [NSString stringWithFormat:@"%@ • %@", genre, length];
-    [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:nil];
+    // An album's note goes where a playlist's description is.
+    SGAlbumAbout *about = SGRAlbumAboutOf(page);
+    [info showTitle:*album creator:*artist length:length ?: (SGRAlbumIsLocalFiles(page) ? @" " : nil) about:about.teaser];
+    if (!!info.aboutAction != (about.note != nil)) {
+        __weak UIView *notePage = page;
+        info.aboutAction = about.note ? ^{ SGRAlbumShowNote(notePage); } : nil;
+    }
+    // Local Files and a podcast have their own margins on the column, and no note.
+    if (!show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1) applyNoteRoom(header, info);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     // A podcast has none: with one, its rows are an album's (AlbumRows.x).
     SGRAlbumSetArtist(page, show ? nil : line);
@@ -1255,6 +1352,18 @@ static void applyWash(UIView *page) {
     }
 }
 
+// The note came with the page on screen: it and the genre fade in, and the tracks move down for it rather than jump.
+static void showLateNote(UIView *header, UIView *page) {
+    SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
+    if (!info.window) {
+        applyHeader(header, page);
+        return;
+    }
+    [page layoutIfNeeded];   // what was waiting for a pass already is not part of the move
+    [info fadeInLateText:^{ applyHeader(header, page); }];
+    SGRAnimateLayout(page, ^{ [page layoutIfNeeded]; }, nil);
+}
+
 static void applyHeader(UIView *header, UIView *page) {
     if (!SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey)) return;
     SGRAlbumHoldPage(page);
@@ -1294,7 +1403,14 @@ static void applyHeader(UIView *header, UIView *page) {
     }
     __weak UIView *weakHeader = header, *weakPage = page;
     SGRAlbumAskCounts(page, hero.albumID);
-    SGRAlbumAskAbout(page, artist, album, ^{ if (weakHeader && weakPage) applyHeader(weakHeader, weakPage); });
+    // One already known answers at once, in this pass, and the page opens with it.
+    __block BOOL late = NO;
+    SGRAlbumAskAbout(page, artist, album, ^{
+        if (!weakHeader || !weakPage) return;
+        if (late) showLateNote(weakHeader, weakPage);
+        else applyHeader(weakHeader, weakPage);
+    });
+    late = YES;
 }
 
 // Find on this page sits above the cover the way it does on a playlist (PlaylistHeader.x), and the

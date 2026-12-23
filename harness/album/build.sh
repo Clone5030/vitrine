@@ -10,6 +10,9 @@ for f in Shared/Fonts/Fonts.x Redesigned/Album/AlbumField.x Redesigned/Album/Alb
 done
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+# The page's own question about the album goes to stubs.m, which answers it with a note of its own for `note`.
+xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -I"$SRC" -isysroot "$SDK" \
+    -DSGMotionAlbumAbout=SGRHarnessAlbumAbout -c "$SRC"/Redesigned/Album/AlbumNote.m -o "$OUT/gen/AlbumNote.o"
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/Redesigned/Album" -I"$OUT/gen" -isysroot "$SDK" \
     -Wno-deprecated-declarations \
@@ -21,8 +24,8 @@ xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-ar
     "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRPalette.m "$SRC"/Redesigned/Kit/SGRField.m "$SRC"/Redesigned/Kit/SGRFlow.m "$SRC"/Redesigned/Kit/SGRFluid.m "$SRC"/Shared/AnimatedArtwork/SGMotionCatalog.m "$SRC"/Shared/AnimatedArtwork/SGMotionStore.m \
     "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRGlyph.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
     "$SRC"/Redesigned/Kit/SGRPass.m "$SRC"/Redesigned/Kit/SGRStretchHero.m "$SRC"/Redesigned/Kit/SGRDiscView.m \
-    "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$SRC"/Redesigned/Kit/SGRHeaderInfo.m \
-    "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Album/AlbumCredits.m "$SRC"/Redesigned/Album/AlbumNote.m "$SRC"/Shared/AnimatedArtwork/SGAlbumAbout.m "$SRC"/Core/SGEntities.m \
+    "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$SRC"/Redesigned/Kit/SGRHeaderInfo.m "$SRC"/Redesigned/Kit/SGRSideways.m \
+    "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Album/AlbumCredits.m "$OUT"/gen/AlbumNote.o "$SRC"/Shared/AnimatedArtwork/SGAlbumAbout.m "$SRC"/Core/SGEntities.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework AVFoundation -framework CoreMedia -framework CoreText \
     -o "$OUT/AlbumHarness.app/AlbumHarness"
 

@@ -1238,7 +1238,7 @@ const char *const SGLanguage_nl[] = {
     "Complete to %@", "Aanvullen tot %@",
     "Total", "Totaal",
     "Album notes", "Albumteksten",
-    "What Apple Music writes about an album, under its tracks, and its genre", "Wat Apple Music over een album schrijft, onder de nummers, en het genre",
+    "What Apple Music writes about an album, above its tracks, and its genre", "Wat Apple Music over een album schrijft, boven de nummers, en het genre",
     "Play counts", "Aantal keer afgespeeld",
     "How often each track was played on Spotify, under its title", "Hoe vaak elk nummer op Spotify is afgespeeld, onder de titel",
     "Track numbers", "Tracknummers",

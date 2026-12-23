@@ -68,7 +68,6 @@ static void settle(UICollectionViewCell *cell, CGFloat natural, CGFloat lead) {
 static void unsettle(UICollectionViewCell *cell) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    SGRAlbumRemoveNote(cell);
     SGRReleaseContent(cell);
     content.hidden = NO;
     cell.clipsToBounds = NO;
@@ -207,10 +206,7 @@ static void logOnce(NSString *what) {
     if (kept) {
         shown(cell, content, attributes.indexPath, YES);
         settle(cell, natural, kLead);
-        BOOL counts = [kept.accessibilityIdentifier isEqualToString:@"Album.ConsumptionExperience"];
-        CGFloat note = counts ? SGRAlbumNoteRoom(cell, result.size.width) : 0;
-        if (note == 0) SGRAlbumRemoveNote(cell);
-        result.size = CGSizeMake(result.size.width, natural + kLead + note);
+        result.size = CGSizeMake(result.size.width, natural + kLead);
         logOnce(@"the album's own line and its copyright kept under the tracks");
     } else if (shown(cell, content, attributes.indexPath, NO)) {
         if (settled) unsettle(cell);
@@ -229,7 +225,6 @@ static void logOnce(NSString *what) {
     else %orig;
     if (!settled) return;
     settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
-    SGRAlbumLayNote((UICollectionViewCell *)self, settled[0].doubleValue + settled[1].doubleValue);
 }
 
 - (void)prepareForReuse {

@@ -1,6 +1,7 @@
 // Laid out top down from where the content has to start
 // for its bottom to sit SGRHeaderInfoBottom above the view's.
 #import "Core/SGCore.h"
+#import "Core/SGLanguage.h"
 #import "SGRHeaderInfo.h"
 #import "SGRActionRow.h"
 #import "SGRRestyle.h"
@@ -182,6 +183,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
 @implementation SGRHeaderInfo {
     UILabel *_title, *_creator, *_length, *_about;
+    NSString *_aboutText;   // without the "More" the label may end in
     UIImageView *_logo;
     UIImageView *_picture;   // the creator's, round, before the name
     __weak UIImageView *_pictureSource;
@@ -197,7 +199,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     __weak UIView *_creatorLink;
     // contentHeightForWidth:'s last answer, for _measuredWidth; a negative width is none. Cleared when the text, its
     // fonts or the title picture change, the only things it measures.
-    CGFloat _measuredWidth, _measuredHeight;
+    CGFloat _measuredWidth, _measuredHeight, _measuredAbout;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -243,6 +245,87 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _length.textColor = SGRTertiary();
     _about.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
     _about.textColor = SGRSecondary();
+    [self sgr_drawAbout];
+}
+
+- (void)sgr_drawAbout {
+    if (!_aboutText.length || !_aboutAction) {
+        _about.text = _aboutText;
+        return;
+    }
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:_aboutText
+        attributes:@{NSFontAttributeName: _about.font, NSForegroundColorAttributeName: SGRSecondary()}];
+    // The space before it does not break, so the word is never alone in a line of its own.
+    [text appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\u00a0" stringByAppendingString:SGL(@"More")]
+        attributes:@{NSFontAttributeName: SGRFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge), NSForegroundColorAttributeName: SGRPrimary()}]];
+    _about.attributedText = text;
+}
+
+- (BOOL)sgr_showAbout:(NSString *)about {
+    if ([_aboutText ?: @"" isEqualToString:about ?: @""]) return NO;
+    _aboutText = [about copy];
+    _about.hidden = about.length == 0;
+    _about.accessibilityLabel = about;
+    [self sgr_drawAbout];
+    return YES;
+}
+
+- (void)setAboutAction:(void (^)(void))action {
+    BOOL had = _aboutAction != nil, has = action != nil;
+    _aboutAction = [action copy];
+    if (had == has) return;
+    _about.userInteractionEnabled = has;
+    _about.accessibilityTraits = has ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;
+    _about.accessibilityHint = has ? SGL(@"More") : nil;
+    if (has && !_about.gestureRecognizers.count) {
+        [_about addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_aboutTapped)]];
+    }
+    [self sgr_drawAbout];
+    _measuredWidth = -1;
+    [self setNeedsLayout];
+}
+
+- (void)sgr_aboutTapped {
+    if (_aboutAction) _aboutAction();
+}
+
+- (void)fadeInLateText:(void (^)(void))change {
+    BOOL had = !_about.hidden;
+    if (self.window) {
+        CATransition *fade = [CATransition animation];
+        fade.duration = SGRCrossfade;
+        [_length.layer addAnimation:fade forKey:@"late"];
+    }
+    // The label gets its place at once, or it would fly there from the corner in the page's own animation.
+    [UIView performWithoutAnimation:^{
+        change();
+        [self layoutIfNeeded];
+    }];
+    if (had || _about.hidden || !self.window) return;
+    _about.alpha = 0;
+    SGRAnimate(SGRMotionFade, ^{ self->_about.alpha = 1; }, nil);
+}
+
+- (NSInteger)aboutLines {
+    return _about.numberOfLines;
+}
+
+- (void)setAboutLines:(NSInteger)lines {
+    if (_about.numberOfLines == lines) return;
+    _about.numberOfLines = lines;
+    _measuredWidth = -1;
+    [self setNeedsLayout];
+}
+
+- (void)setAboutRoom:(CGFloat)room {
+    if (_aboutRoom == room) return;
+    _aboutRoom = room;
+    [self setNeedsLayout];
+}
+
+- (CGFloat)aboutHeightForWidth:(CGFloat)width {
+    [self contentHeightForWidth:width];
+    return _measuredAbout;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
@@ -258,8 +341,8 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     [self.superview setNeedsLayout];
 }
 
-// Touches only for the buttons and, where there is one, the creator line: the rest of the text lets a
-// pull or a tap through to the page under it.
+// Touches only for the buttons, a description with more to it and, where there is one, the creator line: the
+// rest of the text lets a pull or a tap through to the page under it.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit == self || hit == _creator) return [self sgr_creatorHit:point] ?: [self sgr_nameHit:point];
@@ -336,7 +419,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     changed |= setText(_title, title);
     changed |= setText(_creator, creator);
     changed |= setText(_length, length);
-    changed |= setText(_about, about);
+    changed |= [self sgr_showAbout:about];
     if (changed) {
         _measuredWidth = -1;
         [self setNeedsLayout];
@@ -627,7 +710,8 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     }
     if (previous) height += kRowAbove;
     height += _roundPlay ? kRoundPlay : SGRActionHeight;
-    if (!_about.hidden) height += kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
+    _measuredAbout = !_aboutText.length ? 0 : kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
+    height += _measuredAbout;
     _measuredWidth = width;
     _measuredHeight = height;
     return height;
@@ -636,15 +720,18 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width, edge = [self sgr_sideIn:width], text = MAX(0, width - 2 * edge);
-    CGFloat content = [self contentHeightForWidth:width];
-    CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
-    CGFloat top = self.pinnedTop;
+    CGFloat content = [self contentHeightForWidth:width], needed = content - _measuredAbout;
+    _about.hidden = !_aboutText.length || (_leading && !_about.numberOfLines && content + SGRHeaderInfoBottom > self.bounds.size.height);
+    if (_about.hidden) content = needed;
+    // Pinned or not, the rest of the content stays where it is as the description's room comes.
+    CGFloat top = self.pinnedTop, height = self.bounds.size.height - (top > 0 ? _aboutRoom : 0);
+    CGFloat y = round(height - SGRHeaderInfoBottom - (top > 0 ? needed : content));
     // A picture too tall to start where the name does rises over it, and the lines under it stay where the name has them.
-    if (top > 0 && top + content > self.bounds.size.height && _titleImage && !_title.hidden) {
+    if (top > 0 && top + needed > height && _titleImage && !_title.hidden) {
         top += ceil([_title sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height) + kLineGap
              - ceil([self sgr_sizeOf:_title width:text].height) - kPictureBelow;
     }
-    if (top > 0 && top + content <= self.bounds.size.height) y = round(top);
+    if (top > 0 && top + needed <= height) y = round(top);
     // No name, no picture: it belongs to the line.
     _picture.hidden = !_picture.image || _creator.hidden;
 

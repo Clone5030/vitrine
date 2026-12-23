@@ -1139,9 +1139,11 @@ Redesigned:
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
                   and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
                   everything the server sends is dropped -- more by the artist, videos, concerts, merch, you might also
-                  like, and whatever it adds next -- but the album's own line and its copyright. Between the two is
-                  what Apple Music's editors wrote about the album, a line or two with the whole text in a sheet at a tap,
-                  and the album's genre comes before the kind in the header (AlbumNote.m; the switch Album notes, on until
+                  like, and whatever it adds next -- but the album's own line and its copyright. Under the
+                  header's buttons, where a playlist has its description, is
+                  what Apple Music's editors wrote about the album, a line or two with the whole text in a sheet at a tap;
+                  Spotify's header grows by its height through a margin on its column (applyNoteRoom in AlbumHeader.x).
+                  The album's genre comes before the kind in the header (AlbumNote.m; the switch Album notes, on until
                   switched off). Both come from the catalog search the animated cover makes, one search for the two, in
                   the US catalog, so in English. Each dropped section is back
                   once its switch on the Albums page is off (told apart by its English heading; in another

@@ -1238,7 +1238,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Complete to %@", "Completar com %@",
     "Total", "Total",
     "Album notes", "Notas do álbum",
-    "What Apple Music writes about an album, under its tracks, and its genre", "O que a Apple Music escreve sobre um álbum, abaixo das faixas, e o gênero",
+    "What Apple Music writes about an album, above its tracks, and its genre", "O que a Apple Music escreve sobre um álbum, acima das faixas, e o gênero",
     "Play counts", "Número de reproduções",
     "How often each track was played on Spotify, under its title", "Quantas vezes cada faixa foi tocada no Spotify, abaixo do título",
     "Track numbers", "Números das faixas",

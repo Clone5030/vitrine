@@ -39,6 +39,18 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 - (void)fadeUnderBarOf:(UIView *)page;
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
+// What a tap on the description does, for one that is the start of a longer text: "More" stands at its end. nil, the
+// default, leaves it as text and its touches to the page.
+@property (nonatomic, copy) void (^aboutAction)(void);
+// The most lines the description takes, 2 until set; 0 is all of it, or none beside a cover (leading) it is too tall for.
+@property (nonatomic) NSInteger aboutLines;
+// What the description adds to the content's height at `width`, the gap over it included; 0 without one.
+- (CGFloat)aboutHeightForWidth:(CGFloat)width;
+// How much of the view's height the page has added for the description, 0 until it has. Pinned content has to fit without it.
+@property (nonatomic) CGFloat aboutRoom;
+// Runs `change`, which hands over a description that came late, and fades it and the length line in where they are. The
+// rest of the block stays put: pinned, it does not wait for the page to make room for the description.
+- (void)fadeInLateText:(void (^)(void))change;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators
 // button -- so a tap on the line opens whoever made it, and several of them open Spotify's own picker.
 // The line keeps its color: it is the page's one piece of secondary text, not a link to be tinted. nil
@@ -93,7 +105,7 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // The height the content wants at `width`, from the top of the title to the bottom of the description.
 - (CGFloat)contentHeightForWidth:(CGFloat)width;
 // Where the content starts, from the top; 0 keeps it on the bottom edge. Content that would then run past the
-// bottom goes back on the bottom edge.
+// bottom goes back on the bottom edge, the description aside: its room may come a layout pass after it.
 @property (nonatomic) CGFloat pinnedTop;
 // Kept for the page, which reads them back to tell whether a pass has anything new to hand over: the play color
 // it last handed over, and whether it has found Spotify's buttons' row. The info itself never reads them.

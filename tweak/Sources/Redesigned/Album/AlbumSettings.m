@@ -20,7 +20,7 @@ UIViewController *SGRAlbumSettingsPage(void) {
         ]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
-            drawn(SGSwitchRow(@"Album notes", @"What Apple Music writes about an album, under its tracks, and its genre", SGRKeyAlbumNotes), SGRMiniatureNote),
+            drawn(SGSwitchRow(@"Album notes", @"What Apple Music writes about an album, above its tracks, and its genre", SGRKeyAlbumNotes), SGRMiniatureNote),
             SGAppliesAtOnce(SGOptionRow(@"Download in Low Data Mode", nil, SGKeyMotionLowData)),
         ], @"Only the album's name is sent to Apple Music. A cover stays still in Low Power Mode."),
         SGSection(@"Tracks", @[

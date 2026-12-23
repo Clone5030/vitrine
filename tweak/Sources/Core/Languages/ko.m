@@ -1238,7 +1238,7 @@ const char *const SGLanguage_ko[] = {
     "Complete to %@", "%@(으)로 완성",
     "Total", "합계",
     "Album notes", "앨범 소개",
-    "What Apple Music writes about an album, under its tracks, and its genre", "Apple Music이 쓴 앨범 소개를 곡 아래에, 장르도 함께 표시",
+    "What Apple Music writes about an album, above its tracks, and its genre", "Apple Music이 쓴 앨범 소개를 곡 위에, 장르도 함께 표시",
     "Play counts", "재생 횟수",
     "How often each track was played on Spotify, under its title", "각 곡이 Spotify에서 재생된 횟수를 제목 아래에 표시합니다",
     "Track numbers", "트랙 번호",

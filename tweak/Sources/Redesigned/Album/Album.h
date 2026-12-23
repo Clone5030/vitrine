@@ -17,7 +17,7 @@
 //                      and no artist line where it only repeats the album's (AlbumCredits.m decides)
 //     AlbumCounts.m    how often each track was played, on its second line
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
-//     AlbumNote.m      Apple Music's note about the album, under the line that counts its songs, and its genre
+//     AlbumNote.m      Apple Music's note about the album, under the header's buttons, and its genre
 //     ShowPage.x       a podcast's page, on the same template: its tabs and its episodes' rows
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
@@ -40,11 +40,11 @@ UIViewController *SGRAlbumSettingsPage(void);
 void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void));
 // The genre of the album on the page, nil before it is known.
 NSString *SGRAlbumGenre(UIView *page);
-// The room the note takes under the line in `cell`, 0 without one. The cell is measured again when the note comes.
-CGFloat SGRAlbumNoteRoom(UICollectionViewCell *cell, CGFloat width);
-// Lays the note SGRAlbumNoteRoom made, from `top` down; nothing without one.
-void SGRAlbumLayNote(UICollectionViewCell *cell, CGFloat top);
-void SGRAlbumRemoveNote(UICollectionViewCell *cell);
+// What came for the album on the page, nil before it has. The header draws its teaser (AlbumHeader.x).
+@class SGAlbumAbout;
+SGAlbumAbout *SGRAlbumAboutOf(UIView *page);
+// The whole note in a sheet; nothing without one.
+void SGRAlbumShowNote(UIView *page);
 
 // AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched off; the last
 // is every section none of the others names.
