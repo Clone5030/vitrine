@@ -24,6 +24,13 @@ static NSArray<SGPBField *> *messageIn(NSArray<SGPBField *> *fields, uint32_t nu
     return SGPBParse(SGPBFirst(fields, number).payload);
 }
 
+NSInteger SGMetadataStatus(NSData *reply) {
+    NSArray<SGPBField *> *array = messageIn(SGPBParse(reply), kReplyArrays);
+    SGPBField *provider = SGPBFirst(messageIn(array, kArrayHeader), kArrayStatus);
+    if (provider && provider.varint != 200) return (NSInteger)provider.varint;
+    return (NSInteger)SGPBFirst(messageIn(messageIn(array, kArrayData), kDataHeader), kDataStatus).varint;
+}
+
 void SGMetadataEach(NSData *reply, void (^use)(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message)) {
     for (SGPBField *arrayField in SGPBParse(reply)) {
         if (arrayField.number != kReplyArrays || arrayField.wire != 2) continue;

@@ -108,6 +108,17 @@ int main(void) {
         check([counts isEqual:(@{@"a": @3294567486, @"c": @7})], @"counts by track, none for 0 or of another kind");
         check(SGPlayCountsIn([NSData data]).count == 0 && SGPlayCountsIn([@"junk" dataUsingEncoding:NSUTF8StringEncoding]).count == 0, @"no counts in nothing or in junk");
 
+        NSData *(^replied)(uint64_t, NSData *) = ^NSData *(uint64_t provider, NSData *own) {
+            NSData *entry = message(@[SGPBBytes(1, own), SGPBString(2, @"spotify:track:a")]);
+            return message(@[SGPBBytes(2, message(@[SGPBBytes(1, message(@[SGPBVarint(1, provider)])), SGPBVarint(2, SGMetadataCanvas), SGPBBytes(3, entry)]))]);
+        };
+        NSData *(^header)(uint64_t) = ^NSData *(uint64_t status) { return message(@[SGPBVarint(1, status)]); };
+        check(SGMetadataStatus(replied(200, header(404))) == 404 && SGMetadataStatus(replied(200, header(451))) == 451 && SGMetadataStatus(replied(200, header(200))) == 200,
+              @"a song's own status");
+        check(SGMetadataStatus(replied(503, header(200))) == 503, @"a provider that failed has the say");
+        check(SGMetadataStatus(replied(200, [NSData data])) == 0 && SGMetadataStatus([NSData data]) == 0 && SGMetadataStatus(nil) == 0
+              && SGMetadataStatus([@"junk" dataUsingEncoding:NSUTF8StringEncoding]) == 0, @"no status, nothing or junk");
+
         NSData *(^picture)(uint8_t, uint64_t) = ^NSData *(uint8_t digit, uint64_t width) {
             NSMutableData *file = [NSMutableData dataWithLength:20];
             memset(file.mutableBytes, digit, 20);

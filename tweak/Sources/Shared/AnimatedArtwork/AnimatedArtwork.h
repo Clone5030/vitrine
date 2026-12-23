@@ -96,6 +96,9 @@ BOOL SGMotionAppleMusicOn(void);
 // The track's Canvas video as its metadata names it (canvas.url, of a canvas.type that is a video, under either
 // name), or nil.
 NSURL *SGMotionCanvasIn(NSDictionary *metadata);
+// The track's Canvas video as Spotify's Canvas service names it, or nil; nil too before Spotify's first request, whose
+// headers it takes. An answer is kept for the launch. Main queue.
+void SGMotionServiceCanvas(NSString *uri, void (^done)(NSURL *canvas));
 // The first clip the order finds for the track `uri`, as a local file, or nil, and the key of the source it
 // came from. `canvas` is the track's Canvas video, nil when its metadata names none, and then Spotify's
 // Canvas service is asked for it. Main queue.
@@ -105,8 +108,9 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
 // Follows the player for one user of moving artwork, the lock screen or the redesign's player
 // (SGMotionFollower.m). Each track's sources are walked once, and again when its Canvas turns up in a later
 // state, as it does on a skip, where Spotify reports the track before its extended metadata, unless the clip
-// showing came from a source above Canvas. `begin` runs as a walk starts, to take the last clip off, and
-// says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
+// showing came from a source above Canvas. A track walked before Spotify's first request, as at launch, has
+// its Canvas asked of the service once that request is seen. `begin` runs as a walk starts, to take the last
+// clip off, and says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
 // one overtook. Once a walk has ended, the next track's clip is fetched ahead. Main queue.
 @class SPTPlayerState;
 @interface SGMotionFollower : NSObject

@@ -320,9 +320,11 @@ Shared:
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
                   and kept per picture (SGFluidClip.m). Rendered on the Mac against harness/fluid-clip/. A track whose
-                  metadata names no Canvas has it asked of Spotify's Canvas service (MotionSources.m); each track is
-                  looked up again when its Canvas comes in a later state, and the next track's clip is fetched ahead
-                  (SGMotionFollower.m). The lock screen takes a clip under a key the system lists, cut to that key's
+                  metadata names no Canvas has it asked of Spotify's Canvas service (MotionSources.m). For the first
+                  three songs of a launch it has none for, one log line each gives the song's status in Spotify's
+                  metadata, asked without a country: 404 is no Canvas, 451 one withheld for legal reasons. Each track is
+                  looked up again when its Canvas comes in a later state or, at launch, once Spotify's first request
+                  lets the service be asked, and the next track's clip is fetched ahead (SGMotionFollower.m). The lock screen takes a clip under a key the system lists, cut to that key's
                   shape when it is not, with its still filled to the size asked (SGMotionClip.m), and a change of the
                   choice applies at once, Lyrics too. Switch with the star (spotifyglass.lockscreen.star, off;
                   LockScreenStar.x) puts a star on the lock screen widget, MediaPlayer's like command, whose tap swaps
