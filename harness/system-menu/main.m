@@ -135,6 +135,7 @@ static NSArray<NSArray<NSString *> *> *spotifyRows(void) {
     for (int i = 0; i < 9; i++) [rows addObject:@[@"circle", [NSString stringWithFormat:@"Row %d", i + 1], [NSString stringWithFormat:@"%d", 60 + i]]];
     // The DJ's Voice language: a row the mod does not know opens a page (item 0, as on the phone).
     if (is(@"pagepopup")) [rows addObject:@[@"globe", @"Voice language", @"0"]];
+    if (is(@"credits") || is(@"creditslate")) [rows addObject:@[@"music.mic", @"View song credits", @"0"]];
     [rows addObject:@[@"moon", @"Sleep timer", @"51"]];
     return rows;
 }
@@ -215,6 +216,24 @@ static NSTimeInterval sg_rowsAfter;
 - (void)picked:(SGHarnessListRow *)row {
     sg_selected = row.title;
     NSLog(@"[harness] picked %@ on the %@ page", row.title, self.heading);
+}
+@end
+
+// A sheet of a row's own that is no menu (song credits). Taken down once, it shows nothing from then on, as Spotify's.
+@interface SGHarnessCredits : UIViewController
+@property (nonatomic, strong) UILabel *names;
+@end
+@implementation SGHarnessCredits
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.darkGrayColor;
+    self.names = [[UILabel alloc] initWithFrame:CGRectMake(24, 24, 300, 22)];
+    self.names.text = @"Performed by";
+    [self.view addSubview:self.names];
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    [self.names removeFromSuperview];
 }
 @end
 
@@ -323,6 +342,13 @@ static SGHarnessPlayer *sg_player;
             page.options = sleep ? @[@"1 minute", @"5 minutes"] : @[@"English", @"German", @"French"];
             [navigation pushViewController:page animated:YES];
         });
+        return;
+    }
+    if ([row.title isEqualToString:@"View song credits"]) {
+        // Spotify takes the card down first; the page can come late (`creditslate`).
+        BOOL late = is(@"creditslate");
+        if (late) [navigation.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+        after(late ? 0.9 : 0.3, ^{ [(UIViewController *)sg_player presentViewController:[SGHarnessCredits new] animated:YES completion:nil]; });
         return;
     }
     if ([row.title isEqualToString:@"Sleep timer"]) {
@@ -818,6 +844,31 @@ static NSArray<NSString *> *quickTitles(void) {
                         UIWindow *host = nil;
                         for (UIWindow *window in self.view.window.windowScene.windows) if ([NSStringFromClass(window.class) isEqualToString:@"SGR26SheetWindow"]) host = window;
                         check(host.windowLevel < self.view.window.windowLevel, [NSString stringWithFormat:@"the mod's window is back under the app's (level %.0f)", host.windowLevel]);
+                        finish();
+                    });
+                });
+            });
+        });
+        return;
+    }
+    if ([run isEqualToString:@"credits"] || [run isEqualToString:@"creditslate"]) {
+        after(0.3, ^{
+            pick(@"More");
+            waitFor(^BOOL { return menuShows(@"View song credits"); }, 3, ^{
+                pick(@"View song credits");
+                after(3, ^{
+                    UIWindow *host = nil;
+                    for (UIWindow *window in self.view.window.windowScene.windows) if ([NSStringFromClass(window.class) isEqualToString:@"SGR26SheetWindow"]) host = window;
+                    UIViewController *top = self.view.window.rootViewController;
+                    if (host.windowLevel > self.view.window.windowLevel) top = host.rootViewController;
+                    while (top.presentedViewController) top = top.presentedViewController;
+                    SGHarnessCredits *credits = [top isKindOfClass:SGHarnessCredits.class] ? (SGHarnessCredits *)top : nil;
+                    UIView *container = credits.presentationController.containerView;
+                    check(credits.names.window && container.alpha == 1 && container.userInteractionEnabled, @"the row's own page is shown the first time, with what it holds");
+                    check(!openMenu(), @"the menu is gone");
+                    [credits.presentingViewController dismissViewControllerAnimated:YES completion:nil];
+                    after(2, ^{
+                        check(!host.rootViewController.presentedViewController && host.windowLevel < self.view.window.windowLevel, @"closed, Spotify's hidden sheet goes and the mod's window is back under the app's");
                         finish();
                     });
                 });

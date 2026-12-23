@@ -21,6 +21,9 @@
 // Whether `presented` is what UIKit puts up for a context menu of its own (a button's or an interaction's), with a preview
 // or without: UIKit presents it with a transitioning delegate of its own. An alert has one too and is not counted.
 BOOL SGRContextMenuIsSystem(UIViewController *presented);
+// A presented page kept hidden (its container clear, taking no touches) shown where it is: it slides up as its dimming fades
+// in, or only fades in under Reduce Motion.
+void SGRContextMenuShowPage(UIViewController *page);
 BOOL SGRContextMenuIsPlayTitle(NSString *title);
 UIControl *SGRContextMenuPlayControl(UIView *root);
 BOOL SGRContextMenuPlayEnabled(UIControl *control, UIView *root);
