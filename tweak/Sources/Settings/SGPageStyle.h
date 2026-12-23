@@ -84,6 +84,6 @@ BOOL SGIsAlertController(UIViewController *controller);
 // Presents `controller` from the top controller. Picked from a system menu, which is a presentation still going away,
 // it waits for the menu.
 void SGPresentAfterMenu(UIViewController *controller);
-// `panel` as a dark popover from `from`, at its preferredContentSize, a popover on iPhone too, after the menu it was
+// `panel` as a dark popover from `from` (beside it on a phone on its side), at its preferredContentSize, a popover on iPhone too, after the menu it was
 // picked from.
 void SGPresentPopover(UIViewController *panel, UIView *from);

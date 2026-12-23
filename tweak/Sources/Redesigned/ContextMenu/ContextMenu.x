@@ -268,6 +268,11 @@ static void hidePageSheet(UIViewController *controller) {
     container.userInteractionEnabled = NO;
 }
 
+BOOL SGRSystemMenuHolds(UIViewController *sheet) {
+    if (!SGBelowiOS26()) return SGRSystemMenuHoldsIOS26(sheet);
+    return sg_pageSheet && sheet == sg_pageSheet;
+}
+
 static NSString *pageMenuIdentifier(NSString *title) {
     return [@"com.vitrine.systemmenu.page." stringByAppendingString:title ?: @""];
 }
@@ -456,9 +461,15 @@ static void lowerWhenEmpty(void) {
     });
 }
 
+BOOL SGRSystemMenuShowsSheet(void) {
+    if (!SGBelowiOS26()) return SGRSystemMenuShowsSheetIOS26();
+    return sg_host.windowLevel > UIWindowLevelNormal && sg_host.rootViewController.presentedViewController;
+}
+
 static void raiseHost(UIWindow *window) {
     if (!window || window != sg_host || sg_host.windowLevel >= UIWindowLevelNormal) return;
-    sg_host.windowLevel = UIWindowLevelNormal + 1;
+    // Over the landscape player (PlayerLandscape.x) too, which stays: Spotify takes this sheet down when the scene turns.
+    sg_host.windowLevel = UIWindowLevelNormal + 2;
     lowerWhenEmpty();
 }
 

@@ -90,6 +90,11 @@ extern NSNotificationName const SGMusicHapticsSwitchesChangedNotification;
 void SGMusicHapticsSetSystemCovers(BOOL covers);
 // From its strength and its choice of what to follow: reads them again, for the next tap.
 void SGMusicHapticsSettingsChanged(void);
+// The taps of a progress bar under the finger, at its place from 0 to 1: the grab, then one at each tenth and at either
+// end (ControlHaptics.x). Main thread.
+void SGScrubBegan(float position);
+void SGScrubMoved(float position);
+
 // The relay went quiet or came back (SGHapticRelayQuiet): whether Spotify's output is listened to is decided again.
 void SGMusicHapticsRelayQuietChanged(void);
 // One kick of the mod's own at its strength, with the rumble under it unless it follows the beat alone, played

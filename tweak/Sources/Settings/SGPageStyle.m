@@ -391,7 +391,10 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     UIPopoverPresentationController *popover = panel.popoverPresentationController;
     popover.sourceView = from;
     popover.sourceRect = from.bounds;
-    popover.permittedArrowDirections = UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
+    // A phone on its side has room for a panel beside the button, not over or under it.
+    BOOL sideways = from.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
+    popover.permittedArrowDirections = sideways ? UIPopoverArrowDirectionLeft | UIPopoverArrowDirectionRight
+                                                : UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
     SGPresentDark(panel);
     SGPresentAfterMenu(panel);

@@ -48,6 +48,10 @@ static UIColor *coverColor(void) {
     return made;
 }
 
+UIColor *SGRPlayerLitColor(void) {
+    return SGRPlayerFollowsCover() && sg_cover >= 0 ? coverColor() : SGRAccent();
+}
+
 // -[UIColor getHue:saturation:brightness:alpha:] worked out from the components, without making a color for it.
 static void hsv(CGFloat r, CGFloat g, CGFloat b, CGFloat *h, CGFloat *s, CGFloat *v) {
     CGFloat high = MAX(r, MAX(g, b)), low = MIN(r, MIN(g, b)), range = high - low;

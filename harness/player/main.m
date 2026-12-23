@@ -40,6 +40,7 @@
 #import <objc/message.h>
 #import "Shared/Lyrics/Lyrics.h"
 #import "Redesigned/Player/Player.h"
+#import "Redesigned/Player/PlayerLandscape.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRField.h"
@@ -404,6 +405,40 @@ static void loadLyrics(void) {
 - (void)sgr_thumbTapped;
 @end
 
+@interface SGRHarnessTouch : UITouch
+@property (nonatomic) CGPoint at;
+@end
+@implementation SGRHarnessTouch
+- (CGPoint)locationInView:(UIView *)view { return self.at; }
+@end
+
+// A drag moves the bar by as much as the finger moves, seeks once at the end, and is left alone by the player's old
+// position until the player has caught up.
+static void checkScrubber(SGRPlayerScrubber *bar) {
+    __block double sought = -1;
+    __block int seeks = 0;
+    void (^real)(double) = bar.seeked;
+    bar.seeked = ^(double seconds) { sought = seconds; seeks++; };
+    SGRHarnessTouch *touch = [SGRHarnessTouch new];
+    CGFloat width = bar.bounds.size.width;
+    [bar showPosition:0 duration:0];
+    [bar showPosition:50 duration:200];
+    touch.at = CGPointMake(width * 0.8, 10);
+    [bar beginTrackingWithTouch:touch withEvent:nil];
+    touch.at = CGPointMake(width * 0.9, 10);
+    [bar continueTrackingWithTouch:touch withEvent:nil];
+    [bar showPosition:51 duration:200];
+    [bar endTrackingWithTouch:touch withEvent:nil];
+    [bar showPosition:51 duration:200];
+    double held = [[bar valueForKey:@"seconds"] doubleValue];
+    [bar showPosition:71 duration:200];
+    double followed = [[bar valueForKey:@"seconds"] doubleValue];
+    bar.seeked = real;
+    BOOL ok = seeks == 1 && fabs(sought - 70) < 0.01 && fabs(held - 70) < 0.01 && followed == 71
+        && [SGRPlayerTimeText(187) isEqualToString:@"3:07"] && [SGRPlayerTimeText(3723) isEqualToString:@"1:02:03"];
+    NSLog(@"[harness] landscape progress bar: %d seek to %.1f, held at %.1f, then %.1f -- want 1, 70, 70, 71: %@", seeks, sought, held, followed, ok ? @"ok" : @"WRONG");
+}
+
 @interface SGRHarnessDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -707,21 +742,22 @@ static UIViewController *landscapeScreen(void) {
     return nil;
 }
 
-// What a touch on the lines lands on, and whether the controls are up.
-static void logLandscape(NSString *step, NSString *want) {
+// Whether the buttons are up or the lines are on their own, and that the sung line rests where it did.
+static void logLandscape(NSString *step, BOOL wantAlone) {
+    static CGFloat rested;
     UIViewController *screen = landscapeScreen();
-    UIView *view = screen.view, *shield = [screen valueForKey:@"shield"];
-    CGPoint onLine = CGPointMake(view.bounds.size.width * 0.7, view.bounds.size.height * 0.5);
-    UIView *hit = [view hitTest:onLine withEvent:nil];
-    CGFloat controls = [[screen valueForKey:@"controls"] alpha];
-    NSString *got = hit == shield ? @"shield" : @"lines";
-    NSLog(@"[harness] landscape %@: controls %.0f, a touch on the lines lands on %@ (%@) -- want %@: %@", step, controls,
-          got, NSStringFromClass(hit.class), want, [got isEqualToString:want] ? @"ok" : @"WRONG");
+    BOOL alone = [[screen valueForKey:@"alone"] boolValue];
+    UIView *stage = [screen valueForKey:@"stage"];
+    CGFloat buttons = [[screen valueForKey:@"queue"] alpha], sung = stage.frame.origin.y + [[[screen valueForKey:@"lyrics"] valueForKey:@"anchor"] doubleValue];
+    if (!rested) rested = sung;
+    BOOL ok = alone == wantAlone && buttons == (wantAlone ? 0 : 1) && fabs(sung - rested) < 0.5;
+    NSLog(@"[harness] landscape %@: alone %d, buttons %.0f, the sung line at %.1f -- want alone %d, at %.1f: %@", step, alone, buttons, sung, wantAlone, rested,
+          ok ? @"ok" : @"WRONG");
 }
 
-// The landscape lyrics as a turned phone shows them: a line's meanings over them as a card on the bottom
-// edge, the controls staying up behind the sheet and fading once it is gone, the shield taking the touch
-// that brings them back, and a pause and a resume from elsewhere starting the clock again.
+// The landscape player as a turned phone shows it, the lyrics opened on it: a line's meanings over them as a card on
+// the bottom edge, the buttons staying up behind the sheet and fading once it is gone, and a pause and a resume from
+// elsewhere starting the clock again; then the lyrics closed and the progress bar dragged.
 - (void)runLandscape {
     after(3, ^{ SGRPlayerShowLandscape(YES); });
     // The window comes up clear and fades in with the turn; it and what it presents are dark; the
@@ -736,17 +772,16 @@ static void logLandscape(NSString *step, NSString *want) {
         NSLog(@"[harness] landscape window: alpha %.2f, %@ -- want 1, dark: %@", window.alpha,
               window.overrideUserInterfaceStyle == UIUserInterfaceStyleDark ? @"dark" : @"not dark",
               window.alpha == 1 && window.overrideUserInterfaceStyle == UIUserInterfaceStyleDark ? @"ok" : @"WRONG");
-        NSMutableArray<UIButton *> *buttons = [[[screen valueForKey:@"controls"] arrangedSubviews] mutableCopy];
-        [buttons addObject:[screen valueForKey:@"_close"]];
-        for (UIButton *button in buttons) {
+        for (NSString *key in @[@"add", @"more", @"shuffle", @"previous", @"play", @"next", @"repeat", @"lyricsButton", @"route", @"queue"]) {
+            UIView *button = [screen valueForKey:key];
             BOOL ok = button.accessibilityLabel.length && button.bounds.size.width >= 44 && button.bounds.size.height >= 44;
             NSLog(@"[harness] landscape button \"%@\" %@ -- want a label, 44pt: %@", button.accessibilityLabel,
                   NSStringFromCGSize(button.bounds.size), ok ? @"ok" : @"WRONG");
         }
         UILabel *title = [screen valueForKey:@"_title"], *artist = [screen valueForKey:@"_artist"];
-        NSLog(@"[harness] landscape text: title %.0fpt in %@, artist %.0fpt in %@, close %@", title.font.pointSize,
-              NSStringFromCGRect(title.frame), artist.font.pointSize, NSStringFromCGRect(artist.frame),
-              NSStringFromCGRect([[screen valueForKey:@"_close"] frame]));
+        NSLog(@"[harness] landscape text: title %.0fpt in %@, artist %.0fpt in %@", title.font.pointSize,
+              NSStringFromCGRect(title.frame), artist.font.pointSize, NSStringFromCGRect(artist.frame));
+        SGRPlayerToggleLyrics();
     });
     after(4, ^{
         SGLyricsMeaning *meaning = [SGLyricsMeaning new];
@@ -763,17 +798,19 @@ static void logLandscape(NSString *step, NSString *want) {
               NSStringFromCGSize(window.bounds.size), (long)sheet.traitCollection.verticalSizeClass,
               sheet.sheetPresentationController.prefersEdgeAttachedInCompactHeight);
     });
-    after(8.5, ^{ logLandscape(@"with the sheet up past the rest", @"lines"); });
+    after(8.5, ^{ logLandscape(@"with the sheet up past the rest", NO); });
     after(9, ^{ [landscapeScreen() dismissViewControllerAnimated:YES completion:nil]; });
-    after(14, ^{ logLandscape(@"rested after the sheet went", @"shield"); });
+    after(14, ^{ logLandscape(@"rested after the sheet went", YES); });
     after(14.5, ^{ SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), YES); });
-    after(15, ^{ logLandscape(@"paused", @"lines"); });
+    after(15, ^{ logLandscape(@"paused", NO); });
     after(15.5, ^{ SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), NO); });
-    after(17, ^{ logLandscape(@"just resumed", @"lines"); });
-    after(21, ^{ logLandscape(@"rested after the resume", @"shield"); });
+    after(17, ^{ logLandscape(@"just resumed", NO); });
+    after(21, ^{ logLandscape(@"rested after the resume", YES); });
+    after(21.5, ^{ SGRPlayerToggleLyrics(); });
+    after(22.2, ^{ checkScrubber([landscapeScreen() valueForKey:@"scrubber"]); });
     // VoiceOver's escape turns the screen back, and the player is key once it has faded.
-    after(22, ^{ NSLog(@"[harness] landscape escape answered %d", [landscapeScreen() accessibilityPerformEscape]); });
-    after(23, ^{
+    after(22.5, ^{ NSLog(@"[harness] landscape escape answered %d", [landscapeScreen() accessibilityPerformEscape]); });
+    after(23.5, ^{
         BOOL gone = !landscapeScreen(), key = self.window.isKeyWindow;
         NSLog(@"[harness] landscape after the escape: gone %d, the player key %d -- %@", gone, key, gone && key ? @"ok" : @"WRONG");
     });

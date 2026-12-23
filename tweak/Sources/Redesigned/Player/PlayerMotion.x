@@ -616,11 +616,29 @@ UIView *SGRPlayerMotionPreview(void (^arrived)(void)) {
 
 static SGMotionFollower *sg_follower;
 
-// Spotify's units that are showing its music video, held weakly: one that goes without saying so lets go.
-static NSHashTable *sg_videos;
+// Spotify's units that are showing its music video and the surfaces it draws in, both held weakly: one that goes without
+// saying so lets go.
+static NSMapTable *sg_videos;
+static char kVideoDrewKey;
 
+// The video is a layer of its own in the surface, among the layers of its views.
+static BOOL drawsVideo(id surface) {
+    if (![surface isKindOfClass:UIView.class]) return NO;
+    for (CALayer *layer in ((UIView *)surface).layer.sublayers) {
+        if (![layer.delegate isKindOfClass:UIView.class]) return YES;
+    }
+    return NO;
+}
+
+// Switch to audio takes the layer away and says nothing (9.2.10), so a surface that has drawn counts while it draws.
 static BOOL videoShowing(void) {
-    return sg_videos.allObjects.count > 0;
+    for (id unit in sg_videos.keyEnumerator.allObjects) {
+        id surface = [sg_videos objectForKey:unit];
+        if (drawsVideo(surface)) objc_setAssociatedObject(surface, &kVideoDrewKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        else if (surface && objc_getAssociatedObject(surface, &kVideoDrewKey)) continue;
+        return YES;
+    }
+    return NO;
 }
 
 // Reduce Motion asks for no looping clip, and Low Power Mode for no video decoding behind the player.
@@ -630,6 +648,21 @@ static BOOL motionAllowed(void) {
 
 static BOOL seen(UIView *view) {
     return view.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+}
+
+NSNotificationName const SGRPlayerMotionDidChangeNotification = @"SGRPlayerMotionDidChange";
+
+static void tellChanged(void) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerMotionDidChangeNotification object:nil];
+}
+
+NSURL *SGRPlayerMotionClip(UIImage **poster) {
+    if (poster) *poster = sg_motionPoster;
+    return sg_motionFile;
+}
+
+BOOL SGRPlayerVideoShowing(void) {
+    return videoShowing();
 }
 
 // The clip fades out over the cover coming back where the player is seen, and goes at once where not.
@@ -646,6 +679,7 @@ static void clear(BOOL animated) {
     setCoverShown(YES, animated);
     if (animated) [old disappear:^{ [old removeFromSuperview]; }];
     else [old removeFromSuperview];
+    if (old) tellChanged();
 }
 
 static void show(NSString *track, NSURL *file) {
@@ -674,6 +708,7 @@ static void show(NSString *track, NSURL *file) {
             if (sg_motion == motion) cover(YES);
         }];
         setCoverShown(NO, animated);
+        tellChanged();
         SGLog(@"redesign player: animated artwork %@, %.0fx%.0f", file.lastPathComponent, poster.size.width, poster.size.height);
     });
 }
@@ -682,14 +717,17 @@ void SGRPlayerMotionLyricsChanged(void) {
     [sg_motion setBlurred:SGRPlayerLyricsOpen() animated:sg_motion.window != nil];
 }
 
-static void videoSurface(id unit, BOOL attached) {
+static void videoSurface(id unit, id surface, BOOL attached) {
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL was = videoShowing();
-        if (attached) [sg_videos addObject:unit];
-        else [sg_videos removeObject:unit];
+        // Spotify uses a surface again: what it drew before says nothing of the video it has now.
+        if (attached) objc_setAssociatedObject(surface, &kVideoDrewKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (attached) [sg_videos setObject:surface forKey:unit];
+        else [sg_videos removeObjectForKey:unit];
         if (videoShowing() == was) return;
         SGLog(@"redesign player: Spotify's video %@", was ? @"gone, the clip looked up again" : @"showing, the clip away");
         [sg_follower restart];
+        SGRPlayerLandscapeVideoChanged();
     });
 }
 
@@ -746,33 +784,33 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
 %hook _TtC28NowPlaying_ContentLayersImpl24HorizontalVideoViewModel
 - (void)videoSurfaceDidAttachVideo:(id)surface {
     %orig;
-    videoSurface(self, YES);
+    videoSurface(self, surface, YES);
 }
 - (void)videoSurfaceDidDetachVideo:(id)surface {
     %orig;
-    videoSurface(self, NO);
+    videoSurface(self, surface, NO);
 }
 %end
 
 %hook _TtC28NowPlaying_ContentLayersImpl31VerticalVideoCellImplementation
 - (void)videoSurfaceDidAttachVideo:(id)surface {
     %orig;
-    videoSurface(self, YES);
+    videoSurface(self, surface, YES);
 }
 - (void)videoSurfaceDidDetachVideo:(id)surface {
     %orig;
-    videoSurface(self, NO);
+    videoSurface(self, surface, NO);
 }
 %end
 
 %hook _TtC22NowPlaying_ElementsKit14VideoElementUI
 - (void)videoSurfaceDidAttachVideo:(id)surface {
     %orig;
-    videoSurface(self, YES);
+    videoSurface(self, surface, YES);
 }
 - (void)videoSurfaceDidDetachVideo:(id)surface {
     %orig;
-    videoSurface(self, NO);
+    videoSurface(self, surface, NO);
 }
 %end
 %end
@@ -780,7 +818,7 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
 %ctor {
     if (!SGRedesignedUI()) return;
 
-    sg_videos = [NSHashTable weakObjectsHashTable];
+    sg_videos = [NSMapTable weakToWeakObjectsMapTable];
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as either changes. The power state is reported off the main thread, which must not wait for main
     // (AGENTS.md), so the observer takes it where it is posted and hops.

@@ -800,6 +800,10 @@ static const CGFloat kEdgeClear = 0.004;
 
 @end
 
+UIControl *SGRPlayerMakeVolumeRow(void) {
+    return [[SGRVolumeRow alloc] initWithFrame:CGRectZero];
+}
+
 void SGRPlayerConnectVolumeInit(void) {
     // Defer AVAudioSession/KVO setup off dyld %ctor until the main run loop starts.
     dispatch_async(dispatch_get_main_queue(), ^{

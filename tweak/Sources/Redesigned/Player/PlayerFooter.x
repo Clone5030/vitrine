@@ -41,6 +41,7 @@
 #import "Player.h"
 #import "Shared/Navigation/TabIcons.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Navigation/TabItems.h"
 #import "Shared/Player/PlayerState.h"
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
@@ -161,10 +162,21 @@ static NSString *playingEpisode(void) {
     return [uri hasPrefix:prefix] && uri.length > prefix.length ? [uri substringFromIndex:prefix.length] : nil;
 }
 
+static void lyricsTapped(void) {
+    NSString *episode = playingEpisode();
+    if (episode && !SGRPlayerLyricsOpen())
+        SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
+    else SGRPlayerToggleLyrics();
+}
+
 void SGRPlayerLyricsChanged(void) {
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
-    SGRGlyphButton *glyph = sg_lyricsGlyph;
+    SGRPlayerLandscapeLyricsChanged();
+    SGRPlayerLyricsButtonFollow(sg_lyricsGlyph);
+}
+
+void SGRPlayerLyricsButtonFollow(SGRGlyphButton *glyph) {
     if (!glyph) return;
     BOOL episode = playingEpisode() != nil;
     glyph.accessibilityLabel = glyph.largeContentTitle = episode ? @"Transcript" : @"Lyrics";
@@ -187,18 +199,18 @@ void SGRPlayerLyricsChanged(void) {
     else mark();
 }
 
+SGRGlyphButton *SGRPlayerMakeLyricsButton(void) {
+    SGRGlyphButton *glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
+    glyph.glyph.tintColor = SGRSecondary();
+    glyph.onTap = ^{ lyricsTapped(); };
+    SGRPlayerLyricsMenuWatch(glyph);
+    return glyph;
+}
+
 SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
     SGRGlyphButton *glyph = objc_getAssociatedObject(host, &kLyricsGlyphKey);
     if (!glyph) {
-        glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
-        glyph.glyph.tintColor = SGRSecondary();
-        glyph.onTap = ^{
-            NSString *episode = playingEpisode();
-            if (episode && !SGRPlayerLyricsOpen())
-                SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
-            else SGRPlayerToggleLyrics();
-        };
-        SGRPlayerLyricsMenuWatch(glyph);
+        glyph = SGRPlayerMakeLyricsButton();
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (glyph.superview != host) [host addSubview:glyph];
@@ -411,12 +423,15 @@ static void applyConnectSymbol(UIImageView *drawn, SGRGlyphView *glyph, BOOL lit
     }
 }
 
+NSNotificationName const SGRPlayerRouteDidChangeNotification = @"SGRPlayerRouteDidChange";
+
 static void reapplyRouteSymbols(BOOL animated) {
     for (UIImageView *drawn in sg_connectViews.allObjects) {
         SGRGlyphView *glyph = objc_getAssociatedObject(drawn, &kStandInKey);
         BOOL lit = [objc_getAssociatedObject(drawn, &kConnectLitKey) boolValue];
         applyConnectSymbol(drawn, glyph, lit, objc_getAssociatedObject(drawn, &kConnectInkKey), animated, NO);
     }
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerRouteDidChangeNotification object:nil];
 }
 
 void SGRPlayerRefreshConnect(void) {
@@ -508,6 +523,7 @@ static BOOL takeConnectImage(UIImageView *drawn) {
         objc_setAssociatedObject(drawn, &kClearKey, clear, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     drawn.image = clear;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerRouteDidChangeNotification object:nil];
     return YES;
 }
 
@@ -639,11 +655,23 @@ void SGRPlayerCoverConnect(UIView *arranged, UIView *glyph) {
     objc_setAssociatedObject(arranged, &kConnectHitKey, [NSValue valueWithCGRect:square], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+static __weak UIView *sg_connect;
+
+// The device's name on Connect: a MarqueeLabel on the phone's speaker and a plain Encore label on AirPods.
+static NSString *connectName(UIView *connect) {
+    UIView *label = SGFirstView(connect, ^BOOL(UIView *view) {
+        return ([view isKindOfClass:UILabel.class] || SGClassNamed(view.class, @"MarqueeLabel"))
+            && [view respondsToSelector:@selector(text)] && ((UILabel *)view).text.length > 0;
+    });
+    NSString *name = ((UILabel *)label).text ?: connect.accessibilityLabel;
+    return name.length ? name : nil;
+}
+
 // Connect's glyph, ready to be moved: Connect laid out first, since the glyph is unsized until it is (the first time the
-// player opens), and its device name hidden. The name is a MarqueeLabel on the phone's speaker and a plain Encore label
-// on AirPods; Connect holds nothing else that draws text. With no glyph yet the caller leaves Connect where Spotify put
-// it, and `host` looks again on the next turn of the run loop.
+// player opens), and its device name hidden; Connect holds nothing else that draws text. With no glyph yet the caller
+// leaves Connect where Spotify put it, and `host` looks again on the next turn of the run loop.
 UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
+    if (connect) sg_connect = connect;
     // From the host's own child down: until the view holding Connect is laid out, Connect sits half its width too far left
     // in it, and the glyph measured there was moved that much too far right (over the DJ's Queue glyph with a long name).
     UIView *child = connect;
@@ -656,19 +684,41 @@ UIView *SGRPlayerConnectGlyphIn(UIView *host, UIView *connect) {
         __weak UIView *weakHost = host;
         dispatch_async(dispatch_get_main_queue(), ^{ [weakHost setNeedsLayout]; });
     }
-    __block NSString *connectName = nil;
     SGForEachView(connect, ^(UIView *view) {
-        if ([view isKindOfClass:UILabel.class] || SGClassNamed(view.class, @"MarqueeLabel")) {
-            if (!connectName && [view respondsToSelector:@selector(text)]) {
-                NSString *labelText = ((UILabel *)view).text;
-                if (labelText.length > 0) connectName = labelText;
-            }
-            SGRPlayerVanish(view);
-        }
+        if ([view isKindOfClass:UILabel.class] || SGClassNamed(view.class, @"MarqueeLabel")) SGRPlayerVanish(view);
     });
-    if (!connectName && connect.accessibilityLabel.length > 0) connectName = connect.accessibilityLabel;
-    if (glyph) standInForConnect((UIImageView *)glyph, connectName);
+    NSString *name = connectName(connect);
+    if (glyph) standInForConnect((UIImageView *)glyph, name);
+    // Another device of the same kind has the same glyph, and only its name says so.
+    static NSString *lastName;
+    if (name != lastName && ![name isEqualToString:lastName]) {
+        lastName = [name copy];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerRouteDidChangeNotification object:nil];
+    }
     return glyph;
+}
+
+void SGRPlayerShowRoute(SGRGlyphView *glyph) {
+    ensureRouteObserver();
+    BOOL lit = isRemoteConnectTarget() || sg_routeIsLocalAccessory;
+    UIImage *symbol = routeGlyph(connectTargetSymbol(lit), glyph.preferredSymbolConfiguration)
+                   ?: routeGlyph(kConnectSymbol, glyph.preferredSymbolConfiguration);
+    if (glyph.image != symbol) glyph.image = symbol;
+    glyph.tintColor = lit && SGEnabled(SGRKeyPlayerLitDevice) ? SGRPlayerLitColor() : SGRSecondary();
+}
+
+NSString *SGRPlayerRouteName(void) {
+    if (!isRemoteConnectTarget()) {
+        ensureRouteObserver();
+        return sg_routeIsLocalAccessory ? AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portName : nil;
+    }
+    // Spotify's button spells the device out, its label vanished by the portrait footer but kept up to date.
+    return connectName(sg_connect);
+}
+
+// The view around the button has the tap that opens the picker (9.2.10); the button itself answers nothing.
+void SGRPlayerOpenConnect(void) {
+    if (!fireTapRecognizers(sg_connect)) SGRActivate(sg_connect);
 }
 
 #pragma mark - lower down

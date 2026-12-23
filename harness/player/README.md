@@ -33,13 +33,16 @@ come late, out of order, or not at all.
   Kit's last look), two skips come in a row with the older picture answering last, and one track plays
   offline. Each step checks by color that the Kit and the field show that track's picture, and the log
   ends with `artwork checks: n of 4 right -- PASS` or `FAIL`. Before the fix it read 1 of 4.
-- `landscape` turns the lyrics sideways at 3 s, puts a line's meanings over them (the real
-  `MeaningSheet.m`) at 4 s and takes them away at 9, then pauses at 14.5 and resumes at 15.5. Each step
-  logs whether the controls are up and whether a touch on the lines lands on the lines or on the shield
-  that brings the controls back, with `ok` or `WRONG`. At 6 s it logs the sheet's frame: a card inside
-  the safe area with a grabber, where the sheet before it covered the whole screen. It also logs that the
-  window comes up clear and fades in, dark, that every button has a label and 44pt, and at 22 s that
-  VoiceOver's escape takes the screen away and gives the key back to the player.
+- `landscape` checks the landscape player, a window of its own that comes up over the player as the phone turns.
+  Keep the simulator upright: the scenario turns the app itself. With the lyrics open the window has two states,
+  the buttons up or, a few seconds after the last touch, the lines alone. In order: the window opens at 3 s,
+  clear at first, then dark and fully drawn, every button with a label and 44 pt; the lyrics open; at 4 s a
+  line's meanings (the app's own `MeaningSheet.m`) come up over them and must keep the buttons up; at 6 s the
+  sheet's frame is logged; the sheet goes at 9 s and the lines rest alone; a pause at 14.5 s brings the buttons
+  back and a resume at 15.5 s lets the lines rest again. In both states the sung line must stay at one height,
+  the one logged after `want`. At 21.5 s the lyrics close. Then the progress bar is dragged, which must seek
+  once, to where it was let go, and at 22.5 s VoiceOver's escape must take the window away and make the player's
+  window the key window again. Each check logs `ok` or `WRONG`; there is no summary line.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of
   the progress bar's slider in code (issue #172): the list's pan off while it tracks, back at its end, at a
   cancel and when the slider leaves the window, and a pan that was off already left off. The log ends
