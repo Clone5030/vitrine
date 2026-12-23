@@ -66,7 +66,7 @@
     if (!_walked) return;
     NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
     __weak SGMotionFollower *weakSelf = self;
-    SGMotionClipFor(uri, canvas, state.track.artistName, metadata[@"album_title"], SGMotionTall, SGMotionPixels(), ^(NSURL *file, NSString *source) {
+    SGMotionClipFor(uri, canvas, state.track.artistName, metadata[@"album_title"], SGMotionTall, SGMotionPixels(), NO, ^(NSURL *file, NSString *source) {
         SGMotionFollower *follower = weakSelf;
         if (!follower || walk != follower->_walk) return;
         follower->_source = source;
@@ -75,8 +75,8 @@
     });
 }
 
-// The next track's clip, fetched into the store once, so a skip finds it there. Not in Low Power Mode: the
-// skip then downloads it, and the plain cover shows until it lands. Every found clip asks again, so no
+// The next track's clip, fetched into the store once, so a skip finds it there. Not in Low Power Mode, nor over cellular
+// or a personal hotspot, which the store sees to: the skip then downloads it, and the plain cover shows until it lands. Every found clip asks again, so no
 // observer is needed for the mode ending.
 - (void)fetchAhead {
     if (NSProcessInfo.processInfo.lowPowerModeEnabled) return;
@@ -89,9 +89,9 @@
     if (!uri || [uri isEqualToString:_track] || [uri isEqualToString:_ahead]) return;
     _ahead = uri;
     NSDictionary *metadata = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : nil;
-    SGMotionClipFor(uri, SGMotionCanvasIn(metadata), track.artistName, metadata[@"album_title"], SGMotionTall, SGMotionPixels(),
+    SGMotionClipFor(uri, SGMotionCanvasIn(metadata), track.artistName, metadata[@"album_title"], SGMotionTall, SGMotionPixels(), YES,
                     ^(NSURL *file, NSString *source) {
-        SGLog(@"motion: the next track's clip fetched ahead: %@", file ? source : @"none");
+        SGLog(@"motion: the next track's clip fetched ahead: %@", file ? source : @"nothing kept");
     });
 }
 

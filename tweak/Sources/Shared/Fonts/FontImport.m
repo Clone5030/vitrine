@@ -60,25 +60,37 @@ static NSString *importedFamily(void) {
 }
 
 // A face iOS already carries under the same name (Chalkduster, say) is refused as a duplicate and is there
-// all the same, so what counts is whether the family has faces afterward. Files that are gone are skipped.
-NSString *SGRegisterCustomFont(void) {
-    NSString *family = importedFamily();
-    for (NSURL *url in storedFiles()) {
+// all the same, so what counts is whether the family has faces afterward.
+static BOOL registerFiles(NSArray<NSURL *> *urls, NSString *family) {
+    for (NSURL *url in urls) {
         CFErrorRef error = NULL;
         if (!CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, &error)) {
             NSError *failure = CFBridgingRelease(error);
             SGLog(@"fonts: %@ not registered: %@", url.lastPathComponent, failure.localizedDescription);
         }
     }
-    return family && [UIFont fontNamesForFamilyName:family].count ? family : nil;
+    return family && [UIFont fontNamesForFamilyName:family].count;
+}
+
+static void unregisterFiles(NSArray<NSURL *> *urls) {
+    for (NSURL *url in urls) CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);
+}
+
+static void deleteFiles(NSArray<NSURL *> *urls) {
+    for (NSURL *url in urls) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+}
+
+// Files that are gone are skipped.
+NSString *SGRegisterCustomFont(void) {
+    NSString *family = importedFamily();
+    return registerFiles(storedFiles(), family) ? family : nil;
 }
 
 static void removeImported(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-    for (NSURL *url in storedFiles()) {
-        CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);
-        [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-    }
+    NSArray<NSURL *> *stored = storedFiles();
+    unregisterFiles(stored);
+    deleteFiles(stored);
     for (NSString *key in @[SGKeyAppFontFiles, SGKeyAppFontName]) [store removeObjectForKey:key];
     if (SGAppFontChosen() == SGAppFontCustom) SGSetInt(SGKeyAppFont, SGAppFontSpotify);
 }
@@ -89,8 +101,8 @@ static void tell(NSString *title, NSString *message) {
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
-// The files are checked and copied aside before the ones in use are touched, so files Core Text will not read,
-// of more than one family, or that fail to copy change nothing.
+// The new files are put beside the ones in use, which are deleted only once Core Text has taken the new ones: an import
+// that fails at any step leaves the font as it was.
 static void import(NSArray<NSURL *> *picked) {
     NSMutableArray<NSURL *> *scoped = [NSMutableArray array];
     NSMutableArray<NSString *> *families = [NSMutableArray array];
@@ -103,35 +115,37 @@ static void import(NSArray<NSURL *> *picked) {
     }
     NSString *family = fonts ? SGFontSingleFamily(families) : nil;
     NSFileManager *files = NSFileManager.defaultManager;
-    NSURL *incoming = [fontFolder() URLByAppendingPathComponent:@"Incoming" isDirectory:YES];
-    NSMutableArray<NSString *> *copied = [NSMutableArray array];
+    NSMutableArray<NSURL *> *copied = [NSMutableArray array];
     if (family) {
-        [files removeItemAtURL:incoming error:nil];
-        [files createDirectoryAtURL:incoming withIntermediateDirectories:YES attributes:nil error:nil];
+        [files createDirectoryAtURL:fontFolder() withIntermediateDirectories:YES attributes:nil error:nil];
         for (NSURL *url in picked) {
-            NSString *file = url.lastPathComponent;
-            if ([files copyItemAtURL:url toURL:[incoming URLByAppendingPathComponent:file] error:nil]) [copied addObject:file];
+            NSURL *target = [fontFolder() URLByAppendingPathComponent:url.lastPathComponent];
+            // The font in use can have a file of the same name.
+            if ([files fileExistsAtPath:target.path])
+                target = [fontFolder() URLByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@", NSUUID.UUID.UUIDString, url.lastPathComponent]];
+            NSError *error = nil;
+            if ([files copyItemAtURL:url toURL:target error:&error]) [copied addObject:target];
+            else SGLog(@"fonts: %@ not copied: %@", url.lastPathComponent, error.localizedDescription);
         }
     }
     for (NSURL *url in scoped) [url stopAccessingSecurityScopedResource];
-    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     if (family && copied.count == picked.count) {
-        removeImported();
-        for (NSString *file in copied) {
-            NSURL *target = [fontFolder() URLByAppendingPathComponent:file];
-            [files removeItemAtURL:target error:nil];
-            [files moveItemAtURL:[incoming URLByAppendingPathComponent:file] toURL:target error:nil];
-        }
-        [files removeItemAtURL:incoming error:nil];
-        [store setObject:copied forKey:SGKeyAppFontFiles];
-        [store setObject:family forKey:SGKeyAppFontName];
-        if (SGRegisterCustomFont()) {
+        // The old faces are out of the way for the moment: Core Text refuses a second face of the same name, and the
+        // family would count as there by them alone.
+        NSArray<NSURL *> *old = storedFiles();
+        unregisterFiles(old);
+        if (registerFiles(copied, family)) {
+            NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+            [store setObject:[copied valueForKey:@"lastPathComponent"] forKey:SGKeyAppFontFiles];
+            [store setObject:family forKey:SGKeyAppFontName];
             SGSetInt(SGKeyAppFont, SGAppFontCustom);
+            deleteFiles(old);
             return;
         }
+        unregisterFiles(copied);
+        SGRegisterCustomFont();
     }
-    [files removeItemAtURL:incoming error:nil];
-    if (family && copied.count == picked.count) removeImported();   // copied in but Core Text took none of it
+    deleteFiles(copied);
     tell(SGL(@"Font not imported"), SGL(fonts && !family ? @"These files are more than one family. Pick the files of one family together."
                                                : @"Choose valid .ttf, .otf, .ttc or .otc font files."));
 }

@@ -22,7 +22,9 @@ static BOOL ads, premium, upsells;
 static NSData *(*pixieAttributes)(NSData *);
 // Pixie's build patched Spotify for Offline Backup, so the core property that turns it on is safe to force.
 static BOOL offlineBackup;
-static NSDate *started;
+// When the login the thirty seconds below belong to began: launch, and later the login after a logout. No time while
+// nobody is signed in after a logout, which leaves those seconds open however long the next login takes.
+static _Atomic(CFAbsoluteTime) started;
 static NSObject *cacheLock;
 static NSData *cachedCustomize;         // the last rewritten customize body, for a 304 and re-fetches
 static NSData *cachedNebulaAttributes;  // the last rewritten nebula body, replayed for 304s on 9.2+
@@ -32,7 +34,7 @@ static char kBufferKey, kServedKey, kPassKey, kCoreAdKey, kKindKey;
 typedef NS_ENUM(NSInteger, SGNet) { SGNetPass, SGNetBlock, SGNetPatch };
 
 static NSTimeInterval elapsed(void) {
-    return -started.timeIntervalSinceNow;
+    return CFAbsoluteTimeGetCurrent() - started;
 }
 
 static BOOL has(NSString *text, NSString *needle) {
@@ -433,6 +435,24 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
     return plain;
 }
 
+// The kept replies are one account's, and the thirty seconds one login's. Every end of a session comes through the first
+// call, a logout by the user or by the server (read in 9.1.90's binary); no launch that finds its account signed in does.
+%group Account
+%hook SPTAuthSessionImplementation
+- (void)callSessionDidLogoutOnDelegateWithReason:(NSInteger)reason {
+    started = INFINITY;
+    @synchronized (cacheLock) { cachedCustomize = cachedNebulaAttributes = cachedRemoteConfiguration = nil; }
+    SGLog(@"signed out: the kept account replies are dropped");
+    %orig;
+}
+// Spotify's own set up of a session it has just opened. The replies kept since the logout are already the new account's.
+- (void)setDelegate:(id)delegate on:(id)scheduler {
+    if (isinf(started)) started = CFAbsoluteTimeGetCurrent();
+    %orig;
+}
+%end
+%end
+
 %group PremiumRequests
 %hook NSURLSession
 - (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
@@ -485,7 +505,7 @@ static Class checkedDelegate(NSString *name) {
         break;
     }
     if (!ads && !premium && !upsells && !pixieAttributes) return;
-    started = NSDate.date;
+    started = CFAbsoluteTimeGetCurrent();
     cacheLock = [NSObject new];
     Class dataLoader = modern ? checkedDelegate(@"SPTDataLoaderService") : objc_getClass("SPTDataLoaderService");
     if (dataLoader) {
@@ -510,6 +530,7 @@ static Class checkedDelegate(NSString *name) {
         if (modern) SGActivateProductStateForce();
     }
     if (premium || pixieAttributes) {
+        %init(Account);
         %init(PremiumRequests);
         SEL selector = @selector(dataTaskWithRequest:);
         Class local = objc_getClass("__NSURLSessionLocal");

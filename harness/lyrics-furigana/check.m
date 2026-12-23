@@ -234,6 +234,78 @@ static void checkLayout(void) {
     CHECK(paired > viewOf(timed, 330, styleFor(@[timed], 30, NO, YES)).bounds.size.height);
 }
 
+static SGKaraokeLine *lineOf(NSArray<NSString *> *texts) {
+    SGKaraokeLine *line = [SGKaraokeLine new];
+    NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray array];
+    for (NSString *text in texts) {
+        SGKaraokeWord *word = [SGKaraokeWord new];
+        word.text = text;
+        word.start = 1000 + 1000 * (NSInteger)words.count;
+        word.end = word.start + 1000;
+        [words addObject:word];
+    }
+    line.words = words;
+    line.start = 1000;
+    line.end = words.lastObject.end;
+    return line;
+}
+
+// A word wider than the row is cut into rows between its letters, and a line without one is set of its own words.
+static void checkWideWord(void) {
+    NSString *family = @"\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466", *families = @"";
+    for (int i = 0; i < 9; i++) families = [families stringByAppendingString:family];
+    for (NSArray<NSString *> *texts in @[@[@"oh", @"lalalalalalalalalalalalalalalala", @"yeah"], @[@"青青青青青青青青青青青青青青青青", @"空"],
+                                         @[@"لالالالالالالالالالالالالالالالالالالالالالالا", @"يا"], @[families]]) {
+        SGKaraokeLine *line = lineOf(texts);
+        SGKaraokeStyle *style = styleFor(@[line], 40, NO, NO);
+        style.rhymes = [NSMapTable strongToStrongObjectsMapTable];
+        [style.rhymes setObject:@1 forKey:line.words[MIN(1, texts.count - 1)]];
+        SGLyricsReading *reading = [SGLyricsReading new];
+        reading.range = NSMakeRange(0, texts[0].length);
+        reading.text = @"あおあおあおあおあおあおあおあお";
+        if ([texts[0] hasPrefix:@"青"]) {
+            style.readings = [NSMapTable strongToStrongObjectsMapTable];
+            [style.readings setObject:@[reading] forKey:line];
+        }
+        SGKaraokeLineView *view = viewOf(line, 200, style);
+        CHECK(view.bounds.size.height == SGKaraokeLineTops(@[line], 200, style, 0, NULL)[1].doubleValue);
+        CHECK([view.accessibilityLabel isEqualToString:SGKaraokeLineText(line)]);
+        NSMutableString *all = [NSMutableString string];
+        UIView *before = nil;
+        NSInteger sung = 1000;
+        for (UIView *word in view.lyricWords) {
+            SGKaraokeWord *part = [word valueForKey:@"word"];
+            CHECK(CGRectGetMinX(word.frame) >= 0 && CGRectGetMaxX(word.frame) <= 200 && CGRectGetMaxY(word.frame) <= view.bounds.size.height);
+            // The times run on without a gap, and the next part is further along the line as it reads or on the next row.
+            CHECK(part.start == sung && part.end > part.start);
+            sung = part.end;
+            BOOL onward = before && (view.right ? word.center.x < before.center.x : word.center.x > before.center.x);
+            CHECK(!before || onward || word.center.y > before.center.y);
+            if (all.length && !part.joined) [all appendString:@" "];
+            [all appendString:part.text];
+            before = word;
+        }
+        CHECK(sung == line.end && [all isEqualToString:SGKaraokeLineText(line)] && view.lyricWords.count > texts.count);
+        if (style.readings) CHECK([textOf(readingLabels(view)) isEqualToString:reading.text]);
+        // No family of four is cut apart, and each part of the word that rhymes has its color.
+        for (UIView *word in view.lyricWords) {
+            SGKaraokeWord *part = [word valueForKey:@"word"];
+            CHECK(![part.text containsString:@"\u200D"] || !(part.text.length % family.length));
+            BOOL ofRhyme = part.start >= line.words[MIN(1, texts.count - 1)].start && part.end <= line.words[MIN(1, texts.count - 1)].end;
+            UIView *dim = word.subviews.firstObject;
+            if ([dim isKindOfClass:UILabel.class]) CHECK(ofRhyme != [((UILabel *)dim).textColor isEqual:[UIColor.whiteColor colorWithAlphaComponent:0.3]]);
+        }
+        // On a row that holds it, the same words as before.
+        view = viewOf(line, 4000, style);
+        CHECK([[view.lyricWords valueForKey:@"word"] isEqualToArray:line.words]);
+    }
+    // The pronunciation under a cut word keeps to its rows, and is cut itself.
+    SGKaraokeLine *line = lineOf(@[@"lalalalalalalalalalalalalalalala"]);
+    line.pronunciation = lineOf(@[@"dododododododododododododododododododododododo"]);
+    SGKaraokeLineView *view = viewOf(line, 200, styleFor(@[line], 40, NO, YES));
+    for (UIView *word in view.subviews) CHECK(CGRectGetMinX(word.frame) >= 0 && CGRectGetMaxX(word.frame) <= 200 && CGRectGetMaxY(word.frame) <= view.bounds.size.height);
+}
+
 static void draw(NSString *folder) {
     NSArray<SGKaraokeLine *> *lines = song(@[@"青い空と大きな海 blue sky", @"静寂の心心臓の音がずっと遠くの街まで聞こえる夜のこと", @"ただのひらがなです", @"私は取り扱い説明書を志す", @"東京都の人々"]);
     lines[0].pronunciation = song(@[@"aoi sora to ookina umi blue sky"]).firstObject;
@@ -266,6 +338,7 @@ int main(int argc, char **argv) {
         checkRadicals();
         checkEndless();
         checkLayout();
+        checkWideWord();
         if (argc > 1) draw(@(argv[1]));
         printf("OK: readings, pronunciations, songs, layout\n");
     }

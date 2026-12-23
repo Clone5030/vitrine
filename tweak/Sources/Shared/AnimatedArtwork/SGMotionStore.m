@@ -68,18 +68,23 @@ NSURL *SGMotionMadeFile(NSString *key) {
 }
 
 static NSMutableDictionary<NSURL *, NSMutableArray *> *sg_waiting;
+static NSMutableSet<NSURL *> *sg_wanted;   // those of them asked for by a song that plays
 
 // A download that failed on the way (the lock screen and the player can share one, and iOS can cancel it with
 // the lock screen's request) or met a busy server is tried `retries` more times before its waiters hear nil;
-// an answer that says the file is not there is final.
-static void download(NSURL *remote, NSURL *local, NSUInteger retries) {
+// an answer that says the file is not there is final. ahead: not over cellular or a personal hotspot, where iOS fails it at
+// once. That is not tried again, unless its song has come to play meanwhile.
+static void download(NSURL *remote, NSURL *local, NSUInteger retries, BOOL ahead) {
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:remote];
     request.allowsConstrainedNetworkAccess = SGFlag(SGKeyMotionLowData, NO);
+    request.allowsExpensiveNetworkAccess = !ahead;
     [[NSURLSession.sharedSession downloadTaskWithRequest:request completionHandler:^(NSURL *temporary, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
         // The temporary file is gone once this handler returns, so it moves before the hop to main.
         BOOL kept = temporary && status == 200 && [NSFileManager.defaultManager moveItemAtURL:temporary toURL:local error:nil];
-        BOOL again = !kept && retries > 0 && (error || status == 0 || status == 408 || status == 429 || status >= 500);
+        NSNumber *reason = error.userInfo[NSURLErrorNetworkUnavailableReasonKey];
+        BOOL refused = ahead && reason && reason.integerValue == NSURLErrorNetworkUnavailableReasonExpensive;
+        BOOL again = !kept && !refused && retries > 0 && (error || status == 0 || status == 408 || status == 429 || status >= 500);
         if (kept) {
             trim();
             NSNumber *bytes = nil;
@@ -89,10 +94,12 @@ static void download(NSURL *remote, NSURL *local, NSUInteger retries) {
         else SGLog(@"motion: %@ not downloaded (%ld, %@)%@", remote.lastPathComponent, (long)status, error.localizedDescription,
                    again ? @", tried again" : @"");
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (again) {
-                download(remote, local, retries - 1);
+            BOOL wanted = [sg_wanted containsObject:remote];
+            if (again || (refused && wanted)) {
+                download(remote, local, refused ? retries : retries - 1, !wanted);
                 return;
             }
+            [sg_wanted removeObject:remote];
             NSArray *waiting = sg_waiting[remote];
             [sg_waiting removeObjectForKey:remote];
             for (void (^waiter)(NSURL *) in waiting) waiter(kept ? local : nil);
@@ -100,7 +107,7 @@ static void download(NSURL *remote, NSURL *local, NSUInteger retries) {
     }] resume];
 }
 
-void SGMotionFile(NSURL *remote, void (^done)(NSURL *file)) {
+void SGMotionFile(NSURL *remote, BOOL ahead, void (^done)(NSURL *file)) {
     if (!remote) {
         done(nil);
         return;
@@ -110,13 +117,17 @@ void SGMotionFile(NSURL *remote, void (^done)(NSURL *file)) {
         done(local);
         return;
     }
-    if (!sg_waiting) sg_waiting = [NSMutableDictionary dictionary];
+    if (!sg_waiting) {
+        sg_waiting = [NSMutableDictionary dictionary];
+        sg_wanted = [NSMutableSet set];
+    }
+    if (!ahead) [sg_wanted addObject:remote];
     if (sg_waiting[remote]) {
         [sg_waiting[remote] addObject:[done copy]];
         return;
     }
     sg_waiting[remote] = [NSMutableArray arrayWithObject:[done copy]];
-    download(remote, local, 1);
+    download(remote, local, 1, ahead);
 }
 
 void SGMotionPoster(NSURL *file, void (^done)(UIImage *poster)) {

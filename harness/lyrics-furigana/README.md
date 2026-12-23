@@ -8,7 +8,8 @@ which kanji (`Shared/Lyrics/Furigana.m`) and where they are drawn (`Shared/Lyric
 - a source's pronunciation decides a reading where it fits the line, however it spells particles and long vowels;
 - kanji written with the code points of radicals are read, and shown, as the ordinary ones;
 - lines without kanji keep their height, words keep their places, no reading leaves its line or covers another, a
-  reading is shared out between words timed one by one and between rows, and VoiceOver's label is the line alone.
+  reading is shared out between words timed one by one and between rows, and VoiceOver's label is the line alone;
+- a word wider than the row is cut between its letters into rows, with its time, color and reading shared out.
 
 It leaves `build/furigana.png`, lines part way through being sung, to look at. The readings come from the Mac's own
 tokenizer; the phone's can differ in a word.

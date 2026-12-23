@@ -710,12 +710,12 @@ static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
     });
 }
 
-static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask) {
-    __weak UIWindow *window = sg_window;
+// refused: what to do when iOS does not turn the scene. Main queue.
+static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask, dispatch_block_t refused) {
     UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
     [scene requestGeometryUpdateWithPreferences:preferences errorHandler:^(NSError *error) {
         SGLog(@"redesign player: the scene did not turn: %@", error.localizedDescription);
-        dispatch_async(dispatch_get_main_queue(), ^{ reveal(window); });
+        if (refused) dispatch_async(dispatch_get_main_queue(), refused);
     }];
 }
 
@@ -759,7 +759,18 @@ void SGRPlayerShowLandscape(BOOL show) {
         sg_window.alpha = 0;
         sg_window.rootViewController = [SGRLandscapeLyricsController new];
         [sg_window makeKeyAndVisible];
-        requestOrientations(scene, UIInterfaceOrientationMaskLandscape);
+        // In a phone's scene that stays upright the screen has no place: it goes, and is shut until the phone has stood
+        // upright, or it would be asked for again at once. An iPad's scene turns by itself, whatever this request came to.
+        __weak UIWindow *asked = sg_window;
+        requestOrientations(scene, UIInterfaceOrientationMaskLandscape, ^{
+            if (!asked || asked != sg_window) return;
+            if (isPad() || UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) {
+                reveal(asked);
+                return;
+            }
+            sg_shut = YES;
+            SGRPlayerShowLandscape(NO);
+        });
         if (UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) {
             if (SGRAppTurns()) riseOverApp(sg_window, scene);
             else reveal(sg_window);
@@ -773,7 +784,7 @@ void SGRPlayerShowLandscape(BOOL show) {
         // A sheet up over the lines (a line's meanings) goes with them, or it would be left on a hidden window.
         [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
         [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
-        requestOrientations(scene, wayBack());
+        requestOrientations(scene, wayBack(), nil);
         // Spotify's window turns as it becomes key. Onto an app on its side that has to be under this one, not after it.
         if (closedOntoTurningApp()) {
             [giveKeyBack(scene, window) layoutIfNeeded];

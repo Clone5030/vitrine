@@ -979,7 +979,11 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 - (void)rebuild {
     [self dropLineViews];
     _browsing = NO;
-    _scroll.contentOffset = CGPointZero;
+    // A finger still dragging is let go of, and the animated: call stops a list still rolling, which contentOffset alone does
+    // not: the offset would move on, and followSong puts back only a page that is browsed.
+    _scroll.panGestureRecognizer.enabled = NO;
+    _scroll.panGestureRecognizer.enabled = YES;
+    [_scroll setContentOffset:CGPointZero animated:NO];
     _builtWidth = self.bounds.size.width;
     if (_builtWidth <= 2 * _margin) return;
     _font = [UIFont systemFontOfSize:_fontSize weight:UIFontWeightBold];

@@ -461,9 +461,9 @@ static NSString *chosenEdition(NSString *artist, NSString *album) {
     return [name isKindOfClass:NSString.class] ? name : nil;
 }
 
-void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, void (^done)(NSURL *file)) {
+void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead, void (^done)(NSURL *file)) {
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionAlbumCover(artist, album, shape, pixels, done); });
+        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionAlbumCover(artist, album, shape, pixels, ahead, done); });
         return;
     }
     NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album);
@@ -473,7 +473,7 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, 
     }
     NSString *key = [NSString stringWithFormat:@"album\n%ld\n%@\n%@", (long)shape, artistKey, albumKey];
     // The remote file is what is kept: the store may drop its local copy later in the launch.
-    lookUp(key, ^(NSURL *remote) { SGMotionFile(remote, done); }, ^(void (^answer)(id, BOOL)) {
+    lookUp(key, ^(NSURL *remote) { SGMotionFile(remote, ahead, done); }, ^(void (^answer)(id, BOOL)) {
         findAlbums(artist, album, ^(NSArray *found) {
             if (!found) {
                 answer(nil, NO);

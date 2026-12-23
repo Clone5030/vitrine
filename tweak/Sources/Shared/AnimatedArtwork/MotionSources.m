@@ -115,7 +115,7 @@ void SGMotionServiceCanvas(NSString *uri, void (^done)(NSURL *canvas)) {
     }] resume];
 }
 
-void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels,
+void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead,
                      void (^done)(NSURL *file, NSString *source)) {
     NSArray<NSString *> *order = SGMotionSourceOrder();
     // The walk holds itself until it ends, when it lets go.
@@ -135,13 +135,15 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
             else ask(index + 1);
         };
         if ([source isEqualToString:kCanvas]) {
-            if (canvas) SGMotionFile(canvas, next);
+            // Ahead, a Canvas that was not downloaded is still the song's: the next source is not asked in its place.
+            void (^got)(NSURL *) = ahead ? ^(NSURL *file) { finish(file, source); } : next;
+            if (canvas) SGMotionFile(canvas, ahead, got);
             else SGMotionServiceCanvas(uri, ^(NSURL *found) {
-                if (found) SGMotionFile(found, next);
+                if (found) SGMotionFile(found, ahead, got);
                 else next(nil);
             });
         } else {
-            SGMotionAlbumCover(artist, album, shape, pixels, next);
+            SGMotionAlbumCover(artist, album, shape, pixels, ahead, next);
         }
     };
     ask = step;

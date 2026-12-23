@@ -61,8 +61,8 @@ typedef NS_ENUM(NSInteger, SGMotionShape) {
 };
 
 // Apple Music's animated cover for an album, as a local file, or nil. `done` runs on the main queue.
-// `pixels` is the width it is shown at; the closest stream at or above it is downloaded.
-void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels,
+// `pixels` is the width it is shown at; the closest stream at or above it is downloaded. ahead: as SGMotionFile's.
+void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead,
                         void (^done)(NSURL *file));
 
 // The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil. Asked in one
@@ -104,8 +104,8 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata);
 void SGMotionServiceCanvas(NSString *uri, void (^done)(NSURL *canvas));
 // The first clip the order finds for the track `uri`, as a local file, or nil, and the key of the source it
 // came from. `canvas` is the track's Canvas video, nil when its metadata names none, and then Spotify's
-// Canvas service is asked for it. Main queue.
-void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels,
+// Canvas service is asked for it. ahead: as SGMotionFile's. Main queue.
+void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead,
                      void (^done)(NSURL *file, NSString *source));
 
 // Follows the player for one user of moving artwork, the lock screen or the redesign's player
@@ -126,8 +126,9 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
 @class SGModRow;
 SGModRow *SGMotionSourcesRow(void);
 
-// Any remote video (a Canvas) as a local file, or nil. Main queue.
-void SGMotionFile(NSURL *remote, void (^done)(NSURL *file));
+// Any remote video (a Canvas) as a local file, or nil. ahead: for a song that does not play yet, so it is not downloaded
+// over cellular or a personal hotspot; asked for again without it, it is. Main queue.
+void SGMotionFile(NSURL *remote, BOOL ahead, void (^done)(NSURL *file));
 // Where a video the mod makes itself is kept under `key`, among the downloads, which are kept to the
 // newest few. Whether it is there yet is the caller's to check. Any thread.
 NSURL *SGMotionMadeFile(NSString *key);

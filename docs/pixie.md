@@ -168,8 +168,8 @@ A 304 Not Modified answer would let Spotify reuse attributes it saved before Pix
 Vitrine removes the `If-None-Match` and `If-Modified-Since` headers from the attributes request, and
 the server sends a full answer. If the server still answers 304 Not Modified, Vitrine replays the
 last answer it rewrote since the app started. That copy lives in memory only and holds one answer. If there is no copy,
-Vitrine passes the empty 304 to Spotify as it came. How the copy behaves when the account changes is
-not tested.
+Vitrine passes the empty 304 to Spotify as it came. Vitrine drops the copy when the account signs out;
+this was not tried in the app.
 
 When Pixie is in the IPA, `tweak/Sources/Shared/Pixie/PixieDownloads.m` also forces three of Spotify's
 flags on: `ios-feature-remotedownloads-ui.enable_remote_downloads`,

@@ -1205,20 +1205,20 @@ static NSString *termOf(NSURL *url) {
 
     sg_catalogBody = catalogAlbums(@[@[@"Midnights", @"Taylor Swift", @"https://canvas.harness/standard.m3u8"],
                                      @[@"Midnights (3am Edition)", @"Taylor Swift", @"https://canvas.harness/3am.m3u8"]]);
-    after(1, ^{ SGMotionAlbumCover(@"Taylor Swift", @"Midnights (3am Edition)", SGMotionTall, 600, ^(NSURL *file) {}); });
+    after(1, ^{ SGMotionAlbumCover(@"Taylor Swift", @"Midnights (3am Edition)", SGMotionTall, 600, NO, ^(NSURL *file) {}); });
     after(2.5, ^{
         NSString *term = termOf(sg_catalogAsked.firstObject), *master = sg_canvasAsked.firstObject.lastPathComponent;
         [self expect:sg_catalogAsked.count == 1 && [term isEqualToString:@"Taylor Swift Midnights"] step:@"the term"
               detail:[NSString stringWithFormat:@"%lu asked, \"%@\"", (unsigned long)sg_catalogAsked.count, term]];
         [self expect:[master isEqualToString:@"3am.m3u8"] step:@"the album of the same name first" detail:master ?: @"none asked"];
         sg_catalogStatus = 429;
-        SGMotionAlbumCover(@"Artist X", @"Album One", SGMotionTall, 600, ^(NSURL *file) {});
+        SGMotionAlbumCover(@"Artist X", @"Album One", SGMotionTall, 600, NO, ^(NSURL *file) {});
     });
     __block BOOL answered = NO;
     after(4, ^{
         [self expect:sg_catalogAsked.count == 2 step:@"a 429" detail:[NSString stringWithFormat:@"%lu asked", (unsigned long)sg_catalogAsked.count]];
         sg_catalogStatus = 200;
-        SGMotionAlbumCover(@"Artist X", @"Album Two", SGMotionTall, 600, ^(NSURL *file) { answered = !file; });
+        SGMotionAlbumCover(@"Artist X", @"Album Two", SGMotionTall, 600, NO, ^(NSURL *file) { answered = !file; });
     });
     after(5, ^{
         [self expect:sg_catalogAsked.count == 2 && answered step:@"paused after it"
@@ -1465,7 +1465,7 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
                 step:@"the clip in the card, the player left alone" detail:card()];
         NSLog(@"[harness] preview: screenshot the card now");
         // The player's walk asks the store the same way: it finds the file without asking the server again.
-        SGMotionFile([NSURL URLWithString:@(getenv("HARNESS_CANVAS"))], ^(NSURL *file) {
+        SGMotionFile([NSURL URLWithString:@(getenv("HARNESS_CANVAS"))], NO, ^(NSURL *file) {
             [self expect:file && sg_canvasServed == 1 step:@"the clip in the store for the player"
                   detail:[NSString stringWithFormat:@"%@, served %lu times", file.lastPathComponent ?: @"no file", (unsigned long)sg_canvasServed]];
         });

@@ -29,6 +29,12 @@ private extension EnvironmentValues {
 private typealias State = SGLyricsAttributes.ContentState
 private typealias Tab = SGLyricsAttributes.Tab
 
+private extension State {
+    // Whether a line is being sung. The tweak sends a note before the first line and in a break (LiveActivity.x), and
+    // nothing for a track without timed lyrics.
+    var hasLine: Bool { !line.isEmpty && line != "♪" }
+}
+
 @main
 struct SGLiveActivityBundle: WidgetBundle {
     var body: some Widget {
@@ -243,7 +249,7 @@ private struct SmallView: View {
     let state: State
 
     private var lines: (String, String) {
-        if state.view == .lyrics, !state.line.isEmpty {
+        if state.view == .lyrics, state.hasLine {
             return (state.line, state.translation.flatMap { $0.isEmpty ? nil : $0 } ?? state.nextLine)
         }
         return (state.title, state.artist)
@@ -410,14 +416,12 @@ private struct LyricsView: View {
     var body: some View {
         // No line being sung (before the first, in a break, without lyrics): the track holds the place, and on a
         // track with no timed lyrics under Without lyrics' Note, at its own size over a line saying so.
-        if state.line.isEmpty || state.line == "♪" {
-            if state.noLyrics == true, (state.withoutLyrics ?? 0) == 0 {
-                note
-            } else {
-                track
-            }
-        } else {
+        if state.hasLine {
             line
+        } else if state.noLyrics == true, (state.withoutLyrics ?? 0) == 0 {
+            note
+        } else {
+            track
         }
     }
 
