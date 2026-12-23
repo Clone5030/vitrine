@@ -817,6 +817,16 @@ static void cases(void) {
     [core album];
     [core run:12];
     is(shown(core), @"w x y z", @"and the queue comes back after it");
+    // To the last set again is another session of the DJ's, during the first.
+    core = withDJ(store = [NSMutableDictionary dictionary], &dj);
+    [core queue:@"n"];
+    [core run:3];
+    [dj start:set()];
+    [core run:12];
+    is(shown(core), @"- - - - n w x y z", @"back to the last set: what the listener queued waits behind it, as after the DJ button");
+    [core album];
+    [core run:20];
+    is(shown(core), @"n w x y z", @"and is there after it");
 
     // 1
     core = withDJ(store = [NSMutableDictionary dictionary], &dj);

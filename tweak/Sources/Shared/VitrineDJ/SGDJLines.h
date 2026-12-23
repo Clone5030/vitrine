@@ -39,10 +39,15 @@ NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInte
 // The addresses of the songs and the names of the artists that were played three times or more in the 7 days before `now`. Once can be chance,
 // and what is older is not "lately".
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now);
-// What the DJ says, a line in English for each part: what the set is, and its first song, which one that goes on mostly leaves out. None of them is in `last`, what it said
-// before. {song}, {artist}, {request}, {playlist}, {decade}, {genre}, {mood} and {seed} stand for names, so that each language
+// Why the set was picked, in a few words for the screen, in English and with places for names as in the lines below. `asked` is
+// whether the listener asked for it, and the names it needs are added to `names`.
+NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSString *, NSString *> *names);
+// `line` with its names filled in.
+NSString *SGDJFilled(NSString *line, NSDictionary<NSString *, NSString *> *names);
+// What the DJ says, a line in English for each part: what the set is, and its first song, which one that goes on mostly leaves out. None of them is in `said`, what it said
+// of the last sets (SGDJMemory.h). When all that fit the set were said, one that is true of any set takes their place, and when those were too, only its first song is named. {song}, {artist}, {request}, {playlist}, {decade}, {genre}, {mood} and {seed} stand for names, so that each language
 // can put them where they belong. The translations are in Core/Languages.
-NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *last, double (^random)(void));
+NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *said, double (^random)(void));
 // What is said before the introduction of a set, or while it is not ready yet.
 typedef NS_ENUM(NSInteger, SGDJLead) {
     SGDJLeadGreeting,   // the DJ has not played for a while
@@ -50,8 +55,8 @@ typedef NS_ENUM(NSInteger, SGDJLead) {
     SGDJLeadRequest,    // what the listener asked for is looked up
 };
 enum { SGDJLeads = SGDJLeadRequest + 1 };
-// A line in English for `lead`, not the one of it that was said before.
-NSString *SGDJLeadLine(SGDJLead lead, NSString *last, double (^random)(void));
+// A line in English for `lead` that is not in `said`, nil when all of them are.
+NSString *SGDJLeadLine(SGDJLead lead, NSArray<NSString *> *said, double (^random)(void));
 // Every line of `lead`, for the harness.
 NSArray<NSString *> *SGDJLeadLines(SGDJLead lead);
 // The sentence in pieces, in order: @[text, language] for a name that a voice of `voice` cannot read, as it is written in

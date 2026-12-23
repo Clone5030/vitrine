@@ -1,6 +1,7 @@
 #import "SGDJSets.h"
 
 NSString *const SGDJMostPlayed = @"vitrine:most-played";
+NSString *const SGDJRequested = @"vitrine:request";
 
 @implementation SGDJSource
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind {
@@ -30,14 +31,25 @@ static SGDJSource *weighted(NSArray<SGDJSource *> *sources, NSDictionary<NSStrin
 SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
                            NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void)) {
     SGDJSource *again;
-    for (SGDJSource *source in sources) if (!source.spent && !source.missed && [source.uri isEqualToString:last]) again = source;
-    for (NSUInteger turn = 0; turn < kTurnCount; turn++) {
-        SGDJKind kind = kTurns[(set + turn) % kTurnCount];
-        NSMutableArray *able = [NSMutableArray array];
-        for (SGDJSource *source in sources) if (source.kind == kind && !source.spent && !source.missed && source != again) [able addObject:source];
-        if (able.count) return weighted(able, taste, random);
+    NSMutableArray<SGDJSource *> *leaning = [NSMutableArray array];
+    for (SGDJSource *source in sources) {
+        if (source.spent || source.missed) continue;
+        if ([source.uri isEqualToString:last]) again = source;
+        if (!source.leaning || source.leaning < leaning.firstObject.leaning) continue;
+        if (source.leaning > leaning.firstObject.leaning) [leaning removeAllObjects];
+        [leaning addObject:source];
     }
-    return again;
+    if (leaning.count) return weighted(leaning, taste, random);
+    for (int held = 0; held < 2; held++) {
+        for (NSUInteger turn = 0; turn < kTurnCount; turn++) {
+            SGDJKind kind = kTurns[(set + turn) % kTurnCount];
+            NSMutableArray *able = [NSMutableArray array];
+            for (SGDJSource *source in sources) if (source.kind == kind && source.held == held && !source.spent && !source.missed && source != again) [able addObject:source];
+            if (able.count) return weighted(able, taste, random);
+        }
+        if (again && again.held == held) return again;
+    }
+    return nil;
 }
 
 NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources) {

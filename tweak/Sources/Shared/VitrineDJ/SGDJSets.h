@@ -15,6 +15,7 @@ typedef NS_ENUM(NSInteger, SGDJKind) {
 typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAboutGenre, SGDJAboutArtist, SGDJAboutDecade, SGDJAboutMood };   // activities are moods
 
 extern NSString *const SGDJMostPlayed;   // the address of the source of the most played songs
+extern NSString *const SGDJRequested;    // and of what the listener asked for in words
 
 enum { SGDJSetMinimum = 3 };                          // a source with fewer songs left gives no set
 enum { SGDJSetLeast = 4, SGDJSetMost = 7 };           // the songs of an ordinary set
@@ -43,10 +44,13 @@ enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked 
 @property (nonatomic) BOOL unproven;   // a mix that Spotify lists for everyone, liked or not, and SGDJJudge has not let play yet
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
 @property (nonatomic) BOOL missed;   // did not load for the set being picked
+@property (nonatomic) BOOL held;   // the listener wants less of it for a while (SGDJSteer)
+@property (nonatomic) NSInteger leaning;   // or more: 0 for one that is not meant, and else the higher the better it fits
 @end
 
 // The source of set number `set` (from 0): the kinds take turns, a kind with no source left is passed over, and the
-// source of the last set comes again only when it is the only one. `share` and `taste` weigh the sources of one
+// source of the last set comes again only when it is the only one. A source that the listener wants more of goes before the turns, and one that
+// is held back plays only when there is no other. `share` and `taste` weigh the sources of one
 // kind, each point of `taste` doubling the chance. `random` answers 0 up to 1. Nil when every source is spent or missed.
 SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
                            NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void));

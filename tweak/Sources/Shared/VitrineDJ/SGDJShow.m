@@ -1,5 +1,6 @@
 #import "SGDJShow.h"
 #import "SGDJTalk.h"
+#import "SGDJMemory.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 
 static const double kSettled = 10;     // seconds a set has played before the next one is made: not in the seconds of its own start
@@ -11,6 +12,7 @@ static const double kWhile = 15 * 60;  // seconds without the DJ, after which it
 static const double kHolds = 2;        // the output keeps the music silent for so long after a lead
 static const double kHeard = 5;        // seconds of a song after which the session works
 static const double kSilent = 2;       // without a song for so long, an introduction is over
+enum { kQuietSets = 2 };               // without a word before one that is introduced, when the DJ is to talk now and then
 enum { kRestarts = 3 };                // in a row with no song heard: offline, or songs that do not play
 
 NSData *SGDJResampled(NSData *samples, double from, double to) {
@@ -55,6 +57,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 @property (nonatomic) BOOL told;                  // the player was told to play it
 @property (nonatomic, copy) NSString *context;    // what played then
 @property (nonatomic) BOOL greets;
+@property (nonatomic) BOOL again;                 // the listener went back to it
 @end
 @implementation SGDJStart
 @end
@@ -63,7 +66,9 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     id<SGDJStudio> _studio;
     SGDJNow *_now;
     double _played;               // when the DJ last played, 0 when it did not since the launch
-    SGDJSet *_set;                // that plays, nil when that is not known
+    SGDJSet *_set;                // that plays, nil when that is not known; else one of _sets
+    NSMutableArray<SGDJSet *> *_sets;
+    NSUInteger _quiet;            // how many sets in a row began without a word
     NSMutableSet<NSString *> *_skipped;   // of its songs
     double _began;                // when it did
     SGDJSet *_next;
@@ -82,14 +87,29 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     BOOL _ending;   // the session was reported without a song
 }
 
-- (instancetype)initWithStudio:(id<SGDJStudio>)studio {
+- (instancetype)initWithStudio:(id<SGDJStudio>)studio sets:(NSArray<SGDJSet *> *)sets {
     if (!(self = [super init])) return nil;
     _studio = studio;
+    _sets = [NSMutableArray arrayWithArray:sets ?: @[]];
+    _quiet = kQuietSets;
     return self;
 }
 
 - (BOOL)ready { return _next != nil; }
 - (BOOL)talks { return _talk || _lead; }
+- (NSArray<SGDJSet *> *)sets { return [_sets copy]; }
+// The last one of this account's that has the song.
+- (SGDJSet *)known {
+    NSUInteger at = [_sets indexOfObjectWithOptions:NSEnumerationReverse passingTest:^BOOL(SGDJSet *set, NSUInteger i, BOOL *stop) {
+        return [set.account isEqualToString:self->_studio.account] && [set.songs containsObject:self->_now.song];
+    }];
+    return at == NSNotFound ? nil : _sets[at];
+}
+// The listener can go back into the set before with Spotify's own button, and on again.
+- (SGDJSet *)playing {
+    if (!_now.mine) return nil;
+    return [_set.songs containsObject:_now.song] ? _set : self.known;
+}
 
 #pragma mark - The next set
 
@@ -119,8 +139,18 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }];
 }
 
-- (void)record:(SGDJSet *)set {
-    NSString *speech = set.spoken = _studio.silence || set.plain ? nil : _studio.speech;
+- (BOOL)talksOf:(SGDJSet *)set {
+    if (set.plain) return NO;
+    if (_studio.talks == SGDJTalksAlways || (set.asked && !set.goesOn)) return YES;
+    return _studio.talks == SGDJTalksSometimes && _quiet >= kQuietSets;
+}
+
+- (void)record:(SGDJSet *)set { [self record:set quiet:![self talksOf:set]]; }
+
+- (void)record:(SGDJSet *)set quiet:(BOOL)quiet {
+    set.quiet = quiet;
+    set.lines = nil;
+    NSString *speech = set.spoken = _studio.silence || quiet ? nil : _studio.speech;
     set.recorded = !speech;
     set.clip = nil;
     if (speech) [_studio record:set done:^{
@@ -135,7 +165,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)look {
     if (_start || !_now.mine || !_now.plays || _now.paused) return;
     if (_next && !_added && ![_next.made isEqualToString:_studio.conditions]) [self forget];
-    if (_next && !_next.plain && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]) [self record:_next];
+    if (_next && (_next.quiet == [self talksOf:_next] || (!_next.quiet && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]))) [self record:_next];
     BOOL few = _now.left < SGDJSetMinimum;
     if (!_next) {
         if (!_picking && (few || _studio.clock - _began >= kSettled) && ![_failed isEqualToString:_now.song]) [self pick];
@@ -171,7 +201,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)startItself:(BOOL)itself {
     SGDJStart *start = _start = [SGDJStart new];
     start.itself = itself;
-    start.greets = !itself && [self wasAway] && !(_over && _studio.clock - _leadAt < kStarts);   // not after the words for a request
+    start.greets = !itself && _studio.talks != SGDJTalksAsked && [self wasAway] && !(_over && _studio.clock - _leadAt < kStarts);   // not after the words for a request
     if (start.greets) [self say:SGDJLeadGreeting over:NO];
     if (_next && ![_next.made isEqualToString:_studio.conditions]) [self forget];
     SGDJSet *next = _next;
@@ -186,9 +216,31 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     start.picked = _studio.clock;
     if (!start.itself && !_lead) {
         if (start.greets) [self say:SGDJLeadGreeting over:NO];   // it was not recorded yet at the tap
-        else if (!set.asked && [self changesTo:set asked:YES]) set.acknowledged = [self say:SGDJLeadChange over:NO];
+        else if (!set.asked && !set.quiet && [self changesTo:set asked:YES]) set.acknowledged = [self say:SGDJLeadChange over:NO];
     }
+    if (_lead && !_over && set.quiet && !set.plain) [self record:set quiet:NO];   // the greeting is not left alone
     [_studio after:kLongestWait do:^{ [self go]; }];
+    [self go];
+}
+
+- (SGDJSet *)before {
+    SGDJSet *now = self.playing ?: _set;
+    NSUInteger at = now ? [_sets indexOfObjectIdenticalTo:now] : _sets.count;
+    SGDJSet *set = at ? _sets[at - 1] : nil;
+    return [set.account isEqualToString:_studio.account] ? set : nil;
+}
+
+// What is ready stays so, for after it.
+- (void)back {
+    SGDJSet *set = self.before;
+    if (!set) return;
+    _restarts = 0;
+    [self endLead];
+    SGDJStart *start = _start = [SGDJStart new];
+    start.again = YES;
+    start.set = set;
+    set.quiet = set.recorded = YES;
+    set.clip = nil;
     [self go];
 }
 
@@ -208,15 +260,20 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (!starts) {
             self->_start = nil;
             [self endLead];
+            [self follow];
             return;
         }
         [self->_studio after:kStarts do:^{
             if (start != self->_start) return;
             self->_start = nil;
             [self endLead];
+            [self follow];
         }];
     }];
 }
+
+// The start came to nothing, and the set from the queue can have begun meanwhile.
+- (void)follow { if (_now.mine && _added && [_next.songs containsObject:_now.song]) [self begins:_next first:NO again:NO]; }
 
 // The queue is empty. Spotify goes back to the session's first song and pauses it, and the songs behind that one count as to come
 // again, so nothing else would ask for a set. The same song after `last` means that it only loaded again.
@@ -257,10 +314,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }
     if (now.mine) {
         SGDJStart *start = _start.told && now.plays && ![now.context isEqualToString:_start.context] ? _start : nil;
-        if ([start.set.songs containsObject:now.song]) [self begins:start.set first:!start.itself];
-        else if (_added && [_next.songs containsObject:now.song]) [self begins:_next first:NO];
+        if ([start.set.songs containsObject:now.song]) [self begins:start.set first:!start.itself again:start.again];
+        else if (_start.told && [_next.songs containsObject:now.song]) ;   // the set before it ended while the player was told to go back
+        else if (_added && [_next.songs containsObject:now.song]) [self begins:_next first:NO again:NO];
         else if ([_next.songs containsObject:now.song]) [self forget];   // the listener played it meanwhile
         else if (!before.mine && !_start) [self settle];                 // back after a launch or an album
+        if (!_set && !_start) _set = self.known;
     } else if (!_start) {
         [self forget];   // something else plays
         _set = _due = nil;
@@ -269,7 +328,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [self look];
 }
 
-- (void)begins:(SGDJSet *)set first:(BOOL)first {
+- (void)begins:(SGDJSet *)set first:(BOOL)first again:(BOOL)again {
     if (set == _next) {
         _next = nil;
         _added = NO;
@@ -277,9 +336,19 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _start = nil;
     _talk.waits = NO;   // for another set
     _acknowledges = !first && [self changesTo:set asked:NO];
+    if (again) {
+        NSUInteger at = [_sets indexOfObjectIdenticalTo:set];
+        if (at != NSNotFound) [_sets removeObjectsInRange:NSMakeRange(at + 1, _sets.count - at - 1)];
+        _added = NO;   // the set that is ready went with the queue of the session before
+    } else {
+        [_sets addObject:set];
+        if (_sets.count > SGDJKeptSets) [_sets removeObjectAtIndex:0];
+        _quiet = set.quiet ? _quiet + 1 : 0;
+    }
     _set = set;
+    [_studio began:set again:again sets:self.sets];
     _skipped = [NSMutableSet set];
-    _due = [_now.song isEqualToString:set.songs[0]] && !set.plain ? set : nil;
+    _due = [_now.song isEqualToString:set.songs[0]] && !set.quiet ? set : nil;
     _first = first;
     _heardAt = 0;
     if (_due) [_studio after:kLatestStart + 0.5 do:^{ [self speak]; }];   // the log says when it came too late

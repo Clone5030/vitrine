@@ -254,6 +254,10 @@ static NSString *sSource, *sMadeFrom;           // where every set is from, nil 
 static int sRecorded;
 static NSMutableArray<NSNumber *> *sLed;        // the leads that were taken
 static SGDJShow *sShow;
+static SGDJTalks sTalks;
+static NSString *sAccount;
+static BOOL sPlayFails;
+static NSArray<SGDJSet *> *sKept;               // the sets as they were last given to be kept
 
 static SGDJNow *nowPlaying(void) {
     SGDJNow *now = [SGDJNow new];
@@ -283,6 +287,8 @@ static SGDJClip *clipOf(double length) {
 }
 - (double)clock { return sNow; }
 - (NSString *)conditions { return sSettings; }
+- (NSString *)account { return sAccount; }
+- (SGDJTalks)talks { return sTalks; }
 - (NSString *)silence { return sWhy; }
 - (NSString *)speech { return sTongue; }
 - (double)speed { return 1; }
@@ -297,7 +303,7 @@ static SGDJClip *clipOf(double length) {
         int number = ++sMade;
         NSMutableArray *songs = [NSMutableArray array];
         for (char c = 'a'; c < 'f'; c++) [songs addObject:[NSString stringWithFormat:@"s%d%c", number, c]];
-        set.songs = songs; set.made = sSettings; set.asked = sRequested; set.plain = sPlain;
+        set.songs = songs; set.made = sSettings; set.account = sAccount; set.asked = sRequested; set.plain = sPlain;
         set.source = [SGDJSource source:sSource ?: [NSString stringWithFormat:@"source %d", number] kind:SGDJKindMix];
         set.source.from = sMadeFrom;
         done(set);
@@ -313,6 +319,7 @@ static SGDJClip *clipOf(double length) {
     });
 }
 - (void)unpick:(SGDJSet *)set { sUnpicked++; }
+- (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets { sKept = sets; }
 - (SGDJClip *)lead:(SGDJLead)lead {
     if (!sLeads) return nil;
     [sLed addObject:@(lead)];
@@ -333,7 +340,9 @@ static SGDJClip *clipOf(double length) {
     });
 }
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL))done {
+    BOOL fails = sPlayFails;
     later(0.3, ^{
+        if (fails) { done(NO); return; }
         done(YES);
         sPlayed++;
         sContext = [NSString stringWithFormat:@"dj%d", sPlayed];
@@ -417,8 +426,8 @@ static void fresh(void) {
     sMade = sUnpicked = sPlayed = sNothing = 0;
     sSettings = @"account"; sTongue = @"en"; sWhy = nil;
     sContext = @"album"; sQueue = [NSMutableArray array];
-    sTalk = nil;
-    sShow = [[SGDJShow alloc] initWithStudio:[Studio new]];
+    sTalk = nil; sTalks = SGDJTalksAlways; sPlayFails = NO; sAccount = @"me"; sKept = nil;
+    sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:nil];
     plays(@"album", 50);
     live(1);
 }
@@ -491,7 +500,7 @@ static void checkShow(void) {
     started(); skips(4, 0.3); skip(); sContext = @"album"; sPlays = YES; sPaused = NO; plays(@"album", 0); live(5);
     CHECK(sPlayed == 1, "nor when something else is started just then");
     fresh(); sContext = @"dj0"; sSession = @[@"s0a", @"s0b"]; sPaused = YES;
-    sShow = [[SGDJShow alloc] initWithStudio:[Studio new]];
+    sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:nil];
     sContext = nil; plays(nil, 0); sContext = @"dj0"; plays(@"s0a", 0); live(20);
     CHECK(!sPlayed && !sMade, "a session that comes back after a launch and has run out stays as it is");
     sPlays = YES; sPaused = NO; sQueue = [@[@"s0b"] mutableCopy]; plays(@"s0a", 0); live(12);
@@ -610,6 +619,70 @@ static void checkLeads(void) {
     CHECK([led() isEqualToString:@"0"], "after a quarter of an hour without the DJ it greets again");
 }
 
+static NSString *setsOf(NSArray<SGDJSet *> *sets) {
+    NSMutableArray *firsts = [NSMutableArray array];
+    for (SGDJSet *set in sets) [firsts addObject:set.songs[0]];
+    return [firsts componentsJoinedByString:@" "];
+}
+
+static void checkBack(void) {
+    printf("Back a set, and how much it says:\n");
+    double place = 0, from;
+    started(); through(0, 5); live(15);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s2a"] && [setsOf(sKept) isEqualToString:@"s1a s2a"], "the set that plays is known, and the one before");
+    skips(1, 5); from = sNow; [sShow back]; live(3);
+    CHECK([sSong isEqualToString:@"s1a"] && heardAt(@"s1a", from, &place) > 0 && place < 0.1 && ![heard(from) containsString:@"voice"] && sQueue.count == 4, "back: the set before plays from its start, at once and without a word (%s)", heard(from).UTF8String);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s1a"] && [setsOf(sKept) isEqualToString:@"s1a"] && !sShow.before, "and there is none before the first");
+    int made = sMade; from = sNow; live(12); through(0, 5); live(8);
+    CHECK([sSong isEqualToString:@"s3a"] && sMade == made && [heard(from) hasSuffix:@"voice s3a"], "the set that was ready comes after it, with its introduction (%s)", heard(from).UTF8String);
+    started(); skips(2, 1.5); live(1.5); BOOL queued = sQueue.count == 7; skips(2, 1); skip(); live(15); skips(2, 1.5); live(1.5); queued &= sQueue.count == 7;
+    [sShow back]; live(15); through(0, 5); live(8);
+    CHECK(queued && [sSong isEqualToString:@"s3a"], "also when that one was in the queue already");
+    started(); through(0, 5); live(15); through(0, 5); live(15); [sShow back]; live(5); [sShow back]; live(5);
+    CHECK([sSong isEqualToString:@"s1a"], "twice goes back two sets");
+    started(); through(0, 5); live(5); sAccount = @"another"; from = sNow;
+    CHECK(!sShow.before, "not to a set of another account");
+    started(); through(0, 5); live(5); sContext = @"album"; sQueue = [NSMutableArray array]; plays(@"album", 0); live(5);
+    CHECK(!sShow.playing && [sShow.before.songs[0] isEqualToString:@"s2a"], "from an album, to the set that played last");
+
+    // Back in the last moment of a set: the next one begins from the queue before the player does what it was told.
+    for (int fails = 0; fails < 2; fails++) {
+        started(); through(0, 5); live(15); skips(2, 1.5); live(1.5); skips(2, 1); sPlayFails = fails;
+        [sShow back]; skip(); BOOL still = [sSong isEqualToString:@"s3a"]; live(3);
+        if (fails) CHECK(still && [sShow.playing.songs[0] isEqualToString:@"s3a"] && [setsOf(sKept) isEqualToString:@"s1a s2a s3a"], "and when the player refuses, the set that began is known (%s)", setsOf(sKept).UTF8String);
+        else CHECK(still && [sSong isEqualToString:@"s1a"] && [sShow.playing.songs[0] isEqualToString:@"s1a"] && [setsOf(sKept) isEqualToString:@"s1a"], "back as the next set begins: the set before plays, and is known (%s)", setsOf(sKept).UTF8String);
+    }
+    started(); through(0, 5); live(1); plays(@"s1e", 0); live(1);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s1a"] && !sShow.before && [setsOf(sShow.sets) isEqualToString:@"s1a s2a"], "Spotify's button back over the start of a set: the one before is known, and none is forgotten");
+    plays(@"s2a", 0); live(1);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s2a"] && [sShow.before.songs[0] isEqualToString:@"s1a"], "and the other one on the way forward");
+
+    // A relaunch in the second set.
+    started(); through(0, 5); live(5); skip(); live(2);
+    sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:sKept];
+    CHECK(!sShow.playing, "nothing is known of a set before its song is reported");
+    sPaused = YES; plays(sSong, 0); live(1);
+    CHECK([sShow.playing.songs[0] isEqualToString:@"s2a"] && [sShow.before.songs[0] isEqualToString:@"s1a"], "after a relaunch the set is known again, and the one before");
+    [sQueue insertObject:@"own" atIndex:0]; sPaused = NO; skip(); live(1);
+    CHECK(!sShow.playing, "a song that the listener queued is none of a set's");
+    skip(); live(1); [sShow back]; live(3);
+    CHECK([sSong isEqualToString:@"s1a"], "back works then too");
+
+    int spoken[3] = {0};
+    for (SGDJTalks talks = 0; talks < 3; talks++) {
+        fresh(); sTalks = talks; from = sNow;
+        [sShow start:NO]; live(15);
+        for (int set = 0; set < 7; set++) { spoken[talks] += spokenSince(from) > 0.5; from = sNow; through(0, 5); live(15); }
+    }
+    CHECK(spoken[0] == 7 && spoken[1] == 3 && spoken[2] == 0, "of 7 sets it introduces %d, now and then %d, and only on requests %d", spoken[0], spoken[1], spoken[2]);
+    leads(); sTalks = SGDJTalksAsked; from = sNow; [sShow start:NO]; live(8);
+    CHECK(!sLed.count && spokenSince(from) == 0, "then it does not greet either");
+    fresh(); sTalks = SGDJTalksAsked; sRequested = YES; from = sNow; [sShow start:YES]; live(8);
+    CHECK([heard(from) hasSuffix:@"voice s1a"], "and a request has its introduction (%s)", heard(from).UTF8String);
+    started(); sTalks = SGDJTalksAsked; plays(sSong, 20); live(2); from = sNow; through(0, 5); live(8);
+    CHECK([sSong isEqualToString:@"s2a"] && spokenSince(from) == 0, "a set that was ready before the setting changed is quiet too");
+}
+
 int DJTalkChecks(void) {
     checkTalks();
     printf("The same with an output that flags its silence:\n");
@@ -617,5 +690,6 @@ int DJTalkChecks(void) {
     checkTalks();
     checkShow();
     checkLeads();
+    checkBack();
     return sFailed;
 }

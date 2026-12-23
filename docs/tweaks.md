@@ -828,8 +828,8 @@ Shared:
 
     VitrineDJ/    a DJ made on the phone, played in Spotify's DJ screen in place of Spotify's own: the picker
                   (SGDJSets.m), what a request means (SGDJRequest.m, SGDJReading.swift), the sentences and the voice
-                  that says them (SGDJLines.m, SGDJVoice.m, SGDJTalk.m), Spotify's two messages it answers (SGDJMessages.m), the
-                  sessions and hooks (VitrineDJ.x), the heading and greeting (DJLabels.x), the region dialog closed (RegionDialog.x),
+                  that says them (SGDJLines.m, SGDJVoice.m, SGDJTalk.m), Spotify's two messages it answers (SGDJMessages.m), what it
+                  remembers (SGDJMemory.m), the sessions and hooks (VitrineDJ.x), the heading with its menu and the greeting (DJLabels.x), the region dialog closed (RegionDialog.x),
                   and the match files, downloaded by choice, with which songs that go together are picked (SGDJMatch.m, SGDJMatches.m); see Vitrine DJ below. Checked by harness/vitrine-dj/
 
 Native:
@@ -1370,6 +1370,8 @@ else is played.
 | Vitrine DJ | `spotifyglass.vitrineDJ` | off until switched on; read at launch |
 | Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default; the row says that it uses Apple Intelligence where the iPhone has it), or an AI service whose key is on Vitrine settings › API keys |
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
+| DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
+| Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
 | Song match | `spotifyglass.vitrineDJ.match` | picks songs that go together better, with a file to download; off until switched on, and it works without a restart. See [Song match](#song-match) |
 | Match file | `spotifyglass.vitrineDJ.match.file` | which of the two files: 0 for 500,000 songs (the default), 1 for 1 million |
 
@@ -1389,14 +1391,15 @@ The code is in `Shared/VitrineDJ/`:
 | `SGDJReading.swift` | has Apple's on-device model read a request |
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
 | `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
+| `SGDJMemory.m` | keeps the lines that were said, the last sets, what the listener wants more or less of, and the nights that were not theirs. Property lists and Foundation only |
 | `SGDJTalk.m` | tells whether an introduction fits over the start of a song, and when it ends |
 | `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library |
 | `SGDJMatch.m` | reads a match file and puts songs in order, the ones that go together best first. Foundation and zlib only, so the harness can run it on a Mac |
 | `SGDJMatches.m` | the two match files, their download and the settings |
-| `DJLabels.x` | writes the player's heading and the greeting on the DJ button's sheet |
+| `DJLabels.x` | writes the player's heading with its menu, and the greeting on the DJ button's sheet |
 | `RegionDialog.x` | closes Spotify's "DJ is not available in your country" |
 
-`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, when the voice starts and stops, match files and messages on the Mac.
+`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, what is remembered, when the voice starts and stops, match files and messages on the Mac.
 
 ### Which songs play
 
@@ -1560,6 +1563,23 @@ Special cases:
   - When Spotify takes more than 15 s to add a song that the mod puts back, the mod tries again and the song can come twice.
   - Two phones that put the same songs back at the same time put them in twice.
 
+### More, less, back, and not me
+
+The heading "DJ" at the top of the player is a button. Under it is one line that says why the set was picked, and a tap opens a menu.
+
+- **The reason** follows from the source of the set (`SGDJReason` in `SGDJLines.m`), such as "More like Queen", "New picks for you, from Discover Weekly" or
+  "You asked for rainy day jazz". It never says "Mix". A long one is cut off on the player and stands in full at the top of the menu. It is there with DJ voice off
+  too, but not while a song from the listener's own queue plays.
+- **More like this:** the next 3 sets that begin within 2 hours lean towards the set. They come from the same source while it has songs, then from the radio made from it, then from another source of its kind. A banner says so, and what plays goes on.
+  Of a request for songs like another one, the sets lean towards the radio of that song or artist. Of any other request the menu does not offer it, since no source is like it.
+- **Less like this:** another set starts at once. For 2 hours the kind of that set is held back, and so is the radio made from it. It plays only when no other source has songs. Of a request, the DJ goes back to its own sets, and no kind is held back.
+- The newest tap on a kind counts. A tap changes no score of a source, a song or an artist. The last 100 are kept under `taps` in the DJ's memory: `at` (Unix seconds), `more`, `source`, and when known `kind` (`SGDJKind`), `seed`, and `guest` for one made during "Not me tonight".
+- **Go back to the last set** plays the set before from its start, without an introduction. Each further tap goes back one more, up to the last 10 sets, also after a relaunch, but not to a set of another account.
+  It is a new session, as after a press of the DJ button, so the listener's queue is kept in the same way. The set that was ready plays after it.
+- **Not me tonight** is for when someone else picks the music. Until 6:00 the songs that play do not count for the DJ: not for the most played songs, "I see you've been listening to", the radios or the scores of the sources. It is in the menu, with a check mark, and on the
+  settings page, which says until when it is on. A second tap ends it. The time is that of the phone's clock: in another time zone it ends when it is 6:00 there, and after 24 hours at the latest. It also ends when the clock is set back to before it was turned on.
+  It covers only Vitrine DJ. Listening stats and Spotify itself count the songs as always, so Spotify's own playlists can still change by them.
+
 ### Song match
 
 Song match is a switch on the DJ's settings page, off by default. With it, the DJ picks songs that go together. It looks them up in a file on the phone, which the
@@ -1603,11 +1623,11 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   at most after the songs were picked. Then the set starts without a sentence, and none is said later. A set that follows by itself can still get its sentence in the first 3 s of its song.
 - **What is said first:** a few words recorded before, so that the voice comes at once and not after the songs are found. While they are said, the songs are picked and the first one loads without sound. The introduction follows them. If it is
   not ready 1.5 s after them, the song starts without it.
-  - A greeting, one of 3: when the DJ starts and has not played for 15 minutes, or for the first time in a launch.
+  - A greeting, one of 6: when the DJ starts and has not played for 15 minutes, or for the first time in a launch.
   - That something else comes, one of 6 ("Okay, switching it up."): when the listener presses the DJ button while the DJ plays, or when a set follows by itself and more than half of the songs of the set before were skipped, before they counted as a
     play. In the second case it is joined to the introduction. It is left out when it would not be true, that is when the next set is from the same playlist or is the radio made from the one that was skipped. It is also left out for two sets in a row, for songs of
     a request, after something else was played, and after a launch, when the skips are not known.
-  - That the DJ looks, one of 3 ("Let me see what I can find."): for a request, over what plays, which goes on.
+  - That the DJ looks, one of 6 ("Let me see what I can find."): for a request, over what plays, which goes on.
   - The mod keeps one recording of each in memory, about 1 MB together, and makes a new one after it was used. The greeting is recorded when Your Library is opened, the others after the first introduction. If one is not ready, the set starts without it.
   - When nothing plays on the phone, there is no sound to mix the voice into. The words are then said when the first song plays.
 - **What the log says:** "a lead of 1.8 s is said" for the first words. For each sentence, how long it took to get the song's name and its lyrics, and for each part of it the language, the quality of the voice (1 basic, 2 enhanced, 3 premium), and the seconds until the voice was
@@ -1618,12 +1638,13 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
 - **When it is silent:** with VoiceOver, in the sleep timer's fade, and while the mod's Karaoke or Stage is on or its Lossless is switched on, since the voice was
   not tested with those three. Also when the sentence could not be made, or the song plays on another device. The log then has the line
   "a set is not announced" with the reason, or "the sentence ends" when the voice was stopped.
+- **How much it says:** "Now and then" introduces requests, and of the other sets one after two without a word. "Only on requests" leaves out the greeting and the introduction of all others. More sets of the same request are not requests in this sense.
 - **When a request goes on:** later sets of the same request, or of a kind that was asked for, get a short line of their own, one of 13, such as "A few more like that." or "Still going with {request}." About half of them name the first song too. An album that goes on gets none.
-- **The lines:** there are 59 that say what a set is, 13 for a request that goes on, and 6 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one that fits the set and one for the song, put together by chance, and
-  none twice in a row. They are translated into each language of the mod. A line is used only when it is true (`SGDJFactsOf` in `SGDJLines.m`):
+- **The lines:** there are 63 that say what a set is, 13 for a request that goes on, and 12 that bring in its first song, such as "Kicking off with {song} by {artist}." The DJ says one that fits the set and one for the song, put together by chance. A line of
+  the last 10 sets that were introduced is not said again, also after a relaunch, and that goes for the words said first too. When all lines that fit a set were said, one that is true of any set takes their place, and after those only the first song is named. When all greetings were said, there is none. They are translated into each language of the mod. A line is used only when it is true (`SGDJFactsOf` in `SGDJLines.m`):
   - "some of your most played songs" only for a set from Listening stats, and "Here's more like {seed}" only for the radio of that artist or song, for an artist's mix, or for a request for songs like it.
   - "I see you've been listening to {seed}" only when Listening stats has three plays of it, not chosen by the DJ, in the last 7 days before the DJ was first used in this launch. An artist is looked up there by name, since no address is stored.
-  - "Got a fresh set for you" and three more are only for a set of which nothing is known.
+  - "Got a fresh set for you" and seven more are for a set of which nothing is known, or whose own lines were all said lately.
   - The DJ never says the word "Mix". Of "60s Mix" it says "the 60s", of "Rock Mix" "some Rock", and an artist's mix is announced like the artist's radio. "Let's go back to" is not said of the present decade. A mix whose name does
     not end in " Mix", as in some languages, and a Daily Mix are "close to what you usually play".
   - `scripts/check-languages.py` fails when a translation lacks a name or its full stop. The harness checks that the words said first and the line after them do not begin alike.
@@ -1638,7 +1659,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   `AIDJPredicatesImpl` has to say that the DJ plays, and `CompositeJumpable` that there is another set to go to. The mod makes these
   answer yes while Vitrine DJ plays.
 - **The labels:** the player's heading reads "DJ", as with Spotify's DJ. For the mod's songs Spotify leaves it empty or writes "Queue",
-  so the mod hides it and draws a heading in the same place. The sheet's greeting is replaced too, because Spotify's names a voice of its
+  so the mod hides it and draws a heading in the same place, with the reason and the menu (above). That button was not seen in Spotify yet (2026-12-23): its place comes from the ordinary player, whose row is 48 pt high. The sheet's greeting is replaced too, because Spotify's names a voice of its
   own ("DJ X").
 - **Starting:** the row in Your Library and the sheet both make Spotify send a message to play the DJ's playlist
   (`PlaylistPlayService` `Play`, through `SPTEsperantoCosmosTransport`). The mod answers that message itself and starts a set. Spotify

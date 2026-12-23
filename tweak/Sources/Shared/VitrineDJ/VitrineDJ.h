@@ -6,7 +6,7 @@
 @class SGModSection;
 
 #define SGKeyVitrineDJ @"spotifyglass.vitrineDJ"
-// {recent: the songs played lately, oldest first; taste: a score by playlist URI}
+// {recent: the songs played lately, oldest first; taste: a score by playlist URI; said, taps, sets and nights: as SGDJMemory.h has them}
 #define SGKeyVitrineDJMemory @"spotifyglass.vitrineDJ.memory"
 // The listener's own songs while a session plays, as SGDJKeeper.h stores them.
 #define SGKeyVitrineDJQueues @"spotifyglass.vitrineDJ.queues"
@@ -16,6 +16,8 @@
 
 // The voice, off until switched on.
 #define SGKeyVitrineDJVoice @"spotifyglass.vitrineDJ.voice"
+// Of which sets it says something: an SGDJTalks (SGDJShow.h), 0 for every set.
+#define SGKeyVitrineDJTalks @"spotifyglass.vitrineDJ.talks"
 
 // Song match (SGDJMatches.h), off until switched on, and which file it uses: 0 for 500,000 songs, 1 for 1 million.
 #define SGKeyVitrineDJMatch @"spotifyglass.vitrineDJ.match"
@@ -28,3 +30,13 @@ BOOL SGVitrineDJOn(void);
 // Main queue.
 void SGVitrineDJStart(NSString *request);
 SGModSection *SGVitrineDJSettingsSection(void);
+
+// For the player (DJLabels.x). Main queue.
+NSString *SGVitrineDJReason(void);            // why the set that plays was picked, nil when that is not known
+NSArray<UIMenuElement *> *SGVitrineDJMenu(void);
+BOOL SGVitrineDJPlays(void);                  // whether the DJ plays
+void SGVitrineDJReasonChanged(void);          // DJLabels.x shows it anew
+
+// The lines that the DJ said of its last sets, and what it says besides an introduction (SGDJVoice.m). Main queue.
+NSArray<NSString *> *SGDJSaid(void);
+void SGDJSay(NSArray<NSString *> *lines);

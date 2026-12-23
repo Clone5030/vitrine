@@ -10,6 +10,10 @@ static const Line kSet[] = {
     {0, @"Got a fresh set for you."},
     {0, @"Here are a few I picked for you."},
     {0, @"New set, coming right up."},
+    {0, @"I've got a set lined up for you."},
+    {0, @"Time for some music."},
+    {0, @"How about a few songs?"},
+    {0, @"Ready for some music?"},
     {SGDJFactAsked, @"You asked for {request}, you got it."},
     {SGDJFactAsked, @"{request}, coming right up."},
     {SGDJFactAsked, @"Here's what I found for {request}."},
@@ -86,6 +90,12 @@ static NSString *const kFirst[] = {
     @"Here's {artist} with {song}.",
     @"This is {song} by {artist}.",
     @"Let's start with {song} by {artist}.",
+    @"We open with {song} by {artist}.",
+    @"The first one is {song} by {artist}.",
+    @"Up first, {artist} with {song}.",
+    @"And now, {song} by {artist}.",
+    @"Next, {song} by {artist}.",
+    @"Coming up, {song} by {artist}.",
 };
 enum { kSetCount = sizeof kSet / sizeof kSet[0], kFirstCount = sizeof kFirst / sizeof kFirst[0] };
 
@@ -101,25 +111,30 @@ static NSString *firstWord(NSString *sentence) {
     return [sentence componentsSeparatedByCharactersInSet:NSCharacterSet.letterCharacterSet.invertedSet].firstObject;
 }
 
-// One of `lines` that is not in `last` and starts with another word than the last sentence of `before`: "Here's some Rock for
-// you. Here's Queen with ..." sounds read out.
-static NSString *lineAfter(NSString *before, NSArray<NSString *> *lines, NSArray<NSString *> *last, double (^random)(void)) {
+// One of `lines` that is not in `said`, nil when all are. It starts with another word than the last sentence of `before` if it can: "Here's some
+// Rock for you. Here's Queen with ..." sounds read out.
+static NSString *lineAfter(NSString *before, NSArray<NSString *> *lines, NSArray<NSString *> *said, double (^random)(void)) {
     NSString *word = firstWord([before componentsSeparatedByString:@". "].lastObject);
-    NSMutableArray<NSString *> *able = [NSMutableArray array];
-    for (NSString *line in lines) if (![last containsObject:line] && !(word.length && [firstWord(line) isEqualToString:word])) [able addObject:line];
-    return able[MIN((NSUInteger)(random() * able.count), able.count - 1)];
+    NSMutableArray<NSString *> *able = [NSMutableArray array], *alike = [NSMutableArray array];
+    for (NSString *line in lines) if (![said containsObject:line]) [word.length && [firstWord(line) isEqualToString:word] ? alike : able addObject:line];
+    if (!able.count) able = alike;
+    return able.count ? able[MIN((NSUInteger)(random() * able.count), able.count - 1)] : nil;
 }
 
-NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *last, double (^random)(void)) {
-    NSMutableArray<NSString *> *able = [NSMutableArray array];
+NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *said, double (^random)(void)) {
+    NSMutableArray<NSString *> *able = [NSMutableArray array], *any = [NSMutableArray array];
     for (NSUInteger i = 0; i < kSetCount; i++) {
         SGDJFacts needs = kSet[i].needs;
+        if (!needs) [any addObject:kSet[i].text];
         if ((facts ^ needs) & SGDJFactGoesOn) continue;
         if (facts & SGDJFactGoesOn ? (needs & facts) == needs : facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts) [able addObject:kSet[i].text];
     }
-    NSString *set = lineAfter(nil, able, last, random);
-    if (facts & SGDJFactGoesOn && random() < 0.5) return @[set];
-    return @[set, lineAfter(set, SGDJFirstSongLines(), last, random)];
+    NSString *set = lineAfter(nil, able, said, random);
+    if (!set && !(facts & SGDJFactGoesOn)) set = lineAfter(nil, any, said, random);
+    if (set && facts & SGDJFactGoesOn && random() < 0.5) return @[set];
+    // There are more of these than sets whose lines are kept, so one is always left.
+    NSString *song = lineAfter(set, SGDJFirstSongLines(), said, random);
+    return set ? @[set, song] : @[song];
 }
 
 #pragma mark - What is true of a set
@@ -209,12 +224,45 @@ SGDJFacts SGDJFactsOfMore(SGDJSource *source, BOOL request, NSMutableDictionary<
     return SGDJFactGoesOn | (source.kind == SGDJKindNew ? SGDJFactNew : source.kind == SGDJKindFamiliar ? SGDJFactKnown : source.kind == SGDJKindPopular ? SGDJFactPopular : 0);
 }
 
+NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSString *, NSString *> *names) {
+    names[@"seed"] = source.seedName;
+    if ([source.uri isEqualToString:SGDJRequested]) {
+        names[@"request"] = source.name;
+        return source.seedName ? @"You asked for more like {seed}" : source.name ? @"You asked for {request}" : @"What you asked for";
+    }
+    if (asked && source.kind == SGDJKindNew) return @"You asked for something new";
+    if (asked && source.kind == SGDJKindFamiliar) return @"You asked for songs you know";
+    if (asked && source.kind == SGDJKindPopular) return @"You asked for what is popular";
+    if ([source.uri isEqualToString:SGDJMostPlayed]) return @"Songs you played the most lately";
+    if (source.name && !matches(source.name, @"\\bmix\\b")) names[@"playlist"] = source.name;
+    BOOL listed = names[@"playlist"] != nil;
+    NSString *topic = SGDJTopic(source.about, source.name);
+    switch (source.kind) {
+        case SGDJKindNow: return @"From your daylist";
+        case SGDJKindFamiliar: return listed ? @"Songs you know, from {playlist}" : @"Songs you know";
+        case SGDJKindNew: return listed ? @"New picks for you, from {playlist}" : @"New picks for you";
+        case SGDJKindPopular: return listed ? @"Popular songs, from {playlist}" : @"Popular songs";
+        case SGDJKindRadio: return source.seedName ? @"More like {seed}" : @"More like a song you know";
+        case SGDJKindMix: break;
+    }
+    if (!topic) return @"Close to what you usually play";
+    switch (source.about) {
+        case SGDJAboutDecade: names[@"decade"] = topic; return @"The {decade}s, made for you";
+        case SGDJAboutGenre: names[@"genre"] = topic; return @"{genre}, made for you";
+        case SGDJAboutMood: names[@"mood"] = topic; return @"{mood}, made for you";
+        default: names[@"seed"] = topic; return @"More like {seed}";   // an artist's
+    }
+}
+
 // Each goes before every line of kSet: none starts with a word that one of those starts with.
 NSArray<NSString *> *SGDJLeadLines(SGDJLead lead) {
     return @[@[
         @"Hey, it's Vitrine, your DJ. Good to have you here.",
         @"Hi, I'm Vitrine, your DJ. Glad you're here.",
         @"Hey, I'm your DJ, Vitrine. Sit back and enjoy.",
+        @"Hello, this is Vitrine, your DJ. Nice of you to stop by.",
+        @"Vitrine here, your DJ. Great to have you along.",
+        @"Hello there, it's Vitrine, your DJ. Music is on its way.",
     ], @[
         @"Okay, switching it up.",
         @"Alright, changing up the beat.",
@@ -226,16 +274,28 @@ NSArray<NSString *> *SGDJLeadLines(SGDJLead lead) {
         @"Let me see what I can find.",
         @"Okay, let me look for that.",
         @"Hang on, I'll find you something.",
+        @"Sure, give me a second.",
+        @"On it, just a moment.",
+        @"Alright, I'm looking for that.",
     ]][lead];
 }
 
-NSString *SGDJLeadLine(SGDJLead lead, NSString *last, double (^random)(void)) {
-    NSMutableArray<NSString *> *lines = [SGDJLeadLines(lead) mutableCopy];
-    [lines removeObject:last ?: @""];
-    return lines[MIN((NSUInteger)(random() * lines.count), lines.count - 1)];
-}
+NSString *SGDJLeadLine(SGDJLead lead, NSArray<NSString *> *said, double (^random)(void)) { return lineAfter(nil, SGDJLeadLines(lead), said, random); }
 
 #pragma mark - How it is said
+
+NSString *SGDJFilled(NSString *line, NSDictionary<NSString *, NSString *> *names) {
+    // One pass: a title can hold what looks like the place of another name.
+    NSMutableString *text = [NSMutableString string];
+    NSUInteger from = 0;
+    for (NSTextCheckingResult *place in [[NSRegularExpression regularExpressionWithPattern:@"\\{(\\w+)\\}" options:0 error:NULL] matchesInString:line options:0 range:NSMakeRange(0, line.length)]) {
+        [text appendString:[line substringWithRange:NSMakeRange(from, place.range.location - from)]];
+        [text appendString:names[[line substringWithRange:[place rangeAtIndex:1]]] ?: @""];
+        from = NSMaxRange(place.range);
+    }
+    [text appendString:[line substringFromIndex:from]];
+    return text;
+}
 
 NSString *SGDJBaseOf(NSString *language) { return [language componentsSeparatedByString:@"-"].firstObject; }
 

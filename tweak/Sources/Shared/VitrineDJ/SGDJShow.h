@@ -29,8 +29,14 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) BOOL goesOn;                // with what they asked for before
 @property (nonatomic) BOOL plain;                 // without an introduction: an album goes on
 @property (nonatomic, copy) NSString *made;       // SGDJStudio's `conditions` when it was picked
+@property (nonatomic, copy) NSString *account;    // and its `account`
+@property (nonatomic, copy) NSString *reason;     // SGDJReason's, and the names in it
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *names;
+@property (nonatomic) double began;               // when it did, in Unix seconds, 0 until then
+@property (nonatomic) BOOL quiet;                 // nothing is said of it: `plain`, played again, or by how much the DJ is to talk
 @property (nonatomic) BOOL recorded;              // its introduction is there, or will not be
 @property (nonatomic, strong) SGDJClip *clip;     // the introduction, nil without one
+@property (nonatomic, copy) NSArray<NSString *> *lines;   // what it says (SGDJIntroduction)
 @property (nonatomic, copy) NSString *spoken;     // SGDJStudio's `speech` when it was recorded
 @property (nonatomic) BOOL acknowledged;          // it began with words on the change
 @property (nonatomic) double singing;             // when its first song starts to sing, -1 when that is not known
@@ -47,9 +53,18 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) NSUInteger left;            // the session's songs to come that the report has, which can be fewer than there are
 @end
 
+// How much the DJ talks, as the setting stores it.
+typedef NS_ENUM(NSInteger, SGDJTalks) {
+    SGDJTalksAlways,     // of every set
+    SGDJTalksSometimes,  // of a request, and of the others after two sets without a word
+    SGDJTalksAsked,      // of a request only
+};
+
 @protocol SGDJStudio <NSObject>
 @property (nonatomic, readonly) double clock;               // seconds
-@property (nonatomic, readonly) NSString *conditions;       // the account and the settings by which songs are picked
+@property (nonatomic, readonly) NSString *conditions;       // the account, the settings by which songs are picked, and what the listener wants more or less of
+@property (nonatomic, readonly) NSString *account;
+@property (nonatomic, readonly) SGDJTalks talks;
 @property (nonatomic, readonly) NSString *silence;          // why nothing is to be said now, nil when something can be
 @property (nonatomic, readonly) NSString *speech;           // the language that is spoken
 @property (nonatomic, readonly) double speed;               // the song's
@@ -59,6 +74,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done;  // fills in its `clip` and `singing`
 - (SGDJClip *)lead:(SGDJLead)lead;                          // a new one each time, nil when none is recorded
 - (void)unpick:(SGDJSet *)set;                              // it will not play
+- (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets;   // `sets` has the last ones with this one at the end, to be kept
 - (void)left:(void (^)(NSUInteger left))done;               // SGDJKeeper's
 - (void)add:(SGDJSet *)set to:(NSString *)context done:(void (^)(BOOL added))done;
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL starts))done;   // in a session of its own
@@ -69,10 +85,19 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @end
 
 @interface SGDJShow : NSObject
-- (instancetype)initWithStudio:(id<SGDJStudio>)studio;
+// `sets` are those that `began:again:sets:` gave last, nil at first.
+- (instancetype)initWithStudio:(id<SGDJStudio>)studio sets:(NSArray<SGDJSet *> *)sets;
 // The listener asked for a set. `fresh`: what was picked before is not what they want now, as after a request.
 - (void)start:(BOOL)fresh;
 @property (nonatomic, readonly) BOOL ready;   // a set is ready for that
+// What a set is picked by has changed: the one that is ready is picked anew when it no longer fits.
+- (void)look;
+@property (nonatomic, readonly) SGDJSet *playing;   // the set whose song plays, nil for a song of the listener's and when the set is not known
+@property (nonatomic, readonly) NSArray<SGDJSet *> *sets;   // the last ones, the newest at the end
+// The set before the one that plays, nil when there is none of this account's. -back plays it from its start; the set that it cuts off is
+// no longer one of `sets`, so that the next one goes back further.
+@property (nonatomic, readonly) SGDJSet *before;
+- (void)back;
 // The listener asked for music in words, and what they mean is looked up. A start follows when something was found.
 - (void)hear;
 // At each report of the player's. `position` is where the song before was when it was left.

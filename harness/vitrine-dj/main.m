@@ -3,6 +3,7 @@
 #import "queue.h"
 #import "match.h"
 #import "talk.h"
+#import "memory.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
@@ -354,8 +355,8 @@ int main(int argc, const char **argv) {
             for (NSString *line in lines) if ([starts containsObject:[line componentsSeparatedByString:@" "][0]]) [alike addObject:line];
             NSString *last;
             BOOL twice = NO;
-            for (int i = 0; i < 200; i++) { NSString *line = SGDJLeadLine(lead, last, ^double { return drand48(); }); twice |= [line isEqualToString:last]; last = line; }
-            CHECK(!twice && lines.count >= 3, "%lu lines to say first, and none twice in a row", (unsigned long)lines.count);
+            for (int i = 0; i < 200; i++) { NSString *line = SGDJLeadLine(lead, last ? @[last] : nil, ^double { return drand48(); }); twice |= [line isEqualToString:last]; last = line; }
+            CHECK(!twice && lines.count >= 6, "%lu lines to say first, and none twice in a row", (unsigned long)lines.count);
         }
         CHECK(!alike.count, "none of those begins as a line about the set does (%s)", [[alike.allObjects componentsJoinedByString:@" "] UTF8String]);
         BOOL mixes_ = NO, holes = NO, repeats = NO, unlike = YES, shaped = YES;
@@ -417,7 +418,7 @@ int main(int argc, const char **argv) {
         BOOL first_ = NO;
         for (NSUInteger bit = 0; bit < 14; bit++) for (int i = 0; i < 200; i++) first_ |= [onward containsObject:SGDJIntroduction(1ul << bit, nil, ^{ return i / 200.0; })[0]];
         CHECK(!first_, "and no first set has them");
-        NSArray *anySet = [setLines subarrayWithRange:NSMakeRange(0, 4)];
+        NSArray *anySet = [setLines subarrayWithRange:NSMakeRange(0, 8)];
         BOOL plain = NO, untrue = NO;
         for (NSUInteger bit = 0; bit < 14; bit++) for (int i = 0; i < 200; i++) {
             NSString *line = SGDJIntroduction(1ul << bit, nil, ^{ return i / 200.0; })[0];
@@ -565,6 +566,7 @@ int main(int argc, const char **argv) {
         CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
         sFailed += DJTalkChecks();
+        sFailed += DJMemoryChecks();
         sFailed += DJMatchChecks();
         sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);

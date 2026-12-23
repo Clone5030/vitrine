@@ -83,7 +83,8 @@ NSString *SGDJVoiceSilence(void) {
 
 // Those that are recorded, one of each: about 1 MB together. Main queue.
 static SGDJClip *sLeads[SGDJLeads];
-static NSString *sLines[SGDJLeads], *sTongue;   // what they say, and in which language
+static NSArray<NSString *> *sLines[SGDJLeads];   // what they say
+static NSString *sTongue;                        // and in which language
 
 static double (^const chance)(void) = ^double { return arc4random_uniform(1u << 30) / (double)(1u << 30); };
 
@@ -93,10 +94,12 @@ static void recordLead(SGDJLead lead) {
     if (![language isEqualToString:sTongue]) for (int i = 0; i < SGDJLeads; i++) sLeads[i] = nil;
     sTongue = language;
     if (sLeads[lead] || under[lead] || SGDJVoiceSilence()) return;
+    NSString *line = SGDJLeadLine(lead, SGDJSaid(), chance);
+    if (!line) return;   // each was said for one of the last sets
     under[lead] = YES;
-    NSString *line = SGL(sLines[lead] = SGDJLeadLine(lead, sLines[lead], chance));
+    sLines[lead] = @[line];
     NSMutableArray<NSString *> *times = [NSMutableArray array];
-    render(@[@[line]], 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
+    render(@[@[SGL(line)]], 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
         under[lead] = NO;
         if (![language isEqualToString:sTongue]) return;
         sLeads[lead] = clip;
@@ -113,12 +116,12 @@ void SGDJVoiceWake(void) {
 
 SGDJClip *SGDJTakeLead(SGDJLead lead) {
     SGDJClip *clip = [sTongue isEqualToString:SGLanguageInUse()] ? sLeads[lead] : nil;
+    if (clip) SGDJSay(sLines[lead]);
     if (clip) sLeads[lead] = nil;   // the next one is recorded with the next set
     return clip;
 }
 
 void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names, dispatch_block_t done) {
-    static NSArray<NSString *> *last;   // the lines of the introduction before
     NSString *song = set.songs[0];
     NSMutableDictionary<NSString *, NSString *> *all = [NSMutableDictionary dictionaryWithDictionary:names];
     CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
@@ -149,8 +152,7 @@ void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString
             done();
             return;
         }
-        NSArray<NSString *> *lines = SGDJIntroduction(facts, last, chance);
-        last = lines;
+        NSArray<NSString *> *lines = set.lines = SGDJIntroduction(facts, SGDJSaid(), chance);
         NSMutableArray<NSString *> *shown = [NSMutableArray array], *times = [NSMutableArray array];
         for (NSString *line in lines) [shown addObject:SGL(line)];
         render(SGDJPieces([shown componentsJoinedByString:@" "], all, set.spoken), 0, set.spoken, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
