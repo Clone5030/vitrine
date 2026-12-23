@@ -120,7 +120,23 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
         [links addObject:link];
     }
     if (links.count) result.creditLinks = links;
+    NSArray<SGKaraokeLine *> *fullLines = SGKaraokeLinesFromPlist(plist[@"fullLines"]);
+    NSArray<NSString *> *fullTexts = arrayOf(plist[@"fullTexts"], NSString.class);
+    // Filled words of other lines than the file's (a pick made over them) say nothing about its stars.
+    BOOL filled = fullLines || fullTexts, fitting = fullLines.count == result.karaokeLines.count && fullTexts.count == result.texts.count;
+    if (filled && fitting) {
+        result.givenLines = result.karaokeLines;
+        result.givenTexts = result.texts;
+        result.fullLines = fullLines;
+        result.fullTexts = fullTexts;
+    }
+    if ((!filled || fitting) && [plist[@"starsAskAgain"] isKindOfClass:NSDate.class]) result.starsAskAgain = plist[@"starsAskAgain"];
     return result;
+}
+
+static id plistIn(NSURL *file) {
+    NSData *data = [NSData dataWithContentsOfURL:file];
+    return data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
 }
 
 void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired)) {
@@ -131,8 +147,7 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
     }
     NSString *language = SGLyricsTranslationLanguage() ?: @"";
     dispatch_async(queue(), ^{
-        NSData *data = [NSData dataWithContentsOfURL:file];
-        id plist = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
+        id plist = plistIn(file);
         SGLyricsResult *result = resultFrom(plist, trackID, order);
         BOOL expired = NO;
         if (result) {
@@ -144,7 +159,10 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
             if (plist[@"language"] && ![language isEqual:plist[@"language"]]) expired = YES;
             [file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil];
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ done(result, expired); });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (result.fullLines || result.fullTexts) SGLyricsUseWords(trackID, result);
+            done(result, expired);
+        });
     });
 }
 
@@ -188,6 +206,35 @@ void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *resul
             }];
             for (NSUInteger i = 0; i < dated.count - kKept; i++) [NSFileManager.defaultManager removeItemAtURL:dated[i][1] error:nil];
         }
+        changed();
+    }));
+}
+
+static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
+    for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line)];
+    return texts;
+}
+
+void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
+    NSURL *file = fileFor(trackID);
+    if (!file) return;
+    NSArray<NSString *> *given = textsOf(result.givenLines ?: result.karaokeLines);
+    NSMutableDictionary *words = [NSMutableDictionary dictionaryWithObject:result.starsAskAgain forKey:@"starsAskAgain"];
+    if (result.fullLines) words[@"fullLines"] = SGKaraokeLinesPlist(result.fullLines);
+    if (result.fullTexts) words[@"fullTexts"] = result.fullTexts;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        NSDictionary *saved = plistIn(file);
+        // No file for lyrics that are not saved (a pick, an answer found while a request failed), and another's for a
+        // pick made over saved ones.
+        if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) return;
+        NSMutableDictionary *plist = [saved mutableCopy];
+        [plist addEntriesFromDictionary:words];
+        NSDate *fetched;
+        [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:plist format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+        if (![data writeToURL:file atomically:YES]) return;
+        [file setResourceValue:fetched forKey:NSURLContentModificationDateKey error:nil];
         changed();
     }));
 }

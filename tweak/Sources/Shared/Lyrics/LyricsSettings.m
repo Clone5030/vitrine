@@ -24,7 +24,9 @@ SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
         return count ? @(count).stringValue : @"None";
     };
     SGModRow *words = SGAppliesAtOnce(SGOptionRow(@"Prefer word-by-word timing", @"Asks down the order past lines timed by the line", SGKeyLyricsPreferWordTiming));
-    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, imported,
+    SGModRow *starred = SGAppliesAtOnce(SGSwitchRow(@"Fill in censored words", @"Takes starred-out words from another source", SGKeyLyricsFillWords));
+    starred.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, starred, imported,
         SGNeedsRestart(SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", SGKeyLyricsAllTracks)),
         SGSavedLyricsRow(), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch

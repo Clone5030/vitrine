@@ -15,6 +15,8 @@
 #define SGKeyLyricsAllTracks @"spotifyglass.lyricsAllTracks"
 // The walk goes on past a line-timed answer to the first source with words timed; read by every walk.
 #define SGKeyLyricsPreferWordTiming @"spotifyglass.lyricsPreferWordTiming"
+// Words the source stars out are taken from another source that has them (LyricsWords.m). On unless switched off.
+#define SGKeyLyricsFillWords @"spotifyglass.lyricsFillWords"
 // Names the source the shown lines came from, on the full screen page.
 #define SGKeyLyricsCredit @"spotifyglass.lyricsCredit"
 // The language a line's translation is asked for in, as an index into SGLyricsTranslationLanguages;
@@ -56,6 +58,14 @@
 // The user's own file for the track (Shared/LocalFiles/LocalLyrics.m), linked to it or naming it by its Spotify id: the
 // walk ends with it and keeps it as picked, so it stands over every source and over Spotify's own lines.
 @property (nonatomic) BOOL linked;
+// Lines or text of the user's own file, linked or not: no word in them is changed.
+@property (nonatomic) BOOL own;
+// LyricsWords.m, once a starred word was filled in: the lines and page text as the source gave them and with the
+// words filled in. karaokeLines and texts are the ones the switch asks for.
+@property (nonatomic, copy) NSArray<SGKaraokeLine *> *givenLines, *fullLines;
+@property (nonatomic, copy) NSArray<NSString *> *givenTexts, *fullTexts;
+// Until then no source is asked about the starred words again; nil when none was yet.
+@property (nonatomic, strong) NSDate *starsAskAgain;
 @end
 
 // What is known about the track when a source is asked. Only trackID is always there; the rest is
@@ -216,6 +226,26 @@ SGLyricsResult *SGLyricsLRCResult(NSString *lrc);
 NSArray<SGKaraokeLine *> *SGLyricsfileLines(NSString *yaml);
 // Untimed rows as a result: every start 0, a ♪ for each empty row.
 SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows);
+// LyricsWordMatch.m: words a source stars out (f**k, ****), taken from the same place in another source's lyrics.
+// How many such words the texts have. The lines, and Spotify's page text with its starts, with the words `from` has
+// for them: copies in a new array, everything but the starred letters as it was; nil when it has none. Any thread.
+NSUInteger SGLyricsMaskedWords(NSArray<NSString *> *texts);
+NSArray<SGKaraokeLine *> *SGLyricsFilledLines(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from);
+NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSNumber *> *starts, NSArray<SGKaraokeLine *> *from);
+// LyricsWords.m. Looks for the starred words of `result`, the track's kept answer, in the other sources, and puts
+// them in it and in the lines shown as they come. `answers` is what the sources asked already said, by key, NSNull
+// for nothing. Nothing when the switch is off, the lines are the user's own, or it was asked before. Main queue.
+void SGLyricsFillWords(NSString *trackID, SGLyricsResult *result, SGLyricsQuery *query, NSDictionary<NSString *, id> *answers);
+// SGLyricsFetch for lyrics that are saved or sent on rather than shown: `done` once the words are in as well.
+void SGLyricsFetchFilled(NSString *trackID, void (^done)(SGLyricsResult *result));
+// `done` once the words being looked for in `result`, the track's kept answer, are in, or `most` seconds have passed;
+// at once when its page's text has no starred word or none is being looked for. Main queue.
+void SGLyricsWaitForWords(NSString *trackID, SGLyricsResult *result, NSTimeInterval most, void (^done)(void));
+// The filled or the given words, as the switch is now, in the result and in the lines shown for the track; the same
+// for every kept answer, with the playing song's words looked for when it was switched on. Main queue.
+void SGLyricsUseWords(NSString *trackID, SGLyricsResult *result);
+void SGLyricsFillWordsChanged(void);
+
 // NetEase.m. Word timed lines from NetEase's yrc, or with krc from KuGou's KRC text; nil for none.
 NSArray<SGKaraokeLine *> *SGLyricsPieceLines(NSString *body, BOOL krc);
 // QQMusic.m, for it and KuGou. A title as the two are matched by: lowercased, without spaces,
@@ -301,6 +331,7 @@ NSUInteger SGLyricsFailures(void);
 void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result);
 // The walk's kept answer for the track: a result, NSNull for none, nil when not kept; and that put back.
 id SGLyricsKeptAnswer(NSString *trackID);
+void SGLyricsEachKept(void (^each)(NSString *trackID, SGLyricsResult *result));
 void SGLyricsRestoreKept(NSString *trackID, id kept);
 // Forgets everything kept for the track, its pick, its saved lyrics and the sources' own answers, and asks for
 // its lyrics as on a first play, for the "Fetch Lyrics Again" of the player's ⋯. Main queue.
@@ -314,6 +345,9 @@ void SGSpicyLyricsForget(NSString *trackID);
 // are kept: a local file's read gives nil and its save does nothing.
 void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired));
 void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *result);
+// The filled words of an answer saved before, and when to ask about its stars again, put in its file; when the lyrics
+// were fetched stays. Nothing when the file holds other lyrics by now.
+void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result);
 void SGLyricsCacheDelete(NSString *trackID);
 // The Lyrics page's row: how many songs are saved and their size, and a tap that deletes them.
 SGModRow *SGSavedLyricsRow(void);

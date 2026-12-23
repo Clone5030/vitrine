@@ -105,9 +105,17 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 @property (copy) NSString *translation;
 // The translation came from a translator of the lyrics' menu (LyricsTranslation), not from the lyrics' source.
 @property (nonatomic) BOOL translationMade;
+// The line as its source gave it, where a starred word was filled in (LyricsWords.m); nil for every other line. A
+// translation saved for either text is the line's.
+@property (nonatomic, copy) NSString *givenText;
 @end
 
 BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines);
+// `lines` with the words of `to` in each line that has the words of the line at its place in `from`, whatever else a
+// copy of it has been given since (a translation), its backing the same way; nil when no line has any.
+NSArray<SGKaraokeLine *> *SGKaraokeLinesTakingWords(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to);
+// Whether the two are the same lines at the same times with some of the text changed.
+BOOL SGKaraokeOnlyWordsDiffer(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraokeLine *> *b);
 // The line as one string, a space between the words that are not joined.
 NSString *SGKaraokeLineText(SGKaraokeLine *line);
 // The letters and digits of a text alone, lowercased: a pronunciation or a translation equal to its
@@ -177,6 +185,9 @@ NSArray<SGKaraokeLine *> *SGKaraokeInTimeOrder(NSArray<SGKaraokeLine *> *lines);
 
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID);   // nil until the lyrics came
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines);
+// The words of `to` put in the track's kept lines for those of `from` (SGKaraokeLinesTakingWords), once whatever was
+// handed to SGKaraokeKeepLines before this is kept. Nothing when the lines kept are other ones.
+void SGKaraokeTakeWords(NSString *trackID, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to);
 // Shared/Pixie/OfflineLyrics.x: the lines Pixie saved for a downloaded track, for when the sources answered nothing
 // (offline). YES when it looks, and then `done` comes on the main queue, with nil lines for none; NO at once, and
 // `done` never comes, in a build without Pixie's offline lyrics.

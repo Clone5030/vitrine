@@ -49,6 +49,12 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) {
     id lines = sg_shown[track];
     return lines == NSNull.null ? nil : lines;
 }
+void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
+    NSArray<SGKaraokeLine *> *taken = SGKaraokeLinesTakingWords(SGKaraokeLinesForTrack(track), from, to);
+    if (taken) sg_shown[track] = taken;
+}
+static NSString *sg_playing;
+NSString *SGKaraokePlayingTrack(void) { return sg_playing; }
 void SGKaraokeAskAgain(NSString *track) {
     [sg_askedAgain addObject:track];
     [sg_shown removeObjectForKey:track];
@@ -100,6 +106,31 @@ static SGAnswer lines(BOOL timed) {
     };
 }
 
+// A source with these lines, 1 s apart, timed or not, under its own name.
+static SGAnswer saying(NSString *provider, BOOL timed, NSArray<NSString *> *said) {
+    return ^SGLyricsResult *{
+        SGLyricsResult *result = [SGLyricsResult new];
+        NSMutableArray<NSNumber *> *at = [NSMutableArray array];
+        for (NSUInteger i = 0; i < said.count; i++) [at addObject:@(1000 * (i + 1))];
+        result.karaokeLines = timed ? SGKaraokeEstimatedLines(at, said) : SGKaraokeStaticLines(said);
+        result.synced = timed;
+        result.provider = provider;
+        NSArray<NSNumber *> *starts;
+        NSArray<NSString *> *texts;
+        SGLyricsPageLines(result.karaokeLines, &starts, &texts);
+        result.starts = starts;
+        result.texts = texts;
+        return result;
+    };
+}
+
+// The lines as one text, to compare.
+static NSString *shownText(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line)];
+    return [texts componentsJoinedByString:@"/"];
+}
+
 // A request lost on the way: counted as every source's are, so the walk knows nothing was not no lyrics.
 static SGAnswer failing(void) {
     return ^SGLyricsResult *{
@@ -130,6 +161,26 @@ static NSDictionary<NSString *, SGLyricsResult *> *offers(NSString *track) {
     SGLyricsOffers(track, 0, ^(NSDictionary<NSString *, SGLyricsResult *> *offered) { got = offered; });
     pump(^BOOL { return got != nil; });
     return got;
+}
+
+// The track fetched and shown, as the lyrics view shows it, and the words waited for. The lines it was handed first
+// come back.
+static NSString *play(NSString *track) {
+    __block NSString *first = nil;
+    __block BOOL filled = NO;
+    SGLyricsFetch(track, ^(SGLyricsResult *result) {
+        first = shownText(result.karaokeLines);
+        sg_shown[track] = result.karaokeLines ?: NSNull.null;
+    });
+    SGLyricsFetchFilled(track, ^(SGLyricsResult *result) { filled = YES; });
+    pump(^BOOL { return filled; });
+    return first;
+}
+
+// The sources in the order, and the switch for the starred words.
+static void order(NSArray<NSString *> *keys, BOOL fillWords) {
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsProviders: keys, SGKeyLyricsFillWords: @(fillWords)} forName:NSArgumentDomain];
+    SGPrefsChanged();
 }
 
 // Waits for every save queued so far, each of which may delete the files read longest ago: a read is queued behind them.
@@ -415,6 +466,202 @@ int main(int argc, char **argv) {
         sg_answers[@"lrclib"] = lines(YES);
         [sg_asked removeAllObjects];
         CHECK([fetch(@"c1").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:(@[@"importedLRC:c1", @"lrclib:c1"])]);
+
+        // Starred words (LyricsWords.m). The lyrics go out as they are, and the words come in after them, in the lines
+        // shown and in the page's text, from the next source that has them. The credit and the timing stay.
+        NSArray *keys = @[@"binilyrics", @"musixmatch", @"netease", @"lrclib", @"genius"];
+        NSString *stars = @"I keep the gr**n lamp/Walk along the wall", *full = @"I keep the green lamp/Walk along the wall";
+        SGAnswer starred = saying(@"BiniLyrics", YES, [stars componentsSeparatedByString:@"/"]);
+        SGAnswer clear = saying(@"NetEase", YES, [full componentsSeparatedByString:@"/"]);
+        void (^sources)(void) = ^{
+            sg_answers[@"binilyrics"] = nil;   // the others have nothing starred out to look for
+            walkOthers(NO);
+            sg_answers[@"importedLRC"] = nil;
+            sg_answers[@"binilyrics"] = starred;
+            sg_answers[@"musixmatch"] = nil;
+            sg_answers[@"netease"] = clear;
+            sg_answers[@"lrclib"] = clear;
+            sg_answers[@"genius"] = nil;
+            [sg_asked removeAllObjects];
+        };
+        order(keys, YES);
+        sources();
+        CHECK([play(@"w1") isEqualToString:stars]);
+        got = fetch(@"w1");
+        CHECK([shownText(got.karaokeLines) isEqualToString:full] && [shownText(sg_shown[@"w1"]) isEqualToString:full]);
+        CHECK([got.texts isEqualToArray:(@[@"I keep the green lamp", @"Walk along the wall", @""])] && [got.provider isEqualToString:@"BiniLyrics"]);
+        CHECK(got.karaokeLines[1].start == 2000 && got.karaokeLines.count == 2);
+        CHECK([sg_asked isEqualToArray:(@[@"binilyrics:w1", @"musixmatch:w1", @"netease:w1"])]);   // and no further
+
+        // Played again after a relaunch: the words are read back with the lyrics, no source asked, and switching it off
+        // shows what the source gave.
+        drain();
+        sources();
+        CHECK([play(@"w1") isEqualToString:full] && !sg_asked.count);
+        order(keys, NO);
+        SGLyricsFillWordsChanged();
+        got = fetch(@"w1");
+        CHECK([shownText(got.karaokeLines) isEqualToString:stars] && [shownText(sg_shown[@"w1"]) isEqualToString:stars] && [got.texts[0] containsString:@"**"]);
+        sources();
+        CHECK([play(@"w1") isEqualToString:stars] && !sg_asked.count);
+        order(keys, YES);
+        SGLyricsFillWordsChanged();
+        CHECK([shownText(fetch(@"w1").karaokeLines) isEqualToString:full] && [shownText(sg_shown[@"w1"]) isEqualToString:full] && !sg_asked.count);
+
+        // Off, no other source is asked. Switched on, the playing song's are looked for at once.
+        order(keys, NO);
+        sources();
+        play(@"w2");
+        CHECK([sg_asked isEqualToArray:@[@"binilyrics:w2"]] && [shownText(sg_shown[@"w2"]) isEqualToString:stars]);
+        sg_playing = @"w2";
+        order(keys, YES);
+        SGLyricsFillWordsChanged();
+        play(@"w2");
+        CHECK([shownText(sg_shown[@"w2"]) isEqualToString:full]);
+        sg_playing = nil;
+
+        // Nothing starred out, nothing asked.
+        sources();
+        sg_answers[@"binilyrics"] = clear;
+        play(@"w3");
+        CHECK([sg_asked isEqualToArray:@[@"binilyrics:w3"]]);
+
+        // No source has the word: every one is asked once, and none on the next play, after a relaunch too.
+        sources();
+        sg_answers[@"netease"] = saying(@"NetEase", YES, @[@"I keep the brown lamp", @"Walk along the wall"]);
+        sg_answers[@"lrclib"] = starred;
+        play(@"w4");
+        CHECK([sg_asked isEqualToArray:(@[@"binilyrics:w4", @"musixmatch:w4", @"netease:w4", @"lrclib:w4", @"genius:w4"])]);
+        CHECK([shownText(sg_shown[@"w4"]) isEqualToString:stars]);
+        [sg_asked removeAllObjects];
+        play(@"w4");
+        drain();
+        sources();
+        play(@"w4");
+        CHECK(!sg_asked.count && [shownText(sg_shown[@"w4"]) isEqualToString:stars]);
+
+        // One source fails and the next has it. The song's lyrics stay saved.
+        sources();
+        sg_answers[@"musixmatch"] = failing();
+        play(@"w5");
+        CHECK([shownText(sg_shown[@"w5"]) isEqualToString:full] && [sg_asked containsObject:@"netease:w5"]);
+        // All fail: not asked again on the next play, but the day after.
+        sources();
+        sg_answers[@"musixmatch"] = sg_answers[@"netease"] = sg_answers[@"lrclib"] = sg_answers[@"genius"] = failing();
+        play(@"w6");
+        CHECK([shownText(sg_shown[@"w6"]) isEqualToString:stars]);
+        drain();
+        sources();
+        play(@"w6");
+        CHECK(!sg_asked.count);
+        NSURL *unsure = [saved URLByAppendingPathComponent:@"w6.plist"];
+        NSMutableDictionary *plist = [[NSDictionary dictionaryWithContentsOfURL:unsure] mutableCopy];
+        CHECK(fabs([plist[@"starsAskAgain"] timeIntervalSinceNow] - 24 * 3600) < 60);
+        plist[@"starsAskAgain"] = [NSDate dateWithTimeIntervalSinceNow:-1];
+        CHECK([plist writeToURL:unsure error:nil]);
+        sources();
+        play(@"w6");
+        CHECK([shownText(sg_shown[@"w6"]) isEqualToString:full] && ![sg_asked containsObject:@"binilyrics:w6"]);
+
+        // The words put in the file leave the date the lyrics were fetched, which has them asked for again in time.
+        sources();
+        sg_held = @"netease";
+        SGLyricsFetch(@"w7", ^(SGLyricsResult *result) {});
+        pump(^BOOL { return sg_release != nil; });
+        drain();
+        NSURL *dated = [saved URLByAppendingPathComponent:@"w7.plist"];
+        CHECK([dated setResourceValue:fetched forKey:NSURLContentModificationDateKey error:nil]);
+        sg_held = nil;
+        sg_release();
+        sg_release = nil;
+        play(@"w7");
+        drain();
+        [dated removeAllCachedResourceValues];
+        [dated getResourceValue:&modified forKey:NSURLContentModificationDateKey error:nil];
+        CHECK([NSDictionary dictionaryWithContentsOfURL:dated][@"fullLines"] && fabs([modified timeIntervalSinceDate:fetched]) < 2);
+
+        // The user's own file is shown as it is, and no source is asked for it.
+        sources();
+        order([@[@"importedLRC"] arrayByAddingObjectsFromArray:keys], YES);
+        sg_answers[@"importedLRC"] = ^SGLyricsResult *{
+            SGLyricsResult *result = starred();
+            result.provider = @"Imported lyrics";
+            result.own = YES;
+            return result;
+        };
+        play(@"w8");
+        CHECK([shownText(sg_shown[@"w8"]) isEqualToString:stars] && [sg_asked isEqualToArray:@[@"importedLRC:w8"]]);
+        order(keys, YES);
+
+        // Lines from one source and the page's text from another, starred out both: they come to agree.
+        sources();
+        sg_answers[@"binilyrics"] = ^SGLyricsResult *{
+            SGLyricsResult *result = starred();
+            result.starts = nil;
+            result.texts = nil;
+            return result;
+        };
+        sg_answers[@"musixmatch"] = saying(@"Musixmatch", YES, @[@"I keep the **** lamp", @"Walk along the wall"]);
+        play(@"w9");
+        got = fetch(@"w9");
+        CHECK([got.pageProvider isEqualToString:@"Musixmatch"] && [got.texts[0] isEqualToString:@"I keep the green lamp"] && [shownText(got.karaokeLines) isEqualToString:full]);
+
+        // A pick takes the words from what the menu's sources already said, and Automatic puts back the order's
+        // answer with its own. A pick made while the words are looked for ends the look.
+        sources();
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"I keep the g***n lamp", @"Walk along the wall"]);
+        play(@"wa");
+        offers(@"wa");
+        [sg_asked removeAllObjects];
+        SGLyricsChooseSource(@"wa", @"lrclib");
+        CHECK([shownText(sg_shown[@"wa"]) isEqualToString:@"I keep the g***n lamp/Walk along the wall"]);
+        play(@"wa");
+        CHECK([shownText(fetch(@"wa").karaokeLines) isEqualToString:full] && ![sg_asked containsObject:@"netease:wa"]);
+        SGLyricsChooseAutomatic(@"wa");
+        CHECK([shownText(sg_shown[@"wa"]) isEqualToString:full] && [fetch(@"wa").provider isEqualToString:@"BiniLyrics"]);
+        // The switch flipped while another answer was picked: the pick made again has its words as the switch is now.
+        order(keys, NO);
+        SGLyricsFillWordsChanged();
+        SGLyricsChooseSource(@"wa", @"lrclib");
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        CHECK([shownText(sg_shown[@"wa"]) isEqualToString:@"I keep the g***n lamp/Walk along the wall"] && [fetch(@"wa").texts[0] containsString:@"***"]);
+        SGLyricsChooseAutomatic(@"wa");
+        order(keys, YES);
+        SGLyricsFillWordsChanged();
+        SGLyricsChooseSource(@"wa", @"lrclib");
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        CHECK([shownText(sg_shown[@"wa"]) isEqualToString:full] && [fetch(@"wa").texts[0] isEqualToString:@"I keep the green lamp"]);
+        // Filled words in the file that are not its lines' say nothing about its stars, which are looked for.
+        drain();
+        NSURL *mixed = [saved URLByAppendingPathComponent:@"w4.plist"];
+        plist = [[NSDictionary dictionaryWithContentsOfURL:mixed] mutableCopy];
+        CHECK([plist[@"starsAskAgain"] timeIntervalSinceNow] > 0);
+        plist[@"fullTexts"] = @[@"one line"];
+        CHECK([plist writeToURL:mixed error:nil]);
+        sources();
+        play(@"w4");
+        CHECK([shownText(sg_shown[@"w4"]) isEqualToString:full]);
+
+        sources();
+        sg_held = @"netease";
+        SGLyricsFetch(@"wb", ^(SGLyricsResult *result) {
+            sg_shown[@"wb"] = result.karaokeLines;
+            SGLyricsSetCredit(@"wb", result.provider);
+        });
+        pump(^BOOL { return sg_release != nil; });
+        void (^late2)(void) = sg_release;
+        sg_held = nil;
+        offers(@"wb");
+        SGLyricsChooseSource(@"wb", @"lrclib");
+        late2();
+        sg_release = nil;
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+        CHECK([fetch(@"wb").provider isEqualToString:@"NetEase"] && fetch(@"wb").picked && [shownText(sg_shown[@"wb"]) isEqualToString:full]);
+        SGLyricsChooseAutomatic(@"wb");
+        CHECK([shownText(sg_shown[@"wb"]) isEqualToString:stars]);
+        play(@"wb");
+        CHECK([shownText(sg_shown[@"wb"]) isEqualToString:full] && [SGLyricsCreditFor(@"wb") isEqualToString:@"BiniLyrics"]);
+        order(@[@"importedLRC", @"lrclib", @"musixmatch"], YES);
 
         // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.
         for (NSUInteger i = 0; i < 500; i++) {

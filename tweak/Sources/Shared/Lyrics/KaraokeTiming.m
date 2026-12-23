@@ -16,6 +16,7 @@
     copy.pronunciation = _pronunciation;
     copy.translation = self.translation;
     copy.translationMade = _translationMade;
+    copy.givenText = _givenText;
     return copy;
 }
 @end
@@ -102,6 +103,7 @@ static id lineInPlist(SGKaraokeLine *line) {
     if (line.pronunciation) plist[@"p"] = lineInPlist(line.pronunciation);
     if (line.translation) plist[@"tr"] = line.translation;
     if (line.translationMade) plist[@"tm"] = @YES;
+    if (line.givenText) plist[@"g"] = line.givenText;
     return plist;
 }
 
@@ -138,6 +140,7 @@ static SGKaraokeLine *lineFromPlist(id plist, int depth) {
     line.pronunciation = lineFromPlist(plist[@"p"], depth + 1);
     if ([plist[@"tr"] isKindOfClass:NSString.class]) line.translation = plist[@"tr"];
     line.translationMade = numberIn(plist[@"tm"]).boolValue;
+    if ([plist[@"g"] isKindOfClass:NSString.class]) line.givenText = plist[@"g"];
     return line;
 }
 
@@ -433,4 +436,48 @@ BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines) {
         if (line.translation.length) return YES;
     }
     return NO;
+}
+
+NSArray<SGKaraokeLine *> *SGKaraokeLinesTakingWords(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
+    // A copy of a line shares its words, so they tell which line it was copied from.
+    NSMapTable<NSArray<SGKaraokeWord *> *, SGKaraokeLine *> *taking = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsStrongMemory
+                                                                                            valueOptions:NSPointerFunctionsStrongMemory];
+    void (^note)(SGKaraokeLine *, SGKaraokeLine *) = ^(SGKaraokeLine *was, SGKaraokeLine *is) {
+        if (was.words && is.words && was.words != is.words) [taking setObject:is forKey:was.words];
+    };
+    for (NSUInteger i = 0; i < MIN(from.count, to.count); i++) {
+        note(from[i], to[i]);
+        note(from[i].backing, to[i].backing);
+    }
+    NSMutableArray<SGKaraokeLine *> *taken = nil;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        SGKaraokeLine *own = [taking objectForKey:lines[i].words];
+        SGKaraokeLine *backing = lines[i].backing ? [taking objectForKey:lines[i].backing.words] : nil;
+        if (!own && !backing) continue;
+        if (!taken) taken = [lines mutableCopy];
+        SGKaraokeLine *copy = [lines[i] copy];
+        if (own) {
+            copy.words = own.words;
+            copy.givenText = own.givenText;
+        }
+        if (backing) {
+            copy.backing = [copy.backing copy];
+            copy.backing.words = backing.words;
+        }
+        taken[i] = copy;
+    }
+    return taken;
+}
+
+BOOL SGKaraokeOnlyWordsDiffer(NSArray<SGKaraokeLine *> *a, NSArray<SGKaraokeLine *> *b) {
+    if (a.count != b.count || SGKaraokeLinesTiming(a) != SGKaraokeLinesTiming(b)) return NO;
+    BOOL (^differ)(SGKaraokeLine *, SGKaraokeLine *) = ^BOOL(SGKaraokeLine *x, SGKaraokeLine *y) {
+        return x.words != y.words && ![SGKaraokeLineText(x) isEqualToString:SGKaraokeLineText(y)];
+    };
+    BOOL found = NO;
+    for (NSUInteger i = 0; i < a.count; i++) {
+        if (a[i].start != b[i].start) return NO;
+        found = found || differ(a[i], b[i]) || differ(a[i].backing, b[i].backing);
+    }
+    return found;
 }

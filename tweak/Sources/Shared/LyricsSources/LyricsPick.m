@@ -171,6 +171,7 @@ void SGLyricsChooseSource(NSString *trackID, NSString *key) {
     SGLog(@"lyrics: %@ picked for %@, %lu lines", key, trackID, (unsigned long)lyrics.karaokeLines.count);
     SGLyricsKeepChosen(trackID, lyrics);
     show(trackID, lyrics.provider, lyrics.karaokeLines);
+    SGLyricsFillWords(trackID, lyrics, SGLyricsQueryFor(trackID), nil);
 }
 
 void SGLyricsNoteOrderChoice(NSString *trackID, SGLyricsResult *lyrics) {
@@ -206,6 +207,8 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
     }
     SGLog(@"lyrics: pick dropped for %@, back to %@, %lu lines", trackID, automatic.credit, (unsigned long)automatic.lines.count);
     show(trackID, automatic.credit, automatic.lines);
+    if (![automatic.kept isKindOfClass:SGLyricsResult.class]) return;
+    SGLyricsFillWords(trackID, automatic.kept, SGLyricsQueryFor(trackID), nil);
 }
 
 void SGLyricsFetchAgain(NSString *trackID) {

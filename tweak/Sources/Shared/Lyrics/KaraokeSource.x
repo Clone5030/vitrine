@@ -206,6 +206,16 @@ void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) {
     dispatch_async(dispatch_get_main_queue(), ^{ keep(track, lines); });
 }
 
+void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSArray<SGKaraokeLine *> *taken = SGKaraokeLinesTakingWords(sg_lyrics[track], from, to);
+        if (!taken) return;
+        sg_lyrics[track] = taken;
+        translate(track);
+        announce(track);
+    });
+}
+
 static void received(NSURLSession *session, NSURLSessionTask *task, NSData *data) {
     rememberHeaders(session, task);
     if (sg_ownSources || !trackInURL(task.currentRequest.URL)) return;

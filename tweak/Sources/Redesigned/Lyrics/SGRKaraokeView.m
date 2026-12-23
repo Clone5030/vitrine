@@ -1156,17 +1156,20 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 // The song's lines into the Lyrics page's language, or the phone's: each line without a translation takes
 // the translator's, and translations are switched on so the answer shows. The whole song goes, for the sense.
 - (void)translateWith:(SGRTranslator)translator source:(SGTranslationSource *)source {
-    NSArray<SGKaraokeLine *> *lines = _lines;
+    // Starred words can be filled in meanwhile: the page then shows the same lines with other words.
+    NSArray<SGKaraokeLine *> *asked = _lines;
     NSString *track = _track;
-    if (!lines.count || _translating == lines) return;
-    _translating = lines;
+    if (!asked.count || _translating == asked) return;
+    _translating = asked;
     [self offerExtras];
     NSString *language = SGLyricsTranslationTarget();
     // Kept a batch at a time too, so a translation cut off by Spotify closing keeps what was done.
-    translator(lines, track, language, ^(NSArray<NSString *> *soFar, NSString *error) {
+    translator(asked, track, language, ^(NSArray<NSString *> *soFar, NSString *error) {
+        NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         [self takeTranslations:soFar into:lines];
         [self saved:SGLyricsSaveTranslation(track, language, lines, source) for:lines in:language];
     }, ^(NSArray<NSString *> *translations, NSString *error) {
+        NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         if (self->_translating == lines) self->_translating = nil;
         // Translations can come with a note, which names the lines left out. Those lines stay untranslated, and
         // asking again sends only them.
@@ -1584,11 +1587,13 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
     NSArray<SGKaraokeLine *> *kept = _lines && track ? [self linesFor:track] : nil;
     if (kept && kept != _lines && kept != _passedOver) {
-        if (!_hasTranslation && kept.count == _lines.count && SGKaraokeLinesTiming(kept) == SGKaraokeLinesTiming(_lines)
-            && SGKaraokeHasTranslations(kept)) {
-            // Musixmatch's translations come in a moment after the lines, as copies of them: the song is
-            // restyled with them where it stands.
-            SGLog(@"karaoke: translations of %@ came in", track);
+        BOOL translated = !_hasTranslation && kept.count == _lines.count && SGKaraokeLinesTiming(kept) == SGKaraokeLinesTiming(_lines)
+            && SGKaraokeHasTranslations(kept);
+        if (translated || SGKaraokeOnlyWordsDiffer(_lines, kept)) {
+            // Musixmatch's translations come in a moment after the lines, as copies of them, and so do the words a
+            // source starred out: the song is restyled with them where it stands.
+            SGLog(@"karaoke: %@ of %@ came in", translated ? @"translations" : @"starred words", track);
+            if (_translating == _lines) _translating = kept;
             if (_tops) {
                 _lines = kept;
                 [self timeLines];

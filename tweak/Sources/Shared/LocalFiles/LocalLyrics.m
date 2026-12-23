@@ -564,6 +564,7 @@ static SGLyricsResult *resultOf(SGLRCSheet *sheet, NSString *title, NSString *ar
     result.title = sheet.titles.firstObject ?: title;
     result.artist = sheet.artists.firstObject ?: artist;
     result.linked = linked;
+    result.own = YES;
     return result;
 }
 

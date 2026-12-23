@@ -170,6 +170,37 @@ int main(void) {
         saved = SGSavedTranslationLines(@{@"by": @"translate", @"lines": @{}}, &source);
         CHECK(saved && [source.name isEqualToString:@"Translate on iPhone"] && !source.deletable);
         CHECK(!SGSavedTranslationLines(@[@"not", @"a", @"file"], &source));
+        // Translated with its words starred out, and shown with them filled in, a line keeps its translation; and back.
+        NSArray<SGKaraokeLine *> *(^song)(NSString *, NSString *) = ^(NSString *text, NSString *given) {
+            NSArray<SGKaraokeLine *> *made = SGKaraokeEstimatedLines(@[@0, @2000], @[text, @"Walk along the wall"]);
+            made[0].givenText = given;
+            return made;
+        };
+        void (^save)(NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *made) {
+            made[0].translation = @"une lampe verte";
+            SGLyricsSaveTranslation(@"vitrineharness", @"fr", made, source);
+            for (NSUInteger i = 0; i < 100 && !SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"); i++) usleep(20000);
+        };
+        void (^forget)(void) = ^{
+            SGLyricsDeleteSavedTranslation(@"vitrineharness", @"fr");
+            for (NSUInteger i = 0; i < 100 && SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"); i++) usleep(20000);
+        };
+        forget();
+        save(song(@"a gr**n lamp", nil));
+        NSArray<SGKaraokeLine *> *filled = song(@"a green lamp", @"a gr**n lamp");
+        filled[0].translation = @"une lampe verte";
+        filled[0].translationMade = YES;
+        SGLyricsSyncSavedTranslation(@"vitrineharness", @"fr", filled);
+        BOOL kept = [filled[0].translation isEqualToString:@"une lampe verte"] && !filled[1].translation;
+        forget();
+        save(song(@"a green lamp", @"a gr**n lamp"));
+        NSArray<SGKaraokeLine *> *starred = song(@"a gr**n lamp", nil);
+        SGLyricsSyncSavedTranslation(@"vitrineharness", @"fr", starred);
+        forget();
+        CHECK(kept);
+        CHECK([starred[0].translation isEqualToString:@"une lampe verte"]);
+        CHECK(!SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"));
+
         // Gemini's models. A list fetched by an older build, before Helium: the default is in it, and it alone is marked.
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSString *idsKey = @"spotifyglass.lyrics.gemini.polled_ids", *namesKey = @"spotifyglass.lyrics.gemini.polled_names", *modelKey = @"spotifyglass.lyrics.gemini.model";

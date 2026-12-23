@@ -30,9 +30,19 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - Fetch Lyrics Again deletes the file, the pick and the sources' kept answers;
   - 500 files are kept: of 501 saved, the one read longest ago is deleted.
 
+- starred words (`LyricsWords.m`), with made-up lines:
+  - the lyrics go out as they are, the words come in after them in the lines shown and in the page's text, and
+    the other sources are asked in order only until every word is in; the credit and the timing stay;
+  - the words are read back from the saved file with no source asked, and the file keeps its fetch date;
+  - the switch puts the stars back and the words in again without asking, and with it off nothing is asked;
+  - a word no source has is asked about once, also after a relaunch, and again a day later when a request failed;
+  - an imported file is left as it is;
+  - page text from another source than the lines gets the same words;
+  - a pick and Automatic each have their own words, and a pick made while words are looked for ends the look.
+
 `./build.sh` prints `lyrics-walk: all checks passed`, or `FAILED line N` with the check that failed. Run it
 outside the Claude Code sandbox: the sandbox blocks the atomic file writes the saved lyrics use, and the
 first saved-lyrics check then fails.
 
-It does not cover the sources' own requests, Spotify's own lines weighed against the walk's (LyricsHook.x),
-or the menu.
+It does not cover the sources' own requests, what Spotify's request is answered with (LyricsHook.x, see
+`../lyrics-reply/`), or the menu.

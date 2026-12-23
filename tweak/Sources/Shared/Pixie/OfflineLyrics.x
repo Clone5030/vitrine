@@ -248,7 +248,7 @@ static void askNext(void) {
     void (^fetch)(NSDictionary *) = ^(NSDictionary *metadata) {
         // Most sources search by name, and the player names only what it plays.
         SGLyricsNoteTrackNames(trackID, metadata[@"name"], metadata[@"artist_name"]);
-        SGLyricsFetch(trackID, ^(SGLyricsResult *result) {
+        SGLyricsFetchFilled(trackID, ^(SGLyricsResult *result) {
             if (!result.texts.count || sg_askingRemoved) {
                 if (!sg_askingRemoved) SGLog(@"offline lyrics: no lyrics for %@", trackID);
                 batchNote(trackID, sg_askingRemoved ? NULL : &sg_batchNotFound);
