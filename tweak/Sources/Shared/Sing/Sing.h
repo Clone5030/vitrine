@@ -23,7 +23,9 @@
 // palettized to 6 bits. Every operation runs on the Neural Engine, and the CPU runs it too, more slowly. Its floor is
 // iOS 18, the Core ML it was built with. No audio leaves the phone. Voice model can choose a light model instead, from
 // the same repo's separator-light.mlmodelc: the vocals of HiDolen's Mini-BS-RoFormer-18M (MIT), exported in float16
-// by harness/sing/export_light.py with the same input and output, smaller and less clean.
+// by harness/sing/export_light.py with the same input and output, smaller and less clean. Or Instruments,
+// separator-stems.mlmodelc: SCNet (starrytong, MIT), exported by harness/sing/export_stems.py, which gives the drums and
+// the bass besides the vocals, so the page has a level for each of them and for the rest.
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
@@ -40,6 +42,11 @@ extern NSNotificationName const SGSingButtonDidChangeNotification;
 BOOL SGSingButtonShown(void);
 // The vocals' level, 0 (gone) through 1 (as the song has them) to 2 (the vocals alone) at the slider's top.
 #define SGKeySingLevel @"spotifyglass.sing.level"
+// The drums', the bass's and everything else's levels, 0 (gone) to 1 (as the song has them, until set), which only the
+// Instruments or Combined can tell apart: with another choice they are kept and do nothing.
+#define SGKeySingDrums @"spotifyglass.sing.drums"
+#define SGKeySingBass @"spotifyglass.sing.bass"
+#define SGKeySingOther @"spotifyglass.sing.other"
 // Keeps the model running on a hot iPhone, which otherwise lets it go from the thermal state Serious up.
 #define SGKeySingIgnoreHeat @"spotifyglass.sing.ignoreHeat"
 // Keeps the model through iOS's memory warnings, which otherwise let it go and stop Karaoke until the next song.
@@ -93,9 +100,12 @@ BOOL SGSingOn(void);
 void SGSetSingOn(BOOL on);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
+// An instrument's level by its key, 1 unless Instruments or Combined is chosen; and stored and heard at once.
+float SGSingInstrument(NSString *key);
+void SGSetSingInstrument(NSString *key, float level);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; NO, and nothing written, unless Sing is turning the vocals down now.
-// Reading them says a page shows them: with the vocals as sung and Spatial voice off, Sing separates only while
+// Reading them says a page shows them: with everything as sung and Spatial voice off, Sing separates only while
 // they are read (at least once a second), and otherwise rests and plays the song as it is.
 BOOL SGSingReadLevels(float *vocals, float *rest, int count);
 // A level as the slider reads it out: Gone, a percentage, As sung, Backing and a percentage, Vocals only.
@@ -139,16 +149,18 @@ UIViewController *SGSingCompareController(void);
 
 #pragma mark - the model (SGSingModel.m)
 
-// Which voice model Karaoke downloads and runs, an SGSingModelKind: the full one until Light is chosen. Read live, so
-// a switch loads the other model for what plays next, without a restart.
+// Which voice model Karaoke downloads and runs, an SGSingModelKind: the full one until another is chosen. Read live, so
+// a switch loads that model for what plays next, without a restart.
 #define SGKeySingModel @"spotifyglass.sing.model"
 typedef NS_ENUM(NSInteger, SGSingModelKind) {
-    SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
+    SGSingModelFull,    // the fork's 3.5 s anvuew model (original ID 0)
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
-    SGSingModelAnvuew3s,    // the 3-second window of anvuew's karaoke (test build)
-    SGSingModelAnvuew3p75s, // the 3.75-second window (test build)
-    SGSingModelAnvuew4s,    // the 4-second window (test build)
-    SGSingModelKim,         // main's own model, Kimberley Jensen's, 2-second window (test build)
+    SGSingModelAnvuew3s,
+    SGSingModelAnvuew3p75s,
+    SGSingModelAnvuew4s,
+    SGSingModelKim,
+    SGSingModelStems,       // SCNet's vocals, drums and bass
+    SGSingModelCombined,    // Kim, then Instruments on its residual; no separate model files
     SGSingModelCount,
 };
 SGSingModelKind SGSingChosenModel(void);
@@ -156,7 +168,7 @@ SGSingModelKind SGSingChosenModel(void);
 void SGSetSingChosenModel(SGSingModelKind kind);
 // A model's download size, for the rows that choose it.
 NSString *SGSingModelSizeTextOf(SGSingModelKind kind);
-// The bytes the model not chosen takes on the iPhone, downloaded or partly (the old model with the full one), and
+// The bytes the models not chosen take on the iPhone, downloaded or partly (the old model with the full one), and
 // their removal.
 long long SGSingOtherModelBytes(void);
 void SGSingDeleteOtherModel(void);
@@ -189,9 +201,12 @@ void SGSingCancelModelDownload(void);
 void SGSingDeleteModel(void);
 // The chosen model's compiled folder once it is downloaded and checked; for the full model, else the old model
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
-// Support/Vitrine/Sing/dev/<separator-ane or separator-light>.mlmodelc by hand comes first, unchecked.
+// Support/Vitrine/Sing/dev/<separator-ane, separator-light or separator-stems>.mlmodelc by hand comes first, unchecked.
 NSURL *SGSingModelURL(void);
-// The compiled folder of one model, whichever is chosen, when it is on the iPhone and every file checked; else nil.
+// All folders needed by the current choice, in processing order, or an empty array if not ready.
+NSArray<NSURL *> *SGSingModelURLs(void);
+BOOL SGSingModelHasInstruments(void);
+// The compiled folder of a physical model on the iPhone, if complete. The virtual Combined choice has no folder.
 NSURL *SGSingModelURLOfKind(SGSingModelKind kind);
 // The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
@@ -200,7 +215,7 @@ BOOL SGSingModelUpdateDownloading(void);
 // The size of the model on the iPhone now, for the row that removes it.
 NSString *SGSingModelInUseSizeText(void);
 // Deletes what the old model's download left, and the old model (separator.mlmodelc) itself once separator-ane.mlmodelc
-// is in, logging the space freed; from any thread, at launch and as the download ends. The light model is not touched.
+// is in, logging the space freed; from any thread, at launch and as the download ends. The other models are not touched.
 void SGSingRemoveOldModel(void);
 NSArray<NSString *> *SGSingComputeUnitNames(void);
 // Whether this OS can load the model (iOS 18). Memory is checked as the model loads (SGSingLoader.m).

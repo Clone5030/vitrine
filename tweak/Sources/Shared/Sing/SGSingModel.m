@@ -83,6 +83,14 @@ static const SGSingFile kLightFiles[kFileCount] = {
     {@"weights/weight.bin", 30040968, "ad460549f68898eab7fe946e9675efaa2551d37b93f73796958c73d4881897fc"},
 };
 
+static const SGSingFile kStemsFiles[kFileCount] = {
+    {@"metadata.json", 2482, "850fdd764601c0874c054b9411f7b7d22cf05e77e315f3149f4d19a06575f8a3"},
+    {@"coremldata.bin", 493, "0a6d7d195483fe63f498cb6c4d882fc9f5ef591fe8f49512126e1a3101bd45d1"},
+    {@"analytics/coremldata.bin", 243, "407a2872ae90b88ea28ea21fcfb3332223dd56ed31d65ae29f42db22f8497aa5"},
+    {@"model.mil", 541661, "94b0158cd768985f025e1c71846162e8f648e657e68160082cabefcf792ebc62"},
+    {@"weights/weight.bin", 21359424, "6bf4c786d6b21271b3da006954dde139a4702638a757693f96b1d2795a266430"},
+};
+
 typedef struct {
     NSString *__unsafe_unretained folder;      // the compiled model, in the repo and in Sing/
     NSString *__unsafe_unretained staging;     // its download's folder in Sing/, and its resume data's prefix
@@ -99,7 +107,10 @@ static const SGSingModelFiles kModels[] = {
     {@"separator-anvuew-3p75s.mlmodelc", @"download-anvuew-3p75s", @"spotifyglass.sing.anvuew3p75s.downloadPaused", k375Files, @"anvuew-ane-3p75s-model"},
     {@"separator-anvuew-4s.mlmodelc", @"download-anvuew-4s", @"spotifyglass.sing.anvuew4s.downloadPaused", k4Files, @"anvuew-ane-4s-model"},
     {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kKimFiles, nil},
+    {@"separator-stems.mlmodelc", @"download-stems", @"spotifyglass.sing.stems.downloadPaused", kStemsFiles, nil},
 };
+enum { kPhysicalModels = sizeof kModels / sizeof kModels[0] };
+_Static_assert(kPhysicalModels == SGSingModelCombined, "Combined is virtual; physical model IDs must match kModels");
 // The old model's, checked by size only: it was checked as it came in.
 static const SGSingFile kOldFiles[] = {
     {@"metadata.json", 2431, NULL},
@@ -119,8 +130,19 @@ SGSingModelKind SGSingChosenModel(void) {
     return kind >= SGSingModelFull && kind < SGSingModelCount ? (SGSingModelKind)kind : SGSingModelFull;
 }
 
+BOOL SGSingModelHasInstruments(void) {
+    SGSingModelKind kind = SGSingChosenModel();
+    return kind == SGSingModelStems || kind == SGSingModelCombined;
+}
+
+static BOOL combined(void) { return SGSingChosenModel() == SGSingModelCombined; }
+
 static const SGSingModelFiles *chosen(void) {
-    return &kModels[SGSingChosenModel()];
+    return &kModels[combined() ? SGSingModelKim : SGSingChosenModel()];
+}
+
+static BOOL partOfChoice(int kind) {
+    return combined() ? kind == SGSingModelKim || kind == SGSingModelStems : kind == (int)SGSingChosenModel();
 }
 
 static long long totalBytes(const SGSingModelFiles *model) {
@@ -219,7 +241,8 @@ static BOOL sg_waitingForNetwork;   // offline, or on cellular unless allowed: t
 static BOOL sg_cellular;            // the download may use cellular and Low Data Mode networks
 static BOOL sg_checking;            // the weights' checksum is being read
 // Removals of each model (kModels' order), main thread: a stopped download's late resume data checks it.
-static NSUInteger sg_removals[SGSingModelCount];
+static NSUInteger sg_removals[kPhysicalModels];
+static const SGSingModelFiles *downloadTarget(void);
 
 @implementation SGSingDownloader {
     NSURLSession *_session;
@@ -326,7 +349,9 @@ static NSUInteger sg_removals[SGSingModelCount];
         // The update in: the old model goes now, and Sing.x loads this one the next time it wants the model.
         if (!error) SGSingRemoveOldModel();
         sg_modelGeneration++;
-        announce();
+        // Combined downloads only the missing components, in order; each is still verified and installed on its own.
+        if (!error && combined() && downloadTarget()) SGSingDownloadModel();
+        else announce();
     });
 }
 
@@ -340,6 +365,7 @@ static NSUInteger sg_removals[SGSingModelCount];
     if (now - reported < 0.25 && progress < 1) return;
     reported = now;
     dispatch_async(dispatch_get_main_queue(), ^{
+        if (sg_downloader != self) return;
         sg_progress = progress;
         sg_waitingForNetwork = NO;
         announce();
@@ -432,7 +458,7 @@ SGSingModelState SGSingModelCurrentState(void) {
     return SGSingModelURL() ? SGSingModelReady : SGSingModelMissing;
 }
 
-NSURL *SGSingModelURL(void) {
+static NSURL *singleModelURL(void) {
     // Checked by size once a launch, and again after a download, a delete or a switch changes it, or the key changes by
     // another way (a settings import): a folder not checked could be missing a file, which crashes Core ML.
     static int known = -1, oldKnown = -1;
@@ -463,19 +489,43 @@ NSURL *SGSingModelURL(void) {
 }
 
 NSURL *SGSingModelURLOfKind(SGSingModelKind kind) {
-    if (kind < SGSingModelFull || kind >= SGSingModelCount) return nil;
+    if (kind < SGSingModelFull || (NSInteger)kind >= kPhysicalModels) return nil;
     const SGSingModelFiles *model = &kModels[kind];
     return complete(model) ? modelFolder(model) : nil;
 }
 
+NSArray<NSURL *> *SGSingModelURLs(void) {
+    if (!combined()) {
+        NSURL *url = singleModelURL();
+        return url ? @[url] : @[];
+    }
+    static NSUInteger known = NSUIntegerMax;
+    static NSArray<NSURL *> *urls;
+    if (known != sg_modelGeneration) {
+        NSURL *voice = SGSingModelURLOfKind(SGSingModelKim), *stems = SGSingModelURLOfKind(SGSingModelStems);
+        urls = voice && stems ? @[voice, stems] : @[];
+        known = sg_modelGeneration;
+    }
+    return urls;
+}
+
+NSURL *SGSingModelURL(void) { return SGSingModelURLs().firstObject; }
+
+static const SGSingModelFiles *downloadTarget(void) {
+    if (!combined()) return chosen();
+    if (!complete(&kModels[SGSingModelKim])) return &kModels[SGSingModelKim];
+    if (!complete(&kModels[SGSingModelStems])) return &kModels[SGSingModelStems];
+    return NULL;
+}
+
 void SGSetSingChosenModel(SGSingModelKind kind) {
-    if (kind == SGSingChosenModel()) return;
+    if (kind < SGSingModelFull || kind >= SGSingModelCount || kind == SGSingChosenModel()) return;
     // The other model's download stops, keeping what came in under its own name for when it is chosen again.
     if (sg_downloader) SGSingCancelModelDownload();
     [NSUserDefaults.standardUserDefaults setInteger:kind forKey:SGKeySingModel];
     sg_lastError = nil;
     sg_modelGeneration++;
-    SGLog(@"sing: the voice model is now %@ (%@)", kModels[kind].folder,
+    SGLog(@"sing: the voice model is now %@ (%@)", kind == SGSingModelCombined ? @"Combined" : kModels[kind].folder,
           SGSingModelURL() ? @"on the iPhone, Karaoke loads it" : @"not downloaded");
     // Sing.x loads it in place of the one before, or lets that one go if this one is not here.
     announce();
@@ -487,7 +537,12 @@ static BOOL hasModel(void) {
 }
 
 double SGSingModelProgress(void) {
-    return sg_downloader ? sg_progress : hasModel() ? 1 : 0;
+    if (!sg_downloader) return hasModel() ? 1 : 0;
+    if (!combined()) return sg_progress;
+    const SGSingModelFiles *model = sg_downloader.model;
+    const SGSingModelFiles *other = &kModels[model == &kModels[SGSingModelKim] ? SGSingModelStems : SGSingModelKim];
+    double bytes = sg_progress * totalBytes(model) + (complete(other) ? totalBytes(other) : 0);
+    return bytes / (totalBytes(model) + totalBytes(other));
 }
 
 BOOL SGSingModelWaitingForNetwork(void) {
@@ -503,11 +558,13 @@ NSString *SGSingModelSizeText(void) {
 }
 
 NSString *SGSingModelSizeTextOf(SGSingModelKind kind) {
-    return [NSByteCountFormatter stringFromByteCount:totalBytes(&kModels[kind]) countStyle:NSByteCountFormatterCountStyleFile];
+    if (kind < SGSingModelFull || kind >= SGSingModelCount) return @"";
+    long long size = kind == SGSingModelCombined ? totalBytes(&kModels[SGSingModelKim]) + totalBytes(&kModels[SGSingModelStems])
+                                               : totalBytes(&kModels[kind]);
+    return [NSByteCountFormatter stringFromByteCount:size countStyle:NSByteCountFormatterCountStyleFile];
 }
 
-static long long bytesToCome(void) {
-    const SGSingModelFiles *model = chosen();
+static long long bytesToCome(const SGSingModelFiles *model) {
     long long left = 0;
     for (int i = 0; i < kFileCount; i++) {
         if (sizeOf([stagingFolder(model) URLByAppendingPathComponent:model->files[i].path]) != model->files[i].size) left += model->files[i].size;
@@ -517,10 +574,16 @@ static long long bytesToCome(void) {
 
 void SGSingDownloadModel(void) {
     if (sg_downloader || hasModel()) return;
+    const SGSingModelFiles *target = downloadTarget();
+    if (!target) return;
     // The volume Application Support is on, which the staging folder's parent may not exist on yet.
     NSURL *support = singFolder().URLByDeletingLastPathComponent.URLByDeletingLastPathComponent;
     NSNumber *free = [support resourceValuesForKeys:@[NSURLVolumeAvailableCapacityForImportantUsageKey] error:nil][NSURLVolumeAvailableCapacityForImportantUsageKey];
-    long long wanted = bytesToCome() + kSpareSpace;
+    long long wanted = bytesToCome(target) + kSpareSpace;
+    if (combined()) {
+        const SGSingModelFiles *other = &kModels[target == &kModels[SGSingModelKim] ? SGSingModelStems : SGSingModelKim];
+        if (!complete(other)) wanted += bytesToCome(other);
+    }
     if (free && free.longLongValue < wanted) {
         NSByteCountFormatterCountStyle style = NSByteCountFormatterCountStyleFile;
         sg_lastError = [NSString stringWithFormat:@"The iPhone has %@ free, and the voice model needs %@ more.",
@@ -534,7 +597,7 @@ void SGSingDownloadModel(void) {
     sg_progress = 0;
     sg_waitingForNetwork = NO;
     sg_downloader = [SGSingDownloader new];
-    sg_downloader.model = chosen();
+    sg_downloader.model = target;
     [sg_downloader start];
     announce();
 }
@@ -561,7 +624,10 @@ BOOL SGSingModelChecking(void) {
 }
 
 long long SGSingModelPausedBytes(void) {
-    return sg_downloader || hasModel() ? 0 : [NSUserDefaults.standardUserDefaults integerForKey:chosen()->pausedKey];
+    if (sg_downloader || hasModel()) return 0;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (combined()) return [defaults integerForKey:kModels[SGSingModelKim].pausedKey] + [defaults integerForKey:kModels[SGSingModelStems].pausedKey];
+    return [defaults integerForKey:chosen()->pausedKey];
 }
 
 void SGSingCancelModelDownload(void) {
@@ -624,14 +690,17 @@ static void removeModel(const SGSingModelFiles *model) {
 
 void SGSingDeleteModel(void) {
     SGSingCancelModelDownload();
-    removeModel(chosen());
+    if (combined()) {
+        removeModel(&kModels[SGSingModelStems]);
+        removeModel(&kModels[SGSingModelKim]);
+    } else removeModel(chosen());
 }
 
 long long SGSingOtherModelBytes(void) {
     NSFileManager *files = NSFileManager.defaultManager;
     long long bytes = 0;
-    for (int k = 0; k < SGSingModelCount; k++) {
-        if (k == (int)SGSingChosenModel()) continue;
+    for (int k = 0; k < kPhysicalModels; k++) {
+        if (partOfChoice(k)) continue;
         for (NSURL *url in filesOf(&kModels[k])) {
             if ([files fileExistsAtPath:url.path]) bytes += bytesIn(url);
         }
@@ -641,8 +710,8 @@ long long SGSingOtherModelBytes(void) {
 
 // No download of it runs: choosing another model stopped it. Removes every model but the chosen one.
 void SGSingDeleteOtherModel(void) {
-    for (int k = 0; k < SGSingModelCount; k++) {
-        if (k != (int)SGSingChosenModel()) removeModel(&kModels[k]);
+    for (int k = 0; k < kPhysicalModels; k++) {
+        if (!partOfChoice(k)) removeModel(&kModels[k]);
     }
 }
 
@@ -662,7 +731,8 @@ BOOL SGSingModelUpdateDownloading(void) {
 NSString *SGSingModelInUseSizeText(void) {
     long long total = 0;
     for (size_t i = 0; i < sizeof kOldFiles / sizeof kOldFiles[0]; i++) total += kOldFiles[i].size;
-    return [NSByteCountFormatter stringFromByteCount:SGSingModelUpdateAvailable() ? total : totalBytes(chosen()) countStyle:NSByteCountFormatterCountStyleFile];
+    return SGSingModelUpdateAvailable() ? [NSByteCountFormatter stringFromByteCount:total countStyle:NSByteCountFormatterCountStyleFile]
+                                        : SGSingModelSizeText();
 }
 
 NSArray<NSString *> *SGSingComputeUnitNames(void) {
