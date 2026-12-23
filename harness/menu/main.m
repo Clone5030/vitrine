@@ -4,7 +4,7 @@
 // neither may get the block.
 //
 //     THEOS=$HOME/theos ./build.sh && xcrun simctl install <udid> build/MenuHarness.app
-//     xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [sleep] [notap] [minute]
+//     xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [pip] [sleep] [notap] [minute]
 //
 // The plain run opens the menu at 1 s, opens the block at 3 s, moves the sliders at 5 s, checks what the
 // block says at 6 s (PASS or FAIL lines), closes the block at 7 s and checks its row at 8 s. `loading` builds the sheet the way Spotify's is (the ivars of ContextMenuViewController in
@@ -16,6 +16,7 @@
 // `animated` offers the redesign's Animated artwork switch: it is flipped, then the block opened and
 // closed, and where the switch's row sits is reported each time.
 #import <UIKit/UIKit.h>
+#import "Shared/Player/SpeedPitch.h"
 
 #pragma mark - what SpeedPitchMenu.x calls
 
@@ -31,6 +32,13 @@ BOOL SGPlayerSpeedAllowed(void) { return sg_speedAllowed; }
 void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
 float SGPlayerPitch(void) { return sg_pitch; }
 void SGSetPlayerPitch(float semitones) { sg_pitch = semitones; NSLog(@"[harness] pitch %.0f", semitones); }
+static BOOL sg_kept;
+NSNotificationName const SGPlayerSongSpeedDidChangeNotification = @"harness.songSpeed";
+BOOL SGPlayerSongCanKeepSpeed(void) { return YES; }
+BOOL SGPlayerSongKeepsSpeed(void) { return sg_kept; }
+void SGPlayerSetSongKeepsSpeed(BOOL keeps) { sg_kept = keeps; NSLog(@"[harness] speed kept for the song %d", keeps); }
+void SGRememberPlayerSpeed(void) { NSLog(@"[harness] speed remembered"); }
+void SGRememberPlayerPitch(void) { NSLog(@"[harness] pitch remembered"); }
 BOOL SGPlayerPitchAvailable(void) { return YES; }
 static BOOL sg_follows = YES;
 BOOL SGPlayerPitchFollowsSpeed(void) { return sg_follows; }
@@ -39,8 +47,16 @@ static BOOL sg_animated;
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"animated"]; }
 BOOL SGPlayerMenuAnimatedArtwork(void) { return sg_animated; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) { sg_animated = on; NSLog(@"[harness] animated artwork %d", on); }
+// Shared/LyricsPiP: `pip` offers the row, which says when it is tapped.
+UIAction *SGLyricsPiPAction(void) {
+    if (![NSProcessInfo.processInfo.arguments containsObject:@"pip"]) return nil;
+    return [UIAction actionWithTitle:@"Lyrics in Picture in Picture" image:nil identifier:nil handler:^(UIAction *action) { NSLog(@"[harness] picture in picture"); }];
+}
 // The redesign's system menu, which never takes this sheet over here (harness/system-menu has it).
 BOOL SGPlayerMenuReplaced(UIViewController *menu) { return NO; }
+// Shared/SponsorBlock: no episode here, so no row.
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 // The audio effects' settings, kept in a dictionary: the reverb slider reads and writes them.
 static NSMutableDictionary *sg_dsp;
 BOOL SGDSPSwitch(NSString *key) { return [sg_dsp[key] boolValue]; }

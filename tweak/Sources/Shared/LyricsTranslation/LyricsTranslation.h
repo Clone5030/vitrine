@@ -5,7 +5,7 @@
 // provider.
 #import <UIKit/UIKit.h>
 
-@class SGKaraokeLine, SGModRow;
+@class SGKaraokeLine, SGModRow, SGModSection;
 
 // Posted on the main thread when the saved translations are deleted or Translate any song changes: the lyrics
 // page syncs its song again and redraws.
@@ -91,8 +91,21 @@ NSString *SGAIServerIn(NSString *text);
 // why not (the key, the limit, a filter, a refusal, a length stop, a line count that does not match).
 NSArray<NSString *> *SGAITranslationsIn(NSString *provider, id root, NSInteger status, NSError *error, NSUInteger count, NSString **problem);
 
-// The Lyrics page's rows: the provider, its key (and server), and for an AI provider its model and the prompt.
+// The Lyrics page's rows: the provider, and for an AI provider the prompts.
 NSArray<SGModRow *> *SGAITranslatorRows(void);
+// The API keys page's: each provider's key (and server) with its model, the machine translators' only with `translators`,
+// and how long any of them may take.
+NSArray<SGModSection *> *SGAIKeySections(BOOL translators);
+SGModRow *SGAITimeoutRow(void);
+
+// The AI providers for anything else that asks one (Vitrine DJ), by id: all but the machine translators. The problem is a
+// sentence for the user while the provider has no key, model or usable server, nil when it can be asked.
+NSArray<NSString *> *SGAIListProviders(void);
+NSString *SGAIProviderName(NSString *tag);
+NSString *SGAIProviderProblem(NSString *tag);
+// `prompt` answered as a list of at most `count` strings, `things` naming what they are ("songs"), or nil and a sentence
+// for the user. Neither the prompt nor the answer is logged. `done` runs on the main queue.
+void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString *things, void (^done)(NSArray<NSString *> *list, NSString *error));
 
 // On the iPhone itself (OnDeviceTranslation.swift): Apple's Translate, with both languages downloaded in the
 // Translate app, and Apple Intelligence's model. Each gives one translation per line ("" for a line with no

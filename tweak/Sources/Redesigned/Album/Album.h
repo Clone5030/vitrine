@@ -15,6 +15,10 @@
 //     AlbumCover.m     the picture the user picks for one album, stored by its id, shown by the header
 //     AlbumRows.x      the track rows on the field with no surface of their own and a hairline between them,
 //                      and no artist line where it only repeats the album's (AlbumCredits.m decides)
+//     AlbumCounts.m    how often each track was played, on its second line
+//     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
+//     AlbumNote.m      Apple Music's note about the album, under the header's buttons, and its genre
+//     ShowPage.x       a podcast's page, on the same template: its tabs and its episodes' rows
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
 //                      back once its switch is off
@@ -25,6 +29,22 @@
 // Apple Music's animated cover at the top of an album; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumMotion @"spotifyglass.redesign.album.motion"
 UIViewController *SGRAlbumSettingsPage(void);
+// AlbumHeader.x. The square cover with a CD of it slid out from behind; off until switched on. While on it wins over
+// Full bleed covers on an album's page.
+#define SGRKeyAlbumDisc @"spotifyglass.redesign.album.disc"
+
+// AlbumNote.m. What Apple Music writes about the album, and its genre before the kind in the header; on until switched off.
+#define SGRKeyAlbumNotes @"spotifyglass.redesign.album.notes"
+// Asks once for each album the page shows; `arrived` runs when something came for the album still on it. The switch is
+// read here.
+void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void));
+// The genre of the album on the page, nil before it is known.
+NSString *SGRAlbumGenre(UIView *page);
+// What came for the album on the page, nil before it has. The header draws its teaser (AlbumHeader.x).
+@class SGAlbumAbout;
+SGAlbumAbout *SGRAlbumAboutOf(UIView *page);
+// The whole note in a sheet; nothing without one.
+void SGRAlbumShowNote(UIView *page);
 
 // AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched off; the last
 // is every section none of the others names.
@@ -36,17 +56,47 @@ UIViewController *SGRAlbumSettingsPage(void);
 #define SGRKeyAlbumHideOther @"spotifyglass.redesign.album.hide.other"
 
 // AlbumRows.x. A track row's artist line goes when it only repeats the album's artist, with the explicit badge
-// moved up beside the title; on until switched off (AlbumSettings.m).
+// moved up beside the title where it fits; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumHideTrackArtists @"spotifyglass.redesign.album.hide.trackArtists"
 // AlbumRows.x. Each track row's number at its leading edge, as the Music app has it; on until switched off
 // (AlbumSettings.m).
 #define SGRKeyAlbumTrackNumbers @"spotifyglass.redesign.album.trackNumbers"
+// AlbumCounts.m. How often each track was played on Spotify, on its second line; off until switched on.
+#define SGRKeyAlbumPlayCounts @"spotifyglass.redesign.album.playCounts"
+// Asks once for each album the page shows, and lays the rows out again when the answer came. The switch is read here.
+void SGRAlbumAskCounts(UIView *page, NSString *albumID);
+// The count of the row's track, written out, or nil. `coming` says the page still waits for its counts.
+NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming);
+// The text from where the row's artists start to `end`, both in the row's coordinates. The label stays on the row and is
+// hidden to take the count off again.
+UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end);
+// AlbumRows.x. Lays the page's track rows out again.
+void SGRAlbumLayRows(UIView *page);
 // The album's artist as the header of the page `view` is on shows it, for the rows to compare theirs with. A
 // change lays the page's track rows out again; the same artist again is a no-op.
 void SGRAlbumSetArtist(UIView *view, NSString *artist);
 // AlbumCredits.m. Whether a row's artist line says nothing the album's header does not: it is the album's
 // artist, or the album's artist and the guests the title names after "feat.", "ft.", "featuring" or "with".
 BOOL SGRCreditRepeatsAlbum(NSString *albumArtist, NSString *rowArtist, NSString *title);
+
+// AlbumHeader.x. Whether the page is Local Files, which some accounts have on this template. Kept on the page once known.
+BOOL SGRAlbumIsLocalFiles(UIView *page);
+// Whether the page is a podcast's, with its episodes.
+BOOL SGRAlbumIsShow(UIView *page);
+// ShowPage.x. The podcast page's tabs as a segmented control over Spotify's, and its trailer's card in the page's color.
+void SGRShowDressPage(UIView *page);
+// ShowPage.x. Lays an episode's row out the redesign's way; NO for any other row.
+BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row);
+// AlbumLocalRows.m. Moves a view by a transform, written only when it is another one.
+void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y);
+// AlbumLocalRows.m. Places a Local Files row, laid out already, as a playlist's: `title` is its TitleView, `artists` the
+// label with the artists. Returns the room its cover takes before the text, 0 without one.
+CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);
+// The Import row's square in `cell` on glass, as a playlist's Add songs is (SGRKeyGlassAddButtons, Playlist/Playlist.h). Nothing
+// for a cell without one. Returns whether the switch is on.
+BOOL SGRAlbumGlassImport(UICollectionViewCell *cell);
+// Whether the badges before `artists` take other room than when the row was placed; NO for a row that never was.
+BOOL SGRAlbumLocalLineChanged(UIView *artists);
 
 // The album page `view` is on, or nil: the CreativeWorkTemplateView that carries the header, the list and
 // the two floating controls (trees/clean/album/01.txt:22).

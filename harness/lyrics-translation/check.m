@@ -6,20 +6,39 @@
 #import <UIKit/UIKit.h>
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Settings/SGModPage.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
+
+NSString *SGL(NSString *english) { return english; }
 
 // What the files reach outside what is checked here; none of it is called.
 @implementation SGLyricsResult
 @end
+@implementation SGModRow
+@end
+@implementation SGModSection
+@end
 void SGLyricsNoteReply(NSURLResponse *response, NSError *error) {}
 SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows) { return nil; }
 NSString *SGLyricsTranslationLanguage(void) { return nil; }
-SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return nil; }
+SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return [SGModRow new]; }
 SGModRow *SGOptionRow(NSString *t, NSString *s, NSString *k) { return nil; }
 SGModRow *SGSwitchRow(NSString *t, NSString *s, NSString *k) { return nil; }
 id SGKaraokeTrackFor(NSString *trackID) { return nil; }
 UIViewController *SGTopController(void) { return nil; }
-SGModRow *SGMenuRow(NSString *t, NSArray<NSString *> *c, NSString *(^v)(void), void (^ch)(NSInteger)) { return nil; }
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {}
+SGModSection *SGSection(NSString *t, NSArray<SGModRow *> *r) {
+    SGModSection *section = [SGModSection new];
+    section.rows = r;
+    return section;
+}
+SGModRow *SGMenuRow(NSString *t, NSArray<NSString *> *c, NSString *(^v)(void), void (^ch)(NSInteger)) {
+    SGModRow *row = [SGModRow new];
+    row.title = t;
+    row.menu = c;
+    row.value = v;
+    return row;
+}
 void SGPresentDark(UIViewController *controller) {}
 BOOL SGFlag(NSString *key, BOOL fallback) {
     id v = [NSUserDefaults.standardUserDefaults objectForKey:key];
@@ -109,7 +128,7 @@ int main(void) {
         CHECK(!readFrom(@"anthropic", @"{\"stop_reason\":\"refusal\",\"content\":[]}", 200, 2, &problem) && [problem isEqualToString:@"Anthropic declined to translate the song."]);
         CHECK(!readFrom(@"anthropic", @"{\"stop_reason\":\"max_tokens\",\"content\":[{\"type\":\"text\",\"text\":\"{\"}]}", 200, 2, &problem) && [problem containsString:@"too long"]);
         CHECK(!readFrom(@"anthropic", @"{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}", 401, 2, &problem)
-              && [problem isEqualToString:@"Anthropic turned the key down. Check it in Mod Settings > Lyrics."]);
+              && [problem isEqualToString:@"Anthropic turned the key down. Check it in Vitrine settings > API keys."]);
         CHECK(!readFrom(@"anthropic", @"{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}", 529, 2, &problem) && [problem containsString:@"busy"]);
 
         // The requests: where each goes, the key in its header and never in the body, and what plain leaves out.
@@ -153,6 +172,58 @@ int main(void) {
         saved = SGSavedTranslationLines(@{@"by": @"translate", @"lines": @{}}, &source);
         CHECK(saved && [source.name isEqualToString:@"Translate on iPhone"] && !source.deletable);
         CHECK(!SGSavedTranslationLines(@[@"not", @"a", @"file"], &source));
+        // Translated with its words starred out, and shown with them filled in, a line keeps its translation; and back.
+        NSArray<SGKaraokeLine *> *(^song)(NSString *, NSString *) = ^(NSString *text, NSString *given) {
+            NSArray<SGKaraokeLine *> *made = SGKaraokeEstimatedLines(@[@0, @2000], @[text, @"Walk along the wall"]);
+            made[0].givenText = given;
+            return made;
+        };
+        void (^save)(NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *made) {
+            made[0].translation = @"une lampe verte";
+            SGLyricsSaveTranslation(@"vitrineharness", @"fr", made, source);
+            for (NSUInteger i = 0; i < 100 && !SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"); i++) usleep(20000);
+        };
+        void (^forget)(void) = ^{
+            SGLyricsDeleteSavedTranslation(@"vitrineharness", @"fr");
+            for (NSUInteger i = 0; i < 100 && SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"); i++) usleep(20000);
+        };
+        forget();
+        save(song(@"a gr**n lamp", nil));
+        NSArray<SGKaraokeLine *> *filled = song(@"a green lamp", @"a gr**n lamp");
+        filled[0].translation = @"une lampe verte";
+        filled[0].translationMade = YES;
+        SGLyricsSyncSavedTranslation(@"vitrineharness", @"fr", filled);
+        BOOL kept = [filled[0].translation isEqualToString:@"une lampe verte"] && !filled[1].translation;
+        forget();
+        save(song(@"a green lamp", @"a gr**n lamp"));
+        NSArray<SGKaraokeLine *> *starred = song(@"a gr**n lamp", nil);
+        SGLyricsSyncSavedTranslation(@"vitrineharness", @"fr", starred);
+        forget();
+        CHECK(kept);
+        CHECK([starred[0].translation isEqualToString:@"une lampe verte"]);
+        CHECK(!SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"));
+
+        // Gemini's models. A list fetched by an older build, before Helium: the default is in it, and it alone is marked.
+        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+        NSString *idsKey = @"spotifyglass.lyrics.gemini.polled_ids", *namesKey = @"spotifyglass.lyrics.gemini.polled_names", *modelKey = @"spotifyglass.lyrics.gemini.model";
+        for (NSString *key in @[idsKey, namesKey, modelKey]) [defaults removeObjectForKey:key];
+        SGModRow *(^models)(void) = ^{ return SGAIKeySections(NO)[0].rows[1]; };
+        CHECK([models().menu.firstObject isEqualToString:@"Helium (Recommended)"] && [models().value() isEqualToString:@"Helium (Recommended)"]);
+        [defaults setObject:@[@"gemini-4-hydrogen", @"gemini-3.6-flash"] forKey:idsKey];
+        [defaults setObject:@[@"Gemini 4 Hydrogen (Recommended)", @"Gemini 3.6 Flash"] forKey:namesKey];
+        SGModRow *row = models();
+        CHECK([row.menu isEqualToArray:(@[@"Gemini Helium (Recommended)", @"Gemini 4 Hydrogen", @"Gemini 3.6 Flash", @"Other…"])]);
+        CHECK([row.value() isEqualToString:@"Gemini Helium (Recommended)"]);
+        row.chosen(1);
+        CHECK([[defaults stringForKey:modelKey] isEqualToString:@"gemini-4-hydrogen"] && [row.value() isEqualToString:@"Gemini 4 Hydrogen"]);
+        row.chosen(0);
+        CHECK(![defaults stringForKey:modelKey]);
+        // One fetched since: Google's own name for it, once.
+        [defaults setObject:@[@"gemini-helium", @"gemini-4-hydrogen"] forKey:idsKey];
+        [defaults setObject:@[@"Gemini Helium", @"Gemini 4 Hydrogen"] forKey:namesKey];
+        CHECK([models().menu isEqualToArray:(@[@"Gemini Helium (Recommended)", @"Gemini 4 Hydrogen", @"Other…"])]);
+        for (NSString *key in @[idsKey, namesKey]) [defaults removeObjectForKey:key];
+
         puts("lyrics translation: all checks passed");
     }
     return 0;

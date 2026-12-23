@@ -12,8 +12,10 @@
 //     SGRActionRow.h the Play capsule and the stand-in button of a page's action row
 //     SGRDownload.h  Spotify's download state, read, and the glyph drawn for it
 //     SGRHeaderInfo.h a page header's title, creator, length, row and description, the Music app's
+//     SGRLogo.h      the user's own logo for an artist or an album, in place of the name
 //     SGRChips.h     Encore's filter chips on glass (Liked Songs, Recents)
 //     SGRStretchHero.h a page header's picture, dissolving into the field and stretching on a pull (album, artist)
+//     SGRSideways.h  the app on its side on a phone, and where a page's header goes then
 //     SGRRestyle.h   keeping Spotify's views restyled: suppress, digits, lookups, shadows, firing
 //                    controls, taking a list cell's paint off the field, a hard top edge (SGREdgeEffect.x)
 //     SGRBridges.h   player state, now playing artwork, the player's open and close
@@ -22,6 +24,8 @@
 //     SGRRepaint.h   the areas the redesign keeps transparent when Spotify repaints them
 //     SGRAccent.h    the redesign's accent color; its AMOLED black is SGRAmoled.x, always on
 //     SGRDrawnText.h the text and the white of a SwiftUI card put on glass (the toasts, the tooltips)
+//     SGRDrawnCover.h covers drawn here for Liked Songs and Local Files
+//     SGRDiscView.h  a CD with a picture printed on it, the album page's CD cover
 //     Settings/SGMarquee.h  a title that glides when it is too long, every layer's, imported here for the screens
 //
 // Every hook file of the redesign starts its %ctor with `if (!SGRedesignedUI()) return;` and every one
@@ -38,13 +42,17 @@
 #import "SGRDownload.h"
 #import "SGRHeaderInfo.h"
 #import "SGRStretchHero.h"
+#import "SGRSideways.h"
 #import "SGRRestyle.h"
 #import "SGRChips.h"
 #import "SGRBridges.h"
 #import "SGRPlayingColour.h"
 #import "SGRPass.h"
 #import "SGRPhotoPick.h"
+#import "SGRLogo.h"
 #import "SGRRepaint.h"
 #import "SGRAccent.h"
 #import "SGRDrawnText.h"
+#import "SGRDrawnCover.h"
+#import "SGRDiscView.h"
 #import "Settings/SGMarquee.h"

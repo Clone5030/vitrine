@@ -1,0 +1,41 @@
+// The app on its side on a phone (Pages/AppLandscape.x, off until switched on), and where a page's header goes then:
+// upright, an album's cover is as tall as the page is wide, which sideways left its title and buttons under the screen.
+//
+//   +----------------------------------------------+
+//   |  ( < )  +-------+  Title              ( ... ) |
+//   |         | cover |  Artist                     |
+//   |         |       |  shuffle  [ Play ]  add     |
+//   |         +-------+                             |
+//   |         1  First song                         |
+//
+// Threading: main thread only.
+#import <UIKit/UIKit.h>
+
+// Turn the whole app with the phone. An iPad's Spotify does that by itself, so there it is never on.
+#define SGRKeyAppLandscape @"spotifyglass.redesign.landscape"
+BOOL SGRAppTurns(void);   // read once, at launch
+
+// Whether `view` is a page, a bar or a window of the app on its side. By its own width, which is what its layout goes by:
+// in the middle of a turn a view and its window do not agree.
+BOOL SGRSideways(UIView *view);
+BOOL SGRSidewaysWidth(CGFloat width);
+// The sides of its safe area sideways, the Dynamic Island's and the one opposite; zero upright.
+UIEdgeInsets SGRSideInsets(UIView *view);
+
+// A header sideways, in its own coordinates with its top at the top of the screen: the cover and, beside it, the block
+// of text and buttons (SGRHeaderInfo with `leading`), both ending on the same line.
+typedef struct { CGRect cover, text; } SGRSidewaysHeader;
+SGRSidewaysHeader SGRSidewaysHeaderIn(UIView *header);
+CGRect SGRSidewaysCoverIn(UIView *header);   // zero upright
+// How tall such a header is, on this phone.
+CGFloat SGRSidewaysHeaderHeight(void);
+
+// What a header measured of itself on its side is wrong upright, and its first pass after the turn back can still find
+// Spotify's views as they were. Called on every pass: at that first one `forget` drops what was measured, and once more on
+// the next turn of the run loop and when the app has turned, each time before the page lays out again.
+void SGRForgetSideways(UIView *header, void (^forget)(void));
+
+// How far a button pinned in a page's corner is from its side, and from the top of the screen (SGRActionRow.m), where
+// UIKit puts the navigation bar's back button sideways.
+CGFloat SGRSidewaysCornerSide(UIView *page);
+extern const CGFloat SGRSidewaysCornerTop;

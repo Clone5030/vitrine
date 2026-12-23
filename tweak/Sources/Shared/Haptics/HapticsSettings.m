@@ -152,13 +152,15 @@ SGMusicFollows SGMusicHapticsFollows(void) {
 static SGModRow *strengthRow(NSString *key, void (^changed)(void)) {
     NSInteger minimum, maximum;
     strengthRange(key, &minimum, &maximum);
-    return SGSliderRow(@"Strength", nil, minimum, maximum, SGStrengthStep,
+    SGModRow *row = SGSliderRow(@"Strength", nil, minimum, maximum, SGStrengthStep,
         ^double { return SGHapticsStrength(key) * 100; },
         ^(double value) {
             SGSetInt(key, lround(value));
             if (changed) changed();
         },
         ^NSString *(double value) { return [NSString stringWithFormat:@"%ld%%", lround(value)]; });
+    if (maximum > 100) row.neutral = @100;
+    return row;
 }
 
 // The cards, `preview` told when something it reads out changes and shown the slider's taps, `explain` run by a
@@ -252,7 +254,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.preview = [SGVibrationsPreview new];
-    self.tableView.tableHeaderView = self.preview;
+    [self leadWithPreview:self.preview below:nil];
     // Music Haptics turned on or off in Accessibility, or its status updated, while the page is open.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(systemMusicHapticsChanged:) name:SGSystemMusicHapticsChangedNotification object:nil];
     // SpringBoard answering after the page opened shows Everywhere.
@@ -262,19 +264,6 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
 - (void)systemMusicHapticsChanged:(NSNotification *)note {
     [self refreshVisibility];
     [self.tableView reloadData];
-}
-
-// The header keeps the height it is given, so it is sized here and handed back to the table only when that
-// changes (a table header set on every pass lays the table out again forever).
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGFloat width = table.bounds.size.width;
-    self.preview.layoutMargins = UIEdgeInsetsMake(0, table.layoutMargins.left, 0, table.layoutMargins.right);
-    CGSize size = CGSizeMake(width, [self.preview heightForWidth:width]);
-    if (CGSizeEqualToSize(self.preview.bounds.size, size)) return;
-    self.preview.frame = (CGRect){CGPointZero, size};
-    table.tableHeaderView = self.preview;
 }
 
 - (void)viewWillAppear:(BOOL)animated {

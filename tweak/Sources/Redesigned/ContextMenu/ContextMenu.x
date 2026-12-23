@@ -29,6 +29,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/LyricsTranslation/BatchTranslation.h"
 #import "ContextMenu.h"
 #import "ContextMenuNative26.h"
@@ -61,7 +62,8 @@ static NSString *const kPageRowsKey = @"spotifyglass.redesign.player.menuPageRow
 static NSString *const kPageMenusKey = @"spotifyglass.redesign.player.menuPages";
 // The rows seen to open a page that is no menu (Show Spotify Code, View song credits), by kind: from then on such a page
 // is left to come up as Spotify's, with its own animation, never held hidden first.
-static NSString *const kPlainRowsKey = @"spotifyglass.redesign.player.menuPlainRows";
+// The key before (menuPlainRows) also holds rows learned by mistake from a menu of UIKit's own, so it is not read.
+static NSString *const kPlainRowsKey = @"spotifyglass.redesign.player.menuPlainRows2";
 // Sleep timer's item number (9.1.78), a submenu from the start.
 static NSString *const kSleepTimerItem = @"51";
 
@@ -266,6 +268,11 @@ static void hidePageSheet(UIViewController *controller) {
     container.userInteractionEnabled = NO;
 }
 
+BOOL SGRSystemMenuHolds(UIViewController *sheet) {
+    if (!SGBelowiOS26()) return SGRSystemMenuHoldsIOS26(sheet);
+    return sg_pageSheet && sheet == sg_pageSheet;
+}
+
 static NSString *pageMenuIdentifier(NSString *title) {
     return [@"com.vitrine.systemmenu.page." stringByAppendingString:title ?: @""];
 }
@@ -454,9 +461,15 @@ static void lowerWhenEmpty(void) {
     });
 }
 
+BOOL SGRSystemMenuShowsSheet(void) {
+    if (!SGBelowiOS26()) return SGRSystemMenuShowsSheetIOS26();
+    return sg_host.windowLevel > UIWindowLevelNormal && sg_host.rootViewController.presentedViewController;
+}
+
 static void raiseHost(UIWindow *window) {
     if (!window || window != sg_host || sg_host.windowLevel >= UIWindowLevelNormal) return;
-    sg_host.windowLevel = UIWindowLevelNormal + 1;
+    // Over the landscape player (PlayerLandscape.x) too, which stays: Spotify takes this sheet down when the scene turns.
+    sg_host.windowLevel = UIWindowLevelNormal + 2;
     lowerWhenEmpty();
 }
 
@@ -666,6 +679,7 @@ static void raiseHost(UIWindow *window) {
     self.presented = presented;
     self.presenter = presenter;
     self.takenAt = CACurrentMediaTime();
+    SGRPinnedMoreSpend();
     objc_setAssociatedObject(presented, &kSessionKey, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sg_hosted = self;
     SGRSheetWindow *host = hostWindow(presenter.viewIfLoaded.window.windowScene ?: self.anchor.window.windowScene);
@@ -1130,32 +1144,24 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
 - (void)pageArrived {
     [_pagePoll invalidate];
     _pageCameAt = CACurrentMediaTime();
-    __weak SGRMenuSession *weakSelf = self;
     CFTimeInterval started = CACurrentMediaTime();
-    __weak UIViewController *weakPage = _page;
+    // The poll holds the session: Spotify takes its card down before it presents song credits, and with it went the
+    // session, so a page that came late was never shown.
     // timer: exact (a 0.1 s poll for the page sheet, which the user waits to see; it ends when the page is read or after kPageWait)
     _pagePoll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
-        SGRMenuSession *session = weakSelf;
-        if (!session || !session->_page) {
+        if (!self->_page) {
             [timer invalidate];
-            // A page sheet still held hidden with no session left to show or close it would stay up unseen: it goes.
-            UIViewController *left = weakPage;
-            if (left && sg_pageSheet == left) {
-                sg_pageSheet = nil;
-                SGLog(@"system menu: %@ was left hidden with no menu, closed", NSStringFromClass(left.class));
-                [left.presentingViewController dismissViewControllerAnimated:NO completion:nil];
-            }
             return;
         }
-        if ([session readPage]) {
+        if ([self readPage]) {
             [timer invalidate];
-            [session pageRead];
-        } else if ([session pageIsNoMenu]) {
+            [self pageRead];
+        } else if ([self pageIsNoMenu]) {
             [timer invalidate];
-            [session pageUnread];
+            [self pageUnread];
         } else if (CACurrentMediaTime() - started >= kPageWait) {
             [timer invalidate];
-            [session pageUnread];
+            [self pageUnread];
         }
     }];
     [NSRunLoop.mainRunLoop addTimer:_pagePoll forMode:NSRunLoopCommonModes];
@@ -1489,20 +1495,10 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     }
     sg_pageSheet = nil;
     self.revealed = YES;
-    // Taken back and presented again, animated, from where it was: shown in place it came up all at once, with no
-    // slide of its own (song credits).
-    UIViewController *presenter = page.presentingViewController;
-    if (presenter.viewIfLoaded.window == sg_host) {
-        UIViewController *top = self.presenter;
-        while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) top = top.presentedViewController;
-        if (top) presenter = top;
-    }
-    UIViewController *from = page.presentingViewController;
-    __weak UIViewController *weakPage = page;
-    [from dismissViewControllerAnimated:NO completion:^{
-        UIViewController *again = weakPage;
-        if (again && presenter.viewIfLoaded.window) [presenter presentViewController:again animated:YES completion:nil];
-    }];
+    // Shown where it is: taken down and presented again, Spotify's sheet came up 0 points high, only its dimming
+    // showing (song credits).
+    raiseHost(page.presentationController.containerView.window);
+    SGRContextMenuShowPage(page);
     [self dropSheetWhenPageGone:page];
 }
 
@@ -1927,6 +1923,7 @@ static void rememberPage(NSString *kind) {
     if (!table || rowCount(table) == 0) return NO;
     SGAlbumQueueInstall(self.sheet);
     SGBatchTranslationInstall(self.sheet);
+    SGSongBlockInstall(self.sheet);
     CFTimeInterval started = CACurrentMediaTime();
     [table layoutIfNeeded];
     _table = table;
@@ -2590,6 +2587,7 @@ static SGRMenuSession *takeOver(UIViewController *presented, NSString *via) {
     session.anchor = anchorIn(button);
     if (library) specialKinds(button, session);
     else pageKinds(button, session);
+    if (!library) SGRPinnedMoreSpend();
     objc_setAssociatedObject(presented, &kSessionKey, session, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     SGLog(@"system menu: the ⋯ sheet taken over %@ (%@)", via, session.items ? @"the player's" : @"a page's");
     return session;
@@ -2655,7 +2653,9 @@ static void openWhenUp(SGRMenuSession *session, UIViewController *sheet, int tri
 
 %hook UIViewController
 - (void)presentViewController:(UIViewController *)presented animated:(BOOL)animated completion:(void (^)(void))completion {
-    if (sg_redirecting) {
+    // UIKit's own menu is neither the sheet asked for nor the picked row's page. Taken as the page, it stayed up unseen,
+    // and nothing could be presented until a relaunch.
+    if (sg_redirecting || SGRContextMenuIsSystem(presented)) {
         %orig;
         return;
     }

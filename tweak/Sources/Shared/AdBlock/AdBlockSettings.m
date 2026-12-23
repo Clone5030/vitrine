@@ -1,6 +1,8 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "AdBlock.h"
+#import "Shared/Flags/Flags.h"
+#import "Shared/Player/PlayerSettings.h"
 #import "Shared/Privacy/Privacy.h"
 #import "Shared/SponsorBlock/SGSponsorBlock.h"
 
@@ -10,7 +12,7 @@ NSString *const SGFakePremiumWarning = @"This is the part of EeveeSpotify Spotif
 // the thing, off is Spotify's own value. Hide ads and Hide upsells already force the first two
 // sections off, which locks those rows.
 static UIViewController *adFlagsPage(void) {
-    return [[SGModPage alloc] initWithTitle:@"Ad and upsell flags" intro:SGRestartNote sections:@[
+    return [[SGModPage alloc] initWithTitle:@"Ad and upsell flags" intro:SGRestartNote sections:SGKnownFlags(@[
         SGNotedSection(@"Ads", @[
             SGKillRow(@"Block the ad when the app opens", @"ios-feature-adonappopen.enabled"),
             SGKillRow(@"Block its CTA card", @"ios-feature-adonappopen.cta_card_enabled"),
@@ -34,7 +36,7 @@ static UIViewController *adFlagsPage(void) {
             SGKillRow(@"Hide the live event venue tip", @"ios-messaging-reduceinterventions-impl.enable_message_live_events_event_entity_venuename_header_tooltip"),
             SGKillRow(@"Hide the Puffin nudge", @"ios-messaging-reduceinterventions-impl.enable_message_puffin_nudge_end_optimization"),
         ]),
-    ] footer:nil];
+    ]) footer:nil];
 }
 
 // The switches first and what they have stopped last, so the counters bury no setting.
@@ -66,6 +68,7 @@ UIViewController *SGAdsSettingsPage(void) {
                                                       @"Skip sponsored segments and filler in episodes",
                                                       SGKeySponsorBlockEnabled), @"shield.lefthalf.filled");
     sponsorBlock.changed = ^(BOOL on) { SGSponsorBlockPreferencesDidChange(); };
+    sponsorBlock.appliesAtOnce = YES;
     SGModRow *sponsorBlockPage = SGWithSymbol(SGIndexedPageRow(@"Categories & behavior", ^UIViewController *{ return SGSponsorBlockSettingsPage(); }), @"slider.horizontal.3");
     sponsorBlockPage.value = ^NSString *{ return SGSponsorBlockSummary(); };
     sponsorBlockPage.waitsOn = SGKeySponsorBlockEnabled;
@@ -76,6 +79,7 @@ UIViewController *SGAdsSettingsPage(void) {
             sponsorBlock,
             sponsorBlockPage,
         ], @"Skips segments submitted to sponsor.ajay.app. Changes take effect immediately."),
+        SGTrimSilenceSection(),
         SGNotedSection(@"Premium", @[
             SGWithSymbol(fakePremium, @"crown"),
         ], @"Free accounts only."),

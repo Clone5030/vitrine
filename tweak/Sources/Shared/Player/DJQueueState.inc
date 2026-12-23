@@ -685,6 +685,8 @@ static NSInteger topPairEnd(NSArray<SPTPlayerTrack *> *list) {
     return -1;
 }
 
+static BOOL sOwnQueueCommand;
+
 // A hand-queued row of the core's dragged into the DJ's rows: its row of the DJ's order (nil when the drag is not that:
 // it stays among the hand-queued, or goes above the "Up next" card). The core's queue is given without it.
 static void takeOutOfCoreQueue(SPTPlayerTrack *src) {
@@ -692,15 +694,18 @@ static void takeOutOfCoreQueue(SPTPlayerTrack *src) {
     if (!queue || !player) { SGLog(@"queue: moved %@: no queue or player to take it out of the core's queue", src.trackTitle); return; }
     NSMutableArray<SPTPlayerTrack *> *left = [NSMutableArray array];
     for (SPTPlayerTrack *t in [queue valueForKey:@"nextTracks"]) {
-        if (!isCoreQueued(t) || ([t.UID isEqualToString:src.UID] && [t.URI isEqual:src.URI])) continue;
+        // The whole list back: the core ignores a setQueue of only the queued tracks.
+        if (isCoreQueued(t) && [t.UID isEqualToString:src.UID] && [t.URI isEqual:src.URI]) continue;
         [left addObject:t];
     }
     id copy = [queue copy];
     [copy setValue:left forKey:@"nextTracks"];
-    SGLog(@"queue: moved %@ [%@]: the core's queue is set to its %lu hand-queued tracks without it", src.trackTitle, src.UID, (unsigned long)left.count);
+    SGLog(@"queue: moved %@ [%@]: the core's queue is set to its %lu tracks without it", src.trackTitle, src.UID, (unsigned long)left.count);
     SEL setQueue = NSSelectorFromString(@"setQueue:options:loggingParams:");
     if (![player respondsToSelector:setQueue]) { SGLog(@"queue: moved %@: the player has no setQueue", src.trackTitle); return; }
+    sOwnQueueCommand = YES;   // not the page's list of rows
     id result = ((id (*)(id, SEL, id, id, id))objc_msgSend)(player, setQueue, copy, nil, nil);
+    sOwnQueueCommand = NO;
     SGLog(@"queue: moved %@: setQueue answered %@", src.trackTitle, result);
 }
 

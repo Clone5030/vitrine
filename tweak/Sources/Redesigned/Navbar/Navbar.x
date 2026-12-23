@@ -20,7 +20,10 @@
 //   at y 12.5 over an SPTEncoreLabel at y 35.
 #import "Core/SGCore.h"
 #import "Navbar.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Navigation/StartPage.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Shared/Navigation/TabIcons.h"
 #import <objc/message.h>
 
@@ -156,15 +159,15 @@ static UIView *iconView(NSDictionary *entry) {
 
 #pragma mark - composition
 
-// Spotify's items are told apart by the label under the icon: it survives the element views being
-// rebuilt, and it is the name the Navbar page lists them under.
+// Spotify's items are told apart by the label under the icon, looked up in Spotify's strings so that it is the same
+// tab in every language (Shared/Navigation/StockTabs.h): it survives the element views being rebuilt.
 static NSString *stockID(UIView *item) {
     __block NSString *text = nil;
     SGFirstView(item, ^BOOL(UIView *v) {
         if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) text = ((UILabel *)v).text;
         return text != nil;
     });
-    return text ?: NSStringFromClass(item.class);
+    return text ? SGStockTabOnBar(text) : NSStringFromClass(item.class);
 }
 
 static void measureItem(UIView *item) {
@@ -189,10 +192,17 @@ static NSMutableDictionary<NSString *, SGRTabItemView *> *customItems(UIStackVie
     return items;
 }
 
+BOOL SGRLegacyGroupsShortTabs(NSUInteger count) {
+    return count <= SGRLegacyFoldLimit && !SGHidden(SGRKeyNavbarKeepShortTabsSplit);
+}
+
 void SGRComposeTabBar(UIView *tabBar) {
     UIStackView *stack = SGRowIn(tabBar);
     if (!stack) return;
     sg_navbarRoot = tabBar;
+    // Before the lists are read, and not at launch: Spotify's strings are read for it.
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ SGRMigrateNavbarNames(); });
 
     NSMutableDictionary<NSString *, UIView *> *stockViews = [NSMutableDictionary dictionary];
     for (UIView *item in stack.arrangedSubviews) {
@@ -200,6 +210,7 @@ void SGRComposeTabBar(UIView *tabBar) {
         NSString *ident = stockID(item);
         if (stockViews[ident]) continue;
         stockViews[ident] = item;
+        SGBarTabPlaced(ident, item);
         measureItem(item);
         if (!sg_stockOrder) sg_stockOrder = [NSMutableArray array];
         if (![sg_stockOrder containsObject:ident]) [sg_stockOrder addObject:ident];
@@ -296,7 +307,7 @@ void SGRComposeTabBar(UIView *tabBar) {
     // The fallback bar folds a short bar's split tab into its one capsule (TabBarLegacy.x), and there it is a tab
     // like the rest: it stands where the tab list in the settings puts it, not at the end. A split tab the list
     // does not name (one of the mod's own picked only for the split) has no place there and stays last.
-    BOOL fold = apartCount && SGRLegacyTabBarOn() && order.count + trailing.count <= SGRLegacyFoldLimit;
+    BOOL fold = apartCount && SGRLegacyTabBarOn() && SGRLegacyGroupsShortTabs(order.count + trailing.count);
     NSSet<UIView *> *apartSet = [NSSet setWithArray:trailing];
     if (fold) {
         for (UIView *item in trailing) {
@@ -315,6 +326,8 @@ void SGRComposeTabBar(UIView *tabBar) {
     for (UIView *item in order) {
         objc_setAssociatedObject(item, &kApartKey, apartCount && [apartSet containsObject:item] ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    [custom enumerateKeysAndObjectsUsingBlock:^(NSString *ident, SGRTabItemView *item, BOOL *stop) { SGBarTabPlaced(ident, item); }];
+    if (SGStartPagePending) SGStartPageTabsPlaced();
     sg_row = stack;
     if (![order isEqualToArray:objc_getAssociatedObject(stack, &kOrderKey)] || apartCount != sg_apartCount) {
         sg_apartCount = apartCount;

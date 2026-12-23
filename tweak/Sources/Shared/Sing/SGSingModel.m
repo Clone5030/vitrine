@@ -14,22 +14,10 @@
 // at launch or as its download ends, the old one is deleted (SGSingRemoveOldModel); what its own download left goes at
 // launch either way.
 //
-// Threading: main thread, but for SGSingRemoveOldModel; the session's delegate runs on a queue of its own and hands
-// back to the main thread.
-#import <CommonCrypto/CommonDigest.h>
+// Threading: main thread, but for SGSingRemoveOldModel.
 #import "Core/SGCore.h"
+#import "Shared/ModelDownload/SGModelStore.h"
 #import "Sing.h"
-
-static NSString *const kRepo = @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing/resolve/main/";
-static const int kRetries = 3;
-// Room the download leaves on the disk besides itself.
-static const long long kSpareSpace = 64ll * 1000 * 1000;
-
-typedef struct {
-    NSString *__unsafe_unretained path;
-    long long size;
-    const char *sha256;
-} SGSingFile;
 
 // The repo's folders (each with the README's table and, for the light one, a manifest.json; upload those exact
 // files, as a recompile changes coremldata.bin), the weights last so the small files fail first.
@@ -75,12 +63,20 @@ static const SGSingFile kKimFiles[kFileCount] = {
 };
 static NSString *const kReleaseBase = @"https://huggingface.co/Caviar7214/ane-vocal-models/resolve/main/";
 // Mini-BS-RoFormer-18M's vocals, harness/sing/export_light.py.
-static const SGSingFile kLightFiles[kFileCount] = {
+static const SGModelFile kLightFiles[kFileCount] = {
     {@"metadata.json", 2383, "757200c870bd4c5e5b70130c9edbd60029bd81c779b504c57ddcd624597f30e9"},
     {@"coremldata.bin", 484, "e533e0c22c3f185e5b8871d2b897111e64420736daa7dc7c239206ca2519d428"},
     {@"analytics/coremldata.bin", 243, "205b1d1d16603c69b4abdfa54b29df71164a16ca4f16a1cf436e7e33ce0b1407"},
     {@"model.mil", 715945, "d3b62a7972344d1a8eec5de8a21130a19272738bce1135871d8bab098585a841"},
     {@"weights/weight.bin", 30040968, "ad460549f68898eab7fe946e9675efaa2551d37b93f73796958c73d4881897fc"},
+};
+// SCNet's vocals, drums and bass, harness/sing/export_stems.py.
+static const SGModelFile kStemsFiles[kFileCount] = {
+    {@"metadata.json", 2482, "850fdd764601c0874c054b9411f7b7d22cf05e77e315f3149f4d19a06575f8a3"},
+    {@"coremldata.bin", 493, "0a6d7d195483fe63f498cb6c4d882fc9f5ef591fe8f49512126e1a3101bd45d1"},
+    {@"analytics/coremldata.bin", 243, "407a2872ae90b88ea28ea21fcfb3332223dd56ed31d65ae29f42db22f8497aa5"},
+    {@"model.mil", 541661, "94b0158cd768985f025e1c71846162e8f648e657e68160082cabefcf792ebc62"},
+    {@"weights/weight.bin", 21359424, "6bf4c786d6b21271b3da006954dde139a4702638a757693f96b1d2795a266430"},
 };
 
 static const SGSingFile kStemsFiles[kFileCount] = {
@@ -112,7 +108,7 @@ static const SGSingModelFiles kModels[] = {
 enum { kPhysicalModels = sizeof kModels / sizeof kModels[0] };
 _Static_assert(kPhysicalModels == SGSingModelCombined, "Combined is virtual; physical model IDs must match kModels");
 // The old model's, checked by size only: it was checked as it came in.
-static const SGSingFile kOldFiles[] = {
+static const SGModelFile kOldFiles[] = {
     {@"metadata.json", 2431, NULL},
     {@"coremldata.bin", 507, NULL},
     {@"analytics/coremldata.bin", 243, NULL},
@@ -166,7 +162,7 @@ static NSURL *devFolder(const SGSingModelFiles *model) {
 }
 
 static NSURL *oldFolder(void) {
-    return [singFolder() URLByAppendingPathComponent:@"separator.mlmodelc" isDirectory:YES];
+    return [SGSingModels().folder URLByAppendingPathComponent:@"separator.mlmodelc" isDirectory:YES];
 }
 
 static NSURL *stagingFolder(const SGSingModelFiles *model) {
@@ -336,16 +332,20 @@ static const SGSingModelFiles *downloadTarget(void);
     [self endWithError:moved ? nil : [NSString stringWithFormat:@"The model could not be put in place (%@)", error.localizedDescription]];
 }
 
-- (void)endWithError:(NSString *)error {
-    [_session finishTasksAndInvalidate];
-    if (error) SGLog(@"sing: the download of %@ failed: %@", self.model->folder, error);
-    else SGLog(@"sing: %@ is downloaded and checked", self.model->folder);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (sg_downloader != self) return;
-        sg_downloader = nil;
-        sg_waitingForNetwork = NO;
-        sg_lastError = error;
-        if (!error) [NSUserDefaults.standardUserDefaults removeObjectForKey:self.model->pausedKey];
+SGModelStore *SGSingModels(void) {
+    static SGModelStore *store;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        store = [[SGModelStore alloc] initWithModels:kModels count:sizeof kModels / sizeof kModels[0]
+                                                repo:@"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing/resolve/main/" folder:@"Sing" key:SGKeySingModel];
+        store.notification = SGSingChangedNotification;
+        store.tag = @"sing";
+        store.owner = @"Karaoke";
+        store.noun = @"the voice model";
+        // The full model goes with the old one it replaced, and with what that one's download left.
+        store.more = ^NSArray<NSURL *> *(NSInteger model) {
+            return model == SGSingModelFull ? [@[oldFolder()] arrayByAddingObjectsFromArray:oldLeftovers()] : @[];
+        };
         // The update in: the old model goes now, and Sing.x loads this one the next time it wants the model.
         if (!error) SGSingRemoveOldModel();
         sg_modelGeneration++;
@@ -385,76 +385,16 @@ static const SGSingModelFiles *downloadTarget(void);
         sg_waitingForNetwork = YES;
         announce();
     });
+    return store;
 }
 
-// The file is checked here, before the session deletes it, and kept in the staging folder if it is the one
-// pinned.
-- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didFinishDownloadingToURL:(NSURL *)location {
-    // Stopped as the file came in: keeping it would put back a staging folder a removal may have just taken away.
-    if (_cancelled) return;
-    SGSingFile file = self.model->files[self.file];
-    NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
-    BOOL answered = status == 200 || status == 206;
-    if (!answered && _resumed) {
-        // Resume data the server no longer takes, its signed address run out after a day: the file again.
-        SGLog(@"sing: the server answered %ld to carrying on %@, so it starts over", (long)status, file.path);
-        _restart = YES;
-        return;
-    }
-    long long size = sizeOf(location);
-    BOOL big = file.size > 1000 * 1000;
-    if (big) dispatch_async(dispatch_get_main_queue(), ^{ sg_checking = YES; announce(); });
-    NSString *hash = size == file.size ? sha256Of(location) : nil;
-    if (big) dispatch_async(dispatch_get_main_queue(), ^{ sg_checking = NO; announce(); });
-    SGLog(@"sing: %@ came in, %ld, %lld bytes", file.path, (long)status, size);
-    if (!answered || size != file.size || ![hash isEqualToString:@(file.sha256)]) {
-        self.error = !answered ? [NSString stringWithFormat:@"The server answered %ld for %@", (long)status, file.path]
-                                 : [NSString stringWithFormat:@"%@ is not the file Karaoke expects (%lld bytes%@)", file.path, size, hash ? @", another checksum" : @""];
-        return;
-    }
-    NSURL *target = [stagingFolder(self.model) URLByAppendingPathComponent:file.path];
-    [NSFileManager.defaultManager createDirectoryAtURL:target.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    [NSFileManager.defaultManager removeItemAtURL:target error:nil];
-    NSError *error;
-    if (![NSFileManager.defaultManager moveItemAtURL:location toURL:target error:&error]) {
-        self.error = [NSString stringWithFormat:@"%@ could not be kept (%@)", file.path, error.localizedDescription];
-    }
-}
-
-- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-    if (_cancelled) return;
-    if (_restart) {
-        _restart = NO;
-        [self download:[self fileURL] resumeData:nil];
-        return;
-    }
-    if (self.error) {
-        NSString *message = self.error;
-        self.error = nil;
-        [self endWithError:message];
-        return;
-    }
-    if (!error) {
-        self.file++;
-        [self next];
-        return;
-    }
-    NSData *resume = error.userInfo[NSURLSessionDownloadTaskResumeData];
-    if (++_attempts <= kRetries) {
-        SGLog(@"sing: %@ stopped (%@), trying again%@", self.model->files[self.file].path, error.localizedDescription, resume ? @" from where it was" : @"");
-        [self download:[self fileURL] resumeData:resume];
-        return;
-    }
-    [self endWithError:error.localizedDescription];
-}
-
-@end
-
-#pragma mark - what Sing asks
+SGSingModelKind SGSingChosenModel(void) { return SGSingModels().chosen; }
+// Sing.x loads it in place of the one before, or lets that one go if this one is not here.
+void SGSetSingChosenModel(SGSingModelKind kind) { SGSingModels().chosen = kind; }
 
 SGSingModelState SGSingModelCurrentState(void) {
     // The old model works on while its update downloads.
-    if (sg_downloader && !SGSingModelUpdateAvailable()) return SGSingModelDownloading;
+    if (SGSingModels().downloading && !SGSingModelUpdateAvailable()) return SGSingModelDownloading;
     return SGSingModelURL() ? SGSingModelReady : SGSingModelMissing;
 }
 
@@ -725,7 +665,7 @@ BOOL SGSingModelUpdateAvailable(void) {
 }
 
 BOOL SGSingModelUpdateDownloading(void) {
-    return sg_downloader && SGSingModelUpdateAvailable();
+    return SGSingModels().downloading && SGSingModelUpdateAvailable();
 }
 
 NSString *SGSingModelInUseSizeText(void) {

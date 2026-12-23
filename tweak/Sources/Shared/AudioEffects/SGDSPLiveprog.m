@@ -10,6 +10,11 @@
 // A script's memory, all of it given up front: past it, reads and writes land in EEL2's spare slot.
 enum { kMemory = 1 << 20 };
 
+// The bytecodes a script may run: for each second of sound it is given, and to start. Past them it is stopped
+// where it is, since a loop that never ends would hold the render thread for good. An M-series Mac runs 1600e6 a
+// second, so this is half of a fast phone's time and leaves alone every script such a phone can play.
+static const double kStepsPerSecond = 800e6, kStepsToStart = 500e6;
+
 typedef enum { SectionInit, SectionSlider, SectionBlock, SectionSample, SectionCount } Section;
 
 struct SGDSPLiveprog {
@@ -17,6 +22,8 @@ struct SGDSPLiveprog {
     NSEEL_CODEHANDLE code[SectionCount];
     EEL_F *spl0, *spl1, *samplesblock;
     void *gram;
+    double rate;
+    bool stopped;
 };
 
 // EEL2 locks around its memory being grown and its tables being changed, which only a compile does here. On
@@ -104,7 +111,8 @@ static bool compile(SGDSPLiveprog *liveprog, const char *script, char *error, si
         return false;
     }
     for (int s = 0; s < SectionCount; s++) {
-        if (!starts[s]) continue;
+        // A section with nothing under its marker: EEL2 refuses empty code, with no error to name.
+        if (!starts[s] || starts[s] == ends[s]) continue;
         size_t length = (size_t)(ends[s] - starts[s]);
         char *code = malloc(length + 1);
         if (!code) {
@@ -155,28 +163,43 @@ SGDSPLiveprog *SGDSPLiveprogCreate(const char *script, double rate, char *error,
         return NULL;
     }
     NSEEL_VM_preallocram(liveprog->vm, -1);
-    if (liveprog->code[SectionInit]) NSEEL_code_execute(liveprog->code[SectionInit]);
-    if (liveprog->code[SectionSlider]) NSEEL_code_execute(liveprog->code[SectionSlider]);
+    WDL_INT64 budget = (WDL_INT64)kStepsToStart;
+    NSEEL_code_execute_budget(liveprog->code[SectionInit], &budget);
+    NSEEL_code_execute_budget(liveprog->code[SectionSlider], &budget);
+    if (budget < 0) {
+        copyError(error, errorSize, "The script's @init or @slider takes too long, so it was stopped. It may have a loop that never ends");
+        SGDSPLiveprogFree(liveprog);
+        return NULL;
+    }
+    liveprog->rate = rate;
     return liveprog;
 }
 
 void SGDSPLiveprogRun(void *state, float *left, float *right, uint32_t frames) {
     SGDSPLiveprog *liveprog = state;
+    if (liveprog->stopped) return;
+    WDL_INT64 budget = (WDL_INT64)(kStepsPerSecond * frames / liveprog->rate);
     atomic_store_explicit(&sg_renderThread, pthread_self(), memory_order_relaxed);
     if (liveprog->code[SectionBlock]) {
         *liveprog->samplesblock = frames;
-        NSEEL_code_execute(liveprog->code[SectionBlock]);
+        NSEEL_code_execute_budget(liveprog->code[SectionBlock], &budget);
     }
     NSEEL_CODEHANDLE sample = liveprog->code[SectionSample];
     EEL_F *spl0 = liveprog->spl0, *spl1 = liveprog->spl1;
-    for (uint32_t i = 0; i < frames; i++) {
+    for (uint32_t i = 0; i < frames && budget >= 0; i++) {
         *spl0 = left[i];
         *spl1 = right[i];
-        NSEEL_code_execute(sample);
+        NSEEL_code_execute_budget(sample, &budget);
+        if (budget < 0) break;
         left[i] = (float)*spl0;
         right[i] = (float)*spl1;
     }
+    liveprog->stopped = budget < 0;
     atomic_store_explicit(&sg_renderThread, (pthread_t)NULL, memory_order_relaxed);
+}
+
+bool SGDSPLiveprogStopped(const SGDSPLiveprog *liveprog) {
+    return liveprog && liveprog->stopped;
 }
 
 void SGDSPLiveprogFree(void *state) {

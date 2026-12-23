@@ -2,11 +2,13 @@
 // Shared/Player/NowPlayingExtras.x and Shared/LockScreenLyrics/LockScreenLyrics.x, built as the tweak
 // builds them. The system's setter and getter are replaced underneath both (this file links first, so its
 // constructor runs before their %ctors), and Karaoke is a stub with two lines. Run with LSL=1 for lock
-// screen lyrics on, without it for off; it exits non-zero on the first check that fails.
+// screen lyrics on, without it for off, and with TITLE=1 beside it for Artist in the title; it exits non-zero when a
+// check fails.
 #import <MediaPlayer/MediaPlayer.h>
 #import <objc/runtime.h>
 #include <stdlib.h>
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Headers/SPTPlayer.h"
 
@@ -32,8 +34,16 @@ __attribute__((constructor)) static void underneath(void) {
 
 #pragma mark - stubs
 
-BOOL SGFlag(NSString *key, BOOL fallback) { return getenv("LSL") != NULL; }
+BOOL SGFlag(NSString *key, BOOL fallback) {
+    if ([key isEqualToString:SGKeyLockScreenArtistInTitle]) return getenv("TITLE") != NULL;
+    return getenv("LSL") != NULL;
+}
 void SGPrefsChanged(void) {}
+BOOL SGIsLiveContainer(void) { return NO; }
+NSBundle *SGHostBundle(void) { return NSBundle.mainBundle; }
+// The Vitrine Addon's large cover is not there.
+BOOL SGLockCoverLyricsWanted(void) { return NO; }
+BOOL SGLockCoverLyricsPicked(void) { return NO; }
 
 @implementation SPTPlayerTrack {
 @public
@@ -62,6 +72,8 @@ id SGKaraokePlayer(void) { return sg_player; }
 NSString *SGKaraokePlayingTrack(void) { return @"track"; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
+BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
+void SGLyricsSyncSavedTranslationOnce(NSString *trackID, NSArray<SGKaraokeLine *> *lines) {}
 // The lines are there from the start, so nothing is posted under it.
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
 NSInteger SGKaraokeDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
@@ -123,6 +135,37 @@ static void progressBar(void) {
     SGNowPlayingSetExtras(@"haptics", nil, nil);
 }
 
+// The title and artist while a line shows and in the break after it, with Artist in the title on or off. An extra goes
+// by Spotify's own title, so the joined one must not lose it.
+static void titleRow(BOOL joined) {
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    NSString *key = MPNowPlayingInfoPropertyInternationalStandardRecordingCode;
+    center.nowPlayingInfo = spotifyInfo(@"Song", 0, 4);
+    SGNowPlayingSetExtras(@"haptics", @{key: @"ISRC"}, @"Song");
+    NSString *title = joined ? @"Song · Artist" : @"Song";
+    check([sg_system[MPMediaItemPropertyTitle] isEqual:title],
+          [NSString stringWithFormat:@"while a line shows the title is \"%@\"", sg_system[MPMediaItemPropertyTitle]]);
+    check([sg_system[MPMediaItemPropertyArtist] isEqual:@"Hello"], @"and the artist is the line");
+    check([sg_system[key] isEqual:@"ISRC"], @"and the extra is on");
+    NSDictionary *read = center.nowPlayingInfo;
+    check([read[MPMediaItemPropertyTitle] isEqual:@"Song"] && [read[MPMediaItemPropertyArtist] isEqual:@"Artist"],
+          @"and Spotify reads its own title and artist back");
+    runFor(1.6);
+    check([sg_system[MPMediaItemPropertyTitle] isEqual:@"Song"] && [sg_system[MPMediaItemPropertyArtist] isEqual:@"Artist"],
+          @"in the break the title and artist are Spotify's own");
+    check([sg_system[key] isEqual:@"ISRC"], @"and the extra is still on");
+    // The next line, at 60 s, brought in from the break by the timer rather than by an info of Spotify's. The line
+    // let go stays gone right up to it.
+    center.nowPlayingInfo = spotifyInfo(@"Song", 57, 4);
+    check([sg_system[MPMediaItemPropertyTitle] isEqual:@"Song"] && [sg_system[MPMediaItemPropertyArtist] isEqual:@"Artist"],
+          @"3 s before the next line the title and artist are still Spotify's own");
+    runFor(1);
+    check([sg_system[MPMediaItemPropertyTitle] isEqual:title] && [sg_system[MPMediaItemPropertyArtist] isEqual:@"Later"],
+          @"the next line brings its title and itself in");
+    check([sg_system[key] isEqual:@"ISRC"], @"and the extra stays on through it");
+    SGNowPlayingSetExtras(@"haptics", nil, nil);
+}
+
 // Lock screen translation (on with LSL, as every flag is): a translation longer than the row is cut by its own
 // length, not the line's, and its pieces follow the line's clock.
 static void translation(void) {
@@ -140,6 +183,27 @@ static void translation(void) {
     check(last.length > 0 && last.length <= 30 && [line.translation hasSuffix:last],
           [NSString stringWithFormat:@"its last piece shows by the line's end: \"%@\"", last]);
     sg_lines = was;
+}
+
+// A speed Spotify has no word of: the system's bar runs at it from where it is, and so do the lines.
+static void newRate(BOOL lyrics) {
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    center.nowPlayingInfo = spotifyInfo(@"Song", 56, 1);
+    runFor(0.5);
+    SGNowPlayingSetRate(8);
+    check([sg_system[MPNowPlayingInfoPropertyPlaybackRate] doubleValue] == 8 && fabs(systemElapsed() - 56.5) < 0.2,
+          [NSString stringWithFormat:@"the new rate is sent, from %.2f s", systemElapsed()]);
+    if (lyrics) {
+        runFor(1);
+        check([sg_system[MPMediaItemPropertyArtist] isEqual:@"Later"], @"and the line 3.5 s on is up within a second");
+    }
+    NSUInteger sets = sg_sets;
+    SGNowPlayingSetRate(8);
+    check(sg_sets == sets, @"the same rate is not sent again");
+    center.nowPlayingInfo = spotifyInfo(@"Song", 70, 0);
+    sets = sg_sets;
+    SGNowPlayingSetRate(2);
+    check(sg_sets == sets, @"nor is one while the song stands still");
 }
 
 // Two tracks with one title: what the first had must not stay on the second's info once it is cleared.
@@ -189,9 +253,12 @@ int main(void) {
         sg_player.state = state;
         sg_lines = @[lineOf(@"Hello", 0, 100), lineOf(@"Later", 60000, 61000)];
         BOOL lyrics = getenv("LSL") != NULL;
-        printf("lock screen lyrics %s\n", lyrics ? "on" : "off");
+        BOOL joined = getenv("TITLE") != NULL;
+        printf("lock screen lyrics %s%s\n", lyrics ? "on" : "off", joined ? ", artist in the title" : "");
         if (lyrics) progressBar();
+        if (lyrics) titleRow(joined);
         if (lyrics) translation();
+        newRate(lyrics);
         sameTitle();
         printf(failures ? "%d failed\n" : "all passed\n", failures);
         return failures ? 1 : 0;

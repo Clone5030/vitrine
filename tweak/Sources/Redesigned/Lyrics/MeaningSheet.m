@@ -208,5 +208,5 @@ void SGRShowMeanings(NSString *lineText, NSArray<SGLyricsMeaning *> *meanings) {
     if (!meanings.count) return;
     UIViewController *top = SGTopController();
     if (!top || [top isKindOfClass:SGRMeaningSheet.class]) return;
-    [top presentViewController:[[SGRMeaningSheet alloc] initWithLine:lineText meanings:meanings] animated:YES completion:nil];
+    SGPresentAfterMenu([[SGRMeaningSheet alloc] initWithLine:lineText meanings:meanings]);
 }

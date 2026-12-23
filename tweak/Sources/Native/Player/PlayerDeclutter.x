@@ -18,9 +18,12 @@ static const struct { __unsafe_unretained NSString *marker, *key; } cards[] = {
     {@"CreatorBiography", SGHideAboutArtist},
     {@"VideoRecommendations", SGHideRelatedVideos},
     {@"SongDNA_", SGHideSongDNA},
+    // 9.2.10 renamed this module and the credits one below.
+    {@"SongDNAElements_NPVCardElementKit", SGHideSongDNA},
     {@"LiveEvents_", SGHideLiveEvents},
     {@"WatchFeed_", SGHideExploreArtist},
     {@"Creator_Credits", SGHideCredits},
+    {@"CreatorElements_CreditsElementAPI", SGHideCredits},
     {@"Merch_", SGHideMerch},
     {@"RelatedContentRecommendations", SGHideRecommendations},
 };

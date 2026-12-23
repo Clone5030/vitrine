@@ -26,10 +26,16 @@
 #import "Core/SGCore.h"
 #import "Shared/Haptics/Haptics.h"
 #import "fakehaptics.h"
+#import "Shared/AudioEffects/AudioEffects.h"
+
+// Shared/AudioEffects/AudioEffects.x: no effects, so no ambient sound to leave out.
+BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) { return NO; }
 
 // Shared/Player/PlayerState.x, for SpeedPitch.x's SGSetPlayerSpeed: no player state here.
 @class SPTPlayerState;
 SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGReportPlayerStateAgain(void) {}
+void SGNowPlayingSetRate(double rate) {}
 void SGAddPlayerStateObserver(id observer) { (void)observer; }
 // Core/SGLanguage.m: English only, without the translation tables.
 NSString *SGL(NSString *english) { return english; }

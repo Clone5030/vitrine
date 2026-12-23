@@ -1,6 +1,6 @@
 // The native look's navbar: Spotify's own tab bar composed (Navbar.x, hooked from TabBarHooks.x): an
 // ordered list of entries, each a dictionary. An entry with a URI is a tab of the mod's own; one without names
-// one of Spotify's, by the label under its icon. No list at all is Spotify's order, all shown.
+// one of Spotify's, by its identity (Shared/Navigation/StockTabs.h). No list at all is Spotify's order, all shown.
 #import <UIKit/UIKit.h>
 
 #define SGKeyNavbar @"spotifyglass.navbar"
@@ -19,11 +19,16 @@ void SGSetNavbarSplit(NSArray<NSString *> *split);
 // Spotify's own tabs in Spotify's order, as Navbar.x last saw them on the bar.
 NSArray<NSString *> *SGNavbarStock(void);
 void SGSetNavbarStock(NSArray<NSString *> *stock);
+// The lists from when Spotify's tabs were named by their label moved over to their identities. Run before the bar is
+// first composed.
+void SGMigrateNavbarNames(void);
 
 // Navbar.x, called from the tab bar's layout passes in TabBarHooks.x.
 void SGComposeTabBar(UIView *tabBar);
 void SGLogTabBarRow(UIView *tabBar);
 // Lays the bar out again after the Navbar page changes something, so it does not wait for a touch.
 void SGRefreshTabBar(void);
+// The tabs the bar shows, as the shared pages list them (Shared/Navigation/BarTabs.h).
+NSArray<NSDictionary *> *SGNavbarShownTabs(void);
 
 UIViewController *SGNavbarSettingsPage(void);   // the tab editor, in Mod Settings

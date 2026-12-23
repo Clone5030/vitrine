@@ -41,7 +41,7 @@ fixed in the commits that follow `956e65c`.
 | 36, 69, 109 | Lyrics take the whole player while untouched, a scroll hides the controls, the translate button goes with them |
 | 32, 13 | Tap the cover to bring the player back, tap the progress bar to seek |
 | 115 | Sung word glows the longer it is held |
-| 111, 88, 124 | Landscape lyrics, with the meanings sheet |
+| 111, 88, 124 | Landscape player: turn the phone with the player open. The lyrics can take the controls' place, and a line's meanings open over them |
 | 94 | Translation: Musixmatch's community translations, or Gemini with your own key |
 | 31, 138 | Spicy Lyrics with your own Developer Platform key |
 | 82, 93, 125, 60 | Lock screen lyrics as full-screen artwork, a clip per line, Still by default, no progress jump |
@@ -72,7 +72,7 @@ fixed in the commits that follow `956e65c`.
 
 | # | Item |
 |---|---|
-| 85 | Sing's spatial voice with AirPods |
+| 85 | Stage: the voice and the instruments placed around you, with AirPods turning with the head |
 | 22, 123 | App icons: the picker, `icons/`, and Vitrine's own icon |
 | 42, 137 | Cover size fixes (the cover fills the lyric preview's room, under either look) |
 | 112, 38 | Player page led by a showcase of the player, its background as a menu |

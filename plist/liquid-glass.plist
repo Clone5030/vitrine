@@ -19,6 +19,6 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Find nearby speakers and devices for Spotify Connect and Cast.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>AirPods gestures and Spatial voice read how your head moves, so a double nod can like a song, a shake can skip it, and Karaoke's voice can stay in front of you as you turn.</string>
+	<string>AirPods gestures and Stage read how your head moves, so a double nod can like a song, a shake can skip it, and the music can stay in place as you turn.</string>
 </dict>
 </plist>

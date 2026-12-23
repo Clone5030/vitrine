@@ -124,6 +124,7 @@ void SAPReleaseOfflineLibraryPackage(NSURL *url){assert(url);releasedPackages++;
 - (void)refreshSelection {}
 @end
 static void deliver(NSUInteger index,NSArray *rows,NSString *error) {
+    if(rows)snapshot=rows; // A scan publishes its rows before it reports them.
     void(^completion)(NSArray *,NSString *)=requests[index][@"completion"];completion(rows,error);
 }
 static SAPOfflineLibraryController *openManager(NSArray *rows) {
@@ -157,6 +158,9 @@ int main(void) {@autoreleasepool {
     [root refreshCatalog];deliver(2,@[b,c],nil);
     assert(state.artists.count==2 && [state.artists[0][@"name"]isEqual:@"B"] && [state.artists[1][@"name"]isEqual:@"C"] && [state.selectedURIs containsObject:@"b"]);
     assert(child.scope.count==1 && [child.scope.firstObject[@"uri"]isEqual:@"b"]);
+    [root viewDidAppear:NO];assert(requests.count==3);
+    snapshot=@[b,c,a];[root viewDidAppear:NO];assert(requests.count==4);deliver(3,@[b,c],nil);[requests removeLastObject];
+    puts("PASS: a list another library changed is loaded again when this one reappears");
     puts("PASS: a new artist appears while selection and the open release remain intact");
     [root refreshCatalog];[root refreshCatalog];assert(requests.count==5 && cancellations==1);
     deliver(3,@[a,b],nil);assert(state.tracks.count==2 && [state.tracks.firstObject[@"uri"]isEqual:@"b"] && state.catalogCancel!=nil);

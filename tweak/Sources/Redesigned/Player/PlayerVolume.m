@@ -488,6 +488,8 @@ static const CGFloat kEdgeClear = 0.004;
     UIImageView *_quiet, *_loud;
     CGFloat _value, _startValue, _startX, _trackMin, _trackMax;
     BOOL _held, _dirtyDuringHold;
+    UIColor *_ink;   // a player style's (Theme/), with the knob; nil in the Standard player
+    UIView *_knob;
     BOOL _atEdge;   // the drag is at 0 or 1 and has played its feedback there
     CFTimeInterval _lastPush;
     NSUInteger _refreshGeneration;
@@ -662,10 +664,11 @@ static const CGFloat kEdgeClear = 0.004;
 - (void)syncFill {
     CGSize size = _track.bounds.size;
     _fill.frame = CGRectMake(0, 0, size.width * _value, size.height);
+    _knob.center = CGPointMake(CGRectGetMinX(_track.frame) + size.width * _value, CGRectGetMidY(_track.frame));
 }
 
 - (void)syncStyle {
-    _fill.backgroundColor = [UIColor colorWithWhite:1 alpha:_held ? kFillHeld : kFillRest];
+    _fill.backgroundColor = _ink ?: [UIColor colorWithWhite:1 alpha:_held ? kFillHeld : kFillRest];
     CGFloat scale = _held ? kGlyphHeldScale : 1;
     CGFloat left = _held ? MIN(kGlyphShift, [self roomLeft]) : 0, right = _held ? MIN(kGlyphShift, [self roomRight]) : 0;
     CGAffineTransform grown = CGAffineTransformMakeScale(scale, scale);
@@ -688,6 +691,10 @@ static const CGFloat kEdgeClear = 0.004;
     _loud.center = CGPointMake(loudMin + glyphWidth / 2, middle);
     _trackMin = glyphWidth + kGlyphGap;
     _trackMax = loudMin - kGlyphGap;
+    if (_ink) {
+        _trackMin = 0;
+        _trackMax = bounds.size.width;
+    }
     [self syncTrack];
     [self syncStyle];
 }
@@ -798,7 +805,33 @@ static const CGFloat kEdgeClear = 0.004;
 - (void)accessibilityIncrement { [self setValue:_value + 0.0625 fromUser:YES]; }
 - (void)accessibilityDecrement { [self setValue:_value - 0.0625 fromUser:YES]; }
 
+- (void)setInk:(UIColor *)ink empty:(UIColor *)empty {
+    _ink = ink;
+    _track.backgroundColor = empty;
+    [_quiet removeFromSuperview];
+    [_loud removeFromSuperview];
+    _knob = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 27, 27)];
+    _knob.backgroundColor = UIColor.whiteColor;
+    _knob.userInteractionEnabled = NO;
+    _knob.layer.cornerRadius = 13.5;
+    _knob.layer.shadowOpacity = 0.4;
+    _knob.layer.shadowRadius = 2;
+    _knob.layer.shadowOffset = CGSizeMake(0, 1);
+    _knob.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_knob.bounds].CGPath;
+    [self addSubview:_knob];
+}
+
 @end
+
+UIControl *SGRPlayerVolumeRowInked(UIColor *ink, UIColor *empty) {
+    SGRVolumeRow *row = [SGRVolumeRow new];
+    [row setInk:ink empty:empty];
+    return row;
+}
+
+UIControl *SGRPlayerMakeVolumeRow(void) {
+    return [[SGRVolumeRow alloc] initWithFrame:CGRectZero];
+}
 
 void SGRPlayerConnectVolumeInit(void) {
     // Defer AVAudioSession/KVO setup off dyld %ctor until the main run loop starts.

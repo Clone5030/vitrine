@@ -1,10 +1,13 @@
-// Skips a track by a blocked artist the moment the player moves onto it, whatever started it: the
+// Skips a blocked song, or a track by a blocked artist, the moment the player moves onto it, whatever started it: the
 // queue, autoplay, a radio or a tap. The track is read off SPTEsperantoPlayer, the app's player,
 // which the now playing bar asks for its state from launch on; the full screen player's playback
 // controller only exists while that player does, so it is the skip's first choice, not the source. A
 // track change is heard from the lock screen's now playing info, which Spotify sets on every track.
-// A track is looked at once, so an update within it does not skip twice.
+// A track is looked at once, so an update within it does not skip twice, and the skips in a row are
+// limited (SGSkipRunTakes), so a repeating list with nothing else in it comes to rest on a track. A song that only
+// its ISRC can tell is judged when that has come, and not before: the count would start again on every track.
 #import <MediaPlayer/MediaPlayer.h>
+#import <QuartzCore/QuartzCore.h>
 #import "Core/SGCore.h"
 #import "ArtistBlock.h"
 #import "Headers/SPTPlayer.h"
@@ -70,14 +73,47 @@ static void skip(SPTPlayerTrack *track, NSDictionary *artist) {
     SGLog(@"artist block: skipped %@ by %@", track.trackTitle, artist[SGArtistName]);
 }
 
+static NSString *const kSongPrefix = @"spotify:track:";
+
+NSDictionary *SGPlayingSong(void) {
+    SPTPlayerTrack *track = playingTrack(YES);
+    NSString *uri = trackKey(track);
+    if (![uri hasPrefix:kSongPrefix]) return nil;
+    return @{SGArtistURI: uri, SGArtistName: track.trackTitle ?: uri, SGSongArtist: track.artistName ?: @""};
+}
+
+static void judge(SPTPlayerTrack *track, NSDictionary *artist) {
+    static SGSkipRun run;
+    if (SGSkipRunTakes(&run, artist != nil, CACurrentMediaTime())) skip(track, artist);
+    else if (artist) SGLog(@"artist block: %ld skips in a row, so %@ by %@ plays", (long)SGSkipsInARow, track.trackTitle, artist[SGArtistName]);
+}
+
 static void trackMayHaveChanged(void) {
     SPTPlayerTrack *track = playingTrack(NO);
     NSString *key = trackKey(track);
     if (!key || [key isEqualToString:sg_seenTrack]) return;
     sg_seenTrack = key;
+    static NSUInteger looks;
+    NSUInteger look = ++looks;
+    SGFillSongISRCs();
 
-    NSDictionary *artist = blockedArtistOf(track);
-    if (artist) skip(track, artist);
+    NSDictionary *artist = SGFlag(SGKeyArtistBlock, NO) ? blockedArtistOf(track) : nil;
+    if (artist) {
+        judge(track, artist);
+        return;
+    }
+    SGAskSongBlocked(key, ^(BOOL blocked) {
+        // The answer can come after the song has changed, or after it was looked at again.
+        if (look != looks || ![key isEqualToString:trackKey(playingTrack(NO))]) return;
+        // The song's own artist names it in the log.
+        judge(track, blocked ? @{SGArtistName: track.artistName ?: @"?"} : nil);
+    });
+}
+
+void SGSkipIfPlaying(NSString *uri) {
+    if (![uri isEqualToString:trackKey(playingTrack(NO))]) return;
+    sg_seenTrack = nil;
+    trackMayHaveChanged();
 }
 
 %hook SPTEsperantoPlayer
@@ -101,7 +137,7 @@ static void trackMayHaveChanged(void) {
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
     %orig;
-    if (!SGFlag(SGKeyArtistBlock, NO)) return;
+    if (!SGFlag(SGKeyArtistBlock, NO) && !SGBlockedSongs().count) return;
     dispatch_async(dispatch_get_main_queue(), ^{ trackMayHaveChanged(); });
 }
 %end

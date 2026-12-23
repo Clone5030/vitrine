@@ -5,7 +5,11 @@
 #import "TabBarGeometry.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/AddTabSheet.h"
+#import "Shared/Navigation/BarTabs.h"
+#import "Shared/Navigation/StartPage.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -53,7 +57,7 @@ static NSMutableArray<NSMutableDictionary *> *navbarEntries(void) {
     }
     for (NSString *ident in stock) {
         if ([seen containsObject:ident]) continue;
-        [entries addObject:[@{SGRNavbarID: ident, SGRNavbarTitle: ident} mutableCopy]];
+        [entries addObject:[@{SGRNavbarID: ident, SGRNavbarTitle: SGStockTabTitle(ident)} mutableCopy]];
     }
     return entries;
 }
@@ -79,6 +83,24 @@ static NSSet<NSString *> *splitStockIDs(void) {
     return idents;
 }
 
+// The tabs the bar shows, as the shared pages list them (BarTabs.h), with those only the split list has. With Custom tab
+// bar off those are Spotify's.
+NSArray<NSDictionary *> *SGRNavbarShownTabs(void) {
+    BOOL custom = SGEnabled(SGRKeyNavbar);
+    NSMutableArray<NSDictionary *> *shown = [NSMutableArray array];
+    for (NSDictionary *entry in navbarEntries()) {
+        if (custom ? ![entry[SGRNavbarHidden] boolValue] : !entry[SGRNavbarURI]) [shown addObject:entry];
+    }
+    if (custom) for (NSDictionary *entry in SGRNavbarSplitShown()) if (entry[SGRNavbarURI]) [shown addObject:entry];
+    NSMutableArray<NSDictionary *> *tabs = [NSMutableArray array];
+    for (NSDictionary *entry in shown) {
+        NSMutableDictionary *tab = [entry mutableCopy];
+        tab[SGBarTabKeyTitle] = SGRNavbarShownTitle(entry);
+        [tabs addObject:tab];
+    }
+    return tabs;
+}
+
 // The Add a Tab sheet's tab for an entry of the mod's own, and the entry it gives back, keeping its identity and place.
 static NSDictionary *sheetTab(NSDictionary *entry) {
     if (!entry[SGRNavbarURI]) {
@@ -95,8 +117,7 @@ static NSDictionary *sheetTab(NSDictionary *entry) {
 static NSMutableDictionary *editedEntry(NSDictionary *entry, NSDictionary *edited) {
     NSMutableDictionary *now = [entry mutableCopy];
     if (!entry[SGRNavbarURI]) {
-        // SGRNavbarID and SGRNavbarTitle stay Spotify's label: that is how the bar finds the tab.
-        BOOL renamed = [edited[SGTabTitle] length] && ![edited[SGTabTitle] isEqualToString:entry[SGRNavbarID]];
+        BOOL renamed = [edited[SGTabTitle] length] && ![edited[SGTabTitle] isEqualToString:SGStockTabTitle(entry[SGRNavbarID])];
         now[SGRNavbarCustomTitle] = renamed ? edited[SGTabTitle] : nil;
         now[SGRNavbarIcon] = edited[SGTabIcon];
         now[SGRNavbarIconSet] = edited[SGTabIconSet];
@@ -250,7 +271,7 @@ typedef NS_ENUM(NSInteger, SGRSplitSection) {
         cell.contentConfiguration = content;
         cell.accessibilityHint = entry[SGRNavbarURI] ? SGL(@"Opens the tab to edit it") : nil;
     } else {
-        SGFillCell(cell, _stock[(NSUInteger)path.row], nil, nil, nil);
+        SGFillCell(cell, SGStockTabTitle(_stock[(NSUInteger)path.row]), nil, nil, nil);
         cell.accessibilityHint = SGL(@"Moves the tab to the right end of the bar");
     }
     return cell;
@@ -310,7 +331,7 @@ typedef NS_ENUM(NSInteger, SGRSplitSection) {
         NSString *ident = _stock[(NSUInteger)path.row];
         showStockTab(ident);
         if (SGRLegacyTabBarOn()) [_split removeAllObjects];
-        [_split addObject:@{SGRNavbarID: ident, SGRNavbarTitle: ident}];
+        [_split addObject:@{SGRNavbarID: ident, SGRNavbarTitle: SGStockTabTitle(ident)}];
         [self save];
     }
 }
@@ -348,28 +369,21 @@ typedef NS_ENUM(NSInteger, SGRSplitSection) {
 // Spotify's own tabs in Spotify's order, as entries, all shown: what the bar has with Custom tab bar off.
 static NSArray<NSDictionary *> *stockEntries(void) {
     NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
-    for (NSString *ident in SGRNavbarStock()) [entries addObject:@{SGRNavbarID: ident, SGRNavbarTitle: ident}];
+    for (NSString *ident in SGRNavbarStock()) [entries addObject:@{SGRNavbarID: ident, SGRNavbarTitle: SGStockTabTitle(ident)}];
     return entries;
 }
 
 static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
     UIImage *image = SGRNavbarGlyph(entry, active);
     if (image) return image;
-    NSString *ident = entry[SGRNavbarTitle] ?: entry[SGRNavbarID];
-    for (NSDictionary *preset in tabPresets()) {
-        if (![preset[SGTabTitle] isEqualToString:ident]) continue;
-        NSDictionary *sample = @{SGRNavbarURI: @"preview",
-                                 SGRNavbarIcon: preset[SGTabIcon],
-                                 SGRNavbarIconSet: preset[SGTabIconSet] ?: @"encore"};
-        image = SGRNavbarGlyph(sample, active);
-        if (image) return image;
-        break;
-    }
-    NSDictionary<NSString *, NSString *> *symbols = @{
-        @"Home": @"house.fill", @"Search": @"magnifyingglass",
-        @"Your Library": @"books.vertical", @"Create": @"plus"
+    // Spotify has not built the tab's item yet: its glyph, else a symbol like it.
+    NSDictionary<NSString *, NSArray<NSString *> *> *glyphs = @{
+        @"tab:home": @[@"home", @"house.fill"], @"tab:search": @[@"search", @"magnifyingglass"],
+        @"tab:collection": @[@"collection", @"books.vertical"], @"tab:create": @[@"plus", @"plus"]
     };
-    return [UIImage systemImageNamed:symbols[ident] ?: @"music.note"];
+    NSArray<NSString *> *glyph = glyphs[entry[SGRNavbarID] ?: @""];
+    image = glyph ? SGRNavbarGlyph(@{SGRNavbarURI: @"preview", SGRNavbarIcon: glyph[0]}, active) : nil;
+    return image ?: [UIImage systemImageNamed:glyph[1] ?: @"music.note"];
 }
 
 static UITabBar *previewBar(void) {
@@ -470,7 +484,7 @@ static void alignLegacyPreviewContents(UITabBar *bar) {
 static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL names) {
     NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
     for (NSDictionary *listed in entries) {
-        // The split list names a tab of Spotify's by its label only; the rename and icon are on the bar's list.
+        // The split list names a tab of Spotify's only; the rename and icon are on the bar's list.
         NSDictionary *entry = listed[SGRNavbarURI] ? listed : SGRNavbarStockEntry(listed[SGRNavbarID]) ?: listed;
         UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:names ? SGRNavbarShownTitle(entry) : nil image:glyphFor(entry, NO) tag:(NSInteger)items.count];
         item.selectedImage = glyphFor(entry, YES);
@@ -491,7 +505,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     if (custom) [apart addObjectsFromArray:SGRNavbarSplit()];
     // The fallback bar folds the split tab into the capsule when the bar is this short (TabBarLegacy.x).
     // The split tab stands where the tab list puts it, as on the bar.
-    if (SGRLegacyTabBarOn() && main.count && apart.count && main.count + apart.count <= SGRLegacyFoldLimit) {
+    if (SGRLegacyTabBarOn() && main.count && apart.count && SGRLegacyGroupsShortTabs(main.count + apart.count)) {
         NSSet<NSString *> *apartIDs = [NSSet setWithArray:[apart valueForKey:SGRNavbarID]];
         NSMutableArray<NSDictionary *> *merged = [NSMutableArray array];
         NSMutableSet<NSString *> *mergedIDs = [NSMutableSet set];
@@ -679,7 +693,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNavbarSectionCompact,
     SGRNavbarSectionTabs,
     SGRNavbarSectionLinks,   // Add a tab, Use Spotify's tabs
-    SGRNavbarSectionSplit,
+    SGRNavbarSectionSplit,   // Split tabs, Start page, Double tap and hold
     SGRNavbarSectionCount,
 };
 
@@ -803,7 +817,8 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
     // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
     // Apple-style icons is the glass bar's only: the capsule bar learns its glyphs from Spotify's live icon views.
-    if (section == SGRNavbarSectionSwitch) return SGRLegacyTabBarOn() ? 2 : 3;
+    if (section == SGRNavbarSectionSwitch) return 3;
+    if (section == SGRNavbarSectionSplit) return 3;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
 
@@ -816,7 +831,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     if (section == SGRNavbarSectionSwitch && !SGEnabled(SGRKeyNavbar))
         return SGL(@"With Custom tab bar off, the bar shows Spotify's own tabs in Spotify's order. Your list is kept for when it is on again.");
     if (section == SGRNavbarSectionCompact)
-        return SGL(@"Sizes the minimized tab bar to Apple Music's 48 pt Liquid Glass circles and optionally sets Search apart on the right to sandwich the mini player. Pair with Apple Music style and Compact mini player in Mod Settings > Player.");
+        return SGL(@"Sizes the minimized tab bar to Apple Music's 48 pt Liquid Glass circles and optionally sets Search apart on the right to sandwich the mini player. Pair with Apple Music style and Compact mini player in Vitrine settings > Player.");
     if (section == SGRNavbarSectionTabs)
         return SGL(SGRLegacyTabBarOn() ? @"Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it."
                                        : @"Drag a tab to move it. Tap a tab to rename it or change its icon. The check mark shows or hides it.");
@@ -852,7 +867,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     cell.backgroundColor = UIColor.clearColor;
     cell.backgroundConfiguration = [UIBackgroundConfiguration clearConfiguration];
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    if (_withNames.superview != cell.contentView) {
+    if (_withNames.superview.superview != cell.contentView) {
         UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_withNames, _iconsOnly]];
         row.distribution = UIStackViewDistributionFillEqually;
         row.spacing = 12;
@@ -908,6 +923,19 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     cell.accessibilityTraits = UIAccessibilityTraitNone;
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
+            if (path.row == 2 && SGRLegacyTabBarOn()) {
+                NSString *title = SGL(@"Keep short tab bars split");
+                NSString *subtitle = SGL(@"Keep the split tab separate with three tabs or fewer");
+                SGFillCell(cell, title, subtitle, nil, nil);
+                UISwitch *toggle = [UISwitch new];
+                toggle.onTintColor = SGGreen();
+                toggle.on = SGHidden(SGRKeyNavbarKeepShortTabsSplit);
+                toggle.accessibilityLabel = title;
+                toggle.accessibilityHint = subtitle;
+                [toggle addTarget:self action:@selector(keepShortTabsSplitToggled:) forControlEvents:UIControlEventValueChanged];
+                cell.accessoryView = toggle;
+                break;
+            }
             if (path.row == 2) {
                 SGFillCell(cell, SGL(@"Apple-style icons"), SGL(@"SF Symbols in place of Spotify's glyphs"), nil, nil);
                 UISwitch *toggle = [UISwitch new];
@@ -966,7 +994,9 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
             cell.accessibilityTraits = UIAccessibilityTraitButton;
             break;
         default:
-            SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, @"rectangle.split.2x1");
+            if (path.row == 1) SGFillCell(cell, SGL(@"Start page"), SGStartPageName(SGRNavbarShownTabs()), nil, @"house");
+            else if (path.row == 2) SGFillCell(cell, SGL(@"Double tap and hold"), SGL(@"On the tabs and the now playing bar"), nil, @"hand.tap");
+            else SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, @"rectangle.split.2x1");
             cell.accessoryView = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
@@ -1040,7 +1070,9 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
             break;
         }
         case SGRNavbarSectionSplit:
-            [self.navigationController pushViewController:[SGRSplitTabsPage new] animated:YES];
+            [self.navigationController pushViewController:path.row == 0 ? [SGRSplitTabsPage new]
+                : path.row == 1 ? SGStartPageSettingsPage(SGRNavbarShownTabs())
+                : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); }) animated:YES];
             break;
     }
 }
@@ -1095,6 +1127,12 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGSetEnabled(SGRKeyNavbarAutoSplit, toggle.on);
     SGRRefreshTabBar();
     SGRNowPlayingBarFollowTabBar();
+}
+
+- (void)keepShortTabsSplitToggled:(UISwitch *)toggle {
+    SGSetEnabled(SGRKeyNavbarKeepShortTabsSplit, toggle.on);
+    SGRRefreshTabBar();
+    [self showChoices];
 }
 
 - (void)accentToggled:(UISwitch *)toggle {
@@ -1154,9 +1192,9 @@ UIViewController *SGRNavbarSettingsPage(void) {
 NSArray<NSString *> *SGRNavbarSearchTerms(void) {
     NSMutableArray<NSString *> *terms = [NSMutableArray arrayWithArray:@[
         @"Custom tab bar", @"Icons and names", @"Icons only", @"Compact tab bar", @"Split Search when minimized",
-        @"Add a tab", @"Split tabs", @"Use Spotify's tabs"
+        @"Add a tab", @"Split tabs", @"Start page", @"Double tap and hold", @"Use Spotify's tabs"
     ]];
     [terms addObject:SGRLegacyTabBarOn() ? @"Tabs in the accent" : @"Fade under the bar"];
-    if (!SGRLegacyTabBarOn()) [terms addObject:@"Apple-style icons"];
+    [terms addObject:SGRLegacyTabBarOn() ? @"Keep short tab bars split" : @"Apple-style icons"];
     return terms;
 }

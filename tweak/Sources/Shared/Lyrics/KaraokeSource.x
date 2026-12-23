@@ -26,6 +26,9 @@ static const NSUInteger kSeenSlack = 50;
 // A track whose request was lost may be asked for again after this long, twice as long after each loss
 // in a row up to the most: soon enough for the song still playing, not so soon that a busy server is pressed.
 static const NSTimeInterval kRetryPause = 10, kRetryPauseMost = 60;
+// A look that ended with nothing, and no way to ask Spotify, is not made again sooner than this: a reader that asks from
+// inside SGKaraokeLinesKeptNotification would go on without end. Under the 5 s after which the readers look again.
+static const CFTimeInterval kNothingPause = 4;
 // What spclient needs from a request to answer it as the signed-in app.
 static NSString *const kSpclientHeaders[] = {@"authorization", @"client-token", @"app-platform", @"spotify-app-version", @"user-agent", @"accept-language"};
 
@@ -35,6 +38,7 @@ static NSMutableSet<NSString *> *sg_requested;
 // and leaves them asked for, so no second request runs beside the first.
 static NSMutableSet<NSString *> *sg_asking;
 static NSMutableDictionary<NSString *, NSNumber *> *sg_losses;   // requests lost in a row, by track
+static NSMutableDictionary<NSString *, NSNumber *> *sg_nothingAt;   // when a look ended so (kNothingPause), by track
 static NSMutableSet<NSString *> *sg_looking;   // asked of the sources or spclient right now (SGKaraokeLooking)
 static NSMutableSet<NSString *> *sg_askAfter;  // of those, the ones SGKaraokeAskAgain asked again, once the look ends
 static NSDictionary<NSString *, NSString *> *sg_spclientHeaders;
@@ -202,6 +206,16 @@ void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) {
     dispatch_async(dispatch_get_main_queue(), ^{ keep(track, lines); });
 }
 
+void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSArray<SGKaraokeLine *> *taken = SGKaraokeLinesTakingWords(sg_lyrics[track], from, to);
+        if (!taken) return;
+        sg_lyrics[track] = taken;
+        translate(track);
+        announce(track);
+    });
+}
+
 static void received(NSURLSession *session, NSURLSessionTask *task, NSData *data) {
     rememberHeaders(session, task);
     if (sg_ownSources || !trackInURL(task.currentRequest.URL)) return;
@@ -355,6 +369,7 @@ void SGKaraokeAskAgain(NSString *trackID) {
         [sg_askAfter addObject:trackID];
         return;
     }
+    [sg_nothingAt removeObjectForKey:trackID];
     [sg_lyrics removeObjectForKey:trackID];
     [sg_requested removeObject:trackID];
     [sg_asking removeObject:trackID];
@@ -399,9 +414,19 @@ static BOOL askLrcLib(NSString *trackID, void (^done)(SGLyricsResult *lyrics)) {
     return YES;
 }
 
+// Main queue only. The sources' look is over: Spotify is asked next, so the look goes on, or with nothing to ask it with
+// it ends here.
+static void askSpotifyNext(NSString *trackID) {
+    if (requestFromSpotify(trackID)) return;
+    sg_nothingAt[trackID] = @(CACurrentMediaTime());
+    announce(trackID);
+}
+
 // Main queue only.
 void SGKaraokeRequestLyrics(NSString *trackID) {
     if (!trackID || sg_lyrics[trackID] || [sg_requested containsObject:trackID]) return;
+    NSNumber *nothingAt = sg_nothingAt[trackID];
+    if (nothingAt && CACurrentMediaTime() - nothingAt.doubleValue < kNothingPause) return;
     // spclient has nothing for a local file, which only the sources can name. A file of the user's own,
     // linked to it or matching its names, comes before every source.
     BOOL local = SGLocalFileIs(trackID);
@@ -454,13 +479,12 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
                     if (!kept) announce(trackID);
                     return;
                 }
-                if (!requestFromSpotify(trackID)) announce(trackID);
+                askSpotifyNext(trackID);
             })) return;
         [sg_looking removeObject:trackID];
         [sg_asking removeObject:trackID];
         [sg_requested removeObject:trackID];
-        // Spotify is asked next, so the look goes on; with nothing to ask it with, it is over.
-        if (!requestFromSpotify(trackID)) announce(trackID);
+        askSpotifyNext(trackID);
     };
     if (sg_ownSources) {
         SGLyricsFetch(trackID, answered);
@@ -536,10 +560,11 @@ void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {
     sg_offsetMs = ms;
     os_unfair_lock_unlock(&sg_offsetLock);
     [defaults setObject:offsets forKey:SGKeyLyricsTrackOffsets];
+    SGLyricsDelayMoved();
 }
 
 NSInteger SGKaraokeDelayMs(void) {
-    return SGInt(SGKeyLyricsDelay, 0) + SGLyricsTrackOffsetMs(SGKaraokePlayingTrack());
+    return SGLyricsDelayMs() + SGLyricsTrackOffsetMs(SGKaraokePlayingTrack());
 }
 
 void SGKaraokeSeek(NSInteger ms) {
@@ -703,23 +728,40 @@ static SGKaraokeTrackWatcher *sg_trackWatcher;
 %end
 
 // Whether anything shows the lines now: the redesign, the lock screen's lines, the mod's own sources, the lock screen's
-// artwork with lyrics, or the large cover's lyrics once they are picked with its button. The Canvas add-on's lyrics
-// switch alone keeps the player caught (the %ctor), not the fetches: a user who never picks the lyrics pays nothing.
+// artwork with lyrics, the large cover's lyrics once they are picked with its button, or Karaoke following them. The
+// Canvas add-on's lyrics switch alone keeps the player caught (the %ctor), not the fetches: a user who never picks the
+// lyrics pays nothing.
 static BOOL linesShown(void) {
     return SGRedesignedUI() || SGFlag(SGKeyLockScreenLyrics, NO) || SGLyricsEnabled()
-        || SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || (SGLockCoverLyricsWanted() && SGLockCoverLyricsPicked());
+        || SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || (SGLockCoverLyricsWanted() && SGLockCoverLyricsPicked())
+        || (SGSingOn() && SGSingFollowsLyrics());
 }
 
-// Main queue only. Asks for the playing track's lines when something shows them and no look has them or is out.
+BOOL SGKaraokeRuns(void) {
+    return sg_lyrics != nil;
+}
+
+// The settings of the %ctor's test but the two that count in the restart bar by themselves, Lock screen lyrics and the
+// sources.
+void SGKaraokeReaderWillChange(void) {
+    SGRestartWillChange(@"karaoke.reader", ^id {
+        return @(SGKaraokeRuns() || SGSingFollowsLyrics() || SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || SGLockCoverLyricsWanted());
+    });
+}
+
+// Main queue only. Asks for the playing track's lines when something shows them and no look has them or is out. For when
+// something changed that can bring them (Spotify can be asked now, the app is back), so no pause holds it.
 static void askForPlaying(void) {
+    [sg_nothingAt removeAllObjects];
     NSString *playing = SGKaraokePlayingTrack();
     if (playing && linesShown() && !sg_lyrics[playing] && !SGKaraokeLooking(playing)) SGKaraokeRequestLyrics(playing);
 }
 
 %ctor {
     // The sources that search by name learn the name from the player, so the player is caught
-    // whenever one is on, not only for the redesign's lyrics and the lock screen.
-    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled()
+    // whenever one is on, not only for the redesign's lyrics and the lock screen. Karaoke reads the lines too when it
+    // follows them, and asks for them itself.
+    if (!SGRedesignedUI() && !SGFlag(SGKeyLockScreenLyrics, NO) && !SGLyricsEnabled() && !SGSingFollowsLyrics()
         && !SGLockArtworkShowsLyrics(SGLockScreenArtwork()) && !SGLockCoverLyricsWanted()) {
         %init(SGSpclientHeadersOnly);
         return;
@@ -739,6 +781,7 @@ static void askForPlaying(void) {
     sg_requested = [NSMutableSet set];
     sg_asking = [NSMutableSet set];
     sg_losses = [NSMutableDictionary dictionary];
+    sg_nothingAt = [NSMutableDictionary dictionary];
     sg_looking = [NSMutableSet set];
     sg_askAfter = [NSMutableSet set];
     sg_ownSources = SGLyricsEnabled();

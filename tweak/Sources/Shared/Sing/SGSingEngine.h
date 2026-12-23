@@ -4,19 +4,15 @@
 // between Spotify's mixer and its output and pulls the mixer ahead of what plays: up to twice what a
 // render asks for, until the sound it holds (the lead) is a window plus the model's time, and never past sound Spotify
 // has not decoded yet (a part its mixer marks silent is left out, and read again at the next render). A worker thread
-// takes the held sound two seconds at a time, every 1.5 s, runs the separator and writes the vocals into a
-// second ring beside it, the half second the windows share crossfaded. Each render plays the held sound
+// takes the held sound two seconds at a time, every 1.75 s, runs the separator and writes the vocals into a
+// second ring beside it, the quarter second the windows share crossfaded. Each render plays the held sound
 // from the oldest frame on, the vocals turned down by the level once a hop of them is in ahead, and dry once fewer
 // than the reserve are (as the lead fills, or when the model falls behind), with a budget for falling behind. Not
 // separating (switched off, held, given up, without a model), it plays the lead it holds on as it is, dry, and lets it
 // go only with a flush, where nothing heard is lost; once off and let go, it is a straight pull again.
 //
-// Spatial voice: the vocals' middle (left plus right, halved) can be put at an angle off straight ahead,
-// where Sing.x holds it as the head turns. The ear facing it hears it louder and the other quieter at the same
-// power (an equal-power pan, narrowed so that the far ear never loses it), and the far ear hears it up to
-// 0.65 ms later (the time sound takes around a head) and duller, through a one-pole low-pass for the head's
-// shadow. The vocals' sides (left less right, halved) stay where they are, so straight ahead plays the vocals
-// exactly as separated.
+// The stage (SGSingStage.h) puts what was separated at places around the listener and in a venue, turned as the head
+// turns; with everything at its place and no venue it is left out, and the song plays as it came.
 //
 // What plays is the lead behind what Spotify's decoder has handed over, which is what Spotify's clock
 // counts when the player reports. Its clock then runs on by the time alone, so a position reported at a moment
@@ -28,11 +24,12 @@
 // engine's own; everything else from any thread.
 #import <Foundation/Foundation.h>
 #import <math.h>
+#import "SGSingStage.h"
 
 @class SGSingSeparator;
 
 enum {
-    kSGSingEngineHop = 66150,   // 1.5 s between windows, so neighbors share half a second
+    kSGSingEngineHop = 77175,   // 1.75 s between windows, so neighbors share a quarter (0.04 dB worse than 1.5 s, harness/sing/README.md)
     kSGSingEngineRate48 = 48000,   // the other rate the engine takes besides kSGSingRate
 };
 
@@ -58,6 +55,8 @@ void SGSingEngineSetLevel(SGSingEngine *engine, float level);
 // level above. Only a model that gives the drums and the bass can tell them apart (SGSingSeparator's stems): with another,
 // all of it is `other`. 1 each until set.
 void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, float other);
+// Where the parts sound, and the venue: its setters from any thread, the rest is the engine's own.
+SGSingStage *SGSingEngineStage(SGSingEngine *engine);
 // Where the separated voice sounds, in radians to the listener's right of straight ahead (left is negative,
 // behind sounds as the front does): 0, where it starts, leaves the vocals exactly as the song has them. The
 // render glides to a new angle over a few tens of milliseconds, so it can be set as often as the head moves.
@@ -67,18 +66,18 @@ void SGSingEngineSetVoiceAngle(SGSingEngine *engine, float radians);
 // further to each side. Off, or at 1 m, no room and width 1, the song is as the angle alone leaves it. Any thread.
 void SGSingEngineSetSpatial(SGSingEngine *engine, bool on, float meters, float room, float width);
 
-// Where spatial voice holds the voice, for Sing.x and the Spatial voice page's preview alike: off a front that
-// follows where the head points, 95% of the way there `frontSeconds` after it turned (Back in front, 20 s unless set), so the voice drifts back ahead of a head that stays turned and the
+// How far the stage turns with the head, for Sing.x and the Stage page's drawing alike: off a front that
+// follows where the head points, 95% of the way there `frontSeconds` after it turned (Recenter), so the stage drifts back ahead of a head that stays turned and the
 // attitude's own drift never carries it off. A gap in the motion over 1 s (headphones out and in again), or a
 // front cleared to zero, starts it over where the head points.
 typedef struct {
     bool hasFront;
     double front, last;
-} SGSpatialFront;
+} SGStageFront;
 
-// The voice's angle off the head in radians to its right, from a head motion's yaw and timestamp (seconds).
-static inline double SGSpatialVoiceAngle(SGSpatialFront *f, double yaw, double time, double frontSeconds) {
-    // CoreMotion's yaw turns counterclockwise seen from above, so it grows as the head turns left, and the voice
+// The stage's angle off the head in radians to its right, from a head motion's yaw and timestamp (seconds).
+static inline double SGStageHeadAngle(SGStageFront *f, double yaw, double time, double frontSeconds) {
+    // CoreMotion's yaw turns counterclockwise seen from above, so it grows as the head turns left, and the stage
     // held ahead is then off to the head's right. Not yet heard on AirPods; flip it here.
     const double yawToRight = 1;
     const double motionGap = 1;
@@ -102,6 +101,10 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 // at half speed, every frame played. Sing.x reads nothing ahead of a seek or a skip Spotify has not carried out yet
 // (0), and on the queue's last track nothing past a second before its end, where Spotify's output may stop.
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
+// A stretch with no vocals to take out (nothing sung, or only another singer's part), in seconds ahead of what plays now
+// (`from` may be behind it): windows all inside it go by without the model, their vocals silence. One at a time, the last
+// one set; none with `to` not after `from`, and a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
 // A step back within what the rings still hold, from the stream going back to sound already there (a route change's
@@ -129,8 +132,8 @@ typedef struct {
     double leadCap;            // the most the lead may hold right now (the song-end drain), seconds
     double ready;              // seconds of the held sound separated, ahead of what plays (negative when behind)
     double averageMS;          // a window's separation, a running average
-    double voiceAngle;         // radians, as last set
     unsigned long long windows, failures, dryFrames;   // dry: frames played unseparated while separating
+    unsigned long long rested;   // windows in a break, passed without the model
     double dropped;            // seconds of held sound never played (flushes), since the engine was made
     unsigned long long aheadStops;   // renders whose reading ahead stopped where Spotify's mixer had no sound yet
     unsigned long long written, played;   // frames pulled from Spotify's mixer and played, since the engine was made
@@ -143,5 +146,8 @@ SGSingEngineStats SGSingEngineReadStats(SGSingEngine *engine);
 // tenths up to what plays now, oldest first; 0 where none was separated. For the Sing page to draw: a few atomic
 // reads, the measuring done on the worker.
 void SGSingEngineReadLevels(SGSingEngine *engine, float *vocals, float *rest, int count);
+// The same for the tenth of a second that plays now, of the vocals, the drums, the bass and the rest apart; NO where none was separated.
+// For the Stage page's lights.
+BOOL SGSingEngineReadParts(SGSingEngine *engine, float parts[4]);
 // The model's last error, nil when its last window went through.
 NSString *SGSingEngineError(SGSingEngine *engine);

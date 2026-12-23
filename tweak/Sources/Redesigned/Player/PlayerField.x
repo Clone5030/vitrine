@@ -19,6 +19,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
+#import "Redesigned/Theme/PlayerSkin.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
 // Past the plane's edges: above for the pull that dismisses the player, below for the bounce at the end
@@ -50,9 +51,9 @@ NSArray<NSString *> *SGRPlayerBackgroundNames(void) {
 
 // A paused song holds the colors still, the way it rests the cover (PlayerArtwork.x), and so does what lies over
 // the field: an animated artwork's clip, which covers it (PlayerMotion.x), or the Visualizer's hills, which are
-// the one thing moving.
+// the one thing moving, or a player style (Theme/PlayerSkin.h).
 static BOOL fieldHeld(void) {
-    return SGPlayerState().isPaused || SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing();
+    return SGPlayerState().isPaused || SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing() || SGRPlayerSkinShowing();
 }
 
 void SGRPlayerHoldField(void) {

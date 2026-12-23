@@ -53,7 +53,7 @@ SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *lan
     NSDictionary *saved = SGSavedTranslationLines(data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil, &source);
     BOOL shown = NO;
     for (SGKaraokeLine *line in lines) {
-        id translation = saved[SGKaraokeLineText(line) ?: @""];
+        id translation = saved[SGKaraokeLineText(line) ?: @""] ?: saved[line.givenText ?: @""];
         BOOL has = [translation isKindOfClass:NSString.class] && [translation length];
         if (line.translationMade && !has) {
             line.translation = nil;
@@ -116,6 +116,8 @@ SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language
     for (SGKaraokeLine *line in lines) {
         NSString *text = SGKaraokeLineText(line);
         if (text.length && line.translation.length) saved[text] = line.translation;
+        // Under the starred text too, so the switch for censored words takes no translation away.
+        if (line.givenText.length && line.translation.length) saved[line.givenText] = line.translation;
     }
     if (!saved.count) return nil;
     // The source of the last translation asked: a song finished by a second translator names the second.
@@ -208,13 +210,13 @@ SGModRow *SGSavedTranslationsRow(void) {
     return SGStatActionRow(@"Saved translations", @"Songs translated on this iPhone or by an AI translator come back translated",
                            ^NSString *{ return summary(); }, ^{
         if (!files().count) return;
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Delete saved translations?"
-            message:@"Songs translated before are translated again the next time you ask." preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved translations?")
+            message:SGL(@"Songs translated before are translated again the next time you ask.") preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGLyricsForgetAITranslation(nil, nil);
             deleteQueued(folder(), @"saved translations");
         }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
 }

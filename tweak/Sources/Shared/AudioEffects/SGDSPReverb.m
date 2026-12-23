@@ -92,14 +92,6 @@ void SGDSPReverbSet(SGDSPReverb *reverb, int preset, float amount) {
     setPreset(reverb, index, fminf(100, kPresets[index].mix * fmaxf(0, amount) / 50));
 }
 
-void SGDSPReverbSetSend(SGDSPReverb *reverb, int preset) {
-    setPreset(reverb, preset, 100);
-}
-
-void SGDSPReverbReset(SGDSPReverb *reverb) {
-    AudioUnitReset(reverb->unit, kAudioUnitScope_Global, 0);
-}
-
 void SGDSPReverbRun(void *state, float *left, float *right, uint32_t frames) {
     SGDSPReverb *reverb = state;
     memcpy(reverb->input[0], left, frames * sizeof(float));

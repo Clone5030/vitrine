@@ -7,12 +7,14 @@
 UIColor *SGGrey(void);   // the secondary label's gray
 UIColor *SGGreen(void);
 UIColor *SGOnAccent(void); // black or white text on the accent
+CGFloat SGLuminance(UIColor *color);   // relative, in sRGB
 UIColor *SGAccentMark(void); // a visible accent mark on a dark card
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
 UIFont *SGTitleFont(void);      // a row's title and value, 13pt
 UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt
+UIFont *SGHintFont(void);       // a line of help under a drawing, 15pt
 // Both grow through the accessibility sizes with no cap. A control beside a row's title, or text inside a
 // drawing of fixed size, caps its copy so the title keeps its room.
 UIFont *SGCappedFont(UIFont *font, CGFloat largest);
@@ -20,9 +22,10 @@ BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's va
 // A slider row's text, laid out by hand: the title with its value at the trailing edge, or at the accessibility
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
+CGFloat SGTextHeight(NSString *text, UIFont *font, CGFloat width);   // wrapped at `width`, 0 for no text
 CGFloat SGSliderTextHeight(NSString *title, NSString *subtitle, CGFloat width);
 CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CGFloat x, CGFloat y, CGFloat width);
-// Takes the rows' title font off Spotify's own settings list or side drawer, once for each, for the Mod Settings row
+// Takes the rows' title font off Spotify's own settings list or side drawer, once for each text size, for the Mod Settings row
 // the mod adds to it (App/ModSettings.x), which reads as one of Spotify's rows; SGSpotifyListFont hands it out. YES
 // on the call that found it.
 BOOL SGAdoptFonts(UIView *list, UIView *exclude, BOOL drawer);
@@ -39,8 +42,18 @@ extern const CGFloat SGTileRowInset;
 // A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
 UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
-// The now playing bar and the tab bar float over the content, so a page insets itself under them.
-CGFloat SGBarBottomInsetForView(UIView *view);
+// The now playing bar and the tab bar float over the content, and so does the restart bar (SGRestartBar.h) above them,
+// so a page insets itself under them.
+// `floating` (or NULL) is the same for a control that floats over the page, which follows the player down into the
+// minimized tab bar's row. The page's own inset does not: the end of its list would move under the scroll that minimized
+// the bar. Both come from one walk of the window.
+CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating);
+// How far the now playing bar stands below where Spotify puts it. Set by the redesign; nil in the native look.
+extern CGFloat (^SGPlayerBarDrop)(void);
+// The redesign calls it as the player goes into that row or back, inside its animation: the restart bar moves along, and
+// so does whatever observes the notification, posted at once on the main thread.
+void SGPlayerBarMoved(void);
+extern NSNotificationName const SGPlayerBarMovedNotification;
 void SGInsetForBars(UITableView *table);
 
 CGFloat SGSectionHeaderHeight(void);   // grows with the header's text
@@ -63,8 +76,8 @@ UIViewController *SGTopController(void);
 // The share sheet for `file`, presented by the top controller, its popover anchored on that controller's view.
 // `done`, when given, is the sheet's completionWithItemsHandler.
 void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done);
-// "Restart Spotify" with `message`, Later and Restart now: for a switch that only takes effect at launch and changes
-// enough of the app that it should not be left half in the old state.
+// "Restart Spotify" with `message`, Later and Restart now: what the restart bar's button asks (SGRestartBar.m). A setting
+// that waits for a restart does not show it, since the bar counts the change.
 void SGOfferRestart(NSString *message);
 // An alert with `title`, `message` and OK, presented by `owner`, or by the top controller when `owner` is nil.
 // Both strings are shown as given, so localize them first.
@@ -78,6 +91,9 @@ void SGShowNotice(UIViewController *owner, NSString *title, NSString *message);
 // Whether `controller` is a system alert or action sheet, or the mod's stand-in for one.
 BOOL SGIsAlertController(UIViewController *controller);
 
-// `panel` as a dark popover from `from`, at its preferredContentSize, a popover on iPhone too. Picked from a
-// system menu, which is still going away, it waits for the menu.
+// Presents `controller` from the top controller. Picked from a system menu, which is a presentation still going away,
+// it waits for the menu.
+void SGPresentAfterMenu(UIViewController *controller);
+// `panel` as a dark popover from `from` (beside it on a phone on its side), at its preferredContentSize, a popover on iPhone too, after the menu it was
+// picked from.
 void SGPresentPopover(UIViewController *panel, UIView *from);

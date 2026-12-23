@@ -146,6 +146,20 @@ void SGLyricsPostJSON(NSURL *url, NSDictionary<NSString *, NSString *> *headers,
     });
 }
 
+void SGLyricsPostFormThen(NSURL *url, NSDictionary<NSString *, NSString *> *fields, id (^parse)(NSData *body), void (^done)(id parsed)) {
+    NSCharacterSet *plain = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+    NSMutableArray<NSString *> *pairs = [NSMutableArray array];
+    [fields enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
+        [pairs addObject:[NSString stringWithFormat:@"%@=%@", name, [value stringByAddingPercentEncodingWithAllowedCharacters:plain]]];
+    }];
+    NSMutableURLRequest *request = requestFor(url, @{@"Content-Type": @"application/x-www-form-urlencoded"});
+    request.HTTPMethod = @"POST";
+    request.HTTPBody = [[pairs componentsJoinedByString:@"&"] dataUsingEncoding:NSUTF8StringEncoding];
+    send(request, ^(NSData *body) {
+        onMain(done, parse(body));
+    });
+}
+
 // A pause this long between two lines gets a ♪, so Spotify's page does not hold the last one.
 static const NSInteger kBreakMs = 3000;
 
@@ -187,13 +201,14 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             provider.detail = detail;
             // A source that matches by Spotify's own track id has everything it needs from the
             // start; the rest wait for the player to name the track before they can search.
-            provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:SGSpicyLyricsKey];
+            provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:@"amll"] && ![key isEqualToString:SGSpicyLyricsKey];
             provider.untimed = [key isEqualToString:@"genius"];
             provider.ask = ask;
             return provider;
         };
         all = @[
             make(@"binilyrics", @"BiniLyrics", @"Apple Music word timing", SGBiniLyricsAsk),
+            make(@"amll", @"AMLL", @"Community word timing, few songs", SGAMLLAsk),
             make(@"musixmatch", @"Musixmatch", @"Spotify's licensed catalog", SGMusixmatchAsk),
             make(@"unison", @"Unison", @"Hand-timed, few tracks", SGUnisonAsk),
             make(@"netease", @"NetEase", @"Word timing, censored", SGNetEaseAsk),
@@ -201,6 +216,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             make(SGSpicyLyricsKey, @"Spicy Lyrics", @"Community word syncs, your own key", SGSpicyLyricsAsk),
             make(@"qqmusic", @"QQ Music", @"Line timing, Chinese catalog", SGQQMusicAsk),
             make(@"kugou", @"KuGou", @"Word timing, Chinese catalog", SGKuGouAsk),
+            make(@"petitlyrics", @"PetitLyrics", @"Line timing, Japanese catalog", SGPetitLyricsAsk),
             make(SGImportedLRCKey, @"Imported lyrics", @"Your own .lrc and .ttml files", SGImportedLRCAsk),
             make(@"genius", @"Genius", @"Untimed, when no other has lyrics", SGGeniusAsk),
         ];
@@ -225,11 +241,11 @@ static NSArray<NSString *> *fromLegacyKeys(void) {
 }
 
 // With nothing stored and nothing to carry over, every source is on: the user's own files first, word
-// timing ahead of line timing, the two Chinese catalogs once the rest have missed, and Genius's untimed
+// timing ahead of line timing, the Chinese and Japanese catalogs once the rest have missed, and Genius's untimed
 // words under everything.
 // Spicy Lyrics passes straight on without its key.
 static NSArray<NSString *> *defaultOrder(void) {
-    return @[SGImportedLRCKey, SGSpicyLyricsKey, @"binilyrics", @"musixmatch", @"unison", @"netease", @"lrclib", @"qqmusic", @"kugou", @"genius"];
+    return @[SGImportedLRCKey, SGSpicyLyricsKey, @"binilyrics", @"amll", @"musixmatch", @"unison", @"netease", @"lrclib", @"qqmusic", @"kugou", @"petitlyrics", @"genius"];
 }
 
 NSArray<NSString *> *SGLyricsOrder(void) {
@@ -244,6 +260,9 @@ NSArray<NSString *> *SGLyricsOrder(void) {
 }
 
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {
+    // The order is read as each song's lyrics are asked for, but whether any source is on is read at launch: the hooks
+    // on Spotify's lyrics requests go in only then (LyricsHook.x).
+    SGRestartWillChange(SGKeyLyricsProviders, ^id { return @(SGLyricsOrder().count > 0); });
     [NSUserDefaults.standardUserDefaults setObject:keys ?: @[] forKey:SGKeyLyricsProviders];
 }
 
@@ -463,6 +482,8 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic, copy) NSString *saveAs;
 // Saved lyrics past their time, which stand unless the walk ends with an answer every source had its say in.
 @property (nonatomic, strong) SGLyricsResult *expired;
+// What each source asked said, by key, NSNull for nothing, so the starred words are looked for there first.
+@property (nonatomic, strong) NSMutableDictionary<NSString *, id> *answers;
 @end
 
 @implementation SGLyricsWalk
@@ -525,6 +546,8 @@ static void finish(SGLyricsWalk *walk) {
           : everyoneAsked ? @"nothing"
           : [NSString stringWithFormat:@"nothing, %@ never knowing its name; not kept, so the next request asks again",
              [walk.passedOver componentsJoinedByString:@", "]]);
+    // Before the answer goes out, so who saves it can wait for the words; none is in before this has returned.
+    SGLyricsFillWords(trackID, lyrics, query, walk.answers);
     NSArray *waiting = sg_waiting[trackID];
     [sg_waiting removeObjectForKey:trackID];
     for (void (^done)(SGLyricsResult *) in waiting) done(lyrics);
@@ -583,6 +606,8 @@ static void step(SGLyricsWalk *walk) {
     provider.ask(query, ^(SGLyricsResult *fresh) {
         learnFrom(query, fresh);
         noteCredit(fresh);
+        if (fresh.karaokeLines.count || fresh.texts.count) walk.answers[provider.key] = fresh;
+        else if (atomic_load(&sg_failures) == failures) walk.answers[provider.key] = NSNull.null;
         if ([provider.key isEqualToString:SGImportedLRCKey] && (fresh.karaokeLines.count || fresh.texts.count)) walk.saveAs = nil;
         // Instrumental counts as no lines here; a failed request does not, as the server may only be busy.
         if ([provider.key isEqualToString:walk.picked] && !fresh.karaokeLines.count && atomic_load(&sg_failures) == failures) {
@@ -610,7 +635,9 @@ static void step(SGLyricsWalk *walk) {
             return;
         }
         if (betterLines(merged, fresh)) {
-            merged.karaokeLines = fresh.karaokeLines;
+            // As the source gave them: an answer a source keeps can have had its words filled in as a pick.
+            merged.karaokeLines = fresh.givenLines ?: fresh.karaokeLines;
+            merged.own |= fresh.own;
             merged.wordTimed = fresh.wordTimed;
             merged.provider = fresh.provider ?: provider.name;
             if (SGFlag(SGKeyLyricsPreferWordTiming, NO) && SGKaraokeLinesTiming(fresh.karaokeLines) == SGKaraokeTimingLine && walk.index < walk.order.count) {
@@ -619,7 +646,8 @@ static void step(SGLyricsWalk *walk) {
         }
         if (betterTexts(merged, fresh)) {
             merged.starts = fresh.starts;
-            merged.texts = fresh.texts;
+            merged.texts = fresh.givenTexts ?: fresh.texts;
+            merged.own |= fresh.own;
             merged.synced = fresh.synced;
             if (!merged.provider) merged.provider = fresh.provider ?: provider.name;
             // Spotify's page names the source of its own text, which can be another than the lines'.
@@ -660,6 +688,7 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
     walk.query = query;
     walk.merged = [SGLyricsResult new];
     walk.passedOver = [NSMutableArray array];
+    walk.answers = [NSMutableDictionary dictionary];
     walk.failuresAtStart = atomic_load(&sg_failures);
     void (^ask)(void) = ^{
         SGLog(@"lyrics: asking %@ for %@ as \"%@\" by \"%@\", album \"%@\", %lds",
@@ -889,6 +918,12 @@ void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result) {
 id SGLyricsKeptAnswer(NSString *trackID) {
     setUp();
     return sg_kept[trackID];
+}
+
+void SGLyricsEachKept(void (^each)(NSString *trackID, SGLyricsResult *result)) {
+    [sg_kept enumerateKeysAndObjectsUsingBlock:^(NSString *trackID, id kept, BOOL *stop) {
+        if (kept != NSNull.null) each(trackID, kept);
+    }];
 }
 
 void SGLyricsRestoreKept(NSString *trackID, id kept) {

@@ -8,6 +8,26 @@ on:
         required: false
         default: ""
         type: string
+      pixie:
+        description: "Build in Pixie, the download manager (see docs/pixie.md)"
+        default: false
+        type: boolean
+      clover:
+        description: "Build in Clover, shader effects for the player and lyrics (see docs/clover.md)"
+        default: false
+        type: boolean
+      eevee_icons:
+        description: "Add EeveeSpotify's app icons (see docs/eevee-icons.md)"
+        default: false
+        type: boolean
+      upload_method:
+        description: "Where to put the result"
+        default: artifacts
+        type: choice
+        options: [artifacts, filebin, both]
+
+permissions:
+  contents: read
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -18,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
       - name: Check private build configuration
         env:
           IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
@@ -32,7 +53,7 @@ jobs:
             exit 1
           fi
 
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
@@ -55,6 +76,16 @@ jobs:
           curl -fsL --proto '=https' --proto-redir '=https' -o ipa/spotify.ipa -- "$IPA_SOURCE_URL"
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
+      # The runner comes with Rust, without its iOS target.
+      - name: Add Rust's iOS target
+        if: inputs.clover
+        run: rustup target add aarch64-apple-ios
+
+      - env:
+          PIXIE: ${{ inputs.pixie && '1' || '0' }}
+          CLOVER: ${{ inputs.clover && '1' || '0' }}
+          EEVEE_ICONS: ${{ inputs.eevee_icons && '1' || '0' }}
+        run: make release PIXIE="$PIXIE" CLOVER="$CLOVER" EEVEE_ICONS="$EEVEE_ICONS"
       - name: Spotify build identity
         continue-on-error: true
         run: |

@@ -19,6 +19,7 @@
 
 extern const CGFloat SGRHeaderInfoBottom;     // 14, under the content
 extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the picture
+extern const CGFloat SGRHeaderColumn;         // 672, the songs' width in the middle of an iPad's page
 
 // Full bleed covers (issue #98): the album's and the playlist's cover across the top of the page. Off, the cover
 // is the square Spotify lays out above the title, and only an album's animated cover still runs full bleed. On
@@ -30,8 +31,26 @@ BOOL SGRFullBleedCovers(void);
 UIControl *SGRHeaderDownloadControl(UIView *header);
 
 @interface SGRHeaderInfo : UIView
+// Beside the cover on a phone on its side (SGRSideways.h) rather than under it: every line and the row of buttons start at
+// the leading edge, with no inset of their own.
+@property (nonatomic) BOOL leading;
+// There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
+// bar. Called as the page scrolls; nil brings every line back.
+- (void)fadeUnderBarOf:(UIView *)page;
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
+// What a tap on the description does, for one that is the start of a longer text: "More" stands at its end. nil, the
+// default, leaves it as text and its touches to the page.
+@property (nonatomic, copy) void (^aboutAction)(void);
+// The most lines the description takes, 2 until set; 0 is all of it, or none beside a cover (leading) it is too tall for.
+@property (nonatomic) NSInteger aboutLines;
+// What the description adds to the content's height at `width`, the gap over it included; 0 without one.
+- (CGFloat)aboutHeightForWidth:(CGFloat)width;
+// How much of the view's height the page has added for the description, 0 until it has. Pinned content has to fit without it.
+@property (nonatomic) CGFloat aboutRoom;
+// Runs `change`, which hands over a description that came late, and fades it and the length line in where they are. The
+// rest of the block stays put: pinned, it does not wait for the page to make room for the description.
+- (void)fadeInLateText:(void (^)(void))change;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators
 // button -- so a tap on the line opens whoever made it, and several of them open Spotify's own picker.
 // The line keeps its color: it is the page's one piece of secondary text, not a link to be tinted. nil
@@ -78,13 +97,15 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil
 // draws the title again.
 - (void)showTitleImage:(UIImage *)image;
+// The tallest that picture gets, 64 until set; less where a cover ends right above it. Set before the first picture.
+@property (nonatomic) CGFloat titleImageMaxHeight;
 // A long press of the name, or of the picture in its place, shows this menu; nil from the block, or no block, leaves
 // the touch to the page. Set once, before the first touch.
 @property (nonatomic, copy) UIMenu *(^titleMenu)(void);
 // The height the content wants at `width`, from the top of the title to the bottom of the description.
 - (CGFloat)contentHeightForWidth:(CGFloat)width;
 // Where the content starts, from the top; 0 keeps it on the bottom edge. Content that would then run past the
-// bottom goes back on the bottom edge.
+// bottom goes back on the bottom edge, the description aside: its room may come a layout pass after it.
 @property (nonatomic) CGFloat pinnedTop;
 // Kept for the page, which reads them back to tell whether a pass has anything new to hand over: the play color
 // it last handed over, and whether it has found Spotify's buttons' row. The info itself never reads them.

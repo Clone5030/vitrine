@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "SGRActionRow.h"
+#import "SGRSideways.h"
 #import "SGRGlass.h"
 #import "SGRPass.h"
 #import "SGRRestyle.h"
@@ -64,6 +65,8 @@ static UIFont *capsuleFont(void) {
     UIImageView *_glyph;
     UILabel *_title;
     __weak UIImageView *_watchedGlyph;
+    // Spotify's own image, as it was taken: a template copy of it is another object.
+    UIImage *_takenGlyph;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -142,7 +145,8 @@ static UIFont *capsuleFont(void) {
     }
     if (![_glyph.tintColor isEqual:content]) _glyph.tintColor = content;
 
-    if (glyph.image && _glyph.image != glyph.image) {
+    if (glyph.image && _takenGlyph != glyph.image) {
+        _takenGlyph = glyph.image;
         // The first glyph moves the word over and widens the capsule.
         if (!_glyph.image) {
             [self setNeedsLayout];
@@ -161,7 +165,7 @@ static UIFont *capsuleFont(void) {
         _watchedGlyph = glyph;
         __weak SGRPlayCapsule *weakSelf = self;
         __weak UIView *weakSource = source;
-        SGRObserveImage(glyph, ^(UIImageView *view) {
+        SGRObserveImage(glyph, NULL, ^(UIImageView *view) {
             if (weakSelf && weakSource) [weakSelf feedFrom:weakSource];
         });
     }
@@ -188,6 +192,30 @@ static UIFont *capsuleFont(void) {
 @end
 
 #pragma mark - a button standing in for Spotify's
+
+void SGRKeepFlatCircle(UIView *button, BOOL on) {
+    static char kCircleKey, kOnKey;
+    CGFloat side = SGRGlassCircleSize;
+    UIView *circle = objc_getAssociatedObject(button, &kCircleKey);
+    if (!circle) {
+        circle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
+        circle.userInteractionEnabled = NO;
+        circle.layer.cornerRadius = side / 2;
+        objc_setAssociatedObject(button, &kCircleKey, circle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [button insertSubview:circle atIndex:0];
+    }
+    NSNumber *shown = objc_getAssociatedObject(circle, &kOnKey);
+    if (!shown || shown.boolValue != on) {
+        objc_setAssociatedObject(circle, &kOnKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // Dynamic, so Increase Contrast redraws it. The field under it is dark whatever the cover (SGRPalette.h),
+        // so the white glyph stays past 3:1 even on the lighter circle.
+        circle.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+            BOOL high = traits.accessibilityContrast == UIAccessibilityContrastHigh;
+            return [UIColor colorWithWhite:1 alpha:on ? (high ? 0.4 : 0.3) : (high ? 0.2 : 0.12)];
+        }];
+    }
+    circle.center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
+}
 
 // Whether a button that marks "on" with a small dot under its glyph (Encore's shuffle, a 4pt round view it
 // hides while off) is on. `found` says whether the button has such a dot at all.
@@ -219,6 +247,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     NSTimer *_downloadTimer;
     // A two-state glyph drawn for Spotify (add-to, readState): 1 on, 0 off, -1 none drawn.
     NSInteger _stateShown;
+    BOOL _on;   // Spotify's button is on, as a flat circle shows it
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -251,7 +280,9 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         return;
     }
     // A page's Back and ⋯ (and the circles pinned beside them) dimmed as the tab bar's glass is, below iOS 26.
-    if (self.sharedGlass) {
+    if (self.flat) {
+        SGRKeepFlatCircle(self, _on);
+    } else if (self.sharedGlass) {
         ((UIView *)objc_getAssociatedObject(self, &kMirrorGlassKey)).hidden = YES;
     } else {
         UIView *glass = SGRGlassInside(self, &kMirrorGlassKey, SGRGlassCircleSize);
@@ -260,6 +291,13 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     _glyph.frame = CGRectMake(round((bounds.size.width - kMirrorGlyph) / 2), round((bounds.size.height - kMirrorGlyph) / 2),
                               kMirrorGlyph, kMirrorGlyph);
     _download.frame = _glyph.frame;
+}
+
+- (void)sgr_setOn:(BOOL)on {
+    if (!self.flat || on == _on) return;
+    _on = on;
+    self.accessibilityTraits = UIAccessibilityTraitButton | (on ? UIAccessibilityTraitSelected : 0);
+    [self setNeedsLayout];
 }
 
 - (void)setSharedGlass:(BOOL)sharedGlass {
@@ -309,6 +347,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     }
     _download.hidden = NO;
     _glyph.hidden = YES;
+    [self sgr_setOn:NO];
     [_download showState:state progress:progress animated:YES];
 
     NSString *word = source.accessibilityLabel ?: wordIn(source);
@@ -328,22 +367,29 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 // Draws `offSymbol`, or `onSymbol` in the accent color, switching between them in place.
 - (void)sgr_showOn:(BOOL)on off:(NSString *)offSymbol on:(NSString *)onSymbol source:(UIView *)source {
     if (_stateShown != on) {
-        UIImage *image = [UIImage systemImageNamed:on ? onSymbol : offSymbol];
+        // Plain checkmark's are bold, as in the rows, and bounce on a save.
+        BOOL plain = SGRPlainCheckOn() && [onSymbol isEqualToString:@"checkmark"];
+        UIImage *image = plain ? [UIImage systemImageNamed:on ? onSymbol : offSymbol withConfiguration:[UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightBold]]
+                               : [UIImage systemImageNamed:on ? onSymbol : offSymbol];
         BOOL animated = _stateShown >= 0 && self.window && !SGRReduceMotion();
         BOOL first = _stateShown < 0;
         _stateShown = on;
         _takenGlyph = nil;
         _glyph.hidden = NO;
-        if (@available(iOS 17.0, *)) {
+        if (plain) {
+            _glyph.image = image;
+            if (animated && on) SGRBounceCheck(_glyph);
+        } else if (@available(iOS 17.0, *)) {
             if (animated) [_glyph setSymbolImage:image withContentTransition:[NSSymbolReplaceContentTransition replaceDownUpTransition]];
             else _glyph.image = image;
         } else {
             _glyph.image = image;
         }
-        // On is saved or followed, in the accent color, as downloaded is.
-        _glyph.tintColor = on ? SGRAccent() : SGRPrimary();
+        // On is saved or followed, in the accent color, as downloaded is; a flat circle says it by itself.
+        _glyph.tintColor = on && !self.flat ? SGRAccent() : SGRPrimary();
         if (first) [self setNeedsLayout];
     }
+    [self sgr_setOn:on];
     NSString *word = source.accessibilityLabel ?: wordIn(source);
     if (word && ![self.accessibilityLabel isEqualToString:word]) self.accessibilityLabel = word;
     // Nothing is laid out when it changes from elsewhere (the ⋯ sheet), so it is read again as download is.
@@ -429,6 +475,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     // and found without keeps Spotify's colors, which are then all that tells on from off.
     BOOL hasDot = NO;
     BOOL on = self.onGlyphColor && indicatorOn(source, &hasDot);
+    [self sgr_setOn:on];
     UIColor *ownColor = !self.onGlyphColor ? self.glyphColor
                       : hasDot ? (on ? self.onGlyphColor : self.glyphColor ?: SGRPrimary()) : nil;
     if (glyph.image && (_takenGlyph != glyph.image || (ownColor != nil) != (_glyph.image.renderingMode == UIImageRenderingModeAlwaysTemplate))) {
@@ -456,7 +503,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         _watchedGlyph = glyph;
         __weak SGRMirrorButton *weakSelf = self;
         __weak UIView *weakSource = source;
-        SGRObserveImage(glyph, ^(UIImageView *view) {
+        SGRObserveImage(glyph, NULL, ^(UIImageView *view) {
             if (weakSelf && weakSource) [weakSelf feedFrom:weakSource];
         });
     }
@@ -524,6 +571,10 @@ SGRMirrorButton *SGRPinnedMoreRecentButton(void) {
     return sg_moreButton;
 }
 
+void SGRPinnedMoreSpend(void) {
+    sg_moreButton = nil;
+}
+
 @interface SGRPinnedMoreRecorder : NSObject
 @end
 @implementation SGRPinnedMoreRecorder
@@ -570,8 +621,10 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
     UIView *space = window ?: page;
     CGFloat side = SGRGlassCircleSize;
     CGFloat step = (side + kCornerGap) * slot;
-    CGFloat x = leading ? kCornerSide + step : page.bounds.size.width - kCornerSide - side - step;
-    CGFloat y = space.safeAreaInsets.top;
+    BOOL sideways = SGRSideways(page);
+    CGFloat edge = sideways ? SGRSidewaysCornerSide(page) : kCornerSide;
+    CGFloat x = leading ? edge + step : page.bounds.size.width - edge - side - step;
+    CGFloat y = sideways ? SGRSidewaysCornerTop : space.safeAreaInsets.top;
     if (window) {
         // A page a sheet is being presented over, or has just been dismissed from, is moved down and scaled by UIKit
         // for the length of the transition (the presenting view at {16, 47}, then back at {0, 0} with the pinned

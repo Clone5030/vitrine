@@ -14,8 +14,9 @@ NSURL *SAPCreateAudioShareFolder(NSArray<NSURL *> *files,NSString *name,NSString
     if(error)*error=nil;if(!files.count){if(error)*error=@"No album files were exported.";return nil;}
     if(!name.length)name=@"Album";
     name=[[name componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:\n\r\t"]]componentsJoinedByString:@"_"];
+    while([name hasPrefix:@"."])name=[name substringFromIndex:1];
     while([name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>180)name=[name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:name.length-1].location];
-    if([name isEqual:@"."]||[name isEqual:@".."]||!name.length)name=@"Album";
+    if(!name.length)name=@"Album";
     NSFileManager *fm=NSFileManager.defaultManager;
     SAPExportShareLease *lease=[SAPExportShareLease new];lease.root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"PixieShare-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
     NSURL *folder=[lease.root URLByAppendingPathComponent:name isDirectory:YES];NSError *failure=nil;

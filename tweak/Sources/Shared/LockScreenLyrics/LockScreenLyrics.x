@@ -1,5 +1,6 @@
 // Spotify's now playing info passes through with the artist swapped for the current line, and a timer
-// sends it again each time the line changes. Spotify itself only ever sees its own dictionary back.
+// sends it again each time the line changes. Spotify itself only ever sees its own dictionary back. With Artist in the
+// title on, while there is a line the title reads "Song · Artist"; with none, the song and artist are as Spotify has them.
 //
 // The timer runs only while the sound moves, and wakes once for the next time the line can change: the
 // next start or end of a line or word the line shown hangs on. While the player's track is not in yet it
@@ -37,6 +38,8 @@ static dispatch_source_t sg_timer;
 static CFAbsoluteTime sg_due;
 // SGKeyLockScreenTranslation, read at launch.
 static BOOL sg_translation;
+// SGKeyLockScreenArtistInTitle, read at launch.
+static BOOL sg_artistInTitle;
 // The large cover's lyrics are up (Vitrine Addon): the artist stays.
 static BOOL sg_coverLyrics;
 
@@ -94,10 +97,10 @@ static double elapsedAt(NSDictionary *info, CFAbsoluteTime reportedAt, CFAbsolut
     return [info[MPNowPlayingInfoPropertyElapsedPlaybackTime] doubleValue] + rate * (now - reportedAt);
 }
 
-// nil between lines and for a track without synced lyrics, plain text included. Past a line's end by
-// SGKaraokeBreakMs, with the next line at least that far off, the artist comes back. With translations on, a
-// line that has one shows it instead. `wait` is the playback time in seconds until it can change: kTick or kAskAgain
-// while it cannot be worked out yet, negative for not again.
+// nil between lines and for a track without synced lyrics, plain text included. In a break
+// (SGKaraokeInBreak) the artist comes back. With translations on, a line that has one shows it instead. `wait` is
+// the playback time in seconds until it can change: kTick or kAskAgain while it cannot be worked out yet, negative
+// for not again.
 static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wait) {
     *wait = kTick;
     // Only while the large cover's lyrics are switched on and picked: a MediaRemoteUI that went away with them up left the
@@ -146,8 +149,7 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     // A ms on, past the truncation of `position` above.
     if (ms > 0) *wait = (ms + 1) / 1000.0;
     if (index < 0) return nil;
-    BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > SGKaraokeBreakMs;
-    if (position > lines[index].end + SGKaraokeBreakMs && nextFarOff) return nil;
+    if (SGKaraokeInBreak(lines, index, position)) return nil;
     if (sg_translation) SGLyricsSyncSavedTranslationOnce(trackID, lines);
     SGKaraokeLine *line = (sg_translation ? translatedLine(lines[index]) : nil);
     if (!line && SGFlag(SGKeyLyricsRomanised, NO) && SGFlag(SGKeyLyricsRomanisedReplace, NO)) {
@@ -167,11 +169,22 @@ static NSString *lineFor(NSDictionary *info, double elapsed, NSTimeInterval *wai
     return shown;
 }
 
-// Spotify's info with the line in place of the artist, or its own artist for nil. The clock always moves
+// For a line in the artist's row: with sg_artistInTitle, Spotify's info with the artist put after the song's title and
+// taken out of its own row, so it is not there twice; otherwise the info as it is.
+static NSDictionary *withArtistInTitle(NSDictionary *info) {
+    NSString *artist = info[MPMediaItemPropertyArtist], *title = info[MPMediaItemPropertyTitle];
+    if (!sg_artistInTitle || !artist.length || !title.length) return info;
+    NSMutableDictionary *shown = [info mutableCopy];
+    shown[MPMediaItemPropertyTitle] = [NSString stringWithFormat:@"%@ · %@", title, artist];
+    [shown removeObjectForKey:MPMediaItemPropertyArtist];
+    return shown;
+}
+
+// Spotify's info with the line in the artist's place, or as it is with no line. The clock always moves
 // on to `elapsed`: the system takes the elapsed time as now's, so the one Spotify reported a while ago
 // would pull the progress bar back.
 static NSDictionary *withLine(NSDictionary *info, NSString *line, double elapsed) {
-    NSMutableDictionary *shown = [info mutableCopy];
+    NSMutableDictionary *shown = [(line ? withArtistInTitle(info) : info) mutableCopy];
     if (line) shown[MPMediaItemPropertyArtist] = line;
     shown[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(elapsed);
     return shown;
@@ -297,6 +310,7 @@ static void lookNow(void) {
     if (!SGFlag(SGKeyLockScreenLyrics, NO)) return;
     sg_lock = [NSObject new];
     sg_translation = SGFlag(SGKeyLockScreenTranslation, NO);
+    sg_artistInTitle = SGFlag(SGKeyLockScreenArtistInTitle, NO);
     %init;
     // Lines kept for a track, or replaced by better timed ones, can change the line at once.
     [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -306,14 +320,15 @@ static void lookNow(void) {
     // compared on the writing thread and handed to main without waiting only when it moved (AGENTS.md).
     static NSInteger delay;
     delay = SGKaraokeDelayMs();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) {
+    void (^compare)(NSNotification *) = ^(NSNotification *note) {
         SGPrefsChanged();
         NSInteger now = SGKaraokeDelayMs();
         if (now == delay) return;
         delay = now;
         dispatch_async(dispatch_get_main_queue(), ^{ lookNow(); });
-    }];
+    };
+    for (NSNotificationName name in @[NSUserDefaultsDidChangeNotification, SGLyricsDelayDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:compare];
     // The large cover's lyrics coming or going: the artist back at once, or the line.
     static int areaToken;
     notify_register_dispatch(kSGRelayLockGestureArea, &areaToken, dispatch_get_main_queue(), ^(int t) {

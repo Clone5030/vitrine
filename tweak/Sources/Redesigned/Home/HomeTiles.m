@@ -12,19 +12,23 @@
 // 181x48 clips > UIView 181x48 bg=#FFFFFF@0.10 (the fill), then Encore.StackView > AutoLayoutStackView >
 // UIView 173x48 (the row) > UIView {0, 0} 48x48 bg=#000000@0.90 r=4 (the cover's square) > Encore.ImageView >
 // UIImageView 48x48 and the PlaceholderView; then the row's 8pt spacer and the title's stack at x 56.
+//
+// With Glass shortcut tiles on (SGRKeyHomeGlassTiles), the surface is clear and holds a pane of the Kit's glass, and
+// Spotify's fill goes transparent under it. The glass has its own rim, so none is drawn and no tint is worked out.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "Redesigned/Theme/AppLook.h"
 
 // How far the cover sits in from the tile's top, bottom and leading edges, and its corners there (the reference's
 // 37pt covers at 5pt in, with corners of about 6).
 static const CGFloat kInset = 5, kCoverRadius = 6, kCoverRadiusBefore = 4;   // Before: with the Home look off.
-const CGFloat SGRHomeTileRadius = 14;
+CGFloat SGRHomeTileRadius = 14;
 // The glass rim: a hairline of white around the tile, lit at the top and bottom edges and faint along the sides,
 // as the reference's pills are (brightness 178 over a fill of 65 in the first pixel row, none at the sides).
 static const CGFloat kRimAlpha = 0.5, kRimSideShare = 0.3;
 
-static char kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kRimKey;
+static char kGlassKey, kGlassSizeKey, kSurfaceKey, kImageKey, kShownKey, kTitleKey, kMineKey, kPlayingKey, kRimKey;
 static void rim(UIView *surface);
 // The tile's trailing padding, after the title or the playing indicator.
 static const CGFloat kTrailing = 12;
@@ -58,9 +62,29 @@ static SGRTileParts *partsOf(UIView *tile) {
         if ([sub isKindOfClass:UIImageView.class]) parts.cover = (UIImageView *)sub;
     }
     parts.square = holder.superview;
+    // The mod's own surface is a plain view of the tile's size too, and comes first in a tile that had no fill yet.
+    UIView *surface = objc_getAssociatedObject(tile, &kSurfaceKey);
     UIView *first = tile.subviews.firstObject;
+    if (first && first == surface) first = tile.subviews.count > 1 ? tile.subviews[1] : nil;
     if (object_getClass(first) == UIView.class && CGRectEqualToRect(first.frame, tile.bounds)) parts.fill = first;
     return parts;
+}
+
+static BOOL glassTiles(void) {
+    static BOOL on;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ on = SGRHomeLook() && SGHidden(SGRKeyHomeGlassTiles); });
+    return on;
+}
+
+// The pane inside `surface`, at the tile's corners: the Kit makes a capsule, shaped again as its size changes.
+static void glass(UIView *surface) {
+    CGSize size = surface.bounds.size;
+    UIView *pane = SGRGlassCapsuleInside(surface, &kGlassKey, size, NO);
+    NSValue *shaped = objc_getAssociatedObject(pane, &kGlassSizeKey);
+    if (!pane || (shaped && CGSizeEqualToSize(shaped.CGSizeValue, size))) return;
+    SGShapeGlass(pane, SGRHomeTileRadius, NO);
+    objc_setAssociatedObject(pane, &kGlassSizeKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static UIView *surfaceIn(UIView *tile, UIView *fill) {
@@ -69,7 +93,7 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         surface = [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        surface.backgroundColor = untinted();
+        surface.backgroundColor = glassTiles() ? UIColor.clearColor : untinted();
         objc_setAssociatedObject(tile, &kSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (surface.superview != tile) {
@@ -77,7 +101,12 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
         else [tile insertSubview:surface atIndex:0];
     }
     if (!CGRectEqualToRect(surface.frame, tile.bounds)) surface.frame = tile.bounds;
-    if (SGRHomeLook()) rim(surface);
+    if (glassTiles()) {
+        if (fill && fill.alpha != 0) fill.alpha = 0;
+        glass(surface);
+    } else if (SGRHomeLook()) {
+        rim(surface);
+    }
     return surface;
 }
 
@@ -189,7 +218,9 @@ void SGRHomeUnstyleTile(UIView *button) {
     objc_setAssociatedObject(button, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *theirs = SGRFindByIdentifier(button, @"Shortcut.Card.Home.Content.title-internal", &kTitleKey);
     if (theirs.alpha == 0) theirs.alpha = 1;
-    UIView *square = partsOf(button).square;
+    SGRTileParts *parts = partsOf(button);
+    if (glassTiles() && parts.fill.alpha == 0) parts.fill.alpha = 1;
+    UIView *square = parts.square;
     for (UIView *sibling in square.superview.subviews) {
         if (!CGAffineTransformIsIdentity(sibling.transform)) sibling.transform = CGAffineTransformIdentity;
     }
@@ -197,6 +228,7 @@ void SGRHomeUnstyleTile(UIView *button) {
 
 static void tint(UIView *tile, UIView *surface, UIColor *color, BOOL animated) {
     color = color ?: untinted();
+    if (SGRLookNow().tile) color = SGRLookNow().tile(color);
     if ([surface.backgroundColor isEqual:color]) return;
     if (!animated || !tile.window) {
         surface.backgroundColor = color;
@@ -213,6 +245,7 @@ static void refresh(UIView *tile) {
     UIView *surface = surfaceIn(tile, parts.fill);
     inset(square);
     if (SGRHomeLook()) retitle(tile);
+    if (glassTiles()) return;
 
     UIImage *image = cover.image;
     if (!image) {
@@ -251,7 +284,7 @@ void SGRHomeStyleTile(UIView *tile) {
     if (!cover) return;
     __weak UIView *weakTile = tile;
     // The block is replaced on every pass, so a cover taken into another tile tells the tile it is in now.
-    SGRObserveImage(cover, ^(UIImageView *view) {
+    SGRObserveImage(cover, NULL, ^(UIImageView *view) {
         UIView *strongTile = weakTile;
         if (strongTile && [view isDescendantOfView:strongTile]) refresh(strongTile);
     });

@@ -2,6 +2,7 @@
 // (LockScreenMotion.x) and the redesign's player (Redesigned/Player/PlayerMotion.x) alike.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
 #import "AnimatedArtwork.h"
 #import "SGMotionClip.h"
@@ -25,7 +26,24 @@
     _begin = [begin copy];
     _found = [found copy];
     SGAddPlayerStateObserver(self);
+    __weak SGMotionFollower *weakSelf = self;
+    SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) { [weakSelf askService]; });
     return self;
+}
+
+// The headers are there now: the Canvas a walk begun before them could not ask the service for.
+- (void)askService {
+    if (!_walked || _canvas || !SGMotionCanvasOutranks(SGMotionSourceOrder(), _source)) return;
+    NSString *uri = _track;
+    __weak SGMotionFollower *weakSelf = self;
+    SGMotionServiceCanvas(uri, ^(NSURL *canvas) {
+        SGMotionFollower *follower = weakSelf;
+        SPTPlayerState *state = SGPlayerState();
+        if (!canvas || !follower || follower->_canvas || ![uri isEqualToString:follower->_track]
+            || ![uri isEqualToString:SGURIString(state.track.URI)] || [follower->_source isEqualToString:@"canvas"]) return;
+        SGLog(@"motion: the Canvas of %@ asked for once Spotify's first request was seen", uri);
+        [follower walk:state uri:uri canvas:canvas];
+    });
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {

@@ -2,7 +2,8 @@
 
 Each `NAME.png` here becomes an app icon that Appearance > App icon offers. `scripts/add-icons.sh`
 scales it for iPhone and iPad and adds it to Spotify's `Info.plist`; the IPA build (`pipeline.sh`) and the
-simulator build (`sim-build.sh`) both run it.
+simulator build (`sim-build.sh`) both run it. `--eevee-icons` adds EeveeSpotify's
+([docs/eevee-icons.md](../docs/eevee-icons.md)), which are not kept here.
 
 - Square, 1024 × 1024, no transparency.
 - `NAME` is letters, digits, `_` and `-`. An `_` shows as a space in the list.
@@ -27,3 +28,7 @@ page's `palette` address setting replaces them, as hex without `#`. Here they ar
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
       --window-size=1024,1024 --virtual-time-budget=60000 --screenshot=icons/Vitrine_Disco.png \
       "file://$PWD/icons/source/reeded-light.html?render=1&seed=3&palette=ff2bd6,22d3ee,ffd23f"
+
+`source/vitrine-mark.svg` is the mark in one color: the icon's ball sliced by reeded glass, in four
+reeds so it reads at 24pt. The tweak
+draws the same shape in code (`vitrineMark` in `App/ModSettings.x`).

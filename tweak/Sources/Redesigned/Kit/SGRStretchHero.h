@@ -41,6 +41,10 @@ extern const CGFloat SGRStretchHeroDissolve, SGRStretchHeroScrim, SGRStretchHero
 @property (nonatomic, readonly) CGFloat pull;
 // How much taller than restHeight the hero is now: the pull it was last placed for, from its bounds.
 @property (nonatomic, readonly) CGFloat stretch;
+// Where the picture goes on a phone on its side (SGRSideways.h), in the superview: whole, with a cover's corners, no
+// dissolve, no scrim and no stretch. Empty upright, where the hero runs across the page.
+@property (nonatomic) CGRect sidewaysFrame;
+@property (nonatomic, readonly) BOOL sideways;   // whether it has one
 // The page in the one-time clip log line ("album", "artist").
 @property (nonatomic, copy) NSString *logName;
 

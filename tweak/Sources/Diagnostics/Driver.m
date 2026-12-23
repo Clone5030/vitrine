@@ -154,8 +154,10 @@ static NSArray *pair(CGPoint p) {
 
 // A finger down at `from`, moved to `to` over `duration` s at 60 Hz, held still `hold` s, lifted at `to`.
 // With no hold the last move is the lift, so a quick one flings.
-static NSTimeInterval sPress;
+static NSTimeInterval sPress;   // swipe --press, spent by the touch it was given for
 static NSDictionary *finger(CGPoint from, CGPoint to, NSTimeInterval duration, NSTimeInterval hold) {
+    NSTimeInterval press = sPress;
+    sPress = 0;
     requireTouches();
     __block UITouch *touch = nil;
     NSDictionary *down = onMain(^id {
@@ -185,7 +187,7 @@ static NSDictionary *finger(CGPoint from, CGPoint to, NSTimeInterval duration, N
         });
     };
     @try {
-        if (sPress > 0) { pause_(sPress); move(from, UITouchPhaseStationary); }
+        if (press > 0) { pause_(press); move(from, UITouchPhaseStationary); }
         NSUInteger steps = duration > 0 ? MAX(2, (NSUInteger)(duration * 60)) : 0;
         for (NSUInteger i = 1; i <= steps; i++) {
             pause_(1.0 / 60);
@@ -235,7 +237,8 @@ static NSString *textOf(UIView *view) {
     if ([view isKindOfClass:UIButton.class]) return ((UIButton *)view).currentTitle;
     if (![view respondsToSelector:@selector(text)] || [view methodSignatureForSelector:@selector(text)].methodReturnType[0] != '@') return nil;
     id text = ((id (*)(id, SEL))objc_msgSend)(view, @selector(text));
-    return [text isKindOfClass:NSString.class] ? text : nil;
+    // A Mod Settings title wearing "New" ends in the capsule's attachment character.
+    return [text isKindOfClass:NSString.class] ? [text stringByReplacingOccurrencesOfString:@"\uFFFC" withString:@""] : nil;
 }
 
 static BOOL isShown(UIView *view) {

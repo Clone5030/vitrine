@@ -5,6 +5,19 @@
 #import "../download-mock.h"
 #import "Redesigned/Kit/SGRActionRow.h"
 #import "Redesigned/Kit/SGRRestyle.h"
+#import "Core/SGPrefs.h"
+#import "Settings/SGModPage.h"
+#import "Redesigned/Playlist/Playlist.h"
+#import "Redesigned/Library/Library.h"
+
+// No download from the harness: Liked Songs' picture fails to come, so its drawn cover stays.
+@interface MockOffline : NSURLProtocol @end
+@implementation MockOffline
++ (BOOL)canInitWithRequest:(NSURLRequest *)request { return YES; }
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
+- (void)startLoading { [self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]]; }
+- (void)stopLoading {}
+@end
 
 #pragma mark - Spotify's classes, by name
 
@@ -270,24 +283,26 @@ static NSString *creatorPictureState(UIView *root) {
 // more in the row, the play button 80x48 with its 48pt disc at x=16, and LiquidGlass.gradientContainer, the
 // scrim Spotify fades in as the page scrolls. `liked` on the launch line builds it; at 3 s it is scrolled.
 static void buildLikedSongs(UIViewController *page, CGFloat W) {
+    // The room PlaylistLiked.x adds to Spotify's header height on a 402pt screen.
+    const CGFloat room = 215;
     UIViewController *headerVC = [SPTFreeTierPlaylistEncoreHeaderViewController new];
     [page addChildViewController:headerVC];
     UIView *header = headerVC.view;
-    header.frame = CGRectMake(0, -72, W, 310);
+    header.frame = CGRectMake(0, -72, W, 310 + room);
     header.accessibilityIdentifier = @"PL.Header";
     header.backgroundColor = UIColor.clearColor;
     [page.view addSubview:header];
     [headerVC didMoveToParentViewController:page];
 
-    UIView *headerLayout = box(header, UIView.class, CGRectMake(0, 72, W, 238), nil);
+    UIView *headerLayout = box(header, UIView.class, CGRectMake(0, 72, W, 238 + room), nil);
     UIView *clipping = box(headerLayout, UIView.class, headerLayout.bounds, @"_clippingView");
     UIView *background = box(clipping, UIView.class, clipping.bounds, @"_backgroundViewContainer");
     UIView *wash = box(background, UIView.class, background.bounds, nil);
     UIView *gradient = box(wash, _TtC19LegacyUI_ECMCoreKit13GradientView.class, wash.bounds, nil);
     gradient.backgroundColor = [UIColor colorWithRed:0.25 green:0.2 blue:0.7 alpha:1];
     UIView *safeArea = box(clipping, UIView.class, clipping.bounds, @"_safeAreaView");
-    UIView *contentContainer = box(safeArea, UIView.class, CGRectMake(0, -72, W, 310), @"_headerContentContainer");
-    UIView *contentView = box(contentContainer, UIView.class, CGRectMake(0, 72, W, 238), @"_contentViewContainer");
+    UIView *contentContainer = box(safeArea, UIView.class, CGRectMake(0, -72, W, 310 + room), @"_headerContentContainer");
+    UIView *contentView = box(contentContainer, UIView.class, CGRectMake(0, 72, W, 238 + room), @"_contentViewContainer");
     UIView *layout = box(contentView, _TtC28EncoreConsumerMobile_BaseKit19HeaderContentLayout.class, contentView.bounds, nil);
 
     UIView *slot = box(layout, _TtC19LegacyUI_ECMCoreKit19AutoLayoutStackView.class, CGRectMake(178.33, 68, 45.33, 45.33), nil);
@@ -296,7 +311,7 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
     // Loading, the block sits above the icon's slot (so the slot is the lowest child) and moves down after.
     UIView *block = box(layout, UIView.class, CGRectMake(0, 20, 386, 108.67), nil);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        block.frame = CGRectMake(0, 129.33, 386, 108.67);
+        block.frame = CGRectMake(0, 129.33 + room, 386, 108.67);
         [layout setNeedsLayout];
         [layout layoutIfNeeded];
         __block NSUInteger infos = 0;
@@ -346,7 +361,7 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
     box(scrim, UIView.class, scrim.bounds, @"LiquidGlass.GradientView").backgroundColor = [UIColor colorWithRed:0.25 green:0.3 blue:0.9 alpha:1];
 
     UIView *foreground = box(headerLayout, UIView.class, headerLayout.bounds, @"_foregroundViewContainer");
-    UIView *playButton = box(foreground, _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView.class, CGRectMake(322, 182, 80, 48), @"header-play-button");
+    UIView *playButton = box(foreground, _TtC28EncoreConsumerMobile_BaseKit14PlayButtonView.class, CGRectMake(322, 182 + room, 80, 48), @"header-play-button");
     UIControl *condensed = (UIControl *)box(playButton, MockCondensedButton.class, CGRectMake(16, 0, 48, 48), nil);
     condensed.accessibilityLabel = @"Shuffle Play";
     UIImageView *disc = [[UIImageView alloc] initWithFrame:condensed.bounds];
@@ -543,7 +558,26 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
         });
     }
 
+    // `settings` shows the redesign's Library page, with the cards of its Liked Songs colors row.
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"settings"]) {
+        UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:SGRLibrarySettingsPage()];
+        self.window.rootViewController = nav;
+        [self.window makeKeyAndVisible];
+        return YES;
+    }
+
     if ([NSProcessInfo.processInfo.arguments containsObject:@"liked"]) {
+        // `-spotifyglass.redesign.liked.colors <n>` picks the colors; `change` picks Ocean at 8 s with the page open,
+        // as the settings row does, to see the header take it.
+        [NSURLProtocol registerClass:MockOffline.class];
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"change"]) {
+            SGSetInt(SGRKeyLikedColors, 0);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                SGSetInt(SGRKeyLikedColors, 2);
+                SGRLikedSongsCoverChanged();
+                NSLog(@"[harness] liked: colors changed to 2");
+            });
+        }
         buildLikedSongs(page, W);
         [self.window makeKeyAndVisible];
         return YES;

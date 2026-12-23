@@ -80,7 +80,7 @@ Neural Engine; those stay checks for the phone.
   list and hashes are in `Shared/Sing/SGSingModel.m`) into `Library/Application Support/Vitrine/Sing/` of
   `xcrun simctl get_app_container <udid> com.spotify.client data`, set `spotifyglass.sing.model` to 1,
   `spotifyglass.sing` to 1 and `spotifyglass.sing.level` to 0, and relaunch. Its status is "Too slow" (about 2.1 s
-  a window on the CPU, where 1.5 s keeps up): the simulator has no Neural Engine. The `sing:` lines still show
+  a window on the CPU, where 1.75 s keeps up): the simulator has no Neural Engine. The `sing:` lines still show
   the load, the format it takes, the lead and the windows. Remove the model and the three prefs after.
 
 ## Screenshots
@@ -158,7 +158,7 @@ layout.
 - Spotify playing on another device through Connect (a laptop or speaker glyph on the bar) leaves the phone
   a remote. The lock screen's full-screen artwork and anything that needs local audio do nothing then.
 - `sing: the iPhone is hot` means Karaoke holds back on purpose.
-- Karaoke rests (0 windows, its status "As sung") when the vocals are at 1 and Spatial voice is off: nothing to
+- Karaoke rests (0 windows, its status "As sung") when the vocals are at 1 and nothing is on the stage: nothing to
   change. Lower `spotifyglass.sing.level` for a test.
 - A label `find` reports as shown can sit in a card collapsed to 0 pt (the redesign drops every card under the
   player). Check the cell's height in the tree before calling it visible.

@@ -49,7 +49,7 @@ void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)
 
 #pragma mark - a window over everything
 
-// A window of the mod's that hides the whole app under it once it is fully shown (the landscape lyrics,
+// A window of the mod's that hides the whole app under it once it is fully shown (the landscape player,
 // PlayerLandscape.x), or nil. Whatever moves in another window is not seen meanwhile, so it holds still.
 // Setting it posts SGRCoveringWindowDidChangeNotification on the main thread.
 void SGRSetCoveringWindow(UIWindow *window);

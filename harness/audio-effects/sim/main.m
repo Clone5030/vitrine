@@ -16,6 +16,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
 #import "Shared/AudioEffects/AudioEffects.h"
+#import "Shared/Player/SpeedPitch.h"
 
 static const float kAmplitude = 0.25f;
 
@@ -29,6 +30,8 @@ static const float kAmplitude = 0.25f;
 @end
 // Shared/Player/PlayerState.x: no state for SGSetPlayerSpeed to start the mod's clock from.
 SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGReportPlayerStateAgain(void) {}
+void SGNowPlayingSetRate(double rate) {}
 void SGAddPlayerStateObserver(id observer) { (void)observer; }
 // Core/SGLanguage.m: English only, without the translation tables.
 NSString *SGL(NSString *english) { return english; }
@@ -57,6 +60,8 @@ typedef struct { float left, right; UInt32 frames; bool silent; } ProbeCall;
 // One ring per output: [0] the chain the script starts with, [1] the second chain run beside it.
 static ProbeCall sg_calls[2][kProbeCalls];
 static atomic_uint sg_callCount[2];
+// What Music Haptics is given (SGAudioMusicAlone) for the first output: -1 nothing, 0 silence, 1 a sound.
+static atomic_int sg_musicAlone;
 
 static OSStatus probe(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
                       UInt32 frames, AudioBufferList *data) {
@@ -74,6 +79,15 @@ static OSStatus probe(void *refCon, AudioUnitRenderActionFlags *flags, const Aud
     unsigned n = atomic_load(&sg_callCount[which]);
     sg_calls[which][n % kProbeCalls] = (ProbeCall){(float)(left / frames), (float)(right / frames), frames, (*flags & kAudioUnitRenderAction_OutputIsSilence) != 0};
     atomic_store(&sg_callCount[which], n + 1);
+    if (which == 0) {
+        static float alone[4096];
+        BOOL given = SGAudioMusicAlone(timestamp->mHostTime, alone, frames);
+        float most = 0;
+        for (UInt32 i = 0; given && i < frames; i++) most = fmaxf(most, fabsf(alone[i]));
+        atomic_store(&sg_musicAlone, !given ? -1 : most > 0 ? 1 : 0);
+    }
+    // Last in line and measured, so the Mac plays nothing.
+    for (UInt32 i = 0; i < data->mNumberBuffers; i++) memset(data->mBuffers[i].mData, 0, data->mBuffers[i].mDataByteSize);
     return noErr;
 }
 
@@ -118,7 +132,7 @@ static void reportOutput(int which, NSString *what, double wantLeft, double want
 #pragma mark - the output's reader (SGAudioSetOutputReader)
 
 // What AudioEffects.x hands its one reader: the buffer after the effects, mixed to mono. The sine is in one
-// channel only, so the mix is it at half, 6 dB down.
+// channel only, so the mix is it at half, 6 dB down; noise of its own in each channel adds up to 3 dB more.
 static float sg_readerLevels[kProbeCalls];
 static atomic_uint sg_readerCalls;
 static atomic_uint_fast64_t sg_readerRate;
@@ -137,7 +151,7 @@ static void reportReader(double wantLeft, double wantRight) {
     unsigned n = atomic_load(&sg_readerCalls), count = 0;
     double sum = 0;
     for (unsigned i = 0; i < 8 && i < n; i++, count++) sum += sg_readerLevels[(n - 1 - i) % kProbeCalls];
-    double got = count ? 10 * log10(sum / count + 1e-20) : -200, want = MAX(wantLeft, wantRight) - 6.02;
+    double got = count ? 10 * log10(sum / count + 1e-20) : -200, want = 10 * log10((pow(10, wantLeft / 10) + pow(10, wantRight / 10)) / 4);
     BOOL ok = count && (want < -150 ? got < -150 : fabs(got - want) < 0.6);
     if (!ok) sg_failures++;
     NSLog(@"[harness] %@        the reader: %6.1f dB (want %.1f) at %llu Hz, %u calls", ok ? @"  ok  " : @"FAILED", got, want,
@@ -274,6 +288,8 @@ static void check(OSStatus status, const char *what) {
     [AVAudioSession.sharedInstance setCategory:AVAudioSessionCategoryPlayback error:nil];
     [AVAudioSession.sharedInstance setActive:YES error:nil];
     double sine = 20 * log10(kAmplitude / M_SQRT2), nothing = -200, any = NAN;
+    // SGDSPAmbient.m: a uniform noise scaled by 0.107.
+    double noise = 20 * log10(0.107 / sqrt(3));
     NSLog(@"[harness] the sine's level is %.1f dB RMS in the left channel", sine);
     SGDSPSetSwitch(SGKeyDSP, NO);
     SGAudioSetOutputReader(reader);
@@ -294,7 +310,16 @@ static void check(OSStatus status, const char *what) {
         }, @(any), @(any)],
         @[@"the source goes silent, the reverb rings out", ^{ atomic_store(&sg_mute, true); }, @(any), @(any)],
         @[@"reverb off, silent: silence", ^{ SGDSPSetSwitch(SGKeyDSPReverb, NO); }, @(nothing), @(nothing)],
+        @[@"white noise over silence", ^{
+            SGDSPSetNumber(SGKeyDSPAmbientSound, 3);
+            SGDSPSetNumber(SGKeyDSPAmbientLevel, 100);
+            SGDSPSetSwitch(SGKeyDSPAmbient, YES);
+        }, @(noise), @(noise)],
+        @[@"the sleep timer's gain at a half: 6 dB less", ^{ SGPlayerSetGain(0.5f); }, @(noise - 6), @(noise - 6)],
+        @[@"and at 0: silence", ^{ SGPlayerSetGain(0); }, @(nothing), @(nothing)],
         @[@"a convolver file not in the library", ^{
+            SGDSPSetSwitch(SGKeyDSPAmbient, NO);
+            SGPlayerSetGain(1);
             atomic_store(&sg_mute, false);
             SGDSPSetString(SGKeyDSPConvolverFile, @"missing.wav");
             SGDSPSetSwitch(SGKeyDSPConvolver, YES);
@@ -331,6 +356,12 @@ static void check(OSStatus status, const char *what) {
                 unsigned frames, silent;
                 level(3, &left, &right, &frames, &silent);
                 NSLog(@"[harness]        the tail's last renders: left %.1f dB, right %.1f dB, %u of them flagged silent", left, right, silent);
+            }
+            if (label) {
+                int want = [label hasPrefix:@"white noise"] || [label hasPrefix:@"the sleep timer"] || [label hasPrefix:@"and at 0"] ? 0 : -1;
+                int got = atomic_load(&sg_musicAlone);
+                if (got != want) sg_failures++;
+                NSLog(@"[harness] %@        the music alone: %d (want %d)", got == want ? @"  ok  " : @"FAILED", got, want);
             }
             if ([label hasPrefix:@"a convolver file"]) {
                 NSString *error = SGDSPError(SGKeyDSPConvolver);

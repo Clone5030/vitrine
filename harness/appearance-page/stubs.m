@@ -1,8 +1,10 @@
 // What the Logos files hold for the page: the accent colors as Accent.x and SGRAccent.x read them, and the
 // font choice as Fonts.x reads it.
 #import "Core/SGCore.h"
+#import "Settings/SGModPage.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRGlassLook.h"
 #import "Shared/Fonts/Fonts.h"
 
 static NSInteger valid(NSInteger rgb) {
@@ -10,8 +12,11 @@ static NSInteger valid(NSInteger rgb) {
 }
 
 NSInteger SGAccentRGB(void) { NSInteger rgb = valid(SGInt(SGKeyAccent, -1)); return rgb < 0 ? SGSpotifyGreen : rgb; }
-UIColor *SGRAccentColor(void) { return valid(SGInt(SGRKeyAccent, SGRDefaultAccent)) < 0 ? nil : UIColor.redColor; }
+UIColor *SGRAccentColor(void) { NSInteger rgb = valid(SGInt(SGRKeyAccent, SGRDefaultAccent)); return rgb < 0 ? nil : SGColorRGB(rgb); }
 NSInteger SGRAccentRGB(void) { NSInteger rgb = valid(SGInt(SGRKeyAccent, SGRDefaultAccent)); return rgb < 0 ? SGSpotifyGreen : rgb; }
+
+// SGRGlassLook.x's read of the stored style.
+NSInteger SGRGlassStyle(void) { return SGInt(SGRKeyGlassStyle, 0) == 1 ? 1 : 0; }
 
 SGAppFont SGAppFontChosen(void) {
     NSInteger font = SGInt(SGKeyAppFont, SGAppFontSpotify);
@@ -26,7 +31,5 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
     return @[@"Avenir Next", @"Georgia"];
 }
 
-// Redesigned/Pages/ModPageBar.x, the bar below iOS 26 over a page of the mod's on Spotify's stack: none here.
-void SGDressPageBar(UIViewController *page) {}
-void SGUndressPageBar(UIViewController *page) {}
-void SGPlacePageBar(UIViewController *page) {}
+// Theme/LookPictures.m: the App look row, whose pictures the harness does not draw.
+SGModRow *SGRLookRow(void) { return [SGModRow new]; }

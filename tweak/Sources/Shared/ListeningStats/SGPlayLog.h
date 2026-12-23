@@ -38,6 +38,8 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 - (instancetype)initWithPath:(NSString *)path;
 // Every play, read from the file the first time it is asked for.
 @property (nonatomic, readonly) NSArray<SGPlay *> *plays;
+// The same, read off the main thread and not kept. `done` runs on the main queue.
+- (void)read:(void (^)(NSArray<SGPlay *> *plays))done;
 - (void)record:(SGPlay *)play;
 // Waits for the writes record, merge and erase queued: the app is about to exit.
 - (void)flush;

@@ -6,6 +6,8 @@
 #define SGKeyLockScreenLyrics @"spotifyglass.lockScreenLyrics"
 // The line's translation in its place, for lines that already have one (as the Live Activity's Translations).
 #define SGKeyLockScreenTranslation @"spotifyglass.lockScreenLyrics.translation"
+// The artist moved into the title ("Song · Artist"), its own row left to the lines.
+#define SGKeyLockScreenArtistInTitle @"spotifyglass.lockScreenLyrics.artistInTitle"
 
 // Moving artwork with lyrics: the moving artwork clip found for the track `uri`, a local file, which
 // LyricsArtwork.x draws the lines over while that track plays. Main queue.

@@ -1,0 +1,59 @@
+# Clover, shader effects
+
+[Clover](https://github.com/SpyGdev/Clover) by SpyGdev draws moving shader backgrounds behind the redesigned player
+and its lyrics, and can put a shader or a lyrics card on the Lock Screen. It is an optional extra: an IPA has it only
+when you ask for it. It comes with one shader, Prism, and a lyrics card. You bring any others yourself.
+
+It is a dylib of its own, `Shaders.dylib`, injected next to the tweak. The source is a copy of one upstream commit in
+`vendor/clover/`; `vendor/clover/SOURCE.md` names the commit and what differs from upstream.
+
+## Build
+
+**With GitHub Actions.** Tick **Build in Clover** before you press **Run workflow**.
+
+**On a Mac.** Clover's importer translates WGSL shaders with a Rust library, so the build needs
+[Rust](https://rustup.rs) and its iOS target:
+
+    rustup target add aarch64-apple-ios
+    make release CLOVER=1            # with Pixie too: make release CLOVER=1 PIXIE=1
+
+`scripts/pipeline.sh <ipa> --clover` does the same. The first build downloads the crates that
+`vendor/clover/harness/shader-port/wgsl/Cargo.lock` pins, and compiles them in about half a minute. A build without
+Clover needs no Rust and does not touch `vendor/clover/`.
+
+The build stops when Clover and the tweak no longer fit together. The compiler checks the functions and types against
+the tweak's headers (`vendor/clover/build.sh`, `host-types.m`), and `scripts/check-clover.py` looks in the built tweak
+for every function, class, method, ivar and string Clover finds by name. After a rename in the player or the lyrics,
+change the name in `vendor/clover/` too and list it in `SOURCE.md`.
+
+## Use
+
+Mod Settings > Clover, the last row under More.
+
+1. Turn on **Enable Clover** and pick a shader for the player, the lyrics or the Lock Screen. The player and the lyrics
+   need the redesigned look; the Lock Screen needs iOS 26.
+2. **Import shader from Files** takes a Workshop JSON package, a draft ZIP or a Metal file.
+
+While Clover has a Lock Screen pick, it sets Vitrine's own Lock Screen artwork to Off, and puts the old choice back
+when the pick is turned off.
+
+Clover says "Experimental support" and names Vitrine 1.0.0-beta.22 as its reference release. That is upstream's text:
+beta.22 is the version its author tested. "Missing host functions" in the same place means that Clover cannot work
+with this build.
+
+## Cost
+
+The IPA grows by about 1 MB (139.2 to 140.2 MB on Spotify 9.1.90).
+
+A shader draws the whole screen up to 60 times a second for as long as the player or the lyrics show, so it uses
+battery. **Performance** limits it to 20, 30 or 60 frames a second. Low Power Mode and heat pause it. An imported shader
+can be much heavier than Prism.
+
+## Shaders are code
+
+An imported shader runs on the GPU inside Spotify, so import only files from people you trust. The importer takes one
+file of at most 8 MB, unpacks a ZIP in memory and writes only under Spotify's `Documents/ChromaShaders`. Clover has no
+network code. A lyrics card set to **Original** is drawn by WebKit with scripts off and a content policy that blocks
+everything but the card's own styles, fonts and images. Nothing limits how much GPU time or memory a shader asks for:
+a bad one can make Spotify slow or close it. If that happens, pick another in Mod Settings. Clover has no way to
+delete an imported shader.

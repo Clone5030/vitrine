@@ -8,6 +8,8 @@
 //                             popover from the ⋯ that asks every source and lists each as it answers
 //     Lyrics timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps
 //                             of 0.1 and 0.5 s that leave the menu open, shown only for a song with timed lyrics
+//     Lyrics in Picture in Picture   the song's lyrics in the system's small window over other apps
+//                             (Shared/LyricsPiP), shown only for a song with timed lyrics
 //     Download                Pixie's download of the song playing (Shared/Pixie), only while Pixie is loaded
 //
 // The item says under its name what is not as Spotify plays it, so the menu reads as a settings summary.
@@ -17,12 +19,13 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Pixie/PixieDownloads.h"
+#import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
-
-static __weak UIView *sg_moreButton;   // the ⋯ the panels come from
+#import "Redesigned/Theme/PlayerSkin.h"
 
 static UIImage *symbol(NSString *name) {
     return [UIImage systemImageNamed:name];
@@ -47,7 +50,8 @@ static BOOL pitchFollowing(void) {
 }
 
 // One item for the three, which says what is not as Spotify plays it, or Normal.
-static UIAction *soundMenu(void) {
+static UIAction *soundMenu(UIView *anchor) {
+    __weak UIView *from = anchor;
     NSMutableArray<NSString *> *changed = [NSMutableArray array];
     if (SGPlayerSpeedAllowed() && fabs(SGPlayerSpeed() - 1) >= 0.01) [changed addObject:speedText(SGPlayerSpeed())];
     if (SGPlayerPitchAvailable() && !pitchFollowing() && SGPlayerPitch() != 0) [changed addObject:semitonesText(SGPlayerPitch())];
@@ -56,9 +60,9 @@ static UIAction *soundMenu(void) {
                                        handler:^(UIAction *action) {
         if (SGBelowiOS26()) {
             UIViewController *panel = SGPlayerSpeedPitchPanelController();
-            if (SGRDropdownPresentContent(sg_moreButton, panel, panel.preferredContentSize)) return;
+            if (SGRDropdownPresentContent(from, panel, panel.preferredContentSize)) return;
         }
-        SGPlayerShowSpeedPitchPanel(sg_moreButton);
+        SGPlayerShowSpeedPitchPanel(from);
     }];
     open.subtitle = changed.count ? [changed componentsJoinedByString:@", "] : @"Normal";
     return open;
@@ -319,21 +323,22 @@ static NSString *offsetText(NSInteger ms) {
 
 static UIMenuIdentifier const kTimingMenu = @"spotifyglass.lyricsTiming";
 
-// `hold` is the lyrics button's hold the menu opened from, nil for the ⋯'s.
-static UIMenu *lyricsTimingItem(UIContextMenuInteraction *hold) {
+// `more` is the ⋯ the menu opened from, or `hold` the lyrics button's hold.
+static UIMenu *lyricsTimingItem(UIView *more, UIContextMenuInteraction *hold) {
     NSString *track = SGKaraokePlayingTrack();
     if (!SGLyricsEnabled() || !track.length || [sheetKind() isEqualToString:@"episode"]) return nil;
     if (SGKaraokeLinesTiming(SGKaraokeLinesForTrack(track)) == SGKaraokeTimingNone) return nil;
     BOOL held = hold != nil;
     __weak UIContextMenuInteraction *weakHold = hold;
+    __weak UIView *weakMore = more;
     // The menu is the song's it opened on: a change after the song has changed moves nothing. The menu stays up
     // after one, so what it says of the offset is put right in the menu it opened from.
     void (^change)(NSInteger) = ^(NSInteger ms) {
         if (![track isEqualToString:SGKaraokePlayingTrack()]) return;
         SGLyricsSetTrackOffsetMs(track, ms);
-        UIContextMenuInteraction *shown = held ? weakHold : SGRSystemMenuFront(sg_moreButton).contextMenuInteraction;
+        UIContextMenuInteraction *shown = held ? weakHold : SGRSystemMenuFront(weakMore).contextMenuInteraction;
         [shown updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
-            return [visible.identifier isEqualToString:kTimingMenu] ? lyricsTimingItem(weakHold) ?: visible : visible;
+            return [visible.identifier isEqualToString:kTimingMenu] ? lyricsTimingItem(weakMore, weakHold) ?: visible : visible;
         }];
     };
     NSMutableArray<UIAction *> *actions = [NSMutableArray array];
@@ -431,15 +436,23 @@ static UIMenu *playerBackgroundMenu(void) {
     return menu;
 }
 
-static NSArray<UIMenuElement *> *playerItems(void) {
-    NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu()];
+static NSArray<UIMenuElement *> *playerItems(UIView *more) {
+    NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
     [items addObject:playerBackgroundMenu()];
-    UIAction *lyrics = lyricsSourceItem(sg_moreButton);
+    UIAction *lyrics = lyricsSourceItem(more);
     if (lyrics) [items addObject:lyrics];
-    UIMenu *timing = lyricsTimingItem(nil);
+    UIMenu *timing = lyricsTimingItem(more, nil);
     if (timing) [items addObject:timing];
+    UIAction *pip = SGLyricsPiPAction();
+    if (pip) [items addObject:pip];
     UIMenuElement *download = downloadItem();
     if (download) [items addObject:download];
+    UIAction *device = SGRPlayerSkinDeviceItem();
+    if (device) [items addObject:device];
+    if (SGSponsorBlockContributeAvailable()) {
+        [items addObject:[UIAction actionWithTitle:@"SponsorBlock" image:symbol(@"shield.lefthalf.filled") identifier:nil
+                                           handler:^(__unused UIAction *action) { SGSponsorBlockShowContribute(); }]];
+    }
     return items;
 }
 
@@ -455,7 +468,7 @@ static NSArray<UIMenuElement *> *playerItems(void) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
     UIAction *source = lyricsSourceItem(interaction.view);
     if (source) [items addObject:source];
-    UIMenu *timing = lyricsTimingItem(interaction);
+    UIMenu *timing = lyricsTimingItem(nil, interaction);
     if (timing) [items addObject:timing];
     if (!items.count) return nil;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
@@ -481,13 +494,31 @@ static NSString *sheetKind(void) {
     return parts.count > 2 ? parts[1] : @"";
 }
 
+// Whether the ⋯ laid out last is the AI DJ's, whose sheet the landscape player's ⋯ opens then.
+static BOOL sg_djMenu;
+
+static void watch(UIView *button, UIAction *(^extra)(void), SGRMenuKind kind) {
+    __weak UIView *more = button;
+    SGRSystemMenuWatch(button, ^NSArray<UIMenuElement *> *{
+        NSArray<UIMenuElement *> *items = playerItems(more);
+        return extra ? [@[extra()] arrayByAddingObjectsFromArray:items] : items;
+    }, kind);
+}
+
 void SGRPlayerMenuWatch(UIView *button) {
-    sg_moreButton = button;
-    SGRSystemMenuWatch(button, ^NSArray<UIMenuElement *> *{ return playerItems(); }, ^NSString *{ return sheetKind(); });
+    sg_djMenu = NO;
+    watch(button, nil, ^NSString *{ return sheetKind(); });
 }
 
 // The AI DJ's sheet has rows of its own (feedback, language, voice), so it is kept apart from a song's.
 void SGRDJPlayerMenuWatch(UIView *button) {
-    sg_moreButton = button;
-    SGRSystemMenuWatch(button, ^NSArray<UIMenuElement *> *{ return playerItems(); }, ^NSString *{ return @"dj"; });
+    sg_djMenu = YES;
+    watch(button, nil, ^NSString *{ return @"dj"; });
+}
+
+void SGRPlayerLandscapeMenuWatch(UIView *button, void (^turnBack)(void)) {
+    watch(button, ^UIAction *{
+        return [UIAction actionWithTitle:SGL(@"Exit Full Screen") image:symbol(@"arrow.down.right.and.arrow.up.left") identifier:nil
+                                 handler:^(__unused UIAction *action) { turnBack(); }];
+    }, ^NSString *{ return sg_djMenu ? @"dj" : sheetKind(); });
 }

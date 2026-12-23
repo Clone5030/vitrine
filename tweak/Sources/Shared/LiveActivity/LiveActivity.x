@@ -51,8 +51,6 @@ typedef NS_ENUM(NSInteger, SGLiveActivityTab) {
 // The longest wait in front, and while the cover is not read yet. Polling the lyrics four times a second
 // woke a locked phone 240 times a minute; the line now wakes it only when it turns over.
 static const NSTimeInterval kLooseTick = 1;
-// Past a line's sung end by this much, with the next line at least this far off, the line gives way to a note.
-static const NSInteger kBreakMs = 4000;
 // Seconds between attempts to start one, so a refused request (activities turned off) is not retried every tick.
 static const NSTimeInterval kStartRetry = 10;
 // A card that has not changed for this long is sent again, so its stale date (the bridge's staleAfter,
@@ -200,12 +198,14 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     if (lines && SGFlag(SGKeyLiveActivityTranslation, NO)) SGLyricsSyncSavedTranslationOnce(trackID, lines);
     *none = !lines && [sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID);
     NSInteger position = SGKaraokePositionMs();
-    if (position >= 0 && !SGPlayerState().isPaused) position += kRenderLeadMs;
-    if (position >= 0) position -= SGKaraokeDelayMs();
+    BOOL known = position >= 0;
+    if (known && !SGPlayerState().isPaused) position += kRenderLeadMs;
+    // Below 0 at a track's start under a long delay, where the first line's wake is still to be armed.
+    if (known) position -= SGKaraokeDelayMs();
     // With two voices at once, the one that came in first, and the one singing over it as the next.
     NSInteger index = SGKaraokeLeadLine(lines, position);
     // Only the lyrics follow the song line by line, and only while it plays; the bar runs by itself from its dates.
-    if (lines && position >= 0 && !SGPlayerState().isPaused) *changeMs = SGKaraokeMsToChange(lines, position, -1);
+    if (lines && known && !SGPlayerState().isPaused) *changeMs = SGKaraokeMsToChange(lines, position, -1);
     BOOL replace = SGFlag(SGKeyLyricsRomanised, NO) && SGFlag(SGKeyLyricsRomanisedReplace, NO);
     BOOL japanese = replace && SGLyricsLooksJapanese(lines);
     if (index + 1 < (NSInteger)lines.count) {
@@ -218,8 +218,7 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     if (index < 0) return @"♪";
     SGKaraokeLine *current = lines[index];
     if (replace) current = SGLyricsRomanisedLine(current, japanese) ?: current;
-    BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > kBreakMs;
-    if (position > current.end + kBreakMs && nextFarOff) return @"♪";
+    if (SGKaraokeInBreak(lines, index, position)) return @"♪";
     *translation = current.translation;
     return SGKaraokeLineText(current);
 }
@@ -390,7 +389,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     if (duration > 0 && position >= 0) {
         // The bar runs by the clock, so at another speed the track's times are scaled to it: the start then stays
         // where it is as the track plays, and is not sent again every few seconds.
-        double played = position / 1000.0, speed = SGPlayerSpeed() > 0 ? SGPlayerSpeed() : 1;
+        double played = position / 1000.0, speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
         trackStart = [NSDate dateWithTimeIntervalSinceNow:-played / speed];
         trackStart = [NSDate dateWithTimeIntervalSince1970:round(trackStart.timeIntervalSince1970)];
         // Playing, the start only moves on a seek or a new track; paused, it creeps on with the clock and
@@ -629,6 +628,10 @@ void SGSetLiveActivityEnabled(BOOL on) {
             [center addObserverForName:SGLyricsTranslationsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{ tickSoon(); });
             }];
+            // A song with a speed of its own, whose bar runs at that one, and an output with a delay of its own.
+            for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification]) {
+                [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { tickSoon(); }];
+            }
             // The card's intents post from a background thread. With a queue, the post would wait for main, which
             // waits on Spotify's core at a launch in the background: no queue, and on to main without waiting.
             [center addObserverForName:@"SGLiveActivityPlay" object:nil queue:nil usingBlock:^(NSNotification *note) {

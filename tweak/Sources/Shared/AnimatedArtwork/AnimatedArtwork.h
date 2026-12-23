@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, SGLockArtwork) {
 };
 // Off below iOS 26, which has no animated artwork on the lock screen.
 SGLockArtwork SGLockScreenArtwork(void);
+NSString *SGLockScreenArtworkSummary(void);   // the choice's name, beside the root page's row
 // Below iOS 26 with a jailbreak: the song's Canvas, or Apple Music's animated cover, in place of the lock screen's own
 // large cover (a tap on its player's cover opens it), by Vitrine Addon in SpringBoard (Shared/Haptics/SGHapticRelay.h).
 // Off until switched on.
@@ -48,6 +49,9 @@ static inline BOOL SGLockArtworkShowsLyrics(SGLockArtwork artwork) {
 // choice the star left, to go back to.
 #define SGKeyLockScreenStar @"spotifyglass.lockscreen.star"
 #define SGKeyLockScreenStarBack @"spotifyglass.lockscreen.star.back"
+// Called just before a write to the star's switch or the artwork: like and dislike buttons switched on are forced off
+// or left on at launch, so that part of the change waits for a restart (SGRestartWillChange). Main thread.
+void SGLockScreenStarWillChange(void);
 // Off until switched on: download in Low Data Mode too.
 #define SGKeyMotionLowData @"spotifyglass.motion.lowdata"
 
@@ -60,6 +64,11 @@ typedef NS_ENUM(NSInteger, SGMotionShape) {
 // `pixels` is the width it is shown at; the closest stream at or above it is downloaded.
 void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels,
                         void (^done)(NSURL *file));
+
+// The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil. Asked in one
+// pass with SGMotionAlbumCover, the two share one search. Kept for the launch. `done` runs on the main queue.
+@class SGAlbumAbout;
+void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about));
 
 // The editions of the album that have an animated cover of their own, by the catalog's names (Midnights, Midnights
 // (3am Edition)), or nil when the catalog could not be asked. One search each call, so call it for a person's choice
@@ -90,6 +99,9 @@ BOOL SGMotionAppleMusicOn(void);
 // The track's Canvas video as its metadata names it (canvas.url, of a canvas.type that is a video, under either
 // name), or nil.
 NSURL *SGMotionCanvasIn(NSDictionary *metadata);
+// The track's Canvas video as Spotify's Canvas service names it, or nil; nil too before Spotify's first request, whose
+// headers it takes. An answer is kept for the launch. Main queue.
+void SGMotionServiceCanvas(NSString *uri, void (^done)(NSURL *canvas));
 // The first clip the order finds for the track `uri`, as a local file, or nil, and the key of the source it
 // came from. `canvas` is the track's Canvas video, nil when its metadata names none, and then Spotify's
 // Canvas service is asked for it. Main queue.
@@ -99,8 +111,9 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
 // Follows the player for one user of moving artwork, the lock screen or the redesign's player
 // (SGMotionFollower.m). Each track's sources are walked once, and again when its Canvas turns up in a later
 // state, as it does on a skip, where Spotify reports the track before its extended metadata, unless the clip
-// showing came from a source above Canvas. `begin` runs as a walk starts, to take the last clip off, and
-// says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
+// showing came from a source above Canvas. A track walked before Spotify's first request, as at launch, has
+// its Canvas asked of the service once that request is seen. `begin` runs as a walk starts, to take the last
+// clip off, and says whether to walk at all; `found` gets the walk's clip, nil for none, and never runs for a walk a newer
 // one overtook. Once a walk has ended, the next track's clip is fetched ahead. Main queue.
 @class SPTPlayerState;
 @interface SGMotionFollower : NSObject

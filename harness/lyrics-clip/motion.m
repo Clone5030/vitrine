@@ -285,7 +285,7 @@ int motionMain(NSURL *out, int argc, char **argv) {
     for (int i = 0; i < argc; i++) [videos addObject:[NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[i]]]];
 
     // The lyrics clip as it is, Animated, for the Mac-to-phone ratio: the phone wrote 96 such frames in about 4 s.
-    CGImageRef plain = SGLyricsClipBackdrop(NULL, SGLyricsClipSize(904));
+    CGImageRef plain = SGLyricsClipBackdrop(NULL, SGLyricsClipSize(904), SGLyricsClipAnimated);
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     SGLyricsClipWrite([out URLByAppendingPathComponent:@"animated.mp4"], plain, @"Hold on", @"we're almost there", SGLyricsClipSize(904), SGLyricsClipAnimated);
     double animatedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000;

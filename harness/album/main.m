@@ -46,6 +46,20 @@
 @interface MockEncoreButton : UIControl @end
 @implementation MockEncoreButton @end
 
+// Placed by frame, so the stack arranges nothing, but it says what it holds as Spotify's does.
+@interface MockColumn : UIStackView @end
+@implementation MockColumn
+- (NSArray<UIView *> *)arrangedSubviews { return self.subviews; }
+@end
+
+// `fling` holds the list decelerating, which nothing else in the harness can.
+@interface MockContainerScrollView : UIScrollView
+@property (nonatomic) BOOL flung;
+@end
+@implementation MockContainerScrollView
+- (BOOL)isDecelerating { return self.flung || super.isDecelerating; }
+@end
+
 #pragma mark - building the tree
 
 static UIView *box(UIView *parent, Class cls, CGRect frame, NSString *identifier) {
@@ -215,6 +229,8 @@ static NSString *trailingLabel(UIView *root) {
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     CGFloat W = self.window.bounds.size.width, H = self.window.bounds.size.height;
+    // `sideways`: the page as wide as a small phone on its side, with the app's landscape switch on.
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"sideways"]) W = 667;
 
     UIViewController *root = [UIViewController new];
     root.view.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
@@ -223,25 +239,31 @@ static NSString *trailingLabel(UIView *root) {
     UIView *page = box(root.view, _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView.class,
                        CGRectMake(0, 0, W, H), @"CreativeWorkPlatform.CreativeWorkTemplateView");
 
+    // `long`: a title on two lines, and the header a line taller, as Spotify's own title row makes it.
+    BOOL longTitle = [NSProcessInfo.processInfo.arguments containsObject:@"long"];
+    CGFloat line = longTitle ? 26 : 0;
+    // `wrap`: a title that is one line in Spotify's narrower font and two in the redesign's.
+    BOOL wraps = [NSProcessInfo.processInfo.arguments containsObject:@"wrap"];
+
     // Spotify's color wash behind the header, the height of the header at rest.
-    UIView *wash = box(page, _TtCO19LegacyUI_ECMCoreKit5Views10HeaderView.class, CGRectMake(0, 0, W, 486.67), nil);
+    UIView *wash = box(page, _TtCO19LegacyUI_ECMCoreKit5Views10HeaderView.class, CGRectMake(0, 0, W, 486.67 + line), nil);
     UIView *gradient = box(wash, _TtC19LegacyUI_ECMCoreKit12GradientView.class, wash.bounds, nil);
     // The color Spotify read off the whole cover, down to its base surface.
     ((CAGradientLayer *)gradient.layer).colors = @[(id)[UIColor colorWithRed:0.29 green:0.22 blue:0.62 alpha:1].CGColor,
                                                    (id)[UIColor colorWithRed:0.07 green:0.07 blue:0.07 alpha:1].CGColor];
 
     UIView *tab = box(page, UIView.class, CGRectMake(0, 0, W, H), @"CreativeWorkPlatform.Tab");
-    UIScrollView *scroll = (UIScrollView *)box(tab, UIScrollView.class, CGRectMake(0, 0, W, H), @"PCFFTabLayoutViewController.containerScrollView");
+    UIScrollView *scroll = (UIScrollView *)box(tab, MockContainerScrollView.class, CGRectMake(0, 0, W, H), @"PCFFTabLayoutViewController.containerScrollView");
     // Spotify's starts its content at the very top of the page, under the status bar.
     scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     UIStackView *stack = (UIStackView *)box(scroll, UIStackView.class, CGRectMake(0, 0, W, 2200), nil);
 
-    UIView *headerElement = box(stack, UIView.class, CGRectMake(0, 0, W, 486.67), @"CreativeWorkPlatform.Header");
+    UIView *headerElement = box(stack, UIView.class, CGRectMake(0, 0, W, 486.67 + line), @"CreativeWorkPlatform.Header");
     UIView *header = box(headerElement, UIView.class, headerElement.bounds, @"CreativeWorkPlatform.Components.UI.CreativeWorkHeader");
-    UIView *inset = box(header, UIView.class, CGRectMake(0, 78, W, 400.67), nil);
-    UIStackView *outer = (UIStackView *)box(inset, UIStackView.class, inset.bounds, nil);
+    UIView *inset = box(header, UIView.class, CGRectMake(0, 78, W, 400.67 + line), nil);
+    UIStackView *outer = (UIStackView *)box(inset, MockColumn.class, inset.bounds, nil);
 
-    UIView *topGroup = box(outer, UIView.class, CGRectMake(0, 0, W, 321.33), nil);
+    UIView *topGroup = box(outer, UIView.class, CGRectMake(0, 0, W, 321.33 + line), nil);
     UIStackView *groupStack = (UIStackView *)box(topGroup, UIStackView.class, topGroup.bounds, nil);
 
     UIView *artRow = box(groupStack, UIView.class, CGRectMake(0, 0, W, 248), nil);
@@ -255,10 +277,10 @@ static NSString *trailingLabel(UIView *root) {
     [cover addSubview:coverPicture];
     box(groupStack, UIView.class, CGRectMake(0, 256, 0, 0), nil);
 
-    _titleBlock = box(groupStack, UIView.class, CGRectMake(0, 264, 215.33, 57.33), nil);
+    _titleBlock = box(groupStack, UIView.class, CGRectMake(0, 264, 215.33, 57.33 + line), nil);
     _titleStack = box(_titleBlock, UIStackView.class, CGRectMake(16, 0, 183.33, 57.33), nil);
     label(_titleStack, CGRectZero, @"", 17, UIColor.whiteColor, @"CreativeWorkPlatform.Components.UI.PreTitleRow");
-    label(_titleStack, CGRectMake(0, 0, 183.33, 25.33), @"Hurry Up Tomorrow", 21, UIColor.whiteColor,
+    label(_titleStack, CGRectMake(0, 0, 183.33, 25.33), longTitle ? @"Hurry Up Tomorrow (Expanded Anniversary Edition, Remastered)" : wraps ? @"The Rise and Fall of a Midwest Princess" : @"Hurry Up Tomorrow", 21, UIColor.whiteColor,
           @"CreativeWorkPlatform.Components.UI.TitleRow");
     UIView *parentElement = box(_titleStack, UIView.class, CGRectMake(0, 33.33, 96, 24), nil);
     UIView *parentRow = box(parentElement, MockEncoreButton.class, parentElement.bounds, @"CreativeWorkPlatform.Components.UI.ParentRow");
@@ -291,7 +313,7 @@ static NSString *trailingLabel(UIView *root) {
     });
     label(parentRow, CGRectMake(32, 4.33, 72, 15.33), @"The Weeknd", 11, UIColor.whiteColor, @"Encore.Label");
 
-    UIView *bottomGroup = box(outer, UIView.class, CGRectMake(0, 329.33, W, 71.33), nil);
+    UIView *bottomGroup = box(outer, UIView.class, CGRectMake(0, 329.33 + line, W, 71.33), nil);
     UIStackView *bottomStack = (UIStackView *)box(bottomGroup, UIStackView.class, bottomGroup.bounds, nil);
 
     UIView *metaWrap = box(bottomStack, UIView.class, CGRectMake(0, 0, W, 15.33), nil);
@@ -331,7 +353,7 @@ static NSString *trailingLabel(UIView *root) {
     }
 
     _listView = box(stack, _TtC32CreativeWorkPlatform_TemplateKit28CreativeWorkTemplateListView.class,
-                    CGRectMake(0, 486.67, W, 700), nil);
+                    CGRectMake(0, 486.67 + line, W, 700), nil);
     _listView.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
     UIView *collection = box(_listView, UIView.class, _listView.bounds, nil);
     collection.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
@@ -530,7 +552,86 @@ static NSString *trailingLabel(UIView *root) {
     [condensed addSubview:disc];
 
     [self.window makeKeyAndVisible];
+    // Spotify's header is as tall as its column measures, margins and all: the note's room (applyNoteRoom) makes it taller
+    // and the list under it starts lower. The mock's frames are fixed, so they are moved by hand.
+    CGFloat rest = 486.67 + line;
+    for (int i = 1; i < 28; i++) at(i * 0.25, ^{
+        CGFloat room = outer.layoutMarginsRelativeArrangement ? outer.directionalLayoutMargins.bottom : 0;
+        if (fabs(header.bounds.size.height - rest - room) < 0.5) return;
+        for (UIView *grown in @[headerElement, header, wash]) {
+            CGRect frame = grown.frame;
+            frame.size.height = rest + room;
+            grown.frame = frame;
+        }
+        CGRect list = self->_listView.frame;
+        list.origin.y = rest + room;
+        self->_listView.frame = list;
+        NSLog(@"[harness] header %.0fpt taller for the note", room);
+    });
+    // The title stays where it is as the note comes, before the header has its room and after.
+    __block CGFloat titleTop = -1;
+    for (int i = 6; i < 120; i++) at(i * 0.05, ^{
+        UIView *info = nil;
+        for (UIView *sub in header.subviews) if ([NSStringFromClass(sub.class) isEqualToString:@"SGRHeaderInfo"]) info = sub;
+        UILabel *name = [info valueForKey:@"_title"], *note = [info valueForKey:@"_about"];
+        if (!name || fabs(name.frame.origin.y - titleTop) < 0.5) return;
+        titleTop = name.frame.origin.y;
+        NSLog(@"[harness] title at %.0f, note %@", titleTop, note.hidden ? @"not in" : @"in");
+    });
+    // Where the title and the note end up, against the header and the first song.
+    for (NSNumber *when in @[@4, @7.2]) at(when.doubleValue, ^{
+        UIView *info = nil;
+        for (UIView *sub in header.subviews) if ([NSStringFromClass(sub.class) isEqualToString:@"SGRHeaderInfo"]) info = sub;
+        UILabel *name = [info valueForKey:@"_title"], *note = [info valueForKey:@"_about"];
+        UIView *play = [info valueForKey:@"_play"];
+        NSLog(@"[harness] at %@s: name %.0f, Play %.0f, note %@, header %.0f, first song %.0f on the screen", when,
+              CGRectGetMinY([name convertRect:name.bounds toView:header]), CGRectGetMinY([play convertRect:play.bounds toView:header]),
+              note.hidden ? @"none" : [NSString stringWithFormat:@"to %.0f", CGRectGetMaxY([note convertRect:note.bounds toView:header])],
+              header.bounds.size.height, [self->_listView convertPoint:CGPointZero toView:nil].y);
+    });
+    // `past`: scrolled to the songs at 3 s, before the note comes at 4.8 s. With `fling` the list is still moving then, and
+    // comes to rest at 6 s.
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"past"]) {
+        at(3, ^{ scroll.contentOffset = CGPointMake(0, 600); });
+        if ([NSProcessInfo.processInfo.arguments containsObject:@"fling"]) {
+            at(4.5, ^{ ((MockContainerScrollView *)scroll).flung = YES; });
+            at(5.9, ^{ NSLog(@"[harness] still moving: offset %.0f, header %.0f", scroll.contentOffset.y, header.bounds.size.height); });
+            at(6, ^{ ((MockContainerScrollView *)scroll).flung = NO; });
+        }
+    }
     if (downloads) downloadScript();
+    // `scroll`: the page part way up. `pull`: pulled down past its top. `slide`: the CD cover's slide run again at
+    // 5 s and held a tenth of a second in. The log says whether it ran when the page opened.
+    NSArray<NSString *> *launch = NSProcessInfo.processInfo.arguments;
+    UIView *(^hero)(void) = ^UIView *{
+        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root.view];
+        while (queue.count) {
+            UIView *v = queue.firstObject;
+            [queue removeObjectAtIndex:0];
+            if ([NSStringFromClass(v.class) isEqualToString:@"SGRAlbumHero"]) return v;
+            [queue addObjectsFromArray:v.subviews];
+        }
+        return nil;
+    };
+    for (NSNumber *when in @[@0.4, @3]) {
+        at(when.doubleValue, ^{
+            UIView *disc = [hero() valueForKey:@"_disc"];
+            NSLog(@"[harness] disc at %@s: %@, slide %@, tilt effects %lu", when, disc ? NSStringFromCGRect(disc.frame) : @"none",
+                  [disc.layer animationForKey:@"slide"] ? @"running" : @"none", (unsigned long)disc.subviews.lastObject.motionEffects.count);
+        });
+    }
+    if ([launch containsObject:@"slide"]) at(5, ^{
+        UIView *shown = hero();
+        [shown setValue:@NO forKey:@"_discSlid"];
+        [shown setNeedsLayout];
+        [shown layoutIfNeeded];
+        CALayer *disc = ((UIView *)[shown valueForKey:@"_disc"]).layer;
+        CFTimeInterval begin = [disc animationForKey:@"slide"].beginTime;
+        disc.speed = 0;
+        disc.timeOffset = begin + 0.1;
+    });
+    CGFloat offset = [launch containsObject:@"scroll"] ? 150 : [launch containsObject:@"pull"] ? -110 : 0;
+    if (offset) at(4.5, ^{ scroll.contentOffset = CGPointMake(0, offset); });
     if ([NSProcessInfo.processInfo.arguments containsObject:@"separate-controls"]) {
         at(2, ^{
             SGRMirrorButton *download = (SGRMirrorButton *)SGRFindByIdentifier(root.view, @"Vitrine.Header.Download", NULL);
@@ -679,7 +780,7 @@ static NSString *trailingLabel(UIView *root) {
         [cell layoutIfNeeded];
         y += answer.size.height;
     }
-    _listView.frame = CGRectMake(0, 486.67, width, y + 24);
+    _listView.frame = CGRectMake(0, CGRectGetMinY(_listView.frame), width, y + 24);
     _listView.subviews.firstObject.frame = _listView.bounds;
     UIScrollView *scroll = (UIScrollView *)_listView.superview.superview;
     if ([scroll isKindOfClass:UIScrollView.class]) scroll.contentSize = CGSizeMake(width, CGRectGetMaxY(_listView.frame));
@@ -691,6 +792,7 @@ static NSString *trailingLabel(UIView *root) {
 // Before every %ctor, so the redesign's gate reads on.
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
+    [NSUserDefaults.standardUserDefaults setBool:[NSProcessInfo.processInfo.arguments containsObject:@"sideways"] forKey:@"spotifyglass.redesign.landscape"];
 }
 
 int main(int argc, char *argv[]) {

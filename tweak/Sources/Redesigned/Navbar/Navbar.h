@@ -1,7 +1,7 @@
 // The redesign's navbar: the glass tab bar (TabBar.x) over Spotify's own, composed from its own list
 // (Navbar.x, NavbarLayout.m), which the redesign keeps apart from the native look's: an ordered list of
 // entries, each a dictionary. An entry with a URI is a tab of the mod's own; one without names
-// one of Spotify's, by the label under its icon. No list at all is Spotify's order, all shown.
+// one of Spotify's, by its identity (Shared/Navigation/StockTabs.h). No list at all is Spotify's order, all shown.
 #import <UIKit/UIKit.h>
 
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
@@ -25,10 +25,10 @@ extern NSString *const SGRNavbarIcon;    // NSString, an SPTEncoreIcon class met
                                          // on one of Spotify's tabs, the icon that replaces its glyph
 extern NSString *const SGRNavbarIconSet; // NSString, SGTabIconSetSymbols when the icon is an SF Symbol; none is Encore
 extern NSString *const SGRNavbarCustomTitle; // NSString, one of Spotify's tabs only: the name that replaces its label
-// The name under a tab: the custom one on one of Spotify's tabs that has one, else SGRNavbarTitle.
+// The name under a tab: SGRNavbarTitle, or on one of Spotify's tabs the custom one, else the one Spotify has now.
 NSString *SGRNavbarShownTitle(NSDictionary *entry);
-// The entry of the bar's list that carries the rename and icon of one of Spotify's tabs, found by the label it is
-// named after. Nil with the custom bar off, or when the list does not name the tab.
+// The entry of the bar's list that carries the rename and icon of one of Spotify's tabs, found by its
+// identity. Nil with the custom bar off, or when the list does not name the tab.
 NSDictionary *SGRNavbarStockEntry(NSString *ident);
 extern NSString *const SGRNavbarHidden;  // NSNumber
 NSArray<NSDictionary *> *SGRNavbarLayout(void);
@@ -50,6 +50,9 @@ void SGRMigrateNavbarSplit(void);
 // Spotify's own tabs in Spotify's order, as Navbar.x last saw them on the bar.
 NSArray<NSString *> *SGRNavbarStock(void);
 void SGRSetNavbarStock(NSArray<NSString *> *stock);
+// The lists from when Spotify's tabs were named by their label moved over to their identities. Run before the bar is
+// first composed.
+void SGRMigrateNavbarNames(void);
 // What a tab of the mod's own opens: its URI as typed or pasted, share links made spotify: URIs, and
 // the URIs of presets that never opened (spotify:collection:playlists, up to 0.20) moved to the ones
 // that replaced them, so a tab saved back then works without being added again.
@@ -60,6 +63,11 @@ void SGRComposeTabBar(UIView *tabBar);
 void SGRLogTabBarRow(UIView *tabBar);
 // Lays the bar out again after the Navbar page changes something, so it does not wait for a touch.
 void SGRRefreshTabBar(void);
+// The tabs the bar shows, as the shared pages list them (Shared/Navigation/BarTabs.h).
+NSArray<NSDictionary *> *SGRNavbarShownTabs(void);
+// After the app has turned: UIKit cut the tabs' names to the room they had while the bar grew out of its circle, and
+// measures one again only when it is set.
+void SGRTabBarTurned(void);
 
 // YES below iOS 26 when the redesign is on: the tab bar is then TabBarLegacy.x's capsule, drawn on a plain blur or on
 // legacy glass by the Legacy Liquid Glass switch, not TabBar.x's system bar. Decided once, at launch.
@@ -67,6 +75,8 @@ BOOL SGRLegacyTabBarOn(void);
 // On that bar the split tab joins the capsule while the bar is expanded when the bar has this many tabs or fewer
 // (the split one counted), and stands on its round button only while it is minimized.
 #define SGRLegacyFoldLimit 3
+#define SGRKeyNavbarKeepShortTabsSplit @"spotifyglass.redesign.navbar.keepShortTabsSplit"
+BOOL SGRLegacyGroupsShortTabs(NSUInteger count);
 #define SGRKeyBottomSearch @"spotifyglass.redesign.navbar.bottomSearch"
 #define SGRLegacySearchGap 8.0
 // TabBarLegacy.x's own minimized bar, the same three as below for the capsule bar: TabBar.x's functions hand over
@@ -140,8 +150,10 @@ void SGRNavbarForgetTab(void);
 // Compresses the bar proportionally on downward scroll before reaching the minimize threshold (TabBarMinimize.x). Off unless set.
 #define SGRKeyNavbarScrollSquish @"spotifyglass.redesign.navbar.minimize.scrollSquish"
 // Keeps the iOS 26 glass bar minimized when opening/closing the full screen player (unless Reduce Motion is on), expanding only on
-// scroll or tab/circle transitions (TabBarMinimize.x). Off unless set.
+// scroll or tab/circle transitions (TabBarMinimize.x). On unless switched off.
 #define SGRKeyNavbarKeepMinimized @"spotifyglass.redesign.navbar.minimize.keepMinimized"
+// That setting, on the iOS 26 glass bar, without Reduce Motion and not at an iPad's width.
+BOOL SGRTabBarKeepsMinimized(void);
 BOOL SGRTabBarMinimized(void);
 // What the last SGRSetTabBarMinimized call asked for, updated immediately even when the animated layout is
 // deferred to the next run loop turn, so TabBarRoom.m treats a pending minimize as a minimized bar.

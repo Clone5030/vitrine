@@ -1,0 +1,47 @@
+# Source provenance
+
+[Clover](https://github.com/SpyGdev/Clover) by SpyGdev, version 0.0.2, commit
+`c259ed9d`, GPL-3.0 (`LICENSE`). How to build and use it: `docs/clover.md`.
+
+## What is here
+
+| Path | From upstream |
+|---|---|
+| `harness/shader-port/companion/` | the adapter that finds Vitrine in the running app, without `build.sh` |
+| `harness/shader-port/wgsl/` | the WGSL to Metal translator in Rust, without `build.sh`, `README.md` and `tests/smoke.c` |
+| `tweak/Sources/Shared/ShaderPort/` | the engine |
+| `build.sh`, `host-types.m` | not upstream's: this repo's build, and its check of the types Clover declares by hand |
+
+Left out: upstream's old copies of Vitrine's own files under `tweak/`, and its test programs for the Mac. Clover
+compiles against this repo's `tweak/Sources`, so a declaration that changed breaks the build and not the app.
+
+The translator links the crates pinned in `harness/shader-port/wgsl/Cargo.lock`, naga 27.0.3 (MIT or Apache-2.0) and
+what it needs. Cargo downloads them; they are not in this repo.
+
+## Changes to upstream's files
+
+Two, in `harness/shader-port/companion/`:
+
+- `Lyrics.m`: `shaderLines` reads the ivar `_anchor` of `SGRKaraokeView`. Upstream reads `_anchorTop`, which Vitrine does not have,
+  so a shader that draws the lyric lines got the default height of the sung line where the player sets its own.
+- `Player.m`: `layoutLandscape` reads the ivar `_lines` of `SGRLandscapeLyricsController`, YES while the lyrics are open.
+  Upstream reads its opposite, `_bare`, which Vitrine had until its landscape player came.
+
+`build.sh` differs from upstream's in two ways. It uses Rust's prebuilt iOS standard library, so it needs neither
+`rust-src` nor `RUSTC_BOOTSTRAP`. It builds the translator with `panic = "unwind"`: upstream's `abort` closes Spotify
+when the translator panics on an imported shader, and with `unwind` the import fails with a message.
+
+## What Clover looks for and Vitrine does not have
+
+`scripts/check-clover.py` lists these as known. Clover does without each of them:
+
+- `SGRSpectrumReadWaveform`: a shader that reads the waveform gets a flat line. The spectrum works.
+- `SGLyricsClipWriteWithLayout`, `SGLyricsClipWriteBackdrop`: Lock Screen movies go through `SGLyricsClipWrite`.
+- `SGRKaraokeReadsRightToLeft`, the ivar `_lyricWords`: Retrine's names for what Vitrine has under another.
+- the notification `spotifyglass.nowPlayingInfoDidChange`: Clover updates the Lock Screen on its other events.
+
+## Updating
+
+Copy the three directories from the new commit, apply the change above again if upstream has not made it, and build
+with `scripts/pipeline.sh <ipa> --clover`. `scripts/check-clover.py` names every function, class, ivar, method and
+string the new version looks up and Vitrine lacks, and every ivar it has no type for yet.

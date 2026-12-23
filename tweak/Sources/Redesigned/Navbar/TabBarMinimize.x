@@ -4,11 +4,16 @@
 // other way (a tap on its circle, a tab, the player), only a new touch minimizes it again: the fling still
 // running would otherwise undo the tap at once; another tab (TabBar.x);
 // and the full screen player opening or closing, which takes Spotify's pictures of the bars to move with it
-// and would have moved the card from the tab bar's row back up to its place above the bar (unless SGRKeyNavbarKeepMinimized is set on iOS 26).
+// and would have moved the card from the tab bar's row back up to its place above the bar (unless SGRTabBarKeepsMinimized).
+//
+// On a phone on its side (Kit/SGRSideways.h) the bar and the card on two rows would take a third of the screen, so there it is
+// minimized as the app turns (TabBar.x), whatever the setting, and only a tap on its circle brings it back until
+// the next scroll down.
 //
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRSideways.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Navbar.h"
 #import "MinimizeStep.h"
@@ -43,7 +48,7 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
         // The capsule bar only comes back at the top of the page, and a scroll to the top that no finger made (a tap
         // on the status bar, Home tapped again) gets there too. That is a page that was off its top and now is on it:
         // any scroll view of the container laid out again at its own top (a shelf, a page of another tab) is not.
-        if (!SGRTabBarMinimized() || !SGRLegacyTabBarOn()) return;
+        if (!SGRTabBarMinimized() || !SGRLegacyTabBarOn() || SGRSideways(scrollView.window)) return;
         UIEdgeInsets inset = scrollView.adjustedContentInset;
         CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
         if (before > top + 1 && scrollView.contentOffset.y <= top + 1 && bottom - top >= kSGRMinimizeRange && inContainer(scrollView)) {
@@ -75,13 +80,14 @@ static void scrolled(UIScrollView *scrollView, CGFloat before) {
     if (scrollView.isTracking) sg_waitForTouch = NO;
     UIEdgeInsets inset = scrollView.adjustedContentInset;
     CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
-    BOOL allowMinimize = SGEnabled(SGRKeyNavbarMinimize) && !sg_waitForTouch;
+    BOOL sideways = SGRSideways(scrollView.window);
+    BOOL allowMinimize = (SGEnabled(SGRKeyNavbarMinimize) || sideways) && !sg_waitForTouch;
     BOOL expandsOnUp = !SGRLegacyTabBarOn() || SGHidden(SGRKeyNavbarExpandOnScrollUp);
     BOOL squishOn = allowMinimize && squishSwitch;
     CGFloat progress = (squishOn && scrollView.isTracking) ? SGRMinimizeProgress(&sg_track, offset, top, bottom) : 0;
     BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, top, bottom, expandsOnUp);
-    if (minimized == currentMinimized || (minimized && !allowMinimize)) {
-        if (minimized && !allowMinimize) sg_track.minimized = currentMinimized;
+    if (minimized == currentMinimized || (minimized ? !allowMinimize : sideways)) {
+        sg_track.minimized = currentMinimized;
         if (squishSwitch) {
             if (SGRTabBarMinimized() == SGRTabBarMinimizedTarget()) {
                 sg_answering = YES;
@@ -176,8 +182,8 @@ static void attachPanWatcher(UIScrollView *scrollView) {
                                                 usingBlock:^(NSNotification *note) {
         // The capsule bar (iOS < 26) stays as it is: Spotify's pictures of the bars are of the minimized row, and
         // growing the real bar back under them drew a full bar beneath the circles (two bars in the swipe that
-        // opens the player from the minimized bar). On iOS 26, keep it minimized only when opted in and Reduce Motion is off.
-        if (SGRLegacyTabBarOn() || (SGHidden(SGRKeyNavbarKeepMinimized) && !SGRReduceMotion())) {
+        // opens the player from the minimized bar). On iOS 26 it stays minimized unless that is switched off or Reduce Motion is on.
+        if (SGRLegacyTabBarOn() || SGRTabBarKeepsMinimized()) {
             if (!SGRLegacyTabBarOn()) SGRSetTabBarScrollSquish(0, NO);
             return;
         }

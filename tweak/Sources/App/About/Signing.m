@@ -74,7 +74,10 @@ static void showFix(void) {
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     // Shown at launch too, over whatever is on top, where the alert would take the system's style.
     SGPresentDark(sheet);
-    [top presentViewController:sheet animated:YES completion:nil];
+    // Recorded once it is up: a launch can end, at the tour's restart, before the held sheet is ever shown.
+    [top presentViewController:sheet animated:YES completion:^{
+        [NSUserDefaults.standardUserDefaults setObject:appID forKey:kWarned];
+    }];
 }
 
 SGModRow *SGSigningWarningRow(void) {
@@ -93,7 +96,6 @@ void SGCheckSigningOnce(void) {
     SGLog(@"signing: installed as %@ but signed under %@; the now playing card cannot open this build",
           NSBundle.mainBundle.bundleIdentifier, appID);
     if ([[store stringForKey:kWarned] isEqualToString:appID]) return;
-    [store setObject:appID forKey:kWarned];
 
     // The first activation, plus a moment for Spotify's own start-up screens to get out of the way.
     __block id token = [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification

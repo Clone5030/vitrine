@@ -1,6 +1,7 @@
 // The saved composition of the bar, as NSUserDefaults property lists.
 #import "Core/SGPrefs.h"
 #import "Navbar.h"
+#import "Shared/Navigation/StockTabs.h"
 
 NSString *const SGNavbarID = @"id";
 NSString *const SGNavbarTitle = @"title";
@@ -36,6 +37,12 @@ NSArray<NSString *> *SGNavbarSplit(void) {
 void SGSetNavbarSplit(NSArray<NSString *> *split) {
     [NSUserDefaults.standardUserDefaults setObject:split ?: @[] forKey:kNavbarSplit];
     SGPrefsChanged();
+}
+
+void SGMigrateNavbarNames(void) {
+    NSArray *layout = SGStockTabsByID(SGNavbarLayout()), *split = SGStockTabsByID(SGNavbarSplit());
+    if (![layout isEqualToArray:SGNavbarLayout()]) SGSetNavbarLayout(layout);
+    if (![split isEqualToArray:SGNavbarSplit()]) SGSetNavbarSplit(split);
 }
 
 NSArray<NSString *> *SGNavbarStock(void) {

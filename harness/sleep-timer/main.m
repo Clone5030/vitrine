@@ -160,6 +160,11 @@ int main(void) {
         CHECK(ends, "each fade length: 1 at its start, 30 dB down halfway, 60 dB at the end");
         CHECK(SGSleepTimerGain(0, 0) == 1 && SGSleepTimerGain(5, 0) == 1, "fade Off: 1 all the way");
 
+        // How long the next check waits.
+        CHECK(SGSleepTimerWait(20, 30, NO) == 0.25 && SGSleepTimerWait(30.9, 30, YES) == 0.25, "in the fade, or a second from it: checked four times a second");
+        CHECK(SGSleepTimerWait(60, 30, NO) == 5 && SGSleepTimerWait(60, 30, YES) == 5 && SGSleepTimerWait(-1, 30, YES) == 5, "nearing it, or not in sight: every 5 s");
+        CHECK(SGSleepTimerWait(3600, 30, NO) == 3600 - 130 && SGSleepTimerWait(3600, 30, YES) == 5, "a time an hour off: not before the longest fade could start");
+
         // The choice.
         CHECK(SGSleepTimerFadeChoice() == 2 && SGSleepTimerFade() == 30, "none picked: 30 s");
         NSArray *lengths = @[@0, @10, @30, @60, @120];
@@ -270,6 +275,40 @@ int main(void) {
         runFor(1.2);
         CHECK(sg_gain == 1, "and the gain is back after");
 
+        // The player's state lost for a moment, then back: no pause, and no jump in the sound.
+        NSInteger before = sg_player.pauses;
+        SPTPlayerState *(^lost)(NSString *) = ^SPTPlayerState *(NSString *what) {
+            SPTPlayerState *known = state(c, @[], @[a, b], NO);
+            if ([what isEqualToString:@"track"]) known.track = nil;
+            if ([what isEqualToString:@"context"]) known.contextURI = nil;
+            return [what isEqualToString:@"state"] ? nil : known;
+        };
+        for (NSNumber *mode in @[@(SGSleepTimerEndOfTrack), @(SGSleepTimerEndOfAlbum)]) {
+            for (NSString *what in @[@"state", @"track", @"context"]) {
+                NSString *name = [NSString stringWithFormat:@"end of %@, the %@ lost", mode.integerValue == SGSleepTimerEndOfTrack ? @"track" : @"album", what];
+                sg_player.state = state(c, @[], @[a, b], NO);
+                sg_positionMs = 70000;
+                SGSetSleepTimer(mode.integerValue, 0);
+                sg_player.state = lost(what);
+                runFor(0.6);
+                CHECK(sg_player.pauses == before && SGSleepTimerCurrentMode() == mode.integerValue && near(sg_gain, SGSleepTimerGainAt(30)),
+                      [name stringByAppendingString:@" mid fade: plays on, the fade where it was"].UTF8String);
+                sg_player.state = state(c, @[], @[a, b], NO);
+                sg_positionMs = 99700;
+                runFor(0.4);
+                CHECK(sg_player.pauses == ++before && SGSleepTimerCurrentMode() == SGSleepTimerOff, [name stringByAppendingString:@", then back: paused at the end"].UTF8String);
+                before = sg_player.pauses;
+            }
+            sg_player.state = nil;
+            SGSetSleepTimer(mode.integerValue, 0);
+            sg_player.state = state(c, @[], @[a, b], NO);
+            sg_positionMs = 70000;
+            runFor(0.4);
+            CHECK(sg_player.pauses == before && SGSleepTimerCurrentMode() == mode.integerValue, "set while the state is lost: goes by the track and album that come back");
+            SGSetSleepTimer(SGSleepTimerOff, 0);
+            before = sg_player.pauses;
+        }
+
         // The fade's length, per mode.
         sg_fadeChoice = @1;   // 10 s
         sg_player.state = state(a, @[b, c], @[], NO);
@@ -287,7 +326,7 @@ int main(void) {
         CHECK(sg_gain == 1, "Off picked while it runs: full volume");
         sg_positionMs = 99700;
         runFor(0.4);
-        CHECK(sg_player.pauses == 7 && sg_gain == 1, "fade Off: paused at the end at full volume");
+        CHECK(sg_player.pauses == before + 1 && sg_gain == 1, "fade Off: paused at the end at full volume");
         runFor(1.2);
 
         sg_fadeChoice = @3;   // 1 minute

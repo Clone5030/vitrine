@@ -10,6 +10,14 @@ FLEX_ARG := $(if $(filter 0,$(FLEX)),--no-flex,)
 PIXIE ?= 0
 PIXIE_ARG := $(if $(filter 1,$(PIXIE)),--pixie,)
 
+# Clover, the shader effects (docs/clover.md), the same way: make release CLOVER=1. Needs Rust.
+CLOVER ?= 0
+CLOVER_ARG := $(if $(filter 1,$(CLOVER)),--clover,)
+
+# EeveeSpotify's app icons (docs/eevee-icons.md), the same way: make release EEVEE_ICONS=1.
+EEVEE_ICONS ?= 0
+EEVEE_ICONS_ARG := $(if $(filter 1,$(EEVEE_ICONS)),--eevee-icons,)
+
 # A local install is renamed and re-iconed so it is told apart from the released app on the home
 # screen.
 DEV_NAME ?= spoti.dev
@@ -17,11 +25,11 @@ DEV_ICON ?= docs/icon.png
 
 .PHONY: build release install quick trees session log flags
 build:    ## FLEX + glass IPA into out/
-	./scripts/pipeline.sh $(IPA) $(PIXIE_ARG)
-release:  ## glass only, no FLEX (PIXIE=1 to build Pixie in)
-	./scripts/pipeline.sh $(IPA) --no-flex $(PIXIE_ARG)
+	./scripts/pipeline.sh $(IPA) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
+release:  ## glass only, no FLEX (PIXIE=1 to build Pixie in, CLOVER=1 for Clover, EEVEE_ICONS=1 for EeveeSpotify's icons)
+	./scripts/pipeline.sh $(IPA) --no-flex $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
 install:  ## build, sign with your certificate, push to the phone on USB (FLEX=1 to take FLEX too)
-	./scripts/pipeline.sh $(IPA) --install $(FLEX_ARG) $(PIXIE_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
+	./scripts/pipeline.sh $(IPA) --install $(FLEX_ARG) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
 quick:    ## a tweak-only change into the app the last build made: rebuild, sign, install in seconds
 	./scripts/quick.sh
 trees:    ## record per-screen view trees into trees/ (needs a FLEX build on the phone)

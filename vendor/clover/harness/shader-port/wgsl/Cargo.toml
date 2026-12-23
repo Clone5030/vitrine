@@ -1,0 +1,20 @@
+[package]
+name = "clover-wgsl"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "clover_wgsl"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+naga = { version = "=27.0.3", default-features = false, features = ["wgsl-in", "msl-out"] }
+
+[profile.release]
+lto = false
+codegen-units = 16
+panic = "abort"
+strip = "debuginfo"
+
+[workspace]

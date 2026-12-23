@@ -1,6 +1,6 @@
 # Every push to main updates one release PR (version.txt and CHANGELOG.md from the feat:/fix:
 # commits since the last release). Merging it tags vX.Y.Z and makes the GitHub Release. The second job
-# builds the tweak on every push, with the Xcode build-ipa.yml uses, so a change that compiles only with a
+# builds the newest main, with the Xcode build-ipa.yml uses, so a change that compiles only with a
 # newer SDK than that is caught before a release is cut from it. Nothing is attached: a .deb injected by hand
 # misses the app changes the redesign needs, so people build the full IPA (README).
 name: Release
@@ -27,7 +27,7 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
         id: release
 
   build:
@@ -35,12 +35,16 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: read
+    # Only the newest main is worth a Mac: they are scarce, and a job that waits too long for one fails.
+    concurrency:
+      group: release-build-${{ github.ref }}
+      cancel-in-progress: true
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
       - uses: actions/checkout@v5
 
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 

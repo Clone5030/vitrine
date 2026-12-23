@@ -7,6 +7,9 @@
 // the Neural Engine (32-46 s on an iPhone 15 Pro, after every install, as an install moves the app's container; then
 // 0.4 s), so it has a deadline of its own; it loads only when the process has the memory left for it.
 //
+// Combined runs two models for each window (SGSingSeparator.h). Both make one copy: one load brings them one after the
+// other, under one deadline, and they are ready, dropped and given up together.
+//
 // Core ML cannot cancel a load, and on an iPhone 15 Pro one has never come back. So each load runs on a queue of its
 // own, has a deadline, and is abandoned when the deadline passes or the model is dropped: abandoned, it is left to
 // finish or hang where it is, and whatever it brings back later is let go. A CPU copy past its deadline makes Sing

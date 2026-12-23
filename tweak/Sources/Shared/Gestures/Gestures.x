@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Gestures.h"
 #import "Headers/SPTNowPlayingPlaybackController.h"
+#import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerState.h"
 
 static __weak SPTNowPlayingPlaybackControllerImplementation *sg_player;
@@ -57,15 +58,22 @@ static void performOnPlayer(SGGestureAction action, id<SPTPlayer> player, SPTPla
                 [player setRepeatingContext:YES];
             }
             break;
+        case SGGestureLike:   // perform's, before either player
+            break;
     }
 }
 
-static void perform(SGGestureAction action) {
+void SGGesturePerform(SGGestureAction action, BOOL tell) {
+    // Needs no player, and is answered only when something was liked: an episode or an ad gets nothing.
+    if (action == SGGestureLike) {
+        if (SGLikePlayingTrack() && tell && sg_observer) sg_observer(action);
+        return;
+    }
     SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
     id<SPTPlayer> core = player ? nil : SGPlayer();
     SPTPlayerState *state = core ? SGPlayerState() : nil;
     if (!player && !state) return;
-    if (action != SGGestureNothing && sg_observer) sg_observer(action);
+    if (action != SGGestureNothing && tell && sg_observer) sg_observer(action);
     if (!player) {
         performOnPlayer(action, core, state);
         return;
@@ -96,20 +104,27 @@ static void perform(SGGestureAction action) {
         case SGGestureRepeat:
             [player toggleRepeatMode];
             break;
+        case SGGestureLike:
+            break;
     }
 }
 
 #pragma mark - the recognizer
 
-@interface SGGestureTarget : NSObject
+@interface SGGestureTarget : NSObject <UIGestureRecognizerDelegate>
 @end
 
 @implementation SGGestureTarget
 
+// The recognizer outlives the switch: it stays on the player once attached. Given no touch while the switch is
+// off, it takes no double tap and holds no single tap back. Two quick taps on a button are the button's where the host
+// has some: a player style (Redesigned/Theme/). Spotify's cover list has none, and the cover in it (CoverArtTiltView) is
+// itself a UIControl.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)tap shouldReceiveTouch:(UITouch *)touch {
+    return SGFlag(SGKeyGestures, NO) && ([tap.view isKindOfClass:UICollectionView.class] || ![touch.view isKindOfClass:UIControl.class]);
+}
+
 - (void)doubleTapped:(UITapGestureRecognizer *)tap {
-    // The recognizer outlives the switch: it stays on the player once attached, so the switch is
-    // read here as well and the gesture stops the moment it goes off.
-    if (!SGFlag(SGKeyGestures, NO)) return;
     // The host is the queue scrolled sideways, so a tap lands in content coordinates a few million
     // points out; its bounds origin is that scroll, and taking it off gives the point on screen.
     UIView *host = tap.view;
@@ -120,7 +135,7 @@ static void perform(SGGestureAction action) {
     NSInteger cell = SGGestureCellAt(point, visible.size);
     NSArray<NSNumber *> *zones = SGGestureZones();
     if (cell < 0 || cell >= (NSInteger)zones.count) return;
-    perform((SGGestureAction)zones[(NSUInteger)cell].integerValue);
+    SGGesturePerform((SGGestureAction)zones[(NSUInteger)cell].integerValue, YES);
 }
 
 @end
@@ -160,6 +175,7 @@ void SGGestureAttach(UIView *host) {
     if (!tap) {
         tap = [[UITapGestureRecognizer alloc] initWithTarget:target() action:@selector(doubleTapped:)];
         tap.numberOfTapsRequired = 2;
+        tap.delegate = target();
         [host addGestureRecognizer:tap];
         objc_setAssociatedObject(host, &kTapKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }

@@ -24,14 +24,17 @@ void SGRHoldClear(UIView *view) {}
 #import "Redesigned/Artist/Artist.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Navigation/Links.h"
-BOOL SGRArtistHasLogo(NSString *artistID) { return NO; }
-void SGRArtistLoadLogo(NSString *artistID, void (^done)(UIImage *)) { if (done) done(nil); }
-void SGRArtistPickLogo(NSString *artistID, void (^done)(void)) { }
-void SGRArtistRemoveLogo(NSString *artistID) { }
-BOOL SGRArtistLogoIsWhite(NSString *artistID) { return NO; }
-void SGRArtistSetLogoWhite(NSString *artistID, BOOL white) { }
+BOOL SGRHasLogo(NSString *artistID) { return NO; }
+void SGRLoadLogo(NSString *artistID, void (^done)(UIImage *)) { if (done) done(nil); }
+UIMenu *SGRLogoMenu(NSString *artistID, void (^changed)(void)) { return nil; }
 NSString *SGRPlainID(NSString *identifier) { return identifier; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { }
 SPTPlayerState *SGPlayerState(void) { return nil; }
 BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
+
+// Shared/Pixie/PixieDownloads.m: the picker is always there, and is main.m's test presenter.
+#import "Shared/Pixie/PixieDownloads.h"
+extern void SAPShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter);
+BOOL SGPixieCanShowArtistDownloads(void) { return YES; }
+void SGPixieShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter) { SAPShowArtistDownloads(uri, name, presenter); }

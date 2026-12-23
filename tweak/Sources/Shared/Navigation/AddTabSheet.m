@@ -408,7 +408,13 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SGL(_remove ? @"Save" : @"Add") style:UIBarButtonItemStyleDone target:self action:@selector(addTab)];
+    UIBarButtonItem *save = [[UIBarButtonItem alloc] initWithTitle:SGL(_remove ? @"Save" : @"Add") style:UIBarButtonItemStyleDone target:self action:@selector(addTab)];
+    // Spotify's bars tint everything white: from iOS 26 on that fills this button, under a title just as white.
+    save.tintColor = SGGreen();
+    UIColor *ink = SGBelowiOS26() ? SGGreen() : SGOnAccent();
+    for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted)])
+        [save setTitleTextAttributes:@{NSForegroundColorAttributeName: ink, NSFontAttributeName: SGTitleFont()} forState:state.unsignedIntegerValue];
+    self.navigationItem.rightBarButtonItem = save;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
 
     _name = [UITextField new];

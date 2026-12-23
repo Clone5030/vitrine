@@ -46,7 +46,7 @@ Spotify's flag table from the IPA it builds, and again when the version changes.
 | `Shared/` | behavior and data, either look | none |
 | `Native/` | Spotify's screens tweaked | `if (!SGNativeUI()) return;` |
 | `Redesigned/` | the redesign (`Kit/` + parts) | `if (!SGRedesignedUI()) return;` |
-| `App/` | Mod Settings root and combined pages, Mod page, tour | none |
+| `App/` | Mod Settings root and combined pages, About page, tour | none |
 | `Core/`, `Settings/`, `Headers/`, `Diagnostics/` | infrastructure | none |
 
 Rules:

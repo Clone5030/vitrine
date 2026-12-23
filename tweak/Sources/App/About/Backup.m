@@ -85,7 +85,7 @@ NSURL *SGWriteDiagnosticsFile(void) {
 void SGShareDiagnostics(void) {
     NSURL *url = SGWriteDiagnosticsFile();
     if (!url) {
-        showAlert(@"Share diagnostics", @"The diagnostics file could not be written.", nil);
+        showAlert(SGL(@"Share diagnostics"), SGL(@"The diagnostics file could not be written."), nil);
         return;
     }
     SGShareFile(url, nil);

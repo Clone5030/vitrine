@@ -9,6 +9,7 @@
 //     PlayerArtwork.x    the cover's corners, shadow and paused shrink; the lyric preview as Spotify's setting has it
 //     PlayerHeader.x     glass behind the close and more buttons
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
+//     PlayerQuality.x    the streaming quality between the times, off until switched on
 //     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
 //     PlayerVolume.m     the volume slider between the controls and the footer: this iPhone's, or the Connect device's
 //     DJPlayer.x         the AI DJ's player (its own units): skip glyphs, a four glyph footer row, over the shared
@@ -22,6 +23,8 @@
 //     PlayerMotion.x     Animated artwork: the Canvas or Apple Music's animated cover behind the player
 //     PlayerVisualiser.m the Visualizer background: a calm spectrum of the song in the cover's colors, read
 //                        through SGRSpectrum.m from the audio effects' tap on Spotify's output
+//     PlayerLandscape.x  the player turned sideways with the phone, on a screen of its own, with PlayerLandscapeCover.m
+//                        (the cover fading into the background) and PlayerScrubber.m (its progress bar)
 //     PlayerMenu.m       the more button's system menu: Share, Add to playlist and Add to queue on top, then
 //                        speed, pitch and reverb, the backgrounds it can switch to, and Spotify's other rows
 //                        under More (Redesigned/ContextMenu)
@@ -36,7 +39,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
-@class SGRArtworkField;
+@class SGRArtworkField, SGRGlyphButton, SGRGlyphView;
 
 // What is behind the player, chosen on the Player page (PlayerSettings.m).
 // SGRKeyPlayerMotion is the switch the choice replaced: until a choice is stored, it picks Still or Colors.
@@ -55,6 +58,11 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
+// A small drawing of one, filling `size`, into the current context.
+void SGRPlayerBackgroundDraw(SGRPlayerBackgroundKind kind, CGSize size);
+// The Player page's row of them, a swatch for each; `picked` runs once a new one is in effect (BackgroundPictures.m).
+@class SGModRow;
+SGModRow *SGRPlayerBackgroundRow(void (^picked)(void));
 
 // The field behind the player, nil until the player has laid out once (PlayerField.x).
 SGRArtworkField *SGRPlayerField(void);
@@ -85,6 +93,9 @@ UIView *SGRPlayerCoverList(void);
 // The cover on screen as it is drawn, its paused shrink included, in `host`'s coordinates; CGRectNull
 // when no cover has laid out.
 CGRect SGRPlayerCoverFrameIn(UIView *host);
+// The cover on screen as a picture of what Spotify draws there, for when no artwork has been read; nil when no cover
+// has laid out.
+UIImage *SGRPlayerCoverPicture(void);
 // The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
@@ -98,9 +109,9 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 
 BOOL SGRPlayerLyricsAvailable(void);
-// Whether the playing track has none: its grace is over and nothing is looking for them any more.
-BOOL SGRPlayerLyricsNone(void);
 BOOL SGRPlayerLyricsOpen(void);
+// Opens the transcript of the podcast episode playing, which stands in for lyrics. NO for anything else.
+BOOL SGRPlayerOpenTranscript(void);
 // The thumbnail on screen while the lyrics are open, in `host`'s coordinates; CGRectNull when lyrics are closed
 // or the thumbnail has not laid out.
 CGRect SGRPlayerLyricsThumbFrameIn(UIView *host);
@@ -118,7 +129,6 @@ void SGRPlayerLyricsChanged(void);
 // The lyrics glyph of the footer, made on first ask in `host` and kept there; the ordinary player's footer
 // (PlayerFooter.x) and the AI DJ's (DJPlayer.x) share it. Only the one asked for last is followed by
 // SGRPlayerLyricsChanged, which is the footer on screen: each layout of a footer asks again.
-@class SGRGlyphButton;
 SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host);
 // An Endless_DJMusicImpl class of the AI DJ's player by its Swift name, under the mangled spelling or the
 // dotted one the trees print; nil when the app has neither.
@@ -143,6 +153,8 @@ SGModRow *SGRLyricsHideRow(void);
 // (`row`), both arranged in Spotify's bottom stack, `margin` in from each side.
 #define SGRKeyPlayerVolume @"spotifyglass.redesign.player.volume"
 BOOL SGRPlayerVolumeOn(void);
+// The same slider for a player style (Theme/): `ink` up to a white knob, `empty` past it, no speakers at its ends.
+UIControl *SGRPlayerVolumeRowInked(UIColor *ink, UIColor *empty);
 // YES when the row shows; NO when it is off, has no controls to sit under or no room between them and the footer.
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin);
 // Called after any slider's setValue:animated: (PlayerFooter.x), so the row follows its hidden system slider.
@@ -186,17 +198,53 @@ void SGRPlayerRefreshConnect(void);
 // symbol, which is hidden; kept on the button, so a second call hands back the same view. Nil if Spotify has none.
 UIView *SGRPlayerEncoreGlyphIn(SGRGlyphButton *button, NSString *name);
 
-// The lyrics turn sideways with the phone onto a landscape screen of their own (PlayerLandscape.x). On
-// until switched off. Shown or put away by hand for the harness.
+// The player turns sideways with the phone onto a landscape screen of its own (PlayerLandscape.x). On until switched
+// off. The key was the landscape lyrics' alone, and stays theirs: who had those off has no player that turns.
 #define SGRKeyLyricsLandscape @"spotifyglass.redesign.lyrics.landscape"
 // The screen stays on while the lyrics are open and a song plays (PlayerLyrics.x). On until switched off. Applies when the
 // lyrics next open or the player next changes.
 #define SGRKeyLyricsKeepAwake @"spotifyglass.redesign.lyrics.keepAwake"
 // Leave the lyrics open when the player minimizes (PlayerLyrics.x). Off until switched on.
 #define SGRKeyLyricsKeepOnMinimize @"spotifyglass.redesign.lyrics.keepOnMinimize"
+// Shown or put away by hand, for the harness and the driver.
 void SGRPlayerShowLandscape(BOOL show);
-// The playing track's lines came in, or turned out to be none: the landscape screen lays out for it.
-void SGRPlayerLandscapeLinesChanged(void);
+// The lyrics opened or closed, or the playing track's lines came in or turned out to be none (PlayerFooter.x,
+// PlayerLyrics.x): the landscape screen shows them as the portrait player does.
+void SGRPlayerLandscapeLyricsChanged(void);
+// Spotify's music video came up in the player or went (PlayerMotion.x): the landscape screen has no place for it.
+void SGRPlayerLandscapeVideoChanged(void);
+// The ⋯ menu switched the background (PlayerVisualiser.m).
+void SGRPlayerLandscapeBackgroundChanged(void);
+
+// What the landscape screen takes from the portrait player, which goes on under it:
+// SPTNowPlayingView, where Spotify's own buttons are looked up; nil until the player has laid out (PlayerLyrics.x).
+UIView *SGRPlayerSpotifyView(void);
+// A sheet, a menu or an alert over the player (PlayerLyrics.x).
+BOOL SGRPlayerCoveredBySheet(void);
+// Spotify's music video is on in the player (PlayerMotion.x).
+BOOL SGRPlayerVideoShowing(void);
+// The animated artwork's clip while there is one, and its first frame (PlayerMotion.x). The notification is posted on
+// the main thread, object nil, as a clip comes in or goes.
+NSURL *SGRPlayerMotionClip(UIImage **poster);
+extern NSNotificationName const SGRPlayerMotionDidChangeNotification;
+// A volume row of its own (PlayerVolume.m).
+UIControl *SGRPlayerMakeVolumeRow(void);
+// A lyrics button as the footer's, and what keeps one showing whether the lyrics are open and there to open
+// (PlayerFooter.x).
+SGRGlyphButton *SGRPlayerMakeLyricsButton(void);
+void SGRPlayerLyricsButtonFollow(SGRGlyphButton *button);
+// Connect: the glyph of what the audio plays through on `glyph`, the device's name (nil for the phone's own speaker), and
+// Spotify's device picker. The notification is posted on the main thread, object nil, when the
+// device may have changed (PlayerFooter.x).
+void SGRPlayerShowRoute(SGRGlyphView *glyph);
+NSString *SGRPlayerRouteName(void);
+void SGRPlayerOpenConnect(void);
+extern NSNotificationName const SGRPlayerRouteDidChangeNotification;
+// The color of a lit control: the accent, or the cover's with Follow the cover (PlayerCoverAccent.x).
+UIColor *SGRPlayerLitColor(void);
+// The player's ⋯ menu on the landscape screen's own ⋯, whose touch up inside runs Spotify's, with the way back first
+// (PlayerMenu.m).
+void SGRPlayerLandscapeMenuWatch(UIView *button, void (^turnBack)(void));
 
 // The animated artwork follows the lyrics: blurred behind them (PlayerMotion.x).
 void SGRPlayerMotionLyricsChanged(void);

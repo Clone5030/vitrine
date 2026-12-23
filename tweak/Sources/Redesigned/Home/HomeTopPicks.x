@@ -1,6 +1,6 @@
 // Home redesign: Top picks, the first shelf of cards drawn large the way the Music app draws its top shelf:
 // each card the cover edge to edge over a footer in the cover's color, 60% of the page wide so the next one
-// shows at the trailing edge.
+// shows at the trailing edge, and no wider than kWidestCard.
 //
 // A shelf is a Home_CarouselKit.TouchCancellingCollectionView in a cell of the page's list (HomeSections.x), a
 // compositional layout of its own with cards under a 40pt heading (9.1.78: cards 149 by 195, a square picture
@@ -28,7 +28,8 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
-static const CGFloat kCardShare = 0.6, kFooter = 76, kSmallest = 80, kHeading = 40;
+// kWidestCard is for the iPad: 60% of its page is a card taller than the screen when it is held sideways.
+static const CGFloat kCardShare = 0.6, kWidestCard = 320, kFooter = 76, kSmallest = 80, kHeading = 40;
 // A card this wide or wider is one drawn large: Spotify's widest is 153.
 static const CGFloat kLargeCard = 200;
 static const CGFloat kFooterTop = 12, kFooterGap = 2;
@@ -59,7 +60,9 @@ static BOOL sg_showHeading;
 @end
 
 static CGFloat targetWidth(void) {
-    return round(sg_containerWidth * kCardShare);
+    // On a phone on its side a share of the page is a card taller than the screen.
+    if (SGRSidewaysWidth(sg_containerWidth)) return kLargeCard;
+    return MIN(round(sg_containerWidth * kCardShare), kWidestCard);
 }
 
 // The large shelf's heading goes, and the band it took with it, unless Show Top picks heading keeps both. Its
@@ -341,7 +344,8 @@ static void topFromFeed(UICollectionView *list) {
     NSString *from = SGRHomeTopPicksFrom();
     if (sg_topIndex != NSIntegerMax || !from || SGRHomeShelfHidden(from)) return;
     NSArray *identities = feed(list);
-    NSUInteger section = [identities indexOfObject:from];
+    // nil answers indexOfObject: with 0, not NSNotFound: the top would be taken for section 0.
+    NSUInteger section = identities ? [identities indexOfObject:from] : NSNotFound;
     if (section == NSNotFound || ([identities isEqualToArray:sg_overruled] && [from isEqualToString:sg_overruledFrom])) return;
     sg_topIndex = (NSInteger)section * 10000;
     sg_topFeed = identities;
@@ -559,6 +563,7 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 #pragma mark - the large card
 
 static char kPartsKey, kCoverKey, kShownKey;
+CGFloat SGRHomeCardRadius = 16;
 
 @interface SGRLargeCardParts : NSObject
 @property (nonatomic, strong) UIView *surface;
@@ -654,6 +659,10 @@ static void tintCard(UIView *card, UIImageView *cover) {
     });
 }
 
+UIImageView *SGRHomeLargeCardCover(UIView *card) {
+    return ((SGRLargeCardParts *)objc_getAssociatedObject(card, &kPartsKey)).cover;
+}
+
 static BOOL styleLargeCard(UIView *card);
 BOOL SGRHomeStyleLargeCard(UIView *card) {
     CFTimeInterval began = SGRHomeProbeBegin();
@@ -699,7 +708,7 @@ static BOOL styleLargeCard(UIView *card) {
     // On every pass: the block is replaced, so a cover taken into another card tells the card it is in now, and a
     // card given a new image view is followed from this pass on.
     __weak UIView *weakCard = card;
-    SGRObserveImage(cover, ^(UIImageView *view) {
+    SGRObserveImage(cover, NULL, ^(UIImageView *view) {
         UIView *strongCard = weakCard;
         if (!strongCard || ![view isDescendantOfView:strongCard]) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
@@ -707,7 +716,7 @@ static BOOL styleLargeCard(UIView *card) {
         tintCard(strongCard, view);
     });
     CALayer *layer = card.layer;
-    if (layer.cornerRadius != SGRRadiusCard) layer.cornerRadius = SGRRadiusCard;
+    if (layer.cornerRadius != SGRHomeCardRadius) layer.cornerRadius = SGRHomeCardRadius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // The card's own corners round the cover's top; its bottom meets the footer square. Spotify's holder goes

@@ -219,7 +219,7 @@ static void fetchLyricsForTrack(NSString *trackID, NSDictionary<NSString *, NSSt
         return;
     }
     if (SGLyricsEnabled()) {
-        SGLyricsFetch(trackID, ^(SGLyricsResult *result) {
+        SGLyricsFetchFilled(trackID, ^(SGLyricsResult *result) {
             NSArray<SGKaraokeLine *> *providerLines = result.karaokeLines;
             if (providerLines.count && SGKaraokeLinesTiming(providerLines) != SGKaraokeTimingNone) {
                 SGKaraokeKeepLines(trackID, providerLines);
@@ -398,11 +398,11 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 __block void (^processChunk)(NSUInteger);
                 processChunk = ^(NSUInteger chunkIndex) {
                     if (chunkIndex >= chunks.count) {
-                        processChunk = nil;
                         sg_translating = NO;
                         NSString *detail = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
                         [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"%@ Translated", entityName] detail:detail symbol:@"checkmark.circle" persistent:NO];
                         [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
+                        processChunk = nil;   // last: it frees this block and what it captured
                         return;
                     }
                     NSArray<SGBatchCandidateSong *> *chunk = chunks[chunkIndex];
@@ -479,7 +479,6 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 __block void (^translateNext)(NSUInteger);
                 translateNext = ^(NSUInteger idx) {
                     if (idx >= total) {
-                        translateNext = nil;
                         sg_translating = NO;
                         if (completed == total) {
                             NSString *detail = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
@@ -494,6 +493,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                         if (completed > 0) {
                             [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
                         }
+                        translateNext = nil;   // last, as processChunk above
                         return;
                     }
                     SGBatchCandidateSong *song = candidates[idx];
@@ -642,7 +642,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
     if (!onDevice && !intelligence && !ai) {
         UIAction *action = [UIAction actionWithTitle:@"No Translator Configured" image:[UIImage systemImageNamed:@"exclamationmark.circle"] identifier:nil handler:^(UIAction *a) {}];
         action.attributes = UIMenuElementAttributesDisabled;
-        action.subtitle = @"Add an API key in Mod Settings > Lyrics";
+        action.subtitle = @"Add an API key in Vitrine settings > API keys";
         [items addObject:action];
     }
     self.menu = [UIMenu menuWithTitle:rowTitle image:[UIImage systemImageNamed:@"translate"] identifier:nil options:0 children:items];

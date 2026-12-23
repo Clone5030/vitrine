@@ -90,6 +90,31 @@ int main(void) {
         SGPrefsChanged();
         CHECK([SGArray(text) isEqualToArray:@[@"b"]]);
 
+        // The restart count: settings that read otherwise than they did before their first write, one put back no longer.
+        CHECK(SGRestartCount() == 0);
+        [store removeObjectForKey:text];
+        id (^now)(void) = ^id { return SGString(text); };
+        void (^pick)(NSString *) = ^(NSString *name) {
+            SGRestartWillChange(text, now);
+            [store setObject:name forKey:text];
+        };
+        SGRestartWillChange(text, now);
+        CHECK(SGRestartCount() == 0);   // nothing written yet
+        pick(@"Serif");
+        CHECK(SGRestartCount() == 1);
+        pick(@"Mono");                  // a second change of one setting is still one
+        CHECK(SGRestartCount() == 1);
+        // A flag's override, whichever page writes it, and unset is a value of its own.
+        SGSetFlagOverride(@"test.flag", @YES);
+        CHECK(SGRestartCount() == 2);
+        SGSetFlagOverride(@"test.flag", @NO);
+        CHECK(SGRestartCount() == 2);
+        SGSetFlagOverride(@"test.flag", nil);
+        CHECK(SGRestartCount() == 1);
+        SGRestartWillChange(text, now);
+        [store removeObjectForKey:text];
+        CHECK(SGRestartCount() == 0);
+
         for (NSString *key in @[flag, choice, counter, text]) [store removeObjectForKey:key];
         puts("prefs: ok");
     }

@@ -22,11 +22,12 @@ UIColor *SGRInkOnAccent(UIColor *accent);
 // swapped. NO, and the components untouched, for any other color.
 BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b);
 
-// Plain checkmark (SGRPlainCheck.x): a saved song's circled tick as a plain checkmark in the accent. Off until switched
-// on, read at launch.
+// Plain checkmark (SGRPlainCheck.x): Spotify's circled plus and tick as a plus and a checkmark without their circles, the
+// checkmark in the accent. Off until switched on, read at launch.
 #define SGRKeyPlainCheck @"spotifyglass.redesign.plainCheck"
 BOOL SGRPlainCheckOn(void);
-// The plain checkmark's view, a template image: Follow the cover (Player/PlayerCoverAccent.x) sets its tint.
+void SGRBounceCheck(UIImageView *check);   // a song or album just saved; nothing with Reduce Motion
+// A saved song's plain checkmark, a template image: Follow the cover (Player/PlayerCoverAccent.x) sets its tint.
 #define SGRPlainCheckIdentifier @"spotifyglass.plainCheck"
 
 @class SGModRow;

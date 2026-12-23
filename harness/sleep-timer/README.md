@@ -8,7 +8,8 @@ count; repeating, the next track having played already does), and the timer in r
 faded, pauses at its end and gives the gain back a second later; 15 minutes more and Cancel bring the gain
 back at once; End of track pauses half a second before the end, or at once on the next track; End of album
 plays past a track with more of the album to come, fades and pauses on the last one, and pauses at once when
-autoplay or another album or playlist is playing; a timer up while paused sends no pause. The Fade out choice (`SGInt`,
+autoplay or another album or playlist is playing; a timer up while paused sends no pause; the state, its track or
+its context lost for a moment (nil) neither pauses nor moves the fade, and the timer goes on when they are back. The Fade out choice (`SGInt`,
 answered by `main.m`): each length's curve, Off at full volume all the way, none picked and one out of range
 read as 30 s; a change applies to a timer already running; at the end of the track or the album the fade
 spans a track shorter than it, from its start; a time fades over the last seconds before its end.
@@ -23,4 +24,4 @@ runs, Spotify's own Fade out forced on and the mod's own timer running each leav
 
     ./build.sh && build/sleep-timer
 
-2026-10-06: all held (77 checks). The gain itself is checked on Spotify's audio chain in harness/speed/.
+2026-12-22: all held (98 checks). The gain itself is checked on Spotify's audio chain in harness/speed/.

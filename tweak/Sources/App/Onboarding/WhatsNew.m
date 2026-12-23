@@ -108,8 +108,10 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     [self.view addSubview:scroll];
 
     UIButton *done = SGOnboardingButton(@"Continue");
+    // Weak: the button is in self's view, and a sheet that lives on counts as showing for good.
+    __weak typeof(self) weakSelf = self;
     [done addAction:[UIAction actionWithHandler:^(UIAction *action) {
-        [self dismissViewControllerAnimated:YES completion:nil];
+        [weakSelf dismissViewControllerAnimated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:done];
 

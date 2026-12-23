@@ -109,10 +109,7 @@ static void conceal(UIView *view) {
 static void reveal(UIView *view) {
     if (!view) return;
     objc_setAssociatedObject(view, &kConcealedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    view.layer.hidden = NO;
-    view.layer.mask = nil;
-    view.userInteractionEnabled = YES;
-    view.accessibilityElementsHidden = NO;
+    SGRReveal(view);
 }
 
 UIView *SGRBarBlurOf(UINavigationController *navigation) {

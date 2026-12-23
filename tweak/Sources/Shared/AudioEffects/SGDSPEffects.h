@@ -1,5 +1,5 @@
 // The effects SGDSPEngine chains (SGDSPTone.m, SGDSPDynamics.m, SGDSPCrossfeed.m, SGDSPReverb.m,
-// SGDSPLiveprog.m; the convolver is SGDSPConvolver.h). Create, Set and Free are never the render thread's, and
+// SGDSPAmbient.m, SGDSPLiveprog.m; the convolver is SGDSPConvolver.h). Create, Set and Free are never the render thread's, and
 // a Set changes a running state, so it is called under the engine's lock. Run never allocates, locks or logs.
 #import <stdbool.h>
 #import <stddef.h>
@@ -66,15 +66,22 @@ SGDSPReverb *SGDSPReverbCreate(double rate, int preset, float amount);
 void SGDSPReverbSet(SGDSPReverb *reverb, int preset, float amount);
 void SGDSPReverbRun(void *reverb, float *left, float *right, uint32_t frames);
 void SGDSPReverbFree(void *reverb);
-// Wet only, for a send: what comes out is the room alone, none of what went in.
-void SGDSPReverbSetSend(SGDSPReverb *reverb, int preset);
-// Empties the room's tail. Off the render thread, or on it between two runs.
-void SGDSPReverbReset(SGDSPReverb *reverb);
+
+// Rain, waves, wind or a colored noise added to the music, made as it plays. `level` is a percentage and
+// `volume` a gain on it that the state reads as it runs; both are eased to over a block.
+enum { SGDSPAmbientRain, SGDSPAmbientWaves, SGDSPAmbientWind, SGDSPAmbientWhite, SGDSPAmbientPink, SGDSPAmbientBrown, SGDSPAmbientSoundCount };
+typedef struct SGDSPAmbient SGDSPAmbient;
+SGDSPAmbient *SGDSPAmbientCreate(double rate, int sound, double level, const float *volume);
+// Answers false when the state plays another sound, which takes a new one.
+bool SGDSPAmbientSet(SGDSPAmbient *ambient, int sound, double level);
+void SGDSPAmbientRun(void *ambient, float *left, float *right, uint32_t frames);
 
 // A script in JSFX's shape: a desc: line and sliderN: defaults, then @init, @slider, @block and @sample
 // sections, spl0 and spl1 the samples, srate the rate. NULL and why, with the file's line, when it does
-// not compile.
+// not compile or takes too long to start. One that takes too long on the render thread is stopped there: the
+// sound then passes it as it is.
 typedef struct SGDSPLiveprog SGDSPLiveprog;
 SGDSPLiveprog *SGDSPLiveprogCreate(const char *script, double rate, char *error, size_t errorSize);
 void SGDSPLiveprogRun(void *liveprog, float *left, float *right, uint32_t frames);
 void SGDSPLiveprogFree(void *liveprog);
+bool SGDSPLiveprogStopped(const SGDSPLiveprog *liveprog);

@@ -279,9 +279,7 @@ void SGRHomeMeasureAgain(UIView *view) {
 static void collapse(UICollectionViewCell *cell, CGFloat natural) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kCollapsedKey, @(natural), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, 0, cell.bounds.size.width, natural);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    SGRHoldContent(cell, CGRectMake(0, 0, cell.bounds.size.width, natural));
     if (!content.hidden) content.hidden = YES;
     if (!cell.clipsToBounds) cell.clipsToBounds = YES;
     cell.accessibilityElementsHidden = YES;
@@ -290,8 +288,7 @@ static void collapse(UICollectionViewCell *cell, CGFloat natural) {
 static void expand(UICollectionViewCell *cell) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kCollapsedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    content.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    content.frame = cell.bounds;
+    SGRReleaseContent(cell);
     content.hidden = NO;
     cell.clipsToBounds = NO;
     cell.accessibilityElementsHidden = NO;
@@ -336,8 +333,8 @@ static void expand(UICollectionViewCell *cell) {
 
 // The cell's own passes may size the content to the cell again.
 - (void)layoutSubviews {
-    %orig;
     NSNumber *natural = objc_getAssociatedObject(self, &kCollapsedKey);
+    if (!natural || !SGRContentHeld((UICollectionViewCell *)self)) %orig;
     if (natural) collapse((UICollectionViewCell *)self, natural.doubleValue);
 }
 

@@ -39,18 +39,18 @@ static BOOL isFooterContent(UIView *content) {
 
 // The two the album says about itself, restyled as it is kept: Spotify draws both in white, and under a
 // track list they are a footnote, not a line to read.
-static BOOL isKept(UIView *content) {
+static UIView *keptIn(UIView *content) {
     UIView *kept = nil;
     for (NSString *identifier in @[@"Album.ConsumptionExperience", @"Album.Copyright"]) {
         kept = kept ?: SGRFindByIdentifier(content, identifier, NULL);
     }
-    if (!kept) return NO;
+    if (!kept) return nil;
     SGForEachView(kept, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
         if (![label.textColor isEqual:SGRTertiary()]) label.textColor = SGRTertiary();
     });
-    return YES;
+    return kept;
 }
 
 // The content laid at `lead` down the cell, at the height it measured at, and the cell sized for both.
@@ -58,9 +58,7 @@ static BOOL isKept(UIView *content) {
 static void settle(UICollectionViewCell *cell, CGFloat natural, CGFloat lead) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, @[@(natural), @(lead)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (content.autoresizingMask & UIViewAutoresizingFlexibleHeight) content.autoresizingMask &= ~UIViewAutoresizingFlexibleHeight;
-    CGRect frame = CGRectMake(0, lead, cell.bounds.size.width, natural);
-    if (!CGRectEqualToRect(content.frame, frame)) content.frame = frame;
+    SGRHoldContent(cell, CGRectMake(0, lead, cell.bounds.size.width, natural));
     BOOL dropped = lead == 0;
     if (content.hidden != dropped) content.hidden = dropped;
     if (!cell.clipsToBounds) cell.clipsToBounds = YES;
@@ -70,8 +68,7 @@ static void settle(UICollectionViewCell *cell, CGFloat natural, CGFloat lead) {
 static void unsettle(UICollectionViewCell *cell) {
     UIView *content = cell.contentView;
     objc_setAssociatedObject(cell, &kSettledKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    content.autoresizingMask |= UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    content.frame = cell.bounds;
+    SGRReleaseContent(cell);
     content.hidden = NO;
     cell.clipsToBounds = NO;
     cell.accessibilityElementsHidden = NO;
@@ -187,6 +184,14 @@ static void logOnce(NSString *what) {
         if (settled) unsettle(cell);
         return %orig;
     }
+    // Every dropped cell near the screen is asked for its size on every pass. While it holds the same content at the
+    // same width (prepareForReuse unsettles it) the answer is still 0, without Spotify measuring the carousel again.
+    if (settled && settled[1].doubleValue == 0 && cell.contentView.bounds.size.width == attributes.size.width &&
+        !keptIn(content) && !shown(cell, content, attributes.indexPath, NO)) {
+        UICollectionViewLayoutAttributes *zero = [attributes copy];
+        zero.size = CGSizeMake(zero.size.width, 0);
+        return zero;
+    }
     // A kept cell is measured from the top and settled again below: content settle() moved down its lead measures
     // that much taller on every pass, and the collection view asks again until the answer holds still. Only the
     // lead is undone; a dropped cell's content is never squeezed to the cell's 0 (see the top of the file).
@@ -197,7 +202,8 @@ static void logOnce(NSString *what) {
     }
     UICollectionViewLayoutAttributes *result = %orig;
     CGFloat natural = MAX(1, result.size.height);
-    if (isKept(content)) {
+    UIView *kept = keptIn(content);
+    if (kept) {
         shown(cell, content, attributes.indexPath, YES);
         settle(cell, natural, kLead);
         result.size = CGSizeMake(result.size.width, natural + kLead);
@@ -214,9 +220,11 @@ static void logOnce(NSString *what) {
 }
 
 - (void)layoutSubviews {
-    %orig;
     NSArray<NSNumber *> *settled = objc_getAssociatedObject(self, &kSettledKey);
-    if (settled) settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
+    if (settled && SGRContentHeld((UICollectionViewCell *)self)) SGRClearCellPaint((UIView *)self);   // AlbumField.x's pass may be under the one left out
+    else %orig;
+    if (!settled) return;
+    settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
 }
 
 - (void)prepareForReuse {

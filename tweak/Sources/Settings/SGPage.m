@@ -1,5 +1,6 @@
 #import "SGPage.h"
 #import "SGPageStyle.h"
+#import "SGRestartBar.h"
 #import "Core/SGCore.h"
 
 
@@ -28,6 +29,7 @@ static BOOL sg_pagesConform;
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     SGDressPageBar(self);
+    SGShowRestartBar(self, YES);
 }
 
 - (void)viewDidLayoutSubviews {
@@ -43,6 +45,9 @@ static BOOL sg_pagesConform;
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     SGUndressPageBar(self);
+    // Still on top, it is its tab that goes: Spotify may empty the stack of a hidden tab, which calls no page.
+    UIViewController *next = self.navigationController.topViewController;
+    if (next == self || ![next isKindOfClass:SGPage.class]) SGShowRestartBar(self, NO);
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {

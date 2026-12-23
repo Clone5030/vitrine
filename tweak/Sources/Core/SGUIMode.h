@@ -19,6 +19,8 @@
 // whose main queue neither ran for 15 s nor saw Spotify leave the front is followed by one in the native
 // look, with both switches off and SGRedesignFellBack() answering YES for the App layer to say so.
 #define SGKeyRedesignUntested @"spotifyglass.redesign.untested"
+// The mark a launch with the redesign below iOS 26 leaves until it has got going (SGUIMode.m).
+#define SGKeyRedesignStarting @"spotifyglass.redesign.untested.starting"
 
 // Whether this OS has the redesign's material: iOS 26 and up.
 BOOL SGRedesignAvailable(void);

@@ -2,6 +2,9 @@
 // Shared/AudioEffects.
 #import <Foundation/Foundation.h>
 
+// The switches of the effects, in the order they are set when everything is. Each is the prefix of its effect's keys.
+NSArray<NSString *> *SGDSPEffectSwitches(void);
+
 // The effect a key belongs to, named by its switch key. The master switch and output control's keys
 // belong to SGKeyDSP.
 NSString *SGDSPEffectOf(NSString *key);

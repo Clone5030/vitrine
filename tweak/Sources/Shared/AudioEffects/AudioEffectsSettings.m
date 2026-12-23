@@ -28,6 +28,8 @@ static const SGDSPNumberKey kNumbers[] = {
     {SGKeyDSPStereoWideLevel,   {0, 100, 60, 1}},
     {SGKeyDSPCrossfeedMode,     {0, 2, 2, 1}},     // libbs2b's own default
     {SGKeyDSPTubeDrive,         {0, 18, 4, 0.5}},
+    {SGKeyDSPAmbientSound,      {0, 5, 0, 1}},     // Rain
+    {SGKeyDSPAmbientLevel,      {0, 100, 50, 1}},
 };
 
 static NSDictionary<NSString *, NSString *> *stringDefaults(void) {
@@ -47,14 +49,13 @@ static NSDictionary<NSString *, NSString *> *stringDefaults(void) {
     return defaults;
 }
 
-// The switches of the effects, each the prefix of its own keys' names.
-static NSArray<NSString *> *effectSwitches(void) {
+NSArray<NSString *> *SGDSPEffectSwitches(void) {
     return @[SGKeyDSPCompander, SGKeyDSPBass, SGKeyDSPEqualizer, SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC,
-             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube];
+             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube, SGKeyDSPAmbient];
 }
 
 NSString *SGDSPEffectOf(NSString *key) {
-    for (NSString *effect in effectSwitches()) {
+    for (NSString *effect in SGDSPEffectSwitches()) {
         if ([key isEqualToString:effect] || [key hasPrefix:[effect stringByAppendingString:@"."]]) return effect;
     }
     return SGKeyDSP;
@@ -139,9 +140,9 @@ void SGDSPSetGains(NSString *key, NSArray<NSNumber *> *gains) {
 void SGDSPResetAll(void) {
     for (size_t i = 0; i < sizeof kNumbers / sizeof *kNumbers; i++) [store() removeObjectForKey:kNumbers[i].key];
     for (NSString *key in stringDefaults()) [store() removeObjectForKey:key];
-    for (NSString *effect in effectSwitches()) [store() removeObjectForKey:effect];
+    for (NSString *effect in SGDSPEffectSwitches()) [store() removeObjectForKey:effect];
     SGDSPApply(SGKeyDSP);
-    for (NSString *effect in effectSwitches()) SGDSPApply(effect);
+    for (NSString *effect in SGDSPEffectSwitches()) SGDSPApply(effect);
 }
 
 #pragma mark - lists
@@ -156,6 +157,10 @@ NSArray<NSString *> *SGDSPCrossfeedModeNames(void) {
 
 NSArray<NSString *> *SGDSPReverbPresetNames(void) {
     return @[@"Ambience", @"Small room", @"Medium room", @"Large room", @"Chamber", @"Plate", @"Small hall", @"Large hall", @"Cathedral"];
+}
+
+NSArray<NSString *> *SGDSPAmbientSoundNames(void) {
+    return @[@"Rain", @"Waves", @"Wind", @"White noise", @"Pink noise", @"Brown noise"];
 }
 
 NSArray<NSString *> *SGDSPEqualizerPresetNames(void) {

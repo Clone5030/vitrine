@@ -3,8 +3,8 @@
 //
 // Spotify puts seven pills over the first track -- Add, Mix, Notes, Video, Edit, Sort, Name & details
 // (own-playlist/01.txt:33) -- and the Music app has none of them: its playlist sorts from its own ⋯ menu.
-// So PlaylistRows.x closes the row up and these two rows stand in its place, because Sort and Mix are the
-// only two of the seven the ⋯ menu does not already offer.
+// So PlaylistRows.x closes the row up (unless Glass playlist chips is on) and these two rows stand in its place,
+// because Sort and Mix are the only two of the seven the ⋯ menu does not already offer.
 //
 // **Why these are rows of the mod's own and not rows of Spotify's menu.** The sheet is
 // ContextMenu_InternalImpl.ContextMenuViewController, a table whose rows come from Swift item factories
@@ -39,6 +39,8 @@ NSString *const SGRPlaylistCurationIdentifier = @"PlaylistCuration.Row.CurationA
 // details, and its only word is the word in the app's language, so it is told apart by the glyph it draws
 // (SpotifyShared has `sort`, `sortDown`, `sortUp` and `arrowUpDown`, and Encore's icon knows its own name).
 static NSString *const kMixIdentifier = @"ListPlatform.ToolbarActions.MixButton";
+// The capsule Mix is drawn as, for a row whose Mix comes without that identifier.
+static NSString *const kMixClass = @"MixingDecoratedCapsuleButtonView";
 
 // The sheet's own measures and type: this draws on Spotify's sheet, not on a page of the redesign's, so it
 // takes the sheet's side margin and row height rather than the Kit's tokens, as Speed and pitch does.
@@ -47,6 +49,16 @@ static const CGFloat kRowHeight = 56, kSideMargin = 16, kGlyphSide = 24, kGlyphG
 static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey;
 
 #pragma mark - Spotify's pills
+
+// The row has the identifier on 9.1.90. On 9.2.10 it is another view, with none (simulator trees, 2026-12-22).
+static BOOL isCuration(UIView *view) {
+    return [view.accessibilityIdentifier isEqualToString:SGRPlaylistCurationIdentifier]
+        || SGClassNamed(view.class, @"DefaultToolbarElementUI");
+}
+
+UIView *SGRPlaylistCurationIn(UIView *cell) {
+    return SGFindRemembered(SGCellContent(cell), &kToolbarKey, ^BOOL(UIView *v) { return isCuration(v); });
+}
 
 // The SPTEncoreIcon an Encore icon view was built with, which knows its own name. Encore keeps it in a
 // Swift ivar with no getter, as Redesigned/Navbar/TabBar.x found -- but not always the same one: the view
@@ -99,19 +111,20 @@ static BOOL isSortGlyph(NSString *glyph) {
 }
 
 static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix) {
-    __block UIView *foundSort = nil, *foundMix = nil;
+    __block UIView *foundSort = nil, *foundMix = nil, *mixCapsule = nil;
     __block NSMutableArray<NSString *> *seen = [NSMutableArray array];
     SGForEachView(toolbar, ^(UIView *v) {
         NSString *identifier = v.accessibilityIdentifier;
+        if (!mixCapsule && SGClassNamed(v.class, kMixClass)) mixCapsule = v;
         // The pills, and only the pills: the toolbar itself carries an identifier too, and the first glyph
-        // under it is whichever pill comes first.
-        if (!identifier.length || [identifier isEqualToString:SGRPlaylistCurationIdentifier]) return;
+        // under it is whichever pill comes first. On 9.2.10 most pills are controls with no identifier.
+        if ((!identifier.length && ![v isKindOfClass:UIControl.class]) || isCuration(v)) return;
         if (!foundMix && [identifier containsString:kMixIdentifier]) {
             foundMix = v;
             return;
         }
         NSString *glyph = pillGlyph(v);
-        if (glyph) [seen addObject:[NSString stringWithFormat:@"%@=%@", pillWord(v) ?: identifier, glyph]];
+        if (glyph) [seen addObject:[NSString stringWithFormat:@"%@=%@", pillWord(v) ?: identifier ?: @"?", glyph]];
         if (!foundSort && isSortGlyph(glyph)) foundSort = v;
     });
     // Said once, so a build that renames the sort glyph says what it calls it instead of going quiet.
@@ -122,7 +135,7 @@ static void pillsIn(UIView *toolbar, UIView **sort, UIView **mix) {
               foundSort ? @"found" : @"NOT FOUND");
     }
     *sort = foundSort;
-    *mix = foundMix;
+    *mix = foundMix ?: mixCapsule;
 }
 
 void SGRPlaylistTakeSort(UIView *page, UIView *button) {
@@ -326,7 +339,7 @@ BOOL SGRPlaylistPlaceSort(UIView *page, UIView *headerButton, UIView *moreButton
 // usually well down. Held strongly for the same reason, so there is still a row to fire once the cell is gone;
 // but a row Spotify has rebuilt since is a stale one, which is why the sheet asks curationIn first.
 void SGRPlaylistTakeCuration(UIView *cell) {
-    UIView *toolbar = SGRFindByIdentifier(cell, SGRPlaylistCurationIdentifier, &kToolbarKey);
+    UIView *toolbar = SGRPlaylistCurationIn(cell);
     UIView *page = toolbar ? SGRPlaylistPageOf(cell) : nil;
     if (!page || objc_getAssociatedObject(page, &kToolbarKey) == toolbar) return;
     objc_setAssociatedObject(page, &kToolbarKey, toolbar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -509,7 +522,7 @@ static UITableView *tableIn(UIView *root, int depth) {
 static UIView *curationIn(UIView *page) {
     UIView *held = objc_getAssociatedObject(page, &kToolbarKey);
     if (held.window) return held;
-    UIView *found = SGRFindByIdentifier(page, SGRPlaylistCurationIdentifier, NULL);
+    UIView *found = SGFirstView(page, ^BOOL(UIView *v) { return isCuration(v); });
     if (!found) return held;
     if (found != held) objc_setAssociatedObject(page, &kToolbarKey, found, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return found;

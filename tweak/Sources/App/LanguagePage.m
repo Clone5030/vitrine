@@ -24,16 +24,16 @@ UIViewController *SGLanguagePage(void) {
     SGModRow *(^languageRow)(NSString *, NSString *, NSString *) = ^SGModRow *(NSString *title, NSString *subtitle, NSString *code) {
         SGModRow *row = SGActionRow(title, subtitle, ^{
             if (chosen(code)) return;
+            SGRestartWillChange(SGKeyLanguage, ^id { return SGString(SGKeyLanguage); });
             [NSUserDefaults.standardUserDefaults setObject:code forKey:SGKeyLanguage];
             SGPrefsChanged();
             [page.tableView reloadData];
-            SGOfferRestart(@"The language changes when Spotify starts again. Spotify closes now; open it again to see it.");
         });
         row.checked = ^BOOL { return chosen(code); };
         return row;
     };
     NSMutableArray<SGModRow *> *translated = [NSMutableArray array];
-    for (NSString *code in SGLanguageCodes()) [translated addObject:languageRow(SGLanguageName(code), SGLanguageEnglishName(code), code)];
+    for (NSString *code in SGLanguageCodes()) [translated addObject:languageRow(SGLanguageName(code), SGLanguageTranslatedName(code), code)];
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
         SGSection(nil, @[languageRow(@"Automatic", follows, nil), languageRow(@"English", @"Built in", @"en")]),
         SGNotedSection(@"Machine translated", translated,
@@ -41,7 +41,7 @@ UIViewController *SGLanguagePage(void) {
     ]];
     if (SGRepoURL) [sections addObject:SGSection(nil, @[SGLinkRow(@"Help translate", @"Correct a translation or add a language on GitHub", SGRepoURL)])];
     SGModPage *made = [[SGModPage alloc] initWithTitle:@"App language"
-                                      intro:@"The language of Mod Settings. Alerts, menus, a few pages of their own design and the mod's text outside Mod Settings stay in English."
+                                      intro:@"The language of Vitrine settings. Alerts, menus, a few pages of their own design and the mod's text outside Vitrine settings stay in English."
                                    sections:sections footer:nil];
     page = made;
     return made;

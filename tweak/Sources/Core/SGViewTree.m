@@ -165,6 +165,15 @@ UIView *SGFindIdentifier(UIView *root, NSString *prefix, const void *key) {
     return SGFindRemembered(root, key, ^BOOL(UIView *v) { return [v.accessibilityIdentifier hasPrefix:prefix]; });
 }
 
+UIView *SGCellContent(UIView *cell) {
+    for (UIView *sub in cell.subviews) {
+        if (!SGClassEndsWith(sub.class, @"ElevatedContentProxyView")) continue;
+        Ivar ivar = class_getInstanceVariable(sub.class, "elevatedView");
+        return (ivar ? object_getIvar(sub, ivar) : nil) ?: cell;
+    }
+    return cell;
+}
+
 void SGFindIdentifiers(UIView *root, NSUInteger count, NSString *const prefixes[], const void *const keys[], UIView *__strong out[]) {
     SGFindRememberedAll(root, count, keys, ^BOOL(NSUInteger i, UIView *v) { return [v.accessibilityIdentifier hasPrefix:prefixes[i]]; }, out);
 }

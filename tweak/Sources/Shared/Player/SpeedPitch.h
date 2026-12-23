@@ -7,6 +7,7 @@
 //     SpeedPitch.x       speed and pitch done to Spotify's audio, between its mixer and its speaker unit, and
 //                        Spotify's outputs kept apart, one of them the music's (SGPlayerMusicOutput)
 //     SGTimePitch.m      Apple's time and pitch unit, pulling the mixer or working in place
+//     SGTrimSilence.m    leaves out part of a long pause, right after the mixer (TrimSilence.x)
 //
 // Threading: main thread only, except what SGTimePitch.h says runs on the render thread.
 #import <UIKit/UIKit.h>
@@ -35,6 +36,18 @@ void SGSetPlayerPitch(float semitones);
 void SGRememberPlayerSpeed(void);
 void SGRememberPlayerPitch(void);
 void SGPlayerRememberSpeedPitchChanged(BOOL on);
+// Plays at `speed` for as long as a finger holds the cover, whatever song that takes in; 0 brings back the speed the song
+// playing has. No choice, so it is not remembered.
+void SGPlayerHoldSpeed(double speed);
+// A song's own speed and pitch, from the switch under the sliders: it starts with them each time, a slider moved while it
+// plays changes them alone, and the next song without its own goes back to the general ones, which switching this on puts
+// back to what they were as the song began. Kept as a list of the last 300 songs given them (SGKeepFor).
+#define SGKeySpeedSongs @"spotifyglass.speed.songs"
+BOOL SGPlayerSongCanKeepSpeed(void);   // a song plays, not an episode or an ad
+BOOL SGPlayerSongKeepsSpeed(void);
+void SGPlayerSetSongKeepsSpeed(BOOL keeps);
+// Another song plays, and the speed and pitch are its. Main thread.
+extern NSNotificationName const SGPlayerSongSpeedDidChangeNotification;
 // Speed and pitch move together, like a record, by resampling rather than the time stretch. On until
 // switched off, from the switch under the two sliders.
 #define SGKeyPitchFollowsSpeed @"spotifyglass.speed.pitchFollows"
@@ -47,6 +60,19 @@ BOOL SGPlayerPitchAvailable(void);
 // unit plays, in the output's own format, so a Connect device is left as it was, and it
 // does nothing when Spotify's output was never reached (AudioOutputUnitStart not rebound). Not stored.
 void SGPlayerSetGain(float gain);
+// The gain that volume has reached. The music output's render thread only.
+float SGPlayerGainNow(void);
+// Says `samples` (mono floats) from the next buffer with sound. The gain above scales the voice too. Nil lets a voice that
+// is on fade out, and so does the sleep timer's fade. Main queue.
+// Over the music, which is quieter until the voice ends; when no sound comes within a second, nothing is said.
+// Or `alone`: the music is silent from when it is asked for, waits 5 s for sound, and stays silent after the last word until
+// nil is passed, 2 s at most.
+void SGPlayerSpeak(NSData *samples, double rate, BOOL alone);
+// Seconds since the last voice asked for began, as far as the output played: it goes on past its last word while the music
+// is silent after it, and stands still when the output stops. -1 before its first word. Main queue.
+double SGPlayerSaid(void);
+// Whether that gain is asked to be between nothing and the whole, as in the sleep timer's fade. Any thread.
+BOOL SGPlayerFades(void);
 // Independent, immediate gate for the DJ's inaudible context-anchor transitions. Any thread.
 void SGPlayerSetDJTransitionMuted(BOOL muted);
 BOOL SGPlayerDJTransitionMuted(void);
@@ -79,6 +105,11 @@ void SGPlayerStylePanel(UIView *content);
 typedef OSStatus (*SGPlayerPull)(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding);
 typedef OSStatus (*SGPlayerStage)(UInt32 frames, AudioBufferList *data, SGPlayerPull pull, void *context);
 void SGPlayerSetStage(SGPlayerStage stage);
+// Leaves out part of the long pauses in the sound playing (TrimSilence.x, for episodes). Main thread. Asked again for as
+// long as it is wanted, as it needs Spotify's output taken over and is made for its format.
+void SGPlayerSetTrimsSilence(BOOL on);
+// The seconds of sound left out since the launch, at the speed Spotify's mixer hands it over.
+double SGPlayerSilenceLeftOut(void);
 @class SPTPlayerState;
 // Sing's lead, for the own clock -[SPTPlayerState position] keeps away from 1x (SpeedPitch.x): the seconds it holds ahead
 // of what plays now, and the correction it takes off a report. Set once by Sing.x.

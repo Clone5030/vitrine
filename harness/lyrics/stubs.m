@@ -12,6 +12,11 @@ UIColor *SGRAccentColor(void) { return nil; }
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
+BOOL SGPlayerIsOpen(void) { return YES; }
+double SGPlayerSpeed(void) { return 1; }
+NSNotificationName const SGRCoveringWindowDidChangeNotification = @"spotifyglass.coveringWindow";
+BOOL SGRCoveredByWindow(UIView *view) { return NO; }
+void SGRSetSheetPaintRoot(UIView *root) {}
 
 void SGRPlayFeedback(NSInteger feedback) {}
 void SGPlayFeedback(NSInteger feedback) {}
@@ -130,7 +135,11 @@ id SGKaraokeTrackFor(NSString *trackID) {
     track.artistName = [NSUserDefaults.standardUserDefaults stringForKey:@"artist"];
     return track;
 }
-// lyrics-page links the real Settings/ framework, which has both.
+// Share Lyrics asks the player for the song and its cover; here there is no cover.
+id SGPlayerState(void) { return nil; }
+NSString *SGURIString(id uri) { return nil; }
+UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) { return nil; }
+// lyrics-page links the real Settings/ framework, which has these.
 #ifndef SG_HARNESS_SETTINGS
 id SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArray *choices, NSInteger fallback) { return nil; }
 UIViewController *SGTopController(void) {
@@ -138,6 +147,15 @@ UIViewController *SGTopController(void) {
     UIViewController *top = scene.windows.firstObject.rootViewController;
     while (top.presentedViewController) top = top.presentedViewController;
     return top;
+}
+void SGPresentAfterMenu(UIViewController *controller) { [SGTopController() presentViewController:controller animated:YES completion:nil]; }
+void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done) { NSLog(@"harness: shares %@", file.path); }
+void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) { NSLog(@"harness: %@, %@", title, message); }
+UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
+    return [table dequeueReusableCellWithIdentifier:identifier] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
+}
+void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color) {
+    cell.accessoryType = checked ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
 }
 #endif
 
@@ -199,3 +217,5 @@ void SGRWatchSheetPaint(UIView *root) {}
 void SGRHoldClear(UIView *view) {}
 BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
 BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
+// Shared/LyricsPiP.
+void SGLyricsPiPWatch(UIView *lyrics) { NSLog(@"harness: the Picture in Picture window is told of the lyrics in %@", lyrics.window.class); }

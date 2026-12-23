@@ -6,21 +6,27 @@
 //     THEOS=$HOME/theos ./build.sh && xcrun simctl install <udid> build/ModSettingsHarness.app
 //     xcrun simctl launch <udid> com.vitrine.modsettingsharness [setup...] [action...]
 //
-// Setup: redesign (Redesigned UI stored on), warning (a red environment row at the top), keep (the stored
+// Setup: redesign (Redesigned UI stored on), bars (stand-ins for the tab bar and the now playing bar), rtl (right to
+// left), legacy (Legacy Liquid Glass on), warning (a red environment row at the top), keep (the stored
 // look stays; otherwise it is cleared first).
-// Actions: toggle=<section>.<row> (that row's switch flipped the way a tap does), cancel (the alert that
+// Actions: sampler (a page with one of every kind of row under a pinned preview), scroll=<points from the top>, search
+// (the settings search opened as VoiceOver's action does), type=<text> (into its field), close (its close
+// button), back (the page popped), toggle=<section>.<row> (that row's switch flipped the way a tap does), cancel (the alert that
 // switch brings up closed with Later), bottom (scrolled to the end), dump (the rows of each section and
 // what each reads beside its chevron, to the log), gated (a page of a switch, ten rows, a headed and noted
 // section of twelve rows shown only while the switch is on, and a row that comes by itself), later (that row
 // let come; the page's ticker brings it), top (scrolled to the start), layout (the scroll offset, and each
 // section's rows and heading and note heights, to the log), needs (the Lock screen artwork section below iOS
-// 26), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
-// Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log).
+// 26), styles (the same section from iOS 26, with Lyrics chosen), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
+// Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log), ticks (how often
+// the values on screen are read in the next 2.5 s: 0 on a page whose values stand still), minimize and expand (with
+// bars: the player into the minimized tab bar's row and back, where the search field is on the way logged), field (where it is now).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
 // Spotify's page protocol, so SGRegisterPages finds one and the page is pushed as on the phone.
@@ -28,6 +34,7 @@
 @end
 
 BOOL SGHarnessWarning;
+extern NSUInteger SGHarnessReads;
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     if ([root isKindOfClass:kind]) [found addObject:root];
@@ -66,6 +73,120 @@ static UIViewController *gatedPage(void) {
     ] footer:nil];
 }
 
+static UIView *numberCard(void) {
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 350, 150)];
+    card.backgroundColor = SGCardBackground();
+    card.layer.cornerRadius = 26;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    for (int i = 0; i < 2; i++) {
+        UILabel *part = [[UILabel alloc] initWithFrame:CGRectMake(24, 28 + 52 * i, 200, 36)];
+        part.text = i ? @"Second part" : @"First part";
+        part.textColor = UIColor.whiteColor;
+        part.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
+        [part sizeToFit];
+        [card addSubview:part];
+    }
+    return card;
+}
+
+// One of every kind of row under a pinned preview, on keys of the harness's own.
+@interface SamplerPage : SGModPage
+@property (nonatomic, strong) UIView *card;
+@end
+
+@implementation SamplerPage
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.card = numberCard();
+    [self leadWithPreview:self.card below:nil];
+}
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    CGFloat side = self.tableView.layoutMargins.left;
+    self.card.frame = CGRectMake(side, 8, width - 2 * side, 150);
+    return CGRectGetMaxY(self.card.frame);
+}
+@end
+
+static NSString *const kSample = @"spotifyglass.harness.sample.";
+static NSString *sample(NSString *name) { return [kSample stringByAppendingString:name]; }
+
+static UIImage *sampleDrawing(NSInteger index, CGSize size) {
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [@[UIColor.systemIndigoColor, UIColor.systemTealColor, UIColor.systemOrangeColor][(NSUInteger)index % 3] setFill];
+        [context fillRect:(CGRect){CGPointZero, size}];
+        [[UIColor colorWithWhite:1 alpha:0.8] setFill];
+        for (int i = 0; i < 4; i++) UIRectFill(CGRectMake(10, 14 + 18 * i, size.width - 20 - 12 * ((i + index) % 3), 7));
+    }];
+}
+
+static UIViewController *samplerPage(void) {
+    __block double percent = 120, level = 0;
+    __block NSInteger look = 0, side = 1;
+    SGModRow *size = SGSliderRow(@"Size", nil, 50, 200, 5, ^double { return percent; }, ^(double v) { percent = v; },
+                                 ^NSString *(double v) { return [NSString stringWithFormat:@"%.0f%%", v]; });
+    SGModRow *bass = SGSliderRow(@"Bass", @"Raises or lowers the low end", -12, 12, 0.5, ^double { return level; }, ^(double v) { level = v; },
+                                 ^NSString *(double v) { return [NSString stringWithFormat:@"%+.1f dB", v]; });
+    size.neutral = @100;
+    bass.neutral = @0;
+    __block __weak SamplerPage *made;
+    SGModRow *gate = SGOptionRow(@"Second part", @"What the rows under it need", sample(@"gate"));
+    SGModRow *waiting = SGOptionRow(@"Follow the cover", nil, sample(@"follow"));
+    waiting.waitsOn = gate.key;
+    gate.changed = ^(BOOL on) { [made ringInPreview:^UIView *{ return made.card.subviews.lastObject; }]; };
+    SGModRow *waitingSlider = SGSliderRow(@"Strength", nil, 0, 100, 5, ^double { return 40; }, ^(double v) {},
+                                          ^NSString *(double v) { return [NSString stringWithFormat:@"%.0f%%", v]; });
+    waitingSlider.waitsOn = gate.key;
+    SGModRow *pictures = SGPictureRow(@"Look", @[@"Quiet", @"Even", @"Loud"], ^NSInteger { return look; }, ^(NSInteger i) { look = i; },
+                                      ^UIImage *(NSInteger i, CGSize box) { return sampleDrawing(i, box); });
+    SGModRow *segments = SGSegmentRow(@"Alignment", nil, @[@"Left", @"Center", @"Right"], ^NSInteger { return side; }, ^(NSInteger i) { side = i; });
+    segments.swatch = ^UIColor *{ return UIColor.systemPinkColor; };
+    segments.colorAction = ^{ NSLog(@"[harness] color tapped"); };
+    SGModRow *info = SGOptionRow(@"With pictures", @"Its button shows both looks", sample(@"info"));
+    info.looks = ^UIImage *(BOOL on, CGSize box) { return sampleDrawing(on, box); };
+    SGModRow *restart = SGNeedsRestart(SGOptionRow(@"Needs a restart", nil, sample(@"restart")));
+    SGModRow *page = SGPageRow(@"A new page", ^UIViewController *{ return gatedPage(); });
+    page.isNew = ^BOOL { return YES; };
+    page.value = ^NSString *{ return @"Off"; };
+    SamplerPage *sampler = [[SamplerPage alloc] initWithTitle:@"Sampler" intro:nil sections:@[
+        SGSection(@"Sliders", @[size, bass]),
+        SGNotedSection(@"Waiting", @[gate, waiting, waitingSlider], @"The rows under the switch wait for it."),
+        SGSection(@"Choices", @[pictures, segments, info,
+            SGMenuRow(@"Menu", @[@"Spotify", @"Artwork"], ^NSString *{ return @"Spotify"; }, ^(NSInteger i) {}),
+            SGChoiceRow(@"List", nil, sample(@"list"), @[@"Small", @"Medium", @"Large"], 1), page]),
+        SGSection(@"Restart", @[restart, SGActionRow(@"Reset", nil, ^{})]),
+    ] footer:nil];
+    made = sampler;
+    return sampler;
+}
+
+// Stand-ins for Spotify's tab bar and now playing bar, under the names the pages look for.
+static UIView *sg_card;
+
+// The player into the minimized tab bar's row or back, as the redesign's Apple Music style takes it.
+static void movePlayer(BOOL minimized) {
+    [UIView animateWithDuration:0.4 animations:^{
+        sg_card.transform = minimized ? CGAffineTransformMakeTranslation(0, 67) : CGAffineTransformIdentity;
+        SGPlayerBarMoved();
+    }];
+}
+
+static void addBars(UIWindow *window) {
+    CGFloat width = window.bounds.size.width, height = window.bounds.size.height;
+    CGRect frames[] = {CGRectMake(0, height - 83, width, 83), CGRectMake(0, height - 83 - 64, width, 64)};
+    const char *names[] = {"_TtC23NavigationUI_TabBarImpl10TabBarView", "NowPlaying_BarPageImpl"};
+    for (int i = 0; i < 2; i++) {
+        Class class = objc_allocateClassPair(UIView.class, names[i], 0);
+        objc_registerClassPair(class);
+        UIView *bar = [[class alloc] initWithFrame:frames[i]];
+        // The player is a card inside a view that stays in place while the card moves, as Spotify's is.
+        UIView *shown = i ? [[UIView alloc] initWithFrame:CGRectMake(21, 0, width - 42, 56)] : bar;
+        shown.backgroundColor = [UIColor colorWithWhite:0.16 alpha:0.96];
+        shown.layer.cornerRadius = i ? 24 : 0;
+        if (i) [bar addSubview:sg_card = shown];
+        [window addSubview:bar];
+    }
+}
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UINavigationController *nav;
@@ -80,10 +201,17 @@ static UIViewController *gatedPage(void) {
         SGSetEnabled(SGKeyRedesign, NO);
         SGSetEnabled(SGKeyRedesignUntested, NO);
     }
+    for (NSString *key in NSUserDefaults.standardUserDefaults.dictionaryRepresentation) {
+        if ([key hasPrefix:kSample]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    }
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
+    BOOL bars = NO, rtl = NO;
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
         else if ([arg isEqualToString:@"warning"]) SGHarnessWarning = YES;
+        else if ([arg isEqualToString:@"bars"]) bars = YES;
+        else if ([arg isEqualToString:@"rtl"]) rtl = YES;
+        else if ([arg isEqualToString:@"legacy"]) SGSetEnabled(SGKeyLegacyGlass, YES);
         else if (![arg isEqualToString:@"keep"]) [actions addObject:arg];
     }
 
@@ -94,6 +222,9 @@ static UIViewController *gatedPage(void) {
     self.nav = [[UINavigationController alloc] initWithRootViewController:home];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
+    if (bars) addBars(self.window);
+    if (SGRedesignedUI()) SGPlayerBarDrop = ^CGFloat { return sg_card.transform.ty; };
+    if (rtl) self.window.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionRightToLeft;
     dispatch_async(dispatch_get_main_queue(), ^{ SGOpenModSettings(home.view); });
 
     [actions enumerateObjectsUsingBlock:^(NSString *action, NSUInteger i, BOOL *stop) {
@@ -112,6 +243,16 @@ static UIViewController *gatedPage(void) {
 - (NSIndexPath *)pathFrom:(NSString *)text {
     NSArray<NSString *> *at = [text componentsSeparatedByString:@"."];
     return [NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue];
+}
+
+- (void)logField:(NSString *)when {
+    NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+    findViews(self.window, UITextField.class, fields);
+    UIView *field = fields.firstObject;
+    while (field && ![NSStringFromClass(field.class) isEqualToString:@"SGModSearchBar"]) field = field.superview;
+    CALayer *card = sg_card.layer.presentationLayer;
+    NSLog(@"[harness] field at %@: %@ (going to %@), card drop %.1f, list inset %.0f", when, NSStringFromCGRect([field.layer.presentationLayer frame]),
+          NSStringFromCGRect(field.frame), card.affineTransform.ty, self.table.contentInset.bottom);
 }
 
 - (void)run:(NSString *)action {
@@ -133,6 +274,30 @@ static UIViewController *gatedPage(void) {
         [alert dismissViewControllerAnimated:YES completion:nil];
     } else if ([verb isEqualToString:@"bottom"]) {
         [table setContentOffset:CGPointMake(0, MAX(-table.adjustedContentInset.top, table.contentSize.height - table.bounds.size.height + table.adjustedContentInset.bottom)) animated:NO];
+    } else if ([verb isEqualToString:@"sampler"]) {
+        [self.nav pushViewController:samplerPage() animated:NO];
+    } else if ([verb isEqualToString:@"scroll"]) {
+        [table setContentOffset:CGPointMake(0, value.doubleValue - table.adjustedContentInset.top) animated:NO];
+    } else if ([verb isEqualToString:@"search"]) {
+        [table.accessibilityCustomActions.firstObject actionHandler](table.accessibilityCustomActions.firstObject);
+    } else if ([verb isEqualToString:@"type"]) {
+        NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+        findViews(self.window, UITextField.class, fields);
+        [fields.firstObject insertText:value];
+    } else if ([verb isEqualToString:@"minimize"] || [verb isEqualToString:@"expand"]) {
+        movePlayer([verb isEqualToString:@"minimize"]);
+        // What is on screen partway, and where it ends: the field moves with the card, not ahead of it.
+        for (NSNumber *after in @[@0.1, @0.2, @0.6]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self logField:after.stringValue]; });
+        }
+    } else if ([verb isEqualToString:@"field"]) {
+        [self logField:@"now"];
+    } else if ([verb isEqualToString:@"back"]) {
+        [self.nav popViewControllerAnimated:YES];
+    } else if ([verb isEqualToString:@"close"]) {
+        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
+        findViews(self.window, UIButton.class, buttons);
+        for (UIButton *button in buttons) if ([button.accessibilityIdentifier isEqualToString:@"vitrine.settings.search.close"]) [button sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"gated"]) {
         [self.nav pushViewController:gatedPage() animated:NO];
     } else if ([verb isEqualToString:@"rows"]) {
@@ -168,6 +333,14 @@ static UIViewController *gatedPage(void) {
         [self.nav pushViewController:[[SGModPage alloc] initWithTitle:@"Lock screen" intro:nil sections:@[
             SGSection(@"Lock screen artwork", @[SGLockScreenArtworkNeedsRow()]),
         ] footer:nil] animated:NO];
+    } else if ([verb isEqualToString:@"styles"]) {
+        SGSetInt(SGKeyLockScreenArtwork, SGLockArtworkLyrics);
+        [self.nav pushViewController:[[SGModPage alloc] initWithTitle:@"Lock screen" intro:nil sections:@[
+            SGSection(@"Lock screen artwork", SGLockScreenMotionRows()),
+        ] footer:nil] animated:NO];
+        CFTimeInterval start = CACurrentMediaTime();
+        [self.nav.view layoutIfNeeded];
+        NSLog(@"[harness] styles: the page laid out in %.0f ms", (CACurrentMediaTime() - start) * 1000);
     } else if ([verb isEqualToString:@"tap"]) {
         NSIndexPath *path = [self pathFrom:value];
         [table.delegate tableView:table didSelectRowAtIndexPath:path];
@@ -184,6 +357,11 @@ static UIViewController *gatedPage(void) {
             NSLog(@"[harness] section %ld: %ld rows, heading %.0f pt, note %.0f pt", (long)section, (long)[table numberOfRowsInSection:section],
                   [table rectForHeaderInSection:section].size.height, [table rectForFooterInSection:section].size.height);
         }
+    } else if ([verb isEqualToString:@"ticks"]) {
+        NSUInteger before = SGHarnessReads;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSLog(@"[harness] ticks: %lu values read in 2.5 s", (unsigned long)(SGHarnessReads - before));
+        });
     } else if ([verb isEqualToString:@"dump"]) {
         NSLog(@"[harness] Redesigned UI stored %d", SGRedesignedUIStored());
         for (NSInteger section = 0; section < table.numberOfSections; section++) {

@@ -1,10 +1,13 @@
-// Playlist redesign, iOS < 26: the Add songs row over a playlist's tracks (Liked Songs, a playlist of the user's
-// own), its square on glass.
+// Playlist redesign: the Add songs row over a playlist's tracks (Liked Songs, a playlist of the user's own), its
+// square on glass.
 //
 // Tree: a cell holding CurateContextPluginImpl's AddMoreSectionElement, a view
 // id=PlaylistCuration.AddButton with an ImageViewHolder 48x48 that carries the plus on a plain view painted
 // #1F1F1F, and the label beside it. The grey box is what a search field's grey box is elsewhere in the
-// redesign, so it gets the same glass (SGRGlassFlatBox): cleared, round, glass inside it, the plus above.
+// redesign, so below iOS 26 it gets the same glass (SGRGlassFlatBox): cleared, round, glass inside it, the plus above.
+// From iOS 26 it is a square of glass with the corners of the track covers under it (SGRRadiusThumb, PlaylistRows.x),
+// so it reads as one more cover in the column, once Glass add buttons is on (SGRKeyGlassAddButtons, the Library page of
+// Mod Settings); until then it is Spotify's grey square.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
@@ -43,12 +46,30 @@ static void dressBoxInHolder(UIView *holder, UIView *cell) {
         }
     }
     if (!box) return;
+    if (!SGBelowiOS26()) {
+        if (box.backgroundColor) box.backgroundColor = nil;
+        if (box.layer.cornerRadius != SGRRadiusThumb) {
+            box.layer.cornerRadius = SGRRadiusThumb;
+            box.layer.cornerCurve = kCACornerCurveContinuous;
+        }
+        SGRGlassRoundedInside(box, &kBoxGlassKey, box.bounds.size, SGRRadiusThumb);
+        return;
+    }
     SGRGlassFlatBox(box, &kBoxGlassKey, NO);
     if (SGUseLegacyGlass()) SGRUnclipUpTo(holder, ^BOOL(UIView *v) { return v == cell; });
 }
 
 static void dressAddCell(UIView *cell) {
     if (!cell.window) return;
+    // From iOS 26 this runs for every row of every playlist, so only the direct subviews are looked at here; Blend's
+    // row, which takes a walk of the whole cell to tell apart, is dressed from its holder's own passes (dressBlendHolder).
+    if (!SGBelowiOS26()) {
+        if (!isPlaylistAddCell(cell) || !SGRPlaylistHeaderOf(cell)) return;
+        SGForEachView(cell, ^(UIView *view) {
+            if (SGClassEndsWith(view.class, @"ImageViewHolder")) dressBoxInHolder(view, cell);
+        });
+        return;
+    }
     BOOL blend = isBlendAddCell(cell);
     if (!blend && (!isPlaylistAddCell(cell) || !SGRPlaylistHeaderOf(cell))) return;
     SGForEachView(cell, ^(UIView *view) {
@@ -59,16 +80,29 @@ static void dressAddCell(UIView *cell) {
 
 // A holder reaches the window after its enclosing cell's layout callback on
 // the first opening of Blend. This pass paints the glass before any tap.
+// From iOS 26 the playlist's own row is dressed here too: the cell's pass finds its holder still 0x0, and the holder is
+// given its size in a pass of its own.
 static void dressBlendHolder(UIView *holder) {
     if (!holder.window || fabs(holder.bounds.size.width - 48) > 2 ||
         fabs(holder.bounds.size.height - 48) > 2) return;
     UIView *row = nil, *cell = nil;
+    BOOL playlistRow = NO;
     for (UIView *up = holder; up && ![up isKindOfClass:UIWindow.class]; up = up.superview) {
-        if ([up.accessibilityIdentifier isEqualToString:@"Components.UI.AddMediaRow"] &&
+        NSString *identifier = up.accessibilityIdentifier;
+        if ([identifier isEqualToString:@"Components.UI.AddMediaRow"] &&
             [up.accessibilityLabel isEqualToString:@"Add songs"]) row = up;
+        if (!SGBelowiOS26() && [identifier isEqualToString:@"PlaylistCuration.AddButton"]) {
+            row = up;
+            playlistRow = YES;
+        }
         if ([up isKindOfClass:UICollectionViewCell.class]) { cell = up; break; }
     }
-    if (!row || !cell || !isBlendAddCell(cell)) return;
+    if (!row || !cell) return;
+    if (playlistRow) {
+        if (SGRPlaylistHeaderOf(cell)) dressBoxInHolder(holder, cell);
+        return;
+    }
+    if (!isBlendAddCell(cell)) return;
     dressBoxInHolder(holder, cell);
     // A placeholder may receive its painted square a little after insertion.
     if (!objc_getAssociatedObject(holder, &kBlendHolderSettleKey)) {
@@ -89,7 +123,8 @@ static void dressBlendHolder(UIView *holder) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI() || !SGBelowiOS26()) return;
+    if (!SGRedesignedUI()) return;
+    if (!SGBelowiOS26() && !SGHidden(SGRKeyGlassAddButtons)) return;
     %init;
     Class holder = SGRPrivateSwiftClass(@"LegacyUI_ECMCoreKit", @"ImageViewHolder");
     if (holder) SGRPassView(holder, ^(UIView *v) { dressBlendHolder(v); });

@@ -98,11 +98,11 @@ static void offerUpdate(void) {
         UIViewController *top = SGTopController();
         if (!top || !SGHapticAddonOutdated() || [top isKindOfClass:UIAlertController.class]) return;
         [defaults setInteger:kSGRelayAddonBuild forKey:kUpdateOfferedKey];
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Update Vitrine Addon"
-            message:@"This Vitrine comes with a newer Vitrine Addon than the one installed. Tap Update, pick Sileo or Filza, install it, then respring."
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Update Vitrine Addon")
+            message:SGL(@"This Vitrine comes with a newer Vitrine Addon than the one installed. Tap Update, pick Sileo or Filza, install it, then respring.")
             preferredStyle:UIAlertControllerStyleAlert];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Update" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGHapticAddonShareSoon(); }]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Update") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGHapticAddonShareSoon(); }]];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Later") style:UIAlertActionStyleCancel handler:nil]];
         // Over the player or Home at launch the alert would take the system's style; the mod's are dark.
         SGPresentDark(alert);
         [top presentViewController:alert animated:YES completion:nil];

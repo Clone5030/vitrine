@@ -15,17 +15,41 @@ static NSString *label(NSString *name) {
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : @"Default";
 }
 
-static void setIcon(NSString *icon) {
+// The icon as its card shows it, nil for one that has no file. add-icons.sh puts an icon's files beside Info.plist
+// under its name. The card rounds it.
+static UIImage *picture(NSString *name, CGSize size) {
+    if (!name) {
+        NSDictionary *primary = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleIcons"][@"CFBundlePrimaryIcon"];
+        name = [primary[@"CFBundleIconFiles"] lastObject];
+    }
+    UIImage *icon = name ? [UIImage imageNamed:name] : nil;
+    if (!icon) return nil;
+    CGRect box = (CGRect){CGPointZero, size};
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [UIColor.blackColor setFill];   // what iOS puts under an icon that is transparent
+        UIRectFill(box);
+        [icon drawInRect:box];
+    }];
+}
+
+// iOS answers with the old icon until it has set the new one, so the ring goes by the card tapped until then. Main thread only.
+static NSInteger asked = NSNotFound;
+static NSUInteger asks;
+
+static void setIcon(NSString *icon, NSInteger index) {
+    asked = index;
+    NSUInteger ask = ++asks;
     [UIApplication.sharedApplication setAlternateIconName:icon completionHandler:^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{ if (ask == asks) asked = NSNotFound; });
         if (!error) return;   // iOS says so itself when it worked
         SGLog(@"app icon: %@ not set: %@", label(icon), error.localizedDescription);
         // A re-signed install, or a call while the app is not frontmost, can be refused; without
         // a word the row looks broken. The handler can run off the main thread.
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"The icon did not change"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"The icon did not change")
                                                                            message:error.localizedDescription
                                                                     preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
             [SGTopController() presentViewController:alert animated:YES completion:nil];
         });
     }];
@@ -36,6 +60,16 @@ SGModRow *SGAppIconRow(void) {
     if (!names.count || !UIApplication.sharedApplication.supportsAlternateIcons) return nil;
     NSMutableArray<NSString *> *choices = [NSMutableArray arrayWithObject:label(nil)];
     for (NSString *name in names) [choices addObject:label(name)];
-    return SGWithSymbol(SGMenuRow(@"App icon", choices, ^NSString *{ return label(UIApplication.sharedApplication.alternateIconName); },
-                                  ^(NSInteger index) { setIcon(index > 0 ? names[(NSUInteger)index - 1] : nil); }), @"app.badge");
+    NSString *(^nameAt)(NSInteger) = ^NSString *(NSInteger index) { return index > 0 ? names[(NSUInteger)index - 1] : nil; };
+    SGModRow *row = SGPictureRow(@"App icon", choices, ^NSInteger {
+        if (asked != NSNotFound) return asked;
+        NSString *current = UIApplication.sharedApplication.alternateIconName;
+        if (!current) return 0;
+        NSUInteger at = [names indexOfObject:current];
+        return at == NSNotFound ? -1 : (NSInteger)at + 1;   // no ring for one the IPA no longer carries
+    }, ^(NSInteger index) { setIcon(nameAt(index), index); },
+       ^UIImage *(NSInteger index, CGSize size) { return picture(nameAt(index), size); });
+    row.iconPictures = YES;
+    row.slowPicture = YES;   // an IPA can carry dozens
+    return SGAppliesAtOnce(row);
 }

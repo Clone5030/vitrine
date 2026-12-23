@@ -53,6 +53,8 @@ fi
 # The linked dylib is taken from Theos's objects, with no .deb packed around it.
 echo "==> building tweak"
 env -u MAKELEVEL gmake -C "$ROOT/tweak" SG_DRIVER="$DRIVER" >/dev/null
+# An app built with --clover: what Clover looks up in the tweak has to be there still.
+[ ! -f "$APP/Frameworks/Shaders.dylib" ] || "$ROOT/scripts/check-clover.py" "$ROOT/tweak/.theos/obj/spotifyglass.dylib"
 mkdir -p "$(dirname "$STAMP")"
 printf '%s' "$DRIVER" > "$STAMP"
 

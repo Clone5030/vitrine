@@ -15,6 +15,7 @@
 #import "Core/SGCore.h"
 #import "Native/Player/NowPlaying.h"
 #import "Native/Appearance/Repaint.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import <objc/runtime.h>
 
@@ -37,6 +38,11 @@ static UIView *clearAncestors(UIView *view) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"lyrics page paints itself %@ through UIView", color); });
     %orig(SGFlag(SGKeyLyricsCard, NO) ? nil : color);
+}
+
+- (void)didMoveToWindow {
+    %orig;
+    if (((UIView *)self).window) SGLyricsPiPWatch((UIView *)self);
 }
 
 - (void)layoutSubviews {

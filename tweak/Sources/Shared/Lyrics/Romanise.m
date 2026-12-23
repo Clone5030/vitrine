@@ -10,7 +10,7 @@
 #import "Lyrics.h"
 #import <objc/runtime.h>
 
-NSNotificationName const SGLyricsRomanisedDidChangeNotification = @"spotifyglass.lyricsRomanisedDidChange";
+NSNotificationName const SGLyricsDisplayDidChangeNotification = @"spotifyglass.lyricsDisplayDidChange";
 
 typedef NS_ENUM(NSUInteger, SGScript) { SGScriptKana, SGScriptNotLatin, SGScriptHan };
 

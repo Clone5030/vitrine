@@ -6,7 +6,8 @@
 // (Shared/LiveActivity), and the card reads it back.
 //
 // It lasts until it is up or canceled, or Spotify quits; nothing is stored but the fade's length. While one
-// is set a timer checks it on the main thread, playing or paused: four times a second once the fade is near.
+// is set a timer checks it on the main thread, playing or paused: four times a second once the fade is near. It is
+// a strict GCD timer, since the main run loop's own are throttled while the screen is off.
 //
 // Threading: main thread only.
 #import <Foundation/Foundation.h>
@@ -41,11 +42,15 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds);
 // Moves an SGSleepTimerAtTime timer's end `seconds` on; starts one from now when none is set or another kind is.
 void SGSleepTimerAdd(NSTimeInterval seconds);
 
-// Puts `timer`'s next check off until just before the fade, 5 s at most, unless the fade is within a second. `left`
-// is the time to the pause, negative while it is not in sight. Seconds `ofTrack` pass faster at speed, and the
-// speed can rise with no state report (a hold on the cover), so those are waited for as at the fastest speed.
-// A state report brings a check put off back (the timers' observers).
-void SGSleepTimerPutOff(NSTimer *timer, NSTimeInterval left, NSTimeInterval fade, BOOL ofTrack);
+// A strict timer that calls `check` on the main thread each time SGSleepTimerCheckIn says, once; canceled with
+// dispatch_source_cancel.
+dispatch_source_t SGSleepTimerMake(dispatch_block_t check);
+void SGSleepTimerCheckIn(dispatch_source_t timer, NSTimeInterval seconds);
+// How long the next check can wait: a quarter second once the fade is within a second, 5 s at most before that, and
+// for a time still far off until just before the longest fade. `left` is the time to the pause, negative while it is
+// not in sight. Seconds `ofTrack` pass faster at speed, and the speed can rise with no state report (a hold on the
+// cover), so those are waited for as at the fastest speed. A state report brings a check back (the timers' observers).
+NSTimeInterval SGSleepTimerWait(NSTimeInterval left, NSTimeInterval fade, BOOL ofTrack);
 
 // What the timer goes by, here for harness/sleep-timer to check on the Mac.
 //

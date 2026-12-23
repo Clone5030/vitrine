@@ -48,6 +48,10 @@ static UIColor *coverColor(void) {
     return made;
 }
 
+UIColor *SGRPlayerLitColor(void) {
+    return SGRPlayerFollowsCover() && sg_cover >= 0 ? coverColor() : SGRAccent();
+}
+
 // -[UIColor getHue:saturation:brightness:alpha:] worked out from the components, without making a color for it.
 static void hsv(CGFloat r, CGFloat g, CGFloat b, CGFloat *h, CGFloat *s, CGFloat *v) {
     CGFloat high = MAX(r, MAX(g, b)), low = MIN(r, MIN(g, b)), range = high - low;
@@ -284,7 +288,7 @@ static BOOL findBarButtons(UIView *bar) {
         if (![inner isKindOfClass:UIImageView.class] || objc_getAssociatedObject(inner, &kObservedKey)) return;
         objc_setAssociatedObject(inner, &kObservedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         // The tint set back reports too, and stops there: the image is the tint made for this cover.
-        SGRObserveImage((UIImageView *)inner, ^(UIImageView *changed) { paintImageView(changed); });
+        SGRObserveImage((UIImageView *)inner, NULL, ^(UIImageView *changed) { paintImageView(changed); });
     });
     return foundConnect || foundLike;
 }

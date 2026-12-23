@@ -77,6 +77,7 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
             SGHeadGesturesSettingsChanged();
         },
         ^NSString *(double value) { return [NSString stringWithFormat:@"%ld%%", lround(value)]; });
+    sensitivity.neutral = @100;
 
     // What the last try picked up, read out on its row until the next; a new page starts blank.
     __block NSString *tried = @"";

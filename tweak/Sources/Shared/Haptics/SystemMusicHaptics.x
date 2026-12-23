@@ -39,13 +39,12 @@
 #import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
-#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Haptics.h"
 #import "SGHapticTrack.h"
 
-static NSString *const kExtendedMetadata = @"https://spclient.wg.spotify.com/extended-metadata/v0/extended-metadata";
 // A request that got no answer is sent this many times in all, this far apart.
 static const NSUInteger kSpotifyTries = 3;
 static const NSTimeInterval kSpotifyRetryAfter = 4;
@@ -63,36 +62,25 @@ static NSCache<NSString *, id> *sg_isrcs;
 // `done` gets the ISRC, or nil, on the main queue. The headers are read again for every try: a refused one
 // may have expired, and Spotify's next request of its own brings a fresh one. They are never logged.
 static void askSpotify(NSString *uri, NSUInteger triesLeft, void (^done)(NSString *isrc)) {
-    SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
-        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:kExtendedMetadata]];
-        request.HTTPMethod = @"POST";
-        [headers enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
-            [request setValue:value forHTTPHeaderField:name];
-        }];
-        [request setValue:@"application/x-protobuf" forHTTPHeaderField:@"Content-Type"];
-        [request setValue:@"application/x-protobuf" forHTTPHeaderField:@"Accept"];
-        request.HTTPBody = SGHapticTrackRequest(uri);
-        [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-            NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-            BOOL answered = NO;
-            NSString *isrc = status == 200 ? SGHapticISRCInReply(data, uri, &answered) : nil;
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (answered) {
-                    [sg_isrcs setObject:isrc ?: (id)NSNull.null forKey:uri];
-                    done(isrc);
-                    return;
-                }
-                SGLog(@"isrc: Spotify's metadata for %@ not answered (%ld, %@), %lu tries left", uri, (long)status,
-                      error.localizedDescription, (unsigned long)triesLeft - 1);
-                if (triesLeft <= 1) {
-                    done(nil);
-                    return;
-                }
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSpotifyRetryAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    askSpotify(uri, triesLeft - 1, done);
-                });
+    SGSpotifyMetadata(SGMetadataRequest(@[uri], @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
+        BOOL answered = NO;
+        NSString *isrc = status == 200 ? SGHapticISRCInReply(data, uri, &answered) : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (answered) {
+                [sg_isrcs setObject:isrc ?: (id)NSNull.null forKey:uri];
+                done(isrc);
+                return;
+            }
+            SGLog(@"isrc: Spotify's metadata for %@ not answered (%ld, %@), %lu tries left", uri, (long)status,
+                  error.localizedDescription, (unsigned long)triesLeft - 1);
+            if (triesLeft <= 1) {
+                done(nil);
+                return;
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSpotifyRetryAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                askSpotify(uri, triesLeft - 1, done);
             });
-        }] resume];
+        });
     });
 }
 
@@ -103,6 +91,11 @@ void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)
         return;
     }
     askSpotify(uri, MAX(tries, 1), done);
+}
+
+NSString *SGKnownISRC(NSString *uri) {
+    id kept = [sg_isrcs objectForKey:uri];
+    return kept == NSNull.null ? nil : kept;
 }
 
 #pragma mark - iOS

@@ -19,6 +19,12 @@ static NSInteger preset(void) {
     return 3;
 }
 
+// Either row stores the color through this.
+static void setAccent(NSInteger rgb) {
+    SGRestartWillChange(SGKeyAccent, ^id { return @(SGInt(SGKeyAccent, -1)); });
+    SGSetInt(SGKeyAccent, rgb);
+}
+
 static void choosePreset(NSInteger index) {
     NSInteger current = SGInt(SGKeyAccent, -1);
     NSInteger currentPreset = preset();
@@ -27,7 +33,7 @@ static void choosePreset(NSInteger index) {
     NSInteger custom = SGInt(SGKeyAccentCustom, SGSpotifyGreen);
     if (custom < 0 || custom > 0xFFFFFF) custom = SGSpotifyGreen;
     NSInteger next = (index == 0) ? -1 : (index == 1) ? SGAppleMusicBlue : (index == 2) ? SGAppleMusicRed : custom;
-    if (next != current) SGSetInt(SGKeyAccent, next);
+    if (next != current) setAccent(next);
 }
 
 // The native look's rows of the Appearance page (App/Pages.m): the preset from a menu, then the color in
@@ -37,7 +43,7 @@ NSArray<SGModRow *> *SGNativeAppearanceRows(void) {
                                ^(NSInteger index) { choosePreset(index); });
     SGModRow *colour = SGStatActionRow(@"Accent color", nil, ^NSString *{ return [NSString stringWithFormat:@"#%06lX", (long)SGAccentRGB()]; }, ^{
         SGPickColor(@"Accent color", SGAccentRGB(), ^(NSInteger rgb) {
-            SGSetInt(SGKeyAccent, rgb);
+            setAccent(rgb);
             SGSetInt(SGKeyAccentCustom, rgb);
         });
     });

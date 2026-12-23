@@ -7,10 +7,13 @@
 //     xcrun simctl launch --console-pty <udid> com.vojta.appearancepageharness [setup...] [action...]
 //
 // Setup: keep (the stored settings stay; otherwise every spotifyglass.accent / .redesign.accent / .font key is
-// cleared first), redesign (the redesign's rows), accent=<hex|-1>, raccent=<hex|-1>, font=<n>.
-// Actions: open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
+// cleared first), redesign (the redesign's rows), albums (the redesign's Albums page instead), pictures (a test page:
+// picture rows of four and six cards, the second waiting on a switch, both counted in the restart bar), looks (every
+// pair of drawings an ⓘ shows, in the order of SGRMiniatures.h), narrow (a
+// window 375 pt wide, the smallest iPhone's), accent=<hex|-1>, raccent=<hex|-1>, font=<n>.
+// Actions: swatch=<n> (the redesign's nth accent circle tapped), open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
 // picked), select=<section>.<row> (a tap on the row), color=<hex> (the open picker moved there), confirm (its
-// checkmark), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
+// checkmark), card=<section>.<row>:<n> (a picture row's nth card tapped), show=<section>.<row> (scrolled to it), info=<section>.<row> (the row's ⓘ tapped), pick=<0|1> (Off or On in what it opened), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
 // Files would), dismiss (whatever is presented goes), dump (the stored keys and every row with what it reads).
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -18,6 +21,10 @@
 #import "Settings/SGModPage.h"
 #import "Native/Appearance/Appearance.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRMiniatures.h"
+#import "Redesigned/Album/Album.h"
+#import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Shared/Fonts/Fonts.h"
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
@@ -27,6 +34,11 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
 
 static NSInteger hex(NSString *text) {
     return [text isEqualToString:@"-1"] ? -1 : (NSInteger)strtol(text.UTF8String, NULL, 16);
+}
+
+static SGModRow *thumbed(SGModRow *row) {
+    row.thumbnail = ^UIImage *(CGSize size) { return SGRMiniatureImage(SGRMiniatureTrackNumbers, size); };
+    return row;
 }
 
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
@@ -47,6 +59,41 @@ static NSInteger hex(NSString *text) {
     ] footer:nil];
 }
 
+- (UIViewController *)picturePage {
+    static NSInteger six;
+    SGModRow *(^row)(NSString *, NSArray *, NSInteger *) = ^(NSString *title, NSArray *choices, NSInteger *at) {
+        return SGPictureRow(title, choices, ^NSInteger { return *at; }, ^(NSInteger index) { *at = index; NSLog(@"[harness] %@ set to %ld", title, (long)index); },
+                            ^UIImage *(NSInteger index, CGSize size) {
+            NSLog(@"[harness] drew %@ %ld", title, (long)index);
+            return SGRMiniatureImage((SGRMiniature)(index % 5), size);
+        });
+    };
+    static NSInteger four;
+    SGModRow *gate = SGOptionRow(@"Show looks", nil, @"spotifyglass.harness.gate");
+    SGModRow *many = row(@"Six looks", @[@"Small", @"Full width", @"Numbers", @"Counts", @"Note", @"Zusammengefasst"], &six);
+    many.waitsOn = @"spotifyglass.harness.gate";
+    return [[SGModPage alloc] initWithTitle:@"Pictures" intro:SGRestartNote sections:@[
+        SGSection(nil, @[row(@"Four looks", @[@"Small", @"Full width", @"Numbers", @"Counts"], &four), gate, many]),
+        // Thumbnails on the other two kinds of row that take one.
+        SGSection(nil, @[thumbed(SGChoiceRow(@"Choice with a drawing", nil, @"spotifyglass.harness.choice", @[@"Small", @"Full width"], 0)),
+                         thumbed(SGMenuRow(@"Menu with a drawing", @[@"Small", @"Full width"], ^NSString *{ return @"Small"; }, ^(NSInteger index) {}))]),
+    ] footer:nil];
+}
+
+- (UIViewController *)looksPage {
+    static const SGRMiniature pairs[][2] = {
+        {SGRMiniatureSquareCover, SGRMiniatureDiscCover}, {SGRMiniatureArtistName, SGRMiniatureArtistLogo}, {SGRMiniatureArtists, SGRMiniatureAIBadge},
+        {SGRMiniatureCircledTick, SGRMiniaturePlainTick}, {SGRMiniatureLibrary, SGRMiniatureLibraryColor}, {SGRMiniatureBar, SGRMiniatureBarNext},
+        {SGRMiniatureBar, SGRMiniatureBarProgress}, {SGRMiniatureBar, SGRMiniatureBarCompact},
+    };
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+    for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i += 2) {
+        [rows addObject:SGPictureRow([NSString stringWithFormat:@"%zu", i], @[@"Off", @"On", @"Off ", @"On "], ^NSInteger { return 1; }, ^(NSInteger index) {},
+                                     ^UIImage *(NSInteger index, CGSize size) { return SGRMiniatureImage(pairs[i + index / 2][index % 2], size); })];
+    }
+    return [[SGModPage alloc] initWithTitle:@"Looks" intro:nil sections:@[SGSection(nil, rows)] footer:nil];
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
     NSArray<NSString *> *args = NSProcessInfo.processInfo.arguments;
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
@@ -60,7 +107,7 @@ static NSInteger hex(NSString *text) {
     if (![args containsObject:@"keep"]) {
         for (NSString *key in store.dictionaryRepresentation.allKeys) {
             if ([key hasPrefix:@"spotifyglass.accent"] || [key hasPrefix:@"spotifyglass.redesign.accent"] || [key hasPrefix:@"spotifyglass.font"] ||
-                [key isEqualToString:SGKeyRedesign]) [store removeObjectForKey:key];
+                [key isEqualToString:SGKeyRedesign] || [key isEqualToString:SGRKeyFullBleedCovers] || [key hasPrefix:@"spotifyglass.harness"]) [store removeObjectForKey:key];
         }
     }
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
@@ -69,12 +116,14 @@ static NSInteger hex(NSString *text) {
         else if ([arg hasPrefix:@"accent="]) SGSetInt(SGKeyAccent, hex([arg substringFromIndex:7]));
         else if ([arg hasPrefix:@"raccent="]) SGSetInt(SGRKeyAccent, hex([arg substringFromIndex:8]));
         else if ([arg hasPrefix:@"font="]) SGSetInt(SGKeyAppFont, [arg substringFromIndex:5].integerValue);
-        else if (![arg isEqualToString:@"keep"]) [actions addObject:arg];
+        else if (![arg isEqualToString:@"keep"] && ![arg isEqualToString:@"albums"] && ![arg isEqualToString:@"pictures"] && ![arg isEqualToString:@"looks"] && ![arg isEqualToString:@"narrow"] && ![arg hasPrefix:@"-"] && ![arg hasPrefix:@"UICT"]) [actions addObject:arg];
     }
 
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.nav = [[UINavigationController alloc] initWithRootViewController:[self appearancePage]];
+    if ([args containsObject:@"narrow"]) self.window.frame = CGRectMake(0, 0, 375, 667);
+    self.nav = [[UINavigationController alloc] initWithRootViewController:[args containsObject:@"albums"] ? SGRAlbumSettingsPage()
+        : [args containsObject:@"looks"] ? [self looksPage] : [args containsObject:@"pictures"] ? [self picturePage] : [self appearancePage]];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
 
@@ -97,9 +146,13 @@ static NSInteger hex(NSString *text) {
 }
 
 - (UIButton *)buttonAt:(NSString *)text {
+    return [self buttonAt:text index:0];
+}
+
+- (UIButton *)buttonAt:(NSString *)text index:(NSInteger)index {
     NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
     findViews([self.table cellForRowAtIndexPath:[self pathFrom:text]], UIButton.class, buttons);
-    return buttons.firstObject;
+    return index < (NSInteger)buttons.count ? buttons[(NSUInteger)index] : nil;
 }
 
 - (UIColorPickerViewController *)picker {
@@ -120,6 +173,36 @@ static NSInteger hex(NSString *text) {
         UIAction *item = (UIAction *)button.menu.children[(NSUInteger)at[1].integerValue];
         NSLog(@"[harness] menu offers %@, picking %@", [[button.menu.children valueForKey:@"title"] componentsJoinedByString:@" / "], item.title);
         [item performWithSender:button target:nil];
+    } else if ([verb isEqualToString:@"card"]) {
+        NSArray<NSString *> *at = [value componentsSeparatedByString:@":"];
+        NSMutableArray<UIControl *> *cards = [NSMutableArray array];
+        findViews([table cellForRowAtIndexPath:[self pathFrom:at[0]]].contentView, NSClassFromString(@"SGPictureCard"), cards);
+        UIControl *card = cards[(NSUInteger)at[1].integerValue];
+        NSLog(@"[harness] tapping %@ (enabled %d, %.0f x %.0f pt)", card.accessibilityLabel, card.enabled, card.bounds.size.width, card.bounds.size.height);
+        UIView *hit = [table hitTest:[card convertPoint:CGPointMake(card.bounds.size.width / 2, card.bounds.size.height / 2) toView:table] withEvent:nil];
+        NSLog(@"[harness] a touch there lands on %@, hint %@", hit.class, card.accessibilityHint);
+        if (card.enabled) [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+        NSLog(@"[harness] full bleed %d, selected trait %d, restart count %lu", SGEnabled(SGRKeyFullBleedCovers),
+              (card.accessibilityTraits & UIAccessibilityTraitSelected) != 0, (unsigned long)SGRestartCount());
+    } else if ([verb isEqualToString:@"info"]) {
+        [[self buttonAt:value] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    } else if ([verb isEqualToString:@"pick"]) {
+        UIViewController *panel = self.nav.presentedViewController;
+        NSMutableArray<UIControl *> *cards = [NSMutableArray array];
+        findViews(panel.view, NSClassFromString(@"SGPictureCard"), cards);
+        NSLog(@"[harness] %@ of %.0f x %.0f pt offers %@", panel.popoverPresentationController.class, panel.view.bounds.size.width, panel.view.bounds.size.height,
+              [[cards valueForKey:@"accessibilityLabel"] componentsJoinedByString:@" / "]);
+        NSLog(@"[harness] hint %@, selected %d", cards.firstObject.accessibilityHint, (int)[[cards valueForKey:@"selected"] indexOfObject:@YES]);
+        [cards[(NSUInteger)value.integerValue] sendActionsForControlEvents:UIControlEventTouchUpInside];
+    } else if ([verb isEqualToString:@"show"]) {
+        [table scrollToRowAtIndexPath:[self pathFrom:value] atScrollPosition:UITableViewScrollPositionTop animated:NO];
+    } else if ([verb isEqualToString:@"toggle"]) {
+        NSMutableArray<UISwitch *> *toggles = [NSMutableArray array];
+        findViews([table cellForRowAtIndexPath:[self pathFrom:value]].accessoryView ?: [table cellForRowAtIndexPath:[self pathFrom:value]], UISwitch.class, toggles);
+        [toggles.firstObject setOn:!toggles.firstObject.on animated:YES];
+        [toggles.firstObject sendActionsForControlEvents:UIControlEventValueChanged];
+    } else if ([verb isEqualToString:@"swatch"]) {
+        [[self buttonAt:@"1.0" index:value.integerValue] sendActionsForControlEvents:UIControlEventTouchUpInside];
     } else if ([verb isEqualToString:@"select"]) {
         [table.delegate tableView:table didSelectRowAtIndexPath:[self pathFrom:value]];
     } else if ([verb isEqualToString:@"color"]) {
@@ -161,7 +244,15 @@ static NSInteger hex(NSString *text) {
                 UIButton *button = [self buttonAt:[NSString stringWithFormat:@"%ld.%ld", (long)section, (long)row]];
                 NSString *reads = button ? [NSString stringWithFormat:@"menu \"%@\" (VoiceOver: %@, %@)", button.configuration.attributedTitle.string, button.accessibilityLabel, button.accessibilityValue]
                                          : labels.firstObject.text;
-                [rows addObject:[NSString stringWithFormat:@"%@ [%@]", [(UIListContentConfiguration *)cell.contentConfiguration text], reads ?: @""]];
+                NSString *title = [(UIListContentConfiguration *)cell.contentConfiguration text];
+                if ([cell isKindOfClass:NSClassFromString(@"SGRAccentCell")]) {
+                    findViews(cell.contentView, UIButton.class, (NSMutableArray *)(labels = [NSMutableArray array]));
+                    title = @"circles";
+                    for (UIButton *circle in (NSArray<UIButton *> *)labels) {
+                        if (circle.selected) reads = [NSString stringWithFormat:@"%lu circles, selected %@ %@, %.1f x %.1f pt", (unsigned long)labels.count, circle.accessibilityLabel, circle.accessibilityValue ?: @"", circle.bounds.size.width, circle.bounds.size.height];
+                    }
+                }
+                [rows addObject:[NSString stringWithFormat:@"%@ [%@]", title, reads ?: @""]];
             }
             NSLog(@"[harness] section %ld: %@", (long)section, [rows componentsJoinedByString:@", "]);
         }

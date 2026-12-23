@@ -9,34 +9,14 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Sing.h"
-#import <sys/utsname.h>
-
-// Chips before the A14 (the iPhone XS, XR, 11 and SE 2: iPhone11,x and iPhone12,x) are untested and may not keep up.
-static BOOL untestedChip(void) {
-    struct utsname name;
-    int major = 0;
-    return uname(&name) == 0 && sscanf(name.machine, "iPhone%d,", &major) == 1 && major < 13;
-}
+#import "SGSingModelPicker.h"
 
 UIView *SGSingCardView(void);   // SGSingCard.m
 
-static void tell(NSString *title, NSString *message) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
-}
-
-static void ask(NSString *title, NSString *message, NSString *action, BOOL destructive, void (^then)(void)) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:action style:destructive ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction *a) { then(); }]];
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
-}
-
 NSString *SGSingLevelText(double level) {
-    if (level <= 0.001) return @"Gone";
+    if (level <= 0.001) return SGL(@"Gone");
     if (level < 0.999) return [NSString stringWithFormat:@"%.0f%%", level * 100];
     if (level <= 1.001) return @"As sung";
     if (level >= 1.999) return @"Vocals only";
@@ -115,87 +95,15 @@ static void modelTapped(UITableViewController *page) {
     }
 }
 
-// Spatial voice's page, under Sing's: the preview at its top and the switch.
-@interface SGSpatialVoicePage : SGModPage
-@property (nonatomic, readonly) SGSpatialPreview *preview;
-@end
-
-@implementation SGSpatialVoicePage
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    _preview = [[SGSpatialPreview alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 0)];
-    self.tableView.tableHeaderView = _preview;
-}
-
-// Its caption follows Dynamic Type and what the preview is doing, so the header is sized to it, and handed back
-// only when that size changes (SGFitNote's way: the table lays out again on every handing back).
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGSize size = [_preview sizeThatFits:CGSizeMake(table.bounds.size.width, 0)];
-    if (CGSizeEqualToSize(_preview.bounds.size, size)) return;
-    _preview.frame = (CGRect){_preview.frame.origin, size};
-    table.tableHeaderView = _preview;
-}
-
-@end
-
-UIViewController *SGSpatialVoiceSettingsPage(void) {
-    SGModRow *spatial = SGOptionRow(@"Spatial voice", nil, SGKeySingSpatial);
-    __block __weak SGSpatialVoicePage *page;
-    spatial.changed = ^(BOOL on) {
-        SGSetSingSpatial(on);
-        [page.preview refresh];
-    };
-    SGSpatialVoicePage *made = [[SGSpatialVoicePage alloc] initWithTitle:@"Spatial voice" intro:nil sections:@[
-        SGNotedSection(nil, @[spatial],
-                       @"The singer's voice keeps its place in front of you as you turn your head, while the rest of the song turns with "
-                       @"you; stay turned, and it comes round in front again. It follows your head through headphones that "
-                       @"track it: AirPods Pro, AirPods 3 or later, AirPods Max, and asks for Motion & Fitness the first time. "
-                       @"While iOS's own Spatialize Stereo is on, which already holds the whole song in place, the voice is left to it."),
-        SGNotedSection(@"Sound", @[
-            SGSliderRow(@"Distance", nil, 1, 6.5, 0.5, ^double { return SGSingSpatialDistance(); }, ^(double value) {
-                SGSetSingSpatialSound(value, SGSingSpatialRoom(), SGSingSpatialFront(), SGSingSpatialWidth());
-            }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.1f m", value]; }),
-            SGSliderRow(@"Room", nil, 0, 100, 5, ^double { return SGSingSpatialRoom(); }, ^(double value) {
-                SGSetSingSpatialSound(SGSingSpatialDistance(), value, SGSingSpatialFront(), SGSingSpatialWidth());
-            }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; }),
-            SGSliderRow(@"Back in front", nil, 5, 60, 1, ^double { return SGSingSpatialFront(); }, ^(double value) {
-                SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), value, SGSingSpatialWidth());
-            }, ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"After %.0f s"), value]; }),
-            SGSliderRow(@"Instruments width", nil, 0, 200, 5, ^double { return SGSingSpatialWidth(); }, ^(double value) {
-                SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), SGSingSpatialFront(), value);
-            }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; }),
-        ], @"How far ahead the voice sings, and how much of the room you hear around it: farther, the voice is quieter and "
-           @"more of it is the room. Back in front is how long a head that stays turned takes to bring the voice ahead again. "
-           @"Instruments width spreads the rest of the song wider than the recording, or narrows it below 100%."),
-    ] footer:nil];
-    page = made;
-    return made;
-}
-
-// The Sing page: the card (SGSingCard.m) as the table's header, sized to Dynamic Type, then its rows.
+// The Sing page: the card (SGSingCard.m), sized to Dynamic Type, over its rows.
 @interface SGSingPage : SGModPage
 @end
 
-@implementation SGSingPage {
-    UIView *_card;
-}
+@implementation SGSingPage
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _card = SGSingCardView();
-    self.tableView.tableHeaderView = _card;
-}
-
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    UITableView *table = self.tableView;
-    CGSize size = [_card sizeThatFits:CGSizeMake(table.bounds.size.width, 0)];
-    if (CGSizeEqualToSize(_card.bounds.size, size)) return;
-    _card.frame = (CGRect){_card.frame.origin, size};
-    table.tableHeaderView = _card;
+    [self leadWithPreview:SGSingCardView() below:nil];
 }
 
 @end

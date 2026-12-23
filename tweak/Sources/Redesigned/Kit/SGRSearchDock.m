@@ -335,10 +335,6 @@ static void stylePane(UIView *host, const void *paneKey, const void *dimKey) {
     [self enableKeyboardParkingForPage:page parkWithoutKeyboard:YES];
 }
 
-- (void)enableSettingsKeyboardParkingForPage:(UIView *)page restoring:(BOOL)restoring {
-    [self enableKeyboardParkingForPage:page parkWithoutKeyboard:restoring];
-}
-
 - (void)enableLibraryKeyboardParkingForPage:(UIView *)page restoring:(BOOL)restoring {
     sg_libraryDock = self;
     [self enableKeyboardParkingForPage:page parkWithoutKeyboard:restoring];

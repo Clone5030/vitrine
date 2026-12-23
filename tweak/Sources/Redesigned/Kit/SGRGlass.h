@@ -23,6 +23,9 @@ UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side);
 // leads (the playlist header's Play). `prominent` lays a white film inside the shape, so that control
 // reads a step brighter than the circles beside it without leaving the same material.
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent);
+// The same as a rounded rectangle with corners of `radius`: for a square that stands beside a row's artwork (the Add
+// songs row's plus), whose corners it takes.
+UIView *SGRGlassRoundedInside(UIView *control, const void *key, CGSize size, CGFloat radius);
 // Controls side by side on one glass capsule, as iOS 26 groups a bar's buttons, instead of a circle each: the capsule is
 // `height` tall, runs from the first control's leading edge to the last one's trailing edge with `pad` beyond each, and
 // sits in `host` (their common superview) behind all of them, under `key`. Controls with no size are left out; with

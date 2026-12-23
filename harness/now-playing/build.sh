@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the now playing check for the Mac, as a Mac Catalyst tool: the two hooks of the now playing setter
-# through Logos as the tweak builds them, Karaoke's timing, and main.m. Runs it with lock screen lyrics off
-# and on.
+# through Logos as the tweak builds them, Karaoke's timing, and main.m. Runs it with lock screen lyrics off,
+# on, and on with Artist in the title.
 set -e
 # SRC may point at another checkout of tweak/Sources (an older commit, to see a bug before its fix).
 SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
@@ -23,3 +23,4 @@ xcrun clang -target arm64-apple-ios18.0-macabi -isysroot "$SDK" -iframework "$SD
 
 "$OUT/now-playing"
 LSL=1 "$OUT/now-playing"
+LSL=1 TITLE=1 "$OUT/now-playing"

@@ -183,6 +183,24 @@ static NSString *keyOf(SGPlay *play) {
     return [NSString stringWithFormat:@"%@\x1f%@", play.title.lowercaseString, play.artist.lowercaseString];
 }
 
+static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
+    NSMutableArray<SGPlay *> *plays = [NSMutableArray array];
+    NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+        NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
+        if (f.count < 6) continue;
+        SGPlay *play = [SGPlay new];
+        play.end = f[0].longLongValue;
+        play.ms = f[1].longLongValue;
+        play.uri = f[2];
+        play.title = f[3];
+        play.artist = f[4];
+        play.album = f[5];
+        [plays addObject:play];
+    }
+    return plays;
+}
+
 @implementation SGPlayLog {
     NSString *_path;
     NSMutableArray<SGPlay *> *_plays;
@@ -201,21 +219,16 @@ static NSString *keyOf(SGPlay *play) {
 - (NSArray<SGPlay *> *)plays {
     if (_plays) return _plays;
     dispatch_sync(_writeQueue, ^{});
-    _plays = [NSMutableArray array];
-    NSString *text = [NSString stringWithContentsOfFile:_path encoding:NSUTF8StringEncoding error:nil];
-    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
-        NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
-        if (f.count < 6) continue;
-        SGPlay *play = [SGPlay new];
-        play.end = f[0].longLongValue;
-        play.ms = f[1].longLongValue;
-        play.uri = f[2];
-        play.title = f[3];
-        play.artist = f[4];
-        play.album = f[5];
-        [_plays addObject:play];
-    }
+    _plays = playsAt(_path);
     return _plays;
+}
+
+- (void)read:(void (^)(NSArray<SGPlay *> *plays))done {
+    NSString *path = _path;
+    dispatch_async(_writeQueue, ^{
+        NSArray<SGPlay *> *plays = playsAt(path);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(plays); });
+    });
 }
 
 - (void)appendText:(NSString *)text {

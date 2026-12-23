@@ -1,10 +1,10 @@
-// Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
-// grouped by what they are as the system Settings app groups its own, in cards with no headings: what the
-// app looks like (Redesigned UI's switch, Appearance, Tab bar), the screens a page of its own changes
-// (Home & Library in the native look, Player, Lyrics, and Albums and Artists in the redesign), the features
-// that work under either look (Sing, Spatial voice, Audio effects, AutoMix, Live Activity, AirPods gestures, Listening
-// stats), the system's side (Lock screen, Vibrations; Premium, ads & privacy), the advanced pages (Labs, All flags, a
-// searchable list of every flag with an override per flag) and Mod, the build, its updates and links. The
+// Settings: a Vitrine settings row above Account in Spotify's settings list opens the mod's own page, its rows
+// grouped by what they are under a heading each: Look (Redesigned UI's switch, Appearance, Tab bar, App language),
+// Screens (Player, Lyrics and DJ in both looks, Home & Library in the native one, Home, Search, Library, Albums and
+// Artists in the redesign), Sound (Karaoke, Stage, Audio effects, AutoMix, Vibrations), Outside Spotify (Lock
+// screen, Live Activity, AirPods gestures), Advanced (Premium, ads & privacy, Labs, and All flags, a searchable list
+// of every flag with an override per flag) and More (Listening stats, and About, the build, its updates and links).
+// Warnings lead the page with no heading. A row whose page is mostly one setting reads it out beside its chevron. The
 // same row leads the side drawer's list (trees/test6.txt), above Your plan, so the page is a tap from
 // Home, and holding Home on the tab bar opens it too. The tweaks read the switches when they run, so a
 // change shows after Spotify restarts; the tab editor on the Tab bar page applies as soon as the bar lays
@@ -16,9 +16,11 @@
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import "Core/SGCore.h"
 #import "Shared/Haptics/SGHapticRelay.h"
+#import "Shared/Navigation/TabIcons.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGGlowSwitch.h"
 #import "ModSearchPage.h"
 #import "Native/Home/Home.h"
 #import "Redesigned/Home/Home.h"
@@ -33,15 +35,21 @@
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "App/About/About.h"
 #import "App/Onboarding/Onboarding.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Search/Search.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Player/Player.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
+// The drawer row's pill. Its height leaves 9pt over and under the mark, as much as stands before it, and grows with
+// larger text.
+static const CGFloat kPillHeight = 116 / 3.0, kPillInset = 8;
 static char kRowKey, kInsetKey;
 
 // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
@@ -52,6 +60,8 @@ static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIVi
     return row;
 }
 
+static NSString *onOrOff(BOOL on) { return on ? @"On" : @"Off"; }
+
 static UIViewController *modSettingsPage(void) {
     SGCheckForUpdate(NO);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
@@ -60,7 +70,7 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *signing = SGSigningWarningRow();
     NSMutableArray<SGModRow *> *warnings = [NSMutableArray arrayWithArray:SGEnvironmentWarningRows()];
     if (signing) [warnings insertObject:signing atIndex:0];
-    // A free Apple ID's week runs out with no warning from iOS, so its date waits here too, not only under Mod.
+    // A free Apple ID's week runs out with no warning from iOS, so its date waits here too, not only under About.
     if (SGSigningWeekLong()) [warnings addObject:SGWithSymbol(SGSigningExpiryRow(), @"clock.badge.exclamationmark")];
     if (warnings.count) [sections addObject:SGSection(nil, warnings)];
 
@@ -76,10 +86,13 @@ static UIViewController *modSettingsPage(void) {
     [sections addObject:SGSection(nil, @[addonUpdate])];
 
     // The tile colors are the system palette's, in dark mode except where SGColorRGB gives a lighter or deeper shade.
-    [sections addObject:SGNotedSection(nil, @[
+    SGModRow *language = pageRow(@"App language", @"globe", SGColorRGB(0x5E5CE6), ^UIViewController *{ return SGLanguagePage(); });
+    language.value = ^NSString *{ return SGLanguageSummary(); };
+    [sections addObject:SGNotedSection(@"Look", @[
         SGRedesignedUIRow(),
         pageRow(@"Appearance", @"paintpalette.fill", UIColor.systemPurpleColor, ^UIViewController *{ return SGAppearancePage(); }),
         pageRow(@"Tab bar", @"rectangle.bottomthird.inset.filled", UIColor.systemGrayColor, ^UIViewController *{ return SGNavbarPage(); }),
+        language,
     ], SGRestartNote)];
 
     // Home & Library holds only the native look's switches; the redesign has its album and artist pages instead.
@@ -97,63 +110,75 @@ static UIViewController *modSettingsPage(void) {
                 SGHideRow(@"Bottom Search", @"Moves the search field to the bottom tab bar.", SGRKeyBottomSearch),
                 SGRSearchCodesRow(),
                 SGRSearchResultColorRow(),
+                SGRSearchTopCardRow(),
+                SGRSearchCompletionRow(),
             ]),
         ] footer:nil];
     });
     search.visible = redesigned;
     SGModRow *redesignedLibrary = pageRow(@"Library", @"books.vertical.fill", UIColor.systemIndigoColor, ^UIViewController *{ return SGRLibrarySettingsPage(); });
     redesignedLibrary.visible = redesigned;
-    [sections addObject:SGSection(nil, @[
+    // The player's background and the lyrics' look are the redesign's; an empty value shows the chevron alone.
+    SGModRow *player = pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); });
+    player.value = ^NSString *{ return redesigned() ? SGRPlayerBackgroundNames()[(NSUInteger)SGRPlayerBackground()] : @""; };
+    SGModRow *lyrics = pageRow(@"Lyrics", @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); });
+    lyrics.value = ^NSString *{ return redesigned() ? SGRLyricsLookSummary() : @""; };
+    [sections addObject:SGSection(@"Screens", @[
         redesignedHome,
         search,
         redesignedLibrary,
         home,
-        pageRow(@"Player", @"play.fill", UIColor.systemPinkColor, ^UIViewController *{ return SGPlayerSettingsPage(); }),
-        pageRow(@"Lyrics", @"quote.bubble.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+        player,
+        lyrics,
         albums,
         artists,
+        pageRow(@"DJ", @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); }),
     ])];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
     SGModRow *sing = pageRow(@"Karaoke", @"mic.fill", SGColorRGB(0x8C42B3), ^UIViewController *{ return SGSingSettingsPage(); });
+    sing.value = ^NSString *{ return SGSingSummary(); };
     SGModRow *audioEffects = pageRow(@"Audio effects", @"slider.vertical.3", UIColor.systemRedColor, ^UIViewController *{ return SGDSPSettingsPage(); });
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
-    // Spatial voice is Sing's too, and shows where the iPhone reads headphone motion, as on Sing's page.
-    SGModRow *spatial = pageRow(@"Spatial voice", @"person.wave.2.fill", SGColorRGB(0x5856D6), ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
-    spatial.visible = ^BOOL { return SGSingSpatialAvailable(); };
+    SGModRow *stage = pageRow(@"Stage", @"person.wave.2.fill", SGColorRGB(0x5856D6), ^UIViewController *{ return SGStageSettingsPage(YES); });
+    stage.value = ^NSString *{ return onOrOff(SGStageOn()); };
+    stage.visible = ^BOOL { return SGSingOSSupported(); };
     // AutoMix sets Spotify's own Automix and Crossfade, which its player does under either look.
     SGModRow *autoMix = pageRow(@"AutoMix", @"arrow.triangle.merge", SGColorRGB(0xF05D6C), ^UIViewController *{ return SGAutoMixSettingsPage(); });
     autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
-    NSMutableArray<SGModRow *> *features = [NSMutableArray arrayWithObjects:sing, spatial, audioEffects, autoMix, nil];
+    // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
+    SGModRow *vibrations = pageRow(@"Vibrations", @"waveform", UIColor.systemGreenColor, ^UIViewController *{ return SGVibrationsSettingsPage(); });
+    vibrations.value = ^NSString *{ return SGVibrationsSummary(); };
+    [sections addObject:SGSection(@"Sound", @[sing, stage, audioEffects, autoMix, vibrations])];
+
+    SGModRow *lockScreen = pageRow(@"Lock screen", @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); });
+    // Below iOS 26 its page has no artwork to pick.
+    if (@available(iOS 26.0, *)) lockScreen.value = ^NSString *{ return SGLockScreenArtworkSummary(); };
+    NSMutableArray<SGModRow *> *outside = [NSMutableArray arrayWithObject:lockScreen];
     // The Live Activity works under both looks, where ActivityKit's card does.
     if (@available(iOS 17.0, *)) {
         SGModRow *liveActivity = pageRow(@"Live Activity", @"iphone", UIColor.systemOrangeColor, ^UIViewController *{ return SGLiveActivitySettingsPage(); });
-        [features addObject:liveActivity];
+        liveActivity.value = ^NSString *{ return onOrOff(SGFlag(SGKeyLiveActivity, NO)); };
+        [outside addObject:liveActivity];
     }
-    [features addObjectsFromArray:@[
-        pageRow(@"AirPods gestures", @"airpods", UIColor.systemCyanColor, ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),
-        pageRow(@"Listening stats", @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
-    ]];
-    [sections addObject:SGSection(nil, features)];
+    SGModRow *headGestures = pageRow(@"AirPods gestures", @"airpods", UIColor.systemCyanColor, ^UIViewController *{ return SGHeadGesturesSettingsPage(); });
+    headGestures.value = ^NSString *{ return onOrOff(SGFlag(SGKeyHeadGestures, NO)); };
+    [outside addObject:headGestures];
+    [sections addObject:SGSection(@"Outside Spotify", outside)];
 
-    SGModRow *dj = pageRow(@"DJ", @"music.mic", SGColorRGB(0x4857D9), ^UIViewController *{ return SGDJSettingsPage(); });
-    SGModRow *mod = pageRow(@"Mod", @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); });
-    mod.value = ^NSString *{ return @(SG_VERSION); };
-    SGModRow *language = pageRow(@"App language", @"globe", SGColorRGB(0x5E5CE6), ^UIViewController *{ return SGLanguagePage(); });
-    language.value = ^NSString *{ return SGLanguageSummary(); };
+    SGModRow *about = pageRow(@"About", @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); });
+    about.value = ^NSString *{ return SGUpdateVersion() ? SGUpdateStatus() : @(SG_VERSION); };
     [sections addObjectsFromArray:@[
-        SGSection(nil, @[
-            pageRow(@"Lock screen", @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
-            // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
-            pageRow(@"Vibrations", @"waveform", UIColor.systemGreenColor, ^UIViewController *{ return SGVibrationsSettingsPage(); }),
+        SGSection(@"Advanced", @[
             pageRow(@"Premium, ads & privacy", @"hand.raised.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGAdsSettingsPage(); }),
-        ]),
-        SGSection(nil, @[
+            pageRow(@"API keys", @"key.fill", UIColor.systemGrayColor, ^UIViewController *{ return SGAPIKeysPage(); }),
             pageRow(@"Labs", @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
-            dj,
             pageRow(@"All flags", @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
         ]),
-        SGSection(nil, @[language, mod]),
+        SGSection(@"More", @[
+            pageRow(@"Listening stats", @"chart.bar.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGListeningStatsPage(); }),
+            about,
+        ]),
     ]];
     // These pages own their own data model, rather than SGModPage rows. Index their named controls
     // without instantiating the editors, loading data or enumerating Spotify's full flag table.
@@ -165,7 +190,7 @@ static UIViewController *modSettingsPage(void) {
             row.searchChildren = NO;
             row.searchAliases = SGRedesignedUIStored()
                 ? SGRNavbarSearchTerms()
-                : @[@"Custom navbar", @"Add a tab", @"Split tabs", @"Use Spotify's order"];
+                : @[@"Custom navbar", @"Add a tab", @"Split tabs", @"Start page", @"Double tap and hold", @"Use Spotify's order"];
         } else if ([row.title isEqualToString:@"All flags"]) {
             row.searchChildren = NO;
             row.searchAliases = @[@"Flag overrides", @"Remote config"];
@@ -180,38 +205,230 @@ static UIViewController *modSettingsPage(void) {
 
 #pragma mark - row in the settings list and the side drawer
 
-// The last row of Spotify's settings list, chevron and all, or the first of the side drawer's,
-// drawn like the drawer's own rows: no chevron, icon and title 4pt further in.
+// Vitrine's mark in one color: the app icon's ball sliced by reeded glass. Each reed is a lens that turns its strip of
+// the ball over, so its curve faces the middle. Four reeds, as more of them run together at this size.
+// icons/source/vitrine-mark.svg is the same drawing on the same 24pt grid.
+static UIImage *vitrineMark(void) {
+    static UIImage *mark;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // The right half from the middle out, mirrored for the left: upright on the outside, and falling by `drop` in a
+        // quarter ellipse toward the middle. Half heights, in points.
+        static const struct { CGFloat tall, drop; } reeds[] = {{10.3, 4.2}, {7.4, 7.4}};
+        // Whole pixels at 3x: reeds of 13 and gaps of 5, so the middle gap is centered on a half pixel.
+        const CGFloat center = 12 + 1 / 6.0, width = 13 / 3.0, gap = 5 / 3.0, corner = 0.3;
+        const int steps = 40;
+        UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 24)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            for (int i = 0; i < 2; i++) {
+                CGFloat left = gap / 2 + i * (width + gap);
+                for (int half = -1; half <= 1; half += 2) {
+                    UIBezierPath *reed = [UIBezierPath bezierPath];
+                    for (int side = -1; side <= 1; side += 2) {
+                        for (int step = 0; step <= steps; step++) {
+                            // Drawn smaller by the corner's radius, and a round stroke that wide brings the size back.
+                            // Closer steps at the ends, where the curve is steep.
+                            CGFloat along = (1 - cos(M_PI * (side < 0 ? step : steps - step) / steps)) / 2;
+                            CGFloat x = corner + (width - 2 * corner) * along, inward = 1 - x / width;
+                            CGFloat height = reeds[i].tall - reeds[i].drop * (1 - sqrt(1 - inward * inward)) - corner;
+                            CGPoint point = CGPointMake(center + half * (left + x), 12 + side * height);
+                            if (reed.empty) [reed moveToPoint:point];
+                            else [reed addLineToPoint:point];
+                        }
+                    }
+                    [reed closePath];
+                    reed.lineWidth = corner * 2;
+                    reed.lineJoinStyle = kCGLineJoinRound;
+                    [reed fill];
+                    [reed stroke];
+                }
+            }
+        }];
+        mark = [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return mark;
+}
+
+// The arrow of Spotify's own rows, in their grey; a system one where Spotify has no such glyph.
+static UIView *rowChevron(void) {
+    UIColor *grey = SGColorRGB(0xB3B3B3);
+    UIView *chevron = SGTabIconView(@"chevronRight", NO, grey);
+    if (!chevron || SGTabIconSymbolName(chevron)) {
+        chevron = SGSymbolView(@"chevron.right", 16, UIImageSymbolWeightRegular, 16);
+        chevron.tintColor = grey;
+        chevron.contentMode = UIViewContentModeScaleAspectFit;
+    }
+    chevron.userInteractionEnabled = NO;
+    return chevron;
+}
+
+// The row above Account in Spotify's settings list, description, chevron and all, or the first of the side drawer's: there a pill around its
+// text with the rainbow of Redesigned UI's switch, and "New version" at its end while GitHub has a newer release. The pill
+// starts at the edge of the drawer's profile card (8pt in), and the mark and title stand in the columns of Spotify's
+// rows (x 16 and 52; measured on 9.2.10).
 @interface SGModSettingsRow : UIControl
 @property (nonatomic) BOOL drawer;
+@property (nonatomic, readonly) CGFloat height;
+@property (nonatomic) CGFloat room;   // what its list's inset has for it
+// The title and the description of a row of Spotify's, for the fonts of the row's own.
+@property (nonatomic, weak) UILabel *spotifyTitle, *spotifyDetail;
 @end
 
 @implementation SGModSettingsRow {
     UIImageView *_icon;
     UILabel *_title;
-    UIImageView *_chevron;
+    UIView *_chevron;
+    UILabel *_detail;
+    CGFloat _measuredHeight, _measuredWidth;
+    UIView *_pill;
+    CAShapeLayer *_track;
+    SGGlowRing *_ring;
+    UILabel *_badge;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _icon = SGSymbolView(@"slider.horizontal.3", 20, UIImageSymbolWeightRegular, 24);
+    _icon = [[UIImageView alloc] initWithImage:vitrineMark()];
+    _icon.tintColor = UIColor.whiteColor;
     _title = [UILabel new];
-    _title.text = SGL(@"Mod Settings");
+    _title.text = SGL(@"Vitrine settings");
     _title.textColor = UIColor.whiteColor;
-    _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
-    for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
+    _title.adjustsFontSizeToFitWidth = YES;   // a long translation in large text
+    _title.minimumScaleFactor = 0.5;
+    for (UIView *v in @[_icon, _title]) [self addSubview:v];
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    self.accessibilityLabel = _title.text;
     [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
     return self;
 }
 
+- (void)setDrawer:(BOOL)drawer {
+    _drawer = drawer;
+    if (!drawer || _pill) return;
+    _pill = [UIView new];
+    _pill.userInteractionEnabled = NO;
+    // The switch's track, a shape as there: AMOLED turns a background this dark black.
+    _track = [CAShapeLayer layer];
+    _track.fillColor = SGColorRGB(0x141414).CGColor;
+    [_pill.layer addSublayer:_track];
+    _ring = [SGGlowRing new];
+    _ring.still = YES;
+    _ring.washBlur = 12;
+    [_pill addSubview:_ring];
+    [self insertSubview:_pill atIndex:0];
+    _badge = [UILabel new];
+    _badge.text = SGL(@"New version");
+    _badge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+    _badge.textColor = UIColor.blackColor;
+    _badge.textAlignment = NSTextAlignmentCenter;
+    _badge.backgroundColor = UIColor.whiteColor;
+    _badge.layer.cornerRadius = 10;
+    _badge.layer.masksToBounds = YES;
+    _badge.hidden = YES;
+    [self addSubview:_badge];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(readUpdate) name:SGUpdateCheckedNotification object:nil];
+}
+
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) [self readUpdate];
+}
+
+// Asked as the drawer opens and as a check lands, not on each layout: the answer goes through the stored releases.
+- (void)readUpdate {
+    BOOL hidden = !SGUpdateVersion();
+    if (!_badge || _badge.hidden == hidden) return;
+    _badge.hidden = hidden;
+    self.accessibilityValue = hidden ? nil : _badge.text;
+    [self setNeedsLayout];
+}
+
+// An even number of pixels at 3x, so the mark in its middle stays on whole ones.
+- (CGFloat)pillHeight {
+    return MAX(kPillHeight, ceil((SGSpotifyListFont(YES).lineHeight + 12) * 1.5) / 1.5);
+}
+
+// Off the row above which this one stands, so a new text size is Spotify's own; read off the list before that.
+- (UIFont *)titleFont {
+    return self.spotifyTitle.font ?: SGSpotifyListFont(NO);
+}
+
+// As Spotify's: 12pt from the edge and from the title, and as large as the text to the nearest 4pt.
+- (CGFloat)arrow {
+    return round(self.titleFont.pointSize / 4) * 4;
+}
+
+// Spotify's rows wrap what does not fit, with 8pt over and under the text and 4pt between the two labels. Measured
+// again only for another width or font: the list asks on every frame it scrolls.
+- (CGFloat)height {
+    if (self.drawer) return kRowHeight + self.pillHeight - kPillHeight;
+    if (!_detail) {
+        _detail = [UILabel new];
+        // The pages' own names, joined as Spotify joins its descriptions.
+        _detail.text = [@[SGL(@"Appearance"), SGL(@"Lyrics"), SGL(@"Audio effects")] componentsJoinedByString:@" \u2022 "];
+        _detail.textColor = SGColorRGB(0xB3B3B3);
+        _title.numberOfLines = _detail.numberOfLines = 0;
+        self.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", _title.text, _detail.text];
+        [self addSubview:_detail];
+    }
+    UIFont *title = self.titleFont, *detail = self.spotifyDetail.font ?: _detail.font;
+    CGFloat width = self.superview.bounds.size.width - 48 - self.arrow - 24;
+    if (_measuredHeight && width == _measuredWidth && [title isEqual:_title.font] && [detail isEqual:_detail.font]) return _measuredHeight;
+    _title.font = title;
+    _detail.font = detail;
+    _measuredWidth = width;
+    CGSize room = CGSizeMake(width, CGFLOAT_MAX);
+    _title.frame = CGRectMake(48, 8, width, ceil([_title sizeThatFits:room].height));
+    _detail.frame = CGRectMake(48, CGRectGetMaxY(_title.frame) + 4, width, ceil([_detail sizeThatFits:room].height));
+    return _measuredHeight = CGRectGetMaxY(_detail.frame) + 8;
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _title.font = SGSpotifyListFont(self.drawer);
-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
-    _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
-    _title.frame = CGRectMake(48 + lead, 0, width - 96, height);
-    _chevron.frame = CGRectMake(width - 24, (height - 12) / 2, 12, 12);
-    _chevron.hidden = self.drawer;
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    if (!self.drawer) {
+        if (!_chevron) [self addSubview:_chevron = rowChevron()];
+        CGFloat arrow = self.arrow;
+        _icon.frame = CGRectMake(12, (height - 24) / 2, 24, 24);
+        _chevron.frame = CGRectMake(width - 12 - arrow, (height - arrow) / 2, arrow, arrow);
+        return;
+    }
+    _title.font = SGSpotifyListFont(YES);
+    // The pill stands on the foot of the row, against the 16pt the profile card keeps above itself.
+    CGFloat tall = self.pillHeight, top = height - tall, middle = top + tall / 2;
+    CGFloat badge = _badge.hidden ? 0 : ceil(_badge.intrinsicContentSize.width) + 14;
+    CGFloat after = badge ? 10 + badge + 9 : 12;   // from the title's end to the pill's; its font leaves 2pt more
+    CGFloat text = MIN(ceil(_title.intrinsicContentSize.width), width - kPillInset - after - 52);
+    _icon.frame = CGRectMake(16, middle - 12, 24, 24);
+    _title.frame = CGRectMake(52, top, text, tall);
+    _badge.frame = CGRectMake(52 + text + 10, middle - 10, badge, 20);
+    _pill.frame = CGRectMake(kPillInset, top, 52 + text + after - kPillInset, tall);
+    _ring.cornerRadius = tall / 2;
+    _ring.frame = _pill.bounds;
+    if (!CGRectEqualToRect(_track.bounds, _pill.bounds)) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _track.frame = _pill.bounds;
+        // Half the rim in, so the fill does not show past it.
+        _track.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(_pill.bounds, 1, 1) cornerRadius:tall / 2].CGPath;
+        [CATransaction commit];
+    }
+}
+
+// The room beside the pill is not the button, nor is the first row of Spotify's under it.
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    if (!self.drawer) return [super pointInside:point withEvent:event];
+    return CGRectContainsPoint(CGRectIntersection(CGRectInset(_pill.frame, -8, -8), self.bounds), point);
+}
+
+// VoiceOver taps the middle of what it is told the element covers: the row's middle can lie past a short pill's end.
+- (CGRect)accessibilityFrame {
+    return self.drawer ? UIAccessibilityConvertFrameToScreenCoordinates(_pill.frame, self) : [super accessibilityFrame];
+}
+
+- (BOOL)accessibilityActivate {
+    [self open];
+    return YES;
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
@@ -258,22 +475,102 @@ void SGOpenModSettings(UIView *source) {
     SGShowPage(nav.topViewController ?: SGTopController(), modSettingsPage());
 }
 
-// At the end of the settings list, or above the first row of the drawer's, with the inset for it
-// added again whenever Spotify resets the inset.
+// The item of the first row in the settings list that opens a page (Account), kept on the list: over it stand the
+// quick access tiles, which are gone from the list's cells once scrolled away.
+static const void *kAnchorKey = &kAnchorKey;
+
+static BOOL opensPage(UICollectionViewCell *cell) {
+    UIView *content = cell.contentView;
+    if (SGClassNamed(content.class, @"RootNavigationElement") || SGClassNamed(cell.class, @"RootNavigationElement")) return YES;
+    for (UIView *v in cell.subviews) if (SGClassNamed(v.class, @"RootNavigationElement")) return YES;
+    return NO;
+}
+
+// The y the row's foot stands at: the top of Account, or of the list where no such row is found. The room for the row is
+// the list's top inset, so the cells before Account move up into it and Spotify's layout stays as it is. They are
+// moved up rather than the others down because the list drops a cell by where its layout has it: the ones moved up
+// leave the screen before that.
+static CGFloat settingsRowFoot(UICollectionView *list, SGModSettingsRow *row, CGFloat height) {
+    NSArray<UICollectionViewCell *> *cells = list.visibleCells;
+    NSIndexPath *anchor = objc_getAssociatedObject(list, &kAnchorKey);
+    NSIndexPath *first = nil;   // the first cell in the list now, whichever it is
+    NSIndexPath *page = nil;
+    UICollectionViewCell *pageCell = nil;
+    for (UICollectionViewCell *cell in cells) {
+        NSIndexPath *path = [list indexPathForCell:cell];
+        if (!path) continue;
+        if (!first || [path compare:first] == NSOrderedAscending) first = path;
+        if ((!page || [path compare:page] == NSOrderedAscending) && opensPage(cell)) page = path, pageCell = cell;
+    }
+    // With a cell before it in sight, or none to be had, it is the first of its kind.
+    BOOL leads = page && ([first compare:page] == NSOrderedAscending || (page.section == 0 && page.item == 0));
+    // Another replaces it only when it comes earlier, or when the row there is no such row any more: a row of another
+    // kind further down, first in sight, would lead the ones after it just so.
+    UICollectionViewCell *held = anchor ? [list cellForItemAtIndexPath:anchor] : nil;
+    if (leads && (!anchor || [page compare:anchor] == NSOrderedAscending || (held && !opensPage(held)))) {
+        anchor = page;
+        objc_setAssociatedObject(list, &kAnchorKey, anchor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (pageCell && !row.spotifyDetail) {
+        __block UILabel *title = nil, *detail = nil;
+        SGForEachView(pageCell, ^(UIView *v) {
+            UILabel *label = [v isKindOfClass:UILabel.class] ? (UILabel *)v : nil;
+            if (!label.text.length) return;
+            if (!detail || label.font.pointSize < detail.font.pointSize) detail = label;
+            if (!title || label.font.pointSize > title.font.pointSize) title = label;
+        });
+        row.spotifyTitle = title;
+        row.spotifyDetail = detail;
+    }
+    BOOL there = anchor && anchor.section < list.numberOfSections && anchor.item < [list numberOfItemsInSection:anchor.section];
+    CGFloat foot = there ? CGRectGetMinY([list layoutAttributesForItemAtIndexPath:anchor].frame) : 0;
+    CGAffineTransform up = CGAffineTransformMakeTranslation(0, -height);
+    for (UICollectionViewCell *cell in cells) {
+        NSIndexPath *path = there ? [list indexPathForCell:cell] : nil;
+        CGAffineTransform wanted = path && [path compare:anchor] == NSOrderedAscending ? up : CGAffineTransformIdentity;
+        if (!CGAffineTransformEqualToTransform(cell.transform, wanted)) cell.transform = wanted;
+    }
+    return foot;
+}
+
+// Takes the row off a settings list that turned out to be a page's, with the room made for it.
+static void removeSettingsRow(UICollectionView *list, SGModSettingsRow *row) {
+    if (!row) return;
+    [row removeFromSuperview];
+    for (UICollectionViewCell *cell in list.visibleCells) cell.transform = CGAffineTransformIdentity;
+    NSValue *applied = objc_getAssociatedObject(list, &kInsetKey);
+    UIEdgeInsets inset = list.contentInset;
+    if (applied && UIEdgeInsetsEqualToEdgeInsets(inset, applied.UIEdgeInsetsValue)) {
+        inset.top -= row.room;
+        list.contentInset = inset;
+    }
+    objc_setAssociatedObject(list, &kInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(list, &kAnchorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(list, &kRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// Above Account in the settings list, or above the first row of the drawer's, with the inset for it added again
+// whenever Spotify resets the inset.
 static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
     // The row took the fallback font if it laid out before the list had rows to read.
     if (SGAdoptFonts(list, row, row.drawer)) [row setNeedsLayout];
-    CGFloat bottom = list.contentSize.height;
-    row.hidden = !row.drawer && bottom <= 0;
-    row.frame = CGRectMake(0, row.drawer ? -kRowHeight : bottom, list.bounds.size.width, kRowHeight);
+    row.hidden = !row.drawer && list.contentSize.height <= 0;
+    CGFloat height = row.height;
+    CGFloat foot = row.drawer ? 0 : settingsRowFoot(list, row, height);
+    row.frame = CGRectMake(0, foot - height, list.bounds.size.width, height);
 
     UIEdgeInsets inset = list.contentInset;
     NSValue *applied = objc_getAssociatedObject(list, &kInsetKey);
-    if (applied && UIEdgeInsetsEqualToEdgeInsets(inset, applied.UIEdgeInsetsValue)) return;
-    if (row.drawer) inset.top += kRowHeight;
-    else inset.bottom += kRowHeight;
+    BOOL kept = applied && UIEdgeInsetsEqualToEdgeInsets(inset, applied.UIEdgeInsetsValue);
+    CGFloat more = kept ? height - row.room : height;   // the row grew or shrank with the text size
+    if (fabs(more) < 0.01) return;
+    row.room = height;
+    inset.top += more;
     objc_setAssociatedObject(list, &kInsetKey, [NSValue valueWithUIEdgeInsets:inset], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    BOOL atTop = !row.drawer && !list.isDragging && list.contentOffset.y <= 0.5 - list.adjustedContentInset.top;
     list.contentInset = inset;
+    // The settings list does not follow its inset, and would open with the tiles under the header.
+    if (atTop) list.contentOffset = CGPointMake(list.contentOffset.x, -list.adjustedContentInset.top);
 }
 
 // Media quality, Playback, Account and most of the rest of settings are the same controller class
@@ -282,7 +579,7 @@ static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
 // in a MusicAppPageHostingViewController (trees/settings notifications opened.txt), and Spotify
 // pushes a settings sub page as a page of its own, leaving the list it came from on the stack
 // underneath. So the settings list inside the lowest wrapper that holds one is the list the row
-// belongs at the end of, and a controller with no stack to be found on keeps the row rather than
+// belongs in, and a controller with no stack to be found on keeps the row rather than
 // losing it.
 static UIViewController *settingsListIn(UIViewController *page, Class kind) {
     if ([page isKindOfClass:kind]) return page;
@@ -314,8 +611,7 @@ static Class sg_settingsList;
         // A page that laid itself out before it was on the stack looked like the list for as long
         // as that took; the row goes again as soon as it can be seen for what it is.
         if (!root) {
-            [row removeFromSuperview];
-            objc_setAssociatedObject(sub, &kRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            removeSettingsRow((UICollectionView *)sub, row);
             continue;
         }
         if (row) continue;

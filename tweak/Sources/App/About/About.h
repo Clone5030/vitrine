@@ -78,4 +78,4 @@ void SGImportSettings(void);
 void SGShareDiagnostics(void);
 NSURL *SGWriteDiagnosticsFile(void);
 
-UIViewController *SGAboutPage(void);   // the Mod page
+UIViewController *SGAboutPage(void);   // the About page
