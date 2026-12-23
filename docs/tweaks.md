@@ -261,7 +261,9 @@ Shared:
                   answers. The card list the server sends per track (scrollsita) carries a lyrics section only for tracks
                   Spotify has lyrics for, so one is added to any list without it: that is what makes the player ask for the
                   lyrics and show the card. has_lyrics is forced on for every track, the walk starts at the track change
-                  for it and the next, and the player's card-loading timeout flag is forced to its 5 s maximum while a
+                  for it and the next. Spotify can list the next track under another recording's name and length, and give
+                  its own under the same id 0.1 s after it starts; once they have stood for 0.5 s the lyrics are asked
+                  for again under those (SGLyricsPlaying). The player's card-loading timeout flag is forced to its 5 s maximum while a
                   source is on. In the redesign, with a translation language chosen, lines kept for the lyrics view with
                   no translation of their own take Musixmatch's community translations (Musixmatch.m), whichever
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the

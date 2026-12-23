@@ -45,6 +45,14 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - Fetch Lyrics Again deletes the file, the pick and the sources' kept answers;
   - 500 files are kept: of 501 saved, the one read longest ago is deleted.
 
+- a track that plays under another name or length than it was asked for under:
+  - it is asked for again and the lines that show are replaced; who waits for its first walk gets the second's;
+  - names the player gives for a moment as the track starts are not asked under, and two names in turn are asked under
+    three times at most;
+  - an artist more or a second's difference changes nothing, nor does it with a source picked for the track;
+  - saved lyrics asked for under the right names are used whatever the track was listed as;
+  - with nothing under the new name, or a request that failed, the lyrics there were stand.
+
 - starred words (`LyricsWords.m`), with made-up lines:
   - the lyrics go out as they are, the words come in after them in the lines shown and in the page's text, and
     the other sources are asked in order only until every word is in; the credit and the timing stay;

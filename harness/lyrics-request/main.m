@@ -38,9 +38,9 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
 
 @implementation SPTPlayerTrack {
 @public
-    NSString *_title;
+    NSString *_title, *_name;
 }
-- (NSString *)trackTitle { return _title; }
+- (NSString *)trackTitle { return _name ?: _title; }
 - (id)URI { return [@"spotify:track:" stringByAppendingString:_title]; }
 @end
 
@@ -53,6 +53,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
 - (BOOL)isPaused { return NO; }
 - (double)position { return CFAbsoluteTimeGetCurrent() - _since; }
 - (double)playbackSpeed { return 1; }
+- (double)duration { return 200; }
 @end
 
 // KaraokeSource.x hooks this one's -state, and the loader's callbacks below.
@@ -156,6 +157,11 @@ NSString *SGLocalFileLyricsKey(NSString *uri) { return nil; }
 SGLyricsResult *SGImportedLRCFor(NSString *track, NSString *title, NSString *artist) { return nil; }
 SGLyricsProvider *SGLyricsProviderFor(NSString *key) { return nil; }
 void SGLyricsPrefetch(NSString *track) {}
+static NSMutableArray<NSString *> *sg_playing;   // the names the sources were told the track plays under
+void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
+    if (!sg_playing) sg_playing = [NSMutableArray array];
+    [sg_playing addObject:track.trackTitle];
+}
 // The sources are sure of "none" for the song named so, and could not say for any other.
 id SGLyricsKeptAnswer(NSString *track) { return [track isEqualToString:@"surely none"] ? NSNull.null : nil; }
 void SGLyricsRestoreKept(NSString *track, id kept) {}
@@ -195,6 +201,18 @@ static NSArray<SGKaraokeLine *> *song(void) {
         [texts addObject:[NSString stringWithFormat:@"la %ld la la", (long)i]];
     }
     return SGKaraokeEstimatedLines(starts, texts);
+}
+
+// The player reports the track playing again, as another object, under a name of its own.
+static void reports(NSString *title, NSString *name) {
+    SPTPlayerTrack *track = [SPTPlayerTrack new];
+    track->_title = title;
+    track->_name = name;
+    SPTPlayerState *state = [SPTPlayerState new];
+    state->_track = track;
+    state->_since = CFAbsoluteTimeGetCurrent();
+    sg_state = state;
+    [[SPTEsperantoPlayer new] state];
 }
 
 static void play(NSString *title) {
@@ -325,6 +343,12 @@ int main(void) {
         pass(0.3);
         check(!before && shown() && sg_spotifyAsked == 1,
               [NSString stringWithFormat:@"Spotify is asked as soon as it can be, and its lines are shown: %ld requests", (long)sg_spotifyAsked]);
+        [sg_playing removeAllObjects];
+        reports(@"headers", @"headers");
+        reports(@"headers", @"another name");
+        reports(@"headers", @"another name");
+        check([sg_playing isEqualToArray:@[@"another name"]] && [SGKaraokeTrackFor(@"headers").trackTitle isEqualToString:@"another name"],
+              @"a name the player gives the track playing later is passed on, once");
         if (!again) checkUnsure();
         checkOutputs();
     }

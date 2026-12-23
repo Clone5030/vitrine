@@ -49,6 +49,7 @@
 @property (nonatomic, copy) NSArray<SGKaraokeLine *> *karaokeLines;
 // What the source learned about the track on the way, for the sources asked after it: one that
 // matched the track by Spotify's id knows the title and artist the ones searching by name need.
+// In saved lyrics, the names they were asked for under; none in those saved before these were kept.
 @property (nonatomic, copy) NSString *title, *artist, *album;
 @property (nonatomic) NSInteger seconds;
 @property (nonatomic) BOOL instrumental;
@@ -117,6 +118,9 @@ uint64_t SGLyricsMissingEpoch(void);
 // Starts the walk for a track before anyone has asked, so the answer is in when Spotify's request
 // comes; a walk already run or running is left alone. Safe from any thread.
 void SGLyricsPrefetch(NSString *trackID);
+// The same for the track playing, each time the player reports it under a new name or length. Spotify can list a track
+// under another version's until it plays; lyrics asked for under those are asked for again. Safe from any thread.
+void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track);
 // What Spotify's own metadata says of a track: 1 has lyrics, 0 has none, -1 not seen yet. The
 // player-track hook notes it, and the walk when it names a track; the request hook reads it to send a
 // track Spotify has none for to the donor, and the walk to pass Genius over. Safe from any thread.

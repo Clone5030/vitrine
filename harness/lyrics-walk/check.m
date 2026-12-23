@@ -106,6 +106,23 @@ ASK(SGPetitLyricsAsk, @"petitlyrics")
 ASK(SGImportedLRCAsk, @"importedLRC")
 ASK(SGGeniusAsk, @"genius")
 
+// The track as the player reports it: the harness's own names are "a" by "b", 200 s (SGLocalFileInfo above).
+@interface SGFakeTrack : NSObject
+@property (nonatomic, copy) NSString *trackTitle, *artistName;
+@property (nonatomic, copy) NSDictionary *metadata;
+@end
+@implementation SGFakeTrack
+@end
+static void plays(NSString *track, NSString *title, NSString *artist, NSInteger seconds) {
+    SGFakeTrack *playing = [SGFakeTrack new];
+    playing.trackTitle = title;
+    playing.artistName = artist;
+    playing.metadata = @{@"duration": @(seconds * 1000).stringValue};
+    SGLyricsPlaying(track, (SPTPlayerTrack *)playing);
+}
+// Long enough for the names to be taken for the track's own (kNamesSettle).
+static void settle(void) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]]; }
+
 // Two lines, timed by the line or not at all, with the page's text made from them as a source would.
 static SGAnswer lines(BOOL timed) {
     return ^SGLyricsResult *{
@@ -984,6 +1001,87 @@ int main(int argc, char **argv) {
         CHECK([sg_asked isEqualToArray:askedFor(at, @[@"lrclib", @"binilyrics", @"amll", @"binilyrics", @"musixmatch", @"netease"])]);
         song();
         order(@[@"importedLRC", @"lrclib", @"musixmatch"], YES);
+
+        // A track that plays under another name or length than it was asked for under is asked for again, and the lines
+        // that show are replaced. Its lead artist alone, or a second's difference, is no other name.
+        order(@[@"musixmatch", @"lrclib"], NO);
+        sg_answers[@"musixmatch"] = nil;
+        sg_answers[@"lrclib"] = lines(YES);
+        got = fetch(@"n1");
+        CHECK([got.provider isEqualToString:@"LRCLIB"]);
+        sg_shown[@"n1"] = got.karaokeLines;
+        [sg_asked removeAllObjects];
+        plays(@"n1", @"a", @"b, c", 201);
+        settle();
+        CHECK(fetch(@"n1") == got && !sg_asked.count);
+        sg_answers[@"musixmatch"] = lines(YES);
+        plays(@"n1", @"a", @"b", 191);
+        pump(^BOOL { return [SGLyricsCreditFor(@"n1") isEqualToString:@"Musixmatch"]; });
+        got = fetch(@"n1");
+        CHECK([got.provider isEqualToString:@"Musixmatch"] && sg_shown[@"n1"] == got.karaokeLines);
+        // As it starts, the player gives the names it was listed under first: they are not asked under.
+        [sg_asked removeAllObjects];
+        plays(@"n1", @"a (Live)", @"b", 300);
+        plays(@"n1", @"a", @"b", 191);
+        settle();
+        CHECK(fetch(@"n1") == got && !sg_asked.count);
+
+        // What was saved says which names it was asked for under: right ones are used whatever the track is listed as.
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        got = fetch(@"n1");
+        plays(@"n1", @"a", @"b", 191);
+        settle();
+        CHECK(fetch(@"n1") == got && !sg_asked.count && got.seconds == 191);
+        // Back and forth between two names, it is asked for again three times and no more.
+        for (NSUInteger i = 0; i < 8; i++) {
+            plays(@"n1", i % 2 ? @"a" : @"a (Live)", @"b", 191);
+            settle();
+        }
+        CHECK(sg_asked.count == 3);
+
+        // With no lyrics under the new name, or no connection, the ones there were stand.
+        fetch(@"n2");
+        sg_answers[@"musixmatch"] = sg_answers[@"lrclib"] = failing();
+        [sg_asked removeAllObjects];
+        plays(@"n2", @"a2", @"b", 200);
+        pump(^BOOL { return sg_asked.count == 2; });
+        CHECK([fetch(@"n2").provider isEqualToString:@"Musixmatch"]);
+
+        // "No lyrics" under the old name is asked again too.
+        sg_answers[@"musixmatch"] = sg_answers[@"lrclib"] = nil;
+        CHECK(!fetch(@"n3") && !SGLyricsMayHave(@"n3"));
+        sg_answers[@"lrclib"] = lines(YES);
+        plays(@"n3", @"a2", @"b", 200);
+        pump(^BOOL { return SGLyricsMayHave(@"n3"); });
+        CHECK([fetch(@"n3").provider isEqualToString:@"LRCLIB"]);
+
+        // Renamed while its walk runs: who waits gets the new walk's answer, and the old walk's late one is let go.
+        sg_answers[@"musixmatch"] = lines(YES);
+        sg_held = @"musixmatch";
+        sg_release = nil;
+        __block SGLyricsResult *renamed = nil;
+        __block NSUInteger answered = 0;
+        SGLyricsFetch(@"n4", ^(SGLyricsResult *result) { renamed = result; answered++; });
+        pump(^BOOL { return sg_release != nil; });
+        void (^oldRelease)(void) = sg_release;
+        sg_held = nil;
+        sg_answers[@"musixmatch"] = nil;
+        plays(@"n4", @"a2", @"b", 200);
+        pump(^BOOL { return answered > 0; });
+        CHECK([renamed.provider isEqualToString:@"LRCLIB"]);
+        sg_answers[@"musixmatch"] = lines(YES);
+        oldRelease();
+        CHECK(fetch(@"n4") == renamed && answered == 1);
+
+        // A source picked for the track stands.
+        offers(@"n5");
+        fetch(@"n5");
+        SGLyricsChooseSource(@"n5", @"lrclib");
+        [sg_asked removeAllObjects];
+        plays(@"n5", @"a2", @"b", 200);
+        settle();
+        CHECK([fetch(@"n5").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
 
         // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.
         for (NSUInteger i = 0; i < 500; i++) {

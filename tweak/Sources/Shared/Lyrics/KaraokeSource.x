@@ -53,7 +53,7 @@ static __weak id sg_player;
 // and its id behind it, since the player hands out a fresh object with every state it reports.
 static SGLRU<NSString *, SPTPlayerTrack *> *sg_seenTracks;
 static SPTPlayerTrack *sg_lastSeen;
-static NSString *sg_lastSeenID;
+static NSString *sg_lastSeenID, *sg_lastSeenNames;
 static BOOL sg_ownSources;   // a source of the mod's answers the color-lyrics request, not Spotify
 static char kBodyKey;
 
@@ -647,7 +647,7 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
     if (local) dispatch_async(dispatch_get_main_queue(), ^{ SGKaraokeRequestLyrics(trackID); });
     if (!sg_ownSources) return;
     if (!local) {
-        SGLyricsPrefetch(trackID);
+        SGLyricsPlaying(trackID, track);
         // Spotify asks for lyrics only online: offline it reads a downloaded song's from its own table and sends
         // nothing for LyricsHook to answer, so the lines (and the lyrics button) never came. The track playing is
         // asked for here, as when the app comes back (askForPlaying); it joins the walk just begun. Only with Pixie's
@@ -662,21 +662,28 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
 }
 
 // A state the player reported or was asked for: a new track is remembered and its walk begun. From the
-// -state hook on any thread, and from the player's own reports on the main one.
+// -state hook on any thread, and from the player's own reports on the main one. The same track comes under another
+// name and length when Spotify plays another recording than it had listed, a moment after it starts.
 static void seen(SPTPlayerState *state) {
     SPTPlayerTrack *track = state.track;
     if (!track || track == sg_lastSeen) return;
     NSString *trackID = nil;
+    BOOL renamed = NO;
     @synchronized (sg_seenTracks) {
         if (track == sg_lastSeen) return;
         sg_lastSeen = track;
         trackID = idOf(track);
-        if (!trackID || [trackID isEqualToString:sg_lastSeenID]) return;
+        if (!trackID) return;
+        NSString *names = [NSString stringWithFormat:@"%@\n%@\n%.0f", track.trackTitle, track.artistName, state.duration];
+        renamed = [trackID isEqualToString:sg_lastSeenID];
+        if (renamed && [names isEqualToString:sg_lastSeenNames]) return;
         sg_lastSeenID = trackID;
+        sg_lastSeenNames = names;
         SGLRUSetPlaying(trackID);
     }
     remember(track, trackID);
-    prefetch(track, trackID, state);
+    if (!renamed) prefetch(track, trackID, state);
+    else if (sg_ownSources && !SGLocalFileIs(trackID)) SGLyricsPlaying(trackID, track);
 }
 
 // The -state hook runs only when something asks the player, which nothing may do with the app in the
