@@ -560,10 +560,11 @@ void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {
     sg_offsetMs = ms;
     os_unfair_lock_unlock(&sg_offsetLock);
     [defaults setObject:offsets forKey:SGKeyLyricsTrackOffsets];
+    SGLyricsDelayMoved();
 }
 
 NSInteger SGKaraokeDelayMs(void) {
-    return SGInt(SGKeyLyricsDelay, 0) + SGLyricsTrackOffsetMs(SGKaraokePlayingTrack());
+    return SGLyricsDelayMs() + SGLyricsTrackOffsetMs(SGKaraokePlayingTrack());
 }
 
 void SGKaraokeSeek(NSInteger ms) {

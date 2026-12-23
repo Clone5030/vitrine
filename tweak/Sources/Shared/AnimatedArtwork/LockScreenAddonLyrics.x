@@ -242,7 +242,7 @@ static void follow(SPTPlayerState *state) {
     // Heard on the writing thread and handed to main without waiting (AGENTS.md): the switches turned on start with the
     // song playing, and a change of the look or the Lyrics page's settings writes the lines again.
     sg_wasWanted = wanted();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+    void (^compare)(NSNotification *) = ^(NSNotification *note) {
         // With the Canvas picked nothing is wanted and nothing was, so main would have nothing to do.
         if (!sg_picked) return;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -260,5 +260,7 @@ static void follow(SPTPlayerState *state) {
             if (lines && sg_written && [lookFor(lines) isEqualToDictionary:sg_written[@"look"]]) return;
             offer(NO);
         });
-    }];
+    };
+    for (NSNotificationName name in @[NSUserDefaultsDidChangeNotification, SGLyricsDelayDidChangeNotification])
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:compare];
 }

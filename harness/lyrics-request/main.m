@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/LocalFiles/LocalLyrics.h"
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
@@ -162,6 +163,9 @@ BOOL SGPixieSavedLines(NSString *track, void (^done)(NSArray<SGKaraokeLine *> *l
 BOOL SGSingOn(void) { return NO; }
 double SGSingHeldLead(void) { return 0; }
 double SGSingLeadOf(SPTPlayerState *state) { return 0; }
+static NSString *sg_output;
+NSString *SGAutoEqOutputUID(void) { return sg_output; }
+NSString *SGAutoEqOutputName(void) { return sg_output; }
 
 #pragma mark - checks
 
@@ -180,7 +184,7 @@ static NSArray<SGKaraokeLine *> *song(void) {
     NSMutableArray<NSString *> *texts = [NSMutableArray array];
     for (NSInteger i = 0; i < 40; i++) {
         [starts addObject:@(i * 1000)];
-        [texts addObject:@"la la la la"];
+        [texts addObject:[NSString stringWithFormat:@"la %ld la la", (long)i]];
     }
     return SGKaraokeEstimatedLines(starts, texts);
 }
@@ -206,6 +210,39 @@ static BOOL shown(void) {
     if (reader(@"line")) return [sg_system[MPMediaItemPropertyArtist] hasPrefix:@"la"];
     if (reader(@"artwork")) return sg_artwork != nil;
     return SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count > 0;
+}
+
+static void playOn(NSString *output) {
+    sg_output = output;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoEqOutputsChangedNotification object:nil];
+}
+
+// The headphones have a delay of their own, a second, and the speaker the general 100 ms.
+static void checkOutputs(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsOutputDelays];
+    SGSetInt(SGKeyLyricsDelay, 100);
+    playOn(@"speaker");
+    check(SGKaraokeDelayMs() == 100, @"an output without a delay of its own has the general one");
+    playOn(@"headphones");
+    SGLyricsSetOutputDelayMs(1000);
+    SGLyricsSetTrackOffsetMs(@"output", 50);
+    play(@"output");
+    sg_answer = song();
+    check(SGKaraokeDelayMs() == 1050, @"one with it has that, and the song's offset on top");
+    pass(2.5);
+    NSString *late = sg_system[MPMediaItemPropertyArtist];
+    playOn(@"speaker");
+    pass(0.1);
+    NSString *general = sg_system[MPMediaItemPropertyArtist];
+    playOn(@"headphones");
+    pass(0.1);
+    NSString *again = sg_system[MPMediaItemPropertyArtist];
+    if (reader(@"line")) check([late hasPrefix:@"la 1 "] && [general hasPrefix:@"la 2 "] && [again hasPrefix:@"la 1 "],
+                               @"the line follows a change of output at once, both ways");
+    SGLyricsSetOutputDelayMs(-1);
+    check(SGKaraokeDelayMs() == 150 && !SGKeptFor(SGKeyLyricsOutputDelays, @"headphones"), @"forgotten, it has the general one again");
+    SGLyricsSetTrackOffsetMs(@"output", 0);
+    SGSetInt(SGKeyLyricsDelay, 0);
 }
 
 int main(void) {
@@ -254,6 +291,7 @@ int main(void) {
         pass(0.3);
         check(!before && shown() && sg_spotifyAsked == 1,
               [NSString stringWithFormat:@"Spotify is asked as soon as it can be, and its lines are shown: %ld requests", (long)sg_spotifyAsked]);
+        checkOutputs();
     }
     printf(failures ? "  FAILED: %d\n" : "  all passed\n", failures);
     return failures ? 1 : 0;

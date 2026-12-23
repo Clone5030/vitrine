@@ -185,6 +185,27 @@ static void translation(void) {
     sg_lines = was;
 }
 
+// A speed Spotify has no word of: the system's bar runs at it from where it is, and so do the lines.
+static void newRate(BOOL lyrics) {
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    center.nowPlayingInfo = spotifyInfo(@"Song", 56, 1);
+    runFor(0.5);
+    SGNowPlayingSetRate(8);
+    check([sg_system[MPNowPlayingInfoPropertyPlaybackRate] doubleValue] == 8 && fabs(systemElapsed() - 56.5) < 0.2,
+          [NSString stringWithFormat:@"the new rate is sent, from %.2f s", systemElapsed()]);
+    if (lyrics) {
+        runFor(1);
+        check([sg_system[MPMediaItemPropertyArtist] isEqual:@"Later"], @"and the line 3.5 s on is up within a second");
+    }
+    NSUInteger sets = sg_sets;
+    SGNowPlayingSetRate(8);
+    check(sg_sets == sets, @"the same rate is not sent again");
+    center.nowPlayingInfo = spotifyInfo(@"Song", 70, 0);
+    sets = sg_sets;
+    SGNowPlayingSetRate(2);
+    check(sg_sets == sets, @"nor is one while the song stands still");
+}
+
 // Two tracks with one title: what the first had must not stay on the second's info once it is cleared.
 static void sameTitle(void) {
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
@@ -237,6 +258,7 @@ int main(void) {
         if (lyrics) progressBar();
         if (lyrics) titleRow(joined);
         if (lyrics) translation();
+        newRate(lyrics);
         sameTitle();
         printf(failures ? "%d failed\n" : "all passed\n", failures);
         return failures ? 1 : 0;

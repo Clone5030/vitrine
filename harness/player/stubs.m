@@ -172,7 +172,7 @@ UIImage *SGLocalFileFallbackCover(SPTPlayerTrack *track) { return nil; }
 static double sg_speed = 1;
 double SGPlayerSpeed(void) { return sg_speed; }
 BOOL SGPlayerSpeedAllowed(void) { return YES; }
-void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
+void SGPlayerHoldSpeed(double speed) { sg_speed = speed ?: 1; NSLog(@"[harness] speed %.2f", speed); }
 
 // The audio effects' reader (AudioEffects.x): a song of the harness's own, 120 beats a minute at 48 kHz, a kick on
 // every beat, hats between, a bass line, a chord and a tune, handed to the reader in buffers of 1024 on a queue of

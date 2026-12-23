@@ -99,6 +99,7 @@ static UILabel *label(UIView *host) {
     }
     [center addObserver:self selector:@selector(coverCame) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(linesCame:) name:SGKaraokeLinesKeptNotification object:nil];
+    [center addObserver:self selector:@selector(followLines) name:SGLyricsDelayDidChangeNotification object:nil];
     SGRObservePlayerTransition(self, ^(SGRSkinView *skin) { [skin updateMotion]; }, ^(SGRSkinView *skin) { [skin updateMotion]; });
 }
 

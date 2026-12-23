@@ -24,7 +24,6 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
-#import "Shared/Player/SpeedPitch.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -772,7 +771,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     NSInteger ms = _sample ? [self positionMs]
                            : (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
     if (ms == _reported) return;
-    double expected = _reported + (CACurrentMediaTime() - _clockTime) * 1000 * (_sample ? 1 : SGPlayerSpeed());
+    double expected = _reported + (CACurrentMediaTime() - _clockTime) * 1000 * self.songSpeed;
     if ((!_sample && state.isPaused) || fabs(ms - expected) > kClockSnapMs) [self stir];
 }
 
@@ -1540,6 +1539,12 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }
 }
 
+// The state's rather than SGPlayerSpeed, which is this iPhone's sound's: another device plays the song at Spotify's.
+- (double)songSpeed {
+    double speed = _sample ? 1 : SGPlayerState().playbackSpeed;
+    return speed > 0 ? speed : 1;
+}
+
 // The player's position run on by the frame times the display will show and eased toward each new
 // reading, so the sweep follows neither the callback's jitter nor the small jumps of the core's
 // corrections. A seek or a new track is too far off to ease and is taken at once.
@@ -1560,7 +1565,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     BOOL running = raw != _reported;   // a paused player reports the same position every frame
     if (running) _stillSince = 0;
     else if (!_stillSince) _stillSince = shown;
-    double speed = _sample ? 1 : SGPlayerSpeed();
+    double speed = self.songSpeed;
     double reported = raw + (running ? (shown - CACurrentMediaTime()) * 1000 * speed : 0);
     double predicted = _clock + (running ? (shown - _clockTime) * 1000 * speed : 0);
     double error = reported - predicted;
@@ -1649,7 +1654,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 // Whether the playing song moves something on the page now or within kWakeLead: a sung line's words still
 // rising, sweeping or glowing, the dots that run at 1x while the song does not, or a change of what is sung.
 - (BOOL)movesSoon:(double)now {
-    double speed = _sample ? 1 : SGPlayerSpeed();
+    double speed = self.songSpeed;
     if (_dots.superview && speed != 1) return YES;   // they are put back on the song as it drifts from them
     for (NSUInteger i = 0; i < _sungCount; i++) {
         if (now < _spans[_sung[i]].settled) return YES;

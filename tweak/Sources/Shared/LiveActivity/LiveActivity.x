@@ -389,7 +389,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     if (duration > 0 && position >= 0) {
         // The bar runs by the clock, so at another speed the track's times are scaled to it: the start then stays
         // where it is as the track plays, and is not sent again every few seconds.
-        double played = position / 1000.0, speed = SGPlayerSpeed() > 0 ? SGPlayerSpeed() : 1;
+        double played = position / 1000.0, speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;
         trackStart = [NSDate dateWithTimeIntervalSinceNow:-played / speed];
         trackStart = [NSDate dateWithTimeIntervalSince1970:round(trackStart.timeIntervalSince1970)];
         // Playing, the start only moves on a seek or a new track; paused, it creeps on with the clock and
@@ -628,6 +628,10 @@ void SGSetLiveActivityEnabled(BOOL on) {
             [center addObserverForName:SGLyricsTranslationsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
                 dispatch_async(dispatch_get_main_queue(), ^{ tickSoon(); });
             }];
+            // A song with a speed of its own, whose bar runs at that one, and an output with a delay of its own.
+            for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification]) {
+                [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { tickSoon(); }];
+            }
             // The card's intents post from a background thread. With a queue, the post would wait for main, which
             // waits on Spotify's core at a launch in the background: no queue, and on to main without waiting.
             [center addObserverForName:@"SGLiveActivityPlay" object:nil queue:nil usingBlock:^(NSNotification *note) {

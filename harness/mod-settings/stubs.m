@@ -41,7 +41,8 @@ NSArray<SGModSection *> *SGAIKeySections(BOOL translators) { return @[SGSection(
 SGModRow *SGAITimeoutRow(void) { return SGPageRow(@"SGAITimeoutRow", ^UIViewController *{ return nil; }); }
 SGModRow *SGSpicyLyricsKeyRow(void) { return SGPageRow(@"SGSpicyLyricsKeyRow", ^UIViewController *{ return nil; }); }
 ROW(SGAppIconRow) ROW(SGGlassLyricsRow) ROW(SGLockScreenLyricsRow) ROW(SGLyricsMeaningsRow)
-ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsTextSizesRow) ROW(SGLyricsDelayRow)
+ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsTextSizesRow)
+NSArray<SGModRow *> *SGLyricsDelayRows(void) { return @[SGPageRow(@"SGLyricsDelayRows", ^UIViewController *{ return nil; })]; }
 ROW(SGSavedTranslationsRow) ROW(SGTranslateEverySongRow)
 NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) { return @[SGPageRow(@"SGOnDeviceTranslatorRows", ^UIViewController *{ return nil; })]; }
 NSArray<SGModRow *> *SGAppFontRows(void) { return @[]; }

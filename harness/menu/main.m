@@ -32,6 +32,11 @@ BOOL SGPlayerSpeedAllowed(void) { return sg_speedAllowed; }
 void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
 float SGPlayerPitch(void) { return sg_pitch; }
 void SGSetPlayerPitch(float semitones) { sg_pitch = semitones; NSLog(@"[harness] pitch %.0f", semitones); }
+static BOOL sg_kept;
+NSNotificationName const SGPlayerSongSpeedDidChangeNotification = @"harness.songSpeed";
+BOOL SGPlayerSongCanKeepSpeed(void) { return YES; }
+BOOL SGPlayerSongKeepsSpeed(void) { return sg_kept; }
+void SGPlayerSetSongKeepsSpeed(BOOL keeps) { sg_kept = keeps; NSLog(@"[harness] speed kept for the song %d", keeps); }
 void SGRememberPlayerSpeed(void) { NSLog(@"[harness] speed remembered"); }
 void SGRememberPlayerPitch(void) { NSLog(@"[harness] pitch remembered"); }
 BOOL SGPlayerPitchAvailable(void) { return YES; }
@@ -49,6 +54,9 @@ UIAction *SGLyricsPiPAction(void) {
 }
 // The redesign's system menu, which never takes this sheet over here (harness/system-menu has it).
 BOOL SGPlayerMenuReplaced(UIViewController *menu) { return NO; }
+// Shared/SponsorBlock: no episode here, so no row.
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 // The audio effects' settings, kept in a dictionary: the reverb slider reads and writes them.
 static NSMutableDictionary *sg_dsp;
 BOOL SGDSPSwitch(NSString *key) { return [sg_dsp[key] boolValue]; }

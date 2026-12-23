@@ -147,8 +147,8 @@ static UIViewController *lyricsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
                                                 SGSection(nil, first),
                                                 SGLyricsSourcesSection(redesigned), nil];
-    SGModSection *timing = SGNotedSection(@"Timing", @[SGLyricsDelayRow()],
-        @"Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. Applies at once.");
+    SGModSection *timing = SGNotedSection(@"Timing", SGLyricsDelayRows(),
+        @"Every line shows this much later than the song, for Bluetooth headphones that play a little behind the lyrics. An output with its own delay gets it back whenever it plays. Applies at once.");
     if (redesigned) {
         [sections addObjectsFromArray:@[
             SGSection(@"Display", @[SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), SGLyricsRomanisedRow(), SGLyricsRomanisedReplaceRow(), SGLyricsFuriganaRow(),

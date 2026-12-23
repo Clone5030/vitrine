@@ -5,6 +5,8 @@
 
 // SpeedPitch.x reads the player for its clock away from 1x; the harness has no player.
 void *SGPlayerState(void) { return NULL; }
+void SGReportPlayerStateAgain(void) {}
+void SGNowPlayingSetRate(double rate) {}
 void SGAddPlayerStateObserver(id observer) { (void)observer; }
 
 static int failures;

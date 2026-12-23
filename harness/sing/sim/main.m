@@ -60,6 +60,9 @@ __attribute__((weak)) void SGAddPlayerStateObserver(id observer) {
 __attribute__((weak)) id SGPlayerState(void) {
     return sg_reported;
 }
+// A song has no speed of its own here, so neither is called.
+void SGReportPlayerStateAgain(void) {}
+void SGNowPlayingSetRate(double rate) {}
 
 // Shared/Lyrics/KaraokeSource.x's: the player the lyrics read and seek, the mock below, sent the line's time in seconds.
 @class SPTPlayerState;

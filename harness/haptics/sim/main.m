@@ -34,6 +34,8 @@ BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) { return
 // Shared/Player/PlayerState.x, for SpeedPitch.x's SGSetPlayerSpeed: no player state here.
 @class SPTPlayerState;
 SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGReportPlayerStateAgain(void) {}
+void SGNowPlayingSetRate(double rate) {}
 void SGAddPlayerStateObserver(id observer) { (void)observer; }
 // Core/SGLanguage.m: English only, without the translation tables.
 NSString *SGL(NSString *english) { return english; }

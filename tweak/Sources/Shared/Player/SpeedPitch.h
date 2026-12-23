@@ -36,6 +36,18 @@ void SGSetPlayerPitch(float semitones);
 void SGRememberPlayerSpeed(void);
 void SGRememberPlayerPitch(void);
 void SGPlayerRememberSpeedPitchChanged(BOOL on);
+// Plays at `speed` for as long as a finger holds the cover, whatever song that takes in; 0 brings back the speed the song
+// playing has. No choice, so it is not remembered.
+void SGPlayerHoldSpeed(double speed);
+// A song's own speed and pitch, from the switch under the sliders: it starts with them each time, a slider moved while it
+// plays changes them alone, and the next song without its own goes back to the general ones, which switching this on puts
+// back to what they were as the song began. Kept as a list of the last 300 songs given them (SGKeepFor).
+#define SGKeySpeedSongs @"spotifyglass.speed.songs"
+BOOL SGPlayerSongCanKeepSpeed(void);   // a song plays, not an episode or an ad
+BOOL SGPlayerSongKeepsSpeed(void);
+void SGPlayerSetSongKeepsSpeed(BOOL keeps);
+// Another song plays, and the speed and pitch are its. Main thread.
+extern NSNotificationName const SGPlayerSongSpeedDidChangeNotification;
 // Speed and pitch move together, like a record, by resampling rather than the time stretch. On until
 // switched off, from the switch under the two sliders.
 #define SGKeyPitchFollowsSpeed @"spotifyglass.speed.pitchFollows"

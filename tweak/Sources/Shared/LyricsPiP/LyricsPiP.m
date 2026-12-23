@@ -117,6 +117,7 @@ static BOOL locked(void) {
     [center addObserver:self selector:@selector(sync) name:SGPlayerTransitionEndedNotification object:nil];
     // Not sync: a request that can be answered at once posts this, and asking from here again would go on without end.
     [center addObserver:self selector:@selector(follow) name:SGKaraokeLinesKeptNotification object:nil];
+    [center addObserver:self selector:@selector(follow) name:SGLyricsDelayDidChangeNotification object:nil];
     notify_register_dispatch("com.apple.springboard.lockstate", &sg_lockToken, dispatch_get_main_queue(), ^(int token) {
         self->_left = self.wasLeft;
         self->_unlockedAt = self->_behind && !locked() ? CACurrentMediaTime() : 0;

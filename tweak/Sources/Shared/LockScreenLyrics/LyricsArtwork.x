@@ -471,8 +471,7 @@ static void tick(void) {
         style = SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill);
         delay = SGKaraokeDelayMs();
         translated = SGFlag(SGKeyLockScreenLyricsTranslation, NO);
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
+        void (^compare)(NSNotification *) = ^(NSNotification *note) {
             // The style, the translations and the lyrics' delay apply at once, and move the artwork or its next change.
             SGPrefsChanged();
             NSInteger nowStyle = SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill), nowDelay = SGKaraokeDelayMs();
@@ -490,7 +489,9 @@ static void tick(void) {
                 SGLog(@"lock lyrics: %@", !SGLockArtworkShowsLyrics(picked) ? @"no longer picked" : picked == SGLockArtworkLyrics ? @"picked" : @"picked over the moving artwork");
                 [observer playerStateDidChange:SGPlayerState()];
             });
-        }];
+        };
+        for (NSNotificationName name in @[NSUserDefaultsDidChangeNotification, SGLyricsDelayDidChangeNotification])
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:compare];
         // Lines kept for the track, or better timed ones in their place, are posted on main.
         [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {

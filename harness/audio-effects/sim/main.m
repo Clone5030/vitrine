@@ -30,6 +30,8 @@ static const float kAmplitude = 0.25f;
 @end
 // Shared/Player/PlayerState.x: no state for SGSetPlayerSpeed to start the mod's clock from.
 SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGReportPlayerStateAgain(void) {}
+void SGNowPlayingSetRate(double rate) {}
 void SGAddPlayerStateObserver(id observer) { (void)observer; }
 // Core/SGLanguage.m: English only, without the translation tables.
 NSString *SGL(NSString *english) { return english; }

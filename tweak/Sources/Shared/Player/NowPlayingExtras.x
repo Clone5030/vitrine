@@ -43,8 +43,8 @@ static void updateCenterClient(MPNowPlayingInfoCenter *center) {
 }
 
 // `stale` are an owner's old keys: the info the getter gives back can still carry them, and the hook puts
-// back only the extras that are current.
-static void resend(NSArray *stale) {
+// back only the extras that are current. `rate` is a new one from now on, or nil.
+static void resend(NSArray *stale, NSNumber *rate) {
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
     NSMutableDictionary *info = [center.nowPlayingInfo mutableCopy];
     if (!info) return;
@@ -52,6 +52,7 @@ static void resend(NSArray *stale) {
     @synchronized (sg_lock) {
         if (sg_clockAt > 0) info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(sg_elapsed + sg_rate * (CFAbsoluteTimeGetCurrent() - sg_clockAt));
     }
+    if (rate) info[MPNowPlayingInfoPropertyPlaybackRate] = rate;
     center.nowPlayingInfo = info;
 }
 
@@ -63,7 +64,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
         sg_titles[owner] = extras.count ? title : nil;
     }
     if (extras.count) {
-        resend(old.allKeys ?: @[]);
+        resend(old.allKeys ?: @[], nil);
         return;
     }
     // Cleared, they are taken off if they are still on: the next track can have the same title, and then
@@ -71,7 +72,7 @@ void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *titl
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
     for (id key in old) {
         if (![info[key] isEqual:old[key]]) continue;
-        resend(old.allKeys);
+        resend(old.allKeys, nil);
         return;
     }
 }
@@ -82,7 +83,14 @@ void SGNowPlayingSetElapsed(double seconds) {
         sg_elapsed = seconds;
         sg_clockAt = CFAbsoluteTimeGetCurrent();
     }
-    resend(@[]);
+    resend(@[], nil);
+}
+
+void SGNowPlayingSetRate(double rate) {
+    @synchronized (sg_lock) {
+        if (!sg_clockAt || sg_rate <= 0 || fabs(rate - sg_rate) < 0.001) return;
+    }
+    resend(@[], @(rate));
 }
 
 %hook MPNowPlayingInfoCenter

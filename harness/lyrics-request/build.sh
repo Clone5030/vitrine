@@ -17,7 +17,7 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target arm64-apple-ios18.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
     -fobjc-arc -g -O1 -Wall -I"$SRC" -I"$SRC/Shared/Lyrics" -I"$SRC/Shared/LockScreenLyrics" \
     "$HERE/main.m" "$OUT"/gen/*.m "$SRC/Shared/LockScreenLyrics/SGLyricsClip.m" \
-    "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/KaraokeBody.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/AdBlock/Protobuf.m" \
+    "$SRC/Shared/Lyrics/LyricsDelay.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/KaraokeBody.m" "$SRC/Shared/Lyrics/Romanise.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGLRU.m" \
     -framework UIKit -framework MediaPlayer -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreImage \
     -framework CoreText -framework CoreGraphics -framework QuartzCore -framework NaturalLanguage -framework Accelerate \

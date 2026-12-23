@@ -197,7 +197,11 @@ Shared:
                   shows every line that much later than the song, for Bluetooth headphones: whatever times lines
                   against the position takes it off first (the redesign's lyrics view and its word sweep, the lock
                   screen's line and artwork, the Live Activity, the native look's lyrics page for local files), and a
-                  tap on a line seeks to its start plus the delay. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
+                  tap on a line seeks to its start plus the delay. Delay on this output gives the output that plays now one
+                  of its own (LyricsDelay.m, spotifyglass.lyricsOutputDelays: the last 20, by the audio session port's
+                  UID), which stands in for the Delay whenever that output plays; the others keep the Delay. Which output
+                  plays is what the audio effects follow (AutoEq.m). SGLyricsDelayDidChangeNotification wakes what sleeps
+                  until the next line, so a change of output moves every surface at once. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
                   playing (±2 s in steps of 0.1 and 0.5 s, shown for timed lyrics only): that song's offset, added to the Delay
                   inside SGKaraokeDelayMs, so every reader above follows it; kept as track id -> ms for the last 300 songs
                   (KaraokeSource.x) and cached for the track playing. Karaoke's audio, the scrubber and the lyrics preview
@@ -494,10 +498,24 @@ Shared:
                   `mixer limit: follows 2.00x (Spotify's bucket seen)` when it works. After a song has played, "not
                   seen yet" or "half seen" in place of "seen" means this Spotify build's bucket code differs and
                   the cap stays at 1.2x.
+                  The speed is this iPhone's sound's alone: with no sound from the mixer for 2 s while Spotify reports
+                  that it plays, the song is on another device, and SPTPlayerState's speed and position are Spotify's own
+                  until the mixer has sound again.
                   Pitch follows speed (on until switched off,
                   spotifyglass.speed.pitchFollows) plays the speed through Apple's Varispeed instead, faster and higher
                   together like a record; Varispeed also carries 1x while it is on, so a return to normal speed changes
-                  nothing, and the stretch is left for pitch alone at 1x, the two swapped only through a reset. A new
+                  nothing, and the stretch is left for pitch alone at 1x, the two swapped only through a reset. Under it, Keep
+                  for this song gives the song playing its own speed and pitch (spotifyglass.speed.songs, the last 300
+                  songs; not the reverb, and not for an episode): it starts with them each time, and the sliders change
+                  them alone while it plays. The general speed and pitch, which every other song plays at, go back to what
+                  they were as the song began. Off forgets the song's. SpeedPitch.x changes over on the player's report of
+                  the new song, after what Karaoke holds ahead has played (songBegan), through the setter the slider uses,
+                  so the clock, the bucket's limit and the trimmer follow. Until then the switch and the sliders mean the song still
+                  heard, and a slider under a finger as the songs change lets go. Spotify reports nothing of the new
+                  speed, so its last state goes to the observers again and the now playing info is sent with the new rate
+                  (takeUp), for the lyrics that sleep until the next line and the system's bar. In a Mix crossfade both songs come out of the one
+                  mixer, so the old one's end plays at the new one's speed. The hold on the cover is no choice of a speed
+                  (SGPlayerHoldSpeed): lifted, it goes to the speed of the song playing by then. A new
                   format on either side of the output while it runs (a route to another rate, Spotify handing it
                   another one) makes the unit again for it, and until then the sound passes as it is. harness/speed's
                   `two` runs a 44.1 and a 48 kHz chain at once. Under the
