@@ -17,6 +17,21 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 - Automatic for a track whose record is gone (40 picks later) asks for the track again as on a first play,
   and never drops the lines shown for none.
 
+- a slow connection, with the walk's waits a tenth as long (`SGLyricsSecond`, set by `build.sh`):
+  - with every source answering, one is asked at a time, in the order, and none after the first timed answer;
+  - with the first or the first two hanging, the next is asked after its head start and its answer goes out, unsaved;
+  - a source above that answers after the walk's end replaces the kept answer and the lines in the views when its
+    lines are timed finer or there were none: not with lines timed the same or less finely, nothing, a failure or
+    "instrumental", not over a pick made meanwhile or a newer walk, and not in the views over Spotify's finer lines;
+    its page text alone is taken when there was none; who asked for the lyrics is still answered once;
+  - a source above that answers just after one below still wins, unless its lines are timed less finely;
+  - with all hanging the walk ends at its limit, and nothing is not kept as "no lyrics";
+  - nor is it when the limit comes with a source out that was only just asked, or when a source below one still
+    out says the song is instrumental;
+  - a picked source that is out is waited for until it answers, fails or is dropped, and at most until 4 s after the
+    walk began; then the order's answer goes out as the order's, and the pick is shown when it answers after all;
+  - a failed request of one source does not make another's "nothing" uncertain.
+
 - the saved lyrics (`LyricsCache.m`, the walk's answers written to disk), kept in a temporary folder made
   for the run:
   - a walk's answer is read back from its file with no source asked, with its credit;

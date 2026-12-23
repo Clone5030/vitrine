@@ -92,6 +92,8 @@ typedef void (^SGLyricsAsk)(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
 // Has only untimed lines, which never replace lines already found, so it is asked only while there are none
 // and Spotify has none of its own.
 @property (nonatomic) BOOL untimed;
+// Where its requests go, so a lost one is counted as its own (SGLyricsNoteReply).
+@property (nonatomic, copy) NSArray<NSString *> *domains;
 @property (nonatomic, copy) SGLyricsAsk ask;
 @end
 
@@ -104,8 +106,11 @@ NSArray<NSString *> *SGLyricsOrder(void);
 void SGLyricsSetOrder(NSArray<NSString *> *keys);   // main thread
 BOOL SGLyricsEnabled(void);   // any source at all is on
 
-// Asks the sources in order and merges what they give, on the main queue. nil when none had lyrics.
+// Asks the sources in order and merges what they give, on the main queue. nil when none had lyrics, or when none of
+// those that answered within the walk's 20 s did. A source that answers later can still change what is kept for the track.
 void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result));
+// Whether the sources are being asked for the track right now, so that SGLyricsFetch joins that walk. Main thread.
+BOOL SGLyricsFetching(NSString *trackID);
 // NO once every source has said it has nothing for the track; safe from any thread.
 BOOL SGLyricsMayHave(NSString *trackID);
 uint64_t SGLyricsMissingEpoch(void);
@@ -326,9 +331,11 @@ SGLyricsQuery *SGLyricsQueryFor(NSString *trackID);
 // Names a track the player has not named, for a walk asked for a track that is not playing (Pixie's offline lyrics).
 // Main queue, before SGLyricsFetch.
 void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist);
-// How many source requests have failed since launch; any thread.
-NSUInteger SGLyricsFailures(void);
+// How many requests of the source with this key have failed since launch, with those no source is known for; any thread.
+NSUInteger SGLyricsFailures(NSString *source);
 void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result);
+// Shows a pick's lines everywhere under `credit`, and posts SGLyricsSourceChosenNotification once they are kept.
+void SGLyricsShow(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *lines);
 // The walk's kept answer for the track: a result, NSNull for none, nil when not kept; and that put back.
 id SGLyricsKeptAnswer(NSString *trackID);
 void SGLyricsEachKept(void (^each)(NSString *trackID, SGLyricsResult *result));

@@ -37,6 +37,7 @@
 #import "Shared/Sing/Sing.h"
 #import "Shared/Lyrics/KaraokeLines.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Player.h"
@@ -53,8 +54,8 @@ static const CGFloat kLyricsBottom = 8;        // above the progress bar
 static const CGFloat kLyricsEnterScale = 0.96;
 static const NSTimeInterval kLyricsIn = 0.3, kLyricsInDelay = 0.12, kLyricsOut = 0.16;
 // A track that changes while the lines are up has this long to bring its own before they are put away. A
-// look for them still running then is waited out, since a local file's sources are asked one after another,
-// up to 6 s each, with a Musixmatch token fetched first the first time.
+// look for them still running then is waited out: on a slow connection the sources can take up to 20 s
+// (LyricsSources.m), with a Musixmatch token fetched first the first time.
 static const NSTimeInterval kLyricsGrace = 3;
 // Below this the player has not laid out yet and nothing can be measured from it.
 static const CGFloat kLivingHeight = 200;
@@ -1107,10 +1108,24 @@ static void durationUnitLaidOut(UIViewController *unit) {
     // The lines already up wait out a grace for the new track's before they go, a track after it its own.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLyricsGrace * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (![self->_track isEqualToString:track]) return;
-        self->_graceOver = YES;
-        [self closeIfNone];
-        SGRPlayerLandscapeLyricsChanged();
+        // Asked for Spotify's own request, the sources are no look of SGKaraokeLooking's.
+        NSString *trackID = SGKaraokePlayingTrack();
+        if (!SGLyricsFetching(trackID)) {
+            [self graceEndedFor:track];
+            return;
+        }
+        SGLyricsFetch(trackID, ^(SGLyricsResult *result) {
+            // After the others who waited for the answer, one of whom keeps the lines.
+            dispatch_async(dispatch_get_main_queue(), ^{ [self graceEndedFor:track]; });
+        });
     });
+}
+
+- (void)graceEndedFor:(NSString *)track {
+    if (![_track isEqualToString:track]) return;
+    _graceOver = YES;
+    [self closeIfNone];
+    SGRPlayerLandscapeLyricsChanged();
 }
 
 @end

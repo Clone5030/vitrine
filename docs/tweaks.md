@@ -265,9 +265,19 @@ Shared:
                   source is on. In the redesign, with a translation language chosen, lines kept for the lyrics view with
                   no translation of their own take Musixmatch's community translations (Musixmatch.m), whichever
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
-                  lines (KaraokeSource.x), which the view picks up. The walk stops at the first timed answer; with
+                  lines (KaraokeSource.x), which the view picks up. The walk asks one source at a time and stops at the first timed answer. A source
+                  still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
+                  priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
+                  that is still out, or until 4 s after the walk began when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed
+                  request, so its walk is not saved and its "nothing" is not kept as no lyrics; lyrics it
+                  has later replace the walk's, in the mod's views too, only when they are timed finer, there were none, or
+                  it is the pick, and not when a source was picked or a newer walk began since (takeLate()). Spotify's own timed lines wait for the walk at most 3 s after the server's reply
+                  (kSourcesWait in LyricsHook.x) and then go to its page and the lyrics view as they are; as fine or finer
+                  lines found later are kept for the mod's own surfaces. The lock screen, the Live Activity and Picture in
+                  Picture take them at once, the redesign's lyrics page takes them when they are the same lines timed finer
+                  and else keeps the timed lines it shows until the song is opened again, and Spotify's page has them the next time it asks. With
                   Prefer word-by-word timing (off by default, read by every walk) it asks on to the first source with
-                  words timed and else keeps the finest it saw, the highest among equals (settled()); a timed imported
+                  words timed and else keeps the finest it saw, the highest among equals (merge()); a timed imported
                   file above every source as finely timed ends it too (#111), and the user's own file for the track
                   (LocalFiles/ below) ends it whatever its timing. The redesigned
                   player's ⋯ has Lyrics Source (LyricsPick.m): every source asked at once for the song playing, a pick

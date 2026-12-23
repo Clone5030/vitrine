@@ -420,14 +420,14 @@ void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLy
         done(nil);
         return;
     }
+    NSURL *url = [NSURL URLWithString:[kAPI stringByAppendingString:trackID]];
     if (now < sg_waitUntil) {
         // Lost rather than "no lyrics", so the walk is not kept and asks again once the wait is over.
         SGLog(@"spicy lyrics: %@ skipped, rate limited for %.0fs more", trackID, sg_waitUntil - now);
-        SGLyricsNoteReply(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCannotConnectToHost userInfo:nil]);
+        SGLyricsNoteReply(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCannotConnectToHost userInfo:@{NSURLErrorFailingURLErrorKey: url}]);
         done(nil);
         return;
     }
-    NSURL *url = [NSURL URLWithString:[kAPI stringByAppendingString:trackID]];
     NSDictionary *headers = @{@"Authorization": [@"Bearer " stringByAppendingString:key], @"Accept": @"application/json", @"User-Agent": kAgent};
     SGLyricsGetJSONReply(url, headers, ^(id root, NSHTTPURLResponse *reply) {
         NSInteger status = reply.statusCode;

@@ -11,7 +11,10 @@ With the sources having nothing and no request of Spotify's seen yet, it checks 
 - the song is asked for once, and by the two lock screen readers once more after 5 s;
 - lines the sources have by that next look are shown;
 - lines that come in between looks are shown at once;
-- Spotify's first request has its server asked at once, and those lines are shown.
+- Spotify's first request has its server asked at once, and those lines are shown;
+- with nothing from Spotify's server either, the song is asked for again after 10 s when a source could not say, and
+  not when all were sure of none;
+- plain text of the sources does not replace timed lines kept while they were out.
 
     THEOS=$HOME/theos ./build.sh
 

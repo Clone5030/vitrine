@@ -20,6 +20,10 @@ static NSString *const kUnnamedProvider = @"Vitrine";
 // being looked for (LyricsWords.m) its answer waits for them, at most until this long after the server's reply. The
 // player gives the lyrics card 5 s (SGLyricsForcedFlag).
 static const NSTimeInterval kWordsWait = 2;
+// Spotify's own timed lines wait for the sources at most until this long after the server's reply, which leaves the
+// rest of the card's 5 s for the reply itself: enough for a walk whose first source hangs (LyricsSources.m) and whose
+// second answers fast. They then go out as they are.
+static const NSTimeInterval kSourcesWait = 3;
 
 typedef void (^SGDisposition)(NSURLSessionResponseDisposition disposition);
 typedef void (^SGForwardResponse)(NSURLResponse *response, SGDisposition handler);
@@ -170,6 +174,11 @@ static NSString *timingName(NSArray<SGKaraokeLine *> *lines) {
     }
 }
 
+// Whether the lyrics view gets the sources' lines rather than these of Spotify's: they are as finely timed, or picked.
+static BOOL viewTakes(SGLyricsResult *chain, NSArray<SGKaraokeLine *> *spotifyLines) {
+    return chain.karaokeLines.count && (chain.picked || !spotifyLines.count || SGKaraokeLinesTiming(chain.karaokeLines) <= SGKaraokeLinesTiming(spotifyLines));
+}
+
 // Which lines Spotify's page and the lyrics view get, the view's kept and credited. Whether the page gets the
 // sources' (pageBody), in place of Spotify's.
 static BOOL decide(NSString *track, SGLyricsResult *chain, NSData *spotifyBody, BOOL donor) {
@@ -183,7 +192,7 @@ static BOOL decide(NSString *track, SGLyricsResult *chain, NSData *spotifyBody, 
 
     NSArray<SGKaraokeLine *> *viewLines = nil;
     NSString *credit = chain.provider;
-    if (chain.karaokeLines.count && (picked || !spotifyLines || SGKaraokeLinesTiming(chain.karaokeLines) <= spotifyTiming)) {
+    if (viewTakes(chain, spotifyLines)) {
         viewLines = chain.karaokeLines;
     } else if (spotifyLines) {
         viewLines = spotifyLines;
@@ -488,12 +497,32 @@ static void finishSpotify(id delegate, NSURLSession *session, NSURLSessionDataTa
         forward(nil);
         return;
     }
-    SGLyricsFetch(state.track, ^(SGLyricsResult *chain) {
+    NSArray<SGKaraokeLine *> *own = SGKaraokeLinesFromBody(body);
+    __block BOOL answered = NO;
+    void (^answer)(SGLyricsResult *) = ^(SGLyricsResult *chain) {
+        answered = YES;
         BOOL ours = decide(state.track, chain, body, NO);
         whenWordsAreIn(state, ours ? chain : nil, ^{
             give(delegate, session, task, state, ours ? pageBody(chain, coloursIn(body)) : body);
             forward(nil);
         });
+    };
+    SGLyricsFetch(state.track, ^(SGLyricsResult *chain) {
+        if (!answered) {
+            answer(chain);
+            return;
+        }
+        // Too late for Spotify's page, which reads its text once. The mod's own views get the lines all the same.
+        if (viewTakes(chain, own)) decide(state.track, chain, body, NO);
+    });
+    if (SGKaraokeLinesTiming(own) == SGKaraokeTimingNone) return;
+    NSTimeInterval left = state.came + kSourcesWait - CACurrentMediaTime();
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (answered) return;
+        SGLog(@"lyrics: the sources are still out for %@, Spotify's own lines go out", state.track);
+        // Kept while the walk runs, it is a source picked meanwhile, which stands over Spotify's.
+        id kept = SGLyricsKeptAnswer(state.track);
+        answer([kept isKindOfClass:SGLyricsResult.class] ? kept : nil);
     });
 }
 

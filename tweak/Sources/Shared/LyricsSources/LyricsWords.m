@@ -128,9 +128,9 @@ static void next(SGWordFill *fill) {
         return;
     }
     SGLog(@"lyrics: asking %@ for the starred words of %@", key, fill.trackID);
-    NSUInteger failures = SGLyricsFailures();
+    NSUInteger failures = SGLyricsFailures(key);
     provider.ask(fill.query, ^(SGLyricsResult *fresh) {
-        if (!fresh.karaokeLines.count && !fresh.texts.count && SGLyricsFailures() != failures) fill.unsure = YES;
+        if (!fresh.karaokeLines.count && !fresh.texts.count && SGLyricsFailures(key) != failures) fill.unsure = YES;
         take(fill, fresh);
     });
 }

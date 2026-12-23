@@ -92,6 +92,7 @@ void SGLyricsFetch(NSString *track, void (^done)(SGLyricsResult *result)) {
 }
 
 static NSInteger sg_spotifyAsked;
+static BOOL sg_spotifyHasNone;
 // Every request of the process ends here.
 @interface HarnessServer : NSURLProtocol
 @end
@@ -100,6 +101,12 @@ static NSInteger sg_spotifyAsked;
 + (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
 - (void)startLoading {
     dispatch_async(dispatch_get_main_queue(), ^{ sg_spotifyAsked++; });
+    if (sg_spotifyHasNone) {
+        [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:404 HTTPVersion:nil headerFields:nil]
+              cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [self.client URLProtocolDidFinishLoading:self];
+        return;
+    }
     NSMutableArray *lines = [NSMutableArray array];
     for (NSInteger i = 0; i < 40; i++) [lines addObject:@{@"startTimeMs": [@(i * 1000) stringValue], @"words": @"la la la la"}];
     NSData *body = [NSJSONSerialization dataWithJSONObject:@{@"lyrics": @{@"syncType": @"LINE_SYNCED", @"lines": lines}} options:0 error:nil];
@@ -149,7 +156,8 @@ NSString *SGLocalFileLyricsKey(NSString *uri) { return nil; }
 SGLyricsResult *SGImportedLRCFor(NSString *track, NSString *title, NSString *artist) { return nil; }
 SGLyricsProvider *SGLyricsProviderFor(NSString *key) { return nil; }
 void SGLyricsPrefetch(NSString *track) {}
-id SGLyricsKeptAnswer(NSString *track) { return nil; }
+// The sources are sure of "none" for the song named so, and could not say for any other.
+id SGLyricsKeptAnswer(NSString *track) { return [track isEqualToString:@"surely none"] ? NSNull.null : nil; }
 void SGLyricsRestoreKept(NSString *track, id kept) {}
 void SGLyricsSetCredit(NSString *track, NSString *credit) {}
 void SGLyricsNotesEmptied(void) {}
@@ -245,6 +253,32 @@ static void checkOutputs(void) {
     SGSetInt(SGKeyLyricsDelay, 0);
 }
 
+// Neither the sources nor Spotify had lines. A source that could not say has the song asked for again after a pause; a
+// sure "none" has not. And timed lines of Spotify's that were kept while the sources were out stand over plain text.
+static void checkUnsure(void) {
+    sg_spotifyHasNone = YES;
+    play(@"unsure");
+    pass(1);
+    SGKaraokeRequestLyrics(@"unsure");
+    check(sg_asked == 1, [NSString stringWithFormat:@"after a source could not say, not asked again at once: %ld", (long)sg_asked]);
+    SGKaraokeRequestLyrics(@"surely none");
+    pass(10);
+    sg_asked = 0;
+    sg_answer = song();
+    SGKaraokeRequestLyrics(@"surely none");
+    check(sg_asked == 0, @"a song that surely has none is not asked for again");
+    SGKaraokeRequestLyrics(@"unsure");
+    pass(0.5);
+    check(sg_asked == 1 && shown(), @"one that a source could not say for is, after 10 s");
+    SGKaraokeKeepLines(@"timed", song());   // in once the look below is out, before its answer
+    play(@"timed");
+    sg_answer = SGKaraokeStaticLines(@[@"la", @"la"]);
+    pass(0.5);
+    check(SGKaraokeLinesTiming(SGKaraokeLinesForTrack(@"timed")) == SGKaraokeTimingLine && !SGKaraokeLooking(@"timed"),
+          @"plain text of the sources does not replace timed lines kept meanwhile");
+    sg_spotifyHasNone = NO;
+}
+
 int main(void) {
     @autoreleasepool {
         printf("%s\n", getenv("READER"));
@@ -291,6 +325,7 @@ int main(void) {
         pass(0.3);
         check(!before && shown() && sg_spotifyAsked == 1,
               [NSString stringWithFormat:@"Spotify is asked as soon as it can be, and its lines are shown: %ld requests", (long)sg_spotifyAsked]);
+        if (!again) checkUnsure();
         checkOutputs();
     }
     printf(failures ? "  FAILED: %d\n" : "  all passed\n", failures);

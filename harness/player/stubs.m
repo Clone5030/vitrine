@@ -93,6 +93,9 @@ NSString *SGLyricsCreditFor(NSString *trackID) { return @"the harness"; }
 BOOL SGLyricsCreditRequired(NSString *credit) { return NO; }
 NSArray *SGLyricsCreditLinks(NSString *text) { return nil; }
 void SGLyricsOpenCreditLinks(NSArray *links, UIView *from) {}
+@class SGLyricsResult;
+BOOL SGLyricsFetching(NSString *trackID) { return NO; }
+void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result)) {}
 
 #pragma mark - Shared/Lyrics/KaraokeSource.x
 

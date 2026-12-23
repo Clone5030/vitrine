@@ -60,6 +60,7 @@ void SGKaraokeAskAgain(NSString *track) {}
 // The sources: BiniLyrics stars a word out or does not, NetEase has it and can be held until sg_release runs.
 static NSString *const kStars = @"I keep the gr**n lamp/Walk along the wall", *const kFull = @"I keep the green lamp/Walk along the wall";
 static BOOL sg_starred, sg_hold;
+static BOOL sg_plain;               // BiniLyrics has the text alone, untimed
 static BOOL sg_clearText;           // the page's text is clear where the lines have a star
 static NSTimeInterval sg_walk;      // how long BiniLyrics takes
 static NSUInteger sg_asks;
@@ -77,6 +78,10 @@ NONE(SGAMLLAsk) NONE(SGMusixmatchAsk) NONE(SGUnisonAsk) NONE(SGLrcLibAsk) NONE(S
 NONE(SGKuGouAsk) NONE(SGPetitLyricsAsk) NONE(SGImportedLRCAsk) NONE(SGGeniusAsk)
 SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     SGLyricsResult *said = result(sg_starred ? kStars : kFull);
+    if (sg_plain) {
+        said.synced = NO;
+        said.karaokeLines = SGKaraokeStaticLines(said.texts);
+    }
     if (sg_clearText) said.texts = [kFull componentsSeparatedByString:@"/"];
     if (sg_walk) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_walk * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(said); });
     else done(said);
@@ -146,6 +151,7 @@ static Task *task(NSString *track) {
 // The server's answer to the task: its status, and for a 200 Spotify's own lines and the end. `chose` is what the
 // session is told to do with the response.
 static NSInteger sg_chose;
+static BOOL sg_spotifyPlain;   // Spotify's own lines have no times
 static void serve(SPTDataLoaderService *service, Task *task, NSInteger status) {
     sg_chose = -1;
     NSURLSessionDataTask *as = (NSURLSessionDataTask *)task;
@@ -155,8 +161,8 @@ static void serve(SPTDataLoaderService *service, Task *task, NSInteger status) {
         sg_chose = choice;
     }];
     if (status != 200) return;
-    NSData *line = SGPBSerialize(@[SGPBVarint(1, 1000), SGPBString(2, @"Spotify's own")]);
-    [service URLSession:sg_session dataTask:as didReceiveData:SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 1), SGPBBytes(2, line)]))])];
+    NSData *line = SGPBSerialize(@[SGPBVarint(1, sg_spotifyPlain ? 0 : 1000), SGPBString(2, @"Spotify's own")]);
+    [service URLSession:sg_session dataTask:as didReceiveData:SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, sg_spotifyPlain ? 0 : 1), SGPBBytes(2, line)]))])];
     [service URLSession:sg_session task:as didCompleteWithError:nil];
 }
 
@@ -220,6 +226,57 @@ int main(void) {
         CHECK(!service.ended && !sg_view);
         turn(0.4);
         CHECK(service.ended && [service.page isEqualToString:kStars] && sg_release);
+        sg_walk = 0;
+
+        // The sources take longer than Spotify's timed lines wait for them: its page and the view get those as they are,
+        // once, and what the sources find after all is kept for the view.
+        play(NO, YES);
+        sg_walk = 4;
+        service = [SPTDataLoaderService new];
+        serve(service, task(@"c1"), 200);
+        turn(2.7);
+        CHECK(!service.ended && !sg_view);
+        turn(0.6);
+        CHECK(service.ended && !service.error && [service.page isEqualToString:@"Spotify's own"] && [sg_view isEqualToString:@"Spotify's own"]);
+        CHECK([SGLyricsCreditFor(@"c1") isEqualToString:@"Spotify"]);
+        length = service.body.length;
+        turn(1.2);
+        CHECK([sg_view isEqualToString:kFull] && [SGLyricsCreditFor(@"c1") isEqualToString:@"BiniLyrics"] && service.body.length == length);
+
+        // What they find is plain text: Spotify's timed lines stay, not kept a second time.
+        play(NO, YES);
+        sg_plain = YES;
+        service = [SPTDataLoaderService new];
+        serve(service, task(@"c2"), 200);
+        turn(3.3);
+        CHECK(service.ended && [sg_view isEqualToString:@"Spotify's own"]);
+        sg_view = nil;
+        turn(1.7);
+        CHECK(!sg_view && [SGLyricsCreditFor(@"c2") isEqualToString:@"Spotify"]);
+        sg_plain = NO;
+
+        // Spotify's own are plain: they wait for timed ones as long as the sources take.
+        play(NO, YES);
+        sg_spotifyPlain = YES;
+        service = [SPTDataLoaderService new];
+        serve(service, task(@"c3"), 200);
+        turn(3.3);
+        CHECK(!service.ended);
+        turn(1);
+        CHECK(service.ended && [service.page isEqualToString:kFull]);
+        sg_spotifyPlain = NO;
+
+        // A source picked while they wait: its lines are the answer, in place of Spotify's.
+        play(YES, NO);
+        service = [SPTDataLoaderService new];
+        serve(service, task(@"c4"), 200);
+        SGLyricsAskOffers(@"c4");
+        SGLyricsChooseSource(@"c4", @"netease");
+        sg_hold = YES;
+        turn(3.3);
+        CHECK(service.ended && [service.page isEqualToString:kFull] && [sg_view isEqualToString:kFull]);
+        turn(1.2);
+        CHECK([sg_view isEqualToString:kFull]);
         sg_walk = 0;
 
         // Stars in the lines alone: the page has nothing to wait for.

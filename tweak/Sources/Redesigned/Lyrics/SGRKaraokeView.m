@@ -900,6 +900,15 @@ static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
     return NO;
 }
 
+// Whether these are the same lines, one for one by their words, with finer timing.
+static BOOL timedFiner(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *than) {
+    if (lines.count != than.count || SGKaraokeLinesTiming(lines) >= SGKaraokeLinesTiming(than)) return NO;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        if (![SGKaraokeLineText(lines[i]) isEqualToString:SGKaraokeLineText(than[i])]) return NO;
+    }
+    return YES;
+}
+
 // Whether a run of a line is swept word by word, as KaraokeLines.m's wholeFrom has it, rather than lit whole.
 static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     return run && (run.timing == SGKaraokeTimingWords || (run.timing == SGKaraokeTimingLine && sweepsEstimates));
@@ -1632,10 +1641,23 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     if (kept && kept != _lines && kept != _passedOver) {
         BOOL translated = !_hasTranslation && kept.count == _lines.count && SGKaraokeLinesTiming(kept) == SGKaraokeLinesTiming(_lines)
             && SGKaraokeHasTranslations(kept);
-        if (translated || SGKaraokeOnlyWordsDiffer(_lines, kept)) {
+        BOOL words = !translated && SGKaraokeOnlyWordsDiffer(_lines, kept);
+        BOOL finer = !translated && !words && !_plain && _translating != _lines && timedFiner(kept, _lines);
+        if (translated || words || finer) {
             // Musixmatch's translations come in a moment after the lines, as copies of them, and so do the words a
-            // source starred out: the song is restyled with them where it stands.
-            SGLog(@"karaoke: %@ of %@ came in", translated ? @"translations" : @"starred words", track);
+            // source starred out: the song is restyled with them where it stands. So it is with the same lines timed
+            // finer, from a source that answered late.
+            SGLog(@"karaoke: %@ of %@ came in", translated ? @"translations" : words ? @"starred words" : @"finer timing", track);
+            if (finer) {
+                [self creditTo:nil];   // another source's, asked for below
+                _dotsLine = -1;
+                // A translation made for these words is theirs too, and may still be on its way into its file.
+                for (NSUInteger i = 0; i < kept.count; i++) {
+                    if (!_lines[i].translationMade || kept[i].translation.length) continue;
+                    kept[i].translation = _lines[i].translation;
+                    kept[i].translationMade = YES;
+                }
+            }
             if (_translating == _lines) _translating = kept;
             if (_tops) {
                 _lines = kept;
@@ -1655,7 +1677,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
             _builtWidth = 0;
             [self creditTo:nil];
             [self dropLineViews];
-        } else {
+        } else if (_translating != _lines) {   // else looked at again once the translation is in
             _passedOver = kept;
         }
     }

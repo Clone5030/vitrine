@@ -26,6 +26,9 @@ static const NSUInteger kSeenSlack = 50;
 // A track whose request was lost may be asked for again after this long, twice as long after each loss
 // in a row up to the most: soon enough for the song still playing, not so soon that a busy server is pressed.
 static const NSTimeInterval kRetryPause = 10, kRetryPauseMost = 60;
+// The most when Spotify answered with nothing and a source could not say: each time asks every source again, and one
+// that never answers would have a song without lyrics asked for all the while it plays.
+static const NSTimeInterval kUnsurePauseMost = 600;
 // A look that ended with nothing, and no way to ask Spotify, is not made again sooner than this: a reader that asks from
 // inside SGKaraokeLinesKeptNotification would go on without end. Under the 5 s after which the readers look again.
 static const CFTimeInterval kNothingPause = 4;
@@ -247,10 +250,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) {
 
 // Main queue only. The track stays asked for through the pause, so the readers asking on every tick
 // send nothing until it is over.
-static void askAgainLater(NSString *trackID) {
+static void askAgainLater(NSString *trackID, NSTimeInterval most) {
     NSUInteger losses = sg_losses[trackID].unsignedIntegerValue;
     sg_losses[trackID] = @(losses + 1);
-    NSTimeInterval pause = MIN(kRetryPause * pow(2, losses), kRetryPauseMost);
+    NSTimeInterval pause = MIN(kRetryPause * pow(2, losses), most);
     SGLog(@"karaoke: lyrics for %@ not answered, may ask again in %.0fs", trackID, pause);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pause * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [sg_asking removeObject:trackID];
@@ -339,8 +342,11 @@ static BOOL requestFromSpotify(NSString *trackID) {
         BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;
         dispatch_async(dispatch_get_main_queue(), ^{
             [sg_looking removeObject:trackID];
-            if (lost) {
-                askAgainLater(trackID);
+            // The sources' answer is kept when all of them could say, "none" as well. Without it nothing is certain, and
+            // left asked for the track would show no lyrics until Spotify was restarted.
+            BOOL unsure = sg_ownSources && !lines && !sg_lyrics[trackID] && !SGLyricsKeptAnswer(trackID);
+            if (lost || unsure) {
+                askAgainLater(trackID, lost ? kRetryPauseMost : kUnsurePauseMost);
             } else {
                 [sg_asking removeObject:trackID];
                 [sg_losses removeObjectForKey:trackID];
@@ -444,6 +450,15 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
     [sg_asking addObject:trackID];
     [sg_looking addObject:trackID];
     void (^answered)(SGLyricsResult *) = ^(SGLyricsResult *lyrics) {
+        // Spotify's own timed lines may have been kept meanwhile (LyricsHook.x does not have them wait for a slow
+        // source). They stand over plain text or nothing, and there is nothing more to ask Spotify for.
+        if (!lyrics.picked && SGKaraokeLinesTiming(sg_lyrics[trackID]) < SGKaraokeLinesTiming(lyrics.karaokeLines)) {
+            [sg_looking removeObject:trackID];
+            [sg_asking removeObject:trackID];
+            [sg_losses removeObjectForKey:trackID];
+            announce(trackID);
+            return;
+        }
         // The look is over here, except while Pixie's saved lines are read below: the track stays in sg_looking
         // until their callback runs, so SGKaraokeAskAgain waits for them.
         if (lyrics.karaokeLines || local) [sg_looking removeObject:trackID];
@@ -458,7 +473,7 @@ void SGKaraokeRequestLyrics(NSString *trackID) {
             // Asked again after a pause; a miss the sources keep answers at once then. An instrumental, or
             // a file out of tries, is left asked for: the readers ask on every tick, and an edit of its
             // names gives it a new key.
-            if (!lyrics.instrumental && sg_losses[trackID].unsignedIntegerValue < kLocalTries) askAgainLater(trackID);
+            if (!lyrics.instrumental && sg_losses[trackID].unsignedIntegerValue < kLocalTries) askAgainLater(trackID, kRetryPauseMost);
             else [sg_asking removeObject:trackID];
             announce(trackID);
             return;
