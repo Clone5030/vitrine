@@ -15,8 +15,8 @@ NSString *SGLanguageInUse(void);
 
 // The languages there are tables for, in the order the App language page lists them.
 NSArray<NSString *> *SGLanguageCodes(void);
-// A language's name in itself ("Deutsch") and in English ("German").
+// A language's name in itself ("Deutsch") and in the language in use ("German", "niemiecki"), which iOS knows.
 NSString *SGLanguageName(NSString *code);
-NSString *SGLanguageEnglishName(NSString *code);
+NSString *SGLanguageTranslatedName(NSString *code);
 // The table Spotify's own language picks, nil when there is none for it (English is shown then).
 NSString *SGLanguageOfSpotify(void);

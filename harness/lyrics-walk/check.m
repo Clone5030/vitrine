@@ -13,6 +13,8 @@
 #import "Core/SGPrefs.h"
 #import "Headers/SPTPlayer.h"
 
+NSString *SGL(NSString *english) { return english; }
+
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
 // What the walk and the pick reach outside themselves for. Every track is a named local file, so the sources

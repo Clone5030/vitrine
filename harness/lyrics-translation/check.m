@@ -9,6 +9,8 @@
 #import "Settings/SGModPage.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
+NSString *SGL(NSString *english) { return english; }
+
 // What the files reach outside what is checked here; none of it is called.
 @implementation SGLyricsResult
 @end

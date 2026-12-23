@@ -1478,9 +1478,9 @@ static void fetchGeminiModels(void);
 
 static void askForKey(const SGAIProvider *p) {
     BOOL server = isOpenAI(p), stored = storedSecret(p, kKeyAccount) != nil;
-    NSString *how = stored ? @"A key is saved. To replace it, copy the new key, then tap Paste Key." : @"Copy the key, then tap Paste Key.";
-    NSString *message = [NSString stringWithFormat:@"%@\n\n%@", p->keyNote, how];
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%@ API key", p->name]
+    NSString *how = SGL(stored ? @"A key is saved. To replace it, copy the new key, then tap Paste Key." : @"Copy the key, then tap Paste Key.");
+    NSString *message = [NSString stringWithFormat:@"%@\n\n%@", SGL(p->keyNote), how];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"%@ API key"), p->name]
                                                                    message:message preferredStyle:UIAlertControllerStyleAlert];
     alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // over the dark settings, whatever the system's
     __weak UIAlertController *weakAlert = alert;
@@ -1489,7 +1489,7 @@ static void askForKey(const SGAIProvider *p) {
         NSString *url = SGAIServerIn(weakAlert.textFields.firstObject.text);
         return storeSecret(p, kServerAccount, [url isEqualToString:kOpenAIDefaultURL] ? nil : url);
     };
-    UIAlertAction *paste = [UIAlertAction actionWithTitle:@"Paste Key" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    UIAlertAction *paste = [UIAlertAction actionWithTitle:SGL(@"Paste Key") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         // A key copied with the quotes around it, as from a code sample, is turned down as it stands.
         NSMutableCharacterSet *around = [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
         [around addCharactersInString:@"\"'“”‘’"];
@@ -1497,14 +1497,14 @@ static void askForKey(const SGAIProvider *p) {
         NSString *key = [board.string stringByTrimmingCharactersInSet:around];
         if (!key.length || [key rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound) {
             // Refused at iOS's paste prompt, the text reads as nil while the clipboard still says it has some.
-            if (!key && board.hasStrings) SGShowNotice(nil, @"The key was not pasted", @"iOS did not let Spotify read the clipboard. Tap Paste Key again, then Allow Paste.");
-            else SGShowNotice(nil, @"No key on the clipboard", @"Copy the API key, then tap Paste Key again.");
+            if (!key && board.hasStrings) SGShowNotice(nil, SGL(@"The key was not pasted"), SGL(@"iOS did not let Spotify read the clipboard. Tap Paste Key again, then Allow Paste."));
+            else SGShowNotice(nil, SGL(@"No key on the clipboard"), SGL(@"Copy the API key, then tap Paste Key again."));
             return;
         }
         OSStatus status = saveServer();
         if (status == errSecSuccess) status = storeSecret(p, kKeyAccount, key);
         if (status != errSecSuccess) {
-            SGShowNotice(nil, @"The key was not saved", [NSString stringWithFormat:@"iOS could not keep it (error %d). It is still on the clipboard.", (int)status]);
+            SGShowNotice(nil, SGL(@"The key was not saved"), [NSString stringWithFormat:SGL(@"iOS could not keep it (error %d). It is still on the clipboard."), (int)status]);
             return;
         }
         if ([p->tag isEqualToString:@"gemini"]) fetchGeminiModels();
@@ -1513,7 +1513,7 @@ static void askForKey(const SGAIProvider *p) {
         board.items = @[];
         translatorChanged();
     }];
-    UIAlertAction *save = server && stored ? [UIAlertAction actionWithTitle:@"Save Server" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    UIAlertAction *save = server && stored ? [UIAlertAction actionWithTitle:SGL(@"Save Server") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         saveServer();
         translatorChanged();
     }] : nil;
@@ -1535,7 +1535,7 @@ static void askForKey(const SGAIProvider *p) {
     [alert addAction:paste];
     if (save) [alert addAction:save];
     if (stored) {
-        [alert addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Remove") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             storeSecret(p, kKeyAccount, nil);
             storeSecret(p, kServerAccount, nil);
             if ([p->tag isEqualToString:@"gemini"]) {
@@ -1545,7 +1545,7 @@ static void askForKey(const SGAIProvider *p) {
             translatorChanged();
         }]];
     }
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -1702,12 +1702,12 @@ static void fetchGeminiModels(void) {
 }
 
 static void askForModel(const SGAIProvider *p) {
-    NSString *example = p->models[1] ?: p->models[0] ?: @"gpt-6-astra, or a model your server lists";
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%@ model", p->name]
-        message:[NSString stringWithFormat:@"A model id, such as %@.", example] preferredStyle:UIAlertControllerStyleAlert];
+    NSString *example = p->models[1] ?: p->models[0] ?: SGL(@"gpt-6-astra, or a model your server lists");
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"%@ model"), p->name]
+        message:[NSString stringWithFormat:SGL(@"A model id, such as %@."), example] preferredStyle:UIAlertControllerStyleAlert];
     alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     __weak UIAlertController *weakAlert = alert;
-    UIAlertAction *save = [UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+    UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         NSString *modelID = modelIDIn(weakAlert.textFields.firstObject.text, p);
         if (modelID) [NSUserDefaults.standardUserDefaults setObject:modelID forKey:modelKey(p)];
         translatorChanged();
@@ -1715,14 +1715,14 @@ static void askForModel(const SGAIProvider *p) {
     save.enabled = NO;
     __weak UIAlertAction *weakSave = save;
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-        configure(field, p->models[0] ?: @"Model id");
+        configure(field, p->models[0] ?: SGL(@"Model id"));
         field.text = storedString(modelKey(p));
         __weak UITextField *weakField = field;
         [field addAction:[UIAction actionWithHandler:^(UIAction *action) { weakSave.enabled = modelIDIn(weakField.text, p) != nil; }]
         forControlEvents:UIControlEventEditingChanged];
     }];
     [alert addAction:save];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -1748,6 +1748,8 @@ static void modelsOf(const SGAIProvider *p, NSArray<NSString *> **ids, NSArray<N
         [allIDs addObject:p->models[i]];
         [allNames addObject:p->modelNames[i]];
     }
+    // The names are Google's and stay; the mark is Vitrine's.
+    for (NSUInteger i = 0; i < allNames.count; i++) allNames[i] = [allNames[i] stringByReplacingOccurrencesOfString:kMark withString:SGL(kMark)];
     *ids = allIDs;
     *names = allNames;
 }
@@ -1777,7 +1779,7 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = _batch ? @"Batch prompt" : @"Translation prompt";
+    self.title = SGL(_batch ? @"Batch prompt" : @"Translation prompt");
     self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
     _text = [UITextView new];
     _text.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -1790,10 +1792,10 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
     _text.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_text];
     UILabel *note = [UILabel new];
-    note.text = _batch ? @"For multi-song batch translations. {language} and {count} are filled in for each batch; "
+    note.text = SGL(_batch ? @"For multi-song batch translations. {language} and {count} are filled in for each batch; "
                          @"the songs' lines follow as a JSON object mapping track IDs to arrays of lines."
                        : @"For every AI translator. {language} and {count} are filled in for each song; the translator is then "
-                         @"told the shape of its answer, and the song's lines follow as a JSON array.";
+                         @"told the shape of its answer, and the song's lines follow as a JSON array.");
     note.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     note.adjustsFontForContentSizeCategory = YES;
     note.textColor = UIColor.secondaryLabelColor;
@@ -1814,8 +1816,8 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
     self.navigationItem.leftBarButtonItems = _batch ? @[close] : @[close, [self styleItem]];
     // Plain: Spotify's white tint fills a Done item's glass and hides its glyph.
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"] style:UIBarButtonItemStylePlain target:self action:@selector(save)];
-    done.accessibilityLabel = @"Save";
-    UIBarButtonItem *reset = [[UIBarButtonItem alloc] initWithTitle:@"Default" style:UIBarButtonItemStylePlain target:self action:@selector(reset)];
+    done.accessibilityLabel = SGL(@"Save");
+    UIBarButtonItem *reset = [[UIBarButtonItem alloc] initWithTitle:SGL(@"Default") style:UIBarButtonItemStylePlain target:self action:@selector(reset)];
     self.navigationItem.rightBarButtonItems = @[done, reset];
 }
 
@@ -1833,7 +1835,7 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
         NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
         for (NSUInteger i = 0; i < sizeof(kPromptStyles) / sizeof(kPromptStyles[0]); i++) {
             NSString *text = kPromptStyleTexts[i];
-            UIAction *item = [UIAction actionWithTitle:kPromptStyles[i] image:nil identifier:nil handler:^(UIAction *action) {
+            UIAction *item = [UIAction actionWithTitle:SGL(kPromptStyles[i]) image:nil identifier:nil handler:^(UIAction *action) {
                 SGPromptEditor *strong = weakSelf;
                 if (strong) strong->_text.text = text;
             }];
@@ -1842,7 +1844,7 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
         }
         completion(items);
     }];
-    return [[UIBarButtonItem alloc] initWithTitle:@"Style" menu:[UIMenu menuWithChildren:@[styles]]];
+    return [[UIBarButtonItem alloc] initWithTitle:SGL(@"Style") menu:[UIMenu menuWithChildren:@[styles]]];
 }
 
 - (void)close {

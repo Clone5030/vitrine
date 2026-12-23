@@ -2145,10 +2145,13 @@ and English when there is no translation for that language. A regional form uses
 traditional script. The language is read once, at the first text
 drawn, so a change needs a restart of Spotify and counts in the restart bar.
 
-The text in the code is English. There are eleven translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
-`pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
+The text in the code is English. There are twelve translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
+`pl`, `pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
 in the file name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
 them. The page says so.
+The page lists them by their own names in alphabetical order, the Latin alphabet first; that is the order of
+`kLanguages` in Core/SGLanguage.m, so a new one goes in its place there.
+Under each is its name in the language in use, which iOS gives (`SGLanguageTranslatedName`), so the tables have no line for it.
 
 `SGL(text)` (Core/SGLanguage.h) returns the text in the chosen language, or the English text when the table has
 no line for it. The lookup is by the exact English text. These places call it:
@@ -2157,6 +2160,7 @@ no line for it. The lookup is by the exact English text. These places call it:
   subtitle, ⓘ text, value, choices and menu, and the page's title and section footers.
 - `SGNote` (the gray note above or below a page) and `SGSectionHeader`, both in Settings/SGPageStyle.m.
 - `SGOfferRestart`, the alert behind the restart bar's button, and `Settings/SGRestartBar.m`, the restart bar.
+- The sources page (Settings/SGSourcesPage.m), for a source's name and its description.
 - Settings search (App/ModSearchPage.m), which finds a row by its English text and by the text shown.
 
 So a page built from those rows is translated with no code of its own. Code that draws its own text must call
@@ -2177,14 +2181,16 @@ A table is one C array, `const char *const SGLanguage_<code>[] = { … 0, };`, w
 line in every table. A machine translation will do until a speaker reads it. For a new language, add the file `Core/Languages/<code>.m` (no Makefile change is needed), then add an entry to `kLanguages` in Core/SGLanguage.m: the code, the language's own
 name, its English name and the array the file defines (`{"de", "Deutsch", "German", SGLanguage_de}`). The App language page lists the entries of `kLanguages`. `scripts/check-languages.py` runs before every
 build. It fails when the tables do not hold the same English lines, when a translation is empty, or when its
-format specifiers differ from the English or come in another order (the arguments are read by position). It warns about a line whose English is no longer a string in the
+format specifiers differ from the English or come in another order (the arguments are read by position). It also fails when text written in a call that shows it through `SGL` (`SGL` itself, a row, a section, a
+page's title or note) has no line in the tables. It does not see text that reaches such a call through a variable or a function, nor text that
+never reaches `SGL`; the test language below shows both. It warns about a line whose English is no longer a string in the
 sources.
 
 To find text that is not translated, use a build with the phone driver (the environment variable `SG_DRIVER=1` for
 scripts/sim-build.sh; scripts/pipeline.sh sets it for a build with FLEX) and store the test language: `scripts/phone.py pref --key spotifyglass.language
 --text x-test`, then restart Spotify. Every text that reaches `SGL` is then shown in brackets (`[Lyrics]`), so text without
 brackets never reached it. Each text with no line in the tables is written once per launch to `tmp/sg-language-missed.txt` in Spotify's data
-container (the German table is the one read; all nine hold the same lines). `x-test` works only in a driver
+container (the German table is the one read; they all hold the same lines). `x-test` works only in a driver
 build. On the simulator that is under
 `xcrun simctl get_app_container <device> com.spotify.client data`.
 

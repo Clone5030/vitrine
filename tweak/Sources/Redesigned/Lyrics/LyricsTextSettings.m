@@ -13,7 +13,7 @@
 
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Text sizes";
+    self.title = SGL(@"Text sizes");
     return self;
 }
 
@@ -56,7 +56,7 @@
     SGRLyricsText text = _order[(NSUInteger)path.row].integerValue;
     NSArray<NSString *> *sizes = @[@"Largest", @"Smaller", @"Smallest"];
     NSString *symbol = text == SGRLyricsTextLyrics ? @"music.mic" : text == SGRLyricsTextPronunciation ? @"character.phonetic" : @"character.bubble";
-    SGFillCell(cell, SGRLyricsTextName(text), sizes[MIN((NSUInteger)path.row, sizes.count - 1)], nil, symbol);
+    SGFillCell(cell, SGL(SGRLyricsTextName(text)), SGL(sizes[MIN((NSUInteger)path.row, sizes.count - 1)]), nil, symbol);
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     return cell;
 }

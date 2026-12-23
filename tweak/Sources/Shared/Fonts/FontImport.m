@@ -85,7 +85,7 @@ static void removeImported(void) {
 
 static void tell(NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -132,8 +132,8 @@ static void import(NSArray<NSURL *> *picked) {
     }
     [files removeItemAtURL:incoming error:nil];
     if (family && copied.count == picked.count) removeImported();   // copied in but Core Text took none of it
-    tell(@"Font not imported", fonts && !family ? @"These files are more than one family. Pick the files of one family together."
-                                               : @"Choose valid .ttf, .otf, .ttc or .otc font files.");
+    tell(SGL(@"Font not imported"), SGL(fonts && !family ? @"These files are more than one family. Pick the files of one family together."
+                                               : @"Choose valid .ttf, .otf, .ttc or .otc font files."));
 }
 
 @interface SGFontPicker : NSObject <UIDocumentPickerDelegate>
@@ -217,7 +217,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Font";
+    self.title = SGL(@"Font");
     _families = SGAppFontFamilies();
     SGRegisterCustomFont();   // so the imported family can be drawn here, whichever font is chosen
     return self;
@@ -225,10 +225,11 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 
 // A one-face import says why bold comes out regular; otherwise the note says how to bring the bold along.
 - (void)refreshFooter {
-    NSString *own = self.styleCount == 1
-        ? @"A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold. "
-        : @"A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay. ";
-    _footer = SGNote([own stringByAppendingString:@"Text Spotify draws itself may keep its own font."]);
+    NSString *own = SGL(self.styleCount == 1
+        ? @"A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold."
+        : @"A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.");
+    // Each part is looked up by itself: the tables have no line for the two joined.
+    _footer = SGNote([NSString stringWithFormat:@"%@ %@", own, SGL(@"Text Spotify draws itself may keep its own font.")]);
     self.tableView.tableFooterView = _footer;
 }
 
@@ -293,7 +294,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
     UIFont *font;
     BOOL selected;
     if (path.section == SGFontBuiltIn) {
-        title = SGAppFontNames()[(NSUInteger)path.row];
+        title = SGL(SGAppFontNames()[(NSUInteger)path.row]);
         font = builtInFont(path.row, size);
         selected = chosen == path.row;
     } else if (path.section == SGFontMore) {
@@ -304,9 +305,9 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
         title = self.importedName;
         font = previewFont(title, YES, size);
         selected = chosen == SGAppFontCustom;
-        subtitle = [NSString stringWithFormat:@"%lu style%@", (unsigned long)self.styleCount, self.styleCount == 1 ? @"" : @"s"];
+        subtitle = [NSString stringWithFormat:SGL(self.styleCount == 1 ? @"%lu style" : @"%lu styles"), (unsigned long)self.styleCount];
     } else {
-        SGFillCell(cell, @"Add a font file", nil, SGGreen(), nil);
+        SGFillCell(cell, SGL(@"Add a font file"), nil, SGGreen(), nil);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         cell.accessibilityTraits = UIAccessibilityTraitButton;
         return cell;
@@ -344,7 +345,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 // Swiping the imported family away deletes its files; Default comes back if it was the choice.
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)table trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)path {
     if (path.section != SGFontYours || path.row != 0 || !self.importedName.length) return nil;
-    UIContextualAction *delete = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Delete"
+    UIContextualAction *delete = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"Delete")
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
             fontWillChange();
             removeImported();

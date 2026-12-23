@@ -4,6 +4,8 @@
 #import <UIKit/UIKit.h>
 #import "Shared/LyricsSources/LyricsSources.h"
 
+NSString *SGL(NSString *english) { return english; }
+
 // What SpicyLyrics.m reaches outside the parser for; none of it but the result class is used here.
 @implementation SGLyricsResult
 @end

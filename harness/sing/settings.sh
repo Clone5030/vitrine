@@ -19,7 +19,7 @@ program() {
     shift
     build "$name.m" "$OUT/sim.o" ../scene.m "$OUT/SpeedPitch.m" "$SRC/Shared/Player/SGTimePitch.m" "$SRC/Shared/Player/SGMixerLimit.m" "$SRC/Shared/Player/SGTrimSilence.m" \
         "$SING/SGSingModel.m" "$SRC/Shared/ModelDownload/SGModelStore.m" "$SING/SGSingLoader.m" "$SING/SGSingSeparator.m" "$SING/SGSingEngine.m" "$SING/SGSingStage.m" "$SING/SingParts.m" \
-        "$SRC/Core/SGRebind.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGUIMode.m" "$SRC/Core/SGFlagForce.m" "$@" \
+        "$SRC/Core/SGRebind.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLanguage.m" "$SRC"/Core/Languages/*.m "$SRC/Core/SGUIMode.m" "$SRC/Core/SGFlagForce.m" "$@" \
         -framework UIKit -framework QuartzCore -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework Accelerate -framework CoreML -framework CoreMotion -framework Foundation \
         -o "$OUT/$name"
 }
@@ -28,5 +28,5 @@ program settings
 "$OUT/settings" 2> "$OUT/log"
 # SG_DRIVER has the stand-in for the voice model, which page.m sets.
 program page -DSG_DRIVER=1 "$SING/SGStageView.m" "$SING/SGStageArt.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGPage.m" "$SRC/Settings/SGRestartBar.m" \
-    "$SRC/Core/SGLanguage.m" "$SRC"/Core/Languages/*.m "$SRC/Core/SGViewTree.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" -framework CoreGraphics
+    "$SRC/Core/SGViewTree.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" -framework CoreGraphics
 "$OUT/page" 2> "$OUT/page-log"

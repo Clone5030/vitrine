@@ -359,12 +359,12 @@ static NSString *libraryFile(SGDSPFileKind kind, NSString *nameKey, NSString *ef
     NSString *name = SGDSPString(nameKey);
     if (!on) return nil;
     if (!name.length) {
-        setError(effect, @"No file is chosen");
+        setError(effect, SGL(@"No file is chosen"));
         return nil;
     }
     NSString *path = [SGDSPLibraryDirectory(kind) stringByAppendingPathComponent:name.lastPathComponent];
     if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
-        setError(effect, [NSString stringWithFormat:@"%@ is not in the library any more", name]);
+        setError(effect, [NSString stringWithFormat:SGL(@"%@ is not in the library any more"), name]);
         return nil;
     }
     return path;
@@ -509,7 +509,7 @@ static void tend(void) {
     seenBefore = seen;
     SGDSPEngineCollect(engine);
     if (SGDSPEngineDropStoppedLiveprog(engine)) {
-        setError(SGKeyDSPLiveprog, @"The script takes too long to play in real time, so it was turned off. It may have a loop that never ends");
+        setError(SGKeyDSPLiveprog, SGL(@"The script takes too long to play in real time, so it was turned off. It may have a loop that never ends"));
     }
     SGDSPEngineStats stats = SGDSPEngineReadStats(engine, true);
     if (stats.faults != faults) {

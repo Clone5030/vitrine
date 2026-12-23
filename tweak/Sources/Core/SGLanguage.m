@@ -4,20 +4,22 @@
 // Each table is English text and its translation by turns, ended by 0 (Core/Languages/<code>.m).
 // scripts/check-languages.py holds them to one set of English lines and to the same format specifiers.
 extern const char *const SGLanguage_zh_Hans[], *const SGLanguage_nl[], *const SGLanguage_fr[], *const SGLanguage_de[],
-    *const SGLanguage_it[], *const SGLanguage_ja[], *const SGLanguage_ko[], *const SGLanguage_pt_BR[], *const SGLanguage_es[], *const SGLanguage_ru[], *const SGLanguage_vi[];
+    *const SGLanguage_it[], *const SGLanguage_ja[], *const SGLanguage_ko[], *const SGLanguage_pl[], *const SGLanguage_pt_BR[], *const SGLanguage_es[], *const SGLanguage_ru[], *const SGLanguage_vi[];
 
+// In the order the App language page lists them: by the name shown, the Latin alphabet first.
 static const struct { const char *code, *name, *english; const char *const *pairs; } kLanguages[] = {
-    {"zh-Hans", "简体中文", "Chinese, Simplified", SGLanguage_zh_Hans},
-    {"nl", "Nederlands", "Dutch", SGLanguage_nl},
-    {"fr", "Français", "French", SGLanguage_fr},
     {"de", "Deutsch", "German", SGLanguage_de},
-    {"it", "Italiano", "Italian", SGLanguage_it},
-    {"ja", "日本語", "Japanese", SGLanguage_ja},
-    {"ko", "한국어", "Korean", SGLanguage_ko},
-    {"pt-BR", "Português (Brasil)", "Portuguese, Brazil", SGLanguage_pt_BR},
     {"es", "Español", "Spanish", SGLanguage_es},
-    {"ru", "Русский", "Russian", SGLanguage_ru},
+    {"fr", "Français", "French", SGLanguage_fr},
+    {"it", "Italiano", "Italian", SGLanguage_it},
+    {"nl", "Nederlands", "Dutch", SGLanguage_nl},
+    {"pl", "Polski", "Polish", SGLanguage_pl},
+    {"pt-BR", "Português (Brasil)", "Portuguese, Brazil", SGLanguage_pt_BR},
     {"vi", "Tiếng Việt", "Vietnamese", SGLanguage_vi},
+    {"ru", "Русский", "Russian", SGLanguage_ru},
+    {"ja", "日本語", "Japanese", SGLanguage_ja},
+    {"zh-Hans", "简体中文", "Chinese, Simplified", SGLanguage_zh_Hans},
+    {"ko", "한국어", "Korean", SGLanguage_ko},
 };
 static const NSUInteger kLanguageCount = sizeof(kLanguages) / sizeof(kLanguages[0]);
 
@@ -39,9 +41,12 @@ NSString *SGLanguageName(NSString *code) {
     return i < 0 ? nil : @(kLanguages[i].name);
 }
 
-NSString *SGLanguageEnglishName(NSString *code) {
+NSString *SGLanguageTranslatedName(NSString *code) {
     NSInteger i = indexOf(code);
-    return i < 0 ? nil : @(kLanguages[i].english);
+    if (i < 0) return nil;
+    NSString *shown = SGLanguageInUse();
+    if ([shown isEqualToString:@"en"]) return @(kLanguages[i].english);
+    return [[NSLocale localeWithLocaleIdentifier:shown] localizedStringForLocaleIdentifier:code] ?: @(kLanguages[i].english);
 }
 
 NSString *SGLanguageOfSpotify(void) {

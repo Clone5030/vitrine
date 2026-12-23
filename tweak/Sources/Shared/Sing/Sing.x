@@ -918,30 +918,30 @@ BOOL SGStageSounds(void) {
 
 static NSString *textOf(SGSingState state) {
     switch (state) {
-        case SGSingStateUnavailable: return @"Unavailable";
-        case SGSingStateNoModel: return @"Needs its voice model";
+        case SGSingStateUnavailable: return SGL(@"Unavailable");
+        case SGSingStateNoModel: return SGL(@"Needs its voice model");
         case SGSingStateDownloading:
-            if (SGSingModelChecking()) return @"Checking the download";
-            if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? @"Waiting for the network" : @"Waiting for Wi-Fi";
-            return [NSString stringWithFormat:@"Downloading %.0f%%", SGSingModelProgress() * 100];
-        case SGSingStateOff: return SGSingLoaderPreparingSeconds() >= 0 ? @"Off · preparing for the Neural Engine" : @"Off";
+            if (SGSingModelChecking()) return SGL(@"Checking the download");
+            if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? SGL(@"Waiting for the network") : SGL(@"Waiting for Wi-Fi");
+            return [NSString stringWithFormat:SGL(@"Downloading %.0f%%"), SGSingModelProgress() * 100];
+        case SGSingStateOff: return SGSingLoaderPreparingSeconds() >= 0 ? SGL(@"Off · preparing for the Neural Engine") : SGL(@"Off");
         case SGSingStatePreparing: {
             NSTimeInterval seconds = SGSingLoaderSeconds();
-            return seconds >= 1 ? [NSString stringWithFormat:@"Loading the voice model, %.0f s", seconds] : @"Loading the voice model";
+            return seconds >= 1 ? [NSString stringWithFormat:SGL(@"Loading the voice model, %.0f s"), seconds] : SGL(@"Loading the voice model");
         }
-        case SGSingStateWaiting: return !sg_resting ? @"Ready" : SGSingOn() ? @"As sung" : @"As recorded";
-        case SGSingStateBuffering: return @"Listening ahead";
+        case SGSingStateWaiting: return !sg_resting ? SGL(@"Ready") : SGSingOn() ? SGL(@"As sung") : SGL(@"As recorded");
+        case SGSingStateBuffering: return SGL(@"Listening ahead");
         case SGSingStateSinging: {
             SGSingSeparator *separator = SGSingLoaderSeparator();
-            return separator && [separator stats].fast ? @"On, Neural Engine" : @"On, CPU";
+            return separator && [separator stats].fast ? SGL(@"On, Neural Engine") : SGL(@"On, CPU");
         }
         // The Neural Engine copy on its way: the budget is held (holdBudget), so this is not yet Too slow.
         case SGSingStateBehind:
-            return SGSingLoaderFastState() == SGSingFastLoading ? @"Preparing for the Neural Engine" : @"Too slow";
-        case SGSingStateHot: return @"Held, too hot";
+            return SGSingLoaderFastState() == SGSingFastLoading ? SGL(@"Preparing for the Neural Engine") : SGL(@"Too slow");
+        case SGSingStateHot: return SGL(@"Held, too hot");
         case SGSingStateFailed:
-            if (!sg_stopped && sg_refused) return sg_refused == kOverAirPlay ? @"Off over AirPlay" : sg_refused == kElsewhere ? @"Not on this iPhone" : @"Songs only";
-            return sg_stopped ? @"Stopped" : @"Failed";
+            if (!sg_stopped && sg_refused) return sg_refused == kOverAirPlay ? SGL(@"Off over AirPlay") : sg_refused == kElsewhere ? SGL(@"Not on this iPhone") : SGL(@"Songs only");
+            return sg_stopped ? SGL(@"Stopped") : SGL(@"Failed");
     }
     return @"";
 }

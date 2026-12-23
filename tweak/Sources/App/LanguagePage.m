@@ -33,7 +33,7 @@ UIViewController *SGLanguagePage(void) {
         return row;
     };
     NSMutableArray<SGModRow *> *translated = [NSMutableArray array];
-    for (NSString *code in SGLanguageCodes()) [translated addObject:languageRow(SGLanguageName(code), SGLanguageEnglishName(code), code)];
+    for (NSString *code in SGLanguageCodes()) [translated addObject:languageRow(SGLanguageName(code), SGLanguageTranslatedName(code), code)];
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
         SGSection(nil, @[languageRow(@"Automatic", follows, nil), languageRow(@"English", @"Built in", @"en")]),
         SGNotedSection(@"Machine translated", translated,

@@ -16,11 +16,11 @@
 UIView *SGSingCardView(void);   // SGSingCard.m
 
 NSString *SGSingLevelText(double level) {
-    if (level <= 0.001) return @"Gone";
+    if (level <= 0.001) return SGL(@"Gone");
     if (level < 0.999) return [NSString stringWithFormat:@"%.0f%%", level * 100];
-    if (level <= 1.001) return @"As sung";
-    if (level >= 1.999) return @"Vocals only";
-    return [NSString stringWithFormat:@"Backing %.0f%%", (2 - level) * 100];
+    if (level <= 1.001) return SGL(@"As sung");
+    if (level >= 1.999) return SGL(@"Vocals only");
+    return [NSString stringWithFormat:SGL(@"Backing %.0f%%"), (2 - level) * 100];
 }
 
 // The Sing page: the card (SGSingCard.m), sized to Dynamic Type, over its rows.
