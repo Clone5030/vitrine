@@ -62,6 +62,7 @@ masked in the log and the result stays in your fork.
 
 To build in [Pixie](docs/pixie.md), the download manager, tick **Build in Pixie** before you press
 **Run workflow**. The workflow runs on one of GitHub's macOS machines, so you still need no Mac.
+For [Clover](docs/clover.md), shader effects behind the player and the lyrics, tick **Build in Clover**.
 
 ### Build on a Mac
 
@@ -76,7 +77,8 @@ Put the decrypted `.ipa` in `ipa/`, then:
     make release    # out/vitrine-<version>.ipa, ready to sign
     make install    # the same, signed with your certificate and installed over USB or Wi-Fi
 
-Add `PIXIE=1` to either one to build in Pixie: `make release PIXIE=1`.
+Add `PIXIE=1` to either one to build in Pixie: `make release PIXIE=1`. Add `CLOVER=1` to build in Clover, which also
+needs [Rust](https://rustup.rs) and `rustup target add aarch64-apple-ios`. The two work together.
 
 `scripts/pipeline.sh <ipa> --no-flex --keep-watch` keeps Spotify's Apple Watch app (**untested**). Only its
 arm64 build survives decryption on an iPhone, so it can run only on an Apple Watch Series 9, Ultra 2 or newer, and
@@ -122,7 +124,8 @@ The app keeps Spotify's bundle id, so it installs over the real Spotify.
 [FLEX](https://github.com/FLEXTool/FLEX), as hopeless's AutoFLEX build in `vendor/`, is the inspector
 the view trees are read through. The ad blocking, the Premium state, and SponsorBlock are ported from
 [EeveeSpotify Reincarnated](https://github.com/SideloadLabs/EeveeSpotifyReincarnated). Pixie, the download manager, is
-[Glongq](https://github.com/Glongq)'s [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie).
+[Glongq](https://github.com/Glongq)'s [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie). Clover, the shader effects,
+is [SpyGdev](https://github.com/SpyGdev)'s [Clover](https://github.com/SpyGdev/Clover).
 The AMLL lyrics source reads [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) (CC0), lyrics its
 contributors timed word by word.
 

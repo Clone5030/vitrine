@@ -32,7 +32,8 @@
                                 Spotify's extensions), install.sh (sign + install), record-trees.py, record-session.py,
                                 dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
                                 Pronouncing Dictionary), check-layers.sh (the one-way imports between layers),
-                                check-traps.sh (the known traps of AGENTS.md a script can see), check-languages.py
+                                check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
+                                Clover looks up in the tweak is there; --clover builds only), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
                                 without Theos or a Mac (scripts/tests/shim stands in for the Accelerate calls)
@@ -42,7 +43,8 @@
                                 Bonjour services are added to Spotify's own list by pipeline.sh)
     vendor/                     AutoFLEX deb; audio/, the third-party C of the audio effects (libbs2b, WDL's EEL2) and
                                 the EEL2 parser of the mod's own, built by its own Makefile into a static library the
-                                tweak links (its README names the upstream commits and the licenses)
+                                tweak links (its README names the upstream commits and the licenses); vitrine-pixie/ and clover/, the two
+                                optional extras (docs/pixie.md, docs/clover.md)
     ipa/, out/                  decrypted Spotify IPA in, built IPAs out (both gitignored)
 
 `tweak/Sources/Shared/Flags/SGFlagList.m` is generated from the IPA and gitignored, as are the
@@ -57,6 +59,10 @@ For discovered targets, queue-flag diagnostics, audio source-graph diagnostics a
 provider lookup remain unavailable until their layouts are independently verified.
 See [Pixie integration and version updates](pixie.md) for the build flow, runtime paths,
 device checks and instructions for adapting a new Spotify build.
+
+`scripts/pipeline.sh <decrypted.ipa> --clover` adds Clover's shader effects, a dylib of its own that finds the tweak's
+functions, classes and ivars by name. `scripts/check-clover.py` stops such a build when a name it needs is gone, so a
+rename in the player or the lyrics can fail it. See [Clover](clover.md).
 
 ## Layers
 
@@ -1398,6 +1404,7 @@ Spotify's own through.
     make install    # build without FLEX, sign with your certificate, install over USB or Wi-Fi
     make install FLEX=1   # the same with FLEX, which is what make trees reads through
     make release PIXIE=1  # with Pixie (docs/pixie.md); build and install take PIXIE=1 too
+    make release CLOVER=1 # with Clover (docs/clover.md), the same way
     make quick      # rebuild only the tweak into the app the last make install made, sign, install (seconds)
     make trees      # record view trees screen by screen (FLEX build open on the phone, USB)
     make session    # clean trees, as many snapshots per screen as you like: Enter saves, n goes to the next screen

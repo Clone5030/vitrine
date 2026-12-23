@@ -11,6 +11,10 @@ on:
         description: "Build in Pixie, the download manager (see docs/pixie.md)"
         default: false
         type: boolean
+      clover:
+        description: "Build in Clover, shader effects for the player and lyrics (see docs/clover.md)"
+        default: false
+        type: boolean
       upload_method:
         description: "Where to put the result"
         default: artifacts
@@ -57,9 +61,15 @@ jobs:
           curl -fsSL "$IPA_URL" -o ipa/spotify.ipa
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
+      # The runner comes with Rust, without its iOS target.
+      - name: Add Rust's iOS target
+        if: inputs.clover
+        run: rustup target add aarch64-apple-ios
+
       - env:
           PIXIE: ${{ inputs.pixie && '1' || '0' }}
-        run: make release PIXIE="$PIXIE"
+          CLOVER: ${{ inputs.clover && '1' || '0' }}
+        run: make release PIXIE="$PIXIE" CLOVER="$CLOVER"
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'
