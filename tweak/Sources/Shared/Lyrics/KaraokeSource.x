@@ -716,6 +716,14 @@ BOOL SGKaraokeRuns(void) {
     return sg_lyrics != nil;
 }
 
+// The settings of the %ctor's test but the two that count in the restart bar by themselves, Lock screen lyrics and the
+// sources.
+void SGKaraokeReaderWillChange(void) {
+    SGRestartWillChange(@"karaoke.reader", ^id {
+        return @(SGKaraokeRuns() || SGSingFollowsLyrics() || SGLockArtworkShowsLyrics(SGLockScreenArtwork()) || SGLockCoverLyricsWanted());
+    });
+}
+
 // Main queue only. Asks for the playing track's lines when something shows them and no look has them or is out.
 static void askForPlaying(void) {
     NSString *playing = SGKaraokePlayingTrack();

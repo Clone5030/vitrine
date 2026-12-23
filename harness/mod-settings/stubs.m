@@ -32,7 +32,7 @@ PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSetting
 PAGE(SGRNavbarSettingsPage) PAGE(SGRHomeSettingsPage)
 PAGE(SGSingSettingsPage) PAGE(SGVibrationsSettingsPage)
 UIViewController *SGRPlayerSettingsPage(NSArray *more) { return blank(@"SGRPlayerSettingsPage"); }
-UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) { return blank(title); }
+UIViewController *SGRLyricsSettingsPage(NSString *title, NSArray<SGModSection *> *sections) { return blank(title); }
 
 #define ROW(name) SGModRow *name(void) { return SGPageRow(@#name, ^UIViewController *{ return nil; }); }
 NSArray<SGModRow *> *SGAITranslatorRows(void) { return @[SGPageRow(@"SGAITranslatorRows", ^UIViewController *{ return nil; })]; }
@@ -112,3 +112,6 @@ BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 // No Encore glyphs here: the settings row takes its system arrow.
 UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) { return nil; }
 NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
+// The Lock screen page's rows tell these of a write (AnimatedArtworkSettings.m); no feature runs here.
+void SGKaraokeReaderWillChange(void) {}
+void SGLockScreenStarWillChange(void) {}

@@ -260,6 +260,9 @@ NSArray<NSString *> *SGLyricsOrder(void) {
 }
 
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {
+    // The order is read as each song's lyrics are asked for, but whether any source is on is read at launch: the hooks
+    // on Spotify's lyrics requests go in only then (LyricsHook.x).
+    SGRestartWillChange(SGKeyLyricsProviders, ^id { return @(SGLyricsOrder().count > 0); });
     [NSUserDefaults.standardUserDefaults setObject:keys ?: @[] forKey:SGKeyLyricsProviders];
 }
 

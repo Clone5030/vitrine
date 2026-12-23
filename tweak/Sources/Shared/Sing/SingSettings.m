@@ -84,7 +84,7 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *breaks = SGOptionRow(@"Rest in long breaks", @"Less heat and battery, but singing the lyrics leave out is heard there", SGKeySingBreaks);
     backing.changed = breaks.changed = ^(BOOL on) { SGSingPartChanged(); };
     // In the native look with nothing else reading the lyrics, they come in from the next launch.
-    if (!SGKaraokeRuns()) part.needsRestart = backing.needsRestart = breaks.needsRestart = YES;
+    part.willChange = backing.willChange = breaks.willChange = ^{ SGKaraokeReaderWillChange(); };
     // Settings search has it from Mod Settings' main page.
     SGModRow *stage = SGPageRow(@"Stage", ^UIViewController *{ return SGStageSettingsPage(NO); });
     stage.subtitle = @"Places the voice and the instruments around you";

@@ -10,7 +10,7 @@
 #import "SGRKaraokeView.h"
 
 static const CGFloat kPreviewHeight = 230, kCardRadius = 26;
-static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad = 6, kNoteGap = 14;
+static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad = 6;
 
 #pragma mark - the sliders
 
@@ -152,7 +152,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 }
 
 @interface SGRLyricsPage : SGModPage
-- (instancetype)initWithTitle:(NSString *)title note:(NSString *)note sections:(NSArray<SGModSection *> *)sections;
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray<SGModSection *> *)sections;
 @end
 
 @implementation SGRLyricsPage {
@@ -161,19 +161,12 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     UIScrollView *_strip;          // the presets, scrolled sideways when they do not all fit
     NSArray<UIButton *> *_chips;
     UIButton *_adjust;             // the sliders' button, after the last preset
-    UILabel *_note;
     UISelectionFeedbackGenerator *_feedback;
     BOOL _stripPlaced, _showChosen;
 }
 
-- (instancetype)initWithTitle:(NSString *)title note:(NSString *)note sections:(NSArray<SGModSection *> *)sections {
-    if (!(self = [super initWithTitle:title intro:nil sections:sections footer:nil])) return nil;
-    _note = [UILabel new];
-    _note.text = SGL(note);
-    _note.font = SGSubtitleFont();
-    _note.textColor = SGGrey();
-    _note.numberOfLines = 0;
-    return self;
+- (instancetype)initWithTitle:(NSString *)title sections:(NSArray<SGModSection *> *)sections {
+    return [super initWithTitle:title intro:nil sections:sections footer:nil];
 }
 
 - (void)viewDidLoad {
@@ -207,7 +200,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _feedback = [UISelectionFeedbackGenerator new];
     [self showLook];
     // The card alone stays over the rows: with the strip kept too, half an iPhone's room would be gone.
-    [self leadWithPreview:_card below:@[_strip, _note]];
+    [self leadWithPreview:_card below:@[_strip]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsLookDidChangeNotification object:nil];
 }
 
@@ -269,13 +262,11 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
         [_strip scrollRectToVisible:CGRectInset(_chips[(NSUInteger)chosen].frame, -kChipGap, 0) animated:self.view.window != nil];
     }
     _showChosen = NO;
-    CGFloat noteHeight = _note.text.length ? ceil([_note sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height) : 0;
-    _note.frame = CGRectMake(inset, CGRectGetMaxY(_strip.frame) + kNoteGap - kStripPad, inner, noteHeight);
-    return CGRectGetMaxY(_note.frame);
+    return CGRectGetMaxY(_strip.frame) - kStripPad;
 }
 
 @end
 
-UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) {
-    return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:sections];
+UIViewController *SGRLyricsSettingsPage(NSString *title, NSArray<SGModSection *> *sections) {
+    return [[SGRLyricsPage alloc] initWithTitle:title sections:sections];
 }

@@ -6,6 +6,7 @@
 #import "Settings/SGPageStyle.h"
 #import "AnimatedArtwork.h"
 #import "Shared/Haptics/SGHapticRelay.h"
+#import "Shared/Lyrics/Lyrics.h"
 
 SGLockArtwork SGLockScreenArtwork(void) {
     if (@available(iOS 26.0, *)) {
@@ -58,11 +59,17 @@ NSArray *SGLockScreenMotionRows(void) {
                                                              @"and back. It takes the place of Spotify's like and dislike buttons",
                                      SGKeyLockScreenStar);
         star.visible = ^BOOL { return SGLockScreenArtwork() != SGLockArtworkOff; };
+        star.willChange = ^{ SGLockScreenStarWillChange(); };
+        SGModRow *artwork = SGChoiceRow(@"Full-screen artwork", @"The Canvas or Apple Music's animated cover, or the lyrics a line at a time. "
+                                                                @"Every song puts the cover over a moving blur of it where a song has neither. "
+                                                                @"Moving artwork with lyrics puts the lines over the Canvas or animated cover",
+                                        SGKeyLockScreenArtwork, artworkNames(), SGLockArtworkOff);
+        artwork.willChange = ^{
+            SGLockScreenStarWillChange();
+            SGKaraokeReaderWillChange();
+        };
         return atOnce(@[
-            SGChoiceRow(@"Full-screen artwork", @"The Canvas or Apple Music's animated cover, or the lyrics a line at a time. "
-                                                 @"Every song puts the cover over a moving blur of it where a song has neither. "
-                                                 @"Moving artwork with lyrics puts the lines over the Canvas or animated cover",
-                        SGKeyLockScreenArtwork, artworkNames(), SGLockArtworkOff),
+            artwork,
             style,
             translation,
             star,
@@ -81,6 +88,7 @@ NSArray *SGLockScreenMotionRows(void) {
         SGModRow *lyrics = SGSwitchRow(@"Lyrics on the large cover", @"A button in the lock screen player, while the large cover is open, puts the song's lyrics over the Canvas, and takes them away again", SGKeyLockCoverLyrics);
         lyrics.changed = ^(BOOL on) { SGHapticRelaySendLockArt(); };
         lyrics.waitsOn = SGKeyLockCoverAddon;
+        cover.willChange = lyrics.willChange = ^{ SGKaraokeReaderWillChange(); };
         // The add-on's update, offered here as on the Vibrations page: it draws this screen too.
         SGModRow *update = SGActionRow(@"Update Vitrine Addon", @"A newer add-on comes with this Vitrine", ^{ SGHapticAddonShareSoon(); });
         update.visible = ^BOOL { return SGHapticAddonOutdated(); };

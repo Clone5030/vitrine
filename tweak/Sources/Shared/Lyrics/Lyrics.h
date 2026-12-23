@@ -198,6 +198,9 @@ void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers
 void SGKaraokeRequestLyrics(NSString *trackID);
 // Whether lyrics are caught and kept in this launch: something read them when Spotify started.
 BOOL SGKaraokeRuns(void);
+// Called just before a write to a setting of the lock screen's artwork or of Karaoke that can be the only thing reading
+// the lyrics: with none caught in this launch, one that needs them waits for a restart (SGRestartWillChange). Main thread.
+void SGKaraokeReaderWillChange(void);
 // Asks Spotify's JSON lyrics for the track once, and keeps its lines only if they are more finely
 // timed than the ones kept: the lyrics view was left with plain text, and Spotify may have it timed.
 void SGKaraokeAskSpotifyForTiming(NSString *trackID);

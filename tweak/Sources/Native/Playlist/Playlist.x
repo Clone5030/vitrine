@@ -49,8 +49,8 @@ static UIViewController *playlistHeaderOf(UIView *view) {
     return nil;
 }
 
-// Each switch only ever hides, here and below. A switch turned off again shows after Spotify restarts, like
-// every other one.
+// Each switch only ever hides, here and below. A switch turned off again shows when the page is next opened, like
+// the album and artist pages' ones.
 
 // Title, description, the creator row and the length share one column, and only the description
 // names a class of its own, so the column is reached through it and its rows go by what they hold.

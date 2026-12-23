@@ -49,6 +49,9 @@ static inline BOOL SGLockArtworkShowsLyrics(SGLockArtwork artwork) {
 // choice the star left, to go back to.
 #define SGKeyLockScreenStar @"spotifyglass.lockscreen.star"
 #define SGKeyLockScreenStarBack @"spotifyglass.lockscreen.star.back"
+// Called just before a write to the star's switch or the artwork: like and dislike buttons switched on are forced off
+// or left on at launch, so that part of the change waits for a restart (SGRestartWillChange). Main thread.
+void SGLockScreenStarWillChange(void);
 // Off until switched on: download in Low Data Mode too.
 #define SGKeyMotionLowData @"spotifyglass.motion.lowdata"
 

@@ -171,7 +171,7 @@ static UIViewController *lyricsPage(void) {
     }
     [sections addObject:SGSection(nil, more)];
     // The redesign's page leads with its lyrics playing in the look the page sets, and that look's presets.
-    if (redesigned) return SGRLyricsSettingsPage(@"Lyrics", @"The look applies at once. The settings below apply after you restart Spotify.", sections);
+    if (redesigned) return SGRLyricsSettingsPage(@"Lyrics", sections);
     return [[SGModPage alloc] initWithTitle:@"Lyrics" intro:SGRestartNote sections:sections footer:nil];
 }
 
@@ -233,7 +233,7 @@ UIViewController *SGPlayerSettingsPage(void) {
     ], @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
        @"and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still "
        @"streams its own copy, at its lowest quality while the next song has a file. Karaoke, Stage once it changes "
-       @"the song, and speeds other than 1x keep Spotify's sound. Applies after you restart Spotify.")];
+       @"the song, and speeds other than 1x keep Spotify's sound.")];
 
     // The redesign's page leads with a card of its player and the background's control, the background's
     // rows and the Mini player section under it.

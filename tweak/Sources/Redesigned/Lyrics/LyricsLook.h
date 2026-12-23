@@ -35,4 +35,4 @@ NSInteger SGRLyricsSampleLength(void);
 // LyricsLookSettings.m: the Lyrics page in the redesign, leading with the preview, the presets under it
 // and their sliders in a sheet, then `sections`.
 @class SGModSection;
-UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections);
+UIViewController *SGRLyricsSettingsPage(NSString *title, NSArray<SGModSection *> *sections);

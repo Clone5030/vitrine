@@ -91,7 +91,7 @@ SGLyricsProvider *SGLyricsProviderFor(NSString *key);
 // The keys in the user's order, the ones switched off left out. An empty list means the mod leaves
 // Spotify's own lyrics alone.
 NSArray<NSString *> *SGLyricsOrder(void);
-void SGLyricsSetOrder(NSArray<NSString *> *keys);
+void SGLyricsSetOrder(NSArray<NSString *> *keys);   // main thread
 BOOL SGLyricsEnabled(void);   // any source at all is on
 
 // Asks the sources in order and merges what they give, on the main queue. nil when none had lyrics.
