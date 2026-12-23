@@ -109,6 +109,8 @@ static const SGRule rules[] = {
     // Premium account's sets both off (compared on 2026-10-09: the other core-ads values are the same for both).
     {"core-ads", "enable_state_fetch_system", SGRuleForce, NO, NULL},
     {"core-ad-detection", "use_ad_placements_beta", SGRuleForce, NO, NULL},
+    // By its name and values, a scan of downloads for ads: StreamingScanner on a Free account, Off on a Premium one.
+    {"core-ad-detection", "download_time_hashing_mode", SGRuleEnum, NO, "Off"},
     // The Settings page and the core each choose between the old audio.crossfade prefs and the account's Playback
     // Settings. Both are kept on the old prefs, which the Settings page and AutoMix write; with the core's flag on, the
     // core reads the account's settings and every write misses (issue #62).
@@ -172,6 +174,9 @@ static const SGRule rules[] = {
     {"ios-settings-mediaqualitypageplugin-impl", "is_gbb_upsell_enabled", SGRuleForce, NO, NULL},
     {"ios-settings-mediaqualitypageplugin-impl", "should_show_pigeon_upsell", SGRuleForce, NO, NULL},
     {"ios-system-listeningparties", "preview_ended_upsell_enabled", SGRuleForce, NO, NULL},
+    {"ios-feature-nowplaying-modes", "video_first_skip_limit_upsell", SGRuleForce, NO, NULL},
+    {"ios-multisongcontent-configuration", "is_shuffle_upsell_enabled_for_multi_song_tracks", SGRuleForce, NO, NULL},
+    {"ios-multisongcontent-configuration", "is_skip_limit_upsell_enabled_for_multi_song_tracks", SGRuleForce, NO, NULL},
     {NULL, "enable_now_playing_ad", SGRuleSet, NO, NULL},
     {NULL, "enable_now_playing_ads", SGRuleSet, NO, NULL},
     {NULL, "enable_now_playing_banner_ad", SGRuleSet, NO, NULL},
