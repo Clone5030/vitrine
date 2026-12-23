@@ -56,6 +56,7 @@
 // read at launch: it calls SGRestartWillChange with that part, so only a change to that part counts.
 @property (nonatomic, copy) void (^willChange)(void);
 // A choice row's: a line under each name in its list, in the same order, and what runs once one is stored.
+// A picture row shows the picked one's under its cards, in the room of the longest, so a pick moves no row.
 @property (nonatomic, copy) NSArray<NSString *> *choiceNotes;
 @property (nonatomic, copy) NSString *choiceFooter;   // under a choice row's list
 @property (nonatomic, copy) void (^chosen)(NSInteger index);
@@ -77,6 +78,10 @@
 @property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
 // `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.
 @property (nonatomic) BOOL slowPicture;
+// The size of a picture row's pictures, in place of the one its width gives: small swatches.
+@property (nonatomic) CGSize pictureSize;
+// What a picture row's drawings follow besides their index: each is drawn again when this answers something new.
+@property (nonatomic, copy) NSString *(^pictureState)(void);
 // What `thumbnail` and `picture` have drawn for this row, so each is drawn once.
 @property (nonatomic, readonly) NSMutableDictionary<NSString *, UIImage *> *drawn;
 // The row's own cell, asked for each time the row is drawn, in place of everything else the page would draw. The cell

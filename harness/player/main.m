@@ -48,12 +48,14 @@
 #import "Redesigned/Kit/SGRField.h"
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
 void SGRHarnessPlayFrom(NSInteger ms);
 extern BOOL sgr_harnessStyled;   // stubs.m
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);
+extern void SGHarnessTap(UIWindow *window, CGPoint point);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -655,6 +657,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     else if ([scenario() isEqualToString:@"cover"]) [self runCoverChecks];
     else if ([scenario() isEqualToString:@"immersive"]) [self runImmersiveChecks];
     else if ([scenario() isEqualToString:@"settings"]) [self runSettingsChecks];
+    else if ([scenario() isEqualToString:@"taps"]) [self runTapChecks];
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
     else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
@@ -1234,34 +1237,98 @@ static UIView *firstOfClass(UIView *root, NSString *name) {
     return nil;
 }
 
-// The Player page over the player, its card checked for each background the segmented control picks.
+// The cards of the page's first row, Background; the Player style row has a strip of its own.
+static UIScrollView *backgroundStrip(UITableView *table) {
+    return (UIScrollView *)firstOfClass([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]], @"SGPictureStrip");
+}
+
+// A background picked as a tap on its card does.
+static void pickBackground(UITableView *table, NSInteger index) {
+    for (UIControl *card in backgroundStrip(table).subviews) {
+        if ([card isKindOfClass:UIControl.class] && card.tag == index) return [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+    }
+    NSLog(@"[harness] settings: no card for background %ld", (long)index);
+}
+
+// A finger's tap on one background after another, the green ring followed on every frame: it dips about its picture's
+// middle with the card and comes back, and goes nowhere else.
+- (void)runTapChecks {
+    __block UINavigationController *nav;
+    __block UIView *followed = nil;
+    __block CGFloat rest = 0, least = 0, most = 0, apart = 0;
+    UITableView *(^table)(void) = ^{ return ((UITableViewController *)nav.topViewController).tableView; };
+    after(1, ^{
+        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[])];
+        nav.modalPresentationStyle = UIModalPresentationFullScreen;
+        [self.window.rootViewController presentViewController:nav animated:NO completion:nil];
+    });
+    CGRect (^shown)(UIView *) = ^(UIView *view) {
+        CALayer *layer = view.layer.presentationLayer;
+        return [layer convertRect:layer.bounds toLayer:view.window.layer.presentationLayer];
+    };
+    [NSTimer scheduledTimerWithTimeInterval:1 / 60.0 repeats:YES block:^(NSTimer *timer) {
+        if (!followed.window) return;
+        CGRect ring = shown([followed valueForKey:@"ring"]), picture = shown([followed valueForKey:@"picture"]);
+        CGFloat off = CGRectGetMidY(ring) - rest;
+        least = MIN(least, off);
+        most = MAX(most, off);
+        apart = MAX(apart, fabs(CGRectGetMidY(ring) - CGRectGetMidY(picture)));
+    }];
+    NSArray<NSNumber *> *picks = @[@2, @1, @3, @2, @0];
+    [picks enumerateObjectsUsingBlock:^(NSNumber *pick, NSUInteger i, BOOL *stop) {
+        after(2.5 + 1.5 * i, ^{
+            for (UIView *card in backgroundStrip(table()).subviews) {
+                if ([card isKindOfClass:UIControl.class] && card.tag == pick.integerValue) followed = card;
+            }
+            CGRect picture = shown([followed valueForKey:@"picture"]);
+            rest = CGRectGetMidY(shown([followed valueForKey:@"ring"]));
+            least = most = apart = 0;
+            SGHarnessTap(followed.window, CGPointMake(CGRectGetMidX(picture), CGRectGetMidY(picture)));
+        });
+        after(2.5 + 1.5 * i + 1.3, ^{
+            [self expect:SGRPlayerBackground() == pick.integerValue && most < 1 && least > -1 && apart < 0.5 step:SGRPlayerBackgroundNames()[pick.unsignedIntegerValue]
+                  detail:[NSString stringWithFormat:@"the ring's middle went %.1f to %.1f pt, %.1f from its picture's", least, most, apart]];
+            followed = nil;
+        });
+    }];
+    after(2.5 + 1.5 * picks.count, ^{
+        NSLog(@"[harness] taps checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
+// The Player page over the player, its card checked for each background the Background row picks.
 - (void)runSettingsChecks {
     __block UINavigationController *nav;
     __block CGFloat headerHeight = 0;
+    __block UIImage *standard = nil;   // on the Standard card of the Player style row, drawn over the background picked
     UITableView *(^table)(void) = ^{ return ((UITableViewController *)nav.topViewController).tableView; };
     UIView *(^showcase)(void) = ^{ return firstOfClass(table().tableHeaderView, @"SGRPlayerShowcase"); };
-    UISegmentedControl *(^control)(void) = ^{ return (UISegmentedControl *)firstOfClass(table().tableHeaderView, @"UISegmentedControl"); };
-    // A segment picked as a tap on it does.
-    void (^pick)(NSUInteger) = ^(NSUInteger index) {
-        UISegmentedControl *segments = control();
-        segments.selectedSegmentIndex = (NSInteger)index;
-        [segments sendActionsForControlEvents:UIControlEventValueChanged];
-    };
+    void (^pick)(NSUInteger) = ^(NSUInteger index) { pickBackground(table(), (NSInteger)index); };
     void (^expectBackground)(NSString *, BOOL, BOOL, BOOL, BOOL) = ^(NSString *step, BOOL fluid, BOOL flows, BOOL clip, BOOL hills) {
         UIView *view = showcase();
         SGRArtworkField *field = (SGRArtworkField *)firstOfClass(view, @"SGRArtworkField");
         UIView *motion = firstOfClass(view, @"SGRPlayerMotionView"), *visualiser = firstOfClass(view, @"SGRVisualiserView");
         UIView *cover = [view valueForKey:@"_cover"];
-        UILabel *note = [nav.topViewController valueForKey:@"_note"];
+        UILabel *note = [[table() cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]] valueForKey:@"_note"];
         NSInteger rows = [table() numberOfRowsInSection:0];
+        NSInteger sliders = [table() numberOfRowsInSection:1];   // Fluid's, and Reset: Speed is not the Visualizer's
         CGFloat height = table().tableHeaderView.bounds.size.height;
+        // The rows a pick brings in never scroll the swatches under the card.
+        UIView *picker = [table() cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+        BOOL stays = picker && CGRectGetMinY([picker convertRect:picker.bounds toView:nil]) >= CGRectGetMaxY([view convertRect:view.bounds toView:nil]) - 0.5;
+        UIImage *before = standard;
+        UITableViewCell *styles = [table() cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]];
+        BOOL styleShown = styles != nil;
+        for (UIView *card in firstOfClass(styles, @"SGPictureStrip").subviews) {
+            if ([card isKindOfClass:UIControl.class] && card.tag == 0) standard = ((UIImageView *)[card valueForKey:@"picture"]).image;
+        }
         BOOL ok = field && field.fluid == fluid && field.flows == flows && (motion != nil) == clip && (visualiser != nil) == hills
-                  && field.motionHeld == (clip || hills) && !cover.hidden && rows == (clip ? 2 : 0)
-                  && note.text.length && (headerHeight == 0 || fabs(height - headerHeight) < 0.5);
+                  && field.motionHeld == (clip || hills) && !cover.hidden && rows == (clip ? 3 : 1) && sliders == (hills ? 5 : fluid ? 6 : 0)
+                  && stays && (standard != before || !styleShown) && note.text.length && (headerHeight == 0 || fabs(height - headerHeight) < 0.5);
         headerHeight = height;
-        [self expect:ok step:step detail:[NSString stringWithFormat:@"field %@ fluid %d flows %d held %d, clip %@, hills %@, cover %@, %ld rows over the Mini player (%@), header %.0f, note \"%@\"",
+        [self expect:ok step:step detail:[NSString stringWithFormat:@"field %@ fluid %d flows %d held %d, clip %@, hills %@, cover %@, %ld rows in the Background section and %ld in Fluid's (%@), header %.0f, the swatches %@, the Standard card %@, note \"%@\"",
                                           field ? @"in" : @"missing", field.fluid, field.flows, field.motionHeld, motion ? @"on" : @"off", visualiser ? @"on" : @"off", cover.hidden ? @"hidden" : @"shown",
-                                          (long)rows, view.accessibilityValue, height, note.text]];
+                                          (long)rows, (long)sliders, view.accessibilityValue, height, stays ? @"in view" : @"scrolled away", !styleShown ? @"off screen" : standard != before ? @"drawn again" : @"as it was", note.text]];
     };
     // The clip is in by 3 s (the motion scenario's first step), and the page opens over the player then.
     after(3, ^{
@@ -1271,19 +1338,23 @@ static UIView *firstOfClass(UIView *root, NSString *name) {
     });
     after(4, ^{
         UIView *view = showcase();
-        UISegmentedControl *segments = control();
+        UIScrollView *strip = backgroundStrip(table());
         CGRect card = view.frame, header = table().tableHeaderView.frame;
         BOOL shaped = view.window && card.size.width > card.size.height && card.size.width > header.size.width - 48;
-        // Every segment's title whole: the widest, Visualizer's, is not cut short.
+        // Every name whole: each fits the label it is drawn in.
+        NSArray<UILabel *> *names = [self labelsIn:strip];
         BOOL whole = YES;
-        for (UILabel *label in [self labelsIn:segments]) whole = whole && label.intrinsicContentSize.width <= label.bounds.size.width + 0.5;
-        [self expect:shaped && segments.numberOfSegments == 5 && whole && CGRectGetMinY(segments.frame) > CGRectGetMaxY(card)
-                step:@"the card leads the page, the five backgrounds under it, their names whole"
-              detail:[NSString stringWithFormat:@"card %@ in a header of %@, control %@ with %ld segments", NSStringFromCGRect(card),
-                      NSStringFromCGRect(header), NSStringFromCGRect(segments.frame), (long)segments.numberOfSegments]];
-        NSInteger sections = table().numberOfSections;
-        [self expect:sections == 2 && [table() numberOfRowsInSection:1] == 3 step:@"the Mini player section on the page"
-              detail:[NSString stringWithFormat:@"%ld sections, %ld rows in the second", (long)sections, (long)[table() numberOfRowsInSection:1]]];
+        for (UILabel *label in names) {
+            CGSize needed = [label sizeThatFits:CGSizeMake(label.bounds.size.width, CGFLOAT_MAX)];
+            whole = whole && needed.width <= label.bounds.size.width + 0.5 && needed.height <= label.bounds.size.height + 0.5;
+        }
+        [self expect:shaped && names.count == SGRPlayerBackgroundNames().count && whole && strip.contentSize.width > strip.bounds.size.width
+                step:@"the card leads the page, a card for each background under it, their names whole"
+              detail:[NSString stringWithFormat:@"card %@ in a header of %@, a strip of %@ with %@ in it, %lu names", NSStringFromCGRect(card),
+                      NSStringFromCGRect(header), NSStringFromCGSize(strip.bounds.size), NSStringFromCGSize(strip.contentSize), (unsigned long)names.count]];
+        NSInteger last = table().numberOfSections - 1;   // the harness adds no sections after the Mini player's
+        [self expect:last > 0 && [table() numberOfRowsInSection:last] == (NSInteger)SGRNowPlayingBarRows().count step:@"the Mini player section on the page"
+              detail:[NSString stringWithFormat:@"%ld sections, %ld rows in the last", (long)last + 1, (long)[table() numberOfRowsInSection:last]]];
         expectBackground(@"Animated", YES, NO, YES, NO);
         pick(2);
     });
@@ -1361,11 +1432,7 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
     UIView *(^showcase)(void) = ^{
         return firstOfClass(((UITableViewController *)nav.topViewController).tableView.tableHeaderView, @"SGRPlayerShowcase");
     };
-    void (^pick)(NSUInteger) = ^(NSUInteger index) {
-        UISegmentedControl *segments = (UISegmentedControl *)firstOfClass(showcase().superview, @"UISegmentedControl");
-        segments.selectedSegmentIndex = (NSInteger)index;
-        [segments sendActionsForControlEvents:UIControlEventValueChanged];
-    };
+    void (^pick)(NSUInteger) = ^(NSUInteger index) { pickBackground(((UITableViewController *)nav.topViewController).tableView, (NSInteger)index); };
     NSString *(^card)(void) = ^{
         UIView *view = showcase();
         SGRArtworkField *field = (SGRArtworkField *)firstOfClass(view, @"SGRArtworkField");

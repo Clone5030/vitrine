@@ -9,11 +9,12 @@ SGModRow *SGPictureRow(NSString *title, NSArray<NSString *> *choices, NSInteger 
     return row;
 }
 
-static const CGFloat kTop = 11, kSide = 16, kSubtitleGap = 3, kGap = 10, kCardGap = 8, kNameGap = 4, kBottom = 11;
+static const CGFloat kTop = 11, kSide = 16, kSubtitleGap = 3, kGap = 10, kCardGap = 8, kNameGap = 4, kNoteGap = 8, kBottom = 11;
 static const CGFloat kRing = 5;                          // from a picture's edge to the ring's outer edge
 static const CGFloat kWidest = 96, kScrolledWidth = 72;  // a picture's width: the most, and in a row of five or more
 
 static CGSize pictureSize(SGModRow *row, CGFloat width) {
+    if (row.pictureSize.width > 0) return row.pictureSize;
     NSUInteger count = row.segments.count;
     CGFloat side = kScrolledWidth;
     if (count <= 4) side = MIN(kWidest, floor((width - 2 * kSide - (count - 1) * kCardGap) / count) - 2 * kRing);
@@ -47,6 +48,13 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
         height = MAX(height, SGTextHeight(SGL(choice), SGTitleFont(), columnWidth(SGL(choice), picture)));
     }
     return height;
+}
+
+// The longest note's, with the gap over it; nothing without notes.
+static CGFloat noteRoom(SGModRow *row, CGFloat width) {
+    CGFloat height = 0;
+    for (NSString *note in row.choiceNotes) height = MAX(height, SGTextHeight(SGL(note), SGSubtitleFont(), width - 2 * kSide));
+    return height ? kNoteGap + height : 0;
 }
 
 #pragma mark - a card
@@ -119,9 +127,10 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 
 @implementation SGPictureCell {
     SGModRow *_row;
-    UILabel *_title, *_subtitle;
+    UILabel *_title, *_subtitle, *_note;
     SGPictureStrip *_strip;
     NSMutableArray<SGPictureCard *> *_cards;
+    NSString *_state;   // the row's pictureState the cards are drawn for
     BOOL _reveal;   // bring the chosen card into view on the next layout
 }
 
@@ -135,7 +144,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     CGSize picture = pictureSize(row, width);
     CGRect title, subtitle;
     headFrames(row, width, &title, &subtitle);
-    return CGRectGetMaxY(subtitle) + kGap + picture.height + 2 * kRing + kNameGap + namesHeight(row, picture) + kBottom;
+    return CGRectGetMaxY(subtitle) + kGap + picture.height + 2 * kRing + kNameGap + namesHeight(row, picture) + noteRoom(row, width) + kBottom;
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
@@ -148,11 +157,14 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     _subtitle = [UILabel new];
     _subtitle.textColor = SGGrey();
     _subtitle.numberOfLines = 0;
+    _note = [UILabel new];
+    _note.textColor = SGGrey();
+    _note.numberOfLines = 0;
     _strip = [SGPictureStrip new];
     _strip.showsHorizontalScrollIndicator = NO;
     _strip.scrollsToTop = NO;
     _cards = [NSMutableArray array];
-    for (UIView *view in @[_title, _subtitle, _strip]) [self.contentView addSubview:view];
+    for (UIView *view in @[_title, _subtitle, _strip, _note]) [self.contentView addSubview:view];
     return self;
 }
 
@@ -162,10 +174,12 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     _title.text = SGL(row.title);
     _subtitle.font = SGSubtitleFont();
     _subtitle.text = subtitleOf(row);
+    _note.font = SGSubtitleFont();
     // A reused cell drops the last row's cards and their pictures.
     [_cards makeObjectsPerformSelector:@selector(removeFromSuperview)];
     [_cards removeAllObjects];
     _strip.userInteractionEnabled = !waiting;
+    _state = row.pictureState ? row.pictureState() : nil;
     [row.segments enumerateObjectsUsingBlock:^(NSString *choice, NSUInteger i, BOOL *stop) {
         SGPictureCard *card = [SGPictureCard new];
         card.tag = (NSInteger)i;
@@ -187,7 +201,10 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 // showWaiting (SGModPage.m) says on the cell why a row waits; the cards are what VoiceOver reads.
 - (void)setAccessibilityHint:(NSString *)hint {
     [super setAccessibilityHint:hint];
-    for (SGPictureCard *card in _cards) card.accessibilityHint = hint ?: _subtitle.text;
+    for (SGPictureCard *card in _cards) {
+        NSUInteger index = (NSUInteger)card.tag;
+        card.accessibilityHint = hint ?: index < _row.choiceNotes.count ? SGL(_row.choiceNotes[index]) : _subtitle.text;
+    }
 }
 
 - (void)layoutSubviews {
@@ -210,20 +227,29 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
         CGFloat column = columnWidth(card.name.text, picture);
         [self drawCard:card size:picture];
         card.picture.bounds = (CGRect){CGPointZero, picture};
-        card.frame = CGRectMake(x, 0, column, cardHeight);
+        // Not its frame: a pick lays the cell out while the card is still scaled by the press, and a frame set then leaves
+        // it larger, its picture and ring jumping, until the next layout.
+        card.bounds = CGRectMake(0, 0, column, cardHeight);
+        card.center = CGPointMake(x + column / 2, cardHeight / 2);
         [card setNeedsLayout];
         x += column + kCardGap;
     }
+    [self placeNote];
     _strip.contentSize = CGSizeMake(x - kCardGap + kSide, cardHeight);
     if (!_reveal) return;
     _reveal = NO;
     for (SGPictureCard *card in _cards) if (card.selected) [_strip scrollRectToVisible:CGRectInset(card.frame, -kSide, 0) animated:NO];
 }
 
+- (void)placeNote {
+    CGFloat across = self.contentView.bounds.size.width - 2 * kSide;
+    _note.frame = CGRectMake(kSide, CGRectGetMaxY(_strip.frame) + kNoteGap, across, SGTextHeight(_note.text, _note.font, across));
+}
+
 - (void)drawCard:(SGPictureCard *)card size:(CGSize)size {
     SGModRow *row = _row;
     NSInteger index = card.tag;
-    NSString *key = [NSString stringWithFormat:@"%ld/%g", (long)index, size.width];
+    NSString *key = [NSString stringWithFormat:@"%ld/%g/%@", (long)index, size.width, _state ?: @""];
     UIImage *drawn = row.drawn[key];
     if (!drawn && !row.slowPicture) row.drawn[key] = drawn = row.picture(index, size);
     card.picture.image = drawn;
@@ -241,6 +267,22 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 
 - (void)readSegment {
     NSInteger selected = _row.segmentIndex();
+    NSArray<NSString *> *notes = _row.choiceNotes;
+    NSString *note = selected >= 0 && selected < (NSInteger)notes.count ? SGL(notes[(NSUInteger)selected]) : nil;
+    if (note != _note.text && ![note isEqualToString:_note.text]) {
+        _note.text = note;
+        [self placeNote];
+    }
+    NSString *state = _row.pictureState ? _row.pictureState() : nil;
+    if (state && ![state isEqualToString:_state]) {
+        _state = state;
+        for (SGPictureCard *card in _cards) {
+            CGSize size = card.picture.bounds.size;
+            if (size.width <= 0) continue;   // drawn by the first layout
+            [UIView transitionWithView:card.picture duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{ [self drawCard:card size:size]; } completion:nil];
+        }
+    }
     for (SGPictureCard *card in _cards) {
         BOOL on = card.tag == selected;
         if (card.selected == on) continue;   // asked again every second

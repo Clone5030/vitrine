@@ -1869,6 +1869,8 @@ const char *const SGLanguage_ru[] = {
     "Deep water", "Глубина",
     "Track position", "Позиция трека",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Для песен на iPhone в вертикальном положении. Страница текста и всё остальное сохраняют стандартный плеер",
+    "Covered by the player style", "Скрыт стилем плеера",
+    "The background shows on the lyrics page and wherever the Standard player appears", "Фон виден на странице текста и везде, где появляется стандартный плеер",
     "App look", "Вид приложения",
     "Glossy day", "Глянец: день",
     "Glossy night", "Глянец: ночь",

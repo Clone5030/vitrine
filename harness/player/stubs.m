@@ -348,4 +348,3 @@ void SGRAppPlaceUnderPlayer(void) {}
 BOOL sgr_harnessStyled;
 BOOL SGRPlayerSkinShowing(void) { return sgr_harnessStyled && !SGRPlayerLyricsOpen(); }
 void SGRPlayerSkinUpdate(void) {}
-SGModRow *SGRPlayerStyleRow(void) { return [SGModRow new]; }

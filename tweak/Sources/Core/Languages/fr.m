@@ -1868,6 +1868,8 @@ const char *const SGLanguage_fr[] = {
     "Deep water", "Eaux profondes",
     "Track position", "Position dans le titre",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "Pour les titres sur un iPhone tenu à la verticale. La page des paroles et tout le reste gardent le lecteur standard",
+    "Covered by the player style", "Masqué par le style du lecteur",
+    "The background shows on the lyrics page and wherever the Standard player appears", "L'arrière-plan s'affiche sur la page des paroles et partout où le lecteur standard apparaît",
     "App look", "Apparence de l'app",
     "Glossy day", "Brillant jour",
     "Glossy night", "Brillant nuit",

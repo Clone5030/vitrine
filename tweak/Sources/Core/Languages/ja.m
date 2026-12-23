@@ -1868,6 +1868,8 @@ const char *const SGLanguage_ja[] = {
     "Deep water", "深海",
     "Track position", "再生位置",
     "For songs on an upright iPhone. The lyrics page and everything else keep the Standard player", "縦向きのiPhoneで曲を再生するときに使われます。歌詞ページとその他はすべて標準のプレーヤーのままです",
+    "Covered by the player style", "プレーヤーのスタイルで隠れています",
+    "The background shows on the lyrics page and wherever the Standard player appears", "背景は歌詞ページと、標準のプレーヤーが表示される場所で見えます",
     "App look", "アプリの見た目",
     "Glossy day", "光沢(昼)",
     "Glossy night", "光沢(夜)",

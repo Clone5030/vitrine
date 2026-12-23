@@ -1,5 +1,6 @@
 // The player styles' row on the Player page, and the small drawing of each on its card.
 #import "PlayerSkin.h"
+#import "Redesigned/Player/Player.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 
@@ -36,9 +37,11 @@ static void fade(CGRect frame, UIColor *top, UIColor *bottom) {
     CGGradientRelease(drawn);
 }
 
+// Over the background picked, which it is the only style to show. A clip hides the cover, as in the player.
 static void standard(CGSize card) {
-    fade(at(card, 0, 0, 100, 134), rgb(0x4A3A78), rgb(0x15111F));
-    fade(at(card, 14, 14, 72, 62), rgb(0x6A55C8), rgb(0xEE7E5C));
+    SGRPlayerBackgroundKind background = SGRPlayerBackground();
+    SGRPlayerBackgroundDraw(background, card);
+    if (background != SGRPlayerBackgroundAnimated) fade(at(card, 14, 14, 72, 62), rgb(0x6A55C8), rgb(0xEE7E5C));
     UIColor *white = UIColor.whiteColor;
     bar(at(card, 14, 84, 44, 6), white);
     bar(at(card, 14, 97, 72, 3), [white colorWithAlphaComponent:0.4]);
@@ -150,5 +153,6 @@ SGModRow *SGRPlayerStyleRow(void) {
                                  ^(NSInteger index) { SGSetInt(SGRKeyPlayerStyle, index); },
                                  ^UIImage *(NSInteger index, CGSize size) { return SGRPlayerStylePicture((SGRPlayerStyle)index, size); });
     row.subtitle = @"For songs on an upright iPhone. The lyrics page and everything else keep the Standard player";
+    row.pictureState = ^NSString * { return @(SGRPlayerBackground()).stringValue; };
     return SGNeedsRestart(row);
 }
