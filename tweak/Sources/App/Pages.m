@@ -11,6 +11,7 @@
 #import "Shared/Flags/Flags.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
 #import "Shared/Gestures/Gestures.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsMeanings/Meanings.h"
@@ -201,6 +202,10 @@ UIViewController *SGPlayerSettingsPage(void) {
     // AirPods gestures, the lock screen widget and Vibrations have rows of their own on Mod Settings' main page.
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, @[
         SGWithTile(SGIndexedPageRow(@"Gestures", ^UIViewController *{ return SGGesturesSettingsPage(); }), @"hand.tap", UIColor.systemBlueColor),
+        SGWithTile(SGPageRow(@"Double tap and hold", ^UIViewController *{
+            return native ? SGTapActionsSettingsPage(SGNavbarShownTabs(), ^{ SGRefreshTabBar(); })
+                          : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); });
+        }), @"hand.tap.fill", UIColor.systemBlueColor),
         SGWithTile(blocked, @"person.crop.circle.badge.xmark", UIColor.systemRedColor),
     ])];
     if (native) {

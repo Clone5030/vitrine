@@ -63,6 +63,8 @@ void SGRComposeTabBar(UIView *tabBar);
 void SGRLogTabBarRow(UIView *tabBar);
 // Lays the bar out again after the Navbar page changes something, so it does not wait for a touch.
 void SGRRefreshTabBar(void);
+// The tabs the bar shows, as the shared pages list them (Shared/Navigation/BarTabs.h).
+NSArray<NSDictionary *> *SGRNavbarShownTabs(void);
 // After the app has turned: UIKit cut the tabs' names to the room they had while the bar grew out of its circle, and
 // measures one again only when it is set.
 void SGRTabBarTurned(void);

@@ -28,5 +28,7 @@ void SGComposeTabBar(UIView *tabBar);
 void SGLogTabBarRow(UIView *tabBar);
 // Lays the bar out again after the Navbar page changes something, so it does not wait for a touch.
 void SGRefreshTabBar(void);
+// The tabs the bar shows, as the shared pages list them (Shared/Navigation/BarTabs.h).
+NSArray<NSDictionary *> *SGNavbarShownTabs(void);
 
 UIViewController *SGNavbarSettingsPage(void);   // the tab editor, in Mod Settings

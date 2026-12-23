@@ -27,6 +27,9 @@
 #import "Redesigned/Home/Home.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Settings/SGPage.h"
+#import "Shared/Gestures/TapActions.h"
+#import "Shared/Navigation/BarTabs.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
 #import <objc/message.h>
@@ -348,6 +351,7 @@ static char kNavDimKey, kCircleDimKey;
 @interface SGRLegacyCircle : UIControl
 @property (nonatomic, strong, readonly) UIImageView *glyph;
 @property (nonatomic, copy) void (^onTap)(void);
+@property (nonatomic, copy) NSString *place;   // its tab, for the double tap the user set (TapActions.h)
 @property (nonatomic, weak) UITabBarItem *item;
 @property (nonatomic) BOOL holdsCreate;
 // Shows or hides the circle; asked for inside an animation it moves in that animation.
@@ -783,7 +787,8 @@ static char kNavDimKey, kCircleDimKey;
 }
 
 - (void)tapped {
-    if (self.onTap) self.onTap();
+    if (!self.onTap || SGTapWaits(self.place, self.onTap, nil)) return;
+    self.onTap();
 }
 
 @end
@@ -1568,6 +1573,44 @@ static void alignTabContent(UITabBar *bar) {
     NSUInteger index = item ? [self.items indexOfObject:item] : NSNotFound;
     if (index == NSNotFound || index >= self.sources.count) return;
     UIView *source = self.sources[index];
+    // The finger lifting after a hold: the drag has picked that tab. Never a first tap of two: by the end of that wait
+    // Home would be tapped under Mod Settings.
+    if (self.holding) {
+        if (isHome(source, self.stockBar)) [self openItem:item];
+        else [self showOpenTab];
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    if (SGTapWaits(SGBarTabID(source), ^{ [weakSelf openItem:item]; }, ^{
+        // Spotify repaints its labels a moment after an action that opens a tab.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf showOpenTab];
+        });
+    })) return;
+    [self openItem:item];
+}
+
+// The pill back on the tab whose page is open, after a touch that moved it and opened nothing.
+- (void)showOpenTab {
+    UIView *stockBar = self.stockBar;
+    if (!stockBar) return;
+    UIView *open = SGRNavbarLitTab() ?: activeStockSource(stockBar);
+    if (open && open == self.apartSource && !self.folded) {
+        self.apartSelected = YES;
+        self.selectedItem = nil;
+    } else {
+        NSUInteger index = open ? [self.sources indexOfObject:open] : NSNotFound;
+        UITabBarItem *item = index < self.items.count ? self.items[index] : self.lastRealItem;
+        self.selectedItem = item;
+        self.lastRealItem = item;
+    }
+    syncBar(stockBar);
+}
+
+- (void)openItem:(UITabBarItem *)item {
+    NSUInteger index = item ? [self.items indexOfObject:item] : NSNotFound;
+    if (index == NSNotFound || index >= self.sources.count) return;
+    UIView *source = self.sources[index];
     if (isCreateSource(source)) {
         // The pill sits on Create while the menu is up and goes back to lastRealItem once it is gone.
         UIView *stockBar = self.stockBar;
@@ -1702,12 +1745,17 @@ static void alignTabContent(UITabBar *bar) {
     return CGRectIsNull(unionFrame) ? NAN : CGRectGetMidX(unionFrame);
 }
 
+- (UIView *)sourceHeld:(UIGestureRecognizer *)hold {
+    UITabBarItem *hit = [self itemAt:[hold locationInView:self]];
+    NSUInteger index = hit ? [self.items indexOfObject:hit] : NSNotFound;
+    return index < self.sources.count ? self.sources[index] : nil;
+}
+
 // UIView asks itself this for its own recognizers too, so only the hold is answered here.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     if (recognizer != self.hold) return [super gestureRecognizerShouldBegin:recognizer];
-    UITabBarItem *hit = [self itemAt:[recognizer locationInView:self]];
-    NSUInteger index = hit ? [self.items indexOfObject:hit] : NSNotFound;
-    return index < self.sources.count && isHome(self.sources[index], self.stockBar);
+    UIView *source = [self sourceHeld:recognizer];
+    return isHome(source, self.stockBar) || SGTapActionOf(SGBarTabID(source), SGTapHold);
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -1717,7 +1765,9 @@ static void alignTabContent(UITabBar *bar) {
 - (void)held:(UILongPressGestureRecognizer *)hold {
     if (hold.state == UIGestureRecognizerStateBegan) {
         self.holding = YES;
-        SGOpenModSettings(self);
+        UIView *source = [self sourceHeld:hold];
+        if (isHome(source, self.stockBar)) SGOpenModSettings(self);
+        else SGTapHeld(SGBarTabID(source));
     } else if (hold.state != UIGestureRecognizerStateChanged) {
         // The bar may still pick Home as the finger lifts, after this.
         __weak typeof(self) weakSelf = self;
@@ -1927,7 +1977,14 @@ static void tapItem(UIView *stockBar, UITabBarItem *item) {
     NSUInteger index = item ? [bar.items indexOfObject:item] : NSNotFound;
     if (index >= bar.sources.count) return;
     if (!isCreateSource(bar.sources[index])) bar.selectedItem = item;
-    [bar tabBar:bar didSelectItem:item];
+    [bar openItem:item];
+}
+
+// The double tap and the hold the user set for the tab a circle stands for.
+static void takeTaps(SGRLegacyCircle *circle, UIView *source) {
+    circle.place = SGBarTabID(source);
+    SGTapAttach(circle, circle.place);
+    SGTapSpeak(circle, circle.place);
 }
 
 static SGRLegacyCircle *makeCircle(UIView *host, const void *key) {
@@ -2292,6 +2349,7 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
         lead.item = leadItem;
         UIView *labelSource = sourceForItem(bar, leadItem);
         lead.accessibilityLabel = labelSource ? labelIn(labelSource).text : nil;
+        takeTaps(lead, labelSource);
         if (!lead.onTap) {
             __weak SGRLegacyCircle *weakLead = lead;
             // As the Music app's circle and TabBar.x's do: tapping the minimized bar's active tab brings the
@@ -2335,6 +2393,7 @@ static void placeCompact(UIView *stockBar, SGRLegacyTabBar *bar, UIView *host, N
         trail.holdsCreate = trailSource && isCreateSource(trailSource);
         if (!trail.holdsCreate) [trail setCreateOpen:NO];
         trail.accessibilityLabel = trailSource ? labelIn(trailSource).text : nil;
+        takeTaps(trail, trailSource);
         if (!trail.onTap) {
             __weak SGRLegacyCircle *weakTrail = trail;
             trail.onTap = ^{
@@ -2967,6 +3026,12 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
     if (frameChanged || itemsRebuilt) [bar layoutIfNeeded];
     alignTabContent(bar);
     bar.rebuildingItems = NO;
+    static BOOL spoke;
+    if (spoke || SGTapAnySet()) {
+        spoke = YES;
+        NSArray<UIView *> *buttons = tabButtons(bar);
+        for (NSUInteger i = 0; i < buttons.count && i < sources.count; i++) SGTapSpeak(buttons[i], SGBarTabID(sources[i]));
+    }
 
     // A glass capsule behind the bar, as NowPlayingBar.x backs the mini player; radius half its height.
     UIView *navGlass = SGGlassFor(host, &kNavGlassKey);
@@ -3190,6 +3255,11 @@ BOOL SGRLegacyTabBarOn(void) {
 %ctor {
     if (!SGRLegacyTabBarOn()) return;
     %init(LegacyTabBar);
+    // Spotify never paints a tab of the mod's own as selected, so the pill is put on it here.
+    SGStartPageOpened = ^{
+        UIView *stockBar = sg_stockBar;
+        if (stockBar && SGRNavbarLitTab()) [(SGRLegacyTabBar *)objc_getAssociatedObject(stockBar, &kBarKey) showOpenTab];
+    };
     Class gradient = objc_getClass("_TtC23NavigationUI_TabBarImpl18TabBarGradientView");
     if (!gradient) gradient = NSClassFromString(@"NavigationUI_TabBarImpl.TabBarGradientView");
     if (gradient) %init(SGRLegacyTabBarGradient, _TtC23NavigationUI_TabBarImpl18TabBarGradientView = gradient);

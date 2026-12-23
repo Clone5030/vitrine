@@ -20,7 +20,9 @@
 //   at y 12.5 over an SPTEncoreLabel at y 35.
 #import "Core/SGCore.h"
 #import "Navbar.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Navigation/StartPage.h"
 #import "Shared/Navigation/StockTabs.h"
 #import "Shared/Navigation/TabIcons.h"
 #import <objc/message.h>
@@ -208,6 +210,7 @@ void SGRComposeTabBar(UIView *tabBar) {
         NSString *ident = stockID(item);
         if (stockViews[ident]) continue;
         stockViews[ident] = item;
+        SGBarTabPlaced(ident, item);
         measureItem(item);
         if (!sg_stockOrder) sg_stockOrder = [NSMutableArray array];
         if (![sg_stockOrder containsObject:ident]) [sg_stockOrder addObject:ident];
@@ -323,6 +326,8 @@ void SGRComposeTabBar(UIView *tabBar) {
     for (UIView *item in order) {
         objc_setAssociatedObject(item, &kApartKey, apartCount && [apartSet containsObject:item] ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    [custom enumerateKeysAndObjectsUsingBlock:^(NSString *ident, SGRTabItemView *item, BOOL *stop) { SGBarTabPlaced(ident, item); }];
+    if (SGStartPagePending) SGStartPageTabsPlaced();
     sg_row = stack;
     if (![order isEqualToArray:objc_getAssociatedObject(stack, &kOrderKey)] || apartCount != sg_apartCount) {
         sg_apartCount = apartCount;

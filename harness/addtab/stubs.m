@@ -3,7 +3,9 @@
 // reads off Spotify's bar, which are drawn here the way the stand-in Encore views draw them (main.m).
 #import <UIKit/UIKit.h>
 #import "Redesigned/Navbar/Navbar.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/TabIcons.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
@@ -43,3 +45,9 @@ void SGRNowPlayingBarFollowTabBar(void) {}
 
 // TabBarLegacy.x, the bar below iOS 26 with Legacy Liquid Glass: the editor the harness shows is the one main has.
 BOOL SGRLegacyTabBarOn(void) { return NO; }
+
+#pragma mark - what the Double tap and hold page asks of the tweak
+
+BOOL SGVitrineDJOn(void) { return YES; }
+void SGTapActionsChanged(void) {}
+void SGTapPerform(NSString *place, SGTapKind kind) {}

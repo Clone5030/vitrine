@@ -3,7 +3,7 @@
 // takes Spotify's DJ's place wherever that is started: Home, Search, the player's DJ button and a row in Your Library.
 // A voice says which song starts a set (SGDJVoice.h).
 #import <UIKit/UIKit.h>
-@class SGModSection;
+@class SGModSection, UIMenuElement;
 
 #define SGKeyVitrineDJ @"spotifyglass.vitrineDJ"
 // {recent: the songs played lately, oldest first; taste: a score by playlist URI; said, taps, sets and nights: as SGDJMemory.h has them}

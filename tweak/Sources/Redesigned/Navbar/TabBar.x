@@ -20,6 +20,8 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Settings/SGPage.h"
+#import "Shared/Gestures/TapActions.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/TabItems.h"
 #import "Headers/SPTEncoreIconView.h"
 #import "Shared/Navigation/TabIcons.h"
@@ -385,6 +387,13 @@ static UIView *platterIn(UIView *bar) {
     });
 }
 
+// Spotify repaints its labels a moment after a tap; a tap it did not take snaps the selection back.
+static void syncBarSoon(UIView *stockBar) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (stockBar) syncBar(stockBar);
+    });
+}
+
 @implementation SGRSystemTabBar
 
 // UIKit makes the labels as it lays the items out, so they are shrunk after each pass.
@@ -486,6 +495,26 @@ static UIView *platterIn(UIView *bar) {
     NSUInteger index = [self.items indexOfObject:item];
     if (index == NSNotFound || index >= self.sources.count) return;
     UIView *source = self.sources[index];
+    UIView *stockBar = self.stockBar;
+    // The finger lifting after a hold: the bar has picked that tab, and goes back to the open one. Never a first tap of
+    // two: by the end of that wait Home would be tapped under Mod Settings.
+    if (self.holding) {
+        if (isHome(source, stockBar)) [self openItem:item];
+        else if (stockBar) syncBar(stockBar);
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    if (SGTapWaits(SGBarTabID(source), ^{ [weakSelf openItem:item]; }, ^{ syncBarSoon(stockBar); })) {
+        self.partner.selectedItem = nil;
+        return;
+    }
+    [self openItem:item];
+}
+
+- (void)openItem:(UITabBarItem *)item {
+    NSUInteger index = [self.items indexOfObject:item];
+    if (index == NSNotFound || index >= self.sources.count) return;
+    UIView *source = self.sources[index];
     BOOL again = item == self.shown;
     self.shown = item;
     // When Compact tab bar or Split Search when minimized is enabled, tapping an active/lone minimized
@@ -518,11 +547,7 @@ static UIView *platterIn(UIView *bar) {
     self.partner.selectedItem = nil;
     self.partner.shown = nil;
     if (musicTaps && sg_minimized && !self.holding) SGRSetTabBarMinimized(NO, YES);
-    // Spotify repaints its labels a moment later; a tap it did not take snaps the selection back.
-    UIView *stockBar = self.stockBar;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (stockBar) syncBar(stockBar);
-    });
+    syncBarSoon(self.stockBar);
 }
 
 // UIKit's item views are private, so the item under a touch is the one whose title label or glyph is
@@ -546,11 +571,16 @@ static UIView *platterIn(UIView *bar) {
     return nearest;
 }
 
+- (UIView *)sourceHeld:(UIGestureRecognizer *)hold {
+    NSUInteger index = [self.items indexOfObject:[self itemAt:[hold locationInView:self]]];
+    return index < self.sources.count ? self.sources[index] : nil;
+}
+
 // UIView asks itself this for its own recognizers too, so only the hold is answered here.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
     if (recognizer != self.hold) return [super gestureRecognizerShouldBegin:recognizer];
-    NSUInteger index = [self.items indexOfObject:[self itemAt:[recognizer locationInView:self]]];
-    return index < self.sources.count && isHome(self.sources[index], self.stockBar);
+    UIView *source = [self sourceHeld:recognizer];
+    return isHome(source, self.stockBar) || SGTapActionOf(SGBarTabID(source), SGTapHold);
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -560,7 +590,9 @@ static UIView *platterIn(UIView *bar) {
 - (void)held:(UILongPressGestureRecognizer *)hold {
     if (hold.state == UIGestureRecognizerStateBegan) {
         self.holding = YES;
-        SGOpenModSettings(self);
+        UIView *source = [self sourceHeld:hold];
+        if (isHome(source, self.stockBar)) SGOpenModSettings(self);
+        else SGTapHeld(SGBarTabID(source));
     } else if (hold.state != UIGestureRecognizerStateChanged) {
         // The bar may still pick Home as the finger lifts, after this.
         __weak typeof(self) weakSelf = self;
@@ -650,6 +682,24 @@ static void placeFade(UIView *stockBar, CGRect glass, BOOL minimized) {
 static void makeRoom(UIViewController *container) {
     UIView *stockBar = sg_stockBar;
     SGRMakeTabBarRoom(container, stockBar, stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil);
+}
+
+// What the user set for a double tap and a hold of each tab, for VoiceOver (TapActions.h).
+static void speakTaps(SGRSystemTabBar *bar) {
+    static BOOL spoke;
+    if (!spoke && !SGTapAnySet()) return;
+    spoke = YES;
+    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+    SGForEachView(bar, ^(UIView *v) {
+        if (isTabButton(v) && !isLitCopy(v, bar)) [buttons addObject:v];
+    });
+    if (buttons.count != bar.sources.count) return;
+    BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    [buttons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        NSComparisonResult order = [@(SGFrameIn(a, bar).origin.x) compare:@(SGFrameIn(b, bar).origin.x)];
+        return rtl ? -order : order;
+    }];
+    [buttons enumerateObjectsUsingBlock:^(UIView *button, NSUInteger i, BOOL *stop) { SGTapSpeak(button, SGBarTabID(bar.sources[i])); }];
 }
 
 static SGRSystemTabBar *makeBar(UIView *stockBar) {
@@ -1066,6 +1116,8 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
         [apartBar layoutIfNeeded];
     }
     sg_transitioning = wasTransitioning;
+    speakTaps(bar);
+    speakTaps(apartBar);
 
     // An icon view Spotify has not built yet at cold launch is looked for again shortly, never during a minimize pass.
     static NSUInteger retries;

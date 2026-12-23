@@ -1,11 +1,13 @@
 // What the harness does not compile: the accent hook (SGRAccent.x), the repaint hook (SGRRepaint.x), the
 // tab bar's composition (Navbar.x) and Mod Settings. Spotify's order of tabs stays as the mock has it.
 #import <UIKit/UIKit.h>
+#import "Core/SGLog.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
+#import "Shared/Gestures/TapActions.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 
@@ -103,3 +105,10 @@ SGRLook *SGRLookNow(void) { return nil; }
 void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {}
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius) {}
 UIFont *SGRLookFont(UIFont *font) { return font; }
+
+#pragma mark - the double taps and holds: only that they were performed
+
+void SGTapPerform(NSString *place, SGTapKind kind) { SGLog(@"taps: %@ on %@", kind == SGTapDouble ? @"double tap" : @"hold", place); }
+void SGTapHeld(NSString *place) { SGTapPerform(place, SGTapHold); }
+void SGTapSpeak(UIView *view, NSString *place) {}
+BOOL SGVitrineDJOn(void) { return YES; }

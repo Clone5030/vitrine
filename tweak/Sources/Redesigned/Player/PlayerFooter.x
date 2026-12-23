@@ -163,11 +163,13 @@ static NSString *playingEpisode(void) {
     return [uri hasPrefix:prefix] && uri.length > prefix.length ? [uri substringFromIndex:prefix.length] : nil;
 }
 
-static void lyricsTapped(void) {
+BOOL SGRPlayerOpenTranscript(void) {
     NSString *episode = playingEpisode();
-    if (episode && !SGRPlayerLyricsOpen())
-        SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
-    else SGRPlayerToggleLyrics();
+    return episode && SGOpenSpotifyURI([NSURL URLWithString:[@"spotify:readalong:" stringByAppendingString:episode]]);
+}
+
+static void lyricsTapped(void) {
+    if (SGRPlayerLyricsOpen() || !SGRPlayerOpenTranscript()) SGRPlayerToggleLyrics();
 }
 
 void SGRPlayerLyricsChanged(void) {

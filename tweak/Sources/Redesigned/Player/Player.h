@@ -110,6 +110,8 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 
 BOOL SGRPlayerLyricsAvailable(void);
 BOOL SGRPlayerLyricsOpen(void);
+// Opens the transcript of the podcast episode playing, which stands in for lyrics. NO for anything else.
+BOOL SGRPlayerOpenTranscript(void);
 // The thumbnail on screen while the lyrics are open, in `host`'s coordinates; CGRectNull when lyrics are closed
 // or the thumbnail has not laid out.
 CGRect SGRPlayerLyricsThumbFrameIn(UIView *host);

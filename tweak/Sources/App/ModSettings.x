@@ -190,7 +190,7 @@ static UIViewController *modSettingsPage(void) {
             row.searchChildren = NO;
             row.searchAliases = SGRedesignedUIStored()
                 ? SGRNavbarSearchTerms()
-                : @[@"Custom navbar", @"Add a tab", @"Split tabs", @"Use Spotify's order"];
+                : @[@"Custom navbar", @"Add a tab", @"Split tabs", @"Start page", @"Double tap and hold", @"Use Spotify's order"];
         } else if ([row.title isEqualToString:@"All flags"]) {
             row.searchChildren = NO;
             row.searchAliases = @[@"Flag overrides", @"Remote config"];

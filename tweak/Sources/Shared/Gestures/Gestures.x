@@ -63,17 +63,17 @@ static void performOnPlayer(SGGestureAction action, id<SPTPlayer> player, SPTPla
     }
 }
 
-static void perform(SGGestureAction action) {
+void SGGesturePerform(SGGestureAction action, BOOL tell) {
     // Needs no player, and is answered only when something was liked: an episode or an ad gets nothing.
     if (action == SGGestureLike) {
-        if (SGLikePlayingTrack() && sg_observer) sg_observer(action);
+        if (SGLikePlayingTrack() && tell && sg_observer) sg_observer(action);
         return;
     }
     SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
     id<SPTPlayer> core = player ? nil : SGPlayer();
     SPTPlayerState *state = core ? SGPlayerState() : nil;
     if (!player && !state) return;
-    if (action != SGGestureNothing && sg_observer) sg_observer(action);
+    if (action != SGGestureNothing && tell && sg_observer) sg_observer(action);
     if (!player) {
         performOnPlayer(action, core, state);
         return;
@@ -135,7 +135,7 @@ static void perform(SGGestureAction action) {
     NSInteger cell = SGGestureCellAt(point, visible.size);
     NSArray<NSNumber *> *zones = SGGestureZones();
     if (cell < 0 || cell >= (NSInteger)zones.count) return;
-    perform((SGGestureAction)zones[(NSUInteger)cell].integerValue);
+    SGGesturePerform((SGGestureAction)zones[(NSUInteger)cell].integerValue, YES);
 }
 
 @end
