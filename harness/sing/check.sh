@@ -9,6 +9,7 @@ trap 'rm -rf "$logs"' EXIT
 for name in $names; do
     (build/sing "$name" > "$logs/$name" 2>&1 || touch "$logs/failed") &
 done
+(build/stage > "$logs/stage-alone" 2>&1 || touch "$logs/failed") &
 wait
 grep -hv '^  log ' "$logs"/[a-z]*
 [ ! -e "$logs/failed" ]

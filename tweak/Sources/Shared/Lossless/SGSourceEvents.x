@@ -87,10 +87,10 @@ static void event(NSString *kind, NSString *evidence) {
         SGAddPlayerStateObserver(observer);
         if (SGPlayerState()) [observer playerStateDidReport:SGPlayerState()];
         static BOOL sing;
-        sing = SGSingOn();
+        sing = SGSingChangesSound();
         [NSNotificationCenter.defaultCenter addObserverForName:SGSingChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             dispatch_block_t changed = ^{
-                BOOL on = SGSingOn();
+                BOOL on = SGSingChangesSound();
                 if (on != sing) { sing = on; event(on ? @"sing_on" : @"sing_off", @"reported"); }
             };
             if (NSThread.isMainThread) changed();

@@ -59,7 +59,7 @@ static void update(void) {
     SPTPlayerState *state = SGPlayerState();
     BOOL on = SGFlag(SGKeyTrimSilence, NO) && isPlayingEpisode(state);
     // Paused, it stays as it is, with what it holds.
-    if (on || !state.isPaused) SGPlayerSetTrimsSilence(on && !SGSingOn() && !SGLosslessPlaying() && CFAbsoluteTimeGetCurrent() >= sg_restUntil);
+    if (on || !state.isPaused) SGPlayerSetTrimsSilence(on && !SGSingRuns() && !SGLosslessPlaying() && CFAbsoluteTimeGetCurrent() >= sg_restUntil);
     if (!on) {
         [sg_timer invalidate];
         sg_timer = nil;

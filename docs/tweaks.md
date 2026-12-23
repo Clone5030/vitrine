@@ -608,7 +608,7 @@ Shared:
                   but its output has not rendered for 3 s (Connect to another device: "Not on this iPhone"); an
                   interruption (a call, Siri, another app's audio) holds the worker and keeps the lead until iOS says it
                   ended or the sound comes back, Spotify deciding whether to resume. At As
-                  sung with Spatial voice off it rests (held as for the heat, the model kept a minute as for a mic
+                  sung with nothing on the stage it rests (held as for the heat, the model kept a minute as for a mic
                   switched off, "sing: rests" in the log) unless the Karaoke page's card is on screen with Spotify in
                   front: its reads of its two lines (SGSingReadLevels; the card's traces, not the lyrics, which are no
                   viewer) keep Karaoke separating the playing song, so the lines move and the slider is heard at once
@@ -621,20 +621,36 @@ Shared:
                   no lead is sung over them. Rest in long breaks lets the model rest where nothing is sung for 8 s or
                   more (SGSingEngineSetBreak). It rests through the other singer's long parts whatever that switch
                   says, and never near a line, within 12 s of either end of the song (a crossfade may play another one
-                  there), with Spatial voice on or with an instrument below 1. A song with no timed lyrics plays as
+                  there), with the stage in use or with an instrument below 1. A song with no timed lyrics plays as
                   with all three off. From the thermal state Serious up Karaoke is held and lets the model go,
-                  unless Ignore heat warnings is on, and runs again at Fair. Spatial
-                  voice holds the separated vocals in front as the head turns: HeadGestures' motion gives the yaw off a
-                  front that follows the head (Back in front, 5 s unless set), and the render thread pans the vocals' middle at equal power,
-                  narrowed, with the far ear up to 0.65 ms late and low-passed; it stands down for iOS's own spatial
-                  audio. Its Sound section sets Distance (the voice down by the square root of the distance), Room
-                  (a wet-only AUReverb2 fed the voice's middle, emptied by a seek) and Instruments width (the rest's side
-                  scaled); off, all three leave the song exactly as it was. The Spatial voice page's preview (SGSpatialPreview.m) turns a disc of dots under the listener by
-                  the same front (SGSpatialVoiceAngle, SGSingEngine.h), on Core Animation alone and only while the page
-                  shows. The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
-                  against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, spatial voice and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
+                  unless Ignore heat warnings is on, and runs again at Fair. The
+                  stage (SGSingStage.m the sound, StageSettings.m and SGStageView.m the page) places each part the model
+                  tells apart around the listener, in a venue; the engine runs while Karaoke or the stage is on
+                  (SGSingRuns), Karaoke's levels only while Karaoke is. Each part has a home where it plays exactly as the
+                  song has it, so with all of them home, Venue off, the width at 100% and no head to follow nothing is done
+                  to the song and the model rests. Head tracking counts only while motion comes (readHead): on the speaker,
+                  without Motion & Fitness or with iOS's own spatial audio the model rests all the same. Stage is a switch
+                  of its own, apart from the Karaoke mic, also for a user carried over from Spatial voice. Moved, a part's
+                  middle is panned at equal power, the far ear up to 0.65 ms late and low-passed, louder near and quieter
+                  far; under 150 Hz all but the voice stays in the middle. The Light and Best quality models give the voice
+                  alone, so the rest is one part, the band. The venues (Voice only, Studio, Club, Concert hall, Open air;
+                  stored by number) are early reflections and a feedback delay network of Vitrine's own. Head tracking turns
+                  the whole stage off HeadGestures' yaw and a front that follows the head (Recenter, 5 s unless set), and
+                  stands down for iOS's own spatial audio, which the line under the drawing then says, as it does with
+                  Motion & Fitness off. While the page is on screen with Stage on the engine separates whatever is on the
+                  stage (SGStageShown), as it does for the Karaoke page's lines, so the first part dragged is heard at once;
+                  until then the Status row says what it waits for. The drawing (SGStageArt.m the floor, the parts and the
+                  venues, all paths) lights each part by its own loudness, read with SGStageReadLoudness 10 times a second
+                  (the engine's worker has measured it, so a read is a few atomic loads), only while the page is in a
+                  window, the parts are heard apart (SGStageSounds) and Spotify is not in the background. Paused, too slow,
+                  held or failed, in Low Power Mode and under Reduce Motion nothing is read, and the lights fade to their
+                  rest. The stage took over Spatial voice, whose switch, distance, room, front and width keys it keeps: at
+                  launch Sing.x's takeOverSpatialVoice stores what that had on by default for a user who had it on (or
+                  switches the stage off where Karaoke was off, as it was not heard then).
+                  The mic is on the redesign's lyrics (Redesigned/Lyrics/SGRSingButton.m). Tested on the Mac
+                  against harness/sing/ (the lead, its cap, a slow decoder, a track boundary, the stage and its front without the model: `build/sing spatial`, or `check.sh` for the same checks side by side; who sings when: `parts/run.sh`; the
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
-                  (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/spatial-page/
+                  (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
                   playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
                   (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
@@ -671,7 +687,7 @@ Shared:
                   what landed, with Redo last; the threshold kept is the one that fires on all five but one at least, the nod
                   stored before the shakes begin, so Cancel keeps it. Forget shows only while something is learned.
                   The one CMHeadphoneMotionManager is lent to other features
-                  (SGHeadMotionListen: Karaoke's spatial voice), and runs for them with the switch off, the detector then
+                  (SGHeadMotionListen: the stage), and runs for them with the switch off, the detector then
                   unfed. The detector is
                   tested on the Mac against harness/head-gestures/, the hook and the page in the simulator against its sim/
     LiveActivity/ a Live Activity on the lock screen and in the Dynamic Island in one of three views, the line being
@@ -1190,9 +1206,11 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
   from that frame at the gain that matches Spotify's loudness (`SGLosslessEngine.m`).
 - **Playback:** a static 2^19-frame ring that a worker thread fills ahead of where Spotify plays. A block the
   ring does not hold yet keeps Spotify's sound. The swap is in Shared/Player's source selector, before Sing.
-- **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while
-  the next song in its queue has a file, at 1x with Karaoke off, Spotify's quality is set to low, and the user's value comes back
-  afterwards, also at the next launch (`LosslessQuality.x`).
+- **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while the
+  next song in its queue has a file, at 1x with Karaoke and Stage off, Spotify's quality is set to low, and the
+  user's value comes back afterwards, also at the next launch (`LosslessQuality.x`).
+- **Stage:** on and changing nothing, a file plays (`SGSingChangesSound`). The first part moved, or the Stage page
+  opened, brings Spotify's sound back in mid-song, so Spotify's quality is not lowered while Stage is on.
 - **Not yet:** Karaoke and speeds other than 1 keep Spotify's sound; the first 4 s after each start, seek or
   resume are Spotify's; a silent block drops the anchor until the next try. Sources that download files are a
   design only: [Lossless sources](lossless-sources.md), [addons](lossless-addons.md),
@@ -1442,7 +1460,7 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 |---|---|
 | Look | Redesigned UI, Appearance, Tab bar, App language |
 | Screens | Home, Search, Library, Albums, Artists (redesign); Home & Library (native look); Player, Lyrics and DJ (both) |
-| Sound | Karaoke, Spatial voice (where the iPhone reads headphone motion), Audio effects, AutoMix, Vibrations |
+| Sound | Karaoke, Stage, Audio effects, AutoMix, Vibrations |
 | Outside Spotify | Lock screen, Live Activity (iOS 17 and later), AirPods gestures |
 | Advanced | Premium, ads & privacy; API keys; Labs; All flags |
 | More | Listening stats, Mod |
@@ -1462,7 +1480,7 @@ The row's `value` block gives the text (the Player row in App/ModSettings.x is a
 second, so keep it to reading what is stored.
 
 Six pages have a live preview over their rows: the redesign's Player and Lyrics, Live Activity, Vibrations, Karaoke and
-Spatial voice. Such a page calls `[self leadWithPreview:preview below:@[control, note]]` (`Settings/SGModPage.h`) in
+Stage. Such a page calls `[self leadWithPreview:preview below:@[control, note]]` (`Settings/SGModPage.h`) in
 `viewDidLoad`. The preview is pinned under the navigation bar, and the rows fade out as they pass under it. The views given
 as `below` sit between the preview and the first row and scroll away with the rows; pass nil for none. The preview is not
 pinned, and scrolls away too, when it is taller than 56% of the room between the bars or while VoiceOver or Switch Control
@@ -1521,10 +1539,12 @@ and Highlight rhymes (both applied at once), and the translation's language. Kar
 Off or how far the voice model's download has come, kept up to date while the page shows: Karaoke's switch, which turns
 the mic on and off at once, a card at its top (SGSingCard.m: the song, what Karaoke is doing, a tap saying more, the vocals
 and the rest traced live from the engine's loudness, Karaoke running on the playing song while they show even at As sung, still under Reduce Motion, play and pause, and a tall Vocals slider
-from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Spatial voice
-(where the iPhone reads headphone motion; a page of its own, reading out On or Off, with a live preview at its top that
-follows the head through AirPods, or sways gently without them and holds still under Reduce Motion, a line under it
-saying which, then the switch; its row is on the main page too, under Karaoke's), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
+from gone through as sung to the vocals alone, with Sing along, Original and Vocals only under it), Stage
+(a page of its own, reading out On or Off, on the main page too under Karaoke's row: the stage from above at its top, in the
+venue chosen, each part drawn and named in its own light and dragged to where it is heard, its own picture faint at its home while it is held,
+double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
+switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
+Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m: Best quality,
 Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not

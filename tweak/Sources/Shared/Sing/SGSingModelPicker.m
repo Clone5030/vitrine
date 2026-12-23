@@ -230,7 +230,7 @@ static UIView *separator(void) {
     // three steps. No speed: none of them is timed on an iPhone but Light, which was no faster than the full one.
     NSInteger steps = kind == SGSingModelFull ? 3 : kind == SGSingModelStems ? 2 : 1;
     _summary.text = SGL(kind == SGSingModelFull ? @"The full model, for recent iPhones"
-                        : kind == SGSingModelStems ? @"Also separates the drums and the bass, each with its own slider"
+                        : kind == SGSingModelStems ? _instrumentsLine ?: @"Also separates the drums and the bass, each with its own slider"
                         : @"A small model for older iPhones. The music dips under the voice");
     _word.text = SGL(steps == 3 ? @"Cleanest" : steps == 2 ? @"Clean" : @"Least clean");
     _meter.accessibilityValue = _word.text;
@@ -259,6 +259,7 @@ static UIView *separator(void) {
     look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     look.baseForegroundColor = done ? SGGrey() : SGOnAccent();
     if (!done) look.baseBackgroundColor = SGGreen();
+    if (done) look.contentInsets = NSDirectionalEdgeInsetsZero;   // no capsule to stand in: the word ends where the rows do
     _button.configuration = look;
     _button.userInteractionEnabled = !done;
     _button.accessibilityTraits = done ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
@@ -339,6 +340,7 @@ static UIView *separator(void) {
                 : [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()],
         SGL(@"Remove"), YES, ^{
             SGSetSingOn(NO);
+            SGSetStageOn(NO);
             SGSingDeleteModel();
             [self refresh];
             self->_changed();

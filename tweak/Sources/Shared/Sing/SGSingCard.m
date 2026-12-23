@@ -11,7 +11,7 @@
 // lie flat. Under Reduce Motion they do not scroll: they are redrawn in place every two seconds.
 //
 // Reading the lines is how Sing knows the page shows ("the lines" in its log are these two, not the lyrics' lines):
-// at As sung with Spatial voice off, where Sing otherwise rests, it separates the playing song while they are read,
+// at As sung with nothing on the stage, where Sing otherwise rests, it separates the playing song while they are read,
 // so the lines move and the slider and the three stops are heard at once, and rests again a second after the last
 // read. The timer stops with the page off screen (popped, or covered by another page) and while Spotify is in the
 // background. At any other level Sing separates whether the page shows or not. Every other gate

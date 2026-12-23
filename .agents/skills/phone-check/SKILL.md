@@ -158,7 +158,7 @@ layout.
 - Spotify playing on another device through Connect (a laptop or speaker glyph on the bar) leaves the phone
   a remote. The lock screen's full-screen artwork and anything that needs local audio do nothing then.
 - `sing: the iPhone is hot` means Karaoke holds back on purpose.
-- Karaoke rests (0 windows, its status "As sung") when the vocals are at 1 and Spatial voice is off: nothing to
+- Karaoke rests (0 windows, its status "As sung") when the vocals are at 1 and nothing is on the stage: nothing to
   change. Lower `spotifyglass.sing.level` for a test.
 - A label `find` reports as shown can sit in a card collapsed to 0 pt (the redesign drops every card under the
   player). Check the cell's height in the tree before calling it visible.

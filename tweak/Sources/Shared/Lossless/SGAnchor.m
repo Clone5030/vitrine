@@ -44,7 +44,7 @@ void SGAnchorLog(NSString *kind, NSString *evidence, uint64_t epoch, uint64_t ho
         field(SGURIString(state.track.URI)), field(SGKaraokePlayingTrack()), position * 1000, raw * 1000, state ? state.positionAsOfTimestamp * 1000 : -1,
         state.timestamp ? state.timestamp.timeIntervalSinceReferenceDate : 0, (long)karaoke,
         state.isPlaying, state.isPaused, SGPlayerSpeed(), SGPlayerPitch(), SGPlayerPitchFollowsSpeed(), engaged, latency * 1000,
-        SGSingOn(), SGSingAnchorStageActive(), (long)SGSingCurrentState(), lead * 1000, correction * 1000);
+        SGSingRuns(), SGSingAnchorStageActive(), (long)SGSingCurrentState(), lead * 1000, correction * 1000);
 }
 
 __attribute__((constructor)) static void start(void) {

@@ -10,7 +10,7 @@
 //                              shows the head live
 //
 // HeadGestures.x owns the app's one CMHeadphoneMotionManager (iOS hands a manager's motion to one handler) and
-// lends its motion to other features through SGHeadMotionListen: Sing's spatial voice listens there.
+// lends its motion to other features through SGHeadMotionListen: Karaoke's stage listens there.
 //
 // Everything applies at once, without a restart.
 // Threading: main thread only, but for the listeners' handlers.

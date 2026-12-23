@@ -515,6 +515,7 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
     if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
     self.selectionStyle = UITableViewCellSelectionStyleNone;
+    self.separatorInset = UIEdgeInsetsMake(0, 16, 0, 0);   // from the text, on the widest iPhones too
     _title = [UILabel new];
     _title.textColor = UIColor.whiteColor;
     _title.isAccessibilityElement = NO;

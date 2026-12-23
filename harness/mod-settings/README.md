@@ -51,7 +51,7 @@ alert it brings up: "Full-screen artwork", "Needs iOS 26", and an alert naming t
 It logs how long the page took to lay out, without the cards, which fill in as they are drawn.
 
 2026-10-06, iPhone 17 Pro on iOS 27.0: the warning row leads; then Redesigned UI (glowing, with its ⓘ), Appearance
-and Tab bar; Player, Lyrics, Albums and Artists (Home & Library in the native look); Sing, Spatial voice, Audio
+and Tab bar; Player, Lyrics, Albums and Artists (Home & Library in the native look); Sing, Spatial voice (Stage since), Audio
 effects, Vibrations, Live Activity, AirPods gestures and Listening stats; Lock screen and Premium, ads & privacy; Labs and
 All flags; Mod with the version. Flipping Redesigned UI on in the native look offers the restart and swaps Home &
 Library for Albums and Artists in place.

@@ -28,7 +28,7 @@ SGModSection *SGTrimSilenceSection(void) {
         return SGFormattedTimeSaved([NSUserDefaults.standardUserDefaults doubleForKey:SGKeyTrimSilenceSaved]);
     }), @"clock");
     saved.waitsOn = SGKeyTrimSilence;
-    return SGNotedSection(nil, @[trim, saved], @"A short pause always stays. Does nothing for music, while Karaoke is on or on another device.");
+    return SGNotedSection(nil, @[trim, saved], @"A short pause always stays. Does nothing for music, while Karaoke or Stage is on, or on another device.");
 }
 
 SGModSection *SGDJSettingsSection(void) {

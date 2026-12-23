@@ -6,15 +6,14 @@
 //     SGSingLoader.m      the model in memory: a CPU copy, then a Neural Engine one beside it, each load with a deadline
 //     SGSingSeparator.m   the STFT around the model: two seconds in, their vocals out, on the faster copy in
 //     SGSingEngine.m      Spotify's mixer pulled ahead of what plays, the vocals separated in the lead, mixed down
-//                         and put where spatial voice holds them
+//     SGSingStage.m       the parts placed around the listener and the venue: the stage's sound
 //     Sing.x              the engine put between Spotify's mixer and its output (through Shared/Player/SpeedPitch.x's
 //                         chain), Spotify's clock and seeks kept true to what plays, the heat, what Sing is doing,
-//                         and the head's turn for spatial voice (Shared/HeadGestures' motion)
-//     SingSettings.m      the Sing page, and Spatial voice's under it
+//                         and the head's turn for the stage (Shared/HeadGestures' motion)
+//     SingSettings.m      the Sing page
+//     StageSettings.m     the Stage page, and its drawing in SGStageView.m: the parts dragged to their places
 //     SGSingModelPicker.m the Sing page's Voice model: a segmented control over one card for the model chosen
 //     SGSingCard.m        the Sing page's card: the song, Sing's state, the vocals and the rest traced live, the level
-//     SGSpatialPreview.m  the Spatial voice page's preview: the voice in front of the listener on a field of dots,
-//                         turned by the head the way the audio is
 //
 // The voice model is public and MIT licensed: Mel-Band RoFormer (Ju-Chiang Wang, Wei-Tsung Lu, Minz Won) with
 // KimberleyJensen's vocal checkpoint, its spectral core exported for Core ML with two-second windows, from
@@ -31,6 +30,7 @@
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
 #import "Core/SGPrefs.h"
+#import "SGSingStage.h"
 
 @class SPTPlayerState;
 
@@ -71,16 +71,20 @@ static inline BOOL SGSingFollowsLyrics(void) {
 // Compiles the Neural Engine copy in the background after an install or an iOS update, with the mic off; on unless
 // switched off.
 #define SGKeySingPrepareAhead @"spotifyglass.sing.prepareAhead"
-// Spatial voice: through headphones that track the head, the vocals stay in front as it turns; off until
-// switched on, and at once.
-#define SGKeySingSpatial @"spotifyglass.sing.spatial"
-// Spatial voice's sound: how far ahead the voice is (meters, 1.5 until set), how much of it is the room (percent, 25
-// until set), how long a head that stays turned takes to bring it back in front (seconds, 5 until set), and how wide
-// the instruments spread (percent, 110 until set).
-#define SGKeySingSpatialDistance @"spotifyglass.sing.spatial.distance"
-#define SGKeySingSpatialRoom @"spotifyglass.sing.spatial.room"
-#define SGKeySingSpatialFront @"spotifyglass.sing.spatial.front"
-#define SGKeySingSpatialWidth @"spotifyglass.sing.spatial.width"
+// The stage: the parts of the song placed around the listener, in a venue (SGSingStage.h has the sound). Off until switched
+// on, on its own or with Karaoke, and at once. It took over Spatial voice, the voice held in front as the head turns, whose
+// switch and numbers keep their keys; what that had on by itself is stored at launch (Sing.x, takeOverSpatialVoice).
+#define SGKeyStage @"spotifyglass.sing.spatial"
+#define SGKeyStageVoiceDistance @"spotifyglass.sing.spatial.distance"
+// How much of the venue is heard (percent, 50 until set), how long a head that stays turned takes to bring the stage back
+// in front (seconds, 5 until set), and how wide all but the voice spreads (percent, 100 until set).
+#define SGKeyStageRoom @"spotifyglass.sing.spatial.room"
+#define SGKeyStageFront @"spotifyglass.sing.spatial.front"
+#define SGKeyStageWidth @"spotifyglass.sing.spatial.width"
+// An SGStageVenue, and whether the stage keeps its place as the head turns. A part's place is at
+// spotifyglass.sing.stage.<part>.angle and .distance.
+#define SGKeyStageVenue @"spotifyglass.sing.stage.venue"
+#define SGKeyStageHead @"spotifyglass.sing.stage.head"
 
 // Posted on the main thread whenever what Sing is doing, or its model's download, changes.
 extern NSString *const SGSingChangedNotification;
@@ -109,6 +113,8 @@ NSString *SGSingMissing(void);
 
 BOOL SGSingOn(void);
 void SGSetSingOn(BOOL on);
+// Karaoke or the stage is on: the engine is between Spotify's mixer and its output.
+BOOL SGSingRuns(void);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
 // An instrument's level by its key, 1 unless the Instruments model is chosen; and stored and heard at once.
@@ -116,7 +122,7 @@ float SGSingInstrument(NSString *key);
 void SGSetSingInstrument(NSString *key, float level);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; NO, and nothing written, unless Sing is turning the vocals down now.
-// Reading them says a page shows them: with everything as sung and Spatial voice off, Sing separates only while
+// Reading them says a page shows them: with everything as sung and nothing on the stage, Sing separates only while
 // they are read (at least once a second), and otherwise rests and plays the song as it is.
 BOOL SGSingReadLevels(float *vocals, float *rest, int count);
 // A level as the slider reads it out: Gone, a percentage, As sung, Backing and a percentage, Vocals only.
@@ -130,28 +136,51 @@ double SGSingHeldLead(void);
 // began (its first state seen), less what Sing dropped since (SGSingEngineLeadAt). Every correction for the lead reads
 // this; 0 while Sing never ran.
 double SGSingLeadOf(SPTPlayerState *state);
-// Whether this iPhone runs Sing and reads headphone motion, which spatial voice needs.
-BOOL SGSingSpatialAvailable(void);
-BOOL SGSingSpatial(void);
-// Stored, the motion's permission asked for when it goes on, and applied at once.
-void SGSetSingSpatial(BOOL on);
-// Distance, Room, Back in front and Instruments width: read as stored, and stored and applied at once. Any thread for
-// the getters.
-double SGSingSpatialDistance(void);
-double SGSingSpatialRoom(void);
-double SGSingSpatialFront(void);
-double SGSingSpatialWidth(void);
-void SGSetSingSpatialSound(double meters, double roomPercent, double frontSeconds, double widthPercent);
+BOOL SGStageOn(void);
+// Whether the song is not Spotify's own sound now, or may stop being it with no switch flipped: Karaoke is on, or the stage is
+// and does not rest. For Lossless, which plays its file only over the song as it is.
+BOOL SGSingChangesSound(void);
+// The Stage page came on screen with Stage on, or left it: the engine separates meanwhile whatever is on the stage, so
+// the first part dragged is heard at once. Each YES is followed by its NO.
+void SGStageShown(BOOL shown);
+// Whether the parts are told apart and heard now: a song plays, and the engine keeps up with it.
+BOOL SGStageSounds(void);
+// Whether iOS holds the song in place itself on this route (Spatialize Stereo), so the stage does not turn with the head.
+BOOL SGStageSystemSpatial(void);
+// The loudness (RMS) of each part at its level, in the tenth of a second that plays now, for the Stage page's lights; NO,
+// and nothing written, unless the parts are being told apart. Of a voice-only model, the band is SGStageOther's.
+BOOL SGStageReadLoudness(float loudness[SGStageParts]);
+void SGSetStageOn(BOOL on);
+// What the stage is doing, as SGSingCurrentState and the rest say it of Karaoke.
+SGSingState SGStageCurrentState(void);
+NSString *SGStageStatusText(void);
+NSString *SGStageStatusDetail(void);
+// Whether the chosen model tells the drums, the bass and the rest apart: else all but the voice is one part, SGStageBand.
+BOOL SGStagePartsApart(void);
+// Where a part is placed, its home until moved; and stored and heard at once.
+SGStageSpot SGStageSpotOf(SGStagePlace place);
+void SGSetStageSpot(SGStagePlace place, SGStageSpot spot);
+void SGStageResetSpots(void);
+SGStageVenue SGStageVenueNow(void);
+// Echo, Recenter or Stereo width, by its key.
+double SGStageNumber(NSString *key);
+// One of the keys above changed: heard at once.
+void SGStageChanged(void);
+// Whether this iPhone reads headphone motion; whether the stage turns with it; and that stored, the motion's permission
+// asked for when it goes on.
+BOOL SGStageHeadAvailable(void);
+BOOL SGStageHead(void);
+void SGSetStageHead(BOOL on);
 
-// The top of the Spatial voice page: listener and voice on a field of dots seen from behind the head, which
-// follows the head through HeadGestures' motion while it is on screen and the motion is allowed, and idles
-// otherwise, a line under it saying which.
-@interface SGSpatialPreview : UIView
-// Reads the switch and the motion's permission again.
+// The top of the Stage page: the stage from above, each part dragged to its place.
+@interface SGStageView : UIView <UIGestureRecognizerDelegate>
+// Reads the switches, the model and the motion's permission again.
 - (void)refresh;
+// The marks to the places stored.
+- (void)placeMarksAnimated:(BOOL)animated;
 @end
-// Spatial voice's page, its preview and its switch: under Sing's page, and on Mod Settings' main page under Sing.
-UIViewController *SGSpatialVoiceSettingsPage(void);
+// Mod Settings > Sound > Stage; Karaoke's page opens it with no link back to itself.
+UIViewController *SGStageSettingsPage(BOOL linksToKaraoke);
 // Runs on changed: the Neural Engine copy loaded or dropped as it now says, the CPU's kept.
 void SGSingComputeUnitsChanged(void);
 // What the main page's Sing row reads out: On, Off, or how far the model has come.

@@ -1,17 +1,16 @@
-// The Sing page (Shared/Sing/SingSettings.m) and the Spatial voice page under it, with its preview
-// (SGSpatialPreview.m), on the real Settings/ framework; stubs.m stands in for Sing's state and plays the head's
+// The Sing page (Shared/Sing/SingSettings.m) and the Stage page under it, with its drawing
+// (SGStageView.m), on the real Settings/ framework; stubs.m stands in for Sing's state and plays the head's
 // motion. The launch line sets things up and then plays actions, one every 0.7 s from 1 s in; screenshot after.
 //
-//     ./build.sh && xcrun simctl install <udid> build/SpatialPageHarness.app
-//     xcrun simctl launch <udid> com.vojta.spatialpageharness [setup...] [action...]
+//     ./build.sh && xcrun simctl install <udid> build/StagePageHarness.app
+//     xcrun simctl launch <udid> com.vojta.stagepageharness [setup...] [action...]
 //
-// Setup: keep (the stored Sing keys stay; otherwise they are cleared first), on (spatial voice on), allowed or
-// denied (what Motion & Fitness answers; unasked otherwise, so the preview never listens), head=sweep (the head
+// Setup: keep (the stored Sing keys stay; otherwise they are cleared first), on (Stage and its Head tracking on), allowed or
+// denied (what Motion & Fitness answers; unasked otherwise, so the drawing never listens), head=sweep (the head
 // turning 45 degrees each way every 6 s), head=<degrees> (still, then turned that far left at 2 s and held), width=<points>
 // (the window that narrow, centered), slow (animations at a tenth of their speed).
-// Actions: spatial (the Spatial voice row tapped), toggle=<section>.<row> (that row's switch flipped the way a tap
-// does), pop, dump (the rows, the header's height and what VoiceOver reads on the preview, to the log), lag (how far
-// the disc on screen trails the head over the next 3 s, to the log), lines (how the Sing card's lines move over the
+// Actions: stage (the Stage page opened, as Mod Settings does), move=<SGStagePlace>.<degrees>.<tenths of a meter> (a part placed), toggle=<section>.<row> (that row's switch flipped the way a tap
+// does), pop, dump (the rows, the header's height and what VoiceOver reads on the drawing, to the log), lines (how the Sing card's lines move over the
 // next 5 s: the frames where they jump back or ahead, to the log), scroll[=<points further>] (the Voice model section scrolled to), choose=<SGSingModelKind> and press=<a card button's title, _ for a space>
 // (a tap on that card, after scroll).
 // The Sing page's card: state=<SGSingState number> (Sing on for the states that are on), level=<0 to 2>, playing,
@@ -19,6 +18,8 @@
 // and none ever played), last (no track, Holocene the last one played), chunk=<ms> (the engine's tenths moving on in
 // renders this long), model=<SGSingModelKind>, waiting, checking, failed (the last download), others=<MB> (the models
 // not chosen), busy (the main thread held up to 30 ms at a time).
+#import <AVFAudio/AVFAudio.h>
+#import <objc/runtime.h>
 #import <CoreMotion/CoreMotion.h>
 #import <objc/runtime.h>
 #import <UIKit/UIKit.h>
@@ -33,59 +34,33 @@ extern SGSingState sg_singState;
 extern long long sg_pausedBytes;
 extern BOOL sg_playing;
 extern double (^sg_headYaw)(double seconds);
-extern CFTimeInterval sg_headStarted;
 extern double sg_renderChunk;
 extern NSString *sg_trackTitle;
 extern long sg_newestTenth;
 extern BOOL sg_noTrack;
 extern BOOL sg_waiting, sg_checking, sg_failed;
 extern long long sg_otherBytes;
-extern double sg_sentYaw;
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     if ([root isKindOfClass:kind]) [found addObject:root];
     for (UIView *sub in root.subviews) findViews(sub, kind, found);
 }
 
-@interface LagProbe : NSObject
-@property (nonatomic, weak) UIView *preview;
-@end
-
-@implementation LagProbe {
-    double _behind, _off, _most, _speed;
-    int _frames;
-}
-// The voice's true angle now is the one in the last motion the preview heard, moved on by as far as the head has
-// turned since that motion was sent (the preview's ivars, read through KVC: _heard, or _angle before it had one).
-// The drawn one is the disc layer's on screen. Behind counts the gap the way the head is turning.
-- (void)tick:(CADisplayLink *)link {
-    UIView *preview = self.preview;
-    BOOL hears = class_getInstanceVariable(preview.class, "_heard") != NULL;
-    double heard = [[preview valueForKey:hears ? @"heard" : @"angle"] doubleValue];
-    CALayer *field = [preview valueForKey:@"field"];
-    NSNumber *shown = [field.presentationLayer valueForKeyPath:@"transform.rotation.z"];
-    double t = CACurrentMediaTime() - sg_headStarted;
-    if (!shown || !sg_headStarted) return;
-    double truth = heard + sg_headYaw(t) - sg_sentYaw, turning = (sg_headYaw(t + 0.001) - sg_headYaw(t)) / 0.001;
-    double gap = remainder(truth - shown.doubleValue, 2 * M_PI) * 180 / M_PI;
-    _behind += turning >= 0 ? gap : -gap;
-    _off += fabs(gap);
-    _most = fmax(_most, fabs(gap));
-    _speed += fabs(turning) * 180 / M_PI;
-    _frames++;
-}
-- (void)report {
-    double behind = _frames ? _behind / _frames : 0, off = _frames ? _off / _frames : 0, speed = _frames ? _speed / _frames : 0;
-    NSLog(@"[harness] lag over %d frames: %.2f deg behind the head on average (%.2f off either way, %.2f at most), the head at "
-          @"%.0f deg/s, so %.0f ms behind", _frames, behind, off, _most, speed, speed > 0 ? 1000 * behind / speed : 0);
-}
-@end
-
 // The Sing card's lines read every frame: where one tenth of the song is on screen (its place in the levels drawn,
 // from the newest tenth the stub handed out at the card's last read, and the line's slide on screen), and how it
 // moved from the frame before: back to the right, or on by more than twice the pace, is a jump.
 @interface LinesProbe : NSObject
 @property (nonatomic, weak) UIView *card;
+@end
+
+extern BOOL sg_quiet, sg_spatialize;
+extern NSUInteger sg_loudnessReads;
+extern double sg_loud;
+extern int sg_solo;
+
+static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+@interface SGStageView (Harness)
+- (void)holdPart:(SGStagePlace)place at:(SGStageSpot)spot;
 @end
 
 @implementation LinesProbe {
@@ -139,7 +114,10 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     CGFloat width = 0;
     NSMutableArray<NSString *> *actions = [NSMutableArray array];
     for (NSString *arg in [args subarrayWithRange:NSMakeRange(1, args.count - 1)]) {
-        if ([arg isEqualToString:@"on"]) SGSetEnabled(SGKeySingSpatial, YES);
+        if ([arg isEqualToString:@"on"]) {
+            SGSetEnabled(SGKeyStage, YES);
+            SGSetEnabled(SGKeyStageHead, YES);
+        }
         else if ([arg isEqualToString:@"allowed"]) sg_motionAllowed = CMAuthorizationStatusAuthorized;
         else if ([arg isEqualToString:@"denied"]) sg_motionAllowed = CMAuthorizationStatusDenied;
         else if ([arg isEqualToString:@"head=sweep"]) sg_headYaw = ^double(double t) { return M_PI_4 * sin(2 * M_PI * t / 6); };
@@ -160,6 +138,8 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         } else if ([arg hasPrefix:@"model="]) [store setInteger:[arg substringFromIndex:6].integerValue forKey:SGKeySingModel];
         else if ([arg isEqualToString:@"waiting"]) sg_waiting = YES;
         else if ([arg isEqualToString:@"checking"]) sg_checking = YES;
+        else if ([arg isEqualToString:@"quiet"]) sg_quiet = YES;
+        else if ([arg isEqualToString:@"spatialize"]) sg_spatialize = YES;
         else if ([arg isEqualToString:@"failed"]) {
             sg_singState = SGSingStateNoModel;
             sg_failed = YES;
@@ -205,8 +185,8 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
     UITableView *table = self.table;
-    if ([verb isEqualToString:@"spatial"]) {
-        [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:3]];
+    if ([verb isEqualToString:@"stage"]) {
+        [self.nav pushViewController:SGStageSettingsPage(YES) animated:NO];
     } else if ([verb isEqualToString:@"toggle"]) {
         NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
         UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue]];
@@ -240,21 +220,115 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         CGFloat y = [table rectForSection:1].origin.y - table.adjustedContentInset.top - lead;
         [table setContentOffset:CGPointMake(0, y + value.doubleValue) animated:NO];
         NSLog(@"[harness] section %@ inset %.0f lead %.0f, scrolled to %.0f", NSStringFromCGRect([table rectForSection:1]), table.adjustedContentInset.top, lead, y);
-    } else if ([verb isEqualToString:@"lag"]) {
-        // How far the disc drawn on screen trails the head's last angle, read every frame for 3 s: the mean and the
-        // largest gap in degrees, and the mean as time at the head's speed then.
-        NSMutableArray<UIView *> *previews = [NSMutableArray array];
-        findViews(self.window, SGSpatialPreview.class, previews);
-        if (!previews.count) return;
-        LagProbe *probe = [LagProbe new];
-        probe.preview = previews.firstObject;
-        CADisplayLink *link = [CADisplayLink displayLinkWithTarget:probe selector:@selector(tick:)];
-        link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
-        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            [link invalidate];
-            [probe report];
+    } else if ([verb isEqualToString:@"move"]) {
+        // move=<SGStagePlace>.<degrees>.<tenths of a meter>: a part placed as VoiceOver's steps place it.
+        NSArray<NSString *> *to = [value componentsSeparatedByString:@"."];
+        NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
+        findViews(self.window, SGStageView.class, stages);
+        SGSetStageSpot(to[0].intValue, (SGStageSpot){to[1].floatValue, to[2].floatValue / 10});
+        [stages.firstObject placeMarksAnimated:YES];
+    } else if ([verb isEqualToString:@"hold"]) {
+        // hold=<SGStagePlace>.<degrees>.<tenths of a meter>: a part in the hand there, not let go.
+        NSArray<NSString *> *to = [value componentsSeparatedByString:@"."];
+        NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
+        findViews(self.window, SGStageView.class, stages);
+        [stages.firstObject holdPart:to[0].intValue at:(SGStageSpot){to[1].floatValue, to[2].floatValue / 10}];
+    } else if ([verb isEqualToString:@"venue"]) {
+        SGSetInt(SGKeyStageVenue, value.integerValue);
+        NSMutableArray<SGStageView *> *stages = [NSMutableArray array];
+        findViews(self.window, SGStageView.class, stages);
+        [stages.firstObject refresh];
+    } else if ([verb isEqualToString:@"lowpower"]) {
+        // lowpower=<0 or 1>: Low Power Mode, which the simulator has no switch for, announced off the main thread as iOS does.
+        BOOL low = value.boolValue;
+        class_replaceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled),
+                            imp_implementationWithBlock(^BOOL(NSProcessInfo *info) { return low; }), "B@:");
+        NSLog(@"[harness] %@ says Low Power Mode is %@", object_getClass(NSProcessInfo.processInfo), NSProcessInfo.processInfo.lowPowerModeEnabled ? @"on" : @"off");
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
         });
+    } else if ([verb isEqualToString:@"spatial"]) {
+        sg_spatialize = value.boolValue;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:AVAudioSessionSpatialPlaybackCapabilitiesChangedNotification object:nil];
+        });
+    } else if ([verb isEqualToString:@"reads"]) {
+        // How often the lights read the loudness since the last time this was asked.
+        static double last;
+        double now = CACurrentMediaTime();
+        NSLog(@"[harness] loudness read %lu times in %.1f s", (unsigned long)sg_loudnessReads, last ? now - last : 0);
+        last = now;
+        sg_loudnessReads = 0;
+    } else if ([verb isEqualToString:@"voiceover"]) {
+        // Each part as VoiceOver reads it, then moved by every means VoiceOver has.
+        NSMutableArray<UIView *> *marks = [NSMutableArray array];
+        findViews(self.window, NSClassFromString(@"SGStageMark"), marks);
+        for (UIView *mark in marks) {
+            if (mark.hidden) continue;
+            NSMutableArray *said = [NSMutableArray arrayWithObject:mark.accessibilityValue];
+            [mark accessibilityIncrement];
+            [said addObject:mark.accessibilityValue];
+            [mark accessibilityDecrement];
+            [mark accessibilityDecrement];
+            [said addObject:mark.accessibilityValue];
+            for (UIAccessibilityCustomAction *each in mark.accessibilityCustomActions) {
+                each.actionHandler(each);
+                [said addObject:[NSString stringWithFormat:@"%@: %@", each.name, mark.accessibilityValue]];
+            }
+            NSLog(@"[harness] %@ (%@): %@", mark.accessibilityLabel, mark.accessibilityTraits & UIAccessibilityTraitAdjustable ? @"adjustable" : @"not adjustable", [said componentsJoinedByString:@" | "]);
+        }
+    } else if ([verb isEqualToString:@"loud"]) {
+        sg_loud = value.doubleValue / 100;
+        sg_solo = -1;
+    } else if ([verb isEqualToString:@"solo"]) {
+        sg_loud = 1;
+        sg_solo = value.intValue;
+    } else if ([verb isEqualToString:@"names"]) {
+        // Each name left out or drawn over another part or name; and white's contrast on the brightest point under each, by WCAG,
+        // with the floor's gray in the middle of its light.
+        NSMutableArray<UIView *> *marks = [NSMutableArray array];
+        findViews(self.window, NSClassFromString(@"SGStageMark"), marks);
+        UIView *stage = marks.firstObject.superview;
+        [marks filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(UIView *mark, NSDictionary *b) { return !mark.hidden; }]];
+        NSArray<UILabel *> *names = [marks valueForKey:@"name"];
+        // The light alone: the drawings' own white lines hidden.
+        for (UIView *mark in marks) mark.layer.opacity = 0;
+        for (UILabel *name in names) name.hidden = YES;
+        size_t w = (size_t)stage.bounds.size.width, h = (size_t)stage.bounds.size.height;
+        NSMutableData *pixels = [NSMutableData dataWithLength:w * h * 4];
+        uint8_t *p = pixels.mutableBytes;
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef context = CGBitmapContextCreate(p, w, h, 8, w * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+        CGContextTranslateCTM(context, 0, h);
+        CGContextScaleCTM(context, 1, -1);
+        UIGraphicsPushContext(context);
+        [stage drawViewHierarchyInRect:stage.bounds afterScreenUpdates:YES];
+        UIGraphicsPopContext();
+        CGContextRelease(context);
+        CGColorSpaceRelease(space);
+        NSMutableArray *said = [NSMutableArray array];
+        for (NSUInteger i = 0; i < marks.count; i++) {
+            UILabel *name = names[i];
+            name.hidden = NO;
+            marks[i].layer.opacity = 1;
+            double most = 0;
+            for (int y = (int)CGRectGetMinY(name.frame); y < CGRectGetMaxY(name.frame); y++) for (int x = (int)CGRectGetMinX(name.frame); x < CGRectGetMaxX(name.frame); x++)
+                if (x >= 0 && y >= 0 && x < (int)w && y < (int)h) most = fmax(most, linear(p[(y * w + x) * 4] / 255.0));
+            CGPoint at = marks[i].center;
+            NSMutableString *line = [NSMutableString stringWithFormat:@"%@ %.1f:1 floor %d", name.text, 1.05 / (most + 0.05), p[((size_t)at.y * w + (size_t)at.x) * 4]];
+            if (name.alpha < 1) [line appendString:@" NAME MISSING"];
+            for (NSUInteger j = 0; j < marks.count; j++) if (j != i && names[j].alpha > 0 && CGRectIntersectsRect(name.frame, names[j].frame)) [line appendFormat:@" OVER %@", names[j].text];
+            [said addObject:line];
+        }
+        NSLog(@"[harness] names, %.0f pt, venue %ld: %@", self.window.bounds.size.width, (long)SGStageVenueNow(), [said componentsJoinedByString:@" | "]);
+    } else if ([verb isEqualToString:@"picture"]) {
+        // The window into <value>.png in Documents: for one wider than the screen (width=768).
+        UIView *root = self.window;
+        UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:root.bounds.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+            [root drawViewHierarchyInRect:root.bounds afterScreenUpdates:NO];
+        }];
+        NSString *path = [NSHomeDirectory() stringByAppendingFormat:@"/Documents/%@.png", value];
+        [UIImagePNGRepresentation(image) writeToFile:path atomically:YES];
     } else if ([verb isEqualToString:@"lines"]) {
         NSMutableArray<UIView *> *cards = [NSMutableArray array];
         findViews(self.window, NSClassFromString(@"SGSingCard"), cards);

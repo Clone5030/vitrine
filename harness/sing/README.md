@@ -54,12 +54,11 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   over, with the last one's end still held; its position as Sing.x's -position takes it (Spotify's own run on from the
   report, less the lead held then, never below 0) starts where its first frame plays and reads 2 s two seconds on,
   where the lead taken off before running on, as it was, started it at the report, the lead early;
-- spatial voice, without the model (a separator that hands each window back whole as vocals, so what plays is the
-  vocals placed): a 440 Hz tone at level 1 plays exactly as it came straight ahead; set 90 degrees right, the right
-  ear has it 7.75 dB louder (the narrowed pan's 7.66 and the far ear's low-pass) at the same power, and the left ear
-  31 frames later (the 28.7 frames around a head and the low-pass's own lag); 90 degrees left mirrors it; back ahead
-  it is exact again; no step from one frame to the next is larger than the tone's own at the louder gain, so no
-  turn clicks; and nothing is allocated on the render thread;
+- the stage in the engine, without the model, at 44.1 and 48 kHz: off, on with every part home, and with the model
+  stopped, the song plays exactly, to the bit; the voice 90 degrees right is 7.75 dB louder in the right ear at the same
+  power and 31 frames later in the left (the 28.7 frames around a head and the low-pass's own lag), 90 degrees left
+  mirrors it, and back ahead it is exact again; each part of four tones leans to its own side; no turn clicks; and
+  nothing is allocated on the render thread;
 - the Neural Engine copy loading, without the model (copies of the model that take a set time a window and hand back
   silence): a Neural Engine copy keeping up, dropped at 6 s, another loading until 24 s (a first compile) and the
   CPU's taking 2.2 s a window meanwhile; with the budget held (as Sing.x holds it while the loader reads Loading) the
@@ -73,28 +72,44 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   check hands three of them back as the vocals, the drums and the bass; the fourth is the rest of the song. With every
   level at 100% the song plays unchanged; each level, the vocals' too, moves its own tone alone; with a separator
   that hands back the vocals alone, the drums' and the bass's levels do nothing; the loudness the Karaoke page draws for
-  everything but the vocals follows the levels; and nothing is allocated on the render thread;
+  everything but the vocals follows the levels; each part's loudness for the Stage page's lights (SGSingEngineReadParts) is
+  unknown before a window is in, then its own tone's, and follows its level; and nothing is allocated on the render thread;
 - how soon the vocals go after a seek, without a model, for models of 0.28, 0.33, 0.7 and 1.2 s a window and for a
   decoder at 1.5x: within each one's limit, and not back in after;
 - a break (SGSingEngineSetBreak), without a model: the windows inside it pass without the model, the song whole, none
   around it does, and a flush ends it;
-- the front spatial voice holds the voice off (SGSpatialVoiceAngle, shared with the Spatial voice page's preview),
-  fed at 25 Hz: a head turned 60 degrees left has the voice 60 degrees right, and 20 s on 22 (the front's 1/e);
-  yaw wrapping across 180 degrees moves the voice by the 1 degree it turned; a gap of 2 s starts it ahead again.
+- the front the stage is held off as the head turns (SGStageHeadAngle, shared with the Stage page's drawing), fed at
+  25 Hz: a head turned 60 degrees left has the stage 60 degrees right, and 20 s on 22 (the front's 1/e); yaw wrapping
+  across 180 degrees moves it by the 1 degree it turned; a gap of 2 s starts it ahead again.
+
+`build/stage` (stage.m) checks the stage's own sound, SGSingStage.m, at both rates: nothing to do with every part home and
+exact again once they are back; a moved part's power, its near ear, its distance and the bass's mono sum; no click with
+the parts thrown about and the venues switched while it plays; parts stacked on one spot never past full scale; each
+venue's level and how long it rings; the time a render takes; and nothing allocated. `build/stage listen <dir>` writes short
+examples of all of it, made from sounds of its own, as WAV files.
+
+`THEOS=$HOME/theos ./settings.sh` runs Sing.x itself on the Mac, as a Mac Catalyst program with no window, no sound
+and no model: what a user of Spatial voice finds once the stage has taken it over, when the engine is wanted, and when
+nothing on the stage changes the song (settings.m). Then the Stage page's drawing and the head with the engine running
+on a stand-in for the voice model (page.m): the page open keeps the parts told apart; a pause, a closed page and a
+locked phone stop the lights' timer and the drawing's listener; and Head tracking alone runs the model only while a
+head is heard. It takes about half a minute.
 
 The voice is macOS's own speech, `say -o speech.aiff "..."` (any file ExtAudioFile reads will do), repeated a
 second apart over 30 seconds.
 
     ./build.sh && build/sing <separator-ane.mlmodelc> <voice> <out dir> [ane|cpu]   (both copies, the default, or the CPU's alone)
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
-    ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, spatial voice and falling behind)
+    ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, the stage and falling behind)
 
     ./build.sh && ./check.sh                                                (the same without a model, side by side: 90 s)
     ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
 
 `uv run harness/sing/export_stems.py <out dir>` downloads the checkpoint and writes the `separator-stems.mlmodelc` that
-`stems` takes.
+`stems` takes. It also plays the song through the engine and compares the loudness the Stage page's lights read, a tenth of
+a second at a time, with that of the stems it wrote: within 10%, and at least twice as far off three tenths late or against
+another part's stem. On two pieces of songs, each looped to 24 s, it was within 3% (2026-12-22). The song has to be longer than about 10 s.
 
 The out dir gets `mix.wav`, `vocals.wav`, `accompaniment.wav`, `engine.wav` (what played) and `spatial.wav` (the
 tone turned; the temporary folder's with `spatial` alone).

@@ -72,7 +72,7 @@ fixed in the commits that follow `956e65c`.
 
 | # | Item |
 |---|---|
-| 85 | Sing's spatial voice with AirPods |
+| 85 | Stage: the voice and the instruments placed around you, with AirPods turning with the head |
 | 22, 123 | App icons: the picker, `icons/`, and Vitrine's own icon |
 | 42, 137 | Cover size fixes (the cover fills the lyric preview's room, under either look) |
 | 112, 38 | Player page led by a showcase of the player, its background as a menu |

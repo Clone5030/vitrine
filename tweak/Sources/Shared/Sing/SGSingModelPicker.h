@@ -5,6 +5,8 @@
 @interface SGSingModelPicker : UITableViewCell
 // `changed` runs after a model is chosen or removed, for the rest of the page.
 - (instancetype)initWithChange:(void (^)(void))changed;
+// What the Instruments model is for on this page, in place of Karaoke's own line.
+@property (nonatomic, copy) NSString *instrumentsLine;
 // Reads the model's state again; the cell also does so on each SGSingChangedNotification while it is on screen.
 - (void)refresh;
 @end

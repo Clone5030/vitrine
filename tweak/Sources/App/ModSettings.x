@@ -1,7 +1,7 @@
 // Settings: a Vitrine settings row above Account in Spotify's settings list opens the mod's own page, its rows
 // grouped by what they are under a heading each: Look (Redesigned UI's switch, Appearance, Tab bar, App language),
 // Screens (Player, Lyrics and DJ in both looks, Home & Library in the native one, Home, Search, Library, Albums and
-// Artists in the redesign), Sound (Karaoke, Spatial voice, Audio effects, AutoMix, Vibrations), Outside Spotify (Lock
+// Artists in the redesign), Sound (Karaoke, Stage, Audio effects, AutoMix, Vibrations), Outside Spotify (Lock
 // screen, Live Activity, AirPods gestures), Advanced (Premium, ads & privacy, Labs, and All flags, a searchable list
 // of every flag with an override per flag) and More (Listening stats, and About, the build, its updates and links).
 // Warnings lead the page with no heading. A row whose page is mostly one setting reads it out beside its chevron. The
@@ -140,17 +140,16 @@ static UIViewController *modSettingsPage(void) {
     sing.value = ^NSString *{ return SGSingSummary(); };
     SGModRow *audioEffects = pageRow(@"Audio effects", @"slider.vertical.3", UIColor.systemRedColor, ^UIViewController *{ return SGDSPSettingsPage(); });
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
-    // Spatial voice is Sing's too, and shows where the iPhone reads headphone motion, as on Sing's page.
-    SGModRow *spatial = pageRow(@"Spatial voice", @"person.wave.2.fill", SGColorRGB(0x5856D6), ^UIViewController *{ return SGSpatialVoiceSettingsPage(); });
-    spatial.value = ^NSString *{ return onOrOff(SGSingSpatial()); };
-    spatial.visible = ^BOOL { return SGSingSpatialAvailable(); };
+    SGModRow *stage = pageRow(@"Stage", @"person.wave.2.fill", SGColorRGB(0x5856D6), ^UIViewController *{ return SGStageSettingsPage(YES); });
+    stage.value = ^NSString *{ return onOrOff(SGStageOn()); };
+    stage.visible = ^BOOL { return SGSingOSSupported(); };
     // AutoMix sets Spotify's own Automix and Crossfade, which its player does under either look.
     SGModRow *autoMix = pageRow(@"AutoMix", @"arrow.triangle.merge", SGColorRGB(0xF05D6C), ^UIViewController *{ return SGAutoMixSettingsPage(); });
     autoMix.value = ^NSString *{ return SGAutoMixSummary(); };
     // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
     SGModRow *vibrations = pageRow(@"Vibrations", @"waveform", UIColor.systemGreenColor, ^UIViewController *{ return SGVibrationsSettingsPage(); });
     vibrations.value = ^NSString *{ return SGVibrationsSummary(); };
-    [sections addObject:SGSection(@"Sound", @[sing, spatial, audioEffects, autoMix, vibrations])];
+    [sections addObject:SGSection(@"Sound", @[sing, stage, audioEffects, autoMix, vibrations])];
 
     SGModRow *lockScreen = pageRow(@"Lock screen", @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); });
     // Below iOS 26 its page has no artwork to pick.

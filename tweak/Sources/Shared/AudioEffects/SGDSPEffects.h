@@ -66,10 +66,6 @@ SGDSPReverb *SGDSPReverbCreate(double rate, int preset, float amount);
 void SGDSPReverbSet(SGDSPReverb *reverb, int preset, float amount);
 void SGDSPReverbRun(void *reverb, float *left, float *right, uint32_t frames);
 void SGDSPReverbFree(void *reverb);
-// Wet only, for a send: what comes out is the room alone, none of what went in.
-void SGDSPReverbSetSend(SGDSPReverb *reverb, int preset);
-// Empties the room's tail. Off the render thread, or on it between two runs.
-void SGDSPReverbReset(SGDSPReverb *reverb);
 
 // Rain, waves, wind or a colored noise added to the music, made as it plays. `level` is a percentage and
 // `volume` a gain on it that the state reads as it runs; both are eased to over a block.

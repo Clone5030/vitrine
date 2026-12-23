@@ -1,5 +1,5 @@
 // Anchors the playing track's lossless file again whenever the anchor stops holding: a new track, a seek, a resume.
-// Only at normal speed with Karaoke off; anything else leaves Spotify's own sound.
+// Only at normal speed, with Karaoke off and Stage off or changing nothing; anything else leaves Spotify's own sound.
 #import "Core/SGCore.h"
 #import <objc/runtime.h>
 #import "Shared/Player/PlayerState.h"
@@ -111,11 +111,12 @@ static dispatch_queue_t sg_storeQueue;
             });
         }
     }
-    // Away from 1x or with Karaoke on no file plays, so Spotify's own sound keeps its quality.
-    if (!_nextLooking) SGLosslessLowerQuality(_nextHas && SGPlayerSpeed() == 1 && !SGSingOn());
+    // Away from 1x or with Karaoke on no file plays, so Spotify's own sound keeps its quality. With Stage on a file may
+    // play and stop in mid-song, at the first part dragged, so what is heard from there keeps it too.
+    if (!_nextLooking) SGLosslessLowerQuality(_nextHas && SGPlayerSpeed() == 1 && !SGSingRuns());
 
     if (!_path || _busy || SGLosslessPlaying()) return;
-    if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingOn()) return;
+    if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingChangesSound()) return;
     uint64_t epoch = SGPlayerSourceEpoch();
     if (_gaveUpEpoch && _gaveUpEpoch == epoch) return;
     if (now < _retryAt) return;

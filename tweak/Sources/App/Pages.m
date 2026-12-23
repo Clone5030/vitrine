@@ -232,8 +232,8 @@ UIViewController *SGPlayerSettingsPage(void) {
         SGNeedsRestart(SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless)),
     ], @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
        @"and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still "
-       @"streams its own copy, at its lowest quality while the next song has a file. Karaoke and speeds other than "
-       @"1x keep Spotify's sound. Applies after you restart Spotify.")];
+       @"streams its own copy, at its lowest quality while the next song has a file. Karaoke, Stage once it changes "
+       @"the song, and speeds other than 1x keep Spotify's sound. Applies after you restart Spotify.")];
 
     // The redesign's page leads with a card of its player and the background's control, the background's
     // rows and the Mini player section under it.

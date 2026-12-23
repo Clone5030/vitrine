@@ -30,7 +30,7 @@ PAGE(SGGesturesSettingsPage) PAGE(SGHeadGesturesSettingsPage) PAGE(SGHomeSetting
 PAGE(SGListeningStatsPage) PAGE(SGLiveActivitySettingsPage) PAGE(SGLockScreenWidgetPage) PAGE(SGNavbarSettingsPage)
 PAGE(SGNowPlayingBarSettingsPage) PAGE(SGQueueSettingsPage) PAGE(SGRAlbumSettingsPage) PAGE(SGRArtistSettingsPage)
 PAGE(SGRNavbarSettingsPage) PAGE(SGRHomeSettingsPage)
-PAGE(SGSingSettingsPage) PAGE(SGSpatialVoiceSettingsPage) PAGE(SGVibrationsSettingsPage)
+PAGE(SGSingSettingsPage) PAGE(SGVibrationsSettingsPage)
 UIViewController *SGRPlayerSettingsPage(NSArray *more) { return blank(@"SGRPlayerSettingsPage"); }
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) { return blank(title); }
 
@@ -58,9 +58,9 @@ NSUInteger SGHarnessReads;
 NSString *SGDSPSummary(void) { SGHarnessReads++; return @"Off"; }
 NSString *SGAutoMixSummary(void) { SGHarnessReads++; return @"Off"; }
 NSString *SGSingSummary(void) { SGHarnessReads++; return @"Off"; }
-// An iPhone that reads headphone motion, with Spatial voice off.
-BOOL SGSingSpatialAvailable(void) { return YES; }
-BOOL SGSingSpatial(void) { return NO; }
+UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) { return blank(@"SGStageSettingsPage"); }
+BOOL SGSingOSSupported(void) { return YES; }
+BOOL SGStageOn(void) { return NO; }
 NSString *SGVibrationsSummary(void) { SGHarnessReads++; return @"Off"; }
 SGRPlayerBackgroundKind SGRPlayerBackground(void) { return SGRPlayerBackgroundStill; }
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still"]; }
