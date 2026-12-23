@@ -38,6 +38,7 @@ static UIView *separator(void) {
     void (^_changed)(void);
     UISegmentedControl *_models;
     NSString *_name;
+    UIFont *_titleFont;         // the segments'
     UILabel *_summary, *_quality, *_word, *_status;
     UIStackView *_qualityTitle, *_footer;
     UIView *_meter, *_removeLine, *_othersLine;
@@ -169,8 +170,9 @@ static UIView *separator(void) {
         case SGModelMissing:
             if (_store.error) return SGL(update ? @"Update failed, try again" : @"Failed, try again");
             if (_store.pausedBytes) {
-                return [NSString stringWithFormat:SGL(update ? @"Update paused · %@ of %@" : @"Paused · %@ of %@"), SGModelBytes(_store.pausedBytes), _store.sizeText];
+                return [NSString stringWithFormat:SGL(update ? @"Update paused · %@ of %@" : @"Paused · %@ of %@"), SGModelBytes(_store.pausedBytes), _store.downloadText];
             }
+            if (self.partly) return self.partly;
             return [NSString stringWithFormat:SGL(@"Update available · %@"), _store.sizeText];
     }
 }
@@ -183,8 +185,9 @@ static UIView *separator(void) {
     BOOL failed = state == SGModelMissing && _store.error != nil;
     BOOL removable = _store.state == SGModelReady || update || paused > 0;
 
-    NSString *size = _store.sizeText, *status = size;
-    BOOL plain = supported && (state == SGModelReady || (state == SGModelMissing && !failed && !paused && !update));
+    // A download that brings a part of the choice says that part's size.
+    NSString *size = state == SGModelDownloading ? _store.downloadText : _store.sizeText, *status = size;
+    BOOL plain = supported && (state == SGModelReady || (state == SGModelMissing && !failed && !paused && !update && !self.partly));
     if (!plain) {
         NSString *value = [self valueIn:state];
         status = [value containsString:size] ? value : [NSString stringWithFormat:@"%@\n%@", size, value];
@@ -215,8 +218,7 @@ static UIView *separator(void) {
     _shape = shape;
 
     _models.selectedSegmentIndex = model;
-    // Capped: a segment does not wrap, and VoiceOver and the large content viewer read it whole.
-    [_models setTitleTextAttributes:@{NSFontAttributeName: SGCappedFont(font, 17)} forState:UIControlStateNormal];
+    [self fitTitles];
 
     _summary.text = [self summaryOf:model];
     NSInteger steps = [self stepsOf:model];
@@ -262,6 +264,24 @@ static UIView *separator(void) {
     else [self invalidateIntrinsicContentSize];
 }
 
+// Capped, and smaller where the names do not fit side by side: a segment does not wrap, and VoiceOver and the large
+// content viewer read it whole.
+- (void)fitTitles {
+    static const CGFloat kSmallest = 11, kPadding = 20;   // a segment's own, both sides
+    UIFont *font = SGCappedFont(SGTitleFont(), 17);
+    CGFloat width = 0, room = self.contentView.bounds.size.width - kPadding * _models.numberOfSegments;
+    for (NSUInteger i = 0; i < _models.numberOfSegments; i++) width += [[_models titleForSegmentAtIndex:i] sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    if (room > 0 && width > room) font = [font fontWithSize:fmax(kSmallest, floor(font.pointSize * room / width))];
+    if ([font isEqual:_titleFont]) return;
+    _titleFont = font;
+    [_models setTitleTextAttributes:@{NSFontAttributeName: font} forState:UIControlStateNormal];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self fitTitles];
+}
+
 - (void)title:(NSString *)title on:(UIButton *)button {
     UIButtonConfiguration *look = button.configuration;
     look.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: SGTitleFont()}];
@@ -286,7 +306,7 @@ static UIView *separator(void) {
         case SGModelDownloading: {
             if (store.waiting && !store.overCellular) {
                 SGModelAsk(SGL(@"Download over cellular?"), [NSString stringWithFormat:SGL(@"The download waits for Wi-Fi. Over cellular or a Low Data Mode network it uses up to %@ of your plan."),
-                                                        store.sizeText], SGL(@"Use cellular"), NO, ^{ [store downloadOverCellular]; });
+                                                        store.downloadText], SGL(@"Use cellular"), NO, ^{ [store downloadOverCellular]; });
                 break;
             }
             SGModelAsk(SGL(@"Pause the download?"), SGL(@"What has come in is kept, so the next download carries on from it."), SGL(@"Pause"), NO, ^{ [store cancel]; });
@@ -334,6 +354,7 @@ static UIView *separator(void) {
 #pragma mark - what a subclass says
 
 - (BOOL)update { return NO; }
+- (NSString *)partly { return nil; }
 - (NSString *)missing { return nil; }
 - (NSString *)meterTitle { return nil; }
 - (NSInteger)stepsOf:(NSInteger)model { return 0; }

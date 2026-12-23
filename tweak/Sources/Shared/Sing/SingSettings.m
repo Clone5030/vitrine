@@ -1,8 +1,8 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
 // (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
 // level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (SGSingModelPicker.m: Best quality, Light or Instruments, its download and its removal), the
-// drums', the bass's and the rest's levels with Instruments, a link to Stage (StageSettings.m), and Runs on under
+// model (SGSingModelPicker.m: Best quality, Light, Instruments or Combined, its download and its removal), the
+// drums', the bass's and the rest's levels with Instruments or Combined, a link to Stage (StageSettings.m), and Runs on under
 // Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
 // the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
 // its slider sets are heard at once; popped, covered or in the background, the page no longer counts.
@@ -67,12 +67,12 @@ UIViewController *SGSingSettingsPage(void) {
         [picker refresh];
         return picker;
     };
-    model.searchAliases = @[@"Best quality", @"Light", @"Instruments", @"Remove voice model", @"Remove the other models"];
+    model.searchAliases = @[@"Best quality", @"Light", @"Instruments", @"Combined", @"Remove voice model", @"Remove the other models"];
     SGModRow *(^instrument)(NSString *, NSString *) = ^SGModRow *(NSString *title, NSString *key) {
         SGModRow *row = SGSliderRow(title, nil, 0, 100, 5, ^double { return SGSingInstrument(key) * 100; },
                                     ^(double value) { SGSetSingInstrument(key, value / 100); },
                                     ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
-        row.visible = ^BOOL { return SGSingChosenModel() == SGSingModelStems; };
+        row.visible = ^BOOL { return SGStagePartsApart(); };
         return row;
     };
     SGModRow *part = SGChoiceRow(@"Your part", nil, SGKeySingPart, @[@"All vocals", @"First singer", @"Second singer"], 0);
@@ -107,7 +107,7 @@ UIViewController *SGSingSettingsPage(void) {
                        @"These follow the song's lyrics, so they need lyrics with times. The first two also need them to mark the singers or the "
                        @"backing vocals. Two people singing at the same moment cannot be told apart."),
         SGNotedSection(@"Voice model", @[model],
-                       @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. A switch takes effect "
+                       @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. Combined runs both Best quality and Instruments. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
         SGNotedSection(@"Instruments", @[instrument(@"Drums", SGKeySingDrums), instrument(@"Bass", SGKeySingBass), instrument(@"Other", SGKeySingOther)],
                        @"How loud each part plays while Karaoke is on: 0% takes it out, 100% leaves it as recorded. Other is "

@@ -89,7 +89,7 @@ static NSString *sha256Of(NSURL *url) {
 
 @interface SGModelDownload : NSObject <NSURLSessionDownloadDelegate>
 @property (nonatomic, strong) SGModelStore *store;
-@property (nonatomic) const SGModelFiles *model;   // the one chosen when it started; a switch stops it
+@property (nonatomic) const SGModelFiles *model;   // the one chosen when it started, or a part of it; a switch stops it
 @property (nonatomic) int file;               // the index of the file coming in
 @property (nonatomic) long long received;     // its bytes so far
 @property (nonatomic, copy) NSString *error;
@@ -297,9 +297,13 @@ static NSString *sha256Of(NSURL *url) {
     NSString *_key, *_error;
     // Removals of each model, main thread: a stopped download's late resume data checks it.
     NSMutableArray<NSNumber *> *_removals;
-    // What `url` last found, for this generation and this model.
-    BOOL _known;
-    NSURL *_dev;
+    // The parts the running download still brings, the one coming in first; what it brings in all, and what it has.
+    NSArray<NSNumber *> *_coming;
+    long long _runBytes, _runDone;
+    // What `urls` and `missing` last found, for this generation and this model.
+    NSArray<NSURL *> *_urls;
+    NSArray<NSNumber *> *_missing;
+    NSMutableSet<NSURL *> *_devTold;
     NSUInteger _knownGeneration;
     NSInteger _knownModel;
 }
@@ -315,12 +319,26 @@ static NSString *sha256Of(NSURL *url) {
     _removals = [NSMutableArray array];
     for (NSInteger i = 0; i < count; i++) [_removals addObject:@0];
     _knownModel = NSNotFound;
+    _devTold = [NSMutableSet set];
     return self;
 }
 
 - (NSInteger)indexOf:(const SGModelFiles *)model { return model - _models; }
 - (NSUInteger)removalsOf:(NSInteger)model { return _removals[(NSUInteger)model].unsignedIntegerValue; }
-- (const SGModelFiles *)chosenFiles { return &_models[self.chosen]; }
+
+- (NSArray<NSNumber *> *)partsOf:(NSInteger)model {
+    const SGModelFiles *choice = &_models[model];
+    if (!choice->partCount) return @[@(model)];
+    NSMutableArray<NSNumber *> *parts = [NSMutableArray array];
+    for (int i = 0; i < choice->partCount; i++) [parts addObject:@(choice->parts[i])];
+    return parts;
+}
+
+- (long long)bytesOf:(NSArray<NSNumber *> *)parts {
+    long long bytes = 0;
+    for (NSNumber *part in parts) bytes += totalBytes(&_models[part.integerValue]);
+    return bytes;
+}
 
 - (NSURL *)modelFolder:(const SGModelFiles *)model {
     return [_folder URLByAppendingPathComponent:model->folder isDirectory:YES];
@@ -353,6 +371,10 @@ static NSString *sha256Of(NSURL *url) {
         if (self.installed) self.installed();
     }
     _generation++;
+    // A choice's next missing part.
+    _runDone += error ? 0 : totalBytes(download.model);
+    _coming = error ? nil : [_coming subarrayWithRange:NSMakeRange(1, _coming.count - 1)];
+    if (_coming.count) [self startNext];
     [self announce];
 }
 
@@ -368,57 +390,95 @@ static NSString *sha256Of(NSURL *url) {
     [NSUserDefaults.standardUserDefaults setInteger:model forKey:_key];
     _error = nil;
     _generation++;
-    SGLog(@"%@: %@ is now %@ (%@)", self.tag, self.noun, _models[model].folder, self.url ? @"on the iPhone" : @"not downloaded");
+    SGLog(@"%@: %@ is now %@ (%@)", self.tag, self.noun, _models[model].folder,
+          self.url ? @"on the iPhone" : self.missing.count < [self partsOf:model].count ? @"partly on the iPhone" : @"not downloaded");
     [self announce];
 }
 
 - (BOOL)isComplete:(NSInteger)model {
-    return SGModelFilesIn([self modelFolder:&_models[model]], _models[model].files, _models[model].count);
+    for (NSNumber *part in [self partsOf:model]) {
+        const SGModelFiles *files = &_models[part.integerValue];
+        if (!SGModelFilesIn([self modelFolder:files], files->files, files->count)) return NO;
+    }
+    return YES;
 }
 
-- (NSURL *)url {
-    // Checked by size once a launch, and again after a download, a removal or a switch changes it, or the key changes by
-    // another way (a settings import): a folder not checked could be missing a file, which crashes Core ML.
-    NSInteger index = self.chosen;
+// A model's folder, nil until it is downloaded; reads the disk.
+- (NSURL *)folderOf:(NSInteger)index {
     const SGModelFiles *model = &_models[index];
-    if (_knownGeneration != _generation || _knownModel != index) {
-        _knownGeneration = _generation;
-        _knownModel = index;
-        _known = [self isComplete:index];
-        // FLEX builds only (Diagnostics' SGIsDebugBuild, which the harnesses do not link): a copy of the chosen model
-        // put in dev/ by hand, for a model not on Hugging Face yet, neither downloaded nor checked. Core ML crashes
-        // the process on a compiled model with a file missing (model.mil, weights/weight.bin; a short file fails
-        // cleanly), so a copy cut off halfway is not loaded.
-        NSURL *folder = [self devFolder:model];
-        int present = 0;
-        for (int i = 0; i < model->count; i++) present += sizeOf([folder URLByAppendingPathComponent:model->files[i].path]) > 0;
-        BOOL there = present == model->count, flex = NSClassFromString(@"FLEXManager") != nil;
-        if (there && flex && ![_dev isEqual:folder]) SGLog(@"%@: DEV MODEL: %@ is the unchecked copy in %@, not a download (a FLEX build)", self.tag, self.noun, folder.path);
-        if (there && !flex) SGLog(@"%@: a dev model is in %@, and only a FLEX build loads it", self.tag, folder.path);
-        if (present && !there) SGLog(@"%@: the dev model in %@ has %d of its %d files, so it is not loaded", self.tag, folder.path, present, model->count);
-        _dev = there && flex ? folder : nil;
+    // FLEX builds only (Diagnostics' SGIsDebugBuild, which the harnesses do not link): a copy of the chosen model
+    // put in dev/ by hand, for a model not on Hugging Face yet, neither downloaded nor checked. Core ML crashes
+    // the process on a compiled model with a file missing (model.mil, weights/weight.bin; a short file fails
+    // cleanly), so a copy cut off halfway is not loaded.
+    NSURL *folder = [self devFolder:model];
+    int present = 0;
+    for (int i = 0; i < model->count; i++) present += sizeOf([folder URLByAppendingPathComponent:model->files[i].path]) > 0;
+    BOOL there = present == model->count, flex = NSClassFromString(@"FLEXManager") != nil;
+    if (there && flex && ![_devTold containsObject:folder]) SGLog(@"%@: DEV MODEL: %@ is the unchecked copy in %@, not a download (a FLEX build)", self.tag, self.noun, folder.path);
+    if (there && !flex) SGLog(@"%@: a dev model is in %@, and only a FLEX build loads it", self.tag, folder.path);
+    if (present && !there) SGLog(@"%@: the dev model in %@ has %d of its %d files, so it is not loaded", self.tag, folder.path, present, model->count);
+    if (there && flex) {
+        [_devTold addObject:folder];
+        return folder;
     }
-    return _dev ?: _known ? [self modelFolder:model] : nil;
+    [_devTold removeObject:folder];
+    return [self isComplete:index] ? [self modelFolder:model] : nil;
 }
+
+// Checked by size once a launch, and again after a download, a removal or a switch changes it, or the key changes by
+// another way (a settings import): a folder not checked could be missing a file, which crashes Core ML.
+- (void)look {
+    NSInteger index = self.chosen;
+    if (_knownGeneration == _generation && _knownModel == index) return;
+    _knownGeneration = _generation;
+    _knownModel = index;
+    NSMutableArray<NSURL *> *urls = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *missing = [NSMutableArray array];
+    for (NSNumber *part in [self partsOf:index]) {
+        NSURL *url = [self folderOf:part.integerValue];
+        if (url) [urls addObject:url];
+        else [missing addObject:part];
+    }
+    _urls = urls;
+    _missing = missing;
+}
+
+- (NSArray<NSURL *> *)urls {
+    [self look];
+    return _missing.count ? nil : _urls;
+}
+
+- (NSArray<NSNumber *> *)missing {
+    [self look];
+    return _missing;
+}
+
+- (NSURL *)url { return self.urls.firstObject; }
 
 - (SGModelState)state { return _running ? SGModelDownloading : self.url ? SGModelReady : SGModelMissing; }
 - (BOOL)downloading { return _running != nil; }
-- (double)progress { return _running ? _progressNow : self.url ? 1 : 0; }
+- (double)progress { return _running ? (_runDone + _progressNow * totalBytes(_running.model)) / _runBytes : self.url ? 1 : 0; }
 - (BOOL)waiting { return _running && _waitingNow; }
 - (BOOL)checking { return _running && _checkingNow; }
 - (NSString *)error { return _error; }
 - (NSString *)sizeText { return [self sizeTextOf:self.chosen]; }
-- (NSString *)sizeTextOf:(NSInteger)model { return SGModelBytes(totalBytes(&_models[model])); }
+- (NSString *)sizeTextOf:(NSInteger)model { return SGModelBytes([self bytesOf:[self partsOf:model]]); }
+- (NSString *)downloadText { return _running ? SGModelBytes(_runBytes) : self.url ? self.sizeText : SGModelBytes([self bytesOf:self.missing]); }
 
 - (long long)pausedBytes {
-    return _running || self.url ? 0 : [NSUserDefaults.standardUserDefaults integerForKey:self.chosenFiles->pausedKey];
+    if (_running) return 0;
+    long long bytes = 0;
+    for (NSNumber *part in self.missing) bytes += [NSUserDefaults.standardUserDefaults integerForKey:_models[part.integerValue].pausedKey];
+    return bytes;
 }
 
 - (long long)bytesToCome {
-    const SGModelFiles *model = self.chosenFiles;
     long long left = 0;
-    for (int i = 0; i < model->count; i++) {
-        if (sizeOf([[self stagingFolder:model] URLByAppendingPathComponent:model->files[i].path]) != model->files[i].size) left += model->files[i].size;
+    for (NSNumber *part in self.missing) {
+        const SGModelFiles *model = &_models[part.integerValue];
+        for (int i = 0; i < model->count; i++) {
+            if (sizeOf([[self stagingFolder:model] URLByAppendingPathComponent:model->files[i].path]) != model->files[i].size) left += model->files[i].size;
+        }
     }
     return left;
 }
@@ -436,13 +496,20 @@ static NSString *sha256Of(NSURL *url) {
         return;
     }
     _error = nil;
+    _coming = self.missing;
+    _runBytes = [self bytesOf:_coming];
+    _runDone = 0;
+    [self startNext];
+    [self announce];
+}
+
+- (void)startNext {
     _progressNow = 0;
     _waitingNow = NO;
     _running = [SGModelDownload new];
     _running.store = self;
-    _running.model = self.chosenFiles;
+    _running.model = &_models[_coming.firstObject.integerValue];
     [_running start];
-    [self announce];
 }
 
 - (void)downloadOverCellular {
@@ -489,14 +556,21 @@ static NSString *sha256Of(NSURL *url) {
 
 - (void)remove {
     [self cancel];
-    [self removeModel:self.chosen];
+    for (NSNumber *part in self.url ? [self partsOf:self.chosen] : self.missing) [self removeModel:part.integerValue];
+}
+
+// The models with files that are neither the one chosen nor a part of it.
+- (NSArray<NSNumber *> *)others {
+    NSArray<NSNumber *> *used = [self partsOf:self.chosen];
+    NSMutableArray<NSNumber *> *others = [NSMutableArray array];
+    for (NSInteger i = 0; i < _count; i++) if (!_models[i].partCount && ![used containsObject:@(i)]) [others addObject:@(i)];
+    return others;
 }
 
 - (long long)otherBytes {
     long long bytes = 0;
-    for (NSInteger i = 0; i < _count; i++) {
-        if (i == self.chosen) continue;
-        for (NSURL *url in [self filesOf:i]) {
+    for (NSNumber *other in self.others) {
+        for (NSURL *url in [self filesOf:other.integerValue]) {
             if ([NSFileManager.defaultManager fileExistsAtPath:url.path]) bytes += bytesIn(url);
         }
     }
@@ -506,7 +580,7 @@ static NSString *sha256Of(NSURL *url) {
 // No download of them runs: choosing another model stopped it. Every one is counted as removed, on the iPhone or not:
 // the resume data of a download just stopped may still be on its way (cancel).
 - (void)removeOthers {
-    for (NSInteger i = 0; i < _count; i++) if (i != self.chosen) [self removeModel:i];
+    for (NSNumber *other in self.others) [self removeModel:other.integerValue];
 }
 
 @end

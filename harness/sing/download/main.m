@@ -19,6 +19,11 @@
 // back and forth and removes each (checkLight).
 //
 //     ./build.sh && CFFIXED_USER_HOME=<empty dir> ../build/download light
+//
+// `combined` checks Combined, the full model and Instruments together, with stand-ins of their sizes and no download:
+// what is missing, the sizes it says, and what each removal takes (checkCombined).
+//
+//     ./build.sh && CFFIXED_USER_HOME=<empty dir> ../build/download combined
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import "Shared/ModelDownload/SGModelStore.h"
@@ -102,6 +107,69 @@ static int checkUpdate(NSURL *sing) {
     return failures ? 1 : 0;
 }
 
+// Combined has no files of its own: Ready with both of its models in, their folders in the order they run; missing the one
+// that is not, whose size is what the next download brings. The other models are never its parts.
+static int checkCombined(NSURL *sing) {
+    NSURL *full = [sing URLByAppendingPathComponent:@"separator-ane.mlmodelc"], *stems = [sing URLByAppendingPathComponent:@"separator-stems.mlmodelc"];
+    NSDictionary *fullFiles = @{@"metadata.json": @2333, @"coremldata.bin": @388, @"analytics/coremldata.bin": @243, @"model.mil": @1346642,
+                                @"weights/weight.bin": @209077208};
+    NSDictionary *stemsFiles = @{@"metadata.json": @2482, @"coremldata.bin": @493, @"analytics/coremldata.bin": @243, @"model.mil": @541661,
+                                 @"weights/weight.bin": @21359424};
+    SGModelStore *store = SGSingModels();
+    NSString *both = SGModelBytes(210426814 + 21904303);
+    SGSetSingChosenModel(SGSingModelCombined);
+    CHECK(SGSingModelCurrentState() == SGSingModelMissing && !SGSingModelURLs() && store.missing.count == 2 && [store.sizeText isEqualToString:both] && [store.downloadText isEqualToString:both],
+          @"with neither model it is missing both, %@ in all", store.sizeText);
+
+    standIn(full, fullFiles);
+    standIn([sing URLByAppendingPathComponent:@"separator-light.mlmodelc"], @{@"weights/weight.bin": @30040968});
+    SGSingCancelModelDownload();   // nothing to stop: it has the folders looked at again
+    CHECK(SGSingModelCurrentState() == SGSingModelMissing && [store.missing isEqualToArray:@[@(SGSingModelStems)]] && [store.sizeText isEqualToString:both]
+          && [store.downloadText isEqualToString:SGModelBytes(21904303)], @"with the full model in it is missing Instruments, %@ of %@", store.downloadText, store.sizeText);
+    [NSUserDefaults.standardUserDefaults setInteger:5000000 forKey:@"spotifyglass.sing.stems.downloadPaused"];
+    CHECK(SGSingModelPausedBytes() == 5000000, @"and what came in of Instruments alone is what it carries on from");
+
+    standIn(stems, stemsFiles);
+    SGSingCancelModelDownload();
+    NSArray *order = @[full.path, stems.path];
+    CHECK(SGSingModelCurrentState() == SGSingModelReady && [[SGSingModelURLs() valueForKey:@"path"] isEqual:order] && [SGSingModelInUseSizeText() isEqualToString:both],
+          @"with both in it is Ready, the full model first (%@)", [[SGSingModelURLs() valueForKey:@"lastPathComponent"] componentsJoinedByString:@", "]);
+    // The folders count a few bytes of their own.
+    CHECK(SGSingOtherModelsBytes() >= 30040968 && SGSingOtherModelsBytes() < 30100000, @"only Light is another model (%lld bytes)", SGSingOtherModelsBytes());
+    SGSingDeleteOtherModels();
+    CHECK(exists(full) && exists(stems) && !SGSingOtherModelsBytes(), @"removing the others leaves both of its models");
+
+    SGSetSingChosenModel(SGSingModelStems);
+    CHECK(SGSingModelCurrentState() == SGSingModelReady && SGSingModelURLs().count == 1, @"Instruments alone is the same copy");
+    SGSingDeleteModel();
+    SGSetSingChosenModel(SGSingModelCombined);
+    CHECK(exists(full) && [store.missing isEqualToArray:@[@(SGSingModelStems)]], @"and with Instruments removed, Combined is missing it");
+    SGSingDeleteModel();
+    CHECK(exists(full), @"removing what came in of the missing one leaves the full model");
+    standIn(stems, stemsFiles);
+    SGSingCancelModelDownload();
+    SGSingDeleteModel();
+    CHECK(!exists(full) && !exists(stems) && store.missing.count == 2, @"removing Combined with both in takes both");
+
+    // Every file already in the staging folders, so the run asks the server for none: it puts one model in and goes on to the other.
+    standIn([sing URLByAppendingPathComponent:@"download-ane"], fullFiles);
+    standIn([sing URLByAppendingPathComponent:@"download-stems"], stemsFiles);
+    __block double least = 1, half = 0;
+    __block BOOL throughout = YES;
+    id watch = [NSNotificationCenter.defaultCenter addObserverForName:SGSingChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (store.downloading) least = MIN(least, store.progress), throughout &= [store.downloadText isEqualToString:both];
+        if (store.downloading && exists(full) && !exists(stems)) half = store.progress;
+    }];
+    SGSingDownloadModel();
+    runUntil(^BOOL { return !store.downloading; }, 30);
+    [NSNotificationCenter.defaultCenter removeObserver:watch];
+    CHECK(SGSingModelCurrentState() == SGSingModelReady && exists(full) && exists(stems) && !store.error, @"one download brings both models, one after the other (%@)", store.error ?: @"no error");
+    CHECK(least == 0 && half > 0.9 && throughout, @"its progress is both's (%.3f with the full model in) and it reads %@ throughout", half, both);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySingModel];
+    printf("%s\n", failures ? "FAILED" : "all passed");
+    return failures ? 1 : 0;
+}
+
 // Light chosen, with the full model and the old one on the iPhone (stood in by files of their sizes): the light model
 // downloads from its own folder and is the model; the launch's cleanup leaves it alone; switching back and forth needs
 // no download; removing the other model leaves the chosen one, and removing the chosen one leaves Sing/ empty.
@@ -168,6 +236,7 @@ int main(int argc, char **argv) {
         // The defaults outlive CFFIXED_USER_HOME's folder (cfprefsd keeps them): every check starts on the full model.
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySingModel];
         if (argc > 1 && !strcmp(argv[1], "dev")) return checkDev(sing);
+        if (argc > 1 && !strcmp(argv[1], "combined")) return checkCombined(sing);
         if (argc > 1 && !strcmp(argv[1], "light")) return checkLight(sing);
 
         if (argc > 1 && !strcmp(argv[1], "update")) return checkUpdate(sing);

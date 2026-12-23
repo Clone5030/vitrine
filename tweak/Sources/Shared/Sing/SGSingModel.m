@@ -1,6 +1,7 @@
 // The voice model on the phone (Sing.h): the one Voice model chooses (SGKeySingModel), the full separator-ane.mlmodelc,
 // the light separator-light.mlmodelc or Instruments' separator-stems.mlmodelc, each the five files of a compiled model,
-// in Application Support/Vitrine/Sing/ (210, 31 or 22 MB). Shared/ModelDownload/SGModelStore.m downloads, checks, keeps
+// in Application Support/Vitrine/Sing/ (210, 31 or 22 MB); or Combined, the full one and then Instruments', with no files
+// of its own. Shared/ModelDownload/SGModelStore.m downloads, checks, keeps
 // and removes them. On a FLEX build a copy put in Sing/dev/<folder> by hand comes first.
 //
 // The model Karaoke downloaded before (separator.mlmodelc, 489 MB, the same checkpoint with operations in float32 that
@@ -41,11 +42,15 @@ static const SGModelFile kStemsFiles[kFileCount] = {
     {@"weights/weight.bin", 21359424, "6bf4c786d6b21271b3da006954dde139a4702638a757693f96b1d2795a266430"},
 };
 
+// The voice taken out first, then the drums and the bass out of what is left.
+static const int kCombined[] = {SGSingModelFull, SGSingModelStems};
+
 // Indexed by SGSingModelKind. The full model's names are the ones it had before there was a choice.
 static const SGModelFiles kModels[] = {
     {@"separator-ane.mlmodelc", @"download-ane", @"spotifyglass.sing.downloadPaused", kFullFiles, kFileCount},
     {@"separator-light.mlmodelc", @"download-light", @"spotifyglass.sing.light.downloadPaused", kLightFiles, kFileCount},
     {@"separator-stems.mlmodelc", @"download-stems", @"spotifyglass.sing.stems.downloadPaused", kStemsFiles, kFileCount},
+    {.folder = @"separator-ane.mlmodelc with separator-stems.mlmodelc", .partCount = 2, .parts = kCombined},
 };
 // The old model's, checked by size only: it was checked as it came in.
 static const SGModelFile kOldFiles[] = {
@@ -101,24 +106,26 @@ SGSingModelState SGSingModelCurrentState(void) {
     return SGSingModelURL() ? SGSingModelReady : SGSingModelMissing;
 }
 
-NSURL *SGSingModelURL(void) {
+NSArray<NSURL *> *SGSingModelURLs(void) {
     SGModelStore *store = SGSingModels();
-    NSURL *url = store.url;
+    NSArray<NSURL *> *urls = store.urls;
     // The old model stands in for the full one alone: it is the full one's earlier export.
-    if (url || store.chosen != SGSingModelFull) return url;
+    if (urls || store.chosen != SGSingModelFull) return urls;
     static BOOL old;
     static NSUInteger known = NSUIntegerMax;
     if (known != store.generation) {
         known = store.generation;
         old = SGModelFilesIn(oldFolder(), kOldFiles, sizeof kOldFiles / sizeof kOldFiles[0]);
     }
-    return old ? oldFolder() : nil;
+    return old ? @[oldFolder()] : nil;
 }
+
+NSURL *SGSingModelURL(void) { return SGSingModelURLs().firstObject; }
 
 double SGSingModelProgress(void) { return SGSingModels().progress; }
 BOOL SGSingModelWaitingForNetwork(void) { return SGSingModels().waiting; }
 NSString *SGSingModelError(void) { return SGSingModels().error; }
-NSString *SGSingModelSizeText(void) { return SGSingModels().sizeText; }
+NSString *SGSingModelSizeText(void) { return SGSingModels().downloadText; }
 void SGSingDownloadModel(void) { [SGSingModels() download]; }
 void SGSingDownloadModelOverCellular(void) { [SGSingModels() downloadOverCellular]; }
 BOOL SGSingModelOverCellular(void) { return SGSingModels().overCellular; }

@@ -24,6 +24,8 @@ void SGModelAsk(NSString *title, NSString *message, NSString *action, BOOL destr
 - (NSString *)wordOf:(NSInteger)model;
 // An older model stands in for the chosen one, whose download reads as an update; NO by default.
 @property (nonatomic, readonly) BOOL update;
+// Localized, for a choice with some of its parts on the iPhone: which are missing. Nil by default.
+@property (nonatomic, readonly) NSString *partly;
 // What keeps the feature from running on this iPhone, nil by default.
 @property (nonatomic, readonly) NSString *missing;
 @property (nonatomic, readonly) NSString *downloadTitle;

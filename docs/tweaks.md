@@ -619,7 +619,10 @@ Shared:
                   separator-light.mlmodelc, 31 MB, more of the voice left in and the music dipping under it; Instruments is
                   SCNet, MIT, exported in float16 by harness/sing/export_stems.py: separator-stems.mlmodelc, 22 MB, which finds
                   the drums and the bass besides the vocals, so the page shows a level for each and for the rest of the song
-                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); all three from the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
+                  (SGSingSeparator tells from the name of a model's output which kind it is and which STFT it takes); Combined has no files of its own and
+                  runs two of them for each window, Best quality and then Instruments on what that leaves, so it has Instruments' levels,
+                  needs both downloads (232 MB, only the missing one fetched) and counts both models' time as the window's; the three from
+                  the same Hugging Face repo, each with its own pins, staging folder, resume data and paused
                   bytes; on a FLEX build a copy of the chosen one in Sing/dev/<its folder> comes first; a switch
                   stops a running download, keeping what came in, and Sing.x loads the chosen model at once, no
                   restart, or lets the old one go if the chosen one is not downloaded) downloaded and checked file by
@@ -630,7 +633,7 @@ Shared:
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
-                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
+                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined wanting both its models' room; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
                   in, in the background too, each load with a deadline and kept a minute after the mic goes off; the
                   Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), its first load after every install
@@ -693,7 +696,7 @@ Shared:
                   of its own, apart from the Karaoke mic, also for a user carried over from Spatial voice. Moved, a part's
                   middle is panned at equal power, the far ear up to 0.65 ms late and low-passed, louder near and quieter
                   far; under 150 Hz all but the voice stays in the middle. The Light and Best quality models give the voice
-                  alone, so the rest is one part, the band. The venues (Voice only, Studio, Club, Concert hall, Open air;
+                  alone, so the rest is one part, the band; Instruments and Combined give every part. The venues (Voice only, Studio, Club, Concert hall, Open air;
                   stored by number) are early reflections and a feedback delay network of Vitrine's own. Head tracking turns
                   the whole stage off HeadGestures' yaw and a front that follows the head (Recenter, 5 s unless set), and
                   stands down for iOS's own spatial audio, which the line under the drawing then says, as it does with
@@ -2015,11 +2018,11 @@ venue chosen, each part drawn and named in its own light and dragged to where it
 double-tapped back, moved by VoiceOver in steps, the listener (You) turning with AirPods; no name may cover a drawing or another name; under it one line, Put every part back once a part was moved; then its
 switch, a Status row only where something is wrong, Venue as pictures, Echo, Stereo width, Head tracking and
 Recenter where the iPhone reads headphone motion, the same Voice model card, and a link to Karaoke), a Voice model section (Shared/Sing/SGSingModelPicker.m on Shared/ModelDownload's card: Best quality,
-Light and Instruments on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
+Light, Instruments and Combined on a segmented control over one card for the chosen one, with what it is for, how clean it takes the
 voice out in three steps (no speed, which is not measured on an iPhone), its size, a button that reads Download, Pause,
 Use cellular, Resume, Update or Downloaded, its removal, and Remove the other models, with their size, while one not
 chosen, or the old model with the full one, is on the iPhone), With the lyrics (Your part: All vocals, First singer or Second singer;
-Keep backing vocals; Rest in long breaks), with Instruments chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
+Keep backing vocals; Rest in long breaks), with Instruments or Combined chosen a slider each for the drums, the bass and Other, Toggle from lyrics (the redesign's mic, on until switched off, issue #12),
 Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist, Artist in the title, which makes the title "Song · Artist" while a line is in the artist's row,

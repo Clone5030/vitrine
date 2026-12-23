@@ -18,7 +18,13 @@
 // [1, 3 * 4098, 88, 2], the vocals', the drums' and the bass's one after the other. Which of the two a model is, is read
 // from the name of its output.
 //
-// Two copies of the model can stand behind one separator: the CPU's, which it is made with, and a faster one (the
+// With two models (Combined) each window goes through both: the voice model takes the vocals out, and Instruments is given
+// the window less those, sample for sample, and finds the drums and the bass in it. They line up because both are given
+// the same kSGSingWindowFrames samples at 44.1 kHz and give back as many, whatever their STFTs: nothing is shifted,
+// resampled or kept from one window to the next between them. What Instruments still hears as vocals is left in the rest
+// of the song, so the four parts add up to it, and no vocals the first model found are in the other three.
+//
+// Two copies of the model, or of each, can stand behind one separator: the CPU's, which it is made with, and a faster one (the
 // Neural Engine's) handed over once it is loaded and warm, which then takes every window, in the background too. A
 // window the faster copy fails is done again on the CPU's, and the faster copy is not used again until another is
 // handed over (Sing.x drops it for the launch). The first windows on each copy are logged with their time.
@@ -56,8 +62,11 @@ typedef struct {
 @interface SGSingSeparator : NSObject
 // Nil `model` makes one that only does the STFT, for the harness.
 - (instancetype)initWithModel:(MLModel *)model;
-// The faster copy, already warm, and the name the log gives it; nil takes it away.
-- (void)setFastModel:(MLModel *)model named:(NSString *)name;
+// One model, or a voice model and then Instruments.
+- (instancetype)initWithModels:(NSArray<MLModel *> *)models;
+// The faster copy of each of its models, already warm, and the name the log gives it; nil takes them away.
+- (void)setFastModels:(NSArray<MLModel *> *)models named:(NSString *)name;
+// Of two models together: a window's time is both's, and the faster copies are in use, or failed, as a pair.
 - (SGSingSeparatorStats)stats;
 // The stems the model gives: 1, the vocals, or kSGSingMostStems.
 - (int)stems;

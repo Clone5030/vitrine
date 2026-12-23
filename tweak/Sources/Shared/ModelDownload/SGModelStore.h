@@ -1,6 +1,8 @@
 // Files that a feature runs on and the listener downloads by choice: Karaoke's voice models (Shared/Sing/SGSingModel.m)
 // and Vitrine DJ's song matches (Shared/VitrineDJ/SGDJMatches.m). A store has one or more models, of which one is
-// chosen, and downloads, keeps and removes each on its own. SGModelPicker.h is the card that shows it.
+// chosen, and downloads, keeps and removes each on its own. A choice can also be made of other models of the store, its
+// parts: it has no files of its own, is there when they all are, and downloads only the ones missing, one after the
+// other. SGModelPicker.h is the card that shows it.
 //
 // A model comes in file by file from its folder in the store's repo, each file kept only once its size and SHA-256
 // are the ones pinned in the code, and is then moved as a whole into Application Support/Vitrine/<store>/<folder>, which
@@ -25,6 +27,10 @@ typedef struct {
     NSString *__unsafe_unretained pausedKey;   // bytes a stopped download kept, for the row that offers to carry on
     const SGModelFile *files;                  // the big ones last, so the small ones fail first
     int count;
+    // For a choice made of others: how many, and their indexes in the store. It has no files, no staging and no pausedKey,
+    // and `folder` is what the log calls it.
+    int partCount;
+    const int *parts;
 } SGModelFiles;
 
 typedef NS_ENUM(NSInteger, SGModelState) {
@@ -52,15 +58,21 @@ typedef NS_ENUM(NSInteger, SGModelState) {
 // Another one chosen stops a running download, which keeps what came in for when its model is chosen again.
 @property (nonatomic) NSInteger chosen;
 - (NSString *)sizeTextOf:(NSInteger)model;
-// Whether every file of a model is there at its size. Any thread.
+// The indexes of the models that have files: the parts of a choice made of others, else the model itself.
+- (NSArray<NSNumber *> *)partsOf:(NSInteger)model;
+// Whether every file of a model, or of all its parts, is there at its size. Any thread.
 - (BOOL)isComplete:(NSInteger)model;
-// The bytes the models not chosen take on the iPhone, downloaded or partly, and their removal.
+// The bytes the models neither chosen nor a part of the choice take on the iPhone, downloaded or partly, and their removal.
 @property (nonatomic, readonly) long long otherBytes;
 - (void)removeOthers;
 
 // Everything below is about the chosen model.
 // Its folder, nil until it is downloaded. On a FLEX build a copy put in <store>/dev/<folder> by hand comes first, unchecked.
 @property (nonatomic, readonly) NSURL *url;
+// The same of each of its parts, in their order; one for a model of its own, nil until all are downloaded.
+@property (nonatomic, readonly) NSArray<NSURL *> *urls;
+// The parts not on the iPhone, a FLEX build's copies counted as there.
+@property (nonatomic, readonly) NSArray<NSNumber *> *missing;
 @property (nonatomic, readonly) SGModelState state;
 @property (nonatomic, readonly) BOOL downloading;
 @property (nonatomic, readonly) double progress;   // 0 to 1
@@ -74,10 +86,13 @@ typedef NS_ENUM(NSInteger, SGModelState) {
 // The last download's failure, nil when there was none. Too little free space is one: the download does not start then.
 @property (nonatomic, readonly) NSString *error;
 @property (nonatomic, readonly) NSString *sizeText;
+// The size of what the running download brings, or the next one would: the whole model, or a choice's missing parts.
+@property (nonatomic, readonly) NSString *downloadText;
 - (void)download;
 // Over cellular and Low Data Mode networks too, which it otherwise waits out; for this launch.
 - (void)downloadOverCellular;
 - (void)cancel;
+// The model with all its parts, or what came in of the ones missing while any is.
 - (void)remove;
 @end
 

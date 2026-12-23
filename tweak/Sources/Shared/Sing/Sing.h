@@ -25,7 +25,9 @@
 // the same repo's separator-light.mlmodelc: the vocals of HiDolen's Mini-BS-RoFormer-18M (MIT), exported in float16
 // by harness/sing/export_light.py with the same input and output, smaller and less clean. Or Instruments,
 // separator-stems.mlmodelc: SCNet (starrytong, MIT), exported by harness/sing/export_stems.py, which gives the drums and
-// the bass besides the vocals, so the page has a level for each of them and for the rest.
+// the bass besides the vocals, so the page has a level for each of them and for the rest. Or Combined, both of the
+// first and the last: the full model takes the vocals out and Instruments splits what is left, which finds every part
+// better than Instruments alone and runs two models for each window.
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
@@ -45,7 +47,7 @@ BOOL SGSingButtonShown(void);
 // The vocals' level, 0 (gone) through 1 (as the song has them) to 2 (the vocals alone) at the slider's top.
 #define SGKeySingLevel @"spotifyglass.sing.level"
 // The drums', the bass's and everything else's levels, 0 (gone) to 1 (as the song has them, until set), which only the
-// Instruments model can tell apart: with another they are kept and do nothing.
+// Instruments model, alone or in Combined, can tell apart: with another they are kept and do nothing.
 #define SGKeySingDrums @"spotifyglass.sing.drums"
 #define SGKeySingBass @"spotifyglass.sing.bass"
 #define SGKeySingOther @"spotifyglass.sing.other"
@@ -117,7 +119,7 @@ void SGSetSingOn(BOOL on);
 BOOL SGSingRuns(void);
 float SGSingLevel(void);
 void SGSetSingLevel(float level);
-// An instrument's level by its key, 1 unless the Instruments model is chosen; and stored and heard at once.
+// An instrument's level by its key, 1 unless the chosen model gives the instruments; and stored and heard at once.
 float SGSingInstrument(NSString *key);
 void SGSetSingInstrument(NSString *key, float level);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
@@ -196,6 +198,7 @@ typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
     SGSingModelStems,   // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
+    SGSingModelCombined,   // the full one, then Instruments on what it leaves: both files, 232 MB
 };
 // The store under everything below (Shared/ModelDownload/SGModelStore.h).
 SGModelStore *SGSingModels(void);
@@ -228,7 +231,7 @@ long long SGSingModelPausedBytes(void);
 // The last download's failure, nil when there was none (too little free space among them: the download does not
 // start then).
 NSString *SGSingModelError(void);
-// The download's size, for the row that offers it.
+// The download's size, for the row that offers it: only what is missing, for Combined with one of its two there.
 NSString *SGSingModelSizeText(void);
 void SGSingDownloadModel(void);
 void SGSingCancelModelDownload(void);
@@ -237,6 +240,8 @@ void SGSingDeleteModel(void);
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
 // Support/Vitrine/Sing/dev/<separator-ane, separator-light or separator-stems>.mlmodelc by hand comes first, unchecked.
 NSURL *SGSingModelURL(void);
+// The folders of all the models the choice runs, in the order they run: the one above, and Combined's second.
+NSArray<NSURL *> *SGSingModelURLs(void);
 // The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
 // That update downloading (SGSingModelProgress and the rest say how far).

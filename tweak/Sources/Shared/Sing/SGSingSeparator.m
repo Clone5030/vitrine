@@ -45,6 +45,9 @@ static MLMultiArray *inputOver(float *spectrum, const Format *format, NSError **
 }
 // This many windows on each copy are logged with their time.
 static const unsigned long long kLoggedWindows = 5;
+// With two models, their times are logged this often, in seconds, over at most this many windows.
+static const double kTimesEvery = 60;
+enum { kMostTimes = 128 };
 
 const char *SGSingThermalName(void) {
     switch (NSProcessInfo.processInfo.thermalState) {
@@ -85,6 +88,14 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     float _padded[kMostPadded], _sum[kMostPadded];
     float _real[kMostFFT / 2], _imag[kMostFFT / 2], _outReal[kMostFFT / 2], _outImag[kMostFFT / 2];
     float *_spectrum, *_answer;     // the window's spectrum, and the stems' one after the other
+    // With two models: the one that takes what this one leaves, what that is, and whose copies the log names.
+    SGSingSeparator *_next;
+    float *_left[2];
+    NSString *_owner;
+    // The worker's: each window's time in Core ML since the last line of them, and with two models in all.
+    double _times[kMostTimes], _both[kMostTimes];
+    int _timed, _timedFast;
+    CFAbsoluteTime _timesSince;
 }
 
 - (instancetype)initWithModel:(MLModel *)model {
@@ -109,8 +120,18 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     return self;
 }
 
+- (instancetype)initWithModels:(NSArray<MLModel *> *)models {
+    if (!(self = [self initWithModel:models[0]]) || models.count == 1) return self;
+    _next = [[SGSingSeparator alloc] initWithModel:models[1]];
+    for (int c = 0; c < 2; c++) _left[c] = malloc(kSGSingWindowFrames * sizeof(float));
+    if (!_next || !_left[0] || !_left[1]) return nil;
+    _owner = @"voice model's ";
+    _next->_owner = @"Instruments model's ";
+    return self;
+}
+
 - (int)stems {
-    return _format->stems;
+    return _next ? _next.stems : _format->stems;
 }
 
 - (void)dealloc {
@@ -118,6 +139,7 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     if (_forward) vDSP_DFT_DestroySetup(_forward);
     free(_spectrum);
     free(_answer);
+    for (int c = 0; c < 2; c++) free(_left[c]);
 }
 
 #pragma mark - the STFT
@@ -236,9 +258,10 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
     return ok;
 }
 
-- (void)setFastModel:(MLModel *)model named:(NSString *)name {
+- (void)setFastModels:(NSArray<MLModel *> *)models named:(NSString *)name {
+    if (_next) [_next setFastModels:models ? @[models[1]] : nil named:name];
     os_unfair_lock_lock(&_lock);
-    _fast = model;
+    _fast = models[0];
     _fastName = name;
     _stats.fastFailed = false;
     _stats.windows[1] = 0;
@@ -250,6 +273,13 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
     os_unfair_lock_lock(&_lock);
     SGSingSeparatorStats stats = _stats;
     os_unfair_lock_unlock(&_lock);
+    if (_next) {
+        SGSingSeparatorStats next = [_next stats];
+        for (int copy = 0; copy < 2; copy++) stats.averageMS[copy] += next.averageMS[copy];
+        stats.fallbacks += next.fallbacks;
+        stats.fast &= next.fast;
+        stats.fastFailed |= next.fastFailed;
+    }
     return stats;
 }
 
@@ -296,12 +326,53 @@ static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeaturePro
     _stats.averageMS[copy] = n == 1 ? ms : _stats.averageMS[copy] * 0.8 + ms * 0.2;
     _stats.fast = copy == 1;
     os_unfair_lock_unlock(&_lock);
+    if (_timed < kMostTimes) _times[_timed++] = ms, _timedFast += copy;
+    if (_owner) name = [_owner stringByAppendingString:name];
     if (n <= kLoggedWindows) SGLog(@"sing: window %llu on the %@ copy took %.0f ms (1750 ms keeps up), thermal state %s", n, name, ms, SGSingThermalName());
     if (n == kLoggedWindows) SGLog(@"sing: memory after %llu windows on the %@ copy: %@", n, name, SGSingMemoryText());
 }
 
+// "median 240 ms, slowest 310 ms" of `count` times, which it sorts.
+static NSString *timesText(double *times, int count) {
+    if (!count) return @"none";
+    vDSP_vsortD(times, count, 1);
+    return [NSString stringWithFormat:@"median %.0f ms, slowest %.0f ms", (times[(count - 1) / 2] + times[count / 2]) / 2, times[count - 1]];
+}
+
+// With two models, the last minute's times of each and of both, for a phone's log.
+- (void)logTimesSince:(CFAbsoluteTime)began {
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    int count = _next->_timed;
+    if (count) _both[count - 1] = (now - began) * 1000;
+    if (!_timesSince) _timesSince = now;
+    if (now - _timesSince < kTimesEvery) return;
+    SGLog(@"sing: Combined over %.0f s, %d windows (1750 ms keeps up): the voice model %@ (%d of them on the Neural Engine), Instruments %@ (%d), both with the work around them %@; "
+          @"%@, thermal state %s", now - _timesSince, count, timesText(_times, _timed), _timedFast, timesText(_next->_times, count), _next->_timedFast,
+          timesText(_both, count), SGSingMemoryText(), SGSingThermalName());
+    _timed = _timedFast = _next->_timed = _next->_timedFast = 0;
+    _timesSince = now;
+}
+
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error {
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    if (![self runLeft:left right:right error:error]) return NO;
+    [self synthesize:_answer left:vocalsLeft right:vocalsRight];
+    if (!_next) return YES;
+    const float *const song[2] = {left, right};
+    float *const vocals[2] = {vocalsLeft, vocalsRight};
+    for (int c = 0; c < 2; c++) {
+        // One value that is not finite would spoil the next model's whole window.
+        for (int i = 0; i < kSGSingWindowFrames; i++) if (!isfinite(vocals[c][i])) vocals[c][i] = 0;
+        vDSP_vsub(vocals[c], 1, song[c], 1, _left[c], 1, kSGSingWindowFrames);
+    }
+    if (![_next runLeft:_left[0] right:_left[1] error:error]) return NO;
+    [self logTimesSince:began];
+    return YES;
+}
+
+// The model's answer for a window, on the faster copy or else the CPU's.
+- (BOOL)runLeft:(const float *)left right:(const float *)right error:(NSError **)error {
     if (!_model) return NO;
     [self analyzeLeft:left right:right into:_spectrum];
     MLDictionaryFeatureProvider *features = [[MLDictionaryFeatureProvider alloc] initWithDictionary:@{kInput: _input} error:error];
@@ -315,7 +386,6 @@ static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeaturePro
         NSError *fastError;
         if (predict(fast, _format, features, _answer, &fastError)) {
             [self count:1 took:CFAbsoluteTimeGetCurrent() - began named:fastName];
-            [self readStem:0 left:vocalsLeft right:vocalsRight];
             return YES;
         }
         os_unfair_lock_lock(&_lock);
@@ -328,11 +398,14 @@ static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeaturePro
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (!predict(_model, _format, features, _answer, error)) return NO;
     [self count:0 took:CFAbsoluteTimeGetCurrent() - began named:@"CPU"];
-    [self readStem:0 left:vocalsLeft right:vocalsRight];
     return YES;
 }
 
 - (void)readStem:(int)stem left:(float *)left right:(float *)right {
+    if (_next) {
+        [_next readStem:stem left:left right:right];
+        return;
+    }
     [self synthesize:_answer + floatsOf(_format) * stem left:left right:right];
 }
 

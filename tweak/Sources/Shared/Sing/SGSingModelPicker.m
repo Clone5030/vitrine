@@ -13,7 +13,7 @@ static BOOL untestedChip(void) {
 @implementation SGSingModelPicker
 
 - (instancetype)initWithChange:(void (^)(void))changed {
-    return [super initWithStore:SGSingModels() titles:@[@"Best quality", @"Light", @"Instruments"] name:@"Voice model" changed:changed];
+    return [super initWithStore:SGSingModels() titles:@[@"Best quality", @"Light", @"Instruments", @"Combined"] name:@"Voice model" changed:changed];
 }
 
 // With the old model, its update reads as the model's download, worded as an update.
@@ -22,17 +22,26 @@ static BOOL untestedChip(void) {
 
 - (NSString *)summaryOf:(NSInteger)model {
     return SGL(model == SGSingModelFull ? @"The full model, for recent iPhones"
+               : model == SGSingModelCombined ? @"Best quality takes the voice out, then Instruments splits the rest. Uses the most battery"
                : model == SGSingModelStems ? _instrumentsLine ?: @"Also separates the drums and the bass, each with its own slider"
                : @"A small model for older iPhones. The music dips under the voice");
 }
 
-// The vocals on the same 50 songs: 11.62 dB for the full model, 9.15 for Instruments (harness/sing/README.md);
-// the light one scored under the full one on speech and was heard to be well under. A rank, not a measure, so
-// three steps. No speed: none of them is timed on an iPhone but Light, which was no faster than the full one.
+// The vocals on the same 50 songs: 11.62 dB for the full model, whose vocals Combined's are, 9.15 for Instruments
+// (harness/sing/README.md); the light one scored under the full one on speech and was heard to be well under. A rank,
+// not a measure, so three steps. No speed: none of them is timed on an iPhone but Light, which was no faster than the full one.
 - (NSString *)meterTitle { return SGL(@"Voice removal"); }
-- (NSInteger)stepsOf:(NSInteger)model { return model == SGSingModelFull ? 3 : model == SGSingModelStems ? 2 : 1; }
+- (NSInteger)stepsOf:(NSInteger)model { return model == SGSingModelFull || model == SGSingModelCombined ? 3 : model == SGSingModelStems ? 2 : 1; }
 - (NSString *)wordOf:(NSInteger)model {
-    return SGL(model == SGSingModelFull ? @"Cleanest" : model == SGSingModelStems ? @"Clean" : @"Least clean");
+    return SGL([self stepsOf:model] == 3 ? @"Cleanest" : model == SGSingModelStems ? @"Clean" : @"Least clean");
+}
+
+// Combined with one of its two models on the iPhone: the one it waits for.
+- (NSString *)partly {
+    NSArray<NSNumber *> *missing = self.store.missing;
+    if (self.store.chosen != SGSingModelCombined || missing.count != 1) return nil;
+    BOOL full = missing.firstObject.integerValue == SGSingModelFull;
+    return [NSString stringWithFormat:SGL(@"Still needs %@ · %@"), SGL(full ? @"Best quality" : @"Instruments"), self.store.downloadText];
 }
 
 - (NSString *)downloadTitle {
@@ -44,9 +53,9 @@ static BOOL untestedChip(void) {
 - (NSString *)downloadMessageAfter:(NSString *)failure {
     NSString *message = [NSString stringWithFormat:SGL(@"%@%@%@ from Hugging Face. It waits for Wi-Fi unless you let it use cellular. It stays on this iPhone, and no audio leaves it."),
                          failure, self.update ? SGL(@"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
-                         self.store.sizeText];
+                         self.store.downloadText];
     if (!untestedChip()) return message;
-    return [message stringByAppendingString:SGL(self.store.chosen != SGSingModelFull
+    return [message stringByAppendingString:SGL([self stepsOf:self.store.chosen] < 3
         ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with a small model."
         : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.")];
 }
@@ -55,6 +64,9 @@ static BOOL untestedChip(void) {
 - (NSString *)removeName { return SGL(@"Remove voice model"); }
 - (NSString *)removeTitle { return SGL(@"Remove the voice model?"); }
 - (NSString *)removeMessage {
+    if (self.store.chosen == SGSingModelCombined) {
+        return [NSString stringWithFormat:SGL(@"It removes both Best quality and Instruments and frees %@. Karaoke needs them again for Combined."), SGSingModelInUseSizeText()];
+    }
     return [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()];
 }
 - (NSString *)othersName { return SGL(@"Remove the other models"); }

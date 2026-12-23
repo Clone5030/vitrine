@@ -105,6 +105,7 @@ second apart over 30 seconds.
     ./build.sh && ./check.sh                                                (the same without a model, side by side: 90 s)
     ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
+    ./build.sh && build/sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]   (Combined scored beside Instruments)
 
 `uv run harness/sing/export_stems.py <out dir>` downloads the checkpoint and writes the `separator-stems.mlmodelc` that
 `stems` takes. It also plays the song through the engine and compares the loudness the Stage page's lights read, a tenth of
@@ -245,7 +246,7 @@ engine fell behind and its score failed: as on the iPhone (2-3.5 s a window), th
 
 ### The Instruments model
 
-The Karaoke page's Voice model offers three models. Best quality (`separator-ane.mlmodelc`, 210 MB, the default) and Light
+The Karaoke page's Voice model offers three models, and Combined, which runs two of them (below). Best quality (`separator-ane.mlmodelc`, 210 MB, the default) and Light
 (`separator-light.mlmodelc`, 31 MB) find the vocals alone. Instruments (`separator-stems.mlmodelc`, 22 MB) also finds the drums and the bass, so the page can show a
 level for each of them and for the rest, which is what the song is without the three. The app downloads it from
 huggingface.co/My-Name-Is-Jeff/vitrine-sing, as it does the others. It is SCNet's base model (starrytong/SCNet, MIT) with the MUSDB18-HQ
@@ -265,6 +266,28 @@ Best quality's vocals score 11.62 on the same tracks, 2.5 dB more, so it is the 
 The table comes from a Python copy of the app's processing; `build/sing stems` scores within 0.01 dB of it on the track
 checked. Not measured on an iPhone, where a window must be done before the
 next one starts, in 1.75 s.
+
+### Combined
+
+Combined runs Best quality on each window and gives Instruments the window less the vocals it found. The vocals are Best
+quality's, the drums and the bass Instruments', and the rest is the song without the three, so the four add up to it.
+Both models get the same 88200 samples at 44.1 kHz and return as many, so the parts line up sample for sample whatever
+their STFTs; at 48 kHz the window is converted once before the first and each part once after the last. Vocals that only
+Instruments hears stay in the rest.
+
+`build/sing combined` checks this on two stand-in models, at 44.1 and 48 kHz: noise through either comes back in place,
+each part alone is its own tone, the four add up to the song, none of the first model's vocals is left with them at 0,
+and a window's time is both models'. `build/sing both` runs the real two on a song with known parts (`vocals.wav`,
+`drums.wav`, `bass.wav`, `other.wav`). On one 6.8 s MUSDB18 preview on the CPU (2026-12-23), the song without the part,
+in dB:
+
+| | vocals | drums | bass | rest |
+|---|---|---|---|---|
+| Instruments | 15.58 | 10.94 | 8.27 | 9.29 |
+| Combined | 17.09 | 11.06 | 8.38 | 9.42 |
+
+Its speed and heat on an iPhone are not measured. With Combined the log has a line at most once a minute, `sing: Combined
+over`, with the median and slowest time of each model, the memory and the thermal state.
 
 ### How often a window starts
 
