@@ -1,0 +1,260 @@
+// How often a song without lyrics is asked for: the tweak's own KaraokeSource.x with a reader of its lines, on the Mac.
+// READER=line is LockScreenLyrics.x, READER=artwork is LyricsArtwork.x, and READER=inside asks from inside the
+// notification that a look ended, as LiveActivity.x and LockScreenAddonLyrics.x do. The player, the sources and
+// Spotify's server are this file's, so nothing plays and nothing leaves the Mac. Exits 1 on any failure.
+#import <MediaPlayer/MediaPlayer.h>
+#import <objc/runtime.h>
+#import "Core/SGCore.h"
+#import "Headers/SPTPlayer.h"
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/LocalFiles/LocalFiles.h"
+#import "Shared/LocalFiles/LocalLyrics.h"
+#import "Shared/LockScreenLyrics/LockScreenLyrics.h"
+#import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
+#import "Shared/Player/NowPlayingExtras.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Sing/Sing.h"
+
+static BOOL reader(NSString *name) { return [@(getenv("READER") ?: "") isEqualToString:name]; }
+
+#pragma mark - the system, underneath
+
+static NSDictionary *sg_system;   // what the system was last given
+
+__attribute__((constructor)) static void underneath(void) {
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{SGKeyLockScreenLyrics: @(reader(@"line"))}];
+    Class center = MPNowPlayingInfoCenter.class;
+    class_replaceMethod(center, @selector(setNowPlayingInfo:), imp_implementationWithBlock(^(id self, NSDictionary *info) { sg_system = info; }), "v@:@");
+    class_replaceMethod(center, @selector(nowPlayingInfo), imp_implementationWithBlock(^(id self) { return sg_system; }), "@@:");
+}
+
+static NSDictionary *sg_artwork;
+void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) { sg_artwork = extras; }
+
+#pragma mark - the player
+
+@implementation SPTPlayerTrack {
+@public
+    NSString *_title;
+}
+- (NSString *)trackTitle { return _title; }
+- (id)URI { return [@"spotify:track:" stringByAppendingString:_title]; }
+@end
+
+@implementation SPTPlayerState {
+@public
+    SPTPlayerTrack *_track;
+    CFAbsoluteTime _since;
+}
+- (SPTPlayerTrack *)track { return _track; }
+- (BOOL)isPaused { return NO; }
+- (double)position { return CFAbsoluteTimeGetCurrent() - _since; }
+- (double)playbackSpeed { return 1; }
+@end
+
+// KaraokeSource.x hooks this one's -state, and the loader's callbacks below.
+@interface SPTEsperantoPlayer : NSObject
+@end
+static SPTPlayerState *sg_state;
+@implementation SPTEsperantoPlayer
+- (SPTPlayerState *)state { return sg_state; }
+@end
+
+static NSMutableArray<id<SGPlayerStateObserver>> *sg_observers;
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
+    if (!sg_observers) sg_observers = [NSMutableArray array];
+    [sg_observers addObject:observer];
+}
+SPTPlayerState *SGPlayerState(void) { return sg_state; }
+NSString *SGURIString(id uri) { return uri; }
+
+#pragma mark - the sources and Spotify's server
+
+static NSInteger sg_asked;                       // looks at the sources
+static NSArray<SGKaraokeLine *> *sg_answer;      // what they have, nil for nothing
+
+@implementation SGLyricsResult
+@end
+@implementation SGLyricsQuery
+@end
+
+// Comes back later on the main queue, as LyricsSources.m does with an answer it kept.
+void SGLyricsFetch(NSString *track, void (^done)(SGLyricsResult *result)) {
+    sg_asked++;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGLyricsResult *result = sg_answer ? [SGLyricsResult new] : nil;
+        result.karaokeLines = sg_answer;
+        done(result);
+    });
+}
+
+static NSInteger sg_spotifyAsked;
+// Every request of the process ends here.
+@interface HarnessServer : NSURLProtocol
+@end
+@implementation HarnessServer
++ (BOOL)canInitWithRequest:(NSURLRequest *)request { return YES; }
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
+- (void)startLoading {
+    dispatch_async(dispatch_get_main_queue(), ^{ sg_spotifyAsked++; });
+    NSMutableArray *lines = [NSMutableArray array];
+    for (NSInteger i = 0; i < 40; i++) [lines addObject:@{@"startTimeMs": [@(i * 1000) stringValue], @"words": @"la la la la"}];
+    NSData *body = [NSJSONSerialization dataWithJSONObject:@{@"lyrics": @{@"syncType": @"LINE_SYNCED", @"lines": lines}} options:0 error:nil];
+    [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200 HTTPVersion:nil headerFields:nil]
+          cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    [self.client URLProtocol:self didLoadData:body];
+    [self.client URLProtocolDidFinishLoading:self];
+}
+- (void)stopLoading {}
+@end
+
+@interface SPTDataLoaderService : NSObject
+@end
+@implementation SPTDataLoaderService
+- (void)URLSession:(NSURLSession *)session dataTask:(id)task didReceiveData:(NSData *)data {}
+- (void)URLSession:(NSURLSession *)session task:(id)task didCompleteWithError:(NSError *)error {}
+@end
+@interface HarnessTask : NSObject
+@property (nonatomic, strong) NSURLRequest *currentRequest;
+@end
+@implementation HarnessTask
+@end
+
+// Spotify's first request of the launch: from here on there is something to ask its server with.
+static void spotifyAsks(void) {
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://spclient.invalid/other"]];
+    [request setValue:@"harness" forHTTPHeaderField:@"authorization"];
+    HarnessTask *task = [HarnessTask new];
+    task.currentRequest = request;
+    [[SPTDataLoaderService new] URLSession:NSURLSession.sharedSession dataTask:(id)task didReceiveData:NSData.data];
+}
+
+#pragma mark - what the rest of the tweak says
+
+NSNotificationName const SGLocalFileEditsDidChangeNotification = @"harness.edits", SGImportedLRCDidChangeNotification = @"harness.lrc";
+NSString *const SGLyricsOwnRequestKey = @"harness.own";
+BOOL SGLyricsEnabled(void) { return YES; }
+BOOL SGRedesignedUI(void) { return NO; }
+SGLockArtwork SGLockScreenArtwork(void) { return reader(@"artwork") ? SGLockArtworkLyrics : SGLockArtworkOff; }
+BOOL SGLockCoverLyricsWanted(void) { return NO; }
+BOOL SGLockCoverLyricsPicked(void) { return NO; }
+void SGLockMotionShowPlain(BOOL plain) {}
+CGFloat SGMotionPixels(void) { return 320; }
+BOOL SGLocalFileIs(NSString *uri) { return NO; }
+NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
+NSString *SGLocalFileLyricsKey(NSString *uri) { return nil; }
+SGLyricsResult *SGImportedLRCFor(NSString *track, NSString *title, NSString *artist) { return nil; }
+SGLyricsProvider *SGLyricsProviderFor(NSString *key) { return nil; }
+void SGLyricsPrefetch(NSString *track) {}
+id SGLyricsKeptAnswer(NSString *track) { return nil; }
+void SGLyricsRestoreKept(NSString *track, id kept) {}
+void SGLyricsSetCredit(NSString *track, NSString *credit) {}
+void SGLyricsNotesEmptied(void) {}
+BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) { return error != nil; }
+NSString *SGLyricsTranslationLanguage(void) { return nil; }
+void SGLyricsSyncSavedTranslationOnce(NSString *track, NSArray<SGKaraokeLine *> *lines) {}
+void SGMusixmatchTranslations(NSString *track, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine)) {}
+NSArray<SGKaraokeLine *> *SGMusixmatchTranslatedLines(NSArray<SGKaraokeLine *> *lines, NSDictionary<NSString *, NSString *> *byLine) { return nil; }
+BOOL SGPixieOfflineLyricsOn(void) { return NO; }
+BOOL SGPixieSavedLines(NSString *track, void (^done)(NSArray<SGKaraokeLine *> *lines, NSString *provider)) { return NO; }
+BOOL SGSingOn(void) { return NO; }
+double SGSingHeldLead(void) { return 0; }
+double SGSingLeadOf(SPTPlayerState *state) { return 0; }
+
+#pragma mark - checks
+
+static int failures;
+
+static void check(BOOL ok, NSString *what) {
+    printf("  %s %s\n", ok ? "ok  " : "FAIL", what.UTF8String);
+    fflush(stdout);
+    if (!ok) failures++;
+}
+
+static void pass(NSTimeInterval seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+
+static NSArray<SGKaraokeLine *> *song(void) {
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    for (NSInteger i = 0; i < 40; i++) {
+        [starts addObject:@(i * 1000)];
+        [texts addObject:@"la la la la"];
+    }
+    return SGKaraokeEstimatedLines(starts, texts);
+}
+
+static void play(NSString *title) {
+    SPTPlayerTrack *track = [SPTPlayerTrack new];
+    track->_title = title;
+    SPTPlayerState *state = [SPTPlayerState new];
+    state->_track = track;
+    state->_since = CFAbsoluteTimeGetCurrent();
+    sg_state = state;
+    sg_asked = 0;
+    sg_answer = nil;
+    [[SPTEsperantoPlayer new] state];
+    for (id<SGPlayerStateObserver> observer in sg_observers) [observer playerStateDidChange:state];
+    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = @{MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: @"Artist",
+        MPNowPlayingInfoPropertyElapsedPlaybackTime: @0, MPNowPlayingInfoPropertyPlaybackRate: @1};
+    if (reader(@"inside")) SGKaraokeRequestLyrics(title);
+}
+
+// The reader has the song's lines on the lock screen.
+static BOOL shown(void) {
+    if (reader(@"line")) return [sg_system[MPMediaItemPropertyArtist] hasPrefix:@"la"];
+    if (reader(@"artwork")) return sg_artwork != nil;
+    return SGKaraokeLinesForTrack(SGKaraokePlayingTrack()).count > 0;
+}
+
+int main(void) {
+    @autoreleasepool {
+        printf("%s\n", getenv("READER"));
+        [NSURLProtocol registerClass:HarnessServer.class];
+        SPTEsperantoPlayer *player = [SPTEsperantoPlayer new];
+        [player state];
+        if (SGKaraokePlayer() != player) {
+            printf("  KaraokeSource.x did not catch the player\n");
+            return 1;
+        }
+        if (reader(@"inside")) {
+            [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+                NSString *track = SGKaraokePlayingTrack();
+                if (!SGKaraokeLinesForTrack(track) && !SGKaraokeLooking(track)) SGKaraokeRequestLyrics(track);
+            }];
+        }
+        BOOL again = !reader(@"inside");   // whether the reader looks again by itself
+
+        play(@"none");
+        pass(2);
+        check(sg_asked == 1, [NSString stringWithFormat:@"a song without lyrics is asked for once at first: %ld in 2 s", (long)sg_asked]);
+        pass(4);
+        check(sg_asked == (again ? 2 : 1), [NSString stringWithFormat:@"%@: %ld in 6 s", again ? @"and once more after 5 s" : @"and not again unasked", (long)sg_asked]);
+
+        if (again) {
+            play(@"back");
+            pass(1);
+            sg_answer = song();
+            pass(4.5);
+            check(shown(), [NSString stringWithFormat:@"lines the sources have by the next look are shown: %ld looks", (long)sg_asked]);
+        }
+
+        play(@"late");
+        pass(0.5);
+        BOOL before = shown();
+        SGKaraokeKeepLines(@"late", song());
+        pass(0.1);
+        check(!before && shown(), @"lines that come in between looks are shown at once");
+
+        play(@"headers");
+        pass(0.5);
+        before = shown();
+        spotifyAsks();
+        pass(0.3);
+        check(!before && shown() && sg_spotifyAsked == 1,
+              [NSString stringWithFormat:@"Spotify is asked as soon as it can be, and its lines are shown: %ld requests", (long)sg_spotifyAsked]);
+    }
+    printf(failures ? "  FAILED: %d\n" : "  all passed\n", failures);
+    return failures ? 1 : 0;
+}

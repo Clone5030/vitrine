@@ -194,7 +194,8 @@ BOOL SGKaraokeLooking(NSString *trackID);
 // `use` runs at once when one has been seen, else with the first. Never logged or stored. Main queue.
 void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers));
 // Asks spclient for a track's lyrics once, with the headers of Spotify's own requests, for when no
-// page of Spotify's has asked for them, e.g. with the app in the background.
+// page of Spotify's has asked for them, e.g. with the app in the background. May be called from inside
+// SGKaraokeLinesKeptNotification: a track nothing was found for is not looked up again for a few seconds.
 void SGKaraokeRequestLyrics(NSString *trackID);
 // Whether lyrics are caught and kept in this launch: something read them when Spotify started.
 BOOL SGKaraokeRuns(void);
