@@ -33,3 +33,6 @@ void SGRHoldClear(UIView *view) {}
 void SGRLibraryWash(UIView *page, UIView *header) {}
 void SGRWatchLibraryCreateMenu(UIView *source) {}
 void SGRWatchLegacyLibraryCreateDropdown(UIView *source) {}
+
+// Theme/LookPages.x: the Standard app look, which leaves the header as it is.
+void SGRLookDressHeader(UIView *header) {}

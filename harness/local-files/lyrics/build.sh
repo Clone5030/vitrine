@@ -11,9 +11,9 @@ SRC=$(cd "$HERE/../../../tweak/Sources" && pwd)
 OUT="$HERE/../build/lyrics"   # harness/*/build/ is ignored
 rm -rf "$OUT/LocalLyricsHarness.app"; mkdir -p "$OUT/LocalLyricsHarness.app" "$OUT/shots"
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -Wall -Werror \
+xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -Wall -Werror -Wno-deprecated-declarations \
     -I"$SRC" -isysroot "$SDK" \
-    "$HERE/main.m" "$HERE/../../scene.m" "$SRC/Native/LocalFiles/LocalLyricsPage.m" \
+    "$HERE/main.m" "$HERE/../../app-stubs.m" "$HERE/../../scene.m" "$SRC/Native/LocalFiles/LocalLyricsPage.m" \
     "$SRC/Shared/LocalFiles/LocalLyricsPage.m" "$SRC/Shared/LocalFiles/LocalLyrics.m" "$SRC/Shared/LocalFiles/LocalFiles.m" "$SRC/Shared/LyricsSources/SGTTML.m" \
     "$SRC/Shared/Lyrics/KaraokeTiming.m" "$SRC/Shared/Lyrics/KaraokeBody.m" "$SRC/Shared/AdBlock/Protobuf.m" \
     "$SRC/Settings/SGPage.m" "$SRC/Settings/SGPageStyle.m" "$SRC/Settings/SGRestartBar.m" "$SRC/Core/SGGlass.m" "$SRC/Core/SGLegacyGlass.m" "$SRC/Core/SGGlassTouch.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGViewTree.m" "$SRC/Core/SGUIMode.m" \

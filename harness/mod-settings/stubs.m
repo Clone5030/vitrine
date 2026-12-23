@@ -128,3 +128,10 @@ void SGLockScreenStarWillChange(void) {}
 CGRect SGRNowPlayingRowIn(UIView *host) {
     return SGRedesignedUI() ? CGRectInset(host.bounds, 21, 0) : CGRectNull;
 }
+
+// Shared/Gestures/TapActionsSettings.m, a page like those above, and the two tab bars its row lists: no bar runs here.
+UIViewController *SGTapActionsSettingsPage(NSArray<NSDictionary *> *tabs, void (^changed)(void)) { return blank(@"SGTapActionsSettingsPage"); }
+NSArray<NSDictionary *> *SGNavbarShownTabs(void) { return @[]; }
+NSArray<NSDictionary *> *SGRNavbarShownTabs(void) { return @[]; }
+void SGRefreshTabBar(void) {}
+void SGRRefreshTabBar(void) {}

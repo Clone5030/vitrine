@@ -112,3 +112,10 @@ void SGTapPerform(NSString *place, SGTapKind kind) { SGLog(@"taps: %@ on %@", ki
 void SGTapHeld(NSString *place) { SGTapPerform(place, SGTapHold); }
 void SGTapSpeak(UIView *view, NSString *place) {}
 BOOL SGVitrineDJOn(void) { return YES; }
+
+// Settings/SGPageStyle.m: the mod's pages follow the now playing bar, and the harness shows none.
+CGFloat (^SGPlayerBarDrop)(void) = nil;
+void SGPlayerBarMoved(void) {}
+
+// Kit/SGRSideways.m: the app does not turn on its side, as by default.
+BOOL SGRSideways(UIView *view) { return NO; }
