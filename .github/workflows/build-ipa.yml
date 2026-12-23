@@ -3,9 +3,10 @@ name: Build IPA from your own Spotify IPA
 on:
   workflow_dispatch:
     inputs:
-      ipa_url:
-        description: "Direct link to a decrypted Spotify IPA"
-        required: true
+      telemetry_url:
+        description: "Debug report address (optional)"
+        required: false
+        default: ""
         type: string
       pixie:
         description: "Build in Pixie, the download manager (see docs/pixie.md)"
@@ -38,31 +39,41 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
+      - name: Check private build configuration
+        env:
+          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
+          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+        run: |
+          if [[ "$IPA_SOURCE_URL" != https://* || "$BUILD_DELIVERY_URL" != https://* ]]; then
+            echo 'Set SPOTIFY_IPA_URL and BUILD_DELIVERY_URL in Actions secrets before starting a build.'
+            exit 1
+          fi
+          if [[ ! -f tweak/Sources/Shared/SGDeviceLock.m ]]; then
+            echo 'Choose a personal branch with the install lock. Unlocked builds are not uploaded to Gofile.'
+            exit 1
+          fi
 
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
-      # Pinned with release.yml's and checks.yml's, and bumped in all three on purpose.
       - uses: actions/checkout@v5
         with:
           repository: theos/theos
-          ref: cdc3404953920f96877a4701ed083f64616d7d4c
           path: theos
           submodules: recursive
 
       - name: Install tools
         run: |
           brew install make dpkg ldid
-          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          python3 -m pip install --break-system-packages https://codeload.github.com/asdfzxcvbn/pyzule-rw/zip/740d3716dcd98c20c000f12cdb88f1f0b2a533a4
 
-      # Inputs reach the shell through the environment, never pasted into the script, so a link cannot run code.
       - name: Download IPA
         env:
-          IPA_URL: ${{ inputs.ipa_url }}
+          IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
         run: |
           mkdir -p ipa
-          curl -fsSL "$IPA_URL" -o ipa/spotify.ipa
+          curl -fsL --proto '=https' --proto-redir '=https' -o ipa/spotify.ipa -- "$IPA_SOURCE_URL"
           case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
       # The runner comes with Rust, without its iOS target.
@@ -75,21 +86,44 @@ jobs:
           CLOVER: ${{ inputs.clover && '1' || '0' }}
           EEVEE_ICONS: ${{ inputs.eevee_icons && '1' || '0' }}
         run: make release PIXIE="$PIXIE" CLOVER="$CLOVER" EEVEE_ICONS="$EEVEE_ICONS"
+      - name: Spotify build identity
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/ident
+          unzip -q -o ipa/spotify.ipa 'Payload/*.app/Info.plist' -d /tmp/ident
+          APP=$(ls -d /tmp/ident/Payload/*.app | head -1)
+          EXE=$(plutil -extract CFBundleExecutable raw -o - "$APP/Info.plist")
+          unzip -q -o ipa/spotify.ipa "Payload/$(basename "$APP")/$EXE" -d /tmp/ident
+          LINE="Spotify $(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist") build $(plutil -extract CFBundleVersion raw -o - "$APP/Info.plist") $(dwarfdump --uuid "$APP/$EXE" | head -1)"
+          echo "$LINE"
+          echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v5
-        if: inputs.upload_method != 'filebin'
+      - name: Build the IPA
+        run: make release PIXIE=1
+        env:
+          SG_TELEMETRY_URL: ${{ inputs.telemetry_url || secrets.VITRINE_TELEMETRY_URL }}
+          SG_RUN_ID: ${{ github.run_id }}
+
+      - name: Verify package before delivery
+        run: |
+          python3 - <<'PYTHON'
+          import glob
+          import zipfile
+
+          paths = glob.glob('out/*.ipa')
+          if len(paths) != 1:
+              raise SystemExit('Expected exactly one IPA')
+          PYTHON
+        
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: vitrine.ipa
+          name: vitrine-ipa
           path: out/*.ipa
           if-no-files-found: error
-
-      - name: Upload to filebin.net
-        if: inputs.upload_method != 'artifacts'
-        run: |
-          BIN="vitrine-${{ github.run_id }}"
-          echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
-          for f in out/*.ipa; do
-            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-            echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
-          done
-          echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
+          retention-days: 30
+          
+      - name: Deliver via Gofile
+        env:
+          BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+        run: bash scripts/deliver-gofile.sh out/*.ipa

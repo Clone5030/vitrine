@@ -39,17 +39,20 @@ typedef NS_ENUM(NSInteger, SGSingFastState) {
 
 // Run on the main thread whenever the state, the separator or the Neural Engine copy changes.
 void SGSingLoaderSetChanged(void (^changed)(void));
-// Loads the model at `urls`, one or Combined's two in the order they run, or joins the load already running, with a
-// Neural Engine copy beside the CPU's when `neural`; without it, any Neural Engine copy is dropped. Other `urls` than the
-// last drop the copies of those (and a Failed) first. Does nothing while Failed. Call it only while Spotify is in the foreground.
-void SGSingLoaderWant(NSArray<NSURL *> *urls, BOOL neural);
-// Compiles the Neural Engine copy of `urls` ahead of the mic, with nothing else loaded or loading and the memory for it,
+// Loads the model at `url` or joins the load already running, with a Neural Engine copy beside the CPU's when `neural`;
+// without it, any Neural Engine copy is dropped. Another `url` than the last drops the copies of that one (and a
+// Failed) first. Does nothing while Failed. Call it only while Spotify is in the foreground.
+void SGSingLoaderWant(NSURL *url, BOOL neural);
+void SGSingLoaderWantURLs(NSArray<NSURL *> *urls, BOOL neural);
+// Compiles the Neural Engine copy of `url` ahead of the mic, with nothing else loaded or loading and the memory for it,
 // then lets it go: Core ML keeps the compiled form. A Neural Engine copy wanted meanwhile takes this load over. `done`
 // runs on the main thread with whether it loaded, unless the copy wanted took it over. NO when it did not start.
-BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded));
+BOOL SGSingLoaderPrepareNeural(NSURL *url, void (^done)(BOOL loaded));
+BOOL SGSingLoaderPrepareNeuralURLs(NSArray<NSURL *> *urls, void (^done)(BOOL loaded));
 // Seconds the compile ahead of the mic has run, -1 when none runs (or the mic's copy took it over).
 NSTimeInterval SGSingLoaderPreparingSeconds(void);
 // The model last wanted, nil before the first want.
+NSURL *SGSingLoaderURL(void);
 NSArray<NSURL *> *SGSingLoaderURLs(void);
 // The mic is off: the copies are kept for SGSingLoaderKeepSeconds, then dropped unless wanted again by then.
 // Failed is cleared, so the next want is a fresh load whatever an abandoned one is still doing.

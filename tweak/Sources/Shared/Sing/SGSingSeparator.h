@@ -37,7 +37,8 @@
 
 enum {
     kSGSingRate = 44100,
-    kSGSingWindowFrames = 88200,   // two seconds, what the model takes
+    kSGSingWindowFrames = 88200,   // two seconds, what a model takes unless its input says more
+    kSGSingMaxWindowFrames = kSGSingRate * 8,   // the longest window a model can have
     kSGSingFFT = 2048,
     kSGSingHop = 441,
     kSGSingBins = kSGSingFFT / 2 + 1,
@@ -60,6 +61,9 @@ typedef struct {
 } SGSingSeparatorStats;
 
 @interface SGSingSeparator : NSObject
+// The frames of sound a window of this separator's model holds: its `spectrum` input's STFT frames, (frames - 1) hops
+// (88200, two seconds, for a model that does not say or a nil one; 176400 for anvuew's four).
+@property (nonatomic, readonly) int windowFrames;
 // Nil `model` makes one that only does the STFT, for the harness.
 - (instancetype)initWithModel:(MLModel *)model;
 // One model, or a voice model and then Instruments.
@@ -76,9 +80,9 @@ typedef struct {
 + (double)warmUp:(MLModel *)model error:(NSError **)error;
 // The window's spectrum in the model's layout, `spectrum` holding kSGSingSpectrumFloats for a voice model.
 - (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum;
-// The inverse: kSGSingWindowFrames frames per channel out of a spectrum in the model's layout.
+// The inverse: windowFrames frames per channel out of a spectrum in the model's layout.
 - (void)synthesize:(const float *)spectrum left:(float *)left right:(float *)right;
-// The vocals of kSGSingWindowFrames frames of stereo; NO and `error` when the model failed.
+// The vocals of windowFrames frames of stereo; NO and `error` when the model failed.
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error;
 // Another stem of the window last separated: 1 the drums, 2 the bass.

@@ -229,18 +229,14 @@ Spotify keeps lyrics for offline use in `lyrics_offline.sqlite3` in the app's Ap
 track in the table `lyrics_entities` (columns `track_uri` and `entity_data`). A build with this feature fills that
 table with the lines of Vitrine's lyrics sources, so a downloaded song shows them on Spotify's lyrics page without a
 connection. Vitrine's row takes the place of any row Spotify had for that track. Online, Spotify fetches lyrics from
-its server; whether that fetch replaces Vitrine's row has not been checked. It runs in every `--pixie` build whose
-executable took the patch below, while at least one lyrics source is on. Pixie's Lyrics page turns saving off and
-on (`spotifyglass.pixieOfflineLyrics`), downloads lyrics for every downloaded song that has none, shows how many
-songs have saved lyrics and their size, and deletes them all. It talks to Vitrine through `SGPixieLyricsBridge` in
-`OfflineLyrics.x`.
+its server; whether that fetch replaces Vitrine's row has not been checked. There is no switch: it runs in every
+`--pixie` build whose executable took the patch below, while at least one lyrics source is on.
 
 - `tools/patch_lyrics_offline_cache.py` changes two instructions in Spotify's lyrics loader, on the path it takes
   when offline. The loader then skips its in-memory cache and reads the SQLite row, so the lyrics page shows a row
   written while the app runs. It also treats Spotify's offline-lyrics flag as on at that one place; the flag itself
   stays as the server sends it. The patch finds the code by instruction shape and knows the shapes of Spotify 9.1.90
-  to 9.2.6, and the layout of 9.2.8, where the compiler moved the cache check ahead of the offline branch: there the
-  cache branch becomes a `nop` and the flag load a `mov w8, #1`. If it finds no match or more than one, it changes nothing. Builds before 9.1.90 (9.1.78, 9.1.88) get no
+  to 9.2.4. If it finds no match or more than one, it changes nothing. Builds before 9.1.90 (9.1.78, 9.1.88) get no
   patch, so the feature stays off there. `tests/discovered_targets.py` checks that the patch applies once on 9.2.2
   and 9.2.4. On 9.1.90 it was run by hand and changes the same two instructions. The builder,
   `tools/build_vitrine_9190.py` (it serves every version), writes whether the patch applied, 1 or 0, into the
@@ -253,14 +249,7 @@ songs have saved lyrics and their size, and deletes them all. It talks to Vitrin
   from Spotify, and a track's title and artist from Spotify's metadata (`SAPFetchOfflineLyricsMetadata`).
 - `tweak/Sources/Shared/Pixie/OfflineLyrics.x` listens for those notifications. It asks Vitrine's lyrics sources for
   one track at a time, in the order set under Lyrics sources in Mod Settings. A track no source has is logged and
-  skipped; it is asked again only when the song is downloaded again or from the Lyrics page. When the sources
-  change (another order, another source, word timing, Spicy Lyrics' key), every song with saved lyrics is asked
-  again with the new ones; the old lines stay until new ones are saved, and stay for good where the new sources
-  have none. A refresh cut short goes on at the next launch (`spotifyglass.pixieOfflineLyricsRefresh`).
-- Offline, Spotify reads a downloaded song's lyrics from the table and sends no request, so the player's lines (and
-  the redesigned player's lyrics button) would never come. In a build with offline lyrics (`SGPixieOfflineLyricsOn`),
-  `KaraokeSource.x` asks for the playing track's lines on each track change, and when no source answers it reads back the lines saved for that song
-  (`SGPixieSavedLines`).
+  skipped; it is asked again only when the song is downloaded again.
 - `tweak/Sources/Shared/Pixie/OfflineLyricsStore.swift` writes the row. It encodes the row with the Swift types
   Spotify itself uses for these rows, looked up in the app at run time, so the bytes match what Spotify reads, and
   checks that the row decodes back to the same lines. If those types are missing, the row does not decode back the
@@ -273,7 +262,7 @@ To check that a build has it, check that `offline_lyrics.applied` is `true` in t
 To check it on the phone, download a song and watch `make log` for `[spotifyglass] offline lyrics: <track> saved, <n> lines from
 <source>`. Only songs downloaded after a build with this feature was installed get lyrics; to give an older download
 lyrics, remove it and download it again. The rows carry a fixed gray background, not colors taken from the song, so
-the lyrics page should show gray.
+the lyrics page should show gray. Status: patched and built on Spotify 9.2.4 on 2026-12-07; not run on a device yet.
 
 ## Updating for a new Spotify build
 
@@ -322,10 +311,6 @@ discovered profiles and installed on an iPhone 15 Pro. On each, Pixie reported a
 downloaded after two Spotify state reports. On 9.2.4, Vitrine's log also showed the account
 attributes being rewritten. This does not show that offline playback, export, other download types,
 long-term licenses or other builds work.
-
-Known issue: on Spotify 9.2.8, opening the Offline Backup page hangs the app. In the crash reports the main thread
-waits for Spotify's `SPTCosmosResolver` queue while that queue waits for the main thread. The cause is not found yet;
-the hang is only on 9.2.8.
 
 The vendor [integration map](../vendor/vitrine-pixie/NativeDownloads/docs/INTEGRATION-MAP.md) lists
 which files own what, and the [contracts](../vendor/vitrine-pixie/NativeDownloads/docs/CONTRACTS.md)

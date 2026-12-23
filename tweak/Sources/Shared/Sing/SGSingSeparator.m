@@ -1,6 +1,8 @@
 #import <Accelerate/Accelerate.h>
 #import <CoreML/CoreML.h>
 #import <mach/mach.h>
+#import <os/proc.h>
+#import <TargetConditionals.h>
 #import <os/lock.h>
 #import "Core/SGLog.h"
 #import "SGSingSeparator.h"
@@ -8,7 +10,7 @@
 static NSString *const kInput = @"spectrum";
 enum {
     kMostFFT = 4096,
-    kMostPadded = 87 * 1024 + kMostFFT,   // the samples the Instruments model's frames cover, with half an FFT on each side
+    kMostPadded = kSGSingMaxWindowFrames + kMostFFT,
 };
 
 // The STFT around a model, as its network was trained on, and what it answers.
@@ -24,8 +26,17 @@ typedef struct {
 static const Format kVoice = {kSGSingFFT, kSGSingHop, kSGSingSTFTFrames, true, 1, false, 1, @"vocals_spectrum"};
 static const Format kInstruments = {kMostFFT, 1024, 88, false, 1.0f / 64, true, kSGSingMostStems, @"stems_spectrum"};
 
-static const Format *formatOf(MLModel *model) {
-    return model.modelDescription.outputDescriptionsByName[kInstruments.output] ? &kInstruments : &kVoice;
+static Format formatOf(MLModel *model) {
+    NSArray<NSNumber *> *shape = model.modelDescription.inputDescriptionsByName[kInput].multiArrayConstraint.shape;
+    if (shape.count == 4 && shape[1].intValue == kMostFFT + 2 && shape[2].intValue == kInstruments.frames)
+        return kInstruments;
+    Format voice = kVoice;
+    if (shape.count == 4 && shape[1].intValue == 2 * kSGSingBins && shape[2].intValue >= 3
+        && shape[2].intValue <= kSGSingMaxWindowFrames / kSGSingHop + 1)
+        voice.frames = shape[2].intValue;
+    if (!model.modelDescription.outputDescriptionsByName[kVoice.output] && model.modelDescription.outputDescriptionsByName[kInstruments.output])
+        voice.output = kInstruments.output;  // anvuew: lead first, backing second; only lead is used here
+    return voice;
 }
 
 static int rowsOf(const Format *format) {
@@ -63,7 +74,11 @@ NSString *SGSingMemoryText(void) {
     task_vm_info_data_t info;
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) return @"footprint unknown";
-    return [NSString stringWithFormat:@"footprint %.2f GB, resident %.2f GB", info.phys_footprint / 1e9, info.resident_size / 1e9];
+    NSString *text = [NSString stringWithFormat:@"footprint %.2f GB, resident %.2f GB", info.phys_footprint / 1e9, info.resident_size / 1e9];
+#if TARGET_OS_IOS
+    text = [text stringByAppendingFormat:@", %.2f GB left before iOS ends the app", os_proc_available_memory() / 1e9];
+#endif
+    return [text stringByAppendingFormat:@", Low Power Mode %@", NSProcessInfo.processInfo.lowPowerModeEnabled ? @"on" : @"off"];
 }
 
 // Where bin `bin` of channel `channel` at STFT frame `frame` starts in the model's layout (its real part;
@@ -79,30 +94,28 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     NSString *_fastName;
     SGSingSeparatorStats _stats; // the worker's; read whole under the lock
     MLMultiArray *_input;
+    Format _storage;
     const Format *_format;
+    int _windowFrames;
+    SGSingSeparator *_next;
+    float *_residual[2];
     int _half;                      // half the FFT, also the padding on each side
     float _level;                   // the last window's standard deviation, 1 for a model that takes the sound as it is
     vDSP_DFT_Setup _forward, _inverse;
     float _window[kMostFFT], _frame[kMostFFT];
-    float _envelope[kSGSingWindowFrames];   // 1 / the squared window's overlap-add, per output frame
+    float _envelope[kSGSingMaxWindowFrames];   // 1 / the squared window's overlap-add, per output frame
     float _padded[kMostPadded], _sum[kMostPadded];
     float _real[kMostFFT / 2], _imag[kMostFFT / 2], _outReal[kMostFFT / 2], _outImag[kMostFFT / 2];
     float *_spectrum, *_answer;     // the window's spectrum, and the stems' one after the other
-    // With two models: the one that takes what this one leaves, what that is, and whose copies the log names.
-    SGSingSeparator *_next;
-    float *_left[2];
-    NSString *_owner;
-    // The worker's: each window's time in Core ML since the last line of them, and with two models in all.
-    double _times[kMostTimes], _both[kMostTimes];
-    int _timed, _timedFast;
-    CFAbsoluteTime _timesSince;
 }
 
 - (instancetype)initWithModel:(MLModel *)model {
     if (!(self = [super init])) return nil;
     _model = model;
     _lock = OS_UNFAIR_LOCK_INIT;
-    _format = formatOf(model);
+    _storage = formatOf(model);
+    _format = &_storage;
+    _windowFrames = _format->stems == kSGSingMostStems ? kSGSingWindowFrames : (_format->frames - 1) * _format->hop;
     int fft = _format->fft;
     _half = fft / 2;
     _level = 1;
@@ -115,31 +128,30 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     for (int n = 0; n < fft; n++) _window[n] = _format->hann ? 0.5f * (1 - cosf(2 * (float)M_PI * n / fft)) : 1;
     vDSP_vsq(_window, 1, _frame, 1, fft);
     for (int t = 0; t < _format->frames; t++) vDSP_vadd(_sum + t * _format->hop, 1, _frame, 1, _sum + t * _format->hop, 1, fft);
-    for (int i = 0; i < kSGSingWindowFrames; i++) _envelope[i] = 1 / _sum[i + _half];
+    for (int i = 0; i < _windowFrames; i++) _envelope[i] = 1 / _sum[i + _half];
     if (model && !(_input = inputOver(_spectrum, _format, nil))) return nil;
     return self;
 }
 
 - (instancetype)initWithModels:(NSArray<MLModel *> *)models {
+    if (models.count < 1 || models.count > 2) return nil;
     if (!(self = [self initWithModel:models[0]]) || models.count == 1) return self;
     _next = [[SGSingSeparator alloc] initWithModel:models[1]];
-    for (int c = 0; c < 2; c++) _left[c] = malloc(kSGSingWindowFrames * sizeof(float));
-    if (!_next || !_left[0] || !_left[1]) return nil;
-    _owner = @"voice model's ";
-    _next->_owner = @"Instruments model's ";
+    if (_format->stems != 1 || _windowFrames != kSGSingWindowFrames || _next.stems != kSGSingMostStems
+        || _next.windowFrames != _windowFrames) return nil;
+    for (int c = 0; c < 2; c++) if (!(_residual[c] = malloc(_windowFrames * sizeof(float)))) return nil;
     return self;
 }
 
-- (int)stems {
-    return _next ? _next.stems : _format->stems;
-}
+- (int)windowFrames { return _windowFrames; }
+- (int)stems { return _next ? _next.stems : _format->stems; }
 
 - (void)dealloc {
     if (_inverse) vDSP_DFT_DestroySetup(_inverse);
     if (_forward) vDSP_DFT_DestroySetup(_forward);
     free(_spectrum);
     free(_answer);
-    for (int c = 0; c < 2; c++) free(_left[c]);
+    for (int c = 0; c < 2; c++) free(_residual[c]);
 }
 
 #pragma mark - the STFT
@@ -148,8 +160,8 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     // Reflect padding, the edge sample itself not repeated (torch's "reflect").
     int covered = (_format->frames - 1) * _format->hop;
     float *start = _padded + _half, *last = start + covered - 1;
-    memcpy(start, samples, kSGSingWindowFrames * sizeof(float));
-    memset(start + kSGSingWindowFrames, 0, (covered - kSGSingWindowFrames) * sizeof(float));
+    memcpy(start, samples, _windowFrames * sizeof(float));
+    memset(start + _windowFrames, 0, (covered - _windowFrames) * sizeof(float));
     for (int i = 1; i <= _half; i++) {
         start[-i] = start[i];
         last[i] = last[-i];
@@ -178,11 +190,11 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 - (void)analyzeLeft:(const float *)left right:(const float *)right into:(float *)spectrum {
     if (_format->levelled) {
         float half = 0.5f, mean, loud[2];
-        vDSP_vasm(left, 1, right, 1, &half, _sum, 1, kSGSingWindowFrames);
-        vDSP_normalize(_sum, 1, NULL, 1, &mean, &_level, kSGSingWindowFrames);
+        vDSP_vasm(left, 1, right, 1, &half, _sum, 1, _windowFrames);
+        vDSP_normalize(_sum, 1, NULL, 1, &mean, &_level, _windowFrames);
         // Channels that cancel out leave no middle to go by: a twentieth of the louder one's, or the model's half precision overflows.
-        vDSP_rmsqv(left, 1, &loud[0], kSGSingWindowFrames);
-        vDSP_rmsqv(right, 1, &loud[1], kSGSingWindowFrames);
+        vDSP_rmsqv(left, 1, &loud[0], _windowFrames);
+        vDSP_rmsqv(right, 1, &loud[1], _windowFrames);
         _level = fmaxf(_level, 0.05f * fmaxf(loud[0], loud[1])) + 1e-8f;   // 1e-8: silence
     }
     [self analyzeChannel:left channel:0 into:spectrum];
@@ -190,7 +202,7 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 }
 
 - (void)synthesizeChannel:(int)channel from:(const float *)spectrum into:(float *)samples {
-    memset(_sum, 0, sizeof _sum);
+    memset(_sum, 0, ((_format->frames - 1) * _format->hop + _format->fft) * sizeof(float));
     DSPSplitComplex split = {_outReal, _outImag};
     // The inverse of a true DFT comes out N times the signal, so 1/N with the window applied again.
     int fft = _format->fft;
@@ -208,7 +220,7 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
         vDSP_vmul(_frame, 1, _window, 1, _frame, 1, fft);
         vDSP_vsma(_frame, 1, &scale, _sum + t * _format->hop, 1, _sum + t * _format->hop, 1, fft);
     }
-    vDSP_vmul(_sum + _half, 1, _envelope, 1, samples, 1, kSGSingWindowFrames);
+    vDSP_vmul(_sum + _half, 1, _envelope, 1, samples, 1, _windowFrames);
 }
 
 - (void)synthesize:(const float *)spectrum left:(float *)left right:(float *)right {
@@ -223,7 +235,8 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
     NSArray<NSNumber *> *shape = array.shape, *strides = array.strides;
     int rows = rowsOf(format) * format->stems, frames = format->frames;
     size_t floats = floatsOf(format) * format->stems;
-    if (shape.count != 4 || shape[1].intValue != rows || shape[2].intValue != frames || shape[3].intValue != 2) return NO;
+    if (shape.count != 4 || shape[0].intValue != 1 || shape[2].intValue != frames || shape[3].intValue != 2) return NO;
+    if (shape[1].intValue != rows && !(format->stems == 1 && shape[1].intValue == 2 * rows)) return NO;
     MLMultiArrayDataType type = array.dataType;
     if (type != MLMultiArrayDataTypeFloat32 && type != MLMultiArrayDataTypeFloat16) return NO;
     NSInteger s1 = strides[1].integerValue, s2 = strides[2].integerValue, s3 = strides[3].integerValue;
@@ -231,7 +244,7 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
     [array getBytesWithHandler:^(const void *bytes, NSInteger size) {
         NSInteger elementSize = type == MLMultiArrayDataTypeFloat32 ? 4 : 2;
         NSInteger last = ((rows - 1) * s1 + (frames - 1) * s2 + s3) * elementSize;
-        if (last >= size) {
+        if (last > size - elementSize) {
             ok = NO;
             return;
         }
@@ -259,7 +272,12 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
 }
 
 - (void)setFastModels:(NSArray<MLModel *> *)models named:(NSString *)name {
-    if (_next) [_next setFastModels:models ? @[models[1]] : nil named:name];
+    if (models && models.count != (_next ? 2 : 1)) return;
+    if (_next) [_next setFastModel:models.count == 2 ? models[1] : nil named:name];
+    [self setFastModel:models.firstObject named:name];
+}
+
+- (void)setFastModel:(MLModel *)model named:(NSString *)name {
     os_unfair_lock_lock(&_lock);
     _fast = models[0];
     _fastName = name;
@@ -275,10 +293,10 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
     os_unfair_lock_unlock(&_lock);
     if (_next) {
         SGSingSeparatorStats next = [_next stats];
-        for (int copy = 0; copy < 2; copy++) stats.averageMS[copy] += next.averageMS[copy];
-        stats.fallbacks += next.fallbacks;
+        for (int c = 0; c < 2; c++) stats.averageMS[c] += next.averageMS[c];
         stats.fast &= next.fast;
         stats.fastFailed |= next.fastFailed;
+        stats.fallbacks += next.fallbacks;
     }
     return stats;
 }
@@ -293,7 +311,8 @@ static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeaturePro
 }
 
 + (double)warmUp:(MLModel *)model error:(NSError **)error {
-    const Format *format = formatOf(model);
+    Format storage = formatOf(model);
+    const Format *format = &storage;
     size_t floats = floatsOf(format), answered = floats * format->stems;
     float *silence = calloc(floats, sizeof(float)), *out = malloc(answered * sizeof(float));
     double took = -1;
@@ -355,23 +374,18 @@ static NSString *timesText(double *times, int count) {
 
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error {
-    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (![self runLeft:left right:right error:error]) return NO;
     [self synthesize:_answer left:vocalsLeft right:vocalsRight];
     if (!_next) return YES;
     const float *const song[2] = {left, right};
     float *const vocals[2] = {vocalsLeft, vocalsRight};
     for (int c = 0; c < 2; c++) {
-        // One value that is not finite would spoil the next model's whole window.
-        for (int i = 0; i < kSGSingWindowFrames; i++) if (!isfinite(vocals[c][i])) vocals[c][i] = 0;
-        vDSP_vsub(vocals[c], 1, song[c], 1, _left[c], 1, kSGSingWindowFrames);
+        for (int i = 0; i < _windowFrames; i++) if (!isfinite(vocals[c][i])) vocals[c][i] = 0;
+        vDSP_vsub(vocals[c], 1, song[c], 1, _residual[c], 1, _windowFrames);
     }
-    if (![_next runLeft:_left[0] right:_left[1] error:error]) return NO;
-    [self logTimesSince:began];
-    return YES;
+    return [_next runLeft:_residual[0] right:_residual[1] error:error];
 }
 
-// The model's answer for a window, on the faster copy or else the CPU's.
 - (BOOL)runLeft:(const float *)left right:(const float *)right error:(NSError **)error {
     if (!_model) return NO;
     [self analyzeLeft:left right:right into:_spectrum];
@@ -402,10 +416,11 @@ static NSString *timesText(double *times, int count) {
 }
 
 - (void)readStem:(int)stem left:(float *)left right:(float *)right {
-    if (_next) {
+    if (_next && stem > 0) {
         [_next readStem:stem left:left right:right];
         return;
     }
+    if (stem < 0 || stem >= _format->stems) return;
     [self synthesize:_answer + floatsOf(_format) * stem left:left right:right];
 }
 

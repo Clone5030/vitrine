@@ -17,6 +17,8 @@
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/SGDeskDisplay.h"
+
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 #import "Native/Appearance/Appearance.h"
@@ -60,6 +62,13 @@ void SGSettingsNewVersionStarted(BOOL updated) {
     [defaults setObject:SGSettingsNewVersion forKey:kNewSeenVersionKey];
     [defaults setObject:updated ? @[] : SGSettingsNewPages forKey:kNewSeenKey];
 }
+static BOOL deskBackingCue(void) {
+    return SGFlag(SGRKeyLyricsBackingOnCue, NO);
+}
+__attribute__((constructor)) static void setupDeskLyricsPreference(void) {
+    SGDeskDisplaySetBackingCueReader(deskBackingCue);
+}
+
 NSString *const SGRedesignedUIInfo = @"The newest version of Vitrine, leaning toward Apple Music's style. It is not compatible with the legacy look's settings.\n\nThe legacy look gives you more freedom, yet still looks like Spotify.";
 
 static void lookWillChange(void) {
@@ -207,6 +216,7 @@ UIViewController *SGPlayerSettingsPage(void) {
                           : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); });
         }), @"hand.tap.fill", UIColor.systemBlueColor),
         SGWithTile(blocked, @"person.crop.circle.badge.xmark", UIColor.systemRedColor),
+        SGWithTile(SGIndexedPageRow(@"Desk display", ^UIViewController *{ return SGDeskDisplaySettingsPage(); }), @"display", UIColor.systemGreenColor),
     ])];
     if (native) {
         SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);

@@ -57,6 +57,14 @@ void SGSingEngineSetLevel(SGSingEngine *engine, float level);
 void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, float other);
 // Where the parts sound, and the venue: its setters from any thread, the rest is the engine's own.
 SGSingStage *SGSingEngineStage(SGSingEngine *engine);
+// Where the separated voice sounds, in radians to the listener's right of straight ahead (left is negative,
+// behind sounds as the front does): 0, where it starts, leaves the vocals exactly as the song has them. The
+// render glides to a new angle over a few tens of milliseconds, so it can be set as often as the head moves.
+void SGSingEngineSetVoiceAngle(SGSingEngine *engine, float radians);
+// Spatial voice's Distance (meters, 1 to 6.5), Room (0 to 1) and Instruments width (0 to 2, 1 as the song has them),
+// which apply while `on`: farther, the voice is quieter and more of it is the room; wider, the rest of the song spreads
+// further to each side. Off, or at 1 m, no room and width 1, the song is as the angle alone leaves it. Any thread.
+void SGSingEngineSetSpatial(SGSingEngine *engine, bool on, float meters, float room, float width);
 
 // How far the stage turns with the head, for Sing.x and the Stage page's drawing alike: off a front that
 // follows where the head points, 95% of the way there `frontSeconds` after it turned (Recenter), so the stage drifts back ahead of a head that stays turned and the
@@ -99,6 +107,11 @@ void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
 void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
+// A step back within what the rings still hold, from the stream going back to sound already there (a route change's
+// seek back to what is heard, a short seek back): the held sound keeps, nothing is dropped. RewindWrite moves only the
+// write side back to what plays (the rings ahead stay, separated); Rewind moves every position back `frames`.
+void SGSingEngineRewindWrite(SGSingEngine *engine);
+void SGSingEngineRewind(SGSingEngine *engine, uint64_t frames);
 // The rate of Spotify's sound, 44100 until told otherwise, or 48000: every second the engine reports or is told is in frames of it,
 // and the room rings at it. A new rate flushes. At 48 kHz each window is converted to 44.1 for the model and its vocals
 // back, on the worker.
@@ -116,6 +129,7 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
 
 typedef struct {
     double lead, targetLead;   // seconds
+    double leadCap;            // the most the lead may hold right now (the song-end drain), seconds
     double ready;              // seconds of the held sound separated, ahead of what plays (negative when behind)
     double averageMS;          // a window's separation, a running average
     unsigned long long windows, failures, dryFrames;   // dry: frames played unseparated while separating

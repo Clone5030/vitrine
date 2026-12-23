@@ -188,6 +188,8 @@ void SGSingComputeUnitsChanged(void);
 // What the main page's Sing row reads out: On, Off, or how far the model has come.
 NSString *SGSingSummary(void);
 UIViewController *SGSingSettingsPage(void);
+// Compare models (SGSingCompare.m): one clip through the four anvuew models, each one's vocals as a WAV file.
+UIViewController *SGSingCompareController(void);
 
 #pragma mark - the model (SGSingModel.m)
 
@@ -195,16 +197,25 @@ UIViewController *SGSingSettingsPage(void);
 // a switch loads that model for what plays next, without a restart.
 #define SGKeySingModel @"spotifyglass.sing.model"
 typedef NS_ENUM(NSInteger, SGSingModelKind) {
-    SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
+    SGSingModelFull,    // the fork's 3.5 s anvuew model (original ID 0)
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
     SGSingModelStems,   // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
     SGSingModelCombined,   // the full one, then Instruments on what it leaves: both files, 232 MB
+    SGSingModelAnvuew3s,
+    SGSingModelAnvuew3p75s,
+    SGSingModelAnvuew4s,
+    SGSingModelKim,
+    SGSingModelStems,       // SCNet's vocals, drums and bass
+    SGSingModelCombined,    // Kim, then Instruments on its residual; no separate model files
+    SGSingModelCount,
 };
 // The store under everything below (Shared/ModelDownload/SGModelStore.h).
 SGModelStore *SGSingModels(void);
 SGSingModelKind SGSingChosenModel(void);
 // Stored, a running download stopped (it keeps what came in for when its model is chosen again), and announced.
 void SGSetSingChosenModel(SGSingModelKind kind);
+// A model's download size, for the rows that choose it.
+NSString *SGSingModelSizeTextOf(SGSingModelKind kind);
 // The bytes the models not chosen take on the iPhone, downloaded or partly (the old model with the full one), and
 // their removal.
 long long SGSingOtherModelsBytes(void);
@@ -240,8 +251,11 @@ void SGSingDeleteModel(void);
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
 // Support/Vitrine/Sing/dev/<separator-ane, separator-light or separator-stems>.mlmodelc by hand comes first, unchecked.
 NSURL *SGSingModelURL(void);
-// The folders of all the models the choice runs, in the order they run: the one above, and Combined's second.
+// All folders needed by the current choice, in processing order, or an empty array if not ready.
 NSArray<NSURL *> *SGSingModelURLs(void);
+BOOL SGSingModelHasInstruments(void);
+// The compiled folder of a physical model on the iPhone, if complete. The virtual Combined choice has no folder.
+NSURL *SGSingModelURLOfKind(SGSingModelKind kind);
 // The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
 // That update downloading (SGSingModelProgress and the rest say how far).
