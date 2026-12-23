@@ -47,7 +47,7 @@ static void offerWhenClear(NSInteger tries) {
     // from one of them lands nowhere, so this one waits its turn and gives up rather than nagging.
     if (!top || SGOnboardingShowing() || SGIsAlertController(top)) {
         if (tries <= 0) {
-            SGLog(@"update notice: the screen stayed busy, %@ waits for Mod Settings", version);
+            SGLog(@"update notice: the screen stayed busy, %@ waits for Vitrine settings", version);
             return;
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetry * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

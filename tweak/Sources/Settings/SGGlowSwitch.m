@@ -43,29 +43,26 @@ static CAShapeLayer *newStroke(CGFloat width) {
     return stroke;
 }
 
-@implementation SGGlowSwitch {
-    CAShapeLayer *_track;
+// nil where the system has no such filter.
+static CAFilter *newBlur(CGFloat radius) {
+    Class filter = NSClassFromString(@"CAFilter");
+    CAFilter *blur = [filter respondsToSelector:@selector(filterWithType:)] ? [filter filterWithType:@"gaussianBlur"] : nil;
+    [blur setValue:@(radius) forKey:@"inputRadius"];
+    return blur;
+}
+
+@implementation SGGlowRing {
     CALayer *_rim, *_glow, *_glowShape, *_wash;
     CAShapeLayer *_rimMask, *_glowMask, *_washMask;
     CAGradientLayer *_rimColors, *_glowColors, *_washColors;
-    UIView *_knob;
-    UIImpactFeedbackGenerator *_haptic;
-    BOOL _pressed;
     CGRect _lastBounds;
-    CGRect _lastKnobBounds;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:CGRectMake(frame.origin.x, frame.origin.y, kWidth, kHeight)])) return nil;
-    self.isAccessibilityElement = YES;
-    self.accessibilityTraits = UIAccessibilityTraitButton;
-    if (@available(iOS 17.0, *)) self.accessibilityTraits = UIAccessibilityTraitToggleButton;
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
 
-    _track = [CAShapeLayer layer];
-    _track.lineWidth = 1;
-    [self.layer addSublayer:_track];
-
-    // The rainbow washed faintly over the inside of the track.
+    // The rainbow washed faintly over the inside.
     _wash = [CALayer layer];
     _washMask = [CAShapeLayer layer];
     _wash.mask = _washMask;
@@ -73,7 +70,7 @@ static CAShapeLayer *newStroke(CGFloat width) {
     [_wash addSublayer:_washColors];
     [self.layer addSublayer:_wash];
 
-    // The glow: the rainbow cut to a wide stroke, blurred as a whole, in a layer larger than the switch
+    // The glow: the rainbow cut to a wide stroke, blurred as a whole, in a layer larger than the view
     // so the blur has room to spread.
     _glow = [CALayer layer];
     _glowShape = [CALayer layer];
@@ -82,11 +79,8 @@ static CAShapeLayer *newStroke(CGFloat width) {
     _glowColors = newRainbow();
     [_glowShape addSublayer:_glowColors];
     [_glow addSublayer:_glowShape];
-    CAFilter *blur = [NSClassFromString(@"CAFilter") respondsToSelector:@selector(filterWithType:)] ? [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"] : nil;
-    if (blur) {
-        [blur setValue:@(kGlowRadius) forKey:@"inputRadius"];
-        _glow.filters = @[blur];
-    }
+    CAFilter *blur = newBlur(kGlowRadius);
+    if (blur) _glow.filters = @[blur];
     [self.layer addSublayer:_glow];
 
     _rim = [CALayer layer];
@@ -96,96 +90,82 @@ static CAShapeLayer *newStroke(CGFloat width) {
     [_rim addSublayer:_rimColors];
     [self.layer addSublayer:_rim];
 
-    _knob = [UIView new];
-    _knob.userInteractionEnabled = NO;
-    _knob.backgroundColor = UIColor.whiteColor;
-    _knob.layer.shadowColor = UIColor.blackColor.CGColor;
-    _knob.layer.shadowOpacity = 0.3;
-    _knob.layer.shadowRadius = 3;
-    _knob.layer.shadowOffset = CGSizeMake(0, 1);
-    [self addSubview:_knob];
-
-    _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [self paint];
     return self;
 }
 
-- (CGSize)intrinsicContentSize {
-    return CGSizeMake(kWidth, kHeight);
-}
-
-- (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeMake(kWidth, kHeight);
+- (void)setCornerRadius:(CGFloat)radius {
+    if (radius == _cornerRadius) return;
+    _cornerRadius = radius;
+    _lastBounds = CGRectNull;
+    [self setNeedsLayout];
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
-    if (!CGRectEqualToRect(bounds, _lastBounds)) {
-        _lastBounds = bounds;
-        UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, kRimWidth / 2, kRimWidth / 2) cornerRadius:bounds.size.height / 2];
-        // A square the capsule's diagonal across, so the colors cover the rim at every angle of the turn.
-        CGFloat side = ceil(hypot(bounds.size.width, bounds.size.height)) + 2;
-        CGRect square = CGRectMake(CGRectGetMidX(bounds) - side / 2, CGRectGetMidY(bounds) - side / 2, side, side);
+    if (CGRectEqualToRect(bounds, _lastBounds)) return;
+    _lastBounds = bounds;
+    UIBezierPath *outline = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, kRimWidth / 2, kRimWidth / 2) cornerRadius:self.cornerRadius];
+    // A square the outline's diagonal across, so the colors cover the rim at every angle of the turn.
+    CGFloat side = ceil(hypot(bounds.size.width, bounds.size.height)) + 2;
 
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        _track.frame = bounds;
-        _track.path = capsule.CGPath;
-        _rim.frame = bounds;
-        _rimMask.frame = bounds;
-        _rimMask.path = capsule.CGPath;
-        _rimColors.frame = square;
-        _wash.frame = bounds;
-        _washMask.frame = bounds;
-        _washMask.path = capsule.CGPath;
-        _washColors.frame = square;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _rim.frame = bounds;
+    _rimMask.frame = bounds;
+    _rimMask.path = outline.CGPath;
+    // The turning layers are placed by bounds and position: their frame means nothing mid-turn.
+    _rimColors.bounds = CGRectMake(0, 0, side, side);
+    _rimColors.position = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+    _wash.frame = bounds;
+    _washMask.frame = bounds;
+    _washMask.path = outline.CGPath;
+    // Larger by what the blur fades at its edges.
+    _washColors.bounds = CGRectMake(0, 0, side + self.washBlur * 6, side + self.washBlur * 6);
+    _washColors.position = _rimColors.position;
 
-        _glow.frame = CGRectInset(bounds, -kGlowBleed, -kGlowBleed);
-        _glowShape.frame = _glow.bounds;
-        _glowMask.frame = _glow.bounds;
-        UIBezierPath *glowPath = [capsule copy];
-        [glowPath applyTransform:CGAffineTransformMakeTranslation(kGlowBleed, kGlowBleed)];
-        _glowMask.path = glowPath.CGPath;
-        _glowColors.frame = CGRectOffset(square, kGlowBleed, kGlowBleed);
-        [CATransaction commit];
-    }
-
-    [self placeKnob];
+    _glow.frame = CGRectInset(bounds, -kGlowBleed, -kGlowBleed);
+    _glowShape.frame = _glow.bounds;
+    _glowMask.frame = _glow.bounds;
+    UIBezierPath *glowPath = [outline copy];
+    [glowPath applyTransform:CGAffineTransformMakeTranslation(kGlowBleed, kGlowBleed)];
+    _glowMask.path = glowPath.CGPath;
+    _glowColors.bounds = _rimColors.bounds;
+    _glowColors.position = CGPointMake(_rimColors.position.x + kGlowBleed, _rimColors.position.y + kGlowBleed);
+    [CATransaction commit];
 }
 
-- (void)placeKnob {
-    CGFloat side = self.bounds.size.height - kKnobInset * 2;
-    CGFloat width = side + (_pressed ? kKnobStretch : 0);
-    CGFloat x = self.on ? self.bounds.size.width - kKnobInset - width : kKnobInset;
-    CGRect frame = CGRectMake(x, kKnobInset, width, side);
-    if (!CGRectEqualToRect(_knob.frame, frame)) _knob.frame = frame;
-    _knob.layer.cornerRadius = side / 2;
-    CGRect knobBounds = _knob.bounds;
-    if (!CGRectEqualToRect(knobBounds, _lastKnobBounds)) {
-        _lastKnobBounds = knobBounds;
-        _knob.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:knobBounds cornerRadius:side / 2].CGPath;
-    }
+- (void)setBright:(BOOL)bright {
+    _bright = bright;
+    [self paint];
 }
 
-// Colors for the state. Off is meant to tempt: the rainbow already circles the rim, softer, with a
-// fainter glow. On it comes in full, glow and all.
+// On the colors and not on the wash, so its mask keeps a sharp edge.
+- (void)setWashBlur:(CGFloat)radius {
+    if (radius == _washBlur) return;
+    _washBlur = radius;
+    CAFilter *blur = radius > 0 ? newBlur(radius) : nil;
+    _washColors.filters = blur ? @[blur] : nil;
+    _lastBounds = CGRectNull;
+    [self setNeedsLayout];
+}
+
+- (void)setStill:(BOOL)still {
+    _still = still;
+    [self updateMotion];
+}
+
 - (void)paint {
-    BOOL on = self.on;
-    BOOL glow = !UIAccessibilityIsReduceTransparencyEnabled();
-    _track.fillColor = [UIColor colorWithWhite:on ? 0.08 : 0.12 alpha:1].CGColor;
-    _track.strokeColor = UIColor.clearColor.CGColor;
-    _wash.opacity = on ? 0.3 : 0.16;
-    _rim.opacity = on ? 1 : 0.6;
-    _glow.opacity = glow ? (on ? 0.9 : 0.45) : 0;
-    _knob.alpha = self.enabled ? 1 : 0.5;
-    self.alpha = self.enabled ? 1 : 0.4;
-    self.accessibilityValue = SGL(on ? @"On" : @"Off");
+    BOOL bright = self.bright;
+    _wash.opacity = bright ? 0.3 : 0.16;
+    _rim.opacity = bright ? 1 : 0.6;
+    _glow.opacity = UIAccessibilityIsReduceTransparencyEnabled() ? 0 : bright ? 0.9 : 0.45;
     [self updateMotion];
 }
 
 - (void)updateMotion {
-    BOOL moving = self.window && !UIAccessibilityIsReduceMotionEnabled();
+    BOOL moving = self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled();
     for (CAGradientLayer *colors in @[_rimColors, _glowColors, _washColors]) {
         if (!moving) {
             [colors removeAnimationForKey:kTurnKey];
@@ -215,6 +195,97 @@ static CAShapeLayer *newStroke(CGFloat width) {
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+@end
+
+@implementation SGGlowSwitch {
+    CAShapeLayer *_track;
+    SGGlowRing *_ring;
+    UIView *_knob;
+    UIImpactFeedbackGenerator *_haptic;
+    BOOL _pressed;
+    CGRect _lastBounds;
+    CGRect _lastKnobBounds;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:CGRectMake(frame.origin.x, frame.origin.y, kWidth, kHeight)])) return nil;
+    self.isAccessibilityElement = YES;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    if (@available(iOS 17.0, *)) self.accessibilityTraits = UIAccessibilityTraitToggleButton;
+
+    _track = [CAShapeLayer layer];
+    _track.lineWidth = 1;
+    [self.layer addSublayer:_track];
+
+    _ring = [[SGGlowRing alloc] initWithFrame:self.bounds];
+    [self addSubview:_ring];
+
+    _knob = [UIView new];
+    _knob.userInteractionEnabled = NO;
+    _knob.backgroundColor = UIColor.whiteColor;
+    _knob.layer.shadowColor = UIColor.blackColor.CGColor;
+    _knob.layer.shadowOpacity = 0.3;
+    _knob.layer.shadowRadius = 3;
+    _knob.layer.shadowOffset = CGSizeMake(0, 1);
+    [self addSubview:_knob];
+
+    _haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [self paint];
+    return self;
+}
+
+- (CGSize)intrinsicContentSize {
+    return CGSizeMake(kWidth, kHeight);
+}
+
+- (CGSize)sizeThatFits:(CGSize)size {
+    return CGSizeMake(kWidth, kHeight);
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGRect bounds = self.bounds;
+    if (!CGRectEqualToRect(bounds, _lastBounds)) {
+        _lastBounds = bounds;
+        UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, kRimWidth / 2, kRimWidth / 2) cornerRadius:bounds.size.height / 2];
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _track.frame = bounds;
+        _track.path = capsule.CGPath;
+        [CATransaction commit];
+        _ring.cornerRadius = bounds.size.height / 2;
+        _ring.frame = bounds;
+    }
+
+    [self placeKnob];
+}
+
+- (void)placeKnob {
+    CGFloat side = self.bounds.size.height - kKnobInset * 2;
+    CGFloat width = side + (_pressed ? kKnobStretch : 0);
+    CGFloat x = self.on ? self.bounds.size.width - kKnobInset - width : kKnobInset;
+    CGRect frame = CGRectMake(x, kKnobInset, width, side);
+    if (!CGRectEqualToRect(_knob.frame, frame)) _knob.frame = frame;
+    _knob.layer.cornerRadius = side / 2;
+    CGRect knobBounds = _knob.bounds;
+    if (!CGRectEqualToRect(knobBounds, _lastKnobBounds)) {
+        _lastKnobBounds = knobBounds;
+        _knob.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:knobBounds cornerRadius:side / 2].CGPath;
+    }
+}
+
+// Colors for the state. Off is meant to tempt: the rainbow already circles the rim, softer, with a
+// fainter glow. On it comes in full, glow and all.
+- (void)paint {
+    BOOL on = self.on;
+    _track.fillColor = [UIColor colorWithWhite:on ? 0.08 : 0.12 alpha:1].CGColor;
+    _track.strokeColor = UIColor.clearColor.CGColor;
+    _ring.bright = on;
+    _knob.alpha = self.enabled ? 1 : 0.5;
+    self.alpha = self.enabled ? 1 : 0.4;
+    self.accessibilityValue = SGL(on ? @"On" : @"Off");
 }
 
 - (void)setOn:(BOOL)on {

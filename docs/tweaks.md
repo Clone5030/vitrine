@@ -14,12 +14,13 @@
                                 on one nudging that switch, an ⓘ on some switches' rows that shows two
                                 drawings of Spotify, with the setting off and with it on, a tap on one choosing it
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
-                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch,
+                                Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
+                                (and SGGlowRing, its rainbow, for other views),
                                 SGMarquee (a title that glides side to side when it is too long, for every layer)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
-    tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the Mod page,
+    tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the About page,
                                 backup and signing, the welcome tour
     tweak/Sources/Diagnostics/  screen dumps, the tree server, the phone driver and the main thread hang sampler of FLEX builds
     extension/LiveActivity/     the Live Activity widget, a WidgetKit extension of its own
@@ -66,7 +67,7 @@ screens works under both. So the sources are four layers, each a directory of fe
     Shared/       works the same with either look
     Native/       Spotify's own screens tweaked; every %ctor starts with `if (!SGNativeUI()) return;`
     Redesigned/   the redesign; every %ctor starts with `if (!SGRedesignedUI()) return;`
-    App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
+    App/          Mod Settings' root and the pages that combine the layers, the About page, the tour
 
 One exception: the Redesigned %ctors that register forced flags call `SGRedesignForceFlags` before the gate,
 because the settings rows need that list whichever look is on (Redesigned/Kit/SGRedesign.h). check-layers.sh
@@ -1087,8 +1088,8 @@ App:
                    the changelog of every release newer than the build, a line per commit), betas counted only
                    while Mod > Include betas is on (unset, on for a beta build), and the sheet a newer
                    release brings up on its own a few seconds after Spotify opens, once per release; backup, the
-                   signing warning, the date the provisioning profile runs out (on the Mod page, and at the top of
-                   Mod Settings for a free Apple ID's week) and the Mod page with the reset
+                   signing warning, the date the provisioning profile runs out (on the About page, and at the top of
+                   Mod Settings for a free Apple ID's week) and the About page with the reset
     Onboarding/    the welcome page over Home on the first launch, opening on the logo in glass, with Redesigned UI,
                    a No ads switch that sets Hide ads, Hide upsells and Spoof Premium together (off leaves each as it is;
                    on, like a changed look, ends the tour in a restart, as all are read at launch), a SponsorBlock switch
@@ -1112,7 +1113,7 @@ App:
                    effects) is offered for deleting once, and stays a row there until it goes. Laid out on the simulator by harness/onboarding/
 
 Every key a feature stores starts with `spotifyglass.`, whatever it holds: Reset all settings on
-the Mod page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
+the About page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
 which makes every unset switch read off, so a reset is stock Spotify whatever switches exist. The API keys
 (each translator's, the OpenAI-compatible server, Spicy Lyrics') live in the Keychain, which a reset leaves
 alone; Clear Keychain beside it deletes each by its own service and keeps the settings.
@@ -1387,7 +1388,8 @@ the simulator by harness/driver/.
 ## Mod Settings
 
 Mod Settings, opened by holding Home on the tab bar or from the first row of the side drawer and the
-last row of Spotify's Settings, looks like the system Settings app in its dark appearance under either look:
+row above Account in Spotify's Settings (both called Vitrine settings; the drawer's is a pill in line with the profile card,
+with a softer, still ring of Redesigned UI's rainbow, and a New version badge while GitHub has a newer release), looks like the system Settings app in its dark appearance under either look:
 cards of #1C1C1E on black, 17pt rows that follow Dynamic Type up to xxxLarge and the app font, each part of
 Spotify behind a symbol on a tile of its own color, gray chevrons and footnote headers. It has no account
 page. It sorts every

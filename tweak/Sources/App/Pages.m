@@ -163,7 +163,7 @@ static UIViewController *lyricsPage(void) {
             timing,
             SGNotedSection(@"Translation", [[[@[SGLyricsTranslationLanguageRow(), SGTranslateEverySongRow()] arrayByAddingObjectsFromArray:SGOnDeviceTranslatorRows()]
                                           arrayByAddingObjectsFromArray:SGAITranslatorRows()] arrayByAddingObject:SGSavedTranslationsRow()],
-                @"A translator needs your own key, set in Mod Settings under API keys."),
+                @"A translator needs your own key, set in Vitrine settings under API keys."),
             SGSection(nil, @[SGLyricsMeaningsRow()]),
         ]];
     } else {

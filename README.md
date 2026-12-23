@@ -45,7 +45,7 @@ The mod hooks Spotify's own classes, which change between releases, so any other
 
 The redesign is `UIGlassEffect`, which only exists from iOS 26. Below that the Redesigned UI switch
 turns it on only after a warning that it is untested there, and a launch with it that hangs goes back
-to Spotify's own screens with everything else the mod adds on top. Both live in Settings → Mod Settings.
+to Spotify's own screens with everything else the mod adds on top. Both live in Settings → Vitrine settings.
 
 ## Build it
 

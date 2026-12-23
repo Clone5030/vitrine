@@ -1178,7 +1178,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
                 }];
                 [alert addAction:open];
                 alert.preferredAction = open;
-            } else if ([error containsString:@"Mod Settings"]) {
+            } else if ([error containsString:@"Vitrine settings"]) {
                 [alert addAction:[UIAlertAction actionWithTitle:@"Dismiss" style:UIAlertActionStyleCancel handler:nil]];
                 UIAlertAction *open = [UIAlertAction actionWithTitle:@"Open Settings" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
                     SGOpenModSettings(nil);

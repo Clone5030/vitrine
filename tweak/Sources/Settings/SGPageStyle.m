@@ -4,6 +4,7 @@
 
 // The rows' title font of Spotify's settings list ([0]) and of its side drawer ([1]).
 static UIFont *sg_spotifyFont[2];
+static UIContentSizeCategory sg_spotifyFontCategory[2];   // the text size it was read at
 
 // Fixed rather than dynamic, so a view that is not set dark reads it too. 9:1 on a card, for text as small as 11pt.
 UIColor *SGGrey(void) { return [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.85 : 0.7]; }
@@ -65,7 +66,22 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     return y;
 }
 
-UIFont *SGSpotifyListFont(BOOL drawer) { return sg_spotifyFont[drawer] ?: [UIFont systemFontOfSize:13 weight:UIFontWeightBold]; }
+// What Spotify adds to every size in its lists at the current text size, the same for a title and a subtitle: the
+// subheadline's own growth, and 22 pt from the third accessibility size on (9.2.10's drawer: titles of 16, 22, 26, 30
+// and 38 pt).
+static CGFloat listGrowth(void) {
+    CGFloat growth = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize - 15;
+    return growth > 20 ? 22 : growth;
+}
+
+static BOOL hasSpotifyFont(BOOL drawer) {
+    return sg_spotifyFont[drawer] && [sg_spotifyFontCategory[drawer] isEqualToString:UIApplication.sharedApplication.preferredContentSizeCategory];
+}
+
+UIFont *SGSpotifyListFont(BOOL drawer) {
+    if (sg_spotifyFont[drawer]) return sg_spotifyFont[drawer];
+    return [UIFont systemFontOfSize:13 + listGrowth() weight:UIFontWeightBold];
+}
 
 UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weight, CGFloat box) {
     UIImage *image = [UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:size weight:weight]];
@@ -289,26 +305,32 @@ void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color) {
 // list (App/ModSettings.x), larger in the drawer and in 9.1.90's, where the 13 pt subtitles are as many as the
 // titles, so a tie goes to the larger. The drawer's 13 pt labels count only when it has no larger one: the
 // first 13 pt label, which it once took, was there a badge another tweak adds, bold, and the row read smaller and
-// heavier than its neighbours (the phone, 2026-10-23).
+// heavier than its neighbours (the phone, 2026-10-23). Those are the sizes at the default text size: the growth at a
+// larger one is taken off first, which also passes by labels that still have the size from before a change. A small one
+// stands in only until a title is found: the subtitles can have a new text size before the titles do.
 BOOL SGAdoptFonts(UIView *list, UIView *row, BOOL drawer) {
-    if (sg_spotifyFont[drawer]) return NO;
+    if (hasSpotifyFont(drawer)) return NO;
+    CGFloat growth = listGrowth();
     NSCountedSet<UIFont *> *titles = [NSCountedSet set];
     __block UIFont *best = nil, *small = nil;
     SGForEachView(list, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class] || SGIsInside(v, row)) return;
         UILabel *label = (UILabel *)v;
-        CGFloat size = label.font.pointSize;
+        CGFloat size = label.font.pointSize - growth;
         if (label.text.length < 2 || size < 13 || size > 18) return;
-        if (drawer && size < 14) {
+        if (drawer && size <= 14) {
             if (!small) small = label.font;
             return;
         }
         [titles addObject:label.font];
         NSUInteger count = [titles countForObject:label.font], most = [titles countForObject:best];
-        if (!best || count > most || (count == most && size > best.pointSize)) best = label.font;
+        if (!best || count > most || (count == most && label.font.pointSize > best.pointSize)) best = label.font;
     });
-    sg_spotifyFont[drawer] = best ?: small;
-    return sg_spotifyFont[drawer] != nil;
+    UIFont *found = best ?: small, *before = sg_spotifyFont[drawer];
+    if (!found) return NO;
+    sg_spotifyFont[drawer] = found;
+    sg_spotifyFontCategory[drawer] = best ? UIApplication.sharedApplication.preferredContentSizeCategory : nil;
+    return ![found isEqual:before];
 }
 
 UIViewController *SGTopController(void) {

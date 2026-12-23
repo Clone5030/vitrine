@@ -67,6 +67,9 @@ NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still"]; }
 NSString *SGRLyricsLookSummary(void) { SGHarnessReads++; return @"Apple Music"; }
 
 void SGCheckForUpdate(BOOL force) {}
+NSString *SGUpdateVersion(void) { return nil; }
+NSString *SGUpdateStatus(void) { return @"up to date"; }
+NSString *const SGUpdateCheckedNotification = @"harness.update.checked";
 void SGWatchForUpdates(void) {}
 // Signing.m is the real one: its row stays away while the harness's own signature is sound, and its
 // "Signed until" row shows once the .app holds an embedded.mobileprovision (README).
@@ -105,3 +108,7 @@ void SGRHoldClear(UIView *view) {}
 void SGRSetSheetPaintRoot(UIView *root) {}
 BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
 BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
+
+// No Encore glyphs here: the settings row takes its system arrow.
+UIView *SGTabIconView(NSString *name, BOOL symbol, UIColor *color) { return nil; }
+NSString *SGTabIconSymbolName(UIView *icon) { return nil; }

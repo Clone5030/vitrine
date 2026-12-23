@@ -542,8 +542,8 @@ static BOOL ready(const SGAIProvider *p) {
 }
 
 static NSString *notReady(const SGAIProvider *p) {
-    if (isOpenAI(p) && !openAIServer()) return @"The server URL is invalid. Check it in Mod Settings > API keys.";
-    return [NSString stringWithFormat:@"Add a %@ API key%@ in Mod Settings > API keys first.", p->name, hasModel(p, model(p)) ? @"" : @" and choose a model"];
+    if (isOpenAI(p) && !openAIServer()) return @"The server URL is invalid. Check it in Vitrine settings > API keys.";
+    return [NSString stringWithFormat:@"Add a %@ API key%@ in Vitrine settings > API keys first.", p->name, hasModel(p, model(p)) ? @"" : @" and choose a model"];
 }
 
 BOOL SGAITranslatorReady(void) { return ready(chosen()); }
@@ -630,28 +630,28 @@ static NSString *requestProblem(NSString *who, NSDictionary *reply, NSInteger st
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"error"]);
     if (error) {
         return error.code == NSURLErrorTimedOut
-            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Mod Settings > API keys.", who]
+            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Vitrine settings > API keys.", who]
             : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
-        return [NSString stringWithFormat:@"%@ turned the key down. Check it in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > API keys.", who];
     }
     if (status == 404) {
-        return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Mod Settings > API keys.", who, says]
-                               : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Mod Settings > API keys.", who];
+        return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Vitrine settings > API keys.", who, says]
+                               : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Vitrine settings > API keys.", who];
     }
     if (status == 400) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
                                : [NSString stringWithFormat:@"%@ did not take the request (%ld).", who, (long)status];
     }
     if (status == 429) {
-        return [NSString stringWithFormat:@"%@'s limit for this key is reached for now. Wait a moment, or switch to a lighter model in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@'s limit for this key is reached for now. Wait a moment, or switch to a lighter model in Vitrine settings > API keys.", who];
     }
     if (status == 503) {
-        return [NSString stringWithFormat:@"%@ is busy experiencing high demand for this model right now. Try again in a moment, or choose another model in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@ is busy experiencing high demand for this model right now. Try again in a moment, or choose another model in Vitrine settings > API keys.", who];
     }
     if (status >= 500) {
-        return [NSString stringWithFormat:@"%@ is busy right now. Try again in a minute, or choose another model in Mod Settings > API keys.", who];
+        return [NSString stringWithFormat:@"%@ is busy right now. Try again in a minute, or choose another model in Vitrine settings > API keys.", who];
     }
     if (status != 200) {
         return [NSString stringWithFormat:@"%@ did not answer (%ld).", who, (long)status];
@@ -770,7 +770,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"message"]);
     BOOL limit = [says localizedCaseInsensitiveContainsString:@"quota"] || [says localizedCaseInsensitiveContainsString:@"limit"];
     if (error) {
-        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Mod Settings > API keys.", who]
+        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Vitrine settings > API keys.", who]
                                                 : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     // DeepL's 456: the plan's characters for the period are spent.
@@ -782,7 +782,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
         // Google's names the cause, such as the Cloud Translation API not being enabled for the key's project.
         return says.length ? [NSString stringWithFormat:@"%@ turned the key down: %@", who, says]
-                           : [NSString stringWithFormat:@"%@ turned the key down. Check it in Mod Settings > API keys.", who];
+                           : [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > API keys.", who];
     }
     if (status == 400) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
@@ -1335,7 +1335,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
     const SGAIProvider *p = chosen();
     NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p), *template = SGLyricsBatchPromptTemplate();
     if (!key || !hasModel(p, modelID)) {
-        done(nil, [NSString stringWithFormat:@"Set up %@ in Mod Settings", p->name]);
+        done(nil, [NSString stringWithFormat:@"Set up %@ in Vitrine settings", p->name]);
         return;
     }
     if (!songs.count) {

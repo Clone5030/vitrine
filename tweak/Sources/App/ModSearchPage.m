@@ -36,7 +36,7 @@ static NSString *const kSettingsSearchHistory = @"spotifyglass.settingsSearch.vi
     _field.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _field.clearButtonMode = UITextFieldViewModeWhileEditing;
     _field.returnKeyType = UIReturnKeySearch;
-    _field.accessibilityLabel = SGL(@"Search mod settings");
+    _field.accessibilityLabel = SGL(@"Search Vitrine settings");
     _field.accessibilityIdentifier = @"vitrine.settings.search.field";
     // Beside the field rather than its leftView, which stays on the left in a right-to-left layout.
     _icon = SGSymbolView(@"magnifyingglass", 17, UIImageSymbolWeightMedium, 20);
