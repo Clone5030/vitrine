@@ -251,7 +251,7 @@ static dispatch_queue_t cardQueue(void) {
 @implementation SGPortCardDrawing {
     CardStyle _style;
     NSString *_title, *_artist, *_album, *_meta;
-    NSURL *_fontsURL;
+    NSArray<NSURL *> *_fontFolders;
     CGImageRef _cover, _soft, _staticArt;
     SGPortCardCoverProvider _coverProvider;
     unsigned _base, _accent;
@@ -263,7 +263,7 @@ static dispatch_queue_t cardQueue(void) {
 
 - (instancetype)initWithStyleID:(NSString *)styleID cover:(SGPortCardCoverProvider)cover
                           title:(NSString *)title artist:(NSString *)artist album:(NSString *)album
-                       fontsURL:(NSURL *)fontsURL {
+                       fontFolders:(NSArray<NSURL *> *)fontFolders {
     if ((self = [super init])) {
         for (CardStyle style = Receipt; style < StyleCount; style++) {
             if ([looks[style].id isEqual:styleID]) { _style = style; break; }
@@ -273,7 +273,7 @@ static dispatch_queue_t cardQueue(void) {
         _artist = bounded(artist);
         _album = bounded(album);
         _meta = _artist.length ? [_title stringByAppendingFormat:@"  ·  %@", _artist] : _title;
-        _fontsURL = fontsURL;
+        _fontFolders = [fontFolders copy];
     }
     return self;
 }
@@ -311,8 +311,8 @@ static dispatch_queue_t cardQueue(void) {
     id master = _fontMasters[@(face)];
     if (!master) {
         CTFontRef font = NULL;
-        if (_fontsURL && file[face]) {
-            NSURL *url = [_fontsURL URLByAppendingPathComponent:file[face]];
+        for (NSURL *folder in file[face] ? _fontFolders : @[]) {
+            NSURL *url = [folder URLByAppendingPathComponent:file[face]];
             CFArrayRef descriptors = CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url);
             if (descriptors && CFArrayGetCount(descriptors)) {
                 CTFontDescriptorRef descriptor = CFArrayGetValueAtIndex(descriptors, 0);
@@ -324,6 +324,7 @@ static dispatch_queue_t cardQueue(void) {
                 if (variation) CFRelease(variation);
             }
             if (descriptors) CFRelease(descriptors);
+            if (font) break;
         }
         if (!font) font = CTFontCreateWithName((__bridge CFStringRef)fallback[face], 32, NULL);
         master = _fontMasters[@(face)] = CFBridgingRelease(font);

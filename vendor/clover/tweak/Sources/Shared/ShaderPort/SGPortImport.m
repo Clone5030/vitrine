@@ -2,18 +2,22 @@
 #import "Settings/SGPageStyle.h"
 #import "Core/SGCore.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <CommonCrypto/CommonDigest.h>
+#ifdef SG_SHADER_COMPANION
+#import "Pack.h"
+#endif
 
 @interface SGCloverImporter : NSObject <UIDocumentPickerDelegate>
 @property (nonatomic) BOOL busy;
 @end
+
+static const unsigned long long kFileLimit = 8 << 20;
 
 // Only commit after the same parser and GPU pipeline used by the player accept it.
 static SGPortShader *installFile(NSURL *url, NSString **problem) {
     NSString *ext = url.pathExtension.lowercaseString;
     NSNumber *size = nil;
     if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || !size.unsignedLongLongValue ||
-        size.unsignedLongLongValue > 8*1024*1024) {
+        size.unsignedLongLongValue > kFileLimit) {
         *problem = @"Choose a readable, non-empty file up to 8 MB."; return nil;
     }
     NSError *error = nil;
@@ -54,15 +58,7 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
         // sidecar for a same-named .metal file or overwrite a manual import.
         NSURL *dir = [[NSURL fileURLWithPath:SGShaderPortImportDir() isDirectory:YES]
             URLByAppendingPathComponent:[ext isEqual:@"json"] ? @"CloverPackages" : @"CloverMetal" isDirectory:YES];
-        // Workshop downloads often share a filename (e.g. shader.json).
-        if ([shader.identifier hasPrefix:@"workshop:"] || shader.lockStyle) {
-            NSData *key = [shader.identifier dataUsingEncoding:NSUTF8StringEncoding];
-            unsigned char hash[CC_SHA256_DIGEST_LENGTH];
-            CC_SHA256(key.bytes,(CC_LONG)key.length,hash);
-            NSMutableString *base = [NSMutableString stringWithFormat:@"%ld-",(long)shader.spot];
-            for (int i=0;i<16;i++) [base appendFormat:@"%02x",hash[i]];
-            name = [base stringByAppendingPathExtension:ext];
-        }
+        name = SGShaderPortFileName(shader, name);
         if (![manager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:&error] ||
             ![data writeToURL:[dir URLByAppendingPathComponent:name] options:NSDataWritingAtomic error:&error]) {
             *problem = error.localizedDescription; return nil;
@@ -73,22 +69,48 @@ static SGPortShader *installFile(NSURL *url, NSString **problem) {
     }
 }
 
+#ifdef SG_SHADER_COMPANION
+// What a pack brought, for the alert. nil: the file is no pack and is read as one shader.
+static NSString *installPack(NSURL *url, NSString **problem) {
+    if (![url.pathExtension.lowercaseString isEqual:@"zip"]) return nil;
+    NSData *zip = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedAlways error:nil];
+    if (!CloverIsPack(zip)) return nil;
+    CloverPack *pack = CloverInstallPack(zip, problem);
+    if (!pack) return nil;
+    SGShaderPortReloadLibraryFromWorker();
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    if (pack.player) [lines addObject:[NSString stringWithFormat:@"Player: %lu", (unsigned long)pack.player]];
+    if (pack.lyrics) [lines addObject:[NSString stringWithFormat:@"Lyrics: %lu", (unsigned long)pack.lyrics]];
+    if (pack.lockScreen) [lines addObject:[NSString stringWithFormat:@"Lock Screen: %lu", (unsigned long)pack.lockScreen]];
+    if (pack.failed) [lines addObject:[NSString stringWithFormat:@"Not imported: %lu", (unsigned long)pack.failed]];
+    if (pack.problem) [lines addObject:pack.problem];
+    if (!SGShaderPortOn()) [lines addObject:@"Turn on Enable Clover to use them."];
+    return [lines componentsJoinedByString:@"\n"];
+}
+#endif
+
 @implementation SGCloverImporter
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSURL *url = urls.firstObject;
     if (!url || self.busy) return;
     self.busy = YES;
     NSThread *worker = [[NSThread alloc] initWithBlock:^{ @autoreleasepool {
-        NSString *problem = nil;
-        SGPortShader *shader = installFile(url, &problem);
+        NSString *problem = nil, *pack = nil;
+        SGPortShader *shader = nil;
+#ifdef SG_SHADER_COMPANION
+        pack = installPack(url, &problem);
+#endif
+        if (!pack && !problem) shader = installFile(url, &problem);
+        // The picker hands over a copy (asCopy), which iOS leaves in the app's temporary folder.
+        [NSFileManager.defaultManager removeItemAtURL:url error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{
             self.busy = NO;
             if (shader) SGShaderPortReloadLibrary();
             NSString *spot = shader.spot == SGShaderPortSpotLyrics ? @"Lyrics" :
                 shader.spot == SGShaderPortSpotLockScreen ? @"Lock Screen" : @"Player";
-            NSString *message = shader ? [NSString stringWithFormat:@"%@ is in %@ shader.%@",shader.name,spot,
+            NSString *message = pack ?: shader ? [NSString stringWithFormat:@"%@ is in %@ shader.%@",shader.name,spot,
                 SGShaderPortOn() ? @"" : @" Turn on Enable Clover to use it."] : problem;
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:shader ? @"Imported" : @"Import failed"
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:pack ? @"Shader pack imported" : shader ? @"Imported" : @"Import failed"
                 message:message preferredStyle:UIAlertControllerStyleAlert];
             if (shader && SGShaderPortOn()) {
                 [alert addAction:[UIAlertAction actionWithTitle:@"Use now" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {

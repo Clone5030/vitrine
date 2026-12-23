@@ -7,53 +7,66 @@
 static unsigned u16(const uint8_t *b) { return b[0] | (b[1] << 8); }
 static unsigned u32(const uint8_t *b) { return u16(b) | (u16(b+2) << 16); }
 
-// Read just the two draft files (optionally in one enclosing directory).
 // Central-directory sizes also work for archives using data descriptors.
-static NSDictionary *draftFiles(NSData *zip) {
+BOOL CloverZipEntries(NSData *zip, void (^visit)(NSString *name, NSUInteger size, NSData *(^read)(void))) {
     const uint8_t *b = zip.bytes;
     NSUInteger n = zip.length;
-    if (n < 22 || n > 8*1024*1024) return nil;
+    if (n < 22) return NO;
     NSUInteger end = n-22;
     while (u32(b+end) != 0x06054b50 || end+22+u16(b+end+20) != n) {
-        if (!end || n-end > 65557) return nil;
+        if (!end || n-end > 65557) return NO;
         end--;
     }
     NSUInteger count = u16(b+end+10), offset = u32(b+end+16);
-    if (count > 128 || offset + u32(b+end+12) != end || u32(b+end+4)) return nil;
-    NSMutableDictionary *files = [NSMutableDictionary dictionary];
-    NSString *parent = nil;
+    if (offset + u32(b+end+12) != end || u32(b+end+4)) return NO;
     for (NSUInteger i=0; i<count; i++) {
-        if (offset+46 > end || u32(b+offset) != 0x02014b50) return nil;
+        if (offset+46 > end || u32(b+offset) != 0x02014b50) return NO;
         const uint8_t *h = b+offset;
         NSUInteger len = u16(h+28);
         offset += 46 + len + u16(h+30) + u16(h+32);
-        if (offset > end) return nil;
+        if (offset > end) return NO;
         NSString *name = [[NSString alloc] initWithBytes:h+46 length:len encoding:NSUTF8StringEncoding];
-        NSString *file = name.lastPathComponent;
-        if (![file isEqual:@"manifest.json"] && ![file isEqual:@"shader.wgsl"]) continue;
-        if ([name hasPrefix:@"__MACOSX/"]) continue;
-        if (files[file] || [name hasPrefix:@"/"] || [name.pathComponents containsObject:@".."] ||
-            (parent && ![parent isEqual:name.stringByDeletingLastPathComponent])) return nil;
-        parent = name.stringByDeletingLastPathComponent;
-        NSUInteger pos = u32(h+42), size = u32(h+24), packed = u32(h+20);
-        if (!size || size > ([file isEqual:@"manifest.json"] ? 16384 : 131072) ||
-            (u16(h+8)&1) || pos+30 > end || u32(b+pos) != 0x04034b50) return nil;
-        pos += 30 + u16(b+pos+26) + u16(b+pos+28);
-        if (pos+packed > end) return nil;
-        NSMutableData *out = [NSMutableData dataWithLength:size];
-        if (u16(h+10) == 0 && size == packed) memcpy(out.mutableBytes,b+pos,size);
-        else if (u16(h+10) == 8) {
-            z_stream stream = {.next_in=(Bytef *)(b+pos), .avail_in=(uInt)packed,
-                               .next_out=out.mutableBytes, .avail_out=(uInt)size};
-            if (inflateInit2(&stream,-MAX_WBITS) != Z_OK) return nil;
-            int status = inflate(&stream,Z_FINISH);
-            inflateEnd(&stream);
-            if (status != Z_STREAM_END || stream.total_out != size || stream.total_in != packed) return nil;
-        } else return nil;
-        if (crc32(0,out.bytes,(uInt)size) != u32(h+16)) return nil;
-        files[file] = out;
+        if (!name.length || [name hasPrefix:@"/"] || [name.pathComponents containsObject:@".."] ||
+            [name hasPrefix:@"__MACOSX/"]) continue;
+        NSUInteger size = u32(h+24), packed = u32(h+20);
+        visit(name, size, ^NSData *{
+            NSUInteger pos = u32(h+42);
+            if (!size || (u16(h+8)&1) || pos+30 > end || u32(b+pos) != 0x04034b50) return nil;
+            pos += 30 + u16(b+pos+26) + u16(b+pos+28);
+            if (pos+packed > end) return nil;
+            NSMutableData *out = [NSMutableData dataWithLength:size];
+            if (u16(h+10) == 0 && size == packed) memcpy(out.mutableBytes,b+pos,size);
+            else if (u16(h+10) == 8) {
+                z_stream stream = {.next_in=(Bytef *)(b+pos), .avail_in=(uInt)packed,
+                                   .next_out=out.mutableBytes, .avail_out=(uInt)size};
+                if (inflateInit2(&stream,-MAX_WBITS) != Z_OK) return nil;
+                int status = inflate(&stream,Z_FINISH);
+                inflateEnd(&stream);
+                if (status != Z_STREAM_END || stream.total_out != size || stream.total_in != packed) return nil;
+            } else return nil;
+            return crc32(0,out.bytes,(uInt)size) == u32(h+16) ? out : nil;
+        });
     }
-    return files.count == 2 ? files : nil;
+    return YES;
+}
+
+// Read just the two draft files (optionally in one enclosing directory).
+static NSDictionary *draftFiles(NSData *zip) {
+    if (zip.length > 8*1024*1024) return nil;
+    NSMutableDictionary *files = [NSMutableDictionary dictionary];
+    __block NSString *parent = nil;
+    __block BOOL valid = YES;
+    BOOL whole = CloverZipEntries(zip, ^(NSString *name, NSUInteger size, NSData *(^read)(void)) {
+        NSString *file = name.lastPathComponent;
+        if (!valid || (![file isEqual:@"manifest.json"] && ![file isEqual:@"shader.wgsl"])) return;
+        NSString *folder = name.stringByDeletingLastPathComponent;
+        NSData *data = files[file] || (parent && ![parent isEqual:folder]) ||
+            size > ([file isEqual:@"manifest.json"] ? 16384 : 131072) ? nil : read();
+        parent = folder;
+        if (data) files[file] = data;
+        else valid = NO;
+    });
+    return whole && valid && files.count == 2 ? files : nil;
 }
 
 static NSString *const contract =

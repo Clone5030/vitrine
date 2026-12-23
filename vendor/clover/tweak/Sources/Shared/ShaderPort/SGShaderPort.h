@@ -93,6 +93,14 @@ NSString *SGShaderPortImportDir(void);
 // The imported shaders, scanned once and kept; rescan after files change.
 NSArray<SGPortShader *> *SGShaderPortLibrary(void);
 void SGShaderPortReloadLibrary(void);
+// The same with the files read on the calling thread, off main: a pack has hundreds of them.
+void SGShaderPortReloadLibraryFromWorker(void);
+// At launch: reads the library ahead of the first player, off main.
+void SGShaderPortPreloadLibrary(void);
+// The file name an imported package is kept under: one name for each shader, so importing it again replaces it.
+NSString *SGShaderPortFileName(SGPortShader *shader, NSString *original);
+// Where fonts are looked for: those of an imported pack, then those built into the IPA.
+NSArray<NSURL *> *SGShaderPortFontFolders(void);
 SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot);
 void SGShaderPortImport(void);
 // The library of one spot, in file-name order.

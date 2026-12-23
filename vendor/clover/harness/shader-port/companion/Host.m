@@ -180,6 +180,7 @@ static void startCompanion(void) {
         ShaderHostHook(page, @selector(viewWillAppear:), (IMP)rootAppear, (IMP *)&originalAppear);
         ShaderHostHook(page, @selector(tableView:cellForRowAtIndexPath:), (IMP)cloverCell, (IMP *)&originalCell);
         if (!ready) return;
+        if (SGShaderPortOn()) SGShaderPortPreloadLibrary();
         ShaderHostInstallPlayer();
         ShaderHostInstallLyrics();
         ShaderHostInstallLockScreen();

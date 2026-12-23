@@ -20,12 +20,26 @@ what it needs. Cargo downloads them; they are not in this repo.
 
 ## Changes to upstream's files
 
-Two, in `harness/shader-port/companion/`:
+In `harness/shader-port/companion/`, to fit Vitrine:
 
 - `Lyrics.m`: `shaderLines` reads the ivar `_anchor` of `SGRKaraokeView`. Upstream reads `_anchorTop`, which Vitrine does not have,
   so a shader that draws the lyric lines got the default height of the sung line where the player sets its own.
 - `Player.m`: `layoutLandscape` reads the ivar `_lines` of `SGRLandscapeLyricsController`, YES while the lyrics are open.
   Upstream reads its opposite, `_bare`, which Vitrine had until its landscape player came.
+
+To import a whole shader pack from one ZIP. Upstream takes one shader at a time and reads fonts only from the IPA:
+
+- `Pack.h`, `Pack.m` (new, not upstream's): unpack every shader of a pack with its images and fonts.
+- `Draft.m`, `Draft.h`: the ZIP reader is `CloverZipEntries`, which a pack uses too.
+- `Host.m`: with Clover on, the imported shaders are read at launch, off the main thread.
+- `SGPortImport.m`: tells a pack from one shader, reports what was imported, and deletes the file picker's copy.
+- `SGShaderPortStore.m`, `SGShaderPort.h`: the library can be read off the main thread, a shader's images are looked for
+  beside it before `Player`, `SGShaderPortFileName` holds the
+  naming `SGPortImport.m` had, and `SGShaderPortFontFolders` lists the imported fonts before the IPA's.
+- `SGPortLine.m`, `SGPortCards.m`, `SGPortNativeCard.m`, `SGPortCardDrawing.m`, `SGPortCardDrawing.h`: use those folders.
+- `SGShaderPortSettings.m`: the texts of the import row and of Enable Clover's info button.
+
+`harness/clover-pack/build.sh` tests the pack import on the Mac.
 
 `build.sh` differs from upstream's in two ways. It uses Rust's prebuilt iOS standard library, so it needs neither
 `rust-src` nor `RUSTC_BOOTSTRAP`. It builds the translator with `panic = "unwind"`: upstream's `abort` closes Spotify
@@ -42,6 +56,6 @@ when the translator panics on an imported shader, and with `unwind` the import f
 
 ## Updating
 
-Copy the three directories from the new commit, apply the change above again if upstream has not made it, and build
+Copy the three directories from the new commit, apply the changes above again where upstream has not made them, and build
 with `scripts/pipeline.sh <ipa> --clover`. `scripts/check-clover.py` names every function, class, ivar, method and
 string the new version looks up and Vitrine lacks, and every ivar it has no type for yet.

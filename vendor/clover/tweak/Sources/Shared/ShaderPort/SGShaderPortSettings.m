@@ -247,7 +247,7 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
 #ifndef SG_SHADER_COMPANION
     toggle.tileImage = SGCloverTile();
 #endif
-    toggle.info = @"Import a Workshop JSON package or Metal source file from Files. "
+    toggle.info = @"Import a shader pack in one ZIP, a Workshop JSON package or a Metal source file from Files. "
                   @"The port compiles it on the iPhone and draws it over the spot it is picked for, filling the "
                   @"shader's uniforms from what the app knows: the time, the song's position, the cover's palette, "
                    @"the sound's bands. Lock Screen shaders use short videos. Synced lyrics are drawn when iOS requests artwork.";
@@ -273,7 +273,7 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
         [rows addObject:pickRow(SGShaderPortSpotLockScreen, @"lock.fill", UIColor.systemBlueColor)];
     SGModRow *import = SGActionRow(@"Import shader from Files",
 #ifdef SG_SHADER_COMPANION
-        @"WGSL draft ZIP, Workshop JSON or Metal source",
+        @"A whole pack as a ZIP, or one shader",
 #else
         @"Workshop JSON or Metal source",
 #endif

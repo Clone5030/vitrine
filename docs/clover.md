@@ -32,7 +32,13 @@ Mod Settings > Clover, the last row under More.
 
 1. Turn on **Enable Clover** and pick a shader for the player, the lyrics or the Lock Screen. The player and the lyrics
    need the redesigned look; the Lock Screen needs iOS 26.
-2. **Import shader from Files** takes a Workshop JSON package, a draft ZIP or a Metal file.
+2. **Import shader from Files** takes a whole shader pack as one ZIP, or one shader: a Workshop JSON package, a draft ZIP
+   or a Metal file.
+
+A pack's ZIP has the folders `Player`, `Lyrics` and `LockScreen` with the packages, each package's images in a folder
+named after it, and `Fonts` with a folder for each family. They can be inside one outer folder. The import takes a few
+seconds and then says how many shaders it added for each place. A shader it cannot use is counted and the rest are kept.
+Importing the same pack again replaces its shaders. Nothing has to be built into the IPA.
 
 While Clover has a Lock Screen pick, it sets Vitrine's own Lock Screen artwork to Off, and puts the old choice back
 when the pick is turned off.
@@ -51,9 +57,11 @@ can be much heavier than Prism.
 
 ## Shaders are code
 
-An imported shader runs on the GPU inside Spotify, so import only files from people you trust. The importer takes one
-file of at most 8 MB, unpacks a ZIP in memory and writes only under Spotify's `Documents/ChromaShaders`. Clover has no
+An imported shader runs on the GPU inside Spotify, so import only files from people you trust. The importer takes a
+single shader of at most 8 MB, or a pack of at most 8 MB a shader, 16 MB an image or font, and 512 MB in all. All imported shaders together, without images and fonts, can be 64 MB. It writes
+only under Spotify's `Documents/ChromaShaders`. Clover has no
 network code. A lyrics card set to **Original** is drawn by WebKit with scripts off and a content policy that blocks
 everything but the card's own styles, fonts and images. Nothing limits how much GPU time or memory a shader asks for:
 a bad one can make Spotify slow or close it. If that happens, pick another in Mod Settings. Clover has no way to
-delete an imported shader.
+delete an imported shader: delete its file, or the whole `ChromaShaders` folder, in the Files app under On My iPhone >
+Spotify, and open Spotify again.

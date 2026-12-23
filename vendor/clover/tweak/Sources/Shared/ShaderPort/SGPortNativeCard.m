@@ -8,7 +8,6 @@
                         title:(NSString *)title artist:(NSString *)artist album:(NSString *)album {
     if ((self = [super init])) {
         _cover = cover;
-        NSURL *fonts = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"ChromaShaders/Fonts" isDirectory:YES];
         _drawing = [[SGPortCardDrawing alloc] initWithStyleID:style[@"id"] cover:^CGImageRef{
             // Most covers already have upright CGImage backing. Normalize
             // other orientations once on the worker, only when requested.
@@ -26,7 +25,7 @@
                 }];
             }
             return upright.CGImage ? CGImageRetain(upright.CGImage) : NULL;
-        } title:title artist:artist album:album fontsURL:fonts];
+        } title:title artist:artist album:album fontFolders:SGShaderPortFontFolders()];
     }
     return self;
 }
