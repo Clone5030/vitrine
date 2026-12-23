@@ -9,6 +9,10 @@
 #import "Redesigned/Lyrics/SGRSingButton.h"
 
 UIColor *SGRAccentColor(void) { return nil; }
+void SGRHoldClear(UIView *view) {}
+void SGRSetSheetPaintRoot(UIView *root) {}
+BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
+BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 
 UIViewController *SGTopController(void) {
     UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;

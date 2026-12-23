@@ -148,6 +148,8 @@ static void checkFiles(NSString *fixtures) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         sg_preferences = [Preferences new];
+        // The last check ends with the quality lowered, so the run before left its saved one.
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.lossless.savedQuality"];
         checkQuality();
         checkFiles(@(argv[1]));
         printf("RESULT failures=%d\n", sg_failures);
