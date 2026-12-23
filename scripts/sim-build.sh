@@ -11,6 +11,8 @@
 # SG_DRIVER=1 builds the tweak with the phone driver, on port 8086: PHONE_PORT=8086 scripts/phone.py state.
 # SIM_PORT=8087 moves it, so two simulators can run their drivers at once.
 #
+# EEVEE_ICONS=1 adds the icons of --eevee-icons (docs/eevee-icons.md).
+#
 # Needs: full Xcode with an iOS Simulator runtime, Theos in $THEOS, gmake.
 set -euo pipefail
 
@@ -80,7 +82,12 @@ app.update(overlay)
 plistlib.dump(app, open(sys.argv[2], 'wb'))
 PY
   # The alternate icons pipeline.sh adds, so that the App icon page shows here too.
-  "$ROOT/scripts/add-icons.sh" "$APP"
+  EEVEE_DIR=""
+  if [ "${EEVEE_ICONS:-0}" = 1 ]; then
+    EEVEE_DIR="$ROOT/out/.eevee-icons"
+    "$ROOT/scripts/eevee-icons.sh" "$EEVEE_DIR"
+  fi
+  "$ROOT/scripts/add-icons.sh" "$APP" ${EEVEE_DIR:+"$EEVEE_DIR"}
 fi
 
 echo "==> iOS -> iOS Simulator"

@@ -69,6 +69,8 @@
 @property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
+// The picture beside each of a menu row's names, where the row has them. Asked for each time the menu opens.
+@property (nonatomic, copy) UIImage *(^menuPicture)(NSInteger index);
 // A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.
 @property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
 // A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.

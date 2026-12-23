@@ -15,6 +15,25 @@ static NSString *label(NSString *name) {
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : @"Default";
 }
 
+// The icon as the menu shows it beside its name, nil for the app's own. add-icons.sh puts an icon's files beside Info.plist
+// under its name.
+static UIImage *picture(NSString *name) {
+    if (!name) {
+        NSDictionary *primary = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleIcons"][@"CFBundlePrimaryIcon"];
+        name = [primary[@"CFBundleIconFiles"] lastObject];
+    }
+    UIImage *icon = name ? [UIImage imageNamed:name] : nil;
+    if (!icon) return nil;
+    CGRect box = CGRectMake(0, 0, 28, 28);
+    UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:6.5] addClip];
+        [UIColor.blackColor setFill];   // what iOS puts under an icon that is transparent
+        UIRectFill(box);
+        [icon drawInRect:box];
+    }];
+    return [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
 static void setIcon(NSString *icon) {
     [UIApplication.sharedApplication setAlternateIconName:icon completionHandler:^(NSError *error) {
         if (!error) return;   // iOS says so itself when it worked
@@ -36,6 +55,9 @@ SGModRow *SGAppIconRow(void) {
     if (!names.count || !UIApplication.sharedApplication.supportsAlternateIcons) return nil;
     NSMutableArray<NSString *> *choices = [NSMutableArray arrayWithObject:label(nil)];
     for (NSString *name in names) [choices addObject:label(name)];
-    return SGWithSymbol(SGMenuRow(@"App icon", choices, ^NSString *{ return label(UIApplication.sharedApplication.alternateIconName); },
-                                  ^(NSInteger index) { setIcon(index > 0 ? names[(NSUInteger)index - 1] : nil); }), @"app.badge");
+    NSString *(^nameAt)(NSInteger) = ^NSString *(NSInteger index) { return index > 0 ? names[(NSUInteger)index - 1] : nil; };
+    SGModRow *row = SGMenuRow(@"App icon", choices, ^NSString *{ return label(UIApplication.sharedApplication.alternateIconName); },
+                              ^(NSInteger index) { setIcon(nameAt(index)); });
+    row.menuPicture = ^UIImage *(NSInteger index) { return picture(nameAt(index)); };
+    return SGWithSymbol(row, @"app.badge");
 }

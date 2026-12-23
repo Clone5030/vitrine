@@ -2,7 +2,8 @@
 
 Each `NAME.png` here becomes an app icon that Appearance > App icon offers. `scripts/add-icons.sh`
 scales it for iPhone and iPad and adds it to Spotify's `Info.plist`; the IPA build (`pipeline.sh`) and the
-simulator build (`sim-build.sh`) both run it.
+simulator build (`sim-build.sh`) both run it. `--eevee-icons` adds EeveeSpotify's
+([docs/eevee-icons.md](../docs/eevee-icons.md)), which are not kept here.
 
 - Square, 1024 × 1024, no transparency.
 - `NAME` is letters, digits, `_` and `-`. An `_` shows as a space in the list.

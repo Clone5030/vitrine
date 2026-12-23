@@ -1555,16 +1555,19 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 // A pick runs the row's block and every row is read again, the ones that follow from it with it.
 - (UIButton *)menuButtonFor:(SGModRow *)row {
     NSString *current = row.value();
-    NSMutableArray<UIAction *> *items = [NSMutableArray array];
     __weak typeof(self) weakSelf = self;
-    [row.menu enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
-        UIAction *item = [UIAction actionWithTitle:SGL(name) image:nil identifier:nil handler:^(UIAction *action) {
-            if (row.chosen) row.chosen((NSInteger)i);
-            [weakSelf.tableView reloadData];
+    NSMutableArray<UIAction *> *(^actions)(void) = ^{
+        NSMutableArray<UIAction *> *items = [NSMutableArray array];
+        [row.menu enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
+            UIAction *item = [UIAction actionWithTitle:SGL(name) image:row.menuPicture ? row.menuPicture((NSInteger)i) : nil identifier:nil handler:^(UIAction *action) {
+                if (row.chosen) row.chosen((NSInteger)i);
+                [weakSelf.tableView reloadData];
+            }];
+            item.state = [name isEqualToString:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [items addObject:item];
         }];
-        item.state = [name isEqualToString:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [items addObject:item];
-    }];
+        return items;
+    };
     UIButtonConfiguration *look = [UIButtonConfiguration plainButtonConfiguration];
     NSString *shown = SGAccessibilityTextSize() ? nil : SGL(current);   // under the title instead
     look.attributedTitle = shown ? [[NSAttributedString alloc] initWithString:shown attributes:@{NSFontAttributeName: SGTitleFont()}] : nil;
@@ -1574,7 +1577,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     look.baseForegroundColor = SGGrey();
     look.contentInsets = NSDirectionalEdgeInsetsMake(14, 12, 14, 0);
     UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
-    button.menu = [UIMenu menuWithChildren:items];
+    // Pictures are read when the menu opens, not each time the row is drawn.
+    button.menu = [UIMenu menuWithChildren:row.menuPicture ? @[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) { done(actions()); }]] : actions()];
     button.showsMenuAsPrimaryAction = YES;
     button.accessibilityLabel = SGL(row.title);
     button.accessibilityValue = SGL(current);

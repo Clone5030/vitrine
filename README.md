@@ -63,6 +63,7 @@ masked in the log and the result stays in your fork.
 To build in [Pixie](docs/pixie.md), the download manager, tick **Build in Pixie** before you press
 **Run workflow**. The workflow runs on one of GitHub's macOS machines, so you still need no Mac.
 For [Clover](docs/clover.md), shader effects behind the player and the lyrics, tick **Build in Clover**.
+For 32 more [app icons](docs/eevee-icons.md), EeveeSpotify's, tick **Add EeveeSpotify's app icons**.
 
 ### Build on a Mac
 
@@ -78,7 +79,8 @@ Put the decrypted `.ipa` in `ipa/`, then:
     make install    # the same, signed with your certificate and installed over USB or Wi-Fi
 
 Add `PIXIE=1` to either one to build in Pixie: `make release PIXIE=1`. Add `CLOVER=1` to build in Clover, which also
-needs [Rust](https://rustup.rs) and `rustup target add aarch64-apple-ios`. The two work together.
+needs [Rust](https://rustup.rs) and `rustup target add aarch64-apple-ios`. Add `EEVEE_ICONS=1` for
+EeveeSpotify's app icons. All three work together.
 
 `scripts/pipeline.sh <ipa> --no-flex --keep-watch` keeps Spotify's Apple Watch app (**untested**). Only its
 arm64 build survives decryption on an iPhone, so it can run only on an Apple Watch Series 9, Ultra 2 or newer, and

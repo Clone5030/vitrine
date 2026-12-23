@@ -15,6 +15,10 @@ on:
         description: "Build in Clover, shader effects for the player and lyrics (see docs/clover.md)"
         default: false
         type: boolean
+      eevee_icons:
+        description: "Add EeveeSpotify's app icons (see docs/eevee-icons.md)"
+        default: false
+        type: boolean
       upload_method:
         description: "Where to put the result"
         default: artifacts
@@ -69,7 +73,8 @@ jobs:
       - env:
           PIXIE: ${{ inputs.pixie && '1' || '0' }}
           CLOVER: ${{ inputs.clover && '1' || '0' }}
-        run: make release PIXIE="$PIXIE" CLOVER="$CLOVER"
+          EEVEE_ICONS: ${{ inputs.eevee_icons && '1' || '0' }}
+        run: make release PIXIE="$PIXIE" CLOVER="$CLOVER" EEVEE_ICONS="$EEVEE_ICONS"
 
       - uses: actions/upload-artifact@v5
         if: inputs.upload_method != 'filebin'

@@ -64,6 +64,9 @@ device checks and instructions for adapting a new Spotify build.
 functions, classes and ivars by name. `scripts/check-clover.py` stops such a build when a name it needs is gone, so a
 rename in the player or the lyrics can fail it. See [Clover](clover.md).
 
+`scripts/pipeline.sh <decrypted.ipa> --eevee-icons` adds EeveeSpotify's app icons, fetched during the build. See
+[EeveeSpotify's app icons](eevee-icons.md).
+
 ## Layers
 
 The mod has two looks, picked by Redesigned UI at the top of Mod Settings: Spotify's own screens with the mod's
@@ -749,8 +752,8 @@ Shared:
                   family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. No setting. Tested on the Mac against
                   harness/connect/
     AppIcon/      the home screen icon, picked on the Appearance page from the alternate icons the IPA carries
-                  (Vitrine's, which pipeline.sh adds from icons/, and any other mod's); iOS keeps the choice, so the row
-                  reads it back from iOS rather than from the settings
+                  (Vitrine's, which pipeline.sh adds from icons/, EeveeSpotify's with
+                  --eevee-icons, and any other mod's), each with its picture; iOS keeps the choice, so the row reads it back from iOS rather than from the settings
     Fonts/        one font for the whole app (Fonts.x), chosen on the Appearance page under either look, and a font
                   file of the user's own as one of the choices (FontImport.m)
     KeyCommands/  keyboard shortcuts for an iPad or a phone with a keyboard, the Music app's: Space plays or pauses,
