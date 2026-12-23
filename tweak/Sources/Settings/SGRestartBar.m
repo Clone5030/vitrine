@@ -134,7 +134,11 @@ static void update(BOOL changed) {
     if (bar.shown == shown) return;
     bar.shown = shown;
     if (shown) [bar settle];
-    if (shown && table) SGPlaceRestartBar(table, SGBarBottomInsetForView(table));
+    if (shown && table) {
+        CGFloat bottom;
+        SGBarBottomInsetForView(table, &bottom);
+        SGPlaceRestartBar(table, bottom);
+    }
 
     void (^settled)(void) = ^{
         bar.alpha = bar.shown;
@@ -188,7 +192,7 @@ CGFloat SGRestartBarRoom(UITableView *table) {
     return [bar heightForWidth:widthIn(host, table)] + 2 * kGap;
 }
 
-void SGPlaceRestartBar(UITableView *table, CGFloat bottom) {
+static void place(UITableView *table, CGFloat bottom, BOOL animated) {
     SGRestartBar *bar = sg_bar;
     if (!bar.shown) return;
     UIView *host = sg_nav.viewIfLoaded;
@@ -198,10 +202,22 @@ void SGPlaceRestartBar(UITableView *table, CGFloat bottom) {
     CGRect bounds = CGRectMake(0, 0, width, height);
     CGPoint center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetHeight(host.bounds) - covered - kGap - height / 2);
     if (CGRectEqualToRect(bar.bounds, bounds) && CGPointEqualToPoint(bar.center, center)) return;
-    // At once, also from the layout of a push that is animating its pages.
-    [UIView performWithoutAnimation:^{
+    void (^move)(void) = ^{
         bar.bounds = bounds;
         bar.center = center;
         [bar layoutIfNeeded];
-    }];
+    };
+    if (animated) move();
+    else [UIView performWithoutAnimation:move];
+}
+
+// Without animation also from the layout of a push that is animating its pages.
+void SGPlaceRestartBar(UITableView *table, CGFloat bottom) { place(table, bottom, NO); }
+
+void SGRestartBarFollowPlayer(void) {
+    UIView *page = sg_page.viewIfLoaded;
+    if (!sg_bar.shown || ![page isKindOfClass:UITableView.class]) return;
+    CGFloat bottom;
+    SGBarBottomInsetForView(page, &bottom);
+    place((UITableView *)page, bottom, YES);
 }

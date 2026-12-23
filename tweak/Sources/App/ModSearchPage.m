@@ -3,6 +3,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGRestartBar.h"
 #import "Redesigned/Kit/SGRGlass.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
 static const CGFloat kBarHeight = 48, kBarGap = 8, kCloseGap = 10, kBarWidest = 480;
 static char kCapsulePane, kCapsuleDim, kClosePane, kCloseDim;
@@ -30,7 +31,7 @@ static NSString *const kSettingsSearchHistory = @"spotifyglass.settingsSearch.vi
     _field.adjustsFontForContentSizeCategory = YES;
     _field.textColor = UIColor.whiteColor;
     _field.tintColor = SGGreen();
-    _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:SGL(@"Search settings")
+    _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:SGL(@"Search")
         attributes:@{NSForegroundColorAttributeName: SGGrey()}];
     _field.autocorrectionType = UITextAutocorrectionTypeNo;
     _field.autocapitalizationType = UITextAutocapitalizationTypeNone;
@@ -275,7 +276,10 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
     BOOL _filtering;
     BOOL _barShown;
     CGFloat _keyboardTop;   // how much of the bottom of the page the keyboard covers
-    CGFloat _barsRoom;   // what the tab bar and the player bar take, measured once a layout: it walks the whole window
+    // What the tab bar and the player bar take, measured once a layout: it walks the whole window. The list keeps the
+    // first, the field stands on the second, which is less while the player is in the minimized tab bar's row.
+    CGFloat _barsRoom, _floatingRoom;
+    CGFloat _playerWidth, _playerHost;   // the player's width as last told, and the width of the page then
     CGFloat _restOffset;    // where the settings were when the search began
 }
 
@@ -294,6 +298,7 @@ static NSInteger score(SGModSearchEntry *entry, NSArray<NSString *> *words, NSSt
     }]];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardChanged:) name:UIKeyboardWillHideNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerBarMoved) name:SGPlayerBarMovedNotification object:nil];
 }
 
 // Save identities, not search strings or localized titles. Prefer the actual
@@ -362,20 +367,44 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 }
 
 // From the foot of the page to the bottom of the field: the tab bar, the player bar and the restart bar, or the keyboard.
-- (CGFloat)searchLift {
+- (CGFloat)liftOver:(CGFloat)room {
     UITableView *table = self.tableView;
-    CGFloat bars = _barsRoom + table.safeAreaInsets.bottom + MAX(kBarGap, SGRestartBarRoom(table));
+    CGFloat bars = room + table.safeAreaInsets.bottom + MAX(kBarGap, SGRestartBarRoom(table));
     return MAX(bars, _keyboardTop > 0 ? _keyboardTop + kBarGap : 0);
+}
+
+// Inside the player's animation, on its way into the minimized tab bar's row or back.
+- (void)playerBarMoved {
+    if (!_bar.window || !self.tableView.window) return;
+    SGBarBottomInsetForView(self.tableView, &_floatingRoom);
+    [self placeSearch];
+    [_bar layoutIfNeeded];
+}
+
+// As wide as the player above the tab bar, also while that is in the minimized bar's row, or as the cards where there is
+// no such player: the native look, an iPad's width, a phone on its side.
+- (CGFloat)searchWidthIn:(UIView *)host {
+    CGFloat width = host.bounds.size.width;
+    if (host.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact
+        && host.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact) {
+        CGRect row = SGRNowPlayingRowIn(host);
+        if (!CGRectIsNull(row)) {
+            _playerWidth = CGRectGetWidth(row);
+            _playerHost = width;
+        }
+        if (_playerWidth > 0 && _playerHost == width) return _playerWidth;
+    }
+    UIEdgeInsets margins = self.tableView.layoutMargins;
+    return MIN(width - 2 * MAX(16, MAX(margins.left, margins.right)), kBarWidest);
 }
 
 - (void)placeSearch {
     UIView *host = _bar.superview;
     if (!host) return;
     CGSize room = host.bounds.size;
-    UIEdgeInsets margins = self.tableView.layoutMargins;
-    CGFloat width = MIN(room.width - 2 * MAX(16, MAX(margins.left, margins.right)), kBarWidest);
+    CGFloat width = [self searchWidthIn:host];
     if (width <= 0) return;
-    CGRect frame = CGRectMake((room.width - width) / 2, room.height - self.searchLift - kBarHeight, width, kBarHeight);
+    CGRect frame = CGRectMake((room.width - width) / 2, room.height - [self liftOver:_floatingRoom] - kBarHeight, width, kBarHeight);
     if (!CGRectEqualToRect(_bar.frame, frame)) _bar.frame = frame;
 }
 
@@ -385,7 +414,7 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
     UIView *host = self.navigationController.view;
     if (shown && _bar.superview != host) {
         _bar.alpha = 0;
-        _barsRoom = SGBarBottomInsetForView(self.tableView);
+        _barsRoom = SGBarBottomInsetForView(self.tableView, &_floatingRoom);
         [host addSubview:_bar];
         [UIView performWithoutAnimation:^{ [self placeSearch]; }];
     }
@@ -491,11 +520,11 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 - (void)updateSettingsInsets {
     SGHideRestartBar(self, _filtering);   // the search field and the keyboard take its place
     UITableView *table = self.tableView;
-    _barsRoom = SGBarBottomInsetForView(table);
-    SGPlaceRestartBar(table, _barsRoom);
+    _barsRoom = SGBarBottomInsetForView(table, &_floatingRoom);
+    SGPlaceRestartBar(table, _floatingRoom);
     UIEdgeInsets inset = table.contentInset;
     // Less what the system adds: the safe area, and the keyboard while it is up.
-    CGFloat bottom = MAX(0, self.searchLift + kBarHeight + kBarGap - (table.adjustedContentInset.bottom - inset.bottom));
+    CGFloat bottom = MAX(0, [self liftOver:_barsRoom] + kBarHeight + kBarGap - (table.adjustedContentInset.bottom - inset.bottom));
     if (inset.bottom == bottom) return;
     inset.bottom = bottom;
     table.contentInset = inset;

@@ -44,7 +44,16 @@ UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
 // The now playing bar and the tab bar float over the content, and so does the restart bar (SGRestartBar.h) above them,
 // so a page insets itself under them.
-CGFloat SGBarBottomInsetForView(UIView *view);
+// `floating` (or NULL) is the same for a control that floats over the page, which follows the player down into the
+// minimized tab bar's row. The page's own inset does not: the end of its list would move under the scroll that minimized
+// the bar. Both come from one walk of the window.
+CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating);
+// How far the now playing bar stands below where Spotify puts it. Set by the redesign; nil in the native look.
+extern CGFloat (^SGPlayerBarDrop)(void);
+// The redesign calls it as the player goes into that row or back, inside its animation: the restart bar moves along, and
+// so does whatever observes the notification, posted at once on the main thread.
+void SGPlayerBarMoved(void);
+extern NSNotificationName const SGPlayerBarMovedNotification;
 void SGInsetForBars(UITableView *table);
 
 CGFloat SGSectionHeaderHeight(void);   // grows with the header's text

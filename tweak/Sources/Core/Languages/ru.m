@@ -988,6 +988,7 @@ const char *const SGLanguage_ru[] = {
     "Bottom Search", "Поиск снизу",
     "Moves the search field to the bottom tab bar.", "Переносит поле поиска на нижнюю панель вкладок.",
     "Find on this page", "Найти на этой странице",
+    "Search", "Поиск",
     "Search settings", "Поиск настроек",
     "Recently visited settings", "Недавно открытые настройки",
     "Clear recently visited settings", "Очистить недавно открытые настройки",

@@ -9,5 +9,7 @@ void SGShowRestartBar(UIViewController *page, BOOL shown);
 void SGHideRestartBar(UIViewController *page, BOOL hidden);
 // How much of `table` the bar takes above the player and tab bars, 0 while it is not over it.
 CGFloat SGRestartBarRoom(UITableView *table);
-// Puts the bar above those bars, which take `bottom` of `table` over its safe area.
+// Puts the bar above those bars, which take `bottom` of `table` over its safe area, at once.
 void SGPlaceRestartBar(UITableView *table, CGFloat bottom);
+// The same as the player moves, inside the player's animation (SGPlayerBarMoved).
+void SGRestartBarFollowPlayer(void);

@@ -22,6 +22,12 @@ tab bar and the now playing bar:
     xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bars sampler scroll=560 toggle=3.0
     xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bars search type=player
 
+`minimize` and `expand` take the stand-in player into the minimized tab bar's row and back, as Apple Music style does,
+and log where the search field is on the way (`field` logs it once). It is as wide as the player and moves with it; the
+list's inset stays:
+
+    xcrun simctl launch --console-pty <udid> com.vitrine.modsettingsharness redesign bars field minimize scroll=300 field expand
+
 `ticks` logs how often the values on screen are read in 2.5 s. They have to be read again after a search is closed, also
 when a result was opened in between:
 

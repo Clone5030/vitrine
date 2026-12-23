@@ -10,6 +10,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Library/Library.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Search/Search.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Shared/Flags/Flags.h"
@@ -115,3 +116,8 @@ NSString *SGTabIconSymbolName(UIView *icon) { return nil; }
 // The Lock screen page's rows tell these of a write (AnimatedArtworkSettings.m); no feature runs here.
 void SGKaraokeReaderWillChange(void) {}
 void SGLockScreenStarWillChange(void) {}
+
+// The now playing bar main.m's `bars` puts up under the redesign: 21 pt in from either side, as on a phone.
+CGRect SGRNowPlayingRowIn(UIView *host) {
+    return SGRedesignedUI() ? CGRectInset(host.bounds, 21, 0) : CGRectNull;
+}

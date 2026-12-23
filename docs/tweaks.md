@@ -1516,7 +1516,10 @@ build's app changes, or files left behind by Chroma, another mod (`SGEnvironment
 
 A search field in glass (`App/ModSearchPage.m`) floats over the foot of the page in both looks, above the player and tab
 bars and the restart bar, and rises with the keyboard. It lies in the navigation controller's view and not in the list, because
-a table scrolls a focused field in it above the keyboard and takes its rows along. Under each result it shows the page and
+a table scrolls a focused field in it above the keyboard and takes its rows along. In the redesign it is as wide as the
+now playing bar, and moves down with it, on its spring, as Apple Music style takes the bar into the minimized tab bar's
+row (`SGPlayerBarMoved` in `Settings/SGPageStyle.h`, which the restart bar follows too). The list's bottom inset stays as
+it is with the bar expanded, or the end of the list would move under the scroll that minimized it. Under each result it shows the page and
 section of the setting. Close puts the page back where it was.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the

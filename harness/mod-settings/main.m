@@ -19,7 +19,8 @@
 // section's rows and heading and note heights, to the log), needs (the Lock screen artwork section below iOS
 // 26), styles (the same section from iOS 26, with Lyrics chosen), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
 // Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log), ticks (how often
-// the values on screen are read in the next 2.5 s: 0 on a page whose values stand still).
+// the values on screen are read in the next 2.5 s: 0 on a page whose values stand still), minimize and expand (with
+// bars: the player into the minimized tab bar's row and back, where the search field is on the way logged), field (where it is now).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -159,16 +160,29 @@ static UIViewController *samplerPage(void) {
 }
 
 // Stand-ins for Spotify's tab bar and now playing bar, under the names the pages look for.
+static UIView *sg_card;
+
+// The player into the minimized tab bar's row or back, as the redesign's Apple Music style takes it.
+static void movePlayer(BOOL minimized) {
+    [UIView animateWithDuration:0.4 animations:^{
+        sg_card.transform = minimized ? CGAffineTransformMakeTranslation(0, 67) : CGAffineTransformIdentity;
+        SGPlayerBarMoved();
+    }];
+}
+
 static void addBars(UIWindow *window) {
     CGFloat width = window.bounds.size.width, height = window.bounds.size.height;
-    CGRect frames[] = {CGRectMake(0, height - 83, width, 83), CGRectMake(8, height - 83 - 60, width - 16, 56)};
+    CGRect frames[] = {CGRectMake(0, height - 83, width, 83), CGRectMake(0, height - 83 - 64, width, 64)};
     const char *names[] = {"_TtC23NavigationUI_TabBarImpl10TabBarView", "NowPlaying_BarPageImpl"};
     for (int i = 0; i < 2; i++) {
         Class class = objc_allocateClassPair(UIView.class, names[i], 0);
         objc_registerClassPair(class);
         UIView *bar = [[class alloc] initWithFrame:frames[i]];
-        bar.backgroundColor = [UIColor colorWithWhite:0.16 alpha:0.96];
-        bar.layer.cornerRadius = i ? 14 : 0;
+        // The player is a card inside a view that stays in place while the card moves, as Spotify's is.
+        UIView *shown = i ? [[UIView alloc] initWithFrame:CGRectMake(21, 0, width - 42, 56)] : bar;
+        shown.backgroundColor = [UIColor colorWithWhite:0.16 alpha:0.96];
+        shown.layer.cornerRadius = i ? 24 : 0;
+        if (i) [bar addSubview:sg_card = shown];
         [window addSubview:bar];
     }
 }
@@ -209,6 +223,7 @@ static void addBars(UIWindow *window) {
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
     if (bars) addBars(self.window);
+    if (SGRedesignedUI()) SGPlayerBarDrop = ^CGFloat { return sg_card.transform.ty; };
     if (rtl) self.window.traitOverrides.layoutDirection = UITraitEnvironmentLayoutDirectionRightToLeft;
     dispatch_async(dispatch_get_main_queue(), ^{ SGOpenModSettings(home.view); });
 
@@ -228,6 +243,16 @@ static void addBars(UIWindow *window) {
 - (NSIndexPath *)pathFrom:(NSString *)text {
     NSArray<NSString *> *at = [text componentsSeparatedByString:@"."];
     return [NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue];
+}
+
+- (void)logField:(NSString *)when {
+    NSMutableArray<UITextField *> *fields = [NSMutableArray array];
+    findViews(self.window, UITextField.class, fields);
+    UIView *field = fields.firstObject;
+    while (field && ![NSStringFromClass(field.class) isEqualToString:@"SGModSearchBar"]) field = field.superview;
+    CALayer *card = sg_card.layer.presentationLayer;
+    NSLog(@"[harness] field at %@: %@ (going to %@), card drop %.1f, list inset %.0f", when, NSStringFromCGRect([field.layer.presentationLayer frame]),
+          NSStringFromCGRect(field.frame), card.affineTransform.ty, self.table.contentInset.bottom);
 }
 
 - (void)run:(NSString *)action {
@@ -259,6 +284,14 @@ static void addBars(UIWindow *window) {
         NSMutableArray<UITextField *> *fields = [NSMutableArray array];
         findViews(self.window, UITextField.class, fields);
         [fields.firstObject insertText:value];
+    } else if ([verb isEqualToString:@"minimize"] || [verb isEqualToString:@"expand"]) {
+        movePlayer([verb isEqualToString:@"minimize"]);
+        // What is on screen partway, and where it ends: the field moves with the card, not ahead of it.
+        for (NSNumber *after in @[@0.1, @0.2, @0.6]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self logField:after.stringValue]; });
+        }
+    } else if ([verb isEqualToString:@"field"]) {
+        [self logField:@"now"];
     } else if ([verb isEqualToString:@"back"]) {
         [self.nav popViewControllerAnimated:YES];
     } else if ([verb isEqualToString:@"close"]) {

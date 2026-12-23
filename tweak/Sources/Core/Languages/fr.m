@@ -989,6 +989,7 @@ const char *const SGLanguage_fr[] = {
     "Bottom Search", "Recherche en bas",
     "Moves the search field to the bottom tab bar.", "Déplace le champ de recherche dans la barre d’onglets en bas de l’écran.",
     "Find on this page", "Rechercher sur cette page",
+    "Search", "Rechercher",
     "Search settings", "Rechercher dans les réglages",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "Les sections sont reconnues par leurs noms anglais. Avec Spotify dans une autre langue, Tout le reste les couvre toutes.",
     "Seek back", "Reculer",

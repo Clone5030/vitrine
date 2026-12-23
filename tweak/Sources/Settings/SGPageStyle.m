@@ -122,29 +122,40 @@ void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom)
     else table.tableFooterView = wrapper;
 }
 
-static CGFloat barsHeight(UIView *view) {
-    UIWindow *window = view.window;
-    __block CGFloat top = window.bounds.size.height;
-    // On a phone on its side the now playing bar stands in the tab bar's row, but Spotify's container of it stays a row up.
-    BOOL oneRow = window.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
-    SGForEachView(window, ^(UIView *v) {
-        // The cached class tests: this walks the whole window on every layout of every settings page.
-        BOOL bar = (!oneRow && SGClassNamed(v.class, @"NowPlaying_BarPageImpl")) || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
-        if (!bar || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) return;
-        top = MIN(top, SGFrameIn(v, window).origin.y);
-    });
-    return window.bounds.size.height - top;
+CGFloat (^SGPlayerBarDrop)(void);
+NSNotificationName const SGPlayerBarMovedNotification = @"SGPlayerBarMoved";
+
+void SGPlayerBarMoved(void) {
+    SGRestartBarFollowPlayer();
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerBarMovedNotification object:nil];
 }
 
 // The now playing bar and the tab bar float over the content, and the safe area does not cover
 // them, so the pages inset themselves by however much of the window the bars take.
-CGFloat SGBarBottomInsetForView(UIView *view) {
-    return MAX(0, barsHeight(view) - view.safeAreaInsets.bottom);
+CGFloat SGBarBottomInsetForView(UIView *view, CGFloat *floating) {
+    UIWindow *window = view.window;
+    // The bar's own view stays in place while the card inside it moves into the tab bar's row.
+    CGFloat drop = SGPlayerBarDrop ? MAX(0, SGPlayerBarDrop()) : 0;
+    __block CGFloat top = window.bounds.size.height, moved = top;
+    // On a phone on its side the now playing bar stands in the tab bar's row, but Spotify's container of it stays a row up.
+    BOOL oneRow = window.traitCollection.verticalSizeClass == UIUserInterfaceSizeClassCompact;
+    SGForEachView(window, ^(UIView *v) {
+        // The cached class tests: this walks the whole window on every layout of every settings page.
+        BOOL player = !oneRow && SGClassNamed(v.class, @"NowPlaying_BarPageImpl");
+        BOOL bar = player || SGClassIs(v.class, @"_TtC23NavigationUI_TabBarImpl10TabBarView");
+        if (!bar || v.hidden || v.alpha == 0 || v.bounds.size.height == 0) return;
+        CGFloat y = SGFrameIn(v, window).origin.y;
+        top = MIN(top, y);
+        moved = MIN(moved, y + (player ? drop : 0));
+    });
+    CGFloat height = window.bounds.size.height, safe = view.safeAreaInsets.bottom;
+    if (floating) *floating = MAX(0, height - moved - safe);
+    return MAX(0, height - top - safe);
 }
 
 void SGInsetForBars(UITableView *table) {
-    CGFloat bottom = SGBarBottomInsetForView(table);
-    SGPlaceRestartBar(table, bottom);
+    CGFloat floating, bottom = SGBarBottomInsetForView(table, &floating);
+    SGPlaceRestartBar(table, floating);
     bottom += SGRestartBarRoom(table);
     if (table.contentInset.bottom == bottom) return;
     UIEdgeInsets inset = table.contentInset;

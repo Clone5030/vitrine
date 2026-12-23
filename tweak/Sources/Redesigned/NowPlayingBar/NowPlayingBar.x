@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRPass.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Settings/SGMarquee.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerState.h"
 #import "NowPlayingBar.h"
 #import "Redesigned/Navbar/Navbar.h"
@@ -105,6 +106,12 @@ CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     if (!glass.superview || !glass.window || !host) return CGRectNull;
     if (radius) *radius = MIN(kCardRadius, glass.bounds.size.height / 2);
     return [host convertRect:glass.bounds fromView:glass];
+}
+
+CGRect SGRNowPlayingRowIn(UIView *host) {
+    if (host.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
+    CGRect row = SGRTabBarGlassRow(host);
+    return !CGRectIsNull(row) || sg_inline ? row : SGRNowPlayingCardFrameIn(host, NULL);
 }
 
 CGFloat SGRNowPlayingStripHeight(void) {
@@ -1502,6 +1509,7 @@ void SGRNowPlayingBarFollowTabBar(void) {
     SGRSnackbarFollowNowPlayingBar();
     SGRTooltipFollowNowPlayingBar();
     SGRChatComposerFollowTabBar();
+    SGPlayerBarMoved();
 }
 
 void SGRRefreshNowPlayingBar(void) {
@@ -1518,6 +1526,7 @@ void SGRRefreshNowPlayingBar(void) {
     SGRSnackbarFollowNowPlayingBar();
     SGRTooltipFollowNowPlayingBar();
     SGRChatComposerFollowTabBar();
+    SGPlayerBarMoved();
 }
 
 CGFloat SGRNowPlayingBarInlineShift(void) {
@@ -1880,6 +1889,7 @@ static void restyleAfterPlayer(void) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    SGPlayerBarDrop = ^CGFloat { return SGRNowPlayingBarInlineShift(); };
     sg_barPlayWatcher = [SGRBarPlayWatcher new];
     SGAddPlayerStateObserver(sg_barPlayWatcher);
     // Below iOS 26 only: the redesign's iOS 26 bar stays as it is on main.

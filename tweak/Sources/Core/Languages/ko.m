@@ -989,6 +989,7 @@ const char *const SGLanguage_ko[] = {
     "Bottom Search", "하단 검색",
     "Moves the search field to the bottom tab bar.", "검색 필드를 하단 탭 막대로 옮깁니다.",
     "Find on this page", "이 페이지에서 찾기",
+    "Search", "검색",
     "Search settings", "설정 검색",
     "Sections are told apart by their English names. With Spotify in another language, Everything else covers them all.", "섹션은 영어 이름으로 구분해요. Spotify가 다른 언어일 때는 그 외 모두가 전부 포함해요.",
     "Seek back", "뒤로 탐색",
