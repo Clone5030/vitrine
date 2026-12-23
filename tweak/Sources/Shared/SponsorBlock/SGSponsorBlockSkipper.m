@@ -3,6 +3,7 @@
 #import "SGSponsorBlockAPI.h"
 #import "SGSponsorBlockToast.h"
 #import "SGSponsorBlockOverlay.h"
+#import "SGSponsorBlockEditor.h"
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
@@ -10,6 +11,7 @@
 
 @interface SGSponsorBlockSkipper ()
 - (void)preferencesDidChange;
+- (void)reload;
 - (void)promptDurationSettingDidIncrease;
 @end
 
@@ -170,7 +172,13 @@ static BOOL positionAdvances(SPTPlayerState *state) {
     return state.isPlaying && !state.isPaused && !([state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed == 0);
 }
 
-static void performSeek(double targetSec) {
+// The banner's vote button, only while submitting and voting is on.
+static void (^voteHandler(SGSponsorBlockSegment *segment))(void) {
+    if (!SGSponsorBlockContributeAvailable()) return nil;
+    return ^{ SGSponsorBlockShowVote(segment); };
+}
+
+void SGSponsorBlockSeek(double targetSec) {
     id player = SGPlayer() ?: SGKaraokePlayer();
     if (player && [player respondsToSelector:@selector(seekTo:)]) {
         [(id<SPTPlayer>)player seekTo:targetSec];
@@ -437,6 +445,14 @@ static void performSeek(double targetSec) {
     else dispatch_async(dispatch_get_main_queue(), work);
 }
 
+- (void)reload {
+    [SGSponsorBlockAPI forgetCachedSegments];
+    [_emptyEpisodeKeys removeAllObjects];
+    [_failedEpisodeTimes removeAllObjects];
+    _loadedCategories = @[];
+    [self preferencesDidChange];
+}
+
 - (void)promptDurationSettingDidIncrease {
     dispatch_block_t work = ^{
         if (self->_activePromptSegment && ![SGSponsorBlockToast isPresentingPromptForSegment:self->_activePromptSegment]) {
@@ -631,7 +647,7 @@ static void performSeek(double targetSec) {
     _fetchInFlight = YES;
     _fetchingCategories = [cats copy];
     __weak typeof(self) weakSelf = self;
-    [SGSponsorBlockAPI fetchSegmentsForEpisode:episodeID categories:cats completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
+    [SGSponsorBlockAPI fetchSegmentsForEpisode:episodeID categories:cats actionTypes:nil completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
         if (self->_fetchGeneration != gen || ![self->_currentEpisodeID isEqualToString:episodeID]) return;
@@ -824,7 +840,7 @@ static void performSeek(double targetSec) {
     else [_chainedUUIDsByUUID removeObjectForKey:seg.uuid];
     SGRecordSponsorBlockSkip(skippedDuration);
 
-    performSeek(target);
+    SGSponsorBlockSeek(target);
     if (_isPlaying && _currentSegments.count > 0) {
         [self startPolling];
     }
@@ -838,7 +854,7 @@ static void performSeek(double targetSec) {
             __weak typeof(self) weakSelf = self;
             [SGSponsorBlockToast showWithCategory:seg.category duration:skippedDuration undoHandler:^{
                 [weakSelf undoSkipForSegment:seg];
-            }];
+            } voteHandler:voteHandler(seg)];
         }
     }
 }
@@ -901,7 +917,7 @@ static void performSeek(double targetSec) {
                                             remaining:remaining
                                           skipHandler:^{
                 [weakSelf userDidAcceptSkipPromptForSegment:seg];
-            }];
+            } voteHandler:voteHandler(seg)];
             if ([SGSponsorBlockToast isPresentingPromptForSegment:seg]) {
                 [_promptedUUIDs addObject:seg.uuid];
                 for (SGSponsorBlockSegment *nested in _currentSegments) {
@@ -957,7 +973,7 @@ static void performSeek(double targetSec) {
     [_recordedDurationByUUID removeObjectForKey:seg.uuid];
     SGUndoRecordSponsorBlockSkip(recorded ? recorded.doubleValue : seg.duration);
 
-    performSeek(target);
+    SGSponsorBlockSeek(target);
     if (_isPlaying && _currentSegments.count > 0) {
         [self startPolling];
     }
@@ -1023,6 +1039,10 @@ void SGSetSponsorBlockPromptDuration(NSTimeInterval duration) {
 
 void SGSponsorBlockStart(void) {
     [[SGSponsorBlockSkipper sharedSkipper] start];
+}
+
+void SGSponsorBlockReload(void) {
+    [[SGSponsorBlockSkipper sharedSkipper] reload];
 }
 
 void SGSponsorBlockPreferencesDidChange(void) {

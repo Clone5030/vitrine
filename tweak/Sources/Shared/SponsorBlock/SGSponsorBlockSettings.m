@@ -6,6 +6,7 @@
 #import "SGSponsorBlock.h"
 #import "SGSponsorBlockAPI.h"
 #import "SGSponsorBlockOverlay.h"
+#import "SGSponsorBlockContribute.h"
 
 typedef struct {
     __unsafe_unretained NSString *key;
@@ -277,6 +278,64 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
     return page;
 }
 
+// Submitting and voting: the switch, and the private id that is made at the first use. The id is not shown.
+static SGModSection *contributeSection(void (^reload)(void)) {
+    SGModRow *contribute = SGWithSymbol(SGOptionRow(@"Submit and vote", nil, SGKeySponsorBlockContribute), @"square.and.pencil");
+    contribute.changed = ^(BOOL on) { SGSponsorBlockPreferencesDidChange(); };
+
+    SGModRow *identity = SGWithSymbol(SGStatRow(@"Private user ID", ^NSString *{
+        NSString *server = SGSponsorBlockServerURL(), *other = SGSponsorBlockOtherUserIDServer(server);
+        if (SGSponsorBlockUserID(server)) return SGL(@"Saved");
+        return other ? [NSString stringWithFormat:SGL(@"Saved for %@"), other] : SGL(@"Made at first use");
+    }), @"person.badge.key");
+
+    SGModRow *paste = SGWithSymbol(SGActionRow(@"Use an existing ID", nil, ^{
+        NSString *server = SGSponsorBlockServerURL();
+        NSString *message = [NSString stringWithFormat:@"%@\n%@: %@", SGL(@"Paste your private SponsorBlock user ID. Keep it secret."),
+                             SGL(@"Server"), SGSponsorBlockServerName(server)];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Use an existing ID")
+                                                                        message:message
+                                                                 preferredStyle:UIAlertControllerStyleAlert];
+        __weak UIAlertController *weakAlert = alert;
+        UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            SGSponsorBlockSetUserID(weakAlert.textFields.firstObject.text, server);
+            reload();
+        }];
+        save.enabled = NO;
+        __weak UIAlertAction *weakSave = save;
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+            textField.secureTextEntry = YES;
+            textField.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            textField.autocorrectionType = UITextAutocorrectionTypeNo;
+            [textField addAction:[UIAction actionWithHandler:^(UIAction *action) {
+                NSString *text = [weakAlert.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                weakSave.enabled = SGSponsorBlockUserIDIsValid(text);
+            }] forControlEvents:UIControlEventEditingChanged];
+        }];
+        [alert addAction:save];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        presentDarkAlert(alert);
+    }), @"key");
+
+    SGModRow *reset = SGWithSymbol(SGActionRow(@"Reset ID", nil, ^{
+        NSString *server = SGSponsorBlockServerURL();
+        NSString *message = [NSString stringWithFormat:@"%@\n\n%@: %@", SGL(@"A new ID is made at your next submission or vote. The old one cannot be recovered, so your past submissions stop being yours."),
+                             SGL(@"Server"), SGSponsorBlockServerName(server)];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Reset ID?")
+                                                                        message:message
+                                                                 preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            SGSponsorBlockResetUserID(server);
+            reload();
+        }]];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        presentDarkAlert(alert);
+    }), @"arrow.counterclockwise");
+
+    return SGNotedSection(@"Contribute", @[contribute, identity, paste, reset],
+                          @"Adds SponsorBlock to the player's ⋯ menu for episodes and a vote button to the skip banner. What you send is public.");
+}
+
 UIViewController *SGSponsorBlockSettingsPage(void) {
     __block __weak SGModPage *weakPage = nil;
 
@@ -343,6 +402,7 @@ UIViewController *SGSponsorBlockSettingsPage(void) {
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"SponsorBlock" intro:nil sections:@[
         SGNotedSection(nil, @[overlay, toast, haptics, respectManual], headerSectionFooter),
         SGNotedSection(@"Categories", categories, categoriesFooter),
+        contributeSection(^{ [weakPage.tableView reloadData]; }),
         SGSection(nil, @[advancedNav]),
         SGSection(@"Statistics", @[statRow, timeRow, resetStatsRow]),
         SGNotedSection(@"Credits", @[eeveeLink, extLink, sbLink], creditsFooter),

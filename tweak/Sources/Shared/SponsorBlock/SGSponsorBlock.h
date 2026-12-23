@@ -30,6 +30,7 @@ typedef NS_ENUM(NSInteger, SGSponsorBlockBehavior) {
 @property (nonatomic, copy) NSString *category;
 @property (nonatomic, copy) NSString *actionType;
 @property (nonatomic, copy) NSString *uuid;
+@property (nonatomic) BOOL draft;   // marked on this phone and not sent, drawn outlined
 - (NSTimeInterval)duration;
 @end
 
@@ -68,6 +69,9 @@ UIViewController *SGSponsorBlockSettingsPage(void);
 
 void SGSponsorBlockStart(void);
 void SGSponsorBlockPreferencesDidChange(void);
+// Fetches the episode's segments again, after a submission or a vote.
+void SGSponsorBlockReload(void);
+void SGSponsorBlockSeek(double seconds);
 
 NSString *SGSponsorBlockServerURL(void);
 void SGSetSponsorBlockServerURL(NSString *url);

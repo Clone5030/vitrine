@@ -125,6 +125,21 @@ Shared:
     SponsorBlock/ skipping sponsored segments and filler in podcasts via the community API (sponsor.ajay.app),
                   observed through PlayerState.x and skipped via SPTPlayer/SGKaraokeSeek, with an undo toast
                   (SGSponsorBlockToast.m) and category settings. Ported from EeveeSpotify Reincarnated (GPL-3.0).
+                  Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
+                  player's ⋯ menu for episodes and a vote button to the banner (SGSponsorBlockEditor.m): mark
+                  start and end, check each edge, confirm, send. Marking is off while an ad or another episode
+                  plays. Drafts (`.drafts`) stay on the phone until sent or deleted and are drawn outlined on the
+                  bar; an end past the episode's length is refused. While a submission is on its way the back button,
+                  the back swipes and the sheet's swipe down wait, and no other page sends. Without an answer (a
+                  network error, a timeout, a proxy's 502 or 504) it says that it is not known whether the segment
+                  arrived, keeps the draft and loads the segments again. The sheet lists Skip, Mute and Whole
+                  episode segments (it alone asks for `actionTypes`); the skipper and the player's bar get Skip only.
+                  A private id is made at the first send or vote, is kept in the Keychain (service
+                  `Vitrine.SponsorBlock`, one item per server origin) and is removed by Reset ID or Clear Keychain,
+                  not by Reset all settings. A changed address asks before anything is sent, and no redirect is
+                  followed. No export, import or diagnostics carries ids or drafts. Nothing is sent or retried on
+                  its own. Requests are SGSponsorBlockContribute.m, checked by harness/sponsorblock/ against a local
+                  mock; never test against a real server.
     AlbumQueue/   With Spoof Premium on, adds Add to Queue to an album page's header menu when Spotify leaves
                   that row out, under either look. The Creative Work page's template.creativeWork.uri is read
                   by named Swift reflection and checked against the header's menu button; a track menu is
@@ -1138,8 +1153,9 @@ App:
 Every key a feature stores starts with `spotifyglass.`, whatever it holds: Reset all settings on
 the About page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
 which makes every unset switch read off, so a reset is stock Spotify whatever switches exist. The API keys
-(each translator's, the OpenAI-compatible server, Spicy Lyrics') live in the Keychain, which a reset leaves
-alone; Clear Keychain beside it deletes each by its own service and keeps the settings.
+(each translator's, the OpenAI-compatible server, Spicy Lyrics') and SponsorBlock's private ids live in the
+Keychain (Core/SGKeychain.h; Spicy Lyrics keeps its own), which a reset leaves alone; Clear Keychain beside it
+deletes each by its own service and keeps the settings.
 
 They are set on one page, Mod Settings › API keys (`SGAPIKeysPage` in `App/Pages.m`), whichever feature
 uses them. It has a section for each AI provider (its key, its model, and Gemini's thinking level), the machine

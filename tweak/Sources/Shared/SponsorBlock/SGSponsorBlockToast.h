@@ -8,11 +8,13 @@
 
 + (void)showWithCategory:(NSString *)category
                 duration:(NSTimeInterval)duration
-             undoHandler:(void (^)(void))undoHandler;
+             undoHandler:(void (^)(void))undoHandler
+             voteHandler:(void (^)(void))voteHandler;   // nil for no vote button
 
 + (void)showPromptForSegment:(SGSponsorBlockSegment *)segment
                    remaining:(NSTimeInterval)remaining
-                 skipHandler:(void (^)(void))skipHandler;
+                 skipHandler:(void (^)(void))skipHandler
+                 voteHandler:(void (^)(void))voteHandler;
 
 + (BOOL)isPresentingPromptForSegment:(SGSponsorBlockSegment *)segment;
 + (BOOL)isPresentingUndoToast;

@@ -1,9 +1,8 @@
 #import "Core/SGLRU.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <NaturalLanguage/NaturalLanguage.h>
-#import <os/lock.h>
-#import <Security/Security.h>
 #import "Core/SGCore.h"
+#import "Core/SGKeychain.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -334,78 +333,14 @@ static NSString *speaker(const SGAIProvider *p) {
 
 #pragma mark - the keys
 
-static NSDictionary *keyQuery(const SGAIProvider *p, NSString *account) {
-    return @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-             (__bridge id)kSecAttrService: p->service, (__bridge id)kSecAttrAccount: account};
-}
-
-static os_unfair_lock sg_secretLock = OS_UNFAIR_LOCK_INIT;
-static NSMutableDictionary<NSString *, id> *sg_secretCache;
-
-static NSString *secretCacheKey(const SGAIProvider *p, NSString *account) {
-    return [NSString stringWithFormat:@"%@/%@", p->service, account];
-}
-
 static NSString *storedSecret(const SGAIProvider *p, NSString *account) {
-    NSString *cacheKey = secretCacheKey(p, account);
-    os_unfair_lock_lock(&sg_secretLock);
-    id cached = sg_secretCache[cacheKey];
-    os_unfair_lock_unlock(&sg_secretLock);
-    if (cached) return cached == NSNull.null ? nil : cached;
-
-    NSMutableDictionary *query = [keyQuery(p, account) mutableCopy];
-    query[(__bridge id)kSecReturnData] = @YES;
-    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
-    CFTypeRef data = NULL;
-    NSString *value = nil;
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &data);
-    if (status == errSecSuccess && data) {
-        NSString *read = [[NSString alloc] initWithData:(__bridge_transfer NSData *)data encoding:NSUTF8StringEncoding];
-        if (read.length) value = read;
-    } else if (data) {
-        CFRelease(data);
-    }
-    if (status == errSecSuccess || status == errSecItemNotFound) {
-        os_unfair_lock_lock(&sg_secretLock);
-        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
-        sg_secretCache[cacheKey] = value ? [value copy] : NSNull.null;
-        os_unfair_lock_unlock(&sg_secretLock);
-    }
-    return value;
+    return SGKeychainRead(p->service, account);
 }
 
-// errSecSuccess once `value` is kept, or gone when it is nil. A stored value is changed in place: deleted first, a
-// value that iOS then turns down would leave a key with no server, which is OpenAI's.
+// errSecSuccess once `value` is kept, or gone when it is nil.
 static OSStatus storeSecret(const SGAIProvider *p, NSString *account, NSString *value) {
-    NSDictionary *query = keyQuery(p, account);
-    NSString *cacheKey = secretCacheKey(p, account);
-    if (!value.length) {
-        OSStatus deleted = SecItemDelete((__bridge CFDictionaryRef)query);
-        os_unfair_lock_lock(&sg_secretLock);
-        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
-        sg_secretCache[cacheKey] = NSNull.null;
-        os_unfair_lock_unlock(&sg_secretLock);
-        return deleted == errSecItemNotFound ? errSecSuccess : deleted;
-    }
-    NSDictionary *kept = @{(__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
-                           (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
-    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)kept);
-    if (status == errSecItemNotFound) {
-        NSMutableDictionary *item = [query mutableCopy];
-        [item addEntriesFromDictionary:kept];
-        status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
-    }
-    if (status != errSecSuccess) {
-        SGLog(@"ai: the %@ %@ could not be kept (%d)", p->tag, account, (int)status);
-        os_unfair_lock_lock(&sg_secretLock);
-        [sg_secretCache removeObjectForKey:cacheKey];
-        os_unfair_lock_unlock(&sg_secretLock);
-    } else {
-        os_unfair_lock_lock(&sg_secretLock);
-        if (!sg_secretCache) sg_secretCache = [NSMutableDictionary dictionary];
-        sg_secretCache[cacheKey] = [value copy];
-        os_unfair_lock_unlock(&sg_secretLock);
-    }
+    OSStatus status = SGKeychainStore(p->service, account, value);
+    if (value.length && status != errSecSuccess) SGLog(@"ai: the %@ %@ could not be kept (%d)", p->tag, account, (int)status);
     return status;
 }
 
@@ -1481,13 +1416,7 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) {
 
 void SGAIForgetKeys(void) {
     // One delete per provider's own service, every account in it (key and server), never another app's items.
-    for (NSUInteger i = 0; i < kProviderCount; i++) {
-        SecItemDelete((__bridge CFDictionaryRef)@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-                                                  (__bridge id)kSecAttrService: kProviders[i].service});
-    }
-    os_unfair_lock_lock(&sg_secretLock);
-    [sg_secretCache removeAllObjects];
-    os_unfair_lock_unlock(&sg_secretLock);
+    for (NSUInteger i = 0; i < kProviderCount; i++) SGKeychainForget(kProviders[i].service);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.lyrics.gemini.polled_ids"];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.lyrics.gemini.polled_names"];
     translatorChanged();

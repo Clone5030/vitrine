@@ -4,6 +4,7 @@
 #import "SGSponsorBlockOverlay.h"
 #import "SGSponsorBlock.h"
 #import "SGSponsorBlockSkipper.h"
+#import "SGSponsorBlockContribute.h"
 #import "Core/SGCore.h"
 
 static const CGFloat kMinTrackHeight = 2.0;
@@ -108,6 +109,10 @@ enum {
         bar.endRatio = endRatio;
         UIColor *catColor = SGSponsorBlockCategoryColor(seg.category);
         bar.backgroundColor = [catColor colorWithAlphaComponent:0.65];
+        if (seg.draft) {
+            bar.layer.borderWidth = 1;
+            bar.layer.borderColor = UIColor.whiteColor.CGColor;
+        }
         bar.userInteractionEnabled = NO;
         [self layoutSegmentBar:bar trackWidth:trackWidth trackHeight:trackHeight];
         [self addSubview:bar];
@@ -858,7 +863,9 @@ static UIView *overlayAnchor(UIView *slider, UIView *bufferingView, UIView *visu
     double duration = skipper.episodeDuration;
     NSArray<SGSponsorBlockSegment *> *segments = skipper.currentSegments;
 
-    if (!episodeID.length || !isfinite(duration) || duration <= 0 || !segments.count) {
+    NSArray<SGSponsorBlockDraft *> *drafts = SGFlag(SGKeySponsorBlockContribute, NO) ? SGSponsorBlockDrafts(episodeID) : @[];
+
+    if (!episodeID.length || !isfinite(duration) || duration <= 0 || (!segments.count && !drafts.count)) {
         if (container) [container removeFromSuperview];
         return;
     }
@@ -973,6 +980,16 @@ static UIView *overlayAnchor(UIView *slider, UIView *bufferingView, UIView *visu
             if (seg.duration < minDuration) continue;
             if (SGSponsorBlockCategoryBehavior(seg.category) == SGSponsorBlockBehaviorOff) continue;
             [visible addObject:seg];
+        }
+        // The drafts, whatever their category is set to do. An end not marked yet shows the start alone.
+        for (SGSponsorBlockDraft *draft in drafts) {
+            if (draft.start < 0 || [draft.action isEqualToString:@"full"]) continue;
+            SGSponsorBlockSegment *mark = [SGSponsorBlockSegment new];
+            mark.start = draft.start;
+            mark.end = draft.end > draft.start ? draft.end : draft.start + duration * 0.005;
+            mark.category = draft.category;
+            mark.draft = YES;
+            [visible addObject:mark];
         }
 
         if (!visible.count) {
