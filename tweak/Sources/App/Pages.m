@@ -10,6 +10,7 @@
 #import "Redesigned/Home/Home.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
+#import "Shared/AudioMixing/AudioMixing.h"
 #import "Shared/Gestures/Gestures.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
@@ -225,6 +226,10 @@ UIViewController *SGPlayerSettingsPage(void) {
     NSArray<SGModRow *> *hidden = native ? @[video, tilt]
         : @[SGNeedsRestart(SGHideRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle)), SGNeedsRestart(SGHideRow(@"Repeat", nil, SGRKeyPlayerHideRepeat)), video, tilt];
     [sections addObject:SGSection(native ? nil : @"Hide on the player", hidden)];
+
+    [sections addObject:SGNotedSection(@"Audio mixing", @[
+        SGOptionRow(@"Mix with other apps", @"Let Spotify audio coexist with other apps where iOS permits it", SGKeyAudioMixing),
+    ], @"Restart Spotify after changing. This adds Apple's Mix With Others option to Spotify's playback audio session. Apps that request exclusive audio can still interrupt playback.")];
 
     [sections addObject:SGNotedSection(@"Lossless", @[
         SGNeedsRestart(SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless)),
