@@ -154,8 +154,10 @@ static NSString *cellLabel(SGGestureAction action) {
         }]];
     }];
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    sheet.popoverPresentationController.sourceView = _grid;
-    sheet.popoverPresentationController.sourceRect = _grid.bounds;
+    // Over the middle of the page: hung from the grid, the list had room for all but its last rows and did not show it.
+    sheet.popoverPresentationController.sourceView = self.view.window;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.window.bounds), CGRectGetMidY(self.view.window.bounds), 0, 0);
+    sheet.popoverPresentationController.permittedArrowDirections = 0;
     [self presentViewController:sheet animated:YES completion:nil];
 }
 

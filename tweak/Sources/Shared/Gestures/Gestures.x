@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Gestures.h"
 #import "Headers/SPTNowPlayingPlaybackController.h"
+#import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerState.h"
 
 static __weak SPTNowPlayingPlaybackControllerImplementation *sg_player;
@@ -57,10 +58,17 @@ static void performOnPlayer(SGGestureAction action, id<SPTPlayer> player, SPTPla
                 [player setRepeatingContext:YES];
             }
             break;
+        case SGGestureLike:   // perform's, before either player
+            break;
     }
 }
 
 static void perform(SGGestureAction action) {
+    // Needs no player, and is answered only when something was liked: an episode or an ad gets nothing.
+    if (action == SGGestureLike) {
+        if (SGLikePlayingTrack() && sg_observer) sg_observer(action);
+        return;
+    }
     SPTNowPlayingPlaybackControllerImplementation *player = sg_player;
     id<SPTPlayer> core = player ? nil : SGPlayer();
     SPTPlayerState *state = core ? SGPlayerState() : nil;
@@ -95,6 +103,8 @@ static void perform(SGGestureAction action) {
             break;
         case SGGestureRepeat:
             [player toggleRepeatMode];
+            break;
+        case SGGestureLike:
             break;
     }
 }
