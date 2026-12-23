@@ -3,7 +3,6 @@
 #import "Core/SGCore.h"
 #import "SGRHeaderInfo.h"
 #import "SGRActionRow.h"
-#import "SGRGlass.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
 
@@ -139,8 +138,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     SGRActivate(self.source);
 }
 @end
-static char kInfoGlassKey, kInfoDimKey;
-// A glass circle with a symbol that runs a block: the "i" (About) and the artist's Download.
+// A flat circle with a symbol that runs a block: the "i" (About) and the artist's Download.
 @interface SGRInfoButton : UIControl
 @property (nonatomic, copy) void (^action)(void);
 - (instancetype)initWithSymbol:(NSString *)symbol label:(NSString *)label;
@@ -166,12 +164,10 @@ static char kInfoGlassKey, kInfoDimKey;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    // As the row's other glass circles: dimmed as the tab bar's glass is, below iOS 26.
-    SGRDarkenGlass(SGRGlassInside(self, &kInfoGlassKey, SGRGlassCircleSize), &kInfoDimKey, SGRGlassCircleSize / 2, SGRBarDim);
+    SGRKeepFlatCircle(self, NO);
     _glyph.frame = self.bounds;
 }
 - (void)sgr_down {
-    if (SGUseLegacyGlass() && objc_getAssociatedObject(self, &kInfoGlassKey)) return;    // the glass answers the press itself
     SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformMakeScale(0.92, 0.92); }, nil);
 }
 - (void)sgr_up {
@@ -222,13 +218,14 @@ static char kInfoGlassKey, kInfoDimKey;
 
     _shuffle = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
     _shuffle.fallbackGlyph = _shuffleGlyph = [UIImage systemImageNamed:@"shuffle"];
-    // White like the buttons beside it while off -- Spotify's off gray read as a disabled button next to the
-    // white download (issue #65) -- and the accent while on, so its state still shows.
+    // White like the buttons beside it, on and off -- Spotify's off gray read as a disabled button next to the
+    // white download (issue #65). On is the lighter circle.
     _shuffle.glyphColor = SGRPrimary();
-    _shuffle.onGlyphColor = SGRAccent();
+    _shuffle.onGlyphColor = SGRPrimary();
     _play = [[SGRPlayCapsule alloc] initWithFrame:CGRectZero];
     _play.fillColor = UIColor.whiteColor;
     _trailing = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+    _shuffle.flat = _trailing.flat = YES;
     for (UIView *button in @[_shuffle, _play, _trailing]) {
         button.hidden = YES;
         [self addSubview:button];
@@ -447,6 +444,7 @@ static char kInfoGlassKey, kInfoDimKey;
         _leadingControls.hidden = YES;
         [self insertSubview:_leadingControls belowSubview:_play];
         _download = [[SGRMirrorButton alloc] initWithFrame:CGRectZero];
+        _download.flat = YES;
         _download.fallbackGlyph = [UIImage systemImageNamed:@"arrow.down"];
         _download.accessibilityIdentifier = @"Vitrine.Header.Download";
     }

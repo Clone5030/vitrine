@@ -192,6 +192,30 @@ static UIFont *capsuleFont(void) {
 
 #pragma mark - a button standing in for Spotify's
 
+void SGRKeepFlatCircle(UIView *button, BOOL on) {
+    static char kCircleKey, kOnKey;
+    CGFloat side = SGRGlassCircleSize;
+    UIView *circle = objc_getAssociatedObject(button, &kCircleKey);
+    if (!circle) {
+        circle = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
+        circle.userInteractionEnabled = NO;
+        circle.layer.cornerRadius = side / 2;
+        objc_setAssociatedObject(button, &kCircleKey, circle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [button insertSubview:circle atIndex:0];
+    }
+    NSNumber *shown = objc_getAssociatedObject(circle, &kOnKey);
+    if (!shown || shown.boolValue != on) {
+        objc_setAssociatedObject(circle, &kOnKey, @(on), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        // Dynamic, so Increase Contrast redraws it. The field under it is dark whatever the cover (SGRPalette.h),
+        // so the white glyph stays past 3:1 even on the lighter circle.
+        circle.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+            BOOL high = traits.accessibilityContrast == UIAccessibilityContrastHigh;
+            return [UIColor colorWithWhite:1 alpha:on ? (high ? 0.4 : 0.3) : (high ? 0.2 : 0.12)];
+        }];
+    }
+    circle.center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
+}
+
 // Whether a button that marks "on" with a small dot under its glyph (Encore's shuffle, a 4pt round view it
 // hides while off) is on. `found` says whether the button has such a dot at all.
 static BOOL indicatorOn(UIView *button, BOOL *found) {
@@ -222,6 +246,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     NSTimer *_downloadTimer;
     // A two-state glyph drawn for Spotify (add-to, readState): 1 on, 0 off, -1 none drawn.
     NSInteger _stateShown;
+    BOOL _on;   // Spotify's button is on, as a flat circle shows it
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -254,7 +279,9 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         return;
     }
     // A page's Back and ⋯ (and the circles pinned beside them) dimmed as the tab bar's glass is, below iOS 26.
-    if (self.sharedGlass) {
+    if (self.flat) {
+        SGRKeepFlatCircle(self, _on);
+    } else if (self.sharedGlass) {
         ((UIView *)objc_getAssociatedObject(self, &kMirrorGlassKey)).hidden = YES;
     } else {
         UIView *glass = SGRGlassInside(self, &kMirrorGlassKey, SGRGlassCircleSize);
@@ -263,6 +290,13 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     _glyph.frame = CGRectMake(round((bounds.size.width - kMirrorGlyph) / 2), round((bounds.size.height - kMirrorGlyph) / 2),
                               kMirrorGlyph, kMirrorGlyph);
     _download.frame = _glyph.frame;
+}
+
+- (void)sgr_setOn:(BOOL)on {
+    if (!self.flat || on == _on) return;
+    _on = on;
+    self.accessibilityTraits = UIAccessibilityTraitButton | (on ? UIAccessibilityTraitSelected : 0);
+    [self setNeedsLayout];
 }
 
 - (void)setSharedGlass:(BOOL)sharedGlass {
@@ -312,6 +346,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     }
     _download.hidden = NO;
     _glyph.hidden = YES;
+    [self sgr_setOn:NO];
     [_download showState:state progress:progress animated:YES];
 
     NSString *word = source.accessibilityLabel ?: wordIn(source);
@@ -343,10 +378,11 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         } else {
             _glyph.image = image;
         }
-        // On is saved or followed, in the accent color, as downloaded is.
-        _glyph.tintColor = on ? SGRAccent() : SGRPrimary();
+        // On is saved or followed, in the accent color, as downloaded is; a flat circle says it by itself.
+        _glyph.tintColor = on && !self.flat ? SGRAccent() : SGRPrimary();
         if (first) [self setNeedsLayout];
     }
+    [self sgr_setOn:on];
     NSString *word = source.accessibilityLabel ?: wordIn(source);
     if (word && ![self.accessibilityLabel isEqualToString:word]) self.accessibilityLabel = word;
     // Nothing is laid out when it changes from elsewhere (the ⋯ sheet), so it is read again as download is.
@@ -432,6 +468,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     // and found without keeps Spotify's colors, which are then all that tells on from off.
     BOOL hasDot = NO;
     BOOL on = self.onGlyphColor && indicatorOn(source, &hasDot);
+    [self sgr_setOn:on];
     UIColor *ownColor = !self.onGlyphColor ? self.glyphColor
                       : hasDot ? (on ? self.onGlyphColor : self.glyphColor ?: SGRPrimary()) : nil;
     if (glyph.image && (_takenGlyph != glyph.image || (ownColor != nil) != (_glyph.image.renderingMode == UIImageRenderingModeAlwaysTemplate))) {

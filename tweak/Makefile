@@ -20,6 +20,15 @@ ifneq ($(wildcard ../scripts/whats-new.sh),)
 $(shell ../scripts/whats-new.sh $(SG_VERSION) ../CHANGELOG.md Sources/App/Onboarding/SGWhatsNewNotes.h)
 endif
 
+# The commit (and, with uncommitted changes, the build time) About shows beside the version, the same way.
+ifndef SG_BUILD_TIME
+SG_BUILD_TIME := $(shell date +%m%d.%H%M)
+endif
+export SG_BUILD_TIME
+ifneq ($(wildcard ../scripts/build-stamp.sh),)
+$(shell SG_BUILD_TIME='$(SG_BUILD_TIME)' ../scripts/build-stamp.sh Sources/App/About/SGBuildStamp.h)
+endif
+
 TWEAK_NAME := spotifyglass
 
 # Every source under Sources/, so a new feature needs no Makefile edit. Shared/Flags/SGFlagList.m
