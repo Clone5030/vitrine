@@ -12,9 +12,13 @@ SGModRow *SGPictureRow(NSString *title, NSArray<NSString *> *choices, NSInteger 
 static const CGFloat kTop = 11, kSide = 16, kSubtitleGap = 3, kGap = 10, kCardGap = 8, kNameGap = 4, kNoteGap = 8, kBottom = 11;
 static const CGFloat kRing = 5;                          // from a picture's edge to the ring's outer edge
 static const CGFloat kWidest = 96, kScrolledWidth = 72;  // a picture's width: the most, and in a row of five or more
+static const CGFloat kIcon = 64;                         // an app icon's side
+
+static UIFont *nameFont(SGModRow *row) { return row.iconPictures ? SGSubtitleFont() : SGTitleFont(); }
 
 static CGSize pictureSize(SGModRow *row, CGFloat width) {
     if (row.pictureSize.width > 0) return row.pictureSize;
+    if (row.iconPictures) return CGSizeMake(kIcon, kIcon);
     NSUInteger count = row.segments.count;
     CGFloat side = kScrolledWidth;
     if (count <= 4) side = MIN(kWidest, floor((width - 2 * kSide - (count - 1) * kCardGap) / count) - 2 * kRing);
@@ -23,10 +27,10 @@ static CGSize pictureSize(SGModRow *row, CGFloat width) {
 
 // As wide as its card and ring, or as the longest word of its name where large text makes that wider: a name wraps
 // between words and is never cut, and the strip scrolls where the columns no longer fit across.
-static CGFloat columnWidth(NSString *name, CGSize picture) {
+static CGFloat columnWidth(NSString *name, UIFont *font, CGSize picture) {
     CGFloat width = picture.width + 2 * kRing;
     for (NSString *word in [name componentsSeparatedByString:@" "]) {
-        width = MAX(width, ceil([word sizeWithAttributes:@{NSFontAttributeName: SGTitleFont()}].width) + 2);
+        width = MAX(width, ceil([word sizeWithAttributes:@{NSFontAttributeName: font}].width) + 2);
     }
     return width;
 }
@@ -45,7 +49,7 @@ static void headFrames(SGModRow *row, CGFloat width, CGRect *title, CGRect *subt
 static CGFloat namesHeight(SGModRow *row, CGSize picture) {
     CGFloat height = 0;
     for (NSString *choice in row.segments) {
-        height = MAX(height, SGTextHeight(SGL(choice), SGTitleFont(), columnWidth(SGL(choice), picture)));
+        height = MAX(height, SGTextHeight(SGL(choice), nameFont(row), columnWidth(SGL(choice), nameFont(row), picture)));
     }
     return height;
 }
@@ -63,6 +67,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 @property (nonatomic, readonly) UIImageView *picture;
 @property (nonatomic, readonly) UIView *ring;
 @property (nonatomic, readonly) UILabel *name;
+@property (nonatomic) CGFloat corner;   // of the picture, as a part of its width
 @property (nonatomic, copy) NSString *drawing;   // the key of the slow picture asked for
 @end
 
@@ -107,7 +112,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     CGSize size = _picture.bounds.size, card = self.bounds.size;
     _picture.frame = CGRectMake((card.width - size.width) / 2, kRing, size.width, size.height);
     _ring.frame = CGRectInset(_picture.frame, -kRing, -kRing);
-    _picture.layer.cornerRadius = size.width * 0.12;
+    _picture.layer.cornerRadius = size.width * _corner;
     _ring.layer.cornerRadius = _picture.layer.cornerRadius + kRing;
     CGFloat y = CGRectGetMaxY(_ring.frame) + kNameGap;
     _name.frame = CGRectMake(0, y, card.width, SGTextHeight(_name.text, _name.font, card.width));
@@ -136,7 +141,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 
 + (CGFloat)widthFor:(SGModRow *)row {
     CGFloat width = 2 * kSide + (row.segments.count - 1) * kCardGap;
-    for (NSString *choice in row.segments) width += columnWidth(SGL(choice), CGSizeMake(kWidest, 0));
+    for (NSString *choice in row.segments) width += columnWidth(SGL(choice), nameFont(row), CGSizeMake(row.iconPictures ? kIcon : kWidest, 0));
     return width;
 }
 
@@ -184,7 +189,8 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
         SGPictureCard *card = [SGPictureCard new];
         card.tag = (NSInteger)i;
         card.enabled = !waiting;
-        card.name.font = SGTitleFont();
+        card.corner = row.iconPictures ? 0.225 : 0.12;
+        card.name.font = nameFont(row);
         card.name.text = SGL(choice);
         card.accessibilityLabel = row.title ? [NSString stringWithFormat:@"%@, %@", SGL(row.title), SGL(choice)] : SGL(choice);
         card.accessibilityTraits = UIAccessibilityTraitButton | (waiting ? UIAccessibilityTraitNotEnabled : 0);
@@ -220,11 +226,11 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     CGFloat cardHeight = picture.height + 2 * kRing + kNameGap + namesHeight(_row, picture);
     _strip.frame = CGRectMake(0, CGRectGetMaxY(subtitle) + kGap, width, cardHeight);
     CGFloat total = (_cards.count - 1) * kCardGap;
-    for (SGPictureCard *card in _cards) total += columnWidth(card.name.text, picture);
+    for (SGPictureCard *card in _cards) total += columnWidth(card.name.text, card.name.font, picture);
     // Centered while they fit; from the leading edge, to scroll, where they do not.
     CGFloat x = MAX(kSide, floor((width - total) / 2));
     for (SGPictureCard *card in _cards) {
-        CGFloat column = columnWidth(card.name.text, picture);
+        CGFloat column = columnWidth(card.name.text, card.name.font, picture);
         [self drawCard:card size:picture];
         card.picture.bounds = (CGRect){CGPointZero, picture};
         // Not its frame: a pick lays the cell out while the card is still scaled by the press, and a frame set then leaves

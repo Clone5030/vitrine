@@ -520,8 +520,9 @@ void SGRPlayerVisualiserUpdate(void) {
 
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind) {
     SGRPlayerBackgroundKind current = SGRPlayerBackground();
-    if (!SGRedesignedUI() || kind < SGRPlayerBackgroundStill || kind > SGRPlayerBackgroundPhoto || kind == current) return;
+    if (kind < SGRPlayerBackgroundStill || kind > SGRPlayerBackgroundPhoto || kind == current) return;
     SGSetInt(SGRKeyPlayerBackground, kind);
+    if (!SGRedesignedUI()) return;   // picked before the restart that brings the redesign: there is no player of its own yet
     if (kind == SGRPlayerBackgroundAnimated || current == SGRPlayerBackgroundAnimated) SGRPlayerMotionFollowBackground();
     SGLog(@"redesign player: background switched to %@ from the menu", SGRPlayerBackgroundNames()[(NSUInteger)kind]);
     SGRPlayerVisualiserUpdate();

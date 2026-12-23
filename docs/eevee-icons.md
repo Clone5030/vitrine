@@ -17,5 +17,5 @@ commit it names, and stops the build when it cannot. It leaves out the pack's Sp
 `icons/20th_Anniversary.png` already has. Several show characters and logos that belong to others. Spotify,
 Pokémon, Hello Kitty, Superman and the rest are their owners' trademarks, and the pack's license does not cover those.
 
-To move to a newer pack, change `COMMIT` in the script. A new icon also needs a line in its list: the name for the menu
+To move to a newer pack, change `COMMIT` in the script. A new icon also needs a line in its list: the name under the icon
 (letters, digits, `_` and `-`; an `_` shows as a space) and the picture.

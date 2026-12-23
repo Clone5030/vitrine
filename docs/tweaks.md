@@ -1996,7 +1996,7 @@ Typewriter), each weight taken as the family's nearest face; and Your fonts, the
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
 and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps Home & Library for

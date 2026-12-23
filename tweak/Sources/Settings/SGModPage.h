@@ -70,12 +70,12 @@
 @property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
-// The picture beside each of a menu row's names, where the row has them. Asked for each time the menu opens.
-@property (nonatomic, copy) UIImage *(^menuPicture)(NSInteger index);
 // A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.
 @property (nonatomic, copy) UIImage *(^thumbnail)(CGSize size);
 // A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
 @property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
+// A picture row whose pictures are app icons: small squares with a home screen icon's corners, their names in small type.
+@property (nonatomic) BOOL iconPictures;
 // `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.
 @property (nonatomic) BOOL slowPicture;
 // The size of a picture row's pictures, in place of the one its width gives: small swatches.

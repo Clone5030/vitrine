@@ -15,27 +15,32 @@ static NSString *label(NSString *name) {
     return name ? [name stringByReplacingOccurrencesOfString:@"_" withString:@" "] : @"Default";
 }
 
-// The icon as the menu shows it beside its name, nil for the app's own. add-icons.sh puts an icon's files beside Info.plist
-// under its name.
-static UIImage *picture(NSString *name) {
+// The icon as its card shows it, nil for one that has no file. add-icons.sh puts an icon's files beside Info.plist
+// under its name. The card rounds it.
+static UIImage *picture(NSString *name, CGSize size) {
     if (!name) {
         NSDictionary *primary = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleIcons"][@"CFBundlePrimaryIcon"];
         name = [primary[@"CFBundleIconFiles"] lastObject];
     }
     UIImage *icon = name ? [UIImage imageNamed:name] : nil;
     if (!icon) return nil;
-    CGRect box = CGRectMake(0, 0, 28, 28);
-    UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:6.5] addClip];
+    CGRect box = (CGRect){CGPointZero, size};
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [UIColor.blackColor setFill];   // what iOS puts under an icon that is transparent
         UIRectFill(box);
         [icon drawInRect:box];
     }];
-    return [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-static void setIcon(NSString *icon) {
+// iOS answers with the old icon until it has set the new one, so the ring goes by the card tapped until then. Main thread only.
+static NSInteger asked = NSNotFound;
+static NSUInteger asks;
+
+static void setIcon(NSString *icon, NSInteger index) {
+    asked = index;
+    NSUInteger ask = ++asks;
     [UIApplication.sharedApplication setAlternateIconName:icon completionHandler:^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{ if (ask == asks) asked = NSNotFound; });
         if (!error) return;   // iOS says so itself when it worked
         SGLog(@"app icon: %@ not set: %@", label(icon), error.localizedDescription);
         // A re-signed install, or a call while the app is not frontmost, can be refused; without
@@ -56,8 +61,15 @@ SGModRow *SGAppIconRow(void) {
     NSMutableArray<NSString *> *choices = [NSMutableArray arrayWithObject:label(nil)];
     for (NSString *name in names) [choices addObject:label(name)];
     NSString *(^nameAt)(NSInteger) = ^NSString *(NSInteger index) { return index > 0 ? names[(NSUInteger)index - 1] : nil; };
-    SGModRow *row = SGMenuRow(@"App icon", choices, ^NSString *{ return label(UIApplication.sharedApplication.alternateIconName); },
-                              ^(NSInteger index) { setIcon(nameAt(index)); });
-    row.menuPicture = ^UIImage *(NSInteger index) { return picture(nameAt(index)); };
-    return SGWithSymbol(row, @"app.badge");
+    SGModRow *row = SGPictureRow(@"App icon", choices, ^NSInteger {
+        if (asked != NSNotFound) return asked;
+        NSString *current = UIApplication.sharedApplication.alternateIconName;
+        if (!current) return 0;
+        NSUInteger at = [names indexOfObject:current];
+        return at == NSNotFound ? -1 : (NSInteger)at + 1;   // no ring for one the IPA no longer carries
+    }, ^(NSInteger index) { setIcon(nameAt(index), index); },
+       ^UIImage *(NSInteger index, CGSize size) { return picture(nameAt(index), size); });
+    row.iconPictures = YES;
+    row.slowPicture = YES;   // an IPA can carry dozens
+    return SGAppliesAtOnce(row);
 }
