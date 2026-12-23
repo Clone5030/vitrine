@@ -7,6 +7,8 @@ const char *const SGLanguage_vi[] = {
     "48 pt circles and scaled glyphs when minimized", "Hình tròn 48 pt và biểu tượng thu phóng khi thu gọn",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "Thanh 48 pt với ảnh bìa 32 pt; thu nhỏ thanh tab thu gọn thành các vòng tròn 48 pt",
     "Ambient sound", "Âm thanh nền",
+    "Spotify's label for a song or episode with a video", "Nhãn của Spotify cho bài hát hoặc tập có video",
+    "Video available", "Có video",
     "AMLL", "AMLL",
     "Artist in the title", "Nghệ sĩ trong tiêu đề",
     "Between the times under the progress bar", "Giữa hai mốc thời gian dưới thanh tiến trình",

@@ -7,6 +7,8 @@ const char *const SGLanguage_ja[] = {
     "48 pt circles and scaled glyphs when minimized", "最小化時に48ptの円形とスケールしたアイコン",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "32ptのアートワーク付き48ptのピル。最小化したタブバーを48ptの円形に縮めます",
     "Ambient sound", "環境音",
+    "Spotify's label for a song or episode with a video", "ビデオがある曲やエピソードに付くSpotifyのラベル",
+    "Video available", "ビデオありの表示",
     "AMLL", "AMLL",
     "Artist in the title", "タイトルにアーティストを表示",
     "Between the times under the progress bar", "再生バーの下の時間の間に表示",

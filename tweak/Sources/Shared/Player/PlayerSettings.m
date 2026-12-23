@@ -14,8 +14,9 @@
 UIViewController *SGLockScreenWidgetPage(void) {
     SGModRow *likes = SGFlagRow(@"Like and dislike buttons", @"ios-feature-lockscreen.like_dislike_enabled");
     likes.subtitle = @"Off and locked while Switch with the star is on: the star takes their place";
+    SGModRow *video = SGShownRow(@"Video available", @"Spotify's label for a song or episode with a video", SGKeyHideLockScreenVideoLabel);
     return [[SGModPage alloc] initWithTitle:@"Lock screen" intro:SGRestartNote sections:@[
-        SGSection(@"Widget", @[SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow(), likes]),
+        SGSection(@"Widget", @[SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow(), likes, video]),
         SGSection(@"Artwork", SGLockScreenMotionRows()),
     ] footer:nil];
 }

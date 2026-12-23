@@ -7,6 +7,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "48 pt circles and scaled glyphs when minimized", "最小化时采用 48 pt 圆形和缩放图标",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "48 pt 胶囊与 32 pt 封面；同时将最小化标签栏缩小为 48 pt 圆形",
     "Ambient sound", "环境音",
+    "Spotify's label for a song or episode with a video", "Spotify 为带视频的歌曲或单集显示的标签",
+    "Video available", "有视频可用",
     "AMLL", "AMLL",
     "Artist in the title", "在标题中显示艺人",
     "Between the times under the progress bar", "显示在进度条下方两个时间之间",

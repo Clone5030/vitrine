@@ -7,6 +7,8 @@ const char *const SGLanguage_ko[] = {
     "48 pt circles and scaled glyphs when minimized", "최소화 시 48pt 원형 버튼 및 글리프 크기 조정",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "32pt 아트워크가 적용된 48pt 캡슐; 최소화된 탭 막대도 48pt 원형으로 줄입니다",
     "Ambient sound", "주변 소리",
+    "Spotify's label for a song or episode with a video", "비디오가 있는 곡이나 에피소드에 표시되는 Spotify 라벨",
+    "Video available", "비디오 사용 가능 표시",
     "AMLL", "AMLL",
     "Artist in the title", "제목에 아티스트 표시",
     "Between the times under the progress bar", "진행 막대 아래 두 시간 사이에 표시",

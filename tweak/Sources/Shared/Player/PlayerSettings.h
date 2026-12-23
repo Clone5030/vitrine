@@ -18,6 +18,10 @@ UIViewController *SGLockScreenWidgetPage(void);
 #define SGKeyTrimSilenceSaved @"spotifyglass.trimSilence.saved"   // seconds
 void SGTrimSilenceChanged(void);
 
+// The lock screen widget's "Video available" under a music video or a video podcast taken away, under either
+// look: Spotify's two flags for it forced off (LockScreenVideoLabel.m). The row reads Video available, on until switched off.
+#define SGKeyHideLockScreenVideoLabel @"spotifyglass.hide.lockScreenVideoLabel"
+
 @class SGModSection;
 SGModSection *SGTrimSilenceSection(void);
 SGModSection *SGDJSettingsSection(void);

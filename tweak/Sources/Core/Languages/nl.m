@@ -7,6 +7,8 @@ const char *const SGLanguage_nl[] = {
     "48 pt circles and scaled glyphs when minimized", "Cirkels van 48 pt en geschaalde symbolen in geminimaliseerde stand",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "Pil van 48 pt met hoes van 32 pt; verkleint de geminimaliseerde tabbalk tot cirkels van 48 pt",
     "Ambient sound", "Omgevingsgeluid",
+    "Spotify's label for a song or episode with a video", "Het label van Spotify bij een nummer of aflevering met video",
+    "Video available", "Video beschikbaar",
     "AMLL", "AMLL",
     "Artist in the title", "Artiest in de titel",
     "Between the times under the progress bar", "Tussen de tijden onder de voortgangsbalk",

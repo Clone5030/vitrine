@@ -1,12 +1,14 @@
 // Switch to video hidden from the player, under either look (SGKeyHideVideoSwitch, off until switched on).
 //
 // The switch is the chip Spotify puts over the track's title for a song with a music video, Switch to
-// video and, once switched, Switch to audio. Its accessibility identifier is nowplaying-npv-musicvideos-switch:
-// in 9.1.78's strings it sits between NowPlaying_ElementsKit's AudioVideoSwitchButtonAdapter and the
-// sNowPlayingMusicVideosSwitchToVideo and ...SwitchToAudio strings, and no recorded tree shows it yet. The
-// chips are FloatingElementsUnit's (Redesigned/Player/PlayerLyrics.x), a unit of Spotify's player that both
-// looks keep, so its pass looks for it there. It goes by alpha, not hidden, since it may sit in one of
-// Spotify's stacks (AGENTS.md), and takes no touches and says nothing to VoiceOver.
+// video and, once switched, Switch to audio. Its accessibility identifier is nowplaying-npv-musicvideos-switch, and it
+// is alone in an Element_UIKit.ElementView, one of the chips of FloatingElementsUnit (Redesigned/Player/PlayerLyrics.x),
+// a unit of Spotify's player that both looks keep (simulator tree, 9.2.10, 2026-12-22).
+//
+// The view around the chip is the one made clear. Spotify hides the chip itself on a song with no video and shows it
+// again on the next with one, which leaves the chip's alpha at 1 with no layout of the unit to follow: made clear on
+// its own, the chip came back at the first such change of track. It goes by alpha, not hidden, since it sits in one of
+// Spotify's stacks (AGENTS.md); a clear view takes no touches, and it says nothing to VoiceOver.
 #import "Core/SGCore.h"
 #import "PlayerSettings.h"
 
@@ -22,6 +24,12 @@ static UIView *switchIn(UIView *root, int depth) {
     return nil;
 }
 
+// What holds the chip and nothing else, or the chip itself where Spotify has it beside others.
+static UIView *holderOf(UIView *videoSwitch) {
+    UIView *holder = videoSwitch.superview;
+    return holder.subviews.count == 1 && ![holder isKindOfClass:UIStackView.class] ? holder : videoSwitch;
+}
+
 %hook _TtC20NowPlaying_ModesImpl20FloatingElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -32,9 +40,10 @@ static UIView *switchIn(UIView *root, int depth) {
         logged = YES;
         SGLog(@"player: Switch to video hidden, %@ %@", NSStringFromClass(videoSwitch.class), NSStringFromCGRect(videoSwitch.frame));
     }
-    if (videoSwitch.alpha != 0) videoSwitch.alpha = 0;
-    if (videoSwitch.userInteractionEnabled) videoSwitch.userInteractionEnabled = NO;
-    if (!videoSwitch.accessibilityElementsHidden) videoSwitch.accessibilityElementsHidden = YES;
+    UIView *holder = holderOf(videoSwitch);
+    if (holder.alpha != 0) holder.alpha = 0;
+    if (holder.userInteractionEnabled) holder.userInteractionEnabled = NO;
+    if (!holder.accessibilityElementsHidden) holder.accessibilityElementsHidden = YES;
 }
 %end
 

@@ -7,6 +7,8 @@ const char *const SGLanguage_ru[] = {
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Устройство %@ · Кэш %@\n\nСохранённые треки на этом устройстве могут стать недоступны офлайн. После команды Pixie проверит регистрацию и свободный слот.",
     "48 pt circles and scaled glyphs when minimized", "Круги 48 pt и увеличенные значки в свёрнутом виде",
     "Ambient sound", "Фоновый звук",
+    "Spotify's label for a song or episode with a video", "Метка Spotify у трека или выпуска с видео",
+    "Video available", "Доступно видео",
     "AMLL", "AMLL",
     "Artist in the title", "Исполнитель в названии",
     "Between the times under the progress bar", "Между временем под полосой прогресса",

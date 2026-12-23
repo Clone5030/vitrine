@@ -7,6 +7,8 @@ const char *const SGLanguage_es[] = {
     "48 pt circles and scaled glyphs when minimized", "Círculos de 48 pt y glifos escalados al minimizar",
     "48 pt pill with 32 pt artwork; shrinks the minimized tab bar to 48 pt circles", "Cápsula de 48 pt con carátula de 32 pt; reduce la barra de pestañas minimizada a círculos de 48 pt",
     "Ambient sound", "Sonido ambiental",
+    "Spotify's label for a song or episode with a video", "La etiqueta de Spotify en una canción o un episodio con vídeo",
+    "Video available", "Vídeo disponible",
     "AMLL", "AMLL",
     "Artist in the title", "Artista en el título",
     "Between the times under the progress bar", "Entre los tiempos, bajo la barra de progreso",
