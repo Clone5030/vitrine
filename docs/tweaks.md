@@ -1016,6 +1016,7 @@ Redesigned:
                   on passes the header never sees) and the filter
                   chips are glass as the Library's are (LibraryHeader.x takes both rows). The search in the Library, the podcast
                   "Find in this show" page and "Find on this page" have their field and Cancel on glass the same way.
+                  From iOS 26 the filter chips get the glass in place of Spotify's flat blur (SearchFilterGlass.x).
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading
                   as the query or a filter changes item 0 and kept while that row is scrolled off. The first result is a
@@ -1023,7 +1024,7 @@ Redesigned:
                   tap, its cell grown, a fill in the cover's color behind it, the cover larger and the title and the line
                   under it drawn larger. A taller row (an episode) and the pages of one filter keep Spotify's rows. While
                   typing, Spotify's first suggestion that goes on from the text completes it in gray after the caret, with an
-                  arrow that takes it, and the other suggestions are one row of pills in place of a row each
+                  arrow that takes it, and the other suggestions are one row of glass pills in place of a row each
                   (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the gray text. The switches
                   "Top result's color", "Top result card" and "Search completion" (on until switched off, read at launch) sit
                   on the Search page of Mod Settings

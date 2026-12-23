@@ -1,6 +1,6 @@
 // Search redesign: the page typed into. Spotify lists up to five suggestions there, a row each, over the results. Here the
 // first that goes on from the text typed completes it in the field, in gray after the caret, with an arrow that takes it;
-// the others are one row of pills, so the results start a finger's width under the field. Off with the switch (read at
+// the others are one row of glass pills, so the results start a finger's width under the field. Off with the switch (read at
 // launch).
 //
 // Tree (9.1.78, recorded 2026-12-21): a suggestion's row is an Element_List.CollectionViewCell {402, 42} holding a
@@ -23,7 +23,7 @@ static const CGFloat kPillHeight = 34, kPillsHeight = 50;
 static const CGFloat kArrowSide = 24, kArrowGap = 8;
 static const CGFloat kLeastRoom = 24;   // a completion with less room than this is not shown
 
-static char kNaturalKey, kGhostKey, kRowKey;
+static char kNaturalKey, kGhostKey, kRowKey, kPillGlassKey;
 static __weak UICollectionView *sg_list;
 static __weak UITextView *sg_field;
 static NSArray<NSString *> *sg_suggestions;
@@ -170,6 +170,11 @@ static NSAttributedString *pillTitle(NSString *text, NSString *typed) {
     return title;
 }
 
+// The glass takes no touches, so a pill held down is lit by the Kit's film.
+static void glassPill(UIButton *pill) {
+    SGRGlassCapsuleInside(pill, &kPillGlassKey, pill.bounds.size, pill.highlighted);
+}
+
 - (void)showTitles:(NSArray<NSString *> *)titles typed:(NSString *)typed {
     BOOL same = [titles isEqualToArray:_titles];
     if (same && [typed isEqualToString:_typed]) return;
@@ -181,14 +186,14 @@ static NSAttributedString *pillTitle(NSString *text, NSString *typed) {
         [pills removeLastObject];
     }
     while (pills.count < titles.count) {
-        UIButtonConfiguration *look = UIButtonConfiguration.filledButtonConfiguration;
-        look.baseBackgroundColor = SGRSolidGlassFill();
-        look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        // No fill of its own: -layoutSubviews lays the glass behind the title.
+        UIButtonConfiguration *look = UIButtonConfiguration.plainButtonConfiguration;
         look.contentInsets = NSDirectionalEdgeInsetsMake(0, 16, 0, 16);
         look.titleLineBreakMode = NSLineBreakByTruncatingTail;
         UIButton *pill = [UIButton buttonWithConfiguration:look primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
             openSuggestion(((UIButton *)action.sender).configuration.attributedTitle.string);
         }]];
+        pill.configurationUpdateHandler = ^(UIButton *button) { glassPill(button); };
         [self addSubview:pill];
         [pills addObject:pill];
     }
@@ -215,6 +220,7 @@ static NSAttributedString *pillTitle(NSString *text, NSString *typed) {
         CGFloat wide = MIN(ceil([pill sizeThatFits:CGSizeMake(CGFLOAT_MAX, kPillHeight)].width), self.bounds.size.width - 2 * SGRSideMargin);
         CGRect frame = CGRectMake(x, y, wide, kPillHeight);
         if (!CGRectEqualToRect(pill.frame, frame)) pill.frame = frame;
+        glassPill(pill);
         x += wide + SGRGrid;
     }
     CGSize size = CGSizeMake(MAX(0, x - SGRGrid), self.bounds.size.height);
