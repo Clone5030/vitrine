@@ -1,0 +1,65 @@
+// What a listener's words ask Vitrine DJ for (SGDJRead), and which of the things Spotify's search finds for them fit
+// (SGDJBest). The search ranks by meaning and forgives typos, so what is here takes the talk around the words away,
+// tells an artist, song or album from a mood, genre or activity, and checks that a playlist is about the words.
+// Foundation only: harness/vitrine-dj scores it on recorded answers.
+#import <Foundation/Foundation.h>
+#import "SGDJSets.h"
+
+@interface SGDJRequest : NSObject
+@property (nonatomic, copy) NSString *words;     // what to look for, without the talk around it; nil for nothing in particular
+@property (nonatomic, copy) NSString *without;   // an artist to leave out
+@property (nonatomic, copy) NSString *title;     // all of it, when what was read could be a song's title: "Ain't No Sunshine", "Let's Dance"
+@property (nonatomic) BOOL playing;              // like the song that plays: "more like this"
+@property (nonatomic) BOOL like;                 // songs like it, not only its own
+@property (nonatomic) BOOL artist;               // the words name an artist: "songs by Heart"
+@property (nonatomic) BOOL album;                // the words name an album: "the album Rumours"
+@property (nonatomic) BOOL change;               // "more upbeat": goes with what was asked before
+@property (nonatomic, strong) NSNumber *kind;    // the listener asked for one of the DJ's own kinds (SGDJKind): "something new"
+@end
+// English only; words in another language are looked for as they are.
+SGDJRequest *SGDJRead(NSString *text);
+
+// One thing of a search answer.
+@interface SGDJFound : NSObject
+@property (nonatomic, copy) NSString *uri, *name;
+@property (nonatomic, copy) NSArray<NSString *> *artists;   // a song's or album's
+@property (nonatomic, copy) NSString *artist;               // the first one's uri
+@property (nonatomic, copy) NSArray<NSString *> *tags;      // what Spotify says one of its playlists is about
+@property (nonatomic) BOOL made;                            // one of Spotify's own playlists
+@property (nonatomic) NSUInteger count;                     // a playlist's songs, 0 when the answer does not say
+@end
+NSArray<SGDJFound *> *SGDJFoundIn(NSData *answer);
+
+typedef NS_ENUM(NSInteger, SGDJHeard) { SGDJHeardPlaylists, SGDJHeardArtist, SGDJHeardLike, SGDJHeardSong, SGDJHeardAlbum };
+
+@interface SGDJChoice : NSObject
+@property (nonatomic) SGDJHeard heard;
+@property (nonatomic, copy) NSString *name;                 // what was understood, for the listener
+@property (nonatomic, copy) NSArray<NSString *> *sources;   // what Spotify lists the songs of
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *lists;   // the names of Spotify's own playlists among them, by source
+@property (nonatomic, copy) NSString *first;                // the song asked for, played first
+@property (nonatomic) BOOL loose;                           // goes with a part of the words only
+@end
+// The words that say which music, with "mix" after them: Spotify's search answers them with the playlists it makes for
+// this listener, "Work Mix" for "music for work".
+NSString *SGDJMixWords(NSString *words);
+// A request with all that Spotify's search found for it, and what Apple's model read in it (SGDJReading.swift).
+@interface SGDJHearing : NSObject
+@property (nonatomic, strong) SGDJRequest *request;
+@property (nonatomic, copy) NSArray<SGDJFound *> *found;    // for the request's words, artists alone when they name one
+@property (nonatomic, copy) NSArray<SGDJFound *> *mixes;    // for SGDJMixWords, playlists alone
+@property (nonatomic, copy) NSArray<NSString *> *names;     // the artists, songs and albums the model heard
+@property (nonatomic, strong) SGDJFound *artist;            // one of them that Spotify has
+@property (nonatomic, copy) NSArray<SGDJHearing *> *searched;   // each of the model's searches
+@end
+// What fits best but for the sources in `tried`: what the words themselves name, else what the model heard. Nil when
+// nothing is left.
+SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried);
+// The first of `names` that is in the listener's own words, as the model adds names of its own, and is no genre or mood.
+NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said);
+// The song or album called `title` among the first few found, nil for none.
+SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found);
+// The artist the words name among the first few found, nil for none.
+SGDJFound *SGDJArtistNamed(NSString *words, NSArray<SGDJFound *> *found);
+// The first song found whose title and artist are both in `line`, a title and an artist an AI wrote.
+SGDJFound *SGDJSongNamed(NSString *line, NSArray<SGDJFound *> *found);

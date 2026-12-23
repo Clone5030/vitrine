@@ -98,6 +98,15 @@ NSArray<SGModRow *> *SGAITranslatorRows(void);
 NSArray<SGModSection *> *SGAIKeySections(BOOL translators);
 SGModRow *SGAITimeoutRow(void);
 
+// The AI providers for anything else that asks one (Vitrine DJ), by id: all but the machine translators. The problem is a
+// sentence for the user while the provider has no key, model or usable server, nil when it can be asked.
+NSArray<NSString *> *SGAIListProviders(void);
+NSString *SGAIProviderName(NSString *tag);
+NSString *SGAIProviderProblem(NSString *tag);
+// `prompt` answered as a list of at most `count` strings, `things` naming what they are ("songs"), or nil and a sentence
+// for the user. Neither the prompt nor the answer is logged. `done` runs on the main queue.
+void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString *things, void (^done)(NSArray<NSString *> *list, NSString *error));
+
 // On the iPhone itself (OnDeviceTranslation.swift): Apple's Translate, with both languages downloaded in the
 // Translate app, and Apple Intelligence's model. Each gives one translation per line ("" for a line with no
 // words), or nil and a message to show, on the main queue.

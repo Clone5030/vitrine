@@ -8,7 +8,7 @@
 static NSString *const kNames = @"spotifyglass.tabNames";   // name -> identity, so the tables are read once per language
 static NSString *const kPrefix = @"tab:";
 
-static id tableNamed(NSString *name) {
+id SGSpotifyStrings(NSString *name) {
     static NSBundle *bundle;
     if (!bundle) bundle = [NSBundle bundleWithURL:[NSBundle.mainBundle URLForResource:@"SPTStrings" withExtension:@"bundle"] ?: [NSURL fileURLWithPath:@"/"]];
     NSData *data = [[NSDataAsset alloc] initWithName:[@"_i18n." stringByAppendingString:name] bundle:bundle].data;
@@ -17,7 +17,7 @@ static id tableNamed(NSString *name) {
 
 // Where the tabs' names stand in a table: "NavigationUI_TabBarItemsImpl:sNavTitleHome" and its like.
 static NSDictionary<NSNumber *, NSString *> *tabPlaces(void) {
-    NSArray<NSString *> *keys = tableNamed(@"KEYS");
+    NSArray<NSString *> *keys = SGSpotifyStrings(@"KEYS");
     if (![keys isKindOfClass:NSArray.class]) return nil;
     NSMutableDictionary *places = [NSMutableDictionary dictionary];
     [keys enumerateObjectsUsingBlock:^(NSString *key, NSUInteger i, BOOL *stop) {
@@ -41,7 +41,7 @@ static NSMutableDictionary<NSString *, NSString *> *names(void) {
 
 // All the tabs' names in a language that has this one: the bar asks for the rest of them next.
 static BOOL learn(NSString *language, NSString *name, NSDictionary<NSNumber *, NSString *> *places) {
-    NSArray *strings = tableNamed(language);
+    NSArray *strings = SGSpotifyStrings(language);
     if (![strings isKindOfClass:NSArray.class]) return NO;
     NSMutableDictionary *found = [NSMutableDictionary dictionary];
     for (NSNumber *place in places) {
@@ -58,7 +58,7 @@ NSString *SGStockTabID(NSString *name) {
     NSString *known = names()[name];
     if (known) return known;
     CFTimeInterval start = CACurrentMediaTime();
-    NSDictionary *places = tabPlaces(), *index = places ? tableNamed(@"INDEX") : nil;
+    NSDictionary *places = tabPlaces(), *index = places ? SGSpotifyStrings(@"INDEX") : nil;
     // Spotify's language first: the others are read only for a name stored under another one.
     BOOL found = places && learn(NSBundle.mainBundle.preferredLocalizations.firstObject ?: @"en", name, places);
     if (!found && [index isKindOfClass:NSDictionary.class]) for (NSString *language in index) {

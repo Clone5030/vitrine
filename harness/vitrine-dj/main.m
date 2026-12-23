@@ -1,0 +1,573 @@
+// Checks what Vitrine DJ picks (SGDJSets.m) and the Spotify messages it reads and edits (SGDJMessages.m).
+#import "Shared/AdBlock/Protobuf.h"
+#import "queue.h"
+#import "match.h"
+#import "talk.h"
+#import "Shared/ListeningStats/SGPlayLog.h"
+#import "Shared/VitrineDJ/SGDJMessages.h"
+#import "Shared/VitrineDJ/SGDJRequest.h"
+#import "Shared/VitrineDJ/SGDJLines.h"
+#import "Shared/VitrineDJ/SGDJSets.h"
+
+// SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
+NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
+
+static int sFailed;   // with those of queue.m and talk.m
+#define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
+
+static NSArray<NSString *> *songs(NSString *name, int count) {
+    NSMutableArray *uris = [NSMutableArray array];
+    for (int i = 0; i < count; i++) [uris addObject:[NSString stringWithFormat:@"spotify:track:%@%d", name, i]];
+    return uris;
+}
+
+static SGDJSource *source(NSString *uri, SGDJKind kind) {
+    SGDJSource *s = [SGDJSource source:uri kind:kind];
+    s.tracks = songs(uri, 20);
+    return s;
+}
+
+// A mix Spotify lists for everyone, `known` of its `count` songs by the artist "liked".
+static SGDJSource *unproven(NSString *uri, NSUInteger known, NSUInteger count) {
+    SGDJSource *s = source(uri, SGDJKindMix);
+    s.tracks = songs(uri, (int)count);
+    NSMutableArray *artists = [NSMutableArray array];
+    for (NSUInteger i = 0; i < count; i++) [artists addObject:i < known ? @"liked" : @"other"];
+    s.artists = artists;
+    s.unproven = YES;
+    return s;
+}
+
+// Where the set of the Mix turn comes from, chance taking the first source each time, as nextSet in VitrineDJ.x goes about it.
+static NSString *mixTurn(NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger *looks) {
+    SGDJSource *next;
+    *looks = 0;
+    for (SGDJSource *s in sources) s.missed = NO;
+    while ((next = SGDJNextSource(sources, 4, nil, nil, ^{ return 0.0; })) && next.unproven) SGDJJudge(next, sources, complete, ++*looks);
+    return next.uri;
+}
+
+static NSData *playRequest(NSString *context, NSString *prompt) {
+    NSMutableArray *fields = [NSMutableArray arrayWithObject:SGPBBytes(2, SGPBSerialize(@[SGPBString(3, context)]))];
+    if (prompt) {
+        NSData *body = SGPBSerialize(@[SGPBString(1, prompt), SGPBVarint(2, 3)]);
+        [fields addObject:SGPBBytes(7, SGPBSerialize(@[SGPBString(1, @"prompt"), SGPBString(3, [body base64EncodedStringWithOptions:0])]))];
+    }
+    return SGPBSerialize(fields);
+}
+
+static NSData *libraryRequest(NSArray<SGPBField *> *header) {
+    return SGPBSerialize(@[SGPBBytes(1, SGPBSerialize([@[SGPBVarint(12, 200)] arrayByAddingObjectsFromArray:header]))]);
+}
+
+static SGPBField *filters(const char *bytes) {
+    return SGPBBytes(14, SGPBSerialize(@[SGPBBytes(1, [NSData dataWithBytes:bytes length:strlen(bytes)])]));
+}
+
+static SGPBField *entity(NSString *name, NSString *uri, BOOL pinned) {
+    NSMutableArray *info = [NSMutableArray arrayWithArray:@[SGPBString(2, name), SGPBString(3, uri)]];
+    if (pinned) [info addObject:SGPBVarint(7, 1)];
+    return SGPBBytes(2, SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(info))]));
+}
+
+static NSData *library(NSArray<SGPBField *> *entities, uint64_t total) {
+    NSArray *header = total ? @[SGPBVarint(17, total)] : @[];
+    return SGPBSerialize([[@[SGPBBytes(1, SGPBSerialize(header))] arrayByAddingObjectsFromArray:entities] arrayByAddingObject:SGPBVarint(98, 200)]);
+}
+
+// "total: name, name" as the answer reads.
+static NSString *told(NSData *answer) {
+    NSMutableArray *names = [NSMutableArray array];
+    uint64_t total = 0;
+    for (SGPBField *field in SGPBParse(answer)) {
+        if (field.number == 1) total = SGPBFirst(SGPBParse(field.payload), 17).varint;
+        if (field.number == 2) [names addObject:SGPBText(SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(field.payload), 1).payload), 2))];
+    }
+    return [NSString stringWithFormat:@"%llu: %@", total, [names componentsJoinedByString:@", "]];
+}
+
+static NSArray<SGDJFound *> *foundFrom(NSArray<NSDictionary *> *saved) {
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSDictionary *one in saved) {
+        SGDJFound *found = [SGDJFound new];
+        [found setValuesForKeysWithDictionary:one];
+        [all addObject:found];
+    }
+    return all;
+}
+
+// All that Spotify's search answered for a recorded request.
+static NSArray<SGDJFound *> *everything(NSDictionary *one) {
+    NSArray *all = [foundFrom(one[@"found"]) arrayByAddingObjectsFromArray:foundFrom(one[@"mixes"])];
+    for (NSDictionary *search in one[@"searched"]) all = [all arrayByAddingObjectsFromArray:everything(search)];
+    return all;
+}
+
+static NSString *listNames(SGDJChoice *choice, NSArray<SGDJFound *> *all) {
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSString *uri in choice.sources) for (SGDJFound *one in all) if ([one.uri isEqualToString:uri]) { [names addObject:one.name]; break; }
+    return [names componentsJoinedByString:@" / "];
+}
+
+// A recorded request as VitrineDJ.x hears it, with what Apple's model read in it if that was recorded too.
+static SGDJHearing *hearing(NSDictionary *one, SGDJRequest *request) {
+    SGDJHearing *made = [SGDJHearing new];
+    made.request = request;
+    made.found = foundFrom(one[@"found"]);
+    made.mixes = foundFrom(one[@"mixes"]);
+    made.names = one[@"names"];
+    NSString *named = SGDJNameSaid(made.names, one[@"ask"]);
+    if (named) made.artist = SGDJArtistNamed(named, foundFrom(one[@"artists"][named]));
+    NSMutableArray *searched = [NSMutableArray array];
+    for (NSDictionary *search in one[@"searched"]) {
+        SGDJRequest *other = [SGDJRequest new];
+        other.words = search[@"ask"];
+        [searched addObject:hearing(search, other)];
+    }
+    made.searched = searched;
+    return made;
+}
+
+static SGDJChoice *chosen(NSDictionary *one, SGDJRequest *request) { return SGDJBest(hearing(one, request), NSSet.set); }
+
+// What the DJ makes of a request, as one line: "artist Drake", "playlists Work Mix / Chill Work Mix".
+static NSString *heard(NSDictionary *one, SGDJRequest *request) {
+    NSArray<SGDJFound *> *found = foundFrom(one[@"found"]);
+    if (request.kind) return [NSString stringWithFormat:@"kind %@", request.kind];
+    if (request.playing) return @"like the song that plays";
+    SGDJChoice *titled = request.title && !request.words ? SGDJTitled(request.title, found) : nil;
+    if (titled) return [@"song " stringByAppendingString:titled.name];
+    if (request.title && !request.words) return [@"without " stringByAppendingString:request.without];
+    if (!request.words) return @"anything";
+    SGDJChoice *choice = chosen(one, request);
+    if (!choice) return @"nothing";
+    NSString *what = @[@"playlists", @"artist", @"like", @"song", @"album"][(NSUInteger)choice.heard];
+    NSString *line = [NSString stringWithFormat:@"%@ %@", what, choice.lists ? listNames(choice, everything(one)) : choice.name];
+    return request.words && request.without ? [line stringByAppendingFormat:@" without %@", request.without] : line;
+}
+
+@interface Queued : NSObject <SGDJQueued>
+@property (nonatomic, copy) NSString *UID, *provider;
+@property (nonatomic, strong) id URI;
+@property (nonatomic, strong) NSDictionary *metadata;
+@end
+@implementation Queued
+@end
+
+int main(int argc, const char **argv) {
+    @autoreleasepool {
+        if (argc > 2 && !strcmp(argv[1], "words")) {   // what is asked of Spotify's search for each line of a file
+            for (NSString *line in [[NSString stringWithContentsOfFile:@(argv[2]) encoding:NSUTF8StringEncoding error:nil] componentsSeparatedByString:@"\n"]) {
+                if (!line.length) continue;
+                SGDJRequest *r = SGDJRead(line);
+                printf("%s\t%s\t%s\t%s\t%s%s%s%s\n", line.UTF8String, (r.words ?: r.title).UTF8String ?: "", r.words ? SGDJMixWords(r.words).UTF8String : "", r.without.UTF8String ?: "", r.like ? "like " : "", r.artist ? "artist " : "", r.change ? "change " : "", r.kind ? [NSString stringWithFormat:@"kind%@", r.kind].UTF8String : "");
+            }
+            return 0;
+        }
+        if (argc > 2 && !strcmp(argv[1], "heard")) {   // what is made of recorded answers
+            for (NSDictionary *one in [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:@(argv[2])] options:0 error:nil]) {
+                SGDJRequest *request = SGDJRead(one[@"ask"]);
+                SGDJChoice *choice = chosen(one, request);
+                printf("%s\t%s\t%s%s\n", [one[@"ask"] UTF8String], heard(one, request).UTF8String, choice.first ? [choice.first stringByAppendingString:@" "].UTF8String : "",
+                       [choice.sources componentsJoinedByString:@" "].UTF8String ?: "");
+            }
+            return 0;
+        }
+        double (^first)(void) = ^{ return 0.0; };
+        double (^last)(void) = ^{ return 0.999999; };
+
+        NSArray *all = @[source(@"day", SGDJKindNow), source(@"repeat", SGDJKindFamiliar), source(@"rewind", SGDJKindFamiliar),
+                         source(@"weekly", SGDJKindNew), source(@"mix", SGDJKindMix), source(@"hits", SGDJKindPopular), source(@"radio", SGDJKindRadio)];
+        NSMutableArray *order = [NSMutableArray array];
+        NSString *before;
+        for (NSUInteger set = 0; set < 10; set++) {
+            before = SGDJNextSource(all, set, before, nil, first).uri;
+            [order addObject:before];
+        }
+        CHECK([[order componentsJoinedByString:@" "] isEqualToString:@"day repeat radio weekly mix repeat radio weekly mix hits"], "the kinds take turns: %s", [order componentsJoinedByString:@" "].UTF8String);
+        CHECK([SGDJNextSource(all, 1, @"repeat", nil, first).uri isEqualToString:@"rewind"], "the last set's source is not taken again");
+        CHECK([SGDJNextSource(@[all[1]], 0, @"repeat", nil, first).uri isEqualToString:@"repeat"], "unless it is the only one");
+        [all[0] setSpent:YES];
+        CHECK([SGDJNextSource(all, 0, nil, nil, first).uri isEqualToString:@"repeat"], "a spent kind is passed over");
+        CHECK(!SGDJNextSource(@[all[0]], 0, nil, nil, first), "nothing when all are spent");
+        CHECK([SGDJNextSource(all, 1, nil, @{@"repeat": @3, @"rewind": @-3}, ^{ return 0.9; }).uri isEqualToString:@"repeat"] &&
+              [SGDJNextSource(all, 1, nil, nil, ^{ return 0.9; }).uri isEqualToString:@"rewind"], "taste weighs the choice");
+
+        [all[0] setSpent:NO];
+        [all[0] setMissed:YES];
+        CHECK([SGDJNextSource(all, 0, nil, nil, first).uri isEqualToString:@"repeat"] && !SGDJNextSource(@[all[0]], 0, @"day", nil, first), "one that did not load is passed over");
+
+        // Mixes Spotify lists whether or not the listener likes them. The familiar songs are by "liked" and "loved".
+        SGDJSource *repeat = source(@"repeat", SGDJKindFamiliar), *dailyMix = source(@"daily", SGDJKindMix), *sixties = unproven(@"60s", 5, 50), *pop = unproven(@"pop", 30, 50);
+        repeat.artists = @[@"liked", @"loved", @"liked"];
+        NSUInteger looks = 0;
+        NSMutableArray<SGDJSource *> *some = [NSMutableArray arrayWithArray:@[repeat, sixties, pop, dailyMix]];
+        NSString *turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"pop"] && ![some containsObject:sixties], "a 60s mix with 5 of 50 songs by a known artist is left out, and one with 30 plays: %s", turn.UTF8String);
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"pop"] && !looks, "which is looked at once");
+        CHECK(SGDJKnownSongs(sixties, @[repeat]) == 5 && SGDJKnownSongs(sixties, @[pop]) == 0, "only familiar sources say which artists are known");
+        some = [NSMutableArray arrayWithArray:@[repeat, unproven(@"below", SGDJKnownPercent - 1, 100), unproven(@"enough", SGDJKnownPercent, 100)]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"enough"] && some.count == 2, "%d songs of 100 are enough and %d are not", SGDJKnownPercent, SGDJKnownPercent - 1);
+        turn = mixTurn([NSMutableArray arrayWithArray:@[dailyMix, pop]], YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && !looks, "a Daily Mix plays without a look");
+        // A new account, or one whose artists could not be read.
+        SGDJSource *silent = source(@"repeat", SGDJKindFamiliar);
+        some = [NSMutableArray arrayWithArray:@[silent, unproven(@"60s", 5, 50), unproven(@"pop", 30, 50), dailyMix]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && looks == 1 && some.count == 4, "no artist known: a Daily Mix plays, and the others wait: %s", turn.UTF8String);
+        silent.artists = repeat.artists;
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"pop"], "until the artists are known: %s", turn.UTF8String);
+        some = [NSMutableArray arrayWithArray:@[repeat, unproven(@"60s", 5, 50), dailyMix]];
+        turn = mixTurn(some, NO, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 3, "too few songs by some of the listener's artists leaves no mix out for good: %s", turn.UTF8String);
+        some = [NSMutableArray arrayWithArray:@[repeat, source(@"rewind", SGDJKindFamiliar), unproven(@"60s", 5, 50), dailyMix]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 4, "nor when one familiar source could not be read: %s", turn.UTF8String);
+        turn = mixTurn([NSMutableArray arrayWithArray:@[repeat, unproven(@"pop", 30, 50), dailyMix]], NO, &looks);
+        CHECK([turn isEqualToString:@"pop"], "enough songs by some of them are enough");
+        SGDJSource *unread = unproven(@"unread", 0, 50);
+        unread.artists = nil;
+        some = [NSMutableArray arrayWithArray:@[repeat, unread, dailyMix]];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 3, "a mix whose own artists could not be read waits: %s", turn.UTF8String);
+        some = [NSMutableArray arrayWithObject:repeat];
+        for (int i = 0; i < 100; i++) [some addObject:unproven([NSString stringWithFormat:@"no%d", i], 0, 50)];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"repeat"] && looks == SGDJLooks && some.count == 101 - SGDJLooks, "with 100 mixes that do not fit, the turn goes to the next kind after %d: %s after %lu", SGDJLooks, turn.UTF8String, (unsigned long)looks);
+        [some addObject:dailyMix];
+        turn = mixTurn(some, YES, &looks);
+        CHECK([turn isEqualToString:@"daily"] && some.count == 102 - 2 * SGDJLooks, "or to a Daily Mix, and the next set looks at others: %s", turn.UTF8String);
+
+        SGDJSource *mix = all[4];
+        NSArray *set = SGDJPickSongs(mix, NSSet.set, 5, last);
+        CHECK(set.count == 5 && [NSSet setWithArray:set].count == 5, "five songs are five different songs");
+        CHECK(![[NSSet setWithArray:SGDJPickSongs(mix, [NSSet setWithArray:set], 5, last)] intersectsSet:[NSSet setWithArray:set]], "songs played lately stay out");
+        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 17)], 5, first).count == 3, "three songs left make a set");
+        // How long a set is. Chance draws the shortest length, then the longest.
+        NSDictionary *(^lasting)(NSUInteger, double) = ^(NSUInteger count, double seconds) {
+            NSMutableDictionary *all = [NSMutableDictionary dictionary];
+            for (NSString *song in songs(@"mix", count)) all[song] = @(seconds);
+            return all;
+        };
+        struct { NSUInteger picked; double seconds; BOOL asked; NSUInteger least, most; const char *what; } lengths[] = {
+            {7, 220, NO, 4, 5, "songs of 3:40"}, {7, 130, NO, 6, 7, "short songs of 2:10"}, {7, 100, NO, 7, 7, "very short songs"}, {7, 420, NO, 4, 4, "songs of 7 minutes"}, {3, 420, NO, 3, 3, "three songs left"},
+            {7, 0, NO, 4, 6, "songs whose length is not known"}, {12, 220, YES, 8, 11, "a request, songs of 3:40"}, {12, 130, YES, 12, 12, "a request, short songs"}, {12, 420, YES, 8, 8, "a request, songs of 7 minutes"},
+            {12, 0, YES, 9, 11, "a request, no length known"}, {5, 220, YES, 5, 5, "a request with five songs left"},
+        };
+        for (NSUInteger i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+            NSArray *picked = songs(@"mix", lengths[i].picked);
+            NSDictionary *known = lengths[i].seconds ? lasting(lengths[i].picked, lengths[i].seconds) : @{};
+            NSArray *fewest = SGDJSetOf(picked, known, lengths[i].asked, first), *most = SGDJSetOf(picked, known, lengths[i].asked, last);
+            CHECK(fewest.count == lengths[i].least && most.count == lengths[i].most && [most isEqual:[picked subarrayWithRange:NSMakeRange(0, most.count)]], "%s: %lu to %lu songs, from the front", lengths[i].what, (unsigned long)fewest.count, (unsigned long)most.count);
+        }
+        NSArray *turns = SGDJTurns(@[@[@"a", @"b", @"c", @"d"], @[], @[@"e", @"a"]]);
+        CHECK([[turns componentsJoinedByString:@" "] isEqualToString:@"a e b c d"] && !SGDJTurns(@[]).count, "the playlists of a request take turns from their top");
+        CHECK(SGDJPickSongs(mix, [NSSet setWithArray:songs(@"mix", 18)], 5, first).count == 0, "two do not");
+
+        // The DJ's songs in the queue: "m:1:a" is one of session m:1, the listener's are single letters.
+        NSArray *(^queue)(NSString *) = ^(NSString *uids) {
+            NSMutableArray *all = [NSMutableArray array];
+            for (NSString *uid in uids.length ? [uids componentsSeparatedByString:@" "] : @[]) { Queued *song = [Queued new]; song.UID = uid; [all addObject:song]; }
+            return all;
+        };
+        NSString *(^after)(NSString *, NSString *, NSString *, NSString *) = ^(NSString *next, NSString *added, NSString *context, NSString *waiting) {
+            return [[SGDJQueue(queue(next), queue(added), @"m:", context, [NSSet setWithArray:[waiting componentsSeparatedByString:@" "]], [NSSet setWithObject:@"m:1:p"]) valueForKey:@"UID"] componentsJoinedByString:@" "];
+        };
+        CHECK([SGDJWaiting(queue(@"n m:1:c x y"), @"m:", nil) isEqual:([NSSet setWithObjects:@"x", @"y", nil])] && SGDJWaiting(queue(@"x y"), @"m:", nil).count == 2, "what the listener queued before the DJ is behind its songs");
+        CHECK([after(@"x y m:1:b m:1:c", @"", @"m:1", @"x y") isEqualToString:@"m:1:b m:1:c x y"], "the first set comes before the listener's queue");
+        CHECK([after(@"m:1:c x y", @"m:1:d m:1:e", @"m:1", @"x y") isEqualToString:@"m:1:c m:1:d m:1:e x y"], "so does a later one");
+        CHECK([after(@"n m:1:c x y", @"m:1:d", @"m:1", @"x y") isEqualToString:@"n m:1:c m:1:d x y"], "a song queued while the DJ plays keeps its place");
+        CHECK([after(@"m:1:c x m:1:d y", @"", nil, @"x y") isEqualToString:@"x y"], "the DJ's songs go when something else plays, and the queue is as before");
+        CHECK([after(@"m:1:c x m:1:p m:1:c", @"m:1:d", @"m:1", @"x") isEqualToString:@"m:1:c m:1:d x"], "songs of the session that another device put in again go");
+        CHECK(SGDJLeft(queue(@"q m:1:c m:1:p m:1:c m:1:d m:2:a x"), @"m:1", [NSSet setWithObject:@"m:1:p"]) == 2, "nor are they counted as songs to come");
+        CHECK([SGDJWaiting(queue(@"n m:1:c x m:1:c"), @"m:", nil) isEqual:[NSSet setWithObject:@"x"]], "nor do they hide the listener's queue");
+        CHECK([after(@"m:1:c m:2:a x", @"", @"m:2", @"x") isEqualToString:@"m:2:a x"], "those of an earlier session go at the next start");
+
+        // What the DJ says.
+        for (NSArray *one in @[@[@(SGDJAboutDecade), @"2000s Mix", @"2000"], @[@(SGDJAboutDecade), @"60s Mix", @"60"], @[@(SGDJAboutDecade), @"20s Mix", @""], @[@(SGDJAboutDecade), @"Mix 2000er", @""],
+                               @[@(SGDJAboutGenre), @"Hip Hop Mix", @"Hip Hop"], @[@(SGDJAboutGenre), @"R&B Mix", @"R&B"], @[@(SGDJAboutGenre), @"Mix de rock", @""], @[@(SGDJAboutGenre), @"Rock-Mix", @""],
+                               @[@(SGDJAboutArtist), @"Daft Punk Mix", @"Daft Punk"], @[@(SGDJAboutArtist), @"Mix", @""], @[@(SGDJAboutArtist), @"Mix Master Mike Mix", @""],
+                               @[@(SGDJAboutMood), @"Calm Morning Mix", @"Calm Morning"], @[@(SGDJAboutMood), @"Walking Mix", @"Walking"], @[@(SGDJAboutMood), @"Songs to Sing in the Car Mix", @""],
+                               @[@(SGDJAboutDaily), @"Daily Mix 1", @""], @[@(SGDJAboutDaily), @"Daily Mix", @""], @[@(SGDJAboutNothing), @"Mega Hit Mix", @""]]) {
+            NSString *topic = SGDJTopic([one[0] integerValue], one[1]) ?: @"";
+            CHECK([topic isEqualToString:one[2]], "%s is about: %s", [one[1] UTF8String], topic.length ? topic.UTF8String : "nothing that can be told");
+        }
+        NSMutableArray<SGPlay *> *plays = [NSMutableArray array];
+        void (^played)(NSString *, NSString *, int, int) = ^(NSString *uri, NSString *artist, int times, int daysAgo) {
+            for (int i = 0; i < times; i++) { SGPlay *play = [SGPlay new]; play.uri = uri; play.artist = artist; play.end = 100 * 86400 - daysAgo * 86400 - i; [plays addObject:play]; }
+        };
+        played(@"spotify:track:a", @"Often", 2, 1); played(@"spotify:track:b", @"Often", 1, 3); played(@"spotify:track:c", @"Twice", 2, 1); played(@"spotify:track:d", @"Before", 5, 8); played(@"spotify:track:e", @"", 3, 1);
+        NSSet *listened = SGDJListened(plays, 100 * 86400);
+        // Three plays by the DJ and three by the listener, and one song that both played.
+        NSMutableArray<SGPlay *> *byDJ = [NSMutableArray array], *log = [NSMutableArray array];
+        SGPlay *(^play)(NSString *, NSString *, int64_t, int64_t) = ^(NSString *uri, NSString *artist, int64_t end, int64_t ms) {
+            SGPlay *one = [SGPlay new]; one.uri = uri; one.artist = artist; one.title = artist; one.album = @""; one.end = end; one.ms = ms;
+            return one;
+        };
+        const int64_t today = 100 * 86400;
+        for (int i = 1; i <= 3; i++) {
+            NSString *song = [NSString stringWithFormat:@"spotify:track:dj%d", i], *own = [NSString stringWithFormat:@"spotify:track:own%d", i];
+            // The log has when the sound ended. The DJ knows when the song was left, here after a pause of 400 s.
+            [log addObject:play(song, @"Chosen", today - i * 5000, 200000)];
+            [byDJ addObject:play(song, @"", today - i * 5000 + 400, 600000)];
+            [log addObject:play(own, @"Own", today - i * 7000, 200000)];
+        }
+        [log addObject:play(@"spotify:track:dj1", @"Chosen", today - 100, 200000)];   // the listener's own, later
+        NSArray<SGPlay *> *owns = SGDJOwnPlays(log, byDJ);
+        NSSet *lately = SGDJListened(owns, today);
+        CHECK(![lately containsObject:@"Chosen"], "three plays of an artist by the DJ are not \"you've been listening to\"");
+        CHECK([lately containsObject:@"Own"], "three plays of the listener's own are");
+        NSArray *top = SGDJTopSongs(owns, today, 50);
+        CHECK([[NSSet setWithArray:top] isEqual:([NSSet setWithObjects:@"spotify:track:own1", @"spotify:track:own2", @"spotify:track:own3", @"spotify:track:dj1", nil])],
+              "the most played songs leave out the DJ's plays, but not a later one of the listener's (%lu songs)", (unsigned long)top.count);
+        CHECK([SGDJOwnPlays(log, @[]) isEqual:log] && log.count == 7, "without a list of the DJ's all plays count, and the log keeps them all");
+        CHECK([listened isEqual:([NSSet setWithObjects:@"Often", @"spotify:track:e", nil])], "listened to lately is three plays in 7 days: %s", [[listened.allObjects componentsJoinedByString:@", "] UTF8String]);
+
+        SGDJSource *(^made)(NSString *, SGDJKind, SGDJAbout, NSString *) = ^(NSString *uri, SGDJKind kind, SGDJAbout about, NSString *name) {
+            SGDJSource *s = [SGDJSource source:[@"spotify:playlist:" stringByAppendingString:uri] kind:kind];
+            s.about = about; s.name = name;
+            return s;
+        };
+        SGDJSource *ofArtist = [SGDJSource source:@"spotify:station:artist:o" kind:SGDJKindRadio], *ofSong = [SGDJSource source:@"spotify:station:track:e" kind:SGDJKindRadio], *most = [SGDJSource source:SGDJMostPlayed kind:SGDJKindFamiliar];
+        ofArtist.seed = @"spotify:artist:o"; ofArtist.seedName = @"Often";
+        ofSong.seed = @"spotify:track:e"; ofSong.seedName = @"Before";
+        SGDJSource *wanted = [SGDJSource source:@"vitrine:request" kind:SGDJKindNow];
+        wanted.name = @"rainy day jazz";
+        NSArray *facts = @[
+            @[made(@"1", SGDJKindMix, SGDJAboutDecade, @"2000s Mix"), @(SGDJFactDecade | SGDJFactPast)], @[made(@"2", SGDJKindMix, SGDJAboutDecade, @"2020s Mix"), @(SGDJFactDecade)],
+            @[made(@"3", SGDJKindMix, SGDJAboutGenre, @"Rock Mix"), @(SGDJFactGenre)], @[made(@"4", SGDJKindMix, SGDJAboutMood, @"Road Trip Mix"), @(SGDJFactMood)],
+            @[made(@"5", SGDJKindMix, SGDJAboutArtist, @"Often Mix"), @(SGDJFactLike | SGDJFactListening)], @[made(@"6", SGDJKindMix, SGDJAboutArtist, @"Before Mix"), @(SGDJFactLike)],
+            @[made(@"7", SGDJKindMix, SGDJAboutDaily, @"Daily Mix 3"), @(SGDJFactUsual)], @[made(@"8", SGDJKindMix, SGDJAboutGenre, @"Mix de rock"), @(SGDJFactUsual)], @[made(@"8b", SGDJKindMix, SGDJAboutGenre, nil), @(SGDJFactUsual)],
+            @[made(@"9", SGDJKindPopular, SGDJAboutNothing, @"Mega Hit Mix"), @(SGDJFactPopular)], @[made(@"10", SGDJKindPopular, SGDJAboutNothing, @"Today’s Top Hits"), @(SGDJFactPopular | SGDJFactListed)],
+            @[made(@"11", SGDJKindNew, SGDJAboutNothing, @"Discover Weekly"), @(SGDJFactNew | SGDJFactListed)], @[made(@"12", SGDJKindNew, SGDJAboutNothing, @"Dein Mix der Woche"), @(SGDJFactNew)],
+            @[made(@"13", SGDJKindFamiliar, SGDJAboutNothing, @"On Repeat"), @(SGDJFactKnown | SGDJFactListed)], @[most, @(SGDJFactKnown | SGDJFactMostPlayed)],
+            @[ofArtist, @(SGDJFactLike | SGDJFactListening)], @[ofSong, @(SGDJFactLike | SGDJFactListening)], @[wanted, @(SGDJFactAsked)],
+        ];
+        NSArray *setLines = SGDJSetLines(), *firstLines = SGDJFirstSongLines();
+        NSMutableSet<NSString *> *starts = [NSMutableSet set], *alike = [NSMutableSet set];
+        for (NSString *line in setLines) [starts addObject:[line componentsSeparatedByString:@" "][0]];
+        for (int lead = 0; lead < SGDJLeads; lead++) {
+            NSArray<NSString *> *lines = SGDJLeadLines(lead);
+            for (NSString *line in lines) if ([starts containsObject:[line componentsSeparatedByString:@" "][0]]) [alike addObject:line];
+            NSString *last;
+            BOOL twice = NO;
+            for (int i = 0; i < 200; i++) { NSString *line = SGDJLeadLine(lead, last, ^double { return drand48(); }); twice |= [line isEqualToString:last]; last = line; }
+            CHECK(!twice && lines.count >= 3, "%lu lines to say first, and none twice in a row", (unsigned long)lines.count);
+        }
+        CHECK(!alike.count, "none of those begins as a line about the set does (%s)", [[alike.allObjects componentsJoinedByString:@" "] UTF8String]);
+        BOOL mixes_ = NO, holes = NO, repeats = NO, unlike = YES, shaped = YES;
+        NSArray *said = nil;
+        for (NSArray *one in facts) {
+            NSMutableDictionary *names = [NSMutableDictionary dictionaryWithDictionary:@{@"song": @"S", @"artist": @"A"}];
+            SGDJFacts found = SGDJFactsOf(one[0], one[0] == wanted, @"spotify:track:x", listened, 2026, names);
+            CHECK(found == [one[1] unsignedIntegerValue], "what is true of %s: %lu", [[one[0] name] ?: [one[0] uri] UTF8String], (unsigned long)found);
+            for (int i = 0; i < 400; i++) {
+                __block int turn = i;
+                NSArray *parts = SGDJIntroduction(found, said, ^{ return (turn++ * 37 % 100) / 100.0; });
+                repeats |= [said firstObjectCommonWithArray:parts] != nil;
+                NSString *text = [SGDJPieces([parts componentsJoinedByString:@" "], names, @"en")[0] firstObject];
+                mixes_ |= [text rangeOfString:@"mix" options:NSCaseInsensitiveSearch].location != NSNotFound;
+                NSArray *words = [[parts componentsJoinedByString:@" "] componentsSeparatedByString:@"{"];
+                for (NSString *word in words) if (word != words[0]) holes |= !names[[word componentsSeparatedByString:@"}"][0]];
+                NSString *(^start)(NSString *) = ^(NSString *line) { return [line componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" '"]][0]; };
+                unlike &= ![start([parts[0] componentsSeparatedByString:@". "].lastObject) isEqualToString:start(parts[1])];
+                shaped &= parts.count == 2 && [setLines containsObject:parts[0]] && [firstLines containsObject:parts[1]];
+                said = parts;
+            }
+        }
+        CHECK(!mixes_, "the DJ never says Mix");
+        CHECK(!holes, "nor a line whose name is not known");
+        CHECK(shaped, "it says what the set is, then the first song");
+        CHECK(!repeats, "no line twice in a row");
+        CHECK(unlike, "and the two do not start with the same word");
+        SGDJFacts around = SGDJFactsOf(ofSong, NO, @"spotify:track:e", listened, 2026, [NSMutableDictionary dictionary]);
+        CHECK(around == SGDJFactAround, "a radio that starts with its own song is said to: %lu", (unsigned long)around);
+        BOOL kept = YES;
+        for (NSString *line in setLines) kept &= ![line containsString:@"{song}"] && ![line containsString:@"{artist}"] && [@".?" containsString:[line substringFromIndex:line.length - 1]];
+        for (NSString *line in firstLines) kept &= [line containsString:@"{song}"] && [line containsString:@"{artist}"] && [line hasSuffix:@"."];
+        CHECK(kept, "%lu lines say what a set is and %lu name its first song, and each ends as a sentence", (unsigned long)setLines.count, (unsigned long)firstLines.count);
+        // Another set of what was asked for.
+        SGDJSource *newer = made(@"n", SGDJKindNew, SGDJAboutNothing, @"Discover Weekly"), *nameless = [SGDJSource source:@"vitrine:request" kind:SGDJKindNow];
+        NSArray *more = @[@[wanted, @YES, @(SGDJFactGoesOn | SGDJFactAsked)], @[nameless, @YES, @(SGDJFactGoesOn)], @[newer, @NO, @(SGDJFactGoesOn | SGDJFactNew)], @[most, @NO, @(SGDJFactGoesOn | SGDJFactKnown)], @[made(@"p", SGDJKindPopular, SGDJAboutNothing, @"Top"), @NO, @(SGDJFactGoesOn | SGDJFactPopular)]];
+        BOOL wrong = NO, repeated = NO;
+        NSMutableSet *onward = [NSMutableSet set];
+        NSUInteger alone = 0;
+        for (NSArray *one in more) {
+            NSMutableDictionary *names = [NSMutableDictionary dictionary];
+            SGDJFacts found = SGDJFactsOfMore(one[0], [one[1] boolValue], names);
+            wrong |= found != [one[2] unsignedIntegerValue];
+            for (int i = 0; i < 400; i++) {
+                NSArray *parts = SGDJIntroduction(found, said, ^{ return drand48(); });
+                repeated |= [said firstObjectCommonWithArray:parts] != nil;
+                alone += parts.count == 1;
+                NSString *line = parts[0];
+                [onward addObject:line];
+                wrong |= [line containsString:@"{request}"] && !names[@"request"];
+                wrong |= [line containsString:@"new"] && found != (SGDJFactGoesOn | SGDJFactNew);
+                wrong |= [line containsString:@"hits"] && found != (SGDJFactGoesOn | SGDJFactPopular);
+                wrong |= [line containsString:@"You asked"] || [line containsString:@"coming right up"];
+                said = parts;
+            }
+        }
+        CHECK(!wrong && !repeated && onward.count == 13, "a request that goes on has %lu lines of its own, each only when it is true", (unsigned long)onward.count);
+        CHECK(alone > 800 && alone < 1200, "about half of them without the first song: %lu of 2000", (unsigned long)alone);
+        BOOL first_ = NO;
+        for (NSUInteger bit = 0; bit < 14; bit++) for (int i = 0; i < 200; i++) first_ |= [onward containsObject:SGDJIntroduction(1ul << bit, nil, ^{ return i / 200.0; })[0]];
+        CHECK(!first_, "and no first set has them");
+        NSArray *anySet = [setLines subarrayWithRange:NSMakeRange(0, 4)];
+        BOOL plain = NO, untrue = NO;
+        for (NSUInteger bit = 0; bit < 14; bit++) for (int i = 0; i < 200; i++) {
+            NSString *line = SGDJIntroduction(1ul << bit, nil, ^{ return i / 200.0; })[0];
+            plain |= [anySet containsObject:line];
+            for (NSArray *named in @[@[@"{request}", @(SGDJFactAsked)], @[@"{playlist}", @(SGDJFactListed)], @[@"{decade}", @(SGDJFactDecade | SGDJFactPast)], @[@"go back", @(SGDJFactPast)], @[@"back to the", @(SGDJFactPast)],
+                                     @[@"{genre}", @(SGDJFactGenre)], @[@"{mood}", @(SGDJFactMood)], @[@"{seed}", @(SGDJFactLike | SGDJFactListening)], @[@"listening", @(SGDJFactListening)], @[@"lately", @(SGDJFactListening | SGDJFactMostPlayed)],
+                                     @[@"most", @(SGDJFactMostPlayed)], @[@"you know", @(SGDJFactKnown)], @[@"new", @(SGDJFactNew)], @[@"one song", @(SGDJFactAround)]])
+                untrue |= [line containsString:named[0]] && !([named[1] unsignedIntegerValue] & 1ul << bit);
+        }
+        CHECK(!plain && [anySet containsObject:SGDJIntroduction(0, nil, first)[0]], "what is known of a set is said, and only then");
+        CHECK(!untrue, "a line is used only when it is true");
+        NSArray *pieces = SGDJPieces(@"Next up, {song} by {artist}.", @{@"song": @"Déjà Vu", @"artist": @"Björk"}, @"en");
+        CHECK(pieces.count == 1 && [pieces[0][0] isEqualToString:@"Next up, Déjà Vu by Björk."], "names in Latin letters stay in the sentence");
+        pieces = SGDJPieces(@"Next up, {song} by {artist}.", @{@"song": @"热恋冰淇淋", @"artist": @"Queen"}, @"en");
+        CHECK(pieces.count == 3 && [pieces[1][0] isEqualToString:@"热恋冰淇淋"] && [pieces[1][1] hasPrefix:@"zh"] && [pieces[2] count] == 1, "a name in another script gets a voice of its own");
+        pieces = SGDJPieces(@"{song}, {artist}.", @{@"song": @"Группа крови", @"artist": @"Кино"}, @"ru");
+        CHECK(pieces.count == 1 && [pieces[0] count] == 1, "but not in the language it belongs to");
+        CHECK(([SGDJSpokenTitle(@"Creep - 2017 Remaster") isEqualToString:@"Creep"] && [SGDJSpokenTitle(@"Stay (feat. Mikky Ekko)") isEqualToString:@"Stay"] &&
+               [SGDJSpokenTitle(@"(I Can't Get No) Satisfaction - Mono Version") isEqualToString:@"(I Can't Get No) Satisfaction"] &&
+               [SGDJSpokenTitle(@"Live and Let Die") isEqualToString:@"Live and Let Die"] && [SGDJSpokenTitle(@"Alive (Forever)") isEqualToString:@"Alive (Forever)"]), "a title is said without its version and guests");
+        NSDictionary *(^lyrics)(NSString *) = ^(NSString *sync) {
+            return @{@"lyrics": @{@"syncType": sync, @"lines": @[@{@"words": @"♪", @"startTimeMs": @"0"}, @{@"words": @"Hello", @"startTimeMs": @"9320"}]}};
+        };
+        CHECK(SGDJSingingStart(lyrics(@"LINE_SYNCED")) == 9.32 && SGDJSingingStart(lyrics(@"UNSYNCED")) == -1 && SGDJSingingStart(@"404 NOT FOUND") == -1, "the singing starts at the first line with words");
+        CHECK([SGDJNameIn(@{@"metadata": @{@"context_description": @"RapCaviar"}}) isEqualToString:@"RapCaviar"] && !SGDJNameIn(@[]), "a playlist's name is read");
+
+        SGDJSource *asked = [SGDJSource source:@"asked" kind:SGDJKindNow];
+        asked.tracks = songs(@"mix", 8);
+        asked.first = asked.tracks[7];
+        NSArray *opening = SGDJPickSongs(asked, [NSSet setWithArray:asked.tracks], 5, first);
+        CHECK([opening isEqual:@[asked.tracks[7]]] && !asked.first, "the song asked for comes first and once, played lately or not");
+        asked.ordered = YES;
+        opening = SGDJPickSongs(asked, [NSSet setWithArray:asked.tracks], 5, last);
+        CHECK([opening isEqual:[songs(@"mix", 8) subarrayWithRange:NSMakeRange(0, 5)]] && SGDJPickSongs(asked, NSSet.set, 5, last).count == 3 && !SGDJPickSongs(asked, NSSet.set, 5, last).count,
+              "an album plays to its end in its order");
+        NSMutableArray *mixes = [NSMutableArray arrayWithObject:source(@"daily", SGDJKindMix)];
+        for (int i = 0; i < 50; i++) { SGDJSource *mood = source([NSString stringWithFormat:@"mood%d", i], SGDJKindMix); mood.share = 1 / 50.0; [mixes addObject:mood]; }
+        NSUInteger daily = 0;
+        for (int i = 0; i < 100; i++) if ([SGDJNextSource(mixes, 0, nil, nil, ^{ return i / 100.0; }).uri hasSuffix:@"daily"]) daily++;
+        CHECK(daily >= 49 && daily <= 51, "a section of 50 mixes gets as many turns as a section of one: %lu of 100", (unsigned long)daily);
+        NSCountedSet *artists = [NSCountedSet setWithArray:@[@"spotify:artist:a", @"spotify:artist:a", @"spotify:artist:a", @"spotify:artist:b", @"spotify:artist:b", @"spotify:artist:once"]];
+        NSUInteger often = 0, once = 0;
+        for (int i = 0; i < 100; i++) {
+            SGDJSource *radio = SGDJArtistRadio(artists, nil, ^{ return i / 100.0; });
+            often += [radio.uri isEqualToString:@"spotify:station:artist:a"] && [radio.seed isEqualToString:@"spotify:artist:a"] && radio.kind == SGDJKindRadio && radio.share == 1;
+            once += [radio.seed hasSuffix:@"once"];
+        }
+        CHECK(often == 60 && !once, "an artist of three known songs gets its radio more often than one of two, and one of a single song never: %lu of 100", (unsigned long)often);
+        CHECK([SGDJArtistRadio(artists, @"spotify:artist:a", first).seed hasSuffix:@":b"] && !SGDJArtistRadio([NSCountedSet setWithArray:@[@"spotify:artist:b", @"spotify:artist:b"]], @"spotify:artist:b", first),
+              "no artist gets two radios in a row");
+        const uint8_t radiohead[] = {0xa3,0xd4,0xa9,0xbe,0x89,0x17,0x44,0x57,0xbd,0xd1,0x1d,0x2e,0xbd,0x9a,0xaf,0x39}, zeros[] = {0x00,0x07,0xad,0x33,0xdd,0x90,0x41,0x69,0x8f,0x57,0x49,0xda,0x79,0xd3,0x10,0xbd};
+        CHECK([SGDJArtistURI([NSData dataWithBytes:radiohead length:16]) isEqualToString:@"spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"] &&
+              [SGDJArtistURI([NSData dataWithBytes:zeros length:16]) isEqualToString:@"spotify:artist:003vvx7Niy0yvhvHt4a68B"] && !SGDJArtistURI([NSData data]), "an artist's address is made from Spotify's id");
+        SGDJSource *known = source(@"known", SGDJKindFamiliar), *radio = SGDJRadio(known, [NSSet setWithArray:songs(@"known", 19)], nil, first);
+        CHECK([radio.uri isEqualToString:@"spotify:station:track:known19"] && [radio.first isEqualToString:@"spotify:track:known19"] && radio.kind == SGDJKindRadio,
+              "a radio opens with the known song it was made from, one not played lately");
+        radio = SGDJRadio(known, NSSet.set, @"spotify:track:heard", first);
+        CHECK([radio.uri isEqualToString:@"spotify:station:track:heard"] && !radio.first, "a radio of a song just heard to its end does not play it again");
+        CHECK([SGDJRadio(known, NSSet.set, @"spotify:track:heard", last).first isEqualToString:@"spotify:track:known19"], "half of them open with a known song all the same");
+        CHECK([SGDJRadio(known, [NSSet setWithArray:known.tracks], @"spotify:track:heard", last).uri hasSuffix:@"heard"] && !SGDJRadio(known, [NSSet setWithArray:known.tracks], nil, first),
+              "with every known song played lately only the heard one is left, or none");
+        CHECK(SGDJTasteAfter(0, YES) == -0.5 && SGDJTasteAfter(0, NO) == 0.25 && SGDJTasteAfter(3, NO) == 3 && SGDJTasteAfter(-3, YES) == -3, "taste moves within its bounds");
+
+        id resolved = @{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:episode:b"}, @{@"uri": NSNull.null}]}, NSNull.null, @{@"tracks": @[@{@"uri": @"spotify:track:c"}]}]};
+        CHECK([SGDJTracksIn(resolved) isEqual:(@[@"spotify:track:a", @"spotify:track:c"])], "songs read from every page");
+        CHECK(SGDJTracksIn(@{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:track:a"}]}]}).count == 1, "a song listed twice counts once");
+        CHECK([SGDJPlaylistsIn(@{@"contents": @{@"items": @[@{@"uri": @"spotify:playlist:a"}, @{@"uri": @"spotify:section:b"}]}}) isEqual:@[@"spotify:playlist:a"]], "playlists read from a section");
+        CHECK(!SGDJTracksIn(nil).count && !SGDJTracksIn(@[]).count && !SGDJPlaylistsIn(@{@"contents": @"x"}).count, "another shape reads as nothing");
+
+        NSData *found = [@"\n{\x01spotify:playlist:37i9dQZEVXcXHWVVT0lfDqYour Top Songs 2025\x12spotify:playlist:37i9dQZF1DX8XZ6AUo9R4R\x12"
+                          @"spotify:playlist:6u7xQ7KDcURddoWKcYCHPx\x12spotify:playlist:37i9dQZEVXgvuLLK4005a0\x12spotify:playlist:37i9dQZEVXcXHWVVT0lfDq" dataUsingEncoding:NSUTF8StringEncoding];
+        CHECK([SGDJOwnPlaylistsIn(found) isEqual:(@[@"spotify:playlist:37i9dQZEVXcXHWVVT0lfDq", @"spotify:playlist:37i9dQZEVXgvuLLK4005a0"])] &&
+              !SGDJOwnPlaylistsIn(nil).count, "only the listener's own playlists are taken from a search");
+
+        NSString *prompt;
+        CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, nil), &prompt) && !prompt, "a play of the DJ is known");
+        CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, @"Late morning pop"), &prompt) && [prompt isEqualToString:@"Late morning pop"], "with what it was asked for");
+        CHECK(!SGDJPlayRequest(playRequest(@"spotify:playlist:other", @"x"), &prompt), "a play of another playlist is not");
+        CHECK(!SGDJPlayRequest([@"nonsense" dataUsingEncoding:NSUTF8StringEncoding], &prompt), "nor are other bytes");
+
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[])) == SGDJLibraryFirst && SGDJLibraryPartOf(libraryRequest(@[SGPBBytes(14, nil)])) == SGDJLibraryFirst, "the library's start");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[SGPBVarint(11, 200)])) == SGDJLibraryLater, "a later stretch");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[filters("\x02")])) == SGDJLibraryFirst, "the Playlists filter has it");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[filters("\x01")])) == SGDJLibraryOther && SGDJLibraryPartOf(libraryRequest(@[filters("\x02\x66")])) == SGDJLibraryOther, "other filters do not");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[SGPBVarint(16, 7)])) == SGDJLibraryOther, "nor does a folder");
+        CHECK(SGDJLibraryPartOf(libraryRequest(@[SGPBString(13, @"vitr")])) == SGDJLibraryFirst && SGDJLibraryPartOf(libraryRequest(@[SGPBString(13, @"abba")])) == SGDJLibraryOther, "a search finds it by its name");
+        CHECK([SGDJLibraryShifted(libraryRequest(@[SGPBVarint(11, 200)])) isEqual:libraryRequest(@[SGPBVarint(11, 199)])], "a later stretch is asked one row earlier");
+
+        BOOL held;
+        SGPBField *liked = entity(@"Liked Songs", @"spotify:playlist:liked", YES), *album = entity(@"Album", @"spotify:album:a", NO);
+        CHECK([told(SGDJLibraryAnswer(library(@[liked, album], 2), SGDJLibraryFirst, &held)) isEqualToString:@"3: Liked Songs, Vitrine DJ, Album"], "the row goes under the pinned ones");
+        CHECK([told(SGDJLibraryAnswer(library(@[liked], 1), SGDJLibraryFirst, &held)) isEqualToString:@"2: Liked Songs, Vitrine DJ"], "also when all are pinned");
+        CHECK([told(SGDJLibraryAnswer(library(@[], 0), SGDJLibraryFirst, &held)) isEqualToString:@"1: Vitrine DJ"], "and in an empty library");
+        CHECK([told(SGDJLibraryAnswer(library(@[album], 300), SGDJLibraryLater, &held)) isEqualToString:@"301: Album"], "a later stretch only counts it");
+        CHECK([told(SGDJLibraryAnswer(library(@[album, entity(@"DJ", SGDJPlaylistURI, NO)], 2), SGDJLibraryFirst, &held)) isEqualToString:@"2: Album, Vitrine DJ"], "Spotify's own DJ is renamed in its place");
+        CHECK(held, "and told of");
+        SGPBField *bare = SGPBBytes(2, SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBString(3, SGDJPlaylistURI)]))]));
+        NSData *named = SGDJLibraryAnswer(library(@[album, bare], 2), SGDJLibraryFirst, &held);
+        CHECK([told(named) isEqualToString:@"2: Album, Vitrine DJ"] && SGPBFirst(SGPBParse(SGPBFirst(SGPBParse(SGPBParse(named)[2].payload), 1).payload), 6).payload.length, "it gets a name and a cover when it comes without, as in the first answer after a launch");
+        CHECK([told(SGDJLibraryAnswer(library(@[album, entity(@"DJ", SGDJPlaylistURI, NO)], 300), SGDJLibraryLater, &held)) isEqualToString:@"300: Album"] && held, "in a later stretch it is taken out, as the row at the start stands for it");
+        CHECK([SGDJLibraryList(libraryRequest(@[SGPBVarint(11, 200)])) isEqual:SGDJLibraryList(libraryRequest(@[]))] &&
+              ![SGDJLibraryList(libraryRequest(@[filters("\x02")])) isEqual:SGDJLibraryList(libraryRequest(@[]))], "stretches of one list are known as one, another filter as another");
+        CHECK(!SGDJLibraryAnswer([@"nonsense" dataUsingEncoding:NSUTF8StringEncoding], SGDJLibraryFirst, &held), "other bytes are left alone");
+        SGDJFound *robyn = foundFrom(@[@{@"uri": @"spotify:track:1", @"name": @"Dancing On My Own - Radio Edit", @"artists": @[@"Robyn"]}])[0];
+        CHECK(SGDJSongNamed(@"Dancing on My Own Robyn", @[robyn]) == robyn, "a song an AI named is known by its title and artist");
+        CHECK(!SGDJSongNamed(@"Dancing on My Own Calum Scott", @[robyn]) && !SGDJSongNamed(@"Dancing Queen Robyn", @[robyn]), "another artist's or another title is not it");
+
+        for (NSString *title in @[@"Ain't No Sunshine", @"Like a Prayer", @"Let's Dance", @"With or Without You"]) CHECK([SGDJRead(title).title isEqualToString:title], "\"%s\" may be a title", title.UTF8String);
+        for (NSString *plain in @[@"music for work", @"something new", @"more upbeat", @"more like this", @"play something new"]) CHECK(!SGDJRead(plain).title, "\"%s\" is not looked for as one", plain.UTF8String);
+        CHECK(!SGDJRead(@"summer").change && SGDJRead(@"something slower").change, "\"summer\" does not change the request before, \"something slower\" does");
+        CHECK([SGDJRead(@"jazz with no lyrics").words isEqualToString:@"jazz instrumental"] && !SGDJRead(@"jazz without words").without, "no lyrics is not an artist");
+
+        CHECK([SGDJNameSaid(@[@"Drake", @"Rosé"], @"energy boost with ROSÉ") isEqualToString:@"Rosé"], "a name the model read counts when the listener wrote it");
+        CHECK(!SGDJNameSaid(@[@"Drake"], @"music for work") && !SGDJNameSaid(@[@"chill pop"], @"some chill pop"), "not one it made up, nor a mood or a genre");
+
+        // Requests with what Spotify's search answered to them on 2026-12-22, addresses made up. "playlists sad": each
+        // playlist picked, or what Spotify says it is about, matches "sad". Those with "searched" also hold what Apple's
+        // model on the Mac read in them ("names", "searched") and what Spotify's search answered to that.
+        NSArray *requests = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:@"requests.json"] options:0 error:nil];
+        NSUInteger right = 0;
+        for (NSDictionary *one in requests) {
+            SGDJRequest *request = SGDJRead(one[@"ask"]);
+            NSString *got = heard(one, request), *want = one[@"want"];
+            BOOL ok = [got isEqualToString:want];
+            if ([want hasPrefix:@"playlists "] && [got hasPrefix:@"playlists "]) {
+                NSArray *parts = [[want substringFromIndex:10] componentsSeparatedByString:@" without "];
+                ok = parts.count == 1 ? !request.without : [got hasSuffix:[@" without " stringByAppendingString:parts[1]]];
+                for (NSString *uri in chosen(one, request).sources) for (SGDJFound *list in everything(one)) {
+                    NSString *about = [[@[list.name] arrayByAddingObjectsFromArray:list.tags ?: @[]] componentsJoinedByString:@" / "];
+                    if ([list.uri isEqualToString:uri]) ok = ok && [about rangeOfString:parts[0] options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].length;
+                }
+            }
+            if (ok) right++;
+            else printf("      \"%s\" wants %s, got %s\n", [one[@"ask"] UTF8String], want.UTF8String, got.UTF8String);
+        }
+        NSUInteger others = 0, again = 0;
+        for (NSDictionary *one in requests) {
+            SGDJRequest *request = SGDJRead(one[@"ask"]);
+            if (![one[@"want"] hasPrefix:@"playlists "] || !request.words) continue;
+            NSSet *tried = [NSSet setWithArray:chosen(one, request).sources];
+            SGDJChoice *next = SGDJBest(hearing(one, request), tried);
+            if (next) others++;
+            if ([tried intersectsSet:[NSSet setWithArray:next.sources ?: @[]]]) again++;
+        }
+        CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
+        CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
+        sFailed += DJTalkChecks();
+        sFailed += DJMatchChecks();
+        sFailed += DJQueueChecks();
+        printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
+    }
+    return sFailed ? 1 : 0;
+}

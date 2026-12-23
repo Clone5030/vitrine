@@ -131,6 +131,7 @@ int main(void) {
         CHECK(added == 0, "importing the same files again adds nothing: %lu", (unsigned long)added);
         CHECK([log merge:@[play(now, 40000, @"Tab\there", @"New\nline", @"")]] == 1, "a title with a tab and an artist with a newline merge");
 
+        [log flush];   // another log writes on a queue of its own
         SGPlayLog *reread = [[SGPlayLog alloc] initWithPath:logPath];
         CHECK(reread.plays.count == 8, "the log reads back 8 plays: %lu", (unsigned long)reread.plays.count);
         SGPlay *last = reread.plays.lastObject;

@@ -5,6 +5,12 @@
 
 // Sends a body SGMetadataRequest made, once. `done` runs off the main queue; the status is 0 for no answer.
 void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status, NSError *error));
+// What Spotify's server answers to `path` as JSON, nil when it could not be read, and the status, 0 for no answer.
+// `done` runs on the main queue.
+void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status));
+// What Spotify's search answers to `words` as a protobuf message, best first, nil when it could not be asked. `types` is
+// what to look for: any of artist, track, album and playlist, with commas between. `done` runs on the main queue.
+void SGSpotifySearch(NSString *types, NSString *words, void (^done)(NSData *answer));
 // The album's track URIs in its order. `done` runs on the main queue, with nil and a sentence for the user when the whole
 // album could not be read.
 void SGSpotifyAlbumTracks(NSString *albumURI, void (^done)(NSArray<NSString *> *uris, NSString *error));

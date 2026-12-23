@@ -61,6 +61,7 @@ UIViewController *SGLicensesPage(void) {
     SGModRow *lightVoice = SGLinkRow(@"Karaoke's light voice model", @"Mini-BS-RoFormer-18M · MIT License",
                                      @"https://huggingface.co/HiDolen/Mini-BS-RoFormer-18M");
     SGModRow *stemsVoice = SGLinkRow(@"Karaoke's instruments model", @"SCNet · MIT License", @"https://github.com/starrytong/SCNet");
+    SGModRow *match = SGLinkRow(@"Vitrine DJ's match file", @"Embeat Track2Vec · MIT License", @"https://github.com/gdstudio-org/Embeat");
     SGModRow *cmu = SGLinkRow(@"CMU Pronouncing Dictionary", @"Highlight rhymes · BSD License", @"https://github.com/cmusphinx/cmudict");
     return [[SGModPage alloc] initWithTitle:@"Licenses" intro:@"The mod's own license, and the code from others it includes." sections:@[
         SGSection(nil, @[mod]),
@@ -92,6 +93,10 @@ UIViewController *SGLicensesPage(void) {
                                             @"Core ML export, the Instruments model Karaoke downloads: Vitrine, in float16, from "
                                             @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing.\n\n"
                                             @"Copyright (c) 2024 starrytong\n\n" stringByAppendingString:kMIT]),
+        SGNotedSection(nil, @[match], [@"Track2Vec by GD Studio, https://huggingface.co/GD-Studio/embeat-track2vec, whose README puts the code and the "
+                                       @"weights under the MIT License.\n"
+                                       @"The two files Vitrine DJ downloads: Vitrine, from its song vectors, rounded and packed.\n\n"
+                                       @"Copyright (c) GD Studio (the README gives no year)\n\n" stringByAppendingString:kMIT]),
         SGNotedSection(nil, @[cmu], [@"The rhymes' table is made from it.\n\nCopyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.\n\n"
                                      stringByAppendingString:kCMU]),
     ] footer:nil];

@@ -150,7 +150,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.trimSilence.saved",
             // Tokens and sessions services handed this install; another install adopting them would share them.
             @"spotifyglass.musixmatch.token", @"spotifyglass.motion.token", @"spotifyglass.driver.token",
-            @"spotifyglass.djqueue.session",
+            @"spotifyglass.djqueue.session", @"spotifyglass.vitrineDJ.memory", @"spotifyglass.vitrineDJ.queues",
             // Which server SponsorBlock's private user id was last set for (the id is in the Keychain), and segments
             // marked and not sent yet.
             @"spotifyglass.sponsorblock.userID", @"spotifyglass.sponsorblock.drafts",
@@ -167,6 +167,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.
             @"spotifyglass.sing.neuralReadyOn", @"spotifyglass.sing.downloadPaused", @"spotifyglass.sing.light.downloadPaused",
             @"spotifyglass.sing.stems.downloadPaused",
+            // The same of the DJ's match files.
+            @"spotifyglass.vitrineDJ.match.500k.downloadPaused", @"spotifyglass.vitrineDJ.match.1m.downloadPaused",
         ];
     });
     for (NSString *prefix in prefixes) {

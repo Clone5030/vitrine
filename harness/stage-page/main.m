@@ -200,7 +200,7 @@ static double linear(double c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.05
         BOOL choose = [verb isEqualToString:@"choose"];
         NSString *title = [value stringByReplacingOccurrencesOfString:@"_" withString:@" "];
         NSMutableArray *found = [NSMutableArray array];
-        findViews([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:1]], choose ? UISegmentedControl.class : UIButton.class, found);
+        findViews([table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:2]], choose ? UISegmentedControl.class : UIButton.class, found);
         for (UIControl *control in found) {
             if (choose) {
                 ((UISegmentedControl *)control).selectedSegmentIndex = value.integerValue;

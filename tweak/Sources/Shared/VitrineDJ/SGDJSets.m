@@ -1,0 +1,242 @@
+#import "SGDJSets.h"
+
+NSString *const SGDJMostPlayed = @"vitrine:most-played";
+
+@implementation SGDJSource
++ (instancetype)source:(NSString *)uri kind:(SGDJKind)kind {
+    SGDJSource *source = [self new];
+    source.uri = uri;
+    source.kind = kind;
+    source.share = 1;
+    return source;
+}
+@end
+
+// A radio is made from each familiar set, and comes next.
+static const SGDJKind kTurns[] = { SGDJKindNow, SGDJKindFamiliar, SGDJKindRadio, SGDJKindNew, SGDJKindMix, SGDJKindFamiliar, SGDJKindRadio, SGDJKindNew, SGDJKindMix, SGDJKindPopular };
+enum { kTurnCount = sizeof(kTurns) / sizeof(kTurns[0]) };
+
+static SGDJSource *weighted(NSArray<SGDJSource *> *sources, NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void)) {
+    double total = 0;
+    for (SGDJSource *source in sources) total += source.share * exp2([taste[source.uri] doubleValue]);
+    double at = random() * total;
+    for (SGDJSource *source in sources) {
+        at -= source.share * exp2([taste[source.uri] doubleValue]);
+        if (at < 0) return source;
+    }
+    return sources.lastObject;
+}
+
+SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSString *last,
+                           NSDictionary<NSString *, NSNumber *> *taste, double (^random)(void)) {
+    SGDJSource *again;
+    for (SGDJSource *source in sources) if (!source.spent && !source.missed && [source.uri isEqualToString:last]) again = source;
+    for (NSUInteger turn = 0; turn < kTurnCount; turn++) {
+        SGDJKind kind = kTurns[(set + turn) % kTurnCount];
+        NSMutableArray *able = [NSMutableArray array];
+        for (SGDJSource *source in sources) if (source.kind == kind && !source.spent && !source.missed && source != again) [able addObject:source];
+        if (able.count) return weighted(able, taste, random);
+    }
+    return again;
+}
+
+NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources) {
+    NSMutableSet<NSString *> *known = [NSMutableSet set];
+    for (SGDJSource *source in sources) if (source.kind == SGDJKindFamiliar) [known addObjectsFromArray:source.artists ?: @[]];
+    NSUInteger songs = 0;
+    for (NSString *artist in mix.artists) songs += [known containsObject:artist];
+    return songs;
+}
+
+void SGDJJudge(SGDJSource *mix, NSMutableArray<SGDJSource *> *sources, BOOL complete, NSUInteger looks) {
+    BOOL some = NO;
+    for (SGDJSource *source in sources) if (source.kind == SGDJKindFamiliar) {
+        some |= source.artists.count > 0;
+        complete &= source.artists.count > 0;
+    }
+    BOOL told = some && mix.artists.count;
+    if (told && SGDJKnownSongs(mix, sources) * 100 >= SGDJKnownPercent * mix.tracks.count) {
+        mix.unproven = NO;
+        return;
+    }
+    told &= complete;
+    if (told) [sources removeObject:mix];
+    if (told && looks < SGDJLooks) return;
+    for (SGDJSource *source in sources) if (source.unproven) source.missed = YES;
+}
+
+NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent, NSUInteger most, double (^random)(void)) {
+    if (source.ordered) {
+        NSArray *tracks = source.tracks;
+        NSUInteger count = MIN(tracks.count, most);
+        source.tracks = [tracks subarrayWithRange:NSMakeRange(count, tracks.count - count)];
+        return [tracks subarrayWithRange:NSMakeRange(0, count)];
+    }
+    NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:source.tracks ?: @[]];
+    [left minusSet:recent];
+    NSMutableArray *songs = [NSMutableArray array];
+    if (source.first) {
+        [songs addObject:source.first];
+        [left removeObject:source.first];
+        source.first = nil;
+    } else if (left.count < SGDJSetMinimum) return songs;
+    NSUInteger from = source.matched ? MAX(most, left.count / 3) : left.count;
+    for (; songs.count < most && left.count; from--) {
+        NSUInteger count = MIN(from, left.count), i = MIN((NSUInteger)(random() * count), count - 1);
+        [songs addObject:left[i]];
+        [left removeObjectAtIndex:i];
+    }
+    return songs;
+}
+
+NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void)) {
+    double target = (asked ? 30 + 10 * random() : 14 + 6 * random()) * 60, sum = 0, nearest = INFINITY;
+    NSUInteger least = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedLeast : SGDJSetLeast)), most = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedMost : SGDJSetMost)), count = least;
+    for (NSUInteger i = 0; i < most; i++) {
+        sum += [lengths[songs[i]] ?: @(3.5 * 60) doubleValue];
+        if (i + 1 < least || fabs(sum - target) >= nearest) continue;
+        nearest = fabs(sum - target);
+        count = i + 1;
+    }
+    return [songs subarrayWithRange:NSMakeRange(0, count)];
+}
+
+NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists) {
+    NSMutableOrderedSet<NSString *> *songs = [NSMutableOrderedSet orderedSet];
+    NSUInteger longest = [[lists valueForKeyPath:@"@max.@count"] unsignedIntegerValue];
+    for (NSUInteger i = 0; i < longest; i++) for (NSArray *list in lists) if (i < list.count) [songs addObject:list[i]];
+    return songs.array;
+}
+
+NSString *SGDJStation(NSString *uri) { return [uri stringByReplacingOccurrencesOfString:@"spotify:" withString:@"spotify:station:"]; }
+
+static SGDJSource *radioOf(NSString *uri) {
+    SGDJSource *radio = [SGDJSource source:SGDJStation(uri) kind:SGDJKindRadio];
+    radio.seed = uri;
+    return radio;
+}
+
+SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *heard, double (^random)(void)) {
+    NSMutableOrderedSet<NSString *> *left = [NSMutableOrderedSet orderedSetWithArray:known.tracks ?: @[]];
+    [left minusSet:recent];
+    NSString *opening = left.count && !(heard && random() < 0.5) ? left[MIN((NSUInteger)(random() * left.count), left.count - 1)] : nil;
+    NSString *seed = opening ?: heard;
+    if (!seed) return nil;
+    SGDJSource *radio = radioOf(seed);
+    radio.first = opening;
+    return radio;
+}
+
+SGDJSource *SGDJArtistRadio(NSCountedSet<NSString *> *artists, NSString *last, double (^random)(void)) {
+    NSMutableArray<SGDJSource *> *able = [NSMutableArray array];
+    for (NSString *artist in [artists.allObjects sortedArrayUsingSelector:@selector(compare:)]) {
+        NSUInteger songs = [artists countForObject:artist];
+        if (songs < 2 || [artist isEqualToString:last]) continue;
+        SGDJSource *radio = radioOf(artist);
+        radio.share = songs;
+        [able addObject:radio];
+    }
+    SGDJSource *radio = weighted(able, nil, random);
+    radio.share = 1;
+    return radio;
+}
+
+NSString *SGDJArtistURI(NSData *identifier) {
+    if (identifier.length != 16) return nil;
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    uint8_t number[16];
+    [identifier getBytes:number length:sizeof number];
+    char text[23] = {0};
+    for (int at = 21; at >= 0; at--) {   // the number divided by 62, for each digit from the last
+        unsigned rest = 0;
+        for (int i = 0; i < 16; i++) {
+            rest = rest << 8 | number[i];
+            number[i] = (uint8_t)(rest / 62);
+            rest %= 62;
+        }
+        text[at] = digits[rest];
+    }
+    return [@"spotify:artist:" stringByAppendingString:@(text)];
+}
+
+double SGDJTasteAfter(double taste, BOOL skipped) {
+    return MAX(-3, MIN(3, taste + (skipped ? -0.5 : 0.25)));
+}
+
+static NSArray *listIn(id json, NSString *key) {
+    id list = [json isKindOfClass:NSDictionary.class] ? json[key] : nil;
+    return [list isKindOfClass:NSArray.class] ? list : nil;
+}
+
+static void addURIs(NSArray *items, NSString *prefix, NSMutableArray *to) {
+    for (id item in items) {
+        id uri = [item isKindOfClass:NSDictionary.class] ? item[@"uri"] : nil;
+        if ([uri isKindOfClass:NSString.class] && [uri hasPrefix:prefix]) [to addObject:uri];
+    }
+}
+
+BOOL SGDJIsAutoplay(id<SGDJQueued> song) {
+    return [song.provider isEqualToString:@"autoplay"] || [[song.metadata[@"autoplay.is_autoplay"] description] isEqualToString:@"true"];
+}
+
+NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark, NSSet<NSString *> *played) {
+    NSMutableSet *behind = [NSMutableSet set], *seen = [NSMutableSet setWithSet:played];
+    for (id<SGDJQueued> song in next) {
+        if (!song.UID || SGDJIsAutoplay(song)) continue;
+        if (![song.UID hasPrefix:mark]) [behind addObject:song.UID];
+        else if (![seen containsObject:song.UID]) {
+            [seen addObject:song.UID];
+            [behind removeAllObjects];
+        }
+    }
+    return behind;
+}
+
+NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray<id<SGDJQueued>> *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played) {
+    NSMutableArray *front = [NSMutableArray array], *back = [NSMutableArray array], *last = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet setWithSet:played];
+    for (id<SGDJQueued> song in next) {
+        BOOL ours = [song.UID hasPrefix:mark];
+        if (ours && (!context || ![song.UID hasPrefix:context] || [seen containsObject:song.UID])) continue;
+        if (ours) [seen addObject:song.UID];
+        [!context || ours ? front : SGDJIsAutoplay(song) ? last : [waiting containsObject:song.UID] ? back : front addObject:song];
+    }
+    for (id<SGDJQueued> song in added) if (![seen containsObject:song.UID]) [front addObject:song];
+    [front addObjectsFromArray:back];
+    [front addObjectsFromArray:last];
+    return front;
+}
+
+NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSString *> *played) {
+    NSMutableSet *left = [NSMutableSet set];
+    for (id<SGDJQueued> song in next) if ([song.UID hasPrefix:context]) [left addObject:song.UID];
+    [left minusSet:played];
+    return left.count;
+}
+
+NSString *SGDJNameIn(id json) {
+    NSDictionary *metadata = [json isKindOfClass:NSDictionary.class] ? json[@"metadata"] : nil;
+    NSString *name = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"context_description"] : nil;
+    return [name isKindOfClass:NSString.class] && name.length ? name : nil;
+}
+
+NSArray<NSString *> *SGDJTracksIn(id json) {
+    NSMutableArray *uris = [NSMutableArray array];
+    for (id page in listIn(json, @"pages")) addURIs(listIn(page, @"tracks"), @"spotify:track:", uris);
+    return [NSOrderedSet orderedSetWithArray:uris].array;
+}
+
+NSArray<NSString *> *SGDJPlaylistsIn(id json) {
+    NSMutableArray *uris = [NSMutableArray array];
+    id contents = [json isKindOfClass:NSDictionary.class] ? json[@"contents"] : nil;
+    addURIs(listIn(contents, @"items"), @"spotify:playlist:", uris);
+    return uris;
+}
+
+NSArray<NSString *> *SGDJOwnPlaylistsIn(NSData *answer) {
+    NSString *text = [[NSString alloc] initWithData:answer ?: NSData.data encoding:NSISOLatin1StringEncoding];
+    NSRegularExpression *own = [NSRegularExpression regularExpressionWithPattern:@"spotify:playlist:37i9dQZEVX[A-Za-z0-9]{12}" options:0 error:nil];
+    NSMutableOrderedSet *uris = [NSMutableOrderedSet orderedSet];
+    for (NSTextCheckingResult *match in [own matchesInString:text options:0 range:NSMakeRange(0, text.length)]) [uris addObject:[text substringWithRange:match.range]];
+    return uris.array;
+}

@@ -2,7 +2,7 @@
 // (Redesigned/Lyrics/SGRSingButton.m) and the Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke),
 // under either look: the work is on Spotify's sound.
 //
-//     SGSingModel.m       the voice model: downloaded, each file checked against its size and SHA-256, loaded
+//     SGSingModel.m       the voice models and their files' sizes and SHA-256 (Shared/ModelDownload/ downloads them)
 //     SGSingLoader.m      the model in memory: a CPU copy, then a Neural Engine one beside it, each load with a deadline
 //     SGSingSeparator.m   the STFT around the model: two seconds in, their vocals out, on the faster copy in
 //     SGSingEngine.m      Spotify's mixer pulled ahead of what plays, the vocals separated in the lead, mixed down
@@ -32,7 +32,7 @@
 #import "Core/SGPrefs.h"
 #import "SGSingStage.h"
 
-@class SPTPlayerState;
+@class SPTPlayerState, SGModelStore;
 
 // The mic: on and off at once, from the button or the Sing page; off until switched on.
 #define SGKeySing @"spotifyglass.sing"
@@ -197,11 +197,11 @@ typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
     SGSingModelStems,   // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
 };
+// The store under everything below (Shared/ModelDownload/SGModelStore.h).
+SGModelStore *SGSingModels(void);
 SGSingModelKind SGSingChosenModel(void);
 // Stored, a running download stopped (it keeps what came in for when its model is chosen again), and announced.
 void SGSetSingChosenModel(SGSingModelKind kind);
-// A model's download size, for the rows that choose it.
-NSString *SGSingModelSizeTextOf(SGSingModelKind kind);
 // The bytes the models not chosen take on the iPhone, downloaded or partly (the old model with the full one), and
 // their removal.
 long long SGSingOtherModelsBytes(void);

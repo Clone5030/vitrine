@@ -50,6 +50,17 @@ BOOL SGPlayerPitchAvailable(void);
 void SGPlayerSetGain(float gain);
 // The gain that volume has reached. The music output's render thread only.
 float SGPlayerGainNow(void);
+// Says `samples` (mono floats) from the next buffer with sound. The gain above scales the voice too. Nil lets a voice that
+// is on fade out, and so does the sleep timer's fade. Main queue.
+// Over the music, which is quieter until the voice ends; when no sound comes within a second, nothing is said.
+// Or `alone`: the music is silent from when it is asked for, waits 5 s for sound, and stays silent after the last word until
+// nil is passed, 2 s at most.
+void SGPlayerSpeak(NSData *samples, double rate, BOOL alone);
+// Seconds since the last voice asked for began, as far as the output played: it goes on past its last word while the music
+// is silent after it, and stands still when the output stops. -1 before its first word. Main queue.
+double SGPlayerSaid(void);
+// Whether that gain is asked to be between nothing and the whole, as in the sleep timer's fade. Any thread.
+BOOL SGPlayerFades(void);
 // Independent, immediate gate for the DJ's inaudible context-anchor transitions. Any thread.
 void SGPlayerSetDJTransitionMuted(BOOL muted);
 BOOL SGPlayerDJTransitionMuted(void);

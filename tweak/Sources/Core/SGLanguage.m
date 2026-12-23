@@ -84,11 +84,23 @@ static void noteMissed(NSString *english) {
 }
 #endif
 
+static NSString *chosen(void) {
+    static NSString *code;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ code = SGString(SGKeyLanguage) ?: SGLanguageOfSpotify(); });
+    return code;
+}
+
+NSString *SGLanguageInUse(void) {
+    NSString *code = chosen();
+    return code && indexOf(code) >= 0 ? code : @"en";
+}
+
 static NSDictionary<NSString *, NSString *> *table(void) {
     static NSDictionary *lines;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *code = SGString(SGKeyLanguage) ?: SGLanguageOfSpotify();
+        NSString *code = chosen();
 #if SG_DRIVER
         pseudo = [code isEqualToString:@"x-test"];
         if (pseudo) code = @"de";

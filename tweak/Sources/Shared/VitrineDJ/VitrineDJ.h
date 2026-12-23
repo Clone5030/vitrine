@@ -1,0 +1,30 @@
+// Vitrine DJ: a DJ of the mod's own, for accounts Spotify's server gives none. It plays short sets of songs, each from
+// one of the listener's own mixes, a radio or a chart (SGDJSets.h), in the player screen Spotify made for its DJ, and
+// takes Spotify's DJ's place wherever that is started: Home, Search, the player's DJ button and a row in Your Library.
+// A voice says which song starts a set (SGDJVoice.h).
+#import <UIKit/UIKit.h>
+@class SGModSection;
+
+#define SGKeyVitrineDJ @"spotifyglass.vitrineDJ"
+// {recent: the songs played lately, oldest first; taste: a score by playlist URI}
+#define SGKeyVitrineDJMemory @"spotifyglass.vitrineDJ.memory"
+// The listener's own songs while a session plays, as SGDJKeeper.h stores them.
+#define SGKeyVitrineDJQueues @"spotifyglass.vitrineDJ.queues"
+// Who picks the songs for a request in words: an AI provider's id (SGAIListProviders in LyricsTranslation.h), on the
+// listener's own key. Unset: Spotify's search. Read at each request.
+#define SGKeyVitrineDJRequests @"spotifyglass.vitrineDJ.requests"
+
+// The voice, off until switched on.
+#define SGKeyVitrineDJVoice @"spotifyglass.vitrineDJ.voice"
+
+// Song match (SGDJMatches.h), off until switched on, and which file it uses: 0 for 500,000 songs, 1 for 1 million.
+#define SGKeyVitrineDJMatch @"spotifyglass.vitrineDJ.match"
+#define SGKeyVitrineDJMatchFile @"spotifyglass.vitrineDJ.match.file"
+
+// Whether it is switched on and this Spotify has all it needs.
+BOOL SGVitrineDJOn(void);
+
+// Plays a set, in place of whatever plays: songs for `request` (what the user asked the DJ for), or the DJ's own pick.
+// Main queue.
+void SGVitrineDJStart(NSString *request);
+SGModSection *SGVitrineDJSettingsSection(void);

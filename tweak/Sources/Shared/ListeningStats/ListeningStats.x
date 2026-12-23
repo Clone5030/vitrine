@@ -26,6 +26,15 @@ SGPlayLog *SGListeningLog(void) {
     return log;
 }
 
+SGPlayLog *SGListeningChosenLog(void) {
+    static SGPlayLog *log;
+    if (!log) {
+        NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+        log = [[SGPlayLog alloc] initWithPath:[support stringByAppendingPathComponent:@"Vitrine/Chosen.tsv"]];
+    }
+    return log;
+}
+
 static NSString *stringIn(id value) {
     return [value isKindOfClass:NSString.class] ? value : nil;
 }

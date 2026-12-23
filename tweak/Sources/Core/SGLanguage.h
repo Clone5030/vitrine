@@ -10,6 +10,8 @@
 // `english` in the app language, or `english` itself (nil for nil). Exact text only: a format string is looked
 // up before it is filled in.
 NSString *SGL(NSString *english);
+// The code of the language SGL answers in.
+NSString *SGLanguageInUse(void);
 
 // The languages there are tables for, in the order the App language page lists them.
 NSArray<NSString *> *SGLanguageCodes(void);

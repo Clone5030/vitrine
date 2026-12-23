@@ -1,0 +1,103 @@
+#import "SGDJMessages.h"
+#import "Shared/AdBlock/Protobuf.h"
+
+// The cover Spotify's own DJ has.
+static NSString *const kCover = @"https://lexicon-assets.spotifycdn.com/DJ-Beta-CoverArt-300.jpg";
+
+static NSArray<SGPBField *> *inside(SGPBField *field) {
+    return field.wire == 2 ? SGPBParse(field.payload) : nil;
+}
+
+BOOL SGDJPlayRequest(NSData *payload, NSString **prompt) {
+    // PlaylistPlayRequest: 2 context (3 uri), 7 raw_signal (1 id, 3 parameters in base64).
+    NSArray *request = SGPBParse(payload);
+    if (![SGPBText(SGPBFirst(inside(SGPBFirst(request, 2)), 3)) isEqualToString:SGDJPlaylistURI]) return NO;
+    NSArray *signal = inside(SGPBFirst(request, 7));
+    if ([SGPBText(SGPBFirst(signal, 1)) isEqualToString:@"prompt"]) {
+        NSString *parameters = SGPBText(SGPBFirst(signal, 3));
+        NSData *body = parameters ? [[NSData alloc] initWithBase64EncodedString:parameters options:0] : nil;
+        *prompt = body ? SGPBText(SGPBFirst(SGPBParse(body), 1)) : nil;
+    }
+    return YES;
+}
+
+NSData *SGDJPlayAnswer(void) {
+    return SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 200)]))]);
+}
+
+// YourLibraryRequestHeader (field 1 of the request).
+enum { kLower = 10, kSkip = 11, kLength = 12, kText = 13, kFilters = 14, kFolder = 16, kTag = 24, kUpper = 37 };
+
+SGDJLibraryPart SGDJLibraryPartOf(NSData *request) {
+    NSArray *header = inside(SGPBFirst(SGPBParse(request), 1));
+    if (!header || SGPBFirst(header, kLower) || SGPBFirst(header, kUpper) || SGPBFirst(header, kFolder).varint || SGPBFirst(header, kTag).payload.length) return SGDJLibraryOther;
+    // Filters: 1, packed, where 2 is Playlists. Any other one, Downloaded among them, leaves the DJ out.
+    for (SGPBField *filter in inside(SGPBFirst(header, kFilters))) {
+        if (filter.number != 1) continue;
+        const uint8_t playlists = 2;
+        if (filter.wire == 2 ? ![filter.payload isEqual:[NSData dataWithBytes:&playlists length:1]] : filter.varint != playlists) return SGDJLibraryOther;
+    }
+    NSString *text = SGPBText(SGPBFirst(header, kText));
+    if (text.length && ![SGDJName localizedCaseInsensitiveContainsString:text]) return SGDJLibraryOther;
+    return SGPBFirst(header, kSkip).varint ? SGDJLibraryLater : SGDJLibraryFirst;
+}
+
+NSData *SGDJLibraryShifted(NSData *request) {
+    return SGPBEdit(request, @[@1], ^NSData *(NSData *inner) {
+        NSMutableArray<SGPBField *> *header = SGPBParse(inner);
+        SGPBFirst(header, kSkip).varint -= 1;
+        return SGPBSerialize(header);
+    });
+}
+
+NSData *SGDJLibraryList(NSData *request) {
+    NSMutableArray<SGPBField *> *header = [NSMutableArray array];
+    for (SGPBField *field in inside(SGPBFirst(SGPBParse(request), 1))) if (field.number != kSkip && field.number != kLength) [header addObject:field];
+    return SGPBSerialize(header);
+}
+
+static NSData *row(void) {
+    uint64_t now = (uint64_t)NSDate.date.timeIntervalSince1970;
+    // YourLibraryEntityInfo: 9 offline_availability, 11 add_time, 12 last_played. YourLibraryPlaylistExtraInfo:
+    // 1 creator_name, 6 can_view, 8 creator_uri.
+    NSData *info = SGPBSerialize(@[SGPBString(2, SGDJName), SGPBString(3, SGDJPlaylistURI), SGPBString(6, kCover), SGPBVarint(9, 1), SGPBVarint(11, now), SGPBVarint(12, now)]);
+    NSData *playlist = SGPBSerialize(@[SGPBString(1, @"Vitrine"), SGPBVarint(6, 1), SGPBString(8, @"spotify:user:spotify")]);
+    return SGPBSerialize(@[SGPBBytes(1, info), SGPBBytes(4, playlist)]);
+}
+
+NSData *SGDJLibraryAnswer(NSData *answer, SGDJLibraryPart part, BOOL *held) {
+    *held = NO;
+    NSMutableArray<SGPBField *> *fields = SGPBParse(answer);
+    if (!fields) return nil;
+    NSUInteger under = NSNotFound, header = NSNotFound;
+    for (NSUInteger i = 0; i < fields.count; i++) {
+        SGPBField *field = fields[i];
+        if (field.number == 1) header = i;
+        if (field.number != 2) continue;
+        NSMutableArray<SGPBField *> *info = [inside(SGPBFirst(inside(field), 1)) mutableCopy];
+        if ([SGPBText(SGPBFirst(info, 3)) isEqualToString:SGDJPlaylistURI]) {
+            *held = YES;
+            if (part == SGDJLibraryLater) {   // the row at the start stands for it, and the count stays right
+                [fields removeObjectAtIndex:i];
+                return SGPBSerialize(fields);
+            }
+            // The first answer after a launch can have it without a name and a cover.
+            if (SGPBFirst(info, 2)) [info removeObject:SGPBFirst(info, 2)];
+            [info insertObject:SGPBString(2, SGDJName) atIndex:0];
+            if (!SGPBFirst(info, 6).payload.length) [info addObject:SGPBString(6, kCover)];
+            field.payload = SGPBEdit(field.payload, @[@1], ^NSData *(NSData *old) { return SGPBSerialize(info); }) ?: field.payload;
+            return SGPBSerialize(fields);
+        }
+        if (under == NSNotFound && !SGPBFirst(info, 7).varint) under = i;
+    }
+    if (part == SGDJLibraryFirst) [fields insertObject:SGPBBytes(2, row()) atIndex:under != NSNotFound ? under : fields.count];
+    // YourLibraryResponseHeader: 17 total_count, which Spotify leaves out at 0.
+    if (header != NSNotFound) {
+        NSMutableArray<SGPBField *> *counts = SGPBParse(fields[header].payload);
+        SGPBField *total = SGPBFirst(counts, 17);
+        if (total) total.varint += 1;
+        else [counts addObject:SGPBVarint(17, 1)];
+        fields[header].payload = SGPBSerialize(counts);
+    }
+    return SGPBSerialize(fields);
+}

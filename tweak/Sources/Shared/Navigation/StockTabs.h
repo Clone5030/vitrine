@@ -15,3 +15,5 @@ NSString *SGStockTabTitle(NSString *ident);
 // (dictionaries with an id, and a uri for a tab of the mod's own) or the ids alone. A list with nothing to change
 // comes back equal.
 NSArray *SGStockTabsByID(NSArray *list);
+// One of Spotify's string tables: "KEYS", "INDEX" or a language's, as StockTabs.m describes them.
+id SGSpotifyStrings(NSString *name);

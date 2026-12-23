@@ -21,6 +21,7 @@
 //     ./build.sh && CFFIXED_USER_HOME=<empty dir> ../build/download light
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import "Shared/ModelDownload/SGModelStore.h"
 #import "Shared/Sing/Sing.h"
 
 static int failures;
@@ -133,7 +134,7 @@ static int checkLight(NSURL *sing) {
     CHECK(SGSingModelPausedBytes() == 0, @"and Light has no paused bytes");
     CHECK(SGSingModelCurrentState() == SGSingModelMissing && !SGSingModelURL(), @"chosen, Light reads missing: the full model does not stand in for it");
     CHECK(SGSingOtherModelsBytes() > 209077208, @"the other model's bytes count the full model and the old one (%lld)", SGSingOtherModelsBytes());
-    printf("Light's size reads %s, the full model's %s\n", SGSingModelSizeText().UTF8String, SGSingModelSizeTextOf(SGSingModelFull).UTF8String);
+    printf("Light's size reads %s, the full model's %s\n", SGSingModelSizeText().UTF8String, [SGSingModels() sizeTextOf:SGSingModelFull].UTF8String);
 
     SGSingDownloadModelOverCellular();
     runUntil(^BOOL { return SGSingModelCurrentState() != SGSingModelDownloading; }, 900);

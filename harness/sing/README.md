@@ -377,7 +377,7 @@ singer, when a window started every 1.5 s. The sound with a real model, and a re
 
 ## Sing end to end in the simulator (`sim/main.m`)
 
-The voice model downloaded from Hugging Face by `SGSingModel.m` and checked file by file, loaded by `Sing.x`, and
+The voice model downloaded from Hugging Face by `SGModelStore.m` and checked file by file, loaded by `Sing.x`, and
 Spotify's audio chain rebuilt with real units (a converter fed by a render callback, a mixer, RemoteIO, wired with
 MakeConnection) with `SpeedPitch.x` and `Sing.x` compiled in (logos, internal generator). The harness is the main
 executable, so the rebound imports take as in Spotify and Sing's stage runs in Speed and pitch's chain. The
@@ -433,7 +433,7 @@ so a report after one of Sing's seeks, skips or seeks back always starts a line.
 
 ## The download on the Mac (`download/`)
 
-`SGSingModel.m` as the tweak compiles it, built for Mac Catalyst (Sing.h imports UIKit) with `download/shim` standing
+`SGSingModel.m` and `Shared/ModelDownload/SGModelStore.m` as the tweak compiles them, built for Mac Catalyst (Sing.h imports UIKit) with `download/shim` standing
 in for the mod's core so its log goes to stderr, against Hugging Face. First what the old model's download left
 (its staging folder, its resume data and its paused bytes, stood in by sparse files of their sizes) is deleted as a
 launch deletes it (`SGSingRemoveOldModel`). Then the four small files of `separator-ane.mlmodelc` and a fifth of its

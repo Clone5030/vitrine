@@ -3,7 +3,7 @@
 
 Each table is lines of `    "English", "translation",`. The check fails when a table has a line that is not of
 that form, the same English twice, an empty translation, format specifiers (%@, %lu, ...) that differ from the
-English ones, a stray % in a line that has specifiers, or a set of English lines that differs from the other tables'. It warns, and does not fail, for
+English ones, a line of the DJ's that does not end as a sentence, a stray % in a line that has specifiers, or a set of English lines that differs from the other tables'. It warns, and does not fail, for
 an English line that is no longer a string in the sources: that text was changed or removed, and its
 translation is no longer shown.
 
@@ -15,11 +15,12 @@ import sys
 
 PAIR = re.compile(r'\s*"((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)",\s*')
 SPEC = re.compile(r'%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?(?:l{1,2}|z)?[@dDiuUxXfFeEgGcCsS%]')
+NAME = re.compile(r'\{\w+\}')
 LITERAL = re.compile(r'@"((?:[^"\\\n]|\\.)*)"((?:\s*@?"(?:[^"\\\n]|\\.)*")*)')
 MORE = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
 
-def read(path):
+def read(path, spoken):
     pairs, errors = {}, []
     lines = path.read_text(encoding='utf-8').splitlines()
     start = next(i for i, line in enumerate(lines) if line.rstrip().endswith('[] = {')) + 1
@@ -38,6 +39,12 @@ def read(path):
         # In order: the arguments are read by position, and %@ on a number crashes.
         if [s for s in SPEC.findall(english) if s != '%%'] != [s for s in SPEC.findall(shown) if s != '%%']:
             errors.append(f'{path.name}:{number}: format specifiers differ, or are in another order, from "{english}"')
+        # The DJ's sentences: each name once, in any order.
+        if sorted(NAME.findall(english)) != sorted(NAME.findall(shown)):
+            errors.append(f'{path.name}:{number}: the {{names}} differ from "{english}"')
+        # They are said one after the other: without its end one would run into the next.
+        if english in spoken and shown[-1:] not in '.?!。？！':
+            errors.append(f'{path.name}:{number}: a line of the DJ\'s without a full stop at its end')
         # A format line is filled in by stringWithFormat:, where a stray % reads the arguments wrong.
         if SPEC.search(english) and '%' in SPEC.sub('', shown):
             errors.append(f'{path.name}:{number}: a % outside a format specifier in the translation of "{english}"')
@@ -61,9 +68,11 @@ def main():
     if len(sys.argv) < 2:
         sys.exit('usage: check-languages.py <Sources dir>')
     sources = pathlib.Path(sys.argv[1])
+    dj = (sources / 'Shared' / 'VitrineDJ' / 'SGDJLines.m').read_text(encoding='utf-8')
+    spoken = {line for line in re.findall(r'@"([^"\\\n]*)"', dj) if line[-1:] in ('.', '?')}
     tables, errors = {}, []
     for path in sorted((sources / 'Core' / 'Languages').glob('*.m')):
-        tables[path.name], found = read(path)
+        tables[path.name], found = read(path, spoken)
         errors += found
     if not tables:
         sys.exit('check-languages: no tables found')

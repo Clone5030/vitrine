@@ -39,7 +39,7 @@ static NSString *const kOpenAIDefaultURL = @"https://api.openai.com/v1";
 // else could otherwise point a key stored here at their own server.
 static NSString *const kKeyAccount = @"api-key", *const kServerAccount = @"server";
 // A macro, not a constant: the provider table below needs a literal.
-#define kLinesFormat @"Answer with a JSON object whose \"lines\" array holds the {count} translations as strings."
+#define kLinesFormat @"Answer with a JSON object whose \"lines\" array holds the {count} {things} as strings."
 
 
 #pragma mark - the providers
@@ -68,6 +68,8 @@ typedef struct {
 static NSString *filtered(NSString *speaker) { return [NSString stringWithFormat:@"%@'s filters blocked this song's lyrics.", speaker]; }
 static NSString *tooLong(NSString *speaker) { return [NSString stringWithFormat:@"The song is too long for one answer from %@.", speaker]; }
 static NSString *declined(NSString *speaker) { return [NSString stringWithFormat:@"%@ declined to translate the song.", speaker]; }
+
+static NSString *formatFor(NSString *format, NSString *things) { return [format stringByReplacingOccurrencesOfString:@"{things}" withString:things]; }
 
 static id dig(id root, NSArray *path) {
     for (id step in path) {
@@ -275,20 +277,21 @@ static NSArray *googleTranslated(NSDictionary *reply) { return textsAt(reply, @[
 
 static const SGAIProvider kProviders[] = {
     {@"gemini", @"Gemini", @"Google", @"Vitrine.Gemini",
-     @"Translate with Gemini sends the song's lyrics to Google, on your own key from Google AI Studio. The key stays on this iPhone.",
-     @"Answer with a JSON array of the {count} translations as strings.",
+     @"Google gets a song's lyrics when you translate it with Gemini, and your request when Vitrine DJ asks Gemini. Use your own key from Google AI Studio. It stays on this iPhone.",
+     @"Answer with a JSON array of the {count} {things} as strings.",
      // Default to Gemini Helium (GA 2026-12-18, free tier, succeeds 4 Hydrogen), then 4 Hydrogen, 3.6 Flash (fastest
      // reliable GA Flash) and 3.5 Flash Lite (fastest overall).
      {@"gemini-helium", @"gemini-4-hydrogen", @"gemini-3.6-flash", @"gemini-3.5-flash-lite"}, {@"Helium (Recommended)", @"4 Hydrogen", @"3.6 Flash", @"3.5 Flash Lite"},
      YES, {@"thinking"}, geminiRequest, geminiAnswer},
     {@"openai", @"OpenAI-compatible", nil, @"Vitrine.OpenAI",
-     @"Sends the song's lyrics to the server below: OpenAI's own unless you name another, such as OpenRouter, or an "
-     @"Ollama on your network (http works for local addresses). The key stays on this iPhone; for a server without "
+     @"The server below gets a song's lyrics when you translate it there, and your request when Vitrine DJ asks it. It is "
+     @"OpenAI's own unless you name another, such as OpenRouter, or an Ollama on your network (http works for local "
+     @"addresses). The key stays on this iPhone; for a server without "
      @"keys, copy any word and paste that.",
      kLinesFormat,
      {nil}, {nil}, NO, {@"response_format", @"json_schema", @"reasoning"}, openAIRequest, openAIAnswer},
     {@"anthropic", @"Anthropic", @"Anthropic", @"Vitrine.Anthropic",
-     @"Translate with Anthropic sends the song's lyrics to Anthropic, on your own key from the Claude Console. The key stays on this iPhone.",
+     @"Anthropic gets a song's lyrics when you translate it with Claude, and your request when Vitrine DJ asks Claude. Use your own key from the Claude Console. It stays on this iPhone.",
      kLinesFormat,
      // The cheapest first: the reason a model is picked at all is what translating costs. Not the 5.5 models,
      // whose safety classifiers stop at lyrics with a refusal; Other… still names any model. Haiku 4.5 has no
@@ -874,7 +877,7 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     NSData *input = [NSJSONSerialization dataWithJSONObject:texts options:0 error:nil];
     // Filled in by replacing, never as a format: the template is the user's own text. The provider's own
     // sentence on the answer's shape follows it, so an edited prompt cannot ask for the wrong one.
-    NSString *instructions = [NSString stringWithFormat:@"%@ %@", template, p->format];
+    NSString *instructions = [NSString stringWithFormat:@"%@ %@", template, formatFor(p->format, @"translations")];
     instructions = [[instructions stringByReplacingOccurrencesOfString:@"{language}" withString:language]
                     stringByReplacingOccurrencesOfString:@"{count}" withString:@(texts.count).stringValue];
     NSString *prompt = [NSString stringWithFormat:@"%@\n\n%@", instructions, [[NSString alloc] initWithData:input encoding:NSUTF8StringEncoding]];
@@ -894,6 +897,45 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
             }
             done(translations, problem);
         });
+    });
+}
+
+NSArray<NSString *> *SGAIListProviders(void) {
+    NSMutableArray<NSString *> *tags = [NSMutableArray array];
+    for (NSUInteger i = 0; i < kProviderCount; i++) if (!isMachine(&kProviders[i])) [tags addObject:kProviders[i].tag];
+    return tags;
+}
+
+NSString *SGAIProviderName(NSString *tag) {
+    const SGAIProvider *p = providerFor(tag);
+    return p ? p->name : nil;
+}
+
+NSString *SGAIProviderProblem(NSString *tag) {
+    const SGAIProvider *p = providerFor(tag);
+    return p && !ready(p) ? notReady(p) : nil;
+}
+
+void SGAIAskForList(NSString *tag, NSString *prompt, NSUInteger count, NSString *things, void (^done)(NSArray<NSString *> *list, NSString *error)) {
+    const SGAIProvider *p = providerFor(tag);
+    if (!ready(p)) {
+        done(nil, notReady(p));
+        return;
+    }
+    NSString *key = storedSecret(p, kKeyAccount), *modelID = model(p);
+    NSString *format = [formatFor(p->format, things) stringByReplacingOccurrencesOfString:@"{count}" withString:@(count).stringValue];
+    NSString *asked = [NSString stringWithFormat:@"%@ %@", prompt, format];
+    SGLog(@"ai: asking %@ %@ for %lu %@", p->tag, modelID, (unsigned long)count, things);
+    sendAt(p, p->request(modelID, asked, key, NO), p->request(modelID, asked, key, YES), 0, QOS_CLASS_USER_INITIATED, ^(NSData *data, NSInteger status, NSError *error) {
+        id root = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSDictionary *reply = [root isKindOfClass:NSDictionary.class] ? root : nil;
+        NSString *problem = requestProblem(speaker(p), reply, status, error), *stopped = nil;
+        NSMutableArray<NSString *> *list = [NSMutableArray array];
+        for (id item in problem ? nil : linesIn(p->answer(reply, speaker(p), &stopped))) if (string(item).length && list.count < count) [list addObject:item];
+        if (!problem && !list.count) problem = [NSString stringWithFormat:@"%@ named no %@. Try other words.", speaker(p), things];
+        // Not `problem`: it can hold the server's own words, which can repeat what was asked.
+        SGLog(@"ai: %@ named %lu %@, status %ld", p->tag, (unsigned long)list.count, things, (long)status);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(problem ? nil : list, problem); });
     });
 }
 
