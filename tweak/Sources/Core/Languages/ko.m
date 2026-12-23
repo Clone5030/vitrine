@@ -121,6 +121,7 @@ const char *const SGLanguage_ko[] = {
     "All lyrics are downloaded", "모든 가사를 다운로드했습니다",
     "Browse Spotify offline music", "Spotify 오프라인 음악 둘러보기",
     "Changing…", "변경 중…",
+    "Check the spelling or try another word.", "철자를 확인하거나 다른 단어로 검색해 보세요.",
     "Checking downloads · %lu / %lu", "다운로드 확인 중 · %lu / %lu",
     "Checking saved lyrics…", "저장된 가사 확인 중…",
     "Checking Spotify…", "Spotify 확인 중…",

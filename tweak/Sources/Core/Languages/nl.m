@@ -121,6 +121,7 @@ const char *const SGLanguage_nl[] = {
     "All lyrics are downloaded", "Alle songteksten zijn gedownload",
     "Browse Spotify offline music", "Offline muziek van Spotify bekijken",
     "Changing…", "Wijzigen…",
+    "Check the spelling or try another word.", "Controleer de spelling of probeer een ander woord.",
     "Checking downloads · %lu / %lu", "Downloads controleren · %lu / %lu",
     "Checking saved lyrics…", "Opgeslagen songteksten controleren…",
     "Checking Spotify…", "Spotify controleren…",

@@ -122,6 +122,7 @@ const char *const SGLanguage_ru[] = {
     "All lyrics are downloaded", "Все тексты скачаны",
     "Browse Spotify offline music", "Офлайн-музыка Spotify",
     "Changing…", "Изменение…",
+    "Check the spelling or try another word.", "Проверьте написание или попробуйте другое слово.",
     "Checking downloads · %lu / %lu", "Проверка загрузок · %lu / %lu",
     "Checking saved lyrics…", "Проверка сохранённых текстов…",
     "Checking Spotify…", "Проверка Spotify…",

@@ -12,8 +12,20 @@ row opens (an empty page of that name), the values beside the chevrons (Off) and
     xcrun simctl io <udid> screenshot shot.png
 
 Make a simulator of your own (`xcrun simctl create`) and address it by UDID. `main.m` lists the setup words
-(`redesign`, `warning`, `keep`) and the actions: `toggle=<section>.<row>` flips a switch the way a tap does,
+(`redesign`, `warning`, `keep`, `bars`, `rtl`, `legacy`) and the actions: `toggle=<section>.<row>` flips a switch the way a tap does,
 `cancel` closes the alert it brings up, `bottom` scrolls to the end, and `dump` logs the rows of every section.
+
+`sampler` pushes a page with one of every kind of row under a pinned preview, `scroll=<points>` scrolls it, `search`
+opens the settings search (the real `App/ModSearchPage.m`) and `type=<text>` types into it. `bars` adds stand-ins for the
+tab bar and the now playing bar:
+
+    xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bars sampler scroll=560 toggle=3.0
+    xcrun simctl launch <udid> com.vitrine.modsettingsharness redesign bars search type=player
+
+`ticks` logs how often the values on screen are read in 2.5 s. They have to be read again after a search is closed, also
+when a result was opened in between:
+
+    xcrun simctl launch --console-pty <udid> com.vitrine.modsettingsharness redesign search type=player tap=0.0 back close scroll=500 ticks
 
 `gated` pushes a page of `SGModPage` itself: a switch over ten rows, then a section with a heading and a note
 whose twelve rows show only while the switch is on, then a row that `later` lets come by itself. `layout` logs

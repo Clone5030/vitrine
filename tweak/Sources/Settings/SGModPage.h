@@ -62,6 +62,8 @@
 @property (nonatomic, copy) double (^number)(void);
 @property (nonatomic, copy) void (^setNumber)(double value);
 @property (nonatomic, copy) NSString *(^format)(double value);
+// The number that changes nothing, when it is not at an end: a dot under the track marks it, and the thumb catches there.
+@property (nonatomic, copy) NSNumber *neutral;
 // A menu row's (SGMenuRow): the names its pull-down menu offers, the current one being whichever `value` reads.
 @property (nonatomic, copy) NSArray<NSString *> *menu;
 // A drawing at the leading edge of a switch, choice or menu row, in place of its symbol.
@@ -115,6 +117,9 @@
 // too where it is much more than half the room between the bars (landscape, a small screen, a large text size), and while
 // VoiceOver or Switch Control moves through the rows, which would stop behind it.
 - (void)leadWithPreview:(UIView *)preview below:(NSArray<UIView *> *)below;
+// Rings what a row just changed in the preview, for a moment: `part` is asked for its view once the change is drawn, and
+// may answer nil. Another call before then takes its place.
+- (void)ringInPreview:(UIView *(^)(void))part;
 // Lays the header out at `width` and answers its height, asked on every layout pass. As it is, the preview alone, from
 // edge to edge with the table's side margins as its own, at the height of its -sizeThatFits:.
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width;

@@ -5,19 +5,20 @@
 // The rows' title font of Spotify's settings list ([0]) and of its side drawer ([1]).
 static UIFont *sg_spotifyFont[2];
 
-// The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
-UIColor *SGGrey(void) { return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
+// Fixed rather than dynamic, so a view that is not set dark reads it too. 9:1 on a card, for text as small as 11pt.
+UIColor *SGGrey(void) { return [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.85 : 0.7]; }
 
 // Spotify's typeface at the sizes of its own lists, asked for by name so the app font of Shared/Fonts follows,
 // and the system font before Spotify has registered it. Grown with Dynamic Type through the accessibility
 // sizes, with no cap: the rows laid out by hand measure their text from these fonts.
-static UIFont *scaled(UIFontTextStyle style, CGFloat size) {
-    UIFont *font = [UIFont fontWithName:@"SpotifyMixUI-Regular" size:size] ?: [UIFont systemFontOfSize:size];
+static UIFont *scaled(UIFontTextStyle style, CGFloat size, BOOL bold) {
+    UIFont *font = [UIFont fontWithName:bold ? @"SpotifyMixUI-Bold" : @"SpotifyMixUI-Regular" size:size]
+        ?: [UIFont systemFontOfSize:size weight:bold ? UIFontWeightSemibold : UIFontWeightRegular];
     return [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:font];
 }
 
-UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 13); }
-UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 11); }
+UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 13, YES); }
+UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 11, NO); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
 }
@@ -200,7 +201,7 @@ UIImageView *SGChevronView(void) {
 CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
 const CGFloat SGSectionGap = 20;
 
-// Every page below draws the same row: a 13pt white title over an 11pt gray subtitle in Spotify's typeface,
+// Every page below draws the same row: a bold 13pt white title over an 11pt gray subtitle in Spotify's typeface,
 // with an optional symbol in the leading slot.
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];

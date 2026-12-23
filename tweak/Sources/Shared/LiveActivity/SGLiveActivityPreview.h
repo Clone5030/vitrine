@@ -11,6 +11,8 @@
 @property (nonatomic) BOOL running;
 // Reads the page's settings again. Another view crossfades in from its first step.
 - (void)reload;
+// What the setting stored under `key` changes in the card as it is now, nil while the card does not show it.
+- (UIView *)partFor:(NSString *)key;
 // The same at every width: the card is clipped at the 160 points iOS gives it, so the slice never changes height.
 - (CGSize)sizeThatFits:(CGSize)size;
 @end

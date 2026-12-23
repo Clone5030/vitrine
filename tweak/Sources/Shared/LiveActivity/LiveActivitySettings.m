@@ -43,13 +43,13 @@ static NSArray<NSString *> *viewNames(void) {
 @end
 
 // A menu row of `names` stored under `key`, which shows the preview the new choice.
-static SGModRow *menuRow(NSString *title, NSString *key, NSArray<NSString *> *names, NSInteger fallback, void (^refresh)(void)) {
+static SGModRow *menuRow(NSString *title, NSString *key, NSArray<NSString *> *names, NSInteger fallback, void (^refresh)(NSString *key)) {
     return SGMenuRow(title, names, ^NSString *{
         NSInteger index = SGInt(key, fallback);
         return names[(NSUInteger)(index >= 0 && index < (NSInteger)names.count ? index : fallback)];
     }, ^(NSInteger index) {
         SGSetInt(key, index);
-        refresh();
+        refresh(key);
     });
 }
 
@@ -72,8 +72,11 @@ static SGModRow *missingRow(void) {
 
 UIViewController *SGLiveActivitySettingsPage(void) {
     __block __weak SGLiveActivityPage *weakPage;
-    void (^refresh)(void) = ^{ [weakPage.preview reload]; };
-    void (^switched)(BOOL) = ^(BOOL on) { refresh(); };
+    void (^refresh)(NSString *) = ^(NSString *key) {
+        SGLiveActivityPreview *preview = weakPage.preview;
+        [preview reload];
+        [weakPage ringInPreview:^UIView *{ return [preview partFor:key]; }];
+    };
 
     SGModRow *on = SGOptionRow(@"Live Activity", nil, SGKeyLiveActivity);
     on.changed = ^(BOOL value) { SGSetLiveActivityEnabled(value); };
@@ -81,14 +84,14 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     SGModRow *without = menuRow(@"Without lyrics", SGKeyLiveActivityWithoutLyrics, @[@"Note", @"Track"], SGLiveActivityWithoutLyricsNote, refresh);
     SGModRow *alignment = menuRow(@"Alignment", SGKeyLiveActivityAlignment, @[@"Left", @"Center"], SGLiveActivityAlignCenter, refresh);
     SGModRow *translation = SGOptionRow(@"Translations", @"Under the line, when the lyrics have one", SGKeyLiveActivityTranslation);
-    translation.changed = switched;
+    translation.changed = ^(BOOL on) { refresh(SGKeyLiveActivityTranslation); };
     SGModRow *size = SGChoiceRow(@"Text size", nil, SGKeyLiveActivityTextSize, @[@"Small", @"Medium", @"Large"], SGLiveActivityTextMedium);
     for (SGModRow *row in @[without, alignment, translation, size]) row.visible = ^BOOL { return SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics; };
     SGModRow *artwork = SGSwitchRow(@"Artwork", @"The cover beside the track's name and in the Dynamic Island", SGKeyLiveActivityArtwork);
-    artwork.changed = switched;
+    artwork.changed = ^(BOOL on) { refresh(SGKeyLiveActivityArtwork); };
     SGModRow *colors = menuRow(@"Colors", SGKeyLiveActivityColors, @[@"Spotify", @"Artwork", @"Plain"], SGLiveActivityColorsSpotify, refresh);
     SGModRow *progress = SGSwitchRow(@"Progress bar", nil, SGKeyLiveActivityProgressBar);
-    progress.changed = switched;
+    progress.changed = ^(BOOL on) { refresh(SGKeyLiveActivityProgressBar); };
     // The sleep timer's own: the card's Timer tab, the Sleep Timer shortcut and its control all fade by it, card on or
     // off, and so does Spotify's own timer from the player's menu (Shared/Player/SpotifySleepTimer.m).
     NSArray<NSString *> *fades = SGSleepTimerFadeNames();

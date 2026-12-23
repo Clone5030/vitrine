@@ -152,13 +152,15 @@ SGMusicFollows SGMusicHapticsFollows(void) {
 static SGModRow *strengthRow(NSString *key, void (^changed)(void)) {
     NSInteger minimum, maximum;
     strengthRange(key, &minimum, &maximum);
-    return SGSliderRow(@"Strength", nil, minimum, maximum, SGStrengthStep,
+    SGModRow *row = SGSliderRow(@"Strength", nil, minimum, maximum, SGStrengthStep,
         ^double { return SGHapticsStrength(key) * 100; },
         ^(double value) {
             SGSetInt(key, lround(value));
             if (changed) changed();
         },
         ^NSString *(double value) { return [NSString stringWithFormat:@"%ld%%", lround(value)]; });
+    if (maximum > 100) row.neutral = @100;
+    return row;
 }
 
 // The cards, `preview` told when something it reads out changes and shown the slider's taps, `explain` run by a

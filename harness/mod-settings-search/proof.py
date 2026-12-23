@@ -55,14 +55,6 @@ def wait_id(ident, gone=False):
     return phone(*words)
 
 
-def pull(distance):
-    frame = shown(LIST)[0]["frame"]
-    x = frame[0] + frame[2] * 0.30
-    y = frame[1] + min(150, frame[3] * 0.22)
-    phone("swipe", "--from", f"{x:.1f},{y:.1f}", "--to", f"{x:.1f},{y+distance:.1f}", "--duration", "0.55")
-    time.sleep(0.65)
-
-
 def fresh_root():
     phone("settings.open")
     wait_id(LIST)
@@ -70,16 +62,9 @@ def fresh_root():
 
 
 fresh_root()
-check("initially no search field", not shown(FIELD))
-phone("scroll", "--id", LIST, "--by", "0,300")
-phone("scroll", "--id", LIST, "--by", "0,-10000")
-check("normal scroll to top does not reveal search", not shown(FIELD))
-pull(22)
-check("short pull stays closed", not shown(FIELD))
-pull(190)
 field = wait_id(FIELD)["view"]
 glass = wait_id(GLASS)["view"]
-check("compact field is revealed", 36 <= field["frame"][3] <= 40, field)
+check("the field is over the foot of the page", 44 <= glass["frame"][3] <= 52, glass)
 check("no dismiss button before editing", not shown(CLOSE))
 root = shown(LIST)[0]["frame"]
 check("glass stays inside settings card margins", glass["frame"][0] >= root[0] + 15 and
@@ -92,12 +77,8 @@ if args.expect:
         check("real UIGlassEffect", "UIGlassEffect" in effect.get("class", ""), effect)
 phone("scroll", "--id", LIST, "--by", "0,300")
 time.sleep(0.4)
-check("inactive search scrolls away", not shown(FIELD))
+check("the field stays while the settings scroll", shown(FIELD)[0]["frame"] == field["frame"])
 phone("scroll", "--id", LIST, "--by", "0,-10000")
-time.sleep(0.4)
-check("returning to top does not reveal search again", not shown(FIELD))
-pull(190)
-wait_id(FIELD)
 phone("tap", "--id", FIELD)
 wait_id(CLOSE)
 time.sleep(0.25)
@@ -107,9 +88,8 @@ phone("type", "zzqqzzqqnoresult")
 phone("wait", "--text", "No settings found", "--timeout", "5")
 check("no-results state", True)
 phone("tap", "--id", CLOSE)
-wait_id(FIELD, gone=True)
-check("close restores root", bool(shown(LIST)) and not shown(FIELD))
-pull(190)
+wait_id(CLOSE, gone=True)
+check("close restores root", bool(shown(LIST)) and any(v.get("shown") for v in phone("find", "--text", "Redesigned UI")["views"]))
 wait_id(FIELD)
 prior = phone("pref", "--key", "spotifyglass.speed.remember")["now"]
 phone("tap", "--id", FIELD)
@@ -124,7 +104,6 @@ row = phone("wait", "--text", "Remember Speed & Pitch", "--timeout", "5")["view"
 check("original setting is in view", row.get("shown"), row)
 check("navigation did not change the setting", phone("pref", "--key", "spotifyglass.speed.remember")["now"] == prior)
 fresh_root()
-pull(190)
 wait_id(FIELD)
 phone("tap", "--id", FIELD)
 phone("type", "equalizer")
@@ -135,7 +114,6 @@ state = phone("state")
 check("custom editor alias opens Audio effects", state.get("topTitle") == "Audio effects", state)
 
 fresh_root()
-pull(190)
 wait_id(FIELD)
 phone("tap", "--id", FIELD)
 phone("type", "player")
@@ -147,7 +125,6 @@ check("active search and Close stay visible while scrolling",
 sponsorblock_key = "spotifyglass.sponsorblock.enabled"
 if not phone("pref", "--key", sponsorblock_key)["now"]:
     fresh_root()
-    pull(190)
     wait_id(FIELD)
     phone("tap", "--id", FIELD)
     phone("type", "Categories & behavior")

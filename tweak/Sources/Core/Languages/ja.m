@@ -121,6 +121,7 @@ const char *const SGLanguage_ja[] = {
     "All lyrics are downloaded", "すべての歌詞がダウンロード済み",
     "Browse Spotify offline music", "Spotifyのオフライン音楽を見る",
     "Changing…", "変更中…",
+    "Check the spelling or try another word.", "つづりを確認するか、別の言葉で試してください。",
     "Checking downloads · %lu / %lu", "ダウンロードを確認中 · %lu / %lu",
     "Checking saved lyrics…", "保存した歌詞を確認中…",
     "Checking Spotify…", "Spotifyを確認中…",

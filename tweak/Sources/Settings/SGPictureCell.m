@@ -84,8 +84,14 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
+    if (highlighted == self.highlighted) return;
     [super setHighlighted:highlighted];
-    self.alpha = highlighted ? 0.6 : 1;
+    BOOL dips = highlighted && !UIAccessibilityIsReduceMotionEnabled();
+    [UIView animateWithDuration:0.2 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0
+                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.alpha = highlighted ? 0.75 : 1;
+        self.transform = dips ? CGAffineTransformMakeScale(0.95, 0.95) : CGAffineTransformIdentity;
+    } completion:nil];
 }
 
 - (void)layoutSubviews {
@@ -258,7 +264,7 @@ static CGFloat namesHeight(SGModRow *row, CGSize picture) {
                                 ^id { return @(get()); });
         }
         _row.setSegmentIndex(index);
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+        [[UISelectionFeedbackGenerator new] selectionChanged];
         [self readSegment];
     }
     if (self.picked) self.picked();

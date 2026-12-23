@@ -2,17 +2,22 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 
-static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 12;
+static const CGFloat kSide = 16, kGap = 8, kHeight = 52, kWidest = 480, kRise = 12;
+static const CGFloat kText = 20, kPad = 16, kInset = 8;   // before the label, beside the button's title, around its capsule
+// A tap meant for what the bar just covered, or for its last words, does not restart.
+static const CFTimeInterval kSettle = 0.8;
 
 @interface SGRestartBar : UIView
 @property (nonatomic) NSUInteger count;
 @property (nonatomic) BOOL shown;
 @property (nonatomic, readonly) UILabel *label;
+- (void)settle;
 @end
 
 @implementation SGRestartBar {
     UIButton *_button;
     CGFloat _fitted, _height;   // the width the height was measured at, 0 to measure again
+    CFTimeInterval _ready;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -23,15 +28,17 @@ static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 
     _label.textColor = UIColor.whiteColor;
     _label.numberOfLines = 0;
     [self addSubview:_label];
-    _button = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_button setTitle:SGL(@"Restart") forState:UIControlStateNormal];
+    _button = [UIButton buttonWithConfiguration:[UIButtonConfiguration filledButtonConfiguration] primaryAction:nil];
     _button.accessibilityLabel = SGL(@"Restart Spotify");
     [_button addTarget:self action:@selector(restart) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_button];
     return self;
 }
 
+- (void)settle { _ready = CACurrentMediaTime() + kSettle; }
+
 - (void)restart {
+    if (CACurrentMediaTime() < _ready && !UIAccessibilityIsVoiceOverRunning() && !UIAccessibilityIsSwitchControlRunning()) return;
     SGOfferRestart(@"Your changes apply when Spotify starts again. Spotify closes now; open it again to see them.");
 }
 
@@ -41,6 +48,7 @@ static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 
     _label.text = count == 1 ? SGL(@"1 change needs a restart")
         : [NSString stringWithFormat:SGL(@"%d changes need a restart"), (int)count];
     _fitted = 0;
+    [self settle];
     [self setNeedsLayout];
 }
 
@@ -49,18 +57,29 @@ static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 
     _fitted = 0;
 }
 
-- (CGFloat)buttonWidth { return ceil([[_button titleForState:UIControlStateNormal] sizeWithAttributes:@{NSFontAttributeName: _button.titleLabel.font}].width) + 2 * kSide; }
+// The button is as tall as the bar, its capsule inside it.
+- (CGFloat)buttonWidth { return ceil(_button.configuration.attributedTitle.size.width) + 2 * (kPad + kInset); }
 
 - (CGFloat)heightForWidth:(CGFloat)width {
     if (_fitted == width) return _height;
     _fitted = width;
     _label.font = SGCappedFont(SGTitleFont(), 22);
-    UIFont *font = _label.font;
-    _button.titleLabel.font = [UIFont fontWithDescriptor:[font.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitBold] ?: font.fontDescriptor size:font.pointSize];
-    [_button setTitleColor:SGAccentMark() forState:UIControlStateNormal];
-    CGFloat text = [_label sizeThatFits:CGSizeMake(width - kSide - self.buttonWidth, CGFLOAT_MAX)].height;
+    UIButtonConfiguration *look = _button.configuration;
+    look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"Restart") attributes:@{NSFontAttributeName: _label.font}];
+    look.titleLineBreakMode = NSLineBreakByClipping;
+    look.baseBackgroundColor = SGGreen();
+    look.baseForegroundColor = SGOnAccent();
+    look.contentInsets = NSDirectionalEdgeInsetsMake(0, kPad + kInset, 0, kPad + kInset);
+    _button.configuration = look;
+    CGFloat text = [_label sizeThatFits:CGSizeMake(width - kText - self.buttonWidth, CGFLOAT_MAX)].height;
+    _height = MAX(kHeight, ceil(text) + 24);
+    CGFloat capsule = MAX(kHeight - 2 * kInset, ceil(_label.font.lineHeight) + 16), room = (_height - capsule) / 2;
+    look.background.backgroundInsets = NSDirectionalEdgeInsetsMake(room, kInset, room, kInset);
+    look.background.cornerRadius = capsule / 2;
+    look.cornerStyle = UIButtonConfigurationCornerStyleFixed;
+    _button.configuration = look;
     [self setNeedsLayout];
-    return _height = MAX(kHeight, ceil(text) + 24);
+    return _height;
 }
 
 - (void)layoutSubviews {
@@ -68,7 +87,7 @@ static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 
     CGSize size = self.bounds.size;
     CGFloat button = self.buttonWidth, radius = MIN(size.height / 2, 26);
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _label.frame = CGRectMake(rtl ? button : kSide, 0, size.width - button - kSide, size.height);
+    _label.frame = CGRectMake(rtl ? button : kText, 0, size.width - button - kText, size.height);
     _button.frame = CGRectMake(rtl ? 0 : size.width - button, 0, button, size.height);
     static char glassKey;
     UIView *glass = SGGlassFor(self, &glassKey);
@@ -78,7 +97,9 @@ static const CGFloat kSide = 16, kGap = 8, kHeight = 48, kWidest = 480, kRise = 
     // The approximated glass below iOS 26 does not go solid by itself.
     BOOL solid = UIAccessibilityIsReduceTransparencyEnabled();
     glass.hidden = solid;
-    self.backgroundColor = solid ? SGCardBackground() : nil;
+    self.backgroundColor = solid ? UIColor.systemGray5Color : nil;
+    self.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.2].CGColor;   // or it is one with the cards under it
+    self.layer.borderWidth = solid ? 1 : 0;
     self.layer.cornerRadius = radius;
 }
 
@@ -112,6 +133,7 @@ static void update(BOOL changed) {
     [table setNeedsLayout];   // its insets follow the bar
     if (bar.shown == shown) return;
     bar.shown = shown;
+    if (shown) [bar settle];
     if (shown && table) SGPlaceRestartBar(table, SGBarBottomInsetForView(table));
 
     void (^settled)(void) = ^{
@@ -152,9 +174,10 @@ void SGHideRestartBar(UIViewController *page, BOOL hidden) {
     update(NO);
 }
 
-static CGFloat widthIn(UIView *host) {
+// As wide as the table's cards.
+static CGFloat widthIn(UIView *host, UITableView *table) {
     UIEdgeInsets safe = host.safeAreaInsets;
-    return MIN(host.bounds.size.width - 2 * MAX(kSide, MAX(safe.left, safe.right)), kWidest);
+    return MIN(host.bounds.size.width - 2 * MAX(MAX(kSide, table.layoutMargins.left), MAX(safe.left, safe.right)), kWidest);
 }
 
 CGFloat SGRestartBarRoom(UITableView *table) {
@@ -162,7 +185,7 @@ CGFloat SGRestartBarRoom(UITableView *table) {
     if (!bar.shown) return 0;
     UIView *host = sg_nav.viewIfLoaded;
     if (!table.window || ![table isDescendantOfView:host]) return 0;
-    return [bar heightForWidth:widthIn(host)] + 2 * kGap;
+    return [bar heightForWidth:widthIn(host, table)] + 2 * kGap;
 }
 
 void SGPlaceRestartBar(UITableView *table, CGFloat bottom) {
@@ -170,7 +193,7 @@ void SGPlaceRestartBar(UITableView *table, CGFloat bottom) {
     if (!bar.shown) return;
     UIView *host = sg_nav.viewIfLoaded;
     if (!table.window || table != sg_page.viewIfLoaded) return;
-    CGFloat width = widthIn(host), height = [bar heightForWidth:width];
+    CGFloat width = widthIn(host, table), height = [bar heightForWidth:width];
     CGFloat covered = MAX(bottom + table.safeAreaInsets.bottom, host.safeAreaInsets.bottom);
     CGRect bounds = CGRectMake(0, 0, width, height);
     CGPoint center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetHeight(host.bounds) - covered - kGap - height / 2);

@@ -324,9 +324,11 @@ static NSArray<NSString *> *backgroundNotes(void) {
 
 static SGModRow *fluidSlider(NSString *title, SGRFluidSetting setting, NSString *unit) {
     SGRFluidLimits l = SGRFluidLimitsOf(setting);
-    return SGSliderRow(title, nil, l.least, l.most, l.step, ^double { return SGRFluidValue(setting); },
+    SGModRow *row = SGSliderRow(title, nil, l.least, l.most, l.step, ^double { return SGRFluidValue(setting); },
                        ^(double value) { SGRSetFluidValue(setting, lround(value)); },
                        ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%@", value, unit]; });
+    if (l.standard > l.least && l.standard < l.most) row.neutral = @(l.standard);
+    return row;
 }
 
 SGModRow *SGRLyricsHideRow(void) {

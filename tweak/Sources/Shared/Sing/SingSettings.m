@@ -45,6 +45,10 @@ UIViewController *SGSpatialVoiceSettingsPage(void) {
         SGSetSingSpatial(on);
         [page.preview refresh];
     };
+    SGModRow *width = SGSliderRow(@"Instruments width", nil, 0, 200, 5, ^double { return SGSingSpatialWidth(); }, ^(double value) {
+        SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), SGSingSpatialFront(), value);
+    }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
+    width.neutral = @100;
     SGSpatialVoicePage *made = [[SGSpatialVoicePage alloc] initWithTitle:@"Spatial voice" intro:nil sections:@[
         SGNotedSection(nil, @[spatial],
                        @"The singer's voice keeps its place in front of you as you turn your head, while the rest of the song turns with "
@@ -61,9 +65,7 @@ UIViewController *SGSpatialVoiceSettingsPage(void) {
             SGSliderRow(@"Back in front", nil, 5, 60, 1, ^double { return SGSingSpatialFront(); }, ^(double value) {
                 SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), value, SGSingSpatialWidth());
             }, ^NSString *(double value) { return [NSString stringWithFormat:SGL(@"After %.0f s"), value]; }),
-            SGSliderRow(@"Instruments width", nil, 0, 200, 5, ^double { return SGSingSpatialWidth(); }, ^(double value) {
-                SGSetSingSpatialSound(SGSingSpatialDistance(), SGSingSpatialRoom(), SGSingSpatialFront(), value);
-            }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; }),
+            width,
         ], @"How far ahead the voice sings, and how much of the room you hear around it: farther, the voice is quieter and "
            @"more of it is the room. Back in front is how long a head that stays turned takes to bring the voice ahead again. "
            @"Instruments width spreads the rest of the song wider than the recording, or narrows it below 100%."),

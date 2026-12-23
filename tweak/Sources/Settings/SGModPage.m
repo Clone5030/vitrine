@@ -371,14 +371,14 @@ static UIView *valueAndChevron(NSString *text) {
     return box;
 }
 
-// "New" in the accent at 11pt semibold on a 20 % wash of it, 6pt across and 2pt up and down.
+// "New" at 11pt semibold on the accent, 6pt across and 2pt up and down.
 static UIImage *newCapsule(void) {
     NSString *text = SGL(@"New");
-    NSDictionary *look = @{NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: SGGreen()};
+    NSDictionary *look = @{NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: SGOnAccent()};
     CGSize size = [text sizeWithAttributes:look];
     CGRect box = CGRectMake(0, 0, ceil(size.width) + 12, ceil(size.height) + 4);
     return [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [[SGGreen() colorWithAlphaComponent:0.2] setFill];
+        [SGGreen() setFill];
         [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:box.size.height / 2] fill];
         [text drawAtPoint:CGPointMake(6, 2) withAttributes:look];
     }];
@@ -501,9 +501,11 @@ static UIFont *tabular(UIFont *font) {
     SGModSlider *_slider;
     double _shown;
     BOOL _detents;   // few enough steps that the thumb jumps between them as it is dragged
+    UIView *_dot;
+    UISelectionFeedbackGenerator *_tick;
 }
 
-static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSliderBottom = 10;
+static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSliderBottom = 10, kNeutralDot = 4;
 
 // The text is as tall as Dynamic Type makes it at the cell's width, less its 16pt sides.
 + (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width {
@@ -527,12 +529,17 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     _slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.16];
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-    for (UIView *view in @[_title, _subtitle, _value, _slider]) [self.contentView addSubview:view];
+    [_slider addTarget:self action:@selector(touched) forControlEvents:UIControlEventTouchDown];
+    _dot = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kNeutralDot, kNeutralDot)];
+    _dot.backgroundColor = SGGrey();
+    _dot.layer.cornerRadius = kNeutralDot / 2;
+    for (UIView *view in @[_title, _subtitle, _value, _slider, _dot]) [self.contentView addSubview:view];
     return self;
 }
 
 - (void)showRow:(SGModRow *)row {
     _row = row;
+    _dot.hidden = !row.neutral;
     _slider.enabled = YES;   // a row waiting on a switch turns it off again (showWaiting)
     _slider.userInteractionEnabled = YES;
     NSInteger count = row.step > 0 ? (NSInteger)lround((row.maximum - row.minimum) / row.step) : 0;
@@ -565,13 +572,27 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     CGFloat width = self.contentView.bounds.size.width, side = 16;
     CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, side, kSliderTop, width - 2 * side);
     _slider.frame = CGRectMake(side, y + kSliderGap, width - 2 * side, kSliderHeight);
+    if (!_row.neutral) return;
+    CGRect bounds = _slider.bounds;
+    CGRect thumb = [_slider thumbRectForBounds:bounds trackRect:[_slider trackRectForBounds:bounds] value:_row.neutral.floatValue];
+    _dot.center = CGPointMake(side + CGRectGetMidX(thumb), CGRectGetMaxY(_slider.frame) + kNeutralDot / 2);
+}
+
+- (void)touched {
+    if (!_row.neutral) return;
+    _tick = [UISelectionFeedbackGenerator new];
+    [_tick prepare];
 }
 
 - (void)moved {
-    double value = snapped(_row, _slider.value);
-    if (_detents) _slider.value = (float)value;
+    double value = snapped(_row, _slider.value), neutral = _row.neutral.doubleValue;
+    // Three quarters of a step to either side, so the numbers next to it are still in reach.
+    BOOL caught = _row.neutral && _slider.isTracking && fabs(_slider.value - neutral) < _row.step * 0.75;
+    if (caught) value = neutral;
+    if (_detents || caught) _slider.value = (float)value;
     if (value == _shown) return;
     _shown = value;
+    if (caught) [_tick selectionChanged];
     if (_row.setNumber) _row.setNumber(value);
     [self showValue];
 }
@@ -607,13 +628,20 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
 }
 
 static const CGFloat kSegmentTop = 11, kSegmentSubGap = 3, kSegmentGap = 9, kSegmentHeight = 32, kSegmentBottom = 11;
-static const CGFloat kColorDotSize = 22;
+static const CGFloat kColorDotSize = 22, kTarget = 44;   // what the dot and the ⓘ answer a touch in
 
+// Drawn past the accent hooks on layer backgrounds (see SGColorRGB).
 static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    UIImage *dot = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGFloat hairline = 1 / UIScreen.mainScreen.scale;
+        UIBezierPath *circle = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(CGRectMake(0, 0, side, side), hairline / 2, hairline / 2)];
+        circle.lineWidth = hairline;
         [fill setFill];
-        [context fillRect:CGRectMake(0, 0, side, side)];
+        [circle fill];
+        [[UIColor colorWithWhite:1 alpha:0.35] setStroke];
+        [circle stroke];
     }];
+    return [dot imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 + (CGFloat)heightFor:(SGModRow *)row width:(CGFloat)width {
@@ -645,10 +673,6 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
     _subtitle.isAccessibilityElement = NO;
 
     _colorButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    _colorButton.layer.cornerRadius = kColorDotSize / 2.0;
-    _colorButton.layer.masksToBounds = YES;
-    _colorButton.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-    _colorButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
     _colorButton.accessibilityLabel = SGL(@"Choose color");
     [_colorButton addTarget:self action:@selector(colorTapped) forControlEvents:UIControlEventTouchUpInside];
 
@@ -695,7 +719,7 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
         UIColor *swatch = row.swatch();
         if (![_lastSwatchColor isEqual:swatch]) {
             _lastSwatchColor = swatch;
-            [_colorButton setBackgroundImage:colorDotImage(swatch, kColorDotSize) forState:UIControlStateNormal];
+            [_colorButton setImage:colorDotImage(swatch, kColorDotSize) forState:UIControlStateNormal];
         }
         _colorButton.accessibilityLabel = [NSString stringWithFormat:SGL(@"%@ color"), SGL(row.title)];
     } else {
@@ -717,7 +741,8 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
 
     if (_row.swatch) {
         _colorButton.hidden = NO;
-        _colorButton.frame = CGRectMake(width - side - kColorDotSize, y + (lineH - kColorDotSize) / 2.0, kColorDotSize, kColorDotSize);
+        // Centered on the dot; the segments below lie over its foot and keep their own touches.
+        _colorButton.frame = CGRectMake(width - side - (kColorDotSize + kTarget) / 2, y + (lineH - kTarget) / 2, kTarget, kTarget);
         CGFloat titleW = (width - side - kColorDotSize - 8.0) - side;
         CGFloat titleH = SGAccessibilityTextSize() ? ceil([_title sizeThatFits:CGSizeMake(MAX(1, titleW), CGFLOAT_MAX)].height) : lineH;
         _title.frame = CGRectMake(side, y, titleW, titleH);
@@ -763,7 +788,7 @@ static UIImage *colorDotImage(UIColor *fill, CGFloat side) {
         UIColor *swatch = _row.swatch();
         if (![_lastSwatchColor isEqual:swatch]) {
             _lastSwatchColor = swatch;
-            [_colorButton setBackgroundImage:colorDotImage(swatch, kColorDotSize) forState:UIControlStateNormal];
+            [_colorButton setImage:colorDotImage(swatch, kColorDotSize) forState:UIControlStateNormal];
         }
     }
 }
@@ -843,6 +868,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     UIView *_preview, *_cover;
     CAGradientLayer *_fade;
     BOOL _pinned;
+    UIView *_ring;
     CGFloat _leadY;   // how far the lead has moved down the header to stay in sight
 }
 
@@ -877,6 +903,7 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         _hasVisiblePredicates |= (row.visible != nil);
     }
     [self.tableView reloadData];
+    if (self.viewIfLoaded.window) [self startTicker];   // the settings back after a search may be the first rows that tick
 }
 
 - (void)showSearchFocus {
@@ -897,11 +924,11 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     if (!cell) return;
     // Do not invoke didSelectRow or change a setting. A transient overlay points out the actual row.
-    UIView *mark = [[UIView alloc] initWithFrame:cell.contentView.bounds];
+    UIView *mark = [[UIView alloc] initWithFrame:cell.bounds];
     mark.backgroundColor = [SGGreen() colorWithAlphaComponent:0.14];
     mark.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     mark.userInteractionEnabled = NO;
-    [cell.contentView addSubview:mark];
+    [cell addSubview:mark];   // over the value and the chevron too
     [UIView animateWithDuration:0.30 delay:0.55 options:UIViewAnimationOptionAllowUserInteraction animations:^{
         mark.alpha = 0;
     } completion:^(BOOL finished) { [mark removeFromSuperview]; }];
@@ -1074,7 +1101,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     if (path) [self nudgeAt:path];
 }
 
-// The switch leans 6pt toward on and springs back, with a light tap, so the eye and the finger find what to
+// The switch leans 6pt toward on and settles back, with a light tap, so the eye and the finger find what to
 // turn on first. Each nudge starts from wherever the last one has the switch, so taps in a row never jump it.
 // With Reduce Motion nothing moves: the switch's row lights up for a moment instead.
 - (void)nudgeAt:(NSIndexPath *)path {
@@ -1096,7 +1123,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         toggle.transform = CGAffineTransformMakeTranslation(rtl ? -6 : 6, 0);
     }];
     [lean addCompletion:^(UIViewAnimatingPosition position) {
-        UIViewPropertyAnimator *back = [[UIViewPropertyAnimator alloc] initWithDuration:0.4 dampingRatio:0.35 animations:^{
+        UIViewPropertyAnimator *back = [[UIViewPropertyAnimator alloc] initWithDuration:0.4 dampingRatio:0.6 animations:^{
             toggle.transform = CGAffineTransformIdentity;
         }];
         [back startAnimation];
@@ -1163,6 +1190,30 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     table.tableHeaderView = _header;
 }
 
+- (void)ringInPreview:(UIView *(^)(void))part {
+    [_ring removeFromSuperview];
+    UIView *ring = _ring = [UIView new];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGModPage *page = weakSelf;
+        if (!page || page->_ring != ring) return;
+        UIView *lead = page->_header.lead, *view = part();
+        if (!view.window || ![view isDescendantOfView:lead]) return;
+        ring.frame = CGRectInset([lead convertRect:view.bounds fromView:view], -5, -5);
+        ring.userInteractionEnabled = NO;
+        ring.layer.borderWidth = 2;
+        ring.layer.borderColor = SGAccentMark().CGColor;
+        ring.layer.cornerRadius = MIN(MAX(view.layer.cornerRadius, 3) + 5, ring.bounds.size.height / 2);
+        ring.layer.cornerCurve = kCACornerCurveContinuous;
+        ring.alpha = 0;
+        [lead addSubview:ring];
+        [UIView animateWithDuration:0.15 animations:^{ ring.alpha = 1; } completion:^(BOOL shown) {
+            [UIView animateWithDuration:0.15 delay:0.6 options:UIViewAnimationOptionCurveEaseOut animations:^{ ring.alpha = 0; }
+                             completion:^(BOOL gone) { [ring removeFromSuperview]; }];
+        }];
+    });
+}
+
 - (BOOL)previewStays {
     if (UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning()) return NO;
     // The restart bar's room counts as the rows', so its coming and going never lets the preview go.
@@ -1224,16 +1275,30 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 - (void)updateSettingsInsets { SGInsetForBars(self.tableView); }
 
 - (void)viewWillAppear:(BOOL)animated {
+    NSIndexPath *left = self.tableView.indexPathForSelectedRow;
     [super viewWillAppear:animated];
     // Reloaded whether or not anything ticks: a choice row is showing whatever was picked on the
     // page it opened, which is gone by the time this one comes back, and may bring rows or take them.
     _shown = [self rowsToShow];
     [self.tableView reloadData];
+    // The row the page left through stays lit under the slide back and fades with it.
+    if (left && left.section < self.tableView.numberOfSections && left.row < [self.tableView numberOfRowsInSection:left.section]) {
+        [self.tableView selectRowAtIndexPath:left animated:NO scrollPosition:UITableViewScrollPositionNone];
+        void (^fade)(id) = ^(id context) { [self.tableView deselectRowAtIndexPath:left animated:YES]; };
+        if (![self.transitionCoordinator animateAlongsideTransition:fade completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+            if (context.isCancelled) [self.tableView selectRowAtIndexPath:left animated:NO scrollPosition:UITableViewScrollPositionNone];
+        }]) fade(nil);
+    }
+    [self startTicker];
+}
+
+- (void)startTicker {
+    // A canceled back swipe appears the page again without it ever disappearing, so the old timer goes first.
+    [_ticker invalidate];
+    _ticker = nil;
     if (!_live) return;
     // The counters climb while the page is open; the labels are written straight into the cells so
-    // that a reload never lands under a switch being dragged. A canceled back swipe appears the
-    // page again without it ever disappearing, so the old timer goes first.
-    [_ticker invalidate];
+    // that a reload never lands under a switch being dragged.
     _ticker = [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(tick) userInfo:nil repeats:YES];
     _ticker.tolerance = 0.1;
 }
@@ -1501,7 +1566,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     look.imagePlacement = NSDirectionalRectEdgeTrailing;
     look.imagePadding = 5;
     look.baseForegroundColor = SGGrey();
-    look.contentInsets = NSDirectionalEdgeInsetsMake(8, 8, 8, 0);
+    look.contentInsets = NSDirectionalEdgeInsetsMake(14, 12, 14, 0);
     UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
     button.menu = [UIMenu menuWithChildren:items];
     button.showsMenuAsPrimaryAction = YES;
@@ -1511,8 +1576,8 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     return button;
 }
 
-// The ⓘ to the left of the switch (or of a choice's name and chevron), the gray of a subtitle, 30pt across
-// so it is easy to hit next to it.
+// The ⓘ to the left of the switch (or of a choice's name and chevron), the gray of a subtitle. Its touch target
+// reaches up to the switch.
 - (UIView *)infoButtonBeside:(UIView *)toggle {
     UIButton *info = [UIButton buttonWithType:UIButtonTypeSystem];
     UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
@@ -1521,10 +1586,10 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     info.accessibilityLabel = SGL(@"About this setting");
     [info addTarget:self action:@selector(infoTapped:) forControlEvents:UIControlEventTouchUpInside];
     [toggle sizeToFit];
-    CGFloat side = 30, gap = 8, height = MAX(side, toggle.bounds.size.height);
-    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side + gap + toggle.bounds.size.width, height)];
+    CGFloat side = kTarget, height = MAX(side, toggle.bounds.size.height);
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side + toggle.bounds.size.width, height)];
     info.frame = CGRectMake(0, (height - side) / 2, side, side);
-    toggle.frame = CGRectMake(side + gap, (height - toggle.bounds.size.height) / 2, toggle.bounds.size.width, toggle.bounds.size.height);
+    toggle.frame = CGRectMake(side, (height - toggle.bounds.size.height) / 2, toggle.bounds.size.width, toggle.bounds.size.height);
     [box addSubview:info];
     [box addSubview:toggle];
     return box;

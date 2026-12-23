@@ -121,6 +121,7 @@ const char *const SGLanguage_fr[] = {
     "All lyrics are downloaded", "Toutes les paroles sont téléchargées",
     "Browse Spotify offline music", "Parcourir la musique hors ligne de Spotify",
     "Changing…", "Modification…",
+    "Check the spelling or try another word.", "Vérifiez l’orthographe ou essayez un autre mot.",
     "Checking downloads · %lu / %lu", "Vérification des téléchargements · %lu / %lu",
     "Checking saved lyrics…", "Vérification des paroles enregistrées…",
     "Checking Spotify…", "Vérification de Spotify…",

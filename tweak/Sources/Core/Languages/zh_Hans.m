@@ -121,6 +121,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "All lyrics are downloaded", "所有歌词已下载",
     "Browse Spotify offline music", "浏览 Spotify 离线音乐",
     "Changing…", "正在更改…",
+    "Check the spelling or try another word.", "请检查拼写，或换一个词试试。",
     "Checking downloads · %lu / %lu", "正在检查下载 · %lu / %lu",
     "Checking saved lyrics…", "正在检查已保存的歌词…",
     "Checking Spotify…", "正在检查 Spotify…",

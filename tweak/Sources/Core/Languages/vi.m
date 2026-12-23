@@ -121,6 +121,7 @@ const char *const SGLanguage_vi[] = {
     "All lyrics are downloaded", "Đã tải xuống tất cả lời bài hát",
     "Browse Spotify offline music", "Duyệt nhạc ngoại tuyến của Spotify",
     "Changing…", "Đang thay đổi…",
+    "Check the spelling or try another word.", "Kiểm tra chính tả hoặc thử từ khác.",
     "Checking downloads · %lu / %lu", "Đang kiểm tra bản tải xuống · %lu / %lu",
     "Checking saved lyrics…", "Đang kiểm tra lời bài hát đã lưu…",
     "Checking Spotify…", "Đang kiểm tra Spotify…",

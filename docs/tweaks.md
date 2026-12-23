@@ -1390,8 +1390,12 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 
 Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
 Spotify (`SGSigningWarningRow`), another Spotify mod injected too (EeveeSpotify), an unsupported Spotify version, an install without the IPA
-build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`). The page has a search field; under each
-result it shows the pages that lead to the setting.
+build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`).
+
+A search field in glass (`App/ModSearchPage.m`) floats over the foot of the page in both looks, above the player and tab
+bars and the restart bar, and rises with the keyboard. It lies in the navigation controller's view and not in the list, because
+a table scrolls a focused field in it above the keyboard and takes its rows along. Under each result it shows the page and
+section of the setting. Close puts the page back where it was.
 
 A row whose page is mostly one setting shows it beside the chevron: the player's background and the lyrics' look (the
 redesign only), the lock screen's artwork (iOS 26 and later), On or Off for a feature, the language and the version.
@@ -1405,6 +1409,12 @@ as `below` sit between the preview and the first row and scroll away with the ro
 pinned, and scrolls away too, when it is taller than 56% of the room between the bars or while VoiceOver or Switch Control
 is on. When the page scrolls to a row by itself (a search result, or the switch a gray row waits on), the row stops clear of
 the preview. A pinned preview keeps running for as long as the page is open, so keep what it does each second cheap.
+
+A row that changes one part of the preview can point at it: `[page ringInPreview:^UIView *{ return part; }]` draws a ring
+around that view for a moment, once the change is drawn (Live Activity's rows do).
+
+A slider row with a value that changes nothing, such as 100% or 0 dB, sets `row.neutral`. A dot under the track marks the
+value, and the thumb catches there with a tick.
 
 A glass bar at the bottom of the settings pages (`Settings/SGRestartBar.m`) counts the settings that differ from what
 Spotify was launched with. Its Restart button asks, then closes Spotify. The bar is hidden while the main page is being
