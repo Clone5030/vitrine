@@ -167,6 +167,7 @@ static UIViewController *modSettingsPage(void) {
     [sections addObjectsFromArray:@[
         SGSection(@"Advanced", @[
             pageRow(@"Premium, ads & privacy", @"hand.raised.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGAdsSettingsPage(); }),
+            pageRow(@"API keys", @"key.fill", UIColor.systemGrayColor, ^UIViewController *{ return SGAPIKeysPage(); }),
             pageRow(@"Labs", @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
             pageRow(@"All flags", @"flag.fill", UIColor.systemOrangeColor, ^UIViewController *{ return SGAllFlagsPage(); }),
         ]),

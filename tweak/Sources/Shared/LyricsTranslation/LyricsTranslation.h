@@ -5,7 +5,7 @@
 // provider.
 #import <UIKit/UIKit.h>
 
-@class SGKaraokeLine, SGModRow;
+@class SGKaraokeLine, SGModRow, SGModSection;
 
 // Posted on the main thread when the saved translations are deleted or Translate any song changes: the lyrics
 // page syncs its song again and redraws.
@@ -91,8 +91,12 @@ NSString *SGAIServerIn(NSString *text);
 // why not (the key, the limit, a filter, a refusal, a length stop, a line count that does not match).
 NSArray<NSString *> *SGAITranslationsIn(NSString *provider, id root, NSInteger status, NSError *error, NSUInteger count, NSString **problem);
 
-// The Lyrics page's rows: the provider, its key (and server), and for an AI provider its model and the prompt.
+// The Lyrics page's rows: the provider, and for an AI provider the prompts.
 NSArray<SGModRow *> *SGAITranslatorRows(void);
+// The API keys page's: each provider's key (and server) with its model, the machine translators' only with `translators`,
+// and how long any of them may take.
+NSArray<SGModSection *> *SGAIKeySections(BOOL translators);
+SGModRow *SGAITimeoutRow(void);
 
 // On the iPhone itself (OnDeviceTranslation.swift): Apple's Translate, with both languages downloaded in the
 // Translate app, and Apple Intelligence's model. Each gives one translation per line ("" for a line with no

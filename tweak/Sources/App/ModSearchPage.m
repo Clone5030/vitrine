@@ -150,6 +150,7 @@ static NSString *joined(NSArray<NSString *> *parts) {
     return [shown componentsJoinedByString:@" › "];
 }
 
+static NSString *sectionName(SGModSection *section) { return section.searchTitle ?: section.title; }
 static BOOL rowVisible(SGModRow *row) { return !row.visible || row.visible(); }
 
 static void appendEntry(NSMutableArray<SGModSearchEntry *> *entries, SGModRow *row, NSString *title,
@@ -197,11 +198,12 @@ static void collectEntries(NSArray<SGModSection *> *sections, NSArray<NSString *
             step.row = r;
             step.title = row.title;
             step.key = row.key;
-            step.sectionTitle = section.title;
+            step.sectionTitle = sectionName(section);
             NSArray *path = [prefix arrayByAddingObject:step];
             NSArray *crumbs = parents;
             // The root's headings only group its rows: a result there reads "Vitrine", as its pages' settings read.
-            if (prefix.count && section.title.length && ![section.title isEqualToString:parents.lastObject]) crumbs = [parents arrayByAddingObject:section.title];
+            NSString *heading = sectionName(section);
+            if (prefix.count && heading.length && ![heading isEqualToString:parents.lastObject]) crumbs = [parents arrayByAddingObject:heading];
             appendEntry(entries, row, row.title, crumbs, path, symbol, tint, NO);
             for (NSString *alias in row.searchAliases) appendEntry(entries, row, alias, crumbs, path, symbol, tint, YES);
             if (!row.searchChildren || !row.page) return;
@@ -226,7 +228,7 @@ static BOOL matchesStep(SGModRow *row, SGModSearchStep *step) {
 static SGModRow *resolveStep(NSArray<SGModSection *> *sections, SGModSearchStep *step) {
     if (step.section < sections.count) {
         SGModSection *section = sections[step.section];
-        if (sameText(section.title, step.sectionTitle) && step.row < section.rows.count) {
+        if (sameText(sectionName(section), step.sectionTitle) && step.row < section.rows.count) {
             SGModRow *row = section.rows[step.row];
             if (matchesStep(row, step) && rowVisible(row)) return row;
         }
@@ -234,7 +236,7 @@ static SGModRow *resolveStep(NSArray<SGModSection *> *sections, SGModSearchStep 
     // Sections can move when a feature becomes available. Recover only an unambiguous exact match.
     SGModRow *found = nil;
     for (SGModSection *section in sections) {
-        if (!sameText(section.title, step.sectionTitle)) continue;
+        if (!sameText(sectionName(section), step.sectionTitle)) continue;
         for (SGModRow *row in section.rows) {
             if (!matchesStep(row, step) || !rowVisible(row)) continue;
             if (found) return nil;

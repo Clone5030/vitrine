@@ -36,6 +36,9 @@ UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArra
 
 #define ROW(name) SGModRow *name(void) { return SGPageRow(@#name, ^UIViewController *{ return nil; }); }
 NSArray<SGModRow *> *SGAITranslatorRows(void) { return @[SGPageRow(@"SGAITranslatorRows", ^UIViewController *{ return nil; })]; }
+NSArray<SGModSection *> *SGAIKeySections(BOOL translators) { return @[SGSection(@"AI", @[SGPageRow(@"SGAIKeySections", ^UIViewController *{ return nil; })])]; }
+SGModRow *SGAITimeoutRow(void) { return SGPageRow(@"SGAITimeoutRow", ^UIViewController *{ return nil; }); }
+SGModRow *SGSpicyLyricsKeyRow(void) { return SGPageRow(@"SGSpicyLyricsKeyRow", ^UIViewController *{ return nil; }); }
 ROW(SGAppIconRow) ROW(SGGlassLyricsRow) ROW(SGLockScreenLyricsRow) ROW(SGLyricsMeaningsRow)
 ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsTextSizesRow) ROW(SGLyricsDelayRow)
 ROW(SGSavedTranslationsRow) ROW(SGTranslateEverySongRow)

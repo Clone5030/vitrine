@@ -96,6 +96,8 @@
 
 @interface SGModSection : NSObject
 @property (nonatomic, copy) NSString *title;
+// What the settings search calls the section in place of its heading, for rows whose names say too little alone.
+@property (nonatomic, copy) NSString *searchTitle;
 @property (nonatomic, copy) NSArray<SGModRow *> *rows;
 @property (nonatomic, copy) NSString *footer;
 @end
