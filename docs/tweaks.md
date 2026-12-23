@@ -1111,7 +1111,8 @@ Redesigned:
                   harness/lyrics/; the page against harness/lyrics-page/
     Home/         Home decluttered to music on black (an allow list of its sections: shortcuts, the DJ without its heading and its
                   Beta badge, what it says kept, the shelves of cards, each with a switch on the Home page of Mod Settings; the previews and the
-                  song suggestions only when switched on), a large title where the filter pills were, the title rising and
+                  song suggestions only when switched on; the previews are taken out of the feed as it arrives, since 20 or more
+                  cells of no height built in one pass crashed Spotify), a large title where the filter pills were, the title rising and
                   fading with the feed as it scrolls, as the Music app's does (or, with Title stays on scroll, staying put
                   over the feed's hard top edge, shaped to the row, and no scroll observer), the shelves' headings at the
                   Music app's size,

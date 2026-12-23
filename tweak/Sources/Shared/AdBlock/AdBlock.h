@@ -46,9 +46,17 @@ NSData *SGPatchRemoteConfiguration(NSData *body);
 // The same ResolveResponse with one boolean forced on, added when the server leaves it out; nil when it does not parse.
 NSData *SGForceRemoteBool(NSData *body, NSString *scope, NSString *name);
 
-// Feeds.m: a browsita, casita or scrollsita feed with its ad sections taken out; nil when there
-// were none, or the bytes were not the shape expected.
-NSData *SGStripFeed(NSData *body);
+// Feeds.m: a browsita, casita or scrollsita feed with its ad sections (with `ads`) and the sections the redesigned Home
+// hides taken out; nil when there were none, or the bytes were not the shape expected.
+NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads);
+
+// Redesigned/Home/HomePreviews.m, called off the main thread. Whether the redesigned Home hides sections at all, and
+// whether it hides this one, a serialized spotify.casita.v1.resolved.Section of the feed at `url`.
+BOOL SGRHomeHidesFeedSections(NSURL *url);
+BOOL SGRHomeHidesFeedSection(NSData *section);
+// Drops the feeds Spotify saved when they hold previews to hide, or lack ones to show: at launch, before Spotify reads
+// them, in either look.
+void SGRHomeCheckSavedFeeds(void);
 
 // The Premium, ads & privacy page: these switches, the ad flags they lock, telemetry, the counters.
 UIViewController *SGAdsSettingsPage(void);

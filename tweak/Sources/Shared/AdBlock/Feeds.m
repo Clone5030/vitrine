@@ -42,23 +42,27 @@ static BOOL adSection(NSData *section) {
     return ad;
 }
 
-NSData *SGStripFeed(NSData *body) {
+NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads) {
+    BOOL home = SGRHomeHidesFeedSections(url);
+    if (!ads && !home) return nil;
     NSMutableArray<SGPBField *> *fields = SGPBParse(body);
     SGPBField *container = fields.firstObject;
     if (container.number != 1 || container.wire != 2) return nil;
     NSMutableArray<SGPBField *> *sections = SGPBParse(container.payload);
     if (!sections) return nil;
     NSMutableArray<SGPBField *> *kept = [NSMutableArray array];
-    NSUInteger seen = 0, stopped = 0;
+    NSUInteger seen = 0, stopped = 0, hidden = 0;
     for (SGPBField *section in sections) {
         if (section.number != 1 || section.wire != 2) return nil;
         seen++;
-        if (adSection(section.payload)) stopped++;
+        if (ads && adSection(section.payload)) stopped++;
+        else if (home && SGRHomeHidesFeedSection(section.payload)) hidden++;
         else [kept addObject:section];
     }
-    SGAdBlockAddCounts(@"Feed sections", seen, stopped);
+    if (ads) SGAdBlockAddCounts(@"Feed sections", seen, stopped);
     if (kept.count == sections.count) return nil;
-    SGLog(@"dropped %lu of %lu feed sections", (unsigned long)(sections.count - kept.count), (unsigned long)sections.count);
+    SGLog(@"dropped %lu of %lu feed sections, %lu of them Home previews", (unsigned long)(sections.count - kept.count),
+          (unsigned long)sections.count, (unsigned long)hidden);
     container.payload = SGPBSerialize(kept);
     return SGPBSerialize(fields);
 }
