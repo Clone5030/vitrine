@@ -64,7 +64,10 @@ static NSString *trimmed(NSString *text) {
     UITableViewCell *_coverCell, *_restoreCell;
     UIButton *_coverButton;
     UIImage *_cover;            // the cover the row shows: the stored one, or the one just picked
+    NSData *_coverData;         // a picked one as it is stored
     SGCoverChange _coverChange;
+    NSUInteger _coverChoice;    // counts the choices of a cover, so a picture made for an older one is dropped
+    BOOL _makingCover;          // a picked one is being made, off the main thread; Save waits for it
     BOOL _hasStoredCover;
 }
 
@@ -167,7 +170,7 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (BOOL)isDirty {
-    if (_coverChange != SGCoverKept) return YES;
+    if (_coverChange != SGCoverKept || _makingCover) return YES;
     for (NSUInteger i = 0; i < _fields.count; i++) {
         if (![[self effectiveName:i] isEqualToString:_shown[fieldKeys()[i]] ?: @""]) return YES;
     }
@@ -184,7 +187,7 @@ static NSString *trimmed(NSString *text) {
 
 - (void)changed {
     BOOL dirty = self.isDirty;
-    self.navigationItem.rightBarButtonItem.enabled = dirty;
+    self.navigationItem.rightBarButtonItem.enabled = dirty && !_makingCover;
     // A swipe down then asks before the changes go (presentationControllerDidAttemptToDismiss:).
     self.modalInPresentation = dirty;
     BOOL restorable = self.differsFromFile;
@@ -221,7 +224,7 @@ static NSString *trimmed(NSString *text) {
     ]];
     if (_cover) {
         UIAction *remove = [UIAction actionWithTitle:@"Remove cover" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
-            [weakSelf useCover:nil];
+            [weakSelf useCover:nil data:nil];
         }];
         remove.attributes = UIMenuElementAttributesDestructive;
         [items addObject:remove];
@@ -231,11 +234,43 @@ static NSString *trimmed(NSString *text) {
 }
 
 // nil removes the cover: the stored one goes on Save, a picked one goes at once.
-- (void)useCover:(UIImage *)image {
+- (void)useCover:(UIImage *)image data:(NSData *)data {
+    _coverChoice++;
+    _makingCover = NO;
     _cover = image;
+    _coverData = data;
     _coverChange = image ? SGCoverPicked : _hasStoredCover ? SGCoverRemoved : SGCoverKept;
     [self showCover];
     [self changed];
+}
+
+// The picture `read` gives, made into a cover off the main thread, as it can be of any size.
+- (void)pickCover:(UIImage *(^)(void))read {
+    NSUInteger choice = ++_coverChoice;
+    _makingCover = YES;
+    [self changed];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *picked = read();
+        NSData *data = picked ? SGLocalFileCoverData(picked) : nil;
+        UIImage *cover = data ? [[UIImage imageWithData:data] imageByPreparingForDisplay] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (choice != self->_coverChoice) return;
+            if (cover) {
+                [self useCover:cover data:data];
+                return;
+            }
+            self->_makingCover = NO;
+            [self changed];
+            [self sayNotAnImage];
+        });
+    });
+}
+
+- (void)sayNotAnImage {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Not an image" message:@"Pick a JPEG, PNG or HEIC file."
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 #pragma mark - the actions
@@ -243,12 +278,12 @@ static NSString *trimmed(NSString *text) {
 - (void)restore {
     for (NSUInteger i = 0; i < _fields.count; i++) _fields[i].text = _tags[fieldKeys()[i]];
     [self.view endEditing:YES];
-    [self useCover:nil];
+    [self useCover:nil data:nil];
 }
 
 - (void)save {
     [self.view endEditing:YES];
-    SGLocalFileSaveEdit(_uri, self.names, _coverChange == SGCoverPicked ? _cover : nil, _coverChange != SGCoverRemoved);
+    SGLocalFileSaveEdit(_uri, self.names, _coverData, _coverChange != SGCoverRemoved);
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
@@ -291,7 +326,7 @@ static NSString *trimmed(NSString *text) {
 
 - (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> *)info {
     UIImage *image = info[UIImagePickerControllerOriginalImage];
-    if (image) [self useCover:image];
+    if (image) [self pickCover:^UIImage *{ return image; }];
     [picker dismissViewControllerAnimated:YES completion:nil];
 }
 
@@ -300,17 +335,13 @@ static NSString *trimmed(NSString *text) {
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    NSData *data = urls.firstObject ? [NSData dataWithContentsOfURL:urls.firstObject] : nil;
-    UIImage *image = data ? [UIImage imageWithData:data] : nil;
-    if (image) {
-        [self useCover:image];
-        return;
-    }
-    SGLog(@"local files: %@ is not an image", urls.firstObject.lastPathComponent);
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Not an image" message:@"Pick a JPEG, PNG or HEIC file."
-                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+    NSURL *url = urls.firstObject;
+    [self pickCover:^UIImage *{
+        NSData *data = url ? [NSData dataWithContentsOfURL:url] : nil;
+        UIImage *image = data ? [UIImage imageWithData:data] : nil;
+        if (!image) SGLog(@"local files: %@ is not an image", url.lastPathComponent);
+        return image;
+    }];
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)field {

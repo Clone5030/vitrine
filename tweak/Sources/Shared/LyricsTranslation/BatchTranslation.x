@@ -260,13 +260,15 @@ static void filterCandidateSongs(NSArray<NSString *> *trackIDs, NSString *target
         __block NSUInteger savedCount = 0;
         __block NSUInteger sameLangCount = 0;
         dispatch_group_t group = dispatch_group_create();
+        // Kept lines and a source's come in on main, where a language recognizer over each song's lines would hold it.
+        dispatch_queue_t checks = dispatch_queue_create("vitrine.batchtranslation.checks", DISPATCH_QUEUE_SERIAL);
         for (NSString *trackID in trackIDs) {
             if (skipSaved && SGLyricsHasSavedTranslation(trackID, targetLang)) {
                 savedCount++;
                 continue;
             }
             dispatch_group_enter(group);
-            fetchLyricsForTrack(trackID, headers, ^(NSArray<SGKaraokeLine *> *lines) {
+            fetchLyricsForTrack(trackID, headers, ^(NSArray<SGKaraokeLine *> *lines) { dispatch_async(checks, ^{
                 if (lines.count) {
                     BOOL hasActualWords = NO;
                     for (SGKaraokeLine *l in lines) {
@@ -280,18 +282,14 @@ static void filterCandidateSongs(NSArray<NSString *> *trackIDs, NSString *target
                             song.trackURI = [@"spotify:track:" stringByAppendingString:trackID];
                             song.lines = lines;
                             song.texts = textsOfLines(lines);
-                            @synchronized (candidates) {
-                                [candidates addObject:song];
-                            }
+                            [candidates addObject:song];
                         } else {
-                            @synchronized (candidates) {
-                                sameLangCount++;
-                            }
+                            sameLangCount++;
                         }
                     }
                 }
                 dispatch_group_leave(group);
-            });
+            }); });
         }
         dispatch_group_notify(group, dispatch_get_main_queue(), ^{
             completion(candidates, savedCount, sameLangCount);

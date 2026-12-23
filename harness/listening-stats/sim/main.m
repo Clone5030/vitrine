@@ -95,21 +95,21 @@ static UIDocumentPickerViewController *SGHarnessPicker;
 
 - (void)record {
     id<SGPlayerStateObserver> o = SGHarnessObserver;
-    NSUInteger before = SGListeningLog().plays.count;
+    __block NSUInteger before = 0;
+    [SGListeningLog() read:^(NSArray<SGPlay *> *plays) { before = plays.count; }];
     [o playerStateDidChange:state(@"spotify:track:long", @"Played Long", @"Recorder", 200, YES)];
     [self after:31 do:^{ [o playerStateDidChange:state(@"spotify:track:skip", @"Skipped", @"Recorder", 200, YES)]; }];
     [self after:36 do:^{ [o playerStateDidChange:state(@"spotify:track:paused", @"Paused Between", @"Recorder", 200, YES)]; }];
     [self after:46 do:^{ [o playerStateDidChange:state(@"spotify:track:paused", @"Paused Between", @"Recorder", 200, NO)]; }];
     [self after:56 do:^{ [o playerStateDidChange:state(@"spotify:track:paused", @"Paused Between", @"Recorder", 200, YES)]; }];
     [self after:81 do:^{ [o playerStateDidChange:state(nil, nil, nil, 0, NO)]; }];
-    [self after:82 do:^{
-        NSArray<SGPlay *> *plays = SGListeningLog().plays;
+    [self after:82 do:^{ [SGListeningLog() read:^(NSArray<SGPlay *> *plays) {
         NSLog(@"[harness] record: %lu new plays (expected 2: Played Long about 31 s, Paused Between about 35 s; timers run late by up to a few percent)", (unsigned long)(plays.count - before));
         for (SGPlay *p in [plays subarrayWithRange:NSMakeRange(before, plays.count - before)]) {
             NSLog(@"[harness] recorded %@ / %@ / %@ / %@, %lld ms", p.uri, p.title, p.artist, p.album, p.ms);
         }
         [self.table reloadData];
-    }];
+    }]; }];
 }
 
 // An extended export and a zip holding a basic one with one play the extended has and one it has not.
@@ -184,7 +184,7 @@ static UIDocumentPickerViewController *SGHarnessPicker;
         for (int i = 0; i < 9; i++) [plays addObject:play(now - 20 * day - i * 400, 240000, @"Angel", @"Massive Attack", @"Mezzanine")];
         for (int i = 0; i < 30; i++) [plays addObject:play(now - 200 * day - i * 400, 200000, @"Xtal", @"Aphex Twin", @"Selected Ambient Works 85-92")];
         [plays addObject:play(now - 500 * day, 3600000, @"A Very Long Title That Will Not Fit On One Line Of The Row", @"Someone With A Long Name", @"")];
-        NSLog(@"[harness] seeded %lu", (unsigned long)[SGListeningLog() merge:plays]);
+        [SGListeningLog() merge:plays then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
     } else if ([verb isEqualToString:@"record"]) {
         [self record];
     } else if ([verb isEqualToString:@"pick"]) {

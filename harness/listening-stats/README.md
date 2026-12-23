@@ -32,6 +32,8 @@ What the harness checks:
   at most 90 s apart. So a play the log already holds is not added again, a play present in both export shapes is
   added once, and importing the same files a second time adds nothing.
 - A log written to disk loads as the same plays.
+- A play recorded while the log is read, or while an import is merged, is in the log once, both as it is kept in
+  memory and in the file. A log erased during a read keeps only the plays recorded after.
 - The log written out as an extended history file (`SGExtendedHistoryJSON`) parses to the same plays, and
   importing that file adds nothing.
 - The top songs, artists and albums for the week, month and year before a fixed test date (`now` in `main.m`),
@@ -39,7 +41,8 @@ What the harness checks:
 
 The timings line gives, in milliseconds, how long 100,000 rows of extended history take in each stage: parsing
 the JSON, merging the plays into the log (and merging them again, when all are duplicates), loading the log from
-disk, and adding up the top lists. Nothing fails on these times. To see what a change costs, run the harness
+disk, and adding up the top lists. In the tweak none of it runs on the main thread, and a last line gives the
+longest the thread that asks was held. Nothing fails on these times. To see what a change costs, run the harness
 before and after it and compare them.
 
 ## The page and the recorder in the simulator (`sim/`)

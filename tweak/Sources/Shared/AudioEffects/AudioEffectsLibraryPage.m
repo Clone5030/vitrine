@@ -251,15 +251,21 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
         SGShowNotice(self, SGL(@"Not a file this effect takes"), [NSString stringWithFormat:SGL(@"Pick a %@ file."), extensionList(_kind)]);
         return;
     }
-    NSError *error = nil;
-    NSString *name = SGDSPImportFile(_kind, url, &error);
-    if (!name) {
-        SGShowNotice(self, SGL(@"Could not import the file"), error.localizedDescription);
-        return;
-    }
-    SGDSPSetString(fileKeyOf(_kind), name);
-    _files = SGDSPLibraryFiles(_kind);
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationFade];
+    // An impulse response can be many megabytes, so it is copied in off the main thread.
+    SGDSPFileKind kind = _kind;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *error = nil;
+        NSString *name = SGDSPImportFile(kind, url, &error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!name) {
+                SGShowNotice(self, SGL(@"Could not import the file"), error.localizedDescription);
+                return;
+            }
+            SGDSPSetString(fileKeyOf(kind), name);
+            self->_files = SGDSPLibraryFiles(kind);
+            [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationFade];
+        });
+    });
 }
 
 @end

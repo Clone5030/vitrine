@@ -179,7 +179,7 @@ static UIImage *likedArtwork(UIView *layout) {
 // address, only the artist's id in its link (spotify:user:<name>:collection:artist:<id>, on the page's host; simulator,
 // 9.2.10, 2026-12-22), and Spotify's public oEmbed answers an artist's link with the photo's address, with no login.
 static NSCache<NSString *, UIImage *> *sPhotos;
-static NSMutableSet<NSString *> *sPhotosAsked;                   // being downloaded
+static NSMutableSet<NSString *> *sPhotosAsked;                   // being read or downloaded
 static NSMutableDictionary<NSString *, NSDate *> *sPhotosFailed;
 static const NSTimeInterval kPhotoAge = 7 * 24 * 60 * 60;        // then the kept one is shown and a new one asked for
 
@@ -214,7 +214,6 @@ static NSURL *photoURL(NSData *json) {
 }
 
 static void askForPhoto(NSString *artist, NSString *path) {
-    [sPhotosAsked addObject:artist];
     void (^done)(UIImage *, NSData *) = ^(UIImage *image, NSData *data) {
         [sPhotosAsked removeObject:artist];
         sPhotosFailed[artist] = image ? nil : [NSDate date];
@@ -236,6 +235,24 @@ static void askForPhoto(NSString *artist, NSString *path) {
     }] resume];
 }
 
+// The photo kept from another time, read and decoded off the main thread; one there is none of, or an old one, is asked for.
+static void readPhoto(NSString *artist) {
+    [sPhotosAsked addObject:artist];
+    NSString *path = cachePath([NSString stringWithFormat:@"SGR-artists/%@.jpg", artist]);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *photo = [[UIImage imageWithContentsOfFile:path] imageByPreparingForDisplay];
+        NSDate *written = photo ? [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL].fileModificationDate : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (photo) {
+                [sPhotos setObject:photo forKey:artist];
+                SGRLikedSongsCoverChanged();
+            }
+            if (photo && -written.timeIntervalSinceNow <= kPhotoAge) [sPhotosAsked removeObject:artist];
+            else askForPhoto(artist, path);
+        });
+    });
+}
+
 // nil while the photo is on its way. Without one to be had, Liked Songs' picture.
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     NSString *artist = artistIDOf(root);
@@ -250,12 +267,7 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     NSDate *failed = sPhotosFailed[artist];
     BOOL asked = [sPhotosAsked containsObject:artist];
     if (!asked && (!failed || -failed.timeIntervalSinceNow > 60)) {
-        NSString *path = cachePath([NSString stringWithFormat:@"SGR-artists/%@.jpg", artist]);
-        photo = [UIImage imageWithContentsOfFile:path];
-        if (photo) [sPhotos setObject:photo forKey:artist];
-        NSDate *written = photo ? [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL].fileModificationDate : nil;
-        if (!photo || -written.timeIntervalSinceNow > kPhotoAge) askForPhoto(artist, path);
-        if (photo) return photo;
+        readPhoto(artist);
         asked = YES;
     }
     if (asked) waitForPicture(layout);

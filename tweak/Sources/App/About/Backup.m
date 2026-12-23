@@ -82,13 +82,26 @@ NSURL *SGWriteDiagnosticsFile(void) {
     return [text writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil] ? url : nil;
 }
 
-void SGShareDiagnostics(void) {
-    NSURL *url = SGWriteDiagnosticsFile();
-    if (!url) {
-        showAlert(SGL(@"Share diagnostics"), SGL(@"The diagnostics file could not be written."), nil);
-        return;
-    }
-    SGShareFile(url, nil);
+static BOOL sg_preparingDiagnostics;
+
+BOOL SGPreparingDiagnostics(void) {
+    return sg_preparingDiagnostics;
+}
+
+// The log is read off the main thread: a launch hours long has seconds of it.
+void SGShareDiagnostics(void (^changed)(void)) {
+    if (sg_preparingDiagnostics) return;
+    sg_preparingDiagnostics = YES;
+    changed();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *url = SGWriteDiagnosticsFile();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            sg_preparingDiagnostics = NO;
+            changed();
+            if (url) SGShareFile(url, nil);
+            else showAlert(SGL(@"Share diagnostics"), SGL(@"The diagnostics file could not be written."), nil);
+        });
+    });
 }
 
 static Class kindOf(id value) {

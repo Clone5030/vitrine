@@ -16,6 +16,7 @@ static NSString *SGDJCoverPath(void) {
 }
 static void SGDJDraw(UIView *holder);
 static NSDate *SGDJAsked;
+static BOOL SGDJDiskLoading, SGDJDiskChecked;
 // The DJ's own 9.1.90 card supplies this public cover URL (DJQueue's recorded image_url).
 // It fills a fresh cache without visiting Library or borrowing artwork from reused cells.
 static void SGDJLoad(void) {
@@ -37,6 +38,26 @@ static void SGDJLoad(void) {
             for (UIView *holder in SGDJHolders.allObjects) SGDJDraw(holder);
         });
     }] resume];
+}
+// The cover kept from another launch, read and decoded off the main thread; without one it is fetched.
+static void SGDJLoadFromDiskOrNetwork(void) {
+    if (SGDJDiskLoading) return;
+    if (SGDJDiskChecked) { SGDJLoad(); return; }
+    SGDJDiskLoading = YES;
+    NSString *path = SGDJCoverPath();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIImage *disk = [[UIImage imageWithContentsOfFile:path] imageByPreparingForDisplay];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGDJDiskLoading = NO;
+            SGDJDiskChecked = YES;
+            if (!disk) {
+                SGDJLoad();
+                return;
+            }
+            SGDJCover = disk;
+            for (UIView *holder in SGDJHolders.allObjects) SGDJDraw(holder);
+        });
+    });
 }
 static void SGDJDraw(UIView *holder) {
     UIView *row = SGDJArtworkEnclosingCard(holder);
@@ -65,10 +86,8 @@ static void SGDJDraw(UIView *holder) {
         [SGDJHolders addObject:holder];
         objc_setAssociatedObject(holder, &SGDJRegisteredHolderKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // Read the file only before the first download: it is written only after SGDJCover is set, so a later read finds nothing new.
-    if (!SGDJCover && !SGDJAsked) SGDJCover = [UIImage imageWithContentsOfFile:SGDJCoverPath()];
     if (!SGDJCover) {
-        SGDJLoad();
+        SGDJLoadFromDiskOrNetwork();
 
         return;
     }

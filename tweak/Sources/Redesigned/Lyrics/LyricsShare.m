@@ -153,14 +153,27 @@ UIImage *SGRLyricsCard(NSArray<NSString *> *lines, NSString *title, NSString *ar
     NSMutableArray<NSString *> *texts = [NSMutableArray array];
     for (SGKaraokeLine *line in [_lines objectsAtIndexes:_chosen]) [texts addObject:SGKaraokeLineText(line)];
     NSURL *file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"Lyrics.png"]];
-    NSError *error;
-    if (![UIImagePNGRepresentation(SGRLyricsCard(texts, _song, _artist, _cover, _ground)) writeToURL:file options:NSDataWritingAtomic error:&error]) {
-        SGShowNotice(self, SGL(@"Could not make the picture"), error.localizedDescription);
-        return;
-    }
-    SGLog(@"lyrics share: %lu lines, cover %@", (unsigned long)texts.count, _cover ? @"in" : @"none");
-    SGShareFile(file, ^(UIActivityType type, BOOL completed, NSArray *items, NSError *failed) {
-        if (completed) [self close];
+    NSString *song = _song, *artist = _artist;
+    UIImage *cover = _cover;
+    UIColor *ground = _ground;
+    // Nothing can be chosen or shared again until the picture is made, off the main thread.
+    UIView *page = self.navigationController.view;
+    page.userInteractionEnabled = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *error;
+        BOOL written = [UIImagePNGRepresentation(SGRLyricsCard(texts, song, artist, cover, ground)) writeToURL:file options:NSDataWritingAtomic error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            page.userInteractionEnabled = YES;
+            if (!page.window) return;   // pulled down meanwhile
+            if (!written) {
+                SGShowNotice(self, SGL(@"Could not make the picture"), error.localizedDescription);
+                return;
+            }
+            SGLog(@"lyrics share: %lu lines, cover %@", (unsigned long)texts.count, cover ? @"in" : @"none");
+            SGShareFile(file, ^(UIActivityType type, BOOL completed, NSArray *items, NSError *failed) {
+                if (completed) [self close];
+            });
+        });
     });
 }
 

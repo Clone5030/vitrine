@@ -27,7 +27,7 @@ int main(void) {
         CHECK(!SGLocalFileLyricsKey(@"spotify:track:4uLU6hMCjMI75M1A2tKUQC"));
 
         // A cover alone keeps the key: no rename, so the lyrics stay where they are.
-        SGLocalFileSaveEdit(uri, @{@"title": @"One More Time: Remix", @"artist": @"", @"album": @"Discovery"}, square(), YES);
+        SGLocalFileSaveEdit(uri, @{@"title": @"One More Time: Remix", @"artist": @"", @"album": @"Discovery"}, SGLocalFileCoverData(square()), YES);
         NSDictionary *edit = SGLocalFileEditFor(uri);
         CHECK(edit[@"cover"] && !edit[@"number"] && !edit[@"title"]);
         CHECK([SGLocalFileLyricsKey(uri) isEqualToString:uri]);
@@ -49,7 +49,7 @@ int main(void) {
         [NSThread sleepForTimeInterval:0.01];
         SGLocalFileSaveEdit(uri, @{@"title": @"One More Time ", @"artist": @"Daft Punk"}, nil, YES);
         CHECK([SGLocalFileLyricsKey(uri) isEqualToString:renamed]);
-        SGLocalFileSaveEdit(uri, @{@"title": @"One More Time"}, square(), YES);
+        SGLocalFileSaveEdit(uri, @{@"title": @"One More Time"}, SGLocalFileCoverData(square()), YES);
         CHECK([SGLocalFileLyricsKey(uri) isEqualToString:renamed]);
         CHECK(![NSFileManager.defaultManager fileExistsAtPath:cover]);
         cover = SGLocalFileCoverPath(SGLocalFileEditFor(uri));

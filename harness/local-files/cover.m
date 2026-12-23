@@ -76,7 +76,7 @@ int main(void) { @autoreleasepool {
         CHECK(resolve(fallback).CGImage);
         center.nowPlayingInfo = nil;
         SGTestLocalTrack *edited = track(@{@"image_url": @"cover.jpg"});
-        SGLocalFileSaveEdit(edited.URI.absoluteString, @{}, image, YES);
+        SGLocalFileSaveEdit(edited.URI.absoluteString, @{}, SGLocalFileCoverData(image), YES);
         CHECK(!resolve(edited));
         SGLocalFileSaveEdit(edited.URI.absoluteString, @{}, nil, NO);
         SGTestLocalTrack *remote = track(@{@"image_url": @"cover.jpg"});

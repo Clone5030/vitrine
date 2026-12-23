@@ -141,7 +141,7 @@ NSString *SGLocalFileCoverInURL(NSString *url) {
     return path;
 }
 
-static NSString *writeCover(UIImage *image) {
+NSData *SGLocalFileCoverData(UIImage *image) {
     CGFloat scale = MIN(1, kCoverSide / MAX(image.size.width, image.size.height));
     CGSize size = CGSizeMake(round(image.size.width * scale), round(image.size.height * scale));
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
@@ -150,11 +150,14 @@ static NSString *writeCover(UIImage *image) {
     UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [image drawInRect:(CGRect){CGPointZero, size}];
     }];
-    NSData *data = UIImageJPEGRepresentation(drawn, 0.9);
+    return UIImageJPEGRepresentation(drawn, 0.9);
+}
+
+static NSString *writeCover(NSData *data) {
     NSString *name = [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"jpg"];
     NSError *error = nil;
     [NSFileManager.defaultManager createDirectoryAtPath:SGLocalFileCoversDirectory() withIntermediateDirectories:YES attributes:nil error:&error];
-    if (!data || ![data writeToFile:[SGLocalFileCoversDirectory() stringByAppendingPathComponent:name] options:NSDataWritingAtomic error:&error]) {
+    if (![data writeToFile:[SGLocalFileCoversDirectory() stringByAppendingPathComponent:name] options:NSDataWritingAtomic error:&error]) {
         SGLog(@"local files: the cover was not written: %@", error);
         return nil;
     }
@@ -165,7 +168,7 @@ static void changed(NSString *uri) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGLocalFileEditsDidChangeNotification object:uri];
 }
 
-void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *names, UIImage *cover, BOOL keepCover) {
+void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *names, NSData *cover, BOOL keepCover) {
     if (!SGLocalFileIs(uri)) return;
     NSDictionary *tags = SGLocalFileTags(uri), *old = SGLocalFileEditFor(uri);
     NSMutableDictionary<NSString *, id> *edit = [NSMutableDictionary dictionary];

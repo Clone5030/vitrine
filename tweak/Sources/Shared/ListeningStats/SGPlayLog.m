@@ -203,59 +203,72 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
 
 @implementation SGPlayLog {
     NSString *_path;
-    NSMutableArray<SGPlay *> *_plays;
-    dispatch_queue_t _writeQueue;
+    NSMutableArray<SGPlay *> *_plays;   // _queue's alone, nil until withPlays or merge needs them
+    dispatch_queue_t _queue;
 }
 
 - (instancetype)initWithPath:(NSString *)path {
     if ((self = [super init])) {
         _path = [path copy];
-        _writeQueue = dispatch_queue_create("vitrine.listeningstats.log",
-                                            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+        // The page waits on it.
+        _queue = dispatch_queue_create("vitrine.listeningstats.log",
+                                       dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
     }
     return self;
 }
 
-- (NSArray<SGPlay *> *)plays {
-    if (_plays) return _plays;
-    dispatch_sync(_writeQueue, ^{});
-    _plays = playsAt(_path);
+// On _queue.
+- (NSMutableArray<SGPlay *> *)keptPlays {
+    if (!_plays) _plays = playsAt(_path);
     return _plays;
 }
 
+- (void)withPlays:(void (^)(NSArray<SGPlay *> *plays))use {
+    dispatch_async(_queue, ^{ use([self keptPlays]); });
+}
+
 - (void)read:(void (^)(NSArray<SGPlay *> *plays))done {
-    NSString *path = _path;
-    dispatch_async(_writeQueue, ^{
-        NSArray<SGPlay *> *plays = playsAt(path);
+    dispatch_async(_queue, ^{
+        NSArray<SGPlay *> *plays = self->_plays ? [self->_plays copy] : playsAt(self->_path);
         dispatch_async(dispatch_get_main_queue(), ^{ done(plays); });
     });
 }
 
+// On _queue.
 - (void)appendText:(NSString *)text {
-    if (!text.length) return;
-    NSString *path = _path;
-    dispatch_async(_writeQueue, ^{
-        [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-        FILE *file = fopen(path.fileSystemRepresentation, "a");
-        if (!file) return;
-        fputs(text.UTF8String, file);
-        fclose(file);
-    });
+    [NSFileManager.defaultManager createDirectoryAtPath:_path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    FILE *file = fopen(_path.fileSystemRepresentation, "a");
+    if (!file) return;
+    fputs(text.UTF8String, file);
+    fclose(file);
 }
 
 - (void)flush {
-    dispatch_sync(_writeQueue, ^{});
+    dispatch_sync(_queue, ^{});
 }
 
-// Not loaded for it: a play ending should not read the whole log on the main thread.
+// Not loaded for it: a play ending should not read the whole log.
 - (void)record:(SGPlay *)play {
-    [_plays addObject:play];
-    [self appendText:lineOf(play)];
+    _changes++;
+    dispatch_async(_queue, ^{
+        [self->_plays addObject:play];
+        [self appendText:lineOf(play)];
+    });
 }
 
-- (NSUInteger)merge:(NSArray<SGPlay *> *)incoming {
+- (void)merge:(NSArray<SGPlay *> *)incoming then:(void (^)(NSUInteger added))done {
+    _changes++;
+    dispatch_async(_queue, ^{
+        NSUInteger added = [self mergeNow:incoming];
+        dispatch_async(dispatch_get_main_queue(), ^{ done(added); });
+    });
+}
+
+// On _queue.
+- (NSUInteger)mergeNow:(NSArray<SGPlay *> *)incoming {
+    NSMutableArray<SGPlay *> *plays = [self keptPlays];
     NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *ends = [NSMutableDictionary dictionary];
-    for (SGPlay *play in self.plays) {
+    for (SGPlay *play in plays) {
         NSString *key = keyOf(play);
         if (!ends[key]) ends[key] = [NSMutableArray array];
         [ends[key] addObject:@(play.end)];
@@ -272,7 +285,7 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
         [ends[key] addObject:@(play.end)];
         [added addObject:play];
     }
-    [_plays addObjectsFromArray:added];
+    [plays addObjectsFromArray:added];
     if (added.count) {
         NSMutableString *text = [NSMutableString string];
         for (SGPlay *play in added) [text appendString:lineOf(play)];
@@ -282,15 +295,15 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
 }
 
 - (void)erase {
-    NSString *path = _path;
-    dispatch_async(_writeQueue, ^{
-        [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    _changes++;
+    dispatch_async(_queue, ^{
+        [NSFileManager.defaultManager removeItemAtPath:self->_path error:nil];
+        self->_plays = [NSMutableArray array];
     });
-    _plays = [NSMutableArray array];
 }
 
 - (void)forget {
-    _plays = nil;
+    dispatch_async(_queue, ^{ self->_plays = nil; });
 }
 
 @end

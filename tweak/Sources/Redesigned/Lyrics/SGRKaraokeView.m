@@ -247,7 +247,10 @@ static BOOL hasWords(SGKaraokeLine *line) {
     BOOL _untranslated;   // whether a line with words has no translation, which a translator can fill in
     SGTranslationSource *_saved;   // who made the song's saved translation and when, nil with none saved
     NSString *_savedLanguage;      // the language of that saved file: the setting can change while the lyrics are open
-    BOOL _foreign;        // whether the song is in a language other than the one translations are asked in
+    BOOL _foreign;        // whether the song is in a language other than the one translations are asked in, as last read
+    NSArray<SGKaraokeLine *> *_foreignLines;   // the lines and the language _foreign was last asked for (readLanguage)
+    NSString *_foreignLanguage;
+    BOOL _awaitsLanguage; // no answer in that language yet, so the button waits rather than turn from one thing into another
     NSArray<SGKaraokeLine *> *_passedOver;   // lines kept for the song that changed nothing here, not looked at again
     UIView *_extrasBox;   // the Kit's glass and _extras over it, which holds none, so its alpha can fade
     UIButton *_extras;
@@ -916,7 +919,6 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _plain = SGKaraokeLinesTiming(_lines) == SGKaraokeTimingNone;
     _savedLanguage = SGLyricsTranslationTarget();
     _saved = _sample ? nil : SGLyricsSyncSavedTranslation(_track, _savedLanguage, _lines);
-    _foreign = SGKaraokeInAnotherLanguage(_lines, _savedLanguage);
     NSInteger sungTo = 0;   // the top of the song counts as where the singing before the first line ends
     for (NSUInteger i = 0; i < count; i++) {
         SGKaraokeLine *line = _lines[i];
@@ -941,8 +943,35 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _hasTranslation = _hasTranslation || line.translation.length;
         _untranslated = _untranslated || (!line.translation.length && hasWords(line));
     }
+    [self readLanguage];
     [self offerExtras];
     [self askMeanings];
+}
+
+// Whether the song is in another language, for offerExtras: a recognizer reads every line, so off the main thread
+// (it reads only the lines' words, which never change once made), and only when the answer decides the offer. The
+// same lines are not read again, and the last answer stands while lines that came in for the song are read.
+- (void)readLanguage {
+    if (_sample || !_untranslated || SGHidden(SGKeyLyricsTranslateEverySong)) return;
+    NSArray<SGKaraokeLine *> *lines = _lines;
+    NSString *language = _savedLanguage;
+    BOOL sameLanguage = [language isEqualToString:_foreignLanguage];
+    if (lines == _foreignLines && sameLanguage) return;
+    if (!sameLanguage) {
+        _foreign = NO;
+        _awaitsLanguage = YES;
+    }
+    _foreignLines = lines;
+    _foreignLanguage = language;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL foreign = SGKaraokeInAnotherLanguage(lines, language);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (lines != self->_foreignLines || language != self->_foreignLanguage) return;
+            self->_foreign = foreign;
+            self->_awaitsLanguage = NO;
+            [self offerExtras];
+        });
+    });
 }
 
 // Measures the song for the width and, once that is in, places it; Spotify's own lines stay in view
@@ -1149,7 +1178,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         [items addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[share]]];
     }
     _extras.menu = sharesOnly ? nil : [UIMenu menuWithChildren:items];
-    _extrasBox.hidden = NO;
+    _extrasBox.hidden = _awaitsLanguage;
     [self setNeedsLayout];
 }
 
@@ -1217,6 +1246,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 
 - (void)dropLines {
     _lines = nil;
+    _foreign = NO;
+    _foreignLines = nil;
+    _foreignLanguage = nil;
+    _awaitsLanguage = NO;
     _passedOver = nil;
     _builtWidth = 0;
     _seekAt = 0;   // a tap's hold is on the old song's time

@@ -15,8 +15,12 @@ __attribute__((visibility("default"))) BOOL SAPOfflineLyricsPatched(void) { retu
 static BOOL entityURI(NSString *uri, NSString *kind) {
     NSString *prefix = [NSString stringWithFormat:@"spotify:%@:", kind];
     if (![uri isKindOfClass:NSString.class] || ![uri hasPrefix:prefix] || uri.length != prefix.length + 22) return NO;
-    NSCharacterSet *invalid = [NSCharacterSet characterSetWithCharactersInString:
-        @"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"].invertedSet;
+    static NSCharacterSet *invalid;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        invalid = [NSCharacterSet characterSetWithCharactersInString:
+            @"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"].invertedSet;
+    });
     return [[uri substringFromIndex:prefix.length] rangeOfCharacterFromSet:invalid].location == NSNotFound;
 }
 
