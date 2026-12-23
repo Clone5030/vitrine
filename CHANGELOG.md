@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.0.0-beta.26](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.25...v1.0.0-beta.26) (2026-12-23)
+
+
+### Features
+
+* **dj:** why a set plays, and more, less and back ([#509](https://github.com/My-Name-Is-Jeff/vitrine/issues/509)) ([ad93487](https://github.com/My-Name-Is-Jeff/vitrine/commit/ad934875c1da8769174e97a62411d68a0ab1b2d5))
+* **gestures:** a start page, and double taps and holds on the tabs ([#510](https://github.com/My-Name-Is-Jeff/vitrine/issues/510)) ([9348f1b](https://github.com/My-Name-Is-Jeff/vitrine/commit/9348f1b765d7b48cb23387de07385e06431670aa))
+* **karaoke:** Combined, the best voice removal with a level for each instrument ([#507](https://github.com/My-Name-Is-Jeff/vitrine/issues/507)) ([fb9197b](https://github.com/My-Name-Is-Jeff/vitrine/commit/fb9197bcf1aa3494d41ed9b3de2005dbff0af7cf))
+* **language:** add Polish, and translate settings text that stayed English ([#501](https://github.com/My-Name-Is-Jeff/vitrine/issues/501)) ([a6ce831](https://github.com/My-Name-Is-Jeff/vitrine/commit/a6ce8317d41a4df3645f36bb5385583a66e7b122))
+* **library:** Liked Songs' colors show on its cover everywhere in the app ([#500](https://github.com/My-Name-Is-Jeff/vitrine/issues/500)) ([551b72a](https://github.com/My-Name-Is-Jeff/vitrine/commit/551b72aef2122f139c10833d46b7fbbc9b381507))
+* **lyrics:** furigana over the kanji of Japanese lyrics ([#508](https://github.com/My-Name-Is-Jeff/vitrine/issues/508)) ([fb1232d](https://github.com/My-Name-Is-Jeff/vitrine/commit/fb1232dc42cf80082db49dc14645e028e8ad6455))
+* player backgrounds as a scrolling row of swatches ([#504](https://github.com/My-Name-Is-Jeff/vitrine/issues/504)) ([c8e80f6](https://github.com/My-Name-Is-Jeff/vitrine/commit/c8e80f6fdaec3d9790cdb2ec32e4673d01600a26))
+* **player:** a speed for each song and a lyrics delay for each output ([#511](https://github.com/My-Name-Is-Jeff/vitrine/issues/511)) ([b77adb5](https://github.com/My-Name-Is-Jeff/vitrine/commit/b77adb58fa3e120eb7ed3b012bc5e9c429c29eba))
+* **settings:** app icons in a scrolling strip, each over its name ([#499](https://github.com/My-Name-Is-Jeff/vitrine/issues/499)) ([a83b99f](https://github.com/My-Name-Is-Jeff/vitrine/commit/a83b99f3956a2f34b16f9206cd45ad1ca6db72e4))
+
+
+### Fixes
+
+* a setting that needs a restart no longer brings up an alert ([#502](https://github.com/My-Name-Is-Jeff/vitrine/issues/502)) ([6841726](https://github.com/My-Name-Is-Jeff/vitrine/commit/684172685d45163701101ea2d111b1daf004f374))
+* account changes, long lyrics words, font import and four screen bugs ([#516](https://github.com/My-Name-Is-Jeff/vitrine/issues/516)) ([c179783](https://github.com/My-Name-Is-Jeff/vitrine/commit/c179783feb30ac9570b4415f94fd61df1a9c34b8))
+* clearer names on the newest screens, and a translated speed panel ([#513](https://github.com/My-Name-Is-Jeff/vitrine/issues/513)) ([c6b8a4e](https://github.com/My-Name-Is-Jeff/vitrine/commit/c6b8a4e5b89c37c0433ede1d0fc28cb82cafbf0f))
+* **home:** Spotify no longer crashes as Home refreshes ([#520](https://github.com/My-Name-Is-Jeff/vitrine/issues/520)) ([8cc276f](https://github.com/My-Name-Is-Jeff/vitrine/commit/8cc276f9e58cd7587638c11ca392a466d1584de0))
+* lossless quality, broken audio effects, bass boost, haptics and an empty Live Activity ([#517](https://github.com/My-Name-Is-Jeff/vitrine/issues/517)) ([d6a5f10](https://github.com/My-Name-Is-Jeff/vitrine/commit/d6a5f10c2c883023db304177a81e4fd8825ac4b0))
+* lyrics on slow connections ([#518](https://github.com/My-Name-Is-Jeff/vitrine/issues/518)) ([70ebaff](https://github.com/My-Name-Is-Jeff/vitrine/commit/70ebaff6a37400d599f30ebca895a26e532131a2))
+* the lyrics fade in and out under a player style ([#505](https://github.com/My-Name-Is-Jeff/vitrine/issues/505)) ([02414ea](https://github.com/My-Name-Is-Jeff/vitrine/commit/02414eaa0f3e17bdc5af9d7a0f40e72e6217ea7e))
+
+
+### Performance
+
+* slow work no longer holds the app ([#515](https://github.com/My-Name-Is-Jeff/vitrine/issues/515)) ([2d754d3](https://github.com/My-Name-Is-Jeff/vitrine/commit/2d754d381b5fae7886c5d088d79fa72a246767c6))
+
 ## [1.0.0-beta.25](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.24...v1.0.0-beta.25) (2026-12-23)
 
 
