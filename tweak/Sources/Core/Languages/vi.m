@@ -966,6 +966,8 @@ const char *const SGLanguage_vi[] = {
     "Reverb", "Reverb",
     "Rock", "Rock",
     "Romanized lyrics", "Lời bài hát chữ Latin",
+    "Furigana", "Furigana",
+    "Small hiragana over the kanji in Japanese lyrics", "Hiragana nhỏ phía trên kanji trong lời bài hát tiếng Nhật",
     "Room", "Không gian",
     "Rounded square", "Hình vuông bo góc",
     "Running at %@ kHz, %.1f%% load", "Đang chạy ở %@ kHz, tải %.1f%%",

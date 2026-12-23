@@ -967,6 +967,8 @@ const char *const SGLanguage_ru[] = {
     "Reverb", "Реверберация",
     "Rock", "Рок",
     "Romanized lyrics", "Транслитерация текста",
+    "Furigana", "Фуригана",
+    "Small hiragana over the kanji in Japanese lyrics", "Мелкая хирагана над кандзи в японских текстах",
     "Room", "Комната",
     "Rounded square", "Скруглённый квадрат",
     "Running at %@ kHz, %.1f%% load", "Частота %@ кГц, нагрузка %.1f%%",

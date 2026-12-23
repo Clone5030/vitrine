@@ -65,6 +65,9 @@ BOOL SGKaraokeAlignsRight(SGKaraokeLine *line);
 @property (nonatomic) BOOL backingOnCue;
 // The line's own words that rhyme, each with its color's number (Lyrics.h's SGLyricsRhymes); nil for none marked.
 @property (nonatomic, strong) NSMapTable<SGKaraokeWord *, NSNumber *> *rhymes;
+// How each line's kanji read, set small over them (Lyrics.h's SGLyricsFurigana); nil for none shown. A row with a reading
+// is taller by it, so this is set before the lines are measured.
+@property (nonatomic, strong) NSMapTable<SGKaraokeLine *, NSArray<SGLyricsReading *> *> *readings;
 - (instancetype)initWithSize:(CGFloat)size order:(NSArray<NSNumber *> *)order pronunciation:(BOOL)pronunciation translation:(BOOL)translation
                    romanised:(BOOL)romanised;
 @end

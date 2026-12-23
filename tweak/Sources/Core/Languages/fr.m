@@ -966,6 +966,8 @@ const char *const SGLanguage_fr[] = {
     "Reverb", "Réverbération",
     "Rock", "Rock",
     "Romanized lyrics", "Paroles romanisées",
+    "Furigana", "Furigana",
+    "Small hiragana over the kanji in Japanese lyrics", "De petits hiragana au-dessus des kanji dans les paroles japonaises",
     "Room", "Salle",
     "Rounded square", "Carré arrondi",
     "Running at %@ kHz, %.1f%% load", "Fonctionne à %@ kHz, charge de %.1f%%",

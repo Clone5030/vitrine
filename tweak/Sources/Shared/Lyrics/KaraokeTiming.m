@@ -1,6 +1,26 @@
 #import "Lyrics.h"
 
+// Some sources write a kanji with the code point of the radical that looks like it (⼼ U+2F3C for 心 U+5FC3) or of its
+// compatibility twin, which no dictionary, tokenizer or saved text knows: the ordinary kanji, one character for one.
+// The radicals with none by Unicode's own mapping, nearly all of the supplement at U+2E80, stay as they are.
+static NSString *ordinaryKanji(NSString *text) {
+    NSMutableString *folded = nil;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (!((c >= 0x2E80 && c <= 0x2FDF) || (c >= 0xF900 && c <= 0xFAFF))) continue;
+        NSString *kanji = [NSString stringWithCharacters:&c length:1].precomposedStringWithCompatibilityMapping;
+        if (kanji.length != 1) continue;   // a few of the twins stand for one outside the BMP
+        folded = folded ?: [text mutableCopy];
+        [folded replaceCharactersInRange:NSMakeRange(i, 1) withString:kanji];
+    }
+    return folded ?: text;
+}
+
 @implementation SGKaraokeWord
+// Every source's lines, and their pronunciations, are made of these, so nothing that reads a line's text meets the others.
+- (void)setText:(NSString *)text {
+    _text = [ordinaryKanji(text) copy];
+}
 @end
 
 @implementation SGKaraokeLine
@@ -168,6 +188,7 @@ static NSCharacterSet *unspacedScript(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         NSMutableCharacterSet *building = [NSMutableCharacterSet new];
+        [building addCharactersInRange:NSMakeRange(0x2E80, 0x160)];   // radicals, which stand in for ideographs
         [building addCharactersInRange:NSMakeRange(0x3000, 0x40)];    // CJK punctuation
         [building addCharactersInRange:NSMakeRange(0x3040, 0xC0)];    // hiragana and katakana
         [building addCharactersInRange:NSMakeRange(0x3400, 0x9C0)];   // ideographs, extension A

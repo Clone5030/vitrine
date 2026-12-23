@@ -966,6 +966,8 @@ const char *const SGLanguage_ko[] = {
     "Reverb", "리버브",
     "Rock", "록",
     "Romanized lyrics", "로마자 가사",
+    "Furigana", "후리가나",
+    "Small hiragana over the kanji in Japanese lyrics", "일본어 가사의 한자 위에 작은 히라가나 표시",
     "Room", "공간",
     "Rounded square", "둥근 사각형",
     "Running at %@ kHz, %.1f%% load", "%@ kHz로 실행 중, 부하 %.1f%%",

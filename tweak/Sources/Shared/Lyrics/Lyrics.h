@@ -20,6 +20,7 @@ SGModRow *SGLyricsTranslationLanguageRow(void);
 SGModRow *SGLyricsWordTimingRow(void);
 SGModRow *SGLyricsRomanisedRow(void);
 SGModRow *SGLyricsRomanisedReplaceRow(void);
+SGModRow *SGLyricsFuriganaRow(void);
 SGModRow *SGLyricsRhymesRow(void);
 SGModRow *SGLyricsDelayRow(void);
 
@@ -42,6 +43,19 @@ NSString *SGLyricsRomanised(NSString *text, BOOL japanese);
 SGKaraokeLine *SGLyricsRomanisedLine(SGKaraokeLine *line, BOOL japanese);
 // Whether any of the lines has kana in it.
 BOOL SGLyricsLooksJapanese(NSArray<SGKaraokeLine *> *lines);
+
+// Small hiragana over the kanji of a Japanese song's lines, for how they read. Off by default. Only the redesign's lyrics
+// view draws it, and it applies at once: the switch posts the notification above.
+#define SGKeyLyricsFurigana @"spotifyglass.lyricsFurigana"
+// How one run of kanji reads.
+@interface SGLyricsReading : NSObject
+@property (nonatomic) NSRange range;            // the kanji, in the line's SGKaraokeLineText
+@property (nonatomic, copy) NSString *text;     // in hiragana
+@end
+// Furigana.m: the readings of each line and backing row that has kanji, in order; nil for a song that is not Japanese,
+// told by its share of kana. From the source's pronunciation where the line has one that fits it, else the system's
+// tokenizer. Offline, safe off the main thread, where it belongs, and kept on each line.
+NSMapTable<SGKaraokeLine *, NSArray<SGLyricsReading *> *> *SGLyricsFurigana(NSArray<SGKaraokeLine *> *lines);
 
 // Rhyming words of English lyrics share a color, on a chip of it. Off by default. Only the redesign's lyrics view
 // draws it, and it applies at once: the switch posts the notification above.

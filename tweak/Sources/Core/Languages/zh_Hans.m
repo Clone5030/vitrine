@@ -966,6 +966,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Reverb", "混响",
     "Rock", "摇滚",
     "Romanized lyrics", "罗马字歌词",
+    "Furigana", "振假名",
+    "Small hiragana over the kanji in Japanese lyrics", "在日语歌词的汉字上方显示小号平假名",
     "Room", "空间",
     "Rounded square", "圆角方形",
     "Running at %@ kHz, %.1f%% load", "运行于 %@ kHz，负载 %.1f%%",

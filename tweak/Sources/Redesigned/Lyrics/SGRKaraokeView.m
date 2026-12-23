@@ -962,13 +962,14 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     }];
 }
 
-// Measures the song in the style, and finds its rhymes, off the main thread, then hands the answer over.
+// Measures the song in the style, and finds its rhymes and its kanji's readings, off the main thread, then hands the answer over.
 - (void)measure:(SGKaraokeStyle *)style then:(void (^)(NSArray<NSNumber *> *tops, NSArray<NSNumber *> *rooms))done {
     NSArray<SGKaraokeLine *> *lines = _lines;
     CGFloat width = _builtWidth - 2 * _margin, gap = _lineGap;
     NSUInteger build = _build;
-    BOOL rhyming = SGFlag(SGKeyLyricsRhymes, NO);
+    BOOL rhyming = SGFlag(SGKeyLyricsRhymes, NO), furigana = SGFlag(SGKeyLyricsFurigana, NO);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+        if (furigana) style.readings = SGLyricsFurigana(lines);   // before the measuring: a row under readings is taller
         NSArray<NSNumber *> *rooms;
         NSArray<NSNumber *> *tops = SGKaraokeLineTops(lines, width, style, gap, &rooms);
         if (rhyming) style.rhymes = SGLyricsRhymes(lines);

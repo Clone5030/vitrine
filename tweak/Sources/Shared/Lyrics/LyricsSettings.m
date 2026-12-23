@@ -84,6 +84,10 @@ SGModRow *SGLyricsRomanisedReplaceRow(void) {
     return redrawsLyrics(row);
 }
 
+SGModRow *SGLyricsFuriganaRow(void) {
+    return redrawsLyrics(SGOptionRow(@"Furigana", @"Small hiragana over the kanji in Japanese lyrics", SGKeyLyricsFurigana));
+}
+
 SGModRow *SGLyricsRhymesRow(void) {
     return redrawsLyrics(SGOptionRow(@"Highlight rhymes", @"Rhyming words in English lyrics share a color", SGKeyLyricsRhymes));
 }
