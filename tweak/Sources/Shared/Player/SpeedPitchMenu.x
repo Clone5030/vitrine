@@ -23,6 +23,9 @@
 // Under the redesign, with the player's background Fluid or Animated, a row under the block switches
 // Animated artwork (SpeedPitch.h), which the redesign's PlayerMotion.x defines.
 //
+// Under both, for a song with timed lyrics, a row starts them in Picture in Picture (Shared/LyricsPiP) and closes the
+// sheet.
+//
 // The redesign shows the player's sheet as the system menu, with speed, pitch, reverb and Animated artwork
 // as items of its own (Redesigned/Player/PlayerMenu.m), so the block stays out of a sheet shown that way
 // and comes in only if the sheet itself is shown after all (SGPlayerMenuReplaced).
@@ -32,6 +35,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "SpeedPitch.h"
 
@@ -92,6 +96,7 @@ static const float kMaxPitch = 12;
 static const NSTimeInterval kSpeedInterval = 0.05;
 
 static NSTimeInterval sg_moreTappedAt;
+static BOOL sg_offersPiP;   // the sheet up has the lyrics' row, decided as its block is made
 static BOOL sg_open;
 static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
 
@@ -118,6 +123,7 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
     UIImageView *_animatedIcon;
     UILabel *_animatedName;
     UISwitch *_animated;
+    UIControl *_pipRow;
     UIButton *_sponsorBlock;
     float _shownSpeed, _shownPitch, _shownReverb;
     NSTimeInterval _speedSentAt;
@@ -208,8 +214,8 @@ static void placeTick(UISlider *slider) {
 
     _row = [UIControl new];
     [_row addTarget:self action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside];
-    [_row addTarget:self action:@selector(rowHighlight) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
-    [_row addTarget:self action:@selector(rowUnhighlight) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    [_row addTarget:self action:@selector(rowHighlight:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+    [_row addTarget:self action:@selector(rowUnhighlight:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
     _row.isAccessibilityElement = YES;
     _row.accessibilityTraits = UIAccessibilityTraitButton;
     [self addSubview:_row];
@@ -266,6 +272,26 @@ static void placeTick(UISlider *slider) {
         [self addSubview:_animatedRow];
     }
 
+    if (sg_offersPiP) {
+        UIAction *action = SGLyricsPiPAction();
+        _pipRow = [[UIControl alloc] initWithFrame:CGRectMake(0, 0, frame.size.width, kRowHeight)];
+        [_pipRow addTarget:self action:@selector(startPiP) forControlEvents:UIControlEventTouchUpInside];
+        [_pipRow addTarget:self action:@selector(rowHighlight:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+        [_pipRow addTarget:self action:@selector(rowUnhighlight:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+        _pipRow.isAccessibilityElement = YES;
+        _pipRow.accessibilityTraits = UIAccessibilityTraitButton;
+        _pipRow.accessibilityLabel = action.title;
+        UIImageView *icon = [[UIImageView alloc] initWithImage:paintedSymbol(@"pip", 18, UIImageSymbolWeightRegular, secondary())];
+        icon.contentMode = UIViewContentModeCenter;
+        icon.frame = CGRectMake(kSideMargin, (kRowHeight - 24) / 2, 24, 24);
+        UILabel *name = makeLabel(font(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryExtraLarge), primary());
+        name.text = action.title;
+        name.frame = CGRectMake(2 * kSideMargin + 24, 0, MAX(0, frame.size.width - 3 * kSideMargin - 24), kRowHeight);
+        name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        for (UIView *view in @[icon, name]) [_pipRow addSubview:view];
+        [self addSubview:_pipRow];
+    }
+
     // An episode's sheet, with SponsorBlock's submit and vote on.
     if (SGSponsorBlockContributeAvailable()) {
         UIButtonConfiguration *configuration = UIButtonConfiguration.plainButtonConfiguration;
@@ -287,7 +313,8 @@ static void placeTick(UISlider *slider) {
 
 + (CGFloat)heightOpen:(BOOL)open {
     return kRowHeight + (open ? 3 * kSliderBlockHeight + kSwitchRowHeight + kPanelBottom : 0)
-         + (SGPlayerMenuOffersAnimatedArtwork() ? kRowHeight : 0) + (SGSponsorBlockContributeAvailable() ? kRowHeight : 0);
+         + (SGPlayerMenuOffersAnimatedArtwork() ? kRowHeight : 0)
+         + (SGSponsorBlockContributeAvailable() ? kRowHeight : 0) + (sg_offersPiP ? kRowHeight : 0);
 }
 
 // Set after init, which drew the values for the sheet's closed block: drawn again open.
@@ -310,7 +337,7 @@ static void placeTick(UISlider *slider) {
     _summary.frame = CGRectMake(summaryX, 0, MAX(0, CGRectGetMinX(_chevron.frame) - kGrid - summaryX), kRowHeight);
 
     _row.hidden = self.panelOnly;
-    _animatedRow.hidden = self.panelOnly;
+    _animatedRow.hidden = _pipRow.hidden = self.panelOnly;
     _sponsorBlock.hidden = self.panelOnly;
     _panel.frame = CGRectMake(0, self.panelOnly ? panelTop() : kRowHeight, width, 3 * kSliderBlockHeight + kSwitchRowHeight + kPanelBottom);
     CGFloat y = 0;
@@ -329,7 +356,9 @@ static void placeTick(UISlider *slider) {
     _follows.frame = CGRectMake(width - side - toggle.width, y + (kSwitchRowHeight - toggle.height) / 2, toggle.width, toggle.height);
     _followsName.frame = CGRectMake(side, y, CGRectGetMinX(_follows.frame) - side - kGrid, kSwitchRowHeight);
 
-    _animatedRow.frame = CGRectMake(0, sg_open ? CGRectGetMaxY(_panel.frame) : kRowHeight, width, kRowHeight);
+    CGFloat below = sg_open ? CGRectGetMaxY(_panel.frame) : kRowHeight;
+    _animatedRow.frame = CGRectMake(0, below, width, kRowHeight);
+    _pipRow.frame = CGRectMake(0, below + (_animatedRow ? kRowHeight : 0), width, kRowHeight);
     _animatedIcon.frame = _icon.frame;
     toggle = [_animated sizeThatFits:CGSizeZero];
     _animated.frame = CGRectMake(width - side - toggle.width, (kRowHeight - toggle.height) / 2, toggle.width, toggle.height);
@@ -429,12 +458,12 @@ static NSString *pitchText(float pitch) {
 
 #pragma mark actions
 
-- (void)rowHighlight {
-    _row.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+- (void)rowHighlight:(UIControl *)row {
+    row.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
 }
 
-- (void)rowUnhighlight {
-    [UIView animateWithDuration:0.2 animations:^{ _row.backgroundColor = UIColor.clearColor; }];
+- (void)rowUnhighlight:(UIControl *)row {
+    [UIView animateWithDuration:0.2 animations:^{ row.backgroundColor = UIColor.clearColor; }];
 }
 
 - (void)toggle {
@@ -522,6 +551,13 @@ static NSString *pitchText(float pitch) {
 - (void)animatedChanged {
     SGPlayerMenuSetAnimatedArtwork(_animated.on);
     SGPlayFeedback(SGFeedbackDetent);
+}
+
+- (void)startPiP {
+    [SGLyricsPiPAction() performWithSender:_pipRow target:nil];
+    UIResponder *owner = self;
+    while (owner && ![owner isKindOfClass:UIViewController.class]) owner = owner.nextResponder;
+    [(UIViewController *)owner dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)followsChanged {
@@ -752,6 +788,7 @@ static void install(UIViewController *menu) {
             objc_setAssociatedObject(menu, &kDecidedKey, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             return;
         }
+        sg_offersPiP = SGLyricsPiPAction() != nil;
         block = [[SGSpeedPitchView alloc] initWithFrame:CGRectMake(0, 0, width, [SGSpeedPitchView heightOpen:sg_open])];
         block.table = table;
         block.inFooter = !headerFree;

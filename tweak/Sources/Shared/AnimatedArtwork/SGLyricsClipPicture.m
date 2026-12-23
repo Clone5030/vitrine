@@ -2,8 +2,7 @@
 #import "Core/SGLanguage.h"
 #import "Shared/LockScreenLyrics/SGLyricsClip.h"
 
-// The stand-in cover: a sunset of our own.
-static UIImage *standInCover(void) {
+UIImage *SGStandInCover(void) {
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat new];
     format.scale = 1;
     return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(256, 256) format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
@@ -18,7 +17,7 @@ static UIImage *standInCover(void) {
 
 UIImage *SGLyricsClipPicture(NSInteger style, CGSize size) {
     CGSize clip = SGLyricsClipSize(384);
-    CGImageRef backdrop = SGLyricsClipBackdrop(standInCover().CGImage, clip, (SGLyricsClipStyle)style);
+    CGImageRef backdrop = SGLyricsClipBackdrop(SGStandInCover().CGImage, clip, (SGLyricsClipStyle)style);
     CGImageRef frame = SGLyricsClipFrame(backdrop, SGL(@"The city sings at night"), SGL(@"and we sing along"), clip, (SGLyricsClipStyle)style);
     UIImage *whole = [UIImage imageWithCGImage:frame];
     CGImageRelease(frame);

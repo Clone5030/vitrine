@@ -20,8 +20,7 @@ typedef NS_ENUM(NSInteger, SGRLyricsText) {
 // The three as the words "lyrics", "pronunciation" and "translation", largest first.
 #define SGRKeyLyricsTextOrder @"spotifyglass.redesign.lyricsTextOrder"
 
-// Posted on the main queue when either switch or the order changes.
-extern NSNotificationName const SGRLyricsTextDidChangeNotification;
+// Either switch and the order post SGLyricsDisplayDidChangeNotification (Shared/Lyrics/Lyrics.h) as they change.
 
 // The order, SGRLyricsText values largest first; unset is Apple Music's: lyrics, pronunciation, translation.
 NSArray<NSNumber *> *SGRLyricsTextOrder(void);

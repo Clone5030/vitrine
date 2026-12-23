@@ -41,6 +41,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
+#import "Shared/Player/SGVideoSurface.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
 #import "Redesigned/Theme/PlayerSkin.h"
@@ -622,20 +623,11 @@ static SGMotionFollower *sg_follower;
 static NSMapTable *sg_videos;
 static char kVideoDrewKey;
 
-// The video is a layer of its own in the surface, among the layers of its views.
-static BOOL drawsVideo(id surface) {
-    if (![surface isKindOfClass:UIView.class]) return NO;
-    for (CALayer *layer in ((UIView *)surface).layer.sublayers) {
-        if (![layer.delegate isKindOfClass:UIView.class]) return YES;
-    }
-    return NO;
-}
-
-// Switch to audio takes the layer away and says nothing (9.2.10), so a surface that has drawn counts while it draws.
+// A surface that has drawn counts only while it draws: Switch to audio does not tell of it (SGVideoSurface.m).
 static BOOL videoShowing(void) {
     for (id unit in sg_videos.keyEnumerator.allObjects) {
         id surface = [sg_videos objectForKey:unit];
-        if (drawsVideo(surface)) objc_setAssociatedObject(surface, &kVideoDrewKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (SGVideoSurfaceDraws(surface)) objc_setAssociatedObject(surface, &kVideoDrewKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         else if (surface && objc_getAssociatedObject(surface, &kVideoDrewKey)) continue;
         return YES;
     }

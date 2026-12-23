@@ -8,6 +8,8 @@ UIViewController *SGLockScreenWidgetPage(void);
 
 // A video keeps playing in the system's small window outside Spotify, under either look (VideoPiP.x). On until switched off.
 #define SGKeyPictureInPicture @"spotifyglass.pictureInPicture"
+// Whether the player shows a video now, which has the small window before the lyrics (Shared/LyricsPiP). Main thread.
+BOOL SGPlayerVideoShowing(void);
 
 // A tap on the cover opens Spotify's full screen cover unless this is on, under either look: each look's
 // handleTap hook on CoverArtTiltView (PlayerGestures.x) returns before Spotify's. Off until switched on.

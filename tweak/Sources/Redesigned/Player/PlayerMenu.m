@@ -8,6 +8,8 @@
 //                             popover from the ⋯ that asks every source and lists each as it answers
 //     Lyrics timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps
 //                             of 0.1 and 0.5 s that leave the menu open, shown only for a song with timed lyrics
+//     Lyrics in Picture in Picture   the song's lyrics in the system's small window over other apps
+//                             (Shared/LyricsPiP), shown only for a song with timed lyrics
 //     Download                Pixie's download of the song playing (Shared/Pixie), only while Pixie is loaded
 //
 // The item says under its name what is not as Spotify plays it, so the menu reads as a settings summary.
@@ -17,6 +19,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Pixie/PixieDownloads.h"
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
@@ -440,6 +443,8 @@ static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     if (lyrics) [items addObject:lyrics];
     UIMenu *timing = lyricsTimingItem(more, nil);
     if (timing) [items addObject:timing];
+    UIAction *pip = SGLyricsPiPAction();
+    if (pip) [items addObject:pip];
     UIMenuElement *download = downloadItem();
     if (download) [items addObject:download];
     UIAction *device = SGRPlayerSkinDeviceItem();

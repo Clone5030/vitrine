@@ -24,5 +24,10 @@ BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }
 void SGPixieDownloadTrack(NSString *uri, NSString *title) {}
 void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {}
 UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
+// Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
+UIAction *SGLyricsPiPAction(void) { return nil; }
+// SponsorBlock: submitting and voting are off, so the menu has no row for them.
+BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
+void SGSponsorBlockShowContribute(void) {}
 // Theme/PlayerSkin.x: the Standard player style adds no row.
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }

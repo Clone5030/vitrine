@@ -29,7 +29,8 @@ SGModRow *SGLyricsDelayRow(void);
 #define SGKeyLyricsRomanised @"spotifyglass.lyricsRomanised"
 // Shows the line in Latin letters in place of the original script, instead of under it.
 #define SGKeyLyricsRomanisedReplace @"spotifyglass.lyricsRomanisedReplace"
-// Posted on main when a switch of what the redesign's lyrics view draws flips: it redraws its lines.
+// Posted on main when what the redesign's lyrics view draws of a line changes, a switch or the order of its texts: it
+// redraws its lines, and so does the Picture in Picture window.
 extern NSNotificationName const SGLyricsDisplayDidChangeNotification;
 @class SGKaraokeLine;
 // Romanise.m: the text in Latin letters, offline; nil where it has no letter of another script, or

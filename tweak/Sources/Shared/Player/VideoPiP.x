@@ -6,13 +6,33 @@
 // in the simulator, 2026-12-22). Only the player's surface is allowed here, not the now playing bar's.
 #import "Core/SGCore.h"
 #import "PlayerSettings.h"
+#import "SGVideoSurface.h"
 
 @interface SPTVideoSurfaceImpl : UIView
 @property (nonatomic, copy) NSString *identifier;
 @end
 
+@interface SPTVideoSurfaceImpl (Attached)
+- (BOOL)isAttached;
+@end
+
+static NSHashTable<SPTVideoSurfaceImpl *> *sg_playerSurfaces;   // the player's, made and gone with it
+
+BOOL SGPlayerVideoShowing(void) {
+    for (SPTVideoSurfaceImpl *surface in sg_playerSurfaces) {
+        // Read in 9.1.88 and 9.1.90; a version without it says no video.
+        if (surface.window && [surface respondsToSelector:@selector(isAttached)] && surface.isAttached &&
+            SGVideoSurfaceDraws(surface)) return YES;
+    }
+    return NO;
+}
+
 %hook SPTVideoSurfaceImpl
 - (void)setAllowsPictureInPicture:(BOOL)allows {
+    if ([self.identifier isEqualToString:@"now-playing-view"]) {
+        if (!sg_playerSurfaces) sg_playerSurfaces = [NSHashTable weakObjectsHashTable];
+        [sg_playerSurfaces addObject:self];
+    }
     if (!SGInt(SGKeyPictureInPicture, YES)) allows = NO;   // unset after a reset, Spotify's answer stands
     else if (SGEnabled(SGKeyPictureInPicture) && [self.identifier isEqualToString:@"now-playing-view"]) allows = YES;
     %orig(allows);

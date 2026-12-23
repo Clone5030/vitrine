@@ -1,7 +1,6 @@
 #import "Core/SGCore.h"
 #import "LyricsText.h"
-
-NSNotificationName const SGRLyricsTextDidChangeNotification = @"spotifyglass.redesign.lyricsTextDidChange";
+#import "Shared/Lyrics/Lyrics.h"
 
 static NSString *keyOf(SGRLyricsText text) {
     switch (text) {
@@ -39,10 +38,10 @@ void SGRSetLyricsTextOrder(NSArray<NSNumber *> *order) {
     NSMutableArray<NSString *> *keys = [NSMutableArray array];
     for (NSNumber *text in order) [keys addObject:keyOf(text.integerValue)];
     [NSUserDefaults.standardUserDefaults setObject:keys forKey:SGRKeyLyricsTextOrder];
-    [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsTextDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDisplayDidChangeNotification object:nil];
 }
 
 void SGRSetLyricsTextShown(SGRLyricsText text, BOOL shown) {
     SGSetEnabled(text == SGRLyricsTextTranslation ? SGRKeyLyricsTranslation : SGRKeyLyricsPronunciation, shown);
-    [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsTextDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDisplayDidChangeNotification object:nil];
 }

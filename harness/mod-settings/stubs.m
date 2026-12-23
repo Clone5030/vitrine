@@ -103,6 +103,10 @@ void SGHapticAddonShareSoon(void) {}
 BOOL SGHapticEverywhereOffered(void) { return NO; }
 BOOL SGHapticRelayAvailable(void) { return NO; }
 void SGHapticRelaySendLockArt(void) {}
+// Shared/LyricsPiP: the row without its page.
+BOOL SGKaraokeRuns(void) { return YES; }
+SGModRow *SGLyricsPiPSettingsRow(void) { return SGPageRow(@"Lyrics in Picture in Picture", ^UIViewController *{ return blank(@"SGLyricsPiPPage"); }); }
+
 // What the Kit's glass asks the rest of the redesign for.
 UIColor *SGRAccentColor(void) { return SGGreen(); }
 void SGRHoldClear(UIView *view) {}

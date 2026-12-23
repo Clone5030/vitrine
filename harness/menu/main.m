@@ -4,7 +4,7 @@
 // neither may get the block.
 //
 //     THEOS=$HOME/theos ./build.sh && xcrun simctl install <udid> build/MenuHarness.app
-//     xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [sleep] [notap] [minute]
+//     xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [pip] [sleep] [notap] [minute]
 //
 // The plain run opens the menu at 1 s, opens the block at 3 s, moves the sliders at 5 s, checks what the
 // block says at 6 s (PASS or FAIL lines), closes the block at 7 s and checks its row at 8 s. `loading` builds the sheet the way Spotify's is (the ivars of ContextMenuViewController in
@@ -42,6 +42,11 @@ static BOOL sg_animated;
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"animated"]; }
 BOOL SGPlayerMenuAnimatedArtwork(void) { return sg_animated; }
 void SGPlayerMenuSetAnimatedArtwork(BOOL on) { sg_animated = on; NSLog(@"[harness] animated artwork %d", on); }
+// Shared/LyricsPiP: `pip` offers the row, which says when it is tapped.
+UIAction *SGLyricsPiPAction(void) {
+    if (![NSProcessInfo.processInfo.arguments containsObject:@"pip"]) return nil;
+    return [UIAction actionWithTitle:@"Lyrics in Picture in Picture" image:nil identifier:nil handler:^(UIAction *action) { NSLog(@"[harness] picture in picture"); }];
+}
 // The redesign's system menu, which never takes this sheet over here (harness/system-menu has it).
 BOOL SGPlayerMenuReplaced(UIViewController *menu) { return NO; }
 // The audio effects' settings, kept in a dictionary: the reverb slider reads and writes them.
