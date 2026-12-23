@@ -63,6 +63,9 @@ void SGRComposeTabBar(UIView *tabBar);
 void SGRLogTabBarRow(UIView *tabBar);
 // Lays the bar out again after the Navbar page changes something, so it does not wait for a touch.
 void SGRRefreshTabBar(void);
+// After the app has turned: UIKit cut the tabs' names to the room they had while the bar grew out of its circle, and
+// measures one again only when it is set.
+void SGRTabBarTurned(void);
 
 // YES below iOS 26 when the redesign is on: the tab bar is then TabBarLegacy.x's capsule, drawn on a plain blur or on
 // legacy glass by the Legacy Liquid Glass switch, not TabBar.x's system bar. Decided once, at launch.

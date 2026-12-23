@@ -46,7 +46,7 @@ static const CGFloat kBrightFrom = 0.45, kBrightScrimAlpha = 0.62;
 // A photo view narrower than this is a placeholder glyph, and a picture shorter than this one mid load.
 static const CGFloat kMinCover = 80, kMinHero = 120;
 // The collapsed ImageHeaderView, Spotify's navigation bar; the text fades out over the last kFade before it.
-static const CGFloat kBar = 100, kFade = 150;
+static const CGFloat kBar = 100, kFade = 150, kSidewaysBar = 78, kSidewaysFade = 100;
 
 static char kInfoKey, kHeroKey, kHeroHeightKey, kContainerHeightKey, kRowWatchedKey, kSizeKey;
 static char kTitleKey, kMetaKey, kPlayKey, kFollowKey, kArtworkKey, kMoreKey, kMoreButtonKey;
@@ -194,6 +194,11 @@ static UIView *containerOf(UIView *header) {
     return nil;
 }
 
+static id ivarNamed(UIView *view, const char *name) {
+    Ivar ivar = class_getInstanceVariable(view.class, name);
+    return ivar ? object_getIvar(view, ivar) : nil;
+}
+
 static NSString *artistIDOf(UIView *header) {
     UIView *more = SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey);
     return SGRArtistID(SGRArtistPageOf(containerOf(header)), more.accessibilityIdentifier);
@@ -240,7 +245,7 @@ static NSString *artistIDOf(UIView *header) {
 - (void)sgr_placeForPull:(CGFloat)pull {
     UIView *host = self.superview;
     CGFloat overhang = self.window ? MIN(36, MAX(0, self.window.safeAreaInsets.top)) : 0;
-    if (overhang < 1 || !host || self.restHeight < 1 || host.bounds.size.width < 1) {
+    if (self.sideways || overhang < 1 || !host || self.restHeight < 1 || host.bounds.size.width < 1) {
         [super sgr_placeForPull:pull];
         return;
     }
@@ -330,8 +335,8 @@ static UIImageView *photoIn(UIView *artwork) {
 }
 
 // The picture from the top of the container down to `bottom`, which comes from the container at rest and only
-// ever grows, so it does not change size while the page loads or scrolls.
-static void applyHero(UIView *container, UIView *artwork, CGFloat bottom) {
+// ever grows, so it does not change size while the page loads or scrolls. On a phone on its side it is at `sideways` instead.
+static void applyHero(UIView *container, UIView *artwork, CGFloat bottom, CGRect sideways) {
     SGRArtistHero *hero = objc_getAssociatedObject(container, &kHeroKey);
     if (!hero) {
         hero = [[SGRArtistHero alloc] initWithFrame:CGRectZero];
@@ -340,6 +345,11 @@ static void applyHero(UIView *container, UIView *artwork, CGFloat bottom) {
     if (hero.superview != container) [container insertSubview:hero atIndex:0];
     else if (container.subviews.firstObject != hero) [container sendSubviewToBack:hero];
 
+    hero.sidewaysFrame = sideways;
+    if (!CGRectIsEmpty(sideways)) {
+        [hero followArtwork:photoIn(artwork)];
+        return;
+    }
     CGFloat height = [objc_getAssociatedObject(hero, &kHeroHeightKey) doubleValue];
     if (bottom > height + 0.5) {
         height = round(bottom);
@@ -384,7 +394,8 @@ static void applyHeader(UIView *header, BOOL full) {
     if (!full) full = !last || last.CGSizeValue.width != size.width || last.CGSizeValue.height == size.height;
     UIView *container = containerOf(header);
     UIView *artwork = SGRFindByIdentifier(header, @"Components.Header.UI.ArtworkImage", &kArtworkKey);
-    if (!container || !artwork || !SGRArtistPageOf(container)) return;
+    UIView *page = SGRArtistPageOf(container);
+    if (!container || !artwork || !page) return;
     objc_setAssociatedObject(header, &kSizeKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
     UIView *bar = keepBar(header);
@@ -437,8 +448,18 @@ static void applyHeader(UIView *header, BOOL full) {
         info.trailingOnSymbol = @"person.fill.checkmark";
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (info.superview != container) [container addSubview:info];
-    setFrame(info, container.bounds);
+    if (info.superview != container) {
+        [container addSubview:info];
+        if (SGRSideways(container)) [container setNeedsLayout];
+    }
+    SGRForgetSideways(header, ^{
+        objc_setAssociatedObject(container, &kContainerHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(objc_getAssociatedObject(container, &kHeroKey), &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [info fadeUnderBarOf:nil];
+    });
+    BOOL sideways = SGRSideways(container);
+    info.leading = sideways;
+    setFrame(info, sideways ? SGRSidewaysHeaderIn(container).text : container.bounds);
 
     UIView *title = SGRFindByIdentifier(header, @"Encore.AdaptiveTitle", &kTitleKey);
     UIView *listeners = SGRFindByIdentifier(header, @"Components.Header.UI.Metadata", &kMetaKey);
@@ -459,8 +480,9 @@ static void applyHeader(UIView *header, BOOL full) {
     // Collapsing, the text would pass over Spotify's bar with the name in it: it goes over the last kFade of
     // the collapse, from the header's own height, which this pass runs on every step of. More stays: it is
     // outside the header and has nothing to pass over.
-    CGFloat alpha = MAX(0, MIN(1, (header.bounds.size.height - kBar) / kFade));
+    CGFloat alpha = MAX(0, MIN(1, (header.bounds.size.height - (sideways ? kSidewaysBar : kBar)) / (sideways ? kSidewaysFade : kFade)));
     if (fabs(info.alpha - alpha) > 0.01) info.alpha = alpha;
+    if (sideways && alpha > 0) [info fadeUnderBarOf:page];
 
     // The picture reaches to where the content's top is at rest, plus the name. The container keeps its
     // height as the header collapses, and only ever grows as the page loads. Not while the page is pulled down
@@ -473,7 +495,11 @@ static void applyHeader(UIView *header, BOOL full) {
         objc_setAssociatedObject(container, &kContainerHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:container.bounds.size.width] + SGRHeaderInfoTitleRise;
-    applyHero(container, artwork, bottom);
+    applyHero(container, artwork, bottom, SGRSidewaysCoverIn(container));
+    // The cover beside the text goes with it.
+    hero = objc_getAssociatedObject(container, &kHeroKey);
+    CGFloat shown = sideways ? alpha : 1;
+    if (SGRAppTurns() && hero.alpha != shown) hero.alpha = shown;
 }
 
 // What the header shows besides its text: the logo, the buttons, More, and the watch on the buttons' row.
@@ -563,9 +589,30 @@ static void clearNavigationBar(UIView *header) {
 }
 %end
 
+// Spotify makes the header as tall as the page is wide, measured again on every pass, and takes what was scrolled off it: on a
+// phone on its side it never got down to the bar. `tracker` is as far down as the page is scrolled.
+%group SGRArtistSideways
+%hook SGHeaderContainer
+- (void)layoutSubviews {
+    %orig;
+    UIView *container = (UIView *)self;
+    if (!SGRSideways(container) || !objc_getAssociatedObject(container, &kInfoKey)) return;
+    NSLayoutConstraint *room = ivarNamed(container, "containerHeightConstraint"), *header = ivarNamed(container, "headerViewHeightConstraint");
+    UIView *tracker = ivarNamed(container, "tracker");
+    room.constant = SGRSidewaysHeaderHeight();
+    header.constant = SGRSidewaysHeaderHeight() - CGRectGetMinY(tracker.frame);
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (SGRAppTurns()) {
+        Class container = SGRPrivateSwiftClass(@"CreativeWorkPlatform_TemplateKit", @"HeaderContainer");
+        if (container) %init(SGRArtistSideways, SGHeaderContainer = container);
+        else SGLog(@"redesign artist: no HeaderContainer, so the header does not collapse on a phone on its side");
+    }
     SGRequireClasses(@[
         @"_TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView",
         @"_TtC28EncoreConsumerMobile_BaseKit19HeaderNavigationBar",

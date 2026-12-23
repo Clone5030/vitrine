@@ -392,6 +392,13 @@ void SGRConceal(UIView *view) {
     view.accessibilityElementsHidden = YES;
 }
 
+void SGRReveal(UIView *view) {
+    view.layer.hidden = NO;
+    view.layer.mask = nil;
+    view.userInteractionEnabled = YES;
+    view.accessibilityElementsHidden = NO;
+}
+
 void SGRFindByIdentifiers(UIView *root, NSArray<NSString *> *identifiers, const void *const cacheKeys[], UIView *__strong found[]) {
     NSMutableArray *prefixes = [NSMutableArray arrayWithCapacity:identifiers.count];
     for (NSString *identifier in identifiers) [prefixes addObject:prefixOf(identifier) ?: NSNull.null];

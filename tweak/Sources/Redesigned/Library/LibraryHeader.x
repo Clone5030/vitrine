@@ -54,6 +54,7 @@
 #import "Redesigned/ContextMenu/SGRContextMenuRows.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/Search/Search.h"
+#import "Redesigned/Theme/AppLook.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
@@ -65,7 +66,7 @@ static char kTitleKey, kRowWatchedKey, kGroupGlassKey, kFolderGroupKey;
 static char kRecentsKey, kSearchKey, kDownloadsKey, kPlusKey, kHeaderTitleKey;
 static char kRoundGlassKey;
 static char kBackKey, kMenuKey, kFolderPlusKey, kPlayKey, kPauseKey, kFolderTitleKey;
-static char kChipsKey, kChipGlassKey;
+static char kChipsKey, kChipRowKey, kChipGlassKey;
 static char kHeaderFadeKey;
 
 static void vanish(UIView *view) {
@@ -154,7 +155,7 @@ static NSMutableArray<UIView *> *controlsIn(UIView *header, NSArray<NSString *> 
 // Puts the controls at the header's trailing edge, the last of them flush against it and each keeping the width
 // it has, and answers where the leading edge of the first of them fell.
 static CGFloat placeTrailing(UIView *header, NSArray<UIView *> *controls) {
-    CGFloat right = header.bounds.size.width - kRowInset;
+    CGFloat right = header.bounds.size.width - kRowInset - SGRSideInsets(header).right;
     for (UIView *control in controls.reverseObjectEnumerator) {
         CGFloat width = control.bounds.size.width;
         // The center is where Auto Layout put the control, whatever transform is on it; its frame is not.
@@ -276,8 +277,9 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     }
 
     CGRect row = SGFrameIn(trailing.firstObject, header);
-    layoutTitle(header, spotifyTitle, SGRSideMargin, leading, CGRectGetMidY(row));
+    layoutTitle(header, spotifyTitle, SGRSideMargin + SGRSideInsets(header).left, leading, CGRectGetMidY(row));
     for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
+    SGRLookDressHeader(header);
     return trailing;
 }
 
@@ -294,7 +296,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
     ], keys, NO);
     if (!placed.count && !back) return placed;
 
-    CGFloat trailingEdge = placed.count ? placeTrailing(header, placed) : header.bounds.size.width - kRowInset;
+    CGFloat trailingEdge = placed.count ? placeTrailing(header, placed) : header.bounds.size.width - kRowInset - SGRSideInsets(header).right;
     if (SGBelowiOS26() && back.bounds.size.width >= 1) SGRGlassInside(back, &kRoundGlassKey, 44);
     UIView *more = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.contextMenu", &kMenuKey);
     UIView *plus = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.plus", &kFolderPlusKey);
@@ -314,7 +316,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
 
     if (back) [placed insertObject:back atIndex:0];
     CGRect rowFrame = SGFrameIn(placed.firstObject, header);
-    CGFloat leading = back ? CGRectGetMaxX(rowFrame) + SGRGrid : SGRSideMargin;
+    CGFloat leading = back ? CGRectGetMaxX(rowFrame) + SGRGrid : SGRSideMargin + SGRSideInsets(header).left;
     layoutTitle(header, spotifyTitle, leading, trailingEdge, CGRectGetMidY(rowFrame));
     for (UIView *control in placed) watchRow(control.superview, header, placeFolder);
     return placed;
@@ -640,6 +642,11 @@ static void layoutRoot(UIView *page) {
     [header layoutIfNeeded];
     SGRLibraryWash(page, header);
     SGRLibraryClearScrim(header);
+    if (SGRAppTurns() && !SGSpotifyUses92Architecture()) {
+        // 9.1.x starts its chips at the screen's edge, on its side under the notch (seen on 9.1.90, 2026-12-22).
+        UIScrollView *row = (UIScrollView *)SGRFindByIdentifier(header, @"Layout.CollectionView", &kChipRowKey);
+        row.contentInsetAdjustmentBehavior = SGRSideways(header) ? UIScrollViewContentInsetAdjustmentAlways : UIScrollViewContentInsetAdjustmentNever;
+    }
     if (SGBelowiOS26()) {
         glassChips(header);
         UIView *filters = childNamed(header, @"YourLibraryHeaderContentFiltersView");

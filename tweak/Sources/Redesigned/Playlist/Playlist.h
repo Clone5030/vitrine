@@ -51,6 +51,29 @@ void SGRPlaylistFindDidReturn(UIView *page);
 // The playlist page `view` is on, or nil: SPTFreeTierPlaylistEncoreHeaderViewController's own view, the one
 // the tree names PL.Header, for anything under the header, and FTPViewController's view for the list.
 UIViewController *SGRPlaylistHeaderOf(UIView *view);
+
+// Its SPTEntityHeaderViewController, which follows the list.
+@protocol SGPlaylistHeaderScroll
+- (void)forceLayoutUpdate;
+@end
+
+// Its header controller: the least height the header may have, which has the status bar in it.
+@protocol SGPlaylistHeaderLeast
+@property (nonatomic, readonly) double minimumHeaderHeight;   // counted anew
+- (void)headerHeightDidChange:(double)minimum;                // keeps it, and does nothing for the one it has
+@end
+
+// What SPTFreeTierPlaylistEncoreHeaderViewController keeps of its header's height (9.2.10).
+@protocol SGPlaylistHeaderHeights
+@property (nonatomic) double fullHeaderHeight;
+@property (nonatomic, readonly) double topAccessoryViewHeight;
+@property (nonatomic, readonly) NSLayoutConstraint *layoutGuideHeightConstraint;
+@property (nonatomic, weak, readonly) UIScrollView *parentScrollView;
+@property (nonatomic, weak, readonly) id<SGPlaylistHeaderScroll> entityHeaderViewController;
+@property (nonatomic, readonly) id<SGPlaylistHeaderLeast> headerController;
+- (void)update;
+@end
+
 NSString *SGRPlaylistFormatListType(UIViewController *headerVC);
 BOOL SGRPlaylistIsLikedSongs(UIViewController *headerVC);
 // The page `view` is on -- FTPViewController's own view, the one the field and the pinned ⋯ belong to --
@@ -100,7 +123,7 @@ void SGRPlaylistLikedFit(UIView *layout, UIScrollView *list, UIView *bar);
 void SGRPlaylistLikedScrolled(UIScrollView *list);
 CGFloat SGRPlaylistLikedPull(UIScrollView *list, CGFloat bar);
 // The same room in the header of the songs liked by one artist, whose content view is `root`.
-void SGRPlaylistArtistFit(UIView *root, UIView *layout);
+void SGRPlaylistArtistFit(UIView *root, UIView *layout, UIScrollView *list);
 // Takes that page's list to its top if it opened short of it, while the page is opening.
 void SGRPlaylistArtistSettle(UIScrollView *list, UIView *root);
 // The gap over that page's first song made an album's, and how many songs and releases it lists, nil before it has any.

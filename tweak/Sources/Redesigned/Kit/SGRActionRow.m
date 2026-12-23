@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "SGRActionRow.h"
+#import "SGRSideways.h"
 #import "SGRGlass.h"
 #import "SGRPass.h"
 #import "SGRRestyle.h"
@@ -614,8 +615,10 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
     UIView *space = window ?: page;
     CGFloat side = SGRGlassCircleSize;
     CGFloat step = (side + kCornerGap) * slot;
-    CGFloat x = leading ? kCornerSide + step : page.bounds.size.width - kCornerSide - side - step;
-    CGFloat y = space.safeAreaInsets.top;
+    BOOL sideways = SGRSideways(page);
+    CGFloat edge = sideways ? SGRSidewaysCornerSide(page) : kCornerSide;
+    CGFloat x = leading ? edge + step : page.bounds.size.width - edge - side - step;
+    CGFloat y = sideways ? SGRSidewaysCornerTop : space.safeAreaInsets.top;
     if (window) {
         // A page a sheet is being presented over, or has just been dismissed from, is moved down and scaled by UIKit
         // for the length of the transition (the presenting view at {16, 47}, then back at {0, 0} with the pinned

@@ -268,7 +268,7 @@ static CGFloat scrolledFrom(UIScrollView *list, CGFloat bar) {
 void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar) {
     SGRPlaylistHero *hero = (SGRPlaylistHero *)((SGRWeakView *)objc_getAssociatedObject(list, &kListHeroKey)).view;
     if (!hero) return;
-    if (hero.restHeight > 0) placeDrawn(hero, scrolledFrom(list, bar), bar);
+    if (hero.restHeight > 0 && !SGRSideways(list)) placeDrawn(hero, scrolledFrom(list, bar), bar);
 }
 
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
@@ -283,8 +283,25 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(plane, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (hero.superview != plane) [plane insertSubview:hero atIndex:0];
-    else if (plane.subviews.firstObject != hero) [plane sendSubviewToBack:hero];
+    // On its side: the cover beside the text, still a square, and in the text's view, which moves and fades with the header.
+    // The plane is no use for it: it keeps the height it has upright, folded away.
+    BOOL sideways = SGRSideways(layout);
+    UIView *host = sideways ? objc_getAssociatedObject(SGRPlaylistHeaderOf(layout).view, &kInfoKey) : plane;
+    if (hero.superview != host) [host insertSubview:hero atIndex:0];
+    else if (host.subviews.firstObject != hero) [host sendSubviewToBack:hero];
+    if (sideways) {
+        SGRSidewaysHeader at = SGRSidewaysHeaderIn(layout);
+        hero.autoresizingMask = UIViewAutoresizingNone;
+        hero.square = YES;
+        hero.hidden = NO;
+        hero.alpha = 1;
+        hero.frame = CGRectOffset(at.cover, -CGRectGetMinX(at.text), -CGRectGetMinY(at.text));
+        if (cover) [hero followCover:coverImageIn(cover)];
+        else [hero takeImage:art];
+        conceal(cover);
+        return;
+    }
+    if (cover) hero.square = NO;
 
     // Grow-only: a header still loading puts the block higher than it ends up. One given its room here can put it lower
     // too (an artist's liked songs: 367pt, then 338), so there it is the block's place whenever the list is at rest.
@@ -318,6 +335,8 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     // hero only reads the picture for the field. A mix's picture is full bleed in Spotify's own layout, so it stays.
     if (!SGRFullBleedCovers() && [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"]) {
         hero.hidden = YES;
+        // Concealed while the page was on its side.
+        if (SGRAppTurns() && cover.layer.hidden) SGRReveal(cover);
         return;
     }
     conceal(cover);
@@ -507,6 +526,13 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     // The page's width, centered on the screen: Spotify's block is 16pt narrower than the page (386 of 402).
     CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
     CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, block.bounds.size.height);
+    info.leading = SGRSideways(headerRoot);
+    if (info.leading) {
+        // The find bar of Liked Songs is part of the header, over the screen until the page is pulled down. An artist's liked
+        // songs have none, and their controller is of another kind.
+        CGFloat findBar = isCollectionArtist(headerRoot) ? 0 : ((id<SGPlaylistHeaderHeights>)headerVC).topAccessoryViewHeight;
+        frame = [block convertRect:CGRectOffset(SGRSidewaysHeaderIn(headerRoot).text, 0, findBar) fromView:headerRoot];
+    }
     if (!CGRectEqualToRect(info.frame, frame)) info.frame = frame;
     showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
 
@@ -1126,6 +1152,10 @@ static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed) {
 static const CGFloat kBarBottom = 91, kFadeSpan = 48;
 
 static void fadeUnderBar(SGRHeaderInfo *info, UIView *page) {
+    if (SGRSideways(page)) {
+        [info fadeUnderBarOf:page];
+        return;
+    }
     if (@available(iOS 26.0, *)) return;
     if (!page) return;
     for (UIView *sub in info.subviews) {
@@ -1148,6 +1178,12 @@ static void applyHeader(UIView *layout) {
     if (!block) { applyToolbar(headerRoot, headerVC); return; }
 
     UIView *plane = applyBackground(layout);
+    SGRForgetSideways(headerRoot, ^{
+        objc_setAssociatedObject(plane, &kRestPlaneKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(block, &kBlockHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(objc_getAssociatedObject(plane, &kHeroKey), &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [(SGRHeaderInfo *)objc_getAssociatedObject(headerRoot, &kInfoKey) fadeUnderBarOf:nil];
+    });
     applyScrims(headerRoot);
     SGRHeaderInfo *info = applyInfo(block, headerRoot, headerVC);
     applyToolbar(headerRoot, headerVC);
@@ -1171,8 +1207,8 @@ static void applyHeader(UIView *layout) {
     UIScrollView *list = nil;
     CGFloat scrolled = 0, findBar = 0;
     if (drawn && artistPage) {
-        SGRPlaylistArtistFit(headerRoot, layout);
         list = artistListOf(headerRoot);
+        SGRPlaylistArtistFit(headerRoot, layout, list);
         SGRPlaylistArtistTighten((UITableView *)list, layout);
         SGRPlaylistArtistSettle(list, headerRoot);
         stretch = list ? SGRPlaylistLikedPull(list, 0) : 0;

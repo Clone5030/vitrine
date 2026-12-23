@@ -104,6 +104,7 @@ Class SGRPrivateSwiftClass(NSString *module, NSString *suffix);
 // holds when Spotify shows the view again with -setHidden:NO. Out of touches and VoiceOver, still there to be read
 // and fired.
 void SGRConceal(UIView *view);
+void SGRReveal(UIView *view);   // gives such a view back
 
 // Whether `view` is the profile avatar that opens the side drawer, in the Home, Search and Library headers. Known by
 // its identifier, which every version gives it: 9.1.88 draws it in an AdaptiveFaceContainer, 9.1.90 in an Encore

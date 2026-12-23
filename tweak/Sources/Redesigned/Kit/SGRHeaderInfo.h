@@ -31,6 +31,12 @@ BOOL SGRFullBleedCovers(void);
 UIControl *SGRHeaderDownloadControl(UIView *header);
 
 @interface SGRHeaderInfo : UIView
+// Beside the cover on a phone on its side (SGRSideways.h) rather than under it: every line and the row of buttons start at
+// the leading edge, with no inset of their own.
+@property (nonatomic) BOOL leading;
+// There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
+// bar. Called as the page scrolls; nil brings every line back.
+- (void)fadeUnderBarOf:(UIView *)page;
 // YES when anything shown changed. nil or empty hides that line.
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about;
 // Spotify's own control behind the creator line -- the album's artist row, the playlist's collaborators

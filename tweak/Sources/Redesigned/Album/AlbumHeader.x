@@ -161,6 +161,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 @property (nonatomic, copy) NSString *albumID;
 // Whether the picture runs across the top of the page: Full bleed covers, unless this album shows its CD cover.
 @property (nonatomic, readonly) BOOL fullBleed;
+@property (nonatomic, readonly) BOOL fullBleedUpright;   // sideways the picture always fills its frame
 // The CD cover, for a hero that has its album id when it is made, before its first layout.
 - (void)addDisc;
 @end
@@ -338,6 +339,10 @@ static void *kReadyContext = &kReadyContext;
 }
 
 - (BOOL)fullBleed {
+    return self.sideways || self.fullBleedUpright;
+}
+
+- (BOOL)fullBleedUpright {
     return !_disc && SGRFullBleedCovers();
 }
 
@@ -449,8 +454,15 @@ static void *kReadyContext = &kReadyContext;
     CGFloat stretch = self.stretch, rest = bounds.size.height - stretch;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    _disc.hidden = self.sideways;
+    UIView *holder = _extension ?: _picture;
     if (full) {
-        if (_extension) {
+        // What the square had, for a cover that is one upright.
+        holder.layer.cornerRadius = 0;
+        _shadow.hidden = YES;
+        if (!_extension) {
+            _picture.frame = bounds;
+        } else {
             _extension.frame = bounds;
             // Scaled about its middle by as much as its bottom moves down: zoomed in, never cut off.
             CGFloat side = MIN(bounds.size.width, rest), width = bounds.size.width * (side + stretch) / side;
@@ -471,7 +483,6 @@ static void *kReadyContext = &kReadyContext;
             _disc.frame = CGRectMake(CGRectGetMaxX(square) + shows - across, CGRectGetMidY(square) - across / 2, across, across);
             [self sgr_slideDiscFrom:CGRectGetMidX(square)];
         }
-        UIView *holder = _extension ?: _picture;
         holder.frame = square;
         holder.layer.cornerRadius = kSquareRadius;
         holder.layer.cornerCurve = kCACornerCurveContinuous;
@@ -704,6 +715,12 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
     if (hero.superview != header) [header insertSubview:hero atIndex:0];
     else if (header.subviews.firstObject != hero) [header sendSubviewToBack:hero];
 
+    hero.sidewaysFrame = SGRSidewaysCoverIn(header);
+    if (hero.sideways) {
+        [hero followCover:coverImageIn(cover)];
+        conceal(cover);
+        return;
+    }
     CGFloat height = [objc_getAssociatedObject(hero, &kHeroHeightKey) doubleValue];
     if (bottom > height + 0.5) {
         height = round(bottom);
@@ -778,12 +795,12 @@ static void *kFadedContext = &kFadedContext;
 
 - (void)listDidScroll {
     CGFloat scrolled = [self scrolled];
-    CGFloat alpha = MAX(0, MIN(1, (kDrawnFadeEnd - scrolled) / (kDrawnFadeEnd - kDrawnFadeStart)));
+    CGFloat alpha = self.sideways ? 1 : MAX(0, MIN(1, (kDrawnFadeEnd - scrolled) / (kDrawnFadeEnd - kDrawnFadeStart)));
     if (self.alpha != alpha) self.alpha = alpha;
     UIView *info = _info;
     CGFloat shown = _infoGone > 0 ? MAX(0, MIN(1, (_infoGone - scrolled) / kDrawnInfoFade)) : 1;
     if (info && info.alpha != shown) info.alpha = shown;
-    if (!self.dissolves && alpha > 0) [self placeSquare];
+    if (!self.dissolves && !self.sideways && alpha > 0) [self placeSquare];
 }
 
 // Up to the end of its fade the square stays where it is on the screen and shrinks while the title rises over it, as a
@@ -820,7 +837,7 @@ static void *kFadedContext = &kFadedContext;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (self.dissolves) _picture.frame = self.bounds;
+    if (self.dissolves || self.sideways) _picture.frame = self.bounds;
     else [self placeSquare];
 }
 
@@ -876,10 +893,7 @@ static CGFloat localFilesRoom(UIStackView *column, UIView *title, CGFloat under)
 // A podcast's: Spotify's column stands beside its cover, taller than the redesign's text, so the header is as tall as the
 // text under the square and not as the column, and the text starts under the square.
 static CGFloat showRoom(UIView *header, UIStackView *column, SGRHeaderInfo *info, CGFloat under) {
-    if (info.pinnedTop != under) {
-        info.pinnedTop = under;
-        [info setNeedsLayout];
-    }
+    info.pinnedTop = under;
     CGFloat width = header.bounds.size.width, now = column.layoutMarginsRelativeArrangement ? column.directionalLayoutMargins.top : 0;
     CGFloat wanted = under + [info contentHeightForWidth:width] + SGRHeaderInfoBottom;
     if (fabs(header.bounds.size.height - wanted) <= 1) return now;
@@ -889,26 +903,65 @@ static CGFloat showRoom(UIView *header, UIStackView *column, SGRHeaderInfo *info
     return MAX(0, round(wanted - own - 2 * kDrawnColumnTop));
 }
 
+static UIScrollView *listAbove(UIView *header) {
+    UIView *v = header.superview;
+    while (v && ![v isKindOfClass:UIScrollView.class]) v = v.superview;
+    return (UIScrollView *)v;
+}
+
+// How far down the screen the header starts with the page at rest. An album's starts at its top; a podcast's and Local
+// Files' under the bar, with the find row hidden above (applyDrawnCover).
+static CGFloat aboveHeader(UIScrollView *list, UIView *page) {
+    if (SGRAlbumIsShow(page)) return round(list.contentInset.top - kShowFindPull);
+    return SGRAlbumIsLocalFiles(page) ? round(list.safeAreaInsets.top - kDrawnFindPull) : 0;
+}
+
+// Sideways the header is as tall as the cover and not as Spotify's column, all of it concealed, which hangs out under it:
+// the one constraint that sizes the header, its bottom to the column's, makes way for a height of ours. 0 puts it back. Called
+// on every pass, since Spotify may lay a new column. The constraint is kept on its column, and so never outlives it.
+static void holdHeight(UIView *header, CGFloat height) {
+    static char kOwnKey, kOursKey;
+    NSLayoutConstraint *ours = objc_getAssociatedObject(header, &kOursKey);
+    if (height <= 0) {
+        if (!ours.active) return;
+        ours.active = NO;
+        for (UIView *column in header.subviews) ((NSLayoutConstraint *)objc_getAssociatedObject(column, &kOwnKey)).active = YES;
+        return;
+    }
+    for (NSLayoutConstraint *c in header.constraints) {
+        if (c.firstAttribute != NSLayoutAttributeBottom || c.secondAttribute != NSLayoutAttributeBottom || c.secondItem != header) continue;
+        objc_setAssociatedObject(c.firstItem, &kOwnKey, c, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        c.active = NO;
+        break;
+    }
+    if (!ours) {
+        ours = [header.heightAnchor constraintEqualToConstant:height];
+        objc_setAssociatedObject(header, &kOursKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (fabs(ours.constant - height) > 0.5) ours.constant = height;
+    if (!ours.active) ours.active = YES;
+}
+
 // The room is a margin over the rows of Spotify's own column in the header, so the header itself is that much taller:
 // Spotify fades it, and brings the name into the bar, over its height less the bar's (alpha 0.13 at 86pt with 215pt of
 // header, 9.2.10, 2026-12-22), and with the room outside the header all of it was gone 99pt into the scroll. `bottom` is
 // where the cover ends, in the header.
-static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom, UIImage *image, BOOL show) {
+static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom, UIImage *image, UIView *page) {
+    BOOL show = SGRAlbumIsShow(page);
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
     UIStackView *column = nil;
     for (UIView *v = title.superview; v && v != header; v = v.superview) {
         if ([v isKindOfClass:UIStackView.class]) column = (UIStackView *)v;
     }
-    UIView *v = header.superview;
-    while (v && ![v isKindOfClass:UIScrollView.class]) v = v.superview;
-    UIScrollView *list = (UIScrollView *)v;
+    UIScrollView *list = listAbove(header);
     if (!image || !column.arrangedSubviews.count || !list || title.bounds.size.height < 1) return;
     // The list rests with the find row hidden: its content 64pt down, under a safe area of 116 (9.2.10, 2026-12-22). The
     // row itself is no measure of that, as it moves with every step of the scroll.
-    CGFloat width = header.bounds.size.width, inset = round(show ? list.contentInset.top - kShowFindPull : list.safeAreaInsets.top - kDrawnFindPull);
+    CGFloat width = header.bounds.size.width, inset = aboveHeader(list, page);
     if (inset <= 0) return;   // not on the page yet
     CGFloat under = kDrawnTop + width - 2 * kDrawnInset + kDrawnGap - inset;
-    CGFloat room = show ? showRoom(header, column, info, under) : localFilesRoom(column, title, under);
+    BOOL sideways = SGRSideways(header);
+    CGFloat room = sideways ? 0 : show ? showRoom(header, column, info, under) : localFilesRoom(column, title, under);
     NSDirectionalEdgeInsets margins = column.directionalLayoutMargins;
     if (!column.layoutMarginsRelativeArrangement || fabs(margins.top - room) > 0.5) {
         // The column ignored its margins until now, so its sides are to have none.
@@ -920,10 +973,9 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
         SGLog(@"redesign album: %@ header %.0fpt taller for a cover", show ? @"a podcast's" : @"Local Files'", room);
         // The header has its new height by the next turn of the run loop, and no pass of ours hears of it before the import
         // hours come: until then the title and the cover were where a header without the room has them.
-        __weak UIView *weakHeader = header;
+        __weak UIView *weakHeader = header, *weakPage = page;
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIView *page = weakHeader ? SGRAlbumPageOf(weakHeader) : nil;
-            if (page) applyHeader(weakHeader, page);
+            if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
         });
     }
     UIView *host = objc_getAssociatedObject(header, &kDrawnHostKey);
@@ -937,7 +989,8 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
     }
     if (host.superview != header) [header insertSubview:host atIndex:0];
     else if (header.subviews.firstObject != host) [header sendSubviewToBack:host];
-    setFrame(host, CGRectMake(0, -inset, width, inset + bottom));
+    setFrame(host, CGRectMake(0, -inset, width, sideways ? SGRSidewaysHeaderHeight() : inset + bottom));
+    hero.sidewaysFrame = SGRSidewaysCoverIn(header);
     hero.list = list;
     hero.restTop = inset;
     hero.info = info;
@@ -968,7 +1021,7 @@ static void applyShowCover(UIView *header, UIView *cover, SGRHeaderInfo *info, U
             if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
         });
     }
-    applyDrawnCover(header, info, bottom, large ?: small.image, YES);
+    applyDrawnCover(header, info, bottom, large ?: small.image, page);
     conceal(cover);
 }
 
@@ -1028,18 +1081,18 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
     for (UIView *sub in header.subviews) {
         if (sub != info && sub != hero && sub != drawn) blank(sub);
     }
-    setFrame(info, header.bounds);
+    BOOL sideways = SGRSideways(header);
+    info.leading = sideways;
+    setFrame(info, sideways ? CGRectOffset(SGRSidewaysHeaderIn(header).text, 0, -aboveHeader(listAbove(header), page)) : header.bounds);
+    if (sideways) info.pinnedTop = 0;
 
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
     // Spotify's header grows and shrinks as its Play turns to Pause (issue #25), its title row does not. A podcast's text
     // goes by its cover (applyDrawnCover).
     BOOL show = SGRAlbumIsShow(page);
-    if (title.window && !show) {
+    if (title.window && !show && !sideways) {
         CGFloat top = [title convertRect:title.bounds toView:header].origin.y;
-        if (fabs(top - info.pinnedTop) > 0.5) {
-            info.pinnedTop = top;
-            [info setNeedsLayout];
-        }
+        if (fabs(top - info.pinnedTop) > 0.5) info.pinnedTop = top;
     }
     // Who made it: an album's artists, a podcast's publisher.
     UIView *parent = SGRFindByIdentifier(header, show ? @"CreativeWorkPlatform.Components.UI.AgentRow"
@@ -1207,6 +1260,13 @@ static void applyHeader(UIView *header, UIView *page) {
     SGRAlbumHoldPage(page);
     applyWash(page);
     NSString *artist, *album;
+    SGRForgetSideways(header, ^{
+        SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
+        hero.square = CGRectZero;
+        objc_setAssociatedObject(hero, &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(header, &kHeaderHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    });
+    holdHeight(header, SGRSideways(header) ? SGRSidewaysHeaderHeight() - aboveHeader(listAbove(header), page) : 0);
     SGRHeaderInfo *info = applyInfo(header, page, &artist, &album);
 
     // The picture reaches to where the content's top is at rest, plus the title and the artist. The header at
@@ -1217,7 +1277,7 @@ static void applyHeader(UIView *header, UIView *page) {
     UIView *cover = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kCoverKey);
     if (cover && SGRAlbumIsShow(page)) applyShowCover(header, cover, info, page, bottom);
     else if (cover) applyHero(header, cover, bottom);
-    else if (SGRAlbumIsLocalFiles(page)) applyDrawnCover(header, info, bottom, SGRLocalFilesCover(), NO);
+    else if (SGRAlbumIsLocalFiles(page)) applyDrawnCover(header, info, bottom, SGRLocalFilesCover(), page);
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     [hero playMotionForArtist:artist album:album];
     // Only an album has an id: the template serves shows and playlists too.
@@ -1225,7 +1285,7 @@ static void applyHeader(UIView *header, UIView *page) {
     if (!info.titleMenu) {
         NSString *albumID = hero.albumID;
         // Low enough to start where the name does: a taller one rises (SGRHeaderInfo), over the square cover.
-        if (!hero.fullBleed) info.titleImageMaxHeight = 36;
+        if (!hero.fullBleedUpright) info.titleImageMaxHeight = 36;
         __weak SGRHeaderInfo *weakInfo = info;
         void (^show)(void) = ^{ SGRLoadLogo(albumID, ^(UIImage *logo) { [weakInfo showTitleImage:logo]; }); };
         // A long press of the name or the logo, as on an artist's page.
@@ -1278,6 +1338,15 @@ static void applyPage(UIView *page) {
         UIView *owner = SGRAlbumPageOf(view);
         if (owner) applyHeader(view, owner);
     });
+    // A turn lays the page out before the header in it, and once Spotify observes the header its own pass goes unheard: the
+    // page gets one more.
+    static char kAskedKey;
+    BOOL behind = SGRSideways(header) != SGRSideways(page);
+    if (behind == (objc_getAssociatedObject(page, &kAskedKey) != nil)) return;
+    objc_setAssociatedObject(page, &kAskedKey, behind ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!behind) return;
+    __weak UIView *weakPage = page;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
 }
 
 %hook _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView

@@ -266,6 +266,17 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     return hit;
 }
 
+- (void)fadeUnderBarOf:(UIView *)page {
+    static const CGFloat kBarMiddle = 36, kSpan = 24;
+    for (UIView *sub in self.subviews) {
+        // Not the one of name and logo that is away, nor a cover a page has put beside the lines.
+        if (sub == (_titleImage ? _title : _logo) || !CGRectIntersectsRect(sub.frame, self.bounds)) continue;
+        CGFloat top = CGRectGetMinY([self convertRect:sub.frame toView:page]);
+        CGFloat alpha = page ? MAX(0, MIN(1, (top - kBarMiddle) / kSpan)) : 1;
+        if (fabs(sub.alpha - alpha) > 0.01) sub.alpha = alpha;
+    }
+}
+
 // The picture often arrives from the network with the page already on screen. There the picture and the
 // title cross over, and the block makes room for the picture in one move rather than in a frame, the picture
 // growing out of the title's place; out of a window it all happens at once.
@@ -387,7 +398,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     CGRect name = _logo.frame;
     if (!_titleImage) {
         CGFloat width = MIN(_title.bounds.size.width, ceil([_title sizeThatFits:_title.bounds.size].width));
-        name = CGRectMake(CGRectGetMidX(_title.frame) - width / 2, _title.frame.origin.y, width, _title.bounds.size.height);
+        name = CGRectMake(CGRectGetMinX(_title.frame) + [self sgr_startOf:width in:_title.bounds.size.width], _title.frame.origin.y, width, _title.bounds.size.height);
     }
     return CGRectContainsPoint(CGRectInset(name, -8, -6), point) ? self : nil;
 }
@@ -540,22 +551,28 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (changed) [self setNeedsLayout];
 }
 - (void)sgr_layoutSeparateControlsAtY:(CGFloat)y width:(CGFloat)width {
-    CGFloat side = SGRActionHeight, inset = sideOf(width);
-    CGFloat rowWidth = MAX(0, width - 2 * inset);
-    CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), MAX(0, rowWidth - side - kRowSpacing));
-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _play.frame = CGRectMake(rtl ? inset : width - inset - playWidth, y, playWidth, side);
-    CGFloat leadingWidth = MAX(0, rowWidth - playWidth - kRowSpacing);
+    CGFloat side = SGRActionHeight, inset = [self sgr_sideIn:width];
     NSMutableArray<UIView *> *shown = [NSMutableArray array];
     for (UIView *button in @[_shuffle, _download, _trailing]) if (!button.hidden) [shown addObject:button];
     CGFloat controlsWidth = MAX(0, shown.count * (side + kRowSpacing) - kRowSpacing);
+    CGFloat rowWidth = MAX(0, width - 2 * inset);
+    CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), MAX(0, rowWidth - side - kRowSpacing));
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    // Beside the cover Play follows the others rather than standing at the far end of the page.
+    CGFloat from = inset;
+    if (_leading) {
+        rowWidth = MIN(rowWidth, controlsWidth + kRowSpacing + playWidth);
+        from = [self sgr_startOf:rowWidth in:width];
+    }
+    _play.frame = CGRectMake(rtl ? from : from + rowWidth - playWidth, y, playWidth, side);
+    CGFloat leadingWidth = MAX(0, rowWidth - playWidth - kRowSpacing);
     // Shuffle at the leading edge, so the right one in a right-to-left row.
     for (NSUInteger i = 0; i < shown.count; i++) {
         CGFloat x = i * (side + kRowSpacing);
         shown[i].frame = CGRectMake(rtl ? controlsWidth - side - x : x, 0, side, side);
     }
     CGFloat groupWidth = MIN(controlsWidth, leadingWidth);
-    _leadingControls.frame = CGRectMake(rtl ? width - inset - groupWidth : inset, y, groupWidth, side);
+    _leadingControls.frame = CGRectMake(rtl ? from + rowWidth - groupWidth : from, y, groupWidth, side);
     _leadingControls.contentSize = CGSizeMake(controlsWidth, side);
     _leadingControls.scrollEnabled = controlsWidth > leadingWidth;
     CGFloat offset = MIN(MAX(0, _leadingControls.contentOffset.x), MAX(0, controlsWidth - leadingWidth));
@@ -564,13 +581,43 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     }
 }
 
+- (void)setPinnedTop:(CGFloat)top {
+    if (_pinnedTop == top) return;
+    _pinnedTop = top;
+    [self setNeedsLayout];
+}
+
+- (void)setLeading:(BOOL)leading {
+    if (_leading == leading) return;
+    _leading = leading;
+    _title.textAlignment = _length.textAlignment = leading ? NSTextAlignmentNatural : NSTextAlignmentCenter;
+    _measuredWidth = -1;
+    [self setNeedsLayout];
+}
+
+- (CGFloat)sgr_sideIn:(CGFloat)width {
+    return _leading ? 0 : sideOf(width);
+}
+
+// Where the row's Play starts in a leading row, `first` before it and `size` what the row has from Play on.
+- (CGFloat)sgr_rowStart:(UIView *)first size:(CGFloat)size in:(CGFloat)width {
+    CGFloat before = first.hidden ? 0 : SGRActionHeight + kRowSpacing;
+    return [self sgr_startOf:before + size in:width] + before;
+}
+
+// Where something `size` wide starts in `width`: in its middle, or at its leading edge.
+- (CGFloat)sgr_startOf:(CGFloat)size in:(CGFloat)width {
+    if (!_leading) return round((width - size) / 2);
+    return self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? width - size : 0;
+}
+
 - (void)trailingStateChanged {
     if (_trailing.source) [_trailing feedFrom:_trailing.source];
 }
 
 - (CGFloat)contentHeightForWidth:(CGFloat)width {
     if (width == _measuredWidth) return _measuredHeight;
-    CGFloat text = MAX(0, width - 2 * sideOf(width)), height = 0;
+    CGFloat text = MAX(0, width - 2 * [self sgr_sideIn:width]), height = 0;
     UILabel *previous = nil;
     for (UILabel *label in @[_title, _creator, _length]) {
         if (label.hidden) continue;
@@ -588,7 +635,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, lead = sideOf(width), text = MAX(0, width - 2 * lead);
+    CGFloat width = self.bounds.size.width, edge = [self sgr_sideIn:width], text = MAX(0, width - 2 * edge);
     CGFloat content = [self contentHeightForWidth:width];
     CGFloat y = round(self.bounds.size.height - SGRHeaderInfoBottom - content);
     CGFloat top = self.pinnedTop;
@@ -607,21 +654,21 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         if (previous) y += [self sgr_gapAfter:previous];
         CGSize size = [self sgr_sizeOf:label width:text];
         CGFloat height = ceil(size.height);
-        label.frame = CGRectMake(lead, y, text, height);
+        label.frame = CGRectMake(edge, y, text, height);
         // The name at its own width, so a tap beside it is the page's (-sgr_creatorHit:), and before it the
         // picture, a line high so the line keeps its height, the two centered together. The picture leads, so it
         // is on the right in a right-to-left language.
         if (label == _creator) {
             CGFloat picture = _picture.hidden ? 0 : height + kPictureGap;
             CGFloat named = MIN(ceil(size.width), MAX(0, text - picture));
-            CGFloat x = round((width - picture - named) / 2);
+            CGFloat x = [self sgr_startOf:picture + named in:width];
             BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
             _picture.frame = CGRectMake(rtl ? x + named + kPictureGap : x, y, height, height);
             _picture.layer.cornerRadius = height / 2;
             label.frame = CGRectMake(rtl ? x : x + picture, y, named, height);
         }
         if (label == _title && _titleImage) {
-            _logo.frame = CGRectMake(round((width - size.width) / 2), y, size.width, height);
+            _logo.frame = CGRectMake([self sgr_startOf:size.width in:width], y, size.width, height);
             _logo.accessibilityLabel = _title.text;
         }
         y += height;
@@ -633,6 +680,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (_roundPlay) {
         BOOL hasDownload = _artistDownload && !_artistDownload.hidden && _artistDownload.superview == self;
         CGFloat discX = round((width - kRoundPlay - (hasDownload ? side + kRowSpacing : 0)) / 2);
+        if (_leading) discX = [self sgr_rowStart:_info size:kRoundPlay + (side + kRowSpacing) * (!_trailing.hidden + hasDownload) in:width];
         CGRect disc = CGRectMake(discX, y, kRoundPlay, kRoundPlay);
         CGFloat inset = (kRoundPlay - side) / 2;
         _roundPlay.frame = disc;
@@ -647,7 +695,9 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     } else {
         // Center Play while there is only one action besides Shuffle.
         CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), MAX(0, width - 2 * (kSide + side + kRowSpacing)));
-        CGRect play = CGRectMake(round((width - playWidth) / 2), y, playWidth, side);
+        CGFloat playX = _leading ? [self sgr_rowStart:_shuffle size:playWidth + (_trailing.hidden ? 0 : side + kRowSpacing) in:width]
+                                 : round((width - playWidth) / 2);
+        CGRect play = CGRectMake(playX, y, playWidth, side);
         _play.frame = play;
         _shuffle.frame = CGRectMake(CGRectGetMinX(play) - kRowSpacing - side, y, side, side);
         _trailing.frame = CGRectMake(CGRectGetMaxX(play) + kRowSpacing, y, side, side);
@@ -657,7 +707,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
     if (!_about.hidden) {
         y += kAboutAbove;
-        _about.frame = CGRectMake(lead, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
+        _about.frame = CGRectMake(edge, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));
     }
 }
 

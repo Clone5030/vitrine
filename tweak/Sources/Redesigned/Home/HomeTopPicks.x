@@ -60,6 +60,8 @@ static BOOL sg_showHeading;
 @end
 
 static CGFloat targetWidth(void) {
+    // On a phone on its side a share of the page is a card taller than the screen.
+    if (SGRSidewaysWidth(sg_containerWidth)) return kLargeCard;
     return MIN(round(sg_containerWidth * kCardShare), kWidestCard);
 }
 

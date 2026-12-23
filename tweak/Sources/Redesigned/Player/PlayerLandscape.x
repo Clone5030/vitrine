@@ -17,10 +17,11 @@
 // Spotify's iPhone Info.plist allows portrait only, and UIKit asks the app delegate's
 // -application:supportedInterfaceOrientationsForWindow: in its place where there is one. So the delegate
 // answers landscape for this screen's own window and portrait for every other, and the scene is asked to
-// turn while the window is up. Spotify's own windows never turn.
+// turn while the window is up. With Landscape app on the answers are those of Pages/AppLandscape.x.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGROrientation.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
@@ -41,11 +42,11 @@ static const CGFloat kColumnLeft = 0.495, kColumnRight = 0.944, kTallest = 480;
 static const CGFloat kHeadRow = 0.222, kBarRow = 0.372, kPlayRow = 0.524, kPlayRowAlone = 0.6, kVolumeRow = 0.675, kFootRow = 0.862;
 static const CGFloat kLinesHeadRow = 0.135, kLinesTop = 0.235, kLinesBottom = 0.815, kAloneTop = 0.06, kAloneBottom = 0.95;
 static const CGFloat kCoverShare = 0.93;   // of the column's left: the picture is no wider than this
-static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46;
+static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap = 46, kCloseDrag = 60;
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
-static char kAddKey, kMoreKey, kShuffleKey, kRepeatKey, kQueueKey;
+static char kAddKey, kMoreKey, kShuffleKey, kRepeatKey, kCloseKey, kQueueKey;
 
 static UIWindow *sg_window;
 // Shut from the screen: turning the phone again does not reopen it until it has stood upright.
@@ -56,12 +57,22 @@ static void coverWith(UIWindow *window) {
     if (window && window == sg_window && window.alpha >= 1) SGRSetCoveringWindow(window);
 }
 
+BOOL SGRIsLandscapePlayer(UIWindow *window) {
+    return window && window == sg_window;
+}
+
 static BOOL isPad(void) {
     return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
 }
 
+// Whether the player has closed onto an app that turns with the phone, which is on its side already (Pages/AppLandscape.x).
+static BOOL closedOntoTurningApp(void) {
+    return SGRAppTurns() && !SGPlayerIsOpen();
+}
+
 // What the scene goes back to. An iPad's Spotify turns by itself.
 static UIInterfaceOrientationMask wayBack(void) {
+    if (closedOntoTurningApp()) return UIInterfaceOrientationMaskAllButUpsideDown;
     return isPad() ? UIInterfaceOrientationMaskAll : UIInterfaceOrientationMaskPortrait;
 }
 
@@ -72,6 +83,7 @@ static UIControl *spotifyControl(NSString *identifier, const void *key) {
 
 static UIControl *addControl(void) { return spotifyControl(@"Components.UI.AddToButton", &kAddKey); }
 static UIControl *shuffleControl(void) { return spotifyControl(@"Components.UI.ShuffleButton", &kShuffleKey); }
+static UIControl *closeControl(void) { return spotifyControl(@"now-playing-minimize-button", &kCloseKey); }
 static UIControl *repeatControl(void) { return spotifyControl(@"Nowplaying-RepeatButton", &kRepeatKey); }
 
 static id<SPTPlayer> player(void) {
@@ -173,7 +185,7 @@ static id<SPTPlayer> player(void) {
     [view addSubview:_artist];
     _add = [self button:@"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(addControl());
-        [screen readAddLater];
+        [screen readButtonsLater];
     }];
     _more = [self button:@"ellipsis" size:kMoreSize label:@"More" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(spotifyControl(@"Context menu", &kMoreKey));
@@ -220,6 +232,12 @@ static id<SPTPlayer> player(void) {
     _wake.delaysTouchesEnded = NO;
     _wake.enabled = NO;
     [view addGestureRecognizer:_wake];
+    if (SGRAppTurns()) {
+        // Not a swipe recognizer, which gives up on a finger that takes half a second.
+        UIPanGestureRecognizer *down = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(draggedDown:)];
+        down.delegate = self;
+        [view addGestureRecognizer:down];
+    }
 
     SGAddPlayerStateObserver(self);
     [self playerStateDidChange:SGPlayerState()];
@@ -315,7 +333,7 @@ static id<SPTPlayer> player(void) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    [self readAddLater];
+    [self readButtonsLater];
     [self runProgress];
     [self restartRest];
 }
@@ -359,7 +377,7 @@ static id<SPTPlayer> player(void) {
         // Every artist, as Spotify's own line has them. An episode has none, and its show is its album.
         NSArray<NSString *> *artists = [SGArtistsOfTrack(state.track) valueForKey:SGArtistName];
         _artist.text = artists.count ? [artists componentsJoinedByString:@", "] : state.track.artistName.length ? state.track.artistName : state.track.metadata[@"album_title"];
-        [self readAddLater];
+        [self readButtonsLater];
     }
     [_play.glyph setSymbol:state.isPaused ? @"play.fill" : @"pause.fill" animated:YES];
     _play.accessibilityLabel = _play.largeContentTitle = state.isPaused ? @"Play" : @"Pause";
@@ -431,10 +449,14 @@ static id<SPTPlayer> player(void) {
     if (add.accessibilityLabel.length) _add.accessibilityLabel = add.accessibilityLabel;
 }
 
-- (void)readAddLater {
+- (void)readButtonsLater {
     [self readAdd];
     __weak SGRLandscapeLyricsController *weakSelf = self;
-    SGRRepeatViewPass(self.view, @[@0.4, @1.2, @2.5], ^(UIView *view) { [weakSelf readAdd]; });
+    // Shuffle and repeat too: a player opened from an app on its side has Spotify's own only then, and a paused song reports nothing.
+    SGRRepeatViewPass(self.view, @[@0.4, @1.2, @2.5], ^(UIView *view) {
+        [weakSelf readAdd];
+        [weakSelf showModes];
+    });
 }
 
 - (void)showRoute {
@@ -494,6 +516,13 @@ static id<SPTPlayer> player(void) {
 - (void)turnBack {
     sg_shut = YES;
     SGRPlayerShowLandscape(NO);
+}
+
+// A swipe down closes the player onto an app on its side: Spotify's own arrow, under this screen, which goes once the player
+// has (followPlayer).
+- (void)draggedDown:(UIPanGestureRecognizer *)pan {
+    if (pan.state != UIGestureRecognizerStateEnded || [pan velocityInView:self.view].y < 0) return;
+    if ([pan translationInView:self.view].y > kCloseDrag) [closeControl() sendActionsForControlEvents:UIControlEventTouchUpInside];
 }
 
 // VoiceOver's two-finger scrub.
@@ -613,12 +642,21 @@ static id<SPTPlayer> player(void) {
     if (!_alone) [self restartRest];
 }
 
+// Across, a finger is on the progress bar or the volume.
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
+    if (recognizer == _wake) return YES;
+    CGPoint velocity = [(UIPanGestureRecognizer *)recognizer velocityInView:self.view];
+    return velocity.y > fabs(velocity.x);
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
     return recognizer == _wake;
 }
 
 // A touch on Sing's mic is the mic's, and one on a line that seeks is the line's: neither brings the buttons back.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    // The swipe down: on the lines a finger scrolls.
+    if (recognizer != _wake) return ![touch.view isDescendantOfView:_stage];
     for (UIView *view = touch.view; view; view = view.superview) {
         if ([view isKindOfClass:SGRSingButton.class]) return NO;
         if (view == _lyrics) return ![_lyrics tapSeeksAt:[touch locationInView:_lyrics]];
@@ -645,31 +683,31 @@ static id<SPTPlayer> player(void) {
 
 #pragma mark - turning
 
-static UIInterfaceOrientationMask (*sg_origOrientations)(id, SEL, UIApplication *, UIWindow *);
-
-static UIInterfaceOrientationMask orientationsFor(id self, SEL _cmd, UIApplication *application, UIWindow *window) {
-    if (window && window == sg_window) return UIInterfaceOrientationMaskLandscape;
-    return sg_origOrientations ? sg_origOrientations(self, _cmd, application, window) : UIInterfaceOrientationMaskPortrait;
-}
-
-// The delegate's own answer stays for every window but the landscape one; one that has none answers
-// portrait, which is what the Info.plist said.
 static void answerForOrientations(void) {
-    static BOOL done;
-    id delegate = UIApplication.sharedApplication.delegate;
-    if (done || !delegate) return;
-    done = YES;
-    SEL selector = @selector(application:supportedInterfaceOrientationsForWindow:);
-    Method method = class_getInstanceMethod([delegate class], selector);
-    if (method) sg_origOrientations = (void *)method_setImplementation(method, (IMP)orientationsFor);
-    else class_addMethod([delegate class], selector, (IMP)orientationsFor, "Q@:@@");
-    SGLog(@"redesign player: landscape answers for %@ (%@)", NSStringFromClass([delegate class]), method ? @"its own answer kept" : @"portrait otherwise");
+    static dispatch_once_t once;
+    if (SGRAppTurns()) return;   // every window may turn by then
+    dispatch_once(&once, ^{
+        SGRAnswerOrientations(^UIInterfaceOrientationMask(UIWindow *window) { return SGRIsLandscapePlayer(window) ? UIInterfaceOrientationMaskLandscape : 0; });
+    });
 }
 
 // A landscape window still clear when no turn is coming to fade it in.
 static void reveal(UIWindow *window) {
     if (!window || window != sg_window || window.alpha >= 1) return;
     SGRAnimate(SGRMotionFade, ^{ window.alpha = 1; }, ^(BOOL finished) { coverWith(window); });
+}
+
+// Over an app on its side the screen comes up in front of a picture of it: Spotify's window turns upright for its player at
+// once, which would show through the fade.
+static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
+    UIView *picture = [scene.screen snapshotViewAfterScreenUpdates:NO], *screen = window.rootViewController.view;
+    [window insertSubview:picture atIndex:0];
+    window.alpha = 1;
+    screen.alpha = 0;
+    SGRAnimate(SGRMotionFade, ^{ screen.alpha = 1; }, ^(BOOL finished) {
+        [picture removeFromSuperview];
+        coverWith(window);
+    });
 }
 
 static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask) {
@@ -700,6 +738,15 @@ void SGRPlayerLandscapeBackgroundChanged(void) {
     [shownScreen() showBackground];
 }
 
+static UIWindow *giveKeyBack(UIWindowScene *scene, UIWindow *from) {
+    for (UIWindow *other in scene.windows) {
+        if (other == from || other.hidden || other.windowLevel != UIWindowLevelNormal) continue;
+        [other makeKeyWindow];
+        return other;
+    }
+    return nil;
+}
+
 void SGRPlayerShowLandscape(BOOL show) {
     UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
     if (![scene isKindOfClass:UIWindowScene.class]) return;
@@ -713,7 +760,10 @@ void SGRPlayerShowLandscape(BOOL show) {
         sg_window.rootViewController = [SGRLandscapeLyricsController new];
         [sg_window makeKeyAndVisible];
         requestOrientations(scene, UIInterfaceOrientationMaskLandscape);
-        if (UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) reveal(sg_window);
+        if (UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) {
+            if (SGRAppTurns()) riseOverApp(sg_window, scene);
+            else reveal(sg_window);
+        }
         SGLog(@"redesign player: turned sideways");
     } else if (!show && sg_window) {
         UIWindow *window = sg_window;
@@ -724,6 +774,11 @@ void SGRPlayerShowLandscape(BOOL show) {
         [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
         [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
         requestOrientations(scene, wayBack());
+        // Spotify's window turns as it becomes key. Onto an app on its side that has to be under this one, not after it.
+        if (closedOntoTurningApp()) {
+            [giveKeyBack(scene, window) layoutIfNeeded];
+            SGRAppPlaceUnderPlayer();
+        }
         // Faded out as the scene turns back; the player is key again once it is gone, unless the screen
         // came back meanwhile.
         SGRAnimate(SGRMotionFade, ^{ window.alpha = 0; }, ^(BOOL finished) {
@@ -731,12 +786,9 @@ void SGRPlayerShowLandscape(BOOL show) {
             // The screen goes with the window, and its lines' display link with it.
             window.rootViewController = nil;
             if (sg_window) return;
-            for (UIWindow *other in scene.windows) {
-                if (other != window && !other.hidden && other.windowLevel == UIWindowLevelNormal) {
-                    [other makeKeyWindow];
-                    break;
-                }
-            }
+            giveKeyBack(scene, window);
+            // The app's safe area follows only now, and UIKit moves an album by the difference.
+            if (closedOntoTurningApp()) dispatch_async(dispatch_get_main_queue(), ^{ SGRAppPlaceUnderPlayer(); });
             // The phone may have been laid on its side again meanwhile, when this window still counted as over the player.
             followPlayer();
         });
@@ -750,13 +802,22 @@ static BOOL belongs(void) {
     return SGRPlayerLyricsOpen() || (!isPad() && !SGRPlayerVideoShowing());
 }
 
+// A phone lying flat or upside down keeps the app the way it was, and so its player.
+static BOOL onItsSide(void) {
+    UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
+    if (UIDeviceOrientationIsLandscape(orientation)) return YES;
+    if (!SGRAppTurns() || orientation == UIDeviceOrientationPortrait) return NO;
+    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+    return [scene isKindOfClass:UIWindowScene.class] && UIInterfaceOrientationIsLandscape(scene.interfaceOrientation);
+}
+
 // The screen goes with what it has no place for, and comes on a phone already on its side once the player is open and
 // still with nothing over it.
 static void followPlayer(void) {
     if (sg_window) {
-        if (!belongs()) SGRPlayerShowLandscape(NO);
-    } else if (UIDeviceOrientationIsLandscape(UIDevice.currentDevice.orientation) && !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && belongs()
-               && SGPlayerIsOpen() && !SGRPlayerIsTransitioning() && !SGRPlayerCoveredBySheet()) {
+        if (!belongs() || closedOntoTurningApp()) SGRPlayerShowLandscape(NO);
+    } else if (onItsSide() && !sg_shut && SGEnabled(SGRKeyLyricsLandscape) && belongs()
+               && SGPlayerIsOpen() && (SGRAppTurns() || !SGRPlayerIsTransitioning()) && !SGRPlayerCoveredBySheet()) {
         SGRPlayerShowLandscape(YES);
     }
 }
@@ -797,7 +858,12 @@ static void orientationChanged(void) {
         }];
         // The phone may have turned while the player was on its way up.
         [center addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (closedOntoTurningApp()) sg_shut = NO;
             dispatch_async(dispatch_get_main_queue(), ^{ followPlayer(); });
+        }];
+        // From an app on its side it comes up at once, over Spotify's opening of an upright player.
+        if (SGRAppTurns()) [center addObserverForName:SGPlayerTransitionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (SGPlayerIsOpen()) followPlayer();
         }];
     });
 }

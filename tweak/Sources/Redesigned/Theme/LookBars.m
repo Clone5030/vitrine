@@ -117,6 +117,8 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         CGFloat wide = items[i].title.length ? ceil([items[i].title sizeWithAttributes:@{NSFontAttributeName: font}].width) : 0;
         if (small + gap + wide + 2 * aside > right - left) stacked = YES;
     }
+    // The bar is lower on a phone on its side, where UIKit too has a name beside its glyph.
+    BOOL low = size.height < 50;
     for (NSUInteger i = 0; i < count; i++) {
         CGRect frame = [theirs[i].superview convertRect:theirs[i].frame toView:platter];
         BOOL lit = i == index;
@@ -125,7 +127,8 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         UIImage *image = items[i].selectedImage ?: items[i].image;
         glyph.image = SGRLookGlyph(image, lit);
         BOOL named = !bare && items[i].title.length;
-        CGFloat side = 28, top = named ? 7 : (size.height - side) / 2;
+        BOOL inRow = named && (look.square ? !stacked : low);
+        CGFloat side = 28, top = named && !low ? 7 : (size.height - side) / 2;
         glyph.bounds = CGRectMake(0, 0, side, side);
         glyph.center = CGPointMake(circle ? size.width / 2 : CGRectGetMidX(frame), top + side / 2);
         name.hidden = !named;
@@ -139,17 +142,20 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
             tabs.lines[i].hidden = i == 0;
             tabs.lines[i].frame = CGRectMake(frame.origin.x - 1, 1, 2, size.height - 2);
             side = small;
-            CGFloat wide = ceil([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, 30)].width);
             glyph.bounds = CGRectMake(0, 0, side, side);
             glyph.center = CGPointMake(CGRectGetMidX(frame), size.height / 2);
-            if (named && !stacked) {
-                CGFloat x = round(CGRectGetMidX(frame) - (side + gap + wide) / 2);
-                glyph.center = CGPointMake(x + side / 2, size.height / 2);
-                name.frame = CGRectMake(x + side + gap, 0, wide, size.height);
-            } else if (named) {
+            if (named && stacked) {
                 glyph.center = CGPointMake(CGRectGetMidX(frame), size.height / 2 - 8);
                 name.frame = CGRectMake(frame.origin.x + 2, size.height / 2 + 4, frame.size.width - 4, ceil(font.lineHeight));
             }
+        }
+        if (inRow) {
+            if (!look.square) side = 24;
+            CGFloat wide = ceil([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, 30)].width);
+            CGFloat x = round(CGRectGetMidX(frame) - (side + gap + wide) / 2);
+            glyph.bounds = CGRectMake(0, 0, side, side);
+            glyph.center = CGPointMake(x + side / 2, size.height / 2);
+            name.frame = CGRectMake(x + side + gap, 0, wide, size.height);
         }
         if (!lit) continue;
         CGRect plate = circle ? CGRectInset(tabs.bounds, 5, 5) : CGRectMake(CGRectGetMinX(frame), 4, frame.size.width, size.height - 8);

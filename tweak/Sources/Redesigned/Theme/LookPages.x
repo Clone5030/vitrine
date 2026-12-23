@@ -119,6 +119,11 @@ static UIView *pageAround(UIView *view) {
     return nil;
 }
 
+// From this width on a view in `page` is one of its rows. Sideways they keep clear of the camera.
+static CGFloat rowWidth(UIView *page) {
+    return UIEdgeInsetsInsetRect(page.bounds, page.safeAreaInsets).size.width * 0.9;
+}
+
 // The base surface under `view`, as wide as the page's rows, taken off; a cover's or a tile's own black is narrower.
 static void clearPaint(UIView *view, CGFloat width, NSUInteger depth) {
     if (depth > 8 || view.bounds.size.width < width) return;
@@ -231,7 +236,7 @@ static void plateChip(UIView *glass) {
 
 // The pill in a page's header: the look's plate under its glyphs, and those dark on a light one. The avatar keeps its
 // colors.
-static void plateHeader(UIView *header) {
+void SGRLookDressHeader(UIView *header) {
     SGRLook *look = SGRLookNow();
     if (!(look.light || look.square) || !header) return;
     __block BOOL plated = NO;
@@ -538,10 +543,7 @@ static void dressLibraryCell(UIView *cell) {
     UIView *page = (UIView *)self;
     // Over the playing song's color (LibraryPlayingColour.x), which keeps itself at the back.
     if (!backdropIn(page, SGClassIs(page.subviews.firstObject.class, @"SGRLibraryWashView") ? 1 : 0, NO)) return;
-    for (UIView *sub in page.subviews) {
-        clearPaint(sub, page.bounds.size.width * 0.9, 5);
-        if (SGClassEndsWith(sub.class, @"HeaderView")) plateHeader(sub);
-    }
+    for (UIView *sub in page.subviews) clearPaint(sub, rowWidth(page), 5);
 }
 %end
 
@@ -593,7 +595,7 @@ static void dressLibraryCell(UIView *cell) {
 - (void)viewDidLayoutSubviews {
     %orig;
     static char kHeaderKey;
-    plateHeader(SGFindRemembered(((UIViewController *)self).view, &kHeaderKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"HomeHeaderView"); }));
+    SGRLookDressHeader(SGFindRemembered(((UIViewController *)self).view, &kHeaderKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"HomeHeaderView"); }));
 }
 %end
 
@@ -624,7 +626,7 @@ static void dressLibraryCell(UIView *cell) {
             // Library's grid gives each card a black of its own.
             BOOL card = [view isKindOfClass:%c(_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton)];
             UIView *page = card || view.bounds.size.width > 280 ? pageAround(view) : nil;
-            if (page && view != page && (card || view.bounds.size.width > page.bounds.size.width * 0.9)) color = NULL;
+            if (page && view != page && (card || view.bounds.size.width > rowWidth(page))) color = NULL;
         }
     }
     %orig(color);

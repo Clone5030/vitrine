@@ -75,11 +75,13 @@ SGRLook *SGRLookOfKind(SGRLookKind kind);   // nil for Standard
 @class SGModRow;
 SGModRow *SGRLookRow(void);   // the Appearance page's (Kit/SGRAppearanceSettings.m)
 
-#pragma mark - LookBars.m, called by the bars at the end of their own passes
+#pragma mark - called by the bars and Library's header at the end of their own passes
 
 // Navbar/TabBar.x: `platter` is the pane UIKit draws the tabs on.
 void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen);
 // NowPlayingBar/NowPlayingBar.x: `glass` is the card's pane.
 void SGRLookDressCard(UIView *glass, UIView *bar, CGFloat radius);
+// Library/LibraryHeader.x, once its pill is made (LookPages.x).
+void SGRLookDressHeader(UIView *header);
 // `font` in the look's design, or itself; one already in it stays.
 UIFont *SGRLookFont(UIFont *font);

@@ -424,34 +424,41 @@ void SGRPlaylistArtistListed(UITableView *list) {
 // constraint on a layout guide of the content's view, and its HeaderLayout holds the same number twice more
 // (lldb on 9.2.4 in the simulator, 2026-12-21: 214 each). All three are given the room, and -forceLayoutUpdate has the
 // controller read them again. Spotify writes its own number back when the header's text changes, which is raised again.
-static char kRaisedKey, kRaisedAtKey;
+// On a phone on its side the number is the sideways header's, and Spotify's own is kept for the turn back.
+static char kSpotifysKey, kRaisedKey, kRaisedAtKey;
 
-void SGRPlaylistArtistFit(UIView *root, UIView *layout) {
+void SGRPlaylistArtistFit(UIView *root, UIView *layout, UIScrollView *list) {
     NSLayoutConstraint *height = nil;
     for (NSLayoutConstraint *c in root.constraints) {
         if (c.firstAttribute != NSLayoutAttributeHeight || c.secondItem || c.relation != NSLayoutRelationEqual) continue;
         if ([c.firstItem isKindOfClass:UILayoutGuide.class]) height = c;
     }
-    CGFloat base = height.constant;
-    if (base < 1 || fabs([objc_getAssociatedObject(root, &kRaisedKey) doubleValue] - base) < 0.5) return;
+    CGFloat was = height.constant;
+    if (was < 1) return;
+    BOOL ours = fabs([objc_getAssociatedObject(root, &kRaisedKey) doubleValue] - was) < 0.5;
+    CGFloat base = ours ? [objc_getAssociatedObject(root, &kSpotifysKey) doubleValue] : was;
+    CGFloat raised = SGRSideways(root) ? SGRSidewaysHeaderHeight() : base + coverRoom() + kArtistRoom;
+    if (ours && fabs(raised - was) < 0.5) return;
     UIViewController *entity = nil;
     for (UIResponder *r = root; r && !entity; r = r.nextResponder) {
         if (SGClassNamed(r.class, @"SPTEntityHeaderViewController")) entity = (UIViewController *)r;
     }
     SEL update = NSSelectorFromString(@"forceLayoutUpdate");
     if (![entity respondsToSelector:update]) return;
-    CGFloat raised = base + coverRoom() + kArtistRoom;
+    objc_setAssociatedObject(root, &kSpotifysKey, @(base), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(root, &kRaisedKey, @(raised), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!objc_getAssociatedObject(root, &kRaisedAtKey))
+    // A turn moves a page at its rest off it as opening one does.
+    BOOL turned = ours && list.contentOffset.y <= 1 - was;
+    if (turned || !objc_getAssociatedObject(root, &kRaisedAtKey))
         objc_setAssociatedObject(root, &kRaisedAtKey, @(CACurrentMediaTime()), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     for (UIView *v = layout.superview; v && v != root; v = v.superview) {
         if (!SGClassNamed(v.class, @"HeaderLayout")) continue;
         for (NSLayoutConstraint *c in v.constraints) {
-            if (c.firstAttribute == NSLayoutAttributeHeight && !c.secondItem && fabs(c.constant - base) < 0.5) c.constant = raised;
+            if (c.firstAttribute == NSLayoutAttributeHeight && !c.secondItem && fabs(c.constant - was) < 0.5) c.constant = raised;
         }
     }
     height.constant = raised;
-    SGLog(@"redesign playlist: the header of an artist's liked songs %.0f -> %.0f", base, raised);
+    SGLog(@"redesign playlist: the header of an artist's liked songs %.0f -> %.0f", was, raised);
     // Not from inside the header's own layout pass, which this one lays out again.
     __weak UIViewController *weakEntity = entity;
     dispatch_async(dispatch_get_main_queue(), ^{
