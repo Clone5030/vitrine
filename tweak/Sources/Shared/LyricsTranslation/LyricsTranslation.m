@@ -1562,11 +1562,6 @@ static void processFetchedGeminiModels(NSArray *models, const SGAIProvider *p) {
         if ([name isEqualToString:@"gemini-3.8-flash"]) continue;
         id rawDisp = m[@"displayName"];
         NSString *disp = [rawDisp isKindOfClass:NSString.class] && ((NSString *)rawDisp).length ? rawDisp : name;
-        if ([name isEqualToString:p->models[0]]) {
-            if (![disp containsString:@"Recommended"]) {
-                disp = [disp stringByAppendingString:@" (Recommended)"];
-            }
-        }
         [pairs addObject:@{@"id": name, @"name": disp}];
     }
     [pairs sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
@@ -1689,19 +1684,36 @@ static void askForModel(const SGAIProvider *p) {
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
-static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
-    NSMutableArray<NSString *> *names = [NSMutableArray array];
+// The models to pick from and their names: Google's as last fetched, else the ones above. The default is marked here and
+// not in what is stored, and heads the list when Google's was fetched before that model came out.
+static void modelsOf(const SGAIProvider *p, NSArray<NSString *> **ids, NSArray<NSString *> **names) {
+    static NSString *const kMark = @" (Recommended)";
+    NSMutableArray<NSString *> *allIDs = [NSMutableArray array], *allNames = [NSMutableArray array];
     if ([p->tag isEqualToString:@"gemini"]) {
-        NSArray *polledNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_names"];
-        if (polledNames.count > 0) {
-            for (NSString *name in polledNames) [names addObject:name];
-            [names addObject:@"Other…"];
-            return names;
+        NSArray<NSString *> *fetchedIDs = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_ids"];
+        NSArray<NSString *> *fetchedNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_names"];
+        if (fetchedIDs.count == fetchedNames.count) for (NSUInteger i = 0; i < fetchedIDs.count; i++) {
+            NSString *name = [fetchedNames[i] stringByReplacingOccurrencesOfString:kMark withString:@""];   // stored with it before
+            [allIDs addObject:fetchedIDs[i]];
+            [allNames addObject:[fetchedIDs[i] isEqualToString:p->models[0]] ? [name stringByAppendingString:kMark] : name];
+        }
+        if (allIDs.count && ![allIDs containsObject:p->models[0]]) {
+            [allIDs insertObject:p->models[0] atIndex:0];
+            [allNames insertObject:[NSString stringWithFormat:@"%@ %@", p->name, p->modelNames[0]] atIndex:0];
         }
     }
-    for (NSUInteger i = 0; i < 4 && p->modelNames[i]; i++) [names addObject:p->modelNames[i]];
-    [names addObject:@"Other…"];
-    return names;
+    if (!allIDs.count) for (NSUInteger i = 0; i < 4 && p->models[i]; i++) {
+        [allIDs addObject:p->models[i]];
+        [allNames addObject:p->modelNames[i]];
+    }
+    *ids = allIDs;
+    *names = allNames;
+}
+
+static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
+    NSArray<NSString *> *ids, *names;
+    modelsOf(p, &ids, &names);
+    return [names arrayByAddingObject:@"Other…"];
 }
 
 // The prompt in a sheet: the checkmark stores it, Default puts Vitrine's back in the field. Stored equal to the
@@ -1813,15 +1825,10 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
 static SGModRow *modelRow(const SGAIProvider *p) {
     SGModRow *models = SGMenuRow(@"Model", modelMenu(p), ^NSString *{
         NSString *current = model(p);
-        if ([p->tag isEqualToString:@"gemini"]) {
-            NSArray *polledIDs = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_ids"];
-            NSArray *polledNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_names"];
-            if (polledIDs.count && polledIDs.count == polledNames.count) {
-                NSUInteger idx = [polledIDs indexOfObject:current];
-                if (idx != NSNotFound) return polledNames[idx];
-            }
-        }
-        for (NSUInteger i = 0; i < 4 && p->models[i]; i++) if ([p->models[i] isEqualToString:current]) return p->modelNames[i];
+        NSArray<NSString *> *ids, *names;
+        modelsOf(p, &ids, &names);
+        NSUInteger at = current ? [ids indexOfObject:current] : NSNotFound;
+        if (at != NSNotFound) return names[at];
         return current ?: @"Not set";
     }, nil);
     __weak SGModRow *weakModels = models;
@@ -1833,14 +1840,11 @@ static SGModRow *modelRow(const SGAIProvider *p) {
         }
         // By the name picked, not its place: the menu can be older than the list fetched from Google, or newer.
         NSString *name = menu[(NSUInteger)index], *picked = nil;
-        if ([p->tag isEqualToString:@"gemini"]) {
-            NSArray *polledIDs = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_ids"];
-            NSArray *polledNames = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"spotifyglass.lyrics.gemini.polled_names"];
-            // Its place first, for two models of one name.
-            NSUInteger at = (NSUInteger)index < polledNames.count && [polledNames[(NSUInteger)index] isEqualToString:name]
-                ? (NSUInteger)index : [polledNames indexOfObject:name];
-            if (at < polledIDs.count) picked = polledIDs[at];
-        }
+        NSArray<NSString *> *ids, *names;
+        modelsOf(p, &ids, &names);
+        // Its place first, for two models of one name.
+        NSUInteger at = (NSUInteger)index < names.count && [names[(NSUInteger)index] isEqualToString:name] ? (NSUInteger)index : [names indexOfObject:name];
+        if (at < ids.count) picked = ids[at];
         for (NSUInteger i = 0; !picked && i < 4 && p->models[i]; i++) {
             if ([p->modelNames[i] isEqualToString:name]) picked = p->models[i];
         }
@@ -1849,6 +1853,12 @@ static SGModRow *modelRow(const SGAIProvider *p) {
         else [NSUserDefaults.standardUserDefaults setObject:picked forKey:modelKey(p)];
         translatorChanged();
     };
+    if ([p->tag isEqualToString:@"gemini"]) {
+        // Models come and go at Google: asked again once a launch, not only when the key is pasted. The answer shows the next
+        // time the page opens.
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{ fetchGeminiModels(); });
+    }
     return models;
 }
 
