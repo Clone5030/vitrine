@@ -13,6 +13,13 @@ enum { kSGDSPEngineBlock = 1024 };
 
 typedef struct SGDSPEngine SGDSPEngine;
 
+// The effects, in the order a block goes through them: tone, then dynamics and color, the script, the stereo image,
+// the rooms, and the ambient sound last, which no other effect is to change.
+typedef enum {
+    SlotBass, SlotEqualizer, SlotGraphicEq, SlotDDC, SlotCompander, SlotTube, SlotLiveprog, SlotWide, SlotCrossfeed,
+    SlotConvolver, SlotReverb, SlotAmbient, SlotCount,
+} Slot;
+
 // Stereo at `sampleRate`, every effect off, output gain 0 dB. NULL when out of memory.
 SGDSPEngine *SGDSPEngineCreate(double sampleRate);
 // Only once nothing renders through it.
@@ -22,8 +29,6 @@ void SGDSPEngineFree(SGDSPEngine *engine);
 double SGDSPEngineSampleRate(const SGDSPEngine *engine);
 // A new rate, every effect off until the caller sets them again.
 void SGDSPEngineSetSampleRate(SGDSPEngine *engine, double sampleRate);
-// Every effect off, for when the output stopped being finite.
-void SGDSPEngineReset(SGDSPEngine *engine);
 // Frees what the effects replaced once their crossfades are over; the setters do it too.
 void SGDSPEngineCollect(SGDSPEngine *engine);
 
@@ -57,6 +62,9 @@ bool SGDSPEngineSetDDC(SGDSPEngine *engine, bool on, const char *text, char *err
 bool SGDSPEngineSetLiveprog(SGDSPEngine *engine, bool on, const char *script, char *error, size_t errorSize);
 // Whether the script took too long for the sound it was given and was stopped; the effect is off once this said so.
 bool SGDSPEngineDropStoppedLiveprog(SGDSPEngine *engine);
+// The Slot of an effect that gave something not finite or absurdly large, once for each, or -1. Its block was silenced
+// and it has not run since; it is off once this said so, until it is set again. The others play on.
+int SGDSPEngineDropBroken(SGDSPEngine *engine);
 
 #pragma mark - the render thread
 
@@ -76,7 +84,7 @@ void SGDSPEngineRestart(SGDSPEngine *engine);
 typedef struct {
     uint64_t blocks;        // processed
     uint64_t dry;           // passed through because a setting was being changed
-    uint64_t faults;        // came out not finite and were silenced
+    uint64_t faults;        // came in not finite, or out so or absurdly large, and were silenced
     double averageMS;       // processing time of a block, a running average
     double peakMS;          // the longest since the peak was last taken
     double load;            // averageMS over the block's duration

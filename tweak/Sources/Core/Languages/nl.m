@@ -2129,6 +2129,7 @@ const char *const SGLanguage_nl[] = {
     "No file is chosen", "Geen bestand gekozen",
     "%@ is not in the library any more", "%@ staat niet meer in de bibliotheek",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "Het script is te traag om in realtime te spelen en is uitgezet. Misschien bevat het een lus die nooit eindigt",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "Dit effect werkte niet meer en is uitgezet. Wijzig een van de instellingen om het opnieuw te proberen",
     "Font not imported", "Lettertype niet geïmporteerd",
     "These files are more than one family. Pick the files of one family together.", "Deze bestanden horen bij meer dan één familie. Kies de bestanden van één familie samen.",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "Kies geldige lettertypebestanden (.ttf, .otf, .ttc of .otc).",

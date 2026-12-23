@@ -83,3 +83,11 @@ Require a final `RESULT failures=0`, not just successful launch. The app has a 3
 The default decoder probe above and its `check.py` remain separate; they use a different log format.
 The handoff checks do not run actual Spotify or Sing's ML/look-ahead engine. The production source
 selector has no automatic registration or settings switch.
+
+## Files and quality on the Mac
+
+`files-build.sh` builds `files.m` with the production `LosslessQuality.x`, `Lossless.x` and `SGLosslessStore.m`, runs it on
+the Mac with no simulator, and exits 0 when all passed. The player, the preferences and the anchor are stood in for.
+It checks that Spotify's streaming quality comes back for cellular and Wi-Fi each on its own, and that it is
+lowered only for a file that can take over: not for AAC, another length, a song of unknown length, or a file that did
+not match earlier in the session.

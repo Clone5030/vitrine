@@ -2130,6 +2130,7 @@ const char *const SGLanguage_ru[] = {
     "No file is chosen", "Файл не выбран",
     "%@ is not in the library any more", "%@ больше нет в медиатеке",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "Скрипт работает слишком медленно для воспроизведения в реальном времени и был выключен. Возможно, в нём бесконечный цикл",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "Этот эффект перестал работать, поэтому он выключен. Измените одну из его настроек, чтобы попробовать снова",
     "Font not imported", "Шрифт не импортирован",
     "These files are more than one family. Pick the files of one family together.", "Эти файлы относятся к нескольким семействам. Выберите вместе файлы одного семейства.",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "Выберите корректные файлы шрифтов .ttf, .otf, .ttc или .otc.",

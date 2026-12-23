@@ -2129,6 +2129,7 @@ const char *const SGLanguage_vi[] = {
     "No file is chosen", "Chưa chọn tệp nào",
     "%@ is not in the library any more", "%@ không còn trong thư viện",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "Tập lệnh chạy quá lâu để phát theo thời gian thực nên đã bị tắt. Có thể nó có vòng lặp không bao giờ kết thúc",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "Hiệu ứng này đã ngừng hoạt động nên đã bị tắt. Hãy đổi một cài đặt của nó để thử lại",
     "Font not imported", "Chưa nhập được phông chữ",
     "These files are more than one family. Pick the files of one family together.", "Các tệp này thuộc nhiều bộ phông. Hãy chọn cùng lúc các tệp của một bộ.",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "Hãy chọn tệp phông chữ .ttf, .otf, .ttc hoặc .otc hợp lệ.",

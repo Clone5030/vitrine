@@ -19,8 +19,9 @@ static dispatch_queue_t sg_storeQueue;
 
 @implementation SGLosslessCoordinator {
     NSString *_track, *_path;
-    BOOL _busy, _looked, _looking, _nextHas, _nextLooking;
-    NSString *_next;
+    BOOL _busy, _looked, _looking, _nextLooking;
+    NSString *_next, *_nextPath;
+    NSMutableDictionary<NSString *, NSString *> *_refused;   // track -> the file given up on for it, this session
     NSTimer *_ticker;
     NSDate *_folderChanged;
     double _folderCheckedAt;
@@ -85,26 +86,26 @@ static dispatch_queue_t sg_storeQueue;
     if (!_nextLooking && (trackChanged || (nextURI && now - _folderCheckedAt >= 2.5))) {
         _next = nextURI;
         _folderCheckedAt = now;
-        if (trackChanged) _nextHas = NO;
+        if (trackChanged) _nextPath = nil;
         if (nextURI) {
             // Spotify's quality stays as it is until the answer is in; a tick then sets it.
             _nextLooking = YES;
             NSString *title = next.trackTitle ?: @"";
-            // In milliseconds. Without it a file of the same title counts, another song's too.
+            // In milliseconds. Without it only a file proven before counts: a title alone can be another song's.
             id length = next.metadata[@"duration"];
-            double duration = [length respondsToSelector:@selector(doubleValue)] && [length doubleValue] > 0 ? [length doubleValue] / 1000 : -1;
+            double duration = [length respondsToSelector:@selector(doubleValue)] && [length doubleValue] > 0 ? [length doubleValue] / 1000 : 0;
             NSDate *prevChanged = _folderChanged;
-            BOOL prevHas = _nextHas;
+            NSString *prevPath = _nextPath;
             dispatch_async(sg_storeQueue, ^{
                 NSDate *changed = [NSFileManager.defaultManager attributesOfItemAtPath:SGLosslessStoreDirectory() error:NULL].fileModificationDate;
                 BOOL sameFolder = !trackChanged && (changed == prevChanged || [changed isEqualToDate:prevChanged]);
-                BOOL has = sameFolder ? prevHas : SGLosslessStoreHas(nextURI, title, duration);
+                NSString *path = sameFolder ? prevPath : SGLosslessStoreFile(nextURI, title, duration);
                 dispatch_async(dispatch_get_main_queue(), ^{
                     self->_nextLooking = NO;
                     self->_folderCheckedAt = CFAbsoluteTimeGetCurrent();
                     if (!sameFolder) self->_folderChanged = changed;
                     if (nextURI == self->_next || [nextURI isEqualToString:self->_next]) {
-                        self->_nextHas = has;
+                        self->_nextPath = path;
                     }
                     if (!sameFolder || trackChanged) [self tick];
                 });
@@ -113,7 +114,8 @@ static dispatch_queue_t sg_storeQueue;
     }
     // Away from 1x or with Karaoke on no file plays, so Spotify's own sound keeps its quality. With Stage on a file may
     // play and stop in mid-song, at the first part dragged, so what is heard from there keeps it too.
-    if (!_nextLooking) SGLosslessLowerQuality(_nextHas && SGPlayerSpeed() == 1 && !SGSingRuns());
+    BOOL nextPlays = _nextPath && ![_refused[_next] isEqualToString:_nextPath];
+    if (!_nextLooking) SGLosslessLowerQuality(nextPlays && SGPlayerSpeed() == 1 && !SGSingRuns());
 
     if (!_path || _busy || SGLosslessPlaying()) return;
     if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingChangesSound()) return;
@@ -132,6 +134,7 @@ static dispatch_queue_t sg_storeQueue;
             if (![track isEqualToString:self->_track]) return;
             if (anchored) {
                 self->_failures = 0;
+                [self->_refused removeObjectForKey:track];
                 dispatch_async(sg_storeQueue, ^{
                     SGLosslessStoreRemember(track, path);
                 });
@@ -142,6 +145,8 @@ static dispatch_queue_t sg_storeQueue;
             if (++self->_failures >= kTries) {
                 self->_failures = 0;
                 self->_gaveUpEpoch = SGPlayerSourceEpoch();
+                if (!self->_refused) self->_refused = [NSMutableDictionary dictionary];
+                self->_refused[track] = path;
                 SGLog(@"lossless: gave up on %@ until the source changes: %@", path.lastPathComponent, error);
             } else {
                 SGLog(@"lossless: no anchor (%@)", error);

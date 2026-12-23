@@ -1378,6 +1378,7 @@ Documents/Lossless folder (Files app › Spotify › Lossless) plays in place of
 - **Data:** Spotify still downloads and decodes its own copy, and it downloads a song as it starts. So while the
   next song in its queue has a file, at 1x with Karaoke and Stage off, Spotify's quality is set to low, and the
   user's value comes back afterwards, also at the next launch (`LosslessQuality.x`).
+  A file that did not match its song counts again only once it does, or at the next launch.
 - **Stage:** on and changing nothing, a file plays (`SGSingChangesSound`). The first part moved, or the Stage page
   opened, brings Spotify's sound back in mid-song, so Spotify's quality is not lowered while Stage is on.
 - **Not yet:** Karaoke and speeds other than 1 keep Spotify's sound; the first 4 s after each start, seek or

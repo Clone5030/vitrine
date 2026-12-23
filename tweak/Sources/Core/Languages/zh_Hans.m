@@ -2129,6 +2129,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "No file is chosen", "未选择文件",
     "%@ is not in the library any more", "%@ 已不在资料库中",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "脚本耗时过长，无法实时播放，因此已关闭。它可能包含永不结束的循环",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "此效果已停止工作，因此已关闭。更改它的任一设置即可重试",
     "Font not imported", "未导入字体",
     "These files are more than one family. Pick the files of one family together.", "这些文件属于多个字体家族。请一起选择同一家族的文件。",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "请选择有效的 .ttf、.otf、.ttc 或 .otc 字体文件。",

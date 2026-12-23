@@ -2129,6 +2129,7 @@ const char *const SGLanguage_pt_BR[] = {
     "No file is chosen", "Nenhum arquivo escolhido",
     "%@ is not in the library any more", "%@ não está mais na biblioteca",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "O script demora demais para tocar em tempo real, então foi desativado. Ele pode ter um loop que nunca termina",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "Este efeito parou de funcionar, então foi desativado. Mude um dos ajustes dele para tentar de novo",
     "Font not imported", "Fonte não importada",
     "These files are more than one family. Pick the files of one family together.", "Estes arquivos são de mais de uma família. Escolha juntos os arquivos de uma só família.",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "Escolha arquivos de fonte .ttf, .otf, .ttc ou .otc válidos.",

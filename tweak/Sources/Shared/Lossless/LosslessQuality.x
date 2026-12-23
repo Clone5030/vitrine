@@ -34,8 +34,11 @@ void SGLosslessLowerQuality(BOOL lower) {
         SGSetStreamQuality(kLowest, kLowest);
         SGLog(@"lossless: Spotify's quality lowered for the next track (was %ld, %ld)", (long)metered, (long)nonMetered);
     } else if (!lower && saved.count == 2) {
-        if (metered == kLowest && nonMetered == kLowest) SGSetStreamQuality(saved[0].integerValue, saved[1].integerValue);
+        // Each on its own: one the user changed meanwhile stays, and the other still comes back.
+        if (metered == kLowest) metered = saved[0].integerValue;
+        if (nonMetered == kLowest) nonMetered = saved[1].integerValue;
+        SGSetStreamQuality(metered, nonMetered);
         [defaults removeObjectForKey:SGKeyLosslessSavedQuality];
-        SGLog(@"lossless: Spotify's quality back to %ld, %ld", (long)saved[0].integerValue, (long)saved[1].integerValue);
+        SGLog(@"lossless: Spotify's quality back to %ld, %ld", (long)metered, (long)nonMetered);
     }
 }

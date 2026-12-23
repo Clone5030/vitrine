@@ -136,7 +136,7 @@ BOOL SGDSPDeleteFile(SGDSPFileKind kind, NSString *name);
 NSString *SGDSPStatus(void);
 // Why an effect's last change did not take, nil when it did: a script that did not compile (with the
 // line), an impulse response that could not be read, a DDC file that was not one. Keyed by the effect's
-// switch key (SGKeyDSPLiveprog, SGKeyDSPConvolver, SGKeyDSPDDC, SGKeyDSPGraphicEq).
+// switch key. Any effect can have one: it broke while it played, and is off until it is changed.
 NSString *SGDSPError(NSString *switchKey);
 
 // The equalizer's magnitude response for the given gains, for drawing the curve: `count` points

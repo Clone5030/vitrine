@@ -2129,6 +2129,7 @@ const char *const SGLanguage_ko[] = {
     "No file is chosen", "선택한 파일이 없어요",
     "%@ is not in the library any more", "%@이(가) 더 이상 라이브러리에 없어요",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "스크립트가 너무 느려 실시간으로 재생할 수 없어서 껐어요. 끝나지 않는 루프가 있을 수 있어요",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "이 효과가 작동을 멈춰서 껐어요. 다시 시도하려면 설정 중 하나를 바꾸세요",
     "Font not imported", "글꼴을 가져오지 못했어요",
     "These files are more than one family. Pick the files of one family together.", "파일이 여러 글꼴 모음에 속해 있어요. 한 모음의 파일을 함께 선택하세요.",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "올바른 .ttf, .otf, .ttc 또는 .otc 글꼴 파일을 선택하세요.",

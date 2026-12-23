@@ -26,7 +26,8 @@ and 471 in turn, 512, and a mix down to single frames), and each check prints a 
   timer has faded the music out;
 - crossfades: no bend sharper than the effect's own while it is switched on, off and swapped;
 - everything on: finite, under the ceiling, no allocation or free on the render thread (counted with
-  `malloc_logger`, so Apple's reverb unit is counted too); rate changes, a reset, a thread changing settings while
+  `malloc_logger`, so Apple's reverb unit is counted too); rate changes, an effect that gives infinity
+  turned off alone while the others play on, a thread changing settings while
   another processes; the cost of each effect per 1024-frame block. WAVs go to the out dir.
 
     ./build.sh && build/audio-effects <song> <out dir>

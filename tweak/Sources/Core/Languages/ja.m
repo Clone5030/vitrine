@@ -2129,6 +2129,7 @@ const char *const SGLanguage_ja[] = {
     "No file is chosen", "ファイルが選ばれていません",
     "%@ is not in the library any more", "%@はもうライブラリにありません",
     "The script takes too long to play in real time, so it was turned off. It may have a loop that never ends", "スクリプトの処理がリアルタイム再生に間に合わないため、オフにしました。終わらないループがあるかもしれません",
+    "This effect stopped working, so it was turned off. Change one of its settings to try it again", "このエフェクトが動作しなくなったため、オフにしました。もう一度試すには、設定のどれかを変更してください",
     "Font not imported", "フォントを読み込めませんでした",
     "These files are more than one family. Pick the files of one family together.", "複数のファミリーのファイルが含まれています。1つのファミリーのファイルをまとめて選んでください。",
     "Choose valid .ttf, .otf, .ttc or .otc font files.", "有効な.ttf、.otf、.ttc、.otcのフォントファイルを選んでください。",
