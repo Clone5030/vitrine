@@ -78,13 +78,6 @@ NSString *SGRedesignUntestedWarning(void) {
             UIDevice.currentDevice.systemVersion];
 }
 
-// The whole look changes hands at launch, so the switch asks for the restart straight away rather than
-// leaving Spotify half in the old look.
-static void offerRestart(BOOL on) {
-    SGOfferRestart(on ? @"The redesign takes over when Spotify starts again. Spotify closes now; open it again to see it."
-                      : @"Spotify's own look comes back when Spotify starts again. Spotify closes now; open it again to see it.");
-}
-
 // Below iOS 26 the switch stores the warning's key, not the look's: it is on only once the warning has
 // been accepted, which restarts Spotify at once, so the switch never reads on for a look that is not coming.
 static SGModRow *untestedRow(void) {
@@ -95,7 +88,6 @@ static SGModRow *untestedRow(void) {
     row.changed = ^(BOOL on) {
         if (!on) {
             SGSetRedesignedUI(NO);
-            offerRestart(NO);
             return;
         }
         SGSetEnabled(SGKeyRedesignUntested, NO);   // the page reloads to off; the warning's button turns it on
@@ -117,10 +109,7 @@ SGModRow *SGRedesignedUIRow(void) {
     SGModRow *redesign = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     redesign.glows = YES;
     redesign.info = SGRedesignedUIInfo;
-    redesign.changed = ^(BOOL on) {
-        SGSetRedesignedUI(on);
-        offerRestart(on);
-    };
+    redesign.changed = ^(BOOL on) { SGSetRedesignedUI(on); };
     return SGWithTile(redesign, @"sparkles", UIColor.systemIndigoColor);
 }
 

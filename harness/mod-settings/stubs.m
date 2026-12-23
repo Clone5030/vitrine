@@ -94,6 +94,7 @@ PAGE(SGLanguagePage) PAGE(SGRLibrarySettingsPage)
 NSString *SGLanguageSummary(void) { return @"English"; }
 SGModSection *SGDJLabsSection(void) { return SGSection(nil, @[]); }
 SGModSection *SGDJSettingsSection(void) { return SGSection(nil, @[]); }
+NSArray<SGModSection *> *SGDJMatchSettingsSections(void) { return @[]; }
 SGModSection *SGVitrineDJSettingsSection(void) { return SGSection(nil, @[]); }
 NSArray<NSString *> *SGDSPSettingsSearchTerms(void) { return @[]; }
 NSArray<NSString *> *SGRNavbarSearchTerms(void) { return @[]; }

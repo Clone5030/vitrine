@@ -76,8 +76,8 @@ UIViewController *SGTopController(void);
 // The share sheet for `file`, presented by the top controller, its popover anchored on that controller's view.
 // `done`, when given, is the sheet's completionWithItemsHandler.
 void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done);
-// "Restart Spotify" with `message`, Later and Restart now: for a switch that only takes effect at launch and changes
-// enough of the app that it should not be left half in the old state.
+// "Restart Spotify" with `message`, Later and Restart now: what the restart bar's button asks (SGRestartBar.m). A setting
+// that waits for a restart does not show it, since the bar counts the change.
 void SGOfferRestart(NSString *message);
 // An alert with `title`, `message` and OK, presented by `owner`, or by the top controller when `owner` is nil.
 // Both strings are shown as given, so localize them first.

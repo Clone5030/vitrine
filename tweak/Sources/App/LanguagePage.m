@@ -28,7 +28,6 @@ UIViewController *SGLanguagePage(void) {
             [NSUserDefaults.standardUserDefaults setObject:code forKey:SGKeyLanguage];
             SGPrefsChanged();
             [page.tableView reloadData];
-            SGOfferRestart(@"The language changes when Spotify starts again. Spotify closes now; open it again to see it.");
         });
         row.checked = ^BOOL { return chosen(code); };
         return row;

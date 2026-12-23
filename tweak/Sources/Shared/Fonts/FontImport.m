@@ -83,14 +83,9 @@ static void removeImported(void) {
     if (SGAppFontChosen() == SGAppFontCustom) SGSetInt(SGKeyAppFont, SGAppFontSpotify);
 }
 
-static void tell(NSString *title, NSString *message, BOOL restart) {
+static void tell(NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    if (restart) {
-        [alert addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
-        [alert addAction:[UIAlertAction actionWithTitle:@"Restart now" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
-    } else {
-        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
-    }
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -132,14 +127,13 @@ static void import(NSArray<NSURL *> *picked) {
         [store setObject:family forKey:SGKeyAppFontName];
         if (SGRegisterCustomFont()) {
             SGSetInt(SGKeyAppFont, SGAppFontCustom);
-            tell(@"Font imported", [NSString stringWithFormat:@"%@ becomes the app's font when Spotify starts again.", family], YES);
             return;
         }
     }
     [files removeItemAtURL:incoming error:nil];
     if (family && copied.count == picked.count) removeImported();   // copied in but Core Text took none of it
     tell(@"Font not imported", fonts && !family ? @"These files are more than one family. Pick the files of one family together."
-                                               : @"Choose valid .ttf, .otf, .ttc or .otc font files.", NO);
+                                               : @"Choose valid .ttf, .otf, .ttc or .otc font files.");
 }
 
 @interface SGFontPicker : NSObject <UIDocumentPickerDelegate>
@@ -202,8 +196,13 @@ static NSString *chosenLabel(void) {
     return SGAppFontNames()[font];
 }
 
+// With an imported family its files count too: a bold added to it needs the restart under the same name.
 static void fontWillChange(void) {
-    SGRestartWillChange(SGKeyAppFont, ^id { return chosenLabel(); });
+    SGRestartWillChange(SGKeyAppFont, ^id {
+        NSString *label = chosenLabel();   // first: it moves an older import to SGKeyAppFontFiles
+        NSArray *files = SGAppFontChosen() == SGAppFontCustom ? [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAppFontFiles] : nil;
+        return @[label, files ?: @[]];
+    });
 }
 
 typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYours };
