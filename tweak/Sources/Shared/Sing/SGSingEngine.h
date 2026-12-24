@@ -57,14 +57,6 @@ void SGSingEngineSetLevel(SGSingEngine *engine, float level);
 void SGSingEngineSetInstruments(SGSingEngine *engine, float drums, float bass, float other);
 // Where the parts sound, and the venue: its setters from any thread, the rest is the engine's own.
 SGSingStage *SGSingEngineStage(SGSingEngine *engine);
-// Where the separated voice sounds, in radians to the listener's right of straight ahead (left is negative,
-// behind sounds as the front does): 0, where it starts, leaves the vocals exactly as the song has them. The
-// render glides to a new angle over a few tens of milliseconds, so it can be set as often as the head moves.
-void SGSingEngineSetVoiceAngle(SGSingEngine *engine, float radians);
-// Spatial voice's Distance (meters, 1 to 6.5), Room (0 to 1) and Instruments width (0 to 2, 1 as the song has them),
-// which apply while `on`: farther, the voice is quieter and more of it is the room; wider, the rest of the song spreads
-// further to each side. Off, or at 1 m, no room and width 1, the song is as the angle alone leaves it. Any thread.
-void SGSingEngineSetSpatial(SGSingEngine *engine, bool on, float meters, float room, float width);
 
 // How far the stage turns with the head, for Sing.x and the Stage page's drawing alike: off a front that
 // follows where the head points, 95% of the way there `frontSeconds` after it turned (Recenter), so the stage drifts back ahead of a head that stays turned and the
