@@ -6,7 +6,8 @@ import UIKit
 
 @objc(SGRHomeCardAlbum)
 final class SGRHomeCardAlbum: NSObject {
-    private static func child(_ value: Any, _ label: String) -> Any? {
+    // The stored property `label` of `value`, out of its optional.
+    static func child(_ value: Any, _ label: String) -> Any? {
         let found = Mirror(reflecting: value).children.first { $0.label == label }?.value
         guard let found else { return nil }
         let mirror = Mirror(reflecting: found)

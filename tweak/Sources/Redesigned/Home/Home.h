@@ -17,7 +17,7 @@
 //     HomeTopPicks.x   Top picks: the shelf nearest the top drawn large and moved above the shortcuts, each card
 //                      the cover over a footer in its color
 //     MadeForYouCovers.x  Made For You, a Hub page opened from Home: its cards' covers at Home's radius
-//     HomeMovingCovers.m  the albums' covers that move while Home rests, each found by HomeCardAlbum.swift
+//     HomeMovingCovers.m  the album cards whose covers move while Home rests, each read by HomeCardAlbum.swift
 //     HomePerf.x       FLEX builds: the frames of each scroll of Home and the time the hooks above took
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
@@ -65,9 +65,8 @@ BOOL SGRHomeFollowingFeed(UIView *view);
 // The shelves seen lately: identity -> the date it was last on Home (HomeShelves.m).
 #define SGRKeyHomeShelvesSeen @"spotifyglass.redesign.home.shelvesSeen"
 
-// Albums' covers move, one at a time, while Home is still (HomeMovingCovers.m). Off until switched on.
-#define SGRKeyHomeMotion @"spotifyglass.redesign.home.motion"
-// A shelf card was laid out, or came on screen (`entered`).
+// HomeMovingCovers.m: a shelf card was laid out, or came on screen (`entered`), and an album's cover on it may move while
+// the page rests (Kit/SGRRestingCovers.h).
 void SGRHomeNoteMovingCard(UIView *card, BOOL entered);
 
 @class SGModRow;

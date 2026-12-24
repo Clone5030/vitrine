@@ -1,5 +1,5 @@
 // Apple Music's animated cover over the still one, outside the album page and the player: in the mini player
-// (NowPlayingBar/BarMotion.m) and on Home (Home/HomeMovingCovers.m). It plays through once, muted, and the still cover is
+// (NowPlayingBar/BarMotion.m) and on Home and in Search (SGRRestingCovers.h). It plays through once, muted, and the still cover is
 // back: one that went on would draw the eye, and the battery, for as long as the page is open. One plays at a time in the
 // whole app. The still cover stays under it, so nothing shows until the clip has a frame, and what Spotify copies of the
 // screen (renderInContext:) has the still one.
