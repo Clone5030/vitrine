@@ -27,8 +27,14 @@ typedef NS_ENUM(NSInteger, SGKaraokeText) {
 static const CGFloat SGKaraokeMargin = 24;
 static const CGFloat SGKaraokeAnchor = 0.28;
 static const CGFloat SGKaraokeEdgeFade = 0.1;
-static const CGFloat SGKaraokeBlurPerLine = 1.4, SGKaraokeMaxBlur = 6;
-static const CGFloat SGKaraokeDimScale = 0.97;
+static const CGFloat SGKaraokeBlurPerLine = 1, SGKaraokeMaxBlur = 4;
+static const CGFloat SGKaraokeDimScale = 0.98;
+// In Spotify the sung line rests this far from the top of the lines at the most, so a tall column shows more of what comes
+// next; a short one (sideways, the settings' preview) keeps the share. The lock screen's cover keeps the share too.
+static const CGFloat SGKaraokeAnchorMost = 90;
+static inline CGFloat SGKaraokeAnchorIn(CGFloat height) {
+    return MIN(SGKaraokeAnchorMost, height * SGKaraokeAnchor);
+}
 // A pause in the singing this long is an instrumental break, and three dots hold its place: from the end of the
 // last line sung before it to the start of the next, or from the top of the song to the first line. BiniLyrics'
 // web player, which copies Apple Music's, draws them from seven seconds. The dots go this many seconds before the

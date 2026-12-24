@@ -294,7 +294,7 @@ static void checkWideWord(void) {
             CHECK(![part.text containsString:@"\u200D"] || !(part.text.length % family.length));
             BOOL ofRhyme = part.start >= line.words[MIN(1, texts.count - 1)].start && part.end <= line.words[MIN(1, texts.count - 1)].end;
             UIView *dim = word.subviews.firstObject;
-            if ([dim isKindOfClass:UILabel.class]) CHECK(ofRhyme != [((UILabel *)dim).textColor isEqual:[UIColor.whiteColor colorWithAlphaComponent:0.3]]);
+            if ([dim isKindOfClass:UILabel.class]) CHECK(ofRhyme != [((UILabel *)dim).textColor isEqual:[UIColor.whiteColor colorWithAlphaComponent:0.35]]);
         }
         // On a row that holds it, the same words as before.
         view = viewOf(line, 4000, style);

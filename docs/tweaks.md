@@ -1216,7 +1216,12 @@ Redesigned:
                   they are while the page is scrolled by hand. It applies to the next song.
                   The size, the room between lines, the blur, the glow and the wave are the Lyrics page's look
                   (LyricsLook.h): five presets and a sheet of sliders, applied at once to every view, under a live
-                  preview of the view playing a song of its own (LyricsLookSettings.m). The screen stays on (the idle
+                  preview of the view playing a song of its own (LyricsLookSettings.m). The Apple Music preset is 34 pt
+                  lines 25 pt apart; a look stored with its old 30 and 24 (no `version` in it) still reads as it. The
+                  sung line rests at most 90 pt under the top of the lines (SGKaraokeAnchorIn), the same place with the
+                  controls there or gone, and an earlier line that no longer fits over it fades out whole. Rows are as few
+                  and as even as can be, with no word alone on one where another break avoids it, in the words, the
+                  translation and the Latin letters (breakRows in KaraokeLines.m; checked on the Mac by harness/lyrics-rows/). The screen stays on (the idle
                   timer off) while the lyrics, the landscape ones too, are open and a song plays: PlayerLyrics.x
                   takes it on each change of open, playing, paused or the app active, with the Lyrics page's Keep screen on
                   switch on (the default), and gives it back when any stops holding, never setting it off unless it set

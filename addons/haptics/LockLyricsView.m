@@ -139,8 +139,8 @@ static NSNumber *numberIn(id value) {
         double read = number ? number.doubleValue : fallback;
         return isfinite(read) ? MAX(least, MIN(most, read)) : fallback;
     };
-    CGFloat size = value(@"size", 30, 22, 40), blur = value(@"blur", 1, 0, 2);
-    _gap = value(@"spacing", 24, 12, 40);
+    CGFloat size = value(@"size", 34, 22, 40), blur = value(@"blur", 1, 0, 2);
+    _gap = value(@"spacing", 25, 12, 40);
     _blurPerLine = SGKaraokeBlurPerLine * blur;
     _maxBlur = SGKaraokeMaxBlur * blur;
     SGKaraokeSetGlowAndWave(value(@"glow", 1, 0, 2), value(@"wave", 1, 0, 2));

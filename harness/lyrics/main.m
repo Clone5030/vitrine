@@ -287,7 +287,7 @@ static CGFloat anchorMiss(SGRKaraokeView *karaoke) {
     NSInteger focus = [[karaoke valueForKey:@"focus"] integerValue];
     UIView *view = [karaoke valueForKey:@"shown"][@(focus)];
     if (!view) return CGFLOAT_MAX;
-    return fabs(view.center.y - view.bounds.size.height / 2 - karaoke.bounds.size.height * 0.28);
+    return fabs(view.center.y - view.bounds.size.height / 2 - SGKaraokeAnchorIn(karaoke.bounds.size.height));
 }
 
 static NSString *textsOf(NSArray<SGKaraokeLine *> *lines) {
@@ -403,6 +403,19 @@ static void checkDelay(SGRKaraokeView *karaoke, dispatch_block_t then) {
     });
 }
 
+// An earlier line that no longer fits over the sung one is gone whole, unless `all` of them are to be seen.
+static void expectEarlier(SGRKaraokeView *karaoke, BOOL all, NSString *when) {
+    NSInteger focus = [[karaoke valueForKey:@"focus"] integerValue], past = 0, wrong = 0;
+    NSDictionary<NSNumber *, UIView *> *shown = [karaoke valueForKey:@"shown"];
+    for (NSNumber *key in shown) {
+        UIView *view = shown[key];
+        BOOL over = key.integerValue < focus && view.center.y - view.bounds.size.height / 2 < -10;
+        past += over;
+        wrong += (view.alpha == 0) != (over && !all);
+    }
+    expect(past && !wrong, [NSString stringWithFormat:@"%@: %ld earlier lines past the top, %ld of the lines shown or hidden wrongly", when, (long)past, (long)wrong]);
+}
+
 // Scrolled by hand, the page's room grows (the controls go) and the scroll goes on up: the lines made for
 // the view meanwhile keep the room between them that the lines already there have.
 static void checkBrowse(SGRKaraokeView *karaoke, UIView *host, dispatch_block_t then) {
@@ -418,11 +431,15 @@ static void checkBrowse(SGRKaraokeView *karaoke, UIView *host, dispatch_block_t 
         gapsBetween(karaoke, &least, &most);
         expect(least >= gap - 1 && least < CGFLOAT_MAX, [NSString stringWithFormat:@"scrolled by hand while the room grows, no two lines run into each other (least room %.1f, most %.1f, %lu views)",
                                                    least, most, (unsigned long)shownLines(karaoke).count]);
-        [karaoke setValue:@NO forKey:@"browsing"];
-        scroll.contentOffset = CGPointZero;
         host.frame = frame;
         [karaoke layoutIfNeeded];
-        after(0.6, then);   // the lines around the sung one are made again, a few a frame
+        expectEarlier(karaoke, YES, @"scrolled by hand");
+        ((void (*)(id, SEL))objc_msgSend)(karaoke, NSSelectorFromString(@"followSong"));
+        expectEarlier(karaoke, YES, @"on the way back to the song");
+        after(1.6, ^{
+            expectEarlier(karaoke, NO, @"back at the song");
+            then();
+        });
     });
 }
 
@@ -498,12 +515,12 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
         }
         return read;
     };
-    for (NSArray *wrap in @[@[@"The kettle sits by the win +dow, on, off", @365, @"The kettle sits by the/window, on, off"],
+    for (NSArray *wrap in @[@[@"The kettle sits by the win +dow, on, off", @365, @"The kettle sits by/the window, on, off"],
                             @[@"cold wa +ter", @130, @"cold/water"],
-                            @[@"oh un +be +liev +a +ble", @110, @"oh un/believa/ble"],
+                            @[@"oh un +be +liev +a +ble", @110, @"oh un/believ/able"],
                             @[@"너를 사 +랑 +해 +요", @140, @"너를/사랑해요"],
                             @[@"君 +の +名 +前 +を", @100, @"君の名/前を"],
-                            @[@"สวัสดี +ครับ +ฉัน", @130, @"สวัสดีครับ/ฉัน"]]) {
+                            @[@"สวัสดี +ครับ +ฉัน", @130, @"สวัสดี/ครับฉัน"]]) {
         NSString *read = rows(wrap[0], [wrap[1] doubleValue]);
         expect([read isEqualToString:wrap[2]], [NSString stringWithFormat:@"rows of \"%@\": %@", wrap[2], read]);
     }
@@ -518,10 +535,12 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     [karaoke layoutIfNeeded];
     expect(anchorMiss(karaoke) < 2, [NSString stringWithFormat:@"and back (off by %.1f)", anchorMiss(karaoke)]);
 
+    expectEarlier(karaoke, NO, @"following the song");
+
     // The player's lines alone and back: the host names the anchor with the new frame, and the sung line stays where it
     // was on screen, following the song and scrolled by hand alike.
     CGRect alone = CGRectMake(frame.origin.x, frame.origin.y - 75, frame.size.width, frame.size.height + 300);
-    CGFloat rest = frame.size.height * SGKaraokeAnchor;
+    CGFloat rest = SGKaraokeAnchorIn(frame.size.height);
     UIView *sung = [karaoke valueForKey:@"shown"][[karaoke valueForKey:@"focus"]];
     CGFloat (^onScreen)(void) = ^CGFloat { return [sung.superview convertPoint:sung.center toView:nil].y; };
     CGFloat was = onScreen();

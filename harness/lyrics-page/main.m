@@ -87,7 +87,7 @@ static void runChecks(UIViewController *page) {
         for (UISlider *slider in find(sheet.tableView, UISlider.class)) {
             if (slider.maximumValue == 40 && slider.minimumValue == 12) again = slider;
         }
-        expect(again.value == 24 && lit(chips[0]), [NSString stringWithFormat:@"Apple Music picked over the sheet puts its slider back to 24 (%.0f)", again.value]);
+        expect(again.value == 25 && lit(chips[0]), [NSString stringWithFormat:@"Apple Music picked over the sheet puts its slider back to 25 (%.0f)", again.value]);
         after(0.8, ^{
             printf("%d failed\n", sg_failures);
             fflush(stdout);

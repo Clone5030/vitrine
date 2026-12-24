@@ -46,6 +46,13 @@ static const CGFloat kCreditSize = 12, kCreditGap = 12, kCreditSlop = 8;
 static const CGFloat kExtrasSide = 44, kExtrasBottom = 12, kExtrasGlyph = 14, kShareGlyph = 17;
 static char kExtrasGlassKey;
 static const NSTimeInterval kRestyleFade = 0.3;   // the lines crossfading to a new style
+// The lines' move to the next one: a spring with next to no bounce (mass 1), each line below the sung one this much later than
+// the one above it, up to a limit, so the last ones do not trail behind the song.
+static const CGFloat kMoveStiffness = 100, kMoveDamping = 18;
+static const NSTimeInterval kMoveStagger = 0.05, kMoveStaggerMost = 0.3;
+// The lines fade out over this much at the top at the most: the line before the sung one is right under it.
+static const CGFloat kTopFade = 36;
+static const NSTimeInterval kEarlierIn = 0.2;   // the earlier lines coming back as the page is scrolled by hand
 static const NSTimeInterval kReducedMove = 0.45;   // the stack moving on under Reduce Motion, unstaggered and undamped
 static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how long until it follows the song again
 static const double kClockSnapMs = 250, kClockPull = 0.08;
@@ -67,7 +74,7 @@ static const NSInteger kCueLeadMs = 600, kCueTailMs = 400;
 // A position that has not moved for this long is a paused player, not two frames between readings.
 static const CFTimeInterval kStillFor = 0.1;
 // How long after the last thing set moving the page's link drops its rate: past the longest placement
-// (0.3 s of delay and a 0.7 s spring) and a sung line's 0.9 s sink.
+// (0.3 s of delay and a 0.9 s spring) and a sung line's 0.9 s sink.
 static const CFTimeInterval kCalmAfter = 1.5;
 // While the song plays, the link is woken this long before what is sung changes, in seconds on the screen: past
 // the 0.25 s a poll can take to come round, with time left for the clock to ease back in before the change.
@@ -189,6 +196,20 @@ static BOOL hasWords(SGKaraokeLine *line) {
     return NO;
 }
 
+// The lines' move; under Reduce Motion one block for all of them, without the stagger or the overshoot.
+static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(void)) {
+    if (SGRReduceMotion()) {
+        [UIView animateWithDuration:kReducedMove delay:0 usingSpringWithDamping:1 initialSpringVelocity:0
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:place completion:^(BOOL finished) { if (done) done(); }];
+        return;
+    }
+    UISpringTimingParameters *spring = [[UISpringTimingParameters alloc] initWithMass:1 stiffness:kMoveStiffness damping:kMoveDamping initialVelocity:CGVectorMake(0, 0)];
+    UIViewPropertyAnimator *move = [[UIViewPropertyAnimator alloc] initWithDuration:0 timingParameters:spring];   // the spring's own length
+    [move addAnimations:place];
+    if (done) [move addCompletion:^(UIViewAnimatingPosition at) { done(); }];
+    [move startAnimationAfterDelay:delay];
+}
+
 @interface SGRCreditLabel : UILabel
 @property (nonatomic, copy) BOOL (^activate)(void);
 @end
@@ -202,6 +223,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
 @implementation SGRKaraokeView {
     UIScrollView *_scroll;
     BOOL _browsing;
+    BOOL _homing;           // the page springing back from there, over the lines before the sung one
     // The anchor and the open break as they were when the page was taken by hand, which the stack keeps to
     // until it follows the song again (topOfLine:). Only setAnchor: moves the first meanwhile.
     CGFloat _browseAnchor;
@@ -333,6 +355,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationsChanged) name:SGLyricsTranslationsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(voiceOverChanged) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     // A locked phone leaves the card in its window, so the link has to be put down by the app going
     // away rather than by the view going: see scheduleLink.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -426,7 +449,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     }
     for (SGKaraokeLineView *view in _shown.allValues) {
         CGRect target = view.bubbleTarget;
-        if (CGRectIsNull(target) || !CGRectContainsPoint(target, [_scroll convertPoint:inScroll toView:view])) continue;
+        if (!view.alpha || CGRectIsNull(target) || !CGRectContainsPoint(target, [_scroll convertPoint:inScroll toView:view])) continue;
         *explains = YES;
         return view;
     }
@@ -438,7 +461,8 @@ static BOOL hasWords(SGKaraokeLine *line) {
 // The line at a point of the scroll view's.
 - (SGKaraokeLineView *)lineAt:(CGPoint)point {
     for (SGKaraokeLineView *view in _shown.allValues) {
-        if (CGRectContainsPoint(CGRectInset(view.frame, -_margin, -_lineGap / 2), point)) return view;
+        // Not an earlier line that has left (placeLine:at:animated:).
+        if (view.alpha > 0 && CGRectContainsPoint(CGRectInset(view.frame, -_margin, -_lineGap / 2), point)) return view;
     }
     return nil;
 }
@@ -606,6 +630,8 @@ static BOOL hasWords(SGKaraokeLine *line) {
     }
     _browsing = YES;
     for (SGKaraokeLineView *view in _shown.allValues) view.blur = 0;
+    [UIView animateWithDuration:kEarlierIn delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ for (SGKaraokeLineView *view in self->_shown.allValues) view.alpha = 1; } completion:nil];
 }
 
 // Plain text has no song to follow back to: it stays where it was scrolled to, as a page of text does.
@@ -644,13 +670,20 @@ static BOOL hasWords(SGKaraokeLine *line) {
     [self followSongSoon];
 }
 
+// Back to the sung line. The lines before it stay in sight until the page has passed over them.
+- (void)scrollHome {
+    _homing = YES;
+    moveLines(0, ^{ self->_scroll.contentOffset = CGPointZero; }, ^{
+        self->_homing = NO;
+        [self placeLinesAnimated:YES];
+    });
+}
+
 - (void)followSong {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
     if (!_browsing) return;
     _browsing = NO;
-    [UIView animateWithDuration:0.7 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
-                        options:UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self->_scroll.contentOffset = CGPointZero; } completion:nil];
+    [self scrollHome];
     [self placeLinesAnimated:YES];
 }
 
@@ -664,9 +697,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(followSong) object:nil];
     if (_browsing) {
         _browsing = NO;
-        [UIView animateWithDuration:0.7 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
-                            options:UIViewAnimationOptionAllowUserInteraction
-                         animations:^{ self->_scroll.contentOffset = CGPointZero; } completion:nil];
+        [self scrollHome];
     }
     if (!_tops) return;
     NSUInteger arrangement = _arrangement;
@@ -789,6 +820,11 @@ static BOOL hasWords(SGKaraokeLine *line) {
     [self scheduleLink];
 }
 
+// It reads the earlier lines that have left as well (placeLine:at:animated:).
+- (void)voiceOverChanged {
+    [self placeLinesAnimated:NO];
+}
+
 - (void)playerTransitionChanged:(NSNotification *)note {
     [self scheduleLink];
 }
@@ -831,7 +867,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
 }
 
 - (CGFloat)restingAnchor {
-    return _anchor > 0 ? _anchor : self.bounds.size.height * SGKaraokeAnchor;
+    return _anchor > 0 ? _anchor : SGKaraokeAnchorIn(self.bounds.size.height);
 }
 
 // Lines scrolled by hand move with the anchor too, so they stay under the finger as the view grows around them.
@@ -853,7 +889,7 @@ static BOOL hasWords(SGKaraokeLine *line) {
         if ([view isKindOfClass:UIView.class] && !view.hidden && view.superview) floor = MIN(floor, CGRectGetMinY(view.frame) - 8);
     }
     CGFloat clear = MAX(0, MIN(1, (height - floor) / height));
-    NSArray *locations = @[@0, @(SGKaraokeEdgeFade), @(MAX(SGKaraokeEdgeFade, 1 - clear - SGKaraokeEdgeFade)), @(1 - clear), @1];
+    NSArray *locations = @[@0, @(MIN(SGKaraokeEdgeFade, kTopFade / height)), @(MAX(SGKaraokeEdgeFade, 1 - clear - SGKaraokeEdgeFade)), @(1 - clear), @1];
     if ([_fade.locations isEqualToArray:locations]) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -1444,11 +1480,16 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     CGFloat scale = distance == 0 ? 1 : SGKaraokeDimScale;
     CGAffineTransform transform = CGAffineTransformMakeScale(scale, scale);
     BOOL open = [self isOpen:index];
+    // An earlier line that no longer fits above the sung one goes as a whole, rather than row by row under the edge. A
+    // quarter of a row is let over it, which is the empty top of the row. It is back for scrolling by hand (standStill), and
+    // stays for VoiceOver, which reads up through the lines.
+    BOOL left = !_browsing && !_homing && index < _focus && CGRectGetMinY(frame) < -_font.lineHeight / 4 && !UIAccessibilityIsVoiceOverRunning();
     // The backing row comes or goes in the same move, and the center is the middle of the height it leaves.
     void (^place)(void) = ^{
         view.backingShown = open;
         view.center = CGPointMake(view.right ? CGRectGetMaxX(frame) : self->_margin, CGRectGetMinY(frame) + view.bounds.size.height / 2);
         view.transform = transform;
+        view.alpha = left ? 0 : 1;
     };
     view.blur = distance == 0 || _browsing ? 0 : MIN(_maxBlur, distance * _blurPerLine);
     BOOL near = CGRectIntersectsRect(CGRectInset(self.bounds, 0, -height / 2), frame)
@@ -1457,12 +1498,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         place();
         return;
     }
-    // Under Reduce Motion the stack moves as one block, without the stagger or the overshoot.
-    BOOL reduced = SGRReduceMotion();
-    NSTimeInterval delay = reduced || below <= 0 ? 0 : MIN(0.3, below * 0.04);
-    [UIView animateWithDuration:reduced ? kReducedMove : 0.7 delay:delay usingSpringWithDamping:reduced ? 1 : 0.86 initialSpringVelocity:0
-                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:place completion:nil];
+    moveLines(below <= 0 ? 0 : MIN(kMoveStaggerMost, below * kMoveStagger), place, nil);
 }
 
 // The sung line rests at the anchor and the rest stack around it; lines below it follow a beat
@@ -1503,10 +1539,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _credit.frame = frame;
         return;
     }
-    BOOL reduced = SGRReduceMotion();
-    [UIView animateWithDuration:reduced ? kReducedMove : 0.7 delay:reduced ? 0 : 0.3 usingSpringWithDamping:reduced ? 1 : 0.86 initialSpringVelocity:0
-                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-                     animations:^{ self->_credit.frame = frame; } completion:nil];
+    moveLines(kMoveStaggerMost, ^{ self->_credit.frame = frame; }, nil);
 }
 
 // The dots, at the anchor for as long as a break is open, against the edge the line after it is on.

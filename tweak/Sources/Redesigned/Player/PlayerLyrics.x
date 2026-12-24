@@ -251,7 +251,7 @@ static SGRLyricsLayout layoutIn(UIView *host) {
     CGFloat lines = MAX(CGRectGetMaxY(l.thumb), top + row.size.height) + kLyricsTop;
     // The title row's width: all of a phone's, and the column in the middle of an iPad's full screen player.
     l.stage = CGRectMake(CGRectGetMinX(row), lines, row.size.width, CGRectGetMinY(bar) - kLyricsBottom - lines);
-    l.anchor = lines + l.stage.size.height * SGKaraokeAnchor;
+    l.anchor = lines + SGKaraokeAnchorIn(l.stage.size.height);
     l.ok = l.stage.size.height > kLivingHeight / 2 && l.lift < 0;
     return l;
 }
