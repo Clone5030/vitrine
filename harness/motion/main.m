@@ -147,6 +147,13 @@ int main(void) {
         check(![NSFileManager.defaultManager fileExistsAtPath:[cut URLByAppendingPathExtension:@"partial"].path], @"no partial file left");
         check(!SGMotionClipShape([folder URLByAppendingPathComponent:@"missing.mp4"], 0.75, [folder URLByAppendingPathComponent:@"none.mp4"]),
               @"a file that is not there is not cut");
+        // Given up after ten frames.
+        NSURL *given = [folder URLByAppendingPathComponent:@"given-up.mp4"];
+        [NSFileManager.defaultManager removeItemAtURL:given error:nil];
+        __block int asked = 0;
+        BOOL whole = SGMotionClipShapeUnless(tall, 0.75, given, ^BOOL { return ++asked > 10; });
+        check(!whole && asked == 11 && ![NSFileManager.defaultManager fileExistsAtPath:given.path]
+              && ![NSFileManager.defaultManager fileExistsAtPath:[given URLByAppendingPathExtension:@"partial"].path], @"a cut told to stop stops at the next frame and leaves nothing");
 
         printf("a Canvas stored on its side\n");
         NSURL *side = [folder URLByAppendingPathComponent:@"canvas-side.mp4"], *sideCut = [folder URLByAppendingPathComponent:@"canvas-side-3x4.mp4"];

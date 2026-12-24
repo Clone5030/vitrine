@@ -15,6 +15,10 @@ CGSize SGMotionClipCut(CGSize shown, CGFloat ratio) {
 }
 
 BOOL SGMotionClipShape(NSURL *file, CGFloat ratio, NSURL *out) {
+    return SGMotionClipShapeUnless(file, ratio, out, ^{ return NO; });
+}
+
+BOOL SGMotionClipShapeUnless(NSURL *file, CGFloat ratio, NSURL *out, BOOL (^stop)(void)) {
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:file options:nil];
     __block AVAssetTrack *track = nil;
     dispatch_semaphore_t loaded = dispatch_semaphore_create(0);
@@ -62,6 +66,10 @@ BOOL SGMotionClipShape(NSURL *file, CGFloat ratio, NSURL *out) {
     }
     BOOL ok = YES, started = NO;
     while (ok) {
+        if (stop()) {
+            ok = NO;
+            break;
+        }
         CMSampleBufferRef sample = [frames copyNextSampleBuffer];
         if (!sample) break;
         if (!started) {

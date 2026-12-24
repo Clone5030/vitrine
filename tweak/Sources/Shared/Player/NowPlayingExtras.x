@@ -18,6 +18,10 @@
 static NSObject *sg_lock;
 static NSMutableDictionary<NSString *, NSDictionary *> *sg_extras;  // by owner
 static NSMutableDictionary<NSString *, NSString *> *sg_titles;    // by owner
+// By owner, the last song's extras and its title, left on its info when the next song's were set before Spotify sent that
+// song's info.
+static NSMutableDictionary<NSString *, NSDictionary *> *sg_left;
+static NSMutableDictionary<NSString *, NSString *> *sg_leftTitles;
 static double sg_elapsed, sg_rate;
 static CFAbsoluteTime sg_clockAt;
 
@@ -58,11 +62,22 @@ static void resend(NSArray *stale, NSNumber *rate) {
 
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) {
     NSDictionary *old;
+    id shown = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyTitle];
+    BOOL early = NO;
     @synchronized (sg_lock) {
         old = sg_extras[owner];
+        // The info is still the last song's: it keeps what it has, and Spotify's next one gets these.
+        if (extras.count && ![shown isEqual:title]) {
+            if ([shown isEqual:sg_titles[owner]]) {
+                sg_left[owner] = old;
+                sg_leftTitles[owner] = shown;
+            }
+            early = [shown isEqual:sg_leftTitles[owner]];
+        }
         sg_extras[owner] = extras.count ? extras : nil;
         sg_titles[owner] = extras.count ? title : nil;
     }
+    if (early) return;
     if (extras.count) {
         resend(old.allKeys ?: @[], nil);
         return;
@@ -158,6 +173,19 @@ static BOOL coverMoved(NSDictionary *info) {
             if (![title isEqual:sg_titles[owner]]) continue;
             if (!added) added = [NSMutableDictionary dictionary];
             [added addEntriesFromDictionary:sg_extras[owner]];
+        }
+        // Another song's info: what was left on the last one's does not come along if Spotify copied it.
+        for (NSString *owner in sg_left.allKeys) {
+            if ([title isEqual:sg_leftTitles[owner]]) continue;
+            NSDictionary *left = sg_left[owner];
+            for (id key in left) {
+                if (info[key] != left[key]) continue;
+                NSMutableDictionary *without = [info mutableCopy];
+                [without removeObjectForKey:key];
+                info = without;
+            }
+            [sg_left removeObjectForKey:owner];
+            [sg_leftTitles removeObjectForKey:owner];
         }
         if (added) {
             NSMutableDictionary *withExtras = [info mutableCopy];
@@ -265,6 +293,8 @@ static BOOL isMediaCaller(void *returnAddress) {
     sg_lock = [NSObject new];
     sg_extras = [NSMutableDictionary dictionary];
     sg_titles = [NSMutableDictionary dictionary];
+    sg_left = [NSMutableDictionary dictionary];
+    sg_leftTitles = [NSMutableDictionary dictionary];
     %init;
     if (!SGIsLiveContainer()) return;
     %init(SGLiveContainerHooks);

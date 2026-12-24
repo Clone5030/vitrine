@@ -66,7 +66,9 @@
     if (!_walked) return;
     NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
     __weak SGMotionFollower *weakSelf = self;
+    __block BOOL ended = NO;
     SGMotionClipFor(uri, canvas, state.track.artistName, metadata[@"album_title"], SGMotionTall, SGMotionPixels(), NO, ^(NSURL *file, NSString *source) {
+        ended = YES;
         SGMotionFollower *follower = weakSelf;
         if (!follower || walk != follower->_walk) return;
         follower->_source = source;
@@ -74,6 +76,7 @@
         follower->_found(uri, file);
         [follower fetchAhead];
     });
+    if (!ended && _waiting) _waiting(uri);
 }
 
 // The next track's clip, fetched into the store once, so a skip finds it there. Not in Low Power Mode, nor over cellular
@@ -89,10 +92,13 @@
     NSString *uri = SGURIString(track.URI);
     if (!uri || [uri isEqualToString:_track] || [uri isEqualToString:_ahead]) return;
     _ahead = uri;
+    __weak SGMotionFollower *weakSelf = self;
     NSDictionary *metadata = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : nil;
     SGMotionClipFor(uri, SGMotionCanvasIn(metadata), track.artistName, metadata[@"album_title"], SGMotionTall, SGMotionPixels(), YES,
                     ^(NSURL *file, NSString *source) {
         SGLog(@"motion: the next track's clip fetched ahead: %@", file ? source : @"nothing kept");
+        SGMotionFollower *follower = weakSelf;
+        if (follower.fetchedAhead && [uri isEqualToString:follower->_ahead]) follower.fetchedAhead(uri, file);
     });
 }
 

@@ -129,6 +129,10 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
                         found:(void (^)(NSString *uri, NSURL *file))found;
 // The track is walked again from the player's last state: a setting it depends on changed.
 - (void)restart;
+// Both can be left out. `waiting` runs when a walk did not end in the turn it began: `found` comes later.
+@property (nonatomic, copy) void (^waiting)(NSString *uri);
+// The next track's clip was fetched ahead, nil when none was kept; not for a track that is no longer the one fetched last.
+@property (nonatomic, copy) void (^fetchedAhead)(NSString *uri, NSURL *file);
 @end
 // The row that opens the ordered list, for the Player page and the lock screen's.
 @class SGModRow;

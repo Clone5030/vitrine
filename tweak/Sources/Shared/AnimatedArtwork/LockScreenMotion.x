@@ -9,6 +9,11 @@
 // lock screen asks for the video, and kept: the cut by the clip and shape, the cover's clip by the picture
 // the track names and how it looks, so an album's songs share one and a placeholder's is never taken for the cover's.
 //
+// The next track's clip, once fetched ahead, is made ready to hand over: its still, and the cut where its shape needs one.
+// On the skip it goes out in the turn the player tells of the new song. Two songs with one clip share one artwork, under
+// one ID: Apple asks for a new ID only when the still or the video is another, and with the same one nothing has to be
+// asked for again. A clip that is not ready leaves the still cover up until it is, never the last song's.
+//
 // The choice is read on every track, and a change applies at once: Off takes the clip away, Moving artwork
 // and Every song look the playing track up. Lyrics is LyricsArtwork.x's, which reads it the same way, so the
 // lock screen widget's star (LockScreenStar.x) can swap the two without a restart. Moving artwork with
@@ -27,10 +32,30 @@
 // How far a clip's width over height may be from its key's and still be taken as it is.
 static const CGFloat kSameShape = 0.02;
 
+// A clip as the lock screen takes it.
+@interface SGLockClip : NSObject
+@property (nonatomic) NSURL *file;        // the clip found, nil for the cover's
+@property (nonatomic) UIImage *poster;    // its first frame
+@property (nonatomic, copy) NSString *picture, *mark;   // for the cover's: the picture the track names, and its look (SGNowPlayingCover)
+@property (nonatomic) CGFloat ratio;
+@property (nonatomic) NSURL *shaped;      // what the lock screen is given: `file`, its cut, or the cover's clip
+@property (nonatomic, copy) NSString *key;
+@property (nonatomic) id artwork;         // nil until the system lists a key (dress)
+@property (atomic) BOOL dropped;          // neither shown nor next: a cut made ahead stops
+@end
+
+@implementation SGLockClip
+@end
+
+static NSString *sg_uri;       // the track walked last, and when it came
+static CFAbsoluteTime sg_changedAt;
 static NSString *sg_title;
 static NSString *sg_picture;   // the picture the track names, for the cover's clip
 static BOOL sg_coverWanted;    // the track has no moving artwork, so its cover's clip shows
-static NSString *sg_coverMark; // the picture the clip offered is drawn from (SGNowPlayingCover), nil for none
+static SGLockClip *sg_shown;   // the clip handed over, nil for none, and the title it is for
+static NSString *sg_shownTitle;
+static SGLockClip *sg_ready;   // the next track's, and that track; the clip is nil until its still is made
+static NSString *sg_readyURI;
 static NSUInteger sg_walk;   // counts the tracks walked, so a poster that comes late is told from the newest
 static SGLockArtwork sg_choice;
 static dispatch_queue_t sg_queue;   // cuts clips and makes the cover's, one at a time
@@ -75,41 +100,159 @@ static UIImage *filled(UIImage *image, CGSize size) {
 static NSURL *sg_lyricsFile;
 static BOOL sg_plain, sg_plainShown;
 
+// The files the lock screen waits for, in the order it asked. A cut made ahead gives way to them.
+static NSMutableArray<NSURL *> *sg_asked;
+
+static void onAsk(NSURL *shaped, dispatch_block_t work) {
+    // Queued under the lock, so the queue goes in the list's order and the first is the one at work.
+    @synchronized (sg_asked) {
+        [sg_asked addObject:shaped];
+        dispatch_async(sg_queue, ^{
+            work();
+            @synchronized (sg_asked) { [sg_asked removeObjectAtIndex:0]; }
+        });
+    }
+}
+
+static BOOL inTheWay(NSURL *shaped) {
+    @synchronized (sg_asked) { return sg_asked.count && ![sg_asked.firstObject isEqual:shaped]; }
+}
+
+// On sg_queue: the clip's cut is there, or is made now. `stop` as SGMotionClipShapeUnless's.
+static BOOL cut(NSURL *file, CGFloat ratio, NSURL *shaped, NSString *when, BOOL (^stop)(void)) {
+    if ([NSFileManager.defaultManager fileExistsAtPath:shaped.path]) return YES;
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+    BOOL ok = SGMotionClipShapeUnless(file, ratio, shaped, stop);
+    SGLog(@"lock motion: %@ cut to %@ %@, %@ in %.0f ms", file.lastPathComponent, ratio == 1 ? @"1:1" : @"3:4", when,
+          ok ? @"ready" : stop() ? @"stopped" : @"not written", (CFAbsoluteTimeGetCurrent() - start) * 1000);
+    return ok;
+}
+
+// Gives a clip found its key and artwork; NO while the system lists no key.
+API_AVAILABLE(ios(26.0))
+static BOOL dress(SGLockClip *clip) {
+    if (clip.artwork) return YES;
+    UIImage *poster = clip.poster;
+    CGFloat ratio;
+    NSString *key = keyFor(poster.size, &ratio);
+    if (!key) return NO;
+    NSURL *file = clip.file;
+    BOOL fits = fabs(poster.size.width / poster.size.height - ratio) <= kSameShape;
+    NSURL *shaped = fits ? file : SGMotionMadeFile([NSString stringWithFormat:@"cut 2\n%@\n%g", file.lastPathComponent, ratio]);
+    clip.key = key;
+    clip.ratio = ratio;
+    clip.shaped = shaped;
+    clip.artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:shaped.lastPathComponent
+        previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) { completion(filled(poster, wanted)); }
+        videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
+            if (fits) {
+                completion(file);
+                return;
+            }
+            onAsk(shaped, ^{ completion(cut(file, ratio, shaped, @"as asked", ^{ return NO; }) ? shaped : nil); });
+        }];
+    SGMotionHold(clip.artwork, shaped);
+    return YES;
+}
+
+static SGLockClip *clipOf(NSURL *file, UIImage *poster) {
+    if (!poster || poster.size.height <= 0) return nil;
+    SGLockClip *clip = [SGLockClip new];
+    clip.file = file;
+    clip.poster = poster;
+    SGMotionHold(clip, file);
+    return clip;
+}
+
+static void setShown(SGLockClip *clip) {
+    if (sg_shown != clip && sg_shown != sg_ready) sg_shown.dropped = YES;
+    sg_shown = clip;
+    sg_shownTitle = clip ? sg_title : nil;
+}
+
+static void clear(void) {
+    if (!sg_shown) return;
+    setShown(nil);
+    SGNowPlayingSetExtras(@"motion", nil, nil);
+}
+
+// Hands `clip` over for the playing track, in place of the last one's.
+API_AVAILABLE(ios(26.0))
+static void offer(SGLockClip *clip) {
+    if (clip == sg_shown && [sg_shownTitle isEqualToString:sg_title]) return;
+    if (!dress(clip)) {
+        SGLog(@"lock motion: the system lists no key yet (%@)", MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys);
+        clear();
+        return;
+    }
+    NSString *from = clip == sg_shown ? @"the last song's too" : clip == sg_ready ? @"made ready ahead" : @"not ready ahead";
+    // Whether the song's info was out before its clip, or takes it along.
+    BOOL out = [MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo[MPMediaItemPropertyTitle] isEqual:sg_title];
+    setShown(clip);
+    SGNowPlayingSetExtras(@"motion", @{clip.key: clip.artwork}, sg_title);
+    SGLog(@"lock motion: %@ handed over %.0f ms after the song changed, %@, %@, as %@%@", clip.shaped.lastPathComponent,
+          (CFAbsoluteTimeGetCurrent() - sg_changedAt) * 1000, out ? @"on its info" : @"before its info", from,
+          clip.ratio == 1 ? @"1:1" : @"3:4", clip.picture ? @", the cover's clip" : [clip.shaped isEqual:clip.file] ? @"" : @", cut to fit");
+}
+
 API_AVAILABLE(ios(26.0))
 static void show(NSURL *file) {
+    SGLockClip *known = [sg_shown.file isEqual:file] ? sg_shown : [sg_ready.file isEqual:file] ? sg_ready : nil;
+    if (known) {
+        offer(known);
+        return;
+    }
+    clear();
     NSUInteger walk = sg_walk;
-    NSString *title = sg_title;
     SGMotionPoster(file, ^(UIImage *poster) {
-        if (!poster || poster.size.height <= 0 || walk != sg_walk) return;
+        if (walk != sg_walk) return;
         // Taken off for the lyrics while the poster was made.
         if (sg_choice == SGLockArtworkMotionLyrics && !sg_plainShown) return;
-        CGFloat ratio;
-        NSString *key = keyFor(poster.size, &ratio);
-        if (!key) {
-            SGLog(@"lock motion: the system lists no key yet (%@)", MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys);
-            return;
-        }
-        BOOL fits = fabs(poster.size.width / poster.size.height - ratio) <= kSameShape;
-        NSURL *shaped = fits ? file : SGMotionMadeFile([NSString stringWithFormat:@"cut 2\n%@\n%g", file.lastPathComponent, ratio]);
-        MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:shaped.lastPathComponent
-            previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) { completion(filled(poster, wanted)); }
-            videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
-                if (fits) {
-                    completion(file);
-                    return;
-                }
-                dispatch_async(sg_queue, ^{
-                    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
-                    BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:shaped.path] || SGMotionClipShape(file, ratio, shaped);
-                    SGLog(@"lock motion: %@ cut to %@ %@ in %.0f ms", file.lastPathComponent, ratio == 1 ? @"1:1" : @"3:4",
-                          ok ? @"ready" : @"not written", (CFAbsoluteTimeGetCurrent() - start) * 1000);
-                    completion(ok ? shaped : nil);
-                });
-            }];
-        SGMotionHold(artwork, shaped);
-        SGNowPlayingSetExtras(@"motion", @{key: artwork}, title);
-        SGLog(@"lock motion: %@, %.0fx%.0f, as %@%@", file.lastPathComponent, poster.size.width, poster.size.height,
-              ratio == 1 ? @"1:1" : @"3:4", fits ? @"" : @", cut to fit");
+        SGLockClip *clip = clipOf(file, poster);
+        if (clip) offer(clip);
+    });
+}
+
+// The walk has no clip, or none yet: the last song's goes. Under Every song the clip of the same picture, an album's,
+// is this song's too.
+API_AVAILABLE(ios(26.0))
+static void withoutClip(void) {
+    if (sg_choice == SGLockArtworkEverySong && [sg_shown.picture isEqualToString:sg_picture]) offer(sg_shown);
+    else clear();
+}
+
+// Once what the lock screen waits for is done. A request for this one on the same queue lifts it to its own QoS.
+static void cutAhead(SGLockClip *clip) {
+    dispatch_async(sg_queue, dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        if (clip.dropped) return;
+        BOOL gaveWay = inTheWay(clip.shaped);
+        if (!gaveWay && cut(clip.file, clip.ratio, clip.shaped, @"ahead", ^{ return (BOOL)(clip.dropped || inTheWay(clip.shaped)); })) return;
+        if (gaveWay || inTheWay(clip.shaped)) cutAhead(clip);
+    }));
+}
+
+static void dropReady(void) {
+    if (sg_ready != sg_shown) sg_ready.dropped = YES;
+}
+
+// The next track's clip is in the store: its still is made now, and its cut, once and kept. The cut decodes and encodes the
+// whole clip, so neither is made on a hot phone or in Low Power Mode, as in LyricsArtwork.x, nor the cut for the lyrics,
+// which draw over the clip itself.
+API_AVAILABLE(ios(26.0))
+static void makeReady(NSString *uri, NSURL *file) {
+    dropReady();
+    sg_ready = nil;
+    sg_readyURI = uri;
+    NSProcessInfo *phone = NSProcessInfo.processInfo;
+    if (!file || !motionOn(sg_choice) || phone.lowPowerModeEnabled || phone.thermalState >= NSProcessInfoThermalStateSerious) return;
+    if ([sg_shown.file isEqual:file]) {
+        sg_ready = sg_shown;
+        return;
+    }
+    SGMotionPoster(file, ^(UIImage *poster) {
+        if (![uri isEqualToString:sg_readyURI] || sg_ready) return;
+        SGLockClip *clip = sg_ready = clipOf(file, poster);
+        if (clip && dress(clip) && ![clip.shaped isEqual:file] && sg_choice != SGLockArtworkMotionLyrics) cutAhead(clip);
     });
 }
 
@@ -120,7 +263,7 @@ void SGLockMotionShowPlain(BOOL plain) {
         if (want == sg_plainShown) return;
         sg_plainShown = want;
         if (want) show(sg_lyricsFile);
-        else SGNowPlayingSetExtras(@"motion", nil, nil);
+        else clear();
         SGLog(@"lock motion: %@", want ? [NSString stringWithFormat:@"%@ shown plain, the track has no synced lines", sg_lyricsFile.lastPathComponent]
                                        : @"the plain clip taken off for the lyrics");
     }
@@ -139,23 +282,28 @@ static NSString *pictureOf(SPTPlayerTrack *track, NSDictionary *metadata) {
 // Spotify hands over another cover; before it has one there is nothing to offer.
 API_AVAILABLE(ios(26.0))
 static void showCover(void) {
-    NSString *title = sg_title, *mark;
-    UIImage *cover = SGNowPlayingCover(title, &mark);
-    if (!cover || [mark isEqualToString:sg_coverMark]) return;
+    NSString *mark;
+    UIImage *cover = SGNowPlayingCover(sg_title, &mark);
+    if (!cover || [sg_shown.mark isEqualToString:mark]) return;
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) return;
-    sg_coverMark = mark;
     NSURL *file = SGMotionMadeFile([NSString stringWithFormat:@"fluid 2\n%@\n%@", sg_picture, mark]);
     CGSize size = SGLyricsClipSize(SGMotionPixels());
-    MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:file.lastPathComponent
+    SGLockClip *clip = [SGLockClip new];
+    clip.picture = sg_picture;
+    clip.mark = mark;
+    clip.ratio = 0.75;
+    clip.shaped = file;
+    clip.key = MPNowPlayingInfoProperty3x4AnimatedArtwork;
+    clip.artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:file.lastPathComponent
         previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) {
-            dispatch_async(sg_queue, ^{
+            onAsk(file, ^{
                 CGImageRef frame = SGFluidClipFrame(cover.CGImage, size);
                 completion(frame ? filled([UIImage imageWithCGImage:frame], wanted) : nil);
                 CGImageRelease(frame);
             });
         }
         videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
-            dispatch_async(sg_queue, ^{
+            onAsk(file, ^{
                 CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
                 BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:file.path] || SGFluidClipWrite(file, cover.CGImage, size);
                 SGLog(@"lock motion: the cover's clip %@ %@ in %.0f ms", file.lastPathComponent, ok ? @"ready" : @"not written",
@@ -163,27 +311,38 @@ static void showCover(void) {
                 completion(ok ? file : nil);
             });
         }];
-    SGMotionHold(artwork, file);
-    SGNowPlayingSetExtras(@"motion", @{MPNowPlayingInfoProperty3x4AnimatedArtwork: artwork}, title);
-    SGLog(@"lock motion: no moving artwork, the cover's clip offered as %@", file.lastPathComponent);
+    SGMotionHold(clip.artwork, file);
+    offer(clip);
 }
 
 %ctor {
     if (@available(iOS 26.0, *)) {
         sg_choice = SGLockScreenArtwork();
         sg_queue = dispatch_queue_create("spotifyglass.lockscreen.motion", DISPATCH_QUEUE_SERIAL);
-        // Each walk takes the last one's clip off first, so the lock screen falls back to the still cover.
+        sg_asked = [NSMutableArray array];
+        // The last song's clip is taken off by what the walk says before its turn ends: found, or waiting. The lyrics fill the
+        // same key (LyricsArtwork.x), so with them it goes at once.
         sg_follower = [[SGMotionFollower alloc] initWithBegin:^BOOL(NSString *uri, SPTPlayerState *state) {
             sg_walk++;
-            SGNowPlayingSetExtras(@"motion", nil, nil);
+            if (![uri isEqualToString:sg_uri]) {
+                sg_uri = uri;
+                sg_changedAt = CFAbsoluteTimeGetCurrent();
+                // Another song than the one made ready: its cut must not hold this one's up.
+                if (![uri isEqualToString:sg_readyURI]) dropReady();
+            }
             sg_lyricsFile = nil;
             sg_plainShown = NO;
             sg_coverWanted = NO;
-            sg_coverMark = nil;
             NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
             sg_title = state.track.trackTitle;
             sg_picture = pictureOf(state.track, metadata);
             sg_choice = SGLockScreenArtwork();
+            if (!motionOn(sg_choice)) {
+                dropReady();
+                sg_ready = nil;
+                sg_readyURI = nil;
+            }
+            if (!motionOn(sg_choice) || sg_choice == SGLockArtworkMotionLyrics) clear();
             return motionOn(sg_choice);
         } found:^(NSString *uri, NSURL *file) {
             // Under the lyrics instead, and never as this file's extra too: both would fill the same 3:4 key.
@@ -194,11 +353,19 @@ static void showCover(void) {
                 SGLockMotionShowPlain(sg_plain);
                 SGLog(@"lock motion: %@ for the lyrics of %@", file ? file.lastPathComponent : @"no clip", uri);
             } else if (file) show(file);
-            else if (sg_choice == SGLockArtworkEverySong) {
+            else {
+                withoutClip();
+                if (sg_choice != SGLockArtworkEverySong) return;
                 sg_coverWanted = YES;
                 showCover();
             }
         }];
+        sg_follower.waiting = ^(NSString *uri) {
+            if (sg_choice == SGLockArtworkMotionLyrics) return;
+            if (sg_ready && [uri isEqualToString:sg_readyURI]) offer(sg_ready);
+            else withoutClip();
+        };
+        sg_follower.fetchedAhead = ^(NSString *uri, NSURL *file) { makeReady(uri, file); };
         [NSNotificationCenter.defaultCenter addObserverForName:SGNowPlayingCoverDidChangeNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
             if (sg_coverWanted) showCover();

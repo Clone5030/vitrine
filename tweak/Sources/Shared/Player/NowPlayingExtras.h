@@ -7,7 +7,8 @@
 // the info the getter gives back is sent again without the old ones and with its clock moved on.
 #import <UIKit/UIKit.h>
 
-// `extras` nil or empty clears the owner's. Main thread.
+// `extras` nil or empty clears the owner's. Set for the next song while the info is still the last one's, they wait for
+// Spotify's next info, and the last song's keeps what it has until then. Main thread.
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title);
 // Sends the info again with this elapsed time, when the position moved with no word from Spotify. Main thread.
 void SGNowPlayingSetElapsed(double seconds);

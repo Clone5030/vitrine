@@ -9,6 +9,8 @@ CGSize SGMotionClipCut(CGSize shown, CGFloat ratio);
 // Writes `file` cut about its middle to `ratio` to `out` (H.264, the clip's own frame times), replacing it,
 // and returns once it is written; NO if it was not. Blocks, so never on the main queue.
 BOOL SGMotionClipShape(NSURL *file, CGFloat ratio, NSURL *out);
+// The same, given up as soon as `stop`, asked before each frame, says so: NO then, with nothing left behind.
+BOOL SGMotionClipShapeUnless(NSURL *file, CGFloat ratio, NSURL *out, BOOL (^stop)(void));
 
 // The body that asks Spotify's Canvas service (canvaz-cache) for a track's Canvas: field 1, an entity
 // whose field 1 is the track's URI.

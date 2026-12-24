@@ -472,7 +472,16 @@ Shared:
                   three songs of a launch it has none for, one log line each gives the song's status in Spotify's
                   metadata, asked without a country: 404 is no Canvas, 451 one withheld for legal reasons. Each track is
                   looked up again when its Canvas comes in a later state or, at launch, once Spotify's first request
-                  lets the service be asked, and the next track's clip is fetched ahead (SGMotionFollower.m). The lock screen takes a clip under a key the system lists, cut to that key's
+                  lets the service be asked, and the next track's clip is fetched ahead (SGMotionFollower.m). For the lock
+                  screen that clip is also made ready: its still, and its cut where its shape needs one, one next track at
+                  a time, in the background, once per clip, not in Low Power Mode or on a hot phone, and no cut with
+                  the lyrics over it. A skip to that track hands it over in the turn the player tells of the song. Songs
+                  with one clip share one artwork under one ID, as Apple asks for a new ID only when the still or the
+                  video changes, and an album's songs under Every song keep the cover's clip, so neither goes through
+                  the still cover. A clip that is not ready leaves the still cover up until it is, never the last
+                  song's. A skip to another song stops the cut, and whatever the lock screen asks for goes before it. Each hand-over logs how long after the change it
+                  came ("lock motion: … handed over … ms after the song changed"). Checked by harness/lock-motion/. The
+                  lock screen takes a clip under a key the system lists, cut to that key's
                   shape when it is not, with its still filled to the size asked (SGMotionClip.m), and a change of the
                   choice applies at once, Lyrics too. Switch with the star (spotifyglass.lockscreen.star, off;
                   LockScreenStar.x) puts a star on the lock screen widget, MediaPlayer's like command, whose tap swaps
