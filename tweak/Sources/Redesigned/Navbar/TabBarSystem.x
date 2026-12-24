@@ -22,6 +22,15 @@
 // UITab is iOS 18's, and so is Spotify's container: nothing here runs without that class. What is newer is asked for.
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 
+// UIKit from iOS 26.1 and 27.0 on, declared here because the iOS 26 SDK, which GitHub builds the mod with, has neither.
+@interface UITab (SGRNewerUIKit)
+@property (nonatomic, strong, nullable) UIImage *selectedImage;
+@end
+
+@interface UITabBarController (SGRNewerUIKit)
+@property (nonatomic, copy, nullable) NSString *prominentTabIdentifier;
+@end
+
 @interface _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer : UITabBarController <UITabBarControllerDelegate>
 @end
 typedef _TtC23NavigationUI_TabBarImpl21NativeTabBarContainer SGRNativeTabBarContainer;

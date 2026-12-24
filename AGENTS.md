@@ -84,6 +84,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | A screen of the mod goes through `SGPresentDark` before it is presented | `scripts/check-traps.sh`; `SGPresentAfterMenu` and `SGShowNotice` do it themselves |
 | The log names no file of the user's and prints no `NSError`: `SGErrorCode(error)` (`Core/SGLog.h`), a count or an extension. Share diagnostics hands the log on | `scripts/check-traps.sh`; `SGLog` takes the address of a local file (`spotify:local:…`) out of a line itself, and a song's title, artist or album goes through `SGLogName`, `SGTrackLogName` or `SGLyricsLogName`, which leave out a local file's |
 | Text the user sees has a line in every language table | `scripts/check-languages.py`, for text written in the call that shows it |
+| A name that the iOS 26 SDK lacks (GitHub builds with it) is declared in the file that uses it, behind its `@available` | `scripts/check-sdk.sh`, on a Mac with the macOS 26 SDK in its Command Line Tools; not for Swift. Else only the build job of a pull request |
 | A harness builds after a change to the sources it compiles | `scripts/check-harnesses.sh` |
 | An alert after a file or photo picker waits for the picker: `SGShowNotice` or `SGPresentAfterMenu` | nothing |
 | An answer that comes late is dropped when the song, page or account it was asked for is gone | nothing |

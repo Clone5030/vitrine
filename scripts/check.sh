@@ -1,7 +1,8 @@
 #!/bin/sh
 # Every check that needs neither Theos nor a phone, in one command: `make check`, and the checks job of
 # .github/workflows/checks.yml. The rules they hold are listed in AGENTS.md, "Rules and what enforces them".
-#   scripts/check.sh            the source checks and the C tests: scripts/tests, harness/tabbar/*-check.c, harness/lossless/anchor-ring.c
+#   scripts/check.sh            the source checks and the C tests: scripts/tests, harness/tabbar/*-check.c, harness/lossless/anchor-ring.c,
+#                               and on a Mac a compile with the iOS 26 SDK's headers (check-sdk.sh)
 #   scripts/check.sh sources    the source checks alone, as tweak/Makefile runs them before every build
 # `make check-harnesses` (scripts/check-harnesses.sh) is the other half, for a Mac with Theos.
 cd "$(dirname "$0")/.." || exit 1
@@ -34,5 +35,6 @@ if [ "$(uname)" = Darwin ]; then
         echo "tests: scripts/tests/sglru.m failed" >&2
         status=1
     fi
+    ./scripts/check-sdk.sh || status=1
 fi
 exit $status
