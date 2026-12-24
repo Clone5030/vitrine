@@ -7,6 +7,7 @@
 #import <Foundation/Foundation.h>
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PodcastChapters.h"
+#import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/SGPrefs.h"
@@ -77,6 +78,10 @@ static NSNumber *sg_spotifyFadeForced;
 id SGForcedFlagValue(NSString *key) {
     return [key isEqualToString:@"ios-feature-sleeptimer.enable_fade_out"] ? sg_spotifyFadeForced : nil;
 }
+
+// EpisodeStep.m's, checked with the timers in harness/episode-step.
+void SGEpisodeTimerSet(SPTPlayerState *state) {}
+void SGEpisodeTimerEnded(void) {}
 
 static MockPlayer *sg_player;
 static float sg_gain = 1;

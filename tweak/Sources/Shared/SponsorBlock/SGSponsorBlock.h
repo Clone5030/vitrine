@@ -72,6 +72,9 @@ void SGSponsorBlockPreferencesDidChange(void);
 // Fetches the episode's segments again, after a submission or a vote.
 void SGSponsorBlockReload(void);
 void SGSponsorBlockSeek(double seconds);
+// The mod is about to step back from `from` to `to` in the episode playing: returns where to, which is no earlier than the
+// end of a segment that would be skipped again, and does not take the seek for the listener's.
+double SGSponsorBlockStepBack(double from, double to);
 
 NSString *SGSponsorBlockServerURL(void);
 void SGSetSponsorBlockServerURL(NSString *url);

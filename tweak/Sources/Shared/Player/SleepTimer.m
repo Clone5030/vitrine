@@ -8,6 +8,7 @@
 #import "Core/SGPrefs.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Player/PodcastChapters.h"
@@ -47,6 +48,10 @@ void SGSleepTimerNoteNativeCleared(void) {
 
 void SGSleepTimerNoteSkip(void) {
     sg_skipUntil = CFAbsoluteTimeGetCurrent() + 3;
+}
+
+void SGSleepTimerNoteStepBack(double seconds) {
+    if (sg_chapterStartMs > 0) sg_chapterStartMs = MIN(sg_chapterStartMs, (NSInteger)(seconds * 1000));
 }
 
 // The gain this timer last set, -1 before its first check, which always sets it.
@@ -391,6 +396,7 @@ static void check(void) {
     NSInteger posMs = currentPositionMs(state);
     stopChecking();
     if (!state.isPaused) {
+        SGEpisodeTimerEnded();
         [player pause:nil];
     }
     SGLog(@"sleep timer: up (mode %ld), %@%@", (long)mode, state.isPaused ? @"already paused" : @"paused",
@@ -487,6 +493,7 @@ void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
     if (mode == SGSleepTimerAtTime) sg_end = [NSDate dateWithTimeIntervalSinceNow:seconds];
     sg_track = SGURIString(state.track.URI);
     sg_context = SGURIString(state.contextURI);
+    SGEpisodeTimerSet(state);
     if (mode == SGSleepTimerEndOfAlbum) logQueue(state);
     if (mode == SGSleepTimerEndOfChapter) {
         resolveChapter(state);

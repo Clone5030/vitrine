@@ -27,4 +27,5 @@ void SGTrimSilenceChanged(void);
 
 @class SGModSection;
 SGModSection *SGTrimSilenceSection(void);
+SGModSection *SGEpisodeStepSection(void);
 SGModSection *SGDJSettingsSection(void);

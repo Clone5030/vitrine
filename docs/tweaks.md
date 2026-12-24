@@ -648,6 +648,20 @@ Shared:
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
+                  Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
+                  silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
+                  15 s after six. The last episode that stopped, its second and the time are stored
+                  (spotifyglass.episodePause), so it holds after a restart and with songs in between; it counts once,
+                  half a second into the play, as Spotify reports a paused video episode as playing for a moment. No step
+                  after a seek during the pause, on another Connect device, or where the episode starts earlier by itself
+                  (Spotify's core has audiobook_enable_smart_resumption, set by its server). SponsorBlock and End of chapter
+                  are told, so neither takes it for the listener's seek, and it never goes back into a skipped segment.
+                  When a sleep timer, the mod's or Spotify's, ended an episode, the next play offers the way back to
+                  where the timer was set (EpisodeOffer.x, the notice of SGAlbumQueueNotice with an action): by a seek, or
+                  with SGPlayPlace once another episode plays. With Spotify out of sight it waits ten minutes for it to come
+                  to the front. It waits while the notice of a stray tap is up, comes back when another notice took its
+                  place, and with a song playing by then it is kept for the next episode. Tested on the Mac by
+                  harness/episode-step/.
     AudioEffects/ the audio effects on Spotify's sound (AudioEffects.h has the keys and the page's calls): a render
                   notify on the music's RemoteIO unit (SGPlayerMusicOutput, Shared/Player) runs each finished buffer through the mod's own engine, re-blocked to 1024 frames one block late,
                   in place (AudioEffects.x, SGDSPEngine.m), then hands it, mixed to mono, to one reader that only
@@ -2380,7 +2394,7 @@ applying as it changes; Output control's Balance slider (L 100 to R 100, catchin
 the gradient (the wash behind the top of Home, its color, at three strengths and four heights), a switch for each part of
 Home, on while it shows, and the Home flags; Playlists, the same for the playlist header, buttons and pills; Albums and Artists, the same for
 their parts; and Library, its flags. The DJ button and its badge are on the DJ page. Podcasts, under either look, has SponsorBlock and its SponsorBlock settings page, and Trim
-silence and the time it saved. Then Premium, ads & privacy
+silence and the time it saved, and Rewind after a pause. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and its Hide upsells, here Hide Premium offers, in the native look hiding the video carousel in Search, and
 an Ad and offer flags page under them, every switch there but Reduce interventions forcing a flag Spotify ships on to off;
 Spoof Premium; Block telemetry; Clean shared links; then Blocked so far, a page of what the ad

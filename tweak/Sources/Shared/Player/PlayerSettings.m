@@ -3,6 +3,7 @@
 #import "Settings/SGModPage.h"
 #import "PlayerSettings.h"
 #import "DJQueue.h"
+#import "EpisodeStep.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/SponsorBlock/SGSponsorBlock.h"
@@ -31,6 +32,11 @@ SGModSection *SGTrimSilenceSection(void) {
     }), @"clock");
     saved.waitsOn = SGKeyTrimSilence;
     return SGNotedSection(nil, @[trim, saved], @"A short pause always stays. Does nothing for music, while Karaoke or Stage is on, or on another device.");
+}
+
+SGModSection *SGEpisodeStepSection(void) {
+    SGModRow *step = SGWithSymbol(SGAppliesAtOnce(SGSwitchRow(@"Rewind after a pause", @"Start podcasts and audiobooks a few seconds earlier", SGKeyEpisodeStep)), @"gobackward");
+    return SGNotedSection(nil, @[step], @"Goes back 5 seconds after a 5-minute pause, 10 after an hour and 15 after six hours. Never for songs. If a sleep timer stopped an episode, Vitrine always offers to go back to where you set the timer, even with this off.");
 }
 
 SGModSection *SGDJSettingsSection(void) {

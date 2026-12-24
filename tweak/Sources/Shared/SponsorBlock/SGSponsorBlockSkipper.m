@@ -189,6 +189,32 @@ void SGSponsorBlockSeek(double targetSec) {
     }
 }
 
+double SGSponsorBlockStepBack(double from, double to) {
+    return SGFlag(SGKeySponsorBlockEnabled, NO) ? [SGSponsorBlockSkipper.sharedSkipper stepBackFrom:from to:to] : to;
+}
+
+- (double)stepBackFrom:(double)from to:(double)to {
+    if ([self eeveeSponsorBlockActive]) return to;
+    if (_pendingSeekSegmentUUID && [self hasActivePendingSeekAt:CACurrentMediaTime()]) return from;   // skipping already
+    for (SGSponsorBlockSegment *seg in _currentSegments) {
+        if (seg.end > to && seg.end <= from && [seg.actionType isEqualToString:@"skip"] && seg.duration >= SGSponsorBlockMinDuration()
+            && ![_playthroughAllowed containsObject:seg.uuid] && SGSponsorBlockCategoryBehavior(seg.category) == SGSponsorBlockBehaviorSkip) to = seg.end;
+    }
+    if (to > from - 1) return from;
+    CFTimeInterval now = CACurrentMediaTime();
+    [self clearPendingSeekState];
+    _hasPreSeekPosition = YES;
+    _preSeekPosition = from;
+    _preSeekStamp = now;
+    _hasPendingSeek = YES;
+    _pendingSeekTarget = to;
+    _pendingSeekDeadline = now + 2.5;
+    _lastSeekStamp = now;
+    _lastPosition = from;
+    _lastPositionStamp = now;
+    return to;
+}
+
 - (double)estimatedPositionAt:(CFTimeInterval)now {
     return _isPlaying ? (_lastPosition + (now - _lastPositionStamp) * _playbackSpeed) : _lastPosition;
 }

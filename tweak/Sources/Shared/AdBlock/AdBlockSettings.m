@@ -93,7 +93,7 @@ UIViewController *SGAdsSettingsPage(void) {
     ] footer:nil];
 }
 
-// Episodes only: skipping what SponsorBlock's users marked, and the silences.
+// Episodes only: skipping what SponsorBlock's users marked, the silences, and the step back after a pause.
 UIViewController *SGPodcastsSettingsPage(void) {
     SGModRow *sponsorBlock = SGWithSymbol(SGOptionRow(@"SponsorBlock", @"Skip sponsored segments and filler in episodes",
                                                       SGKeySponsorBlockEnabled), @"shield.lefthalf.filled");
@@ -104,5 +104,6 @@ UIViewController *SGPodcastsSettingsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Podcasts" intro:nil sections:@[
         SGNotedSection(nil, @[sponsorBlock, SGFormerly(settings, @"Categories & behavior")], @"Skips segments submitted to sponsor.ajay.app."),
         SGTrimSilenceSection(),
+        SGEpisodeStepSection(),
     ] footer:nil];
 }

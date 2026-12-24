@@ -6,6 +6,7 @@
 // Nothing here runs for a position report but two pointer writes.
 #import "Core/SGCore.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "EpisodeStep.h"
 #import "PlayerState.h"
 #import "SGAccount.h"
 #import "SGAlbumPlaces.h"
@@ -27,7 +28,6 @@ static CFTimeInterval sTapped;
 static SGPlace *sOffered;                 // what the notice goes back to
 static NSString *sContinues;              // the album that goes on from its page
 static NSString *sOurs;                   // the context of a command this file sent, until it passes by
-static __weak id sConnect;
 
 #pragma mark - what plays
 
@@ -68,11 +68,6 @@ static SGMoment *momentOf(SPTPlayerState *state) {
     return moment;
 }
 
-static BOOL playsElsewhere(void) {
-    id connect = sConnect;
-    return [connect respondsToSelector:@selector(isPlayingRemotely)] && ((BOOL (*)(id, SEL))objc_msgSend)(connect, @selector(isPlayingRemotely));
-}
-
 #pragma mark - albums left part way
 
 static NSDictionary *places(void) { return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyAlbumPlaces]; }
@@ -107,16 +102,21 @@ static void goTo(SGPlace *place, BOOL inOrder) {
 }
 
 void SGContinueAlbum(SGPlace *place) { goTo(place, YES); }
+void SGGoToPlace(SGPlace *place) { goTo(place, NO); }
 
 NSString *SGPlaceLine(SGPlace *place) {
     return [NSString stringWithFormat:@"%@, %@", place.title, SGPlaceTime(place.seconds)];
 }
 
-NSString *SGPlaceSpoken(SGPlace *place) {
+NSString *SGSpokenTime(double seconds) {
     NSDateComponentsFormatter *formatter = [NSDateComponentsFormatter new];
     formatter.unitsStyle = NSDateComponentsFormatterUnitsStyleFull;
     formatter.allowedUnits = NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond;
-    return [NSString stringWithFormat:@"%@, %@", place.title, [formatter stringFromTimeInterval:floor(place.seconds)]];
+    return [formatter stringFromTimeInterval:floor(seconds)];
+}
+
+NSString *SGPlaceSpoken(SGPlace *place) {
+    return [NSString stringWithFormat:@"%@, %@", place.title, SGSpokenTime(place.seconds)];
 }
 
 #pragma mark - the notice
@@ -161,7 +161,7 @@ static void commanded(NSData *command) {
     sCommand = ours ? nil : command;
     if (ours) return;
     sContinues = nil;
-    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || playsElsewhere() || inJam()) return;
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || SGPlaysElsewhere() || inJam()) return;
     sTapped = CACurrentMediaTime();
     SPTPlayerState *state = SGPlayerState();
     // A second wrong tap keeps the way back to what was listened to.
@@ -182,7 +182,7 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
     if (place && [after.track hasPrefix:@"spotify:ad:"]) sTapped = now + after.duration;   // the tapped song comes after it
     BOOL named = names(sCommand, state.track);
     if (place && named && now - sTapped < kAnswer && ![place.context isEqualToString:after.context]
-        && SGIsStrayTap(after, !names(sCommand, nextOf(state)), state.playOrigin.featureIdentifier) && !playsElsewhere()) {
+        && SGIsStrayTap(after, !names(sCommand, nextOf(state)), state.playOrigin.featureIdentifier) && !SGPlaysElsewhere()) {
         sCutOff = nil;
         sCommand = nil;
         offer(place);
@@ -248,17 +248,9 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
 }
 %end
 
-%hook _TtC22Connect_AggregatorImpl24ConnectAggregatorService
-- (id)provideConnectAggregatorLegacyAPI {
-    id connect = %orig;
-    sConnect = connect;
-    return connect;
-}
-%end
-
 %ctor {
     %init;
-    SGRequireClasses(@[@"SPTEsperantoCosmosTransport", @"_TtC22Connect_AggregatorImpl24ConnectAggregatorService"]);
+    SGRequireClasses(@[@"SPTEsperantoCosmosTransport"]);
     sFollowing = [SGFollowing new];
     sKeeper = [SGPlaceKeeper new];
     SGAddPlayerStateObserver(sKeeper);

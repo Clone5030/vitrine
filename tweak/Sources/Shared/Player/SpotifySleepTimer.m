@@ -21,6 +21,7 @@
 #import "Core/SGLog.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -69,6 +70,7 @@ static void restoreGain(BOOL now) {
 
 static void wentOff(NSString *why) {
     SGLog(@"sleep timer: Spotify's up (%@, %.1f s left), gain held until its pause", why, sg_left);
+    SGEpisodeTimerEnded();
     sg_wentOff = sg_following;
     sg_following = (SGSpotifyTimer){0};
     sg_left = -1;
@@ -83,15 +85,10 @@ static void follow(SPTPlayerState *state, SGSpotifyTimer timer, NSDate *at) {
         sg_following = timer;
         sg_track = track;
         sg_stoodAside = NO;
+        SGEpisodeTimerSet(state);
         SGLog(@"sleep timer: Spotify's set (type %lu, %@), fade %.0f s", (unsigned long)type,
               type == kAtTime ? [NSString stringWithFormat:@"ends in %.0f s", at.timeIntervalSinceNow] : @"end of track",
               SGSleepTimerFade());
-    }
-    if ([SGForcedFlagValue(kSpotifyFadeFlag) boolValue]) {
-        if (!sg_stoodAside) SGLog(@"sleep timer: Spotify's own Fade out is forced on, its fade is left to it");
-        sg_stoodAside = YES;
-        if (sg_lowered) restoreGain(YES);
-        return;
     }
     if (type == kEndOfTrack && !track) return;   // lost for a moment, which is no other track
     if (type == kEndOfTrack && !(track == sg_track || [track isEqualToString:sg_track])) {
@@ -109,6 +106,12 @@ static void follow(SPTPlayerState *state, SGSpotifyTimer timer, NSDate *at) {
     }
     if (state.isPaused && sg_lowered && left >= 0 && left < kUpWithin) {
         wentOff(@"Spotify paused");
+        return;
+    }
+    if ([SGForcedFlagValue(kSpotifyFadeFlag) boolValue]) {
+        if (!sg_stoodAside) SGLog(@"sleep timer: Spotify's own Fade out is forced on, its fade is left to it");
+        sg_stoodAside = YES;
+        if (sg_lowered) restoreGain(YES);
         return;
     }
     NSTimeInterval fade = SGSleepTimerFade();

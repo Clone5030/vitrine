@@ -19,6 +19,11 @@ extern NSString *const SGNoticeWorking;
 // One that a tap carries out rather than sends away. It stays 6 s, with VoiceOver or Switch Control 20 s and while focused,
 // and keeps clear of the buttons at the top corners of the screen. `spoken` is the detail for VoiceOver.
 + (void)showTitle:(NSString *)title detail:(NSString *)detail spoken:(NSString *)spoken symbol:(NSString *)symbol action:(void (^)(void))action;
+// The same, with `label` for all that VoiceOver says of it.
++ (void)showTitle:(NSString *)title detail:(NSString *)detail label:(NSString *)label symbol:(NSString *)symbol action:(void (^)(void))action;
+// Runs `block` once the notice with an action that is up has left, with the title it had by then: another notice can have
+// taken its place. NO when none is up.
++ (BOOL)whenOfferLeaves:(void (^)(NSString *title))block;
 + (BOOL)shows:(NSString *)title;
 // Whether one that stays until its work is done is up.
 + (BOOL)showsWork;

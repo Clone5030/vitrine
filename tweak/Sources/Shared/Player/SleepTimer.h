@@ -5,7 +5,8 @@
 // volume. The Live Activity's Timer tab, the Sleep Timer shortcut and its Control Center control set it
 // (Shared/LiveActivity), and the card reads it back.
 //
-// It lasts until it is up or canceled, or Spotify quits; nothing is stored but the fade's length. While one
+// It lasts until it is up or canceled, or Spotify quits; nothing is stored but the fade's length
+// and, for an episode it ended, the place it was set (EpisodeStep.h). While one
 // is set a timer checks it on the main thread, playing or paused: four times a second once the fade is near. It is
 // a strict GCD timer, since the main run loop's own are throttled while the screen is off.
 //
@@ -45,6 +46,8 @@ void SGSleepTimerNoteNativeCleared(void);
 // The mod is about to skip a segment by itself: End of chapter pauses if that passes the chapter's end, where it
 // follows the listener's own seek into the next one.
 void SGSleepTimerNoteSkip(void);
+// The mod is about to step back to `seconds` by itself: End of chapter keeps its chapter if that is before its start.
+void SGSleepTimerNoteStepBack(double seconds);
 // Moves an SGSleepTimerAtTime timer's end `seconds` on; starts one from now when none is set or another kind is.
 void SGSleepTimerAdd(NSTimeInterval seconds);
 

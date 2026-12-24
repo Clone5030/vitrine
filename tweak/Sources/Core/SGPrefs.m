@@ -198,7 +198,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // Spotify's own values kept to be put back, and state that follows what this install played or saw.
             @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
-            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack", @"spotifyglass.albumPlaces",
+            @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.lastTrack", @"spotifyglass.albumPlaces", @"spotifyglass.episodePause",
             @"spotifyglass.redesign.home.shelvesSeen", @"spotifyglass.settingsSearch.visited",
             // The icons learned from Spotify's own menus, as archived images, which no export can hold.
             @"spotifyglass.redesign.player.menuRows.glyphs",

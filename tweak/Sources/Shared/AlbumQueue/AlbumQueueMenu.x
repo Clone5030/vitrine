@@ -172,6 +172,8 @@ static NSTimeInterval stayOf(NSString *detail, NSString *symbol) { return detail
     uint64_t _generation;
     void (^_action)(void);
     NSString *_spoken;
+    NSString *_label;
+    NSMutableArray<void (^)(NSString *)> *_whenLeft;
 }
 static __weak SGAlbumQueueNotice *sg_notice;
 
@@ -180,11 +182,23 @@ static __weak SGAlbumQueueNotice *sg_notice;
 }
 
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent {
-    [self showIn:window title:title detail:detail symbol:symbol persistent:persistent spoken:nil action:nil];
+    [self showIn:window title:title detail:detail symbol:symbol persistent:persistent spoken:nil label:nil action:nil];
 }
 
 + (void)showTitle:(NSString *)title detail:(NSString *)detail spoken:(NSString *)spoken symbol:(NSString *)symbol action:(void (^)(void))action {
-    [self showIn:nil title:title detail:detail symbol:symbol persistent:NO spoken:spoken action:action];
+    [self showIn:nil title:title detail:detail symbol:symbol persistent:NO spoken:spoken label:nil action:action];
+}
+
++ (void)showTitle:(NSString *)title detail:(NSString *)detail label:(NSString *)label symbol:(NSString *)symbol action:(void (^)(void))action {
+    [self showIn:nil title:title detail:detail symbol:symbol persistent:NO spoken:nil label:label action:action];
+}
+
++ (BOOL)whenOfferLeaves:(void (^)(NSString *title))block {
+    SGAlbumQueueNotice *notice = sg_notice;
+    if (!notice.superview || notice->_leaving || !notice->_action) return NO;
+    if (!notice->_whenLeft) notice->_whenLeft = [NSMutableArray array];
+    [notice->_whenLeft addObject:block];
+    return YES;
 }
 
 + (BOOL)shows:(NSString *)title {
@@ -198,7 +212,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
 }
 
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent
-        spoken:(NSString *)spoken action:(void (^)(void))action {
+        spoken:(NSString *)spoken label:(NSString *)label action:(void (^)(void))action {
     window = activeWindow(window);
     if (!window) return;
 
@@ -206,7 +220,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     if (existing && !existing->_leaving && existing.superview) {
         // The next word of progress comes after the few seconds in which this one can be tapped.
         if (existing->_action && persistent) return;
-        [existing take:action spoken:spoken];
+        [existing take:action spoken:spoken label:label];
         [existing updateTitle:title detail:detail symbol:symbol persistent:persistent];
         return;
     }
@@ -214,7 +228,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     [sg_notice leave:0];
     SGAlbumQueueNotice *notice = [[self alloc] initWithFrame:CGRectZero];
     notice.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    [notice take:action spoken:spoken];
+    [notice take:action spoken:spoken label:label];
     [notice buildIn:window title:title detail:detail symbol:symbol persistent:persistent];
     sg_notice = notice;
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, notice.accessibilityLabel);
@@ -229,9 +243,10 @@ static __weak SGAlbumQueueNotice *sg_notice;
     if (notice && [notice->_top.text isEqualToString:title]) [notice leave:0];
 }
 
-- (void)take:(void (^)(void))action spoken:(NSString *)spoken {
+- (void)take:(void (^)(void))action spoken:(NSString *)spoken label:(NSString *)label {
     _action = [action copy];
     _spoken = [spoken copy];
+    _label = [label copy];
 }
 
 - (NSTimeInterval)stay {
@@ -252,9 +267,9 @@ static __weak SGAlbumQueueNotice *sg_notice;
 
 - (void)speak {
     NSString *detail = _spoken ?: _bottom.text;
-    self.accessibilityLabel = detail ? [NSString stringWithFormat:@"%@, %@", _top.text, detail] : _top.text;
+    self.accessibilityLabel = _label ?: detail ? [NSString stringWithFormat:@"%@, %@", _top.text, detail] : _top.text;
     self.accessibilityTraits = _action ? UIAccessibilityTraitButton : UIAccessibilityTraitNone;
-    self.accessibilityHint = _action ? SGL(@"Plays from where you stopped.") : @"Double-tap to dismiss.";
+    self.accessibilityHint = _label ? nil : _action ? SGL(@"Plays from where you stopped.") : @"Double-tap to dismiss.";
 }
 
 // Hugs its words, up to a width that keeps a line short enough to read at a glance. Places what is in it and returns its frame.
@@ -411,6 +426,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
         self->_glass.effect = nil;
     } completion:^(BOOL finished) {
         [self removeFromSuperview];
+        for (void (^block)(NSString *) in self->_whenLeft) block(self->_top.text);
     }];
 }
 @end
