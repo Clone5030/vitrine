@@ -7,6 +7,12 @@ UIView *SGFirstView(UIView *view, BOOL (^match)(UIView *view));
 // The view `make` builds, made once and kept on `host` under `key`. Not added to the hierarchy.
 UIView *SGLazyChild(UIView *host, const void *key, UIView *(^make)(void));
 CGRect SGFrameIn(UIView *view, UIView *target);
+// A frame laid out left to right in `host`, where it belongs: the same, or mirrored where `host` reads right to left.
+static inline CGRect SGMirrored(UIView *host, CGRect frame) {
+    if (host.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft)
+        frame.origin.x = host.bounds.size.width - CGRectGetMaxX(frame);
+    return frame;
+}
 // Whether `view` sits under `root`, stopping at a visual effect view on the way up.
 BOOL SGIsInside(UIView *view, UIView *root);
 // Whether no view from `view` up to (not including) `root` is hidden.

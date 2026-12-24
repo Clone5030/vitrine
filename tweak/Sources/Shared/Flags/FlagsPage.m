@@ -197,8 +197,9 @@ static const CGFloat kControlWidth = 144;
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Auto") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         [self store:nil forKey:key row:path.row];
     }]];
+    __weak UIAlertController *weakAlert = alert;   // its action would keep it, and this page
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Force") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSString *text = alert.textFields.firstObject.text;
+        NSString *text = weakAlert.textFields.firstObject.text;
         if (!text.length) return;
         NSInteger number;
         NSScanner *scanner = [NSScanner scannerWithString:text];

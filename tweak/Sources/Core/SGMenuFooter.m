@@ -1,4 +1,5 @@
 #import "SGMenuFooter.h"
+#import "SGViewTree.h"
 
 @interface SGMenuFooter : UIView
 @end
@@ -41,8 +42,8 @@ static const CGFloat kSideMargin = 16, kIconSide = 24, kTitleGap = 12;
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat height = self.bounds.size.height, titleX = kSideMargin + kIconSide + kTitleGap;
-    _icon.frame = CGRectMake(kSideMargin, (height - kIconSide) / 2, kIconSide, kIconSide);
-    _title.frame = CGRectMake(titleX, 0, MAX(0, self.bounds.size.width - titleX - kSideMargin), height);
+    _icon.frame = SGMirrored(self, CGRectMake(kSideMargin, (height - kIconSide) / 2, kIconSide, kIconSide));
+    _title.frame = SGMirrored(self, CGRectMake(titleX, 0, MAX(0, self.bounds.size.width - titleX - kSideMargin), height));
 }
 
 - (void)setHighlighted:(BOOL)highlighted {

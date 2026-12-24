@@ -80,6 +80,15 @@ static void showFix(void) {
     }];
 }
 
+// At launch, once the screen is free: a sheet presented from an alert of Spotify's goes with it. After `tries` seconds
+// the next launch has it, and the row says it meanwhile.
+static void showFixWhenClear(NSInteger tries) {
+    // The welcome tour has the screen; it shows the fix when it goes.
+    if (SGOnboardingShowing()) sg_fixPending = YES;
+    else if (!SGIsAlertController(SGTopController())) showFix();
+    else if (tries > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ showFixWhenClear(tries - 1); });
+}
+
 SGModRow *SGSigningWarningRow(void) {
     if (SGSigningOpensFromLockScreen()) return nil;
     return SGWarningRow(@"The lock screen cannot open Spotify",
@@ -103,11 +112,7 @@ void SGCheckSigningOnce(void) {
                                                                        queue:nil
                                                                   usingBlock:^(NSNotification *note) {
         [NSNotificationCenter.defaultCenter removeObserver:token];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            // The welcome tour has the screen; it shows the fix when it goes.
-            if (SGOnboardingShowing()) sg_fixPending = YES;
-            else showFix();
-        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ showFixWhenClear(20); });
     }];
 }
 

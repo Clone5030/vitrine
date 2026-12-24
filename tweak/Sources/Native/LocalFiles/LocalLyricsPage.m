@@ -23,6 +23,7 @@ static const CGFloat kCurrentScale = 1.06, kOtherAlpha = 0.5;
     UIStackView *_stack;
     NSTimer *_timer;
     NSString *_uri;
+    NSUInteger _load;   // counts the loads: only the last one's lines are shown
     NSArray<SGKaraokeLine *> *_lines;
     NSArray<UILabel *> *_labels;
     BOOL _timed;
@@ -170,9 +171,12 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
 
 #pragma mark - the lines
 
+// `uri` is nil once nothing plays, and the page is empty.
 - (void)load:(SPTPlayerState *)state uri:(NSString *)uri {
+    NSUInteger load = ++_load;
     _uri = uri;
     _lines = nil;
+    _timed = NO;
     _current = -1;
     for (UIView *line in _stack.arrangedSubviews) [line removeFromSuperview];
     _labels = @[];
@@ -180,12 +184,13 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
     _title.text = title;
     _artist.text = artist;
     _status.text = @"Loading lyrics…";
-    _status.hidden = NO;
+    _status.hidden = !uri;
+    if (!uri) return;
     // The file is read off the main thread the first time; after that it is kept.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SGLyricsResult *lyrics = SGImportedLRCFor(uri, title, artist);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if ([uri isEqualToString:self->_uri]) [self show:lyrics];
+            if (load == self->_load) [self show:lyrics];
         });
     });
 }
@@ -242,7 +247,7 @@ static UILabel *label(UIFontTextStyle style, UIFontWeight weight, CGFloat size, 
     if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     SPTPlayerState *state = SGPlayerState();
     NSString *uri = SGURIString(state.track.URI);
-    if (uri && ![uri isEqualToString:_uri]) [self load:state uri:uri];
+    if (uri != _uri && ![uri isEqualToString:_uri]) [self load:state uri:uri];
     if (!_timed || !_labels.count) return;
     NSInteger ms = (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGKaraokeDelayMs();
     NSInteger current = SGKaraokeLeadLine(_lines, ms);

@@ -80,7 +80,8 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `pagepopup`: Voice language (item 0), a row the mod does not know, pushes a page: its rows open as a menu of their
   own, under its heading, with Back and the picked row checked, and the row is kept as one that opens a page; Back pops
   the page and opens the menu again; Voice language is then a submenu of the page's stored rows, opened at once, and
-  German picked from it fires Voice language on the hidden sheet and German on the page it opens.
+  German picked from it fires Voice language on the hidden sheet and German on the page it opens, and the stored rows
+  have the check on German for the next menu.
 - `sort`: a row of the mod's own in the sheet's header (as the playlist's Sort) is in More and fires.
 - `customize`: Customize Player, a row of the mod's own, runs once and the sheet goes. The sheet it opens is
   `harness/player`'s `customize`.

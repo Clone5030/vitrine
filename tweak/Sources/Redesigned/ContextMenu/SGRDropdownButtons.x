@@ -102,6 +102,7 @@ static void updateNative(UIButton *button) {
     overlay.frame = button.bounds;
     button.isAccessibilityElement = NO;
     overlay.accessibilityLabel = button.accessibilityLabel ?: @"Menu";
+    overlay.accessibilityValue = button.accessibilityValue;
     overlay.enabled = button.enabled;
 }
 

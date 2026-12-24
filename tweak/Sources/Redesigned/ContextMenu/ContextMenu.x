@@ -520,7 +520,7 @@ static void raiseHost(UIWindow *window) {
     // the time; if it does not come, it is asked for again once the sheet is up.
     // Direct: Spotify's sheet asked for, and when; it did not come; the menu closed with nothing for it to do,
     // so it goes as it comes; a row picked on it presented something of Spotify's.
-    BOOL _requested, _failed, _dropOnArrival, _rowPresented;
+    BOOL _requested, _failed, _dropOnArrival, _rowPresented, _arrived;
     CFTimeInterval _requestedAt;
     // The row fired last (fire:), whose page, should it open one, is shown as a menu of its own.
     SGRSheetRow *_firedRow;
@@ -636,12 +636,13 @@ static void raiseHost(UIWindow *window) {
 // Runs Spotify's ⋯ action from code, as the tap the menu kept from it would have: its sheet comes up, is taken
 // for this menu (the presentation hook) and goes into the mod's window.
 - (void)requestSheet {
-    if (!self.direct || self.presented || _requested || (self.ended && !self.pick && !_waiting)) return;
+    if (!self.direct || self.presented || (_requested && !_failed) || (self.ended && !self.pick && !_waiting)) return;
     // A page's ⋯ is noted as touched, as a tap on it would have been, so what puts rows of its own on the page's sheet
     // (Sort and Mix, PlaylistMenu.x) knows which page the sheet is for. Noted, not sent a touch down: that would fire the
     // button's other touch down targets too.
     if (!self.items && !self.specialNativeSource) SGRPinnedMoreNoteTap(self.spotify);
     _requested = YES;
+    _failed = NO;   // a pick made after the first sheet never came asks again
     _requestedAt = CACurrentMediaTime();
     // An earlier menu of the same ⋯ closed before its sheet came: that sheet is this menu's. Asked for again, a second one
     // would come up as Spotify's.
@@ -716,6 +717,8 @@ static void raiseHost(UIWindow *window) {
           controllersIn(presented), self.takenAt - _requestedAt, self.takenAt - self.touchedAt);
     UIViewController *root = host.rootViewController;
     void (^present)(void) = ^{
+        // A newer menu's sheet came while the one before this was going.
+        if (sg_hosted != self) return;
         sg_redirecting = YES;
         [root presentViewController:presented animated:NO completion:^{
             if (completion) completion();
@@ -730,6 +733,7 @@ static void raiseHost(UIWindow *window) {
 }
 
 - (void)sheetArrived {
+    _arrived = YES;
     if (_dropOnArrival && !_waiting) {
         // Spotify's container came with something else in it.
         if (!self.sheet && !self.specialNativeSource) {
@@ -1027,9 +1031,17 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     return [page isKindOfClass:NSDictionary.class] && [page[@"rows"] isKindOfClass:NSArray.class] && [page[@"rows"] count] ? page : nil;
 }
 
+// Whether Spotify's own sleep timer is set. Sleep timer's page has a row to turn it off only then, so while one runs its
+// rows are read live, neither kept nor offered from the ones kept.
+static BOOL spotifyTimerRuns(void) {
+    SPTPlayerState *state = SGPlayerState();
+    return [state respondsToSelector:@selector(sleepTimer)] && state.sleepTimer.type;
+}
+
 // The open page's rows kept for the next menu: title, subtitle and whether it is the one picked.
 - (void)storePage {
     if (!_pageRow.title.length || !_pageRows.count || [self isDJPreviewPage:_pageRow.title]) return;
+    if ([_pageRow.identifier isEqualToString:kSleepTimerItem] && spotifyTimerRuns()) return;
     NSMutableArray *rows = [NSMutableArray array];
     BOOL hasNativePlay = NO;
     for (SGRSheetRow *row in _pageRows) {
@@ -1058,7 +1070,7 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
 // stored, or for a row never seen to open a page.
 - (UIMenu *)storedPageMenuFor:(NSString *)title identifier:(NSString *)identifier image:(UIImage *)image subtitle:(NSString *)subtitle {
     NSDictionary *page = [self storedPageFor:title];
-    if (!page) return nil;
+    if (!page || ([identifier isEqualToString:kSleepTimerItem] && spotifyTimerRuns())) return nil;
     __weak SGRMenuSession *weakSelf = self;
     NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
     for (NSDictionary *row in page[@"rows"]) {
@@ -1506,6 +1518,23 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     }
 }
 
+// The rows were stored as the page came, before the pick: its one check moves to the row picked, so the next menu's submenu
+// has it there. A page with none checked, or several, is no single choice and stays as it was read.
+- (void)storePagePick:(SGRSheetRow *)picked {
+    // Its rows are stored without a check, and those of a timer that a pick just turned off not at all.
+    if ([_pageRow.identifier isEqualToString:kSleepTimerItem]) return;
+    SGRSheetRow *was = nil;
+    for (SGRSheetRow *row in _pageRows) {
+        if (!row.checked) continue;
+        if (was) return;
+        was = row;
+    }
+    if (!was || was == picked || ![_pageRows containsObject:picked]) return;
+    was.checked = NO;
+    picked.checked = YES;
+    [self storePage];
+}
+
 // A row of the page's picked, on the page still hidden; the page and the sheet under it go once it has had its time.
 - (void)firePageRow:(SGRSheetRow *)row {
     if (!_page) {
@@ -1531,6 +1560,7 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     } else {
         SGLog(@"system menu: %@ picked on %@'s page by %@", row.title, _pageRow.title, fireControl(row.control));
     }
+    [self storePagePick:row];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSettle * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!self.revealed) [self dismissAll];
     });
@@ -2151,7 +2181,11 @@ static void rememberPage(NSString *kind) {
         _waiting = YES;
         __weak SGRMenuSession *weakSelf = self;
         if (!_whenRead) _whenRead = [NSMutableArray array];
-        [_whenRead addObject:^{ [weakSelf fireTitle:title identifier:identifier]; }];
+        [_whenRead addObject:^{
+            SGRMenuSession *session = weakSelf;
+            // No sheet came for the pick: it is not asked for once more.
+            if (session && (session->_groups || session.presented)) [session fireTitle:title identifier:identifier];
+        }];
         [self requestSheet];
         if (self.presented) [self pollRows];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kQuickWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -2264,7 +2298,8 @@ static void rememberPage(NSString *kind) {
         // The player's menu with no sheet yet: a pick asks for it and waits for its rows; with no pick, a sheet
         // still on its way goes as it comes.
         // Not a page's own menu: Spotify let go of its sheet for the page, which is what is up.
-        if (self.direct && !self->_page && !presented) {
+        // A sheet that has come but waits for the one before it to go (adoptSheet) is still on its way too.
+        if (self.direct && !self->_page && (!presented || !self->_arrived)) {
             if (pick) pick();
             else self->_dropOnArrival = YES;
             return;
@@ -2420,10 +2455,9 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind) {
     front.items = items;
     front.kind = kind;
     // VoiceOver reaches the mod's button rather than Spotify's ⋯, with the ⋯'s own words, so it opens the menu too.
-    if (button.isAccessibilityElement) {
-        if (button.accessibilityLabel.length) front.accessibilityLabel = button.accessibilityLabel;
-        button.isAccessibilityElement = NO;
-    }
+    // The words are read on every pass: a row's cell is used again for another song.
+    if (button.accessibilityLabel.length) front.accessibilityLabel = button.accessibilityLabel;
+    if (button.isAccessibilityElement) button.isAccessibilityElement = NO;
     if (!front.accessibilityLabel.length) front.accessibilityLabel = @"More";
     BOOL placed = front.superview != button;
     if (placed) [button addSubview:front];

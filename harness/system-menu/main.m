@@ -1242,6 +1242,11 @@ static NSArray<NSString *> *quickTitles(void) {
                                     check([sg_selected isEqualToString:@"German"], [NSString stringWithFormat:@"German was picked on the page (%@)", sg_selected]);
                                     check(self.sheetGone, [NSString stringWithFormat:@"the sheet went, unseen, %.2f s later", CACurrentMediaTime() - picked]);
                                     check(sg_spotifyTaps == 1, @"Spotify's ⋯ action ran only once");
+                                    NSDictionary *pages = [NSUserDefaults.standardUserDefaults dictionaryForKey:@"spotifyglass.redesign.player.menuPages"];
+                                    NSMutableArray<NSString *> *ticked = [NSMutableArray array];
+                                    for (NSDictionary *page in pages.allValues)
+                                        for (NSDictionary *row in page[@"rows"]) if ([row[@"checked"] boolValue]) [ticked addObject:row[@"title"]];
+                                    check([ticked isEqualToArray:@[@"German"]], [NSString stringWithFormat:@"the next menu has the check on German (%@)", ticked]);
                                     finish();
                                 });
                             });

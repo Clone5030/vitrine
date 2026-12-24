@@ -90,22 +90,19 @@ void SGWatchForUpdates(void) {
         if (launched) return;
         launched = YES;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSettle * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            BOOL tell = SGEnabled(SGKeyUpdateNotice);
-            if (tell && SGUpdateVersion()) {   // the last check knows one already
+            if (!SGEnabled(SGKeyUpdateNotice)) return;
+            offerWhenClear(kTries);   // what the last check knows; a release told about before leaves the turn to this one
+            // posted on main: Update.m posts it from a dispatch_async to the main queue once a check ends.
+            __block id landed = [NSNotificationCenter.defaultCenter addObserverForName:SGUpdateCheckedNotification
+                                                                                object:nil
+                                                                                 queue:NSOperationQueue.mainQueue
+                                                                            usingBlock:^(NSNotification *n) {
+                [NSNotificationCenter.defaultCenter removeObserver:landed];
                 offerWhenClear(kTries);
-            } else if (tell) {
-                // posted on main: Update.m posts it from a dispatch_async to the main queue once a check ends.
-                __block id landed = [NSNotificationCenter.defaultCenter addObserverForName:SGUpdateCheckedNotification
-                                                                                    object:nil
-                                                                                     queue:NSOperationQueue.mainQueue
-                                                                                usingBlock:^(NSNotification *n) {
-                    [NSNotificationCenter.defaultCenter removeObserver:landed];
-                    offerWhenClear(kTries);
-                }];
-            }
+            }];
             // Inside the six hours this does nothing and no check lands, which is the point: the
             // sheet is for a release that turned up, not for every launch.
-            if (tell) SGCheckForUpdate(NO);
+            SGCheckForUpdate(NO);
         });
     }];
 }

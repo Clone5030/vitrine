@@ -93,7 +93,10 @@ static __weak SGRMovingCover *sg_playing;
 
 // Both, and the power and thermal states, are reported off the main thread.
 - (void)itemEnded {
-    dispatch_async(dispatch_get_main_queue(), ^{ [self leaveOver:SGRCrossfade]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self->_ranOut = YES;
+        [self leaveOver:SGRCrossfade];
+    });
 }
 
 - (void)checkSoon {

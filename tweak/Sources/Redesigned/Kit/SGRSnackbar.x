@@ -320,25 +320,31 @@ static void dressAfterSettling(UIView *snackbar) {
 // toast is still up. A toast raised once the player is open (a song saved from it) is shown. The card's alpha, not the
 // toast's own, which Spotify animates.
 static __weak UIView *sg_leftBehind;
+// The toast raised in the open player. A swipe to close it that is let go reports the player opening again.
+static __weak UIView *sg_raisedInPlayer;
 
 static void playerMoves(void) {
     UIView *snackbar = sg_snackbar;
     UIView *card = snackbar.window ? cardOf(snackbar) : nil;
-    if (!card || !SGPlayerIsOpen() || card.alpha < 0.01) return;
+    if (!card || !SGPlayerIsOpen() || card.alpha < 0.01 || snackbar == sg_raisedInPlayer) return;
     sg_leftBehind = snackbar;
     [UIView animateWithDuration:0.15 animations:^{ card.alpha = 0; }];
 }
 
 static void playerSettled(void) {
+    if (SGPlayerIsOpen()) return;
+    sg_raisedInPlayer = nil;
     UIView *snackbar = sg_leftBehind;
-    if (!snackbar || SGPlayerIsOpen()) return;
+    if (!snackbar) return;
     sg_leftBehind = nil;
     UIView *card = cardOf(snackbar);
     [UIView animateWithDuration:0.2 animations:^{ card.alpha = 1; }];
 }
 
-// A toast Spotify shows again in the view it hid.
-static void shownAgain(UIView *snackbar) {
+// A toast on its way up, which can be one Spotify shows again in the view it hid.
+static void raised(UIView *snackbar) {
+    if (SGPlayerIsOpen()) sg_raisedInPlayer = snackbar;
+    else if (sg_raisedInPlayer == snackbar) sg_raisedInPlayer = nil;
     if (sg_leftBehind != snackbar) return;
     sg_leftBehind = nil;
     cardOf(snackbar).alpha = 1;
@@ -354,7 +360,7 @@ static void shownAgain(UIView *snackbar) {
     %orig;
     UIView *snackbar = (UIView *)self;
     if (!snackbar.window) return;
-    shownAgain(snackbar);
+    raised(snackbar);
     dressSnackbar(snackbar);
     dressAfterSettling(snackbar);
 }
@@ -388,7 +394,7 @@ static void shownAgain(UIView *snackbar) {
     %orig;
     UIView *snackbar = (UIView *)self;
     if (!snackbar.window) return;
-    shownAgain(snackbar);
+    raised(snackbar);
     dressSnackbar(snackbar);
     dressAfterSettling(snackbar);
 }

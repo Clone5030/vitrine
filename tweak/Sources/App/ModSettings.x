@@ -391,14 +391,16 @@ static UIView *rowChevron(void) {
         [self addSubview:_detail];
     }
     UIFont *title = self.titleFont, *detail = self.spotifyDetail.font ?: _detail.font;
-    CGFloat width = self.superview.bounds.size.width - 48 - self.arrow - 24;
+    CGFloat full = self.superview.bounds.size.width, width = full - 48 - self.arrow - 24;
     if (_measuredHeight && width == _measuredWidth && [title isEqual:_title.font] && [detail isEqual:_detail.font]) return _measuredHeight;
     _title.font = title;
     _detail.font = detail;
     _measuredWidth = width;
     CGSize room = CGSizeMake(width, CGFLOAT_MAX);
-    _title.frame = CGRectMake(48, 8, width, ceil([_title sizeThatFits:room].height));
-    _detail.frame = CGRectMake(48, CGRectGetMaxY(_title.frame) + 4, width, ceil([_detail sizeThatFits:room].height));
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat x = rtl ? full - 48 - width : 48;
+    _title.frame = CGRectMake(x, 8, width, ceil([_title sizeThatFits:room].height));
+    _detail.frame = CGRectMake(x, CGRectGetMaxY(_title.frame) + 4, width, ceil([_detail sizeThatFits:room].height));
     return _measuredHeight = CGRectGetMaxY(_detail.frame) + 8;
 }
 
@@ -408,8 +410,12 @@ static UIView *rowChevron(void) {
     if (!self.drawer) {
         if (!_chevron) [self addSubview:_chevron = rowChevron()];
         CGFloat arrow = self.arrow;
-        _icon.frame = CGRectMake(12, (height - 24) / 2, 24, 24);
-        _chevron.frame = CGRectMake(width - 12 - arrow, (height - arrow) / 2, arrow, arrow);
+        _icon.frame = SGMirrored(self, CGRectMake(12, (height - 24) / 2, 24, 24));
+        CGRect end = SGMirrored(self, CGRectMake(width - 12 - arrow, (height - arrow) / 2, arrow, arrow));
+        // By bounds and center: it points the other way right to left, and a frame set under a transform is undefined.
+        _chevron.bounds = CGRectMake(0, 0, arrow, arrow);
+        _chevron.center = CGPointMake(CGRectGetMidX(end), CGRectGetMidY(end));
+        _chevron.transform = CGAffineTransformMakeScale(end.origin.x < width / 2 ? -1 : 1, 1);
         return;
     }
     _title.font = SGSpotifyListFont(YES);
@@ -418,10 +424,10 @@ static UIView *rowChevron(void) {
     CGFloat badge = _badge.hidden ? 0 : ceil(_badge.intrinsicContentSize.width) + 14;
     CGFloat after = badge ? 10 + badge + 9 : 12;   // from the title's end to the pill's; its font leaves 2pt more
     CGFloat text = MIN(ceil(_title.intrinsicContentSize.width), width - kPillInset - after - 52);
-    _icon.frame = CGRectMake(16, middle - 12, 24, 24);
-    _title.frame = CGRectMake(52, top, text, tall);
-    _badge.frame = CGRectMake(52 + text + 10, middle - 10, badge, 20);
-    _pill.frame = CGRectMake(kPillInset, top, 52 + text + after - kPillInset, tall);
+    _icon.frame = SGMirrored(self, CGRectMake(16, middle - 12, 24, 24));
+    _title.frame = SGMirrored(self, CGRectMake(52, top, text, tall));
+    _badge.frame = SGMirrored(self, CGRectMake(52 + text + 10, middle - 10, badge, 20));
+    _pill.frame = SGMirrored(self, CGRectMake(kPillInset, top, 52 + text + after - kPillInset, tall));
     _ring.cornerRadius = tall / 2;
     _ring.frame = _pill.bounds;
     if (!CGRectEqualToRect(_track.bounds, _pill.bounds)) {
@@ -578,7 +584,12 @@ static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
     row.hidden = !row.drawer && list.contentSize.height <= 0;
     CGFloat height = row.height;
     CGFloat foot = row.drawer ? 0 : settingsRowFoot(list, row, height);
-    row.frame = CGRectMake(0, foot - height, list.bounds.size.width, height);
+    // Right to left, UIKit turns the list over sideways and each cell back. The row is no cell, and turns itself back.
+    UIView *page = list.superview;
+    BOOL over = [list convertPoint:CGPointMake(1, 0) toView:page].x < [list convertPoint:CGPointZero toView:page].x;
+    row.transform = CGAffineTransformMakeScale(over ? -1 : 1, 1);
+    row.bounds = CGRectMake(0, 0, list.bounds.size.width, height);
+    row.center = CGPointMake(list.bounds.size.width / 2, foot - height / 2);
 
     UIEdgeInsets inset = list.contentInset;
     NSValue *applied = objc_getAssociatedObject(list, &kInsetKey);

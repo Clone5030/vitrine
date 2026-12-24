@@ -79,9 +79,9 @@ static UIFont *rowFont(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width;
-    _icon.frame = CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide);
+    _icon.frame = SGMirrored(self, CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide));
     CGFloat labelX = kSideMargin + kIconSide + kTitleGap;
-    _label.frame = CGRectMake(labelX, 0, MAX(0, width - labelX - kSideMargin), kRowHeight);
+    _label.frame = SGMirrored(self, CGRectMake(labelX, 0, MAX(0, width - labelX - kSideMargin), kRowHeight));
 }
 
 - (void)highlight {

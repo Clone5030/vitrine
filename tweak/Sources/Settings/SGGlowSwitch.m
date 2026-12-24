@@ -1,5 +1,6 @@
 #import "SGGlowSwitch.h"
 #import "Core/SGLanguage.h"
+#import "Core/SGViewTree.h"
 
 static const CGFloat kWidth = 56, kHeight = 32, kKnobInset = 3, kKnobStretch = 5;
 static const CGFloat kRimWidth = 2, kGlowWidth = 5, kGlowRadius = 6, kGlowBleed = 14;
@@ -185,11 +186,12 @@ static CAFilter *newBlur(CGFloat radius) {
     }
 }
 
-// The app going to the background drops layer animations; they start again on the way back.
+// The app going to the background drops layer animations; they start again on the way back, in the colors for a Reduce
+// Transparency changed meanwhile.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [NSNotificationCenter.defaultCenter removeObserver:self name:UIApplicationWillEnterForegroundNotification object:nil];
-    if (self.window) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateMotion) name:UIApplicationWillEnterForegroundNotification object:nil];
+    if (self.window) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(paint) name:UIApplicationWillEnterForegroundNotification object:nil];
     [self updateMotion];
 }
 
@@ -266,7 +268,7 @@ static CAFilter *newBlur(CGFloat radius) {
     CGFloat side = self.bounds.size.height - kKnobInset * 2;
     CGFloat width = side + (_pressed ? kKnobStretch : 0);
     CGFloat x = self.on ? self.bounds.size.width - kKnobInset - width : kKnobInset;
-    CGRect frame = CGRectMake(x, kKnobInset, width, side);
+    CGRect frame = SGMirrored(self, CGRectMake(x, kKnobInset, width, side));
     if (!CGRectEqualToRect(_knob.frame, frame)) _knob.frame = frame;
     _knob.layer.cornerRadius = side / 2;
     CGRect knobBounds = _knob.bounds;

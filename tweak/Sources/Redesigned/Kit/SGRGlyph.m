@@ -55,7 +55,6 @@ static const CGFloat kMinTouch = 44, kPressAlpha = 0.5, kPressScale = 0.9, kDisa
     button.accessibilityTraits = UIAccessibilityTraitButton;
     button.showsLargeContentViewer = YES;
     button.largeContentTitle = accessibilityTitle;
-    button.largeContentImage = button->_glyph.image;
     [button addInteraction:[UILargeContentViewerInteraction new]];
     // Touch up inside, not the primary action: UIKit sends the primary action from UIButton and the
     // controls built on it, never from a UIControl of one's own, so a handler registered for it is never
@@ -66,6 +65,11 @@ static const CGFloat kMinTouch = 44, kPressAlpha = 0.5, kPressScale = 0.9, kDisa
 
 - (SGRGlyphView *)glyph {
     return _glyph;
+}
+
+// The symbol it shows now: play and pause, and the rest, change under the same button.
+- (UIImage *)largeContentImage {
+    return _glyph.image;
 }
 
 - (void)tapped {

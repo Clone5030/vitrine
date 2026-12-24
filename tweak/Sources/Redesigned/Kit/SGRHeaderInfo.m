@@ -132,7 +132,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     } else {
         _glyph.image = image;
     }
-    self.accessibilityLabel = playing ? @"Pause" : @"Play";
+    self.accessibilityLabel = playing ? SGL(@"Pause") : SGL(@"Play");
 }
 - (void)sgr_down {
     SGRAnimate(SGRMotionPress, ^{ self.transform = CGAffineTransformMakeScale(0.94, 0.94); }, nil);
@@ -634,7 +634,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     [self showShuffle:nil play:nil trailing:trailing trailingFallback:trailingFallback playColor:playColor];
     if (!_roundPlay) {
         _roundPlay = [[SGRRoundPlay alloc] initWithFrame:CGRectZero];
-        _info = [[SGRInfoButton alloc] initWithSymbol:@"info" label:@"About"];
+        _info = [[SGRInfoButton alloc] initWithSymbol:@"info" label:SGL(@"About")];
         [self addSubview:_info];
         [self addSubview:_roundPlay];
         [self sgr_applyTextStyle];
@@ -663,7 +663,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
            downloadAction:(void (^)(void))action playColor:(UIColor *)playColor {
     [self showInfoPlay:play trailing:trailing trailingFallback:nil playColor:playColor];
     if (action && !_artistDownload) {
-        _artistDownload = [[SGRInfoButton alloc] initWithSymbol:@"arrow.down" label:@"Download"];
+        _artistDownload = [[SGRInfoButton alloc] initWithSymbol:@"arrow.down" label:SGL(@"Download")];
         _artistDownload.accessibilityIdentifier = @"Vitrine.Artist.Download";
     }
     BOOL changed = action && _artistDownload.superview != self;
@@ -720,12 +720,6 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 
 - (CGFloat)sgr_sideIn:(CGFloat)width {
     return _leading ? 0 : sideOf(width);
-}
-
-// Where the row's Play starts in a leading row, `first` before it and `size` what the row has from Play on.
-- (CGFloat)sgr_rowStart:(UIView *)first size:(CGFloat)size in:(CGFloat)width {
-    CGFloat before = first.hidden ? 0 : SGRActionHeight + kArtistSpacing;
-    return [self sgr_startOf:before + size in:width] + before;
 }
 
 // Where something `size` wide starts in `width`: in its middle, or at its leading edge.
@@ -814,14 +808,16 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (_roundPlay) {
         BOOL hasDownload = _artistDownload && !_artistDownload.hidden && _artistDownload.superview == self;
         CGFloat discX = round((width - kRoundPlay - (hasDownload ? side + kArtistSpacing : 0)) / 2);
-        if (_leading) discX = [self sgr_rowStart:_info size:kRoundPlay + (side + kArtistSpacing) * (!_trailing.hidden + hasDownload) in:width];
+        if (_leading) discX = _info.hidden ? 0 : side + kArtistSpacing;
+        // Placed left to right, then mirrored whole.
         CGRect disc = CGRectMake(discX, y, kRoundPlay, kRoundPlay);
         CGFloat inset = (kRoundPlay - side) / 2;
-        _roundPlay.frame = disc;
-        _info.frame = CGRectMake(CGRectGetMinX(disc) - kArtistSpacing - side, y + inset, side, side);
-        _trailing.frame = CGRectMake(CGRectGetMaxX(disc) + kArtistSpacing, y + inset, side, side);
-        CGFloat beside = _trailing.hidden ? CGRectGetMaxX(disc) : CGRectGetMaxX(_trailing.frame);
-        if (hasDownload) _artistDownload.frame = CGRectMake(beside + kArtistSpacing, y + inset, side, side);
+        _roundPlay.frame = SGMirrored(self, disc);
+        _info.frame = SGMirrored(self, CGRectMake(CGRectGetMinX(disc) - kArtistSpacing - side, y + inset, side, side));
+        CGRect trailing = CGRectMake(CGRectGetMaxX(disc) + kArtistSpacing, y + inset, side, side);
+        _trailing.frame = SGMirrored(self, trailing);
+        CGFloat beside = CGRectGetMaxX(_trailing.hidden ? disc : trailing);
+        if (hasDownload) _artistDownload.frame = SGMirrored(self, CGRectMake(beside + kArtistSpacing, y + inset, side, side));
         y += kRoundPlay;
     } else {
         [self sgr_layoutRowAtY:y width:width];

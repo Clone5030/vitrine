@@ -1592,7 +1592,7 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
         [press addSubview:detail];
     }
     if ([element isKindOfClass:UIMenu.class]) {
-        UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+        UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.forward"]];
         chevron.tintColor = [UIColor colorWithWhite:1 alpha:0.65];
         chevron.contentMode = UIViewContentModeScaleAspectFit;
         chevron.frame = CGRectMake(210, (h-16)/2, 9, 16);
@@ -2136,6 +2136,14 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
         if (self.elasticEnabled) [self settleElasticInteraction];
     }
 }
+// Rows, tiles and header are placed left to right; right to left they swap sides, and so does what is in each. By the
+// center, as the header's chevron is turned.
+static void mirrorIn(UIView *host, CGFloat width, BOOL inside) {
+    for (UIView *view in host.subviews) {
+        view.center = CGPointMake(width - view.center.x, view.center.y);
+        if (inside) mirrorIn(view, view.bounds.size.width, NO);
+    }
+}
 - (void)configure:(UIMenu *)menu title:(NSString *)title maxHeight:(CGFloat)maximum {
     self.menu = menu;
     self.header = nil; self.headerChevron = nil;
@@ -2179,8 +2187,8 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
             leading.image = [(menu.image ?: [UIImage systemImageNamed:@"ellipsis.circle"]) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
             leading.frame = CGRectMake(24,19,24,24);
             label.font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
-            back.image = [UIImage systemImageNamed:@"chevron.right"];
-            back.transform = CGAffineTransformMakeRotation(M_PI_2);
+            back.image = [UIImage systemImageNamed:@"chevron.forward"];
+            back.transform = CGAffineTransformMakeRotation(SGRRightToLeft(self) ? -M_PI_2 : M_PI_2);
         }
         self.header = head; self.headerChevron = back;
         [self.body addSubview:head];
@@ -2206,6 +2214,7 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
         if (group.firstObject.tile) { [self addQuick:group at:y]; y += quickHeight(group.count); }
         else for (SGRDropdownItem *item in group) { [self addRow:item at:y]; y += rowHeight(item.element); }
     }
+    if (SGRRightToLeft(self)) mirrorIn(self.body, kWidth, YES);
     y += kBottomPadding;
     self.body.frame = CGRectMake(0, 0, kWidth, y);
     self.scroll.contentSize = self.body.bounds.size;
@@ -2247,7 +2256,7 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
     }
     self.header.alpha=1;
     self.header.transform=CGAffineTransformMakeTranslation(0,(sourceHeight-kHeader)*0.5*(1-reveal));
-    self.headerChevron.transform=CGAffineTransformMakeRotation(M_PI_2*reveal);
+    self.headerChevron.transform=CGAffineTransformMakeRotation((SGRRightToLeft(self) ? -M_PI_2 : M_PI_2)*reveal);
 }
 - (void)backTapped { if (self.back) self.back(); }
 // The outside control is no accessibility element, so VoiceOver's two-finger scrub is its way out.
@@ -2991,7 +3000,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
             [self.panels removeLastObject];
             [self.menuIDs removeLastObject];
         }
-        if ((self.legacyMorph || self.chrome) && !self.closing) under.userInteractionEnabled = YES;
+        if (!self.closing) under.userInteractionEnabled = YES;
         self.popping = NO;
         if (self.chrome && !self.closing) [under settleElasticInteraction];
     }];
@@ -3190,23 +3199,23 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
         // A missing anchor must not accidentally select the left edge.
         CGFloat anchorX = parent ? parent.elasticAnchor.x : (fx < 0.5 ? 0 : 1);
         panel.elasticAnchor = CGPointMake(anchorX, fy < 0.5 ? 0 : 1);
-        __weak SGRDropdownPanel *weakPanel=panel;
-        panel.elasticSettled=^{
-            SGRDropdownPresentation *owner=weakSelf; SGRDropdownPanel *live=weakPanel;
-            if (!owner || !live || owner.closing || owner.morphLink || ![owner.panels containsObject:live]) return;
-            for (SGRDropdownPanel *other in owner.panels) if ([other elasticInteractionActive]) return;
-            [owner refreshContentSize:owner.embedded]; // a size that arrived under a finger
-            if (owner.liveRowsPending) { [owner refreshLiveRows]; return; }
-            UIMenu *pending=owner.morphPendingRoot; owner.morphPendingRoot=nil;
-            if (pending) { [owner update:pending]; return; }
-            for (SGRDropdownPanel *other in [owner.panels copy]) if (other.morphRefreshQueued) {
-                other.morphRefreshQueued=NO;
-                SGRDropdownResolution *resolution=other.resolution;
-                if (resolution.didChange) resolution.didChange([resolution snapshot]);
-            }
-        };
     }
-    if ((self.legacyMorph || self.chrome) && parent) parent.userInteractionEnabled = NO;
+    __weak SGRDropdownPanel *weakPanel=panel;
+    panel.elasticSettled=^{
+        SGRDropdownPresentation *owner=weakSelf; SGRDropdownPanel *live=weakPanel;
+        if (!owner || !live || owner.closing || owner.morphLink || ![owner.panels containsObject:live]) return;
+        for (SGRDropdownPanel *other in owner.panels) if ([other elasticInteractionActive]) return;
+        [owner refreshContentSize:owner.embedded]; // a size that arrived under a finger
+        if (owner.liveRowsPending) { [owner refreshLiveRows]; return; }
+        UIMenu *pending=owner.morphPendingRoot; owner.morphPendingRoot=nil;
+        if (pending) { [owner update:pending]; return; }
+        for (SGRDropdownPanel *other in [owner.panels copy]) if (other.morphRefreshQueued) {
+            other.morphRefreshQueued=NO;
+            SGRDropdownResolution *resolution=other.resolution;
+            if (resolution.didChange) resolution.didChange([resolution snapshot]);
+        }
+    };
+    if (parent) parent.userInteractionEnabled = NO;
     [self.root.view addSubview:panel];
     [self.panels addObject:panel];
     panel.sourceContact = self.sourceTouch;

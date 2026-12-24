@@ -450,9 +450,9 @@ void SGLocalFilePresentEditor(UIViewController *presenter, NSString *uri) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat width = self.bounds.size.width;
-    _icon.frame = CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide);
+    _icon.frame = SGMirrored(self, CGRectMake(kSideMargin, (kRowHeight - kIconSide) / 2, kIconSide, kIconSide));
     CGFloat titleX = kSideMargin + kIconSide + kTitleGap;
-    _title.frame = CGRectMake(titleX, 0, MAX(0, width - titleX - kSideMargin), kRowHeight);
+    _title.frame = SGMirrored(self, CGRectMake(titleX, 0, MAX(0, width - titleX - kSideMargin), kRowHeight));
 }
 
 - (void)highlight {

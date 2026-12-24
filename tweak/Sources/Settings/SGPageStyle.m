@@ -47,7 +47,8 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     CGFloat line = ceil(title.font.lineHeight);
     BOOL stacked = SGAccessibilityTextSize();
     title.numberOfLines = stacked ? 0 : 1;
-    value.textAlignment = stacked ? NSTextAlignmentNatural : NSTextAlignmentRight;
+    BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    value.textAlignment = stacked ? NSTextAlignmentNatural : rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
     if (stacked) {
         CGFloat height = SGTextHeight(title.text, title.font, width);
         title.frame = CGRectMake(x, y, width, height);
@@ -56,8 +57,9 @@ CGFloat SGLayOutSliderText(UILabel *title, UILabel *value, UILabel *subtitle, CG
     } else {
         [value sizeToFit];
         CGFloat valueWidth = MIN(width, MAX(value.bounds.size.width, 44));
-        value.frame = CGRectMake(x + width - valueWidth, y, valueWidth, line);
-        title.frame = CGRectMake(x, y, MAX(1, CGRectGetMinX(value.frame) - x - 8), line);
+        CGFloat titleWidth = MAX(1, width - valueWidth - 8);
+        value.frame = CGRectMake(rtl ? x : x + width - valueWidth, y, valueWidth, line);
+        title.frame = CGRectMake(rtl ? x + width - titleWidth : x, y, titleWidth, line);
     }
     y += line;
     if (subtitle && !subtitle.hidden && subtitle.text.length) {
@@ -282,7 +284,7 @@ UIImage *SGTileImage(NSString *symbol) {
 }
 
 UIImageView *SGChevronView(void) {
-    UIImageView *view = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
+    UIImageView *view = SGSymbolView(@"chevron.forward", 13, UIImageSymbolWeightSemibold, 16);
     // The dark appearance's tertiary label, whatever appearance the view inherits.
     view.tintColor = [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.55 : 0.3];
     return view;

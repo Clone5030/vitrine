@@ -17,6 +17,8 @@ static const CGFloat kFieldHeight = 50;
 static const CGFloat kFieldTop = 15;
 static const CGFloat kSheetMargin = 8;
 static const CGFloat kSheetMaxWidth = 420;
+// The text follows the phone's text size up to here: the most a button and a field of these heights hold.
+#define kLargestText UIContentSizeCategoryExtraExtraExtraLarge
 
 typedef void (^SGRAlertHandler)(UIAlertAction *action);
 
@@ -87,7 +89,9 @@ static UIColor *destructiveRed(void) {
     [self addSubview:_label];
 
     BOOL bold = kind == SGRAlertKindDefault || kind == SGRAlertKindDefaultDestructive;
-    _label.font = [UIFont systemFontOfSize:17 weight:bold ? UIFontWeightSemibold : UIFontWeightMedium];
+    _label.font = SGRFont(UIFontTextStyleBody, bold ? UIFontWeightSemibold : UIFontWeightMedium, kLargestText);
+    _label.adjustsFontSizeToFitWidth = YES;   // a long title in large text
+    _label.minimumScaleFactor = 0.7;
 
     UIColor *accent = SGRAccent();
     switch (kind) {
@@ -307,11 +311,11 @@ static UILabel *textLabel(NSString *text, UIFont *font) {
     [_panel addSubview:_scroll];
 
     if (self.alert.title.length) {
-        _titleLabel = textLabel(self.alert.title, [UIFont systemFontOfSize:17 weight:UIFontWeightBold]);
+        _titleLabel = textLabel(self.alert.title, SGRFont(UIFontTextStyleBody, UIFontWeightBold, kLargestText));
         [_scroll addSubview:_titleLabel];
     }
     if (self.alert.message.length) {
-        _messageLabel = textLabel(self.alert.message, [UIFont systemFontOfSize:15 weight:UIFontWeightRegular]);
+        _messageLabel = textLabel(self.alert.message, SGRFont(UIFontTextStyleSubheadline, UIFontWeightRegular, kLargestText));
         [_scroll addSubview:_messageLabel];
     }
 
@@ -334,7 +338,7 @@ static UILabel *textLabel(NSString *text, UIFont *font) {
         }
         field.borderStyle = UITextBorderStyleNone;
         field.backgroundColor = UIColor.clearColor;
-        field.font = [UIFont systemFontOfSize:17];
+        field.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, kLargestText);
         field.textColor = UIColor.whiteColor;
         field.tintColor = accent;
         field.keyboardAppearance = UIKeyboardAppearanceDark;
@@ -466,7 +470,7 @@ static UILabel *textLabel(NSString *text, UIFont *font) {
     if (rows) buttonsY += visibleRows + kActionGap;
     for (SGRAlertButton *button in _buttons) {
         if (_horizontal) {
-            button.frame = CGRectMake(x, buttonsY, half, kActionHeight);
+            button.frame = CGRectMake(SGRRightToLeft(self.view) ? width - x - half : x, buttonsY, half, kActionHeight);
             x += half + kActionGap;
         } else if (button == _cancelButton) {
             button.frame = CGRectMake(kActionSide, buttonsY + cancelGap, full, kActionHeight);
@@ -573,6 +577,13 @@ static UILabel *textLabel(NSString *text, UIFont *font) {
 
 - (void)runCancel {
     if (_cancelButton && _cancelButton.actionEnabled) [self performButton:_cancelButton];
+}
+
+// VoiceOver's two-finger scrub is Cancel, as in the system's alert.
+- (BOOL)accessibilityPerformEscape {
+    if (!_cancelButton.actionEnabled) return NO;
+    [self runCancel];
+    return YES;
 }
 
 - (BOOL)canBecomeFirstResponder {

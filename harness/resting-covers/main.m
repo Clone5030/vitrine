@@ -7,12 +7,16 @@
 
 NSNotificationName const SGRMovingCoverDidEndNotification = @"ended";
 static SGRMovingCover *sg_playing;
+static NSTimeInterval sg_played = kSeen;
+static BOOL sg_ranOut, sg_onScreen;
 @implementation SGRMovingCover
 + (instancetype)play:(NSURL *)file over:(UIView *)still { return sg_playing = [self new]; }
 + (instancetype)playing { return sg_playing; }
 + (BOOL)mayPlayIn:(UIView *)view { return YES; }
 - (void)leaveOver:(NSTimeInterval)duration { sg_playing = nil; }
-- (NSTimeInterval)played { return kSeen; }
+- (NSTimeInterval)played { return sg_played; }
+- (BOOL)ranOut { return sg_ranOut; }
+- (UIWindow *)window { return sg_onScreen ? (UIWindow *)self : nil; }
 @end
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return YES; }
@@ -102,6 +106,45 @@ int main(void) {
         CHECK([rest(page) isEqualToString:@"B"], "and at the one after it the other");
         sg_catalog[@"A"] = [NSURL URLWithString:@"file:///a.mp4"];
         CHECK([rest(page) isEqualToString:@"A"] && sg_playing, "one that has an answer by then moves");
+
+        // One that the player, or a leave of the app, cut short with its page still there.
+        NSString *(^cut)(NSTimeInterval, BOOL) = ^(NSTimeInterval played, BOOL ranOut) {
+            [page leftApp];
+            sg_catalog = [@{@"A": [NSURL URLWithString:@"file:///a.mp4"]} mutableCopy];
+            rest(page);
+            [sg_asked removeAllObjects];
+            sg_played = played;
+            sg_ranOut = ranOut;
+            sg_onScreen = YES;
+            __attribute__((objc_precise_lifetime)) SGRMovingCover *cover = sg_playing;   // fades out over the still one
+            sg_playing = nil;
+            [page ended];
+            sg_onScreen = NO;
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:kRest + 0.4]];
+            return [sg_asked.firstObject ?: @"" copy];
+        };
+        // The same with the rest as it is.
+        NSString *(^cutAgain)(void) = ^{
+            [page setValue:[NSMutableSet set] forKey:@"done"];
+            [page look];
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+            [sg_asked removeAllObjects];
+            sg_played = 1;
+            sg_ranOut = NO;
+            sg_onScreen = YES;
+            __attribute__((objc_precise_lifetime)) SGRMovingCover *cover = sg_playing;
+            sg_playing = nil;
+            [page ended];
+            sg_onScreen = NO;
+            [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:kRest + 0.4]];
+            return [sg_asked.firstObject ?: @"" copy];
+        };
+        CHECK([cut(1, NO) isEqualToString:@"A"], "a cover cut short before it was seen moves again");
+        CHECK(![cut(1, YES) isEqualToString:@"A"], "one whose short clip came to its end does not");
+        CHECK(![cut(kSeen, NO) isEqualToString:@"A"], "and neither does one that was seen");
+        [page setValue:@(kPerRest - 1) forKey:@"shown"];
+        CHECK([cutAgain() isEqualToString:@"A"], "also the last one a rest has room for");
+        sg_playing = nil;
 
         // With no answer for any, and the page still from then on.
         NSString *(^still)(void (^)(void)) = ^(void (^comes)(void)) {

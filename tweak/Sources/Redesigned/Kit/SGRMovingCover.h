@@ -17,6 +17,7 @@
 // this ends.
 + (BOOL)mayPlayIn:(UIView *)view;
 @property (nonatomic, readonly) NSTimeInterval played;   // seconds into the clip
+@property (nonatomic, readonly) BOOL ranOut;             // the clip came to its end
 // The frame it is on fades away over `duration`; at once for 0.
 - (void)leaveOver:(NSTimeInterval)duration;
 @end

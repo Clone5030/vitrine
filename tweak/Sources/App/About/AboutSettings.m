@@ -107,7 +107,7 @@ UIViewController *SGAboutPage(void) {
             withSymbol(SGActionRow(@"Import settings", nil, ^{ SGImportSettings(); }), @"square.and.arrow.down"),
             withSymbol(SGStatActionRow(@"Share diagnostics", @"For a bug report: versions, ad counts, this launch's log and Spotify's config. Song names can show.",
                                        ^NSString *{ return SGPreparingDiagnostics() ? @"Preparing…" : nil; },
-                                       ^{ SGShareDiagnostics(^{ [weakPage readValues]; }); }), @"stethoscope"),
+                                       ^{ SGShareDiagnostics(weakPage, ^{ [weakPage readValues]; }); }), @"stethoscope"),
         ]),
         SGSection(nil, @[clearKeys, reset]),
     ] footer:nil];

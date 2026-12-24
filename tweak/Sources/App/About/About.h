@@ -77,7 +77,8 @@ void SGImportSettings(void);
 // values beyond the switches named; the log can name songs played. Lines name no file, headphone, receiver or server
 // of the user's (a new line says a count or a kind instead), and the driver's lines, which hold its token, are left out.
 // `changed` runs on the main thread as SGPreparingDiagnostics turns, for the row that says so.
-void SGShareDiagnostics(void (^changed)(void));
+// The sheet comes up only while `page` is still on screen.
+void SGShareDiagnostics(UIViewController *page, void (^changed)(void));
 BOOL SGPreparingDiagnostics(void);
 // The file itself. Pixie finds it by this name (SupportLogExporter.m) for its support log.
 NSURL *SGWriteDiagnosticsFile(void);

@@ -37,6 +37,7 @@ static dispatch_queue_t drawing(void) {
     self.userInteractionEnabled = NO;
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
                                       NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification,
+                                      NSProcessInfoThermalStateDidChangeNotification,
                                       SGRCoveringWindowDidChangeNotification]) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateSoon) name:name object:nil];
     }
@@ -44,7 +45,7 @@ static dispatch_queue_t drawing(void) {
     return self;
 }
 
-// The power state is reported off the main thread.
+// The power and thermal states are reported off the main thread.
 - (void)updateSoon {
     dispatch_async(dispatch_get_main_queue(), ^{ [self update]; });
 }
@@ -58,7 +59,8 @@ static dispatch_queue_t drawing(void) {
     _seen = [self seen];
     BOOL still = SGRReduceMotion();
     BOOL may = _seen && !still && UIApplication.sharedApplication.applicationState == UIApplicationStateActive
-        && !NSProcessInfo.processInfo.lowPowerModeEnabled && !SGPlayerIsOpen() && !SGRCoveredByWindow(self);
+        && !NSProcessInfo.processInfo.lowPowerModeEnabled && NSProcessInfo.processInfo.thermalState < NSProcessInfoThermalStateSerious
+        && !SGPlayerIsOpen() && !SGRCoveredByWindow(self);
     UIImageView *view = (UIImageView *)self.superview;
     if (still && view.image != _still) view.image = _still;
     if (may == _moving) return;
