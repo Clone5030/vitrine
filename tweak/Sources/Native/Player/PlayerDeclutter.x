@@ -124,8 +124,10 @@ static void finish(UIViewController *unit, BOOL changed) {
     %orig;
     BOOL hideConnect = SGHidden(SGHideConnect), hideQueue = SGHidden(SGHideQueue), hideShare = SGHidden(SGHideShare);
     if (!hideConnect && !hideQueue && !hideShare) return;
+    UIStackView *row = SGRowIn(((UIViewController *)self).viewIfLoaded);
+    [row layoutIfNeeded];   // the unit lays out before its row does, whose buttons have no width until then
     BOOL changed = NO;
-    for (UIView *item in SGRowIn(((UIViewController *)self).viewIfLoaded).arrangedSubviews) {
+    for (UIView *item in row.arrangedSubviews) {
         if (item.hidden || item.bounds.size.width < 20) continue;
         if (SGHasClass(item, @"Connect")) {
             if (hideConnect) changed |= vanish(item);

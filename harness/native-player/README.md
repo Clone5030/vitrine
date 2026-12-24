@@ -20,9 +20,11 @@ It checks, a line each with `ok` or `WRONG`:
 - the cover's room (issue #77): with Lyrics preview shown nothing moves; with it hidden the preview takes
   no room and the cover is the centered square of the view it sits in, again after a later pass of
   Spotify's; a small cover and a tilt view outside the player's cover cell are left alone.
+- the footer: Connect, Share and Queue each gone at the first layout pass, where the unit lays out before
+  its row has given the buttons a width.
 
-The log ends with `native player checks: n of 11 right -- PASS` or `FAIL`. On main before the fixes it
-reads 7 of 11.
+The log ends with `native player checks: n of 14 right -- PASS` or `FAIL`. Before the footer's fix it reads
+11 of 14.
 
 What it does not cover: Spotify's real Auto Layout in the cover cell, its open and close transition, and
 a real touch on the slider.

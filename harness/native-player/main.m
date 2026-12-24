@@ -8,6 +8,8 @@
 //     cover   Spotify's layout for a track with lyrics, a smaller cover over the preview (issue #77):
 //             untouched with Lyrics preview shown, the cover a centered square of its room with it hidden,
 //             and a small cover and a tilt view outside the cover cell untouched
+//     footer  Queue, Share and Connect each hidden by its own switch in the footer's first layout pass, where
+//             the unit's view lays out before the row under it has given its buttons a width
 #import <UIKit/UIKit.h>
 #import "Native/Player/NowPlaying.h"
 #import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
@@ -167,6 +169,49 @@ static void runCoverChecks(UIWindow *window) {
     hideLyricsPreview(NO);
 }
 
+// What the footer's row holds, named as PlayerDeclutter.x tells them apart.
+@interface HarnessConnectButton : UIView @end
+@implementation HarnessConnectButton @end
+@interface HarnessEncoreButton : UIView @end
+@implementation HarnessEncoreButton @end
+@interface HarnessQueueButton : UIView @end
+@implementation HarnessQueueButton @end
+
+// One layout pass of a new footer with only `key` switched on: the opacity of Connect, Share and Queue.
+static NSString *footerWith(UIWindow *window, NSString *key) {
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:key];
+    UIViewController *unit = [_TtC20NowPlaying_ModesImpl18FooterElementsUnit new];
+    unit.view.frame = CGRectMake(0, 600, 402, 44);
+    UIStackView *row = [UIStackView new];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [unit.view addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:unit.view.leadingAnchor constant:10],
+        [row.trailingAnchor constraintEqualToAnchor:unit.view.trailingAnchor constant:-10],
+        [row.topAnchor constraintEqualToAnchor:unit.view.topAnchor], [row.heightAnchor constraintEqualToConstant:44]]];
+    NSArray<UIView *> *items = @[[HarnessConnectButton new], [UIView new], [HarnessEncoreButton new], [HarnessQueueButton new]];
+    NSArray<NSNumber *> *widths = @[@153, @0, @44, @47];
+    for (NSUInteger i = 0; i < items.count; i++) {
+        [row addArrangedSubview:items[i]];
+        if (i != 1) [items[i].widthAnchor constraintEqualToConstant:widths[i].doubleValue].active = YES;
+    }
+    [window addSubview:unit.view];
+    [unit.view layoutIfNeeded];
+    NSString *seen = [NSString stringWithFormat:@"%.0f %.0f %.0f", items[0].alpha, items[2].alpha, items[3].alpha];
+    [unit.view removeFromSuperview];
+    [NSUserDefaults.standardUserDefaults setBool:NO forKey:key];
+    return seen;
+}
+
+static void runFooterChecks(UIWindow *window) {
+    NSString *seen = footerWith(window, SGHideConnect);
+    check(@"footer, Connect hidden at the first layout", [seen isEqualToString:@"0 1 1"], seen);
+    seen = footerWith(window, SGHideShare);
+    check(@"footer, Share hidden at the first layout", [seen isEqualToString:@"1 0 1"], seen);
+    seen = footerWith(window, SGHideQueue);
+    check(@"footer, Queue hidden at the first layout", [seen isEqualToString:@"1 1 0"], seen);
+}
+
 #pragma mark - app
 
 @interface Delegate : UIResponder <UIApplicationDelegate>
@@ -182,6 +227,7 @@ static void runCoverChecks(UIWindow *window) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         runScrubChecks(self.window);
         runCoverChecks(self.window);
+        runFooterChecks(self.window);
         NSLog(@"[harness] native player checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_checks,
               sg_right == sg_checks ? @"PASS" : @"FAIL");
     });
