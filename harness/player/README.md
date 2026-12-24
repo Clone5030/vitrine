@@ -103,6 +103,9 @@ come late, out of order, or not at all.
   it without asking the server again. Fluid and then Animated again bring it back at once. The clip's address is
   the run's own, so the store never has it from a run before. The log ends with
   `preview checks: n of 7 right -- PASS` or `FAIL`; on the sources before the fix it read 5 of 7.
+- `next` begins songs whose lines are kept already, while the player itself still names the song before, and looks at
+  the lines of a player style (`Theme/SkinView.m`), the player's own line (`SGRLyricLine.m`) and at whether there are lyrics to open. The log ends with
+  `next checks: n of 4 right -- PASS` or `FAIL`.
 - `styled` opens and closes the lyrics as if a player style (`Theme/PlayerSkin.x`, a stub here) were on, and looks 60
   times a second: the thumbnail and the lines fade at one size and the title is never between its two places. The log
   ends with `styled checks: n of 2 right -- PASS` or `FAIL`; `HARNESS_STYLED=0` is the Standard player, which fails both.

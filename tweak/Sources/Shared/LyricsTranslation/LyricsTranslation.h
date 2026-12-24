@@ -74,6 +74,8 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
                                   void (^done)(NSDictionary<NSString *, NSArray<NSString *> *> *results, NSString *error, BOOL everyBatch));
 // The songs of a batch's answer by the key the model gave them, or by their place in a list without usable keys.
 NSDictionary *SGAIBatchSongsIn(NSString *text);
+// A model's lines, with "" for one that is no text (null for a line it left alone).
+NSArray<NSString *> *SGAITextsIn(NSArray *lines);
 // Forgets the song's answers kept for the launch, so it is asked again; a nil track forgets every song's.
 void SGLyricsForgetAITranslation(NSString *trackID, NSString *languageTag);
 

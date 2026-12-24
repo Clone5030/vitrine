@@ -449,10 +449,12 @@ BOOL SGStageSystemSpatial(void) {
 }
 
 // Listens to the head while the stage turns with it and Spotify plays, and iOS does not hold the song in
-// place itself; otherwise the stage goes back ahead (HeadGestures hands a listener taken out nil).
+// place itself; otherwise the stage goes back ahead (HeadGestures hands a listener taken out nil). Nor while Karaoke
+// stands aside or has stopped: the song plays as it is, and a turned head would turn nothing.
 static void updateHead(void) {
     SPTPlayerState *player = SGPlayerState();
-    BOOL follows = SGStageOn() && !SGSingMissing() && SGStageHead(), wanted = follows && player.isPlaying && !player.isPaused;
+    BOOL follows = SGStageOn() && !SGSingMissing() && SGStageHead();
+    BOOL wanted = follows && !sg_refused && !sg_stopped && player.isPlaying && !player.isPaused;
     BOOL listen = wanted && !SGStageSystemSpatial();
     // A pause stops the listening and keeps the rest, so the song plays on with the stage as it was.
     if (!listen && (wanted || !follows)) turnsNow(NO);

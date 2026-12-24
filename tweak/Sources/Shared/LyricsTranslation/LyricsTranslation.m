@@ -606,6 +606,12 @@ static NSString *requestProblem(NSString *who, NSDictionary *reply, NSInteger st
     return nil;
 }
 
+NSArray<NSString *> *SGAITextsIn(NSArray *lines) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
+    for (id line in lines) [texts addObject:[line isKindOfClass:NSString.class] ? line : @""];
+    return texts;
+}
+
 NSArray<NSString *> *SGAITranslationsIn(NSString *provider, id root, NSInteger status, NSError *error, NSUInteger count, NSString **problem) {
     const SGAIProvider *p = providerFor(provider) ?: &kProviders[0];
     NSString *who = speaker(p);
@@ -613,9 +619,7 @@ NSArray<NSString *> *SGAITranslationsIn(NSString *provider, id root, NSInteger s
     NSString *stopped = nil;
     NSArray *lines = status == 200 && p->answer ? linesIn(p->answer(reply, who, &stopped)) : nil;
     if (lines.count == count) {
-        NSMutableArray<NSString *> *clean = [NSMutableArray arrayWithCapacity:count];
-        for (id line in lines) [clean addObject:[line isKindOfClass:NSString.class] ? line : @""];
-        return clean;
+        return SGAITextsIn(lines);
     }
     *problem = requestProblem(who, reply, status, error);
     if (*problem) return nil;
@@ -1103,8 +1107,7 @@ static void scanCompletedSongsInStream(NSString *accumulated,
             NSString *slice = [accumulated substringWithRange:NSMakeRange(arrayStart, arrayEnd - arrayStart + 1)];
             id parsed = [NSJSONSerialization JSONObjectWithData:[slice dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
             if ([parsed isKindOfClass:NSArray.class]) {
-                NSMutableArray<NSString *> *clean = [NSMutableArray arrayWithCapacity:[parsed count]];
-                for (id l in parsed) [clean addObject:[l isKindOfClass:NSString.class] ? l : [l description]];
+                NSArray<NSString *> *clean = SGAITextsIn(parsed);
                 [emitted addObject:trackKey];
                 NSArray<NSString *> *expected = songs[trackKey];
                 if (expected && clean.count == expected.count) {
@@ -1395,8 +1398,7 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
                     else if ([rawLines[@"translations"] isKindOfClass:NSArray.class]) rawLines = rawLines[@"translations"];
                 }
                 if ([rawLines isKindOfClass:NSArray.class]) {
-                    NSMutableArray<NSString *> *clean = [NSMutableArray array];
-                    for (id l in rawLines) [clean addObject:[l isKindOfClass:NSString.class] ? l : [l description]];
+                    NSArray<NSString *> *clean = SGAITextsIn(rawLines);
                     NSArray<NSString *> *expected = songs[trackKey];
                     if (expected && clean.count == expected.count) {
                         results[trackKey] = clean;

@@ -332,8 +332,10 @@ static void placeTitleRow(SGRLyricsLayout l) {
 #pragma mark - opening and closing
 
 BOOL SGRPlayerLyricsAvailable(void) {
-    if ([SGURIString(SGPlayerState().track.URI) hasPrefix:@"spotify:media:"]) return NO;
-    NSString *track = SGKaraokePlayingTrack();
+    // The song just reported: the player itself still names the one before as a song begins.
+    SPTPlayerState *state = SGPlayerState();
+    if ([SGURIString(state.track.URI) hasPrefix:@"spotify:media:"]) return NO;
+    NSString *track = SGKaraokeTrackIn(state);
     return track != nil && SGKaraokeLinesForTrack(track) != nil;
 }
 

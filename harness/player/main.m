@@ -52,11 +52,14 @@
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Redesigned/Theme/SkinView.h"
+#import "Redesigned/Player/SGRLyricLine.h"
 
 void SGRHarnessPlayFrom(NSInteger ms);
 extern BOOL sgr_harnessStyled;   // stubs.m
 extern void (^sgr_harnessPhotoPicked)(void);
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
+void SGRHarnessNames(NSString *track, NSDictionary<NSString *, NSArray<SGKaraokeLine *> *> *linesOf);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
 extern NSUInteger SGRHarnessDJMenus(void);
@@ -781,6 +784,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
     else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
+    else if ([scenario() isEqualToString:@"next"]) [self runNextChecks];
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
@@ -1574,6 +1578,45 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
     after(6.5, ^{
         judge(@"the lyrics fading out", 2);   // where it was, then its own place once the style is over it
         NSLog(@"[harness] styled checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
+// A song begins whose lines are kept already, so no notification of them follows, while the player itself still names the
+// song before and stands at its end: a player style and the lyrics button go by the song reported.
+- (void)runNextChecks {
+    SGKaraokeLine *(^line)(NSString *, NSInteger) = ^(NSString *text, NSInteger start) {
+        SGKaraokeWord *word = [SGKaraokeWord new];
+        word.text = text;
+        word.start = start;
+        word.end = start + 60000;
+        SGKaraokeLine *made = [SGKaraokeLine new];
+        made.words = @[word];
+        made.start = start;
+        made.end = word.end;
+        return made;
+    };
+    NSDictionary *lines = @{@"one": @[line(@"one", 0), line(@"one more", 60000)], @"two": @[line(@"two", 0), line(@"two more", 60000)]};
+    SGRSkinView *skin = [[SGRSkinView alloc] initWithFrame:self.window.bounds];
+    [self.window addSubview:skin];
+    skin.showing = YES;
+    SGRLyricLineView *row = [[SGRLyricLineView alloc] initWithFrame:CGRectMake(24, 500, 340, 20)];
+    [self.window addSubview:row];
+    void (^play)(NSString *, NSString *, NSString *, BOOL) = ^(NSString *track, NSString *named, NSString *text, BOOL available) {
+        SGRHarnessNames(named, lines);
+        SGRHarnessPlayFrom(90000);
+        SGRHarnessSetTrack([@"spotify:track:" stringByAppendingString:track], nil, NO);
+        NSString *shown = skin.showsLines ? [[skin.lines valueForKey:@"text"] componentsJoinedByString:@"|"] : @"";
+        SGKaraokeLine *sung = [row valueForKeyPath:@"run.line"];
+        NSString *first = [NSString stringWithFormat:@"|%@|", sung ? SGKaraokeLineText(sung) : @""];
+        [self expect:[shown isEqualToString:text] && (sung ? [text hasPrefix:first] : !text.length) && SGRPlayerLyricsAvailable() == available step:[NSString stringWithFormat:@"%@ after %@", track, named]
+              detail:[NSString stringWithFormat:@"the lines \"%@\", the player's line \"%@\", lyrics %@", shown, first, SGRPlayerLyricsAvailable() ? @"there" : @"not there"]];
+    };
+    after(1, ^{   // in front by then
+        play(@"one", @"one", @"|one|one more", YES);
+        play(@"two", @"one", @"|two|two more", YES);
+        play(@"none", @"two", @"", NO);
+        play(@"one", @"none", @"|one|one more", YES);
+        NSLog(@"[harness] next checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
     });
 }
 

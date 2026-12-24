@@ -299,8 +299,20 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
 - (void)playerStateDidChange:(SPTPlayerState *)state { [self follow]; }
 - (void)playerStateDidReport:(SPTPlayerState *)state { [self follow]; }
 
+// The song just reported and where it is: the player itself still names the one before as a song begins, and says where
+// that one was.
+static NSString *songTrack(void) {
+    return SGKaraokeTrackIn(SGPlayerState());
+}
+
+static NSInteger songMs(void) {
+    SPTPlayerState *state = SGPlayerState();
+    if (!state) return NSIntegerMin;
+    return (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGLyricsDelayMs() - SGLyricsTrackOffsetMs(songTrack());
+}
+
 - (void)linesKept:(NSNotification *)note {
-    if ([note.object isEqual:SGKaraokePlayingTrack()]) [self follow];
+    if ([note.object isEqual:songTrack()]) [self follow];
 }
 
 - (BOOL)isSeen {
@@ -324,7 +336,7 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
 }
 
 - (void)readLines {
-    NSString *track = SGKaraokePlayingTrack();
+    NSString *track = songTrack();
     NSArray<SGKaraokeLine *> *kept = track ? SGKaraokeLinesForTrack(track) : nil;
     if (kept == _kept && (track == _track || [track isEqualToString:_track])) return;
     _track = track;
@@ -338,18 +350,17 @@ static CAKeyframeAnimation *blinks(NSArray<NSValue *> *parts) {
     _wake = nil;
     if (!self.isSeen) {
         [_run stop];
-        [_dots showTime:SGKaraokePositionMs() - SGKaraokeDelayMs() running:NO at:CACurrentMediaTime()];
+        [_dots showTime:songMs() running:NO at:CACurrentMediaTime()];
         _away = YES;
         return;
     }
     [self readLines];
-    NSInteger position = SGKaraokePositionMs();
-    if (!_lines || position < 0) {
+    NSInteger position = songMs();
+    if (!_lines || position == NSIntegerMin) {
         [self show:nil];
         [self showDots:(SGRLyricMoment){0} at:0 speed:0];
         return;
     }
-    position -= SGKaraokeDelayMs();
     SPTPlayerState *state = SGPlayerState();
     double speed = state.isPaused ? 0 : state.playbackSpeed;   // 0 as well while the song waits for the network
     SGRLyricMoment moment = SGRLyricMomentAt(_lines, position);

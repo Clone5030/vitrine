@@ -20,10 +20,10 @@ NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }
 NSString *SGL(NSString *text) { return text; }
 SPTPlayerState *SGPlayerState(void) { return nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
-NSString *SGKaraokePlayingTrack(void) { return nil; }
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return nil; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) { return nil; }
-NSInteger SGKaraokePositionMs(void) { return -1; }
-NSInteger SGKaraokeDelayMs(void) { return 0; }
+NSInteger SGLyricsDelayMs(void) { return 0; }
+NSInteger SGLyricsTrackOffsetMs(NSString *track) { return 0; }
 
 #pragma mark - pictures
 

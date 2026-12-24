@@ -377,14 +377,19 @@ static NSString *clockText(double seconds) {
 
 #pragma mark - the lyrics lines
 
+// The song just reported: the player itself still names the one before as a song begins, and says where that one was.
+static NSString *songTrack(void) {
+    return SGKaraokeTrackIn(SGPlayerState());
+}
+
 - (void)linesCame:(NSNotification *)note {
-    if (!self.window || ![note.object isEqual:SGKaraokePlayingTrack()]) return;
+    if (!self.window || ![note.object isEqual:songTrack()]) return;
     [self readLines];
     [self setNeedsLayout];
 }
 
 - (void)readLines {
-    NSArray<SGKaraokeLine *> *words = SGKaraokeLinesForTrack(SGKaraokePlayingTrack());
+    NSArray<SGKaraokeLine *> *words = SGKaraokeLinesForTrack(songTrack());
     if (words && SGKaraokeLinesTiming(words) == SGKaraokeTimingNone) words = nil;
     BOOL had = _words.count > 0;
     _words = words;
@@ -404,9 +409,9 @@ static NSString *clockText(double seconds) {
     [_lineClock invalidate];
     _lineClock = nil;
     if (!_words.count || !self.clockRuns) return;
-    NSInteger position = SGKaraokePositionMs();
-    if (position < 0) return;
-    position -= SGKaraokeDelayMs();
+    SPTPlayerState *state = SGPlayerState();
+    if (!state) return;
+    NSInteger position = (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) - SGLyricsDelayMs() - SGLyricsTrackOffsetMs(songTrack());
     NSInteger line = SGKaraokeLeadLine(_words, position);
     if (line != _line) {
         BOOL animated = _line != NSNotFound && _showing;
@@ -422,7 +427,6 @@ static NSString *clockText(double seconds) {
                             animations:label == labels.firstObject ? write : ^{} completion:nil];
         }
     }
-    SPTPlayerState *state = SGPlayerState();
     NSInteger wait = SGKaraokeMsToChange(_words, position, -1);
     if (state.isPaused || wait < 0) return;
     double speed = state.playbackSpeed > 0 ? state.playbackSpeed : 1;

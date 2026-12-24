@@ -166,7 +166,8 @@ static void waitThenAsk(void) {
 // Whether the song playing gets a line. Between two songs the room stays as it is until the new one's timed lyrics are in
 // or known to be missing (plain ones can come in first, with the timed still asked for), and through the AI DJ's talking.
 static void ask(void) {
-    NSString *uri = SGURIString(SGPlayerState().track.URI), *track = SGKaraokePlayingTrack();
+    // The song just reported: the player itself still names the one before as a song begins.
+    NSString *uri = SGURIString(SGPlayerState().track.URI), *track = SGKaraokeTrackIn(SGPlayerState());
     if ([uri hasPrefix:@"spotify:media:"]) return;
     if (uri != sg_uri && ![uri isEqualToString:sg_uri]) {
         sg_uri = uri;
@@ -193,7 +194,7 @@ void SGRPlayerLyricLineUpdate(void) {
     ask();
 }
 - (void)linesKept:(NSNotification *)note {
-    if ([note.object isEqual:SGKaraokePlayingTrack()]) ask();
+    if ([note.object isEqual:SGKaraokeTrackIn(SGPlayerState())]) ask();
 }
 // A player style came or went too.
 - (void)covered:(NSNotification *)note {

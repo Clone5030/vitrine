@@ -209,44 +209,31 @@ static void fetchSpotifyColorLyrics(NSString *trackID, void (^completion)(NSArra
     });
 }
 
+// The lines go to nobody but the batch: kept for the player (SGKaraokeKeepLines), each song of a playlist would have
+// Musixmatch asked for its translations as well, one to six requests, and push the lines of songs played out.
 static void fetchLyricsForTrack(NSString *trackID, void (^completion)(NSArray<SGKaraokeLine *> *lines, BOOL failed)) {
     NSArray *cached = SGKaraokeLinesForTrack(trackID);
     if (cached.count) {
         completion(cached, NO);
         return;
     }
-    if (SGLyricsEnabled()) {
-        SGLyricsFetchFilled(trackID, ^(SGLyricsResult *result) {
-            NSArray<SGKaraokeLine *> *providerLines = result.karaokeLines;
-            // The sources keep "no lyrics" only when each of them was asked and answered.
-            BOOL sourcesFailed = !result && !SGLyricsKeptAnswer(trackID);
-            if (providerLines.count && SGKaraokeLinesTiming(providerLines) != SGKaraokeTimingNone) {
-                SGKaraokeKeepLines(trackID, providerLines);
-                if (result.provider) SGLyricsSetCredit(trackID, result.provider);
-                completion(providerLines, NO);
-                return;
-            }
-            fetchSpotifyColorLyrics(trackID, ^(NSArray<SGKaraokeLine *> *spotifyLines, BOOL failed) {
-                if (spotifyLines.count && SGKaraokeLinesTiming(spotifyLines) != SGKaraokeTimingNone) {
-                    SGKaraokeKeepLines(trackID, spotifyLines);
-                    completion(spotifyLines, NO);
-                } else if (providerLines.count) {
-                    SGKaraokeKeepLines(trackID, providerLines);
-                    if (result.provider) SGLyricsSetCredit(trackID, result.provider);
-                    completion(providerLines, NO);
-                } else if (spotifyLines.count) {
-                    SGKaraokeKeepLines(trackID, spotifyLines);
-                    completion(spotifyLines, NO);
-                } else {
-                    completion(nil, failed || sourcesFailed);
-                }
-            });
-        });
+    if (!SGLyricsEnabled()) {
+        fetchSpotifyColorLyrics(trackID, completion);
         return;
     }
-    fetchSpotifyColorLyrics(trackID, ^(NSArray<SGKaraokeLine *> *spotifyLines, BOOL failed) {
-        if (spotifyLines.count) SGKaraokeKeepLines(trackID, spotifyLines);
-        completion(spotifyLines, failed);
+    SGLyricsFetchFilled(trackID, ^(SGLyricsResult *result) {
+        NSArray<SGKaraokeLine *> *providerLines = result.karaokeLines;
+        // The sources keep "no lyrics" only when each of them was asked and answered.
+        BOOL sourcesFailed = !result && !SGLyricsKeptAnswer(trackID);
+        if (providerLines.count && SGKaraokeLinesTiming(providerLines) != SGKaraokeTimingNone) {
+            completion(providerLines, NO);
+            return;
+        }
+        fetchSpotifyColorLyrics(trackID, ^(NSArray<SGKaraokeLine *> *spotifyLines, BOOL failed) {
+            BOOL timed = spotifyLines.count && SGKaraokeLinesTiming(spotifyLines) != SGKaraokeTimingNone;
+            NSArray<SGKaraokeLine *> *lines = timed || !providerLines.count ? spotifyLines : providerLines;
+            completion(lines.count ? lines : nil, !lines.count && (failed || sourcesFailed));
+        });
     });
 }
 
@@ -472,9 +459,8 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                             line.translationMade = YES;
                         }
                     }
-                    SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, source);
                     [savedTrackIDs addObject:song.trackID];
-                    completed++;
+                    if (SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, source)) completed++;
                 };
 
                 __block NSString *lastError = nil;

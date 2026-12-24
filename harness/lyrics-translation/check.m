@@ -60,6 +60,8 @@ void SGLyricsCacheSaveTranslations(NSString *track, NSString *language, NSDictio
 // Musixmatch without the network: every request but the translations' is answered as it wants, and those with sg_status.
 static NSInteger sg_status;
 static NSUInteger sg_requests;
+static BOOL sg_offline;   // the requests are lost on the way
+static BOOL sg_captcha;   // the requests are answered with a page
 @interface SGFakeMusixmatch : NSURLProtocol
 @end
 @implementation SGFakeMusixmatch
@@ -68,6 +70,10 @@ static NSUInteger sg_requests;
 - (void)stopLoading {}
 - (void)startLoading {
     sg_requests++;
+    if (sg_offline) {
+        [self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNotConnectedToInternet userInfo:nil]];
+        return;
+    }
     NSString *method = self.request.URL.lastPathComponent;
     BOOL lines = [method isEqualToString:@"crowd.track.translations.get"];
     id body = lines ? @{@"translations_list": sg_status == 200 ? @[@{@"translation": @{@"snippet": @"Rien", @"description": @"None"}}] : @[]}
@@ -75,7 +81,7 @@ static NSUInteger sg_requests;
     id reply = @{@"message": @{@"header": @{@"status_code": @(lines ? sg_status : 200)}, @"body": body}};
     [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200 HTTPVersion:nil headerFields:nil]
           cacheStoragePolicy:NSURLCacheStorageNotAllowed];
-    [self.client URLProtocol:self didLoadData:[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil]];
+    [self.client URLProtocol:self didLoadData:sg_captcha ? [@"<html>" dataUsingEncoding:NSUTF8StringEncoding] : [NSJSONSerialization dataWithJSONObject:reply options:0 error:nil]];
     [self.client URLProtocolDidFinishLoading:self];
 }
 @end
@@ -130,6 +136,11 @@ int main(int argc, const char *argv[]) {
         [NSURLProtocol registerClass:SGFakeMusixmatch.class];
         sg_savedLines = [NSMutableArray array];
         sg_status = 200;
+        // A token request lost on the way is no refusal: the next song asks for one again.
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
+        sg_offline = YES;
+        CHECK(!translationsOf(@"m0") && sg_requests == 1);
+        sg_offline = NO;
         CHECK([translationsOf(@"m1") isEqualToDictionary:@{@"rien": @"None"}] && sg_requests && [sg_savedLines isEqualToArray:@[@{@"rien": @"None"}]]);
         sg_onDisk = @{@"rien": @"Saved"};
         CHECK([translationsOf(@"m2") isEqualToDictionary:sg_onDisk] && !sg_requests && sg_savedLines.count == 1);
@@ -150,6 +161,12 @@ int main(int argc, const char *argv[]) {
         CHECK(!translationsOf(@"m5") && sg_savedLines.count == 2);
         sg_status = 404;
         CHECK(!translationsOf(@"m6") && sg_savedLines.count == 3 && !sg_savedLines.lastObject.count);
+        // A token request answered with a captcha is a refusal: the next song asks for none.
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
+        sg_captcha = YES;
+        CHECK(!translationsOf(@"m7") && sg_requests == 1);
+        sg_captcha = NO;
+        CHECK(!translationsOf(@"m8") && !sg_requests);
         [NSURLProtocol unregisterClass:SGFakeMusixmatch.class];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
 
@@ -308,6 +325,7 @@ int main(int argc, const char *argv[]) {
         [NSFileManager.defaultManager removeItemAtURL:kept10 error:nil];
 
         // A batch's answer: by the model's key, and by place when the key is no text.
+        CHECK([SGAITextsIn(SGAIBatchSongsIn(@"{\"a\":[\"x\",null]}")[@"a"]) isEqualToArray:(@[@"x", @""])]);   // not "<null>"
         CHECK([SGAIBatchSongsIn(@"{\"songs\":{\"a\":[\"x\"]}}") isEqualToDictionary:(@{@"a": @[@"x"]})]);
         CHECK([SGAIBatchSongsIn(@"[{\"id\":7,\"lines\":[\"x\"]},{\"id\":null,\"lines\":[\"y\"]},{\"id\":\"b\",\"lines\":[\"z\"]}]")
                isEqualToDictionary:(@{@"0": @[@"x"], @"1": @[@"y"], @"b": @[@"z"]})]);

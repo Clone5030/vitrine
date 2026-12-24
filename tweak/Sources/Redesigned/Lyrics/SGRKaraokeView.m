@@ -354,9 +354,10 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(voiceOverChanged) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
     // A locked phone leaves the card in its window, so the link has to be put down by the app going
-    // away rather than by the view going: see scheduleLink.
+    // away rather than by the view going: see scheduleLink. Not as it stops being active, when UIKit still calls it
+    // active and the page can still be seen.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidBecomeActiveNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidEnterBackgroundNotification object:nil];
     // Nor is it seen under the landscape player's window, which has a card of its own.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(coverChanged) name:SGRCoveringWindowDidChangeNotification object:nil];
     return self;

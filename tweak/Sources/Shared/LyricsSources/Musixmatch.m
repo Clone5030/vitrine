@@ -86,13 +86,14 @@ static NSURLRequest *requestFor(NSString *method, NSDictionary<NSString *, NSStr
     return request;
 }
 
+// `done` gets nil for a request lost on the way, and an empty message for an answer that has none (a captcha, a server's error).
 static void call(NSString *method, NSDictionary<NSString *, NSString *> *query, void (^done)(NSDictionary *message)) {
     [[NSURLSession.sharedSession dataTaskWithRequest:requestFor(method, query) completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         SGLyricsNoteReply(response, error);
         id message = dig(jsonOf(data), @"message");
         // Not the error itself, whose description holds the request's URL and with it the token.
         if (error || !message) SGLog(@"musixmatch: %@ failed: status %ld, error %@", method, (long)[(NSHTTPURLResponse *)response statusCode], SGErrorCode(error));
-        dispatch_async(dispatch_get_main_queue(), ^{ done([message isKindOfClass:NSDictionary.class] ? message : nil); });
+        dispatch_async(dispatch_get_main_queue(), ^{ done([message isKindOfClass:NSDictionary.class] ? message : error ? nil : @{}); });
     }] resume];
 }
 
@@ -111,9 +112,9 @@ static void withToken(void (^use)(NSString *token)) {
     call(@"token.get", @{}, ^(NSDictionary *message) {
         id fresh = dig(message, @"body/user_token");
         BOOL usable = [fresh isKindOfClass:NSString.class] && [fresh length] && ![fresh isEqualToString:@"UpgradeRequired"];
-        SGLog(@"musixmatch: token %@ (status %@, hint %@)", usable ? @"received" : @"refused", dig(message, @"header/status_code"), dig(message, @"header/hint"));
+        SGLog(@"musixmatch: token %@ (status %@, hint %@)", usable ? @"received" : message ? @"refused" : @"not answered", dig(message, @"header/status_code"), dig(message, @"header/hint"));
         if (usable) [NSUserDefaults.standardUserDefaults setObject:fresh forKey:kTokenKey];
-        else sg_tokenRefused = NSDate.date;
+        else if (message) sg_tokenRefused = NSDate.date;   // a request lost on the way is asked again with the next song
         NSArray<void (^)(NSString *)> *waiting = [sg_tokenWaiting copy];
         [sg_tokenWaiting removeAllObjects];
         for (void (^waiter)(NSString *) in waiting) waiter(usable ? fresh : nil);

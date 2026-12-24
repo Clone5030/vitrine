@@ -553,6 +553,23 @@ static void expectAlive(SGRKaraokeView *karaoke, BOOL alive, NSString *when, dis
     });
 }
 
+// The app sent to the back and brought to the front, as UIKit tells it. On the way out it is still seen, and still active.
+static NSInteger backgroundState(id self, SEL _cmd) { return UIApplicationStateBackground; }
+static void checkBackground(SGRKaraokeView *karaoke, dispatch_block_t then) {
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    UIApplication *app = UIApplication.sharedApplication;
+    [center postNotificationName:UIApplicationWillResignActiveNotification object:app];
+    expectAlive(karaoke, YES, @"with the app no longer active but seen", ^{
+        Method state = class_getInstanceMethod(UIApplication.class, @selector(applicationState));
+        IMP active = method_setImplementation(state, (IMP)backgroundState);
+        [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:app];
+        expect(![karaoke valueForKey:@"link"] && ![karaoke valueForKey:@"poll"], @"in the background nothing of the page runs");
+        method_setImplementation(state, active);
+        [center postNotificationName:UIApplicationDidBecomeActiveNotification object:app];
+        expectAlive(karaoke, YES, @"with the app back in front", then);
+    });
+}
+
 static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     // Lines listed out of time order are estimated up to the line sung after it, and kept in time order.
     NSArray<SGKaraokeLine *> *estimated = SGKaraokeInTimeOrder(SGKaraokeEstimatedLines(@[@1000, @8000, @6000, @3000, @6000], @[@"a", @"b", @"c", @"d", @"e"]));
@@ -726,12 +743,14 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
                                         checkWidePlayer(host, YES, ^{
                                             openPlayer(host, ^{
                                                 expectAlive(karaoke, YES, @"opened again,", ^{
-                                                    checkBrowse(karaoke, host, ^{
-                                                        checkGlide(karaoke, ^{
-                                                            checkDelay(karaoke, ^{
-                                                                printf("%d failed\n", sg_failures);
-                                                                fflush(stdout);
-                                                                exit(sg_failures);
+                                                    checkBackground(karaoke, ^{
+                                                        checkBrowse(karaoke, host, ^{
+                                                            checkGlide(karaoke, ^{
+                                                                checkDelay(karaoke, ^{
+                                                                    printf("%d failed\n", sg_failures);
+                                                                    fflush(stdout);
+                                                                    exit(sg_failures);
+                                                                });
                                                             });
                                                         });
                                                     });

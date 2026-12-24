@@ -39,7 +39,11 @@ NSString *SGURIString(id uri) {
 @end
 @implementation SPTPlayerOptions
 @end
+static NSString *sg_named;   // see SGRHarnessNames
+NSInteger SGKaraokePositionMs(void);
 @implementation SPTPlayerState
+// The harness' own clock, which in `next` is still the song before's.
+- (double)position { return sg_named ? 0 : SGKaraokePositionMs() / 1000.0; }
 @end
 
 static NSHashTable *sg_observers;
@@ -104,11 +108,20 @@ static NSString *sg_track = @"harness";
 static NSInteger sg_position;
 static CFTimeInterval sg_started;
 
-NSString *SGKaraokePlayingTrack(void) { return sg_track; }
-NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return sg_track; }
+// The `next` scenario: each song's own lines, and the song the player itself still names as another is reported.
+static NSDictionary<NSString *, NSArray<SGKaraokeLine *> *> *sg_linesOf;
+void SGRHarnessNames(NSString *track, NSDictionary<NSString *, NSArray<SGKaraokeLine *> *> *linesOf) {
+    sg_named = track;
+    sg_linesOf = linesOf;
+}
+
+NSString *SGKaraokePlayingTrack(void) { return sg_named ?: sg_track; }
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) {
+    return sg_named ? [SGURIString(state.track.URI) componentsSeparatedByString:@":"].lastObject : sg_track;
+}
 NSInteger SGLyricsDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
-NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_lines; }
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_linesOf ? sg_linesOf[trackID] : sg_lines; }
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
@@ -348,6 +361,7 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
 // ControlHaptics.x.
 void SGScrubBegan(float position) {}
 void SGScrubMoved(float position) {}
+BOOL SGScrubPassedMark(float *at, float to) { return NO; }
 void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 // AppLandscape.x: the harness' own window doesn't turn with the player.
 BOOL SGRAppTurns(void) { return NO; }
