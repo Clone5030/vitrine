@@ -480,10 +480,13 @@ static void applyHeader(UIView *header, BOOL full) {
 
     // Collapsing, the text would pass over Spotify's bar with the name in it: it goes over the last kFade of
     // the collapse, from the header's own height, which this pass runs on every step of. More stays: it is
-    // outside the header and has nothing to pass over.
+    // outside the header and has nothing to pass over. Upright from iOS 26 on nothing fades: it goes under the shade of
+    // the page's own bar title (SGRBarTitle.h).
     CGFloat alpha = MAX(0, MIN(1, (header.bounds.size.height - (sideways ? kSidewaysBar : kBar)) / (sideways ? kSidewaysFade : kFade)));
+    if (!sideways && !SGBelowiOS26()) alpha = 1;
     if (fabs(info.alpha - alpha) > 0.01) info.alpha = alpha;
     if (sideways && alpha > 0) [info fadeUnderBarOf:page];
+    SGRBarTitleFollow(page, info, nil, !SGEnabled(SGRKeyArtistHideTabs));
 
     // The picture reaches to where the content's top is at rest, plus the name. The container keeps its
     // height as the header collapses, and only ever grows as the page loads. Not while the page is pulled down
@@ -581,6 +584,7 @@ static void clearNavigationBar(UIView *header) {
     %orig;
     UIView *bar = (UIView *)self;
     if (!SGRArtistPageOf(bar)) return;
+    SGRBarTitleReplace(bar);
     for (UIView *sub in bar.subviews) maskGradient(sub);
 }
 

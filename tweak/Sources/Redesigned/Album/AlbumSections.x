@@ -48,7 +48,7 @@ static UIView *keptIn(UIView *content) {
     SGForEachView(kept, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
-        if (![label.textColor isEqual:SGRTertiary()]) label.textColor = SGRTertiary();
+        if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
     return kept;
 }
@@ -223,7 +223,11 @@ static void logOnce(NSString *what) {
     NSArray<NSNumber *> *settled = objc_getAssociatedObject(self, &kSettledKey);
     if (settled && SGRContentHeld((UICollectionViewCell *)self)) SGRClearCellPaint((UIView *)self);   // AlbumField.x's pass may be under the one left out
     else %orig;
-    if (!settled) return;
+    if (!settled) {
+        // A section kept, its switch off.
+        if (isFooterContent(((UICollectionViewCell *)self).contentView.subviews.firstObject) && SGRAlbumPageOf((UIView *)self)) SGRLiftGrays((UIView *)self);
+        return;
+    }
     settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
 }
 

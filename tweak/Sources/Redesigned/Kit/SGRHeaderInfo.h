@@ -101,6 +101,10 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 - (void)showTitleImage:(UIImage *)image;
 // The tallest that picture gets, 64 until set; less where a cover ends right above it. Set before the first picture.
 @property (nonatomic) CGFloat titleImageMaxHeight;
+// For the name in the bar over the page (SGRBarTitle.h): what the title says, and the lower edge in `view` of the title or
+// of the picture in its place, NAN before the first layout.
+@property (nonatomic, readonly) NSString *titleText;
+- (CGFloat)titleBottomIn:(UIView *)view;
 // How large it is drawn, 1 as the header would have it, and up to titleImageMostScale, which is 1 where a cover leaves no
 // room; and where in the room beside it, -1 all the way left to 1 all the way right, but for one beside a cover (leading).
 @property (nonatomic) CGFloat titleImageScale, titleImagePlace;

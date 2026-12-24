@@ -1375,8 +1375,8 @@ static UIColor *washColorOf(UIView *gradient) {
 //
 // The navigation bar's gradient goes too. Hidden at rest, it is shown as the page scrolls under the
 // title, and over the field it was a flat dark band across the top (device, 2026-09-18). What keeps the
-// title legible over the list is the soft top edge every redesigned page has (SGREdgeEffect.x), as it is
-// on Home, Search and Library.
+// title legible over the list is the shade behind the page's own name in the bar (SGRBarTitle.h), and below iOS 26
+// the soft top edge.
 static void applyWash(UIView *page) {
     for (UIView *sub in page.subviews) {
         Class cls = sub.class;
@@ -1429,6 +1429,7 @@ static void applyHeader(UIView *header, UIView *page) {
     SGRHeaderInfo *info = applyInfo(header, page, pane, &artist, &album);
     [pane layOut:info];
     if (pane) [pane set:columnOf(page) to:page.bounds.size.width - pane.width];
+    SGRBarTitleFollow(page, info, listAbove(header), SGRAlbumIsShow(page));
 
     // The picture reaches to where the content's top is at rest, plus the title and the artist. The header at
     // rest is the tallest it has been, so the picture does not change size as the header loads or scrolls.
@@ -1550,6 +1551,7 @@ static void applyPage(UIView *page) {
     %orig;
     UIView *bar = (UIView *)self;
     if (!SGRAlbumPageOf(bar)) return;
+    SGRBarTitleReplace(bar);
     for (UIView *sub in bar.subviews) {
         if (SGClassNamed(sub.class, @"GradientView")) maskOut(sub);
     }

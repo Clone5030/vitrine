@@ -243,11 +243,11 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     _title.font = SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryExtraLarge);
     _title.textColor = SGRPrimary();
     _creator.font = SGRFont(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
-    _creator.textColor = SGRSecondary();
+    _creator.textColor = SGRPageSecondary();
     _length.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
-    _length.textColor = SGRTertiary();
+    _length.textColor = SGRPageSecondary();
     _about.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
-    _about.textColor = SGRSecondary();
+    _about.textColor = SGRPageSecondary();
     [self sgr_drawAbout];
 }
 
@@ -257,7 +257,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
         return;
     }
     NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:_aboutText
-        attributes:@{NSFontAttributeName: _about.font, NSForegroundColorAttributeName: SGRSecondary()}];
+        attributes:@{NSFontAttributeName: _about.font, NSForegroundColorAttributeName: SGRPageSecondary()}];
     // The space before it does not break, so the word is never alone in a line of its own.
     [text appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\u00a0" stringByAppendingString:SGL(@"More")]
         attributes:@{NSFontAttributeName: SGRFont(UIFontTextStyleFootnote, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge), NSForegroundColorAttributeName: SGRPrimary()}]];
@@ -350,6 +350,15 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     UIView *hit = [super hitTest:point withEvent:event];
     if (hit == self || hit == _creator) return [self sgr_creatorHit:point] ?: [self sgr_nameHit:point];
     return hit;
+}
+
+- (NSString *)titleText {
+    return _title.text;
+}
+
+- (CGFloat)titleBottomIn:(UIView *)view {
+    UIView *shown = self.titleView;
+    return CGRectIsEmpty(shown.frame) ? NAN : CGRectGetMaxY([self convertRect:shown.frame toView:view]);
 }
 
 - (void)fadeUnderBarOf:(UIView *)page {

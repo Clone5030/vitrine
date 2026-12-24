@@ -100,7 +100,7 @@ static BOOL applyRow(UIView *cell) {
     SGForEachView(subtitle, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
-        if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
+        if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
 
     SGRTintPlayingRow(row, SGRPlaylistFieldColor(cell));
@@ -115,7 +115,9 @@ static BOOL applyRow(UIView *cell) {
     if (!SGRPlaylistHeaderOf(cell)) return;
     SGRClearCellPaint(cell);
     // A track row is not the curation row, so only the other cells are searched for its toolbar.
-    if (!applyRow(cell)) SGRPlaylistTakeCuration(cell);
+    if (applyRow(cell)) return;
+    SGRPlaylistTakeCuration(cell);
+    SGRLiftGrays(cell);
 }
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {

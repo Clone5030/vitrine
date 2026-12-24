@@ -6,6 +6,9 @@
 // 0.07 (0.04 with Increase Contrast). On anything that dark white text is past 8:1 and SGRSecondary
 // (white 65%) past 4.5:1, WCAG AA, whatever the hue.
 //
+// A page's own (`page`, SGRPageColorFor) is lighter, 0.08, since a page keeps its cover's color to the last song: there
+// text under a title is SGRPageSecondary (white 70%), past 4.5:1. It is never black: a dark cover is lifted to 0.02.
+//
 // Threading: +paletteForImage: may be called from the main thread only and calls back on it. The work
 // runs on one serial background queue; UIImage and CoreImage are read there, UIKit views are not.
 #import <UIKit/UIKit.h>
@@ -26,6 +29,8 @@ typedef struct {
     // edge: for a page, whose cover dissolves into the field across its whole width, where the bottom edge
     // is a scanned cover's pale border or whatever strip happens to sit at the foot of the picture.
     BOOL mainColor;
+    // The field color a page's (SGRPageColorFor) rather than the player's.
+    BOOL page;
 } SGRPaletteRequest;
 
 @interface SGRPalette : NSObject
@@ -54,13 +59,20 @@ typedef struct {
 // Any color made fit to be a field, the same way the edge color is: for a color Spotify hands over
 // before the artwork is read. Main thread.
 UIColor *SGRFieldColorFor(UIColor *color);
+// The same for a playlist, album or artist page. Main thread.
+UIColor *SGRPageColorFor(UIColor *color);
 
 // A cover's or a field's color made bright and clear enough to read as text on the dark page, the hue kept.
 // nil for a gray, which has no hue to keep.
 UIColor *SGRBrightTint(UIColor *color);
 
 // The track that is playing, which Spotify writes in the accent, takes the page's own color instead: every label
-// under `row` in the accent is set to `field` made bright (SGRBrightTint). A gray field leaves the accent. Spotify
+// under `row` in the accent is set to `field` made bright (SGRBrightTint). A gray field leaves the accent. Either is
+// lightened as far as 4.5:1 on `field` takes. Spotify
 // sets the color again whenever the row's state changes, so nothing is kept to put back. The play indicator beside
 // the title is drawn in the same color through a color matrix on its layer, kept until the field changes.
 void SGRTintPlayingRow(UIView *row, UIColor *field);
+
+// Every label under `view` in the gray Spotify writes on black (#B3B3B3, 3.9:1 on a page's field) set to
+// SGRPageSecondary, which can be read on it.
+void SGRLiftGrays(UIView *view);

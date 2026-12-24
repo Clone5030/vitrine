@@ -3,7 +3,7 @@
 // artwork itself at the top, blurred and dimmed and dissolving into the color (showsBackdrop).
 //
 // Nothing is blurred live and nothing is masked: the view draws a solid color layer, a black gradient
-// layer (the redesign is AMOLED throughout, fading the color to black down the page) and at most one
+// layer (fading the player's color to black, and a page's to a darker shade of itself) and at most one
 // bitmap layer rendered off the main thread, so it costs a few composited layers while the page moves. A new color or bitmap crossfades over
 // SGRCrossfade; the same image again is a no-op.
 //
@@ -49,7 +49,8 @@
 
 // The color from the artwork's main color rather than its bottom edge (SGRPaletteRequest's mainColor): a
 // playlist, album or artist page, whose cover dissolves into the field. The player keeps the edge, where its
-// backdrop meets the color. Set before the first artwork.
+// backdrop meets the color. Such a page keeps the color to its foot, a little darker there, instead of fading to
+// black (SGRPageColorFor). Set before the first artwork.
 @property (nonatomic) BOOL mainColor;
 
 // A color Spotify already has for the page (the player's background color, the album's wash), made fit

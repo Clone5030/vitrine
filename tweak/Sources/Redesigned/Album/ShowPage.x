@@ -124,7 +124,7 @@ static char kTrailerKey, kTrailerScrollKey, kTrailerCardKey;
 static const CGFloat kTrailerFade = 48;
 
 // Some shows have a card between the header and the tabs, #282828. It takes the page's color, and is gone by the time it
-// would lie behind the name in the bar, which has nothing of its own behind it. Looked for beside the tabs' part of the
+// would lie behind the name in the bar, whose shade ends right under it. Looked for beside the tabs' part of the
 // page and not in it: a show without one is searched on every pass, and that part has the episodes.
 static void dressTrailer(UIView *tabs, UIScrollView *scroll) {
     UIView *section = nil;
@@ -320,7 +320,7 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) {
     NSAttributedString *shown = withoutLength(dress.full, &length);
     dress.shown = shown.string;
     if (![label.text isEqualToString:shown.string]) label.attributedText = shown;
-    if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
+    if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
 
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     UIView *art = SGRFindByIdentifier(row, @"Encore.ImageView", &kArtKey);

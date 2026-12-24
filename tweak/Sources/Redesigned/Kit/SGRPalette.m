@@ -9,6 +9,10 @@ static const size_t kSample = 64;      // the artwork shrunk to this square befo
 static const size_t kEdgeRows = 10;    // the bottom rows of it averaged into the edge color
 static const CGFloat kMaxSaturation = 0.55;
 static const CGFloat kMaxLuminance = 0.07, kMaxLuminanceContrast = 0.04;
+// A page's: lighter, and with a floor, or a black cover's page would be black (and neutral, turned so by SGRAmoled.x,
+// which takes any gray up to 0.10 of white, 0.01 here: the floor is over it at the page's foot too).
+static const CGFloat kPageLuminance = 0.08, kPageLuminanceFloor = 0.02;
+static const CGFloat kReadableContrast = 4.5;   // WCAG AA, of the playing title
 static const CGFloat kBackdropWidth = 160, kBackdropMaxHeight = 400, kBackdropSigma = 12;
 static const CGFloat kDissolveWidth = 96, kDissolveSigma = 5;
 static const CGFloat kFadeFrom = 0.55, kDissolveOpaque = 0.85;
@@ -90,7 +94,11 @@ static CGFloat toEncoded(CGFloat c) {
     return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055;
 }
 
-static UIColor *fieldColorFor(UIColor *color, CGFloat ceiling) {
+static CGFloat luminanceOf(CGFloat r, CGFloat g, CGFloat b) {
+    return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+static UIColor *fieldColorFor(UIColor *color, CGFloat ceiling, CGFloat floor) {
     CGFloat r = 0, g = 0, b = 0, a = 1, h = 0, s = 0, v = 0;
     if (![color getRed:&r green:&g blue:&b alpha:&a]) {
         CGFloat white = 0;
@@ -105,12 +113,24 @@ static UIColor *fieldColorFor(UIColor *color, CGFloat ceiling) {
     if (luminance > ceiling) {
         CGFloat k = ceiling / luminance;
         lr *= k, lg *= k, lb *= k;
+    } else if (luminance < floor) {
+        // Gray is added rather than the color multiplied, which would make a vivid one of a black's last trace of hue.
+        CGFloat lift = floor - luminance;
+        lr += lift, lg += lift, lb += lift;
     }
     return [UIColor colorWithRed:toEncoded(lr) green:toEncoded(lg) blue:toEncoded(lb) alpha:1];
 }
 
 UIColor *SGRFieldColorFor(UIColor *color) {
-    return color ? fieldColorFor(color, SGRIncreaseContrast() ? kMaxLuminanceContrast : kMaxLuminance) : SGRNeutralField();
+    return color ? fieldColorFor(color, SGRIncreaseContrast() ? kMaxLuminanceContrast : kMaxLuminance, 0) : SGRNeutralField();
+}
+
+static CGFloat pageCeiling(void) {
+    return SGRIncreaseContrast() ? kMaxLuminanceContrast : kPageLuminance;
+}
+
+UIColor *SGRPageColorFor(UIColor *color) {
+    return fieldColorFor(color ?: SGRNeutralField(), pageCeiling(), kPageLuminanceFloor);
 }
 
 UIColor *SGRBrightTint(UIColor *color) {
@@ -305,7 +325,8 @@ static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong) {
 
 + (void)paletteForImage:(UIImage *)image request:(SGRPaletteRequest)request completion:(void (^)(SGRPalette *palette))completion {
     if (!completion) return;
-    CGFloat ceiling = SGRIncreaseContrast() ? kMaxLuminanceContrast : kMaxLuminance;
+    CGFloat ceiling = request.page ? pageCeiling() : SGRIncreaseContrast() ? kMaxLuminanceContrast : kMaxLuminance;
+    CGFloat floor = request.page ? kPageLuminanceFloor : 0;
     CGFloat flowCeiling = SGRIncreaseContrast() ? kMaxLuminance : kFlowLuminanceMax;
     dispatch_async(paletteQueue(), ^{
         SGRPalette *palette = nil;
@@ -320,7 +341,7 @@ static UIColor *tintOf(CGImageRef image, UIColor *surface, BOOL strong) {
             CGFloat main[3];
             UIColor *base = request.mainColor && dominantIn(px, 0, 0, kSample, kSample, main)
                 ? [UIColor colorWithRed:toEncoded(main[0]) green:toEncoded(main[1]) blue:toEncoded(main[2]) alpha:1] : edge;
-            palette.fieldColor = fieldColorFor(base, ceiling);
+            palette.fieldColor = fieldColorFor(base, ceiling, floor);
             CGSize area = request.backdropSize;
             if (area.width > 0 && area.height > 0) {
                 size_t width = (size_t)kBackdropWidth, height = (size_t)MIN(kBackdropMaxHeight, round(kBackdropWidth * area.height / area.width));
@@ -386,11 +407,33 @@ static void tintIndicator(UIView *indicator, UIColor *tint) {
     indicator.layer.filters = filter ? @[filter] : nil;
 }
 
+// `color`, or it mixed with as much white as text on `field` needs.
+static UIColor *readableOn(UIColor *field, UIColor *color) {
+    CGFloat r, g, b, a, fr, fg, fb;
+    if (![field getRed:&fr green:&fg blue:&fb alpha:&a] || ![color getRed:&r green:&g blue:&b alpha:&a]) return color;
+    CGFloat need = kReadableContrast * (luminanceOf(fr, fg, fb) + 0.05) - 0.05, have = luminanceOf(r, g, b);
+    if (have >= need || need >= 1) return color;
+    CGFloat share = (need - have) / (1 - have);
+    CGFloat (^mixed)(CGFloat) = ^CGFloat(CGFloat c) { return toEncoded(toLinear(c) * (1 - share) + share); };
+    return [UIColor colorWithRed:mixed(r) green:mixed(g) blue:mixed(b) alpha:1];
+}
+
+void SGRLiftGrays(UIView *view) {
+    SGForEachView(view, ^(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return;
+        CGFloat r, g, b, a;
+        if (![((UILabel *)v).textColor getRed:&r green:&g blue:&b alpha:&a] || a < 0.99) return;
+        if (fabs(r - 0.702) < 0.01 && fabs(g - r) < 0.01 && fabs(b - r) < 0.01) ((UILabel *)v).textColor = SGRPageSecondary();
+    });
+}
+
 void SGRTintPlayingRow(UIView *row, UIColor *field) {
     // Spotify draws the title in the accent the app launched with, which another pick changes only at the next launch.
     CGFloat ar = 0x1E / 255.0, ag = 0xD7 / 255.0, ab = 0x60 / 255.0;
     SGRAccentSwap(&ar, &ag, &ab);
-    UIColor *tint = SGRBrightTint(field), *next = tint ?: [UIColor colorWithRed:ar green:ag blue:ab alpha:1];
+    UIColor *bright = SGRBrightTint(field), *base = bright ?: [UIColor colorWithRed:ar green:ag blue:ab alpha:1];
+    UIColor *next = readableOn(field, base);
+    UIColor *tint = bright || next != base ? next : nil;   // nil: the accent as Spotify draws it
     SGForEachView(row, ^(UIView *v) {
         if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.PlayIndicator"]) {
             tintIndicator(v, tint);

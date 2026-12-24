@@ -276,6 +276,7 @@ static void dressEpisodeComments(UIView *cell) {
     UIView *cell = (UIView *)self;
     if (isPageCell(cell)) {
         SGRClearCellPaint(cell);
+        SGRLiftGrays(cell);
         dressEpisodeComments(cell);
     }
     if (SGRAlbumPageOf(cell)) clearCards(cell);

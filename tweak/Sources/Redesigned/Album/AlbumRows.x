@@ -373,7 +373,7 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
         column = ceil([@"88" sizeWithAttributes:@{NSFontAttributeName: font}].width);
     }
     number.font = font;
-    number.textColor = SGRSecondary();
+    number.textColor = SGRPageSecondary();
     NSMutableIndexSet *known = breaks(list, path.section, NO);
     // No headings is no set, and a message to nil answers 0, not NSNotFound.
     NSUInteger heading = known ? [known indexLessThanIndex:path.item] : NSNotFound;
@@ -447,7 +447,7 @@ static void applyRow(UIView *cell, UIView *page) {
     SGForEachView(subtitle, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)v;
-        if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
+        if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
 
     SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));

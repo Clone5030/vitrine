@@ -228,6 +228,7 @@ static void logOnce(NSString *what) {
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).
         SGRClearCellPaint(cell);
+        SGRLiftGrays(cell);
         clearLikedBadge(cell);
         SGRArtistDressAbout(cell);
     }

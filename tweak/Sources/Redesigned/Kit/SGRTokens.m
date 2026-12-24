@@ -46,6 +46,13 @@ UIColor *SGRSecondary(void) {
     return SGRIncreaseContrast() ? contrast : normal;
 }
 
+UIColor *SGRPageSecondary(void) {
+    static UIColor *normal;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ normal = [UIColor colorWithWhite:1 alpha:0.70]; });
+    return SGRIncreaseContrast() ? SGRSecondary() : normal;
+}
+
 UIColor *SGRTertiary(void) {
     static UIColor *normal, *contrast;
     static dispatch_once_t once;

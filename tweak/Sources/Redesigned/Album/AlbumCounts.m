@@ -91,7 +91,7 @@ UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat 
     UILabel *label = (UILabel *)SGLazyChild(row, &kLabelKey, ^UIView *{
         UILabel *made = [UILabel new];
         made.isAccessibilityElement = NO;
-        made.textColor = SGRSecondary();
+        made.textColor = SGRPageSecondary();
         return made;
     });
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
