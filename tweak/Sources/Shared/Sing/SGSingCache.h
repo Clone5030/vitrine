@@ -57,6 +57,7 @@ void SGSingCacheOpen(NSString *track, NSString *model, int stems, void (^done)(S
 void SGSingCacheDelete(void);
 // "12 · 34 MB", or None. Main thread; counted again after a write or a delete.
 NSString *SGSingCacheSummary(void);
-// For the harness: another folder and size limit, and a wait for the writes asked for so far.
-void SGSingCacheUse(NSURL *folder, long long limit);
+// Waits for the writes asked for so far: a restart ends the process, and the harness reads the files.
 void SGSingCacheWait(void);
+// For the harness: another folder and size limit.
+void SGSingCacheUse(NSURL *folder, long long limit);

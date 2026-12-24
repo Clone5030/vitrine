@@ -238,10 +238,11 @@ NSUInteger SGAdBlockChecked(NSString *label) {
 }
 
 __attribute__((constructor)) static void saveChecksOnLeaving(void) {
-    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) {
-        @synchronized (kCounts) { saveLocked(YES); }
-    }];
+    for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, SGWillRestartNotification]) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            @synchronized (kCounts) { saveLocked(YES); }
+        }];
+    }
 }
 
 NSArray<NSString *> *SGAdBlockLabels(void) {

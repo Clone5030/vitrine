@@ -119,7 +119,8 @@ void SGLyricsTranslateWithAI(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
 // Nothing is kept between runs of the harness.
 SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines) { return nil; }
 NSNotificationName const SGLyricsTranslationsDidChangeNotification = @"spotifyglass.lyricsTranslationsDidChange";
-SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source) {
+SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source, void (^saved)(BOOL written)) {
+    if (saved) dispatch_async(dispatch_get_main_queue(), ^{ saved(YES); });
     return [SGTranslationSource by:source.by model:source.model made:[NSDate date]];
 }
 void SGLyricsDeleteSavedTranslation(NSString *track, NSString *language) {

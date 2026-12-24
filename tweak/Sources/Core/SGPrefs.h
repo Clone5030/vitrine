@@ -61,7 +61,11 @@ extern void (^SGRestartMayHaveChanged)(void);
 
 // Quits Spotify so the hooks read the switches afresh on the next launch; the writes reach cfprefsd first.
 void SGRestartSpotify(void);
-// Posted on main right before that exit, which sends no UIApplicationWillTerminateNotification.
+// The same, with `last` run once everything has saved: a reset, whose sweep a save after it would undo.
+void SGRestartSpotifyAfter(void (^last)(void));
+// Posted on main right before that exit, which sends no UIApplicationWillTerminateNotification, nor that Spotify leaves
+// the front. Whoever saves only at one of those saves at this too, and has it on disk when its observer returns (queue:nil);
+// what it writes to the defaults is seen to here.
 extern NSNotificationName const SGWillRestartNotification;
 
 // Whether a key of the mod's belongs to this install rather than to its user's choices: a token or session a

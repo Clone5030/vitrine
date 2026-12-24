@@ -417,21 +417,34 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 return;
             }
             NSUInteger total = candidates.count;
-            __block NSUInteger completed = 0, partly = 0;
+            __block NSUInteger completed = 0, partly = 0, unsaved = 0;
             // `stopped`: why the run ended before its last song; `why`: what the last song not translated said.
-            void (^ended)(NSString *, NSString *) = ^(NSString *stopped, NSString *why) {
+            void (^ended)(NSString *, NSString *) = ^(NSString *stopped, NSString *why) { SGLyricsWhenTranslationsSaved(^{
                 sg_translating = NO;
+                NSString *reason = stopped ?: why ?: unsaved ? @"Could not save the translations" : nil;
                 if (!completed) {
                     [SGAlbumQueueNotice hideTitled:[NSString stringWithFormat:@"Translating %@", entityName]];
-                    showBatchErrorAlert(stopped ?: why ?: @"Could not translate songs");
+                    showBatchErrorAlert(reason ?: @"Could not translate songs");
                     return;
                 }
-                NSString *missed = missedText(total - completed, stopped ?: why, partly, unloaded, cut);
+                NSString *missed = missedText(total - completed, reason, partly, unloaded, cut);
                 NSString *title = completed == total && !unloaded && !cut ? [NSString stringWithFormat:@"%@ Translated", entityName]
                     : [NSString stringWithFormat:@"Translated %lu of %lu", (unsigned long)completed, (unsigned long)(total + unloaded)];
                 NSString *saved = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
                 [SGAlbumQueueNotice showIn:window title:title detail:missed ?: saved symbol:missed ? @"exclamationmark.circle" : @"checkmark.circle" persistent:NO];
-                SGLyricsTranslationsSaved();
+                [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
+            }); };
+            // Counted as it is asked for, and taken back if it does not reach the disk.
+            BOOL (^save)(SGBatchCandidateSong *, SGTranslationSource *, BOOL) = ^BOOL(SGBatchCandidateSong *song, SGTranslationSource *source, BOOL part) {
+                if (!SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, source, ^(BOOL written) {
+                    if (written) return;
+                    completed--;
+                    if (part) partly--;
+                    unsaved++;
+                })) return NO;
+                completed++;
+                if (part) partly++;
+                return YES;
             };
 
             if (engine == SGBatchTranslationEngineAI) {
@@ -460,7 +473,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                         }
                     }
                     [savedTrackIDs addObject:song.trackID];
-                    if (SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, source)) completed++;
+                    save(song, source, NO);
                 };
 
                 __block NSString *lastError = nil;
@@ -560,9 +573,8 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                                     song.lines[lIdx].translationMade = YES;
                                 }
                             }
-                            SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, [SGTranslationSource by:by model:nil made:nil]);
-                            completed++;
-                            if (err.length) partly++;
+                            // Every line can come back empty, with a note that says so.
+                            if (!save(song, [SGTranslationSource by:by model:nil made:nil], err.length > 0) && err.length) lastError = err;
                         } else if (err.length) {
                             lastError = err;
                             if ([err hasPrefix:@"Download "] ||

@@ -1279,7 +1279,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     translator(asked, track, language, ^(NSArray<NSString *> *soFar, NSString *error) {
         NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         [self takeTranslations:soFar into:lines];
-        [self saved:SGLyricsSaveTranslation(track, language, lines, source) for:lines in:language];
+        [self save:lines of:track in:language from:source];
     }, ^(NSArray<NSString *> *translations, NSString *error) {
         NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         if (self->_translating == lines) self->_translating = nil;
@@ -1287,7 +1287,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         // asking again sends only them.
         if (translations) {
             [self takeTranslations:translations into:lines];
-            [self saved:SGLyricsSaveTranslation(track, language, lines, source) for:lines in:language];
+            [self save:lines of:track in:language from:source];
             if (lines == self->_lines) self->_untranslated = anyUntranslated(lines);
         }
         [self offerExtras];
@@ -1341,12 +1341,15 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     [self offerExtras];
 }
 
-// The menu names who made the song's translation as soon as it is saved, if the song is still the one shown.
-- (void)saved:(SGTranslationSource *)source for:(NSArray<SGKaraokeLine *> *)lines in:(NSString *)language {
-    if (!source || lines != _lines) return;
-    _saved = source;
-    _savedLanguage = language;
-    [self offerExtras];
+// The menu names who made the song's translation as soon as it is on disk, if the song is still the one shown.
+- (void)save:(NSArray<SGKaraokeLine *> *)lines of:(NSString *)track in:(NSString *)language from:(SGTranslationSource *)source {
+    __block SGTranslationSource *dated = nil;
+    dated = SGLyricsSaveTranslation(track, language, lines, source, ^(BOOL written) {
+        if (!written || lines != self->_lines) return;
+        self->_saved = dated;
+        self->_savedLanguage = language;
+        [self offerExtras];
+    });
 }
 
 // The saved translations deleted, or Translate any song switched: the song is synced again and redrawn.

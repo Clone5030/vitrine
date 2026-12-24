@@ -1838,6 +1838,11 @@ static void readHeat(void) {
             SGSingLoaderSetForeground(NO);
             writeSongs();
         }];
+        // The process ends when this returns, before a queued write would run.
+        [center addObserverForName:SGWillRestartNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            writeSongs();
+            SGSingCacheWait();
+        }];
         // Low on memory, the model goes at once, before iOS closes Spotify for it.
         [center addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
             if (SGHidden(SGKeySingIgnoreMemory)) {

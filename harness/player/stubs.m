@@ -176,7 +176,10 @@ SGTranslationSource *SGAITranslatorSource(void) { return [SGTranslationSource by
 @end
 NSNotificationName const SGLyricsTranslationsDidChangeNotification = @"harness.lyricsTranslationsDidChange";
 SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines) { return nil; }
-SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source) { return source; }
+SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source, void (^saved)(BOOL written)) {
+    if (saved) dispatch_async(dispatch_get_main_queue(), ^{ saved(YES); });
+    return source;
+}
 void SGLyricsDeleteSavedTranslation(NSString *track, NSString *language) {}
 // LyricsPick.m: no source is picked by hand in the harness.
 NSNotificationName const SGLyricsSourceChosenNotification = @"harness.lyricsSourceChosen";

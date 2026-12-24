@@ -255,5 +255,7 @@ static void answered(SPTPlayerState *state, SGMoment *after, CFTimeInterval now,
     sKeeper = [SGPlaceKeeper new];
     SGAddPlayerStateObserver(sKeeper);
     [NSNotificationCenter.defaultCenter addObserver:sKeeper selector:@selector(accountChanged) name:SGAccountChanged object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:sKeeper selector:@selector(leavesFront) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    for (NSNotificationName name in @[UIApplicationDidEnterBackgroundNotification, SGWillRestartNotification]) {
+        [NSNotificationCenter.defaultCenter addObserver:sKeeper selector:@selector(leavesFront) name:name object:nil];
+    }
 }

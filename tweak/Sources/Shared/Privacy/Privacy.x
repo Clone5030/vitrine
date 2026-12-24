@@ -183,9 +183,10 @@ static NSURLSessionConfiguration *carryingProtocol(NSURLSessionConfiguration *co
         [NSURLProtocol registerClass:SGBlockProtocol.class];
         %init;
         // Spotify leaving the screen writes what was counted since the last write.
-        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
-            @synchronized (SGBlockProtocol.class) { saveLocked(YES); }
-        }];
+        for (NSNotificationName name in @[UIApplicationWillResignActiveNotification, SGWillRestartNotification]) {
+            [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+                @synchronized (SGBlockProtocol.class) { saveLocked(YES); }
+            }];
+        }
     }
 }

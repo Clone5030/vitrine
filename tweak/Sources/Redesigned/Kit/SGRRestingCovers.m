@@ -40,7 +40,9 @@ static char kFollowKey, kOffsetKey, kPictureKey;
     CFTimeInterval _moved;             // when the page last moved
     NSUInteger _rest;                  // counts the rests
     NSUInteger _shown;                 // covers moved in this one
+    BOOL _lost;                        // an album had no answer in this one
     NSMutableSet<NSString *> *_done;   // albums that have moved, or have no clip
+    NSMutableOrderedSet<NSString *> *_unanswered;   // albums the catalog gave no answer for, the last asked last
     NSString *_link;                   // the album that moves
     BOOL _movesOnNextPage;             // and what its page says of it
     __weak SGRMovingCover *_cover;
@@ -51,6 +53,7 @@ static char kFollowKey, kOffsetKey, kPictureKey;
     if (!(self = [super init])) return nil;
     _views = [NSMapTable weakToStrongObjectsMapTable];
     _done = [NSMutableSet set];
+    _unanswered = [NSMutableOrderedSet orderedSet];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(leftApp) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [center addObserver:self selector:@selector(rested) name:UIApplicationDidBecomeActiveNotification object:nil];
@@ -72,18 +75,25 @@ static char kFollowKey, kOffsetKey, kPictureKey;
 
 - (void)setWifi:(BOOL)wifi {
     _wifi = wifi;
+    _lost = NO;
     if (wifi) [self rested];
 }
 
 - (void)leftApp {
     [_done removeAllObjects];
+    [_unanswered removeAllObjects];
     _shown = 0;
+    _lost = NO;
+    _rest++;   // an answer still out is of the rest before
 }
 
 - (void)noteView:(UIView *)view reader:(SGRRestingReader *)reader entered:(BOOL)entered {
     [_views setObject:reader forKey:view];
     if (view == _view) [self checkAlbum];
-    if (entered) _shown = 0;
+    if (entered) {
+        _shown = 0;
+        _lost = NO;
+    }
     [self rested];
 }
 
@@ -142,6 +152,7 @@ static char kFollowKey, kOffsetKey, kPictureKey;
 - (void)moved {
     _moved = CACurrentMediaTime();
     _shown = 0;
+    _lost = NO;
     _rest++;
     SGRMovingCover *cover = _cover;
     if (cover && cover == SGRMovingCover.playing) {
@@ -182,7 +193,12 @@ static char kFollowKey, kOffsetKey, kPictureKey;
         [self rested];
         return;
     }
+    NSOrderedSet<NSString *> *unanswered = _unanswered;
     [covers sortUsingComparator:^NSComparisonResult(SGRRestingCover *a, SGRRestingCover *b) {
+        // One without an answer has its turn behind the others, or it would be asked about first in every rest.
+        NSInteger turnOfA = [unanswered containsObject:a.link] ? [unanswered indexOfObject:a.link] : -1;
+        NSInteger turnOfB = [unanswered containsObject:b.link] ? [unanswered indexOfObject:b.link] : -1;
+        if (turnOfA != turnOfB) return turnOfA < turnOfB ? NSOrderedAscending : NSOrderedDescending;
         if (fabs(a.frame.size.width - b.frame.size.width) > 1) return a.frame.size.width > b.frame.size.width ? NSOrderedAscending : NSOrderedDescending;
         if (fabs(a.frame.origin.y - b.frame.origin.y) > 1) return a.frame.origin.y < b.frame.origin.y ? NSOrderedAscending : NSOrderedDescending;
         BOOL first = a.frame.origin.x < b.frame.origin.x;
@@ -190,7 +206,9 @@ static char kFollowKey, kOffsetKey, kPictureKey;
         return first ? NSOrderedAscending : NSOrderedDescending;
     }];
     SGRRestingCover *next = covers.firstObject;
-    if (next) [self ask:next];
+    // Those left had no answer before: one of them in a rest, as the catalog may be out of reach.
+    if (!next || (_lost && [_unanswered containsObject:next.link])) return;
+    [self ask:next];
 }
 
 - (void)ask:(SGRRestingCover *)cover {
@@ -200,15 +218,18 @@ static char kFollowKey, kOffsetKey, kPictureKey;
     __weak UIView *view = cover.view;
     SGMotionSmallCover(cover.artist, cover.title, ^(NSURL *file, BOOL answered) {
         self->_asking = NO;
+        [self->_unanswered removeObject:link];
         if (!file && answered) [self->_done addObject:link];
+        else if (!file) [self->_unanswered addObject:link];
         // The page has moved meanwhile, and may have come to rest before this was here.
         if (rest != self->_rest) {
             [self rested];
             return;
         }
         if (!file) {
-            // The next one on screen, at once. With the catalog out of reach the others wait for the next rest too.
-            if (answered) [self look];
+            // The next one on screen, at once.
+            if (!answered) self->_lost = YES;
+            [self look];
             return;
         }
         // Given another album, or taken over by the mini player: this one's turn comes again.

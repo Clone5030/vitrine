@@ -88,6 +88,11 @@ int main(int argc, char **argv) {
             CHECK([sg_logged isEqualToString:@"cover spotify:local:(file) of spotify:local:(file)\n"], "nor is the path in its cover's address");
             ask(@"spotify:track:4uLU6hMCjMI75M1A2tKUQC", @"Openalbum");
             CHECK(sg_searches == 2 && [sg_logged containsString:@"Openalbum by Secretband"], "one of Spotify's is named");
+            __block int nothing = 0;
+            void (^counted)(NSURL *, BOOL) = ^(NSURL *file, BOOL answered) { nothing += !file && answered; };
+            SGMotionSmallCover(nil, @"Openalbum", counted);
+            SGMotionSmallCover(@"!!!", @"!!!", counted);
+            CHECK(nothing == 2 && sg_searches == 2, "names there is nothing to look up by are answered with no cover, and not asked about");
         } else {
             BOOL script = [which isEqualToString:@"script"];
             sg_page = script ? linked : @"<html>";

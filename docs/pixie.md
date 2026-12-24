@@ -255,7 +255,8 @@ songs have saved lyrics and their size, and deletes them all. It talks to Vitrin
   one track at a time, in the order set under Lyrics sources in Mod Settings. A track no source has is logged and
   skipped; it is asked again only when the song is downloaded again or from the Lyrics page. A track whose request
   failed is not skipped: it is asked again at the next launch, or once the network is back after it was gone. With no
-  network nothing is asked. When the sources
+  network nothing is asked. Cancel on the Lyrics page takes the song being asked for off the list too, and lyrics that
+  still arrive for it are saved (`harness/pixie-lyrics/`). When the sources
   change (another order, another source, word timing, Spicy Lyrics' key), every song with saved lyrics is asked
   again with the new ones; the old lines stay until new ones are saved, and stay for good where the new sources
   have none. The songs still to ask are kept for the next launch

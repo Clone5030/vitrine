@@ -267,7 +267,7 @@ int main(int argc, const char *argv[]) {
         };
         void (^save)(NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *made) {
             made[0].translation = @"une lampe verte";
-            SGLyricsSaveTranslation(@"vitrineharness", @"fr", made, source);
+            SGLyricsSaveTranslation(@"vitrineharness", @"fr", made, source, nil);
             for (NSUInteger i = 0; i < 100 && !SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"); i++) usleep(20000);
         };
         void (^forget)(void) = ^{
@@ -302,13 +302,49 @@ int main(int argc, const char *argv[]) {
         }];
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.2, false);   // the deletions above tell of themselves too
         told = NO;
-        for (NSUInteger i = 0; i < 230; i++) SGLyricsSaveTranslation(numbered(i), @"fr", one, source);
-        SGLyricsTranslationsSaved();
+        for (NSUInteger i = 0; i < 230; i++) SGLyricsSaveTranslation(numbered(i), @"fr", one, source, nil);
+        SGLyricsWhenTranslationsSaved(^{ [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil]; });
         for (NSUInteger i = 0; i < 100 && !told; i++) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
         [NSNotificationCenter.defaultCenter removeObserver:observer];
         for (NSUInteger i = 0; i < 230; i++) SGLyricsDeleteSavedTranslation(numbered(i), @"fr");
         for (NSUInteger i = 0; i < 100 && SGLyricsHasSavedTranslation(numbered(229), @"fr"); i++) usleep(20000);
         CHECK(told && allThere);   // told once the last is on disk, and none pushed out
+
+        // A local file's address, as long as the disk takes with the ending (".fr.json"), a byte longer, and one of 60
+        // characters in Japanese. The first keeps the name it always had.
+        NSString *(^local)(NSUInteger) = ^(NSUInteger bytes) { return [@"spotify:local:vitrineharness:" stringByPaddingToLength:bytes withString:@"%E3%81%82" startingAtIndex:0]; };
+        NSURL *folder = [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"Vitrine/Translations"];
+        for (NSNumber *bytes in @[@247, @248, @570]) {
+            NSString *track = local(bytes.unsignedIntegerValue);
+            __block BOOL written = NO, done = NO;
+            SGLyricsSaveTranslation(track, @"fr", one, source, ^(BOOL ok) { written = ok; });
+            SGLyricsWhenTranslationsSaved(^{ done = YES; });
+            for (NSUInteger i = 0; i < 100 && !done; i++) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+            BOOL there = SGLyricsHasSavedTranslation(track, @"fr");
+            BOOL named = [NSFileManager.defaultManager fileExistsAtPath:[folder URLByAppendingPathComponent:[track stringByAppendingString:@".fr.json"]].path];
+            NSArray<SGKaraokeLine *> *again = song(@"a green lamp", nil);
+            SGLyricsSyncSavedTranslation(track, @"fr", again);
+            SGLyricsDeleteSavedTranslation(track, @"fr");
+            for (NSUInteger i = 0; i < 100 && SGLyricsHasSavedTranslation(track, @"fr"); i++) usleep(20000);
+            CHECK(written && there && [again[0].translation isEqualToString:@"une lampe verte"]);
+            CHECK(named == (bytes.integerValue == 247));
+        }
+        // One that cannot be written says so, and the lines that show the translation keep it.
+        {
+            NSString *track = @"vitrineharness/no such folder";
+            __block BOOL written = YES, done = NO;
+            NSArray<SGKaraokeLine *> *shown = song(@"a green lamp", nil);
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.2, false);   // the deletions above have lines synced again
+            SGLyricsSyncSavedTranslationOnce(track, shown);
+            shown[0].translation = @"une lampe verte";
+            shown[0].translationMade = YES;
+            SGLyricsSaveTranslation(track, @"fr", shown, source, ^(BOOL ok) { written = ok; });
+            SGLyricsWhenTranslationsSaved(^{ done = YES; });
+            for (NSUInteger i = 0; i < 100 && !done; i++) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+            SGLyricsSyncSavedTranslationOnce(track, shown);
+            CHECK(done && !written);
+            CHECK(shown[0].translation.length);
+        }
 
         // Past the cap the oldest go, by size.
         NSURL *kept10 = [NSURL fileURLWithPath:[[@(argv[0]) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"keep-newest"] isDirectory:YES];

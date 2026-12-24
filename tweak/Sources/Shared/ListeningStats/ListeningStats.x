@@ -167,5 +167,7 @@ void SGListeningForgetPlay(void) {
 %ctor {
     SGPlayRecorder *recorder = sg_recorder = [SGPlayRecorder new];
     SGAddPlayerStateObserver(recorder);
-    [NSNotificationCenter.defaultCenter addObserver:recorder selector:@selector(terminate) name:UIApplicationWillTerminateNotification object:nil];
+    for (NSNotificationName name in @[UIApplicationWillTerminateNotification, SGWillRestartNotification]) {
+        [NSNotificationCenter.defaultCenter addObserver:recorder selector:@selector(terminate) name:name object:nil];
+    }
 }

@@ -940,7 +940,8 @@ Shared:
     ListeningStats/ listening stats kept on the phone (ListeningStats.h lists its files): each music track timed while
                   it plays through PlayerState's observer and written to a text log in Application Support once it ran 30 s
                   or half the track (ListeningStats.x; not while Spotify buffers, as at a song it does not get to play; the
-                  time between two reports of the player counts as at most the track once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
+                  time between two reports of the player counts as at most the track once through, as Spotify can be suspended while another device plays; the song
+                  that plays is written down too when Spotify ends or Vitrine's settings restart it, harness/restart/), Spotify's data export read in, either shape, loose or zipped, plays
                   already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
                   says what makes two plays the same), and a page (ListeningStatsPage.m) that opens one for today, the past week, month and year,
                   all time and two dates picked on it (SGPeriodPage.m): the listening time and plays, with those of as many days before
@@ -1355,7 +1356,8 @@ Redesigned:
                   Animated covers on Home and Search (Kit/SGRRestingCovers.h, off until switched on, its row on the Albums
                   page) moves the albums' covers, one at a time and once through, when Home has been still for a second:
                   at most two a rest, the largest first, none it has shown again before the app has been in the
-                  background, looked up over Wi-Fi only. What album a card shows is read from Spotify's model of it
+                  background, looked up over Wi-Fi only; an album with no answer goes behind the others
+                  (harness/resting-covers/). What album a card shows is read from Spotify's model of it
                   (HomeCardAlbum.swift)
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home

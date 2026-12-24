@@ -20,15 +20,18 @@ static UIImageView *pictureOf(UIView *card) {
     return nil;
 }
 
-// The last line under the cover: the artist alone, or after the kind ("Album • Daft Punk", among Recents). The catalog's
-// answer is matched against it, so a line that is no artist finds nothing. A badge no one sees ("Limited ads",
-// SponsoredLabel.label) comes after it.
+// The last line under the cover: the artist alone, or after the kind ("Album • Daft Punk", among Recents; in Jump back in
+// the kind stands above the title). The catalog's answer is matched against it, so a line that is no artist finds nothing.
+// On an album named after its artist it reads as the title does. A badge no one sees ("Limited ads", SponsoredLabel.label)
+// comes after it.
 static NSString *artistOf(UIView *card, NSString *title) {
     __block NSString *last = nil;
+    __block NSUInteger titles = 0;
     SGForEachView(card, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class] || ![v.superview.accessibilityIdentifier isEqualToString:@"Encore.Label"]) return;
         NSString *text = ((UILabel *)v).text;
-        if (text.length && ![text isEqualToString:title]) last = text;
+        // The title's own line is passed over once.
+        if (text.length && (![text isEqualToString:title] || titles++)) last = text;
     });
     return [last componentsSeparatedByString:@" • "].lastObject;
 }

@@ -17,7 +17,8 @@
 #endif
 
 // Every key of the mod's is under one prefix, so a reset is a sweep of the defaults with the stock
-// marker of SGPrefs.h left behind; the hooks read them at launch, so it ends in a restart.
+// marker of SGPrefs.h left behind; the hooks read them at launch, so it ends in a restart. Run last, or what saves at a
+// restart would put its keys back.
 static void sweep(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSUInteger removed = 0;
@@ -28,7 +29,6 @@ static void sweep(void) {
     }
     [store setBool:YES forKey:SGKeyStock];
     SGLog(@"reset: removed %lu keys", (unsigned long)removed);
-    SGRestartSpotify();
 }
 
 static void resetAll(void) {
@@ -36,7 +36,7 @@ static void resetAll(void) {
     dispatch_async(SGSpotifyPreferencesQueue(), ^{
         SGAutoMixApply(NO);
         SGLosslessQualityEnd();
-        dispatch_async(dispatch_get_main_queue(), ^{ sweep(); });
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRestartSpotifyAfter(^{ sweep(); }); });
     });
 }
 

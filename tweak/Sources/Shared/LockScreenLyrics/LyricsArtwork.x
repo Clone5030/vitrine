@@ -13,6 +13,7 @@
 // changes every ID, so the line showing is offered again over it.
 #import <MediaPlayer/MediaPlayer.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "LockScreenLyrics.h"
 #import "SGLyricsClip.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -137,7 +138,8 @@ static CFAbsoluteTime sg_askedAt, sg_previewAskedAt;
 static NSCache<NSString *, UIImage *> *sg_previews;
 
 static NSURL *clipFile(NSString *artworkID) {
-    return [folder() URLByAppendingPathComponent:[artworkID stringByAppendingPathExtension:@"mp4"]];
+    // Short of the most by what is added to it while the clip is written.
+    return [folder() URLByAppendingPathComponent:SGFileNameFor(artworkID, @".mp4", SGFileNameBytes - 55)];
 }
 
 // On sg_previewQueue. Over moving artwork that will not read, the blurred cover's.

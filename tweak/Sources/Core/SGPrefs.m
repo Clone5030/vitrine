@@ -165,12 +165,16 @@ void SGMigrateKey(NSString *from, NSString *to) {
 
 NSNotificationName const SGWillRestartNotification = @"SGWillRestartNotification";
 
-void SGRestartSpotify(void) {
+void SGRestartSpotify(void) { SGRestartSpotifyAfter(nil); }
+
+void SGRestartSpotifyAfter(void (^last)(void)) {
     // A restart inside the first seconds is not the hang SGUIMode.m looks for.
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignStarting];
     [NSUserDefaults.standardUserDefaults synchronize];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter postNotificationName:SGWillRestartNotification object:nil];
+        if (last) last();
+        [NSUserDefaults.standardUserDefaults synchronize];
         exit(0);
     });
 }

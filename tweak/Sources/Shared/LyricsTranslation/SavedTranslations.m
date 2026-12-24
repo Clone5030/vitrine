@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -26,7 +27,7 @@ static NSURL *fileFor(NSString *track, NSString *language) {
         unsafe = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"].invertedSet;
     });
     NSString *tag = [[language componentsSeparatedByCharactersInSet:unsafe] componentsJoinedByString:@"_"];
-    return [folder() URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@.json", track, tag]];
+    return [folder() URLByAppendingPathComponent:SGFileNameFor(track, [NSString stringWithFormat:@".%@.json", tag], SGFileNameBytes)];
 }
 
 static NSArray<NSURL *> *files(NSURL *directory) {
@@ -137,19 +138,20 @@ static NSString *sg_summary;
 // The size of the saved files together, counted once and then kept up by each save. Negative: not counted. On writes() only.
 static long long sg_keptBytes = -1;
 
-SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source) {
+SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language, NSArray<SGKaraokeLine *> *lines, SGTranslationSource *source,
+                                             void (^saved)(BOOL written)) {
     if (!track.length || !language.length) return nil;
-    NSMutableDictionary<NSString *, NSString *> *saved = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, NSString *> *made = [NSMutableDictionary dictionary];
     for (SGKaraokeLine *line in lines) {
         NSString *text = SGKaraokeLineText(line);
-        if (text.length && line.translation.length) saved[text] = line.translation;
+        if (text.length && line.translation.length) made[text] = line.translation;
         // Under the starred text too, so the switch for censored words takes no translation away.
-        if (line.givenText.length && line.translation.length) saved[line.givenText] = line.translation;
+        if (line.givenText.length && line.translation.length) made[line.givenText] = line.translation;
     }
-    if (!saved.count) return nil;
+    if (!made.count) return nil;
     // The source of the last translation asked: a song finished by a second translator names the second.
     NSDate *now = [NSDate date];
-    NSMutableDictionary *file = [@{@"lines": saved, @"made": @(floor(now.timeIntervalSince1970))} mutableCopy];
+    NSMutableDictionary *file = [@{@"lines": made, @"made": @(floor(now.timeIntervalSince1970))} mutableCopy];
     if (source.by) file[@"by"] = source.by;
     if (source.model) file[@"model"] = source.model;
     atomic_fetch_add(&sg_saving, 1);
@@ -158,12 +160,18 @@ SGTranslationSource *SGLyricsSaveTranslation(NSString *track, NSString *language
         NSURL *url = fileFor(track, language);
         NSNumber *before = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil][NSFileSize];
         [NSFileManager.defaultManager createDirectoryAtURL:folder() withIntermediateDirectories:YES attributes:nil error:nil];
-        BOOL written = [data writeToURL:url atomically:YES];
+        NSError *error = nil;
+        BOOL written = [data writeToURL:url options:NSDataWritingAtomic error:&error];
+        if (!written) SGLog(@"translation: %@ in %@ not saved: %@", track, language, SGErrorCode(error));
         atomic_fetch_sub(&sg_saving, 1);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!sg_savedFor) sg_savedFor = [NSMutableDictionary dictionary];
-            sg_savedFor[track] = @(sg_savedFor[track].unsignedIntegerValue + 1);
-            sg_summary = nil;
+            // A failed one is no file to read again: that would take the translation off the lines that show it.
+            if (written) {
+                if (!sg_savedFor) sg_savedFor = [NSMutableDictionary dictionary];
+                sg_savedFor[track] = @(sg_savedFor[track].unsignedIntegerValue + 1);
+                sg_summary = nil;
+            }
+            if (saved) saved(written);
         });
         if (sg_keptBytes < 0) sg_keptBytes = bytesOf(files(folder()));
         else if (written) sg_keptBytes += (long long)data.length - before.longLongValue;
@@ -200,12 +208,8 @@ void SGLyricsDeleteSavedTranslation(NSString *track, NSString *language) {
     deleteQueued(fileFor(track, language), [NSString stringWithFormat:@"%@ in %@", track, language]);
 }
 
-void SGLyricsTranslationsSaved(void) {
-    dispatch_async(writes(), ^{
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
-        });
-    });
+void SGLyricsWhenTranslationsSaved(void (^done)(void)) {
+    dispatch_async(writes(), ^{ dispatch_async(dispatch_get_main_queue(), done); });
 }
 
 static NSString *summary(void) {

@@ -542,6 +542,11 @@ void SGMotionAlbumCover(NSString *uri, NSString *artist, NSString *album, SGMoti
 
 void SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *file, BOOL answered)) {
     setUp();
+    // Nothing to look up by, now or later.
+    if (!SGMotionNameKey(artist).length || !SGMotionNameKey(album).length) {
+        done(nil, YES);
+        return;
+    }
     NSString *key = editionKey(artist, album);
     // A tall cover may be a square one, so an album known to have no tall one has none at all.
     if (albumAnswer([NSString stringWithFormat:@"album\n%ld\n%@", (long)SGMotionTall, key]) == NSNull.null) {

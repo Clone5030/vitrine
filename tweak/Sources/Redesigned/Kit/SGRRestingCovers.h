@@ -8,6 +8,7 @@
 //
 // The catalog is asked one album at a time, while the page rests, over Wi-Fi only, and its answers are kept a week
 // (SGMotionCatalog.m). An album without a clip, about three in four, is passed over for the next one on screen.
+// So is one it gives no answer for, which has its turn again in a later rest, once the others had theirs.
 //
 // Nothing runs while a page scrolls but one comparison for each new offset, and nothing at all while it rests with nothing
 // left to play. Threading: main thread only.
