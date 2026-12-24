@@ -156,6 +156,7 @@ static UILabel *readingLabel(SGKaraokeReadingPlace *place, UIFont *words, UIColo
 @implementation SGKaraokeWordView {
     CAGradientLayer *_fill;
     CGFloat _filled, _lift, _glow;
+    CGFloat _litReach;   // how far the lit word reaches past its end
     BOOL _rightToLeft;
     // A word that waves: its letters, dim and lit, each letter's middle as a share of the word's width,
     // and how high each is lifted now.
@@ -212,6 +213,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
             _letterAt[i] = (xs[i].doubleValue + next) / 2 / MAX(size.width, 1);
         }
         _waveHeight = font.pointSize * kWaveShare;
+        for (UILabel *letter in lit) _litReach = MAX(_litReach, CGRectGetMaxX(letter.frame) - self.bounds.size.width);
     } else {
         [self addSubview:wordLabel(word.text, font, [color colorWithAlphaComponent:kDimAlpha], self.bounds, rightToLeft)];
         _lit = wordLabel(word.text, font, color, self.bounds, rightToLeft);
@@ -228,9 +230,8 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
         _dimLetters = [_dimLetters arrayByAddingObject:dim];
         _litLetters = [_litLetters arrayByAddingObject:lit];
     }
-    // Hidden until the line is sung: a masked layer is drawn offscreen every frame even when the
-    // mask leaves nothing of it, and a song has hundreds of words waiting their turn.
-    _lit.hidden = YES;
+    _litReach = MAX(_litReach, _reachAfter);
+    _lit.hidden = YES;   // until it is sung (trim)
     [self addSubview:_lit];
 
     CGFloat width = self.bounds.size.width + 2 * kGlowReach + kFillEdge;
@@ -239,6 +240,8 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     _fill.locations = @[@0, @((width - kFillEdge) / width), @1];
     _fill.startPoint = CGPointMake(rightToLeft ? 1 : 0, 0.5);
     _fill.endPoint = CGPointMake(rightToLeft ? 0 : 1, 0.5);
+    // It moves with the frame, by no animation of its own.
+    _fill.actions = @{@"position": NSNull.null, @"bounds": NSNull.null};
     _lit.layer.mask = _fill;
     _filled = NAN;
     [self fillTo:-CGFLOAT_MAX];
@@ -277,10 +280,19 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     _filled = local;
     CGFloat lit = width + 2 * kGlowReach;
     CGFloat left = _rightToLeft ? width - local - kFillEdge / 2 : local - kFillEdge / 2 - lit;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
     _fill.frame = CGRectMake(left, -kGlowReach, lit + kFillEdge, height + 2 * kGlowReach);
-    [CATransaction commit];
+    [self trim];
+}
+
+// A masked layer is drawn offscreen on every frame, whatever its mask leaves of it, and a line has a dozen of them. So a
+// word the sweep has not reached is hidden, and one it has cleared, with its glow gone, drops its mask: only the word
+// or two being lit are drawn through one.
+- (void)trim {
+    if (_whole) return;
+    _lit.hidden = _glow == 0 && _filled <= -kFillEdge / 2 - _reachBefore;
+    BOOL cleared = _glow == 0 && _filled >= self.bounds.size.width + _litReach + kFillEdge / 2 - 0.01;   // the sums' rounding
+    CALayer *mask = cleared ? nil : _fill;
+    if (_lit.layer.mask != mask) _lit.layer.mask = mask;
 }
 
 // Rises like a critically damped spring let go as the word starts: no jolt, a long soft landing.
@@ -318,13 +330,11 @@ static double heldStrength(double held) {
     if (glow == _glow) return;
     _glow = glow;
     CALayer *layer = _lit.layer;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
     layer.shadowColor = UIColor.whiteColor.CGColor;
     layer.shadowOffset = CGSizeZero;
     layer.shadowRadius = kGlowRadius * (0.5 + glow / 2) * (0.75 + sg_glowScale / 4);
     layer.shadowOpacity = MIN(1, kGlowOpacity * glow * sg_glowScale);
-    [CATransaction commit];
+    [self trim];
 }
 
 // Each letter comes up on a smoothstep as the sweep nears it and stays up while the word is held, so a
@@ -363,6 +373,7 @@ static double heldStrength(double held) {
 - (void)unglow {
     _glow = 0;
     _lit.layer.shadowOpacity = 0;
+    [self trim];
 }
 
 @end
@@ -1220,7 +1231,7 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
             [word.layer removeAllAnimations];
             [word.lit.layer removeAllAnimations];
             word.lit.alpha = 1;
-            word.lit.hidden = NO;
+            if (word.whole) word.lit.hidden = NO;
             [word fillTo:word.whole ? CGFLOAT_MAX : -CGFLOAT_MAX];
             [word settle];
             if (word.whole) [whole addObject:word];

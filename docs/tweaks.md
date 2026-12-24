@@ -211,7 +211,9 @@ Shared:
                   drawn by KaraokeLines (its words swept, glow and wave, backing row, pronunciation, Latin letters and
                   translation, the dots of a break) for both columns of lyrics there are, the redesign's lyrics page and
                   the lock screen's large cover in Vitrine Addon, which builds the file into MediaRemoteUI; the model
-                  builds without the protobuf reader, whose bodies KaraokeBody.m reads
+                  builds without the protobuf reader, whose bodies KaraokeBody.m reads. In the line being sung, only the word or two
+                  the sweep is on are drawn through a mask: a word before it is hidden and one behind it has none, which
+                  looks the same (checked against every word masked by harness/lyrics-frames/)
     LyricsSources/ the sources lyrics come from, asked in the order the Lyrics page puts them in and merged into the
                   best answer (LyricsSources.m, the list to drag built by SGSourcesPageMake in Settings/SGSourcesPage.m): Apple Music's TTML from
                   BiniLyrics.m (now lrc.red: first the TTML filed under Spotify's ISRC for the track, from
