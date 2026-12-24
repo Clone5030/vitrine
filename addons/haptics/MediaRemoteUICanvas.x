@@ -71,6 +71,7 @@ static SGMRGetApp sg_getApp;
 static BOOL sg_on, sg_playing = YES, sg_showing, sg_blank;
 static UIImage *sg_cover;   // Spotify's song's still cover, nil for none or for another app
 static NSData *sg_coverData;
+static BOOL sg_otherApp;   // another app is what plays: its large cover stays the system's
 static BOOL sg_coverLoaded;   // sg_cover is the song's own, not a placeholder
 static NSString *sg_track;   // the song the now playing info is for
 static NSURL *sg_clip;   // this process's own copy of the shared clip, nil for none
@@ -283,7 +284,7 @@ static void apply(void) {
     }
     UIView *artwork = artworkIn(field);
     // Closed by a tap, the field stays the system's until it is shown again.
-    BOOL on = sg_on && (sg_shownClip || sg_shownCover) && artwork && !objc_getAssociatedObject(field, &kClosedKey);
+    BOOL on = sg_on && !sg_otherApp && (sg_shownClip || sg_shownCover) && artwork && !objc_getAssociatedObject(field, &kClosedKey);
     SGVLockClip *clip = objc_getAssociatedObject(field, &kClipKey);
     if (!clip && on) {
         clip = [[SGVLockClip alloc] initWithFrame:field.bounds];
@@ -346,7 +347,7 @@ static void apply(void) {
     [UIView animateWithDuration:shown == on ? 0 : kFade delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{
         clip.alpha = on ? 1 : 0;
     } completion:^(BOOL finished) {
-        if (!(sg_on && sg_shownClip && artworkIn(field)) || objc_getAssociatedObject(field, &kClosedKey)) [clip playClip:nil];
+        if (!(sg_on && !sg_otherApp && sg_shownClip && artworkIn(field)) || objc_getAssociatedObject(field, &kClosedKey)) [clip playClip:nil];
     }];
     sg_linesOver = on && lines && lyrics != nil;
     if (on) {
@@ -381,7 +382,10 @@ static void closing(UIView *field) {
     hideButton();
     tellArea((SGLockGestureAreaState){NO, 0, 0});
     [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionBeginFromCurrentState
-                     animations:^{ clip.alpha = dim.alpha = lyrics.alpha = 0; } completion:nil];
+                     animations:^{ clip.alpha = dim.alpha = lyrics.alpha = 0; } completion:^(BOOL finished) {
+        // Out of sight it is not read or decoded. Opened again meanwhile, it plays on.
+        if (objc_getAssociatedObject(field, &kClosedKey)) [clip playClip:nil];
+    }];
 }
 
 // A copy of the shared clip taken off disk once it is neither the newest nor the one drawn.
@@ -528,13 +532,18 @@ static void readCover(void) {
     sg_coverStale = NO;
     sg_getApp(dispatch_get_main_queue(), ^(CFStringRef bundle) {
         if (![(__bridge NSString *)bundle isEqualToString:@"com.spotify.client"]) {
-            BOOL had = sg_cover != nil || sg_shownCover != nil;
+            BOOL had = !sg_otherApp || sg_cover != nil || sg_shownCover != nil;
+            sg_otherApp = YES;
             sg_cover = nil;
             sg_coverData = nil;
             sg_coverLoaded = NO;
             sg_track = nil;
             if (had) take(YES);
             return;
+        }
+        if (sg_otherApp) {
+            sg_otherApp = NO;
+            apply();   // the same song's info again changes nothing below
         }
         sg_getInfo(dispatch_get_main_queue(), ^(CFDictionaryRef info) {
             NSDictionary *now = (__bridge NSDictionary *)info;
@@ -724,6 +733,8 @@ static void listen(const char *name, void (^handler)(void)) {
         NSURL *old = sg_clip;
         sg_clip = nil;
         forget(old);
+        // Spotify writes no lines while the Canvas is picked: the last song's would show as the lyrics are picked again.
+        if (!sg_lyricsPicked) [sg_lyrics clear];
         hold();
     });
     // The switch and the clip as they are now: Spotify answers SpringBoard's pong to this ping with the switch, and a

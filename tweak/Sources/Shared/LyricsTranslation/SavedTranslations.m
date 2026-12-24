@@ -88,7 +88,7 @@ SGTranslationSource *SGLyricsSyncSavedTranslation(NSString *track, NSString *lan
         if (line.translationMade && !has) {
             line.translation = nil;
             line.translationMade = NO;
-        } else if (!line.translation.length && has) {
+        } else if (has && (line.translationMade || !line.translation.length)) {
             line.translation = translation;
             line.translationMade = YES;
         }

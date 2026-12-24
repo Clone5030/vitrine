@@ -100,7 +100,7 @@ int main(void) {
 
         // Refusals: empty, too large, no "]".
         CHECK(!import(lrc(@"empty.lrc", @""), nil, &error) && error);
-        CHECK(!import(fileNamed(@"big.lrc", [NSMutableData dataWithLength:1024 * 1024 + 1]), nil, &error));
+        CHECK(!import(fileNamed(@"big.lrc", [NSMutableData dataWithLength:1024 * 1024 + 1]), nil, &error) && [error.localizedDescription containsString:@"1 MB"]);
         CHECK(!import(lrc(@"words.lrc", @"just some words"), nil, &error));
         CHECK(SGImportedLRCFiles().count == 0);
 

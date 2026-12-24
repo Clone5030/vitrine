@@ -21,6 +21,8 @@ static NSArray<NSString *> *viewNames(void) {
     [super viewDidLoad];
     self.preview = [SGLiveActivityPreview new];
     [self leadWithPreview:self.preview below:nil];
+    // Back from iOS Settings, where offRow leads.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshVisibility) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
 
 // Back from Shows' list, the preview reads it again.
@@ -69,6 +71,14 @@ static SGModRow *missingRow(void) {
     return row;
 }
 
+static SGModRow *offRow(void) {
+    SGModRow *row = SGWarningRow(@"Turned off in iOS Settings", @"Tap to turn it on in Settings", ^{
+        [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
+    });
+    row.visible = ^BOOL { return SGLiveActivityAllowedByInstall() && SGLiveActivityOffInSettings(); };
+    return row;
+}
+
 UIViewController *SGLiveActivitySettingsPage(void) {
     __block __weak SGLiveActivityPage *weakPage;
     void (^refresh)(NSString *) = ^(NSString *key) {
@@ -95,7 +105,7 @@ UIViewController *SGLiveActivitySettingsPage(void) {
     progress.changed = ^(BOOL on) { refresh(SGKeyLiveActivityProgressBar); };
     for (SGModRow *row in @[view, without, alignment, translation, size, artwork, colors, progress]) row.waitsOn = SGKeyLiveActivity;
     SGLiveActivityPage *page = [[SGLiveActivityPage alloc] initWithTitle:@"Live Activity" intro:nil sections:@[
-        SGSection(nil, @[missingRow(), on, view, without, alignment, translation, size]),
+        SGSection(nil, @[missingRow(), offRow(), on, view, without, alignment, translation, size]),
         SGNotedSection(@"Card", @[artwork, colors, progress],
                        @"Also shows on Apple Watch (iOS 18) and in CarPlay (iOS 26)."),
     ] footer:nil];

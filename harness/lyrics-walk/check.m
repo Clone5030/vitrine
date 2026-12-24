@@ -1309,6 +1309,22 @@ int main(int argc, char **argv) {
         SGLyricsWordTimingChanged();
         CHECK([sg_askedAgain isEqualToArray:@[@"w1"]] && !SGLyricsKeptAnswer(@"w1") && SGLyricsKeptAnswer(@"w2") == pickedBefore);
         [NSNotificationCenter.defaultCenter removeObserver:teller];
+
+        // The sources in another order: what the old one gave goes, a "no lyrics" too, but not the user's pick, and the song
+        // playing is asked for again. The same order set again changes nothing.
+        play(@"w1");
+        CHECK(SGLyricsKeptAnswer(@"w3") == NSNull.null && SGLyricsKeptAnswer(@"w1"));
+        [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
+        [NSUserDefaults.standardUserDefaults setObject:@[@"musixmatch", @"lrclib"] forKey:SGKeyLyricsProviders];
+        [sg_askedAgain removeAllObjects];
+        SGLyricsSetOrder(@[@"musixmatch", @"lrclib"]);
+        CHECK(!sg_askedAgain.count && SGLyricsKeptAnswer(@"w3") == NSNull.null && SGLyricsKeptAnswer(@"w1"));
+        SGLyricsSetOrder(@[@"unison", @"musixmatch", @"lrclib"]);
+        CHECK([sg_askedAgain isEqualToArray:@[@"w1"]] && !SGLyricsKeptAnswer(@"w1") && !SGLyricsKeptAnswer(@"w3") && SGLyricsKeptAnswer(@"w2") == pickedBefore);
+        sg_answers[@"unison"] = saying(@"Unison", YES, @[@"c"]);
+        CHECK([fetch(@"w3").provider isEqualToString:@"Unison"]);
+        sg_answers[@"unison"] = nil;
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLyricsProviders];
         sg_playing = nil;
 
         // A pick is on disk with its lyrics. After a relaunch, which here is the pick let go in memory and the walk's
@@ -1507,9 +1523,13 @@ int main(int argc, char **argv) {
         SGLyricsFetchAgain(@"p5");
         readIn(@"p5", @"de");
         CHECK(!byLine);
-        // Every pick goes back to Automatic when the saved lyrics are deleted.
+        // Every pick goes back to Automatic when the saved lyrics are deleted, and nothing in memory stands in for the files.
+        sg_answers[@"musixmatch"] = lines(YES);
+        play(@"p1");
+        CHECK(SGLyricsKeptAnswer(@"p1"));
         SGLyricsCacheDelete(nil);
         SGLyricsForgetChoices();
+        CHECK(!SGLyricsKeptAnswer(@"p1") && !SGLyricsKeptAnswer(@"p5") && !sg_shown.count);
         CHECK(!SGLyricsChosenSource(@"p5") && !SGLyricsChosenSource(@"p9") && !onDisk(@"p5"));
 
         // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.

@@ -84,7 +84,8 @@ struct SGLyricsWatchAttributes: ActivityAttributes {
     typealias ContentState = SGLyricsAttributes.ContentState
 }
 
-// LiveActivityIntents run in the app's process, where the tweak acts on these notifications.
+// LiveActivityIntents run in the app's process, where the tweak acts on these notifications. A card outlives Spotify, so a
+// tap on it can be what launches Spotify: both ask as the shortcuts do (askSpotify), until the player is up.
 let SGLiveActivityPlayNotification = Notification.Name("SGLiveActivityPlay")
 let SGLiveActivityActionNotification = Notification.Name("SGLiveActivityAction")
 
@@ -103,7 +104,7 @@ struct SGPlayQueuedTrackIntent: LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(name: SGLiveActivityPlayNotification, object: uri)
+        try await askFromCard(uri, by: SGLiveActivityPlayNotification)
         return .result()
     }
 }
@@ -124,7 +125,7 @@ struct SGLiveActivityActionIntent: LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        NotificationCenter.default.post(name: SGLiveActivityActionNotification, object: action)
+        try await askFromCard(action, by: SGLiveActivityActionNotification)
         return .result()
     }
 }
@@ -146,16 +147,28 @@ struct SGShortcutError: Error, CustomLocalizedStringResourceConvertible {
 // What Spotify answered `action` with: one of SGLiveActivityActionIntent's actions, like, sing:MODE, or
 // dj:ID and a request (VitrineDJ.h). It asks four times a second, `times` in all.
 @MainActor
-private func askSpotify(_ action: String, times: Int = 32) async throws -> String {
+private func askSpotify(_ action: String, by name: Notification.Name = SGShortcutNotification, times: Int = 32,
+                        while wanted: () -> Bool = { true }) async throws -> String {
     // ponytail: 8 s of asking, untimed on a phone; raise it if a launch in the background takes longer.
     for _ in 0..<times {
+        guard wanted() else { return "" }
         let reply = NSMutableDictionary()
-        NotificationCenter.default.post(name: SGShortcutNotification, object: action, userInfo: ["reply": reply])
+        NotificationCenter.default.post(name: name, object: action, userInfo: ["reply": reply])
         if let failed = reply["failed"] as? String { throw SGShortcutError(message: failed) }
         if let said = reply["said"] as? String { return said }
         try await Task.sleep(nanoseconds: 250_000_000)
     }
     throw SGShortcutError(message: "Spotify isn't ready yet. Open it and try again.")
+}
+
+@MainActor private var cardTaps = 0
+
+// A tap on the card. The next one takes the place of one still waiting, or a second tap on Play would pause again.
+@MainActor
+private func askFromCard(_ action: String, by name: Notification.Name) async throws {
+    cardTaps += 1
+    let tap = cardTaps
+    _ = try await askSpotify(action, by: name, while: { tap == cardTaps })
 }
 
 @available(iOS 16.0, *)

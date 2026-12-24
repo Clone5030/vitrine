@@ -763,7 +763,9 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
     // The running download's session forbids cellular: it stops keeping what it has, and starts again in the other.
     [self cancel];
     _overCellular = YES;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self download]; });
+    // Not another model chosen meanwhile, nor one removed: the question named this one.
+    NSUInteger generation = _generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (self->_generation == generation) [self download]; });
 }
 
 - (void)cancel {
@@ -800,6 +802,7 @@ static NSURL *noteIn(NSURL *folder) { return [folder URLByAppendingPathComponent
 
 - (void)remove {
     [self cancel];
+    _error = nil;
     for (NSNumber *part in self.url ? [self partsOf:self.chosen] : self.missing) [self removeModel:part.integerValue];
 }
 

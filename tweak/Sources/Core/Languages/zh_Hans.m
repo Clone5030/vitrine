@@ -1156,6 +1156,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Tap to feel Music Haptics", "轻点以感受音乐触感",
     "Tap to read the release on GitHub", "轻点以在 GitHub 上阅读该版本说明",
     "Tap to turn it on in Settings", "轻点以在“设置”中开启",
+    "Turned off in iOS Settings", "已在 iOS 设置中关闭",
     "Teach your gestures", "教会它你的手势",
     "Teaching sets how big a move counts from five of your own. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.", "“教学”会根据你自己做的五次动作来设定多大的动作才算数。“灵敏度”会对两者同时缩放。“试一试”不会影响音乐，所以你可以在播放歌曲时调整。",
     "Teal", "青色",

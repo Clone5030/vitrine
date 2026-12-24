@@ -58,7 +58,9 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 - lyrics found for a track once kept as having none take it off the ones without lyrics;
 - while Spicy Lyrics refuses the key, a walk that asked it saves nothing, and the song is asked for again once the key works;
 - a change of the translation language or of Prefer word-by-word timing drops the kept answers but the user's picks and
-  "no lyrics", starts a walk under way over, and tells the lyrics page of the song playing alone.
+  "no lyrics", starts a walk under way over, and tells the lyrics page of the song playing alone;
+- a change of the sources' order does the same and lets "no lyrics" go too, and deleting the saved lyrics leaves none of
+  them in memory.
 
 - starred words (`LyricsWords.m`), with made-up lines:
   - the lyrics go out as they are, the words come in after them in the lines shown and in the page's text, and

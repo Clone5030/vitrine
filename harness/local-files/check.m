@@ -20,12 +20,17 @@ int main(void) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLocalFileEdits];
         NSString *uri = @"spotify:local:Daft+Punk:Discovery:One+More+Time%3A+Remix:320";
 
+        NSString *named = @"spotify:local:A:B:C:1";
+
         // A cover name from a settings file made by hand is no way out of the covers' folder: what it points at stays.
         NSString *outside = [SGLocalFileCoversDirectory() stringByAppendingPathComponent:@"../../outside"].stringByStandardizingPath;
         [NSFileManager.defaultManager createDirectoryAtPath:SGLocalFileCoversDirectory() withIntermediateDirectories:YES attributes:nil error:nil];
         [@"kept" writeToFile:outside atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        [NSUserDefaults.standardUserDefaults setObject:@{uri: @{@"cover": @"../../outside"}} forKey:SGKeyLocalFileEdits];
+        [NSUserDefaults.standardUserDefaults setObject:@{uri: @{@"cover": @"../../outside"}, named: @{@"title": @"Mine", @"number": @7, @"cover": @"gone.jpg"}} forKey:SGKeyLocalFileEdits];
         CHECK(!SGLocalFileCoverPath(SGLocalFileEditFor(uri)) && !SGLocalFileCoverPath(@{@"cover": @".."}));
+        // Nor is a cover that did not come along with the settings: the names stay, and the file's own cover shows.
+        CHECK(!SGLocalFileEditFor(uri) && [SGLocalFileEditFor(named) isEqualToDictionary:(@{@"title": @"Mine", @"number": @7})]);
+        SGLocalFileSaveEdit(named, @{}, nil, NO);
         SGLocalFileSaveEdit(uri, @{}, nil, NO);
         CHECK(!SGLocalFileEditFor(uri) && [NSFileManager.defaultManager fileExistsAtPath:outside]);
 

@@ -204,6 +204,13 @@ static void readStatistics(void) {
     }];
 }
 
+// Saving can be switched on at any time, which is a change of the defaults too: until then nothing is read.
+static void sourcesMayHaveChanged(void) {
+    if (!savingOn()) return;
+    if (sg_statsLoaded) checkSources();
+    else readStatistics();
+}
+
 static NSArray<NSString *> *trackIDs(NSArray *uris) {
     NSMutableArray *ids = [NSMutableArray array];
     for (NSString *uri in uris)
@@ -474,9 +481,8 @@ static void askNext(void) {
     // is asked on the main queue's first turn. Without Pixie patched() is NO and nothing is read. Then: a refresh cut
     // short goes on, and changed sources start one.
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!patched() || !savingOn()) return;
-        if (sg_statsLoaded) checkSources();
-        else readStatistics();
+        if (!patched()) return;
+        sourcesMayHaveChanged();
         // The Lyrics settings live in the standard defaults. The change is posted on the thread that wrote the
         // default, often one of Spotify's own: it is taken there (no queue), never waited for on the main queue,
         // since a writer that waits for the main queue while the main queue waits for it hangs the app (seen at an
@@ -485,8 +491,7 @@ static void askNext(void) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGImportedLRCDidChangeNotification object:nil
                                                          queue:nil usingBlock:^(__unused NSNotification *note) {
             sg_importedFiles = nil;
-            if (sg_statsLoaded) checkSources();
-            else readStatistics();
+            sourcesMayHaveChanged();
         }];
         // A song saved under another version's name, as Spotify listed it: its saved lines may be that version's.
         [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsRenamedNotification object:nil
@@ -499,8 +504,7 @@ static void askNext(void) {
             if (atomic_exchange(&scheduled, true)) return;
             dispatch_async(dispatch_get_main_queue(), ^{
                 atomic_store(&scheduled, false);
-                if (sg_statsLoaded) checkSources();
-                else readStatistics();
+                sourcesMayHaveChanged();
             });
         }];
     });

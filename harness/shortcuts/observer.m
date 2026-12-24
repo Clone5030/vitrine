@@ -5,8 +5,22 @@
 
 NSInteger SGHarnessPosts;
 NSString *SGHarnessLastAction;
+NSInteger SGHarnessCardWaits;
+NSString *SGHarnessCardDone;
 
 void SGHarnessObserve(NSInteger waitPosts) {
+    // The card's two, by names of their own; the first post of each finds no player.
+    for (NSString *name in @[@"SGLiveActivityPlay", @"SGLiveActivityAction"]) {
+        __block NSInteger posts = 0;
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (!NSThread.isMainThread) exit(1);
+            SGHarnessPosts++;
+            SGHarnessLastAction = note.object;
+            if (++posts < 2 || SGHarnessCardWaits-- > 0) return;
+            SGHarnessCardDone = [SGHarnessCardDone ?: @"" stringByAppendingString:note.object];
+            ((NSMutableDictionary *)note.userInfo[@"reply"])[@"said"] = @"";
+        }];
+    }
     [NSNotificationCenter.defaultCenter addObserverForName:@"SGShortcut" object:nil queue:nil usingBlock:^(NSNotification *note) {
         NSMutableDictionary *reply = note.userInfo[@"reply"];
         if (!NSThread.isMainThread || ![note.object isKindOfClass:NSString.class] || ![reply isKindOfClass:NSMutableDictionary.class]) {

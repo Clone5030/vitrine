@@ -1156,6 +1156,7 @@ const char *const SGLanguage_ko[] = {
     "Tap to feel Music Haptics", "탭해서 음악 햅틱 느껴보기",
     "Tap to read the release on GitHub", "탭하여 GitHub에서 릴리스 읽기",
     "Tap to turn it on in Settings", "탭하여 설정에서 켜기",
+    "Turned off in iOS Settings", "iOS 설정에서 꺼져 있음",
     "Teach your gestures", "제스처 학습",
     "Teaching sets how big a move counts from five of your own. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.", "학습은 직접 다섯 번 해 본 동작으로 얼마나 큰 동작을 인정할지 정해요. 민감도는 그 값을 두 제스처 모두에 맞춰 조절해요. 체험하기는 음악에 아무 영향도 주지 않으니 곡이 재생되는 동안 조정할 수 있어요.",
     "Teal", "청록색",

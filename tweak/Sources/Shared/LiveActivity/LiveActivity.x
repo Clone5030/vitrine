@@ -520,19 +520,22 @@ static void tickSoon(void) API_AVAILABLE(ios(17.0)) {
 }
 
 // A tap on a track up next: skips ahead to it, found again by its URI in case the queue moved since
-// the card was drawn.
-static void playQueued(NSString *uri) {
+// the card was drawn. NO while nothing is up next, as at a launch in the background.
+static BOOL playQueued(NSString *uri) {
     id<SPTPlayer> player = SGKaraokePlayer();
     SPTPlayerTrack *target = nil;
-    for (SPTPlayerTrack *track in upNext(player.state, NSUIntegerMax)) {
+    NSArray<SPTPlayerTrack *> *tracks = upNext(player.state, NSUIntegerMax);
+    if (!tracks.count) return NO;
+    for (SPTPlayerTrack *track in tracks) {
         if ([uriOf(track) isEqualToString:uri]) { target = track; break; }
     }
     if (!target || ![player respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) {
         SGLog(@"live activity: cannot play %@ (in the queue: %@, player %@)", uri, target ? @"yes" : @"no", player ? NSStringFromClass([player class]) : @"nil");
-        return;
+        return YES;
     }
     id result = [player skipToNextTrackWithOptions:nil track:target];
     SGLog(@"live activity: play %@ -> %@", uri, result);
+    return YES;
 }
 
 // A tap in the control menu, one of SGLiveActivityActionIntent's actions.
@@ -687,6 +690,17 @@ API_AVAILABLE(ios(17.0))
 }
 @end
 
+// Where an intent waits for its answer, nil for a post that is none of theirs: they post on main, with a string.
+static NSMutableDictionary *replyIn(NSNotification *note) {
+    id reply = note.userInfo[@"reply"];
+    return NSThread.isMainThread && [note.object isKindOfClass:NSString.class] && [reply isKindOfClass:NSMutableDictionary.class] ? reply : nil;
+}
+
+BOOL SGLiveActivityOffInSettings(void) {
+    if (@available(iOS 17.0, *)) return !SGLiveActivityBridge.canStart;
+    return NO;
+}
+
 void SGSetLiveActivityEnabled(BOOL on) {
     if (@available(iOS 17.0, *)) {
         if (sg_timer) dispatch_source_cancel(sg_timer);
@@ -718,21 +732,19 @@ void SGSetLiveActivityEnabled(BOOL on) {
             for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification, SGPodcastChaptersDidLoadNotification]) {
                 [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { tickSoon(); }];
             }
-            // The card's intents post from a background thread. With a queue, the post would wait for main, which
-            // waits on Spotify's core at a launch in the background: no queue, and on to main without waiting.
+            // The card's intents, answered as the shortcuts are (the %ctor): not while the player has no track.
             [center addObserverForName:@"SGLiveActivityPlay" object:nil queue:nil usingBlock:^(NSNotification *note) {
-                id uri = note.object;
-                if (![uri isKindOfClass:NSString.class]) return;
-                dispatch_async(dispatch_get_main_queue(), ^{ playQueued(uri); });
+                NSMutableDictionary *reply = replyIn(note);
+                if (reply && playQueued(note.object)) reply[@"said"] = @"";
             }];
             // The new state goes out at once rather than on the next tick, the card being slow enough to redraw.
             [center addObserverForName:@"SGLiveActivityAction" object:nil queue:nil usingBlock:^(NSNotification *note) {
-                id action = note.object;
-                if (![action isKindOfClass:NSString.class]) return;
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    runAction(action);
-                    tick();
-                });
+                NSMutableDictionary *reply = replyIn(note);
+                NSString *action = note.object;
+                if (!reply || (![action hasPrefix:@"tab:"] && ![(id<SPTPlayer>)SGKaraokePlayer() state].track)) return;
+                runAction(action);
+                tick();
+                reply[@"said"] = @"";
             }];
             // Swiped away while it plays, Spotify is told it is ending, and the card goes with it rather than
             // staying up frozen over other apps' activities. No queue, so the block runs before the notification
@@ -770,9 +782,8 @@ void SGSetLiveActivityEnabled(BOOL on) {
         }];
         // Answered inside the post, which the intent makes on the main thread, so the reply is there when it returns.
         [NSNotificationCenter.defaultCenter addObserverForName:@"SGShortcut" object:nil queue:nil usingBlock:^(NSNotification *note) {
-            NSMutableDictionary *reply = note.userInfo[@"reply"];
-            if (!NSThread.isMainThread || ![note.object isKindOfClass:NSString.class] || ![reply isKindOfClass:NSMutableDictionary.class]) return;
-            runShortcut(note.object, reply);
+            NSMutableDictionary *reply = replyIn(note);
+            if (reply) runShortcut(note.object, reply);
         }];
         // One left from the launch before is ended: Spotify may have been killed under it, so it shows a moment
         // long gone. On, a fresh one starts once it is: until then the first ticks update the leftover, which is

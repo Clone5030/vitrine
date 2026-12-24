@@ -653,7 +653,11 @@ static NSString *freeName(NSString *given) {
 NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     BOOL scoped = [url startAccessingSecurityScopedResource];
     NSError *readError = nil;
-    NSData *data = [NSData dataWithContentsOfURL:url options:0 error:&readError];
+    // Any file can be picked, a film too: its size is asked before it is read.
+    NSNumber *size = nil;
+    [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+    BOOL large = size.unsignedLongLongValue > kMostBytes;
+    NSData *data = large ? nil : [NSData dataWithContentsOfURL:url options:0 error:&readError];
     if (scoped) [url stopAccessingSecurityScopedResource];
     static NSRegularExpression *root;
     static dispatch_once_t once;
@@ -664,9 +668,9 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     BOOL ttml = isTTML(url.lastPathComponent);
     NSString *reason = nil, *text = nil;
     SGLRCSheet *parsed = nil;   // a TTML's, read here once and kept for the index build
-    if (!data) reason = readError.localizedDescription ?: @"The file could not be read.";
+    if (large) reason = @"The file is over 1 MB, too large for lyrics.";
+    else if (!data) reason = readError.localizedDescription ?: @"The file could not be read.";
     else if (!data.length) reason = @"The file is empty.";
-    else if (data.length > kMostBytes) reason = @"The file is over 1 MB, too large for lyrics.";
     else {
         text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]
             ?: [[NSString alloc] initWithData:data encoding:NSUTF16StringEncoding];

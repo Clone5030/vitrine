@@ -411,6 +411,12 @@ NSUInteger SGLyricsBatchSize(void) {
     return 20;
 }
 
+NSUInteger SGLyricsBatchRequestSize(void) {
+    NSUInteger size = SGLyricsBatchSize() ?: NSUIntegerMax;
+    // Anthropic's reply ends at the max_tokens asked for (batchRequest), about 20 songs in.
+    return [chosen()->tag isEqualToString:@"anthropic"] ? MIN(size, 20) : size;
+}
+
 BOOL SGLyricsBatchSkipSaved(void) {
     return SGFlag(SGKeyLyricsBatchSkipSaved, YES);
 }
@@ -641,8 +647,10 @@ NSString *SGLyricsErrorTitle(NSString *error) {
         [error localizedCaseInsensitiveContainsString:@"quota"] || [error containsString:@"429"]) {
         return @"Rate Limit Exceeded";
     }
+    // Nearly every reason ends with where its page is, "Vitrine settings > API keys", which says nothing of the key.
+    NSString *reason = [error stringByReplacingOccurrencesOfString:@"settings > API keys" withString:@""];
     if ([error localizedCaseInsensitiveContainsString:@"turned the key down"] || [error localizedCaseInsensitiveContainsString:@"rejected API key"] ||
-        [error localizedCaseInsensitiveContainsString:@"API key"] || [error localizedCaseInsensitiveContainsString:@"invalid x-api-key"] ||
+        [reason localizedCaseInsensitiveContainsString:@"API key"] || [error localizedCaseInsensitiveContainsString:@"invalid x-api-key"] ||
         [error containsString:@"401"] || [error containsString:@"403"]) {
         return @"Invalid API Key";
     }
@@ -1418,22 +1426,9 @@ void SGLyricsTranslateBatchWithAI(NSDictionary<NSString *, NSArray<NSString *> *
         BOOL everyBatch = !answered && (error || status != 200 || (!accumulatedText.length && !rawDict && !stopped));
         NSString *problem = nil;
         if (answered >= songs.count) {
-        } else if (error) {
-            problem = error.code == NSURLErrorTimedOut
-                ? [NSString stringWithFormat:@"%@ timed out", who]
-                : [NSString stringWithFormat:@"Could not reach %@", who];
-        } else if (status == 401 || status == 403) {
-            problem = [NSString stringWithFormat:@"%@ rejected API key", who];
-        } else if (status == 404) {
-            problem = [NSString stringWithFormat:@"%@ model not found", who];
-        } else if (status == 429) {
-            problem = [NSString stringWithFormat:@"%@ rate limit reached", who];
-        } else if (status == 503) {
-            problem = [NSString stringWithFormat:@"%@ is busy, try again", who];
-        } else if (status >= 500) {
-            problem = [NSString stringWithFormat:@"%@ is busy right now", who];
-        } else if (status != 200) {
-            problem = [NSString stringWithFormat:@"%@ error (%ld)", who, (long)status];
+        } else if (error || status != 200) {
+            id root = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            problem = requestProblem(who, [root isKindOfClass:NSDictionary.class] ? root : nil, status, error);
         } else if (stopped) {
             problem = [NSString stringWithFormat:@"%@ stopped early", who];
         } else if (!answered) {

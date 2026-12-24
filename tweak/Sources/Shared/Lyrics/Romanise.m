@@ -83,6 +83,48 @@ NSString *SGLyricsRomanised(NSString *text, BOOL japanese) {
     return romanised.length ? romanised : nil;
 }
 
+// How long a text is without its spaces.
+static NSUInteger lettersIn(NSString *text) {
+    NSUInteger count = 0;
+    for (NSUInteger i = 0; i < text.length; i++) count += ![NSCharacterSet.whitespaceCharacterSet characterIsMember:[text characterAtIndex:i]];
+    return count;
+}
+
+// The Latin words of a line whose own words the source timed take those times: each starts and ends where its letters fall
+// among the own words' readings, counted along the line. The words can be cut elsewhere (Japanese is written a syllable at a
+// time and read by the word), so one can start inside another. NO, nothing set, for a line with no letters to count.
+static BOOL takeTimes(SGKaraokeLine *latin, SGKaraokeLine *own, BOOL japanese) {
+    NSUInteger count = own.words.count, total = 0, letters = 0;
+    for (SGKaraokeWord *word in latin.words) letters += lettersIn(word.text);
+    NSUInteger *ends = calloc(count + 1, sizeof(NSUInteger));   // the letters read by the end of each own word
+    for (NSUInteger i = 0; i < count; i++) ends[i] = total += lettersIn(SGLyricsRomanised(own.words[i].text, japanese) ?: own.words[i].text);
+    if (!total || !letters) {
+        free(ends);
+        return NO;
+    }
+    // Counted in letters times letters, so a line read the same whole as word by word starts each word to the dot.
+    NSUInteger at = 0, i = 0;
+    for (SGKaraokeWord *word in latin.words) {
+        NSUInteger from = at * total, to = (at += lettersIn(word.text)) * total;
+        while (i + 1 < count && ends[i] * letters <= from) i++;
+        NSUInteger k = i;
+        while (k + 1 < count && ends[k] * letters < to) k++;
+        NSInteger (^within)(NSUInteger, NSUInteger) = ^NSInteger(NSUInteger index, NSUInteger place) {
+            SGKaraokeWord *sung = own.words[index];
+            NSUInteger opens = (index ? ends[index - 1] : 0) * letters, closes = ends[index] * letters;
+            double share = closes > opens ? MIN(1, MAX(0, ((double)place - opens) / (closes - opens))) : 0;
+            return sung.start + (NSInteger)llround((sung.end - sung.start) * share);
+        };
+        word.start = within(i, from);
+        word.end = MAX(word.start, within(k, to));
+    }
+    free(ends);
+    latin.start = own.start;
+    latin.end = own.end;
+    latin.timing = SGKaraokeTimingWords;
+    return YES;
+}
+
 static char kRomanisedLineKey;
 
 SGKaraokeLine *SGLyricsRomanisedLine(SGKaraokeLine *line, BOOL japanese) {
@@ -115,7 +157,8 @@ SGKaraokeLine *SGLyricsRomanisedLine(SGKaraokeLine *line, BOOL japanese) {
                 NSInteger start = line.start;
                 NSInteger end = line.end > line.start ? line.end : line.start + 3000;
                 romanised = SGKaraokeEstimatedLines(@[@(start), @(end)], @[romanisedText, @""]).firstObject;
-                if (romanised && line.end > start) {
+                BOOL timed = romanised && line.timing == SGKaraokeTimingWords && takeTimes(romanised, line, japanese);
+                if (romanised && !timed && line.end > start) {
                     NSInteger targetSpan = line.end - start;
                     NSInteger genSpan = romanised.end - start;
                     if (genSpan > 0 && genSpan != targetSpan) {

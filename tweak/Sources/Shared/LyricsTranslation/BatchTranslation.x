@@ -448,8 +448,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
             };
 
             if (engine == SGBatchTranslationEngineAI) {
-                NSUInteger batchSize = SGLyricsBatchSize();
-                if (batchSize == 0) batchSize = total;
+                NSUInteger batchSize = MIN(SGLyricsBatchRequestSize(), total);
 
                 NSMutableArray<NSArray<SGBatchCandidateSong *> *> *chunks = [NSMutableArray array];
                 for (NSUInteger i = 0; i < total; i += batchSize) {
@@ -537,9 +536,10 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                             }
                         }
                         if (error) lastError = error;
-                        // Some songs missing ends nothing. A batch with none at all can be its own songs' fault (a filter, a length
+                        // A key turned down or no connection ends the run, also with some of the batch's songs done. Some songs
+                        // missing ends nothing. A batch with none at all can be its own songs' fault (a filter, a length
                         // limit), so the next one is still asked, but not a third: each is paid for.
-                        if (!results.count && (everyBatch || lastEmpty)) {
+                        if (everyBatch || (!results.count && lastEmpty)) {
                             ended(error ?: @"Could not read reply", nil);
                             processChunk = nil;
                             return;
@@ -625,7 +625,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
     _icon.tintColor = [UIColor colorWithWhite:1 alpha:0.65];
     _icon.contentMode = UIViewContentModeScaleAspectFit;
 
-    _chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    _chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.forward"]];
     _chevron.tintColor = [UIColor colorWithWhite:1 alpha:0.35];
     _chevron.contentMode = UIViewContentModeScaleAspectFit;
 
@@ -644,6 +644,12 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
     _icon.frame = CGRectMake(16, (h - 24) / 2, 24, 24);
     _chevron.frame = CGRectMake(MAX(0, w - 32), (h - 16) / 2, 16, 16);
     _title.frame = CGRectMake(56, 0, MAX(0, w - 96), h);
+    if (self.effectiveUserInterfaceLayoutDirection != UIUserInterfaceLayoutDirectionRightToLeft) return;
+    for (UIView *view in @[_icon, _chevron, _title]) {
+        CGRect frame = view.frame;
+        frame.origin.x = w - CGRectGetMaxX(frame);
+        view.frame = frame;
+    }
 }
 
 - (void)setHighlighted:(BOOL)highlighted {

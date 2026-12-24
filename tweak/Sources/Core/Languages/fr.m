@@ -1156,6 +1156,7 @@ const char *const SGLanguage_fr[] = {
     "Tap to feel Music Haptics", "Touche pour sentir l'haptique musicale",
     "Tap to read the release on GitHub", "Touche pour lire la version sur GitHub",
     "Tap to turn it on in Settings", "Touche pour l'activer dans Réglages",
+    "Turned off in iOS Settings", "Désactivée dans les réglages iOS",
     "Teach your gestures", "Apprendre tes gestes",
     "Teaching sets how big a move counts from five of your own. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.", "L'apprentissage détermine l'amplitude d'un mouvement à partir de cinq des tiens. La sensibilité l'ajuste pour les deux. Essayer ne fait rien à la musique, donc tu peux régler pendant qu'un titre joue.",
     "Teal", "Turquoise",

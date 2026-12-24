@@ -41,6 +41,7 @@ static NSMutableSet<NSString *> *sg_requested;
 // and leaves them asked for, so no second request runs beside the first.
 static NSMutableSet<NSString *> *sg_asking;
 static NSMutableDictionary<NSString *, NSNumber *> *sg_losses;   // requests lost in a row, by track
+static NSMutableDictionary<NSString *, NSNumber *> *sg_pauses;   // the number of the pause each track waits out, by track
 static NSMutableDictionary<NSString *, NSNumber *> *sg_nothingAt;   // when a look ended so (kNothingPause), by track
 static NSMutableSet<NSString *> *sg_looking;   // asked of the sources or spclient right now (SGKaraokeLooking)
 static NSMutableSet<NSString *> *sg_askAfter;  // of those, the ones SGKaraokeAskAgain asked again, once the look ends
@@ -250,13 +251,17 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) {
 }
 
 // Main queue only. The track stays asked for through the pause, so the readers asking on every tick
-// send nothing until it is over.
+// send nothing until it is over. One asked for again meanwhile has a new request out, which this pause leaves alone.
 static void askAgainLater(NSString *trackID, NSTimeInterval most) {
     NSUInteger losses = sg_losses[trackID].unsignedIntegerValue;
     sg_losses[trackID] = @(losses + 1);
     NSTimeInterval pause = MIN(kRetryPause * pow(2, losses), most);
     SGLog(@"karaoke: lyrics for %@ not answered, may ask again in %.0fs", trackID, pause);
+    static NSUInteger number;
+    NSNumber *own = sg_pauses[trackID] = @(++number);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pause * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (![sg_pauses[trackID] isEqual:own]) return;
+        [sg_pauses removeObjectForKey:trackID];
         [sg_asking removeObject:trackID];
         [sg_requested removeObject:trackID];
     });
@@ -381,6 +386,7 @@ void SGKaraokeAskAgain(NSString *trackID) {
     [sg_requested removeObject:trackID];
     [sg_asking removeObject:trackID];
     [sg_losses removeObjectForKey:trackID];
+    [sg_pauses removeObjectForKey:trackID];
     if ([trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestLyrics(trackID);
     announce(trackID);
 }
@@ -388,7 +394,9 @@ void SGKaraokeAskAgain(NSString *trackID) {
 void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {
     // EeveeSpotify's answers to Spotify's own requests cannot be asked for from here, so their lines stay.
     if (SGLyricsStandAsideForEevee()) return;
-    for (NSString *trackID in sg_lyrics.allKeys) {
+    for (NSString *trackID in [sg_requested setByAddingObjectsFromArray:sg_lyrics.allKeys]) {
+        // A track that had none stays asked for while the sources' "no lyrics" stands.
+        if (!sg_lyrics[trackID] && SGLyricsKeptAnswer(trackID) && ![sg_looking containsObject:trackID]) continue;
         // A walk under way has just been started over (SGLyricsDropKept), and its answer comes here by itself.
         if ([but containsObject:trackID] || ([sg_looking containsObject:trackID] && SGLyricsFetching(trackID))) continue;
         SGKaraokeAskAgain(trackID);
@@ -824,6 +832,7 @@ static void askForPlaying(void) {
     sg_requested = [NSMutableSet set];
     sg_asking = [NSMutableSet set];
     sg_losses = [NSMutableDictionary dictionary];
+    sg_pauses = [NSMutableDictionary dictionary];
     sg_nothingAt = [NSMutableDictionary dictionary];
     sg_looking = [NSMutableSet set];
     sg_askAfter = [NSMutableSet set];
@@ -846,6 +855,7 @@ static void askForPlaying(void) {
             [sg_requested removeObject:track];
             [sg_asking removeObject:track];
             [sg_losses removeObjectForKey:track];
+            [sg_pauses removeObjectForKey:track];
         }
         NSString *playing = SGKaraokePlayingTrack();
         if (!SGLocalFileIs(playing)) return;

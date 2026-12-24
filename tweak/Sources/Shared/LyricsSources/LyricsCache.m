@@ -455,7 +455,6 @@ SGModRow *SGSavedLyricsRow(void) {
             message:SGL(@"Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGLyricsCacheDelete(nil);
-            SGLyricsDropNone();
             SGLyricsForgetChoices();
             SGLog(@"lyrics: saved lyrics deleted");
         }]];

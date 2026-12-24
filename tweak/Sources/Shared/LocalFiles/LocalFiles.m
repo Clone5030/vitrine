@@ -29,6 +29,13 @@ static NSDictionary<NSString *, NSDictionary *> *allEdits(void) {
             NSDictionary *edit = stored[uri];
             BOOL fits = [edit isKindOfClass:NSDictionary.class];
             for (NSString *field in fits ? edit : nil) fits = fits && ([field isEqualToString:@"number"] || [edit[field] isKindOfClass:NSString.class]);
+            // Settings brought to another install name a cover that stayed behind: the file's own shows again.
+            if (fits && edit[@"cover"] && ![NSFileManager.defaultManager fileExistsAtPath:SGLocalFileCoverPath(edit) ?: @""]) {
+                NSMutableDictionary *rest = [edit mutableCopy];
+                [rest removeObjectForKey:@"cover"];
+                stored[uri] = rest;
+                fits = rest.count > 0;
+            }
             if (!fits) [stored removeObjectForKey:uri];
         }
         os_unfair_lock_lock(&sg_lock);

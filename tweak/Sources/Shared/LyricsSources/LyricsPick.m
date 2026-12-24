@@ -236,7 +236,11 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
 }
 
 void SGLyricsForgetChoices(void) {
-    for (NSString *trackID in sg_chosen.allKeys) SGLyricsChooseAutomatic(trackID);
+    for (NSString *trackID in sg_chosen.allKeys) {
+        SGLyricsForgetChoice(trackID);
+        SGLyricsRestoreKept(trackID, nil);
+    }
+    SGLyricsAskEverythingAgain();
 }
 
 void SGLyricsFetchAgain(NSString *trackID) {
@@ -268,6 +272,11 @@ static void askUnpickedAgain(void) {
     if (playing && ![picked containsObject:playing]) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:playing];
     }
+}
+
+void SGLyricsAskEverythingAgain(void) {
+    SGLyricsDropNone();
+    askUnpickedAgain();
 }
 
 void SGLyricsWordTimingChanged(void) {

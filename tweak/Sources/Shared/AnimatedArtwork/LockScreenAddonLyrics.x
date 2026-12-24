@@ -259,7 +259,10 @@ static void follow(SPTPlayerState *state) {
             BOOL now = wanted();
             BOOL turnedOn = now && !sg_wasWanted;
             sg_wasWanted = now;
-            if (!now) return;
+            if (!now) {
+                keepClock(NO);
+                return;
+            }
             if (turnedOn) {
                 sg_track = nil;
                 follow(SGPlayerState());

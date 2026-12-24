@@ -44,6 +44,22 @@ struct Harness {
         _ = try? await SGSleepTimerIntent(.endOfAlbum).perform()
         check(SGHarnessLastAction == "timer:album", "end of album posts \(String(describing: SGHarnessLastAction))")
 
+        // The card's taps wait for the player as well.
+        SGHarnessPosts = 0
+        _ = try? await SGPlayQueuedTrackIntent("spotify:track:a").perform()
+        check(SGHarnessPosts == 2 && SGHarnessLastAction == "spotify:track:a", "a track up next is asked for until it plays (\(SGHarnessPosts) posts)")
+        _ = try? await SGLiveActivityActionIntent("toggle").perform()
+        check(SGHarnessPosts == 4 && SGHarnessLastAction == "toggle", "and so is a button of the card (\(SGHarnessPosts) posts)")
+
+        // Of two taps that wait, only the second is acted on.
+        SGHarnessPosts = 0
+        SGHarnessCardWaits = 6
+        let first = Task { _ = try? await SGLiveActivityActionIntent("next").perform() }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        _ = try? await SGLiveActivityActionIntent("toggle").perform()
+        await first.value
+        check(SGHarnessCardDone.hasSuffix("toggle") && !SGHarnessCardDone.contains("next"), "a second tap takes the place of one that waits")
+
         // The DJ looks for songs for longer than the others take, and is asked with one id for all of it.
         SGHarnessPosts = 0
         do {

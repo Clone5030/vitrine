@@ -34,6 +34,8 @@ NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void);
 
 NSString *SGLyricsBatchPromptTemplate(void);
 NSUInteger SGLyricsBatchSize(void);
+// The most songs to send in one request: the setting's, or fewer when the provider's reply would be cut. NSUIntegerMax for all.
+NSUInteger SGLyricsBatchRequestSize(void);
 BOOL SGLyricsBatchSkipSaved(void);
 
 // Who made a translation: an AI provider's id with its model, or one of the two on the iPhone. A translation

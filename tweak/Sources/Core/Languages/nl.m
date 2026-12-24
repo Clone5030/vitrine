@@ -1156,6 +1156,7 @@ const char *const SGLanguage_nl[] = {
     "Tap to feel Music Haptics", "Tik om Muziekhaptiek te voelen",
     "Tap to read the release on GitHub", "Tik om de release op GitHub te lezen",
     "Tap to turn it on in Settings", "Tik om het aan te zetten in Instellingen",
+    "Turned off in iOS Settings", "Uitgeschakeld in iOS-instellingen",
     "Teach your gestures", "Leer je gebaren aan",
     "Teaching sets how big a move counts from five of your own. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.", "Aanleren stelt in hoe groot een beweging moet zijn om te tellen, uit vijf van je eigen. Gevoeligheid schaalt dat voor beide. Probeer doet niets met de muziek, dus je kunt afstellen terwijl een nummer speelt.",
     "Teal", "Groenblauw",

@@ -1157,6 +1157,7 @@ const char *const SGLanguage_ru[] = {
     "Tap to feel Music Haptics", "Нажмите, чтобы проверить тактильные сигналы музыки",
     "Tap to read the release on GitHub", "Нажмите, чтобы открыть описание релиза на GitHub",
     "Tap to turn it on in Settings", "Нажмите, чтобы включить в Настройках",
+    "Turned off in iOS Settings", "Выключено в Настройках iOS",
     "Teach your gestures", "Калибровка жестов",
     "Teaching sets how big a move counts from five of your own. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.", "Калибровка определяет порог срабатывания по пяти вашим движениям. «Чувствительность» масштабирует этот порог для обоих жестов. В режиме «Проверить» музыка не ставится на паузу и не переключается, чтобы вы могли спокойно настроить отклик.",
     "Teal", "Бирюзовый",

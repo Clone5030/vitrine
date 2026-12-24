@@ -164,8 +164,9 @@ void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
     if (!sg_playing) sg_playing = [NSMutableArray array];
     [sg_playing addObject:track.trackTitle];
 }
-// The sources are sure of "none" for the song named so, and could not say for any other.
-id SGLyricsKeptAnswer(NSString *track) { return [track isEqualToString:@"surely none"] ? NSNull.null : nil; }
+// The sources are sure of "none" for the songs named so, until they let that go, and could not say for any other.
+static BOOL sg_noneLetGo;
+id SGLyricsKeptAnswer(NSString *track) { return !sg_noneLetGo && [track hasPrefix:@"surely none"] ? NSNull.null : nil; }
 void SGLyricsRestoreKept(NSString *track, id kept) {}
 void SGLyricsCacheDropNone(NSString *track) {}
 BOOL SGLyricsFetching(NSString *track) { return NO; }
@@ -327,6 +328,23 @@ static void checkAskAll(void) {
     pass(0.3);   // no other look follows
     check(sg_asked == 1 && SGKaraokeLinesForTrack(@"now") && SGKaraokeLinesForTrack(@"now") != before && !SGKaraokeLinesForTrack(@"other"),
           [NSString stringWithFormat:@"and the song playing alone is asked for again: %ld looks", (long)sg_asked]);
+
+    // One found to have none is asked for again only once the sources let that answer go, as their order changes.
+    sg_spotifyHasNone = YES;
+    sg_answer = nil;
+    SGKaraokeRequestLyrics(@"surely none, too");
+    pass(1);
+    sg_asked = 0;
+    SGKaraokeAskAllAgain(nil);
+    SGKaraokeRequestLyrics(@"surely none, too");
+    check(sg_asked == 1, [NSString stringWithFormat:@"a song without lyrics stays so while the sources say it: %ld looks", (long)sg_asked]);
+    sg_noneLetGo = YES;
+    pass(1);
+    sg_asked = 0;
+    SGKaraokeAskAllAgain(nil);
+    SGKaraokeRequestLyrics(@"surely none, too");
+    check(sg_asked == 2, [NSString stringWithFormat:@"and is asked for again once they do not: %ld looks", (long)sg_asked]);
+    sg_noneLetGo = sg_spotifyHasNone = NO;
 }
 
 int main(void) {

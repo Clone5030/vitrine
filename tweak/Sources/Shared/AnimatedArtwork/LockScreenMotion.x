@@ -70,12 +70,19 @@ static UIImage *filled(UIImage *image, CGSize size) {
     }];
 }
 
+// Under Moving artwork with lyrics: the clip found for the track, and whether LyricsArtwork.x asked for it
+// plain (the track has no synced lines) and it shows so.
+static NSURL *sg_lyricsFile;
+static BOOL sg_plain, sg_plainShown;
+
 API_AVAILABLE(ios(26.0))
 static void show(NSURL *file) {
     NSUInteger walk = sg_walk;
     NSString *title = sg_title;
     SGMotionPoster(file, ^(UIImage *poster) {
         if (!poster || poster.size.height <= 0 || walk != sg_walk) return;
+        // Taken off for the lyrics while the poster was made.
+        if (sg_choice == SGLockArtworkMotionLyrics && !sg_plainShown) return;
         CGFloat ratio;
         NSString *key = keyFor(poster.size, &ratio);
         if (!key) {
@@ -105,11 +112,6 @@ static void show(NSURL *file) {
               ratio == 1 ? @"1:1" : @"3:4", fits ? @"" : @", cut to fit");
     });
 }
-
-// Under Moving artwork with lyrics: the clip found for the track, and whether LyricsArtwork.x asked for it
-// plain (the track has no synced lines) and it shows so.
-static NSURL *sg_lyricsFile;
-static BOOL sg_plain, sg_plainShown;
 
 void SGLockMotionShowPlain(BOOL plain) {
     if (@available(iOS 26.0, *)) {

@@ -336,11 +336,17 @@ NSArray<NSString *> *SGLyricsOrder(void) {
     return order;
 }
 
+@class SGLyricsAsked;
+static SGLRU<NSString *, SGLyricsAsked *> *sg_askedAs;   // by track, of its newest walk
+
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {
     // The order is read as each song's lyrics are asked for, but whether any source is on is read at launch: the hooks
     // on Spotify's lyrics requests go in only then (LyricsHook.x).
     SGRestartWillChange(SGKeyLyricsProviders, ^id { return @(SGLyricsOrder().count > 0); });
+    NSArray<NSString *> *before = SGLyricsOrder();
     [NSUserDefaults.standardUserDefaults setObject:keys ?: @[] forKey:SGKeyLyricsProviders];
+    // What the sources answered in the old order is asked for again in the new one, a song they had nothing for too.
+    if (sg_askedAs.count && ![SGLyricsOrder() isEqualToArray:before]) SGLyricsAskEverythingAgain();
 }
 
 // With EeveeSpotify injected, its own lyrics answer Spotify's requests and the mod's stand aside: two
@@ -356,15 +362,13 @@ BOOL SGLyricsEnabled(void) {
 // request often lands a beat before the player moves on to its track, and comparing then left the
 // query nameless. A track the player has not reported starts with nothing, and the first source
 // that matches by id fills the rest in.
-// Main queue. Small: a name is only needed until the track's walk has started.
-static NSCache<NSString *, NSArray<NSString *> *> *sg_names;
+// Main queue. Small: a name is only needed until the track's walk has started. Not an NSCache, which iOS empties when
+// Spotify goes to the background, with songs of a playlist still waiting for their walk.
+static SGLRU<NSString *, NSArray<NSString *> *> *sg_names;
 
 void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist) {
     if (!trackID.length || !title.length || !artist.length) return;
-    if (!sg_names) {
-        sg_names = [NSCache new];
-        sg_names.countLimit = 64;
-    }
+    if (!sg_names) sg_names = [[SGLRU alloc] initWithLimit:64];
     [sg_names setObject:@[title, artist] forKey:trackID];
 }
 
@@ -432,8 +436,6 @@ static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableSet<NSString *> *sg_missing;
 static _Atomic uint64_t sg_missingEpoch = 1;
 static SGLRU<NSString *, NSString *> *sg_credits;
-@class SGLyricsAsked;
-static SGLRU<NSString *, SGLyricsAsked *> *sg_askedAs;   // by track, of its newest walk
 // Spotify's own has_lyrics per track, as its metadata said. The player's metadata is read many
 // times a second while a list scrolls, so a value already noted costs one lookup and no write. A dictionary, not
 // an NSCache: the metadata hook notes a track again only after SGLyricsNotesEmptied, which a silent

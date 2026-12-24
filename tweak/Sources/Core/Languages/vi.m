@@ -1156,6 +1156,7 @@ const char *const SGLanguage_vi[] = {
     "Tap to feel Music Haptics", "Chạm để cảm nhận Haptic nhạc",
     "Tap to read the release on GitHub", "Chạm để đọc bản phát hành trên GitHub",
     "Tap to turn it on in Settings", "Chạm để bật trong Cài đặt",
+    "Turned off in iOS Settings", "Đã tắt trong Cài đặt iOS",
     "Teach your gestures", "Dạy cử chỉ của bạn",
     "Teaching sets how big a move counts from five of your own. Sensitivity scales that for both. Try it does nothing to the music, so you can tune it while a song plays.", "Dạy cử chỉ đặt cỡ cử động được tính từ năm lần của chính bạn. Độ nhạy điều chỉnh mức đó cho cả hai. Thử không ảnh hưởng đến nhạc, nên bạn có thể tinh chỉnh khi bài đang phát.",
     "Teal", "Xanh mòng két",

@@ -189,6 +189,12 @@ int main(int argc, const char *argv[]) {
         CHECK(!readReply(@"{\"error\":{}}", 429, 2, &problem) && [problem containsString:@"limit"]);
         CHECK(!readReply(@"{}", 200, 2, &problem) && [problem containsString:@"could not be read"]);
         // Gemini's errors name Gemini; a request that never arrived is not the key's fault.
+        // The alert's title names the fault, not the settings page the reason ends with.
+        NSDictionary<NSNumber *, NSString *> *titles = @{@401: @"Invalid API Key", @404: @"Model Unavailable", @429: @"Rate Limit Exceeded", @503: @"Service Busy", @500: @"Service Busy"};
+        for (NSNumber *status in titles) {
+            SGAITranslationsIn(@"gemini", nil, status.integerValue, nil, 2, &problem);
+            CHECK([SGLyricsErrorTitle(problem) isEqualToString:titles[status]]);
+        }
         CHECK(!SGAITranslationsIn(@"gemini", nil, 0, [NSError errorWithDomain:NSURLErrorDomain code:-1009 userInfo:nil], 2, &problem)
               && [problem isEqualToString:@"Gemini could not be reached."]);
 
@@ -285,6 +291,13 @@ int main(int argc, const char *argv[]) {
         save(song(@"a green lamp", @"a gr**n lamp"));
         NSArray<SGKaraokeLine *> *starred = song(@"a gr**n lamp", nil);
         SGLyricsSyncSavedTranslation(@"vitrineharness", @"fr", starred);
+        // A line still in the language chosen before takes this one's; one the source translated keeps the source's.
+        NSArray<SGKaraokeLine *> *before = song(@"a green lamp", @"a green lamp");
+        before[0].translation = @"eine grüne Lampe";
+        before[0].translationMade = YES;
+        before[1].translation = @"une lampe de la source";
+        SGLyricsSyncSavedTranslation(@"vitrineharness", @"fr", before);
+        CHECK([before[0].translation isEqualToString:@"une lampe verte"] && [before[1].translation isEqualToString:@"une lampe de la source"]);
         forget();
         CHECK(kept);
         CHECK([starred[0].translation isEqualToString:@"une lampe verte"]);

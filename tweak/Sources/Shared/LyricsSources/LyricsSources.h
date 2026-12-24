@@ -348,7 +348,8 @@ void SGLyricsNoteOrderChoice(NSString *trackID, SGLyricsResult *lyrics);
 void SGLyricsDropChoice(NSString *trackID, NSString *key);
 // A walk read the pick from disk.
 void SGLyricsTakeChoice(NSString *trackID, NSString *key);
-// The pick goes for good, on disk too, with nothing asked or shown; and every pick back to Automatic, as saved lyrics are deleted.
+// The pick goes for good, on disk too, with nothing asked or shown; and every pick, and the lyrics kept in memory with
+// them, asked for again as they come up (SGLyricsAskEverythingAgain), as saved lyrics are deleted.
 void SGLyricsForgetChoice(NSString *trackID);
 void SGLyricsForgetChoices(void);
 extern NSNotificationName const SGLyricsSourceChosenNotification;
@@ -377,6 +378,8 @@ void SGLyricsFetchAgain(NSString *trackID);
 // the user picked, and the song playing is asked for again. Main queue.
 void SGLyricsWordTimingChanged(void);
 void SGLyricsTranslationLanguageChanged(void);
+// The same as the sources' order changes, with the songs no source had lyrics for too.
+void SGLyricsAskEverythingAgain(void);
 void SGMusixmatchForget(NSString *trackID);
 void SGSpicyLyricsForget(NSString *trackID);   // nil forgets every track's
 

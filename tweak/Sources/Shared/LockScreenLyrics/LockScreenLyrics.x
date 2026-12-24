@@ -263,7 +263,8 @@ static void lookNow(void) {
 
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
-    if (sg_resending) {
+    // The timer's own write, on main. Spotify can set the info from another thread in that moment.
+    if (NSThread.isMainThread && sg_resending) {
         %orig;
         return;
     }

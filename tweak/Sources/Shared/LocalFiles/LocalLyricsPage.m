@@ -28,7 +28,7 @@ static NSString *titleOf(NSString *uri) {
     return [title isKindOfClass:NSString.class] && title.length ? title : nil;
 }
 
-@interface SGImportedLRCFilesPage : SGPage <UIDocumentPickerDelegate>
+@interface SGImportedLRCFilesPage : SGPage <UIDocumentPickerDelegate, SGPlayerStateObserver>
 @end
 
 @implementation SGImportedLRCFilesPage {
@@ -36,6 +36,7 @@ static NSString *titleOf(NSString *uri) {
     UIView *_footer;
     // The song playing when Files opened for Import for current track, nil for Import lyrics…, and its title.
     NSString *_linkTo, *_linkTitle;
+    NSString *_playing;   // the song Import for current track names
 }
 
 - (instancetype)init {
@@ -56,6 +57,14 @@ static NSString *importInfo(void) {
     [super viewDidLoad];
     _footer = SGNote(@"Import for current track comes before every source. Swipe left on a file to delete it.");
     self.tableView.tableFooterView = _footer;
+    SGAddPlayerStateObserver(self);
+}
+
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    NSString *uri = playingTrack();
+    if (uri == _playing || [uri isEqualToString:_playing] || !self.viewIfLoaded.window) return;
+    _playing = uri;
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:1] withRowAnimation:UITableViewRowAnimationNone];
 }
 
 - (void)viewWillLayoutSubviews {
@@ -71,6 +80,7 @@ static NSString *importInfo(void) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     _files = SGImportedLRCFiles();
+    _playing = playingTrack();
     [self.tableView reloadData];
 }
 
