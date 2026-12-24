@@ -13,6 +13,7 @@ static const CGFloat kTop = 11, kSide = 16, kSubtitleGap = 3, kGap = 10, kCardGa
 static const CGFloat kRing = 5;                          // from a picture's edge to the ring's outer edge
 static const CGFloat kWidest = 96, kScrolledWidth = 72;  // a picture's width: the most, and in a row of five or more
 static const CGFloat kIcon = 64;                         // an app icon's side
+static const CGFloat kPreviewSide = 12, kValueGap = 8;
 
 static UIFont *nameFont(SGModRow *row) { return SGTitleFont(); }
 
@@ -35,14 +36,30 @@ static CGFloat columnWidth(NSString *name, UIFont *font, CGSize picture) {
     return width;
 }
 
+static NSString *valueOf(SGModRow *row) { return row.value ? row.value() : nil; }
+
 static NSString *subtitleOf(SGModRow *row) {
+    // At the accessibility sizes the value leaves the title's line for the line under it.
+    if (row.value && SGAccessibilityTextSize()) return valueOf(row);
     return row.subtitleTranslated ? row.subtitle : SGL(row.subtitle);
+}
+
+// The room the value takes at the end of the title's line.
+static CGFloat valueWidth(SGModRow *row, CGFloat across) {
+    NSString *value = SGAccessibilityTextSize() ? nil : valueOf(row);
+    if (!value.length) return 0;
+    return MIN(ceil([value sizeWithAttributes:@{NSFontAttributeName: SGTitleFont()}].width), floor(across * 0.65));
+}
+
+static CGFloat previewHeight(SGModRow *row, CGFloat width) {
+    return row.preview ? [row.preview sizeThatFits:CGSizeMake(width - 2 * kPreviewSide, 0)].height : 0;
 }
 
 // The title over the subtitle; no height without text.
 static void headFrames(SGModRow *row, CGFloat width, CGRect *title, CGRect *subtitle) {
     CGFloat across = width - 2 * kSide, height = SGTextHeight(subtitleOf(row), SGSubtitleFont(), across);
-    *title = CGRectMake(kSide, kTop, across, SGTextHeight(SGL(row.title), SGTitleFont(), across));
+    CGFloat taken = valueWidth(row, across), titleWidth = across - (taken ? taken + kValueGap : 0);
+    *title = CGRectMake(kSide, kTop, titleWidth, SGTextHeight(SGL(row.title), SGTitleFont(), titleWidth));
     *subtitle = CGRectMake(kSide, CGRectGetMaxY(*title) + (height ? kSubtitleGap : 0), across, height);
 }
 
@@ -69,6 +86,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 @property (nonatomic, readonly) UILabel *name;
 @property (nonatomic) CGFloat corner;   // of the picture, as a part of its width
 @property (nonatomic, copy) NSString *drawing;   // the key of the slow picture asked for
+@property (nonatomic, copy) void (^remove)(void);   // Delete on a long press, for a card that can go
 @end
 
 @implementation SGPictureCard
@@ -94,6 +112,17 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     }
     self.isAccessibilityElement = YES;
     return self;
+}
+
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)location {
+    void (^remove)(void) = self.remove;
+    if (!remove) return nil;
+    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+        UIAction *delete = [UIAction actionWithTitle:SGL(@"Delete") image:[UIImage systemImageNamed:@"trash"] identifier:nil
+                                             handler:^(UIAction *action) { remove(); }];
+        delete.attributes = UIMenuElementAttributesDestructive;
+        return [UIMenu menuWithChildren:@[delete]];
+    }];
 }
 
 - (void)setHighlighted:(BOOL)highlighted {
@@ -132,7 +161,8 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 
 @implementation SGPictureCell {
     SGModRow *_row;
-    UILabel *_title, *_subtitle, *_note;
+    UILabel *_title, *_value, *_subtitle, *_note;
+    UIView *_preview;
     SGPictureStrip *_strip;
     NSMutableArray<SGPictureCard *> *_cards;
     NSString *_state;   // the row's pictureState the cards are drawn for
@@ -149,7 +179,8 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     CGSize picture = pictureSize(row, width);
     CGRect title, subtitle;
     headFrames(row, width, &title, &subtitle);
-    return CGRectGetMaxY(subtitle) + kGap + picture.height + 2 * kRing + kNameGap + namesHeight(row, picture) + noteRoom(row, width) + kBottom;
+    CGFloat preview = previewHeight(row, width);
+    return CGRectGetMaxY(subtitle) + (preview ? kGap + preview : 0) + kGap + picture.height + 2 * kRing + kNameGap + namesHeight(row, picture) + noteRoom(row, width) + kBottom;
 }
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
@@ -159,6 +190,8 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     _title = [UILabel new];
     _title.textColor = UIColor.whiteColor;
     _title.numberOfLines = 0;
+    _value = [UILabel new];
+    _value.textColor = SGGrey();
     _subtitle = [UILabel new];
     _subtitle.textColor = SGGrey();
     _subtitle.numberOfLines = 0;
@@ -169,7 +202,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     _strip.showsHorizontalScrollIndicator = NO;
     _strip.scrollsToTop = NO;
     _cards = [NSMutableArray array];
-    for (UIView *view in @[_title, _subtitle, _strip, _note]) [self.contentView addSubview:view];
+    for (UIView *view in @[_title, _value, _subtitle, _strip, _note]) [self.contentView addSubview:view];
     return self;
 }
 
@@ -179,6 +212,12 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     _title.text = SGL(row.title);
     _subtitle.font = SGSubtitleFont();
     _subtitle.text = subtitleOf(row);
+    _value.font = SGTitleFont();
+    _value.text = SGAccessibilityTextSize() ? nil : valueOf(row);
+    // A row's preview is one view, which a cell takes over from whichever cell showed it last.
+    if (_preview != row.preview && _preview.superview == self.contentView) [_preview removeFromSuperview];
+    _preview = row.preview;
+    if (_preview) [self.contentView addSubview:_preview];
     _note.font = SGSubtitleFont();
     // A reused cell drops the last row's cards and their pictures.
     [_cards makeObjectsPerformSelector:@selector(removeFromSuperview)];
@@ -195,6 +234,13 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
         card.accessibilityLabel = row.title ? [NSString stringWithFormat:@"%@, %@", SGL(row.title), SGL(choice)] : SGL(choice);
         card.accessibilityTraits = UIAccessibilityTraitButton | (waiting ? UIAccessibilityTraitNotEnabled : 0);
         [card addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];
+        if (row.canDelete && row.canDelete((NSInteger)i)) {
+            void (^remove)(void) = ^{ row.deleteChoice((NSInteger)i); };
+            card.remove = remove;
+            card.contextMenuInteractionEnabled = YES;
+            card.accessibilityCustomActions = @[[[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Delete")
+                actionHandler:^BOOL(UIAccessibilityCustomAction *action) { remove(); return YES; }]];
+        }
         [self->_strip addSubview:card];
         [self->_cards addObject:card];
     }];
@@ -221,10 +267,22 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     headFrames(_row, width, &title, &subtitle);
     _title.frame = title;
     _subtitle.frame = subtitle;
+    CGFloat taken = valueWidth(_row, width - 2 * kSide);
+    BOOL rightToLeft = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _value.frame = CGRectMake(width - kSide - taken, kTop, taken, title.size.height);
+    if (rightToLeft) {
+        _value.frame = CGRectMake(kSide, kTop, taken, title.size.height);
+        _title.frame = CGRectOffset(title, width - 2 * kSide - title.size.width, 0);
+    }
+    CGFloat top = CGRectGetMaxY(subtitle) + kGap, preview = previewHeight(_row, width);
+    if (preview) {
+        _preview.frame = CGRectMake(kPreviewSide, top, width - 2 * kPreviewSide, preview);
+        top += preview + kGap;
+    }
 
     CGSize picture = pictureSize(_row, width);
     CGFloat cardHeight = picture.height + 2 * kRing + kNameGap + namesHeight(_row, picture);
-    _strip.frame = CGRectMake(0, CGRectGetMaxY(subtitle) + kGap, width, cardHeight);
+    _strip.frame = CGRectMake(0, top, width, cardHeight);
     CGFloat total = (_cards.count - 1) * kCardGap;
     for (SGPictureCard *card in _cards) total += columnWidth(card.name.text, card.name.font, picture);
     // Centered while they fit; from the leading edge, to scroll, where they do not.
@@ -278,6 +336,14 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 }
 
 - (void)readSegment {
+    if (_row.value) {
+        NSString *value = valueOf(_row);
+        UILabel *shown = SGAccessibilityTextSize() ? _subtitle : _value;
+        if (![value isEqualToString:shown.text]) {
+            shown.text = value;
+            [self setNeedsLayout];
+        }
+    }
     NSInteger selected = _row.segmentIndex();
     NSArray<NSString *> *notes = _row.choiceNotes;
     NSString *note = selected >= 0 && selected < (NSInteger)notes.count ? SGL(notes[(NSUInteger)selected]) : nil;

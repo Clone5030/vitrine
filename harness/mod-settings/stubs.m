@@ -1,5 +1,7 @@
 // What Mod Settings' main page links to and reads, stood in for: every page is an empty page of its own
 // name, the values beside the chevrons are what a fresh install reads, and the update check does nothing.
+#import "Shared/Fonts/Fonts.h"
+#import "App/SGFontPreview.h"
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
@@ -46,7 +48,7 @@ ROW(SGLyricsTranslationLanguageRow) ROW(SGLyricsWordTimingRow) ROW(SGRLyricsText
 NSArray<SGModRow *> *SGLyricsDelayRows(void) { return @[SGPageRow(@"SGLyricsDelayRows", ^UIViewController *{ return nil; })]; }
 ROW(SGSavedTranslationsRow) ROW(SGTranslateEverySongRow)
 NSArray<SGModRow *> *SGOnDeviceTranslatorRows(void) { return @[SGPageRow(@"SGOnDeviceTranslatorRows", ^UIViewController *{ return nil; })]; }
-NSArray<SGModRow *> *SGAppFontRows(void) { return @[]; }
+SGModSection *SGAppFontSection(UIView<SGFontPreview> *preview) { return SGSection(nil, @[]); }
 NSArray<SGModRow *> *SGNativeAppearanceRows(void) { return @[]; }
 NSArray<SGModRow *> *SGRAppearanceRows(void) { return @[]; }
 NSInteger SGRAccentRGB(void) { return 0x37F200; }
@@ -141,3 +143,8 @@ NSArray<NSDictionary *> *SGNavbarShownTabs(void) { return @[]; }
 NSArray<NSDictionary *> *SGRNavbarShownTabs(void) { return @[]; }
 void SGRefreshTabBar(void) {}
 void SGRRefreshTabBar(void) {}
+
+// The Font card's drawing, which needs the player: the stubbed section has no card to show it.
+@implementation SGFontPreview
+- (void)showFont:(UIFont *(^)(CGFloat size, BOOL bold))make {}
+@end

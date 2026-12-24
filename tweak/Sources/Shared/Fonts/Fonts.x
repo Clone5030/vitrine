@@ -61,6 +61,12 @@ static UIFontDescriptorSystemDesign designOf(SGAppFont font) {
 // The family's upright face nearest the weight, so an italic file in the family never stands in for regular
 // text. Its name is not Spotify's, so the descriptor hook passes it through.
 static UIFont *family(CGFloat size, UIFontWeight weight) {
+    if (sg_font == SGAppFontSpotifyMix) {
+        // By name through Core Text, which answers another font until Spotify has registered its own.
+        NSString *name = weight >= UIFontWeightSemibold ? @"SpotifyMixUI-Bold" : @"SpotifyMixUI-Regular";
+        UIFont *font = CFBridgingRelease(CTFontCreateWithName((__bridge CFStringRef)name, size, NULL));
+        return [font.fontName isEqualToString:name] ? font : nil;
+    }
     if (sg_faces) {
         UIFont *face = [sg_weights objectForKey:@(weight)];
         if (!face) {
@@ -185,7 +191,8 @@ static UIFont *designedCached(UIFont *font, CGFloat size, UIFontWeight weight, N
     UIFont *cached = [sg_made objectForKey:key];
     if (cached) return cached;
     UIFont *made = designed(font);
-    if (made) [sg_made setObject:made forKey:key];
+    // The same font back is one that could not be made yet, so it is asked for again.
+    if (made && made != font) [sg_made setObject:made forKey:key];
     return made;
 }
 
@@ -210,7 +217,7 @@ static UIFont *designedCached(UIFont *font, CGFloat size, UIFontWeight weight, N
 
 SGAppFont SGAppFontChosen(void) {
     NSInteger font = SGInt(SGKeyAppFont, SGAppFontSpotify);
-    return font >= SGAppFontSpotify && font <= SGAppFontFamily ? font : SGAppFontSpotify;
+    return font >= SGAppFontSpotify && font <= SGAppFontSpotifyMix ? font : SGAppFontSpotify;
 }
 
 NSArray<NSString *> *SGAppFontNames(void) {
@@ -251,10 +258,13 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
             sg_font = SGAppFontSpotify;
         }
     }
+    // Spotify Mix in the redesign leaves Spotify's own requests alone and takes the place of the system font, which the
+    // redesign's own text is made of. In the native look it is the default, with nothing to do.
+    BOOL mix = sg_font == SGAppFontSpotifyMix;
     if (sg_font == SGAppFontSpotify && sg_redesigned) sg_font = SGAppFontSystem;
-    if (sg_font == SGAppFontSpotify) return;
+    if (sg_font == SGAppFontSpotify || (mix && !sg_redesigned)) return;
     sg_made = [NSCache new];
-    %init;
-    if (sg_font >= SGAppFontRounded) %init(Designs);
-    SGLog(@"fonts: %@ in place of Spotify's", sg_font == SGAppFontCustom ? @"an imported font" : sg_family ?: SGAppFontNames()[sg_font]);
+    if (!mix) %init;
+    if (mix || sg_font >= SGAppFontRounded) %init(Designs);
+    SGLog(@"fonts: %@ in place of Spotify's", sg_font == SGAppFontCustom ? @"an imported font" : mix ? @"Spotify Mix" : sg_family ?: SGAppFontNames()[sg_font]);
 }

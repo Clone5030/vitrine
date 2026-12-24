@@ -8,7 +8,7 @@
 #define SGKeyAppFontFiles @"spotifyglass.font.files"
 #define SGKeyAppFontName @"spotifyglass.font.name"
 #define SGKeyAppFontFile @"spotifyglass.font.file"
-// The family chosen under More fonts, by its name ("Avenir Next").
+// The family iOS carries that was chosen, by its name ("Avenir Next").
 #define SGKeyAppFontFamily @"spotifyglass.font.family"
 
 typedef NS_ENUM(NSInteger, SGAppFont) {
@@ -19,11 +19,12 @@ typedef NS_ENUM(NSInteger, SGAppFont) {
     SGAppFontMono,      // SF Mono
     SGAppFontCustom,    // the family imported from Files
     SGAppFontFamily,    // a family iOS carries, named by SGKeyAppFontFamily
+    SGAppFontSpotifyMix,   // Spotify's own in the redesign, where the default is San Francisco; natively the default
 };
 
 SGAppFont SGAppFontChosen(void);
 NSArray<NSString *> *SGAppFontNames(void);   // the five built in, by SGAppFont
-NSArray<NSString *> *SGAppFontFamilies(void);   // More fonts: the families this iPhone has of a fixed few
+NSArray<NSString *> *SGAppFontFamilies(void);   // the families this iPhone has of a fixed few, after the built in ones
 // The faces in the imported files, each tied to its file; empty when no file is left.
 NSArray<UIFontDescriptor *> *SGCustomFontFaces(void);
 // The upright face of normal width nearest the weight, so an italic or a condensed file never stands in for plain text.
@@ -34,5 +35,11 @@ void SGRegisterCustomFont(NSSet<NSString *> *taken);
 // The family name the faces share, or nil when they differ, one has none, or there are none.
 NSString *SGFontSingleFamily(NSArray<NSString *> *names);
 
-@class SGModRow;
-NSArray<SGModRow *> *SGAppFontRows(void);   // the Font row, opening the page of choices
+// The drawing over the Font card's choices (App/SGFontPreview.h): a view as tall as its sizeThatFits: says, which sets
+// every line in the font `make` answers for its size and weight.
+@protocol SGFontPreview <NSObject>
+- (void)showFont:(UIFont *(^)(CGFloat size, BOOL bold))make;
+@end
+
+@class SGModSection;
+SGModSection *SGAppFontSection(UIView<SGFontPreview> *preview);   // the Font card: a preview over the choices, and the note on a font of your own

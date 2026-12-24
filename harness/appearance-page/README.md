@@ -1,7 +1,7 @@
 # Appearance page harness
 
 Mod Settings > Appearance as `App/Pages.m` builds it: either look's accent rows (`Native/Appearance/AppearanceSettings.m`,
-`Redesigned/Kit/SGRAppearanceSettings.m`), the Font rows and their import (`Shared/Fonts/FontImport.m`) and the real
+`Redesigned/Kit/SGRAppearanceSettings.m`), the Font card, its preview and its import (`Shared/Fonts/FontImport.m`, `App/SGFontPreview.m`) and the real
 Settings/ framework (the pull-down menu row, the swatch, the color sheet), with `stubs.m` reading the accent and
 font keys the way the Logos files do.
 
@@ -12,7 +12,7 @@ font keys the way the Logos files do.
 
 Make a simulator of your own (`xcrun simctl create`) and address it by UDID. `main.m` lists the setup words
 (`redesign`, `accent=`, `raccent=`, `font=`, `keep`) and the actions: an accent circle tapped, a menu item picked, a row tapped, the
-color sheet moved, confirmed or closed, a font file handed to the import as Files would, and `dump`, which logs the
+color sheet moved, confirmed or closed, a font file handed to the import as Files would (after `card=` on Add font, the card reloads too), `delete=<section>.<row>:<n>` (the card's Delete), and `dump`, which logs the
 stored keys, the color in effect, what the launch would register for the font and what every row reads.
 
 `albums` opens the redesign's Albums page (rows with thumbnails) and `pictures` a page of four and six picture

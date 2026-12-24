@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/AppIcon/AppIcon.h"
+#import "SGFontPreview.h"
 #import "Shared/Fonts/Fonts.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Redesigned/Player/Player.h"
@@ -117,18 +118,17 @@ SGModRow *SGRedesignedUIRow(void) {
     return SGNeedsRestart(SGWithTile(redesign, @"sparkles", SGColorRGB(SGLookTile)));
 }
 
-// The stored look's own rows, then the font, the app icon and the AI badges, which work under either look on any iOS.
+// The stored look's own rows, then the Font card, the app icon and the AI badges, which work under either look on any iOS.
 // Redesigned UI itself leads Mod Settings' main page.
 UIViewController *SGAppearancePage(void) {
-    NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
-    SGModRow *icon = SGAppIconRow();
-    if (icon) [everywhere addObject:icon];
     NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, SGRedesignedUIStored() ? SGRAppearanceRows() : SGNativeAppearanceRows()),
     ] mutableCopy];
     SGModSection *glass = SGRedesignedUIStored() ? SGRGlassSection() : nil;
     if (glass) [sections addObject:glass];
-    [sections addObject:SGSection(nil, everywhere)];
+    [sections addObject:SGAppFontSection([SGFontPreview new])];
+    SGModRow *icon = SGAppIconRow();
+    if (icon) [sections addObject:SGSection(nil, @[icon])];
     [sections addObject:SGSection(nil, @[SGRWithLooks(SGAIBadgesRow(), SGRMiniatureArtists, SGRMiniatureAIBadge)])];
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
 }

@@ -93,6 +93,11 @@ typedef NS_ENUM(NSInteger, SGActionStyle) {
 @property (nonatomic) NSInteger menuFallback;
 // A picture row's (SGPictureRow), with `segments`, `segmentIndex` and `setSegmentIndex`: the drawing on each card.
 @property (nonatomic, copy) UIImage *(^picture)(NSInteger index, CGSize size);
+// A picture row with a `value` shows it at the end of its title's line. `preview` stands between that line and the
+// cards, as tall as its sizeThatFits: says. A card that `canDelete` names offers Delete on a long press.
+@property (nonatomic, strong) UIView *preview;
+@property (nonatomic, copy) BOOL (^canDelete)(NSInteger index);
+@property (nonatomic, copy) void (^deleteChoice)(NSInteger index);
 // A picture row whose pictures are app icons: small squares with a home screen icon's corners, their names in small type.
 @property (nonatomic) BOOL iconPictures;
 // `picture` is slow to draw and safe off the main thread: the page opens at once and each card fills in as it is drawn.

@@ -26,6 +26,7 @@
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Shared/Fonts/Fonts.h"
+#import "App/SGFontPreview.h"
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     if ([root isKindOfClass:kind]) [found addObject:root];
@@ -50,7 +51,7 @@ static NSInteger hex(NSString *text) {
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:@[
         SGSection(nil, @[SGWithSymbol(look, @"sparkles")]),
         SGSection(nil, SGFlag(SGKeyRedesign, NO) ? SGRAppearanceRows() : SGNativeAppearanceRows()),
-        SGSection(nil, SGAppFontRows()),
+        SGAppFontSection([SGFontPreview new]),
     ] footer:nil];
 }
 
@@ -209,14 +210,24 @@ static NSInteger hex(NSString *text) {
     } else if ([verb isEqualToString:@"dismiss"]) {
         [self.nav dismissViewControllerAnimated:YES completion:nil];
     } else if ([verb isEqualToString:@"import"]) {
-        id picker = [NSClassFromString(@"SGFontPicker") new];
+        // After a tap on the card that adds a font, the delegate of the picker it opened, so the card reloads as it does there.
+        UIDocumentPickerViewController *open = (UIDocumentPickerViewController *)self.nav.presentedViewController;
+        id picker = [open isKindOfClass:UIDocumentPickerViewController.class] ? open.delegate : [NSClassFromString(@"SGFontPicker") new];
+        [open dismissViewControllerAnimated:NO completion:nil];
+        NSLog(@"[harness] on screen %@, its delegate %@", open.class, [picker class]);
         NSMutableArray<NSURL *> *urls = [NSMutableArray array];
         for (NSString *path in [value componentsSeparatedByString:@","]) [urls addObject:[NSURL fileURLWithPath:path]];
         [picker documentPicker:[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFont] asCopy:YES] didPickDocumentsAtURLs:urls];
     } else if ([verb isEqualToString:@"delete"]) {
-        UIContextualAction *action = [table.delegate tableView:table trailingSwipeActionsConfigurationForRowAtIndexPath:[self pathFrom:value]].actions.firstObject;
-        NSLog(@"[harness] swipe on %@ offers %@", value, action.title ?: @"nothing");
-        if (action) action.handler(action, [UIView new], ^(BOOL done) {});
+        // The card's Delete, as VoiceOver reaches it; the long press that opens the menu needs a finger.
+        NSArray<NSString *> *at = [value componentsSeparatedByString:@":"];
+        NSMutableArray<UIControl *> *cards = [NSMutableArray array];
+        findViews([table cellForRowAtIndexPath:[self pathFrom:at[0]]].contentView, NSClassFromString(@"SGPictureCard"), cards);
+        NSLog(@"[harness] %lu cards: %@", (unsigned long)cards.count, [[cards valueForKey:@"accessibilityLabel"] componentsJoinedByString:@" / "]);
+        if (at[1].integerValue >= (NSInteger)cards.count) return;
+        UIAccessibilityCustomAction *action = cards[(NSUInteger)at[1].integerValue].accessibilityCustomActions.firstObject;
+        NSLog(@"[harness] card %@ offers %@", value, action.name ?: @"nothing");
+        if (action) action.actionHandler(action);
     } else if ([verb isEqualToString:@"dump"]) {
         NSDictionary *all = NSUserDefaults.standardUserDefaults.dictionaryRepresentation;
         for (NSString *key in [all.allKeys sortedArrayUsingSelector:@selector(compare:)]) {

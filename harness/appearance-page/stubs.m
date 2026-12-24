@@ -1,5 +1,8 @@
 // What the Logos files hold for the page: the accent colors as Accent.x and SGRAccent.x read them, and the
 // font choice as Fonts.x reads it.
+#import "Shared/Player/SGLastTrack.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/ListeningStats/ListeningStats.h"
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Native/Appearance/Appearance.h"
@@ -20,7 +23,7 @@ NSInteger SGRGlassStyle(void) { return SGInt(SGRKeyGlassStyle, 0) == 1 ? 1 : 0; 
 
 SGAppFont SGAppFontChosen(void) {
     NSInteger font = SGInt(SGKeyAppFont, SGAppFontSpotify);
-    return font >= SGAppFontSpotify && font <= SGAppFontFamily ? font : SGAppFontSpotify;
+    return font >= SGAppFontSpotify && font <= SGAppFontSpotifyMix ? font : SGAppFontSpotify;
 }
 
 NSArray<NSString *> *SGAppFontNames(void) {
@@ -33,3 +36,18 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
 
 // Theme/LookPictures.m: the App look row, whose pictures the harness does not draw.
 SGModRow *SGRLookRow(void) { return [SGModRow new]; }
+
+// What the Font card's preview reads of the player and the play log: nothing played, so it draws its made-up songs.
+SGShownTrack *SGShownTrackNow(void) { return nil; }
+void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image)) { done(nil); }
+UIImage *SGPlaceholderArtwork(UIColor *tint) {
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(48, 48)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [tint setFill];
+        UIRectFill(context.format.bounds);
+    }];
+}
+SGPlayLog *SGListeningLog(void) { return nil; }
+SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+BOOL SGRIsBarCompact(UIWindow *window) { return NO; }
+BOOL SGRBarSlim(UIWindow *window) { return YES; }
