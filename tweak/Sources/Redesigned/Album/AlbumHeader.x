@@ -503,6 +503,8 @@ static void *kReadyContext = &kReadyContext;
     }
     _motion.frame = bounds;
     [CATransaction commit];
+    // On an iPad the page widens as the player closes from its side, and the hero reads as off screen until it is laid out.
+    [self listDidScroll];
 }
 
 - (void)playMotionForArtist:(NSString *)artist album:(NSString *)album {
