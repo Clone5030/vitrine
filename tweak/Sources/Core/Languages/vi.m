@@ -2548,5 +2548,6 @@ const char *const SGLanguage_vi[] = {
     "Spotify is not playing this song right now", "Spotify hiện không phát bài hát này",
     "The DJ goes on when a song plays again", "DJ sẽ tiếp tục khi có bài hát phát được trở lại",
     "Press play to try again", "Nhấn phát để thử lại",
+    "Back to {name}", "Quay lại “{name}”",
     0,
 };

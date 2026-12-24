@@ -2548,5 +2548,6 @@ const char *const SGLanguage_fr[] = {
     "Spotify is not playing this song right now", "Spotify ne lit pas ce titre pour le moment",
     "The DJ goes on when a song plays again", "Le DJ reprend dès qu'un titre passe à nouveau",
     "Press play to try again", "Appuie sur lecture pour réessayer",
+    "Back to {name}", "Revenir à « {name} »",
     0,
 };

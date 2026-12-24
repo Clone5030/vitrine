@@ -22,6 +22,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGAlbumPlaces.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Shared/SpotifyPrefs/SpotifyPrefs.h"
@@ -114,6 +115,11 @@ static NSMutableDictionary<NSString *, NSString *> *sFrom;   // a song's source
 static SPTPlayerState *sPlaying;                      // the last state of a session of ours
 static SPTPlayerState *sOn;                           // and of whatever plays
 static NSInteger sAlone;                              // songs that ended by themselves since the listener last touched anything
+static SGPlace *sBack;                                // what the DJ cut off, nil when nothing can go back to it
+static NSString *sBackTo;                             // the album or playlist, nil when its name is not known
+static __weak SPTPlayerState *sLeft;                  // the player's last report for the account before
+static double sBackUntil;                             // when it is offered no longer, in Unix seconds
+static const double kBackFor = 5 * 60;                // the DJ can start by accident, by a hold on a tab or the mini player
 static SGDJSource *sGrows;                            // the radio of a song that the listener showed they want more of: the next set, until it plays
 
 static __weak SPTEsperantoCosmosTransport *sTransport;   // the one that Spotify's own calls about playlists take. Any thread.
@@ -958,6 +964,19 @@ static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString
 
 // A session that plays `songs` first. `done` runs with whether the player was told to.
 static NSUInteger sBegins;
+// Not a session of the DJ's: more sets in the first minutes leave the way back as it is.
+static void keepPlace(SPTPlayerState *state) {
+    if (isOurs(state)) return;
+    // Not a Jam's, where others choose, nor what the account before played: the player keeps its last report.
+    NSString *jam = state.options.modes[@"jam"];
+    sBack = (jam && ![jam isEqualToString:@"off"]) || (state && state == sLeft) ? nil : [SGPlace placeIn:state];
+    sBackUntil = unixNow() + kBackFor;
+    NSString *name = [state.contextMetadata isKindOfClass:NSDictionary.class] ? state.contextMetadata[@"context_description"] : nil;
+    // A song of another album can play in an album, and would name that one.
+    if (!name.length && [state.track.metadata[@"album_uri"] isEqual:sBack.context]) name = state.track.metadata[@"album_title"];
+    sBackTo = name.length ? [name copy] : nil;
+}
+
 static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
     NSUInteger number = ++sBegins;
     [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
@@ -981,6 +1000,7 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
         plain.repeatingContext = plain.repeatingTrack = plain.shufflingContext = @NO;
         SPTPlayOptions *options = [NSClassFromString(@"SPTPlayOptions") new];
         options.playerOptionsOverride = plain;
+        keepPlace(SGPlayerState());
         sPlaying = nil;   // the song a new set cuts off was not skipped
         sSkips = 0;
         // Not when nothing of the kind asked for was left, and the set is another kind's.
@@ -1277,6 +1297,8 @@ void SGDJAccountTurned(void) {
     if (!another) return;
     sSources = nil;   // its mixes, Liked Songs and artists
     sOn = nil;
+    sBack = nil;
+    sLeft = SGPlayerState();
     sAlone = 0;
     sGrows = nil;
     newStart();
@@ -1293,19 +1315,25 @@ void SGDJAccountTurned(void) {
     [sShow leave];
 }
 
-// Other music than the DJ's started. What is still looked up or loaded would cut it off, so that is dropped. Spotify's autoplay, which
-// starts by itself when an album has ended, is nobody's choice: the DJ still comes.
-static void otherMusic(SPTPlayerState *state) {
-    if (!state.isPlaying || state.isPaused || [SGURIString(state.contextURI) ?: @"" isEqualToString:sContext]) return;
-    sContext = SGURIString(state.contextURI) ?: @"";
-    if (isOurs(state) || SGDJIsAutoplay((id<SGDJQueued>)state.track)) return;
+// The listener chose other music. What is still looked up or loaded for the DJ would cut it off, so that is dropped.
+static void dropsStart(void) {
     newStart();
     sBegins++;
     dropsOutcome();
     waitsNoMore();
     sTitle = sDetail = nil;
-    sGrows = nil;
     [sShow drop];
+}
+
+// Other music than the DJ's started. Spotify's autoplay, which starts by itself when an album has ended, is nobody's
+// choice: the DJ still comes.
+static void otherMusic(SPTPlayerState *state) {
+    if (!state.isPlaying || state.isPaused || [SGURIString(state.contextURI) ?: @"" isEqualToString:sContext]) return;
+    sContext = SGURIString(state.contextURI) ?: @"";
+    if (isOurs(state) || SGDJIsAutoplay((id<SGDJQueued>)state.track)) return;
+    dropsStart();
+    sGrows = nil;
+    sBack = nil;
 }
 
 // A long request would cover the player's two header buttons for as long as it is looked up.
@@ -1515,6 +1543,20 @@ static void goBack(void) {
     [sShow back];
 }
 
+// The rows that go back: to the DJ's set before, and in the first minutes to what the DJ cut off.
+static NSArray<UIAction *> *waysBack(UIAction *previous) {
+    SGPlace *place = unixNow() < sBackUntil ? sBack : nil;
+    if (!place) return @[previous];
+    NSString *title = sBackTo ? SGDJFilled(SGL(@"Back to {name}"), @{@"name": sBackTo}) : SGPlaceTitle(place);
+    UIAction *back = [UIAction actionWithTitle:title image:[UIImage systemImageNamed:@"arrow.uturn.backward"] identifier:nil handler:^(UIAction *action) {
+        SGLog(@"vitrine dj: back to what it cut off");
+        dropsStart();   // not only when it plays (otherMusic), which can take a while
+        SGGoToPlace(place);
+    }];
+    back.subtitle = SGPlaceLine(place);
+    return sShow.before ? @[back, previous] : @[back];
+}
+
 static void endAfterSet(void) {
     BOOL ends = !sShow.ends;
     [sShow end:ends];
@@ -1624,11 +1666,12 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     UIAction *last = item(@"Stop after this set", @"stop.circle", SGVitrineDJPlays(), ^{ endAfterSet(); });
     last.state = sShow.ends ? UIMenuElementStateOn : UIMenuElementStateOff;
     NSArray<UIAction *> *season = sShow.playing.source.kind == SGDJKindHoliday ? @[item(@"No holiday music", @"xmark.circle", YES, ^{ noHoliday(); })] : @[];
+    NSMutableArray<UIAction *> *rows = [NSMutableArray arrayWithObjects:item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }), nil];
+    [rows addObjectsFromArray:waysBack(item(@"Previous set", @"backward.end", sShow.before != nil, ^{ goBack(); }))];
+    [rows addObject:item(@"Save as playlist", @"music.note.list", plays && sTransport != nil, ^{ savePlaylist(); })];
+    [rows addObjectsFromArray:season];
     // The reason once more, in full: the player's line has room for a short one.
-    return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:[@[
-                 item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
-                 item(@"Previous set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); }),
-                 item(@"Save as playlist", @"music.note.list", plays && sTransport != nil, ^{ savePlaylist(); })] arrayByAddingObjectsFromArray:season]],
+    return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:rows],
              [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[last, night]]];
 }
 

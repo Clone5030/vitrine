@@ -13,6 +13,8 @@ SGPlace *SGAlbumPlace(NSString *albumURI);
 void SGContinueAlbum(SGPlace *place);
 // Plays `place` for another offer of the mod's, which is no stray tap.
 void SGGoToPlace(SGPlace *place);
+// "Go back to album".
+NSString *SGPlaceTitle(SGPlace *place);
 // "Song, 2:14", and with the time as VoiceOver says it.
 NSString *SGPlaceLine(SGPlace *place);
 NSString *SGPlaceSpoken(SGPlace *place);

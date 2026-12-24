@@ -2548,5 +2548,6 @@ const char *const SGLanguage_ja[] = {
     "Spotify is not playing this song right now", "Spotifyは今この曲を再生できていません",
     "The DJ goes on when a song plays again", "曲がまた再生されると、DJは続きます",
     "Press play to try again", "再生ボタンを押すと、もう一度試します",
+    "Back to {name}", "「{name}」に戻る",
     0,
 };

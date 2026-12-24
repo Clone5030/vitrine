@@ -129,7 +129,7 @@ static BOOL names(NSData *command, SPTPlayerTrack *track) {
     return holds(command, SGURIString(track.URI)) || holds(command, track.UID);
 }
 
-static NSString *offerTitle(SGPlace *place) {
+NSString *SGPlaceTitle(SGPlace *place) {
     if ([place.track hasPrefix:@"spotify:episode:"]) return SGL(@"Go back to episode");
     if ([place.context hasPrefix:@"spotify:album:"]) return SGL(@"Go back to album");
     if ([place.context hasPrefix:@"spotify:playlist:"]) return SGL(@"Go back to playlist");
@@ -138,17 +138,17 @@ static NSString *offerTitle(SGPlace *place) {
 
 static void offer(SGPlace *place) {
     sOffered = place;
-    [SGAlbumQueueNotice showTitle:offerTitle(place) detail:SGPlaceLine(place) spoken:SGPlaceSpoken(place) symbol:@"arrow.uturn.backward" action:^{
+    [SGAlbumQueueNotice showTitle:SGPlaceTitle(place) detail:SGPlaceLine(place) spoken:SGPlaceSpoken(place) symbol:@"arrow.uturn.backward" action:^{
         sOffered = nil;
         goTo(place, sCutOffInOrder);
     }];
 }
 
-BOOL SGOffersGoBack(void) { return sOffered && [SGAlbumQueueNotice shows:offerTitle(sOffered)]; }
+BOOL SGOffersGoBack(void) { return sOffered && [SGAlbumQueueNotice shows:SGPlaceTitle(sOffered)]; }
 
 static void withdraw(void) {
     sCutOff = nil;
-    if (SGOffersGoBack()) [SGAlbumQueueNotice hideTitled:offerTitle(sOffered)];
+    if (SGOffersGoBack()) [SGAlbumQueueNotice hideTitled:SGPlaceTitle(sOffered)];
     sOffered = nil;
 }
 

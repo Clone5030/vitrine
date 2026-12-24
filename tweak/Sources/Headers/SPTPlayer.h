@@ -42,6 +42,7 @@
 // Nil while the core reports none.
 @property (nonatomic, readonly) SPTSleepTimer *sleepTimer;
 @property (nonatomic, readonly) id contextURI;
+@property (nonatomic, readonly, copy) NSDictionary *contextMetadata;
 @property (nonatomic, readonly) SPTPlayerOptions *options;
 @property (nonatomic, readonly) BOOL isPaused;
 @property (nonatomic, readonly) BOOL isPlaying;

@@ -2549,5 +2549,6 @@ const char *const SGLanguage_ru[] = {
     "Spotify is not playing this song right now", "Spotify сейчас не воспроизводит эту песню",
     "The DJ goes on when a song plays again", "DJ продолжит, когда песня снова заиграет",
     "Press play to try again", "Чтобы попробовать ещё раз, нажмите «Воспроизвести»",
+    "Back to {name}", "Вернуться к «{name}»",
     0,
 };
