@@ -1607,7 +1607,7 @@ static void readHeat(void) {
     if (runsOn() > 1) SGLog(@"sing: Runs on was %ld, which is gone, so it is Automatic", (long)runsOn());
     if (runsOn() != 1) [defaults removeObjectForKey:SGKeySingComputeUnits];
     for (NSString *key in @[SGKeySingComputeUnitsBefore, @"spotifyglass.sing.gpuStuckOn", @"spotifyglass.sing.oneModel"]) [defaults removeObjectForKey:key];
-    // The 489 MB model this one replaces, deleted off the main thread once this one is in (kept and run until then).
+    // The legacy model and its download leftovers stay until the user removes Full from settings.
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ SGSingRemoveOldModel(); });
     dispatch_async(dispatch_get_main_queue(), ^{
         static SGSingTrackWatcher *watcher;

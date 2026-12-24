@@ -156,7 +156,12 @@ static NSString *sha256Of(NSURL *url) {
 }
 
 - (NSURL *)fileURL {
-    return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", self.store.repo, self.model->folder, self.model->files[self.file].path]];
+    NSString *repo = self.model->repo ?: self.store.repo;
+    NSString *folder = self.model->release ?: self.model->folder;
+    NSString *path = self.model->release
+        ? [self.model->files[self.file].path stringByReplacingOccurrencesOfString:@"/" withString:@"__"]
+        : self.model->files[self.file].path;
+    return [NSURL URLWithString:[NSString stringWithFormat:@"%@%@/%@", repo, folder, path]];
 }
 
 // The first file not already in the staging folder from an earlier try, or the move into place.

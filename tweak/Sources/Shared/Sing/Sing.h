@@ -25,9 +25,9 @@
 // the same repo's separator-light.mlmodelc: the vocals of HiDolen's Mini-BS-RoFormer-18M (MIT), exported in float16
 // by harness/sing/export_light.py with the same input and output, smaller and less clean. Or Instruments,
 // separator-stems.mlmodelc: SCNet (starrytong, MIT), exported by harness/sing/export_stems.py, which gives the drums and
-// the bass besides the vocals, so the page has a level for each of them and for the rest. Or Combined, both of the
-// first and the last: the full model takes the vocals out and Instruments splits what is left, which finds every part
-// better than Instruments alone and runs two models for each window.
+// the bass besides the vocals, so the page has a level for each of them and for the rest. Test choices include the
+// other Anvuew window lengths and Kim's model. Or Combined, Kim's model takes the vocals out and Instruments splits
+// what is left; it runs both models for each window.
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>
@@ -197,16 +197,14 @@ UIViewController *SGSingCompareController(void);
 // a switch loads that model for what plays next, without a restart.
 #define SGKeySingModel @"spotifyglass.sing.model"
 typedef NS_ENUM(NSInteger, SGSingModelKind) {
-    SGSingModelFull,    // the fork's 3.5 s anvuew model (original ID 0)
-    SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
-    SGSingModelStems,   // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
-    SGSingModelCombined,   // the full one, then Instruments on what it leaves: both files, 232 MB
-    SGSingModelAnvuew3s,
-    SGSingModelAnvuew3p75s,
-    SGSingModelAnvuew4s,
-    SGSingModelKim,
-    SGSingModelStems,       // SCNet's vocals, drums and bass
-    SGSingModelCombined,    // Kim, then Instruments on its residual; no separate model files
+    SGSingModelFull = 0,      // the fork's 3.5 s anvuew model (original ID 0)
+    SGSingModelLight = 1,     // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
+    SGSingModelStems = 2,     // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
+    SGSingModelCombined = 3,  // Kim, then Instruments on its residual; no separate model files
+    SGSingModelAnvuew3s = 4,
+    SGSingModelAnvuew3p75s = 5,
+    SGSingModelAnvuew4s = 6,
+    SGSingModelKim = 7,
     SGSingModelCount,
 };
 // The store under everything below (Shared/ModelDownload/SGModelStore.h).
@@ -249,9 +247,9 @@ void SGSingCancelModelDownload(void);
 void SGSingDeleteModel(void);
 // The chosen model's compiled folder once it is downloaded and checked; for the full model, else the old model
 // (separator.mlmodelc) where it is still on the iPhone; else nil. On a FLEX build a copy put in Application
-// Support/Vitrine/Sing/dev/<separator-ane, separator-light or separator-stems>.mlmodelc by hand comes first, unchecked.
+// Support/Vitrine/Sing/dev/<model-folder>.mlmodelc by hand comes first, unchecked.
 NSURL *SGSingModelURL(void);
-// All folders needed by the current choice, in processing order, or an empty array if not ready.
+// All folders needed by the current choice, in processing order, or nil if not ready.
 NSArray<NSURL *> *SGSingModelURLs(void);
 BOOL SGSingModelHasInstruments(void);
 // The compiled folder of a physical model on the iPhone, if complete. The virtual Combined choice has no folder.
@@ -262,8 +260,7 @@ BOOL SGSingModelUpdateAvailable(void);
 BOOL SGSingModelUpdateDownloading(void);
 // The size of the model on the iPhone now, for the row that removes it.
 NSString *SGSingModelInUseSizeText(void);
-// Deletes what the old model's download left, and the old model (separator.mlmodelc) itself once separator-ane.mlmodelc
-// is in, logging the space freed; from any thread, at launch and as the download ends. The other models are not touched.
+// Leaves legacy model files in place; they are removed with the Full model.
 void SGSingRemoveOldModel(void);
 NSArray<NSString *> *SGSingComputeUnitNames(void);
 // Whether this OS can load the model (iOS 18). Memory is checked as the model loads (SGSingLoader.m).

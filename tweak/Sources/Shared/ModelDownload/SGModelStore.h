@@ -31,6 +31,8 @@ typedef struct {
     // and `folder` is what the log calls it.
     int partCount;
     const int *parts;
+    NSString *__unsafe_unretained repo;        // optional download base URL, else the store's
+    NSString *__unsafe_unretained release;     // optional release folder; file paths are flattened with "__"
 } SGModelFiles;
 
 typedef NS_ENUM(NSInteger, SGModelState) {

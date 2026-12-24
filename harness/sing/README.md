@@ -246,10 +246,13 @@ engine fell behind and its score failed: as on the iPhone (2-3.5 s a window), th
 
 ### The Instruments model
 
-The Karaoke page's Voice model offers three models, and Combined, which runs two of them (below). Best quality (`separator-ane.mlmodelc`, 210 MB, the default) and Light
-(`separator-light.mlmodelc`, 31 MB) find the vocals alone. Instruments (`separator-stems.mlmodelc`, 22 MB) also finds the drums and the bass, so the page can show a
-level for each of them and for the rest, which is what the song is without the three. The app downloads it from
-huggingface.co/My-Name-Is-Jeff/vitrine-sing, as it does the others. It is SCNet's base model (starrytong/SCNet, MIT) with the MUSDB18-HQ
+The main picker offers Best quality, Light, Instruments and Combined. Best quality is the default Anvuew 3.5 s model
+(`separator-anvuew-3p5s.mlmodelc`, 110.7 MB); Light (`separator-light.mlmodelc`, 30.8 MB) finds the vocals alone with a
+smaller model. Instruments (`separator-stems.mlmodelc`, 21.9 MB) also finds the drums and the bass, so the page can show a
+level for each of them and for the rest, which is what the song is without the three. The other Anvuew windows and Kim's
+model (`separator-ane.mlmodelc`, 210.4 MB) are available as test choices. The Anvuew models come from Hugging Face
+release folders; Kim, Light and Instruments come from `huggingface.co/My-Name-Is-Jeff/vitrine-sing`. Instruments is
+SCNet's base model (starrytong/SCNet, MIT) with the MUSDB18-HQ
 checkpoint of ZFTurbo/Music-Source-Separation-Training v1.0.6, exported in float16 by `export_stems.py`, which says how it
 differs from the published network and why.
 
@@ -269,8 +272,8 @@ next one starts, in 1.75 s.
 
 ### Combined
 
-Combined runs Best quality on each window and gives Instruments the window less the vocals it found. The vocals are Best
-quality's, the drums and the bass Instruments', and the rest is the song without the three, so the four add up to it.
+Combined runs Kim's model on each window and gives Instruments the window less the vocals it found. The vocals are Kim's,
+the drums and the bass Instruments', and the rest is the song without the three, so the four add up to it.
 Both models get the same 88200 samples at 44.1 kHz and return as many, so the parts line up sample for sample whatever
 their STFTs; at 48 kHz the window is converted once before the first and each part once after the last. Vocals that only
 Instruments hears stay in the rest.
@@ -457,30 +460,27 @@ so a report after one of Sing's seeks, skips or seeks back always starts a line.
 ## The download on the Mac (`download/`)
 
 `SGSingModel.m` and `Shared/ModelDownload/SGModelStore.m` as the tweak compiles them, built for Mac Catalyst (Sing.h imports UIKit) with `download/shim` standing
-in for the mod's core so its log goes to stderr, against Hugging Face. First what the old model's download left
-(its staging folder, its resume data and its paused bytes, stood in by sparse files of their sizes) is deleted as a
-launch deletes it (`SGSingRemoveOldModel`). Then the four small files of `separator-ane.mlmodelc` and a fifth of its
-weights come in, the download is stopped (its resume data kept beside the staging folder, and left alone by the
-cleanup), and the next download carries the weights on from there through the checks and the move into place, nothing
-else left in `Sing/`. `CFFIXED_USER_HOME` keeps the 210 MB out of the Mac's own Application Support. `update` starts
-from the old model (`separator.mlmodelc`, stood in by sparse files of its sizes) instead: kept at launch and the model
-(Ready, the download its update) while the update downloads, deleted as soon as it is in, and deleted by a launch that
-finds both. `dev` checks the FLEX build's dev folder. `light` chooses the light model with the full one and the old
-one stood in: it reads missing (the full one does not stand in for it), downloads from `separator-light.mlmodelc`, is
-left alone by the launch's cleanup, switches to the full model and back with no download, and the other model's
-removal and its own each leave the other alone. Before that it sets the key directly, as a settings import would
-(Light must read missing, not its folder unchecked), and stops Light's download mid-weights by switching to the full
-model and removes Light at once (the stop's late resume data must not bring a file of it back); built on the code
-before these fixes (a663fcf8), both fail. Every mode starts on the full model: the defaults outlive the
-`CFFIXED_USER_HOME` folder.
+in for the mod's core so its log goes to stderr, against Hugging Face. The default is Anvuew's 3.5 s model. The old
+download's staging folder, resume data and paused bytes are stood in by sparse files; startup keeps them, and the
+download stops partway through the weights before carrying on from its resume data and moving the checked model into
+place. `CFFIXED_USER_HOME` keeps the downloaded files out of the Mac's own Application Support. `update` starts from
+the old model (`separator.mlmodelc`, stood in by sparse files): it stays usable during the default model's download
+and remains alongside it afterward. Removing the Full model removes that fallback and the legacy download leftovers.
+`dev` checks the default model's FLEX folder. `light` chooses Light with the full model and the old one stood in: it
+reads missing, downloads from `separator-light.mlmodelc`, and can switch between the two without downloading again.
+Removing the other model removes its files, including the old fallback, while leaving the chosen one alone. The test
+also changes the key directly, as a settings import would, and stops Light mid-download to check late resume data
+cannot restore a removed file. Every mode starts on the full model: the defaults outlive the `CFFIXED_USER_HOME`
+folder.
 
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download 0.2
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download update
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download dev
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download light
+    download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download combined
 
-2026-10-12, with the choice of model: every mode passes. `light`: Light's size reads 30.8 MB, the full model's 210.4
-MB; the five files come in from Hugging Face and are checked against their pins.
+The dated run notes below record earlier model versions; the current harness expectations above follow the current model
+table and retention behavior.
 
 The light model is built by `export_light.py` (`uv run harness/sing/export_light.py <out dir> [audio]`): HiDolen's
 Mini-BS-RoFormer-18M at a pinned revision, its vocals' mask alone, every RMSNorm made safe for float16, exported for
