@@ -412,6 +412,7 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
     SGRShadowPlate *plate = SGRShadowPlateIn(overlay.thumb, &kPlateKey);
     plate.bounds = overlay.thumb.bounds;
     plate.center = CGPointMake(CGRectGetMidX(overlay.thumb.bounds), CGRectGetMidY(overlay.thumb.bounds));
+    SGRPlayerShadeCover(plate);
     overlay.stage.bounds = (CGRect){CGPointZero, stage.size};
     overlay.stage.center = CGPointMake(CGRectGetMidX(stage), CGRectGetMidY(stage));
     overlay.lyrics.anchor = l.anchor - CGRectGetMinY(l.stage);
@@ -520,6 +521,8 @@ static void fadeControls(BOOL faded) {
             view.alpha = 1;
         }
         [sg_faded removeAllObjects];
+        // A pass of the rows that came meanwhile (a chip with the next song) found no controls to place.
+        [SGRFindByIdentifier(sg_host, @"npv.bottomStackView", &kStackKey) setNeedsLayout];
     }
 }
 

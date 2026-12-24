@@ -714,6 +714,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     if ([scenario() isEqualToString:@"artwork"]) [self runArtworkChecks];
     else if ([scenario() isEqualToString:@"look"]) [self runLook];
     else if ([scenario() isEqualToString:@"title"]) [self runTitleChecks];
+    else if ([scenario() isEqualToString:@"rows"]) [self runRowsChecks];
     else if ([scenario() isEqualToString:@"scroll"]) [self runScrollChecks];
     else if ([scenario() isEqualToString:@"landscape"]) [self runLandscape];
     else if ([scenario() isEqualToString:@"motion"]) [self runMotionChecks];
@@ -2156,6 +2157,7 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         [title.superview setNeedsLayout];
         [title.superview layoutIfNeeded];
 
+        [self runBadgeChecks:check];
         SGRPlayerField().solidBlack = YES;
         CGFloat r = 0, g = 0, b = 0, a = 0;
         [[artist.label.attributedText attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL] getRed:&r green:&g blue:&b alpha:&a];
@@ -2184,8 +2186,159 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
     after(6, ^{
         check(@"back", CGAffineTransformIsIdentity(title.transform) && CGAffineTransformIsIdentity(artist.transform) && CGAffineTransformIsIdentity(badges.transform)
               && fabs(CGRectGetMidY(CGRectUnion(onScreen(title), onScreen(artist))) - middle) < 0.5, @"full size again, where it was");
-        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 12 ? @"PASS" : @"FAIL");
+        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 18 ? @"PASS" : @"FAIL");
     });
+}
+
+// The rows under the cover (PlayerRows.m), in a stack like Spotify's, and the cover's pause (PlayerArtwork.x).
+- (void)runRowsChecks {
+    __block NSUInteger checks = 0, right = 0;
+    void (^check)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL ok, NSString *detail) {
+        checks++;
+        if (ok) right++;
+        NSLog(@"[harness] rows %@: %@ -- %@", step, detail, ok ? @"ok" : @"WRONG");
+    };
+    after(1, ^{
+        for (NSValue *screen in @[@(CGSizeMake(440, 956)), @(CGSizeMake(375, 667))]) {
+            CGSize size = screen.CGSizeValue;
+            CGFloat in = size.width == 440 ? 4 : 0;   // as Spotify has it
+            UIView *player = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, size}];
+            player.hidden = YES;
+            [self.window addSubview:player];
+            UIStackView *stack = [UIStackView new];
+            stack.accessibilityIdentifier = @"npv.bottomStackView";
+            stack.axis = UILayoutConstraintAxisVertical;
+            stack.translatesAutoresizingMaskIntoConstraints = NO;
+            [player addSubview:stack];
+            NSMutableArray<UIView *> *rows = [NSMutableArray array];
+            for (NSNumber *height in @[@67, @41, @88, @44]) {
+                UIView *row = [UIView new];
+                [row.heightAnchor constraintEqualToConstant:height.doubleValue].active = YES;
+                [stack addArrangedSubview:row];
+                [rows addObject:row];
+            }
+            UIView *bar = [UIView new];
+            bar.accessibilityIdentifier = @"Components.UI.ProgressBarUnitNowPlaying";
+            bar.translatesAutoresizingMaskIntoConstraints = NO;
+            [rows[1] addSubview:bar];
+            [NSLayoutConstraint activateConstraints:@[
+                [stack.leadingAnchor constraintEqualToAnchor:player.leadingAnchor constant:in], [stack.trailingAnchor constraintEqualToAnchor:player.trailingAnchor constant:-in],
+                [stack.bottomAnchor constraintEqualToAnchor:player.bottomAnchor constant:-74],
+                [bar.leadingAnchor constraintEqualToAnchor:rows[1].leadingAnchor constant:24], [bar.trailingAnchor constraintEqualToAnchor:rows[1].trailingAnchor constant:-24],
+                [bar.topAnchor constraintEqualToAnchor:rows[1].topAnchor], [bar.bottomAnchor constraintEqualToAnchor:rows[1].bottomAnchor],
+            ]];
+            [player layoutIfNeeded];
+            CGFloat before = CGRectGetMinY(stack.frame);
+            SGRPlayerSpaceRows(stack, rows[2]);
+            [player layoutIfNeeded];
+            CGFloat up = before - CGRectGetMinY(stack.frame);
+            CGRect drawn = [bar convertRect:bar.bounds toView:player];
+            check(@"margin", CGRectGetMinX(drawn) == 32 && CGRectGetMaxX(drawn) == size.width - 32, [NSString stringWithFormat:@"at %.0f wide the bar goes from %.0f to %.0f", size.width, CGRectGetMinX(drawn), CGRectGetMaxX(drawn)]);
+            check(@"higher", (size.width == 440 ? up >= 70 && up <= 74 : up == 0), [NSString stringWithFormat:@"at %.0f x %.0f the title goes %.0f up", size.width, size.height, up]);
+            SGRPlayerSpaceRows(stack, rows[2]);
+            [player layoutIfNeeded];
+            check(@"still", before - CGRectGetMinY(stack.frame) == up, @"a second pass changes nothing");
+            [player removeFromSuperview];
+        }
+    });
+    __block CGFloat full = 0;
+    CGFloat (^width)(void) = ^CGFloat {
+        // The scale drawn now, from the plate, whose transform is the cover's.
+        UIView *plate = SGFirstView(self->_host, ^BOOL(UIView *v) { return [v isKindOfClass:NSClassFromString(@"SGRShadowPlate")] && v.bounds.size.width > 200 && v.window; });
+        CALayer *seen = plate.layer.presentationLayer ?: plate.layer;
+        return [[seen valueForKeyPath:@"transform.scale.x"] doubleValue];
+    };
+    void (^sample)(void (^)(CGFloat, CGFloat, CGFloat)) = ^(void (^done)(CGFloat, CGFloat, CGFloat)) {
+        __block CGFloat least = 9, most = 0;
+        __block int left = 75;
+        [NSTimer scheduledTimerWithTimeInterval:0.02 repeats:YES block:^(NSTimer *t) {
+            CGFloat now = width();
+            least = MIN(least, now);
+            most = MAX(most, now);
+            if (--left) return;
+            [t invalidate];
+            done(least, most, now);
+        }];
+    };
+    after(3, ^{
+        full = width();
+        SGRHarnessSetTrack(@"spotify:track:harness", nil, YES);
+        sample(^(CGFloat least, CGFloat most, CGFloat end) {
+            check(@"pause", fabs(end / full - 0.73) < 0.005 && least / full > 0.725, [NSString stringWithFormat:@"down to %.3f of %.2f, %.3f at the least", end / full, full, least / full]);
+        });
+    });
+    after(6, ^{
+        SGRHarnessSetTrack(@"spotify:track:harness", nil, NO);
+        sample(^(CGFloat least, CGFloat most, CGFloat end) {
+            check(@"play", fabs(end / full - 1) < 0.005 && most / full > 1.01 && most / full < 1.05, [NSString stringWithFormat:@"back to %.3f, %.3f at the most", end / full, most / full]);
+        });
+    });
+    after(9, ^{
+        NSLog(@"[harness] rows checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 8 ? @"PASS" : @"FAIL");
+    });
+}
+
+// Spotify's badges as it lays them out (NowPlaying_ElementsKit's TrackInfoContainerView, constraints read on 9.2.10): an
+// explicit song's, then one beside a Jam.
+- (void)runBadgeChecks:(void (^)(NSString *step, BOOL ok, NSString *detail))check {
+    UIView *info = [[UIView alloc] initWithFrame:CGRectMake(0, 100, 243, 48)];
+    [self.window addSubview:info];
+    marquee(info, @"Short", 24, UIColor.whiteColor, @"now-playing-title-label");
+    UIStackView *badges = [UIStackView new];
+    [info addSubview:badges];
+    marquee(info, @"Name", 16, UIColor.whiteColor, @"now-playing-subtitle-label");
+    _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel *title = (id)info.subviews[0], *artist = (id)info.subviews[2];
+    badges.spacing = 4;
+    UIView *jam = [UIView new], *holder = [UIView new], *icon = [UIView new];
+    icon.accessibilityIdentifier = @"Components.UI.ExplicitIcon";
+    [holder addSubview:icon];
+    for (UIView *badge in @[jam, holder]) {
+        [badge.widthAnchor constraintEqualToConstant:12].active = [badge.heightAnchor constraintEqualToConstant:12].active = YES;
+        [badges addArrangedSubview:badge];
+    }
+    jam.hidden = YES;
+    for (UIView *view in @[title, badges, artist]) view.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [title.topAnchor constraintEqualToAnchor:info.topAnchor], [title.leadingAnchor constraintEqualToAnchor:info.leadingAnchor], [title.trailingAnchor constraintEqualToAnchor:info.trailingAnchor],
+        [badges.leadingAnchor constraintEqualToAnchor:info.leadingAnchor], [badges.centerYAnchor constraintEqualToAnchor:artist.centerYAnchor],
+        [artist.topAnchor constraintEqualToAnchor:title.bottomAnchor], [artist.leadingAnchor constraintEqualToAnchor:badges.trailingAnchor constant:8], [artist.trailingAnchor constraintEqualToAnchor:info.trailingAnchor],
+    ]];
+    void (^layOut)(void) = ^{
+        for (int i = 0; i < 3; i++) {
+            [title setNeedsLayout];
+            [info setNeedsLayout];
+            [info layoutIfNeeded];
+        }
+    };
+    UIImageView *(^ours)(void) = ^UIImageView *{
+        for (UIView *view in info.subviews) if ([view isKindOfClass:UIImageView.class] && !view.hidden) return (UIImageView *)view;
+        return nil;
+    };
+    CGFloat (^at)(UIView *) = ^CGFloat(UIView *view) { return CGRectGetMinX(view.frame); };
+    layOut();
+    check(@"badge", ours() && fabs(at(ours()) - ceil(title.label.intrinsicContentSize.width) - 6) < 0.5 && fabs(ours().center.y - title.center.y) < 0.5 && holder.alpha == 0 && at(artist) == 0,
+          [NSString stringWithFormat:@"it starts at %.1f, the title ends at %.1f, the artist starts at %.1f", at(ours()), title.label.intrinsicContentSize.width, at(artist)]);
+    title.text = @"A Name That Is Much Too Long For The Room It Has";
+    layOut();
+    check(@"badge", CGRectGetMaxX(title.frame) < at(ours()) && CGRectGetMaxX(ours().frame) <= 243.5, [NSString stringWithFormat:@"a long title ends at %.1f and the badge goes from %.1f to %.1f", CGRectGetMaxX(title.frame), at(ours()), CGRectGetMaxX(ours().frame)]);
+    jam.hidden = NO;
+    layOut();
+    check(@"badge", !ours() && holder.alpha == 1 && at(artist) == 36 && CGRectGetMaxX(title.frame) == 243, [NSString stringWithFormat:@"beside a Jam's both are Spotify's, the artist at %.1f", at(artist)]);
+    jam.hidden = holder.hidden = YES;
+    layOut();
+    check(@"badge", !ours() && CGRectGetMaxX(title.frame) == 243, @"a song without one has none");
+    // A song change with the lyrics open: the badge follows the new title, drawn as small as it.
+    holder.hidden = NO;
+    layOut();
+    SGRPlayerPlaceTitle(title, YES);
+    title.text = @"Short";
+    layOut();
+    CGFloat ends = title.frame.origin.x + title.label.intrinsicContentSize.width * title.transform.a;
+    check(@"badge", at(ours()) > ends + 3 && at(ours()) < ends + 7 && ours().transform.d == title.transform.d, [NSString stringWithFormat:@"beside the lyrics' cover a new title ends at %.1f and the badge starts at %.1f", ends, at(ours())]);
+    holder.hidden = YES;
+    layOut();
+    check(@"badge", fabs(at(title)) < 0.1, [NSString stringWithFormat:@"beside the lyrics' cover a song without one has its title at %.1f, at the row's edge", at(title)]);
+    [info removeFromSuperview];
 }
 
 - (void)runLook {

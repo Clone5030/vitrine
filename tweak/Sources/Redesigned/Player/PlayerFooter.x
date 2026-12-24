@@ -63,8 +63,6 @@ static const CGFloat kRowAboveSafeArea = 20, kRowMinBottom = 34;
 // The controls follow a share of the row's move when nothing stands between them, so the gaps above
 // and below them even out instead of all the room opening under them.
 static const CGFloat kControlsShare = 0.3;
-// The volume row's sides, the player's own margin.
-static const CGFloat kVolumeMargin = 24;
 // And the controls go up this much over it, so the gaps above and below the volume row match.
 static const CGFloat kVolumeLift = 10;
 
@@ -769,6 +767,18 @@ static UIView *rowAbove(UIView *row) {
     return best;
 }
 
+// The stack moves its arranged views around with no pass of the footer.
+static void followStack(UIView *stack, UIView *row) {
+    static NSMapTable<UIView *, UIView *> *rows;
+    if (!rows) rows = [NSMapTable weakToWeakObjectsMapTable];
+    [rows setObject:row forKey:stack];
+    if (SGRObservesLayout(stack)) return;
+    SGRObserveLayout(stack, ^(UIView *laidOut) {
+        UIView *footer = [rows objectForKey:laidOut];
+        if (footer.superview == laidOut) SGRPlayerLowerRow(footer);
+    });
+}
+
 void SGRPlayerLowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
@@ -794,13 +804,16 @@ void SGRPlayerLowerRow(UIView *row) {
     CGFloat share = volume ? 0 : kControlsShare, lift = volume ? kVolumeLift : 0;
     CGAffineTransform follow = CGAffineTransformMakeTranslation(0, controls ? round(move * share) - lift : 0);
     if (above && controls && !CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
+    if (controls) SGRPlayerSpaceRows((UIStackView *)stack, above);
+    followStack(stack, row);
     SGRPlayerPaintCover(stack);
-    if (volume && !SGRPlayerPlaceVolume(stack, above, row, kVolumeMargin)) {
+    CGFloat side = SGRPlayerSide((UIStackView *)stack);
+    if (volume && !SGRPlayerPlaceVolume(stack, above, row, side)) {
         share = kControlsShare;
         follow = CGAffineTransformMakeTranslation(0, round(move * share));
         if (!CGAffineTransformEqualToTransform(above.transform, follow)) above.transform = follow;
     } else if (!volume) {
-        SGRPlayerPlaceVolume(stack, nil, row, kVolumeMargin);
+        SGRPlayerPlaceVolume(stack, nil, row, side);
     }
 
     SGRFooterReach *reach = objc_getAssociatedObject(row, &kReachKey);

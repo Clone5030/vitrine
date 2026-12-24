@@ -129,8 +129,13 @@ come late, out of order, or not at all.
   text in a font of its own only when it is asked for its height or laid out. It checks SF 20 semibold and regular with
   the labels as wide as that type, again after a new song, a higher
   line for Thai marks, the artist's color over black and over a red cover, 17 and
-  15 pt beside the lyrics' cover, with a badge and right to left, and full size again after. The log ends with
-  `title checks: n of 12 right -- PASS` or `FAIL`.
+  15 pt beside the lyrics' cover, with a badge and right to left, and full size again after. An explicit badge stands after
+  the title, short or too long, and is left to Spotify beside a Jam's. The log ends with
+  `title checks: n of 18 right -- PASS` or `FAIL`.
+- `rows` puts a stack like Spotify's bottom one in a player of 440 x 956 and of 375 x 667 (`PlayerRows.m`): its content
+  ends 32 points from the sides, the title goes 70 to 74 points up on the first (what the sung line leaves) and nowhere on the second, and a second pass
+  changes nothing. Then it pauses and plays the song and samples the cover: no bounce on the way down to 0.73, a tenth
+  too far on the way back, the shadow with it. The log ends with `rows checks: n of 8 right -- PASS` or `FAIL`.
 
 - `seek` is the tap around the progress bar (`PlayerControls.x`): a mock slider with Spotify's identifier and
   the two times beside it. It checks that a tap counts below the bar and up to 12 pt past its ends, not on the

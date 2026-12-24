@@ -5,7 +5,8 @@
 // under them) and the duration unit (the progress bar, 10 points down) one after the other; the AI DJ's player has units
 // of its own in the same order. The room is the stack's own spacing between the two, so Spotify makes the band of the
 // cover over the stack that much lower itself, and everything under the line stands where it did. It is there for a whole
-// song that has timed lyrics, never for a line: nothing moves as lines come and go. The line is a view of the stack's that
+// song that has timed lyrics, never for a line: nothing moves as lines come and go. Where the rows have the Music app's
+// places (PlayerRows.m) it is there for every song. The line is a view of the stack's that
 // it does not arrange, tied to the duration unit.
 //
 // The preview sits under the cover in its cell: hidden, and the cover takes its room back. Spotify picks its class, on
@@ -20,9 +21,9 @@
 #import "Player.h"
 #import "SGRLyricLine.h"
 
-static const CGFloat kMargin = 24;        // the title's and the progress bar's, from the stack's edges
 static const CGFloat kAround = 8;         // the room is the line's height and this
 static const CGFloat kInfoFoot = 8, kBarHead = 10;   // empty under the artist, and over the bar
+static const CGFloat kPreviewRoom = 100;   // what Spotify's preview takes from the cover, as measured on 9.1.90
 static const CGFloat kNearer = 4;         // how far the line is under the middle between them
 // The cover is not made smaller than this for a line, and a view under it is not the player's cover.
 static const CGFloat kCoverLeast = 200;
@@ -32,8 +33,9 @@ static const NSTimeInterval kLookGrace = 3;
 static __weak UIViewController *sg_info, *sg_duration;
 static __weak UIStackView *sg_stack;
 static SGRLyricLineView *sg_line;
-static NSLayoutConstraint *sg_height, *sg_bottom;
+static NSLayoutConstraint *sg_height, *sg_bottom, *sg_leading, *sg_trailing;
 static BOOL sg_wanted, sg_stands;   // the song has a line, and the player has the room for it
+static char kGivenKey;              // the room a stack has for it
 static BOOL sg_waiting;
 static NSUInteger sg_wait;
 static NSString *sg_uri;
@@ -51,6 +53,14 @@ BOOL SGRPlayerLyricLineWanted(void) {
 
 static CGFloat roomHeight(void) {
     return [SGRLyricLineView rowHeight] + kAround;
+}
+
+CGFloat SGRPlayerLyricLineRoom(void) {
+    return SGRPlayerLyricLineOn() ? roomHeight() : kPreviewRoom;
+}
+
+CGFloat SGRPlayerLyricLineGiven(UIStackView *stack) {
+    return [objc_getAssociatedObject(stack, &kGivenKey) doubleValue];
 }
 
 static UIStackView *stackOf(UIView *info, UIView *duration) {
@@ -86,7 +96,9 @@ static void place(BOOL animated) {
     // The band the cover has with no room given.
     CGRect band = SGRPlayerArtworkAreaIn(stack);
     BOOL fits = CGRectIsNull(band) || band.size.height + given - room >= kCoverLeast;
-    BOOL stands = sg_stands = sg_wanted && fits;
+    sg_stands = sg_wanted && fits;
+    // The slot stays, empty, for a song without a line, so the title stands still from song to song.
+    BOOL gives = fits && (sg_wanted || SGRPlayerSpacesRows(stack));
     if (!sg_line) {
         sg_line = [SGRLyricLineView new];
         sg_line.alpha = 0;
@@ -98,18 +110,26 @@ static void place(BOOL animated) {
         sg_stack = stack;
         sg_height = [sg_line.heightAnchor constraintEqualToConstant:0];
         sg_bottom = [sg_line.bottomAnchor constraintEqualToAnchor:below.topAnchor];
-        [NSLayoutConstraint activateConstraints:@[
-            [sg_line.leadingAnchor constraintEqualToAnchor:below.leadingAnchor constant:kMargin],
-            [sg_line.trailingAnchor constraintEqualToAnchor:below.trailingAnchor constant:-kMargin],
-            sg_height, sg_bottom]];
+        sg_leading = [sg_line.leadingAnchor constraintEqualToAnchor:stack.leadingAnchor];
+        sg_trailing = [sg_line.trailingAnchor constraintEqualToAnchor:stack.trailingAnchor];
+        [NSLayoutConstraint activateConstraints:@[sg_leading, sg_trailing, sg_height, sg_bottom]];
+    }
+    // An iPhone Duo opens and closes under the same stack.
+    CGFloat side = SGRPlayerSide(stack);
+    if (sg_leading.constant != side) {
+        sg_leading.constant = side;
+        sg_trailing.constant = -side;
     }
     // Between the artist and the bar, a little nearer the bar.
     CGFloat height = [SGRLyricLineView rowHeight];
     if (sg_height.constant != height) sg_height.constant = height;
     CGFloat middle = kNearer - round((room + kInfoFoot - kBarHead - height) / 2);
     if (sg_bottom.constant != middle) sg_bottom.constant = middle;
-    if (fabs(given - (stands ? room : 0)) > 0.5) {
-        void (^give)(void) = ^{ [stack setCustomSpacing:stands ? room : UIStackViewSpacingUseDefault afterView:above]; };
+    if (fabs(given - (gives ? room : 0)) > 0.5) {
+        void (^give)(void) = ^{
+            objc_setAssociatedObject(stack, &kGivenKey, @(gives ? room : 0), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [stack setCustomSpacing:gives ? room : UIStackViewSpacingUseDefault afterView:above];
+        };
         UIView *host = SGRPlayerSpotifyView();
         if (animated && host.window && !SGRPlayerIsTransitioning()) {
             SGRAnimateLayout(host, ^{
@@ -119,7 +139,7 @@ static void place(BOOL animated) {
         } else {
             give();
         }
-        SGLog(@"redesign player: %@ for the sung line", stands ? [NSString stringWithFormat:@"%.0fpt", room] : @"no room");
+        SGLog(@"redesign player: %@ for the sung line", gives ? [NSString stringWithFormat:@"%.0fpt", room] : @"no room");
     }
     hold();
 }

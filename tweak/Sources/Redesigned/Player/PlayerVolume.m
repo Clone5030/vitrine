@@ -910,11 +910,6 @@ BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat 
     if (!volume) {
         volume = [SGRVolumeRow new];
         objc_setAssociatedObject(stack, &kVolumeKey, volume, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SGRObserveLayout(stack, ^(UIView *laidOut) {
-            SGRVolumeRow *placed = objc_getAssociatedObject(laidOut, &kVolumeKey);
-            UIView *footer = placed.footer;
-            if (footer.superview == laidOut) SGRPlayerLowerRow(footer);
-        });
     }
     if (volume.superview != stack) [stack addSubview:volume];
     volume.footer = row;

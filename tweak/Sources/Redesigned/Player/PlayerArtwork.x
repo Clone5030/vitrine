@@ -18,7 +18,13 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
 
-static const CGFloat kPausedScale = 0.84;
+static const CGFloat kPausedScale = 0.73;
+// The Music app's two springs: a pause has no bounce, and play goes a tenth of the way too far and comes back.
+typedef struct { CGFloat mass, stiffness, damping; } SGRCoverSpring;
+static const SGRCoverSpring kShrink = {1, 132, 23}, kGrow = {2, 300, 28};
+// Its shadow, playing and paused, as drawn.
+typedef struct { CGFloat opacity, radius, drop; } SGRCoverShadow;
+static const SGRCoverShadow kPlayingShadow = {0.45, 24, 12}, kPausedShadow = {0.12, 8, 4};
 // The bar's 40pt cover lives in a tilt view of its own; the player's is 354.
 static const CGFloat kCoverMinWidth = 200;
 
@@ -32,6 +38,39 @@ static NSMapTable<UIView *, UIView *> *sg_covers;
 static CGFloat currentScale(void) {
     CGFloat size = SGRPlayerCoverSize() / 100.0;
     return SGPlayerState().isPaused && !SGRReduceMotion() ? size * kPausedScale : size;
+}
+
+static BOOL shrunk(void) {
+    return SGPlayerState().isPaused && !SGRReduceMotion();
+}
+
+// `scale` is what the plate is drawn at. With a spring the shadow follows it: a layer's shadow takes no part in UIView's
+// animations.
+static void shade(SGRShadowPlate *plate, CGFloat scale, const SGRCoverSpring *spring) {
+    CALayer *layer = plate.layer, *seen = layer.presentationLayer ?: layer;
+    SGRCoverShadow to = shrunk() ? kPausedShadow : kPlayingShadow;
+    CGFloat radius = to.radius / scale;
+    CGSize offset = CGSizeMake(0, to.drop / scale);
+    if (fabs(layer.shadowOpacity - to.opacity) < 0.001 && fabs(layer.shadowRadius - radius) < 0.01 && fabs(layer.shadowOffset.height - offset.height) < 0.01) return;
+    NSDictionary<NSString *, id> *from = @{@"shadowOpacity": @(seen.shadowOpacity), @"shadowRadius": @(seen.shadowRadius), @"shadowOffset": @(seen.shadowOffset)};
+    layer.shadowOpacity = to.opacity;
+    layer.shadowRadius = radius;
+    layer.shadowOffset = offset;
+    for (NSString *key in from) {
+        [layer removeAnimationForKey:key];
+        if (!spring) continue;
+        CASpringAnimation *follow = [CASpringAnimation animationWithKeyPath:key];
+        follow.mass = spring->mass;
+        follow.stiffness = spring->stiffness;
+        follow.damping = spring->damping;
+        follow.duration = follow.settlingDuration;
+        follow.fromValue = from[key];
+        [layer addAnimation:follow forKey:key];
+    }
+}
+
+void SGRPlayerShadeCover(SGRShadowPlate *plate) {
+    shade(plate, 1, NULL);
 }
 
 static UIView *coverIn(UIView *tilt) {
@@ -66,13 +105,14 @@ static void roundCover(UIView *cover, SGRShadowPlate *plate) {
     if (!CATransform3DEqualToTransform(cover.layer.sublayerTransform, crop)) cover.layer.sublayerTransform = crop;
 }
 
-static void scaleCover(UIView *tilt, CGFloat scale) {
+static void scaleCover(UIView *tilt, CGFloat scale, const SGRCoverSpring *spring) {
     UIView *cover = coverIn(tilt);
     if (!cover) return;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
     CGAffineTransform transform = CGAffineTransformMakeScale(scale, scale);
     cover.transform = transform;
     plate.transform = transform;
+    shade(plate, scale, spring);
 }
 
 #pragma mark - where the cover is
@@ -174,16 +214,25 @@ void SGRPlayerSetCoverHidden(BOOL hidden) {
 
 static void scaleEveryCover(BOOL animated) {
     CGFloat scale = currentScale();
+    const SGRCoverSpring *spring = shrunk() ? &kShrink : &kGrow;
     NSArray<UIView *> *tilts = sg_tilts.allObjects;
     void (^apply)(void) = ^{
         for (UIView *tilt in tilts) {
-            scaleCover(tilt, scale);
+            scaleCover(tilt, scale, animated && !SGRReduceMotion() ? spring : NULL);
             UIView *cover = coverIn(tilt);
             if (cover != sg_hiddenCover) cover.alpha = SGRReduceMotion() && SGPlayerState().isPaused ? 0.75 : 1;
         }
     };
-    if (animated) SGRAnimate(SGRReduceMotion() ? SGRMotionRespond : SGRMotionLayout, apply, nil);
-    else apply();
+    if (animated && SGRReduceMotion()) {
+        SGRAnimate(SGRMotionRespond, apply, nil);
+    } else if (animated) {
+        UISpringTimingParameters *timing = [[UISpringTimingParameters alloc] initWithMass:spring->mass stiffness:spring->stiffness damping:spring->damping initialVelocity:CGVectorMake(0, 0)];
+        UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:0 timingParameters:timing];
+        [animator addAnimations:apply];
+        [animator startAnimation];
+    } else {
+        apply();
+    }
 }
 
 void SGRPlayerCoverLookChanged(void) {
@@ -341,7 +390,7 @@ static BOOL isImageProxy(UIView *view) {
     plate.bounds = cover.bounds;
     plate.center = cover.center;
     // The same value an animation in flight is heading to, so a layout pass never cuts one short.
-    scaleCover(tilt, currentScale());
+    scaleCover(tilt, currentScale(), NULL);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRPlayerCoverRadius(), currentScale()); });

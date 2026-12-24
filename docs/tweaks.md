@@ -1129,8 +1129,8 @@ Redesigned:
                   spotify:readalong:<episode id>, the page the episode page's Episode Transcript row pushes
                   (PlayerFooter.x). Hide on the player's Shuffle and Repeat (spotifyglass.redesign.player.hideShuffle,
                   .hideRepeat, read at launch) take those buttons off the controls by alpha in their slots, as the
-                  Music app keeps them off its own (PlayerControls.x); with both off, previous and next are translated
-                  out to a quarter of the row either side of play, the Music app's spacing (issue #162). While a hidden one is on, a small disc
+                  Music app keeps them off its own (PlayerControls.x). With both off, previous and next are
+                  translated to 106 points either side of play, the Music app's spacing (issue #162). While a hidden one is on, a small disc
                   on the footer's queue button and its VoiceOver value say so (PlayerFooter.x). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free
@@ -1171,7 +1171,18 @@ Redesigned:
                   The title and the artist are in the Music app's type (PlayerTitle.x): SF 20 semibold over 20 regular,
                   the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
                   onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
-                  so its height, glide and fade follow; beside the lyrics' cover a mask ends the line sooner than the glide knows. The styles keep their own type. Checked against harness/player/ (`title`).
+                  so its height, glide and fade follow; beside the lyrics' cover a mask ends the line sooner than the glide knows. The styles keep their own type.
+                  An explicit song's badge stands after the title in the artist's tint, and the title's window ends before it;
+                  Spotify's own badge goes to alpha 0. Beside a Jam or a speed badge it stays Spotify's, before the artist.
+                  Checked against harness/player/ (`title`).
+                  Under the cover everything ends 32 points from the sides on an iPhone, and the title, the progress bar
+                  and the controls stand up to 74 points higher than Spotify puts them (PlayerRows.m). Both are the
+                  bottom stack's own: its margins, and its spacing after the progress bar and after the controls. The
+                  cover keeps its size first, so a small screen, or a chip over the title, lifts them less or not at all; the empty row Spotify keeps after a
+                  chip has gone is closed. A video's player and
+                  an iPad's, which scroll, and the AI DJ's keep Spotify's measures.
+                  A paused song's cover shrinks to 0.73 without a bounce and its shadow draws in; played again it goes a
+                  tenth too far and settles (PlayerArtwork.x). Checked against harness/player/ (`rows`).
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
@@ -2394,7 +2405,7 @@ card and the player follow each step at once through SGRFluidSettingsDidChangeNo
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
 Lyrics line (on by default, next launch, PlayerLyricLine.x and SGRLyricLine.m: the line being sung between the artist and
 the progress bar, upright and sideways, from the lyrics page's lines and clock. A song with timed lyrics gets the room for
-its whole length, so nothing moves as lines come and go; Spotify's own preview under the cover is gone and the cover has
+its whole length, so nothing moves as lines come and go, and where the rows have the Music app's places the room stays, empty, for a song without; Spotify's own preview under the cover is gone and the cover has
 its size back. The lyrics page's three dots stand there through a break of 7 s or more before a line, nothing after the
 last one. A mask over a line drawn once is moved by Core Animation on a clock laid against the song's, so nothing of
 the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/),

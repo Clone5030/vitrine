@@ -67,6 +67,7 @@ void SGVitrineDJReasonChanged(void) {
         look.titlePadding = 1;
         look.contentInsets = NSDirectionalEdgeInsetsMake(0, 8, 0, 8);
         UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
+        button.accessibilityIdentifier = @"vitrine-dj-heading";
         button.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) { done(SGVitrineDJMenu()); }]]];
         button.showsMenuAsPrimaryAction = YES;
         button.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;

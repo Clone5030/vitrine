@@ -20,7 +20,8 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Player.h"
 
-static char kCloseKey, kMoreKey, kNameKey, kGrabberKey, kTouchKey, kRowMoreKey, kPressKey;
+static const CGFloat kHeadingDrop = 14;
+static char kHeadingKey, kCloseKey, kMoreKey, kNameKey, kGrabberKey, kTouchKey, kRowMoreKey, kPressKey;
 
 static const CGFloat kBarWidth = 60, kBarHeight = 4;
 static const CGFloat kBarMiddle = 9;      // below the header row's top
@@ -138,6 +139,10 @@ static void placeGrabber(UIView *header) {
     UIView *name = SGRFindByIdentifier(header, @"now-playing-navigation-unit-title-label", &kNameKey);
     CGAffineTransform drop = closes ? CGAffineTransformMakeTranslation(0, kNameDrop) : CGAffineTransformIdentity;
     if (name && !CGAffineTransformEqualToTransform(name.transform, drop)) name.transform = drop;
+    // The DJ's two lines, in the middle of the row, would run under the bar.
+    UIView *heading = SGRFindByIdentifier(header, @"vitrine-dj-heading", &kHeadingKey);
+    CGAffineTransform below = closes ? CGAffineTransformMakeTranslation(0, kHeadingDrop) : CGAffineTransformIdentity;
+    if (heading && !CGAffineTransformEqualToTransform(heading.transform, below)) heading.transform = below;
     // At the accessibility text sizes the name is taller than the room under the bar.
     if (name && !name.maximumContentSizeCategory) name.maximumContentSizeCategory = UIContentSizeCategoryExtraExtraExtraLarge;
 

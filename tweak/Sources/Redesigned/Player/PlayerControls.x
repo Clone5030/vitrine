@@ -142,7 +142,7 @@ static void suppressButton(UIView *button) {
 }
 
 // Issue #162: with both gone, previous and next spread out over the room the two left, the way the Music app sets
-// its three controls: a quarter of the row's span either side of play, which stays in the middle. The row is
+// its three controls: 106 points either side of play, which stays in the middle, or as near as a narrow row allows. It is
 // Spotify's stack of five, so they move by a translation of the arranged view that holds each, as the footer's
 // glyphs do (SGRPlayerTranslateArranged): a transform survives the stack laying them out again, and the holder
 // takes its touches along. With only one of the two gone they stay in their slots, so play stays centered between
@@ -150,6 +150,7 @@ static void suppressButton(UIView *button) {
 // repeat for a new one after the controls lay out (SGRPlayerButtonArrival), and a pass that missed the button would
 // put previous and next back with no later pass to spread them again. A row of another shape (a podcast's) gets
 // its holders back where the stack puts them.
+static const CGFloat kReach = 106;
 static char kQuietKey, kMovedKey;
 // The ends of the row shuffle and repeat were last found in.
 static __weak UIView *sg_shuffleSlot;
@@ -208,7 +209,7 @@ static void spreadControls(UIView *host, UIStackView *row, NSArray<UIView *> *ar
     UIView *first = arranged[0], *last = arranged[4];
     // Centers and bounds are where the stack put the holders, untouched by their transforms.
     CGFloat start = first.center.x - CGRectGetWidth(first.bounds) / 2, end = last.center.x + CGRectGetWidth(last.bounds) / 2;
-    CGFloat middle = arranged[2].center.x, reach = (end - start) / 4;
+    CGFloat middle = arranged[2].center.x, reach = MAX((end - start) / 4, MIN(kReach, (end - start) / 3));
     // The side previous is on (the right in a right-to-left layout); next goes to the other.
     CGFloat side = before.center.x < middle ? -1 : 1;
     moveHolder(before, row, middle + side * reach);

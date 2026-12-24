@@ -43,7 +43,7 @@
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 
-@class SGRArtworkField, SGRGlyphButton, SGRGlyphView;
+@class SGRArtworkField, SGRGlyphButton, SGRGlyphView, SGRShadowPlate;
 
 // What is behind the player, chosen on the Player page (PlayerSettings.m).
 // SGRKeyPlayerMotion is the switch the choice replaced: until a choice is stored, it picks Still or Colors.
@@ -90,6 +90,17 @@ UIImage *SGRPlayerPhoto(void);
 // runs on main. A picture that cannot be read or written is logged, leaves the old one and does not run `done`.
 void SGRPlayerPickPhoto(void (^done)(void));
 
+#pragma mark - the rows under the cover (PlayerRows.m)
+
+// Their margin from the stack's sides: on an iPhone what makes the Music app's 32 from the player's, and Spotify's own
+// where the player is a page that scrolls (an iPad's, a video's) and in the AI DJ's.
+CGFloat SGRPlayerSide(UIStackView *stack);
+// Whether SGRPlayerSpaceRows gives `stack` the Music app's places.
+BOOL SGRPlayerSpacesRows(UIStackView *stack);
+// Puts the rows of Spotify's bottom stack on that margin and spreads them. `controls` is the arranged view of the play
+// button's row.
+void SGRPlayerSpaceRows(UIStackView *stack, UIView *controls);
+
 #pragma mark - the cover (PlayerArtwork.x)
 
 // The sideways list of covers behind the player, nil until one has laid out.
@@ -103,6 +114,8 @@ UIImage *SGRPlayerCoverPicture(void);
 // The scale the cover is drawn at: its size while playing, the shrink of that while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
+// The shadow of the cover as it is now, playing or paused, on the plate of a stand-in that is drawn at its own size.
+void SGRPlayerShadeCover(SGRShadowPlate *plate);
 // The cover's look: rounded (0) or square (1) corners, and its size in percent of the room the player gives it. Both
 // apply at once with SGRPlayerCoverLookChanged. The corner radius is the unscaled cover's.
 #define SGRKeyPlayerCoverShape @"spotifyglass.redesign.player.coverShape"
@@ -143,6 +156,9 @@ void SGRPlayerLyricsChanged(void);
 #define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
 BOOL SGRPlayerLyricLineOn(void);
 BOOL SGRPlayerLyricLineWanted(void);
+// The room the line stands in, or Spotify's preview with it switched off, and how much of it `stack` has now.
+CGFloat SGRPlayerLyricLineRoom(void);
+CGFloat SGRPlayerLyricLineGiven(UIStackView *stack);
 // After the lyrics came, went, opened or closed, and after the opening player's layers were held (PlayerMorph.x).
 void SGRPlayerLyricLineUpdate(void);
 // The landscape player makes room for its own, or takes it back (PlayerLandscape.x).

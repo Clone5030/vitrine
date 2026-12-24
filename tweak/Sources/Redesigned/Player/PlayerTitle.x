@@ -6,7 +6,11 @@
 // label's text again, in Spotify's type, only when it is asked for its height or laid out after a new song or a new text
 // size (SpotifyShared 9.1.90, UUID 2E074234, 0x1E9A60). Its height, its frames, its glide and its fade are then all
 // measured from that label. So the type is put on the label right after it is written, and Spotify measures the rest.
+//
+// An explicit song's badge stands after the title, as the Music app's does, and is ours: Spotify's stays where it is at
+// alpha 0 and still says whether there is one. Beside another badge (Jam, speed) it is left to Spotify.
 #import <CoreText/CoreText.h>
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Theme/AppLook.h"
@@ -17,6 +21,9 @@ static const CGFloat kSmallTitle = 17.0 / 20, kSmallArtist = 15.0 / 20;
 static const CGFloat kMostOver = 0.3;   // the most a line grows by at each side, as a share of the type's size
 
 static NSString *const kTitleName = @"now-playing-title-label", *const kArtistName = @"now-playing-subtitle-label";
+static const CGFloat kBadgeShare = 0.65, kBadgeGap = 6;   // its size, as a share of the title's, and the room before it
+static char kBadgeKey, kLeadingKey;
+
 static NSHashTable<UIView *> *sg_artists;   // the artist's marquees: the AI DJ's player has its own
 
 UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) {
@@ -76,6 +83,92 @@ static UILabel *labelOf(UIView *marquee, BOOL *artist) {
     return nil;
 }
 
+static UIView *childNamed(UIView *view, NSString *name) {
+    for (UIView *child in view.subviews) if ([child.accessibilityIdentifier isEqualToString:name]) return child;
+    return nil;
+}
+
+// The view of Spotify's badge stack that holds the explicit badge, when it is the only one showing.
+static UIView *explicitAlone(UIStackView *badges) {
+    UIView *found = nil;
+    for (UIView *holder in badges.arrangedSubviews) {
+        if (holder.hidden) continue;
+        if (found || !childNamed(holder, @"Components.UI.ExplicitIcon")) return nil;
+        found = holder;
+    }
+    return found;
+}
+
+static NSLayoutConstraint *constraintOf(UIView *info, UIView *view, NSLayoutAttribute side, UIView *to) {
+    for (NSLayoutConstraint *c in info.constraints)
+        if (c.active && c.firstItem == view && c.firstAttribute == side && c.secondItem == to) return c;
+    return nil;
+}
+
+static void setConstant(NSLayoutConstraint *constraint, CGFloat constant) {
+    if (constraint && constraint.constant != constant) constraint.constant = constant;
+}
+
+// Beside the lyrics' cover the two lines and the badge are drawn smaller about the row's edge, by their widths and places,
+// which a song with a badge and one without change.
+static void placeAgain(UIView *title) {
+    if (!CGAffineTransformIsIdentity(title.transform)) SGRPlayerPlaceTitle(title, YES);
+}
+
+// `info` holds the two marquees and the badges. The title's window ends sooner for the badge, so a title that glides
+// never runs under it, and the artist starts where the title does.
+static void placeBadge(UIView *info) {
+    UIView *title = childNamed(info, kTitleName), *artist = childNamed(info, kArtistName);
+    UIStackView *badges = nil;
+    for (UIView *view in info.subviews) if ([view isKindOfClass:UIStackView.class]) badges = (UIStackView *)view;
+    if (!title || !artist || !badges) return;
+    NSLayoutConstraint *end = constraintOf(info, title, NSLayoutAttributeTrailing, info);
+    NSLayoutConstraint *start = constraintOf(info, artist, NSLayoutAttributeLeading, badges);
+    UIView *theirs = end && start ? explicitAlone(badges) : nil;
+    UIImageView *ours = objc_getAssociatedObject(info, &kBadgeKey);
+
+    // Spotify's own gap, for when another badge joins.
+    if (start && !objc_getAssociatedObject(start, &kLeadingKey)) objc_setAssociatedObject(start, &kLeadingKey, @(start.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    for (UIView *holder in badges.arrangedSubviews) {
+        CGFloat alpha = holder == theirs ? 0 : 1;
+        if ((holder == theirs || childNamed(holder, @"Components.UI.ExplicitIcon")) && holder.alpha != alpha) holder.alpha = alpha;
+    }
+    if (!theirs) {
+        ours.hidden = YES;
+        setConstant(end, 0);
+        if (start) setConstant(start, [objc_getAssociatedObject(start, &kLeadingKey) doubleValue]);
+        placeAgain(title);
+        return;
+    }
+    if (!ours) {
+        ours = [UIImageView new];
+        objc_setAssociatedObject(info, &kBadgeKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [info addSubview:ours];
+    }
+    BOOL artistToo = NO;
+    UILabel *label = labelOf(title, &artistToo);
+    UIFont *font = label.font ?: SGRPlayerTitleFont(UIContentSizeCategoryAccessibilityExtraLarge);
+    UIImageSymbolConfiguration *type = [UIImageSymbolConfiguration configurationWithPointSize:round(font.pointSize * kBadgeShare) weight:UIImageSymbolWeightRegular];
+    if (![ours.preferredSymbolConfiguration isEqualToConfiguration:type]) {
+        ours.preferredSymbolConfiguration = type;
+        ours.image = [UIImage systemImageNamed:@"e.square.fill"];
+    }
+    UIColor *color = SGRPlayerArtistColor(SGRPlayerField());
+    if (![ours.tintColor isEqual:color]) ours.tintColor = color;
+    ours.hidden = NO;
+    CGSize size = ours.intrinsicContentSize;
+    setConstant(end, -ceil(size.width + kBadgeGap));
+    setConstant(start, -[badges systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width);
+
+    // Where the title ends: at its last letter, or at its window's end when it is too long.
+    CGFloat window = info.bounds.size.width - ceil(size.width + kBadgeGap), wide = MIN(ceil(label.intrinsicContentSize.width), window);
+    CGFloat middle = wide + kBadgeGap + size.width / 2;
+    if (title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) middle = info.bounds.size.width - middle;
+    ours.bounds = (CGRect){CGPointZero, size};
+    ours.center = CGPointMake(middle, title.center.y);
+    placeAgain(title);
+}
+
 // How much wider than its height says the font is at `scale`: San Francisco spaces small type wider.
 static CGFloat widening(UIView *marquee, CGFloat scale) {
     static NSCache<UIFont *, NSNumber *> *known;
@@ -102,6 +195,7 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     UIView *artist = nil;
     for (UIView *view in info.subviews) if ([view.accessibilityIdentifier isEqualToString:kArtistName]) artist = view;
     if (!artist) return;
+    UIView *badge = objc_getAssociatedObject(info, &kBadgeKey);
     CGRect over = placed(title), under = placed(artist);
     CGFloat first = small ? kSmallTitle : 1, second = small ? kSmallArtist : 1;
     CGFloat firstWide = small ? first * widening(title, first) : 1, secondWide = small ? second * widening(artist, second) : 1;
@@ -112,9 +206,10 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     for (UIView *view in info.subviews) {
         CGAffineTransform t = CGAffineTransformIdentity;
         if (small) {
-            // The badges go with the artist's line.
-            CGFloat scale = view == title ? first : second, wide = view == title ? firstWide : secondWide;
-            CGFloat y = view == title ? (top + between) / 2 : between + under.size.height * second / 2 + (view.center.y - CGRectGetMidY(under)) * second;
+            // Spotify's badges go with the artist's line, ours with the title's.
+            BOOL upper = view == title || view == badge;
+            CGFloat scale = upper ? first : second, wide = upper ? firstWide : secondWide;
+            CGFloat y = upper ? (top + between) / 2 : between + under.size.height * second / 2 + (view.center.y - CGRectGetMidY(under)) * second;
             t = CGAffineTransformMakeTranslation((edge - view.center.x) * (1 - wide), y - view.center.y);
             t = CGAffineTransformScale(t, wide, scale);
         }
@@ -144,6 +239,7 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
         if (artist) [sg_artists addObject:(UIView *)self];
     }
     %orig;
+    if (label) placeBadge([(UIView *)self superview]);
 }
 %end
 
@@ -158,6 +254,7 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
             BOOL artist = NO;
             UILabel *label = labelOf(marquee, &artist);
             if (label) dress(label, artist);
+            placeBadge(marquee.superview);
         }
     }];
     SGRequireClasses(@[@"_TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel"]);
