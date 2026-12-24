@@ -48,8 +48,8 @@ void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *, NSURL *)) {
 }
 // build.sh renames UIKit's Reduce Motion to this, so `reduce` on the launch line turns it on for the harness alone.
 BOOL SGRHarnessReduceMotion(void) { return argument(@"reduce"); }
-void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *)) { }
-void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
+void SGRAlbumPickCover(NSString *albumID, UIView *asker, void (^done)(UIImage *)) { }
+void SGRAlbumPickClip(NSString *albumID, UIView *asker, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }
 UIViewController *SGTopController(void) { return nil; }
 

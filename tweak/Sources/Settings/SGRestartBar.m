@@ -105,7 +105,8 @@ static const CFTimeInterval kSettle = 0.8;
 
 @end
 
-static __weak UIViewController *sg_page, *sg_hiddenOn;
+static __weak UIViewController *sg_page;
+static __weak UIViewController *sg_hiddenOn;
 static __weak UINavigationController *sg_nav;
 static __weak SGRestartBar *sg_bar;   // the one over sg_nav, nil while no setting waits
 

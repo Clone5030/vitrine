@@ -261,12 +261,12 @@ static void *kReadyContext = &kReadyContext;
 
 - (void)sgr_choosePicture {
     __weak SGRAlbumHero *weakSelf = self;
-    SGRAlbumPickCover(_albumID, ^(UIImage *image) { [weakSelf setOwn:image clip:nil]; });
+    SGRAlbumPickCover(_albumID, self, ^(UIImage *image) { [weakSelf setOwn:image clip:nil]; });
 }
 
 - (void)sgr_chooseVideo {
     __weak SGRAlbumHero *weakSelf = self;
-    SGRAlbumPickClip(_albumID, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
+    SGRAlbumPickClip(_albumID, self, ^(UIImage *still, NSURL *clip) { [weakSelf setOwn:still clip:clip]; });
 }
 
 // Whether Apple Music's animated cover may show on this album: an own picture or video takes its place.
@@ -1017,7 +1017,8 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
         SGLog(@"redesign album: %@ header %.0fpt taller for a cover", show ? @"a podcast's" : @"Local Files'", room);
         // The header has its new height by the next turn of the run loop, and no pass of ours hears of it before the import
         // hours come: until then the title and the cover were where a header without the room has them.
-        __weak UIView *weakHeader = header, *weakPage = page;
+        __weak UIView *weakHeader = header;
+        __weak UIView *weakPage = page;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
         });
@@ -1048,7 +1049,8 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
 // Spotify loads a podcast's cover at the 112pt it draws it, soft at the square's 242, so the large one is asked for once
 // and Spotify's shows until it is in.
 static void applyShowCover(UIView *header, UIView *cover, SGRHeaderInfo *info, UIView *page, CGFloat bottom) {
-    __weak UIView *weakHeader = header, *weakPage = page;
+    __weak UIView *weakHeader = header;
+    __weak UIView *weakPage = page;
     if (!objc_getAssociatedObject(header, &kShowAskedKey)) {
         objc_setAssociatedObject(header, &kShowAskedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         SGSpotifyShowCover(pageURI(page), ^(UIImage *large) {
@@ -1332,7 +1334,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane,
     BOOL local = SGRAlbumIsLocalFiles(page);
     if (!length && (metadata || local) && tries < (local ? 12 : 6)) {
         objc_setAssociatedObject(header, &kRetryKey, @(tries + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        __weak UIView *weakHeader = header, *weakPage = page;
+        __weak UIView *weakHeader = header;
+        __weak UIView *weakPage = page;
         double wait = tries < 6 ? 0.25 : 0.25 * (1 << (tries - 5));
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
@@ -1391,7 +1394,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane,
     // own pass is watched, a plain UIStackView, as the artist page's is, found from whichever of Spotify's
     // buttons is in it already.
     UIView *inRow = add ?: download ?: follow ?: SGRFindByIdentifier(header, @"Components.UI.WatchFeedEntityExplorerButton", &kExploreKey);
-    __weak UIView *weakHeader = header, *weakPage = page;
+    __weak UIView *weakHeader = header;
+    __weak UIView *weakPage = page;
     watch(rowOf(inRow, header), &kRowWatchedKey, ^(UIView *view) {
         if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
     });
@@ -1521,7 +1525,8 @@ static void applyHeader(UIView *header, UIView *page) {
         info.titleMenu = ^UIMenu *{ return SGRLogoMenu(albumID, weakInfo, show); };
         if (SGRHasLogo(albumID)) show();
     }
-    __weak UIView *weakHeader = header, *weakPage = page;
+    __weak UIView *weakHeader = header;
+    __weak UIView *weakPage = page;
     SGRAlbumAskCounts(page, hero.albumID);
     // One already known answers at once, in this pass, and the page opens with it.
     __block BOOL late = NO;

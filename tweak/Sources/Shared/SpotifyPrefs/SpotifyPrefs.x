@@ -7,7 +7,8 @@
 #import "Shared/Lossless/SGLossless.h"
 #import "SpotifyPrefs.h"
 
-static __weak SPTPreferences *sg_preferences, *sg_loaded;
+static __weak SPTPreferences *sg_preferences;
+static __weak SPTPreferences *sg_loaded;
 
 SPTPreferences *SGSpotifyPreferences(void) {
     SPTPreferences *preferences = sg_preferences;

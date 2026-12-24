@@ -203,7 +203,8 @@ CGRect SGRPlayerArtworkAreaIn(UIView *host) {
 }
 
 // The cover hidden for a stand-in, so the same one comes back if the list moved on meanwhile.
-static __weak UIView *sg_hiddenCover, *sg_hiddenPlate;
+static __weak UIView *sg_hiddenCover;
+static __weak UIView *sg_hiddenPlate;
 // Asked for while no cover was laid out yet (the first open): the cover is hidden in the layout pass that makes it,
 // so its first frame on screen is already hidden.
 static BOOL sg_coverKeptHidden;

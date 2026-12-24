@@ -148,7 +148,8 @@ static void clearStatusPlate(UIView *page) {
 // fallback uses a single visibility transition for both, without fading its ancestor.
 static __weak UIView *sg_face;
 static BOOL sg_faceGlassShown = YES;
-static __weak UIView *sg_camera, *sg_headerPane;
+static __weak UIView *sg_camera;
+static __weak UIView *sg_headerPane;
 static NSMapTable<UIView *, NSNumber *> *sg_faceContentBase, *sg_faceContentApplied;
 
 // UIVisualEffectView must not be faded through an ancestor. For the solo

@@ -269,11 +269,15 @@ static BOOL isBarButton(UIView *view) {
 // The bar's two buttons, found once per bar and cover and again only when one is gone from it: the bar lays out on
 // every track change, page swipe and Jam strip move, and a walk of its hundred views on each of those was #96's kind
 // of cost. A bar with one of them, or neither (an ad, an episode), is not walked again on each layout either.
-static __weak UIView *sg_barConnect, *sg_barLike, *sg_barSearched;
+static __weak UIView *sg_barConnect;
+static __weak UIView *sg_barLike;
+static __weak UIView *sg_barSearched;
+static BOOL sg_barHasConnect, sg_barHasLike;   // found then, so one that is nil now was let go: look again
 
 static BOOL findBarButtons(UIView *bar) {
     UIView *connect = sg_barConnect, *like = sg_barLike;
-    if (bar == sg_barSearched && (!connect || [connect isDescendantOfView:bar]) && (!like || [like isDescendantOfView:bar]))
+    if (bar == sg_barSearched && (!sg_barHasConnect || [connect isDescendantOfView:bar]) &&
+        (!sg_barHasLike || [like isDescendantOfView:bar]))
         return connect || like;
     sg_barSearched = bar;
     __block UIView *foundConnect = nil, *foundLike = nil;
@@ -284,6 +288,8 @@ static BOOL findBarButtons(UIView *bar) {
     });
     sg_barConnect = foundConnect;
     sg_barLike = foundLike;
+    sg_barHasConnect = foundConnect != nil;
+    sg_barHasLike = foundLike != nil;
     SGForEachView(foundConnect, ^(UIView *inner) {
         if (![inner isKindOfClass:UIImageView.class] || objc_getAssociatedObject(inner, &kObservedKey)) return;
         objc_setAssociatedObject(inner, &kObservedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

@@ -591,7 +591,8 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
 static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *headerRoot, UIViewController *headerVC) {
     if (!view || objc_getAssociatedObject(view, key)) return;
     objc_setAssociatedObject(view, key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    __weak UIView *weakBlock = block, *weakRoot = headerRoot;
+    __weak UIView *weakBlock = block;
+    __weak UIView *weakRoot = headerRoot;
     __weak UIViewController *weakVC = headerVC;
     SGRObserveLayout(view, ^(UIView *laidOut) {
         // A block the view has since left is Spotify's to lay out alone.
@@ -1120,7 +1121,8 @@ static void expandFindField(UIView *field, UIView *sort) {
     static char kExpandedFindFieldKey;
     SGRWeakView *observed = objc_getAssociatedObject(content, &kExpandedFindFieldKey);
     if (observed.view != sort) {
-        __weak UIView *weakField = field, *weakSort = sort;
+        __weak UIView *weakField = field;
+        __weak UIView *weakSort = sort;
         if (SGRObserveLayout(content, ^(UIView *laidOut) {
             UIView *input = weakField;
             UIView *sortSlot = weakSort;

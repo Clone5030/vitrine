@@ -46,12 +46,12 @@ BOOL SGRAlbumHasCover(NSString *albumID) {
     return [NSFileManager.defaultManager fileExistsAtPath:coverURL(albumID).path];
 }
 
-void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *image)) {
-    SGRPickPhoto(coverURL(albumID), kCoverSide, done);
+void SGRAlbumPickCover(NSString *albumID, UIView *asker, void (^done)(UIImage *image)) {
+    SGRPickPhoto(coverURL(albumID), kCoverSide, asker, done);
 }
 
-void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *still, NSURL *clip)) {
-    SGRPickVideo(coverURL(albumID), kCoverSide, done);
+void SGRAlbumPickClip(NSString *albumID, UIView *asker, void (^done)(UIImage *still, NSURL *clip)) {
+    SGRPickVideo(coverURL(albumID), kCoverSide, asker, done);
 }
 
 void SGRAlbumRemoveCover(NSString *albumID) {

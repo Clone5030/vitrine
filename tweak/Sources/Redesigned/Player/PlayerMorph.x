@@ -299,7 +299,9 @@ static CGRect coverTarget(UIView *overlay) {
 }
 
 @implementation SGRPlayerMorph {
-    __weak UIView *_container, *_overlay, *_bar;
+    __weak UIView *_container;
+    __weak UIView *_overlay;
+    __weak UIView *_bar;
     UIView *_sheetHost, *_coverHost;
     UIView *_sheet;
     // The minimized transition grows a live glass surface that matches
@@ -322,7 +324,8 @@ static CGRect coverTarget(UIView *overlay) {
     // In a Jam (follow mode only): the mask on the stand-in or its picture, its strip part fading on the way open, and
     // a close's copy of the strip's glass, which fades by alpha.
     CALayer *_stripMask, *_stripPart;
-    __weak UIView *_masked, *_stripPane;
+    __weak UIView *_masked;
+    __weak UIView *_stripPane;
     CGFloat _stripPaneAlpha;
     CGRect _card, _barArtwork, _barRest, _spotifyFrame;
     CGFloat _cardRadius, _spotifyAlpha, _restY;

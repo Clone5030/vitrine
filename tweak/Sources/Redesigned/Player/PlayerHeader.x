@@ -33,7 +33,8 @@ static const CGFloat kMoreTouch = 44, kMoreGlyph = 24;
 static const CGFloat kMoreInset = 21;    // from the row's end to the middle of the ⋯: its dots end where Spotify's add glyph did
 static const CGFloat kMoreRoom = 45;     // up to the add button's touch, which ends 2 pt before the ⋯'s begins; 48 pt between their middles
 
-static __weak UIView *sg_header, *sg_info;
+static __weak UIView *sg_header;
+static __weak UIView *sg_info;
 static void (*sg_watchMenu)(UIView *);
 
 static BOOL shownIn(UIView *view, UIView *host) {

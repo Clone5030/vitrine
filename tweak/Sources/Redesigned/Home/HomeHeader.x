@@ -1135,7 +1135,8 @@ static BOOL scheduleFridayContentEvent(UIView *source) {
     if (!page || !root.window || ![page isDescendantOfView:root]) return NO;
     if (objc_getAssociatedObject(page, &kFridayEventPendingKey)) return YES;
     objc_setAssociatedObject(page, &kFridayEventPendingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    __weak UIView *weakPage = page, *weakRoot = root;
+    __weak UIView *weakPage = page;
+    __weak UIView *weakRoot = root;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *current = weakPage, *host = weakRoot;
         if (!current) return;

@@ -9,7 +9,8 @@
 #import "Shared/Navigation/TabItems.h"
 
 @implementation SGTabTap {
-    __weak UIViewController *_container, *_shown;
+    __weak UIViewController *_container;
+    __weak UIViewController *_shown;
     NSMapTable<UIScrollView *, NSNumber *> *_scrolled;   // the page's lists that are off their top, and how far
 }
 

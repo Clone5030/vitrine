@@ -202,5 +202,7 @@ line. The other rules have no exception. When a mistake happens a second time, a
   controller's own override does not reach it. ARC does not know that `init` consumes its receiver: calling
   `alloc`/`init` through a cast `objc_msgSend` over-releases when `init` returns another object, so do both on
   `void *` and hand the result to `CFBridgingRelease`. A Logos hook on an `init…` that returns another object
-  returns it with `CFBridgingRetain`, or the app crashes at launch. iOS 26's scroll edge effect blurs any header
+  returns it with `CFBridgingRetain`, or the app crashes at launch. `__weak` holds for the first pointer of a
+  declaration only: in `__weak UIView *a = x, *b = y;` `b` is strong, which kept every album page opened, so declare
+  each on a line of its own. iOS 26's scroll edge effect blurs any header
   that sits inside its own scroll view; hide that list's `topEdgeEffect` (`Redesigned/Player/PlayerScroll.x`).

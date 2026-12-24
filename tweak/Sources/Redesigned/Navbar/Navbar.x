@@ -54,7 +54,8 @@ static UIColor *itemColor(void) { return [UIColor colorWithWhite:0xB3 / 255.0 al
 
 // A page pushed this soon after a tap on a tab of the mod's own is the page the tab opened.
 static const CFTimeInterval kTabPush = 1;
-static __weak UIView *sg_tappedTab, *sg_pageTab;
+static __weak UIView *sg_tappedTab;
+static __weak UIView *sg_pageTab;
 static CFTimeInterval sg_tappedAt;
 static __weak UIViewController *sg_tabPage;
 

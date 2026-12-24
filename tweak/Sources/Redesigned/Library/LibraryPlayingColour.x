@@ -21,7 +21,8 @@
 
 static char kWashKey;
 static BOOL sg_follows;
-static __weak UIView *sg_page, *sg_header;
+static __weak UIView *sg_page;
+static __weak UIView *sg_header;
 
 static void paint(SGRLibraryWashView *wash, UIColor *color, BOOL animated) {
     if ([color isEqual:wash.shown]) return;

@@ -22,7 +22,8 @@ static void reachButton(UIView *unit, SGRChorusButton *button) {
     UIView *stack = unit.superview;
     if (!stack || button.under == stack) return;
     button.under = stack;
-    __weak UIView *weakStack = stack, *weakUnit = unit;
+    __weak UIView *weakStack = stack;
+    __weak UIView *weakUnit = unit;
     __weak SGRChorusButton *weakButton = button;
     SGRFilterHitTest(stack, ^UIView *(UIView *hit, CGPoint point) {
         UIView *over = weakStack, *under = weakUnit;

@@ -186,6 +186,8 @@ static void showAlert(NSString *title, NSString *message) {
 @property (nonatomic) CGSize fill;
 @property (nonatomic) CGFloat longSide;
 @property (nonatomic) BOOL video;
+@property (nonatomic, weak) UIView *asker;
+@property (nonatomic) BOOL asked;   // by a view, which may be gone since
 @property (nonatomic, copy) void (^done)(UIImage *image, NSURL *clip);
 @end
 
@@ -198,7 +200,8 @@ static void showAlert(NSString *title, NSString *message) {
     NSURL *destination = self.destination;
     CGSize fill = self.fill;
     CGFloat longSide = self.longSide;
-    BOOL video = self.video;
+    BOOL video = self.video, asked = self.asked;
+    __weak UIView *asker = self.asker;
     void (^done)(UIImage *, NSURL *) = self.done;
     NSUInteger pick;
     @synchronized(SGRPhotoPicker.class) { pick = bump(destination); }
@@ -218,7 +221,7 @@ static void showAlert(NSString *title, NSString *message) {
             if (alert) dispatch_async(dispatch_get_main_queue(), ^{
                 // Another pick or a removal came meanwhile: this one's failure is no news.
                 @synchronized(SGRPhotoPicker.class) { if (pick != newest[destination.path].unsignedIntegerValue) return; }
-                showAlert(alert[0], alert[1]);
+                if (!asked || asker.window) showAlert(alert[0], alert[1]);
             });
             return;
         }
@@ -255,13 +258,13 @@ static void showAlert(NSString *title, NSString *message) {
 
 @end
 
-static void present(NSURL *destination, CGSize fill, CGFloat longSide, BOOL video,
+static void present(NSURL *destination, CGSize fill, CGFloat longSide, BOOL video, UIView *asker,
                     void (^done)(UIImage *image, NSURL *clip)) {
     // The previous controller (e.g. a menu) may still be going away, and nothing can be presented until it has.
     id<UIViewControllerTransitionCoordinator> leaving = SGTopController().isBeingDismissed ? SGTopController().transitionCoordinator : nil;
     if (leaving) {
         [leaving animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
-            present(destination, fill, longSide, video, done);
+            present(destination, fill, longSide, video, asker, done);
         }];
         return;
     }
@@ -275,6 +278,8 @@ static void present(NSURL *destination, CGSize fill, CGFloat longSide, BOOL vide
     delegate.fill = fill;
     delegate.longSide = longSide;
     delegate.video = video;
+    delegate.asker = asker;
+    delegate.asked = asker != nil;
     delegate.done = done;
     picker.delegate = delegate;
     SGPresentDark(picker);
@@ -282,16 +287,16 @@ static void present(NSURL *destination, CGSize fill, CGFloat longSide, BOOL vide
 }
 
 void SGRPickPhotoToFill(NSURL *destination, CGSize fill, CGFloat longSide, void (^done)(UIImage *image)) {
-    present(destination, fill, longSide, NO, ^(UIImage *image, NSURL *clip) { done(image); });
+    present(destination, fill, longSide, NO, nil, ^(UIImage *image, NSURL *clip) { done(image); });
 }
 
 // A square of `longSide` is filled by the picture at `longSide`, whatever its shape.
-void SGRPickPhoto(NSURL *destination, CGFloat longSide, void (^done)(UIImage *image)) {
-    present(destination, CGSizeMake(longSide, longSide), longSide, NO, ^(UIImage *image, NSURL *clip) { done(image); });
+void SGRPickPhoto(NSURL *destination, CGFloat longSide, UIView *asker, void (^done)(UIImage *image)) {
+    present(destination, CGSizeMake(longSide, longSide), longSide, NO, asker, ^(UIImage *image, NSURL *clip) { done(image); });
 }
 
-void SGRPickVideo(NSURL *destination, CGFloat longSide, void (^done)(UIImage *still, NSURL *clip)) {
-    present(destination, CGSizeMake(longSide, longSide), longSide, YES, done);
+void SGRPickVideo(NSURL *destination, CGFloat longSide, UIView *asker, void (^done)(UIImage *still, NSURL *clip)) {
+    present(destination, CGSizeMake(longSide, longSide), longSide, YES, asker, done);
 }
 
 // A removal drops a pick of the same destination that has not been swapped in yet, so it cannot bring the picture back.

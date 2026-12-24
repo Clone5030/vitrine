@@ -26,7 +26,8 @@
 
 static char kStyledKey, kMainSearchDim;
 static __weak UIView *sg_searchField;
-static __weak UIView *sg_browseField, *sg_hostedBrowseField;
+static __weak UIView *sg_browseField;
+static __weak UIView *sg_hostedBrowseField;
 static CGFloat sg_browseOriginalAlpha;
 
 UIView *SGRLegacyBrowseSearchField(void) {

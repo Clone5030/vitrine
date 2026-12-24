@@ -457,7 +457,8 @@ static UIImage *sg_motionPoster;
 static BOOL sg_covering;
 // The list the mask went on, so it comes off even while the player is closed and the list cannot be found,
 // and the mask, told from any other.
-static __weak CALayer *sg_maskedCovers, *sg_coverMask;
+static __weak CALayer *sg_maskedCovers;
+static __weak CALayer *sg_coverMask;
 
 // The clip from the top of the field, as wide as it is, its foot down to the bottom of the field's bleed.
 static void layOut(void) {

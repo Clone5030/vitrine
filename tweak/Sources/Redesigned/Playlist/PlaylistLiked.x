@@ -264,6 +264,7 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     if (!artist) return likedArtwork(layout);
     if (!sPhotos) {
         sPhotos = [NSCache new];
+        sPhotos.countLimit = 8;   // 1.6 MB each
         sPhotosAsked = [NSMutableSet set];
         sPhotosFailed = [NSMutableDictionary dictionary];
     }

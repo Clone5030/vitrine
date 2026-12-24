@@ -91,7 +91,8 @@ static UIFont *plain(CGFloat size) { return [UIFont systemFontOfSize:SGRSkinText
         _drawn = _record.bounds.size;
         CGFloat side = _drawn.width, scale = self.traitCollection.displayScale;
         CGSize reach = _arm.bounds.size;
-        __weak UIImageView *record = _record, *arm = _arm;
+        __weak UIImageView *record = _record;
+        __weak UIImageView *arm = _arm;
         SGRSkinDraw(self, &kArm, [@"record arm " stringByAppendingString:NSStringFromCGSize(reach)], ^UIImage *{ return SGRTextureArm(reach, scale); },
                     ^(UIImage *image) { arm.image = image; });
         SGRSkinDraw(self, &kRecord, [NSString stringWithFormat:@"record %.0f", side], ^UIImage *{ return SGRTextureRecord(side, scale); },

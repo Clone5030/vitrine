@@ -241,7 +241,8 @@ static void editControlWillHide(UIView *control, BOOL hidden) {
     BOOL close = [control.accessibilityIdentifier isEqualToString:@"queue-close-edit-button"];
     if (!close && !isQueueEdit(control)) return;
     SGRGlassNoteLeaving(control);
-    __weak UIView *weakRoot = sgr_sheetChromeRoot, *weakOutgoing = control;
+    __weak UIView *weakRoot = sgr_sheetChromeRoot;
+    __weak UIView *weakOutgoing = control;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *root = weakRoot, *outgoing = weakOutgoing;
         if (!root.window || root != sgr_sheetChromeRoot || !outgoing.hidden || !SGIsInside(outgoing, root)) return;

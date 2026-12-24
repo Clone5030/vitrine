@@ -20,7 +20,8 @@
 #import "Shared/Player/PlayerEvents.h"
 
 static Class sg_containerClass;
-static __weak UIScrollView *sg_page, *sg_other;
+static __weak UIScrollView *sg_page;
+static __weak UIScrollView *sg_other;
 static SGRMinimizeTrack sg_track;
 static BOOL sg_waitForTouch;
 // Set while answering a scroll so re-entrant -setContentOffset: callbacks from safe-area/transform updates

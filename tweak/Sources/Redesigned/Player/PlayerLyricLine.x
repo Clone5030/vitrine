@@ -30,7 +30,8 @@ static const CGFloat kCoverLeast = 200;
 // How long the room waits for a new song's lyrics before it is given back.
 static const NSTimeInterval kLookGrace = 3;
 
-static __weak UIViewController *sg_info, *sg_duration;
+static __weak UIViewController *sg_info;
+static __weak UIViewController *sg_duration;
 static __weak UIStackView *sg_stack;
 static SGRLyricLineView *sg_line;
 static NSLayoutConstraint *sg_height, *sg_bottom, *sg_leading, *sg_trailing;

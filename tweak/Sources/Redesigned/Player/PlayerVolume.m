@@ -892,7 +892,8 @@ static void settle(UIView *stack, UIView *row, BOOL moved, CGRect frame) {
     if (passes >= kSettlePasses) return;
     objc_setAssociatedObject(stack, &kSettleKey, @(passes + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (passes > 0) SGLog(@"redesign player: volume row placed again at %.0f (pass %lu)", frame.origin.y, (unsigned long)passes + 1);
-    __weak UIView *weakStack = stack, *weakRow = row;
+    __weak UIView *weakStack = stack;
+    __weak UIView *weakRow = row;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *settledStack = weakStack, *settledRow = weakRow;
         if (!settledStack.window || !settledRow.window) return;

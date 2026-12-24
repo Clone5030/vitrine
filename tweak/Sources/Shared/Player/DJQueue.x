@@ -279,7 +279,10 @@ static void placeReorderHandle(UITableViewCell *cell) {
 static void alignHeaderPlay(UIView *page) {
     UIView *handle = sUIKitHandle;
     if (!page || !handle.window) return;
-    static __weak UIView *sHeaderPage, *sHeaderRow, *sHeaderPlay, *sHeaderContent;
+    static __weak UIView *sHeaderPage;
+    static __weak UIView *sHeaderRow;
+    static __weak UIView *sHeaderPlay;
+    static __weak UIView *sHeaderContent;
     UIView *row = (sHeaderPage == page && sHeaderRow.window == page.window && [sHeaderRow isDescendantOfView:page])
         ? sHeaderRow
         : descendant(page, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:@"TrackRowQueue.Header"]; });

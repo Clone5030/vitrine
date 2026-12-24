@@ -120,7 +120,8 @@ static CGFloat sg_searchShiftY;
 static __weak UIView *sg_cardArtwork;
 static __weak UIView *sg_progress;
 // The container's view while it stands in the minimized tab bar's row, below the page that holds it.
-static __weak UIView *sg_inline, *sg_searchShift;
+static __weak UIView *sg_inline;
+static __weak UIView *sg_searchShift;
 static BOOL sg_stylingBar;
 // The tab bar's moves under way (one can start before the last one ends), and the relayout owed to their end.
 static NSInteger sg_barMoves;
