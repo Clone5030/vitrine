@@ -1043,6 +1043,8 @@ const char *const SGLanguage_vi[] = {
     "Show source", "Hiện nguồn",
     "Show the DJ's upcoming tracks in the queue", "Hiện các bài sắp tới của DJ trong danh sách chờ",
     "Show the Latin letters instead of the original script", "Hiện chữ Latin thay cho chữ gốc",
+    "Show the player", "Hiện trình phát",
+    "Show the video", "Hiện video",
     "Show toast when skipping", "Hiện thông báo nhỏ khi bỏ qua",
     "Show Top picks heading", "Hiện tiêu đề Gợi ý hàng đầu",
     "Shown", "Đang hiện",

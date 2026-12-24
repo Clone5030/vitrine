@@ -767,6 +767,7 @@ static id<SPTPlayer> player(void) {
     __weak SGRLandscapeLyricsController *weakSelf = self;
     _rest = [NSTimer scheduledTimerWithTimeInterval:kLandscapeRest repeats:NO block:^(NSTimer *timer) {
         SGRLandscapeLyricsController *screen = weakSelf;
+        if (!screen) return;
         // A menu or a sheet over the lines keeps the buttons up, and so does Sing getting ready: the clock runs again.
         if (SGSingCurrentState() != SGSingStatePreparing) [screen rest];
         if (!screen->_alone) [screen restartRest];

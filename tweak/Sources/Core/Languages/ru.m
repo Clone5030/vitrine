@@ -1044,6 +1044,8 @@ const char *const SGLanguage_ru[] = {
     "Show source", "Показывать источник",
     "Show the DJ's upcoming tracks in the queue", "Показывать предстоящие треки DJ в очереди",
     "Show the Latin letters instead of the original script", "Показывать латиницу вместо оригинального алфавита",
+    "Show the player", "Показать плеер",
+    "Show the video", "Показать видео",
     "Show toast when skipping", "Показывать уведомление при пропуске",
     "Show Top picks heading", "Показывать заголовок «Лучший выбор»",
     "Shown", "Отображается",

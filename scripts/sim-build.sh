@@ -20,6 +20,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${SIM_PORT:-8086}"
+[ "$PORT" != 8085 ] || { echo "SIM_PORT=8085 is the phone's port (scripts/phone.py): take another" >&2; exit 1; }
 export THEOS="${THEOS:-$HOME/theos}"
 IN="" TWEAK=1 DEVICE="Vitrine" LAUNCH=1
 while [ $# -gt 0 ]; do
@@ -195,7 +196,7 @@ xcrun simctl launch "$UDID" com.spotify.client
 echo "log:        xcrun simctl spawn $UDID log stream --style compact --predicate 'process == \"Spotify\"'"
 echo "screenshot: xcrun simctl io $UDID screenshot shot.png"
 if [ "${SG_DRIVER:-0}" = 1 ]; then
-  # scripts/phone.py starts iproxy to the phone when nothing answers on its port, so wait for the app's.
+  # scripts/phone.py refuses a simulator's port that nothing answers on, so wait for the app's.
   for _ in $(seq 60); do nc -z 127.0.0.1 "$PORT" 2>/dev/null && break; sleep 0.5; done
   nc -z 127.0.0.1 "$PORT" 2>/dev/null && echo "driver:     PHONE_PORT=$PORT scripts/phone.py state" || echo "the driver did not open port $PORT" >&2
 fi

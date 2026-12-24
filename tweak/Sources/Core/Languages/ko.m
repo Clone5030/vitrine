@@ -1043,6 +1043,8 @@ const char *const SGLanguage_ko[] = {
     "Show source", "출처 표시",
     "Show the DJ's upcoming tracks in the queue", "DJ의 다음 곡을 대기열에 표시",
     "Show the Latin letters instead of the original script", "원래 문자 대신 로마자 표시",
+    "Show the player", "플레이어 표시",
+    "Show the video", "비디오 표시",
     "Show toast when skipping", "건너뛸 때 알림 표시",
     "Show Top picks heading", "인기 추천 제목 표시",
     "Shown", "표시됨",

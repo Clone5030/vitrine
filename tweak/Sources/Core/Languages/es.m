@@ -1043,6 +1043,8 @@ const char *const SGLanguage_es[] = {
     "Show source", "Mostrar fuente",
     "Show the DJ's upcoming tracks in the queue", "Mostrar las próximas pistas del DJ en la cola",
     "Show the Latin letters instead of the original script", "Mostrar las letras latinas en lugar de la escritura original",
+    "Show the player", "Mostrar el reproductor",
+    "Show the video", "Mostrar el vídeo",
     "Show toast when skipping", "Mostrar aviso al saltar",
     "Show Top picks heading", "Mostrar título Destacados",
     "Shown", "Visible",

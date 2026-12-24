@@ -367,12 +367,12 @@ static void search(NSString *type, NSString *term, NSString *extend, BOOL renew,
 }
 
 // Runs `look` for a key whose answer is not in memory, once for all who ask meanwhile. `look` calls `answer` exactly once;
-// `keep` is NO for a failure worth asking again.
-static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^answer)(id value, BOOL keep))) {
+// `keep` is NO for a failure worth asking again, and `kept` tells the callers.
+static void lookUp(NSString *key, void (^done)(id value, BOOL kept), void (^look)(void (^answer)(id value, BOOL keep))) {
     setUp();
     id kept = sg_kept[key] ?: [sg_logos objectForKey:key] ?: albumAnswer(key);
     if (kept) {
-        done(kept == NSNull.null ? nil : kept);
+        done(kept == NSNull.null ? nil : kept, YES);
         return;
     }
     NSMutableArray *waiting = sg_waiting[key];
@@ -393,7 +393,7 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
                 [sg_logos setObject:value forKey:key cost:(NSUInteger)(size.width * size.height * 4)];
             } else if (keep) sg_kept[key] = value ?: NSNull.null;
         }
-        for (void (^caller)(id) in [callers copy]) caller(value);
+        for (void (^caller)(id, BOOL) in [callers copy]) caller(value, keep);
     });
 }
 
@@ -403,7 +403,7 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
 // answers are large, but those who ask while it is out share it: an album's page asks for the cover and what is said.
 static void findAlbums(NSString *artist, NSString *album, void (^done)(NSArray *found)) {
     NSString *term = [NSString stringWithFormat:@"%@ %@", artist, SGMotionSearchName(album)];
-    lookUp([@"found\n" stringByAppendingString:term], done, ^(void (^answer)(id, BOOL)) {
+    lookUp([@"found\n" stringByAppendingString:term], ^(id found, BOOL kept) { done(found); }, ^(void (^answer)(id, BOOL)) {
         search(@"albums", term, @"editorialVideo", YES, ^(NSArray *found, BOOL answered) {
             answer(answered ? found ?: @[] : nil, NO);
         });
@@ -424,9 +424,9 @@ static NSArray<NSDictionary *> *editionsIn(NSArray *found, NSString *artist, NSS
     return [named arrayByAddingObjectsFromArray:others];
 }
 
-void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about)) {
+void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about, BOOL answered)) {
     if (!SGMotionNameKey(artist).length || !SGMotionNameKey(album).length) {
-        done(nil);
+        done(nil, YES);   // nothing to look up by, now or later
         return;
     }
     NSString *key = [NSString stringWithFormat:@"about\n%@\n%@", SGMotionNameKey(artist), plain(album)];
@@ -518,7 +518,7 @@ void SGMotionAlbumCover(NSString *uri, NSString *artist, NSString *album, SGMoti
     }
     NSString *key = [NSString stringWithFormat:@"album\n%ld\n%@\n%@", (long)shape, artistKey, albumKey];
     // The remote file is what is kept: the store may drop its local copy later in the launch.
-    lookUp(key, ^(NSURL *remote) { SGMotionFile(remote, ahead, done); }, ^(void (^answer)(id, BOOL)) {
+    lookUp(key, ^(NSURL *remote, BOOL kept) { SGMotionFile(remote, ahead, done); }, ^(void (^answer)(id, BOOL)) {
         findAlbums(artist, album, ^(NSArray *found) {
             if (!found) {
                 answer(nil, NO);
@@ -640,7 +640,7 @@ void SGMotionArtistLogo(NSString *artist, CGFloat pixels, void (^done)(UIImage *
             }, ^(UIImage *logo, NSInteger status) { answer(logo, logo != nil); });
         });
     };
-    lookUp(key, done, ^(void (^answer)(id, BOOL)) {
+    lookUp(key, ^(id logo, BOOL kept) { done(logo); }, ^(void (^answer)(id, BOOL)) {
         SGCatalogRead(key, kLogoLife, ^id(id saved) { return [saved isKindOfClass:NSData.class] ? [UIImage imageWithData:saved] : nil; }, ^(UIImage *logo, BOOL found) {
             if (found) answer(logo, YES);
             else ask(answer);
@@ -660,7 +660,7 @@ void SGMotionSongsWithISRC(NSString *isrc, void (^done)(NSArray *songs)) {
         done(nil);
         return;
     }
-    lookUp([@"isrc\n" stringByAppendingString:isrc], done, ^(void (^answer)(id, BOOL)) {
+    lookUp([@"isrc\n" stringByAppendingString:isrc], ^(id songs, BOOL kept) { done(songs); }, ^(void (^answer)(id, BOOL)) {
         // The phone's own country first, as Apple sells some recordings only there; then the US catalog.
         NSString *region = NSLocale.currentLocale.countryCode.lowercaseString;
         if (![region rangeOfString:@"^[a-z]{2}$" options:NSRegularExpressionSearch].length) region = @"us";

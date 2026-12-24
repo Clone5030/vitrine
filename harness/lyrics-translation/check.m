@@ -21,6 +21,7 @@ NSString *SGL(NSString *english) { return english; }
 void SGLyricsNoteReply(NSURLResponse *response, NSError *error) {}
 void SGLyricsNoteRefusal(NSString *source) {}
 SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows) { return nil; }
+SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) { return nil; }
 NSString *SGLyricsTranslationLanguage(void) { return nil; }
 SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return [SGModRow new]; }
 SGModRow *SGFormerly(SGModRow *row, NSString *name) { return row; }

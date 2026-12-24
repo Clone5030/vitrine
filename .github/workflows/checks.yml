@@ -21,7 +21,10 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
+      # With the commit before, which check-change.py compares with.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       # The same command as on a developer's machine, so a check cannot be in one place alone.
       - name: Checks

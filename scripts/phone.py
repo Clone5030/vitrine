@@ -38,10 +38,10 @@ when it is not ok. --label and --text match whole and ignore case; --contains 1 
 screen points, the frame `find` prints. A log wait looks at the lines since the last command that did
 something began, so `player.more` then `wait --log ...` sees a line that came before the wait.
 
-The server listens on the phone's loopback only, port 8085, so this goes through iproxy over USB: it uses
-whatever already answers on 127.0.0.1:8085 (an iproxy left running, or the simulator, whose apps share the
-Mac's loopback) and otherwise starts iproxy and leaves it running for the next call. PHONE_PORT changes the
-port. Over Tailscale: PHONE_HOST=100.x.y.z scripts/phone.py state (PHONE_TOKEN, or the token from the
+The server listens on the phone's loopback only, port 8085, so this goes through iproxy over USB: it uses the
+one left running, or starts one and leaves it running for the next call. A simulator's app shares the Mac's
+loopback and is driven only when asked for, by its port: PHONE_PORT=8086 (scripts/sim-build.sh). Any port but
+8085 is a simulator's, and no tunnel to the phone is opened or used for it. Over Tailscale: PHONE_HOST=100.x.y.z scripts/phone.py state (PHONE_TOKEN, or the token from the
 device log at PHONE_LOG, by default out/spotifyglass.log, where scripts/dump-log.sh suggests saving it;
 FLEX builds listen on the phone's Tailscale address too, token required). Needs a FLEX build (make install FLEX=1) open in the foreground: iOS suspends it in the background.
 """
@@ -59,6 +59,8 @@ import urllib.parse
 import urllib.request
 
 PORT = int(os.environ.get("PHONE_PORT", "8085"))
+# The phone's driver is always on 8085, a simulator's never (scripts/sim-build.sh), so the port says which one is meant.
+SIMULATOR = PORT != 8085
 # Over Tailscale instead of the cable: the phone's tailnet address and the token the app logs at launch
 # ("driver: tailnet listener on 100.x.y.z:8085, token ..."), read from the device log when not given.
 HOST = os.environ.get("PHONE_HOST")
@@ -88,9 +90,31 @@ def port_open():
         return False
 
 
+def listener():
+    """The program that listens on PORT, "" when it cannot be seen (a sandbox hides other commands' programs)."""
+    if not shutil.which("lsof"):
+        return ""
+    pid = subprocess.run(["lsof", "-nP", "-t", f"-iTCP:{PORT}", "-sTCP:LISTEN"], capture_output=True, text=True).stdout.split()
+    if not pid:
+        return ""
+    # The program is the first file mapped as its code. Not from ps, which a sandbox refuses to start.
+    files = subprocess.run(["lsof", "-a", "-p", pid[0], "-d", "txt", "-Fn"], capture_output=True, text=True).stdout
+    return next((line[1:] for line in files.splitlines() if line.startswith("n")), "")
+
+
 def ensure_tunnel():
     if port_open():
+        program = listener()
+        simulated = "/CoreSimulator/" in program
+        if SIMULATOR and not program:
+            sys.exit(f"cannot see what answers on 127.0.0.1:{PORT}, and it could be a tunnel to the phone: run this outside the sandbox")
+        if SIMULATOR and not simulated:
+            sys.exit(f"PHONE_PORT={PORT} is a simulator's, and {program} answers there, which can be a tunnel to the phone: stop it, or leave PHONE_PORT out for the phone")
+        if not SIMULATOR and simulated:
+            sys.exit(f"a simulator's app answers on {PORT}, the phone's port: build it with scripts/sim-build.sh, and drive it with its PHONE_PORT")
         return
+    if SIMULATOR:
+        sys.exit(f"no simulator answers on 127.0.0.1:{PORT}: is Spotify open there, built with SG_DRIVER=1? (Leave PHONE_PORT out for the phone.)")
     if not shutil.which("iproxy"):
         sys.exit(f"nothing answers on 127.0.0.1:{PORT} and there is no iproxy (brew install libimobiledevice)")
     subprocess.Popen(["iproxy", f"{PORT}:{PORT}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -104,6 +128,8 @@ def ensure_tunnel():
 def fetch(path, timeout):
     # The header the app asks of a driver command, which a web page on the phone cannot send.
     headers = {"X-Phone-Driver": "1"}
+    if HOST and SIMULATOR:
+        sys.exit(f"PHONE_HOST is a phone and PHONE_PORT={PORT} a simulator's: leave one out")
     if HOST:
         headers["X-Phone-Token"] = token()
         url = f"http://{HOST}:{PORT}/{path}"

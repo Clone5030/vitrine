@@ -38,7 +38,7 @@
                                 check`), check-harnesses.sh (runs the harnesses that run on the Mac; --apps builds the simulator ones), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
                                 Clover looks up in the tweak is there; --clover builds only), check-settings.py (each list
-                                or dictionary setting has its place in an export), check-languages.py
+                                or dictionary setting has its place in an export), check-mistakes.py and check-change.py (mistakes made more than once), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
                                 without Theos or a Mac (scripts/tests/shim stands in for the Accelerate calls)
@@ -2306,7 +2306,10 @@ build, release, install and flags take the one IPA in `ipa/`. With several there
 IPA="ipa/Spotify 9.2.10.ipa"`.
 
 tweak/Makefile runs the source checks (`scripts/check.sh sources`: check-layers.sh, see Layers, check-traps.sh,
-check-settings.py and check-languages.py) before every build. `make check` runs them and the C tests.
+check-settings.py, check-languages.py and check-mistakes.py) before every build. `make check` runs them, check-change.py and the tests.
+check-mistakes.py fails on five mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
+an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, and an account's data kept without
+the account. check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent
@@ -2360,8 +2363,9 @@ loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Dri
 carry FLEX; `make release` and the release workflow's build leave it out, and it starts only when FLEX is
 there.
 
-`scripts/phone.py` is the client. It uses whatever already answers on 127.0.0.1:8085 or starts iproxy and
-leaves it running:
+`scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
+leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085
+no tunnel to the phone is opened, and a command stops when no simulator answers there.
 
     scripts/phone.py tree | state | log [--since N]
     scripts/phone.py find --class UILabel

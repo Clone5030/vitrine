@@ -4,6 +4,7 @@
 // catalog, so the note is in English.
 //
 // The header draws the note (AlbumHeader.x); here are the asking and the sheet.
+#import "Core/SGAsked.h"
 #import "Core/SGCore.h"
 #import "Core/SGGlass.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -12,7 +13,7 @@
 #import "Shared/AnimatedArtwork/SGAlbumAbout.h"
 #import "Album.h"
 
-static char kStateKey, kGlassKey;
+static char kAboutKey, kGlassKey;
 
 #pragma mark - the sheet
 
@@ -72,52 +73,28 @@ static void showNote(NSString *album, NSString *note) {
 
 #pragma mark - the page
 
-// The album a page asked about, replaced whole when the page shows another.
-@interface SGRAlbumAsked : NSObject {
-@public
-    NSString *artist, *album;
-    SGAlbumAbout *about;
-}
-@end
-@implementation SGRAlbumAsked
-@end
-
-static SGRAlbumAsked *askedOn(UIView *page) {
-    return page ? objc_getAssociatedObject(page, &kStateKey) : nil;
+SGAlbumAbout *SGRAlbumAboutOf(UIView *page) {
+    return SGAskedOn(page, &kAboutKey).value;
 }
 
 NSString *SGRAlbumGenre(UIView *page) {
-    SGRAlbumAsked *asked = askedOn(page);
-    return asked ? asked->about.genre : nil;
-}
-
-SGAlbumAbout *SGRAlbumAboutOf(UIView *page) {
-    SGRAlbumAsked *asked = askedOn(page);
-    return asked ? asked->about : nil;
+    return SGRAlbumAboutOf(page).genre;
 }
 
 void SGRAlbumShowNote(UIView *page) {
-    SGRAlbumAsked *asked = askedOn(page);
-    if (asked && asked->about.note) showNote(asked->album, asked->about.note);
+    NSString *note = SGRAlbumAboutOf(page).note;
+    if (note) showNote([SGAskedOn(page, &kAboutKey).question lastObject], note);
 }
 
 void SGRAlbumAskAbout(UIView *page, NSString *artist, NSString *album, void (^arrived)(void)) {
-    SGRAlbumAsked *asked = askedOn(page);
-    if (asked && [asked->artist isEqualToString:artist] && [asked->album isEqualToString:album]) return;
     if (!artist.length || !album.length || !SGEnabled(SGRKeyAlbumNotes)) return;
-    BOOL had = asked && asked->about;
-    asked = [SGRAlbumAsked new];
-    objc_setAssociatedObject(page, &kStateKey, asked, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    asked->artist = [artist copy];
-    asked->album = [album copy];
-    __weak UIView *weakPage = page;
-    __weak SGRAlbumAsked *weakAsked = asked;
-    SGMotionAlbumAbout(artist, album, ^(SGAlbumAbout *about) {
-        SGRAlbumAsked *now = weakAsked;
-        if (!now || askedOn(weakPage) != now) return;
-        SGLog(@"redesign album: Apple Music has %@, %@", about.teaser ? @"a note" : @"no note", about.genre ?: @"no genre");
-        if (!about && !had) return;   // nothing new, and no other album's to take away
-        now->about = about;
-        arrived();
+    BOOL had = SGRAlbumAboutOf(page) != nil;
+    SGAsk(page, &kAboutKey, @[artist, album], ^(void (^answer)(id, BOOL)) {
+        SGMotionAlbumAbout(artist, album, answer);
+    }, ^(SGAsked<SGAlbumAbout *> *asked) {
+        SGAlbumAbout *about = asked.value;
+        if (asked.state == SGAskedFailed) SGLog(@"redesign album: Apple Music could not be asked about the album");
+        else SGLog(@"redesign album: Apple Music has %@, %@", about.teaser ? @"a note" : @"no note", about.genre ?: @"no genre");
+        if (about || had) arrived();   // else nothing new, and no other album's to take away
     });
 }

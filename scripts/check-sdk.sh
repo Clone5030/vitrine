@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Compiles the tweak's and the add-on's Objective-C against the headers of the iOS 26 SDK, which GitHub's builds and
+# Compiles the tweak's and the add-on's Objective-C and Swift against the iOS 26 SDK, which GitHub's builds and
 # everybody on Xcode 26 use, on a Mac whose Xcode is newer: a name that only a later SDK has compiles here and nowhere else.
-# Part of `make check`; 40 s on 18 cores. The headers are Mac Catalyst's, in the macOS 26 SDK that the Command Line
+# Part of `make check`; 40 s on 18 cores, the first time after an Xcode update more, for Swift's modules. The headers are Mac Catalyst's, in the macOS 26 SDK that the Command Line
 # Tools keep beside newer ones, or in the SDK that SDK26 names. Without one, or with Xcode 26 itself, it says so and passes.
 #
 # It only compiles, and it does not see:
-#   Swift, whose compiler is another version too
+#   what an older Swift compiler refuses in itself: `#if compiler(>=6.4)` counts as false here, as it is on GitHub
+#   the Live Activity's extension, as Catalyst has no ActivityKit
 #   a framework or a call that Catalyst lacks: such an error is named and does not count
 #   whether a phone's iOS has what a declaration of ours promises: that is @available's to guard
 # The build job of .github/workflows/checks.yml is the whole proof.
-#   scripts/check-sdk.sh [file.m|file.x ...]   from the repo's root; every file without one. JOBS at once (6).
+#   scripts/check-sdk.sh [file.m|file.x|file.swift ...]   from the repo's root; every file without one. JOBS at once (6).
 set -u
 cd "$(dirname "$0")/.." || exit 1
 skip() { echo "sdk: not checked against the iOS 26 SDK: $1"; exit 0; }
@@ -49,12 +50,41 @@ check() {
 }
 export -f check
 
+# The Swift files are one module, so they are read together.
+check_swift() {
+    local file copies=()
+    [ $# -gt 0 ] || return 0
+    for file in "$@"; do
+        copies+=("$WORK/$(printf '%s' "$file" | tr / _)")
+        sed -E 's/#if compiler\(>=(6\.([4-9]|[1-9][0-9])|[7-9]).*\)/#if false/' "$file" > "${copies[${#copies[@]}-1]}"
+    done
+    xcrun swiftc -typecheck -target arm64-apple-ios16.0-macabi -sdk "$SDK26" -Fsystem "$SDK26/System/iOSSupport/System/Library/Frameworks" \
+        -I "$SDK26/System/iOSSupport/usr/lib/swift" -module-cache-path "${TMPDIR:-/tmp}/vitrine-sdk-swift" \
+        -module-name spotifyglass -parse-as-library -continue-building-after-errors "${copies[@]}" > "$WORK/swift.log" 2>&1 && return
+    grep -q '^/.*error:' "$WORK/swift.log" || { cat "$WORK/swift.log"; return 1; }
+    grep '^/.*error:.*unavailable in Mac Catalyst' "$WORK/swift.log" | sed "s,$WORK/\([^:]*\).*,not counted\, Catalyst only: \1," | sort | uniq -c
+    ! grep '^/.*error:' "$WORK/swift.log" | grep -v 'unavailable in Mac Catalyst' | sed "s,$WORK/,," | grep .
+}
+
 [ $# -gt 0 ] || while IFS= read -r file; do set -- "$@" "$file"; done \
-    < <(find tweak/Sources addons/haptics \( -name '*.m' -o -name '*.x' \) ! -path '*/.theos/*' | sort)
-if printf '%s\n' "$@" | xargs -P "${JOBS:-6}" -I{} bash -c 'check "$1"' _ {}; then
-    echo "sdk: $# files compile with the headers of $(basename "$SDK26")"
+    < <(find tweak/Sources addons/haptics \( -name '*.m' -o -name '*.x' -o -name '*.swift' \) ! -path '*/.theos/*' | sort)
+swifts=() others=() status=0
+for file in "$@"; do
+    case $file in
+        tweak/Sources/*.swift) swifts+=("$file") ;;
+        *.swift) echo "sdk: not checked, only the Swift of tweak/Sources is: $file" ;;
+        *) others+=("$file") ;;
+    esac
+done
+# A Swift file alone lacks the module's others.
+[ ${#swifts[@]} -eq 0 ] || check_swift $(find tweak/Sources -name '*.swift' | sort) & swiftly=$!
+[ ${#others[@]} -eq 0 ] || printf '%s\n' "${others[@]}" | xargs -P "${JOBS:-6}" -I{} bash -c 'check "$1"' _ {} || status=1
+wait $swiftly || status=1
+if [ $status = 0 ]; then
+    echo "sdk: $((${#swifts[@]} + ${#others[@]})) files compile with the headers of $(basename "$SDK26")"
 else
     echo "sdk: these do not compile with the iOS 26 SDK that GitHub builds with. Declare a name it lacks in the file, as" >&2
-    echo "sdk: Shared/Navigation/SafariLinks.m and Redesigned/Navbar/TabBarSystem.x do, behind their @available" >&2
+    echo "sdk: Shared/Navigation/SafariLinks.m and Redesigned/Navbar/TabBarSystem.x do, behind their @available; in Swift," >&2
+    echo "sdk: put it in #if compiler(>=6.4), as Shared/LyricsTranslation/OnDeviceTranslation.swift does" >&2
     exit 1
 fi

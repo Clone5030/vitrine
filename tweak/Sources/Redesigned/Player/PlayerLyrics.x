@@ -470,7 +470,7 @@ static void place(SGRPlayerLyricsOverlay *overlay, UIView *host, SGRLyricsLayout
     plate.center = CGPointMake(CGRectGetMidX(overlay.thumb.bounds), CGRectGetMidY(overlay.thumb.bounds));
     SGRPlayerShadeCover(plate);
     plate.hidden = l.small != nil;   // Spotify's small cover has no shadow
-    overlay.thumb.accessibilityLabel = l.small ? @"Show the video" : @"Show the player";
+    overlay.thumb.accessibilityLabel = l.small ? SGL(@"Show the video") : SGL(@"Show the player");
     overlay.stage.bounds = (CGRect){CGPointZero, stage.size};
     overlay.stage.center = CGPointMake(CGRectGetMidX(stage), CGRectGetMidY(stage));
     overlay.lyrics.anchor = l.anchor - CGRectGetMinY(l.stage);

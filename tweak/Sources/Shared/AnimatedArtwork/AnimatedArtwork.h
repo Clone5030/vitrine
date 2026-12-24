@@ -71,10 +71,11 @@ void SGMotionAlbumCover(NSString *uri, NSString *artist, NSString *album, SGMoti
 // album has one is not known. Main queue.
 void SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *file, BOOL answered));
 
-// The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil. Asked in one
-// pass with SGMotionAlbumCover, the two share one search. Kept for a week. `done` runs on the main queue.
+// The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil; `answered` is NO when the catalog could not be
+// asked, so whether there is a note is not known. Asked in one pass with SGMotionAlbumCover, the two share one search.
+// Kept for a week. `done` runs on the main queue.
 @class SGAlbumAbout;
-void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about));
+void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about, BOOL answered));
 
 // The editions of the album that have an animated cover of their own, by the catalog's names (Midnights, Midnights
 // (3am Edition)), or nil when the catalog could not be asked. One search each call, so call it for a person's choice

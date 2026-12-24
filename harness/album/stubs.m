@@ -95,15 +95,15 @@ BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) { return NO; }
 // `long-note` one of about four, at once; with `past` at 4.8 s, once the page has been scrolled. Otherwise the catalog is asked.
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumAbout.h"
-void SGRHarnessAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about)) {
+void SGRHarnessAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about, BOOL answered)) {
     BOOL longer = argument(@"long-note");
     if (!argument(@"note") && !longer) { SGMotionAlbumAbout(artist, album, done); return; }
     NSString *line = @"A sprawling farewell to the persona that made him one of the biggest stars in the world.";
     if (longer) line = [line stringByAppendingString:@" It closes a trilogy with synths, choirs and a cast of guests who come and go."];
     SGAlbumAbout *about = [SGAlbumAbout aboutIn:@{@"genreNames": @[@"R&B"],
         @"editorialNotes": @{@"short": line, @"standard": [line stringByAppendingString:@" The whole of it is longer."]}}];
-    if (!argument(@"past")) { done(about); return; }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(about); });
+    if (!argument(@"past")) { done(about, YES); return; }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(about, YES); });
 }
 
 // The place kept of an album left part way, for `continue`. A tap on the line answers in the log.

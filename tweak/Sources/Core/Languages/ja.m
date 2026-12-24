@@ -1043,6 +1043,8 @@ const char *const SGLanguage_ja[] = {
     "Show source", "取得元を表示",
     "Show the DJ's upcoming tracks in the queue", "キューのDJが次にかける曲を表示",
     "Show the Latin letters instead of the original script", "元の文字の代わりにラテン文字を表示",
+    "Show the player", "プレーヤーを表示",
+    "Show the video", "ビデオを表示",
     "Show toast when skipping", "スキップ時にトーストを表示",
     "Show Top picks heading", "トップピックの見出しを表示",
     "Shown", "表示中",

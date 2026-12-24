@@ -1043,6 +1043,8 @@ const char *const SGLanguage_nl[] = {
     "Show source", "Toon bron",
     "Show the DJ's upcoming tracks in the queue", "Toon de komende nummers van de DJ in de wachtrij",
     "Show the Latin letters instead of the original script", "Toon de Latijnse letters in plaats van het originele schrift",
+    "Show the player", "Toon de speler",
+    "Show the video", "Toon de video",
     "Show toast when skipping", "Toon melding bij overslaan",
     "Show Top picks heading", "Toon de kop Topkeuzes",
     "Shown", "Getoond",

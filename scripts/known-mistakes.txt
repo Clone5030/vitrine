@@ -1,0 +1,71 @@
+# The mistakes scripts/check-mistakes.py looks for that were in the sources when each rule came (2026-12-24): the rule, the file, and what
+# it finds there. They are to be fixed. This list only gets shorter: take an entry off with its fix, and add none.
+# scripts/check-change.py fails for a change after which a rule has more of them.
+
+english App/Onboarding/Tour.m Apple Music style lyrics, the redesigned | Pick your look. | Off | Off | Off | Off | Off | Off | No ads | No ads, no Premium offers, and Premium s | Three switches of Premium, ads & privacy | untested and can end in a forced logout; | sessions stay the server's. | Skip sponsored segments and filler in po | Skips segments submitted by listeners to | Newer or less common episodes may not be | Categories and behavior live in Vitrine | Easy to miss | Hold Home to open settings.
+english Native/Artist/ArtistDownloads.m Artist downloads
+english Native/LocalFiles/LocalLyricsButton.x Lyrics
+english Native/LocalFiles/LocalLyricsPage.m Close | Loading lyrics… | This lyrics file has no lines to show. | No imported lyrics for this track.
+english Redesigned/Album/AlbumHeader.x Choose picture | Choose picture | Choose video | Choose video | Animated cover | Animated cover | Animated cover | Cancel | Album cover
+english Redesigned/ContextMenu/ContextMenu.x Loading options… | More | More | Back | Spotify's options did not load | Create
+english Redesigned/ContextMenu/ContextMenuNative26.x More | More | Back | Spotify's options did not load
+english Redesigned/ContextMenu/SGRDropdownButtons.x Menu
+english Redesigned/Home/HomeHeader.x Devices | Show all · %@ | Show all
+english Redesigned/Kit/SGRActionRow.m Back
+english Redesigned/Lyrics/SGRKaraokeView.m Meaning from the artist | Translating | Hide Pronunciation | Show Pronunciation | Hide Translation | Show Translation | Date unknown | Delete This Translation | Translated by | Cancel | Open Settings | Open Settings | Dismiss
+english Redesigned/Lyrics/SGRSingButton.m Turns the vocals down | Cancel | Vocals
+english Redesigned/Player/PlayerArtwork.x Playing at 2 times speed
+english Redesigned/Player/PlayerMenu.m Speed, Pitch & Reverb | As the order chooses | Asking… | No Source Has Lyrics | Fetch Lyrics Again | Forgets the saved lyrics and asks every | No song playing | No song playing | Lyrics Source | Lyrics Source | Lyrics Source | Lyrics Source | Reset | Lyrics Timing
+english Shared/KeyCommands/KeyCommands.x Play/Pause | Next Track | Previous Track
+english Shared/LocalFiles/EditInfoMenu.x Edit info | Edit info | Edit info | Change | Change cover | Restore file's info | Cover | Choose from Photos | Choose from Files | Remove cover | Not an image | Pick a JPEG, PNG or HEIC file. | Discard changes | Keep editing
+english Shared/LyricsSources/LyricsSources.m Cancel
+english Shared/LyricsTranslation/BatchTranslation.x Cancel | Open Settings | Open Settings | Dismiss | Translate on iPhone | Apple's Translate, on this iPhone | Translate with Apple Intelligence | On this iPhone | No Translator Configured | Add an API key in Vitrine settings > API
+english Shared/SponsorBlock/SGSponsorBlockToast.m Action
+
+
+direction Redesigned/Kit/SGRSearchDock.m x 42
+direction Redesigned/Navbar/SearchField.x x 42
+direction Redesigned/Pages/PageBar.m order
+direction Shared/AudioEffects/SGDSPCurveView.m x kSide | x kSide
+direction Shared/Navigation/TabItems.h order
+direction Shared/Sing/SGSingCard.m x kInset | x kInset
+
+repeats App/About/UpdatePage.m _ticker
+repeats Native/LocalFiles/LocalLyricsPage.m _timer
+repeats Redesigned/ContextMenu/ContextMenu.x _pagePoll | _poll | _nativePlayPoll
+repeats Redesigned/ContextMenu/ContextMenuNative26.x _pagePoll | _poll
+repeats Redesigned/ContextMenu/SGRDropdownController.m self.bottomReturnLink | self.morphLink | self.morphLink | self.morphLink
+repeats Redesigned/Home/HomePerf.x link | timer | _link
+repeats Redesigned/Kit/SGRActionRow.m _downloadTimer
+repeats Redesigned/Kit/SGRGlass.m self.link
+repeats Redesigned/Lyrics/SGRKaraokeView.m _link | _poll
+repeats Redesigned/Navbar/TabBar.x self.link
+repeats Redesigned/Navbar/TabBarLegacy.x _link
+repeats Redesigned/Navbar/TabBarLens.m _link
+repeats Redesigned/NowPlayingBar/BarTransition.x self.link
+repeats Redesigned/NowPlayingBar/NowPlayingBar.x self.link
+repeats Redesigned/Player/PlayerLandscape.x _progress
+repeats Redesigned/Player/PlayerMorph.x follower.link | no name
+repeats Redesigned/Player/PlayerVisualiser.m _link
+repeats Settings/SGModPage.m _ticker
+repeats Shared/AnimatedArtwork/LockScreenAddonLyrics.x sg_clockTimer
+repeats Shared/AudioEffects/AudioEffects.x sg_tendTimer
+repeats Shared/AudioEffects/AudioEffectsLibraryPage.m _ticker
+repeats Shared/AudioEffects/AudioEffectsPage.m _ticker
+repeats Shared/HeadGestures/HeadGesturesTeach.m _link
+repeats Shared/LiveActivity/SGLiveActivityPreview.m _timer
+repeats Shared/Lossless/Lossless.x _ticker
+repeats Shared/Lossless/SGAnchor.m timer
+repeats Shared/Player/DJPick.x attempt.timer
+repeats Shared/Player/DJQueue.x sHeaderTimer
+repeats Shared/Player/DJQueueTransitions.inc sNextSegmentTimer
+repeats Shared/Player/SpeedPitch.x timer
+repeats Shared/Player/SpeedProbe.x no name
+repeats Shared/Player/TrimSilence.x sg_timer
+repeats Shared/Sing/SGSingCard.m _timer
+repeats Shared/Sing/SGStageView.m _readings
+repeats Shared/Sing/Sing.x sg_watch
+repeats Shared/SponsorBlock/SGSponsorBlockEditor.m _timer
+repeats Shared/VitrineDJ/VitrineDJ.x _looks
+
+account Core/SGPrefs.m spotifyglass.djqueue.session | spotifyglass.redesign.home.shelvesSeen | spotifyglass.stats.others.asked

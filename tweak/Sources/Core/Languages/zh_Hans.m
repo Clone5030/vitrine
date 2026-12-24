@@ -1043,6 +1043,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "Show source", "显示来源",
     "Show the DJ's upcoming tracks in the queue", "在播放队列中显示 DJ 即将播放的曲目",
     "Show the Latin letters instead of the original script", "显示拉丁字母，而不是原文字",
+    "Show the player", "显示播放器",
+    "Show the video", "显示视频",
     "Show toast when skipping", "跳过时显示提示",
     "Show Top picks heading", "显示“精选推荐”标题",
     "Shown", "已显示",

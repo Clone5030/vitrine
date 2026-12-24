@@ -39,7 +39,8 @@ def main():
     sources = Path(sys.argv[1])
     shape_file, state_file = sources / 'App/About/ImportShape.m', sources / 'Core/SGPrefs.m'
     shapes = set(re.findall(r'@"(spotifyglass\.[^"]+)"\s*:', listed(shape_file, 'shapes = @{', '\n        };')))
-    state = set(re.findall(r'@"(spotifyglass\.[^"]+)"', listed(state_file, 'prefixes = @[', '];')))
+    state = {key for mine in ('phones = @[', 'accounts = @[')
+             for key in re.findall(r'@"(spotifyglass\.[^"]+)"', listed(state_file, mine, '];'))}
     files = [p for p in sorted(sources.rglob('*')) if p.suffix in ('.x', '.m', '.h', '.inc') and p.parent.name != 'Languages']
     text = {p: re.sub(r'^\s*//.*$', '', p.read_text(encoding='utf-8', errors='replace'), flags=re.M) for p in files}
     here = {p: {a or b: key for a, b, key in CONSTANT.findall(t)} for p, t in text.items()}
