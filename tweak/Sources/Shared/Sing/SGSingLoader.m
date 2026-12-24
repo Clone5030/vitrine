@@ -65,7 +65,9 @@ static NSString *namesOf(NSArray<NSURL *> *urls) {
 @property (nonatomic) unsigned number;
 @property (nonatomic, copy) NSString *name;   // the copy's, for the log
 @property (nonatomic, copy) NSArray<NSURL *> *urls;
-@property (nonatomic) CFAbsoluteTime began;
+@property (nonatomic) BOOL neural;
+@property (nonatomic) CFAbsoluteTime began;   // asked for, then begun
+@property (nonatomic, copy) void (^begin)(void);
 @property (nonatomic) BOOL finished;
 @property (atomic) BOOL abandoned;   // read between two models by the load's queue
 @end
@@ -94,12 +96,16 @@ static void changed(void) {
     });
 }
 
+#if !TARGET_OS_IPHONE
+unsigned long long SGSingLoaderMemoryLeft;
+#endif
+
 // The memory the process has left before iOS closes it; 0 where the OS does not say (the Mac).
 static unsigned long long memoryLeft(void) {
 #if TARGET_OS_IPHONE
     return os_proc_available_memory();
 #else
-    return 0;
+    return SGSingLoaderMemoryLeft;
 #endif
 }
 
@@ -122,13 +128,18 @@ static void still(SGSingLoad *load, int seconds) {
     });
 }
 
-// Loads the model at `url` and warms it, with what came of it for the log; nil and `error` when either failed.
-static MLModel *loadModel(NSURL *url, BOOL neural, NSString **outcome, NSError **error) {
+// Loads the model at `url` for `load` and warms it, with what came of it for the log; nil and `error` when either failed, nil when
+// the load was abandoned on its way.
+static MLModel *loadModel(SGSingLoad *load, NSURL *url, BOOL neural, NSString **outcome, NSError **error) {
     MLModelConfiguration *configuration = [MLModelConfiguration new];
     configuration.computeUnits = neural ? MLComputeUnitsCPUAndNeuralEngine : MLComputeUnitsCPUOnly;
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     MLModel *model = [MLModel modelWithContentsOfURL:url configuration:configuration error:error];
     double loaded = CFAbsoluteTimeGetCurrent() - began;
+    if (model && load.abandoned) {
+        *outcome = [NSString stringWithFormat:@"loaded in %.1f s and was not warmed", loaded];
+        return nil;
+    }
     NSString *loadedMemory = SGSingMemoryText();
     double warm = model ? [SGSingSeparator warmUp:model error:error] : -1;
     *outcome = [NSString stringWithFormat:@"%@ (memory loaded: %@; warm: %@)",
@@ -139,47 +150,100 @@ static MLModel *loadModel(NSURL *url, BOOL neural, NSString **outcome, NSError *
     return warm >= 0 ? model : nil;
 }
 
+// The CPU copy loading and the Neural Engine's, and the one asked for meanwhile, by SGSingLoad.neural. Core ML cannot stop a load, so
+// the next waits for one that was abandoned, until that one's deadline: it may never come back.
+static SGSingLoad *sg_running[2], *sg_waiting[2];
+
+static void beginLoad(SGSingLoad *load) {
+    sg_running[load.neural] = load;
+    load.began = CFAbsoluteTimeGetCurrent();
+    load.begin();
+    load.begin = nil;
+}
+
+// Behind Spotify it goes on waiting: no load starts there.
+static void beginWaiting(BOOL neural) {
+    SGSingLoad *next = sg_waiting[neural];
+    if (!next || sg_running[neural] || !sg_foreground) return;
+    sg_waiting[neural] = nil;
+    beginLoad(next);
+}
+
+// `load` came back or is past its deadline.
+static void ended(SGSingLoad *load) {
+    if (sg_running[load.neural] != load) return;
+    sg_running[load.neural] = nil;
+    beginWaiting(load.neural);
+}
+
+static void abandon(SGSingLoad *load) {
+    if (!load || load.finished) return;
+    load.abandoned = YES;
+    if (sg_waiting[load.neural] != load) return;
+    sg_waiting[load.neural] = nil;
+    load.finished = YES;
+    sg_outstanding--;
+    SGLog(@"sing: load %u, the %@ copy, never began: it was abandoned while it waited", load.number, load.name);
+}
+
 // Loads and warms a copy, of every model of `urls` in turn, on a queue of its own; `done` runs on the main thread unless
-// the load was abandoned first, and `late` when its deadline passes before it comes back.
+// the load was abandoned first, and `late` when its deadline, counted from its beginning, passes before it comes back.
 static SGSingLoad *startLoad(NSArray<NSURL *> *urls, BOOL neural, double deadline, void (^done)(NSArray<MLModel *> *models, NSError *error), void (^late)(void)) {
     SGSingLoad *load = [SGSingLoad new];
     load.number = ++sg_attempts;
     load.name = neural ? @"Neural Engine" : @"CPU";
     load.urls = urls;
+    load.neural = neural;
     load.began = CFAbsoluteTimeGetCurrent();
     sg_outstanding++;
-    SGLog(@"sing: load %u, the %@ copy of %@, starts (Spotify %@, thermal state %s, %@, %@, %u loads out)", load.number, load.name,
-          namesOf(urls), sg_foreground ? @"active" : @"not active", SGSingThermalName(), memoryText(), SGSingMemoryText(), sg_outstanding);
-    NSString *name = [NSString stringWithFormat:@"spotifyglass.sing.load.%u", load.number];
-    dispatch_queue_t queue = dispatch_queue_create(name.UTF8String, dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
-    dispatch_async(queue, ^{
-        NSError *error;
-        NSMutableArray<MLModel *> *models = [NSMutableArray array];
-        NSMutableArray<NSString *> *outcomes = [NSMutableArray array];
-        for (NSURL *url in urls) {
-            if (load.abandoned) break;
-            NSString *outcome;
-            MLModel *model = loadModel(url, neural, &outcome, &error);
-            [outcomes addObject:urls.count > 1 ? [NSString stringWithFormat:@"%@ %@", url.lastPathComponent, outcome] : outcome];
-            if (!model) break;
-            [models addObject:model];
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            sg_outstanding--;
-            load.finished = YES;
-            SGLog(@"sing: load %u, the %@ copy, %@, thermal state %s%@", load.number, load.name, [outcomes componentsJoinedByString:@"; "], SGSingThermalName(),
-                  load.abandoned ? @"; it was abandoned before, so it is let go" : @"");
-            if (load.abandoned) return;
-            done(models.count == urls.count ? models : nil, error);
+    __weak SGSingLoad *weakLoad = load;
+    load.begin = ^{
+        SGSingLoad *load = weakLoad;
+        SGLog(@"sing: load %u, the %@ copy of %@, starts (Spotify %@, thermal state %s, %@, %@, %u loads out)", load.number, load.name,
+              namesOf(urls), sg_foreground ? @"active" : @"not active", SGSingThermalName(), memoryText(), SGSingMemoryText(), sg_outstanding);
+        NSString *name = [NSString stringWithFormat:@"spotifyglass.sing.load.%u", load.number];
+        dispatch_queue_t queue = dispatch_queue_create(name.UTF8String, dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+        dispatch_async(queue, ^{
+            NSError *error;
+            NSMutableArray<MLModel *> *models = [NSMutableArray array];
+            NSMutableArray<NSString *> *outcomes = [NSMutableArray array];
+            for (NSURL *url in urls) {
+                if (load.abandoned) break;
+                NSString *outcome;
+                MLModel *model = loadModel(load, url, neural, &outcome, &error);
+                [outcomes addObject:urls.count > 1 ? [NSString stringWithFormat:@"%@ %@", url.lastPathComponent, outcome] : outcome];
+                if (!model) break;
+                [models addObject:model];
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                sg_outstanding--;
+                load.finished = YES;
+                SGLog(@"sing: load %u, the %@ copy, %@, thermal state %s%@", load.number, load.name, [outcomes componentsJoinedByString:@"; "],
+                      SGSingThermalName(), load.abandoned ? @"; it was abandoned before, so it is let go" : @"");
+                ended(load);
+                if (load.abandoned) return;
+                done(models.count == urls.count ? models : nil, error);
+            });
         });
-    });
-    still(load, 0);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(deadline * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (load.finished || load.abandoned) return;
-        load.abandoned = YES;
-        SGLog(@"sing: load %u, the %@ copy, has not come back in %.0f s: abandoned", load.number, load.name, deadline);
-        late();
-    });
+        still(load, 0);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(deadline * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (load.finished) return;
+            BOOL given = load.abandoned;
+            load.abandoned = YES;
+            SGLog(@"sing: load %u, the %@ copy, has not come back in %.0f s: %@", load.number, load.name, deadline,
+                  given ? @"the next does not wait for it" : @"abandoned");
+            ended(load);
+            if (!given) late();
+        });
+    };
+    if (sg_running[neural]) {
+        // The one that waited is abandoned by now: only the copy wanted last waits.
+        abandon(sg_waiting[neural]);
+        sg_waiting[neural] = load;
+        SGLog(@"sing: load %u, the %@ copy of %@, waits for load %u", load.number, load.name, namesOf(urls), sg_running[neural].number);
+    } else {
+        beginLoad(load);
+    }
     return load;
 }
 
@@ -214,6 +278,7 @@ static void startFast(void) {
         changed();
         return;
     }
+    SGSingLoaderStopPreparing();   // another model's, which this one would wait for
     sg_fastState = SGSingFastLoading;
     sg_fastLoad = startLoad(sg_urls, YES, SGSingLoaderNeuralDeadline, ^(NSArray<MLModel *> *models, NSError *error) {
         fastLoaded(models);
@@ -276,8 +341,8 @@ static void startCPU(void) {
     changed();
 }
 
-static void abandon(SGSingLoad *load) {
-    if (load && !load.finished) load.abandoned = YES;
+void SGSingLoaderStopPreparing(void) {
+    if (sg_fastLoad != sg_prepareLoad) abandon(sg_prepareLoad);
 }
 
 void SGSingLoaderSetChanged(void (^block)(void)) {
@@ -339,7 +404,12 @@ void SGSingLoaderRelease(void) {
 
 void SGSingLoaderSetForeground(BOOL foreground) {
     sg_foreground = foreground;
-    if (foreground) startFast();
+    if (!foreground) return;
+    beginWaiting(NO);
+    beginWaiting(YES);
+    // Skipped for want of memory, it is looked at again: on the CPU copy alone each window takes over twice as long.
+    if (sg_fastState == SGSingFastSkipped) sg_fastState = SGSingFastNone;
+    startFast();
 }
 
 BOOL SGSingLoaderHasRoom(void) {

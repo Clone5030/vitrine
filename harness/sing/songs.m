@@ -187,8 +187,10 @@ int main(void) {
         SGPrefsChanged();
         SAY(!needs(), @"and back: it does again");
         SGSetEnabled(SGKeySing, NO);
+        was = sg_playing.serial;
         SGSingForgetSongs();
         SGSetEnabled(SGKeySing, YES);
+        SAY(sg_playing.serial != was && [sg_playing.track isEqualToString:@"spotify:track:whole"], @"deleted in the middle of a song: what is kept of the rest begins a stretch of its own");
         SAY(needs() && [SGSingCacheSummary() isEqualToString:@"None"], @"deleted: None, and the model is wanted again");
         puts(sg_wrong ? "FAILED" : "all passed");
         fflush(stdout);

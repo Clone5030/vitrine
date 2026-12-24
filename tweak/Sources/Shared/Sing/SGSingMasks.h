@@ -42,7 +42,7 @@ int SGSingMasksHeard(const SGSingMasks *masks);
 const float *SGSingMasksPart(SGSingMasks *masks, int part, int channel);
 
 // To keep a window the model separated: Begin with the window and which of its samples to keep, Add for each part in order,
-// and Keep once the window is known to be good.
-void SGSingMasksBegin(SGSingMasks *masks, const float *left, const float *right, int64_t at, int from, int to, const SGSingPlace *places, int count, int parts);
+// and Keep once the window is known to be good. Without `open` it only carries on the stretches that play, and begins none.
+void SGSingMasksBegin(SGSingMasks *masks, const float *left, const float *right, int64_t at, int from, int to, const SGSingPlace *places, int count, int parts, bool open);
 void SGSingMasksAdd(SGSingMasks *masks, int part, const float *left, const float *right);
 void SGSingMasksKeep(SGSingMasks *masks);

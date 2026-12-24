@@ -753,12 +753,13 @@ static void apply(void) {
     static BOOL letGo;
     BOOL unneeded = on && !modelNeeded();
     if (!on) SGSingLoaderRelease();
-    else if (sg_stopped || sg_refused) on = NO;
     else if (held) SGSingLoaderPurge(@"the iPhone is too hot (thermal state serious or above)");
+    else if (sg_stopped || sg_refused) {}
     else if (rest) { if (toRest) SGSingLoaderRelease(); }
     else if (unneeded) { if (!letGo) SGSingLoaderRelease(); }
     else if (sg_active && !standIn()) wantModel();
     letGo = unneeded;
+    if (sg_stopped || sg_refused) on = NO;
     if (!engine) return;
     SGSingEngineSetSeparator(engine, separatorNow());
     holdBudget(engine);
@@ -1303,6 +1304,9 @@ static void dropLead(NSString *why, SPTPlayerState *state) {
 // track watcher clear it on main.
 static const NSTimeInterval kLandWithin = 5;
 static const double kLandedNear = 0.3;
+// The two below with sg_commandAt are one record: Spotify may ask for a seek or a skip on any thread, the main one looks for
+// where it lands.
+static os_unfair_lock sg_commandLock = OS_UNFAIR_LOCK_INIT;
 static double sg_commandTarget;               // -1 where it is not known (a relative seek)
 static NSString *sg_commandTrack;
 // On the queue's last track the lead is let play out a second before Spotify's decoder reaches the end, where Spotify
@@ -1318,9 +1322,12 @@ static NSString *nextTrack(SPTPlayerState *state) {
 }
 
 static void commanded(NSString *why, double target) {
+    NSString *track = SGURIString(SGPlayerState().track.URI);
+    os_unfair_lock_lock(&sg_commandLock);
     sg_commandTarget = target;
-    sg_commandTrack = SGURIString(SGPlayerState().track.URI);
+    sg_commandTrack = track;
     atomic_store(&sg_commandAt, CFAbsoluteTimeGetCurrent());
+    os_unfair_lock_unlock(&sg_commandLock);
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLeadCap(engine, 0);
     // Last: flushed before the cap, the worker could read ahead again what comes before the jump.
@@ -1343,21 +1350,26 @@ static void updateCap(void) {
 
 // The seek or skip on its way landed, or is given up on: the lead is read ahead again.
 static void checkLanding(SPTPlayerState *state) {
+    if (!atomic_load(&sg_commandAt)) return;
+    os_unfair_lock_lock(&sg_commandLock);
     CFAbsoluteTime asked = atomic_load(&sg_commandAt);
-    if (!asked) return;
+    double target = sg_commandTarget;
+    NSString *from = sg_commandTrack;
+    os_unfair_lock_unlock(&sg_commandLock);
     NSString *track = SGURIString(state.track.URI);
     NSDate *stamp = [state respondsToSelector:@selector(timestamp)] ? state.timestamp : nil;
     double at = state ? rawAsOf(state) : -1;
     BOOL after = [stamp isKindOfClass:NSDate.class] && stamp.timeIntervalSinceReferenceDate >= asked;
     // The report from before the command can be near the target too: the start of a song asked for again at its start.
-    BOOL there = after && (sg_commandTarget < 0 || fabs(at - sg_commandTarget) < kLandedNear);
-    BOOL landed = state && (there || (sg_commandTarget >= 0 && track && sg_commandTrack && ![track isEqualToString:sg_commandTrack]));
+    BOOL there = after && (target < 0 || fabs(at - target) < kLandedNear);
+    BOOL landed = state && (there || (target >= 0 && track && from && ![track isEqualToString:from]));
     double waited = CFAbsoluteTimeGetCurrent() - asked;
     if (!landed && waited < kLandWithin) return;
-    atomic_store(&sg_commandAt, 0);
+    // Another asked for meanwhile is still on its way.
+    if (!atomic_compare_exchange_strong(&sg_commandAt, &asked, 0)) return;
     updateSongs();
     SGLog(@"sing: %@ %.2f s after it was asked, the lead is read ahead again", landed ? [NSString stringWithFormat:@"Spotify landed at %.2f s", at]
-          : [NSString stringWithFormat:@"no landing reported (Spotify at %.2f s, %@)", at, sg_commandTarget < 0 ? @"a relative seek" : [NSString stringWithFormat:@"asked for %.2f s", sg_commandTarget]], waited);
+          : [NSString stringWithFormat:@"no landing reported (Spotify at %.2f s, %@)", at, target < 0 ? @"a relative seek" : [NSString stringWithFormat:@"asked for %.2f s", target]], waited);
     updateCap();
 }
 
@@ -1419,6 +1431,11 @@ static void logKept(SGSingEngineStats stats) {
 static void forgetSongs(void) {
     sg_songs = [NSMutableDictionary dictionary];
     sg_opening = [NSMutableSet set];
+    // What is kept next begins a stretch of its own: the engine carries a playing's stretch on by its serial, and it was in the
+    // file of before.
+    sg_before.serial = ++sg_serials;
+    sg_playing.serial = ++sg_serials;
+    sg_following.serial = ++sg_serials;
 }
 
 // Tells the engine which songs play and where in them, and opens what is kept of them. Main thread.
@@ -1613,7 +1630,7 @@ static void tick(void) {
             : [NSString stringWithFormat:@"Neural Engine copy %@, %llu at %.0f ms",
                @[@"not started", @"loading", @"ready", @"skipped", @"failed", @"timed out"][(NSUInteger)SGSingLoaderFastState()], copies.windows[1], copies.averageMS[1]];
         NSString *last = copies.windows[0] + copies.windows[1] == 0 ? @"none run yet" : copies.fast ? @"the last on the Neural Engine" : @"the last on the CPU";
-        SGLog(@"sing: %@, %llu windows at %.0f ms each and %llu passed in breaks (1750 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
+        SGLog(@"sing: %@, %llu windows at %.0f ms each and %llu passed in breaks and silence (1750 ms keeps up; CPU copy %llu at %.0f ms, %@, %llu redone on the CPU, %@), "
               @"lead %.2f s of %.2f s (the clock's %.2f s), %.2f s separated ahead, %llu frames dry, %.1f s dropped, %.1f s of 8 s short%@, %llu failures, Spotify %@, "
               @"thermal state %s, %@, Runs on %@%@",
               textOf(state), stats.windows, stats.averageMS, stats.rested, copies.windows[0], copies.averageMS[0], fastPart,
@@ -1859,6 +1876,7 @@ static void readHeat(void) {
                 return;
             }
             SGSingLoaderPurge(@"iOS warned that memory is low");
+            SGSingLoaderStopPreparing();
             // Over a stop for falling behind, which would load the model again with the next track whatever the memory.
             if (!SGSingRuns() || (sg_stopped && sg_stopKind != SGSingStopBehind)) return;
             sg_stopKind = SGSingStopMemory;

@@ -129,7 +129,7 @@ typedef struct {
     double ready;              // seconds of the held sound separated, ahead of what plays (negative when behind)
     double averageMS;          // a window's separation, a running average
     unsigned long long windows, failures, dryFrames;   // dry: frames played unseparated while separating
-    unsigned long long rested;   // windows in a break, passed without the model
+    unsigned long long rested;   // windows in a break or of silence, passed without the model
     double fromCache, fromModel;   // seconds of the song taken from what is kept, and separated by the model
     double dropped;            // seconds of held sound never played (flushes), since the engine was made
     unsigned long long aheadStops;   // renders whose reading ahead stopped where Spotify's mixer had no sound yet

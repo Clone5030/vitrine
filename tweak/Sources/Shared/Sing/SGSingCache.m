@@ -149,6 +149,10 @@ static void append(NSURL *file, FileHeader header, NSData *records) {
 
 #pragma mark - a song
 
+@interface SGSingSong ()
+@property (nonatomic, readonly) unsigned deletes;   // sg_deletes as the song was asked for
+@end
+
 @implementation SGSingSong {
     NSURL *_file;
     FileHeader _header;
@@ -160,7 +164,6 @@ static void append(NSURL *file, FileHeader header, NSData *records) {
     NSMutableData *_waiting;
     int _waitingRecords, _framesKept;
     BOOL _deleted;
-    unsigned _deletes;                       // sg_deletes as the song was asked for
     uint8_t *_decoded[kDecoded];
     int _decodedRecord[kDecoded], _nextDecoded;
 }
@@ -387,7 +390,8 @@ void SGSingCacheOpen(NSString *track, NSString *model, int stems, void (^done)(S
         os_unfair_lock_lock(&sg_openLock);
         SGSingSong *song = [sg_open objectForKey:name];
         os_unfair_lock_unlock(&sg_openLock);
-        if (!song || song.stems != stems) {
+        // One whose reading was under way as all of it was deleted writes nothing any more.
+        if (!song || song.stems != stems || song.deletes != deletes) {
             song = [[SGSingSong alloc] initWithFile:[folder() URLByAppendingPathComponent:name] header:header model:model deletes:deletes];
             [song read];
             // In as many pieces as it may be: it starts over, or its gaps would be the model's for good.

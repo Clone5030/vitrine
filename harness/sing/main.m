@@ -56,8 +56,13 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreML/CoreML.h>
+#import <libproc.h>
+#import <mach/mach.h>
+#import <malloc/malloc.h>
+#import <objc/runtime.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <sys/resource.h>
 #import "Shared/Sing/SGSingLoader.h"
 #import "Shared/Sing/SGSingSeparator.h"
 #import "Shared/Sing/SGSingEngine.h"
@@ -319,6 +324,145 @@ static SGSingSeparator *checkLoader(NSString *path, bool neural) {
     separator = SGSingLoaderSeparator();
     CHECK(separator != nil && [SGSingLoaderURLs() isEqual:@[url]], "loaded again for the rest of the run");
     return separator;
+}
+
+// `sing skipped <model.mlmodelc>`: too little memory for the Neural Engine copy as the CPU's comes in, and enough later. Each
+// return to Spotify looks again, and a want alone does not.
+static int runSkipped(NSString *path) {
+    NSArray<NSURL *> *urls = @[[NSURL fileURLWithPath:path]];
+    __block int told = 0;
+    SGSingLoaderSetChanged(^{ told++; });
+    SGSingLoaderSetForeground(YES);
+    SGSingLoaderMemoryLeft = 100ull * 1000 * 1000;
+    SGSingLoaderWant(urls, YES);
+    CHECK(SGSingLoaderCurrentState() == SGSingLoaderFailed, "with 0.1 GB left no copy loads");
+    SGSingLoaderRelease();
+    SGSingLoaderMemoryLeft = 0;
+    SGSingLoaderWant(urls, YES);
+    SGSingLoaderMemoryLeft = 100ull * 1000 * 1000;
+    waitFor(300, ^bool { return SGSingLoaderCurrentState() != SGSingLoaderLoading; });
+    waitFor(0.5, ^bool { return false; });
+    CHECK(SGSingLoaderCurrentState() == SGSingLoaderReady && SGSingLoaderFastState() == SGSingFastSkipped, "with too little left after the CPU copy, no Neural Engine copy loads");
+    int before = told;
+    for (int i = 0; i < 5; i++) SGSingLoaderWant(urls, YES);
+    waitFor(0.5, ^bool { return false; });
+    CHECK(told == before && SGSingLoaderFastState() == SGSingFastSkipped, "wanted again, nothing loads and nobody is told (%d times)", told - before);
+    SGSingLoaderSetForeground(NO);
+    SGSingLoaderSetForeground(YES);
+    waitFor(0.5, ^bool { return false; });
+    CHECK(SGSingLoaderFastState() == SGSingFastSkipped && SGSingLoaderOutstanding() == 0, "back in Spotify with as little, nothing loads");
+    SGSingLoaderMemoryLeft = 4000ull * 1000 * 1000;
+    SGSingLoaderSetForeground(NO);
+    SGSingLoaderSetForeground(YES);
+    waitFor(600, ^bool { return SGSingLoaderFastState() != SGSingFastLoading; });
+    CHECK(SGSingLoaderFastState() == SGSingFastReady, "with the memory back, the return to Spotify loads the Neural Engine copy (state %ld)", (long)SGSingLoaderFastState());
+    SGSingLoaderPurge(nil);
+    return sg_failures ? 1 : 0;
+}
+
+// One load of a copy at a time, without a model: Core ML's first load hangs and the rest fail. What is wanted meanwhile waits, one
+// abandoned as it waits never begins, and the last begins once the hung one is past its deadline and Spotify is in front, with a
+// whole deadline of its own.
+static void checkLoadsInTurn(void) {
+    Method method = class_getClassMethod(MLModel.class, @selector(modelWithContentsOfURL:configuration:error:));
+    dispatch_semaphore_t hung = dispatch_semaphore_create(0);
+    __block atomic_int begun = 0;
+    IMP original = method_setImplementation(method, imp_implementationWithBlock(^id(id self, NSURL *url, id configuration, NSError **error) {
+        if (atomic_fetch_add(&begun, 1) == 0) dispatch_semaphore_wait(hung, DISPATCH_TIME_FOREVER);
+        else usleep(700000);
+        *error = [NSError errorWithDomain:@"harness" code:1 userInfo:@{NSLocalizedDescriptionKey: @"refused"}];
+        return nil;
+    }));
+    NSArray<NSURL *> *(^model)(int) = ^(int i) { return @[[NSURL fileURLWithPath:[NSString stringWithFormat:@"/model-%d", i]]]; };
+    SGSingLoaderSetForeground(YES);
+    SGSingLoaderCPUDeadline = 1;
+    for (int i = 0; i < 4; i++) {
+        SGSingLoaderWant(model(i), NO);
+        waitFor(0.15, ^bool { return false; });
+    }
+    CHECK(atomic_load(&begun) == 1 && SGSingLoaderOutstanding() == 2, "four models wanted while the first hangs: one load runs and the last waits (%d begun, %u out)",
+          atomic_load(&begun), SGSingLoaderOutstanding());
+    SGSingLoaderSetForeground(NO);
+    waitFor(1, ^bool { return false; });
+    CHECK(atomic_load(&begun) == 1, "past the hung one's deadline behind Spotify, nothing begins (%d begun)", atomic_load(&begun));
+    SGSingLoaderSetForeground(YES);
+    waitFor(5, ^bool { return SGSingLoaderCurrentState() != SGSingLoaderLoading; });
+    CHECK(atomic_load(&begun) == 2 && [SGSingLoaderError() containsString:@"refused"],
+          "back in front the last begins, and what Core ML says of it counts (%d begun: %s)", atomic_load(&begun), SGSingLoaderError().UTF8String);
+    dispatch_semaphore_signal(hung);
+    waitFor(1, ^bool { return SGSingLoaderOutstanding() == 0; });
+    CHECK(SGSingLoaderOutstanding() == 0 && atomic_load(&begun) == 2, "the hung one back at last begins nothing (%u out)", SGSingLoaderOutstanding());
+    SGSingLoaderRelease();
+    SGSingLoaderCPUDeadline = 120;
+    method_setImplementation(method, original);
+}
+
+static double footprint(void) {
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS ? info.phys_footprint / 1e6 : NAN;
+}
+
+// What malloc holds, the engine's and the separator's buffers with it; the rest of the footprint is Core ML's.
+static double heap(void) {
+    malloc_statistics_t held;
+    malloc_zone_statistics(NULL, &held);
+    return held.size_in_use / 1e6;
+}
+
+static double cpuSeconds(void) {
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    return usage.ru_utime.tv_sec + usage.ru_stime.tv_sec + (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6;
+}
+
+// `sing memory <model.mlmodelc> <another> ...`: what the models leave behind. Ten rounds of each in turn and then the first two
+// together (as Combined), both copies loaded each time; ten changes that each come while the CPU copy loads, ten while the Neural
+// Engine's does; then off, and dropped once the time kept has passed.
+static int runMemory(int count, char **paths) {
+    NSMutableArray<NSArray<NSURL *> *> *picks = [NSMutableArray array];
+    for (int i = 0; i < count; i++) [picks addObject:@[[NSURL fileURLWithPath:@(paths[i])]]];
+    if (count > 1) [picks addObject:@[picks[0][0], picks[1][0]]];
+    SGSingLoaderSetForeground(YES);
+    __block double most = 0;
+    __block unsigned out = 0;
+    bool (^settled)(void) = ^bool {
+        most = fmax(most, footprint());
+        out = MAX(out, SGSingLoaderOutstanding());
+        return SGSingLoaderOutstanding() == 0 && SGSingLoaderCurrentState() != SGSingLoaderLoading && SGSingLoaderFastState() != SGSingFastLoading;
+    };
+    void (^print)(const char *) = ^(const char *when) {
+        printf("%-34s footprint %6.1f MB (at most %6.1f), malloc %5.1f MB, %u loads started, %u out at most, %.1f s of CPU\n", when, footprint(), most, heap(),
+               SGSingLoaderAttempts(), out, cpuSeconds());
+        fflush(stdout);
+        most = 0, out = 0;
+    };
+    print("at the start");
+    for (int round = 1; round <= 10; round++) {
+        for (NSArray<NSURL *> *pick in picks) @autoreleasepool {
+            SGSingLoaderWant(pick, YES);
+            waitFor(300, settled);
+        }
+        print([NSString stringWithFormat:@"round %d", round].UTF8String);
+    }
+    for (int neural = 0; neural < 2; neural++) {
+        for (int i = 0; i < 10; i++) @autoreleasepool {
+            SGSingLoaderWant(picks[i % picks.count], YES);
+            waitFor(neural ? 300 : 0.05, ^bool { settled(); return neural && SGSingLoaderFastState() != SGSingFastNone; });
+        }
+        waitFor(300, settled);
+        print(neural ? "ten changes in Neural Engine loads" : "ten changes in CPU loads");
+    }
+    SGSingLoaderKeepSeconds = 2;
+    SGSingLoaderRelease();
+    waitFor(5, ^bool { return false; });
+    CHECK(!SGSingLoaderSeparator() && SGSingLoaderOutstanding() == 0, "off, both copies are dropped and no load is out");
+    print("off, past the time kept");
+    SGSingEngine *engine = SGSingEngineCreate();
+    print("an engine made, nothing played");
+    SGSingEngineDestroy(engine);
+    print("the engine gone");
+    return sg_failures ? 1 : 0;
 }
 
 // Each window on the faster copy while it is in; a failed one done again on the CPU's, which keeps the rest until
@@ -2251,13 +2395,169 @@ static int runAgain(NSString *songPath, NSString *dir) {
     return sg_failures ? 1 : 0;
 }
 
+#pragma mark - what it costs
+
+typedef struct { double windows, switches, cpu; } Cost;   // a minute's model runs, the process's thread switches a second and its CPU time in ms a second
+
+static void spent(uint64_t *switches, double *cpu) {
+    struct proc_taskinfo info = {0};
+    proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, sizeof info);
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    *switches = (uint64_t)info.pti_csw;
+    *cpu = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec + (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6;
+}
+
+// `seconds` of `song` through the engine after 8 s for the lead to fill, as `script` has it. No separator for the engine off.
+static Cost costOf(Audio song, SGSingSeparator *separator, double seconds, void (^script)(SGSingEngine *engine, double at)) {
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetLevel(engine, 0);
+    SGSingEngineSetOn(engine, separator != nil);
+    Source source = {song, 0};
+    __block uint64_t switches = 0;
+    __block double cpu = 0;
+    __block unsigned long long windows = 0;
+    __block bool began = false;
+    play(engine, song, &source, 1024, 8 + seconds, ^(double at) {
+        if (script) script(engine, at);
+        if (at < 8 || began) return;
+        began = true;
+        windows = SGSingEngineReadStats(engine).windows;
+        spent(&switches, &cpu);
+    });
+    uint64_t switchesNow;
+    double cpuNow;
+    spent(&switchesNow, &cpuNow);
+    Cost cost = {(SGSingEngineReadStats(engine).windows - windows) * 60 / seconds, (switchesNow - switches) / seconds, (cpuNow - cpu) * 1000 / seconds};
+    SGSingEngineDestroy(engine);
+    return cost;
+}
+
+// The worker sleeps until the sound for its next window is in: looking for it a hundred times a second woke the processor
+// as often, all the time Karaoke was on.
+static void checkWakes(void) {
+    Audio song = melody(30, kSGSingRate, 7);
+    double least = INFINITY, windows = 0;
+    // A busy Mac switches threads of its own accord: the least of three.
+    for (int i = 0; i < 3 && !(least < 60); i++) {
+        Cost off = costOf(song, nil, 7, nil), on = costOf(song, bandSeparator(false), 7, nil);
+        least = fmin(least, on.switches - off.switches);
+        windows = on.windows;
+    }
+    CHECK(windows > 25 && least < 60, "separating, the threads switch %.0f times a second more than with the engine off (%.0f model runs a minute)", least, windows);
+}
+
+// A separator that fails every window, as a model Core ML has let go of can.
+@interface SGFailedSeparator : SGSingSeparator
+@property (atomic) int tries;
+@end
+
+@implementation SGFailedSeparator
+- (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vl vocalsRight:(float *)vr error:(NSError **)error {
+    self.tries++;
+    if (error) *error = [NSError errorWithDomain:@"harness" code:3 userInfo:@{NSLocalizedDescriptionKey: @"every window fails"}];
+    return NO;
+}
+@end
+
+// A model that fails is tried again about once a second of the song, and not at all while Spotify is paused, when nothing renders.
+static void checkFailing(void) {
+    Audio song = melody(12, kSGSingRate, 3);
+    SGFailedSeparator *separator = [[SGFailedSeparator alloc] initWithModel:nil];
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetOn(engine, true);
+    Source source = {song, 0};
+    play(engine, song, &source, 1024, 8, ^(double at) {});
+    usleep(300000);
+    int playing = separator.tries;
+    usleep(3500000);
+    int paused = separator.tries - playing;
+    play(engine, song, &source, 1024, 2.5, ^(double at) {});
+    CHECK(playing >= 3 && playing <= 9 && paused == 0 && separator.tries > playing, "a model that fails is tried %d times in 8 s, %d times in 3.5 s of pause, and again after it (%d)",
+          playing, paused, separator.tries - playing);
+    SGSingEngineDestroy(engine);
+}
+
+// No memory for one of the engine's PCM buffers, each in turn: no engine, and no crash.
+static void checkNoBuffers(void) {
+    Method method = class_getInstanceMethod(AVAudioPCMBuffer.class, @selector(initWithPCMFormat:frameCapacity:));
+    id (*original)(id, SEL, AVAudioFormat *, AVAudioFrameCount) = (void *)method_getImplementation(method);
+    __block int left = 0, made = 0;
+    IMP failing = imp_implementationWithBlock(^id(id buffer, AVAudioFormat *format, AVAudioFrameCount frames) {
+        made++;
+        return left-- == 0 ? nil : original(buffer, @selector(initWithPCMFormat:frameCapacity:), format, frames);
+    });
+    method_setImplementation(method, failing);
+    int refused = 0, buffers = 6;
+    for (int i = 0; i < buffers; i++) {
+        left = i;
+        SGSingEngine *engine = SGSingEngineCreate();
+        refused += !engine;
+        SGSingEngineDestroy(engine);
+    }
+    method_setImplementation(method, (IMP)original);
+    CHECK(refused == buffers && made == buffers * buffers, "without one of its %d buffers no engine is made (%d times)", buffers, refused);
+}
+
+// A silence of 8 s in a song: no model runs in it, the vocals around it go as before, and it is kept with the rest of the
+// song, so that the song needs no model the next time.
+static void checkSilence(void) {
+    cacheFolder(@"silence", 1LL << 40);
+    Audio song = melody(26, kSGSingRate, 44);
+    memset(song.left + frame(8), 0, frame(8) * sizeof(float)), memset(song.right + frame(8), 0, frame(8) * sizeof(float));
+    SGSingEngineStats stats;
+    double in;
+    @autoreleasepool {
+        Part part = {openSong(@"a", 1), 0, 0};
+        Audio first = sing(song, 0, 22, bandSeparator(false), kSGSingRate, &part, 1, &stats, &in, nil);
+        CHECK(stats.rested >= 3 && stats.windows + stats.rested >= 12, "8 s of silence: %llu windows passed without the model beside %llu with it", stats.rested, stats.windows);
+        double most = 0;
+        for (size_t i = frame(8.1); i < frame(15.9); i++) most = fmax(most, fabsf(first.left[i]));
+        CHECK(most < 1e-4, "it plays as silence (%.2g)", most);
+        CHECK([part.song gapAfter:0] > 22, "and is kept with the song, whole up to %.1f s", [part.song gapAfter:0]);
+        __block bool wanted = false;
+        Audio again = sing(song, 0, 20, nil, kSGSingRate, &part, 1, &stats, &in, ^(SGSingEngine *engine, Source *source, double at) { wanted |= SGSingEngineWantsModel(engine); });
+        CHECK(!wanted && snr(later(first, frame(17)), later(again, frame(17)), 0, frame(2.9)) > 20, "again without the model, the vocals go after it too (%.1f dB)",
+              snr(later(first, frame(17)), later(again, frame(17)), 0, frame(2.9)));
+    }
+    // Played again with the model in, a song that starts silent for less than a window is kept in one stretch still.
+    memset(song.left, 0, frame(1.3) * sizeof(float)), memset(song.right, 0, frame(1.3) * sizeof(float));
+    @autoreleasepool {
+        Part part = {openSong(@"b", 1), 0, 0};
+        for (int i = 0; i < 3; i++) sing(song, 0, 6, bandSeparator(false), kSGSingRate, &part, 1, &stats, &in, nil);
+        CHECK(part.song.segmentCount == 1, "played three times, a song with a silent start of 1.3 s is kept in %d stretches", part.song.segmentCount);
+    }
+    SGSingCacheDelete();
+    SGSingCacheWait();
+}
+
+// `sing cost`: the model runs a minute, and what the engine takes beside them, with a stand-in that takes no time as the model.
+static void printCosts(void) {
+    Audio song = melody(60, kSGSingRate, 7), silence = makeAudio(song.frames);
+    double seconds = 21;   // twelve windows
+    Cost off = costOf(song, nil, seconds, nil);
+    void (^print)(const char *, Cost) = ^(const char *name, Cost cost) {
+        printf("%-44s %5.1f model runs a minute, %6.1f thread switches and %6.2f ms of CPU a second more than off\n", name, cost.windows, cost.switches - off.switches, cost.cpu - off.cpu);
+    };
+    printf("off, the render alone: %.1f thread switches and %.2f ms of CPU a second\n", off.switches, off.cpu);
+    print("a song", costOf(song, bandSeparator(false), seconds, nil));
+    print("a song, the drums and the bass too", costOf(song, bandSeparator(true), seconds, nil));
+    print("silence", costOf(silence, bandSeparator(false), seconds, nil));
+    print("a break, rested through", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { SGSingEngineSetBreak(engine, 0.01, 60 - at); }));
+    print("the vocals as sung (held)", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { SGSingEngineSetPaused(engine, at > 6); }));
+    print("held from the start, no lead", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { SGSingEngineSetPaused(engine, true); }));
+    print("switched off, the lead still held", costOf(song, bandSeparator(false), seconds, ^(SGSingEngine *engine, double at) { if (at > 6) SGSingEngineSetOn(engine, false); }));
+}
+
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
     {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments44}, {"instruments48", checkInstruments48}, {"stage", checkStage44}, {"stage48", checkStage48}, {"start", checkStarts}, {"break", checkBreak},
-    {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing},
+    {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing}, {"turns", checkLoadsInTurn},
     {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
     {"stft", checkSTFT},
-    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces},
+    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence}, {"failing", checkFailing}, {"buffers", checkNoBuffers},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 
@@ -2273,10 +2573,16 @@ int main(int argc, char **argv) {
             else if (all || !strcmp(argv[1], sg_modelless[i].name)) sg_modelless[i].run(), ran++;
         }
         if (names) return 0;
+        if (argc == 2 && !strcmp(argv[1], "cost")) {
+            printCosts();
+            return 0;
+        }
         if (ran) {
             printf("%s\n", sg_failures ? "FAILED" : "all passed");
             return sg_failures ? 1 : 0;
         }
+        if (argc > 2 && !strcmp(argv[1], "memory")) return runMemory(argc - 2, argv + 2);
+        if (argc == 3 && !strcmp(argv[1], "skipped")) return runSkipped(@(argv[2]));
         if (argc > 4 && !strcmp(argv[1], "stems")) {
             sg_outDir = @(argv[4]);
             [NSFileManager.defaultManager createDirectoryAtPath:sg_outDir withIntermediateDirectories:YES attributes:nil error:nil];

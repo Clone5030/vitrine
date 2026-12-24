@@ -76,6 +76,15 @@ the CPU copy and the Neural Engine copy. Each check prints a line:
   unknown before a window is in, then its own tone's, and follows its level; and nothing is allocated on the render thread;
 - how soon the vocals go after a seek, without a model, for models of 0.28, 0.33, 0.7 and 1.2 s a window and for a
   decoder at 1.5x: within each one's limit, and not back in after;
+- the worker's sleep, without a model: while it separates, the process switches threads fewer than 60 times a second more
+  than with the engine off (it slept 10 ms at a time until 2026-12-24, 88 to 97 times a second more);
+- a model that fails every window, without a model: it is tried again after a second more of the song, and not while nothing
+  renders (Spotify paused);
+- an engine with no memory for one of its buffers, each in turn: none is made, and nothing crashes;
+- the loads, without a model: with the first hanging, the model wanted last waits for it, those wanted between never begin,
+  and the last begins once the hung one is past its deadline and Spotify is in front;
+- a silence of 8 s in a song, without a model: its windows pass without the separator, it plays as silence, it is kept with
+  the song, and the song then plays without the separator;
 - a break (SGSingEngineSetBreak), without a model: the windows inside it pass without the model, the song whole, none
   around it does, and a flush ends it;
 - the front the stage is held off as the head turns (SGStageHeadAngle, shared with the Stage page's drawing), fed at
@@ -104,6 +113,9 @@ second apart over 30 seconds.
 
     ./check.sh                                                              (the same without a model, side by side: a minute)
     ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
+    ./build.sh && build/sing cost                                           (model runs, thread switches and CPU, against the engine off)
+    ./build.sh && build/sing skipped <separator-stems.mlmodelc>             (a Neural Engine copy with no memory for it at first)
+    ./build.sh && build/sing memory <model> <another> ...                   (what changing the model leaves in memory)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
     ./build.sh && build/sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]   (Combined scored beside Instruments)
 
@@ -417,7 +429,7 @@ play past, and read the log:
 
 `sing: the vocals stay in: another part is sung (42.28 s into the song)` is logged as they are left in, and `sing: the
 vocals go` as they are lowered, within 0.2 s of the time the rules give. Every 30 s a line gives the windows so far:
-`sing: ..., 8 windows at 40 ms each and 4 passed in breaks`, passed being those the model rested through. Note the
+`sing: ..., 8 windows at 40 ms each and 4 passed in breaks and silence`, passed being those the model rested through. Note the
 count before a break and after it.
 
 Then put the settings back, and launch Spotify again:

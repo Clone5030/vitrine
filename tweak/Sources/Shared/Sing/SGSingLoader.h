@@ -5,15 +5,18 @@
 // copy of the same model on the CPU and Neural Engine loads beside it, warms the same way and is handed to the
 // separator, which runs the windows on it from then on, in the background too. Its first load compiles the model for
 // the Neural Engine (32-46 s on an iPhone 15 Pro, after every install, as an install moves the app's container; then
-// 0.4 s), so it has a deadline of its own; it loads only when the process has the memory left for it.
+// 0.4 s), so it has a deadline of its own; it loads only when the process has the memory left for it, looked
+// at again at each return to Spotify.
 //
 // Combined runs two models for each window (SGSingSeparator.h). Both make one copy: one load brings them one after the
 // other, under one deadline, and they are ready, dropped and given up together.
 //
-// Core ML cannot cancel a load, and on an iPhone 15 Pro one has never come back. So each load runs on a queue of its
-// own, has a deadline, and is abandoned when the deadline passes or the model is dropped: abandoned, it is left to
-// finish or hang where it is, and whatever it brings back later is let go. A CPU copy past its deadline makes Sing
-// Failed until the mic is switched off and on; a Neural Engine copy past its deadline leaves Sing on the CPU's.
+// Core ML cannot cancel a load, and on an iPhone 15 Pro one has never come back. So each load has a deadline from when
+// it begins, and is abandoned when the deadline passes or the model is dropped: abandoned, it is left to finish or hang
+// where it is, and whatever it brings back later is let go. One load of each copy runs at a time: the next waits until
+// the one before is back or past its deadline and Spotify is in front, and one abandoned while it waits never begins.
+// A CPU copy past its deadline makes Sing Failed until the mic is switched off and on; a Neural Engine copy past its
+// deadline leaves Sing on the CPU's.
 //
 // Threading: main thread, but for SGSingLoaderSeparator's separator, which the engine's worker runs.
 #import <CoreML/CoreML.h>
@@ -49,6 +52,8 @@ void SGSingLoaderWant(NSArray<NSURL *> *urls, BOOL neural);
 BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded));
 // Seconds the compile ahead of the mic has run, -1 when none runs (or the mic's copy took it over).
 NSTimeInterval SGSingLoaderPreparingSeconds(void);
+// Lets go of the copy loading ahead of the mic as soon as Core ML gives it back, not warmed; it is prepared again another time.
+void SGSingLoaderStopPreparing(void);
 // The model last wanted, nil before the first want.
 NSArray<NSURL *> *SGSingLoaderURLs(void);
 // The mic is off: the copies are kept for SGSingLoaderKeepSeconds, then dropped unless wanted again by then.
@@ -80,3 +85,7 @@ unsigned SGSingLoaderOutstanding(void);
 // The deadlines (the Neural Engine copy's covers its first compile) and the minute kept, in seconds; changed only by the
 // harness.
 extern double SGSingLoaderCPUDeadline, SGSingLoaderNeuralDeadline, SGSingLoaderKeepSeconds;
+#if !TARGET_OS_IPHONE
+// The memory the process has left as the harness has it, 0 for unknown.
+extern unsigned long long SGSingLoaderMemoryLeft;
+#endif

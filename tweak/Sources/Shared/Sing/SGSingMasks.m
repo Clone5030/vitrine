@@ -476,7 +476,7 @@ static void readSong(SGSingMasks *m, const float *const sides[2]) {
     }
 }
 
-void SGSingMasksBegin(SGSingMasks *m, const float *left, const float *right, int64_t at, int from, int to, const SGSingPlace *places, int count, int parts) {
+void SGSingMasksBegin(SGSingMasks *m, const float *left, const float *right, int64_t at, int from, int to, const SGSingPlace *places, int count, int parts, bool open) {
     const float *const sides[2] = {left, right};
     m->runCount = m->frames = 0;
     m->keptParts = parts;
@@ -490,6 +490,7 @@ void SGSingMasksBegin(SGSingMasks *m, const float *left, const float *right, int
         if (begins >= ends || !song || song.stems != parts) continue;
         Lock *lock = lockOf(m, places[i].serial, false);
         if (!lock || !lock->holds) {
+            if (!open) continue;
             int segment = [song addSegmentAt:places[i].seconds + (double)begins / kSGSingRate];
             if (segment < 0) continue;
             lock = lockOf(m, places[i].serial, true);
