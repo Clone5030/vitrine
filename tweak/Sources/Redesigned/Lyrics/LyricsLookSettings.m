@@ -241,7 +241,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 // The card at the table's inset, the presets and then the sliders' button in a strip that scrolls from edge to
 // edge of the screen, and the note under them.
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
-    CGFloat inset = self.tableView.layoutMargins.left, inner = width - 2 * inset;
+    CGFloat inset = self.tableView.layoutMargins.left, inner = width - inset - self.tableView.layoutMargins.right;
     _card.frame = CGRectMake(inset, SGRGrid, inner, kPreviewHeight);
     CGFloat x = 0, top = CGRectGetMaxY(_card.frame) + kStripGap;
     for (UIButton *chip in _chips) {
@@ -253,7 +253,8 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     x += kChipHeight + kChipGap;
     // Padded above and below so the glass's shadow is not cut off where the strip clips its sides.
     _strip.frame = CGRectMake(0, top, width, kChipHeight + 2 * kStripPad);
-    _strip.contentInset = UIEdgeInsetsMake(0, inset, 0, inset);
+    UIEdgeInsets sides = SGPageColumnSides(self.tableView);   // the strip adds them itself
+    _strip.contentInset = UIEdgeInsetsMake(0, inset - sides.left, 0, self.tableView.layoutMargins.right - sides.right);
     _strip.contentSize = CGSizeMake(MAX(0, x - kChipGap), _strip.bounds.size.height);
     if (!_stripPlaced) {   // the first button at the inset, where the card starts
         _strip.contentOffset = CGPointMake(-inset, 0);

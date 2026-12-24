@@ -382,8 +382,17 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
 }
 
 // As wide as the player above the tab bar, also while that is in the minimized bar's row, or as the cards where there is
-// no such player: the native look, an iPad's width, a phone on its side.
-- (CGFloat)searchWidthIn:(UIView *)host {
+// no such player: the native look, a phone on its side. An iPad's and an open iPhone Duo's page places it itself.
+// `x` is its left end.
+- (CGFloat)searchWidthIn:(UIView *)host left:(CGFloat *)x {
+    CGFloat span;
+    if (SGPageBarSpan(host, self.tableView, kBarWidest, x, &span)) return span;
+    span = [self phoneSearchWidthIn:host];
+    *x = (host.bounds.size.width - span) / 2;
+    return span;
+}
+
+- (CGFloat)phoneSearchWidthIn:(UIView *)host {
     CGFloat width = host.bounds.size.width;
     if (host.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact
         && host.traitCollection.verticalSizeClass != UIUserInterfaceSizeClassCompact) {
@@ -402,9 +411,9 @@ static NSArray<NSString *> *historyIdentity(SGModSearchEntry *entry) {
     UIView *host = _bar.superview;
     if (!host) return;
     CGSize room = host.bounds.size;
-    CGFloat width = [self searchWidthIn:host];
+    CGFloat x, width = [self searchWidthIn:host left:&x];
     if (width <= 0) return;
-    CGRect frame = CGRectMake((room.width - width) / 2, room.height - [self liftOver:_floatingRoom] - kBarHeight, width, kBarHeight);
+    CGRect frame = CGRectMake(x, room.height - [self liftOver:_floatingRoom] - kBarHeight, width, kBarHeight);
     if (!CGRectEqualToRect(_bar.frame, frame)) _bar.frame = frame;
 }
 

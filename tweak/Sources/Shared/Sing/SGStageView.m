@@ -301,7 +301,8 @@ static CAShapeLayer *shapeIn(CALayer *layer, UIColor *fill, UIColor *stroke, CGF
 }
 
 - (CGPoint)front {
-    return CGPointMake(_stage.bounds.size.width / 2, kOver + _radius);
+    UIEdgeInsets sides = SGPageColumnSides(self);   // over the middle of the rows
+    return CGPointMake((_stage.bounds.size.width + sides.left - sides.right) / 2, kOver + _radius);
 }
 
 // How far a part reaches from its middle, the singer's walls with it.
@@ -384,7 +385,7 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
     _radius = large * (large < 120 ? 1 : SGStageZoom(_venue));
     _size = _radius < 130 ? 0.85 : 1;
     CGPoint front = [self front];
-    SGStagePlan plan = {fmin(_drawnWidth / 2, large + kAround + 20), front.y, size.height - front.y, _radius, size.width / 2};
+    SGStagePlan plan = {fmin(_drawnWidth / 2, large + kAround + 20), front.y, size.height - front.y, _radius, fmax(front.x, size.width - front.x)};
     CAMediaTimingFunction *timing = animated ? [CAMediaTimingFunction functionWithControlPoints:0.2 :0.8 :0.2 :1] : nil;
     CGAffineTransform there = CGAffineTransformMakeTranslation(front.x, front.y);
     UIBezierPath *(^placed)(UIBezierPath *) = ^(UIBezierPath *path) {

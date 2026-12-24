@@ -771,8 +771,10 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     [super viewWillLayoutSubviews];
     UITableView *table = self.tableView;
     CGFloat width = table.bounds.size.width;
-    CGFloat height = [_preview sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height;
-    _preview.frame = CGRectMake(0, 8, width, height);
+    UIEdgeInsets sides = SGPageColumnSides(table);
+    CGFloat column = width - sides.left - sides.right;
+    CGFloat height = [_preview sizeThatFits:CGSizeMake(column, CGFLOAT_MAX)].height;
+    _preview.frame = CGRectMake(sides.left, 8, column, height);
     CGSize size = CGSizeMake(width, CGRectGetMaxY(_preview.frame) + 8);
     if (CGSizeEqualToSize(_header.bounds.size, size)) return;
     _header.frame = (CGRect){CGPointZero, size};

@@ -252,18 +252,20 @@ static CGFloat height(float rms) {
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    CGFloat stops = MAX(36, [_stops sizeThatFits:CGSizeMake(size.width, 0)].height);
+    UIEdgeInsets sides = SGPageColumnSides(self);
+    CGFloat stops = MAX(36, [_stops sizeThatFits:CGSizeMake(size.width - sides.left - sides.right, 0)].height);
     CGFloat text = _title.font.lineHeight + _artist.font.lineHeight + _state.font.lineHeight;
     return CGSizeMake(size.width, 12 + MAX(kCardHeight, text + 168) + 12 + stops + 8);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.bounds.size.width, side = 16;
+    UIEdgeInsets sides = SGPageColumnSides(self);
+    CGFloat width = self.bounds.size.width - sides.left - sides.right, side = 16;
     CGFloat stopsHeight = MAX(36, [_stops sizeThatFits:CGSizeMake(width, 0)].height);
     CGFloat cardHeight = self.bounds.size.height - 12 - 12 - stopsHeight - 8;
-    _card.frame = CGRectMake(side, 12, width - 2 * side, cardHeight);
-    _stops.frame = CGRectMake(side, CGRectGetMaxY(_card.frame) + 12, width - 2 * side, stopsHeight);
+    _card.frame = CGRectMake(sides.left + side, 12, width - 2 * side, cardHeight);
+    _stops.frame = CGRectMake(sides.left + side, CGRectGetMaxY(_card.frame) + 12, width - 2 * side, stopsHeight);
     CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset - kColumn - 12;
     _column.frame = CGRectMake(inner - kInset - kColumn, kInset, kColumn, cardHeight - 2 * kInset);
     CGFloat y = kInset + 2;

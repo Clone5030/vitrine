@@ -76,7 +76,8 @@ static NSString *cellLabel(SGGestureAction action) {
     [super layoutSubviews];
     CGFloat height = self.bounds.size.height;
     CGFloat width = height * kPreviewRatio;
-    _frame.frame = CGRectMake((self.bounds.size.width - width) / 2, 0, width, height);
+    UIEdgeInsets sides = SGPageColumnSides(self);
+    _frame.frame = CGRectMake((self.bounds.size.width + sides.left - sides.right - width) / 2, 0, width, height);
 
     NSInteger columns, rows;
     SGGestureGrid(&columns, &rows);

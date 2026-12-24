@@ -523,7 +523,7 @@ static UIFont *tabular(UIFont *font) {
     SGFitNote(self.tableView, _intro, 24, 0);
     // SGFitNote's way, for a text view rather than a label.
     UITableView *table = self.tableView;
-    CGFloat inset = table.layoutMargins.left, width = table.bounds.size.width - 2 * inset;
+    CGFloat inset = table.layoutMargins.left, width = table.bounds.size.width - inset - table.layoutMargins.right;
     CGFloat height = ceil([_creditsText sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     _creditsText.frame = CGRectMake(inset, 16, width, height);
     CGSize size = CGSizeMake(table.bounds.size.width, 16 + height + 24);

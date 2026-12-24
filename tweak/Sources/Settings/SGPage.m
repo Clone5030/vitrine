@@ -32,6 +32,11 @@ static BOOL sg_pagesConform;
     SGShowRestartBar(self, YES);
 }
 
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    SGFitPageColumn(self);
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGDressPageBar(self);

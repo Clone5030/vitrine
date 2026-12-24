@@ -1185,8 +1185,9 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 }
 
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
-    UIEdgeInsets margins = self.tableView.layoutMargins;
-    _preview.layoutMargins = UIEdgeInsetsMake(0, margins.left, 0, margins.right);
+    // The preview adds the safe area to its margins itself.
+    UIEdgeInsets margins = self.tableView.layoutMargins, sides = SGPageColumnSides(self.tableView);
+    _preview.layoutMargins = UIEdgeInsetsMake(0, margins.left - sides.left, 0, margins.right - sides.right);
     CGFloat height = [_preview sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height;
     _preview.frame = CGRectMake(0, 0, width, height);
     return height;

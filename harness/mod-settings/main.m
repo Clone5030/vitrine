@@ -101,8 +101,8 @@ static UIView *numberCard(void) {
     [self leadWithPreview:self.card below:nil];
 }
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
-    CGFloat side = self.tableView.layoutMargins.left;
-    self.card.frame = CGRectMake(side, 8, width - 2 * side, 150);
+    CGFloat side = self.tableView.layoutMargins.left, inner = width - side - self.tableView.layoutMargins.right;
+    self.card.frame = CGRectMake(side, 8, inner, 150);
     return CGRectGetMaxY(self.card.frame);
 }
 @end

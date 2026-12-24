@@ -112,7 +112,7 @@ void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom)
     UILabel *label = wrapper.subviews.firstObject;
     label.font = SGSubtitleFont();
     CGFloat inset = table.layoutMargins.left;
-    CGFloat width = table.bounds.size.width - 2 * inset;
+    CGFloat width = table.bounds.size.width - inset - table.layoutMargins.right;
     CGFloat height = ceil([label sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     label.frame = CGRectMake(inset, top, width, height);
     CGSize size = CGSizeMake(table.bounds.size.width, top + height + bottom);
@@ -162,6 +162,61 @@ void SGInsetForBars(UITableView *table) {
     inset.bottom = bottom;
     table.contentInset = inset;
     table.verticalScrollIndicatorInsets = inset;
+}
+
+static const CGFloat kColumn = 672, kLeastBar = 200;
+
+static BOOL roomy(UIView *view) {
+    UITraitCollection *traits = view.traitCollection;
+    return traits.horizontalSizeClass == UIUserInterfaceSizeClassRegular && traits.verticalSizeClass == UIUserInterfaceSizeClassRegular;
+}
+
+// A closed iPhone Duo, whose controls are down one side. A phone turned on its side has the same room kept on both.
+static BOOL oneSided(UIView *view) {
+    return fabs(view.safeAreaInsets.left - view.safeAreaInsets.right) >= 1;
+}
+
+void SGFitPageColumn(UITableViewController *page) {
+    UITableView *table = page.tableView;
+    UIEdgeInsets added = page.additionalSafeAreaInsets, safe = table.safeAreaInsets;
+    CGFloat side = 0;
+    if (roomy(table)) {
+        CGFloat margin = table.layoutMargins.left - safe.left;   // the system's own, 16 or 20
+        CGFloat room = table.bounds.size.width - (safe.left - added.left) - (safe.right - added.right);
+        side = MAX(0, floor((room - kColumn) / 2 - margin));
+    }
+    if (added.left == side && added.right == side) return;
+    added.left = added.right = side;
+    page.additionalSafeAreaInsets = added;
+}
+
+UIEdgeInsets SGPageColumnSides(UIView *view) {
+    UIEdgeInsets safe = view.safeAreaInsets;
+    return roomy(view) || oneSided(view) ? UIEdgeInsetsMake(0, safe.left, 0, safe.right) : UIEdgeInsetsZero;
+}
+
+// The right end of the fold that runs down `view`, with the clearance the system asks for, or 0. iOS 27.1's reserved
+// regions, called by name: the SDK that builds a release may be older. A flat fold is told too, so nothing moves as it bends.
+static CGFloat foldEnd(UIView *view) {
+    SEL regions = NSSelectorFromString(@"reservedRegionsOfKind:options:");
+    if (![view respondsToSelector:regions]) return 0;
+    id kind = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"UIViewReservedRegionKind"), NSSelectorFromString(@"divisionRegionKind"));
+    const NSUInteger includeInactive = 1;
+    for (id region in ((NSArray *(*)(id, SEL, id, NSUInteger))objc_msgSend)(view, regions, kind, includeInactive)) {
+        CGRect frame = [[region valueForKey:@"frame"] CGRectValue];
+        if (frame.size.height > frame.size.width) return CGRectGetMaxX(frame);
+    }
+    return 0;
+}
+
+BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width) {
+    if (!roomy(table) && !oneSided(table)) return NO;
+    UIEdgeInsets margins = table.layoutMargins;
+    CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = foldEnd(host);
+    if (fold > left && right - fold >= kLeastBar) left = fold;
+    *width = MIN(right - left, widest);
+    *x = left == fold ? left : (left + right - *width) / 2;
+    return YES;
 }
 
 // The pages follow the running look's accent color, read here by its key so the page framework depends on no

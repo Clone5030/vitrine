@@ -226,7 +226,8 @@ static void checkLayout(void) {
     [view showTime:wide[0].start];
     CHECK(CGRectGetMaxX(lit.layer.mask.frame) <= CGRectGetMinX(label.frame) + 0.5);
     [view showTime:wide[0].end];
-    CHECK(CGRectGetMaxX(lit.layer.mask.frame) - 22 >= CGRectGetMaxX(label.frame) - 0.5);   // past the feathered edge
+    CALayer *mask = lit.layer.mask;   // none once the sweep has cleared the word
+    CHECK(!lit.hidden && (!mask || CGRectGetMaxX(mask.frame) - 22 >= CGRectGetMaxX(label.frame) - 0.5));   // past the feathered edge
 
     // Beside a pronunciation, set as a pair, the rows make room for both.
     timed.pronunciation = song(@[@"tokyo no sora"]).firstObject;

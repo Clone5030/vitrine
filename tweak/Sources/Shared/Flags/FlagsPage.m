@@ -48,7 +48,8 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    _search.frame = CGRectMake(8, 4, self.tableView.bounds.size.width - 16, 44);
+    UIEdgeInsets sides = SGPageColumnSides(self.tableView);
+    _search.frame = CGRectMake(sides.left + 8, 4, self.tableView.bounds.size.width - sides.left - sides.right - 16, 44);
     SGFitNote(self.tableView, _header, 52, 8);
 }
 

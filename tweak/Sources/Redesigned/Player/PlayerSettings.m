@@ -245,7 +245,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
     CGFloat inset = self.tableView.layoutMargins.left;
-    CGFloat cardWidth = width - 2 * inset;
+    CGFloat cardWidth = width - inset - self.tableView.layoutMargins.right;
     CGFloat cardHeight = round(MIN(kCardMaxHeight, MAX(kCardMinHeight, cardWidth * kCardAspect)));
     self.showcase.frame = CGRectMake(inset, 16, cardWidth, cardHeight);
     return CGRectGetMaxY(self.showcase.frame);
