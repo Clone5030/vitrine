@@ -21,13 +21,20 @@ static BOOL untestedChip(void) {
 - (NSString *)missing { return SGSingOSSupported() ? nil : SGSingMissing(); }
 
 - (NSString *)summaryOf:(NSInteger)model {
+    if (model == SGSingModelCombined) {
+        return [NSString stringWithFormat:@"%@ · %@", SGL(@"Test: Kim's model"), SGL(@"Instruments")];
+    }
     return SGL(model == SGSingModelFull ? @"The full model, for recent iPhones"
-               : model == SGSingModelCombined ? @"Best quality takes the voice out, then Instruments splits the rest. Uses the most battery"
                : model == SGSingModelStems ? _instrumentsLine ?: @"Also separates the drums and the bass, each with its own slider"
-               : @"A small model for older iPhones. The music dips under the voice");
+               : model == SGSingModelLight ? @"A small model for older iPhones. The music dips under the voice"
+               : model == SGSingModelAnvuew3s ? @"Test: 3 s window"
+               : model == SGSingModelAnvuew3p75s ? @"Test: 3.75 s window"
+               : model == SGSingModelAnvuew4s ? @"Test: 4 s window"
+               : model == SGSingModelKim ? @"Test: Kim's model"
+               : @"The full model, for recent iPhones");
 }
 
-// The vocals on the same 50 songs: 11.62 dB for the full model, whose vocals Combined's are, 9.15 for Instruments
+// The vocals on the same 50 songs: 11.62 dB for the full model, 9.15 for Instruments
 // (harness/sing/README.md); the light one scored under the full one on speech and was heard to be well under. A rank,
 // not a measure, so three steps. No speed: none of them is timed on an iPhone but Light, which was no faster than the full one.
 - (NSString *)meterTitle { return SGL(@"Voice removal"); }
@@ -40,8 +47,9 @@ static BOOL untestedChip(void) {
 - (NSString *)partly {
     NSArray<NSNumber *> *missing = self.store.missing;
     if (self.store.chosen != SGSingModelCombined || missing.count != 1) return nil;
-    BOOL full = missing.firstObject.integerValue == SGSingModelFull;
-    return [NSString stringWithFormat:SGL(@"Still needs %@ · %@"), SGL(full ? @"Best quality" : @"Instruments"), self.store.downloadText];
+    BOOL instruments = missing.firstObject.integerValue == SGSingModelStems;
+    return [NSString stringWithFormat:SGL(@"Still needs %@ · %@"),
+            SGL(instruments ? @"Instruments" : @"Test: Kim's model"), self.store.downloadText];
 }
 
 - (NSString *)downloadTitle {
@@ -64,9 +72,6 @@ static BOOL untestedChip(void) {
 - (NSString *)removeName { return SGL(@"Remove voice model"); }
 - (NSString *)removeTitle { return SGL(@"Remove the voice model?"); }
 - (NSString *)removeMessage {
-    if (self.store.chosen == SGSingModelCombined) {
-        return [NSString stringWithFormat:SGL(@"It removes both Best quality and Instruments and frees %@. Karaoke needs them again for Combined."), SGSingModelInUseSizeText()];
-    }
     return [NSString stringWithFormat:SGL(@"It frees %@. Karaoke needs it again to turn the vocals down."), SGSingModelInUseSizeText()];
 }
 - (NSString *)othersName { return SGL(@"Remove the other models"); }

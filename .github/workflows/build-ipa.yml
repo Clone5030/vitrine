@@ -43,9 +43,14 @@ jobs:
         env:
           IPA_SOURCE_URL: ${{ secrets.SPOTIFY_IPA_URL }}
           BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
+          UPLOAD_METHOD: ${{ inputs.upload_method }}
         run: |
-          if [[ "$IPA_SOURCE_URL" != https://* || "$BUILD_DELIVERY_URL" != https://* ]]; then
-            echo 'Set SPOTIFY_IPA_URL and BUILD_DELIVERY_URL in Actions secrets before starting a build.'
+          if [[ "$IPA_SOURCE_URL" != https://* ]]; then
+            echo 'Set SPOTIFY_IPA_URL in Actions secrets before starting a build.'
+            exit 1
+          fi
+          if [[ "$UPLOAD_METHOD" != artifacts && "$BUILD_DELIVERY_URL" != https://* ]]; then
+            echo 'Set BUILD_DELIVERY_URL in Actions secrets before using filebin or both delivery.'
             exit 1
           fi
           if [[ ! -f tweak/Sources/Shared/SGDeviceLock.m ]]; then
@@ -81,11 +86,15 @@ jobs:
         if: inputs.clover
         run: rustup target add aarch64-apple-ios
 
-      - env:
+      - name: Build the IPA
+        env:
           PIXIE: ${{ inputs.pixie && '1' || '0' }}
           CLOVER: ${{ inputs.clover && '1' || '0' }}
           EEVEE_ICONS: ${{ inputs.eevee_icons && '1' || '0' }}
+          SG_TELEMETRY_URL: ${{ inputs.telemetry_url || secrets.VITRINE_TELEMETRY_URL }}
+          SG_RUN_ID: ${{ github.run_id }}
         run: make release PIXIE="$PIXIE" CLOVER="$CLOVER" EEVEE_ICONS="$EEVEE_ICONS"
+
       - name: Spotify build identity
         continue-on-error: true
         run: |
@@ -98,17 +107,10 @@ jobs:
           echo "$LINE"
           echo "### $LINE" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build the IPA
-        run: make release PIXIE=1
-        env:
-          SG_TELEMETRY_URL: ${{ inputs.telemetry_url || secrets.VITRINE_TELEMETRY_URL }}
-          SG_RUN_ID: ${{ github.run_id }}
-
       - name: Verify package before delivery
         run: |
           python3 - <<'PYTHON'
           import glob
-          import zipfile
 
           paths = glob.glob('out/*.ipa')
           if len(paths) != 1:
@@ -116,6 +118,7 @@ jobs:
           PYTHON
         
       - name: Upload IPA artifact
+        if: inputs.upload_method == 'artifacts' || inputs.upload_method == 'both'
         uses: actions/upload-artifact@v4
         with:
           name: vitrine-ipa
@@ -124,6 +127,7 @@ jobs:
           retention-days: 30
           
       - name: Deliver via Gofile
+        if: inputs.upload_method == 'filebin' || inputs.upload_method == 'both'
         env:
           BUILD_DELIVERY_URL: ${{ secrets.BUILD_DELIVERY_URL }}
         run: bash scripts/deliver-gofile.sh out/*.ipa

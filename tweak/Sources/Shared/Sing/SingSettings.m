@@ -1,7 +1,7 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
 // (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
 // level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (Best quality, Light or Instruments, the chosen one's download and removal, and the others' removal), the
+// model (Best quality, Light, Instruments, Combined and the test models, with download and removal), the
 // drums', the bass's and the rest's levels with Instruments, spatial voice's page (its preview, SGSpatialPreview.m, and its switch), and Runs on under
 // Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
 // the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
@@ -167,16 +167,16 @@ UIViewController *SGSingSettingsPage(void) {
     SGModRow *kim = choice(@"Test: Kim's model", @"Kimberley Jensen's model, 2 s window, as on main, %@", SGSingModelKim);
     SGModRow *stems = choice(@"Instruments", @"Separate controls for vocals, drums, bass and the rest, %@", SGSingModelStems);
     SGModRow *combined = choice(@"Combined", @"Kim's voice model, then Instruments on what it leaves, %@ total", SGSingModelCombined);
-    SGModRow *other = SGStatActionRow(@"Remove the other models", nil, ^NSString *{ return bytes(SGSingOtherModelBytes()); }, ^{
+    SGModRow *other = SGStatActionRow(@"Remove the other models", nil, ^NSString *{ return bytes(SGSingOtherModelsBytes()); }, ^{
         ask(SGL(@"Remove the other models?"), [NSString stringWithFormat:SGL(@"This keeps the files needed by the chosen model and frees %@."),
-                                         bytes(SGSingOtherModelBytes())],
+                                         bytes(SGSingOtherModelsBytes())],
             SGL(@"Remove"), YES, ^{
-                SGSingDeleteOtherModel();
+                SGSingDeleteOtherModels();
                 [page refreshVisibility];
             });
     });
     other.color = SGRed();
-    other.visible = ^BOOL { return SGSingOtherModelBytes() > 0; };
+    other.visible = ^BOOL { return SGSingOtherModelsBytes() > 0; };
     SGModRow *(^instrument)(NSString *, NSString *) = ^SGModRow *(NSString *title, NSString *key) {
         SGModRow *row = SGSliderRow(title, nil, 0, 100, 5, ^double { return SGSingInstrument(key) * 100; },
                                     ^(double value) { SGSetSingInstrument(key, value / 100); },

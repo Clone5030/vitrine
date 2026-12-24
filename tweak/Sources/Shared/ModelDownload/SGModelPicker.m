@@ -217,7 +217,7 @@ static UIView *separator(void) {
     BOOL resize = _shape && ![shape isEqualToArray:_shape];
     _shape = shape;
 
-    _models.selectedSegmentIndex = model;
+    _models.selectedSegmentIndex = model >= 0 && model < _models.numberOfSegments ? model : -1;
     [self fitTitles];
 
     _summary.text = [self summaryOf:model];
