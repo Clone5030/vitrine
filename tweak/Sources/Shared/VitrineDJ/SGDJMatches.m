@@ -28,6 +28,8 @@ static SGModelStore *files(void) {
     return store;
 }
 
+__attribute__((constructor)) static void registerStore(void) { SGModelRegister(@"DJ", files); }
+
 void SGDJMatch(NSArray<NSString *> *songs, BOOL waits, void (^done)(NSArray<NSString *> *nearest)) {
     NSURL *folder = SGHidden(SGKeyVitrineDJMatch) ? files().url : nil;
     if (!folder) { done(nil); return; }

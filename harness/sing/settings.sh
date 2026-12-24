@@ -20,7 +20,7 @@ program() {
     build "$name.m" "$OUT/sim.o" ../scene.m "$OUT/SpeedPitch.m" "$SRC/Shared/Player/SGTimePitch.m" "$SRC/Shared/Player/SGMixerLimit.m" "$SRC/Shared/Player/SGTrimSilence.m" \
         "$SING/SGSingModel.m" "$SRC/Shared/ModelDownload/SGModelStore.m" "$SING/SGSingLoader.m" "$SING/SGSingSeparator.m" "$SING/SGSingEngine.m" "$SING/SGSingStage.m" "$SING/SingParts.m" \
         "$SRC/Core/SGRebind.m" "$SRC/Core/SGLog.m" "$SRC/Core/SGPrefs.m" "$SRC/Core/SGLanguage.m" "$SRC"/Core/Languages/*.m "$SRC/Core/SGUIMode.m" "$SRC/Core/SGFlagForce.m" "$@" \
-        -framework UIKit -framework QuartzCore -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework Accelerate -framework CoreML -framework CoreMotion -framework Foundation \
+        -framework UIKit -framework QuartzCore -framework MediaPlayer -framework AudioToolbox -framework AVFoundation -framework Accelerate -framework CoreML -framework CoreMotion -framework Foundation -framework Network \
         -o "$OUT/$name"
 }
 build -Dmain=simMain -c sim/main.m -o "$OUT/sim.o"

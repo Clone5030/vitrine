@@ -685,6 +685,10 @@ Shared:
                   0) is set; then what Lossless and AutoMix left to do is done
     ModelDownload/ files a feature runs on, downloaded by choice: the store that downloads, checks, keeps and removes
                   them (SGModelStore.m), and the card that shows it (SGModelPicker.m). Karaoke's voice models and Vitrine DJ's match files use it.
+                  iOS runs the requests (a background URLSession named after the app's own bundle id), all made at the start, as iOS puts off
+                  the ones made in the background, so a download goes on with Spotify suspended or closed by iOS; SGModelBackground.x puts handleEventsForBackgroundURLSession on Spotify's app
+                  delegate, takes the stores' sessions and passes every other one on, and the next launch picks the download up
+                  from downloading.plist in the store's folder. Under LiveContainer they stop with the app.
                   Checked by harness/sing/download and harness/stage-page
     Sing/         Karaoke (Sing in the code and its keys), a song's vocals turned down while it plays (Sing.h lists
                   its files): the voice model Voice model chooses (spotifyglass.sing.model, read live: Best quality,

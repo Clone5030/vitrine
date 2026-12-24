@@ -96,6 +96,8 @@ SGModelStore *SGSingModels(void) {
     return store;
 }
 
+__attribute__((constructor)) static void registerStore(void) { SGModelRegister(@"Sing", SGSingModels); }
+
 SGSingModelKind SGSingChosenModel(void) { return SGSingModels().chosen; }
 // Sing.x loads it in place of the one before, or lets that one go if this one is not here.
 void SGSetSingChosenModel(SGSingModelKind kind) { SGSingModels().chosen = kind; }
