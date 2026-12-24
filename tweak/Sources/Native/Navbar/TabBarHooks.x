@@ -108,6 +108,8 @@ static void itemDidLayOut(UIView *item) {
     UIView *bar = tabBarOf(item);
     if (!bar) return;
     SGComposeTabBar(bar);
+    // The stack around the icon and the label has only now moved to its place in the slot.
+    SGCentreTab(item);
     holdHome(bar);
     takeTaps(bar);
     feelTabs(bar);
