@@ -1,7 +1,9 @@
 #import "SGDJSets.h"
+#import "SGDJTaste.h"
 
 NSString *const SGDJMostPlayed = @"vitrine:most-played";
 NSString *const SGDJRequested = @"vitrine:request";
+NSString *const SGDJTasters = @"vitrine:tasters";
 
 @implementation SGDJSource
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind {
@@ -40,9 +42,16 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
         [leaning addObject:source];
     }
     if (leaning.count) return weighted(leaning, taste, random);
+    // A kind that is skipped a lot gives up some of its turns, unless there is no other.
+    NSMutableIndexSet *passes = [NSMutableIndexSet indexSet];
+    for (NSInteger kind = 0; kind < SGDJKinds; kind++) {
+        NSNumber *keeps = taste[SGDJKindSubject(kind)];
+        if (keeps && keeps.doubleValue < 1 && random() >= keeps.doubleValue) [passes addIndex:kind];
+    }
     for (int held = 0; held < 2; held++) {
-        for (NSUInteger turn = 0; turn < kTurnCount; turn++) {
+        for (NSUInteger turn = 0; turn < 2 * kTurnCount; turn++) {
             SGDJKind kind = kTurns[(set + turn) % kTurnCount];
+            if (turn < kTurnCount && [passes containsIndex:kind]) continue;
             NSMutableArray *able = [NSMutableArray array];
             for (SGDJSource *source in sources) if (source.kind == kind && source.held == held && !source.spent && !source.missed && source != again) [able addObject:source];
             if (able.count) return weighted(able, taste, random);
@@ -50,6 +59,35 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
         if (again && again.held == held) return again;
     }
     return nil;
+}
+
+NSArray<SGDJSource *> *SGDJUnalike(NSArray<SGDJSource *> *sources, NSString *last, NSUInteger most, double (^random)(void)) {
+    static const SGDJKind order[] = { SGDJKindMix, SGDJKindPopular, SGDJKindNew, SGDJKindRadio, SGDJKindFamiliar, SGDJKindNow };
+    NSMutableArray<NSMutableArray<SGDJSource *> *> *kinds = [NSMutableArray array];
+    NSMutableArray<SGDJSource *> *late;
+    for (NSUInteger i = 0; i < SGDJKinds; i++) {
+        NSMutableArray<SGDJSource *> *kind = [NSMutableArray array];
+        BOOL lasts = NO;
+        for (SGDJSource *source in sources) if (source.kind == order[i]) {
+            if ([source.uri isEqualToString:last]) lasts = YES;
+            else if (!source.held && !source.spent) [kind addObject:source];
+        }
+        if (lasts) late = kind;
+        else [kinds addObject:kind];
+    }
+    if (late) [kinds addObject:late];
+    NSMutableArray<SGDJSource *> *unalike = [NSMutableArray array];
+    for (BOOL some = YES; some;) {
+        some = NO;
+        for (NSMutableArray<SGDJSource *> *kind in kinds) {
+            if (!kind.count || unalike.count == most) continue;
+            SGDJSource *source = weighted(kind, nil, random);
+            [kind removeObjectIdenticalTo:source];
+            [unalike addObject:source];
+            some = YES;
+        }
+    }
+    return unalike;
 }
 
 NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources) {
@@ -101,6 +139,25 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
     return songs;
 }
 
+NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most) {
+    if (request.ordered) return SGDJPickSongs(request, NSSet.set, most, ^{ return 0.0; });
+    NSMutableOrderedSet<NSString *> *all = [NSMutableOrderedSet orderedSetWithArray:request.tracks ?: @[]];
+    [all minusSet:given];
+    NSMutableOrderedSet<NSString *> *songs = [all mutableCopy];
+    [songs minusSet:[NSSet setWithArray:recent]];
+    if (request.first) [songs insertObject:request.first atIndex:0];   // it stays where it is when it is there
+    if (request.first) [songs moveObjectsAtIndexes:[NSIndexSet indexSetWithIndex:[songs indexOfObject:request.first]] toIndex:0];
+    NSMutableOrderedSet<NSString *> *newest = [NSMutableOrderedSet orderedSet];   // each where it was played last
+    for (NSString *song in recent.reverseObjectEnumerator) if ([all containsObject:song]) [newest addObject:song];
+    for (NSString *song in newest.reverseObjectEnumerator) {
+        if (songs.count >= MIN(most, (NSUInteger)SGDJAskedLeast)) break;
+        [songs addObject:song];
+    }
+    if (given.count && !request.first && songs.count < SGDJSetMinimum) return @[];
+    request.first = nil;
+    return [songs.array subarrayWithRange:NSMakeRange(0, MIN(songs.count, most))];
+}
+
 NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void)) {
     double target = (asked ? 30 + 10 * random() : 14 + 6 * random()) * 60, sum = 0, nearest = INFINITY;
     NSUInteger least = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedLeast : SGDJSetLeast)), most = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedMost : SGDJSetMost)), count = least;
@@ -139,13 +196,13 @@ SGDJSource *SGDJRadio(SGDJSource *known, NSSet<NSString *> *recent, NSString *he
     return radio;
 }
 
-SGDJSource *SGDJArtistRadio(NSCountedSet<NSString *> *artists, NSString *last, double (^random)(void)) {
+SGDJSource *SGDJArtistRadio(NSCountedSet<NSString *> *artists, NSString *last, double (^draw)(NSString *artist), double (^random)(void)) {
     NSMutableArray<SGDJSource *> *able = [NSMutableArray array];
     for (NSString *artist in [artists.allObjects sortedArrayUsingSelector:@selector(compare:)]) {
         NSUInteger songs = [artists countForObject:artist];
         if (songs < 2 || [artist isEqualToString:last]) continue;
         SGDJSource *radio = radioOf(artist);
-        radio.share = songs;
+        radio.share = songs * draw(artist);
         [able addObject:radio];
     }
     SGDJSource *radio = weighted(able, nil, random);
@@ -169,10 +226,6 @@ NSString *SGDJArtistURI(NSData *identifier) {
         text[at] = digits[rest];
     }
     return [@"spotify:artist:" stringByAppendingString:@(text)];
-}
-
-double SGDJTasteAfter(double taste, BOOL skipped) {
-    return MAX(-3, MIN(3, taste + (skipped ? -0.5 : 0.25)));
 }
 
 static NSArray *listIn(id json, NSString *key) {

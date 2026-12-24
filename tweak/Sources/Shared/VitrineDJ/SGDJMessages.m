@@ -25,6 +25,49 @@ NSData *SGDJPlayAnswer(void) {
     return SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 200)]))]);
 }
 
+@implementation SGDJSave
+@end
+
+static NSArray<NSString *> *texts(NSArray<SGPBField *> *fields, uint32_t number) {
+    NSMutableArray<NSString *> *all = [NSMutableArray array];
+    for (SGPBField *field in fields) if (field.number == number && SGPBText(field)) [all addObject:SGPBText(field)];
+    return all;
+}
+
+SGDJSave *SGDJSaveIn(NSString *service, NSString *method, NSData *payload) {
+    BOOL collection = [service isEqualToString:@"spotify.collection_esperanto.proto.CollectionService"];
+    if (!collection && ![service isEqualToString:@"spotify.playlist_esperanto.proto.PlaylistService"]) return nil;
+    SGDJSave *save = [SGDJSave new];
+    NSArray<NSString *> *songs;
+    if (collection) {
+        // The kind of note, and the field with the address or addresses. CollectionAddRemoveItemsRequest: 1 uri, or 2 items (1 uri). CollectionBanRequest:
+        // 1 context_source, 2 uri. BanInPlayContextRequest: 1 context_uri, 2 item_uri.
+        NSArray<NSNumber *> *does = @{
+            @"Add": @[@(SGDJNoteLiked), @1], @"Remove": @[@(SGDJNoteUnliked), @1],
+            @"Ban": @[@(SGDJNoteHidden), @2], @"Unban": @[@(SGDJNoteUnhidden), @2],
+            @"BanGlobal": @[@(SGDJNoteHidden), @1], @"UnbanGlobal": @[@(SGDJNoteUnhidden), @1],
+            @"BanInPlayContext": @[@(SGDJNoteHidden), @2], @"UnbanInPlayContext": @[@(SGDJNoteUnhidden), @2],
+        }[method];
+        if (!does) return nil;
+        NSArray<SGPBField *> *request = SGPBParse(payload);
+        save.what = does[0].unsignedShortValue;
+        songs = texts(request, does[1].unsignedIntValue);
+        if (does[1].intValue == 1) for (SGPBField *item in request) if (item.number == 2) songs = [songs arrayByAddingObjectsFromArray:texts(inside(item), 1)];
+    } else {
+        // PlaylistModificationRequest: 1 uri, 2 request (1 operation, 7 uris). What is taken out by its row names no song.
+        if (![method isEqualToString:@"Modify"]) return nil;
+        NSArray<SGPBField *> *request = SGPBParse(payload), *change = inside(SGPBFirst(request, 2));
+        NSString *operation = SGPBText(SGPBFirst(change, 1));
+        if (![operation isEqualToString:@"add"] && ![operation isEqualToString:@"remove"]) return nil;
+        save.what = [operation isEqualToString:@"add"] ? SGDJNoteAdded : SGDJNoteRemoved;
+        save.context = SGPBText(SGPBFirst(request, 1));
+        songs = texts(change, 7);
+    }
+    songs = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'spotify:track:'"]];   // not albums, artists and shows
+    save.songs = [NSOrderedSet orderedSetWithArray:songs].array;
+    return songs.count ? save : nil;
+}
+
 // YourLibraryRequestHeader (field 1 of the request).
 enum { kLower = 10, kSkip = 11, kLength = 12, kText = 13, kFilters = 14, kFolder = 16, kTag = 24, kUpper = 37 };
 

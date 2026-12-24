@@ -42,6 +42,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     BOOL _settled;             // nothing is left to do in this context
     NSSet<NSString *> *_waiting;   // the listener's songs behind the DJ's
     NSArray<id<SGDJQueued>> *_added;
+    BOOL _replacing;           // _added comes in the place of the session's songs to come
     void (^_addedDone)(BOOL);
     NSUInteger _tries;
     BOOL _asking, _again, _due;
@@ -477,6 +478,12 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         _waiting = started ? all : SGDJWaiting(whole, _mark, now.played);
     }
     if (_settled && !_added) return;
+    if (_added && _replacing) {
+        NSSet<NSString *> *new = [NSSet setWithArray:[_added valueForKey:@"UID"]];   // there already when the queue is read again after the write
+        [whole filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id<SGDJQueued> song, NSDictionary *bindings) {
+            return ![song.UID hasPrefix:now.context] || [new containsObject:song.UID];
+        }]];
+    }
 
     NSArray *sorted = SGDJQueue(whole, _added, _mark, now.context, _waiting, now.played);
     void (^settle)(void) = ^{
@@ -613,10 +620,11 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     }];
 }
 
-- (void)add:(NSArray<id<SGDJQueued>> *)songs to:(NSString *)context done:(void (^)(BOOL))done {
+- (void)add:(NSArray<id<SGDJQueued>> *)songs to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL))done {
     if (!_account || ![self owns:context] || ![context isEqualToString:_context]) { done(NO); return; }
     [self addEnds:NO];
     _added = songs;
+    _replacing = replacing;
     _addedDone = done;
     _tries = kTries;
     [self look];

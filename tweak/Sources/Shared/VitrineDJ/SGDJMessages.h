@@ -1,7 +1,8 @@
-// The two of Spotify's messages Vitrine DJ takes part in: the request to play Spotify's DJ, and Your Library's list,
+// Those of Spotify's messages Vitrine DJ takes part in: the request to play Spotify's DJ, and Your Library's list,
 // which gets one row more. Field numbers from the .proto descriptors in the 9.1.78 and 9.2.10 binaries, which agree on
 // every field used here. Foundation only (harness/vitrine-dj).
 #import <Foundation/Foundation.h>
+#import "SGDJNotebook.h"
 
 #define SGDJPlaylistURI @"spotify:playlist:37i9dQZF1EYkqdzj48dyYq"
 #define SGDJName @"Vitrine DJ"
@@ -10,6 +11,16 @@
 BOOL SGDJPlayRequest(NSData *payload, NSString **prompt);
 // The PlaylistPlayResponse to a request that worked.
 NSData *SGDJPlayAnswer(void);
+
+// What a call to one of Spotify's services does to the listener's songs: liked or unliked, hidden or shown again, or added to a playlist or
+// removed from one. Every button of Spotify's and of the mod's ends in one of these calls (the clients in the 9.1.90 and 9.2.10 binaries). Nil for any
+// other call. `songs` are addresses of tracks, and `context` is the playlist.
+@interface SGDJSave : NSObject
+@property (nonatomic) SGDJNoteKind what;
+@property (nonatomic, copy) NSArray<NSString *> *songs;
+@property (nonatomic, copy) NSString *context;
+@end
+SGDJSave *SGDJSaveIn(NSString *service, NSString *method, NSData *payload);
 
 typedef NS_ENUM(NSInteger, SGDJLibraryPart) {
     SGDJLibraryOther,   // a list Vitrine DJ has no place in: a folder, a filter that leaves playlists out, another search

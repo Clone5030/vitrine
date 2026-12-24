@@ -179,6 +179,7 @@ static void signedIn(NSString *name) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if ([sAccount isEqualToString:hash]) return;
         sAccount = hash;
+        SGDJAccountTurned();
         SGLog(@"vitrine dj: Spotify said which account is signed in");
         if (SGPlayerState()) [sPlayerQueue playerStateDidChange:SGPlayerState()];
     });
@@ -197,7 +198,10 @@ static void signedIn(NSString *name) {
 // The queue of the next account can be reported before its name.
 - (void)logoutWithReason:(NSInteger)reason {
     %orig;
-    dispatch_async(dispatch_get_main_queue(), ^{ sAccount = nil; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        sAccount = nil;
+        SGDJAccountTurned();
+    });
 }
 %end
 %end

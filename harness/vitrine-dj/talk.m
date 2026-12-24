@@ -282,6 +282,7 @@ static SGDJClip *clipOf(double length) {
     for (NSUInteger i = 0; i < samples.length / sizeof(float); i++) ((float *)samples.mutableBytes)[i] = -kVoice;
     return [SGDJClip clip:samples rate:24000];
 }
+static NSString *sKeptSong;                      // that ended a search
 @interface Studio : NSObject <SGDJStudio>
 @end
 @implementation Studio {
@@ -294,6 +295,7 @@ static SGDJClip *clipOf(double length) {
 - (NSString *)silence { return sWhy; }
 - (NSString *)speech { return sTongue; }
 - (double)speed { return 1; }
+- (double)position { return sPosition; }
 - (double)said { return SGPlayerSaid(); }
 - (void)after:(double)seconds do:(dispatch_block_t)block { later(seconds, block); }
 - (void)pick:(void (^)(SGDJSet *))done {
@@ -305,7 +307,7 @@ static SGDJClip *clipOf(double length) {
         int number = ++sMade;
         NSMutableArray *songs = [NSMutableArray array];
         for (char c = 'a'; c < 'f'; c++) [songs addObject:[NSString stringWithFormat:@"s%d%c", number, c]];
-        set.songs = songs; set.made = sSettings; set.account = sAccount; set.asked = sRequested; set.plain = sPlain;
+        set.songs = songs; set.made = sSettings; set.account = sAccount; set.asked = sRequested; set.plain = sPlain; set.tasters = sShow.searching;
         set.source = [SGDJSource source:sSource ?: [NSString stringWithFormat:@"source %d", number] kind:SGDJKindMix];
         set.source.from = sMadeFrom;
         done(set);
@@ -334,9 +336,11 @@ static SGDJClip *clipOf(double length) {
     for (NSString *song in sQueue) left += [song hasPrefix:@"s"];
     done(left);
 }
-- (void)add:(SGDJSet *)set to:(NSString *)context done:(void (^)(BOOL))done {
+- (void)kept:(NSString *)song { sKeptSong = song; }
+- (void)add:(SGDJSet *)set to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL))done {
     later(0.2, ^{
         BOOL added = [context isEqualToString:sContext];
+        if (added && replacing) [sQueue filterUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF BEGINSWITH 's'"]];
         if (added) { [sQueue addObjectsFromArray:set.songs]; sChanged = sNow; }
         done(added);
     });
@@ -397,7 +401,9 @@ static double heardAt(NSString *what, double from, double *place) {
 }
 static BOOL logged(NSString *words) { return [[sLines componentsJoinedByString:@"\n"] containsString:words]; }
 
+static BOOL sSearches;   // whether quick skips count as a search: the checks of anything else skip as fast as they can
 static void skip(void) {
+    if (!sSearches) [[sShow valueForKey:@"_quick"] removeAllObjects];
     if (sQueue.count) {
         NSString *next = sQueue[0];
         [sQueue removeObjectAtIndex:0];
@@ -701,6 +707,56 @@ static void checkBack(void) {
     CHECK([sSong isEqualToString:@"s2a"] && spokenSince(from) == 0, "a set that was ready before the setting changed is quiet too");
 }
 
+static void checkSearch(void) {
+    printf("Songs skipped one after the other:\n");
+    sSearches = YES;
+    double from;
+    started(); sLeads = YES; sKeptSong = nil; from = sNow;
+    skips(2, 5);
+    CHECK(!sShow.searching && sPlayed == 1, "two quick skips are no search");
+    skips(1, 3);
+    CHECK(sShow.searching && sPlayed == 2 && [sShow.playing.songs[0] isEqualToString:sSong] && sShow.playing.tasters, "after three in 20 s unlike songs play at once");
+    skips(3, 5);
+    CHECK(sPlayed == 2 && spokenSince(from) == 0, "and the DJ says nothing while they are skipped too");
+    NSString *song = sSong;
+    live(20);
+    CHECK(!sKeptSong && sShow.searching, "a song heard for 25 s is not kept yet");
+    [sQueue insertObject:@"own" atIndex:0];
+    live(10);
+    CHECK([sKeptSong isEqualToString:song] && !sShow.searching && sPlayed == 2, "after 30 s it is, and it goes on");
+    NSString *anew = [NSString stringWithFormat:@"own s%1$da s%1$db s%1$dc s%1$dd s%1$de", sMade];
+    CHECK([[sQueue componentsJoinedByString:@" "] isEqualToString:anew], "the next set takes the place of the other unlike songs, and the listener's own song stays (%s)", [sQueue componentsJoinedByString:@" "].UTF8String);
+    skip(); live(2); from = sNow; skip(); live(8);
+    CHECK(!sShow.playing.tasters && [sSong isEqualToString:sShow.playing.songs[0]] && spokenSince(from) > 0, "it is introduced again");
+
+    started(); skips(2, 12); skips(1, 3);
+    CHECK(!sShow.searching, "three skips in half a minute are none");
+    started(); live(16); skips(3, 16);
+    CHECK(!sShow.searching && sPlayed == 1, "nor are skips after 15 s of each song");
+    fresh(); sRequested = YES; [sShow start:YES]; live(15); skips(4, 2);
+    CHECK(!sShow.searching, "nor are those in a request, which has its own answer");
+
+    started(); skips(3, 3);
+    [sShow start:NO]; live(8);
+    CHECK(!sShow.searching && !sShow.playing.tasters, "asked for another set, the search is over");
+    started(); skips(3, 3);
+    sContext = @"album"; plays(@"album", 0); live(2);
+    CHECK(!sShow.searching, "and so it is when other music plays");
+    started(); skips(3, 3); sPaused = YES; plays(sSong, sPosition); live(60);
+    CHECK(sShow.searching, "a paused song is not kept");
+    sPaused = NO; plays(sSong, sPosition); live(35);
+    CHECK(!sShow.searching, "until it has played on");
+    started(); skips(2, 3); sNoSongs = YES; skip(); live(5);
+    CHECK(!sShow.searching && !sNothing && sPlayed == 1, "without unlike songs the set goes on, and no notice comes");
+    started(); skips(3, 3); skips(12, 3);
+    CHECK(sShow.searching && sShow.playing.tasters && !sPaused && sMade > 3, "when all of them are skipped, others come");
+    started();
+    for (int i = 0; i < 100 && !sNothing; i++) { if (sPlays) skip(); live(0.4); }
+    live(60);
+    CHECK(sPlayed <= 4 && sNothing == 1, "songs that never play do not start one search after the other (%d sessions)", sPlayed);
+    sSearches = NO;
+}
+
 int DJTalkChecks(void) {
     checkTalks();
     printf("The same with an output that flags its silence:\n");
@@ -709,5 +765,6 @@ int DJTalkChecks(void) {
     checkShow();
     checkLeads();
     checkBack();
+    checkSearch();
     return sFailed;
 }

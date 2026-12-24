@@ -4,6 +4,7 @@
 #import "match.h"
 #import "talk.h"
 #import "memory.h"
+#import "learn.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
@@ -465,13 +466,14 @@ int main(int argc, const char **argv) {
         CHECK(daily >= 49 && daily <= 51, "a section of 50 mixes gets as many turns as a section of one: %lu of 100", (unsigned long)daily);
         NSCountedSet *artists = [NSCountedSet setWithArray:@[@"spotify:artist:a", @"spotify:artist:a", @"spotify:artist:a", @"spotify:artist:b", @"spotify:artist:b", @"spotify:artist:once"]];
         NSUInteger often = 0, once = 0;
+        double (^even)(NSString *) = ^double(NSString *artist) { return 1; };
         for (int i = 0; i < 100; i++) {
-            SGDJSource *radio = SGDJArtistRadio(artists, nil, ^{ return i / 100.0; });
+            SGDJSource *radio = SGDJArtistRadio(artists, nil, even, ^{ return i / 100.0; });
             often += [radio.uri isEqualToString:@"spotify:station:artist:a"] && [radio.seed isEqualToString:@"spotify:artist:a"] && radio.kind == SGDJKindRadio && radio.share == 1;
             once += [radio.seed hasSuffix:@"once"];
         }
         CHECK(often == 60 && !once, "an artist of three known songs gets its radio more often than one of two, and one of a single song never: %lu of 100", (unsigned long)often);
-        CHECK([SGDJArtistRadio(artists, @"spotify:artist:a", first).seed hasSuffix:@":b"] && !SGDJArtistRadio([NSCountedSet setWithArray:@[@"spotify:artist:b", @"spotify:artist:b"]], @"spotify:artist:b", first),
+        CHECK([SGDJArtistRadio(artists, @"spotify:artist:a", even, first).seed hasSuffix:@":b"] && !SGDJArtistRadio([NSCountedSet setWithArray:@[@"spotify:artist:b", @"spotify:artist:b"]], @"spotify:artist:b", even, first),
               "no artist gets two radios in a row");
         const uint8_t radiohead[] = {0xa3,0xd4,0xa9,0xbe,0x89,0x17,0x44,0x57,0xbd,0xd1,0x1d,0x2e,0xbd,0x9a,0xaf,0x39}, zeros[] = {0x00,0x07,0xad,0x33,0xdd,0x90,0x41,0x69,0x8f,0x57,0x49,0xda,0x79,0xd3,0x10,0xbd};
         CHECK([SGDJArtistURI([NSData dataWithBytes:radiohead length:16]) isEqualToString:@"spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"] &&
@@ -484,7 +486,28 @@ int main(int argc, const char **argv) {
         CHECK([SGDJRadio(known, NSSet.set, @"spotify:track:heard", last).first isEqualToString:@"spotify:track:known19"], "half of them open with a known song all the same");
         CHECK([SGDJRadio(known, [NSSet setWithArray:known.tracks], @"spotify:track:heard", last).uri hasSuffix:@"heard"] && !SGDJRadio(known, [NSSet setWithArray:known.tracks], nil, first),
               "with every known song played lately only the heard one is left, or none");
-        CHECK(SGDJTasteAfter(0, YES) == -0.5 && SGDJTasteAfter(0, NO) == 0.25 && SGDJTasteAfter(3, NO) == 3 && SGDJTasteAfter(-3, YES) == -3, "taste moves within its bounds");
+        // The same request made four times over, as nextSet goes about it: 15 songs, as an AI names them.
+        NSArray *heard4 = @[], *times = @[];
+        for (int time = 0; time < 4; time++) {
+            SGDJSource *again = source(SGDJRequested, SGDJKindNow);
+            again.tracks = songs(@"again", 15);
+            NSArray *one = SGDJPickAsked(again, heard4, NSSet.set, SGDJAskedMost);
+            heard4 = [heard4 arrayByAddingObjectsFromArray:one];
+            times = [times arrayByAddingObject:@(one.count)];
+        }
+        CHECK(![times containsObject:@0], "a request made again and again has songs each time: %s", [times componentsJoinedByString:@", "].UTF8String);
+        SGDJSource *twice = source(SGDJRequested, SGDJKindNow);
+        twice.tracks = songs(@"again", 15);
+        NSArray *playedBefore = [[songs(@"again", 15) subarrayWithRange:NSMakeRange(2, 12)] arrayByAddingObject:@"spotify:track:again2"];
+        NSArray *filled = SGDJPickAsked(twice, playedBefore, NSSet.set, SGDJAskedMost);
+        CHECK(filled.count == SGDJAskedLeast && [[filled subarrayWithRange:NSMakeRange(0, 4)] isEqual:(@[@"spotify:track:again0", @"spotify:track:again1", @"spotify:track:again14", @"spotify:track:again3"])],
+              "the songs not played lately come first, then those of longest ago");
+        CHECK(!SGDJPickAsked(twice, playedBefore, [NSSet setWithArray:songs(@"again", 13)], SGDJAskedMost).count, "one request does not bring a song twice");
+        twice.first = @"spotify:track:again3";
+        filled = SGDJPickAsked(twice, songs(@"again", 15), NSSet.set, SGDJAskedMost);
+        CHECK(filled.count == SGDJAskedLeast && [filled[0] isEqual:@"spotify:track:again3"] && !twice.first, "a song asked for again is not left alone with its artist's others played lately");
+        twice.tracks = songs(@"again", 2);
+        CHECK(SGDJPickAsked(twice, @[], NSSet.set, SGDJAskedMost).count == 2, "a request that has two songs plays both");
 
         id resolved = @{@"pages": @[@{@"tracks": @[@{@"uri": @"spotify:track:a"}, @{@"uri": @"spotify:episode:b"}, @{@"uri": NSNull.null}]}, NSNull.null, @{@"tracks": @[@{@"uri": @"spotify:track:c"}]}]};
         CHECK([SGDJTracksIn(resolved) isEqual:(@[@"spotify:track:a", @"spotify:track:c"])], "songs read from every page");
@@ -571,6 +594,7 @@ int main(int argc, const char **argv) {
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
         sFailed += DJTalkChecks();
         sFailed += DJMemoryChecks();
+        sFailed += DJLearnChecks();
         sFailed += DJMatchChecks();
         sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);

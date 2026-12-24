@@ -20,6 +20,8 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactLike = 1 << 11,        // the radio of a song or artist whose name is known, or an artist's mix
     SGDJFactListening = 1 << 12,   // and the listener played that one lately (SGDJListened)
     SGDJFactAround = 1 << 13,      // a song's radio, and the set starts with that song
+    SGDJFactQueued = 1 << 15,      // the radio of a song that the listener queued and heard to its end
+    SGDJFactLiked = 1 << 16,       // or liked just now
     SGDJFactGoesOn = 1 << 14,      // another set of what the listener asked for: of a request (SGDJFactAsked when its words are known), or of a kind
 };
 

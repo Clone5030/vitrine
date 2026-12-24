@@ -21,6 +21,9 @@ The program in this directory checks, on the Mac and without Spotify:
 - which lines the DJ says of a set, that they are true of it and never say "Mix", and how titles and names go into them (`SGDJLines.m`)
 - whether the DJ says its sentence over the first bars of a song or before the song starts, and that the music, which is turned down or silent under the voice, always gets its sound back (`SGDJTalk.m`, checked by `talk.m`; see below)
 - the reason shown for a set, that no line comes twice within 10 sets, "More like this" and "Less like this", and when "Not me tonight" ends, also after a relaunch and in another time zone (`SGDJMemory.m`, checked by `memory.m`)
+- what the DJ writes down and learns: that a file cut short or too long is read, what a skip says by its time, that the skips of a search lower nothing, that few songs decide little, that what the listener says goes first,
+  and that two accounts on one phone share nothing of it (`SGDJNotebook.m`, `SGDJTaste.m`, `SGDJLearning.m`, checked by `learn.m`); and which of Spotify's calls are a like, a hidden song or a playlist's change (`SGDJMessages.m`)
+- that three quick skips start a search, what ends it, and that a set can take the place of the songs to come without losing the listener's own (`talk.m`, `queue.m`)
 - how many songs a set gets, by their lengths
 - when the DJ makes its next set, when that plays, and when its introduction is said or left out (`SGDJShow.m`, checked by `talk.m`; see below)
 - which songs of a list go together best, by a match file, and that a damaged file does no harm (`SGDJMatch.m`, checked by `match.m` with a small file it makes)

@@ -1,0 +1,252 @@
+#import "SGDJTaste.h"
+
+double SGDJSkipSays(double heard, double length) { return heard < SGDJQuick ? 0.3 : length > 0 && heard >= length / 2 ? 0.1 : 1; }
+
+SGDJEnd SGDJEndAt(double heard, double length) {
+    // A crossfade starts the next song some seconds early.
+    return length > 0 && (heard >= length - 15 || heard >= length * 0.85) ? SGDJEndFinished : SGDJEndSkipped;
+}
+
+BOOL SGDJSearches(NSArray<NSNumber *> *skips) {
+    BOOL (^within)(NSUInteger, double) = ^BOOL(NSUInteger count, double seconds) {
+        return skips.count >= count && skips.lastObject.doubleValue - skips[skips.count - count].doubleValue <= seconds;
+    };
+    return within(3, 20) || within(5, 30);
+}
+
+NSString *SGDJKindSubject(SGDJKind kind) { return [NSString stringWithFormat:@"kind:%ld", (long)kind]; }
+static BOOL isArtist(NSString *subject) { return [subject hasPrefix:@"spotify:artist:"]; }
+static BOOL isKind(NSString *subject) { return [subject hasPrefix:@"kind:"]; }
+
+NSDictionary<NSString *, NSDictionary *> *SGDJToldAlso(NSDictionary<NSString *, NSDictionary *> *told, NSString *subject, NSString *name, SGDJWord word, double now) {
+    NSMutableDictionary *all = [NSMutableDictionary dictionaryWithDictionary:told];
+    all[subject] = word == SGDJWordNone ? nil : @{@"word": @(word), @"name": name ?: @"", @"at": @(now)};
+    return all;
+}
+
+@implementation SGDJThought
+@end
+
+@interface SGDJScore : NSObject {
+    @public
+    double mean, doubt, start, doubtAtStart, halfLife, at;
+    NSUInteger songs, skipped;
+    NSInteger saved;
+}
+@property (nonatomic, copy) NSString *name;
+@end
+@implementation SGDJScore
++ (instancetype)start:(double)start deviation:(double)deviation days:(double)days {
+    SGDJScore *score = [self new];
+    score->mean = score->start = start;
+    score->doubt = score->doubtAtStart = deviation * deviation;
+    score->halfLife = days * 86400;
+    return score;
+}
+- (double)staysAt:(double)now { return now > at ? exp2((at - now) / halfLife) : 1; }   // not when the clock was set back
+- (double)meanAt:(double)now { return start + (mean - start) * [self staysAt:now]; }
+- (void)ageTo:(double)now {
+    if (at) {
+        doubt = doubtAtStart + (doubt - doubtAtStart) * [self staysAt:now];
+        mean = [self meanAt:now];
+    }
+    at = MAX(at, now);
+}
+@end
+
+static const double kTold = 1.2;       // the score of what the listener said they want more of
+static const double kSavedMost = 0.7;   // how far likes, or unlikes and hidden songs, go by themselves: an artist is not left out for a tidied library
+static const double kLeftOut = -0.75;  // about five songs of an artist, all of them skipped
+static const double kThought = 0.35;   // a score that the DJ says out loud
+enum { kThoughtSongs = 5, kAlone = 3 };
+
+@implementation SGDJTaste {
+    NSMutableDictionary<NSString *, NSNumber *> *_forgot;
+    SGDJScore *_overall;
+    NSMutableDictionary<NSString *, SGDJScore *> *_scores;   // by subject
+    NSMutableSet<NSString *> *_hidden, *_played;
+    NSMutableArray<SGDJNote *> *_quick;   // skips in a row that can turn out to be a search, which counts for nothing
+    BOOL _searches;
+}
+
+- (instancetype)initWithTold:(NSDictionary *)told forgot:(NSDictionary *)forgot {
+    if (!(self = [super init])) return nil;
+    _told = [told copy];
+    _forgot = [NSMutableDictionary dictionaryWithDictionary:forgot];
+    _overall = [SGDJScore start:0.3 deviation:0.7 days:90];
+    _scores = [NSMutableDictionary dictionary];
+    _hidden = [NSMutableSet set];
+    _played = [NSMutableSet set];
+    _quick = [NSMutableArray array];
+    return self;
+}
+
+- (NSSet<NSString *> *)hidden { return _hidden; }
+- (void)forget:(NSString *)subject at:(double)now {
+    _scores[subject] = nil;
+    _forgot[subject] = @(now);
+}
+- (BOOL)hasPlayed:(NSString *)song { return song && [_played containsObject:song]; }
+
+#pragma mark - Learning
+
+// Nil when there is no subject, or `note` is from before the listener had it forgotten.
+- (SGDJScore *)scoreOf:(NSString *)subject named:(NSString *)name for:(SGDJNote *)note {
+    if (!subject.length || note.at <= _forgot[subject].doubleValue) return nil;
+    SGDJScore *score = _scores[subject];
+    if (!score) score = _scores[subject] = [SGDJScore start:0 deviation:isArtist(subject) ? 0.7 : 0.5 days:isArtist(subject) ? 180 : isKind(subject) ? 90 : 45];
+    if (name.length) score.name = name;
+    [score ageTo:note.at];
+    return score;
+}
+
+// A song was `heard` to its end or not, and counts by `weight`.
+static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores) {
+    double sum = 0, doubt = 0;
+    for (SGDJScore *score in scores) {
+        sum += score->mean;
+        doubt += score->doubt;
+    }
+    double chance = 1 / (1 + exp(-sum)), q = weight * chance * (1 - chance);
+    for (SGDJScore *score in scores) {
+        score->mean += score->doubt * weight * (heard - chance) / (1 + q * doubt);
+        score->doubt -= score->doubt * score->doubt * q / (1 + q * doubt);
+    }
+}
+
+- (void)learn:(BOOL)heard from:(SGDJNote *)note {
+    [_overall ageTo:note.at];
+    double weight = heard ? 1 : SGDJSkipSays(note.heard, note.length);
+    NSMutableArray<SGDJScore *> *scores = [NSMutableArray arrayWithObject:_overall];
+    SGDJScore *kind = note.kind >= 0 ? [self scoreOf:SGDJKindSubject(note.kind) named:nil for:note] : nil;
+    SGDJScore *source = [note.source hasPrefix:@"spotify:playlist:"] ? [self scoreOf:note.source named:note.sourceName for:note] : nil;
+    SGDJScore *artist = [self scoreOf:note.artist named:note.artistName for:note];
+    if (kind) [scores addObject:kind];
+    if (source) [scores addObject:source];
+    if (artist) [scores addObject:artist];
+    learn(heard, weight, scores);
+    for (SGDJScore *score in scores) {
+        score->songs++;
+        score->skipped += weight > 0.1 && !heard;
+    }
+}
+
+// A song that the listener asked for, queued or played says something for its artist when it was heard. When it was not, the request can have been
+// understood wrong.
+- (void)chosen:(SGDJNote *)note {
+    SGDJScore *artist = note.end == SGDJEndFinished && note.alone < kAlone ? [self scoreOf:note.artist named:note.artistName for:note] : nil;
+    if (!artist) return;
+    learn(YES, 0.5, @[artist]);
+    artist->songs++;
+}
+
+- (void)save:(SGDJNote *)note up:(BOOL)up counts:(BOOL)counts {
+    SGDJScore *artist = [self scoreOf:note.artist named:note.artistName for:note];
+    if (!artist) return;
+    double mean = artist->mean;
+    artist->mean = up ? MAX(mean, MIN(kSavedMost, mean + artist->doubt)) : MIN(mean, MAX(-kSavedMost, mean - artist->doubt));
+    if (counts) artist->saved = MAX(0, artist->saved + (up ? 1 : -1));
+}
+
+- (void)take:(SGDJNote *)note {
+    switch (note.what) {
+        case SGDJNoteLiked:
+        case SGDJNoteAdded: [self save:note up:YES counts:YES]; return;
+        case SGDJNoteUnliked: [self save:note up:NO counts:YES]; return;
+        case SGDJNoteHidden:
+            [_hidden addObject:note.song];
+            [self save:note up:NO counts:NO];
+            return;
+        case SGDJNoteUnhidden:
+            [_hidden removeObject:note.song];
+            [self save:note up:YES counts:NO];
+            return;
+        case SGDJNoteQueued:
+        case SGDJNoteOwn: [self chosen:note]; return;
+        case SGDJNotePlayed: break;
+        case SGDJNoteRemoved: return;   // tidying up a playlist
+        default: return;                // of a newer version
+    }
+    [_played addObject:note.song];
+    BOOL quick = note.end == SGDJEndSkipped && note.heard < SGDJQuick && !note.asked;
+    if (!quick || note.at - _quick.lastObject.at > 30) {
+        if (!_searches) for (SGDJNote *one in _quick) [self learn:NO from:one];
+        [_quick removeAllObjects];
+        _searches = NO;
+    }
+    if (quick) {
+        [_quick addObject:note];
+        _searches |= SGDJSearches([_quick valueForKey:@"at"]);
+    }
+    else if (note.asked) [self chosen:note];
+    else if (note.end == SGDJEndSkipped) [self learn:NO from:note];
+    else if (note.end == SGDJEndFinished && note.alone < kAlone) [self learn:YES from:note];   // else the phone may play to an empty room
+}
+
+#pragma mark - What comes of it
+
+- (double)scoreFor:(NSString *)subject at:(double)now {
+    switch ((SGDJWord)[_told[subject][@"word"] integerValue]) {
+        case SGDJWordMore: return kTold;
+        case SGDJWordLess: return -kTold;
+        case SGDJWordWrong: return 0;
+        case SGDJWordNone: break;
+    }
+    return [_scores[subject] meanAt:now];
+}
+
+- (NSDictionary<NSString *, NSNumber *> *)weightsAt:(double)now {
+    NSMutableDictionary *weights = [NSMutableDictionary dictionary];
+    for (NSString *subject in [_scores.allKeys arrayByAddingObjectsFromArray:_told.allKeys ?: @[]])
+        if (!isArtist(subject) && !isKind(subject)) weights[subject] = @(2 * [self scoreFor:subject at:now]);
+    double best = -INFINITY;
+    for (NSInteger kind = 0; kind < SGDJKinds; kind++) best = MAX(best, [self scoreFor:SGDJKindSubject(kind) at:now]);
+    // A kind that is skipped a lot still comes, or nothing could change the DJ's mind. New music comes at least half as often as it would.
+    for (NSInteger kind = 0; kind < SGDJKinds; kind++) {
+        NSString *subject = SGDJKindSubject(kind);
+        weights[subject] = @(MAX(kind == SGDJKindNew ? 0.5 : 0.3, exp([self scoreFor:subject at:now] - best)));
+    }
+    return weights;
+}
+
+- (BOOL)neverPlays:(NSString *)artist { return [_told[artist][@"word"] integerValue] == SGDJWordLess; }
+
+- (BOOL)neverPlaysAny {
+    for (NSString *subject in _told) if (isArtist(subject) && [self neverPlays:subject]) return YES;
+    return NO;
+}
+
+- (BOOL)leavesOut:(NSString *)artist at:(double)now random:(double (^)(void))random {
+    if (!artist) return NO;
+    if ([self neverPlays:artist]) return YES;
+    return [self scoreFor:artist at:now] < kLeftOut && random() < 0.75;
+}
+
+- (BOOL)leavesOutAnyAt:(double)now {
+    for (NSString *subject in [_scores.allKeys arrayByAddingObjectsFromArray:_told.allKeys ?: @[]]) if (isArtist(subject) && [self scoreFor:subject at:now] < kLeftOut) return YES;
+    return NO;
+}
+
+- (double)drawTo:(NSString *)artist at:(double)now { return exp2(2 * [self scoreFor:artist at:now]); }
+
+- (NSArray<SGDJThought *> *)thoughtsAt:(double)now {
+    NSMutableArray<SGDJThought *> *thoughts = [NSMutableArray array];
+    [_scores enumerateKeysAndObjectsUsingBlock:^(NSString *subject, SGDJScore *score, BOOL *stop) {
+        double mean = [score meanAt:now];
+        if (self->_told[subject] || fabs(mean) < kThought || (score->songs < kThoughtSongs && !score->saved && mean > kLeftOut) || (!isKind(subject) && !score.name)) return;
+        SGDJThought *thought = [SGDJThought new];
+        thought.subject = subject;
+        thought.name = score.name;
+        thought.kind = isKind(subject) ? [subject substringFromIndex:5].integerValue : -1;
+        thought.likes = mean > 0;
+        thought.songs = score->songs;
+        thought.skipped = score->skipped;
+        thought.saved = (NSUInteger)score->saved;
+        [thoughts addObject:thought];
+    }];
+    [thoughts sortUsingComparator:^NSComparisonResult(SGDJThought *a, SGDJThought *b) {
+        return [@(fabs([self->_scores[b.subject] meanAt:now])) compare:@(fabs([self->_scores[a.subject] meanAt:now]))] ?: [a.subject compare:b.subject];
+    }];
+    return [thoughts subarrayWithRange:NSMakeRange(0, MIN(thoughts.count, (NSUInteger)SGDJThoughtsMost))];
+}
+@end

@@ -27,6 +27,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic, strong) SGDJSource *source;
 @property (nonatomic) BOOL asked;                 // the listener asked for what is in it
 @property (nonatomic) BOOL goesOn;                // with what they asked for before
+@property (nonatomic) BOOL tasters;               // songs unlike each other, while the listener searches
 @property (nonatomic) BOOL plain;                 // without an introduction: an album goes on
 @property (nonatomic, copy) NSString *made;       // SGDJStudio's `conditions` when it was picked
 @property (nonatomic, copy) NSString *account;    // and its `account`
@@ -68,15 +69,17 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 @property (nonatomic, readonly) NSString *silence;          // why nothing is to be said now, nil when something can be
 @property (nonatomic, readonly) NSString *speech;           // the language that is spoken
 @property (nonatomic, readonly) double speed;               // the song's
+@property (nonatomic, readonly) double position;            // where the song is now, in seconds
 @property (nonatomic, readonly) double said;                // how much of the last clip was heard, -1 before its first word
 - (void)after:(double)seconds do:(dispatch_block_t)block;
 - (void)pick:(void (^)(SGDJSet *set))done;                  // nil when there are no songs; never answers once it is called again
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done;  // fills in its `clip` and `singing`
 - (SGDJClip *)lead:(SGDJLead)lead;                          // a new one each time, nil when none is recorded
+- (void)kept:(NSString *)song;                              // the search has ended with it: the next set is to go on from there
 - (void)unpick:(SGDJSet *)set;                              // it will not play
 - (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets;   // `sets` has the last ones with this one at the end, to be kept
 - (void)left:(void (^)(NSUInteger left))done;               // SGDJKeeper's
-- (void)add:(SGDJSet *)set to:(NSString *)context done:(void (^)(BOOL added))done;
+- (void)add:(SGDJSet *)set to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL added))done;
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL starts))done;   // in a session of its own
 - (void)foundNothing;                                       // no set for a start: tells the listener
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone;             // over the song, or with the song silent under it; nil ends it
@@ -92,6 +95,9 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 @property (nonatomic, readonly) BOOL ready;   // a set is ready for that
 // What a set is picked by has changed: the one that is ready is picked anew when it no longer fits.
 - (void)look;
+// The listener skips one song after the other (SGDJSearches): the DJ says nothing and plays songs that are unlike each other, until one is heard
+// for 30 s. The next set goes on from that one and takes the place of the others.
+@property (nonatomic, readonly) BOOL searching;
 @property (nonatomic, readonly) SGDJSet *playing;   // the set whose song plays, nil for a song of the listener's and when the set is not known
 @property (nonatomic, readonly) NSArray<SGDJSet *> *sets;   // the last ones, the newest at the end
 // The set before the one that plays, nil when there is none of this account's. -back plays it from its start; the set that it cuts off is
@@ -101,6 +107,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // The listener asked for music in words, and what they mean is looked up. A start follows when something was found.
 - (void)hear;
 // The listener started other music: a set that was to play at once does not, unless the player was told to play it. Before -now:left: of that music.
+- (void)leave;   // another account signs in: what is ready was not picked for it
 - (void)drop;
 // At each report of the player's. `position` is where the song before was when it was left.
 - (void)now:(SGDJNow *)now left:(double)position;

@@ -1551,6 +1551,7 @@ else is played.
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
 | DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
 | Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
+| Learn from what I play | `spotifyglass.vitrineDJ.learns` | on the page What the DJ learned; on until switched off. See [What the DJ learns](#what-the-dj-learns) |
 | Song match | `spotifyglass.vitrineDJ.match` | picks songs that go together better, with a file to download; off until switched on, and it works without a restart. See [Song match](#song-match) |
 | Match file | `spotifyglass.vitrineDJ.match.file` | which of the two files: 0 for 500,000 songs (the default), 1 for 1 million |
 
@@ -1571,14 +1572,38 @@ The code is in `Shared/VitrineDJ/`:
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
 | `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
 | `SGDJMemory.m` | keeps the lines that were said, the last sets, what the listener wants more or less of, and the nights that were not theirs. Property lists and Foundation only |
+| `SGDJNotebook.m` | the file of what was played, skipped, liked, hidden and added to a playlist. Foundation only |
+| `SGDJTaste.m` | makes scores of that file. Foundation only |
+| `SGDJLearning.m`, `SGDJLearnedPage.m` | keep both at hand, and show them to the listener |
 | `SGDJTalk.m` | tells whether an introduction fits over the start of a song, and when it ends |
-| `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library |
+| `SGDJMessages.m` | reads and writes Spotify's messages for starting its DJ and listing Your Library, and reads those for likes, hidden songs and playlists |
 | `SGDJMatch.m` | reads a match file and puts songs in order, the ones that go together best first. Foundation and zlib only, so the harness can run it on a Mac |
 | `SGDJMatches.m` | the two match files, their download and the settings |
 | `DJLabels.x` | writes the player's heading with its menu, and the greeting on the DJ button's sheet |
 | `RegionDialog.x` | closes Spotify's "DJ is not available in your country" |
 
 `harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, what is remembered, when the voice starts and stops, match files and messages on the Mac.
+
+### What the DJ learns
+
+The DJ writes one line for each song of its own when it ends or is left, in `Application Support/Vitrine/DJ-<account>.tsv`: the song and its artist, the playlist and the kind of set it came from, how far it played, how it ended, how many songs had played by themselves
+since the listener last touched anything, and the kind of output, such as `CarAudio`. It also writes a line for a like or unlike, a song hidden or shown again, a song added to a playlist or removed from one, a song queued during a session, and a play of a song that the DJ once played and
+the listener now started. From the order of a song's lines one can read whether it came back, and whether the listener then played it. The file keeps the last 10,000 lines, is not in the iPhone's backup, and never has the words of a request. Nothing is written
+while Learn from what I play is off, or on a night that was not the listener's.
+
+- **Each account has its own.** `<account>` is a part of the hash of its name, never the name. What the listener said on the page, "More like this" and "Less like this" are stored by account too, in `spotifyglass.vitrineDJ.memory`, which no backup carries. While Spotify has not said who is signed in, nothing is
+  learned. "Forget everything" erases only the account that is signed in. Scores and taps of older versions go to the first account seen after the update. Shared by all accounts are the last 300 songs, the nights that were not the listener's, and Listening stats, from which the DJ takes the most played songs.
+- **Likes, hidden songs and playlists** are read in Spotify's calls to its own core, `SPTEsperantoCosmosTransport callSingle:`: `CollectionService` (Add, Remove, Ban, Unban, BanGlobal, UnbanGlobal, BanInPlayContext, UnbanInPlayContext) and `PlaylistService` (Modify). The call goes on unchanged.
+  The clients of both services in the 9.1.90 and 9.2.10 binaries use that door. The button itself was not tapped in a test. The log says `vitrine dj: 1 songs with the letter l` for a like. More than 10 songs at once are not learned from.
+- **The scores** (`SGDJTaste.m`) guess the chance that a song plays to its end. There is one for the listener, and one for each kind, playlist and artist. A few songs move a score little, and it goes back to nothing with time: by half in 45 days for a playlist, 90 for a kind and 180 for an artist. They are
+  worked out from the file at launch and never stored. The numbers come from a simulation, not from real listeners.
+- **A skip** counts by its time: 0.3 in the first 15 s, which mostly means "not now", 1 until half of the song, and 0.1 after it. Back, other music and the DJ button say nothing. Neither does a song that ends after three others without a touch: nobody may be listening. In a set that was asked for, a skip counts for
+  nothing, and a song heard to its end for half, for its artist alone.
+- **What comes of it:** a kind that is skipped keeps 3 of 10 turns at least, new music 5 of 10. Liked artists get more radios. Songs of an artist whose songs are nearly all skipped stay out of 3 sets in 4, and hidden songs of all. To know the artists, a set needs the metadata request that the voice needs too; without the
+  voice it is only made when there is an artist to leave out.
+- **The page What the DJ learned** lists what the scores say, with the songs each rests on. The listener can have more or less of each, say that they have no preference, have it forgotten, or add an artist themselves. That goes before the scores and does not fade. An artist that is left out plays only in a request for that artist, also when Spotify is slow to say whose songs they are: the set then waits. A set that is ready is picked anew, but one that is in the queue already plays. Likes and unlikes alone never leave an artist out. "Forget everything" erases the file and all that was said.
+- **A search:** three songs skipped within 15 s of their start in 20 s, or five in 30 s, mean that the listener looks for something else. The DJ then says nothing and plays up to 8 songs from as many sources. A song that is heard for 30 s ends the search, and the next set, that song's radio, takes the place of the others.
+  These skips change no score.
 
 ### Which songs play
 
@@ -1593,8 +1618,8 @@ The code is in `Shared/VitrineDJ/`:
     playlists made for the account. Each of these six groups starts as likely as another, however many mixes it has, and gets less likely with each mix that is left out (see below).
   - Popular: Today's Top Hits, Mega Hit Mix, and the Top Tracks and Top Artists playlists of 2026. That year's section id is
     in `findSources` (`VitrineDJ.x`) and has to be changed by hand.
-- **Within a kind**, chance picks the source, but not evenly, and never the one of the set before if there is another. A song that is skipped before it
-  counts as a play (30 s, or half of a shorter song) makes its source less likely. A song that counts makes it more likely.
+- **Within a kind**, chance picks the source, but not evenly, and never the one of the set before if there is another. What the DJ learned makes a source
+  more or less likely, and lets a kind pass some of its turns. See [What the DJ learns](#what-the-dj-learns).
 - **Which mixes fit:** Made For You has a mix for every decade, and for many genres, moods, artists and activities, whether or not the listener likes them. So a mix plays only when
   40 of 100 of its songs are by an artist of the listener's Familiar sources. The Daily Mixes are made from what the listener plays and need no check. Requests are not checked either.
   - Only the main artist of a song counts, by its address and not by its name.
@@ -1608,7 +1633,9 @@ The code is in `Shared/VitrineDJ/`:
 - **The DJ's own plays** say nothing about the listener's taste. Listening stats counts and shows them like all others. The DJ writes down which ones it chose, with the address, the start and the end of each, in `Vitrine/Chosen.tsv`
   next to the log of Listening stats, and leaves them out of the most played songs and of "I see you've been listening to". An artist, an album or a song that the listener asked for by name counts, and so does a song from the listener's queue. Plays from before
   2026-12-23 cannot be told apart and count. The file is written only while plays are recorded, and is erased with them.
-- **Repeats:** the last 300 songs are not picked again. They and the sources' scores are in `spotifyglass.vitrineDJ.memory`,
+- **After a like or a queued song:** when the listener likes the song that plays, or a song they queued during the session plays to its end, the next set is that song's radio, once. A set that is ready gives way, but not one
+  that is in the queue already. A request that plays goes on.
+- **Repeats:** the last 300 songs are not picked again. They are in `spotifyglass.vitrineDJ.memory`,
   which the mod's settings export leaves out.
 - **How long a set is:** chance draws a length from 14 to 20 minutes for each set, and the set gets the number of songs, 4 to 7, that comes nearest. A set of a request is 30 to 40 minutes with 8 to 12 songs, and has fewer when fewer are left.
   The lengths come from Spotify's metadata, asked once for each set together with the names the voice says. Without the voice they are not asked, and every song counts as 3.5 minutes. So does a song whose length did not come, and a set waits 2 s at most for them.

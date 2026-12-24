@@ -65,6 +65,12 @@ static const Line kSet[] = {
     {SGDJFactListening, @"I see you've been listening to {seed}. Here's more like that."},
     {SGDJFactListening, @"You've had {seed} on lately, so here's more like it."},
     {SGDJFactListening, @"Been listening to {seed}, I see. Here's more of that sound."},
+    {SGDJFactQueued, @"You put on {seed}, so here's more like it."},
+    {SGDJFactQueued, @"Good pick, {seed}. Let's stay with that."},
+    {SGDJFactQueued, @"You chose {seed}, and these go well with it."},
+    {SGDJFactLiked, @"You liked {seed}, so here's more like it."},
+    {SGDJFactLiked, @"Since you liked {seed}, try these."},
+    {SGDJFactLiked, @"I saw you liked {seed}. Here's more of that."},
     {SGDJFactAround, @"Let's build a set around one song."},
     {SGDJFactAround, @"Here's one song, and then more like it."},
     {SGDJFactAround, @"This one starts with a song and goes from there."},
@@ -188,6 +194,10 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
         names[@"request"] = source.name;
         return SGDJFactAsked;
     }
+    if (source.cause && source.seedName) {
+        names[@"seed"] = source.seedName;
+        return source.cause == SGDJCauseLiked ? SGDJFactLiked : SGDJFactQueued;
+    }
     NSString *topic = SGDJTopic(source.about, source.name), *seed = source.seedName;
     SGDJFacts facts = 0;
     if (source.kind == SGDJKindMix) switch (topic ? source.about : SGDJAboutNothing) {
@@ -233,6 +243,8 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
     if (asked && source.kind == SGDJKindNew) return @"You asked for something new";
     if (asked && source.kind == SGDJKindFamiliar) return @"You asked for songs you know";
     if (asked && source.kind == SGDJKindPopular) return @"You asked for what is popular";
+    if (source.cause && source.seedName) return source.cause == SGDJCauseLiked ? @"Because you liked {seed}" : @"Because you queued {seed}";
+    if ([source.uri isEqualToString:SGDJTasters]) return @"Finding out what you're in the mood for";
     if ([source.uri isEqualToString:SGDJMostPlayed]) return @"Songs you played the most lately";
     if (source.name && !matches(source.name, @"\\bmix\\b")) names[@"playlist"] = source.name;
     BOOL listed = names[@"playlist"] != nil;

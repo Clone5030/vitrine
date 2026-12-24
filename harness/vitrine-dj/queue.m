@@ -304,9 +304,10 @@ static SGDJQueueNow *nowOf(Read *read) {
 }
 - (void)set:(NSArray<NSString *> *)uris {
     [self.keeper left:^(NSUInteger left) {
-        if (left < SGDJSetMinimum) [self.keeper add:[self songs:uris of:self.core.context] to:self.core.context done:^(BOOL added) {}];
+        if (left < SGDJSetMinimum) [self.keeper add:[self songs:uris of:self.core.context] to:self.core.context replacing:NO done:^(BOOL added) {}];
     }];
 }
+- (void)replace:(NSArray<NSString *> *)uris done:(void (^)(BOOL))done { [self.keeper add:[self songs:uris of:self.core.context] to:self.core.context replacing:YES done:done]; }
 - (void)stateChanged { [self.keeper plays:self.core.context]; }
 - (void)queueChanged { [self.keeper queueIs:nowOf([self.core reading])]; }
 - (void)edited:(NSArray<NSArray<NSString *> *> *)songs revision:(NSString *)revision { [self.keeper listenerSet:songs revision:revision]; }
@@ -371,6 +372,27 @@ static NSString *saved(NSDictionary *store) {
 }
 
 static NSArray<Song *> *without(Core *core, NSString *song) { return [core.next filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"URI != %@", song]]; }
+
+// Another set in the place of the session's songs to come.
+static void putsInPlace(void) {
+    NSMutableDictionary *store = [NSMutableDictionary dictionary];
+    id<DJ> dj = nil;
+    Core *core = withDJ(store, &dj);
+    [core queue:@"n"];
+    [core run:3];
+    __block int answers = 0;
+    __block BOOL added = NO;
+    [(Device *)dj replace:@[@"r1", @"r2", @"r3"] done:^(BOOL there) { answers++; added = there; }];
+    [core run:20];
+    NSMutableArray *ours = [NSMutableArray array];
+    for (Song *song in core.next) if ([song.UID hasPrefix:kMark]) [ours addObject:song.URI];
+    is([ours componentsJoinedByString:@" "], @"r1 r2 r3", @"a set takes the place of the session's songs to come");
+    is(shown(core), @"n - - - w x y z", @"and the listener's own songs stay");
+    is([NSString stringWithFormat:@"%d %d", answers, added], @"1 1", @"it is said once that it is there");
+    [core album];
+    [core run:20];
+    is(shown(core), @"n w x y z", @"and they are back when the session is over");
+}
 
 // Spotify is closed with one song queued by hand after the start, the only one that it keeps.
 static void restarts(void) {
@@ -1059,6 +1081,7 @@ static void cases(void) {
     [core album];
     [core run:40];
     is([[[shown(core) componentsSeparatedByString:@" "] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@" "], @"w w x y z", @"also when one was queued during the session and moved behind the other");
+    putsInPlace();
     restarts();
     keeps();
     taps();

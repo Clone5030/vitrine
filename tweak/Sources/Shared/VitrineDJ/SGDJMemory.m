@@ -25,7 +25,7 @@ NSArray<NSString *> *SGDJSaidLines(NSArray<NSArray<NSString *> *> *said) {
 
 #pragma mark - More and less
 
-BOOL SGDJLeans(SGDJSource *source) { return source.seed || ![source.uri isEqualToString:SGDJRequested]; }
+BOOL SGDJLeans(SGDJSource *source) { return source.seed || !([source.uri isEqualToString:SGDJRequested] || [source.uri isEqualToString:SGDJTasters]); }
 
 NSArray<NSDictionary *> *SGDJTapped(NSArray<NSDictionary *> *taps, BOOL more, SGDJSource *source, BOOL guest, double now) {
     NSMutableDictionary *tap = [@{@"at": @(now), @"more": @(more), @"source": source.uri} mutableCopy];
@@ -79,6 +79,7 @@ NSArray<NSDictionary *> *SGDJKeptOf(NSArray<SGDJSet *> *sets) {
     NSMutableArray *kept = [NSMutableArray array];
     for (SGDJSet *set in sets) {
         NSMutableDictionary *one = [@{@"songs": set.songs, @"source": set.source.uri, @"kind": @(set.source.kind), @"asked": @(set.asked), @"began": @(set.began)} mutableCopy];
+        if (set.tasters) one[@"tasters"] = @YES;
         one[@"seed"] = set.source.seed;
         one[@"from"] = set.source.from;
         one[@"account"] = set.account;
@@ -98,6 +99,7 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
         set.source.from = one[@"from"];
         set.songs = one[@"songs"];
         set.asked = [one[@"asked"] boolValue];
+        set.tasters = [one[@"tasters"] boolValue];
         set.began = [one[@"began"] doubleValue];
         set.account = one[@"account"];
         set.reason = one[@"reason"];

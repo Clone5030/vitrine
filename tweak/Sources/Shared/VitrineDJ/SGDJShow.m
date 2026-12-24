@@ -1,6 +1,7 @@
 #import "SGDJShow.h"
 #import "SGDJTalk.h"
 #import "SGDJMemory.h"
+#import "SGDJTaste.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 
 static const double kSettled = 10;     // seconds a set has played before the next one is made: not in the seconds of its own start
@@ -85,6 +86,9 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     SGDJTalk *_talk;
     NSUInteger _restarts;
     BOOL _ending;   // the session was reported without a song
+    NSMutableArray<NSNumber *> *_quick;   // when songs were skipped quickly, one after the other
+    BOOL _replaces;               // _next takes the place of the session's songs to come
+    NSUInteger _waits;            // the last wait for a song to be kept
 }
 
 - (instancetype)initWithStudio:(id<SGDJStudio>)studio sets:(NSArray<SGDJSet *> *)sets {
@@ -92,6 +96,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _studio = studio;
     _sets = [NSMutableArray arrayWithArray:sets ?: @[]];
     _quiet = kQuietSets;
+    _quick = [NSMutableArray array];
     return self;
 }
 
@@ -128,7 +133,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
             if (set) { [self record:set]; [self start:start with:set]; return; }
             self->_start = nil;
             [self endLead];
-            [self->_studio foundNothing];
+            if (self->_searching) self->_searching = NO;   // the set that plays goes on
+            else [self->_studio foundNothing];
             return;
         }
         if (!set) { self->_failed = self->_now.song; return; }
@@ -140,7 +146,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 }
 
 - (BOOL)talksOf:(SGDJSet *)set {
-    if (set.plain) return NO;
+    if (set.plain || set.tasters) return NO;
     if (_studio.talks == SGDJTalksAlways || (set.asked && !set.goesOn)) return YES;
     return _studio.talks == SGDJTalksSometimes && _quiet >= kQuietSets;
 }
@@ -171,7 +177,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (!_picking && (few || _studio.clock - _began >= kSettled) && ![_failed isEqualToString:_now.song]) [self pick];
         return;
     }
-    if (_added || _adding || !few) return;
+    if (_added || _adding || !(few || _replaces)) return;
+    if (_replaces) { [self replace]; return; }
     // The report is only a first look, and the queue itself decides.
     SGDJSet *next = _next;
     NSString *context = _now.context;
@@ -180,17 +187,70 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         self->_adding = NO;
         if (left >= SGDJSetMinimum || next != self->_next || self->_start) return;   // NSNotFound as well
         self->_adding = self->_added = YES;
-        [self->_studio add:next to:context done:^(BOOL added) {
+        [self->_studio add:next to:context replacing:NO done:^(BOOL added) {
             self->_adding = NO;
             if (!added && next == self->_next) self->_added = NO;
         }];
     }];
 }
 
+- (void)replace {
+    SGDJSet *next = _next;
+    _adding = _added = YES;
+    [_studio add:next to:_now.context replacing:YES done:^(BOOL added) {
+        self->_adding = NO;
+        if (next != self->_next) return;
+        self->_added = added;
+        if (added) self->_replaces = NO;
+    }];
+}
+
+#pragma mark - A search
+
+- (void)left:(NSString *)song at:(double)position {
+    NSArray<NSString *> *songs = _set.songs;
+    BOOL back = [songs containsObject:_now.song] && [songs indexOfObject:_now.song] < [songs indexOfObject:song];
+    if (back || !_now.mine || _set.asked || position >= SGDJQuick || ![songs containsObject:song]) { [_quick removeAllObjects]; return; }
+    [_quick addObject:@(_studio.clock)];
+    // Offline, songs that do not play are left as quickly, so a search counts as a start with no song heard.
+    if (_searching || !SGDJSearches(_quick) || _restarts >= kRestarts) return;
+    _restarts++;
+    [_studio log:@"songs are skipped one after the other: unlike ones play until one is kept"];
+    _searching = YES;
+    [self forget];
+    _picking = NO;
+    [self startItself:YES];
+}
+
+// Asks again when the song has played for as long as a play counts.
+- (void)keeps {
+    NSUInteger wait = ++_waits;
+    if (!_searching || !_set.tasters || !_now.mine || !_now.plays || _now.paused) return;
+    double left = SGPlayMinimumMs / 1000.0 - _studio.position;
+    if (left > 0) {
+        [_studio after:left + 0.1 do:^{ if (wait == self->_waits) [self keeps]; }];
+        return;
+    }
+    [_studio log:@"a song was kept, and the next set goes on from it"];
+    [self endSearch];
+    [_studio kept:_now.song];
+    [self forget];
+    _replaces = YES;
+    _failed = nil;
+    [self pick];
+}
+
+- (void)endSearch {
+    _searching = _replaces = NO;
+    [_quick removeAllObjects];
+}
+
 #pragma mark - A set that plays at once
 
 - (void)start:(BOOL)fresh {
     _restarts = 0;
+    if (_searching) fresh = YES;
+    [self endSearch];
     if (fresh) {
         [self forget];
         _picking = NO;
@@ -206,7 +266,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (_next && ![_next.made isEqualToString:_studio.conditions]) [self forget];
     SGDJSet *next = _next;
     _next = nil;
-    _added = NO;
+    _added = _replaces = NO;
     if (next) [self start:start with:next];
     else if (!_picking) [self pick];
 }
@@ -226,6 +286,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (SGDJSet *)before {
     SGDJSet *now = self.playing ?: _set;
     NSUInteger at = now ? [_sets indexOfObjectIdenticalTo:now] : _sets.count;
+    while (at && _sets[at - 1].tasters) at--;
     SGDJSet *set = at ? _sets[at - 1] : nil;
     return [set.account isEqualToString:_studio.account] ? set : nil;
 }
@@ -235,6 +296,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     SGDJSet *set = self.before;
     if (!set) return;
     _restarts = 0;
+    [self endSearch];
     [self endLead];
     SGDJStart *start = _start = [SGDJStart new];
     start.again = YES;
@@ -270,6 +332,11 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
             [self follow];
         }];
     }];
+}
+
+- (void)leave {
+    [self forget];
+    [self endSearch];
 }
 
 - (void)drop {
@@ -314,6 +381,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (before.mine && before.plays) _played = _studio.clock;
     if (before.mine && changed) {
         if (position >= kHeard) _restarts = 0;
+        if ([now.context isEqualToString:before.context]) [self left:before.song at:position];
         if ([_set.songs containsObject:before.song]) {
             if (SGPlayCounts(position, before.duration)) [_skipped removeObject:before.song];
             else [_skipped addObject:before.song];
@@ -329,8 +397,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if (!_set && !_start) _set = self.known;
     } else if (!_start) {
         [self forget];   // something else plays
+        [self endSearch];
         _set = _due = nil;
     }
+    [self keeps];
     [self speak];
     [self look];
 }
@@ -338,7 +408,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)begins:(SGDJSet *)set first:(BOOL)first again:(BOOL)again {
     if (set == _next) {
         _next = nil;
-        _added = NO;
+        _added = _replaces = NO;
     }
     _start = nil;
     _talk.waits = NO;   // for another set
@@ -375,7 +445,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 // skipped for the most part: one or two of five songs are skipped in any set. Not twice in a row, and not when the next set has the same songs, or
 // is the radio that was made from them. Nor is a request judged by its skips: those play something else that fits it.
 - (BOOL)changesTo:(SGDJSet *)next asked:(BOOL)asked {
-    if (!_set || _set.acknowledged) return NO;
+    if (!_set || _set.acknowledged || _set.tasters || next.tasters) return NO;
     if (!asked && (_set.asked || next.asked || _skipped.count * 2 <= _set.songs.count)) return NO;
     return ![next.source.uri isEqualToString:_set.source.uri] && ![next.source.from isEqualToString:_set.source.uri];
 }
