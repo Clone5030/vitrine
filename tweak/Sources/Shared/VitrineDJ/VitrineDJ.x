@@ -1458,7 +1458,7 @@ static void tap(BOOL more) {
     SGLog(@"vitrine dj: %s like the set that plays", more ? "more" : "less");
     sAlone = 0;
     if (more) {
-        [sShow look];
+        [sShow end:NO];
         tell(SGL(@"More like this"), SGL(@"The next sets lean towards it"), @"hand.thumbsup.fill");
         return;
     }
@@ -1474,6 +1474,14 @@ static void goBack(void) {
     waitsNoMore();
     for (NSString *song in set.songs) sFrom[song] = set.asked ? kRequest : set.source.uri;
     [sShow back];
+}
+
+static void endAfterSet(void) {
+    BOOL ends = !sShow.ends;
+    [sShow end:ends];
+    SGLog(@"vitrine dj: %s", ends ? "this set is the last one" : "this set is not the last one after all");
+    if (ends) tell(SGL(@"This is the last set"), SGL(@"The DJ stops after it"), @"stop.circle");
+    else tell(SGL(@"The DJ goes on"), nil, kPlays);
 }
 
 // An imported settings file can hold any number.
@@ -1574,13 +1582,15 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     });
     night.subtitle = SGL(@"No learning until morning");   // true before the tap and while it is on
     night.state = nightEnds() ? UIMenuElementStateOn : UIMenuElementStateOff;
+    UIAction *last = item(@"Stop after this set", @"stop.circle", SGVitrineDJPlays(), ^{ endAfterSet(); });
+    last.state = sShow.ends ? UIMenuElementStateOn : UIMenuElementStateOff;
     NSArray<UIAction *> *season = sShow.playing.source.kind == SGDJKindHoliday ? @[item(@"No holiday music", @"xmark.circle", YES, ^{ noHoliday(); })] : @[];
     // The reason once more, in full: the player's line has room for a short one.
     return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:[@[
                  item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
                  item(@"Previous set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); }),
                  item(@"Save as playlist", @"music.note.list", plays && sTransport != nil, ^{ savePlaylist(); })] arrayByAddingObjectsFromArray:season]],
-             [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[night]]];
+             [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[last, night]]];
 }
 
 #pragma mark - What plays
@@ -1738,7 +1748,7 @@ static void saved(SGDJSave *save) {
 static void judge(SPTPlayerState *left, double position) {
     if (![sFrom[SGURIString(left.track.URI) ?: @""] isEqualToString:kRequest]) return;
     sSkips = SGPlayCounts(position, left.duration) ? 0 : sSkips + 1;
-    if (sSkips < 2 || !(sNext || sRequest)) return;
+    if (sSkips < 2 || !(sNext || sRequest) || sShow.ends) return;
     sSkips = 0;
     // A radio that goes with the request is not wanted, or nothing more fits its words: on to what follows, or to the DJ's own sets.
     SGDJSource *source = sShow.playing.source;
@@ -1905,6 +1915,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
         done(added);
     }];
 }
+- (void)leave:(NSArray<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL))done { [SGDJQueueKeeper() leave:[NSSet setWithArray:songs] in:context done:done]; }
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL))done { begin(set.songs, done); }
 
 - (NSString *)silence { return SGDJVoiceSilence(); }

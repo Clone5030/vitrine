@@ -89,6 +89,7 @@ static SGDJQueueNow *nowOf(SPTPlayerQueueImplementation *queue) {
     now.next = queue.nextTracks ?: @[];
     if (!state.track) return now;
     now.context = SGURIString(state.contextURI);
+    now.current = state.track;
     NSMutableDictionary<NSString *, SPTPlayerTrack *> *before = [NSMutableDictionary dictionaryWithObject:state.track forKey:state.track.UID];
     for (NSArray<SPTPlayerTrack *> *tracks in @[queue.prevTracks ?: @[], state.reverse ?: @[]])
         for (SPTPlayerTrack *track in tracks) if (track.UID) before[track.UID] = track;

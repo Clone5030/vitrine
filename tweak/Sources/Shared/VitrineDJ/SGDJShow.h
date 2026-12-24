@@ -86,6 +86,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets;   // `sets` has the last ones with this one at the end, to be kept
 - (void)left:(void (^)(NSUInteger left))done;               // SGDJKeeper's
 - (void)add:(SGDJSet *)set to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL added))done;
+- (void)leave:(NSArray<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL out))done;   // SGDJKeeper's
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL starts))done;   // in a session of its own
 - (void)foundNothing;                                       // no set for a start: tells the listener
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone;             // over the song, or with the song silent under it; nil ends it
@@ -111,6 +112,10 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // no longer one of `sets`, so that the next one goes back further.
 @property (nonatomic, readonly) SGDJSet *before;
 - (void)back;
+// The set that plays is the last one: none follows, and what was ready or in the queue already is taken back. The listener's own queue then
+// plays, and after it nothing. It holds until that is over, or the listener starts the DJ or other music.
+@property (nonatomic, readonly) BOOL ends;
+- (void)end:(BOOL)ends;
 // The listener asked for music in words, and what they mean is looked up. A start follows when something was found.
 - (void)hear;
 // The listener started other music: a set that was to play at once does not, unless the player was told to play it. Before -now:left: of that music.
