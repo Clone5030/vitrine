@@ -1,7 +1,8 @@
 // The Sing page (Sing on Mod Settings' main page, and Lyrics > Karaoke), under either look: the card at its top
 // (SGSingCard.m: the song, what Sing is doing, the vocals and the rest traced live, play and pause, the vocals'
 // level and its three stops), Sing's switch, which turns the mic on and off at once, Ignore heat warnings, the voice
-// model (SGSingModelPicker.m: Best quality, Light, Instruments or Combined, its download and its removal), the
+// model (SGSingModelPicker.m: Best quality, Light, Instruments or Combined, its download and its removal), what is
+// saved of the songs sung before (SGSingCache.h), its size and its removal, the
 // drums', the bass's and the rest's levels with Instruments or Combined, a link to Stage (StageSettings.m), and Runs on under
 // Advanced. While the page is on screen with Spotify in front, the card's reads of its lines keep Sing separating
 // the playing song even at As sung, where it otherwise rests (SGSingReadLevels), so what the card shows and what
@@ -11,6 +12,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Sing.h"
+#import "SGSingCache.h"
 #import "SGSingModelPicker.h"
 
 UIView *SGSingCardView(void);   // SGSingCard.m
@@ -40,6 +42,22 @@ NSNotificationName const SGSingButtonDidChangeNotification = @"SGSingButtonDidCh
 
 BOOL SGSingButtonShown(void) {
     return SGFlag(SGKeySingButton, SGSingOSSupported());
+}
+
+// What was found in the songs sung before (SGSingCache.h), deleted by a tap.
+static SGModRow *savedRow(void) {
+    return SGStatActionRow(@"Saved Karaoke", @"Songs you sang before start sooner and use less battery",
+                           ^NSString *{ return SGSingCacheSummary(); }, ^{
+        if ([SGSingCacheSummary() isEqualToString:@"None"]) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved Karaoke?")
+            message:SGL(@"The voice model works through each song again the next time you sing it. Your songs in Spotify stay.") preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            SGSingForgetSongs();
+        }]];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
+        [SGTopController() presentViewController:alert animated:YES completion:nil];
+    });
 }
 
 UIViewController *SGSingSettingsPage(void) {
@@ -109,6 +127,8 @@ UIViewController *SGSingSettingsPage(void) {
         SGNotedSection(@"Voice model", @[model],
                        @"Each model is downloaded and kept on its own, and Karaoke needs only the chosen one. Combined runs both Best quality and Instruments. A switch takes effect "
                        @"without restarting Spotify: the model loads in a few seconds, and the song plays as it is until it is in."),
+        SGNotedSection(nil, @[savedRow()],
+                       @"Keeps what the voice model found in each song, not its sound. Past 500 MB, the songs not sung for longest go."),
         SGNotedSection(@"Instruments", @[instrument(@"Drums", SGKeySingDrums), instrument(@"Bass", SGKeySingBass), instrument(@"Other", SGKeySingOther)],
                        @"How loud each part plays while Karaoke is on: 0% takes it out, 100% leaves it as recorded. Other is "
                        @"everything but the vocals, the drums and the bass."),

@@ -20,10 +20,14 @@
 // after a report does not move what is heard, and one let go moves it on. Sing.x asks for a flush when Spotify
 // seeks or skips, which drops the sound held from before it.
 //
+// A window kept from before (SGSingEngineSetSongs, SGSingMasks.h) does not go through the model, and without a separator
+// what is kept plays all the same. What the model separates is kept from the worker as well.
+//
 // Threading: SGSingEngineRender on the render thread only, allocation and lock free; the worker is the
 // engine's own; everything else from any thread.
 #import <Foundation/Foundation.h>
 #import <math.h>
+#import "SGSingMasks.h"
 #import "SGSingStage.h"
 
 @class SGSingSeparator;
@@ -47,7 +51,7 @@ void SGSingEngineDestroy(SGSingEngine *engine);
 void SGSingEngineSetSeparator(SGSingEngine *engine, SGSingSeparator *separator);
 void SGSingEngineSetOn(SGSingEngine *engine, bool on);
 bool SGSingEngineOn(SGSingEngine *engine);
-// On, not held, with a separator and not given up: the lead is kept up for the vocals.
+// On, not held, with a separator or songs to look up, and not given up: the lead is kept up for the vocals.
 bool SGSingEngineSeparating(SGSingEngine *engine);
 // The vocals' level from 0 (gone) through 1 (as the song has them) to 2 (the vocals alone, the rest gone).
 void SGSingEngineSetLevel(SGSingEngine *engine, float level);
@@ -97,6 +101,12 @@ void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
 // (`from` may be behind it): windows all inside it go by without the model, their vocals silence. One at a time, the last
 // one set; none with `to` not after `from`, and a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
 void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
+// The songs that play, in order, at most kSGSingMostPlaces, each with the second of it that is heard now (`seconds`, below
+// 0 for one still to come), at its own speed and pitch: what is kept of them is used, and what the model separates is
+// added to them, where the separator's `identity` is the song's. Held until set again; a flush ends it.
+void SGSingEngineSetSongs(SGSingEngine *engine, const SGSingPlace *songs, int count);
+// Without a separator, and the sound that comes up is not kept: it plays dry until there is one.
+bool SGSingEngineWantsModel(SGSingEngine *engine);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.
 void SGSingEngineFlush(SGSingEngine *engine);
 // The rate of Spotify's sound, 44100 until told otherwise, or 48000: every second the engine reports or is told is in frames of it,
@@ -120,9 +130,11 @@ typedef struct {
     double averageMS;          // a window's separation, a running average
     unsigned long long windows, failures, dryFrames;   // dry: frames played unseparated while separating
     unsigned long long rested;   // windows in a break, passed without the model
+    double fromCache, fromModel;   // seconds of the song taken from what is kept, and separated by the model
     double dropped;            // seconds of held sound never played (flushes), since the engine was made
     unsigned long long aheadStops;   // renders whose reading ahead stopped where Spotify's mixer had no sound yet
     unsigned long long written, played;   // frames pulled from Spotify's mixer and played, since the engine was made
+    bool kept;                 // the last window was one kept from before
     bool mixing;               // the vocals are turned down now (the hysteresis in SGSingEngine.m)
     double budgetSpent;        // seconds short of vocals since they were last in, of the 8 s it gives up after
     bool budgetHeld;           // none spent while a faster copy loads (SGSingEngineHoldBudget)

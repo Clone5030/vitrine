@@ -470,6 +470,7 @@ static CGFloat height(float rms) {
         }]];
     }
     [alert addAction:[UIAlertAction actionWithTitle:SGL(SGSingCurrentState() == SGSingStateFailed ? @"Cancel" : @"OK") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 

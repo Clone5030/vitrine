@@ -122,6 +122,31 @@ NSArray<NSURL *> *SGSingModelURLs(void) {
     return old ? @[oldFolder()] : nil;
 }
 
+NSString *SGSingModelIdentity(NSArray<NSURL *> *urls) {
+    static NSArray<NSURL *> *last;
+    static NSString *identity;
+    if (!urls || [urls isEqual:last]) return urls ? identity : nil;
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSURL *url in urls) {
+        NSString *name = nil;
+        // One downloaded is known by its files' checksums.
+        for (size_t i = 0; i < sizeof kModels / sizeof kModels[0]; i++) {
+            if (kModels[i].partCount || ![url.path isEqualToString:[SGSingModels().folder URLByAppendingPathComponent:kModels[i].folder].path]) continue;
+            NSMutableString *sums = [NSMutableString string];
+            for (int f = 0; f < kModels[i].count; f++) [sums appendString:[@(kModels[i].files[f].sha256) substringToIndex:16]];
+            name = sums;
+        }
+        if (!name) {
+            // The old one, and a copy put there by hand, by its weights' size and date.
+            NSDictionary *weights = [NSFileManager.defaultManager attributesOfItemAtPath:[url URLByAppendingPathComponent:@"weights/weight.bin"].path error:nil];
+            name = [NSString stringWithFormat:@"%@ %llu %.0f", url.lastPathComponent, weights.fileSize, weights.fileModificationDate.timeIntervalSince1970];
+        }
+        [names addObject:name];
+    }
+    last = urls;
+    return identity = [names componentsJoinedByString:@"+"];
+}
+
 NSURL *SGSingModelURL(void) { return SGSingModelURLs().firstObject; }
 
 double SGSingModelProgress(void) { return SGSingModels().progress; }

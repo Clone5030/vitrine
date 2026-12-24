@@ -10,11 +10,11 @@ SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -DSG_HARNESS=1 \
     -I"$SRC" -isysroot "$SDK" -Wall -Werror -Wno-deprecated-declarations \
     "$(dirname "$0")/main.m" "$(dirname "$0")/stubs.m" "$(dirname "$0")/../scene.m" \
-    "$SRC"/Shared/Sing/SingSettings.m "$SRC"/Shared/Sing/SGSingCard.m "$SRC"/Shared/Sing/SGSingModelPicker.m "$SRC"/Shared/ModelDownload/SGModelPicker.m "$SRC"/Shared/ModelDownload/SGModelStore.m "$SRC"/Shared/Sing/StageSettings.m "$SRC"/Shared/Sing/SGStageView.m "$SRC"/Shared/Sing/SGStageArt.m "$SRC"/Shared/Sing/SGSingStage.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m \
+    "$SRC"/Shared/Sing/SingSettings.m "$SRC"/Shared/Sing/SGSingCache.m "$SRC"/Shared/Sing/SGSingCard.m "$SRC"/Shared/Sing/SGSingModelPicker.m "$SRC"/Shared/ModelDownload/SGModelPicker.m "$SRC"/Shared/ModelDownload/SGModelStore.m "$SRC"/Shared/Sing/StageSettings.m "$SRC"/Shared/Sing/SGStageView.m "$SRC"/Shared/Sing/SGStageArt.m "$SRC"/Shared/Sing/SGSingStage.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m \
     "$SRC"/Shared/Player/SGLastTrack.m "$SRC"/Settings/SGMarquee.m \
     "$SRC"/Settings/SGPage.m "$SRC"/Settings/SGPageStyle.m "$SRC"/Settings/SGRestartBar.m "$SRC"/Settings/SGModPage.m "$SRC"/Settings/SGPictureCell.m "$SRC"/Settings/SGGlowSwitch.m \
     "$SRC"/Core/SGLanguage.m "$SRC"/Core/Languages/*.m "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m \
-    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreMotion -framework AVFAudio -framework Foundation -framework Network \
+    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreMotion -framework AVFAudio -framework Foundation -framework Network -lz \
     -o "$OUT/StagePageHarness.app/StagePageHarness"
 
 cat > "$OUT/StagePageHarness.app/Info.plist" <<'PLIST'

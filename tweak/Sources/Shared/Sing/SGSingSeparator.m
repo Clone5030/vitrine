@@ -393,7 +393,7 @@ static NSString *timesText(double *times, int count) {
         _stats.fallbacks++;
         os_unfair_lock_unlock(&_lock);
         SGLog(@"sing: the %@ copy failed a window (%@), so it is done on the CPU's, and the %@ copy is not used again",
-              fastName, fastError.localizedDescription, fastName);
+              fastName, SGErrorCode(fastError), fastName);
     }
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     if (!predict(_model, _format, features, _answer, error)) return NO;

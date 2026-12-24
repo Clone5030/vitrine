@@ -68,6 +68,8 @@ typedef struct {
 - (void)setFastModels:(NSArray<MLModel *> *)models named:(NSString *)name;
 // Of two models together: a window's time is both's, and the faster copies are in use, or failed, as a pair.
 - (SGSingSeparatorStats)stats;
+// Which model it is, for what is kept of its work (SGSingCache.h); nil keeps nothing.
+@property (nonatomic, copy) NSString *identity;
 // The stems the model gives: 1, the vocals, or kSGSingMostStems.
 - (int)stems;
 // One prediction of silence on `model`, which Core ML spends allocating and specializing, so the first real window

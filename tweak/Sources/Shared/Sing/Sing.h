@@ -6,6 +6,8 @@
 //     SGSingLoader.m      the model in memory: a CPU copy, then a Neural Engine one beside it, each load with a deadline
 //     SGSingSeparator.m   the STFT around the model: two seconds in, their vocals out, on the faster copy in
 //     SGSingEngine.m      Spotify's mixer pulled ahead of what plays, the vocals separated in the lead, mixed down
+//     SGSingCache.m       what the model found in the songs sung before, on disk, so they play without it
+//     SGSingMasks.m       a separated window made into what is kept, and applied to the same place of the song again
 //     SGSingStage.m       the parts placed around the listener and the venue: the stage's sound
 //     Sing.x              the engine put between Spotify's mixer and its output (through Shared/Player/SpeedPitch.x's
 //                         chain), Spotify's clock and seeks kept true to what plays, the heat, what Sing is doing,
@@ -242,6 +244,10 @@ void SGSingDeleteModel(void);
 NSURL *SGSingModelURL(void);
 // The folders of all the models the choice runs, in the order they run: the one above, and Combined's second.
 NSArray<NSURL *> *SGSingModelURLs(void);
+// What tells the models in `urls` from any other, for what is kept of their work (SGSingCache.h).
+NSString *SGSingModelIdentity(NSArray<NSURL *> *urls);
+// Deletes what is kept of every song.
+void SGSingForgetSongs(void);
 // The model is the old one: it runs on the CPU alone, and the download is its update.
 BOOL SGSingModelUpdateAvailable(void);
 // That update downloading (SGSingModelProgress and the rest say how far).

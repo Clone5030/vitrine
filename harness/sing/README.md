@@ -324,6 +324,42 @@ connection. 2026-12-22:
 | 1.2 s | at once | 6.4 s |
 | 0.28 s | at 1.5 times playing speed | 5.2 s |
 
+## What is kept of a song (`SGSingCache.m`, `SGSingMasks.m`)
+
+A song sung before plays from what the model found in it, without the model. The checks `store`, `kept`, `kept-seek`,
+`kept-next`, `kept-48`, `kept-quiet` and `kept-races` need no model; `settings.sh` runs `songs.m`, which checks when Sing.x wants one.
+
+    build/sing store
+    build/sing kept
+    build/sing save <separator-ane.mlmodelc> <song> <dir> && build/sing again <song> <dir>
+
+The last line is the voice model's own work through the app's code: the song sung from 0 to 16 s and from 12 to 34 s, kept,
+and played in a new process without the model against what the model's two runs played. On seven previews of MUSDB18 in a row
+(2026-12-23, Best quality): 27.3 dB from 4 to 31 s, 24.6 dB or more in every second but one, 20.6 dB in that one, where the kept part ended
+and the model went on, and the vocals 0 frames out of place throughout.
+
+What to keep was measured on 2026-12-23 on 50 songs' previews of 6.8 s and 2 whole songs of MUSDB18, with the Best quality
+model on the Mac. The numbers are medians, the song without its vocals against the true one and against what the model
+gave; the sizes are for four minutes.
+
+| Kept | Size | Against the true one | Against the model |
+| --- | --- | --- | --- |
+| nothing, the model itself | | 15.45 dB | |
+| how loud each band is, 256 bands | 1.45 MB | 13.94 dB | |
+| loudness and phase, every bin, steps of 1/8 | 12.84 MB | 15.37 dB | 32.6 dB |
+| the same, 512 bands asked for | 3.64 MB | 15.15 dB | 28.8 dB |
+| the same, 256 bands | 1.82 MB | 14.81 dB | 25.0 dB |
+| 592 bands, a byte each (the one used) | 2.52 MB | not measured | 30.2 dB |
+
+Loudness alone loses 1.1 to 1.5 dB at any size, so the phase is kept. For the Instruments model's three parts 512 bands take
+8.3 MB unpacked to a byte; about 5.5 MB is estimated for the layout used.
+
+Out of place by 1 ms the result loses 0.02 dB, by 5 ms 0.16 dB, by 10 ms 0.5 dB and by 50 ms 4.4 dB. Spotify's position is not
+that exact, so the place is found by the sound: over 2 s it was found within 2 samples for the same sound, 6 dB softer,
+through 48 kHz and back, and through Vorbis at 96 and 320 kbit/s and AAC at 128. The same recording is at most 0.19 dB a group
+from its print (0.66 through Vorbis at 96), another song at best 1.12; kFound and kSame stand between. The Light and Combined
+models were not measured.
+
 ## Who sings when (`parts/`)
 
 Karaoke (Sing in the code) lowers a song's vocals, or takes them out, so the user can sing them. A voice model splits

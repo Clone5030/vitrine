@@ -18,9 +18,6 @@ files() {
 }
 
 hits=$(files -exec awk '
-    # 5 and 6 below do not read Shared/Sing yet: SGSingCard.m and SGSingSeparator.m each have one line to change
-    # while feat/sing-cache is open. Take this out with them.
-    BEGIN { later = "^Shared/Sing/" }
     function out(line, message) { printf "%s:%d: %s\n", file, line, message }
     function allowed(before, form) { return before ~ ("^[ \t]*//[ \t]*" form) }
     # The arguments of the call that starts at the first "(" after "at" in text, split at its top-level commas.
@@ -179,7 +176,7 @@ hits=$(files -exec awk '
         name = substr(code, RSTART + RLENGTH)
         sub(/^[ \t]*/, "", name); sub(/[ \t]+animated:.*/, "", name)
         plain = name ~ /^[A-Za-z_][A-Za-z0-9_]*$/
-        if (file !~ later && !(name in dark) && !(name in system_) && !(plain && signature ~ ("[^A-Za-z0-9_]" name "[^A-Za-z0-9_]")) \
+        if (!(name in dark) && !(name in system_) && !(plain && signature ~ ("[^A-Za-z0-9_]" name "[^A-Za-z0-9_]")) \
             && !allowed(prev, "appearance: "))
             out(FNR, "a screen of the mod goes light in light mode: call SGPresentDark(" \
                 (plain ? name : "...") ") (Core/SGGlass.h) in this function before it is presented, or " \
@@ -218,7 +215,7 @@ hits=$(files -exec awk '
             # What a function of ours makes of the error is that function\047s to keep clean.
             while (sub(/[A-Za-z_][A-Za-z0-9_]*\([^()]*\)/, "0", gjoined)) {}
             for (name in failure) if (gjoined ~ ("[,:?][ \t]*" name "[ \t]*([,);:]|$)")) quoted = 1
-            if (quoted && file !~ later && !gallowed) out(gstart, "an NSError in the log can name the user\047s files, servers or tokens: log SGErrorCode(error) (Core/SGLog.h), or say why it is safe in `// logged: <why>` on the line before")
+            if (quoted && !gallowed) out(gstart, "an NSError in the log can name the user\047s files, servers or tokens: log SGErrorCode(error) (Core/SGLog.h), or say why it is safe in `// logged: <why>` on the line before")
         }
     }
     {
