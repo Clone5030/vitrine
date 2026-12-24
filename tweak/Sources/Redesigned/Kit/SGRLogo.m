@@ -1,157 +1,224 @@
-// A picture the user picks, its background taken off with Vision, kept as a PNG with alpha at
-// Application Support/Vitrine/Logos/<id>.png, cropped to what is drawn and its longest side at most kLogoSide pixels.
-// Artists and albums share the folder and the list of white ones: Spotify's ids do not repeat between them.
-#import <Vision/Vision.h>
+// The files are in Application Support/Vitrine/Logos (SGRLogoPicture.h), named by the id; artists and albums share the
+// folder and the settings, as Spotify's ids do not repeat between them.
+#import <PhotosUI/PhotosUI.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
+#import "Core/SGGlass.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "SGRLogoEditor.h"
+#import "SGRLogoMotion.h"
 
-static const CGFloat kLogoSide = 1024;
-// Vision's mask is soft; a pixel fainter than this is not part of the logo's bounds.
-static const uint8_t kAlphaFloor = 8;
-
-static NSURL *logoURL(NSString *itemID) {
+static SGRLogoFiles *filesOf(NSString *itemID) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *folder = [support URLByAppendingPathComponent:@"Vitrine/Logos" isDirectory:YES];
-    return [folder URLByAppendingPathComponent:[itemID stringByAppendingString:@".png"]];
+    return [[SGRLogoFiles alloc] initWithFolder:[support URLByAppendingPathComponent:@"Vitrine/Logos" isDirectory:YES] name:itemID];
 }
 
 BOOL SGRHasLogo(NSString *itemID) {
-    return [NSFileManager.defaultManager fileExistsAtPath:logoURL(itemID).path];
+    return [NSFileManager.defaultManager fileExistsAtPath:filesOf(itemID).picture.path];
 }
 
-// The artists and albums whose logo is shown in white: a dark logo does not read on the page. The file keeps its colors.
-// The key says artist because albums came later.
+#pragma mark - the looks
+
+static NSString *const kLooksKey = @"spotifyglass.redesign.logo.looks";
+// The ids a version before the editor drew in white; one of them with no look of its own still is.
 static NSString *const kWhiteKey = @"spotifyglass.redesign.artist.logo.white";
 
-static BOOL isWhite(NSString *itemID) {
-    return [SGArray(kWhiteKey) containsObject:itemID];
+static SGRLogoLook lookOf(NSString *itemID) {
+    NSDictionary *stored = [NSUserDefaults.standardUserDefaults dictionaryForKey:kLooksKey][itemID];
+    SGRLogoLook look = SGRLogoLookFrom(stored);
+    if (!stored && [SGArray(kWhiteKey) containsObject:itemID]) look.color = 0xFFFFFF;
+    return look;
 }
 
-static void setWhite(NSString *itemID, BOOL white) {
-    if (isWhite(itemID) == white) return;
-    NSMutableArray *ids = [SGArray(kWhiteKey) mutableCopy] ?: [NSMutableArray array];
-    [ids removeObject:itemID];
-    if (white) [ids addObject:itemID];
-    [NSUserDefaults.standardUserDefaults setObject:ids.count ? ids : nil forKey:kWhiteKey];
+// nil forgets it.
+static void setLook(NSString *itemID, NSDictionary *look) {
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    NSMutableDictionary *looks = [[store dictionaryForKey:kLooksKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+    looks[itemID] = look.count ? look : nil;
+    [store setObject:looks.count ? looks : nil forKey:kLooksKey];
+    NSArray *white = SGArray(kWhiteKey);
+    if ([white containsObject:itemID]) {
+        NSMutableArray *others = [white mutableCopy];
+        [others removeObject:itemID];
+        [store setObject:others.count ? others : nil forKey:kWhiteKey];
+    }
     SGPrefsChanged();
 }
 
-// The logo's shape in white: its alpha kept, every color replaced.
-static UIImage *whitened(UIImage *logo) {
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
-    format.scale = logo.scale;
-    return [[[UIGraphicsImageRenderer alloc] initWithSize:logo.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGRect all = {CGPointZero, logo.size};
-        [logo drawInRect:all];
-        [UIColor.whiteColor setFill];
-        UIRectFillUsingBlendMode(all, kCGBlendModeSourceIn);
-    }];
-}
+#pragma mark - in the header
 
-// The picture's pixels, 4 bytes each with the alpha last.
-static NSData *pixelsOf(CGImageRef picture) {
-    size_t width = CGImageGetWidth(picture), height = CGImageGetHeight(picture);
-    NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGColorSpaceRelease(space);
-    CGContextDrawImage(context, CGRectMake(0, 0, width, height), picture);
-    CGContextRelease(context);
-    return pixels;
-}
-
-// Takes the image and not its CGImage, which goes with it.
-static BOOL seeThrough(UIImage *logo) {
-    if (!logo.CGImage) return NO;
-    NSData *pixels = pixelsOf(logo.CGImage);
-    const uint8_t *bytes = pixels.bytes;
-    for (NSUInteger i = 3; i < pixels.length; i += 4) if (bytes[i] <= kAlphaFloor) return YES;
-    return NO;
-}
-
-void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *logo)) {
-    NSURL *url = logoURL(itemID);
-    BOOL white = isWhite(itemID);
+void SGRLoadLogo(NSString *itemID, void (^done)(SGRLogo *logo)) {
+    SGRLogoFiles *files = filesOf(itemID);
+    SGRLogoLook look = lookOf(itemID);
+    UIColor *accent = SGRAccent();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        UIImage *logo = [UIImage imageWithContentsOfFile:url.path];
-        // The white one is drawn just now, so it is decoded already. A picture with no background taken off has no shape
-        // to draw: it would be a white block.
-        logo = white && seeThrough(logo) ? whitened(logo) : [logo imageByPreparingForDisplay];
+        SGRLogo *logo = SGRLogoMake(files, look, accent);
         dispatch_async(dispatch_get_main_queue(), ^{ done(logo); });
     });
 }
 
-// The picture with everything but its main subject made transparent. The picture itself when iOS is before 17 or
-// Vision finds no subject.
-static CGImageRef cutOut(CGImageRef picture) {
-    if (@available(iOS 17, *)) {
-        VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:picture options:@{}];
-        VNGenerateForegroundInstanceMaskRequest *request = [VNGenerateForegroundInstanceMaskRequest new];
-        NSError *failure = nil;
-        if (![handler performRequests:@[request] error:&failure]) {
-            SGLog(@"redesign logo: no subject found: %@", SGErrorCode(failure));
-            return CGImageRetain(picture);
-        }
-        VNInstanceMaskObservation *mask = request.results.firstObject;
-        if (!mask.allInstances.count) return CGImageRetain(picture);
-        CVPixelBufferRef masked = [mask generateMaskedImageOfInstances:mask.allInstances fromRequestHandler:handler croppedToInstancesExtent:NO error:&failure];
-        if (!masked) {
-            SGLog(@"redesign logo: not cut out: %@", SGErrorCode(failure));
-            return CGImageRetain(picture);
-        }
-        static CIContext *context;
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
-        CIImage *image = [CIImage imageWithCVPixelBuffer:masked];
-        CGImageRef cut = [context createCGImage:image fromRect:image.extent];
-        CVPixelBufferRelease(masked);
-        if (cut) return cut;
+// The header the editor draws in, where an answer the page still waited for (Apple Music's logo) would take its place.
+static __weak SGRHeaderInfo *sg_edited;
+
+void SGRShowLogo(SGRHeaderInfo *info, SGRLogo *logo) {
+    if (info != sg_edited) SGRDrawLogo(info, logo);
+}
+
+void SGRDrawLogo(SGRHeaderInfo *info, SGRLogo *logo) {
+    if (!info) return;
+    if (!logo) {
+        // The image view is made for a first logo; without one there is nothing to stop.
+        if ([info.titleView isKindOfClass:UIImageView.class]) SGRPlayLogo(info.titleImageView, nil, nil);
+        return [info showTitleImage:nil];
     }
-    return CGImageRetain(picture);
+    info.titleImageScale = logo.size;
+    info.titleImagePlace = logo.place;
+    [info showTitleImage:logo.still];
+    SGRPlayLogo(info.titleImageView, logo.frames, logo.still);
 }
 
-// The bounds of what is not transparent; the whole picture when nothing is drawn. `picture` is not retained.
-static CGImageRef cropToDrawn(CGImageRef picture) {
-    size_t width = CGImageGetWidth(picture), height = CGImageGetHeight(picture);
-    NSData *pixels = pixelsOf(picture);
-    const uint8_t *bytes = pixels.bytes;
-    size_t left = width, right = 0, top = height, bottom = 0;
-    for (size_t y = 0; y < height; y++) {
-        for (size_t x = 0; x < width; x++) {
-            if (bytes[(y * width + x) * 4 + 3] <= kAlphaFloor) continue;
-            left = MIN(left, x); right = MAX(right, x); top = MIN(top, y); bottom = MAX(bottom, y);
-        }
+#pragma mark - picking
+
+static __weak UIViewController *sg_editor;   // the one there is at a time
+static NSUInteger sg_asked;                  // counts the picks and edits: a pick Photos is still fetching is dropped by a later one
+
+static void edit(NSString *itemID, SGRHeaderInfo *info, SGRLogoFiles *files, SGRLogoLook look, void (^closed)(SGRLogoLook, BOOL)) {
+    sg_asked++;
+    sg_edited = info;
+    sg_editor = SGRPresentLogoEditor(info, files, look, ^(SGRLogoLook kept, BOOL keep) {
+        sg_edited = nil;
+        closed(kept, keep);
+    });
+}
+
+static UIAlertController *notice(NSString *message) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Picture not used") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
+    return alert;
+}
+
+// Reads the picked file into files of its own, in the temporary folder, with the editor already up and waiting for them.
+// The logo there is stays until the editor's checkmark.
+static void take(NSURL *picked, NSString *itemID, SGRHeaderInfo *info, void (^changed)(void)) {
+    SGRLogoFiles *files = [SGRLogoFiles temporary];
+    static BOOL swept;
+    BOOL sweep = !swept;   // what a launch that ended with the editor open left
+    swept = YES;
+    __block BOOL closed = NO;   // main thread; read off it between frames, where a late answer costs one frame
+    edit(itemID, info, nil, SGRLogoPlainLook, ^(SGRLogoLook look, BOOL keep) {
+        closed = YES;
+        BOOL kept = keep && [files moveTo:filesOf(itemID)];
+        if (kept) setLook(itemID, SGRLogoLookStored(look));
+        else [files removeLater];
+        if (keep && !kept) SGPresentAfterMenu(notice(SGL(@"The logo could not be saved.")));
+        changed();
+    });
+    __weak UIViewController *editor = sg_editor;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (sweep) [NSFileManager.defaultManager removeItemAtURL:files.picture.URLByDeletingLastPathComponent error:nil];
+        SGRLogoFault fault = SGRLogoImport(picked, files, ^BOOL { return closed; });
+        [NSFileManager.defaultManager removeItemAtURL:picked error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (closed) return [files removeLater];
+            SGRLogoEditorTake(editor, fault ? nil : files, fault == SGRLogoFaultTooLarge
+                ? SGL(@"This picture is too large, or moves for too long. Pick a smaller or a shorter one.")
+                : SGL(@"This file could not be read as a picture. Pick another one."));
+        });
+    });
+}
+
+@interface SGRLogoPicker : NSObject <PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
+@property (nonatomic, copy) void (^picked)(NSURL *file);   // a copy that is the receiver's to remove
+@end
+
+@implementation SGRLogoPicker
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    NSItemProvider *provider = results.firstObject.itemProvider;
+    if (!provider) return;
+    // The first type is the file's own; asked for any picture, Photos may hand over a still copy.
+    NSString *type = UTTypeImage.identifier;
+    for (NSString *each in provider.registeredTypeIdentifiers) {
+        if (![[UTType typeWithIdentifier:each] conformsToType:UTTypeImage]) continue;
+        type = each;
+        break;
     }
-    if (left > right) return CGImageRetain(picture);
-    return CGImageCreateWithImageInRect(picture, CGRectMake(left, top, right - left + 1, bottom - top + 1));
+    void (^picked)(NSURL *) = self.picked;
+    [provider loadFileRepresentationForTypeIdentifier:type completionHandler:^(NSURL *file, NSError *error) {
+        // The file is there only inside this handler.
+        NSURL *own = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        if (!file || ![NSFileManager.defaultManager copyItemAtURL:file toURL:own error:nil]) {
+            SGLog(@"redesign logo: pick not read: %@ %ld", error.domain, (long)error.code);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SGPresentAfterMenu(notice(SGL(@"This file could not be read as a picture. Pick another one.")));
+            });
+            return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ picked(own); });
+    }];
 }
 
-// Off the main thread. Nil when the PNG could not be made.
-static NSData *encodeLogo(UIImage *scaled) {
-    CGImageRef cut = cutOut(scaled.CGImage);
-    CGImageRef cropped = cropToDrawn(cut);
-    CGImageRelease(cut);
-    NSData *png = UIImagePNGRepresentation([UIImage imageWithCGImage:cropped]);
-    CGImageRelease(cropped);
-    return png;
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if (urls.firstObject) self.picked(urls.firstObject);
 }
 
-UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) {
-    NSMutableArray<UIMenuElement *> *actions = [NSMutableArray arrayWithObject:
-        [UIAction actionWithTitle:@"Choose logo" image:[UIImage systemImageNamed:@"photo"] identifier:nil handler:^(UIAction *action) {
-            SGRPickPhotoAs(logoURL(itemID), kLogoSide, ^NSData *(UIImage *scaled) { return encodeLogo(scaled); }, ^(UIImage *scaled) { changed(); });
+@end
+
+static void pick(BOOL fromFiles, void (^picked)(NSURL *file)) {
+    sg_asked++;
+    static SGRLogoPicker *delegate;
+    if (!delegate) delegate = [SGRLogoPicker new];
+    delegate.picked = picked;
+    UIViewController *controller;
+    if (fromFiles) {
+        UIDocumentPickerViewController *documents = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeImage] asCopy:YES];
+        documents.delegate = delegate;
+        controller = documents;
+    } else {
+        PHPickerConfiguration *configuration = [PHPickerConfiguration new];
+        configuration.filter = PHPickerFilter.imagesFilter;
+        configuration.selectionLimit = 1;
+        configuration.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
+        PHPickerViewController *photos = [[PHPickerViewController alloc] initWithConfiguration:configuration];
+        photos.delegate = delegate;
+        controller = photos;
+    }
+    SGPresentDark(controller);
+    SGPresentAfterMenu(controller);
+}
+
+UIMenu *SGRLogoMenu(NSString *itemID, SGRHeaderInfo *info, void (^changed)(void)) {
+    if (sg_editor) return nil;
+    __weak SGRHeaderInfo *weakInfo = info;
+    // Photos can take its time over a picture from iCloud: by then the page may be gone, or the user on to something else.
+    void (^(^wanted)(void))(NSURL *) = ^{
+        NSUInteger asked = sg_asked + 1;
+        return ^(NSURL *file) {
+            if (asked == sg_asked && !sg_editor && weakInfo.window) take(file, itemID, weakInfo, changed);
+            else [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+        };
+    };
+    NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
+    BOOL has = SGRHasLogo(itemID);
+    if (has) {
+        [actions addObject:[UIAction actionWithTitle:SGL(@"Edit logo") image:[UIImage systemImageNamed:@"slider.horizontal.3"] identifier:nil handler:^(UIAction *action) {
+            edit(itemID, weakInfo, filesOf(itemID), lookOf(itemID), ^(SGRLogoLook look, BOOL keep) {
+                if (keep) setLook(itemID, SGRLogoLookStored(look));
+                changed();
+            });
         }]];
-    if (SGRHasLogo(itemID)) {
-        BOOL white = isWhite(itemID);
-        UIAction *whiten = [UIAction actionWithTitle:@"White logo" image:[UIImage systemImageNamed:@"circle.lefthalf.filled"] identifier:nil handler:^(UIAction *action) {
-            setWhite(itemID, !white);
-            changed();
-        }];
-        whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
-        if (seeThrough([UIImage imageWithContentsOfFile:logoURL(itemID).path])) [actions addObject:whiten];
-        UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
-            SGRRemovePhoto(logoURL(itemID));
-            setWhite(itemID, NO);
+    }
+    [actions addObject:[UIAction actionWithTitle:SGL(@"Choose logo") image:[UIImage systemImageNamed:@"photo"] identifier:nil
+                                         handler:^(UIAction *action) { pick(NO, wanted()); }]];
+    [actions addObject:[UIAction actionWithTitle:SGL(@"Choose logo from Files") image:[UIImage systemImageNamed:@"folder"] identifier:nil
+                                         handler:^(UIAction *action) { pick(YES, wanted()); }]];
+    if (has) {
+        UIAction *remove = [UIAction actionWithTitle:SGL(@"Remove logo") image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
+            [filesOf(itemID) discard];
+            setLook(itemID, nil);
             changed();
         }];
         remove.attributes = UIMenuElementAttributesDestructive;

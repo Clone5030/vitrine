@@ -99,6 +99,13 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 - (void)showTitleImage:(UIImage *)image;
 // The tallest that picture gets, 64 until set; less where a cover ends right above it. Set before the first picture.
 @property (nonatomic) CGFloat titleImageMaxHeight;
+// How large it is drawn, 1 as the header would have it, and up to titleImageMostScale, which is 1 where a cover leaves no
+// room; and where in the room beside it, -1 all the way left to 1 all the way right, but for one beside a cover (leading).
+@property (nonatomic) CGFloat titleImageScale, titleImagePlace;
+@property (nonatomic, readonly) CGFloat titleImageMostScale;
+@property (nonatomic, copy) void (^titleImageScaled)(void);   // for a page whose own picture ends at this view's top
+@property (nonatomic, readonly) UIImageView *titleImageView;   // what draws it
+@property (nonatomic, readonly) UIView *titleView;             // the name, or the picture in its place
 // A long press of the name, or of the picture in its place, shows this menu; nil from the block, or no block, leaves
 // the touch to the page. Set once, before the first touch.
 @property (nonatomic, copy) UIMenu *(^titleMenu)(void);

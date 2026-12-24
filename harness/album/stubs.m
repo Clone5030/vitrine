@@ -51,21 +51,31 @@ void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *, NSURL *)) { }
 void SGRAlbumRemoveCover(NSString *albumID) { }
 UIViewController *SGTopController(void) { return nil; }
 
+#import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRLogo.h"
 #import "Redesigned/Kit/SGRDrawnCover.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 BOOL SGPlayerIsOpen(void) { return NO; }
+// Only its picture: what draws one (SGRLogoPicture.m) and moves it is not in the mock.
+@implementation SGRLogo
++ (instancetype)logoWithImage:(UIImage *)image {
+    SGRLogo *logo = [self new];
+    logo->_still = image;
+    return logo;
+}
+@end
+void SGRShowLogo(SGRHeaderInfo *info, SGRLogo *logo) { [info showTitleImage:logo.still]; }
 // `logo`: the user has put a picture in the title's place, drawn at its tallest (64pt). It is read off the main thread, as theirs is.
 BOOL SGRHasLogo(NSString *itemID) { return argument(@"logo"); }
-void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *)) {
+void SGRLoadLogo(NSString *itemID, void (^done)(SGRLogo *)) {
     UIImage *logo = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(240, 120)] imageWithActions:^(UIGraphicsImageRendererContext *c) {
         [UIColor.systemYellowColor setFill];
         [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 240, 120) cornerRadius:24] fill];
     }];
-    dispatch_async(dispatch_get_main_queue(), ^{ done(logo); });
+    dispatch_async(dispatch_get_main_queue(), ^{ done([SGRLogo logoWithImage:logo]); });
 }
-UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) { return nil; }
+UIMenu *SGRLogoMenu(NSString *itemID, SGRHeaderInfo *info, void (^changed)(void)) { return nil; }
 UIImage *SGRLocalFilesCover(void) { return nil; }
 void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *)) { if (done) done(nil); }
 

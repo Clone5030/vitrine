@@ -48,6 +48,7 @@ static NSDictionary<NSString *, id> *shapes(void) {
             @"spotifyglass.redesign.lyricsTextOrder": @[kText],
             @"spotifyglass.redesign.lyricsLook": @{@"*": kNumber},
             @"spotifyglass.redesign.artist.logo.white": @[kText],
+            @"spotifyglass.redesign.logo.looks": @{@"*": @{@"*": kNumber}},
             @"spotifyglass.redesign.player.menuRows.pages": @[kText],
             @"spotifyglass.redesign.player.menuPageRows": @{@"*": @[kText]},
             @"spotifyglass.redesign.player.menuPlainRows2": @{@"*": @[kText]},

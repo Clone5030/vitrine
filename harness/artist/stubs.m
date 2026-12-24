@@ -25,9 +25,20 @@ void SGRHoldClear(UIView *view) {}
 #import "Redesigned/Artist/Artist.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Navigation/Links.h"
+#import "Redesigned/Kit/SGRHeaderInfo.h"
+#import "Redesigned/Kit/SGRLogo.h"
+// Only its picture: what draws one (SGRLogoPicture.m) and moves it is not in the mock.
+@implementation SGRLogo
++ (instancetype)logoWithImage:(UIImage *)image {
+    SGRLogo *logo = [self new];
+    logo->_still = image;
+    return logo;
+}
+@end
+void SGRShowLogo(SGRHeaderInfo *info, SGRLogo *logo) { [info showTitleImage:logo.still]; }
 BOOL SGRHasLogo(NSString *artistID) { return NO; }
-void SGRLoadLogo(NSString *artistID, void (^done)(UIImage *)) { if (done) done(nil); }
-UIMenu *SGRLogoMenu(NSString *artistID, void (^changed)(void)) { return nil; }
+void SGRLoadLogo(NSString *artistID, void (^done)(SGRLogo *)) { if (done) done(nil); }
+UIMenu *SGRLogoMenu(NSString *artistID, SGRHeaderInfo *info, void (^changed)(void)) { return nil; }
 NSString *SGRPlainID(NSString *identifier) { return identifier; }
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSString.class] ? uri : nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) { }

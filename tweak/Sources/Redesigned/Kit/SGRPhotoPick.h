@@ -11,9 +11,6 @@
 // while an earlier one of the same destination is still being scaled wins: the earlier one is dropped, before or after
 // its write. A video of the same name beside `destination` (SGRPickVideo) is removed.
 void SGRPickPhoto(NSURL *destination, CGFloat longSide, void (^done)(UIImage *image));
-// The same, with the file's bytes made by `encode` from the scaled picture, off the main thread (a logo is a
-// PNG with its background cut out). `done` still gets the scaled picture, not what was written.
-void SGRPickPhotoAs(NSURL *destination, CGFloat longSide, NSData *(^encode)(UIImage *scaled), void (^done)(UIImage *image));
 // The same as SGRPickPhoto, scaled to what aspect-fills `fill` pixels (its EXIF orientation counted), at most `longSide`.
 void SGRPickPhotoToFill(NSURL *destination, CGSize fill, CGFloat longSide, void (^done)(UIImage *image));
 

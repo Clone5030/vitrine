@@ -274,7 +274,11 @@ void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rg
     SGColorSheet *sheet = [SGColorSheet new];
     sheet.picker = picker;
     sheet.picked = picked;
-    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"] style:UIBarButtonItemStyleDone target:sheet action:@selector(confirm)];
+    // From iOS 26 on Spotify's white tint fills this button: the mark on it is black, not the same white.
+    UIImage *mark = [[UIImage systemImageNamed:@"checkmark"] imageWithTintColor:SGBelowiOS26() ? UIColor.whiteColor : UIColor.blackColor
+                                                                  renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:mark style:UIBarButtonItemStyleDone target:sheet action:@selector(confirm)];
+    done.tintColor = UIColor.whiteColor;
     done.accessibilityLabel = SGL(@"Done");
     picker.navigationItem.rightBarButtonItem = done;
     // Inside a navigation controller the picker drops its own close button, so the bar carries one.
