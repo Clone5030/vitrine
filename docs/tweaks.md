@@ -1785,7 +1785,7 @@ while Learn from what I play is off, or on a night that was not the listener's.
     in `findSources` (`VitrineDJ.x`) and has to be changed by hand.
   - Holiday: Christmas music from 1 to 26 December and Halloween music from 24 to 31 October, about one set of five and never two in a row (`SGDJSeason.m`). The songs come from up to three playlists of Spotify's own editors, which Spotify's
     search finds for "Christmas" or "Halloween" in Vitrine's language. With Holiday music on Automatic they play once the listener played three songs of those playlists in 30 days (Listening stats, which all accounts share), or asked the DJ for such music.
-    On plays them in any case, and Off, or "No holiday music" in the menu under DJ while such a set plays, only on request. No set waits for these playlists.
+    On plays them in any case, and Off, or "No holiday music" in the menu under DJ while such a set plays, only on request. The menu row also drops the radio of a song that was liked in that set. No set waits for these playlists.
   - The best of the year: from 25 November to the end of January about one set of eight, never two in a row, plays from a list that Spotify's editors made of the best songs of the year in a genre ("RapCaviar Presents: Best Hip-Hop Songs of 2026"). The genres are the one or two that a fifth or more of
     the listener's familiar songs are of, by the words that Spotify's metadata has for a song. The list is found by its name through Spotify's search, so nothing has to be changed for the next year (`findYear` in `VitrineDJ.x`, `SGDJSeason.m`). A genre without such a list has no such sets, and no set waits for the search.
 - **Within a kind**, chance picks the source, but not evenly, and never the one of the set before if there is another. What the DJ learned makes a source
@@ -1854,20 +1854,23 @@ request change no source's score. The words are never logged.
     then its artist's radio. An album plays in its order.
   - A mood, genre, activity, decade or language plays up to three playlists that have the words in their name or in the tags Spotify gives them, at most one of them
     made for the listener. Their songs alternate, each playlist from its top, where Spotify puts what fits best.
-  - A song or album called exactly what was typed comes first, so "Let's Dance" plays the song.
+  - A song, album or artist called exactly what was typed, or what comes after "play", comes first, so "Let's Dance", "play Not Like Us", "A Thousand Miles" and "songs by No Doubt" play those. Words that are only a mood or genre, such as "a love song", are not looked up so.
   - "Something new", "songs I love" and "what's popular" play the kinds New, Familiar and Popular.
   - "My liked songs", "shuffle my liked songs" and "my likes" play Liked Songs in any order, also when an AI service picks the songs for other requests.
   - Of several songs called exactly what was typed, one by an artist that the listener plays goes before Spotify's first result. The DJ knows those artists from Listening stats of the last 7 days and from the Familiar sources that it has read since launch.
   - "More upbeat" is added to the request before it, or used alone when nothing fits both. "More like this" plays the radio of
     the current song.
-  - "No Drake" leaves an artist out until the next request. Only artists can be left out.
+  - "No Drake" leaves an artist out until the next request. Only artists can be left out. "No Doubt" plays the band, as it is called exactly that.
   - "Queue Hello", "add Hello to the queue" and "play Hello next" put the song at the end of the listener's own queue, as Spotify's Add to queue does, and what plays goes on.
     An album is queued whole, and of an artist, a mood or anything else five songs are. The DJ keeps to what it was asked for before. With nothing playing the words start the DJ as others do.
     These always use Spotify's search, also when an AI service picks the songs for other requests.
   - On iOS 26 and an iPhone with Apple Intelligence, Apple's on-device model reads the request while the search runs. It gives the artists and songs
     asked for, those to leave out, and up to three searches. This is used when the words alone fit nothing well ("I got promoted
-    today", "reggaeton sin Bad Bunny", where "sin" is Spanish for "without"). The model makes up names, so a name counts only when the listener wrote it.
-  - The filler, and words such as "without", are known in English only. In other languages all the words go to the search.
+    today"). The model makes up names, so a name counts only when the listener wrote it.
+  - The filler, and words such as "without", "something new" and "calmer", are also known in Spanish, Portuguese, French, German, Italian and Japanese (`SGDJReadIn`, the tables in `SGDJPhrases.m`).
+    The DJ reads a request in the app's language and those in the iPhone's language list, in their order, English in its own place, or last when it is not among them. It does not guess a language that is not in the list. In any other language all the words go to the search.
+    What the music is stays as it was written: "reggaetón sin Bad Bunny" searches for "reggaetón", and "más tranquilo" for "tranquilo". A name that begins like such a request ("Sin Bandera", "pon Sin Bandera") plays when Spotify finds a song, album or artist called exactly that, also with its artist after it ("spiel Ohne dich von Rammstein", "米津玄師のLemon"). Words that are only a mood, a kind or "anything" ("Todo") are not looked up as a name. Only the first 500 characters are read.
+    Japanese has no spaces, so a playlist fits when its name has each kanji, katakana or Latin part of the words; hiragana counts only right after a single kanji. No native speaker has checked the tables yet. `harness/vitrine-dj/phrases.m` has the sample requests.
 - **An AI service** gets the words of the request and nothing about the listener. It names 15 songs, and Spotify's search finds
   them; a song that does not exist is left out. When the service does not answer, a banner says why and nothing changes.
 
@@ -1987,7 +1990,7 @@ The heading "DJ" at the top of the player is a button: a small chevron after the
   too, but not while a song from the listener's own queue plays.
 - **More like this:** the next 3 sets that begin within 2 hours lean towards the set. They come from the same source while it has songs, then from the radio made from it, then from another source of its kind. A banner says so, and what plays goes on.
   Of a request for songs like another one, the sets lean towards the radio of that song or artist. Of any other request the menu does not offer it, since no source is like it.
-- **Less like this:** another set starts at once. For 2 hours the kind of that set is held back, and so is the radio made from it. It plays only when no other source has songs. Of a request, the DJ goes back to its own sets, and no kind is held back.
+- **Less like this:** another set starts at once. For 2 hours the kind of that set is held back, and so is the radio made from it. It plays only when no other source has songs. Of a request, the DJ goes back to its own sets, and no kind is held back. A song liked in the refused set does not bring its radio next.
 - The newest tap on a kind counts. A tap changes no score of a source, a song or an artist. The last 100 are kept under `taps` in the DJ's memory: `at` (Unix seconds), `more`, `source`, and when known `kind` (`SGDJKind`), `seed`, and `guest` for one made during "Not me tonight".
 - **Previous set** plays the set before from its start, without an introduction. Each further tap goes back one more, up to the last 10 sets, also after a relaunch, but not to a set of another account.
   It is a new session, as after a press of the DJ button, so the listener's queue is kept in the same way. The set that was ready plays after it.

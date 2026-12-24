@@ -3,6 +3,7 @@
 #import "queue.h"
 #import "match.h"
 #import "order.h"
+#import "phrases.h"
 #import "talk.h"
 #import "memory.h"
 #import "learn.h"
@@ -834,6 +835,7 @@ int main(int argc, const char **argv) {
         CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
         CHECK(goOn, "%lu of them have other playlists to go on with", (unsigned long)goOn);
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
+        sFailed += DJPhraseChecks();
         sFailed += DJTalkChecks();
         sFailed += DJMemoryChecks();
         sFailed += DJLearnChecks();
