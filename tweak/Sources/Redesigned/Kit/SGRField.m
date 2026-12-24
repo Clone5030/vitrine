@@ -226,6 +226,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     _black.hidden = black || _fluid || _flows;
     if (black) _backdrop.hidden = YES;
     [CATransaction commit];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRFieldColorChangedNotification object:self];
     [self reloadArtworkIfNeeded];
 }
 

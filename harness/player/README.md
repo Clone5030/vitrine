@@ -14,7 +14,7 @@ too. `SRC=<another checkout>/tweak/Sources OUT=<dir> ./build.sh` builds it again
 sources, for example an older commit, to see a bug before its fix.
 
 `build.sh` runs `logos.pl -c generator=internal` over `PlayerLyrics.x`, `PlayerArtwork.x`,
-`PlayerControls.x`, `PlayerFooter.x`, `PlayerScroll.x`, `PlayerField.x`, `PlayerHeader.x` (the grabber
+`PlayerControls.x`, `PlayerFooter.x`, `PlayerScroll.x`, `PlayerField.x`, `PlayerTitle.x`, `PlayerHeader.x` (the grabber
 and the ⋯ of the title row, over a mocked `HeaderElementsUnit`) and the Kit's `SGRBridges.x`, and links them with
 the real `Core/`, `Redesigned/Kit/`, `SGRKaraokeView`, `Settings/`, the Player page and the Visualizer (`PlayerVisualiser.m`, `SGRSpectrum.m`). `stubs.m` stands in for the hooks the harness
 does not compile (the Kit's accent and repaint, the rest of the player, the lyrics store, the haptics,
@@ -125,6 +125,12 @@ come late, out of order, or not at all.
   button, that a faded header takes no touch, and that both keep their places when Spotify puts the header back on top
   and lays the title row out at another width. The log ends with `header checks: n of 16 right -- PASS` or `FAIL`.
   The menu's own button over the ⋯ is `harness/system-menu`'s.
+- `title` is the title's and the artist's type (`PlayerTitle.x`) over a mock of Encore's marquee label, which writes a new
+  text in a font of its own only when it is asked for its height or laid out. It checks SF 20 semibold and regular with
+  the labels as wide as that type, again after a new song, a higher
+  line for Thai marks, the artist's color over black and over a red cover, 17 and
+  15 pt beside the lyrics' cover, with a badge and right to left, and full size again after. The log ends with
+  `title checks: n of 12 right -- PASS` or `FAIL`.
 
 - `seek` is the tap around the progress bar (`PlayerControls.x`): a mock slider with Spotify's identifier and
   the two times beside it. It checks that a tap counts below the bar and up to 12 pt past its ends, not on the

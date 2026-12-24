@@ -359,3 +359,5 @@ BOOL SGRPlayerSkinShowing(void) { return sgr_harnessStyled && !SGRPlayerLyricsOp
 void SGRPlayerSkinUpdate(void) {}
 BOOL SGRPlayerSkinFits(void) { return YES; }
 void SGRPlayerSkinFollowStyle(void) {}
+
+UIFont *SGRLookFont(UIFont *font) { return font; }

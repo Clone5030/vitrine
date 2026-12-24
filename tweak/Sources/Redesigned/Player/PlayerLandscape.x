@@ -134,10 +134,14 @@ static id<SPTPlayer> player(void) {
     return YES;
 }
 
+- (void)colorArtist {
+    _artist.textColor = SGRPlayerArtistColor(_field);
+}
+
 - (void)applyFonts {
-    _title.font = SGRFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryExtraExtraExtraLarge);
-    _artist.font = SGRFont(UIFontTextStyleCallout, UIFontWeightRegular, UIContentSizeCategoryExtraExtraExtraLarge);
-    _artist.textColor = SGRSecondary();
+    _title.font = SGRPlayerTitleFont(UIContentSizeCategoryExtraExtraExtraLarge);
+    _artist.font = SGRPlayerArtistFont(UIContentSizeCategoryExtraExtraExtraLarge);
+    [self colorArtist];
     _routeName.font = SGRFont(UIFontTextStyleCaption1, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
     _routeName.textColor = SGRSecondary();
 }
@@ -256,6 +260,7 @@ static id<SPTPlayer> player(void) {
     [self showLyrics];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(colorArtist) name:SGRFieldColorChangedNotification object:_field];
     [center addObserver:self selector:@selector(holdField) name:SGRPlayerMotionDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(showRoute) name:SGRPlayerRouteDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(wake) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];

@@ -292,16 +292,69 @@ static UIView *box(UIView *parent, Class cls, CGRect frame, NSString *identifier
     return view;
 }
 
-static UILabel *marquee(UIView *parent, CGRect frame, NSString *text, CGFloat size, UIColor *color, NSString *identifier) {
-    UIView *clip = box(parent, UIView.class, frame, identifier);
+// Encore's marquee label: a new text is written on its label, in Spotify's type, only when it is asked for its height or
+// laid out, and the label's frame is measured from what is on it then.
+@interface _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel : UIView
+@property (nonatomic, copy) NSString *text;
+@property (nonatomic) CGFloat size;
+@property (nonatomic) UIColor *color;
+@property (nonatomic) UILabel *label;
+@end
+@implementation _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel {
+    BOOL _dirty;
+}
+- (void)setText:(NSString *)text {
+    _text = [text copy];
+    _dirty = YES;
+    [self setNeedsLayout];
+}
+- (void)write {
+    if (!_dirty) return;
+    _dirty = NO;
+    NSMutableParagraphStyle *lines = [NSMutableParagraphStyle new];
+    lines.minimumLineHeight = lines.maximumLineHeight = self.size * 1.4;
+    self.label.attributedText = [[NSAttributedString alloc] initWithString:self.text attributes:@{
+        NSFontAttributeName: [UIFont fontWithName:@"Georgia-Bold" size:self.size], NSForegroundColorAttributeName: self.color,
+        NSKernAttributeName: @1, NSParagraphStyleAttributeName: lines }];
+}
+- (CGSize)intrinsicContentSize {
+    [self write];
+    return CGSizeMake(UIViewNoIntrinsicMetric, self.label.intrinsicContentSize.height);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self write];
+    self.label.frame = CGRectMake(0, 0, self.label.intrinsicContentSize.width, self.bounds.size.height);
+}
+@end
+
+// Spotify's TrackInfoContainerView: the title over the badges and the artist, each as high as it asks to be.
+@interface MockTrackInfo : UIView @end
+@implementation MockTrackInfo
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    UIView *title = self.subviews[0], *badges = self.subviews[1], *artist = self.subviews[2];
+    CGFloat first = title.intrinsicContentSize.height, second = artist.intrinsicContentSize.height, width = self.bounds.size.width;
+    CGFloat top = (self.bounds.size.height - first - second) / 2, left = badges.hidden ? 0 : 18;
+    void (^put)(UIView *, CGRect) = ^(UIView *view, CGRect frame) {
+        view.bounds = (CGRect){CGPointZero, frame.size};
+        view.center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+    };
+    put(title, CGRectMake(0, top, width, first));
+    put(badges, CGRectMake(0, top + first + (second - 12) / 2, 12, 12));
+    put(artist, CGRectMake(left, top + first, width - left, second));
+}
+@end
+
+static void marquee(UIView *parent, NSString *text, CGFloat size, UIColor *color, NSString *identifier) {
+    _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel *clip = (id)box(parent,
+        _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel.class, CGRectZero, identifier);
     clip.clipsToBounds = YES;
-    UILabel *inner = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 900, frame.size.height)];
-    inner.text = text;
-    inner.font = [UIFont systemFontOfSize:size weight:UIFontWeightBold];
-    inner.textColor = color;
-    [inner sizeToFit];
-    [clip addSubview:inner];
-    return inner;
+    clip.label = [UILabel new];
+    [clip addSubview:clip.label];
+    clip.size = size;
+    clip.color = color;
+    clip.text = text;
 }
 
 static UIView *glyphButton(UIView *parent, CGRect frame, NSString *symbol, NSString *identifier) {
@@ -554,16 +607,16 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     CGFloat titleWidth = infoInner.bounds.size.width - 12 - 60;
     UIView *miniCover = box(infoInner, UIView.class, CGRectZero, nil);   // Spotify's own mini cover, unused
     UIView *spacer = box(infoInner, UIView.class, CGRectZero, nil);
-    UIView *titleElement = box(infoInner, UIView.class, CGRectMake(12, 2.33, titleWidth, 43.33), nil);
-    UIView *titleContainer = box(titleElement, UIView.class, titleElement.bounds, nil);
-    titleContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    marquee(titleContainer, CGRectMake(0, 0, titleWidth, 25.33), @"We Are The People - southstar Remix (Extended)", 21,
-            UIColor.whiteColor, @"now-playing-title-label");
-    marquee(titleContainer, CGRectMake(0, 25.33, titleWidth, 18), @"Canon", 13,
-            [UIColor colorWithWhite:1 alpha:0.7], @"now-playing-subtitle-label");
-    for (UIView *clip in titleContainer.subviews) clip.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    UIView *titleElement = box(infoInner, UIView.class, CGRectMake(12, 0, titleWidth, 48), nil);
+    UIView *titleContainer = box(titleElement, MockTrackInfo.class, titleElement.bounds, nil);
+    titleContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    marquee(titleContainer, @"We Are The People - southstar Remix (Extended)", 24, UIColor.whiteColor, @"now-playing-title-label");
+    UIView *badges = box(titleContainer, UIView.class, CGRectZero, @"harness-badges");
+    badges.backgroundColor = [UIColor colorWithWhite:0.7 alpha:1];
+    badges.hidden = YES;
+    marquee(titleContainer, @"Canon", 16, [UIColor colorWithWhite:1 alpha:0.7], @"now-playing-subtitle-label");
     UIView *add = glyphButton(infoInner, CGRectMake(0, 0, 48, 48), @"star", @"Components.UI.AddToButton");
-    NSArray<NSArray *> *sizes = @[@[miniCover, @0, @0], @[spacer, @12, @0], @[titleElement, @-1, @43.33], @[add, @48, @48]];
+    NSArray<NSArray *> *sizes = @[@[miniCover, @0, @0], @[spacer, @12, @0], @[titleElement, @-1, @48], @[add, @48, @48]];
     for (NSArray *size in sizes) {
         [infoInner addArrangedSubview:size[0]];
         if ([size[1] doubleValue] >= 0) [[size[0] widthAnchor] constraintEqualToConstant:[size[1] doubleValue]].active = YES;
@@ -660,6 +713,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     });
     if ([scenario() isEqualToString:@"artwork"]) [self runArtworkChecks];
     else if ([scenario() isEqualToString:@"look"]) [self runLook];
+    else if ([scenario() isEqualToString:@"title"]) [self runTitleChecks];
     else if ([scenario() isEqualToString:@"scroll"]) [self runScrollChecks];
     else if ([scenario() isEqualToString:@"landscape"]) [self runLandscape];
     else if ([scenario() isEqualToString:@"motion"]) [self runMotionChecks];
@@ -2057,6 +2111,80 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         CGFloat inset = CGRectGetMaxX(onScreen(row)) - CGRectGetMidX(onScreen(more));
         check(@"narrower", fabs(inset - 21) < 0.5, [NSString stringWithFormat:@"after one pass the ⋯ is %.1f from the end of the row, %.0f wide", inset, row.bounds.size.width]);
         NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 16 ? @"PASS" : @"FAIL");
+    });
+}
+
+// The title's and the artist's type (PlayerTitle.x) over a mock of Encore's marquee.
+- (void)runTitleChecks {
+    __block NSUInteger right = 0, checks = 0;
+    void (^check)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL ok, NSString *detail) {
+        checks++;
+        if (ok) right++;
+        NSLog(@"[harness] title %@: %@ -- %@", step, detail, ok ? @"ok" : @"WRONG");
+    };
+    typedef _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel Marquee;
+    Marquee *title = (Marquee *)withIdentifier(self.window, @"now-playing-title-label"), *artist = (Marquee *)withIdentifier(self.window, @"now-playing-subtitle-label");
+    UIView *badges = withIdentifier(self.window, @"harness-badges");
+    UIFont *semibold = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], *regular = [UIFont systemFontOfSize:20];
+    CGRect (^onScreen)(UIView *) = ^CGRect(UIView *view) { return [view convertRect:view.bounds toView:nil]; };
+    BOOL (^typed)(Marquee *, UIFont *) = ^BOOL(Marquee *marquee, UIFont *font) {
+        NSDictionary *has = [marquee.label.attributedText attributesAtIndex:0 effectiveRange:NULL];
+        CGFloat wide = ceil([marquee.text sizeWithAttributes:@{NSFontAttributeName: font}].width);
+        return [[has[NSFontAttributeName] fontName] isEqualToString:font.fontName] && [has[NSFontAttributeName] pointSize] == font.pointSize && !has[NSKernAttributeName]
+            && fabs(marquee.label.bounds.size.width - wide) < 1.5 && fabs(marquee.bounds.size.height - 24) < 0.5;
+    };
+    NSString *(^told)(Marquee *) = ^NSString *(Marquee *marquee) {
+        return [NSString stringWithFormat:@"%@ %.0f, its label %.0f wide, %.1f high", marquee.label.font.fontName, marquee.label.font.pointSize, marquee.label.bounds.size.width, marquee.bounds.size.height];
+    };
+    __block CGFloat middle = 0;
+    after(2, ^{
+        check(@"type", typed(title, semibold), told(title));
+        check(@"type", typed(artist, regular), told(artist));
+        title.text = @"Ein anderes Lied";
+        artist.text = @"Two Names, One Line";
+        badges.hidden = NO;
+        [title.superview setNeedsLayout];
+        [title.superview layoutIfNeeded];
+        check(@"new song", typed(title, semibold) && typed(artist, regular), [NSString stringWithFormat:@"%@; %@", told(title), told(artist)]);
+        check(@"new song", fabs(CGRectGetMinY(onScreen(artist)) - CGRectGetMaxY(onScreen(title))) < 0.5, @"the artist stands right under the title");
+
+        title.text = @"ที่นี่ ผู้หญิง ปู่";
+        [title.superview setNeedsLayout];
+        [title.superview layoutIfNeeded];
+        check(@"tall script", title.bounds.size.height > 26 && title.bounds.size.height < 34 && [[title.label.attributedText attribute:NSBaselineOffsetAttributeName atIndex:0 effectiveRange:NULL] doubleValue] >= 1, [NSString stringWithFormat:@"Thai marks get a line %.1f high", title.bounds.size.height]);
+        title.text = @"Ein anderes Lied";
+        [title.superview setNeedsLayout];
+        [title.superview layoutIfNeeded];
+
+        SGRPlayerField().solidBlack = YES;
+        CGFloat r = 0, g = 0, b = 0, a = 0;
+        [[artist.label.attributedText attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL] getRed:&r green:&g blue:&b alpha:&a];
+        check(@"color", r == g && g == b && fabs(r * a - 0.65) < 0.01, [NSString stringWithFormat:@"over black the artist is white at %.2f", r * a]);
+        SGRArtworkField *field = [[SGRArtworkField alloc] initWithFrame:CGRectMake(0, 0, 10, 10)];
+        [field setProvisionalColor:[UIColor colorWithRed:0.35 green:0.17 blue:0.16 alpha:1]];
+        [SGRPlayerArtistColor(field) getRed:&r green:&g blue:&b alpha:&a];
+        check(@"color", r > g + 0.05 && g > 0.8 && a == 0.7, [NSString stringWithFormat:@"over a red cover %.2f %.2f %.2f at %.2f", r, g, b, a]);
+        middle = CGRectGetMidY(CGRectUnion(onScreen(title), onScreen(artist)));
+        SGRPlayerToggleLyrics();
+    });
+    after(4, ^{
+        CGRect t = onScreen(title), l = onScreen(artist), b = onScreen(badges), row = onScreen(title.superview);
+        check(@"small", SGRPlayerLyricsOpen() && fabs(t.size.height - 24 * 0.85) < 0.5 && fabs(l.size.height - 24 * 0.75) < 0.5,
+              [NSString stringWithFormat:@"beside the lyrics' cover the title is %.1f high and the artist %.1f, for 17 and 15 pt", t.size.height, l.size.height]);
+        check(@"small", fabs(CGRectGetMinX(t) - CGRectGetMinX(row)) < 0.5 && fabs(CGRectGetMinX(b) - CGRectGetMinX(row)) < 0.5 && fabs(CGRectGetMinX(l) - CGRectGetMinX(row) - 18 * 0.78) < 0.5 && t.size.width > title.bounds.size.width * 0.86,
+              [NSString stringWithFormat:@"title and badge start at the row's %.1f, the artist %.1f after it", CGRectGetMinX(row), CGRectGetMinX(l) - CGRectGetMinX(row)]);
+        check(@"small", fabs(CGRectGetMinY(l) - CGRectGetMaxY(t)) < 0.5 && fabs(CGRectGetMidY(CGRectUnion(t, l)) - CGRectGetMidY(row)) < 0.5 && fabs(CGRectGetMidY(b) - CGRectGetMidY(l)) < 0.5,
+              @"one under the other, in the middle of the row, the badge level with the artist");
+        title.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+        SGRPlayerPlaceTitle(title, YES);
+        check(@"right to left", fabs(CGRectGetMaxX(onScreen(title)) - CGRectGetMaxX(row)) < 0.5, [NSString stringWithFormat:@"the title ends at the row's end, %.1f", CGRectGetMaxX(row)]);
+        title.semanticContentAttribute = UISemanticContentAttributeUnspecified;
+        SGRPlayerToggleLyrics();
+    });
+    after(6, ^{
+        check(@"back", CGAffineTransformIsIdentity(title.transform) && CGAffineTransformIsIdentity(artist.transform) && CGAffineTransformIsIdentity(badges.transform)
+              && fabs(CGRectGetMidY(CGRectUnion(onScreen(title), onScreen(artist))) - middle) < 0.5, @"full size again, where it was");
+        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 12 ? @"PASS" : @"FAIL");
     });
 }
 
