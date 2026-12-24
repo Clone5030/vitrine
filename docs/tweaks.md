@@ -157,6 +157,17 @@ Shared:
                   followed. No export, import or diagnostics carries ids or drafts. Nothing is sent or retried on
                   its own. Requests are SGSponsorBlockContribute.m, checked by harness/sponsorblock/ against a local
                   mock; never test against a real server.
+    PinOrder/     Hold a pinned item in Your Library and drag it to its place, in the list, the grid or the redesign's row of
+                  covers, under either look and with no switch. The order is kept on the phone, by account, from the
+                  first drag on (`spotifyglass.pinOrder`). Spotify has an order of its own on the account (PinRequest
+                  and MovePinRequest in its core); Vitrine never changes it. The answers to `YourLibraryService`
+                  `StreamAll` are put into the listener's order before Spotify reads them (SGPinOrder.m), so a row is
+                  always the item it opens, and after a drag each list Spotify still listens to gets its last answer
+                  again. A filtered list keeps the same order, and a pin moved in it goes beside the pin it was put
+                  next to. A new pin goes first when Spotify has it above every pin the order knows, last otherwise;
+                  a pin taken away is forgotten. The drag is UIKit's own through Spotify's drag and drop delegate
+                  (PinOrder.x). A hold without a move still opens the ⋯ menu, at the same time as before. VoiceOver
+                  has Move earlier and Move later on each pin. A settings export leaves the order out
     AlbumQueue/   With Spoof Premium on, adds Add to Queue to an album page's header menu when Spotify leaves
                   that row out, under either look. The Creative Work page's template.creativeWork.uri is read
                   by named Swift reflection and checked against the header's menu button; a track menu is

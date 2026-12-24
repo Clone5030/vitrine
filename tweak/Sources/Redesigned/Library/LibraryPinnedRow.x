@@ -6,8 +6,8 @@
 // anything is pinned; the list's own sections take the safe area as their inset reference and it does not) is replaced
 // by one that scrolls sideways. With nothing pinned Spotify makes no such section, so there is no gap.
 //
-// The cells stay Spotify's, so a tap, a hold and the sort order are the list's. A compact tile (id=Shortcut.Card.Home)
-// is a small cover beside its name: it is kept unseen under a card of ours that shows its cover large over its name,
+// The cells stay Spotify's, so a tap, a hold, a drag (Shared/PinOrder) and the sort order are the list's.
+// A compact tile (id=Shortcut.Card.Home) is a small cover beside its name: it is kept unseen under a card of ours that shows its cover large over its name,
 // and sized so that its own cover comes out the card's size, which is the size Spotify loads the picture at.
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"

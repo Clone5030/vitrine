@@ -35,7 +35,7 @@ static UIViewController *libraryPage(void) {
             SGFlagRow(@"Library settings", @"ios-feature-yourlibaryx.library_settings_enabled"),
             SGFlagRow(@"Library Pro", @"ios-feature-yourlibaryx.your_library_pro_enabled"),
         ]),
-    ]) footer:nil];
+    ]) footer:@"To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device."];
 }
 
 UIViewController *SGHomeSettingsPage(void) {

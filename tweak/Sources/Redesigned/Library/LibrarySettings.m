@@ -31,5 +31,5 @@ UIViewController *SGRLibrarySettingsPage(void) {
             chips,
             add,
         ]),
-    ] footer:nil];
+    ] footer:@"To move a pinned item in Your Library, hold it until it lifts, then drag right away. The order stays on this device."];
 }
