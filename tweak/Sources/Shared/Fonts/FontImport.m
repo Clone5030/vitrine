@@ -1,7 +1,7 @@
 // A font family of the user's own for Fonts.x: the .ttf, .otf, .ttc or .otc files of one family picked together in
-// Files are copied into Application Support, registered with Core Text for this process and named by the
-// family name read from them. Like every other font choice it takes over when Spotify starts again, and
-// Fonts.x registers the files again on each launch.
+// Files are copied into Application Support and named by the family name read from them. Their faces are made from the
+// files, never looked up by name: a file can carry a name that iOS or Spotify already uses. Like every other font choice
+// it takes over when Spotify starts again.
 #import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
@@ -15,15 +15,15 @@ static NSURL *fontFolder(void) {
     return [[support URLByAppendingPathComponent:@"Vitrine" isDirectory:YES] URLByAppendingPathComponent:@"Font" isDirectory:YES];
 }
 
-// The family name of every face in the file, "" for a face without one; empty when Core Text finds no font. A
-// collection gives one per face.
+// Every face in the file, more than one in a collection or a variable font; empty when Core Text finds no font.
+static NSArray<UIFontDescriptor *> *facesIn(NSURL *url) {
+    return CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url)) ?: @[];
+}
+
+// The family name of every face in the file; a font with no name inside goes by its file's.
 static NSArray<NSString *> *familiesIn(NSURL *url) {
-    NSArray *faces = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url));
     NSMutableArray<NSString *> *names = [NSMutableArray array];
-    for (id face in faces) {
-        NSString *name = CFBridgingRelease(CTFontDescriptorCopyAttribute((__bridge CTFontDescriptorRef)face, kCTFontFamilyNameAttribute));
-        [names addObject:name ?: @""];
-    }
+    for (UIFontDescriptor *face in facesIn(url)) [names addObject:[face objectForKey:UIFontDescriptorFamilyAttribute] ?: url.lastPathComponent.stringByDeletingPathExtension];
     return names;
 }
 
@@ -61,44 +61,52 @@ static NSString *importedFamily(void) {
     return storedFiles().count ? [NSUserDefaults.standardUserDefaults stringForKey:SGKeyAppFontName] : nil;
 }
 
-// A face iOS already carries under the same name (Chalkduster, say) is refused as a duplicate and is there
-// all the same, so what counts is whether the family has faces afterward.
-static BOOL registerFiles(NSArray<NSURL *> *urls, NSString *family) {
-    for (NSURL *url in urls) {
-        CFErrorRef error = NULL;
-        if (!CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, &error)) {
-            NSError *failure = CFBridgingRelease(error);
-            SGLog(@"fonts: a .%@ file not registered: %@ %ld", url.pathExtension, failure.domain, (long)failure.code);
-        }
-    }
-    return family && [UIFont fontNamesForFamilyName:family].count;
+NSArray<UIFontDescriptor *> *SGCustomFontFaces(void) {
+    NSMutableArray<UIFontDescriptor *> *faces = [NSMutableArray array];
+    for (NSURL *url in storedFiles()) [faces addObjectsFromArray:facesIn(url)];
+    return faces;
 }
 
-static void unregisterFiles(NSArray<NSURL *> *urls) {
-    for (NSURL *url in urls) CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, NULL);
+UIFontDescriptor *SGFontFaceNearest(NSArray<UIFontDescriptor *> *faces, UIFontWeight weight) {
+    UIFontDescriptor *nearest = nil;
+    double least = INFINITY;
+    for (UIFontDescriptor *face in faces) {
+        NSDictionary *traits = [face objectForKey:UIFontDescriptorTraitsAttribute];
+        NSDictionary *axes = [face objectForKey:(__bridge NSString *)kCTFontVariationAttribute];
+        // In this order: upright, neither condensed nor extended (a variable font says so only by its 'wdth' axis), near in
+        // weight. A variable font's plain face varies no axis, so it wins among faces of one weight.
+        double off = 1000 * ([traits[UIFontSlantTrait] doubleValue] != 0) + 100 * (fabs([traits[UIFontWidthTrait] doubleValue]) + (axes[@(0x77647468)] != nil))
+            + fabs([traits[UIFontWeightTrait] doubleValue] - weight) + 0.001 * axes.count;
+        if (off >= least) continue;
+        least = off;
+        nearest = face;
+    }
+    return nearest;
+}
+
+void SGRegisterCustomFont(NSSet<NSString *> *taken) {
+    for (NSURL *url in storedFiles()) {
+        if ([taken intersectsSet:[NSSet setWithArray:[facesIn(url) valueForKey:@"postscriptName"]]]) continue;
+        CFErrorRef error = NULL;
+        if (CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, &error)) continue;
+        NSError *failure = CFBridgingRelease(error);
+        SGLog(@"fonts: a .%@ file not registered: %@ %ld", url.pathExtension, failure.domain, (long)failure.code);
+    }
 }
 
 static void deleteFiles(NSArray<NSURL *> *urls) {
     for (NSURL *url in urls) [NSFileManager.defaultManager removeItemAtURL:url error:nil];
 }
 
-// Files that are gone are skipped.
-NSString *SGRegisterCustomFont(void) {
-    NSString *family = importedFamily();
-    return registerFiles(storedFiles(), family) ? family : nil;
-}
-
 static void removeImported(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-    NSArray<NSURL *> *stored = storedFiles();
-    unregisterFiles(stored);
-    deleteFiles(stored);
+    deleteFiles(storedFiles());
     for (NSString *key in @[SGKeyAppFontFiles, SGKeyAppFontName]) [store removeObjectForKey:key];
     if (SGAppFontChosen() == SGAppFontCustom) SGSetInt(SGKeyAppFont, SGAppFontSpotify);
 }
 
-// The new files are put beside the ones in use, which are deleted only once Core Text has taken the new ones: an import
-// that fails at any step leaves the font as it was.
+// The new files are put beside the ones in use, which are deleted only once all the new ones are there: an import that
+// fails at any step leaves the font as it was.
 static void import(NSArray<NSURL *> *picked) {
     NSMutableArray<NSURL *> *scoped = [NSMutableArray array];
     NSMutableArray<NSString *> *families = [NSMutableArray array];
@@ -126,24 +134,18 @@ static void import(NSArray<NSURL *> *picked) {
     }
     for (NSURL *url in scoped) [url stopAccessingSecurityScopedResource];
     if (family && copied.count == picked.count) {
-        // The old faces are out of the way for the moment: Core Text refuses a second face of the same name, and the
-        // family would count as there by them alone.
         NSArray<NSURL *> *old = storedFiles();
-        unregisterFiles(old);
-        if (registerFiles(copied, family)) {
-            NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-            [store setObject:[copied valueForKey:@"lastPathComponent"] forKey:SGKeyAppFontFiles];
-            [store setObject:family forKey:SGKeyAppFontName];
-            SGSetInt(SGKeyAppFont, SGAppFontCustom);
-            deleteFiles(old);
-            return;
-        }
-        unregisterFiles(copied);
-        SGRegisterCustomFont();
+        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+        [store setObject:[copied valueForKey:@"lastPathComponent"] forKey:SGKeyAppFontFiles];
+        [store setObject:family forKey:SGKeyAppFontName];
+        SGSetInt(SGKeyAppFont, SGAppFontCustom);
+        deleteFiles(old);
+        return;
     }
     deleteFiles(copied);
-    SGShowNotice(nil, SGL(@"Font not imported"), SGL(fonts && !family ? @"These files are more than one family. Pick the files of one family together."
-                                                                    : @"Choose valid .ttf, .otf, .ttc or .otc font files."));
+    SGShowNotice(nil, SGL(@"Font not imported"), SGL(!fonts ? @"iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file."
+        : !family ? @"These files are more than one family. Pick the files of one family together."
+        : @"The font could not be saved. Free some space on this device and add it again."));
 }
 
 @interface SGFontPicker : NSObject <UIDocumentPickerDelegate>
@@ -174,6 +176,10 @@ static void pickFont(void (^done)(void)) {
 
 #pragma mark - the page
 
+static UIFont *fontFrom(UIFontDescriptor *descriptor, CGFloat size) {
+    return CFBridgingRelease(CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)descriptor, size, NULL));
+}
+
 // Each choice is drawn in its own font. Core Text makes it, so the font chosen now (Fonts.x hooks UIFont) does
 // not dress every row in itself.
 static UIFont *previewFont(NSString *nameOrFamily, BOOL family, CGFloat size) {
@@ -195,7 +201,7 @@ static UIFont *builtInFont(SGAppFont choice, CGFloat size) {
         : choice == SGAppFontSerif ? UIFontDescriptorSystemDesignSerif
         : choice == SGAppFontMono ? UIFontDescriptorSystemDesignMonospaced : UIFontDescriptorSystemDesignDefault;
     UIFontDescriptor *descriptor = [system fontDescriptorWithDesign:design] ?: system;
-    return (__bridge_transfer UIFont *)CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)descriptor, size, NULL);
+    return fontFrom(descriptor, size);
 }
 
 static NSString *chosenLabel(void) {
@@ -222,6 +228,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 
 @implementation SGFontPage {
     NSArray<NSString *> *_families;
+    NSArray<UIFontDescriptor *> *_own;   // the imported family's faces
     UIView *_footer;
 }
 
@@ -229,13 +236,13 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = SGL(@"Font");
     _families = SGAppFontFamilies();
-    SGRegisterCustomFont();   // so the imported family can be drawn here, whichever font is chosen
+    _own = SGCustomFontFaces();
     return self;
 }
 
 // A one-face import says why bold comes out regular; otherwise the note says how to bring the bold along.
 - (void)refreshFooter {
-    NSString *own = SGL(self.styleCount == 1
+    NSString *own = SGL(_own.count == 1
         ? @"A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold."
         : @"A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.");
     // Each part is looked up by itself: the tables have no line for the two joined.
@@ -264,17 +271,13 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
 }
 
 - (void)refresh {
+    _own = SGCustomFontFaces();
     [self refreshFooter];
     [self.tableView reloadData];
 }
 
 - (NSString *)importedName {
     return importedFamily();
-}
-
-- (NSUInteger)styleCount {
-    NSString *name = self.importedName;
-    return name ? [UIFont fontNamesForFamilyName:name].count : 0;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
@@ -313,9 +316,10 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
         selected = chosen == SGAppFontFamily && [title isEqualToString:[store stringForKey:SGKeyAppFontFamily]];
     } else if (path.row == 0 && self.importedName.length) {
         title = self.importedName;
-        font = previewFont(title, YES, size);
+        UIFontDescriptor *plain = SGFontFaceNearest(_own, UIFontWeightRegular);
+        font = plain ? fontFrom(plain, size) : nil;
         selected = chosen == SGAppFontCustom;
-        subtitle = [NSString stringWithFormat:SGL(self.styleCount == 1 ? @"%lu style" : @"%lu styles"), (unsigned long)self.styleCount];
+        subtitle = [NSString stringWithFormat:SGL(_own.count == 1 ? @"%lu style" : @"%lu styles"), (unsigned long)_own.count];
     } else {
         SGFillActionCell(cell, SGL(@"Add a font file"), nil, NO);
         return cell;

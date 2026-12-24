@@ -224,9 +224,8 @@ static NSInteger hex(NSString *text) {
                 NSLog(@"[harness] stored %@ = %@", key, [all[key] isKindOfClass:NSNumber.class] && [all[key] integerValue] >= 0 ? [NSString stringWithFormat:@"%06lX", (long)[all[key] integerValue]] : all[key]);
         }
         NSLog(@"[harness] in effect: native #%06lX, redesign #%06lX", (long)SGAccentRGB(), (long)SGRAccentRGB());
-        // What Fonts.x's launch would get: the file registered again, and a font made from its name.
-        NSString *name = SGRegisterCustomFont();
-        NSLog(@"[harness] the launch registers %@, which makes %@", name, name ? [UIFont fontWithName:name size:13] : nil);
+        // What Fonts.x's launch would get.
+        NSLog(@"[harness] the launch finds %@", [SGCustomFontFaces() valueForKey:@"postscriptName"]);
         for (NSInteger section = 0; section < table.numberOfSections; section++) {
             NSMutableArray<NSString *> *rows = [NSMutableArray array];
             for (NSInteger row = 0; row < [table numberOfRowsInSection:section]; row++) {

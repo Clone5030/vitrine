@@ -38,7 +38,7 @@ ring round On. Seen on 2026-12-22, iPhone 17 on iOS 27.0.
 stored reads Spotify (native) or Custom #37F200 (redesign); Custom → Spotify → Custom brings #123456 back; the sheet's
 close keeps the color, its checkmark stores it as Custom; a text file named .ttf is refused with nothing stored;
 Chalkduster.ttf (a face iOS already has) and then a Noto .otf import, the second replacing the first, and a deleted
-file registers nothing.
+file leaves no face.
 
 What it does not cover: a finger on the pull-down (UIKit opens it only from a touch), the document picker itself,
-and Fonts.x's hooks, which only Spotify can show.
+and Fonts.x's hooks, which `harness/fonts/check.sh` runs.

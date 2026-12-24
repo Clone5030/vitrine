@@ -24,9 +24,13 @@ typedef NS_ENUM(NSInteger, SGAppFont) {
 SGAppFont SGAppFontChosen(void);
 NSArray<NSString *> *SGAppFontNames(void);   // the five built in, by SGAppFont
 NSArray<NSString *> *SGAppFontFamilies(void);   // More fonts: the families this iPhone has of a fixed few
-// Registers the imported files with Core Text for this process and answers the family name, or nil when no
-// file is left or Core Text will not take them.
-NSString *SGRegisterCustomFont(void);
+// The faces in the imported files, each tied to its file; empty when no file is left.
+NSArray<UIFontDescriptor *> *SGCustomFontFaces(void);
+// The upright face of normal width nearest the weight, so an italic or a condensed file never stands in for plain text.
+UIFontDescriptor *SGFontFaceNearest(NSArray<UIFontDescriptor *> *faces, UIFontWeight weight);
+// Makes the imported fonts known by name for this process, for code that makes a font again from its name. A file with a face
+// named in taken is left out: Spotify registers its own fonts after this, and ends the app when it finds a name in use.
+void SGRegisterCustomFont(NSSet<NSString *> *taken);
 // The family name the faces share, or nil when they differ, one has none, or there are none.
 NSString *SGFontSingleFamily(NSArray<NSString *> *names);
 
