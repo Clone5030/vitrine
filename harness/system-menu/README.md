@@ -21,7 +21,7 @@ or `FAIL` lines, then `done`. A pick, or opening a submenu, goes through the men
 selection (`_UIContextMenuView`'s `_handleSelectionForElement:`), the harness's only private call; the mod's own
 lines (`SGLog`) go to the unified log.
 
-Every scenario but `timing` first checks the top level: the menu is on screen (within 1 s, the simulator's
+Every scenario but `timing` and the songs' first checks the top level: the menu is on screen (within 1 s, the simulator's
 first menu of a launch being slow), the mod's ⋯ takes touches, the quick row (Share, Add to Playlist, Add to
 Queue), Speed, Pitch & Reverb, Show Animated Artwork and More are in it and none of Spotify's other rows are;
 then that Spotify's ⋯ action ran once, from code, after the menu was up, that Speed and pitch was told the
@@ -52,6 +52,13 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `again`: Go to album is picked and the ⋯ touched again 0.7 s later, while the pick is still held: the menu opens and
   stays, and the next touch opens it too (UIKit's menu was taken for the picked row's page, after which nothing could
   be presented).
+- `song`: two songs of an album, each an Encore ListRow with Spotify's ⋯ under their class names. Two fingers on both ask
+  for the first one's sheet alone; its menu opens with its rows and lights its row. The second song's then opens at
+  once on the stored rows, and Go to album, picked before its own rows are in, waits for them and acts on that song.
+- `songquick`: 40 taps on the two, 0.12 s apart: no sheet of Spotify's is left, and the next tap opens its song's menu;
+  a pick made after a few more quick menus still reaches Spotify's row.
+- `songdouble`: a second tap 0.1 to 0.4 s after the first, at the same place, where the menu now is: it picks no row.
+- `songnever`: the rows never come: the row is lit while the menu waits, then Spotify's own sheet is shown.
 - `credits`: View song credits presents a sheet of its own that is no menu and that is empty once it has been taken down:
   the first pick shows it with what it holds; closed, the hidden sheet goes and the mod's window is back under the app's.
 - `creditslate`: the same with the card taken down first and the page 0.9 s later, as Spotify does on a busy phone: the

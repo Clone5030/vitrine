@@ -289,6 +289,18 @@ static NSTimeInterval sg_rowsAfter;
 @class SGHarnessPlayer;
 static SGHarnessPlayer *sg_player;
 
+// The songs of an album (`song`, `songquick`, `songnever`): Encore's list row with Spotify's ⋯ in it, both under Spotify's
+// class names, which the mod's button goes over with no call from the page.
+static BOOL songRun(void) { return is(@"song") || is(@"songquick") || is(@"songnever") || is(@"songdouble"); }
+@interface _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow : UIControl
+@end
+@implementation _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
+@end
+@interface _TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton : UIButton
+@end
+@implementation _TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton
+@end
+
 @interface _TtC24ContextMenu_InternalImpl25ContextMenuViewController : UIViewController <UITableViewDataSource>
 @property (nonatomic, strong) UITableView *table;
 @property (nonatomic) BOOL loaded, sleepOptions;
@@ -301,6 +313,9 @@ static SGHarnessPlayer *sg_player;
 @property (nonatomic) NSUInteger arrowTaps, frontDowns, frontUps, frontCancels;
 @property (nonatomic, weak) UINavigationController *sheet;
 @property (nonatomic, weak) UIViewController *sleepSheet;
+@property (nonatomic, copy) NSArray<UIButton *> *songs;
+// The song whose ⋯ Spotify's sheet was last asked for by, 1 and up.
+@property (nonatomic) NSInteger song;
 - (void)presentSleepOptions;
 @end
 
@@ -513,6 +528,7 @@ static void pick(NSString *title) {
     self.more = [self headerButton:@"ellipsis" at:342 identifier:@"Context menu" label:@"More options"];
     [self.more addTarget:self action:@selector(moreTapped) forControlEvents:UIControlEventTouchUpInside];
     SGRPlayerMenuWatch(self.more);
+    if (songRun()) [self addSongs];
     // The press PlayerHeader.x's glyph dims by: down, and up or drag out (not the cancel UIKit sends as the
     // menu comes up, which the mod's button turns into a touch up outside once the menu ends).
     [self.front addTarget:self action:@selector(frontDown) forControlEvents:UIControlEventTouchDown];
@@ -540,6 +556,156 @@ static void pick(NSString *title) {
     [button insertSubview:circle atIndex:0];
     [self.header addSubview:button];
     return button;
+}
+
+// Two songs and, under them, a ⋯ that is in no row.
+- (void)addSongs {
+    NSMutableArray<UIButton *> *songs = [NSMutableArray array];
+    for (NSInteger i = 0; i < 3; i++) {
+        UIView *row = i < 2 ? [_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow new] : [UIView new];
+        row.frame = CGRectMake(0, 500 + 64 * i, 402, 64);
+        [self.view addSubview:row];
+        UIButton *more = [_TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton buttonWithType:UIButtonTypeCustom];
+        [more setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
+        more.frame = CGRectMake(346, 8, 48, 48);
+        more.tag = i + 1;
+        more.accessibilityIdentifier = @"Components.UI.ContextMenuButton";
+        more.accessibilityLabel = @"More options";
+        [more addTarget:self action:@selector(songTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [row addSubview:more];
+        [songs addObject:more];
+    }
+    self.songs = songs;
+}
+
+- (void)songTapped:(UIButton *)more {
+    self.song = more.tag;
+    [self moreTapped];
+}
+
+- (UIButton *)frontOf:(UIView *)button {
+    for (UIView *view in button.subviews) if ([NSStringFromClass(view.class) isEqualToString:@"SGR26MenuFront"]) return (UIButton *)view;
+    return nil;
+}
+
+// Whether the row of song `i` has the light surface behind what it holds, on or on its way in.
+- (BOOL)lit:(NSInteger)i {
+    UIView *first = self.songs[i].superview.subviews.firstObject;
+    return first != self.songs[i] && first.alpha > 0;
+}
+
+- (void)closeMenuThen:(dispatch_block_t)then {
+    for (UIButton *song in self.songs) {
+        for (UIView *view in song.subviews) if ([view isKindOfClass:UIButton.class]) [((UIButton *)view).contextMenuInteraction dismissMenu];
+    }
+    waitFor(^BOOL { return !openMenu() && self.sheetGone; }, 4, ^{ after(0.5, then); });
+}
+
+// Three menus opened faster than their sheets come and go (each other tap closes one), then a pick in the last one.
+- (void)pickAfterQuickMenus:(dispatch_block_t)finish {
+    sg_selected = nil;
+    for (int i = 0; i < 5; i++) after(0.12 * i, ^{ SGHarnessTap(self.view.window, [self.songs[0] convertPoint:CGPointMake(24, 24) toView:nil]); });
+    after(0.12 * 4 + 1.5, ^{
+        check(openMenu() != nil, @"the last of three quick menus is up");
+        pick(@"Go to album");
+        [self gone:@"picked Go to album in it" selected:@"Go to album" from:CACurrentMediaTime() finish:finish];
+    });
+}
+
+// A second tap `gap` seconds after the one that opened the menu, at the same place, for each gap: the menu opens over its ⋯,
+// so the tap can land on one of its rows.
+- (void)doubleTap:(NSArray<NSNumber *> *)gaps then:(dispatch_block_t)then {
+    if (!gaps.count) {
+        then();
+        return;
+    }
+    sg_selected = nil;
+    CGPoint at = [self.songs[1] convertPoint:CGPointMake(24, 24) toView:nil];
+    SGHarnessTap(self.view.window, at);
+    after(gaps.firstObject.doubleValue, ^{ SGHarnessTap(self.view.window, at); });
+    after(gaps.firstObject.doubleValue + 1.5, ^{
+        check(!sg_selected, [NSString stringWithFormat:@"a second tap %@ s after the first picks nothing (%@)", gaps.firstObject, sg_selected]);
+        [self closeMenuThen:^{ [self doubleTap:[gaps subarrayWithRange:NSMakeRange(1, gaps.count - 1)] then:then]; }];
+    });
+}
+
+- (void)runSongs:(dispatch_block_t)finish {
+    UIButton *one = self.songs[0], *two = self.songs[1];
+    if (is(@"songdouble")) {
+        [self touch:two];
+        after(1.5, ^{ [self closeMenuThen:^{ [self doubleTap:@[@0.1, @0.15, @0.2, @0.3, @0.4] then:finish]; }]; });
+        return;
+    }
+    if (is(@"songnever")) {
+        [self touch:one];
+        after(0.5, ^{
+            check([self lit:0] && !openMenu(), @"the row is lit while the menu waits for Spotify's rows");
+            waitFor(^BOOL { return self.sheetShown; }, 4, ^{
+                check(self.sheetShown && !openMenu(), @"with no rows, Spotify's own sheet is shown");
+                after(0.4, ^{
+                    check(![self lit:0], @"and the row is no longer lit");
+                    finish();
+                });
+            });
+        });
+        return;
+    }
+    if (is(@"songquick")) {
+        for (int i = 0; i < 40; i++) after(0.12 * i, ^{ SGHarnessTap(self.view.window, [self.songs[i % 2] convertPoint:CGPointMake(24, 24) toView:nil]); });
+        after(0.12 * 40 + 3, ^{
+            NSLog(@"[harness] after 40 quick taps on two songs: menu %@, Spotify's ⋯ asked %lu times", openMenu() ? @"up" : @"down", (unsigned long)sg_spotifyTaps);
+            check(!self.sheetShown, @"no sheet of Spotify's was left on screen");
+            check(!sg_selected, [NSString stringWithFormat:@"no tap picked a row (%@)", sg_selected]);
+            [self closeMenuThen:^{
+                check(self.sheetGone, @"once the menu is closed no hidden sheet is left");
+                check(![self lit:0] && ![self lit:1], [NSString stringWithFormat:@"and no lit row (%d %d)", [self lit:0], [self lit:1]]);
+                [self touch:two];
+                waitFor(^BOOL { return openMenu() != nil; }, 3, ^{
+                    after(0.5, ^{
+                        check(openMenu() != nil && self.song == 2, [NSString stringWithFormat:@"the next tap opens the menu of its own song (%ld)", (long)self.song]);
+                        [self closeMenuThen:^{ [self pickAfterQuickMenus:finish]; }];
+                    });
+                });
+            }];
+        });
+        return;
+    }
+    check([self frontOf:one] && [self frontOf:two] && ![self frontOf:self.songs[2]], @"the mod's ⋯ is over the ⋯ of both songs, and not over one that is in no row");
+    check([[self frontOf:one].accessibilityLabel isEqualToString:@"More options"], @"VoiceOver reaches it with the ⋯'s own label");
+    // Two fingers on two songs, nothing stored yet: only one of them gets a menu, and it is that song's.
+    [self touch:one];
+    [self touch:two];
+    waitFor(^BOOL { return openMenu() != nil; }, 3, ^{
+        after(0.5, ^{
+            check(menuShows(@"Go to album"), @"the first menu opens with Spotify's rows");
+            check(sg_spotifyTaps == 1 && self.song == 1, [NSString stringWithFormat:@"Spotify was asked for one sheet, the first song's (%lu, song %ld)", (unsigned long)sg_spotifyTaps, (long)self.song]);
+            check([self lit:0] && ![self lit:1], @"its row is lit, the other is not");
+            check(self.sheet && !self.sheetShown, @"Spotify's sheet is there, unseen");
+            [self closeMenuThen:^{
+                check(![self lit:0] && self.sheetGone, @"closed: the row is no longer lit and the hidden sheet is gone");
+                sg_rowsHeld = YES;
+                CFTimeInterval tapped = CACurrentMediaTime();
+                [self touch:two];
+                waitFor(^BOOL { return openMenu() != nil; }, 3, ^{
+                    CFTimeInterval took = CACurrentMediaTime() - tapped;
+                    check(openMenu() && took < 0.5 && menuShows(@"Go to album"), [NSString stringWithFormat:@"the next song's menu is up %.0f ms after the touch, with the rows of the one before", took * 1000]);
+                    check([self lit:1] && ![self lit:0], @"the second row is lit");
+                    after(0.6, ^{
+                        pick(@"Go to album");
+                        after(0.5, ^{
+                            check(!sg_selected, @"a pick waits for the song's own rows");
+                            [self.mockSheet giveRows];
+                            [self gone:@"picked Go to album" selected:@"Go to album" from:CACurrentMediaTime() finish:^{
+                                check(self.song == 2, @"and it was the second song's");
+                                check(![self lit:1], @"its row is no longer lit");
+                                finish();
+                            }];
+                        });
+                    });
+                });
+            }];
+        });
+    });
 }
 
 - (void)arrowTapped {
@@ -657,10 +823,14 @@ static NSArray<NSString *> *quickTitles(void) {
         NSLog(@"[harness] done");
         exit(0);
     };
-    sg_rowsHeld = is(@"loading") || is(@"quick") || is(@"quicklate") || is(@"podcast") || is(@"stored");
-    sg_rowsNever = is(@"quicklate");
+    sg_rowsHeld = is(@"loading") || is(@"quick") || is(@"quicklate") || is(@"podcast") || is(@"stored") || is(@"songnever");
+    sg_rowsNever = is(@"quicklate") || is(@"songnever");
     sg_rowsAfter = is(@"quick") ? 1.2 : is(@"loading") || is(@"podcast") ? 1.5 : 0;
 
+    if (songRun()) {
+        [self runSongs:finish];
+        return;
+    }
     if ([run isEqualToString:@"arrow"]) {
         // The header's other button keeps its own touches: a finger on the down arrow runs Spotify's action and
         // opens no menu; one on the ⋯ then reaches the mod's button, whose touch down opens the menu.

@@ -597,7 +597,12 @@ void SGRPinnedMoreSpend(void) {
 @end
 
 void SGRPinnedMoreNoteTap(UIView *button) {
-    if (![button isKindOfClass:SGRMirrorButton.class]) return;
+    if (![button isKindOfClass:SGRMirrorButton.class]) {
+        // A song's ⋯: the page last noted would put its own rows (Sort, Mix, Translate) in the song's menu.
+        sg_morePage = nil;
+        sg_moreButton = nil;
+        return;
+    }
     sg_morePage = button.superview;
     sg_moreButton = (SGRMirrorButton *)button;
     sg_moreTappedAt = CACurrentMediaTime();

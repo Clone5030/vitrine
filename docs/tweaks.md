@@ -1127,6 +1127,13 @@ Redesigned:
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
                   glyphs, enabled states and actions. The player's menu opens immediately and fills More from
                   cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  From iOS 26 the ⋯ of a song or an episode in a list (albums, playlists, artists, shows, Search) opens the same
+                  menu, and its row is lit while it is up, or its whole card where the row sits in one. The songs of a page have
+                  the same rows, so the menu opens at the touch on those of the song before and takes its own 0.25 s later (9.2.10
+                  and 9.1.90, simulator); the first menu of a kind of page waits for them. A pick waits for the song's own rows. While
+                  one song's sheet is on its way, another song's ⋯ does nothing, or that sheet would be taken for its. If the
+                  rows never come, Spotify's sheet is shown after 3 s. Queue rows have no ⋯. The menu
+                  comes up over the ⋯, so a pick counts only 0.5 s after that: a second quick tap closes the menu.
                   A pick finds its row in the sheet again by title and identifier, and shows Spotify's sheet if the row is
                   gone. A menu says that its options did not load when the sheet has no rows after 4 s.
                   Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
