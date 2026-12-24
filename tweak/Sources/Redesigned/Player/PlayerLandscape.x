@@ -352,14 +352,19 @@ static id<SPTPlayer> player(void) {
     button.center = CGPointMake(round(x), y);
 }
 
-// The glyphs stand on the column's two edges, the 44pt squares they are touched in past them.
+// The glyphs stand on the column's two edges, the 44pt squares they are touched in past them. In a right to left language
+// ⋯ and + are on the left, as in the upright player.
 - (void)placeHead:(CGFloat)middle left:(CGFloat)left right:(CGFloat)right {
-    [self placeButton:_more x:right - kMoreSize / 2 y:middle];
-    [self placeButton:_add x:right - kMoreSize / 2 - kHeadGap y:middle];
+    BOOL rtl = SGRRightToLeft(self.view);
+    CGFloat end = rtl ? left + kMoreSize / 2 : right - kMoreSize / 2;
+    [self placeButton:_more x:end y:middle];
+    [self placeButton:_add x:rtl ? end + kHeadGap : end - kHeadGap y:middle];
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
-    CGFloat textWidth = CGRectGetMinX(_add.hidden ? _more.frame : _add.frame) - left, textTop = round(middle - (titleHeight + artistHeight) / 2);
-    _title.frame = CGRectMake(left, textTop, textWidth, titleHeight);
-    _artist.frame = CGRectMake(left, textTop + titleHeight, textWidth, artistHeight);
+    CGRect beside = (_add.hidden ? _more : _add).frame;
+    CGFloat textLeft = rtl ? CGRectGetMaxX(beside) : left, textWidth = (rtl ? right : CGRectGetMinX(beside)) - textLeft;
+    CGFloat textTop = round(middle - (titleHeight + artistHeight) / 2);
+    _title.frame = CGRectMake(textLeft, textTop, textWidth, titleHeight);
+    _artist.frame = CGRectMake(textLeft, textTop + titleHeight, textWidth, artistHeight);
 }
 
 - (void)placeBar:(CGFloat)y left:(CGFloat)left right:(CGFloat)right {

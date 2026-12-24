@@ -1210,7 +1210,8 @@ Redesigned:
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field
-                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). Beside it are
+                  toward the controls (PlayerLandscapeCover.m, one gradient mask, no blur). In a right to
+                  left language ⋯ and + are on the left of the title, as upright. Beside it are
                   the title, the progress bar (PlayerScrubber.m), the controls and the volume, or the lyrics in their
                   place. It opens as the phone turns with the player open, or as the player opens on a phone already
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
@@ -1473,7 +1474,7 @@ Redesigned:
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
                   AlbumRows.x reads those once a row has them). The title and the line under it are as close as in
                   a playlist (RowLines.x, artist pages too). At the accessibility text sizes the row's ⋯ is at the end of the row
-                  (SGRRowPlaceMore, artist pages too). With the Albums page's Play counts switch on (off until
+                  (SGRRowPlaceMore, artist and playlist pages too). With the Albums page's Play counts switch on (off until
                   switched on), that second line has how often the track was played on Spotify, before the artists where
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
                   and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
@@ -1494,7 +1495,10 @@ Redesigned:
                   they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
                   choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
                   most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen. The page rests with
-                  Spotify's find row hidden over it, and on an iPhone Duo with it in view (aboveHeader). Spotify loads it small, so the large one is asked for by the
+                  Spotify's find row hidden over it, and on an iPhone Duo open flat or closed with it in view (aboveHeader). A Duo turned
+                  ends on the new rest if the page was at the old one (AlbumHeader.x, on Spotify's PCFFTabLayoutViewController). The line under
+                  the title is put together from Spotify's labels, which it breaks over lines at the accessibility text
+                  sizes (metadataText). Spotify loads the cover small, so the large one is asked for by the
                   show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
                   trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
                   a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by

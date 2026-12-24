@@ -75,7 +75,7 @@ NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming);
 // The text from where the row's artists start to `end`, both in the row's coordinates. The label stays on the row and is
 // hidden to take the count off again.
 UIView *SGRAlbumLayCount(UIView *row, UILabel *artists, NSString *text, CGFloat end);
-// AlbumRows.x. Puts a track row's ⋯ at the trailing edge at the accessibility text sizes, on an artist's page too. `title` is
+// AlbumRows.x. Puts a track row's ⋯ at the trailing edge at the accessibility text sizes, on an artist's and a playlist's page too. `title` is
 // a view in the row that ⋯ is not in.
 void SGRRowPlaceMore(UIView *row, UIView *title);
 

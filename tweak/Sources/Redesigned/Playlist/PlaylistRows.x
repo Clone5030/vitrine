@@ -24,6 +24,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
+#import "Redesigned/Album/Album.h"
 
 // Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears the
 // page margin.
@@ -31,7 +32,7 @@ static const CGFloat kHairlineGap = 12;
 
 static const CGFloat kRowPadding = 4;
 
-static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey;
+static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleKey, kLineKey;
 // Whether the action row closes up, as of launch.
 static BOOL sCollapsesActions;
 
@@ -105,6 +106,10 @@ static BOOL applyRow(UIView *cell) {
         UILabel *label = (UILabel *)v;
         if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
+
+    // A new row has no size in its views before the pass.
+    if (UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory)) [SGCellContent(cell) layoutIfNeeded];
+    SGRRowPlaceMore(row, identified(row, @"Track.Row.Content.Title", &kTitleKey));
 
     SGRTintPlayingRow(row, SGRPlaylistFieldColor(cell));
     applyHairline(row, cell, leading);
