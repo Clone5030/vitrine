@@ -1514,6 +1514,7 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
         [titles removeAllObjects];
         for (NSMutableSet *set in @[sizes, lines, alphas]) [set removeAllObjects];
         SGRPlayerToggleLyrics();
+        [CATransaction flush];   // or a look before Core Animation has the change still finds the title where it was
         looking = YES;
     };
     void (^judge)(NSString *, NSUInteger) = ^(NSString *step, NSUInteger places) {

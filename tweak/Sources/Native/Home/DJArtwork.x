@@ -62,19 +62,7 @@ static void SGDJLoadFromDiskOrNetwork(void) {
 static void SGDJDraw(UIView *holder) {
     UIView *row = SGDJArtworkEnclosingCard(holder);
     UIImageView *overlay = objc_getAssociatedObject(holder, &SGDJOverlayKey);
-    BOOL confirmed = row && SGDJArtworkIsConfirmedCard(row);
-    BOOL retry = NO;
-    BOOL placeholderFallback = !confirmed && row && SGDJArtworkNeedsPlaceholder(row, holder, &retry);
-    if (retry) {
-        // Give Spotify's own artwork loader time to finish. A custom playlist
-        // named DJ keeps its normal image if one arrives during this interval.
-        __weak UIView *weakHolder = holder;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.85 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            UIView *current = weakHolder;
-            if (current.window) SGDJDraw(current);
-        });
-    }
-    if (!confirmed && !placeholderFallback) {
+    if (!row || !SGDJArtworkIsConfirmedCard(row)) {
         [overlay removeFromSuperview];
         // A reused Spotify cell must not retain the previous DJ overlay.
         if (overlay) objc_setAssociatedObject(holder, &SGDJOverlayKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

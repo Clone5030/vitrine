@@ -86,6 +86,15 @@ static void runChecks(UIViewController *page) {
                @"Adjust style opens the sheet");
         NSArray<UISlider *> *sliders = find(sheet.tableView, UISlider.class);
         expect(sliders.count == 5, [NSString stringWithFormat:@"the sheet has five sliders (%lu)", (unsigned long)sliders.count]);
+        // Each slider's mark is where Apple Music's preset has it.
+        SGRLyricsLook theirs = SGRLyricsLookPreset(0);
+        NSArray<NSNumber *> *marks = @[@(theirs.size), @(theirs.spacing), @(theirs.blur), @(theirs.glow), @(theirs.wave)];
+        NSMutableArray *marked = [NSMutableArray array];
+        for (NSInteger i = 0; i < (NSInteger)marks.count; i++) {
+            UITableViewCell *cell = [sheet.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:i inSection:0]];
+            [marked addObject:[[cell valueForKey:@"row"] valueForKey:@"neutral"] ?: NSNull.null];
+        }
+        expect([marked isEqualToArray:marks], [NSString stringWithFormat:@"the marks are Apple Music's (%@)", [marked componentsJoinedByString:@", "]]);
         UISlider *spacing = nil;
         for (UISlider *slider in sliders) {
             if (slider.maximumValue == 40 && slider.minimumValue == 12) spacing = slider;

@@ -20,8 +20,6 @@ static char kDJCheckKey;
 
 @interface DJMDCView : UIView @end
 @implementation DJMDCView @end
-@interface HarnessPlaceholderView : UIView @end
-@implementation HarnessPlaceholderView @end
 
 // Spotify's cell for a section of Home, and what HomeSections.x's hook on it calls besides the search for the DJ.
 @interface HarnessCell : UICollectionViewCell
@@ -87,12 +85,8 @@ static void publishers(void) {
         @[home, @"DJ, Playlist, Spotify Likes", @NO], @[@"Another.Card", @"DJ, Playlist, Spotify", @NO],
     ];
     for (NSArray *c in cases) {
-        UIView *row = card(c[0], c[1]), *holder = [UIView new];
-        [row addSubview:holder];
-        BOOL retry = NO, early = SGDJArtworkNeedsPlaceholder(row, holder, &retry);
-        sg_now += 0.9;
-        BOOL late = SGDJArtworkNeedsPlaceholder(row, holder, NULL), theirs = [c[2] boolValue];
-        check(!early && retry == theirs && late == theirs && SGDJArtworkIsConfirmedCard(row) == theirs,
+        BOOL theirs = [c[2] boolValue];
+        check(SGDJArtworkIsConfirmedCard(card(c[0], c[1])) == theirs,
               [NSString stringWithFormat:@"\"%@\" on %@ is %@", c[1], c[0], theirs ? @"Spotify's DJ" : @"not taken for it"]);
     }
 }
@@ -140,45 +134,6 @@ static void otherSigns(void) {
     check(!SGDJArtworkIsConfirmedCard(kept), @"a cell given another card is looked at again at once");
 }
 
-// SGDJArtworkNeedsPlaceholder on its own: 0.8 s without Spotify's artwork, and not once that came. Both looks ask it only
-// about a card that is not confirmed.
-static void covers(void) {
-    UIView *row = card(@"Components.UI.HomeCard", @"DJ, Playlist, Spotify"), *holder = [UIView new];
-    [row addSubview:holder];
-    UIImageView *ours = [UIImageView new];
-    ours.accessibilityIdentifier = @"SGR.DJArtwork";
-    ours.image = image();
-    HarnessPlaceholderView *placeholder = [HarnessPlaceholderView new];
-    placeholder.layer.contents = (__bridge id)image().CGImage;
-    [holder addSubview:placeholder];
-    BOOL early = SGDJArtworkNeedsPlaceholder(row, holder, NULL);
-    sg_now += 0.7;
-    early |= SGDJArtworkNeedsPlaceholder(row, holder, NULL);
-    sg_now += 0.2;
-    BOOL late = SGDJArtworkNeedsPlaceholder(row, holder, NULL);
-    [holder addSubview:ours];
-    check(!early && late && SGDJArtworkNeedsPlaceholder(row, holder, NULL), @"the cover comes after 0.8 s, Spotify's placeholder and the cover itself not counted as artwork");
-    UIImageView *native = [UIImageView new];
-    native.image = image();
-    [holder addSubview:native];
-    BOOL gone = !SGDJArtworkNeedsPlaceholder(row, holder, NULL);
-    [native removeFromSuperview];
-    sg_now += 2;
-    check(gone && !SGDJArtworkNeedsPlaceholder(row, holder, NULL), @"Spotify's own takes its place at once, for good");
-
-    UIView *next = card(@"Components.UI.HomeCard", @"DJ, Playlist, Spotify");
-    [next addSubview:holder];
-    BOOL retry = NO, inherited = SGDJArtworkNeedsPlaceholder(next, holder, &retry);
-    sg_now += 0.9;
-    check(!inherited && retry && SGDJArtworkNeedsPlaceholder(next, holder, NULL), @"in another card the wait starts over");
-
-    UIView *layered = [UIView new];
-    layered.layer.contents = (__bridge id)image().CGImage;
-    BOOL drawn = SGDJArtworkNeedsPlaceholder(row, layered, NULL);
-    sg_now += 2;
-    check(!drawn && !SGDJArtworkNeedsPlaceholder(row, layered, NULL), @"artwork drawn into a layer counts as Spotify's");
-}
-
 static void enclosing(void) {
     UIView *first = card(@"Components.UI.HomeCard", @"DJ"), *second = card(@"Components.UI.RecentsListRow", @"DJ"), *wrapper = [UIView new], *holder = [UIView new];
     [wrapper addSubview:holder];
@@ -219,22 +174,28 @@ static void drawing(NSString *look, void (*draw)(UIView *), UIImage *__strong *c
     *cover = image();
     UIView *row = card(@"Components.UI.HomeCard", @"DJ, Playlist, Spotify"), *holder = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 40, 40)];
     [row addSubview:holder];
+    UIImageView *native = [UIImageView new];
+    native.image = image();
+    [holder addSubview:native];
     draw(holder);
     UIImageView *overlay = (UIImageView *)overlayOf(holder);
     check(overlay && overlay.superview == holder && overlay.image == *cover && CGRectEqualToRect(overlay.frame, holder.bounds) && overlay.layer.cornerRadius == radius,
-          [look stringByAppendingString:@": the DJ's card gets the cover, with its corners"]);
+          [look stringByAppendingString:@": the DJ's card gets the cover at once, over Spotify's own, with its corners"]);
     draw(holder);
-    [holder addSubview:[UIView new]];
+    [holder bringSubviewToFront:native];
     holder.bounds = CGRectMake(0, 0, 60, 60);
     draw(holder);
     check(overlayOf(holder) == overlay && holder.subviews.count == 2 && holder.subviews.lastObject == overlay && CGRectEqualToRect(overlay.frame, holder.bounds),
           [look stringByAppendingString:@": laid out again it is the same one, in front and as large as the image"]);
     row.accessibilityLabel = @"DJ, Playlist, Some User";
+    [native removeFromSuperview];
     draw(holder);
-    check(!overlay.superview && !overlayOf(holder) && holder.subviews.count == 1, [look stringByAppendingString:@": the cell given another playlist loses it"]);
+    sg_now += 2;
+    draw(holder);
+    check(!overlay.superview && !overlayOf(holder) && !holder.subviews.count, [look stringByAppendingString:@": the cell given another playlist loses it, also while that has no image"]);
     row.accessibilityLabel = @"DJ, Playlist, Spotify";
     draw(holder);
-    check(overlayOf(holder).superview == holder && holder.subviews.count == 2, [look stringByAppendingString:@": and gets it again for the DJ"]);
+    check(overlayOf(holder).superview == holder && holder.subviews.count == 1, [look stringByAppendingString:@": and gets it again for the DJ"]);
 }
 
 // Home's own cell (HomeSections.x) through the hook: which root it tells apart, and what it forgets for the next section.
@@ -265,7 +226,6 @@ int main(void) {
     @autoreleasepool {
         publishers();
         otherSigns();
-        covers();
         enclosing();
         sections();
         drawing(@"native", SGDJDraw, &SGDJCover, 4, ^(UIView *holder) { return (UIView *)objc_getAssociatedObject(holder, &SGDJOverlayKey); });

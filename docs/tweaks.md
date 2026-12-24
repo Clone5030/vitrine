@@ -2170,14 +2170,11 @@ Spotify's own through.
   `harness/dj-pick/` and `harness/dj-next-segment/` (live playback must be verified).
 - **Artwork:** Home and Recents use the DJ's public cover (the DJ card's recorded `image_url`), cached locally.
   Each look owns its drawing hooks. Reused Library cells are never a source of another item's artwork.
-  Spotify 9.1.90 can expose its official DJ as an ordinary `DJ, Playlist` card without a model URI in the
-  accessible hierarchy. A title alone is **not** enough to override an image: a playlist owned by the
-  user can have the same name. As a compatibility fallback, the mod fills a known Home/Recents card only
-  when its Encore bitmap is still absent, its PlaceholderView remains visible after 0.8 s, and no native
-  artwork has appeared. Any original loaded bitmap wins. This fallback still needs device validation and
-  can match an unrelated playlist named DJ if its artwork is also permanently missing; reliable identity
-  needs the card model URI from Spotify, not merely accessibility text. `artwork.placeholder` traces record
-  which case occurred without recording names or URIs.
+  Spotify 9.1.90 can expose its official DJ as an ordinary `DJ, Playlist, Spotify` card without a model URI in the
+  accessible hierarchy. A title alone is **not** enough to override an image: a playlist owned by the user can have the
+  same name. The last field of the card's label is its publisher, so Spotify's gets the DJ's cover at once and any
+  other keeps its own image, also while that is missing. A card that names no publisher needs another sign, such as
+  "Made for you" (checked by `harness/dj-artwork/`).
 - **Reordering:** the core takes no other order for the DJ's tracks (a `setQueue` with them rearranged leaves its
   future as it was), so the order is kept here and the player is held to it. A track the core would come to first is
   skipped to. Any other is queued (the core's own copy) and played from the queue, so the core keeps its place before
