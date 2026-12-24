@@ -4,6 +4,7 @@
 #import "Core/SGLanguage.h"
 #import "PlayerQueue.h"
 #import "SGDJLearning.h"
+#import "SGDJOrder.h"
 #import "SGDJRequest.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -14,10 +15,20 @@
 
 static BOOL isArtist(NSString *subject) { return [subject hasPrefix:@"spotify:artist:"]; }
 
+static NSString *traitName(NSString *trait) {
+    NSDictionary<NSString *, NSString *> *names = @{
+        @"calm": @"Calm songs", @"energetic": @"Energetic songs", @"happy": @"Happy songs", @"sad": @"Sad songs", @"dark": @"Dark songs", @"romantic": @"Romantic songs",
+        @"slow": @"Slow songs", @"medium": @"Songs at a medium tempo", @"fast": @"Fast songs",
+        @"Latin": @"Latin songs", @"Classical": @"Classical music",
+    };
+    return names[trait] ? SGL(names[trait]) : [SGL(@"{genre} songs") stringByReplacingOccurrencesOfString:@"{genre}" withString:trait];
+}
+
 static NSString *nameOf(NSString *subject, NSString *name) {
+    if (SGDJIsTrait(subject)) return traitName([subject substringFromIndex:SGDJTraitPrefix.length]);
     if (![subject hasPrefix:@"kind:"]) return name.length ? name : subject;
     NSInteger kind = [subject substringFromIndex:5].integerValue;
-    NSArray<NSString *> *names = @[@"Your daylist", @"Songs you know", @"New music", @"Your mixes", @"Popular songs", @"Radios", @"Holiday music"];   // as SGDJKind
+    NSArray<NSString *> *names = @[@"Your daylist", @"Songs you know", @"New music", @"Your mixes", @"Popular songs", @"Radios", @"Holiday music", @"The best of the year"];   // as SGDJKind
     return kind >= 0 && kind < SGDJKinds ? SGL(names[(NSUInteger)kind]) : subject;
 }
 
@@ -78,7 +89,7 @@ static void (^forThisAccount(void (^does)(void)))(void) {
 
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
         SGNotedSection(nil, @[SGSwitchRow(@"Learn from what I play", nil, SGKeyVitrineDJLearns)],
-                       @"The DJ learns from the songs you finish, skip, like, hide or add to a playlist. This stays on this iPhone. When this is off, the DJ still uses what it learned before."),
+                       @"The DJ learns from the songs you finish, skip, like, hide or add to a playlist. It learns their artists, genres, moods and tempos. This stays on this iPhone. When this is off, the DJ still uses what it learned before."),
     ]];
     if (taste) [sections addObject:SGNotedSection(@"What you told the DJ", told, @"Your choices go before what the DJ learns. An artist you leave out plays only when you ask for that artist.")];
     if (likes.count) [sections addObject:SGSection(@"You seem to like", likes)];

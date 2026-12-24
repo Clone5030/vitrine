@@ -24,6 +24,8 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactLiked = 1 << 16,       // or liked just now
     SGDJFactChristmas = 1 << 17,   // the music of the season
     SGDJFactHalloween = 1 << 18,
+    SGDJFactBefore = 1 << 19,      // songs the listener played a lot, but not for months
+    SGDJFactBest = 1 << 20,        // the best songs of a year in a genre
     SGDJFactGoesOn = 1 << 14,      // another set of what the listener asked for: of a request (SGDJFactAsked when its words are known), or of a kind
 };
 
@@ -40,6 +42,10 @@ NSString *SGDJTopic(SGDJAbout about, NSString *name);
 NSArray<SGPlay *> *SGDJOwnPlays(NSArray<SGPlay *> *plays, NSArray<SGPlay *> *chosen);
 // The addresses of the songs played most in the 30 days before `now` (Unix seconds), `most` of them at most.
 NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most);
+// The addresses of the songs that the listener played five times or more, but nobody, the DJ too, in the 180 days before `now`: the most played
+// first, `most` of them at most. `own` are the listener's plays of `all`. The log goes back to the first day with Vitrine, or as far as the
+// history does that the listener imported from Spotify. Plays of its short form have no address and do not count.
+NSArray<NSString *> *SGDJThrowbacks(NSArray<SGPlay *> *own, NSArray<SGPlay *> *all, int64_t now, NSUInteger most);
 // The addresses of the songs and the names of the artists that were played three times or more in the 7 days before `now`. Once can be chance,
 // and what is older is not "lately".
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now);

@@ -2,6 +2,7 @@
 #import "SGDJTaste.h"
 
 NSString *const SGDJMostPlayed = @"vitrine:most-played";
+NSString *const SGDJThrowback = @"vitrine:throwback";
 NSString *const SGDJRequested = @"vitrine:request";
 NSString *const SGDJTasters = @"vitrine:tasters";
 
@@ -48,16 +49,17 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
         NSNumber *keeps = taste[SGDJKindSubject(kind)];
         if (keeps && keeps.doubleValue < 1 && random() >= keeps.doubleValue) [passes addIndex:kind];
     }
-    if (![passes containsIndex:SGDJKindHoliday]) {
+    for (SGDJKind kind = SGDJKindHoliday; kind <= SGDJKindYear; kind++) {
+        if ([passes containsIndex:kind]) continue;
         NSMutableArray *able = [NSMutableArray array];
         BOOL before = NO;
         for (SGDJSource *source in sources) {
-            if (source.kind != SGDJKindHoliday) continue;
+            if (source.kind != kind) continue;
             before |= [source.uri isEqualToString:last];
             if (!source.held && !source.spent && !source.missed) [able addObject:source];
         }
-        // One in four of the sets that can be.
-        if (able.count && !before && random() * (SGDJHolidayEvery - 1) < 1) return weighted(able, taste, random);
+        // For holiday music, one in four of the sets that can be.
+        if (able.count && !before && random() * ((kind == SGDJKindHoliday ? SGDJHolidayEvery : SGDJYearEvery) - 1) < 1) return weighted(able, taste, random);
     }
     for (int held = 0; held < 2; held++) {
         for (NSUInteger turn = 0; turn < 2 * kTurnCount; turn++) {
@@ -73,7 +75,7 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
 }
 
 NSArray<SGDJSource *> *SGDJUnalike(NSArray<SGDJSource *> *sources, NSString *last, NSUInteger most, double (^random)(void)) {
-    static const SGDJKind order[] = { SGDJKindMix, SGDJKindPopular, SGDJKindNew, SGDJKindRadio, SGDJKindFamiliar, SGDJKindNow, SGDJKindHoliday };
+    static const SGDJKind order[] = { SGDJKindMix, SGDJKindPopular, SGDJKindNew, SGDJKindRadio, SGDJKindFamiliar, SGDJKindNow, SGDJKindHoliday, SGDJKindYear };
     NSMutableArray<NSMutableArray<SGDJSource *> *> *kinds = [NSMutableArray array];
     NSMutableArray<SGDJSource *> *late;
     for (NSUInteger i = 0; i < SGDJKinds; i++) {
@@ -148,6 +150,30 @@ NSArray<NSString *> *SGDJPickSongs(SGDJSource *source, NSSet<NSString *> *recent
         [left removeObjectAtIndex:i];
     }
     return songs;
+}
+
+static const double kLeanMost = 1.6;
+NSArray<NSString *> *SGDJLeaned(NSArray<NSString *> *songs, BOOL stays, NSUInteger most, double (^lean)(NSString *), double (^random)(void)) {
+    if (songs.count <= most) return songs;
+    NSMutableArray<NSString *> *left = [songs mutableCopy], *some = [NSMutableArray array];
+    if (stays) {
+        [some addObject:left[0]];
+        [left removeObjectAtIndex:0];
+    }
+    // Against the others here, so that a listener who skips a lot does not make them all alike.
+    NSMutableArray<NSNumber *> *leans = [NSMutableArray array], *chances = [NSMutableArray array];
+    for (NSString *song in left) [leans addObject:@(lean(song))];
+    double middle = [[leans valueForKeyPath:@"@avg.self"] doubleValue];
+    for (NSNumber *one in leans) [chances addObject:@(exp2(MIN(kLeanMost, MAX(-kLeanMost, one.doubleValue - middle))))];
+    while (some.count < most) {
+        double at = random() * [[chances valueForKeyPath:@"@sum.self"] doubleValue];
+        NSUInteger i = 0;
+        while (i + 1 < left.count && (at -= chances[i].doubleValue) >= 0) i++;
+        [some addObject:left[i]];
+        [left removeObjectAtIndex:i];
+        [chances removeObjectAtIndex:i];
+    }
+    return some;
 }
 
 NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most) {

@@ -2,6 +2,7 @@
 #import "Shared/AdBlock/Protobuf.h"
 #import "queue.h"
 #import "match.h"
+#import "order.h"
 #import "talk.h"
 #import "memory.h"
 #import "learn.h"
@@ -230,6 +231,34 @@ int main(int argc, const char **argv) {
             previous = next.uri;
         }
         CHECK(merry > 850 && merry < 1150 && !row_, "about one set of five is of the season, never two in a row (%lu of 5000)", (unsigned long)merry);
+        NSTimeZone *there = [NSTimeZone timeZoneWithName:@"America/New_York"];
+        CHECK(!SGDJYearAt(on(11, 24, 23), there) && SGDJYearAt(on(11, 25, 0), there) == 2026 && SGDJYearAt(on(12, 31, 23), there) == 2026 && SGDJYearAt(on(1, 1, 0), there) == 2025 && SGDJYearAt(on(1, 31, 23), there) == 2025 && !SGDJYearAt(on(2, 1, 0), there),
+              "the year is looked back on from the 25th of November to the end of January");
+        NSDictionary *names_ = @{@"RapCaviar Presents: Best Hip-Hop Songs of 2026": @"Hip-Hop", @"Editors' Picks: Best Rock & Alt Songs of 2026": @"Rock", @"State of Jazz Presents: Best Jazz of 2026": @"Jazz", @"Kickass Metal presents Best Heavy Songs of 2026": @"Metal",
+                                 @"Best R&B Songs of 2026": @"R&B", @"Editors' Picks: Best Songs of 2026": @"", @"Fresh Finds Rock Best of 2026": @"", @"Best of Frequency 2026": @"", @"Top Tracks of 2026 USA": @"", @"Editors' Picks: Best Albums of 2026": @"", @"TOP POP 2026": @""};
+        BOOL reads = !SGDJBestOf(nil);
+        for (NSString *name in names_) reads &= [SGDJBestOf(name) ?: @[@"", @"2026"] isEqual:(@[names_[name], @"2026"])];
+        CHECK(reads, "the genre is read from the names that Spotify's editors gave their lists of 2026, and from no others");
+        NSArray *heard_ = @[@{@"pop": @0.9, @"dance": @0.5}, @{@"pop": @0.6, @"rap": @0.9, @"calm": @1}, @{@"hip hop": @0.8}, @{@"trap": @0.8}, @{@"dance pop": @0.7}, @{@"jazz": @0.9}, @{@"calm": @0.9}, @{}, @{}, @{}];
+        CHECK([SGDJGenresOf(heard_) isEqual:(@[@"Hip-Hop", @"Pop"])] && [SGDJGenresOf(@[]) isEqual:@[]], "the genres are those of a fifth of the songs or more");
+        BOOL told_ = YES;
+        NSDictionary *kinds_ = @{@"trap latino": @"Latin", @"pop rap": @"Hip-Hop", @"uk drill": @"Hip-Hop", @"indie rock": @"Indie", @"dance pop": @"Pop", @"deep house": @"Dance", @"heavy metal": @"Metal", @"r&b": @"R&B", @"alternative rock": @"Rock", @"folk rock": @"Rock", @"punk rock": @"Rock", @"soul": @"", @"k-pop": @"", @"calm": @"", @"synthpop": @""};
+        for (NSString *word in kinds_) told_ &= [SGDJGenresOf(@[@{word: @0.5}]).firstObject ?: @"" isEqual:kinds_[word]];
+        CHECK(told_, "by the words that Spotify's metadata has for them");
+        CHECK([SGDJGenresOf(@[@{@"soul": @0.9, @"r&b": @0.8}]) isEqual:@[@"R&B"]] && [SGDJGenresOf(@[@{@"folk": @0.9, @"indie": @0.8}]) isEqual:@[@"Indie"]], "a genre without a list is passed over for the next one of the song");
+        SGDJSource *bestOf = source(@"best", SGDJKindYear);
+        bestOf.name = @"RapCaviar Presents: Best Hip-Hop Songs of 2026";
+        NSMutableDictionary *said_ = [NSMutableDictionary dictionary];
+        CHECK(SGDJFactsOf(bestOf, NO, @"spotify:track:a", nil, 2026, said_) == SGDJFactBest && [SGDJFilled(SGDJReason(bestOf, NO, said_), said_) isEqual:@"The best Hip-Hop songs of 2026"], "a set of them says what it is");
+        NSUInteger bests = 0, both_ = 0;
+        previous = nil;
+        for (NSUInteger set = 0; set < 5000; set++) {
+            SGDJSource *next = SGDJNextSource([festive arrayByAddingObject:bestOf], set, previous, nil, ^{ return drand48(); });
+            bests += next == bestOf;
+            both_ += next == bestOf && [previous isEqual:bestOf.uri];
+            previous = next.uri;
+        }
+        CHECK(bests > 400 && bests < 700 && !both_, "with holiday music too, about one set of ten is of the year (%lu of 5000)", (unsigned long)bests);
         double (^always)(void) = ^{ return 0.0; };
         CHECK(SGDJNextSource(festive, 0, nil, nil, always).kind == SGDJKindHoliday && SGDJNextSource(festive, 0, @"carols", nil, always).kind != SGDJKindHoliday, "by chance, so not always at the same place in a session");
         carol.held = winter.held = YES;
@@ -349,7 +378,7 @@ int main(int argc, const char **argv) {
         // Three plays by the DJ and three by the listener, and one song that both played.
         NSMutableArray<SGPlay *> *byDJ = [NSMutableArray array], *log = [NSMutableArray array];
         SGPlay *(^play)(NSString *, NSString *, int64_t, int64_t) = ^(NSString *uri, NSString *artist, int64_t end, int64_t ms) {
-            SGPlay *one = [SGPlay new]; one.uri = uri; one.artist = artist; one.title = artist; one.album = @""; one.end = end; one.ms = ms;
+            SGPlay *one = [SGPlay new]; one.uri = one.title = uri; one.artist = artist; one.album = @""; one.end = end; one.ms = ms;
             return one;
         };
         const int64_t today = 100 * 86400;
@@ -368,6 +397,35 @@ int main(int argc, const char **argv) {
         NSArray *top = SGDJTopSongs(owns, today, 50);
         CHECK([[NSSet setWithArray:top] isEqual:([NSSet setWithObjects:@"spotify:track:own1", @"spotify:track:own2", @"spotify:track:own3", @"spotify:track:dj1", nil])],
               "the most played songs leave out the DJ's plays, but not a later one of the listener's (%lu songs)", (unsigned long)top.count);
+        NSMutableArray<SGPlay *> *years = [NSMutableArray array];
+        void (^ago)(NSString *, int, int) = ^(NSString *uri, int times, int daysAgo) {
+            for (int i = 0; i < times; i++) [years addObject:play(uri, @"Old", today - (daysAgo + i) * 86400ll, 200000)];
+        };
+        ago(@"spotify:track:loved", 9, 700);
+        ago(@"spotify:track:old", 5, 181);
+        ago(@"spotify:track:few", 4, 400);
+        ago(@"spotify:track:still", 20, 170);   // from 170 to 189 days ago
+        ago(@"", 30, 400);                      // of a history without addresses
+        ago(@"spotify:episode:e", 9, 400);
+        CHECK([SGDJThrowbacks(years, years, today, 50) isEqual:(@[@"spotify:track:loved", @"spotify:track:old"])], "throwbacks were played five times or more, and not in 180 days, the most played first");
+        CHECK([SGDJThrowbacks(years, years, today, 1) isEqual:@[@"spotify:track:loved"]], "and are not more than asked for");
+        NSArray *byDJToo = [years arrayByAddingObject:play(@"spotify:track:loved", @"Old", today - 86400, 200000)];
+        CHECK([SGDJThrowbacks(years, byDJToo, today, 50) isEqual:@[@"spotify:track:old"]], "one that the DJ played since is none for a while");
+        SGPlay *(^titled)(NSString *, NSString *, int) = ^(NSString *uri, NSString *title, int daysAgo) { SGPlay *one = play(uri, @"Band", today - daysAgo * 86400ll, 200000); one.title = title; return one; };
+        NSMutableArray<SGPlay *> *single_ = [NSMutableArray arrayWithObject:titled(@"", @"hit", 30)];
+        for (int i = 0; i < 6; i++) [single_ addObjectsFromArray:@[titled(@"spotify:track:single", @"Hit", 400 + i), titled(@"spotify:track:gone", @"Gone", 400 + i)]];
+        CHECK([SGDJThrowbacks(single_, single_, today, 50) isEqual:@[@"spotify:track:gone"]], "nor one that played lately under its name alone");
+        CHECK(!SGDJThrowbacks(@[], @[], today, 50).count, "without plays there are none");
+        SGDJSource *throwback = [SGDJSource source:SGDJThrowback kind:SGDJKindFamiliar];
+        SGDJFacts ofBefore = SGDJFactsOf(throwback, NO, @"spotify:track:old", nil, 2026, [NSMutableDictionary dictionary]);
+        CHECK(ofBefore == (SGDJFactKnown | SGDJFactBefore), "a set of them says so");
+        BOOL sayLately = NO, saysBefore = NO;
+        for (int i = 0; i < 200; i++) {
+            NSString *line = SGDJIntroduction(ofBefore, nil, ^{ return i / 200.0; })[0];
+            sayLately |= [line containsString:@"lately"] || [line containsString:@"the most"];
+            saysBefore |= [line containsString:@"used to"];
+        }
+        CHECK(saysBefore && !sayLately, "and not that they were played lately");
         CHECK([SGDJOwnPlays(log, @[]) isEqual:log] && log.count == 7, "without a list of the DJ's all plays count, and the log keeps them all");
         CHECK([listened isEqual:([NSSet setWithObjects:@"Often", @"spotify:track:e", nil])], "listened to lately is three plays in 7 days: %s", [[listened.allObjects componentsJoinedByString:@", "] UTF8String]);
 
@@ -668,6 +726,7 @@ int main(int argc, const char **argv) {
         sFailed += DJMemoryChecks();
         sFailed += DJLearnChecks();
         sFailed += DJMatchChecks();
+        sFailed += DJOrderChecks();
         sFailed += DJQueueChecks();
         printf(sFailed ? "%d FAILED\n" : "all passed\n", sFailed);
     }

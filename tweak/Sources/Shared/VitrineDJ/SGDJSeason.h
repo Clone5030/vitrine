@@ -1,4 +1,4 @@
-// Holiday music: when it is the season for it, and whether the listener wants it. Foundation only: harness/vitrine-dj checks it.
+// Music of a few weeks: holiday music, when it is the season for it and whether the listener wants it, and the best of the year in the genres they play. Foundation only: harness/vitrine-dj checks it.
 #import "SGDJSets.h"
 @class SGPlay;
 
@@ -19,3 +19,11 @@ BOOL SGDJAsksForSeason(NSString *words, SGDJAbout season);
 BOOL SGDJPlaysSeason(NSArray<SGPlay *> *plays, NSArray<NSArray<NSString *> *> *lists, int64_t now);
 // The first few of the playlists that a search found which Spotify's own editors make for everyone.
 NSArray<NSString *> *SGDJEditorial(NSArray<NSString *> *playlists);
+
+// The year to look back on, from the 25th of November to the end of January, else 0.
+NSInteger SGDJYearAt(double now, NSTimeZone *zone);
+// The genres that a fifth or more of `songs` are of, the most common first and two at most, as Spotify's editors name them: "Hip-Hop". Each song
+// is given by its words (SGDJWordsIn), and is of the genre of its heaviest one.
+NSArray<NSString *> *SGDJGenresOf(NSArray<NSDictionary<NSString *, NSNumber *> *> *songs);
+// The genre and the year of the name of such a list: "Rock" and "2026" of "Editors' Picks: Best Rock & Alt Songs of 2026". Nil for any other.
+NSArray<NSString *> *SGDJBestOf(NSString *name);

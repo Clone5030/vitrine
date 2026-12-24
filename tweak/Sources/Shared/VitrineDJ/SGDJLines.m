@@ -1,4 +1,5 @@
 #import "SGDJLines.h"
+#import "SGDJSeason.h"
 #import <NaturalLanguage/NaturalLanguage.h>
 #import "Shared/ListeningStats/SGPlayLog.h"
 
@@ -27,6 +28,9 @@ static const Line kSet[] = {
     {SGDJFactMostPlayed, @"These are the ones you keep coming back to."},
     {SGDJFactMostPlayed, @"You've had these on a lot lately."},
     {SGDJFactMostPlayed, @"Let's hear the songs you play the most."},
+    {SGDJFactBefore, @"Here are some songs you used to play a lot."},
+    {SGDJFactBefore, @"Let's go back to songs you played a lot before."},
+    {SGDJFactBefore, @"Do you remember these?"},
     {SGDJFactNew, @"Time for something new."},
     {SGDJFactNew, @"Here are some you may not have heard yet."},
     {SGDJFactNew, @"Let's find you something new."},
@@ -71,6 +75,10 @@ static const Line kSet[] = {
     {SGDJFactLiked, @"You liked {seed}, so here's more like it."},
     {SGDJFactLiked, @"Since you liked {seed}, try these."},
     {SGDJFactLiked, @"I saw you liked {seed}. Here's more of that."},
+    {SGDJFactBest, @"Here are some of the best {genre} songs of {year}."},
+    {SGDJFactBest, @"Let's look back at the {genre} songs of {year}."},
+    {SGDJFactBest, @"These {genre} songs stood out in {year}."},
+    {SGDJFactBest, @"Did you hear these {genre} songs in {year}?"},
     {SGDJFactChristmas, @"It's December, so here's some Christmas music."},
     {SGDJFactChristmas, @"How about some Christmas songs?"},
     {SGDJFactChristmas, @"Let's put on some Christmas music."},
@@ -179,13 +187,39 @@ NSArray<SGPlay *> *SGDJOwnPlays(NSArray<SGPlay *> *plays, NSArray<SGPlay *> *cho
     }]];
 }
 
+// Those counted `least` times or more, the most counted first.
+static NSArray<NSString *> *mostOf(NSCountedSet<NSString *> *counted, NSUInteger least) {
+    NSSet *enough = [counted objectsPassingTest:^BOOL(NSString *uri, BOOL *stop) { return [counted countForObject:uri] >= least; }];
+    return [enough.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        return [@([counted countForObject:b]) compare:@([counted countForObject:a])];
+    }];
+}
+
 NSArray<NSString *> *SGDJTopSongs(NSArray<SGPlay *> *plays, int64_t now, NSUInteger most) {
     NSCountedSet<NSString *> *counted = [NSCountedSet set];
     for (SGPlay *play in plays) if (play.end >= now - 30 * 86400 && [play.uri hasPrefix:@"spotify:track:"]) [counted addObject:play.uri];
-    NSArray *uris = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        return [@([counted countForObject:b]) compare:@([counted countForObject:a])];
-    }];
+    NSArray<NSString *> *uris = mostOf(counted, 1);
     return [uris subarrayWithRange:NSMakeRange(0, MIN(uris.count, most))];
+}
+
+NSArray<NSString *> *SGDJThrowbacks(NSArray<SGPlay *> *own, NSArray<SGPlay *> *all, int64_t now, NSUInteger most) {
+    enum { kPlays = 5, kDays = 180 };
+    NSCountedSet<NSString *> *counted = [NSCountedSet set];
+    NSMutableDictionary<NSString *, SGPlay *> *any = [NSMutableDictionary dictionary];
+    for (SGPlay *play in own) if ([play.uri hasPrefix:@"spotify:track:"]) {
+        [counted addObject:play.uri];
+        any[play.uri] = play;
+    }
+    // By name too: a play from the short history has no address, and a single and its album are two addresses.
+    NSString *(^name)(SGPlay *) = ^(SGPlay *play) { return [NSString stringWithFormat:@"%@\n%@", play.title, play.artist].lowercaseString; };
+    NSMutableSet<NSString *> *lately = [NSMutableSet set];
+    for (SGPlay *play in all) if (play.end >= now - kDays * 86400) [lately addObjectsFromArray:@[play.uri, name(play)]];
+    NSMutableArray<NSString *> *songs = [NSMutableArray array];
+    for (NSString *song in mostOf(counted, kPlays)) {
+        if (songs.count == most) break;
+        if (![lately containsObject:song] && ![lately containsObject:name(any[song])]) [songs addObject:song];
+    }
+    return songs;
 }
 
 NSSet<NSString *> *SGDJListened(NSArray<SGPlay *> *plays, int64_t now) {
@@ -218,9 +252,16 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
         case SGDJAboutArtist: seed = topic; break;
         default: facts = SGDJFactUsual;
     }
+    if (source.kind == SGDJKindYear) {
+        NSArray<NSString *> *best = SGDJBestOf(source.name);
+        names[@"genre"] = best.firstObject;
+        names[@"year"] = best.lastObject;
+        return best ? SGDJFactBest : 0;
+    }
     if (source.kind == SGDJKindHoliday) return source.about == SGDJAboutHalloween ? SGDJFactHalloween : SGDJFactChristmas;
     if (source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
     if ([source.uri isEqualToString:SGDJMostPlayed]) facts |= SGDJFactMostPlayed;
+    if ([source.uri isEqualToString:SGDJThrowback]) facts |= SGDJFactBefore;
     if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
     if (source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
     if (source.kind != SGDJKindMix && [source.uri hasPrefix:@"spotify:playlist:"] && source.name && !matches(source.name, @"\\bmix\\b")) {
@@ -255,6 +296,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
     if (source.cause && source.seedName) return source.cause == SGDJCauseLiked ? @"Because you liked {seed}" : @"Because you queued {seed}";
     if ([source.uri isEqualToString:SGDJTasters]) return @"Finding out what you're in the mood for";
     if ([source.uri isEqualToString:SGDJMostPlayed]) return @"Songs you played the most lately";
+    if ([source.uri isEqualToString:SGDJThrowback]) return @"Songs you used to play a lot";
     if (source.name && !matches(source.name, @"\\bmix\\b")) names[@"playlist"] = source.name;
     BOOL listed = names[@"playlist"] != nil;
     NSString *topic = SGDJTopic(source.about, source.name);
@@ -265,6 +307,12 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
         case SGDJKindPopular: return listed ? @"Popular songs, from {playlist}" : @"Popular songs";
         case SGDJKindRadio: return source.seedName ? @"More like {seed}" : @"More like a song you know";
         case SGDJKindHoliday: return source.about == SGDJAboutHalloween ? @"Halloween music" : @"Christmas music";
+        case SGDJKindYear: {
+            NSArray<NSString *> *best = SGDJBestOf(source.name);
+            names[@"genre"] = best.firstObject;
+            names[@"year"] = best.lastObject;
+            return best ? @"The best {genre} songs of {year}" : @"Popular songs";
+        }
         case SGDJKindMix: break;
     }
     if (!topic) return @"Close to what you usually play";

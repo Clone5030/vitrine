@@ -39,6 +39,7 @@ typedef NS_ENUM(NSInteger, SGDJEnd) {   // the number in the file
 @property (nonatomic) BOOL asked;                      // of a set that the listener asked for
 @property (nonatomic, copy) NSString *output;          // AVAudioSession's port type: "CarAudio", "Speaker"
 @property (nonatomic, copy) NSString *context;         // of a playlist's songs: its address
+@property (nonatomic, copy) NSArray<NSString *> *traits;   // what it sounds like (SGDJOrder.h), nil when that was not known and in lines from before 2026-12-24
 @property (nonatomic, readonly) NSString *line;        // with its newline
 + (instancetype)noteOf:(NSString *)line;               // nil for a line that is none
 @end

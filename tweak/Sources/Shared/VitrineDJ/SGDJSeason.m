@@ -1,4 +1,5 @@
 #import "SGDJSeason.h"
+#import "SGDJOrder.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
 
 enum { kPlays = 3, kDays = 30, kLists = 3 };
@@ -34,4 +35,38 @@ BOOL SGDJPlaysSeason(NSArray<SGPlay *> *plays, NSArray<NSArray<NSString *> *> *l
 NSArray<NSString *> *SGDJEditorial(NSArray<NSString *> *playlists) {
     NSArray *made = [playlists filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'spotify:playlist:37i9dQZF1DX' OR SELF BEGINSWITH 'spotify:playlist:37i9dQZF1DW'"]];
     return [made subarrayWithRange:NSMakeRange(0, MIN(made.count, (NSUInteger)kLists))];
+}
+
+NSInteger SGDJYearAt(double now, NSTimeZone *zone) {
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = zone;
+    NSDateComponents *day = [calendar components:NSCalendarUnitYear | NSCalendarUnitMonth | NSCalendarUnitDay fromDate:[NSDate dateWithTimeIntervalSince1970:now]];
+    if (day.month == 1) return day.year - 1;
+    return day.month == 12 || (day.month == 11 && day.day >= 25) ? day.year : 0;
+}
+
+NSArray<NSString *> *SGDJGenresOf(NSArray<NSDictionary<NSString *, NSNumber *> *> *songs) {
+    // Those that the editors had a list for in 2026.
+    NSSet<NSString *> *listed = [NSSet setWithObjects:@"Latin", @"Metal", @"Hip-Hop", @"R&B", @"Country", @"Indie", @"Jazz", @"Rock", @"Dance", @"Pop", nil];
+    NSCountedSet<NSString *> *counted = [NSCountedSet set];
+    for (NSDictionary<NSString *, NSNumber *> *words in songs) {
+        NSString *genre = SGDJGenreOf(words, listed);
+        if (genre) [counted addObject:genre];
+    }
+    NSArray<NSString *> *common = [counted.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+        NSUInteger x = [counted countForObject:a], y = [counted countForObject:b];
+        return x == y ? [a compare:b] : x > y ? NSOrderedAscending : NSOrderedDescending;
+    }];
+    common = [common filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *genre, NSDictionary *bindings) { return [counted countForObject:genre] * 5 >= songs.count; }]];
+    return [common subarrayWithRange:NSMakeRange(0, MIN(common.count, (NSUInteger)2))];
+}
+
+NSArray<NSString *> *SGDJBestOf(NSString *name) {
+    static NSRegularExpression *form;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ form = [NSRegularExpression regularExpressionWithPattern:@"\\bBest (?!Songs |Albums )(\\S.*?)(?: & .*?)?(?: Songs)? of (20\\d\\d)$" options:0 error:nil]; });
+    NSTextCheckingResult *match = name ? [form firstMatchInString:name options:0 range:NSMakeRange(0, name.length)] : nil;
+    if (!match) return nil;
+    NSString *genre = [name substringWithRange:[match rangeAtIndex:1]];
+    return @[[genre isEqualToString:@"Heavy"] ? @"Metal" : genre, [name substringWithRange:[match rangeAtIndex:2]]];
 }

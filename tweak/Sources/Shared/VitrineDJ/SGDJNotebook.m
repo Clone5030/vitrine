@@ -12,7 +12,7 @@ static NSString *clean(NSString *text) {
 // A new field goes at the end: a line of an older version has fewer.
 - (NSString *)line {
     return [[@[[NSString stringWithFormat:@"%C", _what], [NSString stringWithFormat:@"%.0f", _at], clean(_song), clean(_artist), clean(_artistName), clean(_source), clean(_sourceName),
-               @(_kind), @(_place), [NSString stringWithFormat:@"%.0f", _heard], [NSString stringWithFormat:@"%.0f", _length], @(_end), @(_alone), @(_asked), clean(_output), clean(_context)]
+               @(_kind), @(_place), [NSString stringWithFormat:@"%.0f", _heard], [NSString stringWithFormat:@"%.0f", _length], @(_end), @(_alone), @(_asked), clean(_output), clean(_context), clean([_traits componentsJoinedByString:@","])]
              componentsJoinedByString:@"\t"] stringByAppendingString:@"\n"];
 }
 + (instancetype)noteOf:(NSString *)line {
@@ -36,6 +36,7 @@ static NSString *clean(NSString *text) {
     note.asked = parts[13].boolValue;
     note.output = text(14);
     note.context = text(15);
+    if (parts.count > 16) note.traits = [text(16) componentsSeparatedByString:@","];
     return note;
 }
 @end

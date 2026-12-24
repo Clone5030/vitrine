@@ -26,6 +26,7 @@ static void reasons(void) {
     printf("Why a set was picked:\n");
     NSArray *cases = @[
         @[made(SGDJMostPlayed, SGDJKindFamiliar, SGDJAboutNothing, nil, nil), @NO, @"Songs you played the most lately"],
+        @[made(SGDJThrowback, SGDJKindFamiliar, SGDJAboutNothing, nil, nil), @NO, @"Songs you used to play a lot"],
         @[made(@"r", SGDJKindRadio, SGDJAboutNothing, nil, @"Queen"), @NO, @"More like Queen"],
         @[made(@"r", SGDJKindRadio, SGDJAboutNothing, nil, @"{song}"), @NO, @"More like {song}"],
         @[made(@"r", SGDJKindRadio, SGDJAboutNothing, nil, nil), @NO, @"More like a song you know"],

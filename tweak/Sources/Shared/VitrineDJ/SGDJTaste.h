@@ -1,5 +1,5 @@
 // What Vitrine DJ makes of its history (SGDJNotebook.h): a small model of the chance that the listener lets a song play to its end. It adds up
-// scores for the listener, the kind of set, the playlist and the artist. Each has a doubt, so that a few songs move it little, and goes back to where it
+// scores for the listener, the kind of set, the playlist, the artist and what the song sounds like (SGDJOrder.h). Each has a doubt, so that a few songs move it little, and goes back to where it
 // started with time. The design and its numbers come from a simulation (notes/dj-learning/design.md). What the listener says goes before all of it.
 // Foundation only (harness/vitrine-dj). An object belongs to one queue at a time.
 #import <Foundation/Foundation.h>
@@ -15,6 +15,7 @@ BOOL SGDJSearches(NSArray<NSNumber *> *skips);
 
 // What a score is about: an artist or a playlist by its address, or a kind of set by this.
 NSString *SGDJKindSubject(SGDJKind kind);
+BOOL SGDJIsTrait(NSString *subject);   // or a trait of a song by its name with SGDJTraitPrefix
 
 // What the listener said of a subject.
 typedef NS_ENUM(NSInteger, SGDJWord) {
@@ -28,13 +29,13 @@ NSDictionary<NSString *, NSDictionary *> *SGDJToldAlso(NSDictionary<NSString *, 
 
 // Something the DJ thinks, for its page.
 @interface SGDJThought : NSObject
-@property (nonatomic, copy) NSString *subject, *name;     // the name is nil for a kind
-@property (nonatomic) SGDJKind kind;                      // -1 for an artist or a playlist
+@property (nonatomic, copy) NSString *subject, *name;     // the name is nil for a kind and a trait
+@property (nonatomic) SGDJKind kind;                      // -1 for all others
 @property (nonatomic) BOOL likes;
 @property (nonatomic) NSUInteger songs, skipped, saved;   // what it rests on: songs played and those of them skipped, and likes and playlist adds
 @end
 
-enum { SGDJThoughtsMost = 30 };
+enum { SGDJThoughtsMost = 30, SGDJTraitsMost = 6 };
 @interface SGDJTaste : NSObject
 // `forgot` has, by subject, the time until which nothing counts.
 - (instancetype)initWithTold:(NSDictionary<NSString *, NSDictionary *> *)told forgot:(NSDictionary<NSString *, NSNumber *> *)forgot;
@@ -48,6 +49,9 @@ enum { SGDJThoughtsMost = 30 };
 - (BOOL)neverPlays:(NSString *)artist;   // the listener said so
 @property (nonatomic, readonly) BOOL neverPlaysAny;
 - (BOOL)leavesOutAnyAt:(double)now;
+// How much likelier a song with these traits is, as a power of two: 0 for one of which nothing is known.
+- (double)leanTo:(NSArray<NSString *> *)traits at:(double)now;
+- (BOOL)leansAt:(double)now;   // whether it is for any
 // How much likelier the artist's radio is, 1 for one of whom nothing is known.
 - (double)drawTo:(NSString *)artist at:(double)now;
 @property (nonatomic, readonly) NSSet<NSString *> *hidden;   // the songs that the listener hid
