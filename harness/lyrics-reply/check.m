@@ -84,7 +84,7 @@ static SGLyricsResult *result(NSString *said) {
     return result;
 }
 #define NONE(name) SGLyricsAsk name = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { done(nil); };
-NONE(SGAMLLAsk) NONE(SGMusixmatchAsk) NONE(SGUnisonAsk) NONE(SGLrcLibAsk) NONE(SGSpicyLyricsAsk) NONE(SGQQMusicAsk)
+NONE(SGAMLLAsk) NONE(SGMusixmatchAsk) NONE(SGUnisonAsk) NONE(SGLrcLibAsk) NONE(SGLrcLibCopiesAsk) NONE(SGSpicyLyricsAsk) NONE(SGQQMusicAsk)
 NONE(SGKuGouAsk) NONE(SGPetitLyricsAsk) NONE(SGImportedLRCAsk) NONE(SGGeniusAsk)
 SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     SGLyricsResult *said = result(sg_starred ? kStars : kFull);

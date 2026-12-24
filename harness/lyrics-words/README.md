@@ -7,6 +7,9 @@ starred out:
 
 - each form of starred word the sources send (`gr**n`, `gre*n`, `g****`, `*****`, `****`, `****'s`), and the stars
   that hide nothing (a footnote, `*hums*`, `5 * 5`);
+- a dash for the word (`–ed`, `–s`, `–'s`, `–,`, and beside those `–` and `(–`), with an en dash or a hyphen; and the
+  dashes that are none (a pause, `I–`, `uh-huh`, a line of dialogue, `–and`, an em dash, `--`): a song with only those
+  has no word to look for;
 - a word that does not fit the letters or their number, that the other source stars out too, or that stands between
   other words, is refused;
 - a repeated line takes the word of its own turn, by order and by time;

@@ -171,10 +171,10 @@ static SGLyricsResult *petitAnswer(SGLyricsQuery *query) {
 
 // LRCLIB reads a Lyricsfile off the main queue and answers back on it, so this runs the main queue
 // until the answer comes. answeredAtOnce says whether it came before the ask returned.
-static SGLyricsResult *lrclibAnswer(SGLyricsQuery *query, BOOL *answeredAtOnce) {
+static SGLyricsResult *lrclibAnswerOf(SGLyricsAsk ask, SGLyricsQuery *query, BOOL *answeredAtOnce) {
     __block SGLyricsResult *got = nil;
     __block BOOL answered = NO;
-    SGLrcLibAsk(query, ^(SGLyricsResult *result) {
+    ask(query, ^(SGLyricsResult *result) {
         CHECK(NSThread.isMainThread);
         got = result;
         answered = YES;
@@ -184,6 +184,10 @@ static SGLyricsResult *lrclibAnswer(SGLyricsQuery *query, BOOL *answeredAtOnce) 
     while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
     CHECK(answered);
     return got;
+}
+
+static SGLyricsResult *lrclibAnswer(SGLyricsQuery *query, BOOL *answeredAtOnce) {
+    return lrclibAnswerOf(SGLrcLibAsk, query, answeredAtOnce);
 }
 
 static NSString *param(NSURL *url, NSString *name) {
@@ -766,6 +770,26 @@ int main(int argc, char **argv) {
                   @{@"id": @14, @"trackName": @"a", @"artistName": @"b", @"duration": NSNull.null, @"instrumental": NSNull.null, @"syncedLyrics": twoLines}];
         got = lrclibAnswer(query, nil);
         CHECK(got.synced && got.karaokeLines.count == 2);
+
+        // Another copy of the song, for the words this one has dashed out: whatever its album, of the song and its length,
+        // and with no word dashed out itself.
+        NSDictionary *(^copy)(NSInteger, NSString *) = ^NSDictionary *(NSInteger length, NSString *plain) {
+            return @{@"trackName": @"a", @"artistName": @"b", @"duration": @(length), @"plainLyrics": plain,
+                     @"syncedLyrics": [@"[00:01.00]" stringByAppendingString:[plain stringByReplacingOccurrencesOfString:@"\n" withString:@"\n[00:02.00]"]]};
+        };
+        query.album = @"c";
+        __block NSUInteger searches = 0;
+        sg_answer = ^id(NSURL *url, id body) {
+            CHECK([url.path hasSuffix:@"/search"] && !param(url, @"album_name") && [param(url, @"track_name") isEqualToString:@"a"]);
+            searches++;
+            return found;
+        };
+        found = @[copy(200, @"we –ed the lamp\nby the – door"), copy(260, @"we lit the lamp\nby the old door"), copy(202, @"we painted the lamp\nby the green door")];
+        got = lrclibAnswerOf(SGLrcLibCopiesAsk, query, nil);
+        CHECK(got.karaokeLines.count == 2 && [SGKaraokeLineText(got.karaokeLines[0]) isEqualToString:@"we painted the lamp"] && searches == 1);
+        found = @[found[0], found[1]];
+        CHECK(!lrclibAnswerOf(SGLrcLibCopiesAsk, query, nil));
+        query.album = nil;
 
         // PetitLyrics' timing sheet. The first three values of a real sheet (id 0xCC80, swapped, so key 0xF200) read as
         // the starts LRCLIB has for the same lines, give or take half a second; an unswapped id is the key itself; a

@@ -110,6 +110,7 @@ ASK(SGMusixmatchAsk, @"musixmatch")
 ASK(SGUnisonAsk, @"unison")
 ASK(SGNetEaseAsk, @"netease")
 ASK(SGLrcLibAsk, @"lrclib")
+ASK(SGLrcLibCopiesAsk, @"lrclib copies")
 ASK(SGSpicyLyricsAsk, @"spicylyrics")
 ASK(SGQQMusicAsk, @"qqmusic")
 ASK(SGKuGouAsk, @"kugou")
@@ -691,6 +692,35 @@ int main(int argc, char **argv) {
         sg_answers[@"binilyrics"] = clear;
         play(@"w3");
         CHECK([sg_asked isEqualToArray:@[@"binilyrics:w3"]]);
+
+        // Dashes that pause ask nothing; one that stands for a word asks as a star does.
+        sources();
+        sg_answers[@"binilyrics"] = saying(@"BiniLyrics", YES, @[@"I keep the – green lamp", @"Walk– along the wall -"]);
+        play(@"d1");
+        CHECK([sg_asked isEqualToArray:@[@"binilyrics:d1"]]);
+        sources();
+        sg_answers[@"binilyrics"] = saying(@"BiniLyrics", YES, @[@"I keep the –, lamp", @"Walk along the wall"]);
+        play(@"d2");
+        CHECK([shownText(sg_shown[@"d2"]) isEqualToString:@"I keep the green, lamp/Walk along the wall"]);
+        CHECK([sg_asked isEqualToArray:(@[@"binilyrics:d2", @"musixmatch:d2", @"netease:d2"])]);
+        // LRCLIB the only source: another of its own copies has the word. Saved before dashes were looked at (the file
+        // has no date to ask again after), the song is filled when it next plays, its lyrics not fetched again.
+        order(@[@"lrclib"], NO);
+        sources();
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"I keep the –, lamp", @"Walk along the wall"]);
+        sg_answers[@"lrclib copies"] = clear;
+        play(@"d3");
+        drain();
+        CHECK(![NSDictionary dictionaryWithContentsOfURL:[saved URLByAppendingPathComponent:@"d3.plist"]][@"starsAskAgain"]);
+        sources();
+        order(@[@"lrclib"], YES);
+        play(@"d3");
+        CHECK([shownText(sg_shown[@"d3"]) isEqualToString:@"I keep the green, lamp/Walk along the wall"] && [sg_asked isEqualToArray:@[@"lrclib copies:d3"]]);
+        drain();
+        sources();
+        CHECK([play(@"d3") isEqualToString:@"I keep the green, lamp/Walk along the wall"] && !sg_asked.count);
+        sg_answers[@"lrclib copies"] = nil;
+        order(keys, YES);
 
         // No source has the word: every one is asked once, and none on the next play, after a relaunch too.
         sources();

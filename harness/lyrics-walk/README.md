@@ -68,6 +68,8 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - the words are read back from the saved file with no source asked, and the file keeps its fetch date;
   - the switch puts the stars back and the words in again without asking, and with it off nothing is asked;
   - a word no source has is asked about once, also after a relaunch, and again a day later when a request failed;
+  - dashes that pause ask nothing, one that stands for a word asks as a star does, LRCLIB as the only source is asked for
+    another of its copies, and a song saved before dashes were looked at is filled when it next plays;
   - an imported file is left as it is;
   - page text from another source than the lines gets the same words;
   - a pick and Automatic each have their own words, and a pick made while words are looked for ends the look.

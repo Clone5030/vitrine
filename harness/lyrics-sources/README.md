@@ -18,6 +18,8 @@
   over a closer one without, passing over a search record that is not the track (another song, another
   artist), and counting a record's words only once its Lyricsfile reads. The ask reads a Lyricsfile off the
   main queue and answers on it, later than a record without one.
+- LRCLIB's other copies of a song, asked for when the one shown has words dashed out: searched for without the album,
+  one of the song and its length with no word dashed out taken.
 - AMLL (`AMLL.m`, read by `SGTTML.m`): made-up TTML in AMLL's form read with its second voice, backing line,
   translation and romanization; lines past the track's end refused; a miss and a broken file remembered until
   forgotten; a slow server waited for, and a lost request, a 429 or a 503 asked again.

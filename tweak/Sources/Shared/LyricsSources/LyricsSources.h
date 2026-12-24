@@ -103,6 +103,8 @@ typedef void (^SGLyricsAsk)(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
 // Where its requests go, so a lost one is counted as its own (SGLyricsNoteReply).
 @property (nonatomic, copy) NSArray<NSString *> *domains;
 @property (nonatomic, copy) SGLyricsAsk ask;
+// Asks for another copy of the song it holds, one without censored words; nil for a source with one copy a song.
+@property (nonatomic, copy) SGLyricsAsk askCopies;
 @end
 
 // Every source there is, in the order a fresh install asks them.
@@ -228,6 +230,7 @@ SGLyricsResult *SGMusixmatchRichsyncResult(id body);
 extern SGLyricsAsk SGUnisonAsk;
 extern SGLyricsAsk SGNetEaseAsk;
 extern SGLyricsAsk SGLrcLibAsk;
+extern SGLyricsAsk SGLrcLibCopiesAsk;
 extern SGLyricsAsk SGSpicyLyricsAsk;
 extern SGLyricsAsk SGQQMusicAsk;
 extern SGLyricsAsk SGKuGouAsk;
@@ -250,7 +253,7 @@ SGLyricsResult *SGLyricsLRCResult(NSString *lrc);
 NSArray<SGKaraokeLine *> *SGLyricsfileLines(NSString *yaml);
 // Untimed rows as a result: every start 0, a ♪ for each empty row.
 SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows);
-// LyricsWordMatch.m: words a source stars out (f**k, ****), taken from the same place in another source's lyrics.
+// LyricsWordMatch.m: words a source stars or dashes out (f**k, ****, –ed), taken from the same place in another source's lyrics.
 // How many such words the texts have. The lines, and Spotify's page text with its starts, with the words `from` has
 // for them: copies in a new array, everything but the starred letters as it was; nil when it has none. Any thread.
 NSUInteger SGLyricsMaskedWords(NSArray<NSString *> *texts);

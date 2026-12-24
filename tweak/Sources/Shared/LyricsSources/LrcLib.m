@@ -246,3 +246,17 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
         });
     });
 };
+
+// Uploaders dash out swear words in some copies of a song and not in others, and the exact lookup gives one copy. The
+// album is left out: the copies of one album are often one uploader's.
+SGLyricsAsk SGLrcLibCopiesAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
+    SGLyricsGetJSON(SGLyricsURL(kSearch, @{@"track_name": query.title, @"artist_name": query.artist}), headers(), ^(id found) {
+        NSMutableArray<NSDictionary *> *whole = [NSMutableArray array];
+        for (NSDictionary *record in matching(found, query)) {
+            id plain = record[@"plainLyrics"];
+            if (![plain isKindOfClass:NSString.class] || SGLyricsMaskedWords([plain componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])) continue;
+            [whole addObject:record];
+        }
+        resultFor(whole, query.seconds, done);
+    });
+};

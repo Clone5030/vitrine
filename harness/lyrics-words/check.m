@@ -68,6 +68,57 @@ static void checkMasks(void) {
     CHECK([textsOf(broken).firstObject isEqualToString:@"I keep the purple lamp by the door"]);
 }
 
+// A song with one line more, whose dash no pause leaves behind, so that dashes stand for words in it.
+static NSString *dashed(NSString *masked, NSString *from) {
+    NSArray *full = SGLyricsFilledLines(timed(@[masked, @"we –ed along the shore"]), timed(@[from, @"we walked along the shore"]));
+    return textsOf(full)[0];
+}
+#define DASHED(masked, from, to) CHECK([dashed(masked, from) isEqualToString:to])
+#define STAYS(masked, from) DASHED(masked, from, masked)
+
+static void checkDashes(void) {
+    // Each form LRCLIB's copies have: the word's ending kept, a comma after it, and the dash alone or in brackets beside those.
+    CHECK(maskedIn(@"I –ed the lamp") == 1 && maskedIn(@"the –s, the -s") == 2 && maskedIn(@"–, keep the lamp") == 1 && maskedIn(@"keep it -, now") == 1);
+    CHECK(maskedIn(@"we were –in' and the –'s lamp") == 2);
+    CHECK(SGLyricsMaskedWords(@[@"I keep a – lamp", @"(– yes)", @"I –ed it", @"a lamp, –"]) == 4);
+    FILLS(@"I –ed the lamp by the door", @"I painted the lamp by the door", @"I painted the lamp by the door");
+    FILLS(@"I keep the –s by the door", @"I keep the lanterns by the door", @"I keep the lanterns by the door");
+    FILLS(@"I keep the –'s lamp by the door", @"I keep the captain’s lamp by the door", @"I keep the captain's lamp by the door");
+    FILLS(@"–, keep the lamp by the door", @"captain, keep the lamp by the door", @"Captain, keep the lamp by the door");
+    FILLS(@"keep the lamp -, by the door", @"keep the lamp captain by the door", @"keep the lamp captain, by the door");
+    FILLS(@"KEEP THE –S BY THE DOOR", @"keep the lanterns by the door", @"KEEP THE LANTERNS BY THE DOOR");
+    DASHED(@"I keep a – lamp by the door", @"I keep a purple lamp by the door", @"I keep a purple lamp by the door");
+    DASHED(@"I keep a - lamp by the door", @"I keep a purple lamp by the door", @"I keep a purple lamp by the door");
+    DASHED(@"I keep a lamp (– by the door)", @"I keep a lamp (purple by the door)", @"I keep a lamp (purple by the door)");
+    // An ending that does not fit, another word beside it, and a dash or a star for it there too.
+    LEAVES(@"I –ed the lamp by the door", @"I paint the lamp by the door");
+    LEAVES(@"I –ed the lamp by the door", @"I painted a candle by the door");
+    LEAVES(@"I –ed the lamp by the door", @"I –ed the lamp by the door");
+    LEAVES(@"I –ed the lamp by the door", @"I ****ed the lamp by the door");
+
+    // Pauses, cut-off words, hyphens, a line of dialogue and a dash typed onto the next word. None is a word left out, so
+    // no source is asked for one.
+    NSArray *pauses = @[@"I keep a lamp – by the door", @"I– I keep it", @"uh-huh, a well-lit door", @"- who is there?", @"wait -", @"the lamp —, the door", @"a lamp --, a door",
+                        @"now –and then", @"–in the end", @"a lamp-, a door", @"so (I said –)", @"5 - 4"];
+    CHECK(!SGLyricsMaskedWords(pauses));
+    CHECK(!SGLyricsFilledLines(timed(pauses), timed(@[@"I keep a lamp right by the door", @"I know I keep it"])));
+    // In a song where dashes do stand for words, the same ones stay: a pause has no word opposite it.
+    STAYS(@"I keep a lamp – by the door", @"I keep a lamp by the door");
+    STAYS(@"I– I keep a well-lit lamp", @"I I keep a well lit lamp");
+    STAYS(@"I keep a lamp –and a door", @"I keep a lamp and a door");
+    STAYS(@"I keep a lamp — by the door", @"I keep a lamp right by the door");
+
+    // The page's text, and a word in timed pieces.
+    NSArray *page = SGLyricsFilledTexts(@[@"I –ed the lamp", @"♪", @"–, walk along", @""], @[@1000, @2500, @4000, @6000], timed(@[@"I painted the lamp", @"captain, walk along"]));
+    CHECK([page isEqualToArray:(@[@"I painted the lamp", @"♪", @"Captain, walk along", @""])]);
+    SGKaraokeLine *pieces = [SGKaraokeLine new];
+    pieces.words = @[word(@"we", 0, 100, NO), word(@"–", 100, 200, NO), word(@"ed,", 200, 300, YES), word(@"here", 300, 400, NO)];
+    pieces.end = 400;
+    SGKaraokeLine *whole = SGLyricsFilledLines(@[pieces], timed(@[@"we painted here"])).firstObject;
+    CHECK(whole.words.count == 4 && [whole.words[1].text isEqualToString:@"paint"] && [whole.words[2].text isEqualToString:@"ed,"] && whole.words[2].start == 200);
+    CHECK([whole.givenText isEqualToString:@"we –ed, here"]);
+}
+
 static void checkRefusals(void) {
     // A word that does not fit the letters that show, or their number.
     LEAVES(@"I keep a gr**n lamp by the door", @"I keep a brown lamp by the door");
@@ -311,6 +362,7 @@ static void checkRandomWords(void) {
 int main(void) {
     @autoreleasepool {
         checkMasks();
+        checkDashes();
         checkRefusals();
         checkRepeats();
         checkLines();

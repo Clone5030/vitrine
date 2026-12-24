@@ -281,6 +281,7 @@ NSArray<SGLyricsProvider *> *SGLyricsAllProviders(void) {
             provider.needsName = ![key isEqualToString:@"musixmatch"] && ![key isEqualToString:@"amll"] && ![key isEqualToString:SGSpicyLyricsKey];
             provider.untimed = [key isEqualToString:@"genius"];
             provider.ask = ask;
+            if (ask == SGLrcLibAsk) provider.askCopies = SGLrcLibCopiesAsk;
             return provider;
         };
         all = @[

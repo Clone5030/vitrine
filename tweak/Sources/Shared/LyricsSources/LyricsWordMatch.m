@@ -13,6 +13,11 @@
 // Words are measured and cut in letters as they are read (letterAt), never in unichars, so an accent written apart
 // from its letter, ß or a ligature is one letter in both. Two words with another number of them do not fit.
 //
+// Some LRCLIB copies have a dash for the word, with its ending or without (–ed, –). A dash can as well be a pause, so
+// it counts only in a song that also has a dash no pause leaves behind (dashesIn), and then as **** does. Of 36 songs'
+// LRCLIB copies looked at on 2026-12-24, four had copies with words dashed out, by an en dash or a hyphen. The em dash (one
+// song) and two hyphens (one) were punctuation. Copies of one of the four had lone dashes only, and stay as they are.
+//
 // Which sources are asked, and when, is LyricsWords.m's.
 #import "LyricsSources.h"
 
@@ -27,6 +32,7 @@ typedef struct {
     int32_t start;         // the line's, in ms, -1 when it has none
     NSRange range;         // in the row's text
     BOOL masked, leads;    // starred out; the first word of its row
+    BOOL dash;             // starred out with a dash
     BOOL spelled;          // letters alone, as a word that can fill a starred one is
 } SGToken;
 
@@ -58,6 +64,10 @@ static NSRange letterAt(NSString *text, NSUInteger i) {
 
 static BOOL isStar(NSString *letter) {
     return [letter isEqualToString:@"*"] || [letter isEqualToString:@"\uFF0A"];
+}
+
+static BOOL isDash(NSString *letter) {
+    return [letter isEqualToString:@"\u2013"] || [letter isEqualToString:@"-"];
 }
 
 static BOOL isApostrophe(NSString *letter) {
@@ -100,6 +110,32 @@ static NSString *folded(NSString *letter) {
     return [bare isEqualToString:@"*"] ? letter : bare;
 }
 
+// The dashes in the text that can stand for a whole word: one with nothing before it but a space or an opening mark,
+// and after it at most the word's ending (the match's first group) and closing marks. A cut-off word (I–), a hyphen and
+// a dash before another word (–and) are none.
+static NSArray<NSTextCheckingResult *> *dashesIn(NSString *text) {
+    static NSRegularExpression *dash;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dash = [NSRegularExpression regularExpressionWithPattern:@"(?<![^\\s(\\[\"\u201C])[\u2013-](ed|s|['\u2019]s|in['\u2019])?(?=[,.!?;:)\\]\"\u201D\u2026]*(?:\\s|$))"
+                                                         options:NSRegularExpressionCaseInsensitive error:nil];
+    });
+    if (![text containsString:@"\u2013"] && ![text containsString:@"-"]) return @[];
+    return [dash matchesInString:text options:0 range:NSMakeRange(0, text.length)];
+}
+
+// Whether dashes stand for words in the song: one keeps a word's ending, or has a comma right after it. A pause does
+// neither. A song with nothing but dashes alone is taken to pause.
+static BOOL dashesHideWords(NSArray<NSString *> *texts) {
+    for (NSString *text in texts) {
+        for (NSTextCheckingResult *dash in dashesIn(text)) {
+            NSUInteger end = NSMaxRange(dash.range);
+            if (dash.range.length > 1 || (end < text.length && [text characterAtIndex:end] == ',')) return YES;
+        }
+    }
+    return NO;
+}
+
 // Two stars or more in a word, or one between two letters. A single star at a word's end marks a footnote, and stars
 // at both ends set a word apart (*hums*).
 static BOOL isMasked(NSArray<NSString *> *letters) {
@@ -120,15 +156,20 @@ static uint32_t numberOf(NSString *word, NSMutableDictionary<NSString *, NSNumbe
     return number.unsignedIntValue;
 }
 
-// `numbers` is shared by the two songs compared, so the same word has the same number in both.
-static void addRow(SGWordSheet *sheet, NSString *text, NSInteger start, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
+// `numbers` is shared by the two songs compared, so the same word has the same number in both. `dashes`: they stand for
+// words in this song.
+static void addRow(SGWordSheet *sheet, NSString *text, NSInteger start, BOOL dashes, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
     uint32_t row = (uint32_t)sheet.rows.count;
     [sheet.rows addObject:text];
     BOOL leads = YES;
+    NSMutableDictionary<NSNumber *, NSNumber *> *hiding = [NSMutableDictionary dictionary];   // each dash's place, to its token's length
+    if (dashes) for (NSTextCheckingResult *each in dashesIn(text)) hiding[@(each.range.location)] = @(each.range.length);
     for (NSUInteger i = 0; i < text.length;) {
         NSUInteger from = i;
         NSRange letter = letterAt(text, i);
-        while (inWord([text substringWithRange:letter])) {
+        NSUInteger dash = hiding[@(i)].unsignedIntegerValue;
+        i += dash;
+        while (!dash && inWord([text substringWithRange:letter])) {
             i = NSMaxRange(letter);
             if (i == text.length) break;
             letter = letterAt(text, i);
@@ -140,13 +181,14 @@ static void addRow(SGWordSheet *sheet, NSString *text, NSInteger start, NSMutabl
         NSRange range = NSMakeRange(from, i - from);
         NSMutableArray<NSString *> *letters = [NSMutableArray array];
         for (NSString *each in lettersOf([text substringWithRange:range])) [letters addObject:folded(each)];
+        if (dash) [letters replaceObjectsInRange:NSMakeRange(0, 1) withObjectsFromArray:@[@"*", @"*", @"*", @"*"]];   // any length
         BOOL masked = isMasked(letters);
         if (!masked) [letters removeObject:@"*"];
         NSString *bare = [letters componentsJoinedByString:@""];
         if (!bare.length) continue;
         BOOL spelled = YES;
         for (NSString *each in letters) spelled = spelled && isLetter(each);
-        SGToken token = {numberOf(bare, numbers), bare.length >= 4 ? numberOf([bare substringToIndex:4], numbers) : 0, row, (int32_t)start, range, masked, leads, spelled};
+        SGToken token = {numberOf(bare, numbers), bare.length >= 4 ? numberOf([bare substringToIndex:4], numbers) : 0, row, (int32_t)start, range, masked, leads, dash > 0, spelled};
         [sheet.tokens appendBytes:&token length:sizeof token];
         [sheet.letters addObject:letters];
         sheet.masked += masked;
@@ -154,22 +196,32 @@ static void addRow(SGWordSheet *sheet, NSString *text, NSInteger start, NSMutabl
     }
 }
 
-static SGWordSheet *sheetOf(NSArray<SGKaraokeLine *> *lines, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
+static SGWordSheet *sheetOfTexts(NSArray<NSString *> *texts, NSArray<NSNumber *> *starts, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
     SGWordSheet *sheet = [SGWordSheet new];
-    for (SGKaraokeLine *line in lines) {
-        BOOL timed = line.timing != SGKaraokeTimingNone;
-        addRow(sheet, SGKaraokeLineText(line), timed ? line.start : -1, numbers);
-        if (line.backing) addRow(sheet, SGKaraokeLineText(line.backing), timed ? line.backing.start : -1, numbers);
-    }
+    BOOL dashes = dashesHideWords(texts);
+    for (NSUInteger i = 0; i < texts.count; i++) addRow(sheet, texts[i], starts ? starts[i].integerValue : -1, dashes, numbers);
     return sheet;
+}
+
+static SGWordSheet *sheetOf(NSArray<SGKaraokeLine *> *lines, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    for (SGKaraokeLine *line in lines) {
+        for (SGKaraokeLine *row in line.backing ? @[line, line.backing] : @[line]) {
+            [texts addObject:SGKaraokeLineText(row)];
+            [starts addObject:line.timing != SGKaraokeTimingNone ? @(row.start) : @-1];
+        }
+    }
+    return sheetOfTexts(texts, starts, numbers);
 }
 
 NSUInteger SGLyricsMaskedWords(NSArray<NSString *> *texts) {
     NSUInteger masked = 0;
+    BOOL dashes = dashesHideWords(texts);
     for (NSString *text in texts) {
-        if (![text containsString:@"*"] && ![text containsString:@"\uFF0A"]) continue;
+        if (![text containsString:@"*"] && ![text containsString:@"\uFF0A"] && !(dashes && dashesIn(text).count)) continue;
         SGWordSheet *sheet = [SGWordSheet new];
-        addRow(sheet, text, -1, [NSMutableDictionary dictionary]);
+        addRow(sheet, text, -1, dashes, [NSMutableDictionary dictionary]);
         masked += sheet.masked;
     }
     return masked;
@@ -292,9 +344,11 @@ static BOOL shouts(NSString *row) {
 // with nothing in `into`, when the word has not the letters for the stars, as when its case changes how many it has
 // (STRASSE for straße).
 static BOOL spell(NSString *row, SGToken ours, NSString *theirs, BOOL theyLead, NSMutableDictionary<NSNumber *, NSString *> *into) {
+    // A dash is one star for all the letters it hides.
+    BOOL (^hides)(NSString *) = ^BOOL(NSString *letter) { return isStar(letter) || (ours.dash && isDash(letter)); };
     NSArray<NSString *> *mask = lettersOf([row substringWithRange:ours.range]);
     NSUInteger stars = 0;
-    for (NSString *letter in mask) stars += isStar(letter);
+    for (NSString *letter in mask) stars += hides(letter);
     NSUInteger shown = mask.count - stars;
     NSMutableArray<NSString *> *written = [lettersOf(theirs) mutableCopy];
     [written removeObject:@"*"];
@@ -303,7 +357,7 @@ static BOOL spell(NSString *row, SGToken ours, NSString *theirs, BOOL theyLead, 
     BOOL capital = NO;
     if (shouts(row)) {
         word = word.uppercaseString;
-    } else if (!isStar(mask.firstObject)) {
+    } else if (!hides(mask.firstObject)) {
         word = word.lowercaseString;
     } else {
         // The first letter is a star, so its case is theirs, less what it owes to their line: capitals throughout, or
@@ -319,13 +373,13 @@ static BOOL spell(NSString *row, SGToken ours, NSString *theirs, BOOL theyLead, 
     for (NSUInteger i = ours.range.location; i < end;) {
         NSRange range = letterAt(row, i);
         NSString *letter = [row substringWithRange:range];
-        if (!isStar(letter)) {
+        if (!hides(letter)) {
             at += !isApostrophe(letter);
             i = NSMaxRange(range);
             continue;
         }
         NSUInteger run = 1;
-        while (i + run < end && isStar([row substringWithRange:letterAt(row, i + run)])) run++;
+        while (i + run < end && hides([row substringWithRange:letterAt(row, i + run)])) run++;
         // Apple's mark is one run: four stars with an apostrophe among them are as long as they look.
         if (run != stars && hidden != stars) return NO;
         NSUInteger share = run == stars ? hidden : run;
@@ -413,10 +467,9 @@ NSArray<SGKaraokeLine *> *SGLyricsFilledLines(NSArray<SGKaraokeLine *> *lines, N
 
 NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSNumber *> *starts, NSArray<SGKaraokeLine *> *from) {
     NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
-    SGWordSheet *ours = [SGWordSheet new];
     // Not synced, every start is 0.
     BOOL timed = starts.count == texts.count && [[starts valueForKeyPath:@"@max.integerValue"] integerValue] > 0;
-    for (NSUInteger i = 0; i < texts.count; i++) addRow(ours, texts[i], timed ? starts[i].integerValue : -1, numbers);
+    SGWordSheet *ours = sheetOfTexts(texts, timed ? starts : nil, numbers);
     NSDictionary<NSNumber *, NSDictionary<NSNumber *, NSString *> *> *letters = lettersFrom(ours, sheetOf(from, numbers));
     if (!letters) return nil;
     NSMutableArray<NSString *> *full = [texts mutableCopy];

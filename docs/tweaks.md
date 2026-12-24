@@ -343,12 +343,17 @@ Shared:
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved files, its pick with them, drops
                   what is kept in memory for it, and asks every source.
                   Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (BiniLyrics, Unison, NetEase,
-                  QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not).
+                  QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not), and some
+                  LRCLIB copies have a dash (– or -) for the word, alone or with its ending (–ed, –s). A dash counts only when
+                  nothing but a space or an opening mark is before it and the song has one that keeps an ending or has a comma
+                  right after it, which a pause never does. Then the song's lone dashes count too, as **** does; a song with
+                  only lone dashes is left as it is, and so are I–, uh-huh, an em dash and --.
                   When the lyrics that won have one, they show as they are, and LyricsWords.m then asks the other sources
                   that are on, in order and one at a time, until every word is filled; answers the walk or Lyrics Source
-                  already has are used first. LyricsWordMatch.m lays the two songs side by side word by word and takes a
-                  word only when it fits the letters that show and their number (**** alone stands for any length) and
-                  the words around it are the same, within 8 s; a word no source has stays starred. Only the stars
+                  already has are used first. When the lines are LRCLIB's, its turn is a search without the album for another copy of
+                  the song and length with no censored word (SGLrcLibCopiesAsk). LyricsWordMatch.m lays the two songs
+                  side by side word by word and takes a word only when it fits the letters that show and their number (**** alone stands for any length) and
+                  the words around it are the same, within 8 s; a word no source has stays starred. Only the stars or dashes
                   change: timing, backing vocals, translation and credit stay. The words are put in the kept answer
                   and in the lines shown (SGKaraokeTakeWords, copies as for translations), so the lock screen, the Live
                   Activity and sharing have them too. Spotify reads the text of its own page once, for
