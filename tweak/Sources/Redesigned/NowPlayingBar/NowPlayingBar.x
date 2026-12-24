@@ -28,6 +28,7 @@
 #import "Redesigned/Kit/SGRGlyph.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPass.h"
+#import "Redesigned/Kit/SGRSideways.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Settings/SGMarquee.h"
@@ -1546,7 +1547,11 @@ static CGRect wideCard(UIView *bar, UIView *view, CGPoint origin) {
     if (CGRectIsNull(tabs)) {
         if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return CGRectNull;
         UIEdgeInsets safe = view.window.safeAreaInsets;
-        CGFloat width = SGRWideCardWidth(view.bounds.size.width, window.width - 2 * MAX(safe.left, safe.right), window.width, window.height);
+        // From the middle of Spotify's own card: half open, that is the middle of the half away from the hinge, with no
+        // room for a wide one beside the side tabs' last button.
+        CGFloat middle = [view.superview convertPoint:CGPointMake(origin.x + view.bounds.size.width / 2, 0) toView:nil].x;
+        CGFloat side = MAX(safe.left, safe.right), room = 2 * (MIN(middle, window.width - middle) - side);
+        CGFloat width = SGRWideCardWidth(view.bounds.size.width, room, window.width, window.height);
         return width > 0 ? CGRectMake(origin.x + (view.bounds.size.width - width) / 2 + (SGRIsRTL(view) ? -24 : 24), 0, width, 1) : CGRectNull;
     }
     BOOL rtl = SGRIsRTL(view);
@@ -2043,11 +2048,25 @@ static void restyleAfterPlayer(void) {
     SGRRepeatPass(container, SGRSettleDelays, ^(UIViewController *c) { if (c.viewIfLoaded.window) styleNowPlayingBar(c); });
 }
 
+// Spotify moves the bar from the middle of an open iPhone Duo to one half as the phone is half closed, and back, at the same
+// size, so nothing of the bar's own is laid out. The controller around it is.
+static void chromeLaidOut(void) {
+    UIView *view = sg_container.viewIfLoaded;
+    if (sg_stylingBar || !view.window || !SGRWideBothWays(view.window.bounds.size)) return;
+    static CGFloat last;
+    CGFloat middle = [view.superview convertPoint:view.center toView:nil].x;
+    if (fabs(middle - last) < 1) return;
+    last = middle;
+    styleNowPlayingBar(sg_container);
+}
+
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
     Class chrome = NSClassFromString(@"_TtC31ClientChrome_ChromeContainerKitP33_BB570FA113CAEAA6C85B3EBF0D5834A715PassthroughView");
     if (chrome) %init(SGRWideTouch, SGRChromePassthroughView = chrome);
+    // Only in the versions of Spotify that know the iPhone Duo (9.2.10, not 9.1.90).
+    SGRPassController(SGRSwiftClass(@"ClientChrome_ChromeContainerKit", @"DuoClientChromeViewController"), ^(UIViewController *c) { chromeLaidOut(); });
     SGPlayerBarDrop = ^CGFloat { return SGRNowPlayingBarInlineShift(); };
     sg_barPlayWatcher = [SGRBarPlayWatcher new];
     SGAddPlayerStateObserver(sg_barPlayWatcher);

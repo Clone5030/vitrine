@@ -528,18 +528,20 @@ static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
     UIView *glass = glassIn(header);
     CGRect faceFrame = face ? facePlace(stack, face) : CGRectZero;
     CGFloat width = kPillPad + kPillButton + (face ? faceFrame.size.width + kPillPad * 2 : kPillPad);
+    BOOL rtl = SGRRightToLeft(header);
     CGFloat maxX = face ? CGRectGetMaxX(faceFrame) + kPillPad : header.bounds.size.width - SGRSideMargin - SGRSideInsets(header).right;
+    if (rtl) maxX = (face ? CGRectGetMinX(faceFrame) - kPillPad : SGRSideMargin + SGRSideInsets(header).left) + width;
     CGFloat midY = face ? CGRectGetMidY(faceFrame) : CGRectGetMidY(untransformed(stack));
     CGRect pill = CGRectMake(round(maxX - width), round(midY - kPillHeight / 2), width, kPillHeight);
     place(glass, pill);
     place(buttons, pill);
-    CGRect filter = CGRectMake(kPillPad, 0, kPillButton, kPillHeight);
+    CGRect filter = CGRectMake(rtl ? width - kPillPad - kPillButton : kPillPad, 0, kPillButton, kPillHeight);
     if (!CGRectEqualToRect(buttons.filter.frame, filter)) buttons.filter.frame = filter;
     UIView *pillGlass = SGRGlassGroupPillInside(glass, face ? @[buttons.filter, face] : @[buttons.filter], &kPillGlassKey, pill.size);
     if (legacyFridayEvidence() && pillGlass)
         SGRDarkenGlass(pillGlass, &kPillDimKey, kPillHeight / 2, SGRBarDim);
     layoutFriday(glass, pill.size);
-    return CGRectGetMinX(pill);
+    return rtl ? CGRectGetMaxX(pill) : CGRectGetMinX(pill);
 }
 
 #pragma mark - the page's color
@@ -1394,14 +1396,18 @@ static void layoutHeader(UIViewController *page) {
         face.userInteractionEnabled = YES;
         face.accessibilityElementsHidden = NO;
     }
-    if (stack.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
-        stack.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    // Against the page's own direction, which puts the avatar, Spotify's first, at the trailing edge.
+    BOOL rtl = SGRRightToLeft(header);
+    UISemanticContentAttribute turned = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
+    if (stack.semanticContentAttribute != turned) {
+        stack.semanticContentAttribute = turned;
         [stack setNeedsLayout];
     }
     // Spotify keeps the avatar 16pt from the page's edge, by the stack's margin, which on a closed iPhone Duo is under the
     // clock. Its own margin is kept, and put back when the device opens upright.
     static char kMarginKey;
-    CGFloat side = SGRSideways(header) ? 0 : SGRSideInsets(header).right;
+    UIEdgeInsets sides = SGRSideInsets(header);
+    CGFloat side = SGRSideways(header) ? 0 : rtl ? sides.left : sides.right;
     // The pill reaches past the avatar in it, and it is the pill that ends at the page's margin.
     if (face && SGRHomeLook()) side += kPillPad;
     NSNumber *own = objc_getAssociatedObject(stack, &kMarginKey);
@@ -1412,7 +1418,7 @@ static void layoutHeader(UIViewController *page) {
     if (own) {
         NSDirectionalEdgeInsets margins = stack.directionalLayoutMargins;
         if (margins.leading != own.doubleValue + side) {
-            // Leading: the stack runs right to left here (above).
+            // Leading: the stack runs against the page here (above).
             margins.leading = own.doubleValue + side;
             stack.directionalLayoutMargins = margins;
         }
@@ -1420,7 +1426,8 @@ static void layoutHeader(UIViewController *page) {
     [stack layoutIfNeeded];
     // With the Home look off, the avatar stands alone in the stack and the title ends before it; it rises and fades
     // with the title either way.
-    CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin - SGRSideInsets(header).right + SGRGrid;
+    CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin - sides.right + SGRGrid;
+    if (rtl) pillLeading = face ? CGRectGetMaxX(facePlace(stack, face)) : SGRSideMargin + sides.left - SGRGrid;
     if (SGRHomeLook()) {
         pillLeading = layoutPill(header, stack, face);
         layoutTint(view);
@@ -1437,7 +1444,11 @@ static void layoutHeader(UIViewController *page) {
 
     CGFloat trailing = pillLeading - SGRGrid;
     CGFloat height = ceil(font.lineHeight);
-    CGFloat leading = SGRSideMargin + SGRSideInsets(header).left;
+    CGFloat leading = SGRContentStart(header);
+    if (rtl) {
+        trailing = header.bounds.size.width - leading;
+        leading = pillLeading + SGRGrid;
+    }
     sg_stackPlace = untransformed(stack);
     sg_headerWidth = header.bounds.size.width;
     CGRect frame = CGRectMake(leading, round(CGRectGetMidY(sg_stackPlace) - height / 2), MAX(0, trailing - leading), height);

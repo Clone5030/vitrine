@@ -287,8 +287,11 @@ static void layoutHeader(UIStackView *row) {
             if (!codesEnabled) vanish(part);
         } else vanish(part);
     }
-    if (row.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
-        row.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    // Against the page's own direction, which puts the avatar, Spotify's first, at the trailing edge.
+    BOOL rtl = SGRRightToLeft(row.superview);
+    UISemanticContentAttribute turned = rtl ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeForceRightToLeft;
+    if (row.semanticContentAttribute != turned) {
+        row.semanticContentAttribute = turned;
         [row setNeedsLayout];
     }
     [row layoutIfNeeded];
@@ -315,7 +318,7 @@ static void layoutHeader(UIStackView *row) {
     BOOL grouped = camera && codesEnabled && face;
     if (camera) {
         if (grouped) {
-            CGFloat x = CGRectGetMinX(face.frame) - 4 - camera.bounds.size.width;
+            CGFloat x = rtl ? CGRectGetMaxX(face.frame) + 4 : CGRectGetMinX(face.frame) - 4 - camera.bounds.size.width;
             // The arrangeable's own x remains stable before the transform.
             // A different transform from a previous pass is not included in center.
             CGFloat baseX = camera.center.x - camera.bounds.size.width / 2;
@@ -352,7 +355,12 @@ static void layoutHeader(UIStackView *row) {
     CGFloat trailing = face ? CGRectGetMinX(face.frame) - SGRGrid : row.bounds.size.width;
     if (camera && codesEnabled && face) trailing = MIN(trailing, CGRectGetMinX(camera.frame) - SGRGrid);
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - height / 2), MAX(0, trailing), height);
+    CGFloat leading = 0;
+    if (rtl) {
+        leading = face ? CGRectGetMaxX(grouped ? camera.frame : face.frame) + SGRGrid : 0;
+        trailing = row.bounds.size.width;
+    }
+    CGRect frame = CGRectMake(leading, round(CGRectGetMidY(row.bounds) - height / 2), MAX(0, trailing - leading), height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
     static BOOL logged;

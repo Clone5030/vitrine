@@ -25,6 +25,9 @@ BOOL SGRWideBothWays(CGSize size);
 // The sides of its safe area sideways, the Dynamic Island's and the one opposite, and on an iPhone Duo, whose clock, back
 // button and tabs are down one side and whose player can lie over the other; zero where nothing is kept free at the sides.
 UIEdgeInsets SGRSideInsets(UIView *view);
+// From the leading edge of a page's header to its content: the margin, after the page's own safe area where that is larger
+// than the window's. A closed iPhone Duo has 6 pt of it at the edge without the clock (27.1 simulator, 2026-12-24).
+CGFloat SGRContentStart(UIView *header);
 // Where a cover as wide as `host` goes across it, as an x and a width: all of it, but beside the open player of an iPhone
 // Duo in the middle of what the player leaves, on to the screen's far edge and as far under the player.
 CGRect SGRCoverAcross(UIView *host);

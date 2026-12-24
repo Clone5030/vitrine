@@ -3,6 +3,7 @@
 #import "SGRWide.h"
 #import "SGRHeaderInfo.h"
 #import "SGRTokens.h"
+#import "SGRRestyle.h"
 #import <objc/runtime.h>
 
 // No phone is this wide upright (440pt at most), and none is narrower on its side (667pt at least).
@@ -49,6 +50,11 @@ UIEdgeInsets SGRSideInsets(UIView *view) {
     }
     if (!SGRSideways(view) && fabs(safe.left - safe.right) < 1) return UIEdgeInsetsZero;
     return UIEdgeInsetsMake(0, safe.left, 0, safe.right);
+}
+
+CGFloat SGRContentStart(UIView *header) {
+    UIEdgeInsets sides = SGRSideInsets(header), own = header.safeAreaInsets;
+    return SGRSideMargin + (SGRRightToLeft(header) ? MAX(sides.right, own.right) : MAX(sides.left, own.left));
 }
 
 CGRect SGRCoverAcross(UIView *host) {

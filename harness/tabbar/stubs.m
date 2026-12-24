@@ -132,6 +132,7 @@ void SGPlayerBarMoved(void) {}
 
 // Kit/SGRSideways.m: the app does not turn on its side, as by default.
 BOOL SGRSideways(UIView *view) { return NO; }
+BOOL SGRWideBothWays(CGSize size) { return MIN(size.width, size.height) > 500; }
 
 // The Taptic Engine: how often a tab's tap was played (the `feel` launch word). TabHaptics.m and NavbarTap.m are the tweak's.
 NSInteger sgHarnessTabTaps = 0;

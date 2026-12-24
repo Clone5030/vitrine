@@ -1105,7 +1105,8 @@ Redesigned:
                   app's, the title over the artists with no device line, drawn inside Spotify's own text on each swipe page
                   so it slides and fades with it; Spotify lays a page out as "title • artists" over the device line or as
                   title over artists, and both are read. Above the bar the card is as wide as the glass bar's row under it
-                  (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8), as the Music app's mini player is. In the minimized row
+                  (SGRTabBarGlassRow, 21 pt in from each side where Spotify keeps 8), as the Music app's mini player is. On an open iPhone Duo
+                  it is wider and in the middle, and half open it stays on the half where Spotify puts it, as wide as that leaves. In the minimized row
                   the card drops its device and add buttons, faded out as it heads there and back in as it leaves. The compact card keeps both lines in the row, the 56 pt one only the title. In a Jam the
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
@@ -1343,6 +1344,8 @@ Redesigned:
                   chips are glass as the Library's are (LibraryHeader.x takes both rows). The search in the Library, the podcast
                   "Find in this show" page and "Find on this page" have their field and Cancel on glass the same way.
                   From iOS 26 the filter chips get the glass in place of Spotify's flat blur (SearchFilterGlass.x).
+                  There Cancel's glass also ends at the page's margin and in the middle of the field (SearchHeader.x). The results'
+                  section headings have the 22 pt of the other pages, and "More releases" the page's margin (SearchResults.x).
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading
                   as the query or a filter changes item 0 and kept while that row is scrolled off. The first result is a
@@ -1467,7 +1470,8 @@ Redesigned:
                   like), its explicit badge drawn after the title instead, or left on the second line where the title is too long for it (AlbumCredits.m decides, checked on the Mac
                   by harness/album-credits/; a switch on the Albums page; from Spotify 9.1.90 the row's views are others, the
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
-                  AlbumRows.x reads those once a row has them). With the Albums page's Play counts switch on (off until
+                  AlbumRows.x reads those once a row has them). The title and the line under it are as close as in
+                  a playlist (RowLines.x, artist pages too). At the accessibility text sizes the row's ⋯ is at the end of the row. With the Albums page's Play counts switch on (off until
                   switched on), that second line has how often the track was played on Spotify, before the artists where
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
                   and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks

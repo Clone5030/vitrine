@@ -135,10 +135,6 @@ static void rim(UIView *surface) {
     [CATransaction commit];
 }
 
-static BOOL rightToLeft(UIView *view) {
-    return view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-}
-
 // The square scaled about its center so it clears the tile's edges by kInset, and everything after it in the
 // row moved in by what that took off its trailing side.
 static void inset(UIView *square) {
@@ -155,7 +151,7 @@ static void inset(UIView *square) {
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 
     CGFloat over = square.bounds.size.width * (1 - scale) / 2;
-    CGAffineTransform follow = CGAffineTransformMakeTranslation(rightToLeft(square) ? over : -over, 0);
+    CGAffineTransform follow = CGAffineTransformMakeTranslation(SGRRightToLeft(square) ? over : -over, 0);
     BOOL after = NO;
     for (UIView *sibling in square.superview.subviews) {
         if (sibling == square) {
@@ -192,7 +188,7 @@ static void retitle(UIView *tile) {
     if (theirs.alpha != 0) theirs.alpha = 0;
     if (mine.superview != tile) [tile addSubview:mine];
 
-    BOOL rtl = rightToLeft(tile);
+    BOOL rtl = SGRRightToLeft(tile);
     CGRect place = [theirs convertRect:theirs.bounds toView:tile];
     // The two sides of the title, the one after the cover and the tile's far one: right to left they change places.
     CGFloat x = rtl ? kTrailing : CGRectGetMinX(place);

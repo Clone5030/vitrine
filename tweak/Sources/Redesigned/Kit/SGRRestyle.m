@@ -563,6 +563,10 @@ void SGRReleaseContent(UICollectionViewCell *cell) {
     cell.contentView.frame = cell.bounds;
 }
 
+BOOL SGRRightToLeft(UIView *view) {
+    return view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+}
+
 // The row pins its one content view to its edges with four constraints of its own (9.1.90 and 9.2.10, read off a row in
 // the simulator).
 static char kEdgesKey;

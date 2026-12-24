@@ -56,7 +56,7 @@ static const CGFloat kHairlineEnd = 20;
 static const CGFloat kNumberGap = 12;
 
 static char kPlayingKey, kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
-static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
+static char kMoreKey, kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
@@ -390,12 +390,12 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
         number.isAccessibilityElement = NO;
         objc_setAssociatedObject(row, &kNumberKey, number, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // The font and the column it gives, made again only for another size of title.
-    static CGFloat madeFor, column;
+    // The font and the column it gives, measured again only for another font of the title.
+    static CGFloat column;
     static UIFont *font;
-    if (madeFor != title.font.pointSize) {
-        madeFor = title.font.pointSize;
-        font = [UIFont monospacedDigitSystemFontOfSize:madeFor weight:UIFontWeightRegular];
+    UIFont *digitsFont = SGRMonospacedDigitsFont(title.font);
+    if (![font isEqual:digitsFont]) {
+        font = digitsFont;
         column = ceil([@"88" sizeWithAttributes:@{NSFontAttributeName: font}].width);
     }
     number.font = font;
@@ -436,6 +436,21 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     mask.locations = @[@0, @(MAX(0, whole)), @(MAX(0, whole + fade))];
     [CATransaction commit];
     return inset;
+}
+
+// At the accessibility text sizes Spotify stacks the row, and ⋯ stands under the start of the title. It goes to the
+// trailing edge, where it is at every other size.
+static void placeMore(UIView *row, UIView *title) {
+    UIView *more = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMoreKey);
+    while (more.superview && ![title isDescendantOfView:more.superview]) more = more.superview;
+    if (!more.superview || !title) return;
+    CGFloat x = 0;
+    if (UIContentSizeCategoryIsAccessibilityCategory(row.traitCollection.preferredContentSizeCategory)) {
+        BOOL rtl = SGRRightToLeft(row);
+        CGFloat half = more.bounds.size.width / 2;
+        x = rtl ? half - more.center.x : more.superview.bounds.size.width - half - more.center.x;
+    }
+    if (more.transform.tx != x) more.transform = CGAffineTransformMakeTranslation(x, 0);
 }
 
 #pragma mark - the rows
@@ -485,6 +500,7 @@ static void applyRow(UIView *cell, UIView *page) {
     SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
     // Before the artist line, which measures the title in the room that is left.
     CGFloat inset = applyNumber((UICollectionViewCell *)cell, row, page);
+    if (!SGRAlbumIsLocalFiles(page)) placeMore(row, title);
     if (own && SGRAlbumIsLocalFiles(page)) {
         // The content's own pass first: a new row has no size in its text before it.
         [((UICollectionViewCell *)cell).contentView layoutIfNeeded];

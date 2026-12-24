@@ -24,7 +24,7 @@ static const CGFloat kTextGap = 12;
 // What the dots of ⋯ stop short of the page margin by.
 static const CGFloat kMoreShift = 7;
 
-static char kArtKey, kMoreKey, kLeadKey, kImportKey, kImportGlassKey;
+static char kPlacedKey, kArtKey, kMoreKey, kLeadKey, kImportKey, kImportGlassKey;
 
 void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y) {
     CGAffineTransform to = CGAffineTransformMakeTranslation(x, y);
@@ -92,7 +92,10 @@ static void closeGap(UIView *row, UIView *title, UIView *line, UIView *artists) 
     SGRAlbumMove(line, 0, top + height + text / 2 - line.center.y);
 }
 
+BOOL SGRAlbumIsLocalTitle(UIView *title) { return objc_getAssociatedObject(title, &kPlacedKey) != nil; }
+
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists) {
+    if (title) objc_setAssociatedObject(title, &kPlacedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     UIView *line = title ? childHolding(title.superview, artists) : nil;
     if (line && line != title) {

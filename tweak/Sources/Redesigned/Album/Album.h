@@ -97,6 +97,8 @@ void SGRAlbumMove(UIView *view, CGFloat x, CGFloat y);
 // AlbumLocalRows.m. Places a Local Files row, laid out already, as a playlist's: `title` is its TitleView, `artists` the
 // label with the artists. Returns the room its cover takes before the text, 0 without one.
 CGFloat SGRAlbumPlaceLocalRow(UIView *row, UIView *title, UIView *artists);
+// Whether that placed the row `title` (its TitleView) is in.
+BOOL SGRAlbumIsLocalTitle(UIView *title);
 // The Import row's square in `cell` on glass, as a playlist's Add songs is (SGRKeyGlassAddButtons, Playlist/Playlist.h). Nothing
 // for a cell without one. Returns whether the switch is on.
 BOOL SGRAlbumGlassImport(UICollectionViewCell *cell);

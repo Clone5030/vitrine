@@ -143,6 +143,9 @@ BOOL SGRHoldContent(UICollectionViewCell *cell, CGRect frame);
 BOOL SGRContentHeld(UICollectionViewCell *cell);
 void SGRReleaseContent(UICollectionViewCell *cell);
 
+// Whether `view` is laid out from the right, as in Arabic.
+BOOL SGRRightToLeft(UIView *view);
+
 // Encore's row in a cell, remembered on it. By class: a loading row, and one of the older kind, has no Encore.ListRow
 // identifier.
 UIView *SGRListRowIn(UIView *cell);
