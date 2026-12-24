@@ -38,6 +38,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) BOOL recorded;              // its introduction is there, or will not be
 @property (nonatomic, strong) SGDJClip *clip;     // the introduction, nil without one
 @property (nonatomic, copy) NSArray<NSString *> *lines;   // what it says (SGDJIntroduction)
+@property (nonatomic) BOOL hurries;               // it is to play now: its words are the ready-made ones
+@property (nonatomic, copy) dispatch_block_t hurry;   // says so to who still waits for an AI's (SGDJVoice.m), nil when nobody does
 @property (nonatomic, copy) NSString *spoken;     // SGDJStudio's `speech` when it was recorded
 @property (nonatomic) BOOL acknowledged;          // it began with words on the change
 @property (nonatomic) double singing;             // when its first song starts to sing, -1 when that is not known

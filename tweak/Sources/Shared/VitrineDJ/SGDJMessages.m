@@ -68,6 +68,19 @@ SGDJSave *SGDJSaveIn(NSString *service, NSString *method, NSData *payload) {
     return songs.count ? save : nil;
 }
 
+NSData *SGDJPlaylistRequest(NSString *name, NSArray<NSString *> *songs) {
+    // RootlistModificationRequest: 2 request. ModificationRequest: 1 operation, 2 before, 4 name, 5 playlist, 7 uris.
+    NSMutableArray<SGPBField *> *change = [NSMutableArray arrayWithArray:@[SGPBString(1, @"create"), SGPBString(2, @"start"), SGPBString(4, name), SGPBVarint(5, 1)]];
+    for (NSString *song in songs) [change addObject:SGPBString(7, song)];
+    return SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(change))]);
+}
+
+BOOL SGDJPlaylistMade(NSData *answer) {
+    // RootlistModificationResponse: 1 status (1 status_code), 2 response (1 success, 2 uri).
+    NSArray<SGPBField *> *fields = [answer isKindOfClass:NSData.class] ? SGPBParse(answer) : nil, *made = inside(SGPBFirst(fields, 2));
+    return SGPBFirst(made, 1).varint && [SGPBText(SGPBFirst(made, 2)) hasPrefix:@"spotify:playlist:"];
+}
+
 // YourLibraryRequestHeader (field 1 of the request).
 enum { kLower = 10, kSkip = 11, kLength = 12, kText = 13, kFilters = 14, kFolder = 16, kTag = 24, kUpper = 37 };
 

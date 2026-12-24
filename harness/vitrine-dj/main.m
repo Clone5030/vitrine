@@ -159,6 +159,39 @@ static NSString *heard(NSDictionary *one, SGDJRequest *request) {
 @implementation Queued
 @end
 
+// What a model on a Mac answered (2026-12-24), names changed, and answers made up to be wrong.
+static void writing(void) {
+    NSString *line = @"Here are some of your most played songs. First up, {song} by {artist}.";
+    NSDictionary *names = @{@"song": @"Blue Lamp", @"artist": @"The Paper Kites Club", @"decade": @"90"};
+    NSString *(^of)(NSString *) = ^(NSString *answer) { return SGDJWritten(answer, line, names, @"en"); };
+    CHECK([of(@"Hey there, let’s dive into a few of your favorite tracks—first up, **Blue Lamp** by **The Paper Kites Club**.") isEqualToString:@"Hey there, let’s dive into a few of your favorite tracks—first up, {song} by {artist}."], "an AI's words are used, with the names in their places");
+    CHECK([of(@"\"Your favorites again.\n\nWe open with “Blue Lamp” by the Paper Kites Club!\"") isEqualToString:@"Your favorites again. We open with {song} by {artist}!"], "without quotation marks and lines");
+    CHECK(!of(@"Some of your favorites are on the way.") && !of(@"First up, Blue Lamps by The Paper Kites Club.") && !of(@"Here is Blue Lamp."), "not when a name is missing or changed");
+    CHECK(!of(@"Your own mix, starting with Blue Lamp by The Paper Kites Club."), "nor when it is called a mix");
+    CHECK(!of(@"Blue Lamp by The Paper Kites Club, and then Red Door by Marta Quill.") && !of(@"Blue Lamp by The Paper Kites Club, and \"summer rain\".") && !of(@"Blue Lamp by The Paper Kites Club, from 1998."), "nor with another song, title or year in it");
+    CHECK(!of([@"Blue Lamp by The Paper Kites Club. " stringByPaddingToLength:400 withString:@"And so on it goes. " startingAtIndex:0]) && !of(@"") && !of(@"{song} Blue Lamp by The Paper Kites Club"), "nor when it is long, empty or holds a place");
+    CHECK([SGDJWritten(@"Zuerst Blue Lamp von The Paper Kites Club, deine meistgespielten Lieder.", @"Als Erstes {song} von {artist}.", names, @"de") hasPrefix:@"Zuerst {song} von {artist}"], "German nouns have capitals");
+    CHECK([SGDJWritten(@"最初は青いランプ、雨の会の曲です。", @"最初は{artist}の{song}です。", @{@"song": @"青いランプ", @"artist": @"雨の会"}, @"ja") isEqualToString:@"最初は{song}、{artist}の曲です。"], "and names in a language without spaces are found");
+    CHECK([SGDJWritten(@"Here we go: Hello by Hello.", @"{song} by {artist}.", @{@"song": @"Hello", @"artist": @"Hello"}, @"en") containsString:@"{song}"], "also a song named as its artist");
+    NSDictionary *french = @{@"song": @"La Lampe", @"artist": @"Angèle", @"decade": @"90"};
+    NSString *(^inFrench)(NSString *) = ^(NSString *answer) { return SGDJWritten(answer, @"Voici {song} de {artist}.", french, @"fr"); };
+    CHECK([inFrench(@"On écoute un titre d'Angèle : « La Lampe ».") isEqualToString:@"On écoute un titre d'{artist} : {song}."], "an apostrophe before a name stays, French quotation marks do not");
+    CHECK([inFrench(@"Voici d’abord ‘La Lampe’ d’Angèle.") isEqualToString:@"Voici d’abord {song} d’{artist}."], "nor single ones");
+    CHECK([SGDJWritten(@"Back to the 90s with Blue Lamp by The Paper Kites Club.", @"From the {decade}s: {song} by {artist}.", names, @"en") isEqualToString:@"Back to the {decade}s with {song} by {artist}."]
+        && !SGDJWritten(@"Back to 1990 with Blue Lamp by The Paper Kites Club.", @"From the {decade}s: {song} by {artist}.", names, @"en"), "a decade is found with its ending, and not in a year");
+    CHECK([SGDJWritingAsked(@"X", @"French") containsString:@"in French"] && [SGDJWritingAsked(@"X", @"French") hasSuffix:@": X"], "it is asked in the listener's language");
+}
+
+static void playlists(void) {
+    NSArray<SGPBField *> *change = SGPBParse(SGPBFirst(SGPBParse(SGDJPlaylistRequest(@"A set", @[@"spotify:track:a", @"spotify:track:b"])), 2).payload);
+    NSMutableArray *songs = [NSMutableArray array];
+    for (SGPBField *field in change) if (field.number == 7) [songs addObject:SGPBText(field)];
+    CHECK(([SGPBText(SGPBFirst(change, 1)) isEqualToString:@"create"] && [SGPBText(SGPBFirst(change, 2)) isEqualToString:@"start"] && [SGPBText(SGPBFirst(change, 4)) isEqualToString:@"A set"] && SGPBFirst(change, 5).varint == 1 &&
+          [songs isEqual:@[@"spotify:track:a", @"spotify:track:b"]]), "a playlist is asked for with its name and its songs in order");
+    NSData *(^answer)(uint64_t) = ^(uint64_t worked) { return SGPBSerialize(@[SGPBBytes(2, SGPBSerialize(@[SGPBVarint(1, worked), SGPBString(2, @"spotify:playlist:x")]))]); };
+    CHECK(SGDJPlaylistMade(answer(1)) && !SGDJPlaylistMade(answer(0)) && !SGDJPlaylistMade(NSData.data) && !SGDJPlaylistMade(nil) && !SGDJPlaylistMade((NSData *)NSNull.null), "and only an answer that says so counts as made");
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         if (argc > 2 && !strcmp(argv[1], "words")) {   // what is asked of Spotify's search for each line of a file
@@ -483,9 +516,15 @@ int main(int argc, const char **argv) {
             for (NSString *line in lines) if ([starts containsObject:[line componentsSeparatedByString:@" "][0]]) [alike addObject:line];
             NSString *last;
             BOOL twice = NO;
-            for (int i = 0; i < 200; i++) { NSString *line = SGDJLeadLine(lead, last ? @[last] : nil, ^double { return drand48(); }); twice |= [line isEqualToString:last]; last = line; }
+            for (int i = 0; i < 200; i++) { NSString *line = SGDJLeadLine(lead, NO, last ? @[last] : nil, ^double { return drand48(); }); twice |= [line isEqualToString:last]; last = line; }
             CHECK(!twice && lines.count >= 6, "%lu lines to say first, and none twice in a row", (unsigned long)lines.count);
         }
+        for (NSString *line in SGDJNamedLines()) if ([starts containsObject:[line componentsSeparatedByString:@" "][0]] || ![line containsString:@"{name}"]) [alike addObject:line];
+        NSUInteger named_ = 0;
+        for (int i = 0; i < 400; i++) if ([SGDJLeadLine(SGDJLeadGreeting, YES, nil, ^double { return drand48(); }) containsString:@"{name}"]) named_++;
+        CHECK(named_ > 100 && named_ < 300 && ![SGDJLeadLine(SGDJLeadChange, YES, nil, ^double { return 0; }) containsString:@"{"], "with a name, about half of the greetings say it (%lu of 400), and no other line", (unsigned long)named_);
+        CHECK([SGDJNameOf(@"  Ana \n Maria ") isEqualToString:@"Ana Maria"] && !SGDJNameOf(@"  ") && !SGDJNameOf(nil) && !SGDJNameOf(@7) && [SGDJNameOf([@"" stringByPaddingToLength:90 withString:@"ab" startingAtIndex:0]) length] == 40, "a name is one short line");
+        writing();
         CHECK(!alike.count, "none of those begins as a line about the set does (%s)", [[alike.allObjects componentsJoinedByString:@" "] UTF8String]);
         BOOL mixes_ = NO, holes = NO, repeats = NO, unlike = YES, shaped = YES;
         NSArray *said = nil;
@@ -651,6 +690,7 @@ int main(int argc, const char **argv) {
         CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, nil), &prompt) && !prompt, "a play of the DJ is known");
         CHECK(SGDJPlayRequest(playRequest(SGDJPlaylistURI, @"Late morning pop"), &prompt) && [prompt isEqualToString:@"Late morning pop"], "with what it was asked for");
         CHECK(!SGDJPlayRequest(playRequest(@"spotify:playlist:other", @"x"), &prompt), "a play of another playlist is not");
+        playlists();
         CHECK(!SGDJPlayRequest([@"nonsense" dataUsingEncoding:NSUTF8StringEncoding], &prompt), "nor are other bytes");
 
         CHECK(SGDJLibraryPartOf(libraryRequest(@[])) == SGDJLibraryFirst && SGDJLibraryPartOf(libraryRequest(@[SGPBBytes(14, nil)])) == SGDJLibraryFirst, "the library's start");

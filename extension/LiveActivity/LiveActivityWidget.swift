@@ -42,6 +42,7 @@ struct SGLiveActivityBundle: WidgetBundle {
         if #available(iOS 18.0, *) {
             SGLyricsWatchLiveActivity()
             SGLikeControl()
+            SGDJControl()
             SGSingControl()
             SGSleepTimerControl()
         }

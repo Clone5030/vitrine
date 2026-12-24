@@ -8,6 +8,7 @@ registered the same way:
 - Karaoke on refused: thrown at once, the message read out as the observer wrote it.
 - Sleep timer, Next and Play or pause: each answered on the first post.
 - Sleep timer at End of album: posted as `timer:album`, the Live Activity's own action.
+- Vitrine DJ, which looks for songs through 39 posts: waited for, with one id for all of them, and a request goes along.
 - Previous never answered: given up after 32 posts, about 8 s, with "Spotify isn't ready yet".
 
 It checks that the post is made on the main thread and that the reply is a mutable dictionary the

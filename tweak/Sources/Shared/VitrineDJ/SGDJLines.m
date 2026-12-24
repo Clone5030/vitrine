@@ -359,7 +359,80 @@ NSArray<NSString *> *SGDJLeadLines(SGDJLead lead) {
     ]][lead];
 }
 
-NSString *SGDJLeadLine(SGDJLead lead, NSArray<NSString *> *said, double (^random)(void)) { return lineAfter(nil, SGDJLeadLines(lead), said, random); }
+NSArray<NSString *> *SGDJNamedLines(void) {
+    return @[
+        @"Hey {name}, it's Vitrine, your DJ. Good to have you here.",
+        @"Hi {name}, I'm Vitrine, your DJ. Glad you're here.",
+        @"Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.",
+        @"Vitrine here, your DJ. Great to have you along, {name}.",
+    ];
+}
+
+NSString *SGDJLeadLine(SGDJLead lead, BOOL named, NSArray<NSString *> *said, double (^random)(void)) {
+    NSString *line = named && lead == SGDJLeadGreeting && random() < 0.5 ? lineAfter(nil, SGDJNamedLines(), said, random) : nil;
+    return line ?: lineAfter(nil, SGDJLeadLines(lead), said, random);
+}
+
+NSString *SGDJNameOf(id stored) {
+    if (![stored isKindOfClass:NSString.class]) return nil;
+    NSArray<NSString *> *words = [stored componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *name = [[words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
+    enum { kLongest = 40 };
+    if (name.length > kLongest) name = [name substringToIndex:[name rangeOfComposedCharacterSequenceAtIndex:kLongest].location];
+    return name.length ? name : nil;
+}
+
+#pragma mark - Written by an AI
+
+NSString *SGDJWritingAsked(NSString *text, NSString *language) {
+    return [NSString stringWithFormat:@"You are a warm radio DJ who speaks to one listener. Say this introduction in your own fresh words, in %@, as natural spoken text. "
+        @"Keep its meaning, and every name of a song, artist, genre or playlist exactly as written. Add no facts, no opinions about the music and no other names. "
+        @"Never call it a mix. One or two short sentences, at most 30 words. Answer with the introduction only.\n\nThe introduction: %@", language, text];
+}
+
+NSString *SGDJWritten(NSString *answer, NSString *line, NSDictionary<NSString *, NSString *> *names, NSString *language) {
+    // Stars and lines are how a model sets off names and parts, and are not said.
+    NSString *plain = [answer stringByReplacingOccurrencesOfString:@"*" withString:@""];
+    plain = [plain stringByReplacingOccurrencesOfString:@"\\s+" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, plain.length)];
+    NSMutableString *text = [[plain stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" \"“”„«»"]] mutableCopy];
+    if (!text.length || [text containsString:@"{"]) return nil;
+    NSMutableArray<NSString *> *places = [NSMutableArray array];
+    for (NSString *key in names) if (names[key].length && [line containsString:[NSString stringWithFormat:@"{%@}", key]]) [places addObject:key];
+    // The longest first: a title can hold the artist's name. A name put in its place is out of the way of the next.
+    [places sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) { return [@(names[b].length) compare:@(names[a].length)]; }];
+    BOOL unspaced = [@[@"ja", @"zh", @"ko"] containsObject:SGDJBaseOf(language)];   // no space, or an ending, after a name
+    unichar mark = 0xE000;   // of no script
+    for (NSString *key in places) {
+        NSString *pattern = [NSRegularExpression escapedPatternForString:names[key]];
+        if (!unspaced) {
+            // As a whole word ("90s" and "90er" hold the decade), and with the quotation marks around it, which are not said. The apostrophe of
+            // "d'Angèle" is none.
+            pattern = [NSString stringWithFormat:@"(?<![\\p{L}\\p{N}])%@(?!%@)", pattern, [key isEqualToString:@"decade"] ? @"\\p{N}" : @"[\\p{L}\\p{N}]"];
+            pattern = [NSString stringWithFormat:@"(?<![\\p{L}\\p{N}])['‘’]%@['’](?!\\p{L})|(?:«\\s|[\"“”„«»])?%@(?:\\s»|[\"“”«»])?", pattern, pattern];
+        }
+        NSRange found = [text rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+        if (found.location == NSNotFound) return nil;
+        [text replaceCharactersInRange:found withString:[NSString stringWithCharacters:&mark length:1]];
+        mark++;
+    }
+    NSString *left = [[NSRegularExpression regularExpressionWithPattern:@"\\{\\w+\\}" options:0 error:NULL] stringByReplacingMatchesInString:line options:0 range:NSMakeRange(0, line.length) withTemplate:@""];
+    if (text.length > 60 + 2 * left.length || matches(text, @"\\bmix(es)?\\b|\\d|[\"“”„«»]|https?:")) return nil;
+    if (![language hasPrefix:@"de"]) {
+        // A word with a capital that starts no sentence, and is not in the line.
+        NSRegularExpression *capital = [NSRegularExpression regularExpressionWithPattern:@"(?<![.!?…:—–-])(?<=\\s)\\p{Lu}\\p{L}+" options:0 error:NULL];
+        for (NSTextCheckingResult *one in [capital matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
+            NSString *before = [[text substringToIndex:one.range.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            if (matches(before, @"[.!?…:—–-]$")) continue;
+            if (![left containsString:[text substringWithRange:one.range]]) return nil;
+        }
+    }
+    mark = 0xE000;
+    for (NSString *key in places) {
+        [text replaceOccurrencesOfString:[NSString stringWithCharacters:&mark length:1] withString:[NSString stringWithFormat:@"{%@}", key] options:0 range:NSMakeRange(0, text.length)];
+        mark++;
+    }
+    return text;
+}
 
 #pragma mark - How it is said
 

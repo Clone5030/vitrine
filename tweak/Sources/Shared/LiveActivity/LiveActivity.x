@@ -13,6 +13,7 @@
 #import <objc/runtime.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import "Core/SGCore.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
@@ -620,7 +621,11 @@ static NSString *sleepTimerText(void) {
 static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILABLE(ios(17.0)) {
     id<SPTPlayer> player = SGKaraokePlayer();
     NSString *title = player.state.track.trackTitle;
-    if ([action hasPrefix:@"sing:"]) {
+    if ([action hasPrefix:@"dj:"]) {
+        SGVitrineDJShortcut([action substringFromIndex:3], reply);
+        if (reply.count) SGLog(@"shortcut: dj -> %@", reply[@"failed"] ? @"failed" : @"done");   // no words of the request's
+        return;
+    } else if ([action hasPrefix:@"sing:"]) {
         NSString *mode = [action substringFromIndex:5];
         BOOL on = [mode isEqualToString:@"toggle"] ? !SGSingOn() : [mode isEqualToString:@"on"];
         NSString *missing = on ? SGSingMissing() : nil;

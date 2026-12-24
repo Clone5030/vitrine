@@ -69,7 +69,7 @@ static void lines(void) {
         BOOL again = NO, nothing = NO;
         for (int set = 0; set < 300; set++) {
             NSMutableArray *words = [NSMutableArray array];
-            NSString *lead = SGDJLeadLine(set % 2 ? SGDJLeadGreeting : SGDJLeadRequest, SGDJSaidLines(said), ^{ return drand48(); });
+            NSString *lead = SGDJLeadLine(set % 2 ? SGDJLeadGreeting : SGDJLeadRequest, NO, SGDJSaidLines(said), ^{ return drand48(); });
             if (lead) { [words addObject:lead]; said = SGDJSaidAlso(said, @[lead]); }
             NSArray *lines = SGDJIntroduction(facts[kind], SGDJSaidLines(said), ^{ return drand48(); });
             nothing |= !lines.count;

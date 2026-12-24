@@ -922,14 +922,14 @@ Shared:
                   while suspended, Spotify cannot end it, so each state goes stale a minute on (an unchanged card is
                   sent again every 20 s) and a launch ends any left over before it starts a new one. The same folder
                   gives Siri, the Shortcuts app and the Action button Like This Song, Play or Pause, Next and Previous
-                  Track, Karaoke and Sleep Timer (AppShortcuts.swift lists them as Spotify's App Shortcuts), and iOS 18
-                  controls for Control Center and the lock screen of Like, Karaoke and the sleep timer
+                  Track, Start Vitrine DJ, Ask Vitrine DJ, Karaoke and Sleep Timer (AppShortcuts.swift lists them as Spotify's App Shortcuts), and iOS 18
+                  controls for Control Center and the lock screen of Like, Vitrine DJ, Karaoke and the sleep timer
                   (extension/LiveActivity/Controls.swift), buttons, as the extension cannot read Karaoke's state. Each is
                   a LiveActivityIntent or AudioPlaybackIntent, so it runs inside Spotify, launched in the background
                   when needed, and LiveActivity.x answers it with the activity on or off, Like through
                   HeadGestures.x's collection platform and Karaoke through SGSetSingOn; the sleep timer (15 min, 30 min,
                   1 hour, End of track, End of album or Off) is the card's own, Player/SleepTimer.m, which keeps its
-                  own clock with the activity off. The intent asks again for 8 s while the player is not up,
+                  own clock with the activity off. The intent asks again for 8 s while the player is not up (the DJ's for 15 or 20 s, until its music plays),
                   then tells Siri to open Spotify. Checked in the simulator against harness/shortcuts/
 
     ListeningStats/ listening stats kept on the phone (ListeningStats.h lists its files): each music track timed while
@@ -1624,6 +1624,8 @@ else is played.
 | Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default; the row says that it uses Apple Intelligence where the iPhone has it), or an AI service whose key is on Vitrine settings › API keys |
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
 | DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
+| DJ's words | `spotifyglass.vitrineDJ.words` | who words the introductions: Ready-made (the default), Apple Intelligence where the iPhone has it, or an AI service with a key. See [Words by an AI](#words-by-an-ai) |
+| Your name | `spotifyglass.vitrineDJ.name` | empty until typed: about half of the greetings then say it. It is sent to nobody, also not to an AI, and is left out of exported settings |
 | Start near the singing | `spotifyglass.vitrineDJ.singing` | off until switched on: a song with a long intro, in a set that nobody asked for by name, starts 6 s before its singing |
 | Holiday music | `spotifyglass.vitrineDJ.holiday` | whether some sets are of Christmas or Halloween music close to the day: 0 automatic (the default), 1 on, 2 off |
 | Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
@@ -1648,6 +1650,7 @@ The code is in `Shared/VitrineDJ/`:
 | `SGDJSinging.m` | finds where a song with a long intro starts to sing. Foundation only |
 | `SGDJSeason.m` | knows when holiday music fits, and who wants it |
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
+| `SGDJWriting.swift` | has Apple's on-device model word an introduction |
 | `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
 | `SGDJMemory.m` | keeps the lines that were said, the last sets, what the listener wants more or less of, and the nights that were not theirs. Property lists and Foundation only |
 | `SGDJNotebook.m` | the file of what was played, skipped, liked, hidden and added to a playlist. Foundation only |
@@ -1661,6 +1664,19 @@ The code is in `Shared/VitrineDJ/`:
 | `RegionDialog.x` | closes Spotify's "DJ is not available in your country" |
 
 `harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, what is remembered, when the voice starts and stops, match files and messages on the Mac.
+
+### Words by an AI
+
+The AI gets the ready-made introduction, names filled in, and is asked to say it in other words. So it is told only what is true. `SGDJWritten` then checks the answer: the names must
+all be there, and it may hold no other name, title or number, be no longer than a short text, and not say "mix". If the check fails, nothing comes within 10 s, or the set has to play first, the
+DJ says the ready-made line. The first set after a start always has ready-made words, so no start waits for an AI. An introduction that names no song keeps its ready-made words too, because
+Apple's model made up songs for those.
+
+### Save as playlist
+
+The menu under DJ at the top of the player has Save as playlist. A dialog asks for the name, and only Save in it makes the playlist, with the songs of the set that plays, at the top of Your Library.
+It is the request that Spotify's own New playlist sends: service `RootlistModificationService`, method `Modify`, operation `create` (read from the 9.1.90 and 9.2.10 binaries). It was tested up to
+the request, which was never sent; Spotify's answer to it was not seen.
 
 ### What the DJ learns
 
@@ -2024,6 +2040,9 @@ Not run, or only in part:
 - **An AI service:** tried with a stand-in server, never with a real key.
 - **Apple's on-device model,** which reads requests that Spotify's search does not understand, never ran inside the app, because the simulators have it
   switched off. `harness/vitrine-dj` replays answers that it gave on a Mac.
+- **Words by an AI** (2026-12-24): Apple's model worded introductions on a Mac, and in the simulator it gave an error, after which the ready-made line was said. A service with a key was not tried.
+- **The shortcuts and the control** (2026-12-24): what they send Spotify started a set after 1.6 to 1.8 s, and one for a request after 2.5 s, in the simulator. Siri, Control Center and a start while Spotify is
+  closed were not tried.
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.

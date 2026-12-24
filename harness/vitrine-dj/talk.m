@@ -261,6 +261,7 @@ static BOOL sNear = YES, sByHand;                // the switch, and whether the 
 static NSDictionary<NSString *, NSNumber *> *sLate;   // of every set
 static double sPlayTakes;                       // seconds from the command to play until the song
 static BOOL sLooks;                             // whether something is said, for which the DJ looks at the song ten times a second
+static BOOL sWriter;                            // an AI words the introductions
 static NSArray<SGDJSet *> *sKept;               // the sets as they were last given to be kept
 
 static SGDJNow *nowPlaying(void) {
@@ -321,10 +322,15 @@ static NSString *sKeptSong;                      // that ended a search
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done {
     double length = sSpeech;
     sRecorded++;
-    later(sRecords, ^{
+    dispatch_block_t say = ^{
         set.clip = clipOf(length);
         set.singing = -1;
         done();
+    };
+    later(sRecords, ^{
+        if (!sWriter || set.hurries) { say(); return; }
+        __weak SGDJSet *one = set;
+        set.hurry = ^{ one.hurry = nil; say(); };   // an AI that never answers
     });
 }
 - (void)unpick:(SGDJSet *)set { sUnpicked++; }
@@ -450,6 +456,19 @@ static void started(void) { fresh(); [sShow start:NO]; live(15); }
 static void checkShow(void) {
     printf("A session:\n");
     double place = 0, from;
+
+    fresh(); from = sNow;
+    sWriter = YES;
+    [sShow start:NO]; live(10);
+    CHECK([heard(from) isEqualToString:@"album voice s1a"], "with an AI that words the introductions, the first set waits for none (%s)", heard(from).UTF8String);
+    live(5); from = sNow;
+    [sShow start:NO]; live(3);
+    CHECK(sMade == 2 && heardAt(@"voice", from, NULL) >= 0 && heardAt(@"voice", from, NULL) < 1, "and one that is asked for while the AI is at it plays at once with the ready-made words, after %.1f s", heardAt(@"voice", from, NULL));
+    fresh();
+    [sShow start:NO]; live(10); from = sNow;
+    skips(5, 1.5); live(6);
+    CHECK([heard(from) containsString:@"s2a voice"] || [heard(from) containsString:@"voice s2a"], "nor does a set that begins by itself lose its introduction to an AI (%s)", heard(from).UTF8String);
+    sWriter = NO;
 
     fresh(); from = sNow;
     [sShow start:NO]; live(10);

@@ -5,11 +5,16 @@
 #import "Headers/SPTPlayer.h"
 #import "Shared/AdBlock/Protobuf.h"
 #import "Shared/Lossless/SGLossless.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "SGDJMessages.h"
 #import "VitrineDJ.h"
+
+@interface SGDJWriting : NSObject   // SGDJWriting.swift
++ (dispatch_block_t)write:(NSString *)asked done:(void (^)(NSString *text, NSError *error))done;
+@end
 
 enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
 
@@ -87,24 +92,27 @@ NSString *SGDJSoundTaken(void) {
 // Those that are recorded, one of each: about 1 MB together. Main queue.
 static SGDJClip *sLeads[SGDJLeads];
 static NSArray<NSString *> *sLines[SGDJLeads];   // what they say
-static NSString *sTongue;                        // and in which language
+static NSString *sTongue;                        // and in which language, to whom
 
 static double (^const chance)(void) = ^double { return arc4random_uniform(1u << 30) / (double)(1u << 30); };
 
+static NSString *listener(void) { return SGDJNameOf([NSUserDefaults.standardUserDefaults objectForKey:SGKeyVitrineDJName]); }
+static NSString *tongue(void) { return [NSString stringWithFormat:@"%@ %@", SGLanguageInUse(), listener()]; }
+
 static void recordLead(SGDJLead lead) {
     static BOOL under[SGDJLeads];
-    NSString *language = SGLanguageInUse();
-    if (![language isEqualToString:sTongue]) for (int i = 0; i < SGDJLeads; i++) sLeads[i] = nil;
-    sTongue = language;
+    NSString *language = SGLanguageInUse(), *name = listener(), *now = tongue();
+    if (![now isEqualToString:sTongue]) for (int i = 0; i < SGDJLeads; i++) sLeads[i] = nil;
+    sTongue = now;
     if (sLeads[lead] || under[lead] || SGDJVoiceSilence()) return;
-    NSString *line = SGDJLeadLine(lead, SGDJSaid(), chance);
+    NSString *line = SGDJLeadLine(lead, name != nil, SGDJSaid(), chance);
     if (!line) return;   // each was said for one of the last sets
     under[lead] = YES;
     sLines[lead] = @[line];
     NSMutableArray<NSString *> *times = [NSMutableArray array];
-    render(@[@[SGL(line)]], 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
+    render(SGDJPieces(SGL(line), name ? @{@"name": name} : @{}, language), 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
         under[lead] = NO;
-        if (![language isEqualToString:sTongue]) return;
+        if (![now isEqualToString:sTongue]) return;
         sLeads[lead] = clip;
         SGLog(@"vitrine dj: lead %d of %.1f s recorded, %@", (int)lead, clip.length, times.firstObject);
     });
@@ -118,10 +126,43 @@ void SGDJVoiceWake(void) {
 }
 
 SGDJClip *SGDJTakeLead(SGDJLead lead) {
-    SGDJClip *clip = [sTongue isEqualToString:SGLanguageInUse()] ? sLeads[lead] : nil;
+    SGDJClip *clip = [sTongue isEqualToString:tongue()] ? sLeads[lead] : nil;
     if (clip) SGDJSay(sLines[lead]);
     if (clip) sLeads[lead] = nil;   // the next one is recorded with the next set
     return clip;
+}
+
+// `line` in the words of the AI that the listener chose, with the same places for names. `done` runs once, with nil when the ready-made line is
+// to be said: also when the set is to play now, or the answer takes long.
+static void reword(SGDJSet *set, NSString *line, NSDictionary<NSString *, NSString *> *names, void (^done)(NSString *text)) {
+    static const double kLatest = 10;
+    NSString *writer = SGDJWriter();
+    // Without a song in it there is little to say, and a model fills that with songs of its own.
+    if (!writer || set.hurries || ![line containsString:@"{song}"] || ![line containsString:@"{artist}"]) { done(nil); return; }
+    NSString *language = set.spoken, *asked = SGDJWritingAsked(SGDJFilled(line, names), [[NSLocale localeWithLocaleIdentifier:@"en"] localizedStringForLanguageCode:language] ?: @"English");
+    CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
+    __block BOOL over = NO;
+    __block dispatch_block_t stop = nil, hurry = nil;
+    void (^once)(NSString *, NSString *) = ^(NSString *text, NSString *how) {
+        if (over) return;
+        over = YES;
+        if (set.hurry == hurry) set.hurry = nil;   // not that of a newer recording
+        hurry = nil;
+        if (stop) stop();
+        SGLog(@"vitrine dj: %@ after %.1f s", how, CFAbsoluteTimeGetCurrent() - began);
+        done(text);
+    };
+    void (^answered)(NSString *) = ^(NSString *answer) {
+        NSString *text = answer ? SGDJWritten(answer, line, names, language) : nil;
+        once(text, text ? @"an AI worded the introduction" : answer ? @"an AI's words were not used" : @"an AI gave no words");
+    };
+    set.hurry = hurry = [^{ once(nil, @"the set plays before an AI answered"); } copy];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLatest * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ once(nil, @"an AI took too long"); });
+    if ([writer isEqualToString:SGDJWordsApple]) stop = [NSClassFromString(@"SGDJWriting") write:asked done:^(NSString *text, NSError *error) {
+        if (error) SGLog(@"vitrine dj: Apple Intelligence: %@", SGErrorCode(error));
+        answered(text);
+    }];
+    else SGAIAskForList(writer, asked, 1, @"introductions", ^(NSArray<NSString *> *list, NSString *problem) { answered(list.firstObject); });
 }
 
 void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString *> *names, dispatch_block_t done) {
@@ -158,11 +199,15 @@ void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString
         NSArray<NSString *> *lines = set.lines = SGDJIntroduction(facts, SGDJSaid(), chance);
         NSMutableArray<NSString *> *shown = [NSMutableArray array], *times = [NSMutableArray array];
         for (NSString *line in lines) [shown addObject:SGL(line)];
-        render(SGDJPieces([shown componentsJoinedByString:@" "], all, set.spoken), 0, set.spoken, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
-            SGLog(@"vitrine dj: an introduction of %.1f s was ready after %.1f s: name %.1f, lyrics %.1f; %@", clip.length, CFAbsoluteTimeGetCurrent() - asked, named, sung, [times componentsJoinedByString:@"; "]);
-            set.clip = clip;
-            done();
-            for (int lead = 0; lead < SGDJLeads; lead++) recordLead(lead);
+        NSString *line = [shown componentsJoinedByString:@" "], *spoken = set.spoken;
+        reword(set, line, all, ^(NSString *text) {
+            if (set.spoken != spoken) return;   // recorded again since
+            render(SGDJPieces(text ?: line, all, spoken), 0, spoken, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
+                SGLog(@"vitrine dj: an introduction of %.1f s was ready after %.1f s: name %.1f, lyrics %.1f; %@", clip.length, CFAbsoluteTimeGetCurrent() - asked, named, sung, [times componentsJoinedByString:@"; "]);
+                set.clip = clip;
+                done();
+                for (int lead = 0; lead < SGDJLeads; lead++) recordLead(lead);
+            });
         });
     });
 }

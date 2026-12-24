@@ -22,6 +22,15 @@ struct SGAppShortcuts: AppShortcutsProvider {
         AppShortcut(intent: SGPreviousTrackIntent(), phrases: [
             "Previous track in \(.applicationName)",
         ], shortTitle: "Previous Track", systemImageName: "backward")
+        AppShortcut(intent: SGDJIntent(), phrases: [
+            "Start the DJ in \(.applicationName)",
+            "Play the DJ in \(.applicationName)",
+            "Start Vitrine DJ in \(.applicationName)",
+        ], shortTitle: "Start Vitrine DJ", systemImageName: "waveform")
+        AppShortcut(intent: SGDJRequestIntent(), phrases: [
+            "Ask the DJ in \(.applicationName)",
+            "Ask Vitrine DJ in \(.applicationName)",
+        ], shortTitle: "Ask Vitrine DJ", systemImageName: "waveform.badge.magnifyingglass")
         AppShortcut(intent: SGSingIntent(), phrases: [
             "\(\.$mode) Karaoke in \(.applicationName)",
             "Sing along in \(.applicationName)",

@@ -1,5 +1,5 @@
-// Controls for Control Center, the lock screen and the Action button (iOS 18): Like, Sing and the sleep
-// timer. Each runs one of LiveActivityShared.swift's shortcut intents, which perform inside Spotify. They are
+// Controls for Control Center, the lock screen and the Action button (iOS 18): Like, Vitrine DJ, Sing and
+// the sleep timer. Each runs one of LiveActivityShared.swift's shortcut intents, which perform inside Spotify. They are
 // buttons, not toggles: what Sing is doing lives in Spotify, and this extension shares no container with it
 // to read it from, so a toggle's on and off would be a guess.
 import AppIntents
@@ -20,6 +20,21 @@ struct SGLikeControl: ControlWidget {
         }
         .displayName("Like This Song")
         .description("Adds the song playing in Spotify to Liked Songs.")
+    }
+}
+
+@available(iOS 18.0, *)
+struct SGDJControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "spotifyglass.control.dj") {
+            ControlWidgetButton(action: SGDJIntent()) {
+                Label("Vitrine DJ", systemImage: "waveform")
+                    .controlWidgetActionHint("Start the DJ")
+            }
+            .tint(green)
+        }
+        .displayName("Vitrine DJ")
+        .description("Plays a set of Vitrine DJ's in Spotify, or another one while it plays.")
     }
 }
 

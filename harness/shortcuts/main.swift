@@ -44,6 +44,19 @@ struct Harness {
         _ = try? await SGSleepTimerIntent(.endOfAlbum).perform()
         check(SGHarnessLastAction == "timer:album", "end of album posts \(String(describing: SGHarnessLastAction))")
 
+        // The DJ looks for songs for longer than the others take, and is asked with one id for all of it.
+        SGHarnessPosts = 0
+        do {
+            _ = try await SGDJIntent().perform()
+            let first = SGHarnessLastAction
+            check(SGHarnessPosts == 40 && first.hasPrefix("dj:") && !first.contains(" "), "the DJ is waited for (\(SGHarnessPosts) posts)")
+            _ = try await SGDJRequestIntent("calm piano").perform()
+            let second = SGHarnessLastAction
+            check(second.hasSuffix(" calm piano") && second.prefix(39) != first.prefix(39), "a request goes along, with an id of its own")
+        } catch {
+            check(false, "the DJ threw \(error)")
+        }
+
         SGHarnessPosts = 0
         let start = Date()
         do {

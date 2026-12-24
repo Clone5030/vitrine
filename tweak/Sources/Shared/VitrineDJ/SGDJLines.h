@@ -67,10 +67,19 @@ typedef NS_ENUM(NSInteger, SGDJLead) {
     SGDJLeadRequest,    // what the listener asked for is looked up
 };
 enum { SGDJLeads = SGDJLeadRequest + 1 };
-// A line in English for `lead` that is not in `said`, nil when all of them are.
-NSString *SGDJLeadLine(SGDJLead lead, NSArray<NSString *> *said, double (^random)(void));
-// Every line of `lead`, for the harness.
+// A line in English for `lead` that is not in `said`, nil when all of them are. `named`: the listener's name is known, and half of the
+// greetings have a place for it.
+NSString *SGDJLeadLine(SGDJLead lead, BOOL named, NSArray<NSString *> *said, double (^random)(void));
+// Every line of `lead`, for the harness, and every greeting with a name.
 NSArray<NSString *> *SGDJLeadLines(SGDJLead lead);
+NSArray<NSString *> *SGDJNamedLines(void);
+// The listener's name as the DJ says it: one line of 40 characters at most, nil for none.
+NSString *SGDJNameOf(id stored);
+// What an AI is asked, so that it says `text`, an introduction with its names filled in, in words of its own. `language` is its English name.
+NSString *SGDJWritingAsked(NSString *text, NSString *language);
+// The AI's `answer` to that, with the places of `line` for names back in it. Nil when it cannot be used: a name of `line` is missing or was
+// changed, it is long, says "mix", or holds a number, quoted words or, but for German, a capital letter in a sentence that `line` does not have. Those can be made up.
+NSString *SGDJWritten(NSString *answer, NSString *line, NSDictionary<NSString *, NSString *> *names, NSString *language);
 // The sentence in pieces, in order: @[text, language] for a name that a voice of `voice` cannot read, as it is written in
 // another script ("热恋冰淇淋" in an English sentence), else @[text].
 NSArray<NSArray<NSString *> *> *SGDJPieces(NSString *line, NSDictionary<NSString *, NSString *> *names, NSString *voice);

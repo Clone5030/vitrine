@@ -22,6 +22,12 @@ NSData *SGDJPlayAnswer(void);
 @end
 SGDJSave *SGDJSaveIn(NSString *service, NSString *method, NSData *payload);
 
+// The request that makes a playlist of `songs` at the top of Your Library, as Spotify's own New playlist sends it to SGDJPlaylistService's method
+// Modify, and whether its answer says that it was made.
+#define SGDJPlaylistService @"spotify.playlist_esperanto.proto.RootlistModificationService"
+NSData *SGDJPlaylistRequest(NSString *name, NSArray<NSString *> *songs);
+BOOL SGDJPlaylistMade(NSData *answer);
+
 typedef NS_ENUM(NSInteger, SGDJLibraryPart) {
     SGDJLibraryOther,   // a list Vitrine DJ has no place in: a folder, a filter that leaves playlists out, another search
     SGDJLibraryFirst,   // the start of the list, where the row goes
