@@ -105,6 +105,14 @@ static const NSUInteger kMostTrackers = 8;
 - (void)place {
     UIView *target = _target;
     CGRect part = CGRectIsNull(_part) ? target.bounds : CGRectInset(_part, -kReach, -kReach);
+    // A tab bar's platter by its frame: UIKit and the minimized bar (TabBar.x) both place it in each pass of the bar, a
+    // constraint on it asks the bar for another pass each time, and the app hangs. Those passes come back here.
+    if (SGClassNamed(target.class, @"PlatterView")) {
+        self.translatesAutoresizingMaskIntoConstraints = YES;
+        CGRect frame = [target convertRect:part toView:self.superview];
+        if (!CGRectEqualToRect(self.frame, frame)) self.frame = frame;
+        return;
+    }
     CGSize size = target.bounds.size;
     CGFloat edges[] = {CGRectGetMinX(part), CGRectGetMaxX(part) - size.width, CGRectGetMinY(part), CGRectGetMaxY(part) - size.height};
     if (CGRectIsNull(_part)) edges[0] = edges[1] = edges[2] = edges[3] = 0;
