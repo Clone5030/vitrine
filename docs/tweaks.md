@@ -127,8 +127,9 @@ Shared:
     AdBlock/      EeveeSpotify's ad blocking: the ad and upsell services silenced (AdServices.x), ad components out of the
                   Hub JSON (AdHubs.x) and the feeds (Feeds.m, by the identifiers in a section and never its titles), Premium pop-ups dropped (AdPopups.x), and the responses
                   rewritten on the way in (AdNetwork.x, Premium.m over the protobuf walker in Protobuf.m; the account requests it
-                  holds back go through while nobody is signed in and for 30 s after, checked by harness/ad-network/), with crossfade
-                  and automix switched on in the player core, the core and Settings both kept on the audio.crossfade
+                  holds back go through while nobody is signed in and for 30 s after, checked by harness/ad-network/). The core's ad
+                  config gets a valid answer with no ad slots, since the core asks again and again after an empty one, and the ad
+                  tracking it saved to send again is dropped at launch. Crossfade and automix are switched on in the player core, the core and Settings both kept on the audio.crossfade
                   prefs rather than the account's Playback Settings, and crossfade's switch kept in step with its
                   slider (Crossfade.x). The same rewrite switches music videos on: the core plays them without its
                   Premium check and the player draws Switch to video (the chip on 9.1.78 on the Simulator, the

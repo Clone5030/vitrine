@@ -1,5 +1,6 @@
-// AdNetwork.x with Spoof Premium on, over a clock, tasks, a delegate and a session of this file's: which account requests
-// leave, and what Spotify reads for the ones that do. Nothing leaves the Mac. Exits 1 on any failure.
+// AdNetwork.x with Spoof Premium and Hide ads on, over a clock, tasks, delegates and a session of this file's: which
+// account requests leave, what Spotify reads for the ones that do, and what its core reads for an ad request. Nothing
+// leaves the Mac. Exits 1 on any failure.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import "AdBlock.h"
@@ -9,7 +10,7 @@ CFAbsoluteTime CFAbsoluteTimeGetCurrent(void) { return now; }   // SGHarnessNow,
 
 #pragma mark - the tweak around it
 
-BOOL SGHidden(NSString *key) { return [key isEqualToString:SGKeyFakePremium]; }
+BOOL SGHidden(NSString *key) { return [key isEqualToString:SGKeyFakePremium] || [key isEqualToString:SGKeyHideAds]; }
 void SGRequireClasses(NSArray<NSString *> *names) {}
 BOOL SGRedesignedUI(void) { return NO; }
 BOOL SGHomeHidesPreviews(void) { return NO; }
@@ -67,6 +68,16 @@ static BOOL left;   // the last task resumed went out
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error { self.failure = error; }
 @end
 
+@interface SPTCoreURLSessionDataDelegate : NSObject <NSURLSessionDataDelegate>
+@property (nonatomic, strong) NSMutableData *read;
+@property (nonatomic, strong) NSHTTPURLResponse *response;
+@end
+@implementation SPTCoreURLSessionDataDelegate
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))handler { self.response = (NSHTTPURLResponse *)response; }
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data { [self.read appendData:data]; }
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {}
+@end
+
 #pragma mark - the checks
 
 static int failures;
@@ -105,6 +116,19 @@ static NSString *reads(NSString *address, NSString *body) {
     data(made, body);
     NSString *early = [[NSString alloc] initWithData:loader.read encoding:NSUTF8StringEncoding];
     return [early stringByAppendingString:end(made)];
+}
+
+// What the core has read of a reply of the server's, a 503 with a body, when the request is over.
+static NSData *coreReads(NSString *address, NSInteger *status) {
+    SPTCoreURLSessionDataDelegate *core = [SPTCoreURLSessionDataDelegate new];
+    core.read = [NSMutableData data];
+    Task *made = task(address);
+    NSHTTPURLResponse *sent = [[NSHTTPURLResponse alloc] initWithURL:made.asked.URL statusCode:503 HTTPVersion:@"HTTP/2.0" headerFields:@{}];
+    [core URLSession:urlSession dataTask:made didReceiveResponse:sent completionHandler:^(NSURLSessionResponseDisposition disposition) {}];
+    [core URLSession:urlSession dataTask:made didReceiveData:[@"an ad" dataUsingEncoding:NSUTF8StringEncoding]];
+    [core URLSession:urlSession task:made didCompleteWithError:nil];
+    *status = core.response.statusCode;
+    return core.read;
 }
 
 #define HOST @"https://gue1-spclient.spotify.com"
@@ -155,6 +179,22 @@ int main(void) {
         now += 31;
         held(@"31 s after the next login");
         check([reads(customize, @"free") isEqualToString:@"premium:second"], @"the next account's customize is kept");
+
+        NSString *users = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Users"];
+        for (NSString *user in @[@"a-user", @"b-user"]) {
+            NSArray *left = [NSFileManager.defaultManager contentsOfDirectoryAtPath:[users stringByAppendingPathComponent:user] error:NULL];
+            check([left isEqualToArray:@[@"prefs"]], [NSString stringWithFormat:@"the ad tracking the core saved is gone at launch, and nothing else of %@'s", user]);
+        }
+
+        NSInteger status = 0;
+        // Field 1 has to be there, once, and field 4, the ad slots, must not: the core asks again and again otherwise.
+        const uint8_t config[] = {0x0A, 4, 'n', 'o', 'n', 'e'};
+        NSData *read = coreReads(HOST @"/ad-logic/v3/config", &status);
+        check(status == 200 && [read isEqualToData:[NSData dataWithBytes:config length:sizeof config]], @"the core's ad config is one it takes, with no slot");
+        read = coreReads(HOST @"/ads/v3/ads", &status);
+        check(status == 200 && !read.length, @"the core's ads are answered empty");
+        read = coreReads(HOST @"/metadata/4/track/1", &status);
+        check(status == 503 && [read isEqualToData:[@"an ad" dataUsingEncoding:NSUTF8StringEncoding]], @"any other of the core's requests is left alone");
     }
     printf("%d failures\n", failures);
     return failures > 0;

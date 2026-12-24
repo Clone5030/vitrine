@@ -9,4 +9,7 @@ rm -rf build; mkdir -p build
 # The clock AdNetwork.x reads is main.m's. The stubs come before the tweak's own headers of the same names.
 xcrun clang -fobjc-arc -O1 -g -fsanitize=address,undefined -Wall -Wno-unused-function -DCFAbsoluteTimeGetCurrent=SGHarnessNow \
     -I stub -I "$SRC/Shared/AdBlock" -I "$SRC" -framework Foundation main.m build/AdNetwork.m -o build/ad-network
-build/ad-network
+# A home of its own, with what Spotify saves in it.
+users="build/home/Library/Application Support/Users"
+for user in a-user b-user; do mkdir -p "$users/$user"; touch "$users/$user/pending-tracking.pb" "$users/$user/prefs"; done
+CFFIXED_USER_HOME="$PWD/build/home" build/ad-network

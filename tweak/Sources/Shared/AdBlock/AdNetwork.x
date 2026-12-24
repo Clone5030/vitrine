@@ -1,8 +1,8 @@
 // Spotify's responses on their way in, through the URLSession delegates it reads them by:
 // SPTDataLoaderService and HttpClientURLSession for the app's own requests, and
 // SPTCoreURLSessionDataDelegate for the C++ core's, which fetch the ad config (ads/v2/config and
-// ad-logic/state/config, device 2026-10-10). A request for an ad is answered
-// empty. With Spoof Premium on, the bootstrap and customize bodies are rewritten by Premium.m
+// ad-logic/state/config, device 2026-10-10, and ad-logic/v3/config). A request for an ad is answered
+// empty, and v3/config with a config that has no ad slots (adReply). With Spoof Premium on, the bootstrap and customize bodies are rewritten by Premium.m
 // before the client sees them, the endpoints the server would use to log the account out are
 // answered as if they succeeded, and past the first thirty seconds of a login the re-fetches that could bring
 // the real state back are canceled before they leave. Feeds go through Feeds.m. Everything here is
@@ -165,6 +165,15 @@ static NSData *json(NSString *text) {
     return [text dataUsingEncoding:NSUTF8StringEncoding];
 }
 
+// An ad request's answer. The core takes an empty ad config for a broken one and asks again and again, with growing
+// pauses, waking the radio each time (read in 9.1.90's and 9.2.10's binaries). The one here passes its check: a
+// UnifiedConfigResponse with one request_triggers (field 1), a name Spotify has no trigger for, and no active_slots.
+static NSData *adReply(NSString *path) {
+    if (![path hasSuffix:@"/ad-logic/v3/config"]) return [NSData data];
+    static const uint8_t config[] = {0x0A, 4, 'n', 'o', 'n', 'e'};
+    return [NSData dataWithBytes:config length:sizeof config];
+}
+
 // The body a blocked request is answered with: what its reader parses for, so that nothing is
 // retried and no logout path taken.
 static NSData *blockedReply(NSString *path) {
@@ -173,7 +182,7 @@ static NSData *blockedReply(NSString *path) {
     if (has(path, @"premium-marketing") || has(path, @"pses/screenconfig")) return json(@"{}");
     if (isLogout(path) || has(path, @"apresolve")) return json(@"{\"status\":\"OK\"}");
     if (isCustomize(path) && cached()) return cached();
-    return [NSData data];
+    return adReply(path);
 }
 
 static NSData *patched(NSURL *url, NSData *body) {
@@ -285,7 +294,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     switch (kind) {
         case SGNetBlock:
             SGAdBlockCountOne(@"Requests");
-            SGLog(@"answered %@ empty", path);
+            SGLog(@"answered %@ without the server's body", path);
             deliver(delegate, session, task, blockedReply(path));
             finish(nil);
             return;
@@ -364,7 +373,7 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
 %end
 
 // The C++ core's requests: most of Spotify's traffic, the access point lookup among it. Only its ad
-// requests are touched. Each gets an empty 200 of the mod's own in place of the server's headers and
+// requests are touched. Each gets a 200 of the mod's own (adReply) in place of the server's headers and
 // body. Spoof Premium's rules stay off this path, and a failed request keeps its error.
 %group CoreAdDelegate
 %hook SPTCoreURLSessionDataDelegate
@@ -383,8 +392,9 @@ static void complete(id<NSURLSessionDataDelegate> delegate, NSURLSession *sessio
     if (!error && objc_getAssociatedObject(task, &kCoreAdKey)) {
         SGAdBlockSawOne(@"Requests");
         SGAdBlockCountOne(@"Requests");
-        SGLog(@"answered the core's %@ empty", task.currentRequest.URL.path);
-        deliver((id)self, session, task, [NSData data]);
+        NSString *path = task.currentRequest.URL.path.lowercaseString ?: @"";
+        SGLog(@"answered the core's %@ without ads", path);
+        deliver((id)self, session, task, adReply(path));
     }
     %orig;
 }
@@ -478,6 +488,20 @@ static NSURLRequest *unconditional(NSURLRequest *request) {
 %end
 %end
 
+// The core keeps the tracking requests of ads that did not get through, one file for each account, and sends them again
+// at every launch and through it. On a network that blocks the trackers none ever does, and the radio wakes for each.
+// Nothing has read the files yet when the %ctor runs.
+static void dropSavedAdTracking(void) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *users = [support stringByAppendingPathComponent:@"Users"];
+    NSUInteger dropped = 0;
+    for (NSString *user in [files contentsOfDirectoryAtPath:users error:NULL]) {
+        dropped += [files removeItemAtPath:[NSString pathWithComponents:@[users, user, @"pending-tracking.pb"]] error:NULL];
+    }
+    if (dropped) SGLog(@"dropped the saved ad tracking requests of %lu accounts", (unsigned long)dropped);
+}
+
 static Class checkedDelegate(NSString *name) {
     Class cls = NSClassFromString(name);
     SEL callbacks[] = {
@@ -527,6 +551,7 @@ static Class checkedDelegate(NSString *name) {
     }
     // Only ad requests are touched on the core's path, so with Hide ads off its hooks would only pass every request on.
     if (ads) {
+        dropSavedAdTracking();
         Class coreDelegate = modern ? checkedDelegate(@"SPTCoreURLSessionDataDelegate")
                                     : objc_getClass("SPTCoreURLSessionDataDelegate");
         if (coreDelegate) {
