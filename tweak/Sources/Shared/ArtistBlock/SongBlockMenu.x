@@ -115,7 +115,9 @@ static NSDictionary *songOf(UIViewController *menu, UITableView *table) {
     if (!uri) return SGPlayerMenuIsPlayers(menu) ? playing : nil;
     if ([uri isEqualToString:playing[SGArtistURI]]) return playing;
     NSArray<NSString *> *heading = headingOf(menu.view);
-    return @{SGArtistURI: uri, SGArtistName: heading.firstObject ?: uri, SGSongArtist: heading.count > 1 ? heading[1] : @""};
+    // The second line can name the album after the artist.
+    NSString *artist = heading.count > 1 ? [heading[1] componentsSeparatedByString:@" • "].firstObject : @"";
+    return @{SGArtistURI: uri, SGArtistName: heading.firstObject ?: uri, SGSongArtist: artist};
 }
 
 void SGSongBlockInstall(UIViewController *menu) {

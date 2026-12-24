@@ -99,6 +99,13 @@ static NSString *sg_waiting;
 static void (^sg_single)(void);
 static NSUInteger sg_turn;
 
+void SGTapForget(NSString *place) {
+    if (![sg_waiting isEqualToString:place]) return;
+    sg_waiting = nil;
+    sg_single = nil;
+    sg_turn++;
+}
+
 BOOL SGTapWaits(NSString *place, void (^single)(void), void (^twice)(void)) {
     NSString *before = sg_waiting;
     void (^waiting)(void) = sg_single;

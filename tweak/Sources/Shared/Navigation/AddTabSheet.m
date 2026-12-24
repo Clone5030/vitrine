@@ -263,8 +263,17 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
-    _search.active = NO;
-    [self.navigationController setToolbarHidden:YES animated:animated];
+    UINavigationController *nav = self.navigationController;
+    void (^leave)(BOOL) = ^(BOOL moving) {
+        self->_search.active = NO;
+        [nav setToolbarHidden:YES animated:moving];
+    };
+    // A swipe back or down can be let go of halfway, and the search is then still up.
+    id<UIViewControllerTransitionCoordinator> swipe = self.transitionCoordinator;
+    if (!swipe.initiallyInteractive) return leave(animated);
+    [swipe animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        if (!context.cancelled) leave(NO);
+    }];
 }
 
 - (void)didDismissSearchController:(UISearchController *)search {

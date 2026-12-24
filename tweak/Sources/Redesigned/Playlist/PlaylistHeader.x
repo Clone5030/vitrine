@@ -400,7 +400,7 @@ static NSString *firstText(UIView *root, UIView *skip) {
     SGFirstView(root, ^BOOL(UIView *v) {
         if (![v isKindOfClass:UILabel.class] || (skip && [v isDescendantOfView:skip])) return NO;
         NSString *text = [((UILabel *)v).text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (text.length > 1) found = text;
+        if (text.length) found = text;
         return found != nil;
     });
     return found;

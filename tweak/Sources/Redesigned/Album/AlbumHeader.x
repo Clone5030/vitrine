@@ -1123,13 +1123,15 @@ static NSString *trimmed(NSString *text) {
     return clean.length ? clean : nil;
 }
 
-// The first label under `root` with more than a letter in it: the facepile's initials are labels of their own.
+// The first label under `root` that is no avatar's: an artist's initial, under the picture, is a label of its own.
 static NSString *firstText(UIView *root) {
     __block NSString *found = nil;
     SGFirstView(root, ^BOOL(UIView *v) {
         if (![v isKindOfClass:UILabel.class]) return NO;
-        NSString *text = trimmed(((UILabel *)v).text);
-        if (text.length > 1) found = text;
+        for (UIView *up = v.superview; up && up != root; up = up.superview) {
+            if (SGClassNamed(up.class, @"AvatarView")) return NO;
+        }
+        found = trimmed(((UILabel *)v).text);
         return found != nil;
     });
     return found;

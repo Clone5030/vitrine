@@ -41,6 +41,11 @@ static void holdHome(UIView *stockBar) {
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     _tap = SGTabTapBegan(self.view);
+    // A tap still waiting on another tab would open that one over this.
+    UIView *touched = nil;
+    NSArray<UIView *> *items = SGTapAnySet() ? SGRowIn(self.view).arrangedSubviews : nil;
+    for (UIView *item in items) if ([touches.anyObject.view isDescendantOfView:item]) touched = item;
+    if (touched) for (UIView *item in items) if (item != touched) SGTapForgetIn(item);
     self.state = UIGestureRecognizerStateFailed;
 }
 - (void)tapped:(UITapGestureRecognizer *)item {

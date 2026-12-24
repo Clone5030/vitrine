@@ -45,7 +45,7 @@ void SGStartPageTabsPlaced(void) {
 static void giveUp(void) {
     if (!SGStartPagePending) return;
     SGStartPagePending = NO;
-    SGLog(@"start page: this launch has a page of its own");
+    SGLog(@"start page: this launch has a page of its own, or the user went first");
 }
 
 %hook _TtC24MusicApp_ContainerWiring20SpotifySceneDelegate
@@ -72,6 +72,24 @@ static void giveUp(void) {
 }
 %end
 
+// A notification tapped after the scene connected.
+%hook _TtC24MusicApp_ContainerWiring18SpotifyAppDelegate
+- (void)userNotificationCenter:(id)center didReceiveNotificationResponse:(id)response withCompletionHandler:(void (^)(void))done {
+    giveUp();
+    %orig;
+}
+%end
+
+// Who has touched the screen once the bar is up is using Home, and would lose the page under the finger.
+%hook UIApplication
+- (void)sendEvent:(UIEvent *)event {
+    if (SGStartPagePending && sg_firstPlaced) {
+        for (UITouch *touch in event.allTouches) if (touch.phase == UITouchPhaseBegan) giveUp();
+    }
+    %orig;
+}
+%end
+
 %hook SPTLinkDispatcherImplementation
 - (void)setMainUILoaded:(BOOL)loaded {
     %orig;
@@ -87,6 +105,7 @@ static void giveUp(void) {
     %init;
     SGRequireClasses(@[
         @"_TtC24MusicApp_ContainerWiring20SpotifySceneDelegate",
+        @"_TtC24MusicApp_ContainerWiring18SpotifyAppDelegate",
         @"SPTLinkDispatcherImplementation",
     ]);
 }

@@ -52,7 +52,8 @@ void SGLyricsGetJSONReply(NSURL *url, NSDictionary *headers, void (^done)(id roo
     NSHTTPURLResponse *reply = status ? [[NSHTTPURLResponse alloc] initWithURL:url statusCode:status HTTPVersion:nil headerFields:nil] : nil;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(root, reply); });
 }
-NSString *SGLyricsTranslationLanguage(void) { return nil; }
+static NSString *sg_language;
+NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
 // lyrics-translation has the saved ones.
 void SGLyricsCacheReadTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired)) { done(nil, NO); }
 void SGLyricsCacheSaveTranslations(NSString *trackID, NSString *language, NSDictionary<NSString *, NSString *> *byLine) {}
@@ -314,8 +315,82 @@ static void checkChoruses(void) {
     CHECK(!SGLyricsChoruses(nil) && !SGLyricsChoruses(SGKaraokeStaticLines(@[@"a"])) && SGLyricsNextChorus(nil, 0) == NSNotFound);
 }
 
+// One <p> from 1 to 5 s, its words made up.
+static SGKaraokeLine *lineOf(NSString *inside) {
+    return SGTTMLLines([NSString stringWithFormat:@"<tt><body><div><p begin=\"1.0\" end=\"5.0\">%@</p></div></body></tt>", inside]).firstObject;
+}
+#define SPAN(from, to, text) "<span begin=\"" from "\" end=\"" to "\">" text "</span>"
+
+static void checkUntimed(void) {
+    // Text beside the spans stays in the line, with its spaces as they are written.
+    CHECK([SGKaraokeLineText(lineOf(@SPAN("1.0", "2.0", "Red") ", big " SPAN("2.0", "3.0", "boat") "!")) isEqualToString:@"Red, big boat!"]);
+    // Words of their own, over the time the spans leave: one word would be cut anywhere to fit a row.
+    SGKaraokeLine *spread = lineOf(@SPAN("1.0", "2.0", "red") " one two " SPAN("4.0", "4.5", "boat") " three");
+    CHECK(spread.words.count == 5 && spread.words[1].start == 2000 && spread.words[1].end == 3000 && spread.words[2].end == 4000);
+    CHECK(spread.words[4].start == 4500 && spread.words[4].end == 5000);
+    // A space written inside a span parts it from what is beside it.
+    CHECK([SGKaraokeLineText(lineOf(@SPAN("1.0", "2.0", "red ") "big" SPAN("2.0", "3.0", " boat"))) isEqualToString:@"red big boat"]);
+    SGKaraokeLine *line = lineOf(@"(" SPAN("1.0", "2.0", "red") " &amp; " SPAN("2.0", "3.0", "blue") ")");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"(red & blue)"] && line.words.count == 3);
+    CHECK([SGKaraokeLineText(lineOf(@"the " SPAN("1.0", "2.0", "bo") SPAN("2.0", "3.0", "at"))) isEqualToString:@"the boat"]);
+    // Laid out over lines, nothing is added.
+    line = lineOf(@"\n  " SPAN("1.0", "2.0", "red") "\n  " SPAN("2.0", "3.0", "boat") "\n");
+    CHECK(line.words.count == 2 && [SGKaraokeLineText(line) isEqualToString:@"red boat"]);
+    // A span with neither time nor a known role is still left out, as ruby is.
+    CHECK([SGKaraokeLineText(lineOf(@SPAN("1.0", "2.0", "red") "<span>x</span>")) isEqualToString:@"red"]);
+    // The backing's, beside its spans and with none.
+    line = lineOf(@SPAN("1.0", "2.0", "red") "<span ttm:role=\"x-bg\">(" SPAN("2.0", "3.0", "ooh") ")</span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"red"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
+    line = lineOf(@SPAN("1.0", "2.0", "red") "<span ttm:role=\"x-bg\">(ooh)</span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"red"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
+    line = lineOf(@SPAN("1.0", "2.0", "red") "<span ttm:role=\"x-bg\" begin=\"3.0\" end=\"4.0\">(ooh)</span>");
+    CHECK(line.backing.start == 3000);
+}
+
+static void checkBackingOnly(void) {
+    // Backing vocals alone are the line, once, with what is said of them.
+    SGKaraokeLine *line = lineOf(@"<span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "(ooh)") "<span ttm:role=\"x-translation\" xml:lang=\"de\">uh</span></span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"(ooh)"] && !line.backing && line.words[0].start == 2000 && [line.translation isEqualToString:@"uh"]);
+    // Brackets around the backing are no line.
+    line = lineOf(@"(<span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "ooh") "</span>)");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"ooh"] && !line.backing);
+    // A pronunciation of the backing alone stays under the backing, and is the line's where the line is its backing.
+    NSString *(^said)(NSString *) = ^(NSString *before) {
+        return [NSString stringWithFormat:@"<tt><head><transliterations><transliteration xml:lang=\"ja-Latn\"><text for=\"L1\"><span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "zenbu")
+            "</span></text></transliteration></transliterations></head><body><p begin=\"1.0\" end=\"5.0\" itunes:key=\"L1\">%@<span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "全部") "</span></p></body></tt>", before];
+    };
+    line = SGTTMLLines(said(@SPAN("1.0", "2.0", "red"))).firstObject;
+    CHECK(!line.pronunciation && [SGKaraokeLineText(line.backing.pronunciation) isEqualToString:@"zenbu"]);
+    line = SGTTMLLines(said(@"")).firstObject;
+    CHECK(!line.backing && [SGKaraokeLineText(line.pronunciation) isEqualToString:@"zenbu"]);
+    // Under words without times, each is there once.
+    line = lineOf(@"red boat <span ttm:role=\"x-bg\">" SPAN("2.0", "3.0", "(ooh)") "</span>");
+    CHECK([SGKaraokeLineText(line) isEqualToString:@"red boat"] && [SGKaraokeLineText(line.backing) isEqualToString:@"(ooh)"]);
+}
+
+static NSString *translationIn(NSString *wanted, NSArray<NSString *> *languages) {
+    NSMutableString *head = [NSMutableString string];
+    for (NSString *language in languages) [head appendFormat:@"<translation xml:lang=\"%@\"><text for=\"L1\">%@</text></translation>", language, language];
+    NSString *xml = [NSString stringWithFormat:@"<tt><head><translations>%@</translations></head><body><p begin=\"1.0\" end=\"2.0\" itunes:key=\"L1\">red boat</p></body></tt>", head];
+    sg_language = wanted;
+    NSString *translation = SGTTMLLines(xml).firstObject.translation;
+    sg_language = nil;
+    return translation;
+}
+
+static void checkScripts(void) {
+    CHECK([translationIn(@"zh-Hant", @[@"zh-CN", @"zh-TW"]) isEqualToString:@"zh-TW"]);
+    CHECK([translationIn(@"zh-Hans", @[@"zh-HK", @"zh-SG"]) isEqualToString:@"zh-SG"]);
+    CHECK([translationIn(@"zh-Hant-TW", @[@"zh-Hans", @"zh-Hant"]) isEqualToString:@"zh-Hant"]);
+    CHECK([translationIn(@"zh-Hant", @[@"zh-Hans"]) isEqualToString:@"zh-Hans"] && !translationIn(@"zh-Hant", @[@"en"]));
+    CHECK([translationIn(@"en", @[@"de", @"en-US"]) isEqualToString:@"en-US"]);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        checkUntimed();
+        checkBackingOnly();
+        checkScripts();
         checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);

@@ -26,6 +26,12 @@ int main(void) {
     assert(!step(&t, -100));         // the top always expands
     assert(!step(&t, -140));         // pulled past the top
 
+    // The page got shorter under a minimized bar and was pulled up with it: no scroll up. One after that is.
+    SGRMinimizeTrack c = {0, false};
+    assert(SGRMinimizeStep(&c, 1000, 0, 1000));
+    assert(SGRMinimizeStep(&c, 960, 0, 960));
+    assert(!SGRMinimizeStep(&c, 936, 0, 960));
+
     SGRMinimizeTrack s = {0, false}; // a page with almost nothing to scroll
     assert(!SGRMinimizeStep(&s, 80, 0, 100));
     s.minimized = true;              // and one that cannot scroll leaves a minimized bar minimized

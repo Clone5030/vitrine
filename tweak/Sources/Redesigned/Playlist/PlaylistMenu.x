@@ -44,7 +44,7 @@ static NSString *const kMixClass = @"MixingDecoratedCapsuleButtonView";
 
 // The sheet's own measures and type: this draws on Spotify's sheet, not on a page of the redesign's, so it
 // takes the sheet's side margin and row height rather than the Kit's tokens, as Speed and pitch does.
-static const CGFloat kRowHeight = 56, kSideMargin = 16, kGlyphSide = 24, kGlyphGap = 16;
+static const CGFloat kLeastRowHeight = 56, kTextMargin = 12, kSideMargin = 16, kGlyphSide = 24, kGlyphGap = 16;
 
 static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey;
 
@@ -368,6 +368,15 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 @property (nonatomic, weak) UIView *pill;
 @end
 
+static UIFont *rowFont(void) {
+    return [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize weight:UIFontWeightRegular];
+}
+
+// Taller with the accessibility text sizes, whose words are higher than the sheet's row.
+static CGFloat rowHeight(void) {
+    return MAX(kLeastRowHeight, ceil(rowFont().lineHeight) + 2 * kTextMargin);
+}
+
 @implementation SGRMenuRow {
     UIImageView *_glyph;
     UILabel *_word;
@@ -383,8 +392,7 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 
     _word = [UILabel new];
     _word.textColor = UIColor.whiteColor;
-    _word.font = [UIFont systemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize
-                                   weight:UIFontWeightRegular];
+    _word.font = rowFont();
     _word.userInteractionEnabled = NO;
     [self addSubview:_word];
 
@@ -463,17 +471,17 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 
 - (CGFloat)wantedHeight {
     CGFloat height = 0;
-    for (SGRMenuRow *row in @[_sort, _mix]) height += row.hidden ? 0 : kRowHeight;
+    for (SGRMenuRow *row in @[_sort, _mix]) height += row.hidden ? 0 : rowHeight();
     return height;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat y = 0;
+    CGFloat y = 0, height = rowHeight();
     for (SGRMenuRow *row in @[_sort, _mix]) {
         if (row.hidden) continue;
-        row.frame = CGRectMake(0, y, self.bounds.size.width, kRowHeight);
-        y += kRowHeight;
+        row.frame = CGRectMake(0, y, self.bounds.size.width, height);
+        y += height;
     }
 }
 

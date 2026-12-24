@@ -98,6 +98,15 @@ int main(void) {
         settle(0.4);
         expect(singles == 1 && performed == 1, @"a tap on another tab drops the waiting one");
         SGTapWaits(@"tab:search", single, nil);
+        SGTapForget(own);
+        settle(0.4);
+        expect(singles == 2, @"forgetting another place leaves it");
+        singles = 1;
+        SGTapWaits(@"tab:search", single, nil);
+        SGTapForget(@"tab:search");
+        settle(0.4);
+        expect(singles == 1 && performed == 1, @"forgetting its own drops it");
+        SGTapWaits(@"tab:search", single, nil);
         SGTapWaits(SGTapNowPlayingBar, single, nil);
         expect(singles == 2, @"one on the now playing bar runs it at once");
         settle(0.4);

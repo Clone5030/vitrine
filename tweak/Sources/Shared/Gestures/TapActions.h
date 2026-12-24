@@ -37,6 +37,10 @@ NSString *SGTapActionName(NSInteger action);
 // drops the first, but
 // a tab and the now playing bar both get theirs: the first runs at once.
 BOOL SGTapWaits(NSString *place, void (^single)(void), void (^twice)(void));
+// Drops the tap that waits on `place`.
+void SGTapForget(NSString *place);
+// The same on `view`, where Spotify's own recognizers hold the tap back as well (SGTapAttach).
+void SGTapForgetIn(UIView *view);
 // Does what is set for a place.
 void SGTapPerform(NSString *place, SGTapKind kind);
 // A hold a bar recognized itself: a light tap of the Taptic Engine, and the action.

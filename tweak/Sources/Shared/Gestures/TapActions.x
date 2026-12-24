@@ -119,6 +119,17 @@ static void yieldSingleTaps(UIView *item, UITapGestureRecognizer *twice) {
     });
 }
 
+void SGTapForgetIn(UIView *view) {
+    SGTapForget(objc_getAssociatedObject(view, &kPlaceKey));
+    SGForEachView(view, ^(UIView *inside) {
+        for (UIGestureRecognizer *tap in inside.gestureRecognizers) {
+            if (!tap.enabled || !objc_getAssociatedObject(tap, &kYieldsKey)) continue;
+            tap.enabled = NO;   // which ends the wait
+            tap.enabled = YES;
+        }
+    });
+}
+
 static void attachHold(UIView *view, NSString *place) {
     if (!SGTapActionOf(place, SGTapHold) || objc_getAssociatedObject(view, &kHoldKey)) return;
     attach(view, [[UILongPressGestureRecognizer alloc] initWithTarget:target() action:@selector(held:)], &kHoldKey);

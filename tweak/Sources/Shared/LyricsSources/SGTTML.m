@@ -28,6 +28,7 @@
 //   <span ttm:role="x-roman">…</span></p>
 // <amll:meta key="musicName" value="FENCES"/> <amll:meta key="artists" value="Oblé Reed"/>
 #import "LyricsSources.h"
+#import "Shared/LyricsTranslation/SGTranslationCodes.h"
 
 static NSString *translationLanguage(NSArray<NSString *> *languages);
 
@@ -83,14 +84,98 @@ static NSInteger msOfClock(NSString *clock) {
 @interface SGTTMLContainer : NSObject
 @property (nonatomic, strong) NSMutableArray<SGKaraokeWord *> *words;
 @property (nonatomic) BOOL spaced;   // whitespace has gone by, so the next word is not joined
+@property (nonatomic) BOOL timed;    // at least one span with a time
+@property (nonatomic) NSInteger begins, ends;   // its own times, -1 where it names none
+- (void)addText:(NSString *)text start:(NSInteger)start end:(NSInteger)end;
+- (void)addUntimed:(NSString *)text;
+- (void)settleTo:(NSInteger)to;
+- (NSString *)text;
+- (BOOL)says;
 @end
 
-@implementation SGTTMLContainer
+@implementation SGTTMLContainer {
+    NSUInteger _loose;   // the last words, which came with no time
+}
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _words = [NSMutableArray array];
     _spaced = YES;
+    _begins = _ends = -1;
     return self;
+}
+
+static BOOL blankAt(NSString *text, NSUInteger i) {
+    return [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:[text characterAtIndex:i]];
+}
+
+- (SGKaraokeWord *)add:(NSString *)text {
+    SGKaraokeWord *word = [SGKaraokeWord new];
+    word.text = text;
+    word.joined = _words.count > 0 && !_spaced;
+    [_words addObject:word];
+    _spaced = YES;
+    return word;
+}
+
+// A span's characters, whose own spaces part it from its neighbours too.
+- (void)addText:(NSString *)text start:(NSInteger)start end:(NSInteger)end {
+    if (!text.length) return;
+    NSString *said = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (blankAt(text, 0)) _spaced = YES;
+    if (!said.length) return;
+    // An opening bracket or quote before the span is part of its word.
+    if (_loose && !_spaced) {
+        SGKaraokeWord *before = _words.lastObject;
+        said = [before.text stringByAppendingString:said];
+        _spaced = YES;
+        [_words removeLastObject];
+        _loose--;
+    }
+    [self settleTo:start];
+    SGKaraokeWord *word = [self add:said];
+    word.start = start;
+    word.end = end;
+    _timed = YES;
+    _spaced = blankAt(text, text.length - 1);
+}
+
+// Characters between the spans: what touches the word before is part of it, the rest are words without a time.
+- (void)addUntimed:(NSString *)text {
+    if (blankAt(text, 0)) _spaced = YES;
+    for (NSString *piece in [spacedOut(text) componentsSeparatedByString:@" "]) {
+        if (_words.count && !_spaced) {
+            _words.lastObject.text = [_words.lastObject.text stringByAppendingString:piece];
+            _spaced = YES;
+        } else {
+            [self add:piece];
+            _loose++;
+        }
+    }
+    _spaced = blankAt(text, text.length - 1);
+}
+
+// The words without a time share what is left between their neighbours, up to `to`.
+- (void)settleTo:(NSInteger)to {
+    if (!_loose) return;
+    NSUInteger first = _words.count - _loose;
+    NSInteger from = first ? _words[first - 1].end : _begins >= 0 ? MIN(_begins, to) : to;
+    NSInteger room = MAX(0, to - from), count = (NSInteger)_loose;
+    for (NSInteger i = 0; i < count; i++) {
+        _words[first + (NSUInteger)i].start = from + room * i / count;
+        _words[first + (NSUInteger)i].end = from + room * (i + 1) / count;
+    }
+    _loose = 0;
+}
+
+- (NSString *)text {
+    SGKaraokeLine *line = [SGKaraokeLine new];
+    line.words = _words;
+    return SGKaraokeLineText(line);
+}
+
+// Whether there is a word in it, and not only the brackets around another container.
+- (BOOL)says {
+    return [self.text rangeOfCharacterFromSet:NSCharacterSet.alphanumericCharacterSet].location != NSNotFound;
 }
 @end
 
@@ -98,6 +183,7 @@ static NSInteger msOfClock(NSString *clock) {
 @interface SGTTMLText : NSObject
 @property (nonatomic, copy) NSArray<SGKaraokeWord *> *words, *backingWords;   // the timed spans
 @property (nonatomic, copy) NSString *plain;                                  // every character
+@property (nonatomic) BOOL backingOnly;                                       // it has the backing's words and none of the line's
 @end
 
 @implementation SGTTMLText
@@ -190,6 +276,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         _reading = SGTTMLPartNone;
         _lineStart = msOfClock(attributes[@"begin"]);
         _lineEnd = msOfClock(attributes[@"end"]);
+        self.top.begins = _lineStart;
         _voice = attributes[@"ttm:agent"] ?: attributes[@"agent"];
         _key = attributes[@"itunes:key"] ?: attributes[@"lrc:key"] ?: attributes[@"key"];
         return;
@@ -235,6 +322,8 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     }
     if ([role isEqualToString:@"x-bg"] && !_backing) {
         _backing = [SGTTMLContainer new];
+        _backing.begins = msOfClock(attributes[@"begin"]);
+        _backing.ends = msOfClock(attributes[@"end"]);
         [_stack addObject:_backing];
         _bgDepth = _spanDepth;
         return;
@@ -261,8 +350,12 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         [_word appendString:characters];
         return;
     }
+    if ([characters stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) {
+        // In a span that has no time and no role known here, it is left out.
+        if (_spanDepth == _bgDepth) [self.top addUntimed:characters];
+        return;
+    }
     // Whitespace between two spans is the only record that a space belongs between the words.
-    if ([characters stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) return;
     if (characters.length) self.top.spaced = YES;
 }
 
@@ -290,17 +383,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         return;
     }
     if (_word && _spanDepth == _wordDepth) {
-        NSString *text = [_word stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        SGTTMLContainer *into = self.top;
-        if (text.length) {
-            SGKaraokeWord *word = [SGKaraokeWord new];
-            word.text = text;
-            word.start = _wordStart;
-            word.end = _wordEnd;
-            word.joined = into.words.count > 0 && !into.spaced;
-            [into.words addObject:word];
-            into.spaced = NO;
-        }
+        [self.top addText:_word start:_wordStart end:_wordEnd];
         _word = nil;
         _wordDepth = 0;
     }
@@ -311,8 +394,11 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     if (_spanDepth) _spanDepth--;
 }
 
-- (SGKaraokeLine *)lineFrom:(NSArray<SGKaraokeWord *> *)words {
-    if (!words.count) return nil;
+// The line of a container's words, nil where none has a time.
+- (SGKaraokeLine *)lineFrom:(SGTTMLContainer *)container to:(NSInteger)end {
+    if (!container.timed) return nil;
+    [container settleTo:container.ends >= 0 ? container.ends : end];
+    NSArray<SGKaraokeWord *> *words = container.words;
     SGKaraokeLine *line = [SGKaraokeLine new];
     line.words = words;
     line.start = words.firstObject.start;
@@ -320,22 +406,33 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     return line;
 }
 
+// Text without times over a part of the song: its words are estimated, as Spotify's are.
+static SGKaraokeLine *estimated(NSString *text, NSInteger start, NSInteger end) {
+    if (!text.length || start < 0) return nil;
+    return [SGKaraokeEstimatedLines(@[@(start), @(MAX(end, start))], @[text, @""]) firstObject];
+}
+
 - (void)finishLine {
     SGTTMLContainer *main = _stack.firstObject;
-    SGKaraokeLine *line = [self lineFrom:main.words];
-    // A document timed only by the line has no spans: its words are estimated, as Spotify's are.
-    if (!line) {
-        NSString *text = [_plain stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        if (!text.length || _lineStart < 0) return;
-        NSInteger end = MAX(_lineEnd, _lineStart);
-        line = [SGKaraokeEstimatedLines(@[@(_lineStart), @(end)], @[text, @""]) firstObject];
-        if (!line) return;
+    SGKaraokeLine *line = [self lineFrom:main to:_lineEnd], *backing = [self lineFrom:_backing to:_lineEnd];
+    if (line && !backing) {
+        BOOL own = _backing.begins >= 0;
+        backing = estimated(_backing.text, own ? _backing.begins : _lineStart, own ? _backing.ends : _lineEnd);
+    } else if (!line && backing && !main.says) {
+        // Backing vocals with no line over them are the line, and what is said of them is said of it.
+        line = backing;
+        backing = nil;
+        _aside.translation = _aside.translation ?: _aside.backingTranslation;
+        _aside.pronunciation = _aside.pronunciation ?: _aside.backingPronunciation;
     }
+    // A document timed only by the line has no spans.
+    if (!line) line = estimated(backing ? main.text : [_plain stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet], _lineStart, _lineEnd);
+    if (!line) return;
     if (_lineStart >= 0) line.start = _lineStart;
     if (_lineEnd > line.start) line.end = _lineEnd;
     line.voice = _voice;
     line.chorus = _inChorus ? _choruses : 0;
-    line.backing = [self lineFrom:_backing.words];
+    line.backing = backing;
     [_lines addObject:line];
     [_keys addObject:_key ?: (id)NSNull.null];
     [_asides addObject:_aside ?: (id)NSNull.null];
@@ -364,8 +461,10 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         [languages addObject:_language];
     }
     SGTTMLText *text = [SGTTMLText new];
-    text.words = _stack.firstObject.words;
-    text.backingWords = _backing.words;
+    SGTTMLContainer *main = _stack.firstObject;
+    text.words = [self lineFrom:main to:-1].words;
+    text.backingWords = [self lineFrom:_backing to:-1].words;
+    text.backingOnly = text.backingWords.count && !text.words.count && !main.says;
     text.plain = spacedOut(_plain);
     byLanguage[_language][_key] = text;
 }
@@ -374,8 +473,14 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
 
 #pragma mark - what the head adds to the lines
 
+static BOOL traditional(NSString *language) {
+    SGLanguageTag tag;
+    return SGLanguageTagParse(language.UTF8String, &tag) && SGLanguageTagTraditionalChinese(&tag);
+}
+
 // The translation the Lyrics page asks for: the one in that language, whichever the region ("en"
-// takes "en-US"), and none in any other; with no language asked for, the first the document has.
+// takes "en-US") and for Chinese the script asked for before the other one, and none in any other; with no
+// language asked for, the first the document has.
 static NSString *translationLanguage(NSArray<NSString *> *languages) {
     NSString *wanted = SGLyricsTranslationLanguage();
     if (!wanted.length) return languages.firstObject;
@@ -383,10 +488,13 @@ static NSString *translationLanguage(NSArray<NSString *> *languages) {
     for (NSString *language in languages) {
         if ([language caseInsensitiveCompare:wanted] == NSOrderedSame) return language;
     }
+    NSString *otherScript = nil;
     for (NSString *language in languages) {
-        if ([[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]) return language;
+        if (![[language componentsSeparatedByString:@"-"].firstObject.lowercaseString isEqualToString:base]) continue;
+        if (![base isEqualToString:@"zh"] || traditional(language) == traditional(wanted)) return language;
+        otherScript = otherScript ?: language;
     }
-    return nil;
+    return otherScript;
 }
 
 // A pronunciation in the Latin alphabet over any other ("ja-Latn" before "ja-Hira").
@@ -449,7 +557,9 @@ static void addHead(SGTTMLReader *reader) {
         setTranslation(line, translations[key].plain);
         SGTTMLText *pronunciation = pronunciations[key];
         if (!pronunciation) return;
-        line.pronunciation = SGLyricsPronunciation(pronunciation.words, pronunciation.plain, line);
+        // The backing's alone belongs to the line only where the line is its backing.
+        if (!pronunciation.backingOnly) line.pronunciation = SGLyricsPronunciation(pronunciation.words, pronunciation.plain, line);
+        else if (!line.backing) line.pronunciation = SGLyricsPronunciation(pronunciation.backingWords, nil, line);
         if (line.backing && pronunciation.backingWords.count) line.backing.pronunciation = SGLyricsPronunciation(pronunciation.backingWords, nil, line.backing);
     }];
 }
