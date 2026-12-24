@@ -90,3 +90,11 @@ static inline double SGRTabPinnedThreeSlotCenter(double platterWidth, size_t ind
     if (!slot || index >= 3) return NAN;
     return 4 + slot / 2 + index * (platterWidth - 8 - slot) / 2;
 }
+
+// How wide the now playing card is in a wide window, where it has previous, next and the queue too:
+// from the `now` Spotify gives it up to 530, as far as the `room` goes. 0 where it stays as Spotify has it:
+// a window upright, or less than 480, in which the song's name would have less room than it had.
+static inline double SGRWideCardWidth(double now, double room, double windowWidth, double windowHeight) {
+    double width = fmax(now, fmin(530, room));
+    return windowWidth > windowHeight && width >= 480 ? width : 0;
+}

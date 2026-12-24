@@ -1075,6 +1075,9 @@ Redesigned:
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
                   Follow the cover (Player/PlayerCoverAccent.x) paints the card's lit device and like buttons too
+                  In a wide window (an iPad on its side, where it stands beside the tab bar, and an iPhone Duo open on its side)
+                  the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
+                  harness/tabbar/wide-card-check.c); upright it is Spotify's width with today's buttons
     ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
                   Earlier versions use the redesign's own dropdown for button-triggered menus, including an
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,

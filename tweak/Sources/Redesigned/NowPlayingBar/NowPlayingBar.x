@@ -22,11 +22,13 @@
 // In the minimized tab bar's row the card docks as it does outside a Jam, and the strip rides above it at
 // its width, on its own pane.
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRGlyph.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRPass.h"
+#import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Settings/SGMarquee.h"
 #import "Settings/SGPageStyle.h"
@@ -57,12 +59,19 @@ BOOL SGRIsBarNextButtonEnabled(void) {
     return SGHidden(SGRKeyBarNextButton);
 }
 
+// In a wide window (SGRWideCardWidth) the card is wider and also has previous, next and the queue.
+static BOOL sg_wide;
+
+static BOOL showsNext(void) {
+    return sg_wide || SGRIsBarNextButtonEnabled();
+}
+
 BOOL SGRIsBarProgressEnabled(void) {
     return SGEnabled(SGRKeyBarProgress);
 }
 
 static const CGFloat kCardRadius = 24;
-static const CGFloat kCompactArtScale = 0.80;          // 40 pt -> 32 pt inside the 48 pt compact card
+static const CGFloat kCompactArtSize = 32.0;           // of 40 pt, or 60 pt on an iPad, inside the 48 pt compact card
 static const CGFloat kCompactArtShiftX = 2.0;          // 14 pt leading inset inside the 48 pt capsule
 static const CGFloat kNonCompactSquareArtScale = 0.85; // 40 pt -> 34 pt inside the 56 pt non-compact capsule
 static const CGFloat kNonCompactSquareArtShiftX = 3.0; // 14 pt leading inset inside the 56 pt capsule
@@ -73,7 +82,7 @@ static NSString *const kUnitId = @"Components.UI.PageInformationUnitNowPlayingBa
 static NSString *const kPageId = @"now-playing-bar-page";
 static NSString *const kDeviceLineId = @"now-plaging-bar-connect-content";   // Spotify's spelling
 static NSString *const kBullet = @" • ";
-static char kGlassKey, kStripGlassKey, kStripFilmKey, kNextButtonKey, kPlayGlyphKey, kPlayTapHookedKey, kTextKey, kArtLockKey, kProgressMaskKey, kProgressMaskSigKey, kProgressHiddenByModKey;
+static char kGlassKey, kStripGlassKey, kStripFilmKey, kNextButtonKey, kPlayGlyphKey, kPlayTapHookedKey, kTextKey, kArtLockKey, kProgressMaskKey, kProgressMaskSigKey, kProgressHiddenByModKey, kWideButtonsKey;
 static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIView *sg_cardGlass;
@@ -159,6 +168,10 @@ static BOOL eachOutsideStrip(UIView *view, UIView *root, BOOL (^fn)(UIView *view
 
 static UIView *stripIn(UIView *root) {
     return SGFirstView(root, ^BOOL(UIView *v) { return isStrip(v); });
+}
+
+static BOOL SGRIsRTL(UIView *view) {
+    return view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
 }
 
 static BOOL insideInformationContainer(UIView *view, UIView *root) {
@@ -273,6 +286,15 @@ typedef struct {
 static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
     resetArtworkTransform(card);
 
+    // Compact alone styles an iPad's 60 pt cover, which has Spotify's own corners back without it.
+    UIView *art = sg_cardArtwork;
+    NSNumber *corner = art.bounds.size.width > 48 && !compact ? objc_getAssociatedObject(art, &kArtLockKey) : nil;
+    if (corner) {
+        SGForEachView(art, ^(UIView *v) { if (CGSizeEqualToSize(v.bounds.size, art.bounds.size)) roundView(v, corner.doubleValue); });
+        objc_setAssociatedObject(art, &kArtLockKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        sg_cardArtwork = nil;
+    }
+
     // Non-compact default (Circle): match upstream's lightweight walk unless restoring from RoundedSquare/Compact.
     if (!compact && isCircle) {
         eachOutsideStrip(card, card, ^BOOL(UIView *v) {
@@ -305,10 +327,12 @@ static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
         return;
     }
 
+    CGFloat largest = compact ? 60 : 48;
+    BOOL rtl = SGRIsRTL(card);
     __block UIView *foundView = nil;
     if (sg_cardArtwork && [sg_cardArtwork isDescendantOfView:card]) {
         CGSize sz = sg_cardArtwork.bounds.size;
-        if (sz.width >= 32 && sz.width <= 48 && fabs(sz.width - sz.height) < 2) {
+        if (sz.width >= 32 && sz.width <= largest && fabs(sz.width - sz.height) < 2) {
             foundView = sg_cardArtwork;
         }
     }
@@ -316,8 +340,9 @@ static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
         foundView = SGFirstView(card, ^BOOL(UIView *v) {
             if (inStrip(v, card) || insideInformationContainer(v, card) || insideControlOrStack(v, card)) return NO;
             CGSize size = v.bounds.size;
-            BOOL square = size.width >= 32 && size.width <= 48 && fabs(size.width - size.height) < 2;
-            if (!square || SGFrameIn(v, card).origin.x > 36) return NO;
+            BOOL square = size.width >= 32 && size.width <= largest && fabs(size.width - size.height) < 2;
+            CGRect inCard = SGFrameIn(v, card);
+            if (!square || (rtl ? card.bounds.size.width - CGRectGetMaxX(inCard) : inCard.origin.x) > 36) return NO;
             if (!compact && isCircle && v.layer.cornerRadius <= 0 && !objc_getAssociatedObject(v, &kArtLockKey)) return NO;
             return YES;
         });
@@ -330,13 +355,13 @@ static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
             outer = u;
         }
         if (!objc_getAssociatedObject(outer, &kArtLockKey)) {
-            objc_setAssociatedObject(outer, &kArtLockKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(outer, &kArtLockKey, @(foundView.layer.cornerRadius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [outer setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [outer setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         }
         CGFloat baseWidth = size.width > 0 ? size.width : 40.0;
-        CGFloat artScale = compact ? kCompactArtScale : (isCircle ? 1.0 : kNonCompactSquareArtScale);
-        CGFloat artShiftX = compact ? kCompactArtShiftX : (isCircle ? 0.0 : kNonCompactSquareArtShiftX);
+        CGFloat artScale = compact ? kCompactArtSize / baseWidth : (isCircle ? 1.0 : kNonCompactSquareArtScale);
+        CGFloat artShiftX = compact ? kCompactArtShiftX - (baseWidth - 40.0) / 2.0 : (isCircle ? 0.0 : kNonCompactSquareArtShiftX);
         CGFloat radius = isCircle ? (baseWidth / 2.0) : (kSquareArtCornerRadius / artScale);
         // Round both the outer wrapper and all matching square image views inside it so neither background nor cover bleeds.
         for (UIView *u = foundView; u && u != card && CGSizeEqualToSize(u.bounds.size, size); u = u.superview) {
@@ -352,7 +377,7 @@ static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
         if (fabs(artScale - 1.0) > 0.001 || fabs(artShiftX) > 0.001) {
             outer.transform = CGAffineTransformConcat(
                 CGAffineTransformMakeScale(artScale, artScale),
-                CGAffineTransformMakeTranslation(artShiftX, 0.0)
+                CGAffineTransformMakeTranslation(rtl ? -artShiftX : artShiftX, 0.0)
             );
         } else {
             outer.transform = CGAffineTransformIdentity;
@@ -661,7 +686,7 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
 // The bar's left and right edges in its superview, set through the constants of the constraints that hold
 // them there (their constants as Spotify set them kept to go back to), or through its frame when it is laid
 // out by frame. A frame alone does not move a view laid out by constraints, nor what is constrained inside
-// it (harness/tabbar). NO, with nothing changed, when its edges are held some other way, or right to left.
+// it (harness/tabbar). NO, with nothing changed, when its edges are held some other way, or right to left on a phone.
 static NSMapTable<NSLayoutConstraint *, NSNumber *> *sg_constants;
 static CGRect sg_fullFrame, sg_narrowFrame;
 
@@ -684,7 +709,8 @@ static BOOL setEdges(UIView *bar, CGFloat left, CGFloat right) {
         if (!CGRectEqualToRect(bar.frame, frame)) bar.frame = frame;
         return YES;
     }
-    if (superview.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) return NO;
+    BOOL rtl = SGRIsRTL(superview);
+    if (rtl && !sg_wide) return NO;
     if (!sg_constants) sg_constants = [NSMapTable weakToStrongObjectsMapTable];
     NSUInteger held = 0;
     BOOL changed = NO;
@@ -693,11 +719,12 @@ static BOOL setEdges(UIView *bar, CGFloat left, CGFloat right) {
         BOOL barFirst = constraint.firstItem == bar && constraint.secondItem == superview;
         if (!constraint.active || constraint.relation != NSLayoutRelationEqual || constraint.multiplier != 1 || attribute != constraint.secondAttribute
             || (!barFirst && !(constraint.secondItem == bar && constraint.firstItem == superview))) continue;
-        BOOL isLeft = attribute == NSLayoutAttributeLeading || attribute == NSLayoutAttributeLeft;
-        if (!isLeft && attribute != NSLayoutAttributeTrailing && attribute != NSLayoutAttributeRight) continue;
+        BOOL mirrored = rtl && (attribute == NSLayoutAttributeLeading || attribute == NSLayoutAttributeTrailing);
+        BOOL isLeft = attribute == NSLayoutAttributeLeft || attribute == (rtl ? NSLayoutAttributeTrailing : NSLayoutAttributeLeading);
+        if (!isLeft && !mirrored && attribute != NSLayoutAttributeTrailing && attribute != NSLayoutAttributeRight) continue;
         if (![sg_constants objectForKey:constraint]) [sg_constants setObject:@(constraint.constant) forKey:constraint];
         CGFloat edge = isLeft ? 0 : superview.bounds.size.width, value = isLeft ? left : right;
-        CGFloat constant = barFirst ? value - edge : edge - value;
+        CGFloat constant = barFirst != mirrored ? value - edge : edge - value;
         if (fabs(constraint.constant - constant) > 0.05) {
             constraint.constant = constant;
             changed = YES;
@@ -792,9 +819,14 @@ static SGRBarPlayWatcher *sg_barPlayWatcher;
 
 static void styleBarPlayButton(UIView *play) {
     if (!play) return;
-    BOOL useCustomGlyph = SGRIsEffectiveCompact() || SGRIsBarNextButtonEnabled();
+    BOOL useCustomGlyph = SGRIsEffectiveCompact() || showsNext();
     SGRGlyphView *glyph = objc_getAssociatedObject(play, &kPlayGlyphKey);
     if (!useCustomGlyph && !glyph) return;
+    CGFloat size = sg_wide ? 25 : 19;
+    if (glyph && glyph.tag != size) {
+        [glyph removeFromSuperview];
+        if (useCustomGlyph) glyph = nil;
+    }
     __block UIControl *control = [play isKindOfClass:UIControl.class] ? (UIControl *)play : nil;
     if (!control) {
         SGForEachView(play, ^(UIView *v) {
@@ -825,8 +857,9 @@ static void styleBarPlayButton(UIView *play) {
     if (!glyph) {
         BOOL paused = state ? state.isPaused : YES;
         glyph = [[SGRGlyphView alloc] initWithSymbol:(paused ? @"play.fill" : @"pause.fill")
-                                           pointSize:19.0
+                                           pointSize:size
                                               weight:UIImageSymbolWeightRegular];
+        glyph.tag = size;
         objc_setAssociatedObject(play, &kPlayGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     SGForEachView(host, ^(UIView *v) {
@@ -844,7 +877,7 @@ static void styleBarPlayButton(UIView *play) {
     }
     // In the Music app's mini player play stands 2 pt left of where Spotify's button centers it (its recording, 3x:
     // 888.5 px against 894.5), a little further from Next.
-    CGFloat inward = (SGRIsEffectiveCompact() && SGRIsBarNextButtonEnabled() && !sg_inline) ? -2.0 : 0;
+    CGFloat inward = (SGRIsEffectiveCompact() && showsNext() && !sg_inline) ? -2.0 : 0;
     CGSize hostSize = host.bounds.size;
     if (hostSize.width >= 1 && hostSize.height >= 1) {
         glyph.center = CGPointMake(hostSize.width / 2.0 + inward, hostSize.height / 2.0);
@@ -1021,7 +1054,7 @@ static UIImageView *makeSkipArrow(void) {
 static SGRBarNextButton *ensureNextButton(UIView *bar) {
     if (!bar) return nil;
     SGRBarNextButton *next = objc_getAssociatedObject(bar, &kNextButtonKey);
-    BOOL showNext = SGRIsBarNextButtonEnabled();
+    BOOL showNext = showsNext();
     BOOL customPlay = SGRIsEffectiveCompact() || showNext;
     if (!showNext && next) {
         if (next.fallbackPlayView) next.fallbackPlayView.transform = CGAffineTransformIdentity;
@@ -1091,6 +1124,75 @@ static SGRBarNextButton *ensureNextButton(UIView *bar) {
     return next;
 }
 
+// A tap on it is not also one on the card, which would open the player (SGRBarNextButton does the same).
+@interface SGRBarGlyphButton : SGRGlyphButton
+@end
+@implementation SGRBarGlyphButton
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    return gestureRecognizer.view == self;
+}
+@end
+
+static SGRGlyphButton *wideButton(NSString *symbol, CGFloat size, NSString *title, void (^tap)(void)) {
+    SGRGlyphButton *button = [SGRBarGlyphButton buttonWithSymbol:symbol pointSize:size title:SGL(title)];
+    button.onTap = tap;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    // As Next's (ensureNextButton).
+    for (NSLayoutConstraint *side in @[[button.widthAnchor constraintEqualToConstant:42], [button.heightAnchor constraintEqualToConstant:44]]) {
+        side.priority = 999;
+        side.active = YES;
+    }
+    return button;
+}
+
+// The buttons in order: Spotify's others, previous, play, Next and the queue. Previous and the queue are the wide card's.
+// Spotify counts Next among its own, and one of its buttons that comes later can land after it. The three of the
+// playback do not mirror right to left there.
+static void orderButtons(UIView *bar) {
+    NSArray<SGRGlyphButton *> *wide = objc_getAssociatedObject(bar, &kWideButtonsKey);
+    if (!sg_wide && wide) {
+        UIStackView *old = (UIStackView *)wide[0].superview;
+        for (UIView *view in old.arrangedSubviews) [old setCustomSpacing:UIStackViewSpacingUseDefault afterView:view];
+        for (UIView *button in wide) [button removeFromSuperview];
+        objc_setAssociatedObject(bar, &kWideButtonsKey, wide = nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    SGRBarNextButton *next = objc_getAssociatedObject(bar, &kNextButtonKey);
+    UIStackView *stack = [next.superview isKindOfClass:UIStackView.class] ? (UIStackView *)next.superview : nil;
+    UIView *play = sg_barPlayView;
+    while (play && play.superview != stack) play = play.superview;
+    if (!stack || !play) return;
+    // Spotify's save button comes some time after the bar's last pass.
+    __weak UIView *weakBar = bar;
+    SGRWatchLayout(stack, ^(UIView *view) { orderButtons(weakBar); });
+    if (sg_wide && !wide) {
+        wide = @[
+            wideButton(@"backward.fill", 17, @"Previous track", ^{ [(id<SPTPlayer>)SGPlayer() skipToPreviousTrackWithOptions:nil]; }),
+            wideButton(@"list.bullet", 20, @"Queue", ^{ SGOpenSpotifyURI([NSURL URLWithString:@"spotify:now-playing:queue"]); }),
+        ];
+        objc_setAssociatedObject(bar, &kWideButtonsKey, wide, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSArray<UIView *> *last = @[play, next];
+    if (wide) {
+        last = SGRIsRTL(bar) ? @[next, play, wide[0], wide[1]] : @[wide[0], play, next, wide[1]];
+    }
+    NSMutableArray<UIView *> *row = [stack.arrangedSubviews mutableCopy];
+    [row removeObjectsInArray:last];
+    // The three of the playback stand together, a little apart from the others.
+    UIView *before = row.lastObject;
+    if (wide) for (UIView *view in stack.arrangedSubviews) {
+        CGFloat gap = view == before ? 10 : view == last[2] ? 6 : UIStackViewSpacingUseDefault;
+        if ([stack customSpacingAfterView:view] != gap) [stack setCustomSpacing:gap afterView:view];
+    }
+    [row addObjectsFromArray:last];
+    if ([row isEqualToArray:stack.arrangedSubviews]) return;
+    [UIView performWithoutAnimation:^{
+        for (UIView *view in last) {
+            [stack removeArrangedSubview:view];
+            [stack addArrangedSubview:view];
+        }
+    }];
+}
+
 // In the row the card keeps the cover, the title and play, as the Music app's does: the device and add
 // buttons stand aside while it is there and come back with the full card, the device button staying when the
 // Player page's Device button asks for it (SGRKeyBarInlineConnect). Only what this hid is shown again.
@@ -1112,8 +1214,9 @@ static UIView *barExtraStackItem(UIView *v, UIView *bar, BOOL includeAddTo, BOOL
 }
 
 static void syncExpandedNextButton(UIView *bar) {
-    BOOL showNext = SGRIsBarNextButtonEnabled();
+    BOOL showNext = showsNext();
     SGRBarNextButton *next = ensureNextButton(bar);
+    orderButtons(bar);
     if (!next) return;
     if (next.hidden && showNext) {
         next.hidden = NO;
@@ -1132,7 +1235,7 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     BOOL compact = SGRIsEffectiveCompact();
     BOOL keepInlineConnect = SGHidden(SGRKeyBarInlineConnect);
     BOOL hideFullConnect = SGHidden(SGRHideBarConnect);
-    BOOL showNext = SGRIsBarNextButtonEnabled();
+    BOOL showNext = showsNext();
     SGRBarNextButton *next = ensureNextButton(bar);
 
     // A stack hides an item only once the animation it was hidden in ends, so the buttons also fade on
@@ -1370,7 +1473,11 @@ static void placeText(UIView *page) {
 
 static void placeTexts(UIView *bar) {
     BOOL compact = SGRIsEffectiveCompact();
+    // The Compact cover leaves some of an iPad's 60 pt, and the text moves up to it.
+    CGFloat left = compact ? MAX(0, sg_cardArtwork.bounds.size.width - 40) : 0;
+    CGAffineTransform move = CGAffineTransformMakeTranslation(SGRIsRTL(bar) ? left : -left, 0);
     SGForEachView(bar, ^(UIView *v) {
+        if (SGClassNamed(v.class, @"InformationContainer") && !CGAffineTransformEqualToTransform(v.transform, move)) v.transform = move;
         if (compact && SGClassNamed(v.class, @"InformationContainer")) {
             v.clipsToBounds = YES;
             if (v.hidden) v.hidden = NO;
@@ -1412,6 +1519,14 @@ static CGAffineTransform uninlineTransform(UIView *bar) {
     CGFloat trackH = bar ? MAX(0, bar.bounds.size.height - SGRNowPlayingStripHeight()) : 0;
     CGFloat compactDy = (compact && trackH > 48.0 && trackH <= 80.0) ? round((trackH - 48.0) / 2.0) : 0;
     CGFloat dy = compactDy + sg_searchShiftY;
+    UIView *view = bar.superview;
+    CGRect tabs = SGRTabBarGlassBeside(view.superview);
+    if (!CGRectIsNull(tabs)) {
+        // Beside the tab bar the card is level with it. A larger way is a card above the bar, or one of them on its way.
+        CGRect track = CGRectIsNull(sg_trackFrame) ? bar.frame : sg_trackFrame;
+        CGFloat level = CGRectGetMidY(tabs) - (view.center.y - view.bounds.size.height / 2 + CGRectGetMidY(track));
+        if (fabs(level) < 20) dy = round(level);
+    }
     BOOL squishActive = !sg_inline && !SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish) && !SGRReduceMotion() && sg_scrollSquish > 0;
     return SGRTabBarSquishTransform(squishActive ? sg_scrollSquish : 0, dy);
 }
@@ -1427,6 +1542,28 @@ void SGRNowPlayingBarSetScrollSquish(CGFloat progress) {
     UIView *bar = container.childViewControllers.firstObject.viewIfLoaded;
     CGAffineTransform rest = uninlineTransform(bar);
     if (!CGAffineTransformEqualToTransform(container.view.transform, rest)) container.view.transform = rest;
+}
+
+// The card in a wide window, in the slot's coordinates: on an iPad grown to the tab bar beside it, its outer edge where
+// Spotify has it. An open iPhone Duo on its side has its tabs at the side and the card alone in the middle, where it
+// grows both ways, and stands a little to the end so that no button is on the fold.
+static CGRect wideCard(UIView *bar, UIView *view, CGPoint origin) {
+    CGSize window = view.window.bounds.size;
+    if (bar.superview != view || MIN(window.width, window.height) < 500) return CGRectNull;
+    CGRect tabs = SGRTabBarGlassBeside(view.superview);
+    if (CGRectIsNull(tabs)) {
+        if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) return CGRectNull;
+        UIEdgeInsets safe = view.window.safeAreaInsets;
+        CGFloat width = SGRWideCardWidth(view.bounds.size.width, window.width - 2 * MAX(safe.left, safe.right), window.width, window.height);
+        return width > 0 ? CGRectMake(origin.x + (view.bounds.size.width - width) / 2 + (SGRIsRTL(view) ? -24 : 24), 0, width, 1) : CGRectNull;
+    }
+    BOOL rtl = SGRIsRTL(view);
+    CGFloat all = view.bounds.size.width;
+    CGFloat margin = rtl ? CGRectGetMinX(bar.frame) : all - CGRectGetMaxX(bar.frame);
+    CGFloat edge = origin.x + (rtl ? margin : all - margin);
+    CGFloat room = (rtl ? CGRectGetMinX(tabs) - edge : edge - CGRectGetMaxX(tabs)) - 2 * SGRGrid;
+    CGFloat width = SGRWideCardWidth(all - 2 * margin, room, window.width, window.height);
+    return width > 0 ? CGRectMake(rtl ? edge : edge - width, 0, width, 1) : CGRectNull;
 }
 
 static void placeInline(UIViewController *container) {
@@ -1462,9 +1599,14 @@ static void placeInline(UIViewController *container) {
         if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
         sg_searchShift = search ? view : nil;
         CGRect playerRow = search && SGRLegacyTabBarOn() ? SGRLegacyTabBarExpandedGlassRow(view.superview) : row;
-        if (!edgesTo(bar, playerRow, origin)) restoreEdges(bar);
+        CGRect wide = search ? CGRectNull : wideCard(bar, view, origin);
+        sg_wide = !CGRectIsNull(wide);
+        if (!edgesTo(bar, sg_wide ? wide : playerRow, origin)) {
+            restoreEdges(bar);
+            sg_wide = NO;
+        }
         if (bar) {
-            if (!wasInline && (SGRIsBarNextButtonEnabled() || SGRIsEffectiveCompact() || sg_barNextButton || sg_barPlayGlyph)) {
+            if (!wasInline && (showsNext() || SGRIsEffectiveCompact() || sg_barNextButton || sg_barPlayGlyph)) {
                 syncExpandedNextButton(bar);
             }
             placeTexts(bar);
@@ -1474,6 +1616,7 @@ static void placeInline(UIViewController *container) {
     CGAffineTransform move = CGAffineTransformMakeTranslation(0, CGRectGetMidY(slot) - origin.y - CGRectGetMidY(track));
     if (!CGAffineTransformEqualToTransform(view.transform, move)) view.transform = move;
     sg_inline = view;
+    sg_wide = NO;
     sg_scrollSquish = 0;
     tuckExtras(bar, YES);
     sg_searchShift = nil;
@@ -1728,7 +1871,7 @@ static void styleNowPlayingBar(UIViewController *container) {
         if (SGRLegacyTabBarOn()) restyleCardContent(card, duration != nil);
         else restyleSystemCardContent(card, compact ? [card convertRect:frame fromView:container.view] : CGRectNull);
     }
-    if (sg_barPlayView && (compact || SGRIsBarNextButtonEnabled() || sg_barPlayGlyph)) {
+    if (sg_barPlayView && (compact || showsNext() || sg_barPlayGlyph)) {
         styleBarPlayButton(sg_barPlayView);
     }
 
@@ -1800,6 +1943,25 @@ void SGRNowPlayingBarRestoreLegacyCard(void) {
 // The page the bar stands in passes touches outside the bar through, and the bar in the tab bar's row is
 // below the page's bounds: a touch there reaches the bar only through this. Only the narrowed card takes
 // one: the container's view keeps the screen's width, and took the touches meant for the tab bar's circles.
+// The wide card stands out at the side of the views it is in, which take no touch there.
+static UIView *wideHit(UIView *view, CGPoint point, UIEvent *event) {
+    UIView *bar = sg_container.childViewControllers.firstObject.viewIfLoaded;
+    if (![bar isDescendantOfView:view]) return nil;
+    // UIKit does not ask a hidden view, as Spotify's is while Create's menu is up.
+    for (UIView *v = bar.superview; v; v = v == view ? nil : v.superview) if (v.hidden || v.alpha < 0.01 || !v.userInteractionEnabled) return nil;
+    return [bar hitTest:[view convertPoint:point toView:bar] withEvent:event];
+}
+
+// Around the bar's page on an iPhone, and not on an iPad.
+%group SGRWideTouch
+%hook SGRChromePassthroughView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = %orig;
+    return !hit && sg_wide ? wideHit((UIView *)self, point, event) : hit;
+}
+%end
+%end
+
 %hook _TtC22NowPlaying_BarPageImplP33_CCC0D2EEA6D4725EECD8965E8C38C86D20TouchPassthroughView
 // Spotify hides the bar while Create's menu is up, because the menu covers the bar's place above the tab bar. The
 // card in the minimized row is below the menu, so it stays: the minimized bar does not go away with the menu.
@@ -1815,6 +1977,7 @@ void SGRNowPlayingBarRestoreLegacyCard(void) {
 // bar's old place and took every touch there (#70), so a touch on nothing of the moved bar's goes through.
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *hit = %orig;
+    if (!hit && sg_wide) return wideHit((UIView *)self, point, event);
     UIView *moved = sg_inline ?: sg_searchShift;
     if (![moved isDescendantOfView:(UIView *)self] || (hit && [hit isDescendantOfView:moved])) return hit;
     UIView *inside = [moved hitTest:[(UIView *)self convertPoint:point toView:moved] withEvent:event];
@@ -1889,6 +2052,8 @@ static void restyleAfterPlayer(void) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    Class chrome = NSClassFromString(@"_TtC31ClientChrome_ChromeContainerKitP33_BB570FA113CAEAA6C85B3EBF0D5834A715PassthroughView");
+    if (chrome) %init(SGRWideTouch, SGRChromePassthroughView = chrome);
     SGPlayerBarDrop = ^CGFloat { return SGRNowPlayingBarInlineShift(); };
     sg_barPlayWatcher = [SGRBarPlayWatcher new];
     SGAddPlayerStateObserver(sg_barPlayWatcher);
