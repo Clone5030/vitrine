@@ -257,6 +257,8 @@ static SGDJShow *sShow;
 static SGDJTalks sTalks;
 static NSString *sAccount;
 static BOOL sPlayFails;
+static BOOL sNear = YES, sByHand;                // the switch, and whether the listener queued the song
+static NSDictionary<NSString *, NSNumber *> *sLate;   // of every set
 static double sPlayTakes;                       // seconds from the command to play until the song
 static BOOL sLooks;                             // whether something is said, for which the DJ looks at the song ten times a second
 static NSArray<SGDJSet *> *sKept;               // the sets as they were last given to be kept
@@ -264,7 +266,7 @@ static NSArray<SGDJSet *> *sKept;               // the sets as they were last gi
 static SGDJNow *nowPlaying(void) {
     SGDJNow *now = [SGDJNow new];
     now.song = sSong; now.context = sContext; now.mine = [sContext hasPrefix:@"dj"];
-    now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
+    now.queued = sByHand; now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
     NSUInteger left = 0;
     for (NSString *song in sQueue) left += [song hasPrefix:@"s"];
     now.left = sOneByOne ? MIN(left, 2u) : left;
@@ -293,6 +295,8 @@ static NSString *sKeptSong;                      // that ended a search
 - (NSString *)account { return sAccount; }
 - (SGDJTalks)talks { return sTalks; }
 - (NSString *)silence { return sWhy; }
+- (BOOL)startsLate { return sNear; }
+- (NSString *)taken { return sWhy; }
 - (NSString *)speech { return sTongue; }
 - (double)speed { return 1; }
 - (double)position { return sPosition; }
@@ -308,6 +312,7 @@ static NSString *sKeptSong;                      // that ended a search
         NSMutableArray *songs = [NSMutableArray array];
         for (char c = 'a'; c < 'f'; c++) [songs addObject:[NSString stringWithFormat:@"s%d%c", number, c]];
         set.songs = songs; set.made = sSettings; set.account = sAccount; set.asked = sRequested; set.plain = sPlain; set.tasters = sShow.searching;
+        set.late = sLate;
         set.source = [SGDJSource source:sSource ?: [NSString stringWithFormat:@"source %d", number] kind:SGDJKindMix];
         set.source.from = sMadeFrom;
         done(set);
@@ -428,7 +433,7 @@ static void fresh(void) {
     SGPlayerSpeak(nil, 0, NO);
     sLater = [NSMutableArray array]; sLines = [NSMutableArray array]; sParts = [NSMutableArray array];
     sHere = sPlays = YES; sPaused = sLosesSeek = sFades = sNoSongs = sOneByOne = sLeads = sRequested = sPlain = NO;
-    sSource = sMadeFrom = nil; sLed = [NSMutableArray array];
+    sSource = sMadeFrom = nil; sLate = nil; sLed = [NSMutableArray array];
     sLoads = sSeekAt = sOld = 0;
     sPicks = 0.5; sRecords = 1; sSpeech = 3;
     sMade = sUnpicked = sPlayed = sNothing = 0;
@@ -763,6 +768,39 @@ static void checkSearch(void) {
     sSearches = NO;
 }
 
+static void checkLate(void) {
+    printf("Songs with a long intro:\n");
+    double place = 0, from;
+    fresh(); sLate = @{@"s1a": @30, @"s1b": @40, @"s1c": @50, @"s2a": @30}; from = sNow;
+    [sShow start:NO]; live(10);
+    CHECK([heard(from) isEqualToString:@"album voice s1a"] && heardAt(@"s1a", from, &place) > 0 && near(place, 24), "after the introduction of a set that was asked for, the song starts 6 s before the singing, at %.1f s", place);
+    from = sNow; skip(); live(5);
+    CHECK([heard(from) hasSuffix:@"s1b"] && near(sPosition, 34 + 4.4), "so does the song after it, at %.1f s after 5 s", sPosition);
+    CHECK(near([sShow heard:sPosition], sPosition - 34) && near([sShow heard:3], 0), "what was passed over does not count as heard");
+    sPosition = 3; sReported = sNow; [sShow now:nowPlaying() left:0]; live(3);
+    CHECK(near(sPosition, 6) && near([sShow heard:sPosition], 6), "the listener can go back to its beginning, and then its intro counts");
+    skip(); live(0.1); sPaused = YES; plays(sSong, sPosition); live(3); sPaused = NO; sReported = sNow; [sShow now:nowPlaying() left:0]; live(3);
+    CHECK(sPosition < 50, "paused at once, the song is not moved past its singing (%.1f s)", sPosition);
+    from = sNow; skip(); live(5);
+    CHECK([heard(from) isEqualToString:@"s1d"] && near(sPosition, 5), "one without a long intro starts at its beginning");
+    skip(); live(2); from = sNow; skip(); live(6);
+    CHECK([sSong isEqualToString:@"s2a"] && [heard(from) hasSuffix:@"voice s2a"] && logged(@"over the song at 24") && sPosition > 24, "a set that follows by itself is announced over the bars before the singing (%s, %.1f s)", heard(from).UTF8String, sPosition);
+
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sHere = NO; skip(); live(10);
+    CHECK(near(sPosition, 10) && logged(@"no sound on this phone"), "a song that plays on another device is left alone");
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sWhy = @"Karaoke is on"; skip(); live(5);
+    CHECK(near(sPosition, 5) && logged(@"a long intro is played"), "and so it is with Karaoke on");
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sNear = NO; skip(); live(5);
+    CHECK(near(sPosition, 5), "switched off during a set, its next song starts at its beginning");
+    sNear = YES;
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sByHand = YES; skip(); live(5); sByHand = NO;
+    CHECK(near(sPosition, 5), "and so does one that the listener queued");
+    fresh(); sLate = @{@"s1b": @40}; [sShow start:NO]; live(10); sLosesSeek = YES; skip(); live(6);
+    CHECK(near([sShow heard:sPosition], sPosition), "a song that was not moved counts whole");
+    fresh(); sLate = @{@"s1a": @30}; sTalks = SGDJTalksAsked; [sShow start:NO]; live(8);
+    CHECK(sPosition > 24, "a set without a word starts near the singing as well (%.1f s)", sPosition);
+}
+
 int DJTalkChecks(void) {
     checkTalks();
     printf("The same with an output that flags its silence:\n");
@@ -772,5 +810,6 @@ int DJTalkChecks(void) {
     checkLeads();
     checkBack();
     checkSearch();
+    checkLate();
     return sFailed;
 }

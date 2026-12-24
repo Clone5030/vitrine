@@ -1914,6 +1914,8 @@ const char *const SGLanguage_nl[] = {
     "Time for a few Halloween songs.", "Tijd voor een paar Halloweennummers.",
     "Christmas music", "Kerstmuziek",
     "Halloween music", "Halloweenmuziek",
+    "Start near the singing", "Starten vlak voor de zang",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "In de eigen sets van de DJ begint een nummer met een lang intro een paar seconden voor de zang. Niet als Crossfade aanstaat.",
     "Holiday music", "Muziek voor feestdagen",
     "The best of the year", "Het beste van het jaar",
     "No holiday music", "Geen muziek voor feestdagen",

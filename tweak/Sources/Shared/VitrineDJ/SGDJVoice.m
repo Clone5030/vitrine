@@ -73,9 +73,12 @@ static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSS
 #pragma mark - When it speaks
 
 NSString *SGDJVoiceSilence(void) {
-    // Karaoke, Stage and Lossless put sound of their own in the output, which the voice was not tested with.
     if (!SGFlag(SGKeyVitrineDJVoice, NO)) return @"DJ voice is off";
-    if (UIAccessibilityIsVoiceOverRunning()) return @"VoiceOver is on";
+    return UIAccessibilityIsVoiceOverRunning() ? @"VoiceOver is on" : SGDJSoundTaken();
+}
+
+NSString *SGDJSoundTaken(void) {
+    // Karaoke, Stage and Lossless put sound of their own in the output, which the voice was not tested with.
     if (SGSingRuns()) return @"Karaoke or Stage is on";
     if (SGFlag(SGKeyLossless, NO)) return @"Lossless is on";
     return SGPlayerFades() ? @"the sleep timer fades the sound" : nil;

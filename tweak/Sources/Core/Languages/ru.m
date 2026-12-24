@@ -1915,6 +1915,8 @@ const char *const SGLanguage_ru[] = {
     "Time for a few Halloween songs.", "Время для песен к Хэллоуину.",
     "Christmas music", "Рождественская музыка",
     "Halloween music", "Музыка к Хэллоуину",
+    "Start near the singing", "Начинать ближе к вокалу",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "В подборках самого диджея трек с длинным вступлением начинается за несколько секунд до вокала. Не работает, если включён плавный переход.",
     "Holiday music", "Праздничная музыка",
     "The best of the year", "Лучшее за год",
     "No holiday music", "Без праздничной музыки",

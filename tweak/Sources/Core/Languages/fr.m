@@ -1914,6 +1914,8 @@ const char *const SGLanguage_fr[] = {
     "Time for a few Halloween songs.", "C'est l'heure de quelques titres d'Halloween.",
     "Christmas music", "Musique de Noël",
     "Halloween music", "Musique d'Halloween",
+    "Start near the singing", "Commencer près du chant",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "Dans les sets choisis par le DJ, un titre avec une longue intro commence quelques secondes avant le chant. Sauf si Fondu enchaîné est activé.",
     "Holiday music", "Musique de fêtes",
     "The best of the year", "Le meilleur de l’année",
     "No holiday music", "Pas de musique de fêtes",

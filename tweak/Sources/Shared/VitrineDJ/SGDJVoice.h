@@ -6,6 +6,8 @@
 
 // Why nothing is said now, nil when something can be.
 NSString *SGDJVoiceSilence(void);
+// Why the song cannot be silent for a moment, nil when it can.
+NSString *SGDJSoundTaken(void);
 // Records the greeting, once a launch, for the first start of the DJ. That also starts the speech engine: the first sentence takes
 // up to 2 s with it, and a later one 0.2 s. Main queue.
 void SGDJVoiceWake(void);

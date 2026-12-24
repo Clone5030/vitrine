@@ -41,6 +41,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic, copy) NSString *spoken;     // SGDJStudio's `speech` when it was recorded
 @property (nonatomic) BOOL acknowledged;          // it began with words on the change
 @property (nonatomic) double singing;             // when its first song starts to sing, -1 when that is not known
+@property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *late;   // when those of its songs sing that are to start near it (SGDJLateSinging), in seconds
 @end
 
 // What the player reports.
@@ -48,6 +49,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic, copy) NSString *song;       // nil when a session has run out, or nothing plays
 @property (nonatomic, copy) NSString *context;
 @property (nonatomic) BOOL mine;                  // a session that this phone started
+@property (nonatomic) BOOL queued;                // the song is not one of the session's: the listener queued it
 @property (nonatomic) BOOL plays, paused;         // a paused song plays too
 @property (nonatomic) double position, duration;  // seconds
 @property (nonatomic) double reported;            // when the player reported the position
@@ -66,6 +68,8 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 @property (nonatomic, readonly) NSString *account;
 @property (nonatomic, readonly) SGDJTalks talks;
 @property (nonatomic, readonly) NSString *silence;          // why nothing is to be said now, nil when something can be
+@property (nonatomic, readonly) BOOL startsLate;            // songs with a long intro are to start near their singing
+@property (nonatomic, readonly) NSString *taken;            // why the song cannot be silent for a moment, nil when it can
 @property (nonatomic, readonly) NSString *speech;           // the language that is spoken
 @property (nonatomic, readonly) double speed;               // the song's
 @property (nonatomic, readonly) double position;            // where the song is now, in seconds
@@ -114,4 +118,5 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // Where the song is, ten times a second while something is said.
 - (void)position:(SGDJNow *)now;
 @property (nonatomic, readonly) BOOL talks;
+- (double)heard:(double)position;                 // of the song that plays, which can have started near its singing
 @end

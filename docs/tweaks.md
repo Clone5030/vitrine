@@ -1616,6 +1616,7 @@ else is played.
 | Song requests | `spotifyglass.vitrineDJ.requests` | who picks the songs for a request: Automatic (the default; the row says that it uses Apple Intelligence where the iPhone has it), or an AI service whose key is on Vitrine settings › API keys |
 | DJ voice | `spotifyglass.vitrineDJ.voice` | a spoken sentence at the start of a set, which says what the set is and names its first song; off until switched on |
 | DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
+| Start near the singing | `spotifyglass.vitrineDJ.singing` | off until switched on: a song with a long intro, in a set that nobody asked for by name, starts 6 s before its singing |
 | Holiday music | `spotifyglass.vitrineDJ.holiday` | whether some sets are of Christmas or Halloween music close to the day: 0 automatic (the default), 1 on, 2 off |
 | Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
 | Learn from what I play | `spotifyglass.vitrineDJ.learns` | on the page What the DJ learned; on until switched off. See [What the DJ learns](#what-the-dj-learns) |
@@ -1636,6 +1637,7 @@ The code is in `Shared/VitrineDJ/`:
 | `PlayerQueue.x` | gives `SGDJKeeper.m` Spotify's queue, and checks at launch that this Spotify has the methods the DJ calls; if not, the DJ stays off, and a banner says so when it is started |
 | `SGDJRequest.m` | works out what a request means and what fits it |
 | `SGDJReading.swift` | has Apple's on-device model read a request |
+| `SGDJSinging.m` | finds where a song with a long intro starts to sing. Foundation only |
 | `SGDJSeason.m` | knows when holiday music fits, and who wants it |
 | `SGDJLines.m`, `SGDJVoice.m` | pick the spoken lines, and make their sound |
 | `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
@@ -1709,6 +1711,11 @@ while Learn from what I play is off, or on a night that was not the listener's.
     A set of the ones that fit can be introduced as such. The words are English, as Spotify's own names for these mixes were on the accounts that were looked at; a name in another language says nothing.
   - Only a list itself says its name. The DJ reads four unknown ones after each set, at most, and keeps the names in its memory, so the first sets know few of them. Spotify also lists other mixes from one launch to the next. A mix that fits still has to have enough artists that the listener knows, like every other. The log says `vitrine dj: 3 mood lists fit now and 9 do not`.
   - A workout is not known, as that would take a permission.
+- **Start near the singing** (`SGDJSinging.m`, `startOf:` in `SGDJShow.m`): Spotify has a value for the voice in a song, 70 times a second (metadata kind 218). The song starts 6 s before the first singing when that comes between 15 s and
+  60 s and in the first 40 % of the song, and nothing is heard of a voice, even faintly, for 0.1 s in what would be left out. Anything less clear starts at its beginning, and so does a song that the listener queued.
+  The first song of a set that follows by itself can start earlier, so that its introduction fits before the singing. The song is silent for 0.3 s and then sought, so a phone that is not the one that sounds moves nothing.
+  With Crossfade on, the end of the song before would be cut, so only a song whose introduction is said before it is moved.
+  Spotify's own keys for it, `media.start_position` and `audio.fade_in_start_time`, are dropped from the tracks of a session and of the queue on 9.1.90 (tried on 2026-12-24). What is passed over does not count as heard.
 - **The order in a set** (`SGDJOrder.m`): small steps in tempo first, with 80 and 160 as one tempo, then from calm to lively or the other way, and the key where nothing else decides. The tempo and key (kind 222) and the words (kind 6), such as "energetic" and "calm", come with the metadata request that a set makes in any case.
   A song without them keeps its place. An album, and songs that are to be unlike each other, are not ordered. A request starts with the song that fits it best, and a song's radio with that song. When the answer comes too late the set plays in the order it was picked in. Without the voice there is often no such request, and so no order.
 - **Which mixes fit:** Made For You has a mix for every decade, and for many genres, moods, artists and activities, whether or not the listener likes them. So a mix plays only when
@@ -1919,7 +1926,7 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   introduction over the first bars of its song or before the song, as the next point says. It is not said over the end of the song before.
 - **Over the song or before it:** when the sentence ends before the singing starts, by the times in Spotify's lyrics, it is said over the first bars, with
   the music 13 dB lower. Else it is said before the song: Spotify plays the song without sound, and when the sentence is over the mod moves the song back to
-  its start and gives it its sound. Many songs need this: of 39 with timed lyrics, 17 sang within 5 s. Without timed lyrics, only a sentence under 5 s is
+  its start, or near its singing (below), and gives it its sound. Many songs need this: of 39 with timed lyrics, 17 sang within 5 s. Without timed lyrics, only a sentence under 5 s is
   said over the song. While the song has no sound, its position on the lock screen and in the lyrics runs on, then goes back to 0.
 - **Waiting for the sentence:** mostly it was recorded with the set, ahead of time. Only the first set of a session, a request, and a second press of the DJ button within 10 s have to wait for it: what plays goes on for 2 s
   at most after the songs were picked. Then the set starts without a sentence, and none is said later. A set that follows by itself can still get its sentence in the first 3 s of its song.

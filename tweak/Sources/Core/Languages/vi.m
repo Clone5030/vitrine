@@ -1914,6 +1914,8 @@ const char *const SGLanguage_vi[] = {
     "Time for a few Halloween songs.", "Đến lúc nghe vài bài hát Halloween.",
     "Christmas music", "Nhạc Giáng sinh",
     "Halloween music", "Nhạc Halloween",
+    "Start near the singing", "Bắt đầu gần đoạn hát",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "Trong các set do DJ tự chọn, bài có đoạn dạo đầu dài sẽ bắt đầu vài giây trước khi hát. Không áp dụng khi bật Crossfade.",
     "Holiday music", "Nhạc ngày lễ",
     "The best of the year", "Hay nhất trong năm",
     "No holiday music", "Không phát nhạc ngày lễ",

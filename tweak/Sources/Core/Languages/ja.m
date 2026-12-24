@@ -1914,6 +1914,8 @@ const char *const SGLanguage_ja[] = {
     "Time for a few Halloween songs.", "ハロウィンの曲の時間です。",
     "Christmas music", "クリスマスの音楽",
     "Halloween music", "ハロウィンの音楽",
+    "Start near the singing", "歌い出しの近くから再生",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "DJが選んだセットでは、イントロの長い曲を歌が始まる数秒前から再生します。クロスフェードがオンのときは働きません",
     "Holiday music", "季節の行事の音楽",
     "The best of the year", "年間ベスト",
     "No holiday music", "季節の行事の音楽なし",

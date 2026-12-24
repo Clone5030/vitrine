@@ -6,6 +6,7 @@
 #import "Core/SGPrefs.h"
 #import "learn.h"
 #import "Shared/VitrineDJ/SGDJMoment.h"
+#import "Shared/VitrineDJ/SGDJSinging.h"
 
 static int sFailed;
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -462,6 +463,27 @@ static void moment(void) {
     CHECK(!shown, "the hour's own scores are on no page and weigh no list");
 }
 
+// A song of 200 s as Spotify describes it, 70 values a second: `parts` are @[from, to, value], and the rest has no voice.
+static double singsAt(NSArray<NSArray *> *parts) {
+    NSMutableData *values = [NSMutableData dataWithLength:14000];
+    for (NSArray *part in parts) for (int i = [part[0] doubleValue] * 70; i < [part[1] doubleValue] * 70; i++) ((uint8_t *)values.mutableBytes)[i] = [part[2] intValue];
+    float rate = 22050;
+    SGPBField *samples = [SGPBField new];
+    samples.number = 1; samples.wire = 5; samples.payload = [NSData dataWithBytes:&rate length:4];
+    return SGDJLateSinging(SGPBParse(SGPBSerialize(@[samples, SGPBVarint(4, 315), SGPBBytes(5, values)])));
+}
+static void singing(void) {
+    printf("Where a song sings:\n");
+    CHECK(fabs(singsAt(@[@[@30, @90, @90]]) - 30) < 0.1, "after 30 s without a voice");
+    CHECK(!singsAt(@[@[@12, @90, @90]]), "an intro under 15 s is short");
+    CHECK(!singsAt(@[]) && !SGDJLateSinging(@[]), "nothing sung, or no data");
+    CHECK(!singsAt(@[@[@70, @190, @90]]), "a song that sings after a minute starts at its beginning");
+    CHECK(!singsAt(@[@[@8, @8.3, @30], @[@30, @90, @90]]), "and so does one with something faint in what would be left out");
+    CHECK(singsAt(@[@[@26, @26.3, @30], @[@30, @90, @90]]) > 29, "which can be in the seconds that stay");
+    CHECK(!singsAt(@[@[@20, @21, @90], @[@50, @90, @90]]), "a shout is not the singing");
+    CHECK(!singsAt(@[@[@30, @90, @120]]), "values that are none of these");
+}
+
 int DJLearnChecks(void) {
     sZone = [NSTimeZone timeZoneWithName:@"UTC"];
     history();
@@ -474,5 +496,6 @@ int DJLearnChecks(void) {
     accounts();
     sounds();
     moment();
+    singing();
     return sFailed;
 }

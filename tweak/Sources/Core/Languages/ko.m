@@ -1914,6 +1914,8 @@ const char *const SGLanguage_ko[] = {
     "Time for a few Halloween songs.", "할로윈 노래를 들을 시간이에요.",
     "Christmas music", "크리스마스 음악",
     "Halloween music", "할로윈 음악",
+    "Start near the singing", "보컬 시작 직전부터 재생",
+    "In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", "DJ가 직접 고른 세트에서 전주가 긴 곡은 보컬이 시작되기 몇 초 전부터 재생됩니다. 크로스페이드가 켜져 있으면 작동하지 않습니다",
     "Holiday music", "시즌 음악",
     "The best of the year", "연간 베스트",
     "No holiday music", "시즌 음악 끄기",
