@@ -17,15 +17,21 @@ extern const CGFloat SGRGrid;            // 8, every gap is a multiple of it
 extern const CGFloat SGRRadiusArtwork;   // 10, the player's cover
 extern const CGFloat SGRRadiusCard;      // 16, a content card
 extern const CGFloat SGRRadiusCover;     // 8, a release cover in a list
+extern const CGFloat SGRRadiusHeaderCover;   // 10, the square cover over a header's title
 extern const CGFloat SGRRadiusThumb;     // 6, a row's thumbnail up to 64pt
 extern const CGFloat SGRGlassCircleSize; // 44, a round glass behind a top bar button
 extern const CGFloat SGRTitlePadding;    // 18, the glass each side of a name on its capsule (SGRGlassTitleCapsule)
 extern const CGFloat SGRActionHeight;    // 48, a button of the action row under a hero
 extern const CGFloat SGRActionSpacing;   // 12, between the buttons of an action row
 extern const CGFloat SGRGlassSpacing;    // 16, how near two glass shapes merge in one container
-// The side of the square cover over a header's title on a page `width` wide: Spotify's own, 80pt in from each side, up to
-// 287pt. Every iPhone upright is under that; on an iPad it leaves the title and Play on the first screen both ways up.
+// The side of the square cover over a header's title on a page `width` wide: the Music app's, 68pt in from each side, up to
+// 304pt, which the widest iPhone upright has; on an iPad it leaves the title and Play on the first screen both ways up.
 CGFloat SGRSquareCoverSide(CGFloat width);
+// And how far down the page it starts: 8pt under the round buttons over the page, or beside them where the page is so wide
+// that they (a playlist's ⋯ and sort, 112pt in) do not reach over the cover.
+CGFloat SGRSquareCoverTop(CGFloat width);
+// The side of Spotify's own square, 68pt down: a podcast's, and the room a drawn cover has when it goes across the page.
+CGFloat SGRSpotifyCoverSide(CGFloat width);
 extern const NSTimeInterval SGRCrossfade;   // 0.35, a new image or field color fading in
 
 UIColor *SGRPrimary(void);      // white

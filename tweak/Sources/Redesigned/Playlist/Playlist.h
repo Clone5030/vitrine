@@ -121,6 +121,8 @@ void SGRLikedSongsCoverChanged(void);
 // The photo of the artist whose liked songs the header with the content view `root` is of: nil while it is being fetched,
 // when `layout` is laid out again as it arrives, and Liked Songs' picture when there is none to be had.
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout);
+// Raises by `room` the heights Spotify fixed in a header whose content is `height` tall under a find bar of `bar`.
+void SGRPlaylistRaiseFixed(UIView *layout, CGFloat height, CGFloat bar, CGFloat room);
 // The rest of the room made for it, from the header's pass: `bar` is the holder of the find bar, which is then
 // shown only while `list` is pulled down. -Scrolled is the list's own pass; -Pull is how far it is pulled down.
 void SGRPlaylistLikedFit(UIView *layout, UIScrollView *list, UIView *bar);
@@ -138,5 +140,6 @@ void SGRPlaylistArtistListed(UITableView *list);
 // PlaylistHeader.x. The list of a page with a drawn cover was scrolled, and the cover follows; `bar` is the height of the
 // find bar over the header, 0 where there is none. Does nothing for a list whose page has no such cover.
 void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar);
+void SGRPlaylistSquareScrolled(UIScrollView *list);
 // PlaylistWide.x. The margins of the page's list beside the pane of two columns, or Spotify's own back on one.
 void SGRPlaylistWideMargins(UIScrollView *list);

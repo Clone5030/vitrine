@@ -25,6 +25,12 @@ BOOL SGRWideBothWays(CGSize size);
 // The sides of its safe area sideways, the Dynamic Island's and the one opposite, and on an iPhone Duo, whose clock, back
 // button and tabs are down one side and whose player can lie over the other; zero where nothing is kept free at the sides.
 UIEdgeInsets SGRSideInsets(UIView *view);
+// Where a cover as wide as `host` goes across it, as an x and a width: all of it, but beside the open player of an iPhone
+// Duo in the middle of what the player leaves, on to the screen's far edge and as far under the player.
+CGRect SGRCoverAcross(UIView *host);
+// Lets such a cover's edge under the player fade out, as the page shows in a strip above the player.
+// For after its frame is set; without a host the edge is whole again. `cover` has no mask of its own.
+void SGRFadeUnderPlayer(UIView *cover, UIView *host);
 
 // A pass of `page` on the next turn, for when its safe area has changed: an iPhone Duo's player over the page opens and
 // closes with a pass in which the header still has its old sides, and Spotify's controls their old place.

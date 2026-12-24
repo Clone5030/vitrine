@@ -301,7 +301,9 @@ static BOOL isImpl(Class cls, const char *impl) {
 
 static CGFloat coverRoom(void) {
     CGSize screen = UIScreen.mainScreen.bounds.size;
-    return kCoverRoom + SGRSquareCoverSide(MIN(screen.width, screen.height)) - SGRSquareCoverSide(kCoverRoomWidth);
+    CGFloat width = MIN(screen.width, screen.height), room = kCoverRoom - SGRSpotifyCoverSide(kCoverRoomWidth);
+    if (SGRFullBleedCovers()) return room + SGRSpotifyCoverSide(width);
+    return room + SGRSquareCoverSide(width) + SGRSquareCoverTop(width) - 68;
 }
 
 static CGFloat roomierHeight(CGFloat height) {
@@ -334,10 +336,19 @@ static CGFloat localHeaderHeight(id self, SEL _cmd) {
 // HeaderLayout the content's and the content's plus the find bar's, and on HeaderContentLayout the content's
 // (device, 2026-12-13: 238, 310, 238). Left alone the header's content stops 72pt short and the find bar shows
 // at rest. Each is given the same room; one already raised matches neither number.
-static void addRoom(UIView *view, CGFloat bar) {
+static void addRoom(UIView *view, CGFloat height, CGFloat bar, CGFloat room) {
     for (NSLayoutConstraint *c in view.constraints) {
         if (c.firstAttribute != NSLayoutAttributeHeight || c.secondItem) continue;
-        if (fabs(c.constant - sBaseHeight) < 0.5 || fabs(c.constant - (sBaseHeight + bar)) < 0.5) c.constant += sRoom;
+        if (fabs(c.constant - height) < 0.5 || fabs(c.constant - (height + bar)) < 0.5) c.constant += room;
+    }
+}
+
+void SGRPlaylistRaiseFixed(UIView *layout, CGFloat height, CGFloat bar, CGFloat room) {
+    addRoom(layout, height, bar, room);
+    for (UIView *v = layout.superview; v; v = v.superview) {
+        if (!SGClassNamed(v.class, @"HeaderLayout")) continue;
+        addRoom(v, height, bar, room);
+        break;
     }
 }
 
@@ -364,13 +375,7 @@ CGFloat SGRPlaylistLikedPull(UIScrollView *list, CGFloat bar) {
 
 void SGRPlaylistLikedFit(UIView *layout, UIScrollView *list, UIView *bar) {
     if (!sRoom) return;
-    CGFloat height = bar.bounds.size.height;
-    addRoom(layout, height);
-    for (UIView *v = layout.superview; v; v = v.superview) {
-        if (!SGClassNamed(v.class, @"HeaderLayout")) continue;
-        addRoom(v, height);
-        break;
-    }
+    SGRPlaylistRaiseFixed(layout, sBaseHeight, bar.bounds.size.height, sRoom);
     if (!list || !bar) return;
     NSHashTable *holder = objc_getAssociatedObject(list, &kBarKey);
     if (holder.anyObject != bar) {

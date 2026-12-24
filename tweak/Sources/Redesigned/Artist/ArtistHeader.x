@@ -249,8 +249,10 @@ static NSString *artistIDOf(UIView *header) {
         [super sgr_placeForPull:pull];
         return;
     }
-    CGRect placed = CGRectMake(0, -pull - overhang, host.bounds.size.width, self.restHeight + pull + overhang);
+    CGRect across = SGRCoverAcross(host);
+    CGRect placed = CGRectMake(CGRectGetMinX(across), -pull - overhang, across.size.width, self.restHeight + pull + overhang);
     if (!CGRectEqualToRect(self.frame, placed)) self.frame = placed;
+    SGRFadeUnderPlayer(self, host);
 }
 
 - (void)followArtwork:(UIImageView *)source {

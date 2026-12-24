@@ -172,7 +172,7 @@ static UIView *actionButton(UIView *row, CGRect frame, NSString *identifier, NSS
 
 @end
 
-// What the redesign's row shows on Play's right: the label of the Kit's last round button, the trailing one.
+// What the redesign's row shows beside Play: the label of the Kit's trailing button, Add's place.
 static UIControl *trailingButton(UIView *root) {
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:root];
     while (stack.count) {
@@ -211,6 +211,12 @@ static NSString *trailingLabel(UIView *root) {
 
 #pragma mark - the page
 
+// Spotify's page names its album, which the line of `continue` asks for; without the word there is no URI.
+@interface SGRHarnessPage : UIViewController @end
+@implementation SGRHarnessPage
+- (NSURL *)URI { return [NSProcessInfo.processInfo.arguments containsObject:@"continue"] ? [NSURL URLWithString:@"spotify:album:0000000000000000000001"] : nil; }
+@end
+
 @interface SGRHarnessDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) SGRMetaSource *meta;
@@ -232,7 +238,7 @@ static NSString *trailingLabel(UIView *root) {
     // `sideways`: the page as wide as a small phone on its side, with the app's landscape switch on.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"sideways"]) W = 667;
 
-    UIViewController *root = [UIViewController new];
+    UIViewController *root = [SGRHarnessPage new];
     root.view.backgroundColor = [UIColor colorWithWhite:0.07 alpha:1];
     self.window.rootViewController = root;
 
@@ -636,18 +642,30 @@ static NSString *trailingLabel(UIView *root) {
         at(2, ^{
             SGRMirrorButton *download = (SGRMirrorButton *)SGRFindByIdentifier(root.view, @"Vitrine.Header.Download", NULL);
             NSCAssert(download.source == sgh_downloadButton && download.window, @"Mirror Spotify's album download button");
-            UIScrollView *leading = (UIScrollView *)download.superview;
-            UIView *info = leading.superview;
-            UIView *play = [info valueForKey:@"_play"];
-            UIControl *add = trailingButton(root.view);
+            UIView *info = download.superview;
+            NSArray<UIView *> *row = @[[info valueForKey:@"_shuffle"], [info valueForKey:@"_play"], trailingButton(root.view), download];
             CGRect original = info.frame;
-            info.frame = CGRectMake(original.origin.x, original.origin.y, 320, original.size.height);
-            [info layoutIfNeeded];
-            NSCAssert(CGRectGetMaxX(leading.frame) < CGRectGetMinX(play.frame), @"Play stays to the right of the leading controls");
-            NSCAssert(CGRectGetMaxX(download.frame) < CGRectGetMinX(add.frame), @"Download and Add have separate targets");
-            NSCAssert(leading.scrollEnabled && leading.contentSize.width > leading.bounds.size.width, @"Narrow rows scroll");
+            for (NSNumber *direction in @[@(UISemanticContentAttributeForceLeftToRight), @(UISemanticContentAttributeForceRightToLeft)]) {
+                info.semanticContentAttribute = direction.integerValue;
+                NSArray<UIView *> *across = info.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft
+                    ? row.reverseObjectEnumerator.allObjects : row;
+                for (NSNumber *width in @[@375, @390, @402, @440]) {
+                    info.frame = CGRectMake(original.origin.x, original.origin.y, width.doubleValue, original.size.height);
+                    [info setNeedsLayout];
+                    [info layoutIfNeeded];
+                    CGFloat left = CGRectGetMinX(across.firstObject.frame), right = CGRectGetMaxX(across.lastObject.frame);
+                    NSCAssert(fabs(left + right - width.doubleValue) <= 1 && left >= 19.5, @"The row is centered, %.0f to %.0f of %@", left, right, width);
+                    for (NSUInteger i = 1; i < across.count; i++) {
+                        NSCAssert(fabs(CGRectGetMinX(across[i].frame) - CGRectGetMaxX(across[i - 1].frame) - 12) < 0.5, @"12pt between the buttons");
+                    }
+                    CGFloat play = row[1].frame.size.width;
+                    NSCAssert(width.doubleValue < 390 ? play >= 150 : play == 160, @"Play is %.0f wide at %@", play, width);
+                    NSLog(@"[harness] row at %@ %@: %.0f to %.0f, Play %.0f", width, across == row ? @"left to right" : @"right to left", left, right, play);
+                }
+            }
+            info.semanticContentAttribute = UISemanticContentAttributeUnspecified;
             info.frame = original;
-            NSLog(@"[harness] PASS: separate album controls and narrow scrolling layout");
+            NSLog(@"[harness] PASS: shuffle, Play, add and download are one centered row");
         });
     }
 

@@ -75,7 +75,7 @@
 - (void)feedFrom:(UIView *)source;
 @end
 
-// A plain gray circle SGRGlassCircleSize across in the middle of `button`, under its glyph, lighter while `on`.
+// A plain gray circle SGRActionHeight across in the middle of `button`, under its glyph, lighter while `on`.
 // Cheap to call again on every layout pass.
 void SGRKeepFlatCircle(UIView *button, BOOL on);
 

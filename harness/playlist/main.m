@@ -241,7 +241,7 @@ static UIView *actionButton(UIView *row, CGRect frame, NSString *identifier, NSS
     return action;
 }
 
-// The label of the trailing button or its Add counterpart in the separate-controls row.
+// The label of the row's trailing button, Add's place.
 static NSString *trailingLabel(UIView *root) {
     NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:root];
     while (stack.count) {
@@ -837,11 +837,11 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
             sgh_downloadButton.enabled = YES;
             setAddTo(1);
             [(id)headerVC update];
-            NSCAssert(download.window && [trailingLabel(page.view) isEqualToString:@"Remove from Your Library"],
+            NSCAssert(!download.hidden && [trailingLabel(page.view) isEqualToString:@"Remove from Your Library"],
                       @"Saving must update Add and keep Download");
             sgh_downloadButton.enabled = NO;
             [(id)headerVC update];
-            NSCAssert(!download.window && [trailingLabel(page.view) isEqualToString:@"Remove from Your Library"],
+            NSCAssert(download.hidden && [trailingLabel(page.view) isEqualToString:@"Remove from Your Library"],
                       @"The centered row must keep Add when Spotify disables Download");
             NSLog(@"[harness] PASS: separate playlist controls, native action forwarding and disabled download fallback");
         });

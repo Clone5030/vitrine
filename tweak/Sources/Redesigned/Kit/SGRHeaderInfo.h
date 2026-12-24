@@ -34,7 +34,7 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // Beside the cover on a phone on its side (SGRSideways.h) rather than under it: every line and the row of buttons start at
 // the leading edge, with no inset of their own.
 @property (nonatomic) BOOL leading;
-// With `leading`: the row of buttons is as wide as the text, Play at its far end and the others together at the near one.
+// With `leading`: the row of buttons is as wide as the text, Play taking what the others leave.
 @property (nonatomic) BOOL fillsRow;
 // There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
 // bar. Called as the page scrolls; nil brings every line back.
@@ -76,7 +76,7 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // places are leading, centre and trailing whatever goes in them: a show's are settings, Follow and its bell.
 @property (nonatomic, strong) UIImage *leadingFallback;
 // Spotify's controls, each drawn from and fired; nil hides that button. Play stays in the middle of the
-// page whether the other two are there or not. `trailingFallback` is drawn when Spotify's trailing control
+// page whether the other two are there or not, and right to left the row is mirrored. `trailingFallback` is drawn when Spotify's trailing control
 // has no image to copy. `playColor` is the color of the capsule's glyph and word.
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
    trailingFallback:(UIImage *)trailingFallback playColor:(UIColor *)playColor;
@@ -95,8 +95,8 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // -playingStateChanged draws it again when the player reports.
 @property (nonatomic, copy) BOOL (^playing)(void);
 - (void)playingStateChanged;
-// A separate download control beside Add, with Play on the right. The leading controls scroll
-// horizontally when they do not fit.
+// An album's and a playlist's row: Add and Download beside each other after Play, the group centered. Add is nil on a
+// playlist of one's own. A Download that Spotify has switched off shows only where there is no Add.
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play add:(UIView *)add
            download:(UIControl *)download playColor:(UIColor *)playColor;
 // A picture drawn in the title's place, such as an artist's logo; the title stays its spoken name. nil

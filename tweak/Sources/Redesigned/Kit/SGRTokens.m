@@ -8,11 +8,14 @@ const CGFloat SGRGrid = 8;
 const CGFloat SGRRadiusArtwork = 10;
 const CGFloat SGRRadiusCard = 16;
 const CGFloat SGRRadiusCover = 8;
+const CGFloat SGRRadiusHeaderCover = 10;
 const CGFloat SGRRadiusThumb = 6;
 const CGFloat SGRGlassCircleSize = 44;
 const CGFloat SGRTitlePadding = 18;
 
-CGFloat SGRSquareCoverSide(CGFloat width) { return MIN(width - 160, 287); }
+CGFloat SGRSquareCoverSide(CGFloat width) { return MIN(width - 136, 304); }
+CGFloat SGRSquareCoverTop(CGFloat width) { return (width - SGRSquareCoverSide(width)) / 2 > 112 ? 68 : 114; }
+CGFloat SGRSpotifyCoverSide(CGFloat width) { return MIN(width - 160, 287); }
 const CGFloat SGRActionHeight = 48;
 const CGFloat SGRActionSpacing = 12;
 const CGFloat SGRGlassSpacing = 16;

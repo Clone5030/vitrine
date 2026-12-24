@@ -15,6 +15,7 @@ static const CGFloat kColumnInset = 16;
 const CGFloat SGRSidewaysCornerTop = 24;
 // More than any bar or island takes off a side: Spotify's player, open over a page of an iPhone Duo.
 static const CGFloat kPlayerLeast = 200;
+static const CGFloat kUnderPlayer = 48;
 
 BOOL SGRAppTurns(void) {
     static BOOL on;
@@ -48,6 +49,43 @@ UIEdgeInsets SGRSideInsets(UIView *view) {
     }
     if (!SGRSideways(view) && fabs(safe.left - safe.right) < 1) return UIEdgeInsetsZero;
     return UIEdgeInsetsMake(0, safe.left, 0, safe.right);
+}
+
+CGRect SGRCoverAcross(UIView *host) {
+    CGFloat width = host.bounds.size.width;
+    UIEdgeInsets side = SGRSideInsets(host);
+    if (MAX(side.left, side.right) < kPlayerLeast) return CGRectMake(0, 0, width, 0);
+    CGFloat middle = (side.left + width - side.right) / 2;
+    // The player's corners are round, so the cover goes on under them where its far side has no bar to go under.
+    CGFloat half = MAX(MIN(middle, width - middle), (width - side.left - side.right) / 2 + kUnderPlayer);
+    return CGRectMake(middle - half, 0, 2 * half, 0);
+}
+
+void SGRFadeUnderPlayer(UIView *cover, UIView *host) {
+    static char kFadeKey;
+    CAGradientLayer *fade = objc_getAssociatedObject(cover, &kFadeKey);
+    UIEdgeInsets side = SGRSideInsets(host);
+    if (MAX(side.left, side.right) < kPlayerLeast) {
+        if (fade && cover.layer.mask == fade) cover.layer.mask = nil;
+        return;
+    }
+    if (!fade) {
+        fade = [CAGradientLayer layer];
+        fade.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
+        objc_setAssociatedObject(cover, &kFadeKey, fade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGFloat width = cover.bounds.size.width;
+    // Taller than any pull makes the cover, so a scroll has nothing to place.
+    CGRect frame = CGRectMake(0, 0, width, 4000);
+    if (cover.layer.mask == fade && CGRectEqualToRect(fade.frame, frame)) return;
+    BOOL left = side.left > side.right;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    fade.frame = frame;
+    fade.startPoint = CGPointMake(left ? 0 : 1, 0);
+    fade.endPoint = CGPointMake(left ? kUnderPlayer / width : 1 - kUnderPlayer / width, 0);
+    cover.layer.mask = fade;
+    [CATransaction commit];
 }
 
 void SGRLayOutAgain(UIView *page) {

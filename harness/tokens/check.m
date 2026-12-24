@@ -34,19 +34,19 @@ int main(void) {
         CHECK([capped isEqual:uncached(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryExtraSmall)]);
         printf("title %.1f, body %.1f, capped %.1f\n", title.pointSize, body.pointSize, capped.pointSize);
 
-        // Upright iPhones have Spotify's own square, 80pt in from each side.
+        // Upright iPhones have the Music app's square, 68pt in from each side.
         for (NSNumber *phone in @[@320, @375, @390, @393, @402, @420, @430, @440]) {
-            CHECK(SGRSquareCoverSide(phone.doubleValue) == phone.doubleValue - 160);
+            CHECK(SGRSquareCoverSide(phone.doubleValue) == phone.doubleValue - 136 && SGRSquareCoverTop(phone.doubleValue) == 114);
         }
         // An iPad's page, upright and on its side, 744pt of it the least there is. The square starts 68pt down with the
         // title 24pt under it (AlbumHeader.x); 200pt more is the name, two lines and Play, over 130pt of tab and playing bars.
         for (NSNumber *pad in @[@744, @820, @834, @1024, @1133, @1194, @1376]) {
             CGFloat side = SGRSquareCoverSide(pad.doubleValue);
-            CHECK(side == 287 && 68 + side + 24 + 200 + 130 <= 744);
+            CHECK(side == 304 && SGRSquareCoverTop(pad.doubleValue) == 68 && 68 + side + 24 + 200 + 130 <= 744);
         }
-        // What a drawn cover adds to a playlist's header grows as the square does (PlaylistLiked.x): 215pt at 402, 260 at most.
-        CHECK(215 + SGRSquareCoverSide(440) - SGRSquareCoverSide(402) == 253);
-        CHECK(215 + SGRSquareCoverSide(834) - SGRSquareCoverSide(402) == 260);
+        // A drawn cover across the page keeps the room it had (PlaylistLiked.x): 215pt at 402, 260 at most.
+        CHECK(215 + SGRSpotifyCoverSide(440) - SGRSpotifyCoverSide(402) == 253);
+        CHECK(215 + SGRSpotifyCoverSide(834) - SGRSpotifyCoverSide(402) == 260);
         puts("tokens: ok");
     }
     return 0;

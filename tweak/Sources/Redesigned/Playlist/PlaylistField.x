@@ -124,6 +124,7 @@ static SGRArtworkField *putFieldUnder(UIView *page) {
     UIScrollView *list = (UIScrollView *)self;
     if (list.backgroundColor && SGIsBaseSurface(list.backgroundColor.CGColor)) list.backgroundColor = UIColor.clearColor;
     SGRPlaylistLikedScrolled(list);
+    SGRPlaylistSquareScrolled(list);
     for (UIView *sub in list.subviews) {
         if (![sub isMemberOfClass:UICollectionViewCell.class]) continue;
         SGRClearCellPaint(sub);

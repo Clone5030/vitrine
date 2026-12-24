@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "SGRStretchHero.h"
+#import "SGRSideways.h"
 #import "SGRTokens.h"
 
 const CGFloat SGRStretchHeroDissolve = 0.46, SGRStretchHeroScrim = 140, SGRStretchHeroScrimAlpha = 0.28;
@@ -128,11 +129,15 @@ static void setFrame(UIView *view, CGRect frame) {
 - (void)sgr_placeForPull:(CGFloat)pull {
     if (self.sideways) {
         setFrame(self, _sidewaysFrame);
+        SGRFadeUnderPlayer(self, nil);
         return;
     }
     UIView *host = self.superview;
     if (!host || _restHeight < 1 || host.bounds.size.width < 1) return;
-    setFrame(self, CGRectMake(0, -pull, host.bounds.size.width, _restHeight + pull));
+    // A square is placed in the whole width, by its own page.
+    CGRect across = _dissolves ? SGRCoverAcross(host) : host.bounds;
+    setFrame(self, CGRectMake(CGRectGetMinX(across), -pull, across.size.width, _restHeight + pull));
+    if (_dissolves) SGRFadeUnderPlayer(self, host);
     if (pull > kClipCheckPull && !_clipChecked) [self sgr_checkClip:pull];
 }
 
