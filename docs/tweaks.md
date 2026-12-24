@@ -1489,11 +1489,12 @@ Redesigned:
                   path, as Spotify's element model is Swift, counted from the last "Disc N" heading above it; a switch on the Albums page), its row's text and hairline
                   after it. A row with a title alone is 52 high, about 61 with an artist under it, and a playlist's 56 with its
                   48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
-                  accent (SGRTintPlayingRow, the playlist page's rows too). With the Albums page's CD cover switch on (off until
-                  switched on) the cover is the square one whatever Full bleed covers says, and a disc drawn by the mod with
-                  the same picture on it (Kit/SGRDiscView.h) slides out once from behind it, the two centered together;
-                  its highlight turns a little with the phone's tilt, and with Reduce Motion it is there at once and still.
-                  An animated cover covers square and disc alike; an own picture is printed on the disc. A long press of the
+                  accent (SGRTintPlayingRow, the playlist page's rows too). With CD cover or Vinyl picked under Album and
+                  playlist covers on Appearance the cover is the square one on albums, playlists, Liked Songs and Local Files, and a disc
+                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together: a bare silver CD, or a
+                  record with the cover on its label. The reflections and the label turn with the scroll, the light with the phone's tilt
+                  too; with Reduce Motion the disc is there at once and still. Both scroll away with the title. On its side and in two
+                  columns there is no disc. An animated cover covers square and disc alike; a record has an own picture on its label. A long press of the
                   cover offers Choose picture (the system photo picker, Kit/SGRPhotoPick.h, shared with the player's Photo
                   background), Choose video and, with one set, Remove picture or Remove video (VoiceOver offers the same as
                   actions of the cover; a picture of more than 100 megapixels is refused before it is decoded, with an

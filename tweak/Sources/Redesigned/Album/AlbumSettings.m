@@ -1,19 +1,12 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
-#import "Redesigned/Kit/SGRHeaderInfo.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
 #import "Redesigned/Kit/SGRRestingCovers.h"
 #import "Album.h"
 
 UIViewController *SGRAlbumSettingsPage(void) {
-    // An album without the disc has the cover picked on the Appearance page.
-    SGRMiniature cover = SGEnabled(SGRKeyFullBleedCovers) ? SGRMiniatureFullCover : SGRMiniatureSquareCover;
     return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
-        SGSection(nil, @[
-            SGRWithLooks(SGAppliesAtOnce(SGOptionRow(@"CD cover", @"A square cover with a disc of it that slides out from behind; "
-                                                     @"an animated cover still fills the top", SGRKeyAlbumDisc)), cover, SGRMiniatureDiscCover),
-        ]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
             SGAppliesAtOnce(SGOptionRow(@"Animated covers on Home and Search", @"One at a time when you stop scrolling or typing, only on Wi-Fi", SGRKeyRestingCovers)),

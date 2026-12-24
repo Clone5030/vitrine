@@ -200,7 +200,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Analog modeling", "Modelagem analógica",
     "Animated", "Animado",
     "CD cover", "Capa com CD",
-    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Uma capa quadrada de trás da qual desliza um disco com a mesma imagem; uma capa animada ainda preenche o topo",
+    "Vinyl", "Vinil",
     "Animated covers", "Capas animadas",
     "Animated mini player cover", "Capa animada no mini player",
     "Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.", "Somente os nomes de álbuns e artistas são enviados ao Apple Music. A capa fica parada no Modo de Pouca Energia.",

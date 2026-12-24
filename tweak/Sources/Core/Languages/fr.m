@@ -200,7 +200,7 @@ const char *const SGLanguage_fr[] = {
     "Analog modeling", "Modélisation analogique",
     "Animated", "Animé",
     "CD cover", "Pochette CD",
-    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Une pochette carrée derrière laquelle glisse un disque à son image ; une pochette animée remplit tout de même le haut",
+    "Vinyl", "Vinyle",
     "Animated covers", "Pochettes animées",
     "Animated mini player cover", "Pochette animée du mini-lecteur",
     "Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.", "Seuls les noms des albums et des artistes sont envoyés à Apple Music. La pochette reste fixe en mode économie d'énergie.",

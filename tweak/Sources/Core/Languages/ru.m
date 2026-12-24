@@ -201,7 +201,7 @@ const char *const SGLanguage_ru[] = {
     "Analog modeling", "Аналоговое моделирование",
     "Animated", "Анимированный",
     "CD cover", "Обложка с диском",
-    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "Квадратная обложка, из-за которой выезжает диск с тем же изображением; анимированные обложки всё равно заполняют верх экрана",
+    "Vinyl", "Винил",
     "Animated covers", "Анимированные обложки",
     "Animated mini player cover", "Анимированная обложка в мини-плеере",
     "Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.", "В Apple Music отправляются только названия альбомов и имена исполнителей. В режиме энергосбережения обложка не движется.",

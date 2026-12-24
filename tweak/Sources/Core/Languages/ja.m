@@ -200,7 +200,7 @@ const char *const SGLanguage_ja[] = {
     "Analog modeling", "アナログモデリング",
     "Animated", "アニメーション",
     "CD cover", "CDジャケット",
-    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "正方形のジャケットの後ろから、同じ絵柄のディスクがスライドして出てきます。アニメーションジャケットは上部いっぱいに表示されます",
+    "Vinyl", "レコード",
     "Animated covers", "アニメーションジャケット",
     "Animated mini player cover", "ミニプレーヤーのジャケットを動かす",
     "Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.", "Apple Musicに送信されるのはアルバム名とアーティスト名だけです。低電力モードではジャケットは動きません。",

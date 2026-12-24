@@ -141,5 +141,7 @@ void SGRPlaylistArtistListed(UITableView *list);
 // find bar over the header, 0 where there is none. Does nothing for a list whose page has no such cover.
 void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar);
 void SGRPlaylistSquareScrolled(UIScrollView *list);
+// The side of the square cover in a page `width` wide, in `window` (nil for the one on screen).
+CGFloat SGRPlaylistSquareSide(CGFloat width, UIWindow *window);
 // PlaylistWide.x. The margins of the page's list beside the pane of two columns, or Spotify's own back on one.
 void SGRPlaylistWideMargins(UIScrollView *list);

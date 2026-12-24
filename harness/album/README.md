@@ -32,7 +32,7 @@ longer tests anything the redesign moves; it still shows Spotify's column stayin
 cells arrive after the header's pass, which is what `AlbumHeader.x`'s re-read answers.
 
 The CD cover, a setting that draws a square cover with a disc sliding out from behind it, is off by default. In
-Mod Settings it is CD cover on the Albums page. To see it on the mock album, with the log in the terminal:
+Mod Settings it is CD cover under Album and playlist covers, on Appearance. To see it on the mock album, with the log in the terminal:
 
     xcrun simctl launch --console-pty booted com.vojta.albumharness -spotifyglass.redesign.album.disc YES -spotifyglass.redesign.album.motion NO -spotifyglass.redesign.album.notes NO
 

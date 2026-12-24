@@ -25,6 +25,7 @@ typedef NS_ENUM(NSInteger, SGRMiniature) {
     SGRMiniatureBarNext,       // with a next button
     SGRMiniatureBarProgress,   // with a progress line
     SGRMiniatureBarCompact,    // a lower one
+    SGRMiniatureVinylCover,    // a page led by a square cover with a vinyl record out from behind it
 };
 
 // Corners are rounded by 0.12 of the width, as a picture card rounds its picture (SGPictureCell.m).

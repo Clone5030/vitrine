@@ -22,7 +22,7 @@ UIControl *SGRHeaderDownloadControl(UIView *header) {
 BOOL SGRFullBleedCovers(void) {
     static BOOL on;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ on = SGEnabled(SGRKeyFullBleedCovers); });
+    dispatch_once(&once, ^{ on = SGEnabled(SGRKeyFullBleedCovers) && !SGHidden(SGRKeyAlbumDisc); });
     return on;
 }
 

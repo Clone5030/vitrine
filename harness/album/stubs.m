@@ -118,3 +118,11 @@ void SGContinueAlbum(SGPlace *place) { NSLog(@"[harness] continue tapped"); }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 id SGPlayer(void) { return nil; }
 NSString *SGURIString(id uri) { return [uri description]; }
+
+// Redesigned/Playlist/PlaylistHeader.x: the side of a square cover, beside a disc or alone.
+#import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRDiscView.h"
+#import "Core/SGPrefs.h"
+CGFloat SGRPlaylistSquareSide(CGFloat width, UIWindow *window) {
+    return SGHidden(SGRKeyAlbumDisc) && !SGRFullBleedCovers() ? SGRDiscCoverSide(width, window.safeAreaInsets.top) : SGRSquareCoverSide(width);
+}

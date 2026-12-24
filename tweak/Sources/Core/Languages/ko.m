@@ -200,7 +200,7 @@ const char *const SGLanguage_ko[] = {
     "Analog modeling", "아날로그 모델링",
     "Animated", "애니메이션",
     "CD cover", "CD 커버",
-    "A square cover with a disc of it that slides out from behind; an animated cover still fills the top", "정사각형 커버 뒤에서 같은 그림의 디스크가 미끄러져 나옵니다. 애니메이션 커버는 그대로 상단을 채워요",
+    "Vinyl", "바이닐",
     "Animated covers", "애니메이션 커버",
     "Animated mini player cover", "미니 플레이어의 움직이는 커버",
     "Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.", "앨범과 아티스트 이름만 Apple Music으로 전송됩니다. 저전력 모드에서는 커버가 움직이지 않습니다.",
