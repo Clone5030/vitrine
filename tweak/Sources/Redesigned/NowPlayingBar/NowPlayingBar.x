@@ -94,6 +94,7 @@ BOOL SGRIsBarProgressEnabled(void) {
 
 static const CGFloat kCardRadius = 24;
 static const CGFloat kCompactArtSize = 32.0;           // of 40 pt, or 60 pt on an iPad, inside the 48 pt compact card
+static const CGFloat kCompactArtLeading = 14.0;
 static const CGFloat kCompactArtShiftX = 2.0;          // 14 pt leading inset inside the 48 pt capsule
 static const CGFloat kNonCompactSquareArtScale = 0.85; // 40 pt -> 34 pt inside the 56 pt non-compact capsule
 static const CGFloat kNonCompactSquareArtShiftX = 3.0; // 14 pt leading inset inside the 56 pt capsule
@@ -317,6 +318,26 @@ static void resetArtworkTransform(UIView *card) {
     }
 }
 
+// A video episode's picture fills Spotify's card from its leading edge (99.3 x 56 pt on 9.2.10, 16:9), wider than any cover.
+static BOOL isWidePicture(UIView *view) {
+    CGSize size = view.bounds.size;
+    return size.height >= 40 && size.height <= 60 && size.width > size.height * 1.2 && size.width < size.height * 2.5;
+}
+
+// The Compact card's height and leading inset for it, as a cover's, in its own shape. Its place is Spotify's own in the
+// card, so nothing here counts on the 8 pt a cover keeps from the edge.
+static void styleWidePicture(UIView *art, UIView *card) {
+    CGFloat scale = kCompactArtSize / art.bounds.size.height;
+    CGFloat width = art.bounds.size.width * scale;
+    CGFloat center = [card convertPoint:art.center fromView:art.superview].x;
+    CGFloat wanted = SGRIsRTL(card) ? card.bounds.size.width - kCompactArtLeading - width / 2 : kCompactArtLeading + width / 2;
+    // Spotify's own corners, which styleCardArtwork gives back without Compact.
+    if (!objc_getAssociatedObject(art, &kArtLockKey)) objc_setAssociatedObject(art, &kArtLockKey, @(art.layer.cornerRadius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    roundView(art, kSquareArtCornerRadius / scale);
+    art.clipsToBounds = YES;
+    art.transform = CGAffineTransformConcat(CGAffineTransformMakeScale(scale, scale), CGAffineTransformMakeTranslation(wanted - center, 0));
+}
+
 static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
     resetArtworkTransform(card);
 
@@ -368,6 +389,19 @@ static void styleCardArtwork(UIView *card, BOOL compact, BOOL isCircle) {
         CGSize sz = sg_cardArtwork.bounds.size;
         if (sz.width >= 32 && sz.width <= largest && fabs(sz.width - sz.height) < 2) {
             foundView = sg_cardArtwork;
+        }
+    }
+    if (!foundView && compact) {
+        UIView *wide = sg_cardArtwork && [sg_cardArtwork isDescendantOfView:card] && isWidePicture(sg_cardArtwork) ? sg_cardArtwork
+            : SGFirstView(card, ^BOOL(UIView *v) {
+                if (inStrip(v, card) || insideInformationContainer(v, card) || insideControlOrStack(v, card) || !isWidePicture(v)) return NO;
+                CGRect inCard = SGFrameIn(v, card);
+                return (rtl ? card.bounds.size.width - CGRectGetMaxX(inCard) : inCard.origin.x) <= 36;
+            });
+        if (wide) {
+            styleWidePicture(wide, card);
+            sg_cardArtwork = wide;
+            return;
         }
     }
     if (!foundView) {
@@ -433,6 +467,13 @@ static void syncProgressVisibility(UIView *progress, BOOL showProgress) {
     }
 }
 
+// Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar: past the cover at the
+// leading end, short of the buttons at the other.
+static CGRect progressLineIn(UIView *card) {
+    CGFloat width = MAX(0, card.bounds.size.width - 160);
+    return CGRectMake(SGRIsRTL(card) ? card.bounds.size.width - 52 - width : 52, card.bounds.size.height - 6, width, 2);
+}
+
 static void restyleSystemCardContent(UIView *card, CGRect pillRect) {
     if (!card) return;
     BOOL compact = SGRIsEffectiveCompact();
@@ -465,8 +506,7 @@ static void restyleSystemCardContent(UIView *card, CGRect pillRect) {
             progress.transform = CGAffineTransformIdentity;
         }
         if (showProgress) {
-            // Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar.
-            CGRect inCard = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
+            CGRect inCard = progressLineIn(card);
             CGRect target = progress.superview ? [progress.superview convertRect:inCard fromView:card] : inCard;
             if (!CGRectEqualToRect(progress.frame, target)) {
                 progress.frame = target;
@@ -523,8 +563,7 @@ static void restyleCardContent(UIView *card, BOOL nativeDuration) {
     BOOL showProgress = SGRIsBarProgressEnabled();
     syncProgressVisibility(progress, showProgress);
     if (!showProgress) return;
-    // Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar.
-    CGRect inCard = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
+    CGRect inCard = progressLineIn(card);
     CGRect target = progress.superview ? [progress.superview convertRect:inCard fromView:card] : CGRectZero;
     if (!CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
@@ -1500,7 +1539,10 @@ static void placeText(UIView *page) {
 static void placeTexts(UIView *bar) {
     BOOL compact = SGRIsEffectiveCompact();
     // The Compact cover leaves some of an iPad's 60 pt, and the text moves up to it.
-    CGFloat left = compact ? MAX(0, sg_cardArtwork.bounds.size.width - 40) : 0;
+    CGFloat width = sg_cardArtwork.bounds.size.width;
+    // Spotify's text starts at a video episode's picture's edge and not 8 pt past it as a cover's, and ends up 2 pt past it.
+    CGFloat left = !compact ? 0 : isWidePicture(sg_cardArtwork)
+        ? width - kCompactArtLeading - width * kCompactArtSize / sg_cardArtwork.bounds.size.height - 2 : MAX(0, width - 40);
     CGAffineTransform move = CGAffineTransformMakeTranslation(SGRIsRTL(bar) ? left : -left, 0);
     SGForEachView(bar, ^(UIView *v) {
         if (SGClassNamed(v.class, @"InformationContainer") && !CGAffineTransformEqualToTransform(v.transform, move)) v.transform = move;
@@ -1900,8 +1942,11 @@ static void styleNowPlayingBar(UIViewController *container) {
     if (card) {
         roundView(card, radius);
         if (compactGlass) card.layer.cornerCurve = kCACornerCurveCircular;
+        UIView *art = sg_cardArtwork;
         if (SGRLegacyTabBarOn()) restyleCardContent(card, duration != nil);
         else restyleSystemCardContent(card, compact ? [card convertRect:frame fromView:container.view] : CGRectNull);
+        // The text above stands by the picture the card had: a video episode's and a cover differ in width.
+        if (compact && sg_cardArtwork != art) placeTexts(bar);
     }
     if (sg_barPlayView && (compact || showsNext() || sg_barPlayGlyph)) {
         styleBarPlayButton(sg_barPlayView);

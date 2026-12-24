@@ -206,6 +206,8 @@ void SGRPlayerLyricLineUpdate(void) {
 static SGRPlayerLyricLineWatcher *sg_watcher;
 
 static void unitLaidOut(UIViewController *unit, BOOL info) {
+    // The AI DJ's units and the ordinary ones are both alive after a change of mode: the one on screen counts.
+    if (!unit.viewIfLoaded.window && (info ? sg_info : sg_duration).viewIfLoaded.window) return;
     if (info) sg_info = unit;
     else sg_duration = unit;
     place(NO);

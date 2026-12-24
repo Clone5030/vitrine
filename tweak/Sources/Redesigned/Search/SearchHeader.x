@@ -27,6 +27,7 @@
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRSearchDock.h"
 #import "Search.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/Navbar/TabBarColor.h"
@@ -265,17 +266,13 @@ static UIViewController *headerForNativeRow(UIView *row) {
 // as the baseline and subtract only the visible keyboard overlap.
 static CGFloat keyboardOverlap(UIWindow *window) {
     if (!window) return 0;
-    CGRect safe = window.safeAreaLayoutGuide.layoutFrame;
-    if (CGRectIsEmpty(safe)) safe = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
     CGRect keyboard = CGRectZero;
     if (sg_keyboardFrameKnown) {
         keyboard = [window convertRect:sg_keyboardScreenFrame fromCoordinateSpace:window.screen.coordinateSpace];
     } else if (@available(iOS 15.0, *)) {
         keyboard = window.keyboardLayoutGuide.layoutFrame;
     }
-    if (CGRectIsEmpty(keyboard) || !CGRectIntersectsRect(keyboard, window.bounds) ||
-        CGRectGetMinY(keyboard) <= CGRectGetMinY(safe)) return 0;
-    return MAX(0, CGRectGetMaxY(safe) - CGRectGetMinY(keyboard));
+    return SGRSearchKeyboardOverlap(window, keyboard);
 }
 
 // The borrowed pill stays in window coordinates throughout the transition.
@@ -356,15 +353,7 @@ static void moveFloatingEntry(SGRLegacySearchDock *dock, CGFloat constant,
 // Prefer the actual tab-bar slot, including changes in safe area / bar
 // layout while away from Search. Never reuse an unrelated tab's keyboard frame.
 static CGRect parkedSlotForDock(SGRLegacySearchDock *dock) {
-    UIWindow *window = dock.window;
-    if (!window) return CGRectNull;
-    CGRect slot = SGRSearchTabBarSlot(window);
-    if (!CGRectIsNull(slot)) return slot;
-    if (!CGRectIsEmpty(dock.parkedSlot) && CGRectContainsRect(window.bounds, dock.parkedSlot)) return dock.parkedSlot;
-    CGRect safe = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
-    CGFloat left = CGRectGetMinX(safe) + 20 + kDockHeight + kDockGap;
-    return CGRectMake(left, CGRectGetMaxY(safe)-kDockGap-kDockHeight,
-                      MAX(80, CGRectGetMaxX(safe)-20-left), kDockHeight);
+    return SGRSearchParkedSlot(dock.window, dock.parkedSlot);
 }
 
 // Park against the window's top, not its transient keyboard safe-area guide.
@@ -667,6 +656,40 @@ static void restoreSearchTextFrame(SGRLegacySearchDock *dock) {
     dock.insetText = nil;
     dock.aligningText = NO;
 }
+// Spotify mirrors the row right to left: Cancel at the left, the magnifier and the start of the text at the right.
+static BOOL mirrored(SGRLegacySearchDock *dock) {
+    return dock.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+}
+
+// How far in from the field's leading edge a view's own leading edge stands.
+static CGFloat leadingIn(SGRLegacySearchDock *dock, UIView *view) {
+    CGRect actual = [view.superview convertRect:view.frame toView:dock];
+    return mirrored(dock) ? CGRectGetMaxX(dock.fieldTarget)-CGRectGetMaxX(actual) : CGRectGetMinX(actual)-CGRectGetMinX(dock.fieldTarget);
+}
+
+static CGFloat leadingInset(SGRLegacySearchDock *dock, UIEdgeInsets inset) {
+    return mirrored(dock) ? inset.right : inset.left;
+}
+
+static UIEdgeInsets withLeadingInset(SGRLegacySearchDock *dock, UIEdgeInsets inset, CGFloat leading) {
+    if (mirrored(dock)) inset.right = MAX(inset.right, leading);
+    else inset.left = MAX(inset.left, leading);
+    return inset;
+}
+
+// The frame cut to the field: `leading` in from its leading edge, 8 from the other.
+static CGRect frameInField(SGRLegacySearchDock *dock, UIView *view, CGRect frame, CGFloat leading) {
+    CGFloat left = CGRectGetMinX(dock.fieldTarget)+(mirrored(dock) ? 8 : leading);
+    CGFloat right = CGRectGetMaxX(dock.fieldTarget)-(mirrored(dock) ? leading : 8);
+    left = [dock convertPoint:CGPointMake(left, 0) toView:view.superview].x;
+    right = [dock convertPoint:CGPointMake(right, 0) toView:view.superview].x;
+    if (right-left < 1) return frame;
+    CGFloat end = MIN(CGRectGetMaxX(frame), right);
+    frame.origin.x = MAX(CGRectGetMinX(frame), left);
+    frame.size.width = MAX(1, end-frame.origin.x);
+    return frame;
+}
+
 static void alignSearchText(SGRLegacySearchDock *dock, UIView *fill) {
     if (!dock || !fill || dock.aligningText || CGRectGetWidth(dock.fieldTarget) < 80) return;
     if (!dock.nativeTextFrames) {
@@ -678,7 +701,7 @@ static void alignSearchText(SGRLegacySearchDock *dock, UIView *fill) {
     // suffix are separate UITextViews attached directly to the native row.
     // All three share the same visual leading slot in dock coordinates.
     NSMutableArray<UITextView *> *live = [NSMutableArray new];
-    CGFloat textStart = CGRectGetMinX(dock.fieldTarget)+42;
+    CGFloat textStart = 42;
     // Lay out the placeholder first: its existing visual baseline is the
     // reference for the typed characters, including the native padding.
     for (NSString *identifier in @[@"SearchBarSearch.Placeholder", @"SearchBarSearch.TextField", @"SearchBarSearch.Suffix"]) {
@@ -702,33 +725,27 @@ static void alignSearchText(SGRLegacySearchDock *dock, UIView *fill) {
         CGRect base = original && applied && CGRectEqualToRect(text.frame, applied.CGRectValue) ? original.CGRectValue : text.frame;
         [dock.nativeTextFrames setObject:[NSValue valueWithCGRect:base] forKey:text];
         UIEdgeInsets nativeInset = input ? dock.nativeInputInset : text.textContainerInset;
-        CGFloat leading = MAX(36, textStart-CGRectGetMinX(dock.fieldTarget)-nativeInset.left-text.textContainer.lineFragmentPadding);
-        CGFloat x = [dock convertPoint:CGPointMake(CGRectGetMinX(dock.fieldTarget)+leading, 0) toView:text.superview].x;
-        CGFloat right = CGRectGetMaxX(base);
-        CGFloat fieldRight = [dock convertPoint:CGPointMake(CGRectGetMaxX(dock.fieldTarget)-8, 0) toView:text.superview].x;
-        CGRect target = base;
+        CGFloat leading = MAX(36, textStart-leadingInset(dock, nativeInset)-text.textContainer.lineFragmentPadding);
         // Reserve actual view space for the editable input as well as the
         // placeholder. TextKit can invalidate its internal padding when
         // the bar changes width; a physical origin survives that relayout.
         // This runs outside native setters, and never lays out the text here.
-        target.origin.x = MAX(CGRectGetMinX(base), x);
-        target.size.width = MAX(1, MIN(right, fieldRight)-target.origin.x);
+        // Right to left the input keeps Spotify's frame and its inset alone makes the room: a center write keeps Spotify's
+        // width, and with the start held in place the far end would then stand under the clear button, where a Latin
+        // word begins.
+        CGRect target = input && mirrored(dock) ? base : frameInField(dock, text, base, leading);
         [dock.appliedTextFrames setObject:[NSValue valueWithCGRect:target] forKey:text];
         if (!CGRectEqualToRect(text.frame, target)) text.frame = target;
         if ([identifier isEqualToString:@"SearchBarSearch.Placeholder"]) {
-            CGRect actual = [text.superview convertRect:text.frame toView:dock];
-            CGFloat start = CGRectGetMinX(actual)+text.textContainerInset.left+text.textContainer.lineFragmentPadding;
-            CGFloat relative = start-CGRectGetMinX(dock.fieldTarget);
-            if (relative >= 36 && relative <= 52) textStart = start;
+            CGFloat start = leadingIn(dock, text)+leadingInset(dock, text.textContainerInset)+text.textContainer.lineFragmentPadding;
+            if (start >= 36 && start <= 52) textStart = start;
         }
         if (input) {
             // Some native layout paths restore the frame to x=8 after the
             // setters. Reserve the missing distance in the real text layout
             // as well, but never add it twice when the physical frame sticks.
-            CGRect actual = [text.superview convertRect:text.frame toView:dock];
-            UIEdgeInsets inset = nativeInset;
-            dock.requiredInputLeading = MAX(0, textStart-CGRectGetMinX(actual)-text.textContainer.lineFragmentPadding);
-            inset.left = MAX(nativeInset.left, dock.requiredInputLeading);
+            dock.requiredInputLeading = MAX(0, textStart-leadingIn(dock, text)-text.textContainer.lineFragmentPadding);
+            UIEdgeInsets inset = withLeadingInset(dock, nativeInset, dock.requiredInputLeading);
             dock.appliedInputInset = inset;
             dock.ownsInputInset = YES;
             if (!UIEdgeInsetsEqualToEdgeInsets(text.textContainerInset, inset)) text.textContainerInset = inset;
@@ -864,6 +881,7 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
         return;
     }
     self.layingOut = YES;
+    BOOL rtl = mirrored(self);
     // Keep Spotify's text layout at its intrinsic 32pt height. The glass and
     // touch target occupy 48pt; the text and caret are not scaled.
     CGFloat rowHeight = CGRectGetHeight(self.originalFrame);
@@ -876,7 +894,8 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
         parkedFrame.size.height = kDockHeight;
         // The tab bar supplies the entire trailing room. Split it into the
         // input and the persistent close button, just as above the keyboard.
-        parkedClose = CGRectMake(CGRectGetMaxX(parkedFrame)-kDockHeight, 0, kDockHeight, kDockHeight);
+        parkedClose = CGRectMake(rtl ? CGRectGetMinX(parkedFrame) : CGRectGetMaxX(parkedFrame)-kDockHeight, 0, kDockHeight, kDockHeight);
+        if (rtl) parkedFrame.origin.x += kDockHeight+kDockGap;
         parkedFrame.size.width = MAX(1, CGRectGetWidth(parkedFrame)-kDockHeight-kDockGap);
         if (self.normalFillWidth > 80) {
             frame.origin.x = CGRectGetMinX(parkedFrame) - self.normalFillLeading;
@@ -931,8 +950,10 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
         self.normalFillLeading = CGRectGetMinX(f) - CGRectGetMinX(row.frame);
         self.normalFillWidth = CGRectGetWidth(f);
     }
-    self.fieldTarget = self.keyboardParked ? parkedFrame : CGRectMake(CGRectGetMinX(f), 0,
-        MAX(1, MIN(CGRectGetWidth(f), midX-kDockHeight/2-kDockGap-CGRectGetMinX(f))), kDockHeight);
+    CGFloat left = CGRectGetMinX(f), right = CGRectGetMaxX(f);
+    if (rtl) left = MAX(left, midX+kDockHeight/2+kDockGap);
+    else right = MIN(right, midX-kDockHeight/2-kDockGap);
+    self.fieldTarget = self.keyboardParked ? parkedFrame : CGRectMake(left, 0, MAX(1, right-left), kDockHeight);
     if (!self.floatingEntry) self.fieldBacking.frame = self.fieldTarget;
     // The borrowed capsule owns only the moving glass after entry. Its
     // old glyph is replaced by a sibling of the native input, not a child
@@ -946,7 +967,7 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
             [self addSubview:self.standaloneMagnifier];
         }
         SGRLegacySearchPillShowsGlyph(self.fieldBacking, NO);
-        self.standaloneMagnifier.frame = CGRectMake(CGRectGetMinX(self.fieldTarget)+14, (kDockHeight-20)/2, 20, 20);
+        self.standaloneMagnifier.frame = CGRectMake(rtl ? CGRectGetMaxX(self.fieldTarget)-34 : CGRectGetMinX(self.fieldTarget)+14, (kDockHeight-20)/2, 20, 20);
         [self bringSubviewToFront:self.standaloneMagnifier];
     }
     alignSearchText(self, fill);
@@ -979,7 +1000,7 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
         for (UIView *part in self.nativeClear.subviews) part.layer.opacity = 0;
     }
     self.clearButton.hidden = !showClear;
-    self.clearButton.frame = CGRectMake(CGRectGetMaxX(self.fieldTarget)-44, 0, 44, kDockHeight);
+    self.clearButton.frame = CGRectMake(rtl ? CGRectGetMinX(self.fieldTarget) : CGRectGetMaxX(self.fieldTarget)-44, 0, 44, kDockHeight);
     self.clearButton.accessibilityLabel = clear.accessibilityLabel;
     [self bringSubviewToFront:self.clearButton];
     self.closeButton.frame = self.closeButton.superview == self.cancelBacking ? self.cancelBacking.bounds : self.cancelTarget;
@@ -1419,13 +1440,7 @@ static SGRLegacySearchDock *inputSlotOwner(UITextView *text) {
 }
 static CGRect inputSlotFrame(SGRLegacySearchDock *dock, UITextView *text, CGRect proposed) {
     if (CGRectGetWidth(proposed) < 1) return proposed;
-    CGFloat left = [dock convertPoint:CGPointMake(CGRectGetMinX(dock.fieldTarget)+36, 0) toView:text.superview].x;
-    CGFloat right = [dock convertPoint:CGPointMake(CGRectGetMaxX(dock.fieldTarget)-8, 0) toView:text.superview].x;
-    if (right-left < 1) return proposed;
-    CGFloat end = MIN(CGRectGetMaxX(proposed), right);
-    proposed.origin.x = MAX(CGRectGetMinX(proposed), left);
-    proposed.size.width = MAX(1, end-proposed.origin.x);
-    return proposed;
+    return mirrored(dock) ? proposed : frameInField(dock, text, proposed, 36);
 }
 static void recordInputSlotWrite(SGRLegacySearchDock *dock, UITextView *text, CGRect proposed) {
     NSValue *last = [dock.appliedTextFrames objectForKey:text];
@@ -1473,9 +1488,8 @@ static void recordInputSlotWrite(SGRLegacySearchDock *dock, UITextView *text, CG
     SGRLegacySearchDock *dock = inputSlotOwner(text);
     if (dock && dock.insetOwner == text && dock.ownsInputInset) {
         if (!UIEdgeInsetsEqualToEdgeInsets(inset, dock.appliedInputInset)) dock.nativeInputInset = inset;
-        CGRect actual = [text.superview convertRect:text.frame toView:dock];
-        CGFloat leading = MAX(0, CGRectGetMinX(dock.fieldTarget)+39-CGRectGetMinX(actual)-text.textContainer.lineFragmentPadding);
-        inset.left = MAX(inset.left, leading);
+        CGFloat leading = MAX(0, 39-leadingIn(dock, text)-text.textContainer.lineFragmentPadding);
+        inset = withLeadingInset(dock, inset, leading);
         dock.appliedInputInset = inset;
     }
     // Only the concrete class is hooked. No calls to layout or frame
@@ -1487,10 +1501,9 @@ static void recordInputSlotWrite(SGRLegacySearchDock *dock, UITextView *text, CG
     UITextView *text = (UITextView *)self;
     SGRLegacySearchDock *dock = inputSlotOwner(text);
     if (!dock) return;
-    CGRect actual = [text.superview convertRect:text.frame toView:dock];
-    CGFloat start = CGRectGetMinX(actual)+text.textContainerInset.left+text.textContainer.lineFragmentPadding;
+    CGFloat start = leadingIn(dock, text)+leadingInset(dock, text.textContainerInset)+text.textContainer.lineFragmentPadding;
     CGRect adjusted = inputSlotFrame(dock, text, text.frame);
-    if (start < CGRectGetMinX(dock.fieldTarget)+36 || !CGRectEqualToRect(adjusted, text.frame))
+    if (start < 36 || !CGRectEqualToRect(adjusted, text.frame))
         scheduleSearchTextReconcile(dock);
 }
 %end

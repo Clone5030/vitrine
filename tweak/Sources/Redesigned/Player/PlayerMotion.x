@@ -226,7 +226,7 @@ static UIBlurEffect *blurEffect(void) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
     [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
-    [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    [center addObserver:self selector:@selector(reduceTransparencyChanged) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
     [center addObserver:self selector:@selector(updateMotion) name:SGRCoveringWindowDidChangeNotification object:nil];
     SGAddPlayerStateObserver(self);
@@ -360,6 +360,13 @@ static UIBlurEffect *blurEffect(void) {
         self->_picture.alpha = 0;
         self->_seamBlur.effect = nil;
     }, ^(BOOL finished) { done(); });
+}
+
+// Lyrics that opened with it on have the full dim and no blur, which has to come as it goes off.
+- (void)reduceTransparencyChanged {
+    if (!_lyricsUp) return;
+    _lyricsUp = NO;
+    [self setBlurred:YES animated:NO];
 }
 
 // The lyrics' blur, and their share of the dim, which a layer's own animation carries over the same fade. The

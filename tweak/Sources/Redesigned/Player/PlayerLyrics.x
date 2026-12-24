@@ -85,6 +85,7 @@ static NSTimer *sg_rest;
 static __weak UIGestureRecognizer *sg_wake; // on the player, on while alone: the tap that brings the controls back
 static BOOL sg_thumbKeptHidden;             // hidden by PlayerMorph while a stand-in cover flies to/from it
 static BOOL sg_playerVisible;               // YES while the player view controller is presented on screen
+static BOOL sg_closedLeaving;               // the lines were put away as the player began to leave
 
 SGRLyricsHide SGRLyricsHideMode(void) {
     NSInteger stored = SGInt(SGRKeyLyricsAutoHide, -1);
@@ -782,6 +783,7 @@ static void setOpen(BOOL open, BOOL animated) {
             [overlay removeFromSuperview];
             [overlay.thumb.layer removeAllAnimations];
             [overlay.stage.layer removeAllAnimations];
+            overlay.stage.alpha = 0;   // where the next opening's fade starts from, which reads the layer as it was last drawn
             placeTitleRow((SGRLyricsLayout){0});
             sg_floating.viewIfLoaded.alpha = 1;
         }];
@@ -970,7 +972,10 @@ static void replace(void) {
 // When Keep lyrics open is on, preserve the open lyrics stage across minimize/reopen;
 // otherwise close lyrics before minimize so the bar morphs out of a full-size cover.
 - (void)viewWillDisappear:(BOOL)animated {
-    if (!keepsLyricsOnMinimize() && sg_open) setOpen(NO, NO);
+    if (!keepsLyricsOnMinimize() && sg_open) {
+        setOpen(NO, NO);
+        sg_closedLeaving = YES;
+    }
     sg_playerVisible = NO;
     syncAwake();
     [sg_rest invalidate];
@@ -982,6 +987,7 @@ static void replace(void) {
 
 - (void)viewDidDisappear:(BOOL)animated {
     %orig;
+    sg_closedLeaving = NO;
     if (keepsLyricsOnMinimize() && sg_open && sg_alone && !((UIViewController *)self).viewIfLoaded.window) {
         setAlone(NO, NO);
     }
@@ -1002,6 +1008,10 @@ static void replace(void) {
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
     sg_playerVisible = YES;
+    // Appearing again without having gone is a pull down that was let go: the lines come back.
+    BOOL returns = sg_closedLeaving;
+    sg_closedLeaving = NO;
+    if (returns && !sg_open && SGRPlayerLyricsAvailable()) setOpen(YES, YES);
     if (!keepsLyricsOnMinimize()) return;
     syncAwake();
     if (sg_open && !sg_rest && !sg_alone) {
@@ -1011,9 +1021,15 @@ static void replace(void) {
 }
 %end
 
+// Both are alive after a change of mode: the one on screen counts, as for PlayerHeader.x.
+static BOOL offScreenBeside(UIViewController *unit, UIViewController *held) {
+    return !unit.viewIfLoaded.window && held.viewIfLoaded.window;
+}
+
 // The ordinary player's units and the AI DJ's (DJMInformationUnitViewController, DJMDurationElementsUnit, which
 // hold the same title row and progress bar) are measured the same way, so the DJ's player has these lyrics too.
 static void informationUnitLaidOut(UIViewController *unit) {
+    if (offScreenBeside(unit, sg_info)) return;
     sg_info = unit;
     UIView *host = unit.viewIfLoaded;
     // The title and the artist are two labels of one arranged element view, which is what moves.
@@ -1032,7 +1048,14 @@ static void informationUnitLaidOut(UIViewController *unit) {
 }
 
 static void durationUnitLaidOut(UIViewController *unit) {
+    if (offScreenBeside(unit, sg_duration)) return;
     sg_duration = unit;
+    replace();
+}
+
+static void headerUnitLaidOut(UIViewController *unit) {
+    if (offScreenBeside(unit, sg_header)) return;
+    sg_header = unit;
     replace();
 }
 
@@ -1055,8 +1078,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    sg_header = (UIViewController *)self;
-    replace();
+    headerUnitLaidOut((UIViewController *)self);
 }
 %end
 
@@ -1073,8 +1095,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
 %hook SGRDJHeaderFadeUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    sg_header = (UIViewController *)self;
-    replace();
+    headerUnitLaidOut((UIViewController *)self);
 }
 %end
 %end

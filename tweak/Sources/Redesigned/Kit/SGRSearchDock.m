@@ -13,11 +13,25 @@ static UIViewAnimationOptions sg_keyboardCurve;
 static __weak SGRSearchDock *sg_visibleDock;
 static __weak SGRSearchDock *sg_libraryDock;
 
-static CGFloat keyboardOverlap(UIWindow *window) {
-    CGRect keyboard = [window convertRect:sg_keyboardFrame fromCoordinateSpace:window.screen.coordinateSpace];
+CGFloat SGRSearchKeyboardOverlap(UIWindow *window, CGRect keyboard) {
     if (CGRectIsEmpty(keyboard) || CGRectGetMaxY(keyboard) < CGRectGetMaxY(window.bounds) - 1 ||
-        CGRectGetWidth(keyboard) < CGRectGetWidth(window.bounds) / 2) return 0;
+        CGRectGetWidth(keyboard) < CGRectGetWidth(window.bounds) / 2 ||
+        CGRectGetMinY(keyboard) <= window.safeAreaInsets.top) return 0;
     return MAX(0, CGRectGetMaxY(window.bounds) - window.safeAreaInsets.bottom - CGRectGetMinY(keyboard));
+}
+
+static CGFloat keyboardOverlap(UIWindow *window) {
+    return SGRSearchKeyboardOverlap(window, [window convertRect:sg_keyboardFrame fromCoordinateSpace:window.screen.coordinateSpace]);
+}
+
+CGRect SGRSearchParkedSlot(UIWindow *window, CGRect last) {
+    if (!window) return CGRectNull;
+    CGRect slot = SGRSearchTabBarSlot(window);
+    if (!CGRectIsNull(slot)) return slot;
+    if (!CGRectIsEmpty(last) && CGRectContainsRect(window.bounds, last)) return last;
+    CGRect safe = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
+    CGFloat left = CGRectGetMinX(safe) + 20 + kHeight + kGap;
+    return CGRectMake(left, CGRectGetMaxY(safe) - kGap - kHeight, MAX(80, CGRectGetMaxX(safe) - 20 - left), kHeight);
 }
 
 @interface SGRSearchDock ()
@@ -369,15 +383,7 @@ static void stylePane(UIView *host, const void *paneKey, const void *dimKey) {
 }
 
 - (CGRect)playlistParkedSlot {
-    UIWindow *window = self.window;
-    if (!window) return CGRectNull;
-    CGRect slot = SGRSearchTabBarSlot(window);
-    if (!CGRectIsNull(slot)) return slot;
-    if (!CGRectIsEmpty(self.parkedSlot) && CGRectIntersectsRect(self.parkedSlot, window.bounds)) return self.parkedSlot;
-    CGRect safe = UIEdgeInsetsInsetRect(window.bounds, window.safeAreaInsets);
-    CGFloat left = CGRectGetMinX(safe)+20+kHeight+kGap;
-    return CGRectMake(left, CGRectGetMaxY(safe)-kGap-kHeight,
-                      MAX(80, CGRectGetMaxX(safe)-20-left), kHeight);
+    return SGRSearchParkedSlot(self.window, self.parkedSlot);
 }
 
 - (BOOL)applyParkedSlot:(CGRect)slot {

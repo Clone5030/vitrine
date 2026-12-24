@@ -10,11 +10,9 @@ english Redesigned/Album/AlbumHeader.x Choose picture | Choose picture | Choose 
 english Redesigned/ContextMenu/ContextMenu.x Loading options… | More | More | Back | Spotify's options did not load | Create
 english Redesigned/ContextMenu/ContextMenuNative26.x More | More | Back | Spotify's options did not load
 english Redesigned/ContextMenu/SGRDropdownButtons.x Menu
-english Redesigned/Home/HomeHeader.x Devices | Show all · %@ | Show all
 english Redesigned/Kit/SGRActionRow.m Back
 english Redesigned/Lyrics/SGRKaraokeView.m Meaning from the artist | Translating | Hide Pronunciation | Show Pronunciation | Hide Translation | Show Translation | Date unknown | Delete This Translation | Translated by | Cancel | Open Settings | Open Settings | Dismiss
 english Redesigned/Lyrics/SGRSingButton.m Turns the vocals down | Cancel | Vocals
-english Redesigned/Player/PlayerArtwork.x Playing at 2 times speed
 english Redesigned/Player/PlayerMenu.m Speed, Pitch & Reverb | As the order chooses | Asking… | No Source Has Lyrics | Fetch Lyrics Again | Forgets the saved lyrics and asks every | No song playing | No song playing | Lyrics Source | Lyrics Source | Lyrics Source | Lyrics Source | Reset | Lyrics Timing
 english Shared/KeyCommands/KeyCommands.x Play/Pause | Next Track | Previous Track
 english Shared/LocalFiles/EditInfoMenu.x Edit info | Edit info | Edit info | Change | Change cover | Restore file's info | Cover | Choose from Photos | Choose from Files | Remove cover | Not an image | Pick a JPEG, PNG or HEIC file. | Discard changes | Keep editing
@@ -24,7 +22,6 @@ english Shared/SponsorBlock/SGSponsorBlockToast.m Action
 
 
 direction Redesigned/Kit/SGRSearchDock.m x 42
-direction Redesigned/Navbar/SearchField.x x 42
 direction Shared/AudioEffects/SGDSPCurveView.m x kSide | x kSide
 direction Shared/Navigation/TabItems.h order
 direction Shared/Sing/SGSingCard.m x kInset | x kInset

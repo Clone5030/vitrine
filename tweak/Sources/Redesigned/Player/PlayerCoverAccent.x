@@ -293,8 +293,9 @@ static BOOL findBarButtons(UIView *bar) {
     SGForEachView(foundConnect, ^(UIView *inner) {
         if (![inner isKindOfClass:UIImageView.class] || objc_getAssociatedObject(inner, &kObservedKey)) return;
         objc_setAssociatedObject(inner, &kObservedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        // The tint set back reports too, and stops there: the image is the tint made for this cover.
-        SGRObserveImage((UIImageView *)inner, NULL, ^(UIImageView *changed) { paintImageView(changed); });
+        // The tint set back reports too, and stops there: the image is the tint made for this cover. A key of its own:
+        // a view keeps one block for each, and the footer's stand-in for this button watches it under NULL.
+        SGRObserveImage((UIImageView *)inner, &kObservedKey, ^(UIImageView *changed) { paintImageView(changed); });
     });
     return foundConnect || foundLike;
 }
