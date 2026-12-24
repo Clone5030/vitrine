@@ -1853,8 +1853,10 @@ neither does a song from the listener's queue. The DJ's songs come in sets, most
   the session has run out it starts by itself.
 - **It is thrown away** after a request, with another account or other Song match settings, when one of its songs was played meanwhile, and when something else plays. With another language only the introduction is recorded again.
 - **When a session runs out,** as after many quick skips, Spotify goes back to the first song of the session and pauses it. The other songs then count as still to come, so the queue does not look empty.
-  Just before that Spotify reports the session without a song. The mod sees this, waits 0.3 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that do not load, or when no set is
+  Just before that Spotify reports the session without a song. The mod sees this, waits 0.3 s, and starts the next set. After three such starts with no song heard for 5 s, as with songs that play for a moment only, or when no set is
   found, a banner says so and the DJ stops. A finished session that Spotify brings back after a launch stays stopped.
+- **When a song does not play** (`reports:` in `SGDJShow.m`): Spotify can refuse a song, or load it slowly. Its player then says "playing" and "buffering" (`isBuffering`), stays where it is and never goes on by itself. After 5 s of that the DJ picks no set and starts none by itself, also when the session runs out.
+  After 25 s a banner says so once, or when the listener is back in Spotify. When the session runs out so, Spotify has paused, and the banner says to press play. A song that has had sound for 1.5 s ends all of it, and the DJ goes on. A song that was left before it had moved by 0.5 s is no skip: not for a search, not for a request, and not for what the DJ learns.
 
 Songs the listener queued before the DJ started wait until the session is over. Songs queued during the session play next. For
 example, A and B are queued, the DJ starts with songs 1 to 5, and then the listener queues C:

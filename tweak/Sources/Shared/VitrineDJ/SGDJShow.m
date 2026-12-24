@@ -18,6 +18,10 @@ static const double kShortJump = 5;    // seconds of an intro that are not worth
 static const double kAtStart = 3;      // a song this far in is not moved
 static const double kSilence = 0.3;    // seconds before a jump
 static const double kLate = 1;         // seconds by which a reported position can be behind
+static const double kStill = 5;        // seconds without a song that moves, after which no set is picked: other songs would not load either
+static const double kStuck = 25;       // and after which the listener is told
+static const double kRuns = 1.5;       // seconds of sound that end it
+static const double kMoved = 0.5;      // a song that got no further was not heard
 enum { kSilenceRate = 8000 };          // samples a second
 enum { kQuietSets = 2 };               // without a word before one that is introduced, when the DJ is to talk now and then
 enum { kRestarts = 3 };                // in a row with no song heard: offline, or songs that do not play
@@ -104,6 +108,16 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     BOOL _stays;                  // what comes after it can be in the queue still
     BOOL _taking;                 // what comes after the last set is being taken out of the queue
     double _leftOut;              // the seconds of the song's intro that were passed over
+    SGDJNow *_report;             // the last one
+    double _from;                 // where its song was first seen, or loads
+    double _runs;                 // since when it has sound, 0 while it loads or is paused
+    BOOL _moved;
+    SGDJNow *_leftReport;         // the same of the song before it
+    double _leftFrom;
+    BOOL _leftMoved;
+    double _still, _stillAt;      // since when nothing moves, 0 when something does, and where the song is
+    BOOL _held;                   // a look has waited for that
+    BOOL _endedStill;             // the session ran out so
 }
 
 - (instancetype)initWithStudio:(id<SGDJStudio>)studio sets:(NSArray<SGDJSet *> *)sets {
@@ -114,6 +128,59 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     _quick = [NSMutableArray array];
     return self;
 }
+
+#pragma mark - Songs that do not play
+
+- (void)reports:(SGDJNow *)now {
+    if (!now.song) return;
+    BOOL other = ![now.song isEqualToString:_report.song];
+    if (other) {
+        _leftReport = _report;
+        _leftFrom = _from;
+        _leftMoved = _moved;
+        _from = _stillAt = now.position;
+        _runs = 0;
+        _moved = NO;
+    } else if (_runs && now.position - _from >= kMoved) _moved = YES;
+    _report = now;
+    if (!now.mine) _stuck = NO;
+    if (!now.mine || now.paused || !now.plays) _still = 0;
+    if (now.loads || now.paused || !now.plays) _runs = 0;
+    if (now.loads) {
+        if (now.position < kMoved) _moved = NO;   // it begins again
+        if (!_moved) _from = now.position;        // the listener can move it
+        if (now.mine && (!_still || fabs(now.position - _stillAt) >= kMoved)) [self waits];
+    } else if (now.plays && !now.paused && !_runs) {
+        double runs = _runs = _studio.clock;
+        [_studio after:kRuns do:^{ if (runs == self->_runs) [self moves]; }];
+    }
+}
+
+- (void)waits {
+    double since = _still = _studio.clock;
+    _stillAt = _report.position;
+    [_studio after:kStuck do:^{
+        if (since != self->_still || self->_stuck) return;
+        if (self->_report.loads) [self isStuck:NO];
+        else self->_still = 0;   // it has just begun, or stops again and is reported anew
+    }];
+}
+
+- (void)isStuck:(BOOL)over {
+    _stuck = YES;
+    [_studio log:@"no song has moved for a while: no set is picked until one does"];
+    [_studio playsNothing:over];
+}
+
+- (void)moves {
+    _moved = YES;
+    if (_stuck) [_studio log:@"a song moves again"];
+    _still = 0;
+    _stuck = NO;
+    if (_held) [self look];
+}
+
+- (BOOL)still { return _stuck || (_still && _studio.clock - _still >= kStill); }
 
 - (BOOL)ready { return _next != nil; }
 - (BOOL)talks { return _talk || _lead; }
@@ -186,6 +253,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 // What the session needs now.
 - (void)look {
     if (_start || _ends || _taking || !_now.mine || !_now.plays || _now.paused) return;
+    if ((_held = self.still)) return;
     if (_next && !_added && ![_studio stands:_next]) [self forget];
     if (_next && (_next.quiet == [self talksOf:_next] || (!_next.quiet && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]))) [self record:_next];
     BOOL few = _now.left < SGDJSetMinimum;
@@ -256,11 +324,12 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 #pragma mark - A search
 
 - (void)left:(NSString *)song at:(double)position {
+    if (_unheard) return;
     NSArray<NSString *> *songs = _set.songs;
     BOOL back = [songs containsObject:_now.song] && [songs indexOfObject:_now.song] < [songs indexOfObject:song];
     if (back || _ends || !_now.mine || _set.asked || position >= SGDJQuick || ![songs containsObject:song]) { [_quick removeAllObjects]; return; }
     [_quick addObject:@(_studio.clock)];
-    // Offline, songs that do not play are left as quickly, so a search counts as a start with no song heard.
+    // Songs that play for a moment only are left as quickly, so a search counts as a start with no song heard.
     if (_searching || !SGDJSearches(_quick) || _restarts >= kRestarts) return;
     _restarts++;
     [_studio log:@"songs are skipped one after the other: unlike ones play until one is kept"];
@@ -417,6 +486,11 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         [_studio log:@"the last set is over"];
         return;
     }
+    if (_endedStill) {   // another set would not play either
+        [_studio log:@"the session has run out, and no song moved"];
+        [self isStuck:YES];   // also when they were told that the DJ goes on: Spotify has paused
+        return;
+    }
     if (++_restarts > kRestarts) {
         [_studio log:@"the session has run out, and none of its songs was heard"];
         [_studio foundNothing];
@@ -433,15 +507,24 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     // 9.1.90 and 9.2.10). The second report is not something else that plays.
     if (!now.song) {
         SGDJNow *last = _now;
-        if (now.mine) _ending = [now.context isEqualToString:last.context];
+        if (now.mine) {
+            _ending = [now.context isEqualToString:last.context];
+            _endedStill = self.still && !_runs;
+        }
         else if (_ending) [_studio after:kStopped do:^{ [self ranOut:last]; }];
         if (_talk) [_studio after:kSilent do:^{ if (self->_now == last) [self endTalk:@"nothing plays"]; }];
         return;
     }
     _ending = NO;
+    [self reports:now];
     SGDJNow *before = _now;
     _now = now;
     BOOL changed = !before || ![now.song isEqualToString:before.song] || ![now.context isEqualToString:before.context];
+    if (changed) {
+        BOOL left = before && ![now.song isEqualToString:before.song] && [_leftReport.song isEqualToString:before.song];
+        _unheard = left && !_leftMoved && (_leftReport.loads || position - _leftFrom < kMoved);
+        if (left && !_unheard && _still) [self waits];
+    }
     position = [self heard:position];
     if (changed) _jump = _leftOut = 0;
     if (before.mine && before.plays) _played = _studio.clock;
@@ -450,7 +533,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if ([now.context isEqualToString:before.context]) [self left:before.song at:position];
         if ([_set.songs containsObject:before.song]) {
             if (SGPlayCounts(position, before.duration)) [_skipped removeObject:before.song];
-            else [_skipped addObject:before.song];
+            else if (!_unheard) [_skipped addObject:before.song];
         }
     }
     if (now.mine) {
@@ -494,6 +577,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         _quiet = set.quiet ? _quiet + 1 : 0;
     }
     _set = set;
+    if (first) {   // asked for
+        _stuck = NO;
+        if (_still) [self waits];
+    }
     [_studio began:set again:again sets:self.sets];
     _skipped = [NSMutableSet set];
     _due = [_now.song isEqualToString:set.songs[0]] && !set.quiet ? set : nil;

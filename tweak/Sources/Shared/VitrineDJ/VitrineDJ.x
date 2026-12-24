@@ -1630,6 +1630,7 @@ static void learn(SPTPlayerState *left, double position, double heardOf, SPTPlay
     BOOL same = [SGURIString(left.contextURI) isEqualToString:SGURIString(now.contextURI)];
     if (!same || !passed) passed = [NSMutableSet set];
     if (left.track.UID) [passed addObject:left.track.UID];
+    if (sShow.unheard) return;   // Spotify did not play it
     NSString *song = SGURIString(left.track.URI);
     if (![song hasPrefix:@"spotify:track:"]) return;
     double length = left.duration, heard = length > 0 ? MIN(position, length) : position;
@@ -1746,7 +1747,7 @@ static void saved(SGDJSave *save) {
 // A song of what was asked for was left. Two skips in a row mean it was understood wrong: the next thing that fits
 // plays, and after two such the listener is asked for other words.
 static void judge(SPTPlayerState *left, double position) {
-    if (![sFrom[SGURIString(left.track.URI) ?: @""] isEqualToString:kRequest]) return;
+    if (sShow.unheard || ![sFrom[SGURIString(left.track.URI) ?: @""] isEqualToString:kRequest]) return;
     sSkips = SGPlayCounts(position, left.duration) ? 0 : sSkips + 1;
     if (sSkips < 2 || !(sNext || sRequest) || sShow.ends) return;
     sSkips = 0;
@@ -1775,6 +1776,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     now.plays = state.isPlaying;
     now.paused = state.isPaused;
     now.position = state.position;
+    now.loads = state.isPlaying && !state.isPaused && [state respondsToSelector:@selector(isBuffering)] && state.isBuffering;
     now.duration = state.duration;
     now.reported = state.timestamp.timeIntervalSinceReferenceDate;
     // Two at most when the DJ queue switch is off (DJQueue.x).
@@ -1786,6 +1788,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSTimer *_looks;
     NSString *_chosen;      // the song of the DJ's that plays, nil for one that the listener queued or asked for by name
     int64_t _chosenSince;
+    BOOL _tells, _tellsOver;   // that Spotify plays nothing, when it is in front again
 }
 // Listening stats counts all plays. The DJ keeps apart which of them it chose, or its own songs would become the listener's favorites.
 - (void)chose:(NSString *)song {
@@ -1808,7 +1811,10 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 }
 // A song's first state says 0 until it is left: Spotify makes it before the sound runs.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if ([SGURIString(sOn.track.URI) isEqualToString:SGURIString(state.track.URI)]) sOn = state;
+    if ([SGURIString(sOn.track.URI) isEqualToString:SGURIString(state.track.URI)]) {
+        sOn = state;
+        [sShow reports:nowOf(state)];   // not of a new song, whose position would be read before the old one's (below)
+    }
     if (!sPlaying || ![SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) return;
     sPlaying = state;
     if (sShow.talks) [sShow position:nowOf(state)];   // at once when the song is back at its start
@@ -1825,7 +1831,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSString *song = SGURIString(state.track.URI);
     [self chose:[state.track.UID hasPrefix:SGDJMark] && !([sNamed containsObject:song] && [sFrom[song] isEqualToString:kRequest]) ? song : nil];
     otherMusic(state);
-    [sShow now:nowOf(state) left:before ? position : 0];
+    [sShow now:nowOf(state) left:position];
     // A set of before Spotify was closed, and songs of the listener's own, were not looked up.
     if (sPlaying && [song hasPrefix:@"spotify:track:"]) askTraits(setOf(song).songs ?: @[song]);
     if (![SGURIString(on.track.URI) ?: song isEqualToString:song]) {
@@ -1854,6 +1860,21 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)foundNothing {
     sTitle = sDetail = nil;
     notice(@"Vitrine DJ found no songs. Try again.");
+}
+
+- (void)playsNothing:(BOOL)over {
+    // The banner needs a window: with the phone locked, or another app open, it comes when the listener is back.
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        _tells = YES;
+        _tellsOver = over;
+        return;
+    }
+    [SGAlbumQueueNotice showIn:nil title:SGL(@"Spotify is not playing this song right now") detail:over ? SGL(@"Press play to try again") : SGL(@"The DJ goes on when a song plays again") symbol:kFails];
+}
+- (void)active {
+    if (!_tells) return;
+    _tells = NO;
+    if (sShow.stuck) [self playsNothing:_tellsOver && SGPlayerState().isPaused];   // they can have pressed play on the Lock Screen
 }
 
 - (void)pick:(void (^)(SGDJSet *))done {
@@ -2115,4 +2136,5 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     sShow = [[SGDJShow alloc] initWithStudio:sDJ sets:SGDJSetsIn(SGDJKept()[@"sets"])];
     SGAddPlayerStateObserver(sDJ);
     [NSNotificationCenter.defaultCenter addObserver:sDJ selector:@selector(terminate) name:UIApplicationWillTerminateNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:sDJ selector:@selector(active) name:UIApplicationDidBecomeActiveNotification object:nil];
 }

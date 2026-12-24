@@ -2541,5 +2541,8 @@ const char *const SGLanguage_ru[] = {
     "Here's more that goes with {request}.", "Вот ещё в том же духе: {request}.",
     "Close to {request}", "Близко к запросу: {request}",
     "Close to what you asked for", "Близко к вашей просьбе",
+    "Spotify is not playing this song right now", "Spotify сейчас не воспроизводит эту песню",
+    "The DJ goes on when a song plays again", "DJ продолжит, когда песня снова заиграет",
+    "Press play to try again", "Чтобы попробовать ещё раз, нажмите «Воспроизвести»",
     0,
 };

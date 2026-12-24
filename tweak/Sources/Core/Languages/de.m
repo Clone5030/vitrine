@@ -2540,5 +2540,8 @@ const char *const SGLanguage_de[] = {
     "Here's more that goes with {request}.", "Hier kommt mehr, das zu {request} passt.",
     "Close to {request}", "Ähnlich wie: {request}",
     "Close to what you asked for", "Passend zu deinem Wunsch",
+    "Spotify is not playing this song right now", "Spotify spielt diesen Song gerade nicht ab",
+    "The DJ goes on when a song plays again", "Der DJ macht weiter, wenn wieder ein Song läuft",
+    "Press play to try again", "Tippe auf „Play“, um es erneut zu versuchen",
     0,
 };

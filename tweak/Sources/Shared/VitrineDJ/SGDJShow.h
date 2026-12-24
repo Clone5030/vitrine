@@ -53,6 +53,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) BOOL mine;                  // a session that this phone started
 @property (nonatomic) BOOL queued;                // the song is not one of the session's: the listener queued it
 @property (nonatomic) BOOL plays, paused;         // a paused song plays too
+@property (nonatomic) BOOL loads;                 // it is to play and has no sound yet, or no more
 @property (nonatomic) double position, duration;  // seconds
 @property (nonatomic) double reported;            // when the player reported the position
 @property (nonatomic) NSUInteger left;            // the session's songs to come that the report has, which can be fewer than there are
@@ -89,6 +90,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)leave:(NSArray<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL out))done;   // SGDJKeeper's
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL starts))done;   // in a session of its own
 - (void)foundNothing;                                       // no set for a start: tells the listener
+- (void)playsNothing:(BOOL)over;                            // Spotify does not play the song: tells the listener. `over`: nor will it until they press play
 - (void)say:(SGDJClip *)clip alone:(BOOL)alone;             // over the song, or with the song silent under it; nil ends it
 - (void)seek:(double)to;
 - (void)log:(NSString *)line;
@@ -123,6 +125,11 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)drop;
 // At each report of the player's. `position` is where the song before was when it was left.
 - (void)now:(SGDJNow *)now left:(double)position;
+// At the reports between, of the same song. Spotify stays at 0 s when its server refuses a song or the connection is slow.
+// While nothing moves the DJ picks no set and starts none by itself, and it goes on when a song plays again.
+- (void)reports:(SGDJNow *)now;
+@property (nonatomic, readonly) BOOL stuck;       // for so long that the listener was told
+@property (nonatomic, readonly) BOOL unheard;     // the song before never moved: that it was left says nothing
 // Where the song is, ten times a second while something is said.
 - (void)position:(SGDJNow *)now;
 @property (nonatomic, readonly) BOOL talks;

@@ -2540,5 +2540,8 @@ const char *const SGLanguage_pt_BR[] = {
     "Here's more that goes with {request}.", "Aqui vai mais do que combina com {request}.",
     "Close to {request}", "Na linha de {request}",
     "Close to what you asked for", "Parecido com o que você pediu",
+    "Spotify is not playing this song right now", "O Spotify não está tocando esta música agora",
+    "The DJ goes on when a song plays again", "O DJ continua quando uma música voltar a tocar",
+    "Press play to try again", "Toque em reproduzir para tentar de novo",
     0,
 };

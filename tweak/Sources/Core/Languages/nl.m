@@ -2540,5 +2540,8 @@ const char *const SGLanguage_nl[] = {
     "Here's more that goes with {request}.", "Hier is meer dat past bij {request}.",
     "Close to {request}", "In de stijl van {request}",
     "Close to what you asked for", "Lijkt op wat je vroeg",
+    "Spotify is not playing this song right now", "Spotify speelt dit nummer nu niet af",
+    "The DJ goes on when a song plays again", "De DJ gaat verder als er weer een nummer speelt",
+    "Press play to try again", "Druk op afspelen om het opnieuw te proberen",
     0,
 };
