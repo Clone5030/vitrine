@@ -167,7 +167,7 @@ static SGModRow *strengthRow(NSString *key, void (^changed)(void)) {
 // tap on the row that says iOS's Music Haptics is off.
 static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), void (^explain)(void)) {
     SGMigrateMusicHaptics();
-    SGModRow *controls = SGSwitchRow(@"Controls", nil, SGKeyControlHaptics);
+    SGModRow *controls = SGFormerly(SGSwitchRow(@"Buttons and controls", nil, SGKeyControlHaptics), @"Controls");
     controls.changed = ^(BOOL on) { [preview() reload]; };
     SGModRow *controlStrength = strengthRow(SGKeyControlStrength, ^{
         // Felt as it is set, and seen: a tap at the new strength with each step, and its ripple.
@@ -191,7 +191,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
         [preview() rippleAt:SGHapticsStrength(SGKeyMusicStrength) / 2];
     });
     musicStrength.waitsOn = SGKeyMusicHaptics;
-    SGModRow *follows = SGChoiceRow(@"Follows", nil, SGKeyMusicFollows, followsNames(), SGMusicFollowsEverything);
+    SGModRow *follows = SGPickRow(@"Follows", nil, SGKeyMusicFollows, followsNames(), SGMusicFollowsEverything);
     follows.choiceNotes = followsNotes();
     follows.chosen = ^(NSInteger index) { SGMusicHapticsSettingsChanged(); };
     follows.waitsOn = SGKeyMusicHaptics;
@@ -231,18 +231,20 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Background haptics unavailable")
             message:message
             preferredStyle:UIAlertControllerStyleAlert];
-        SGPresentDark(alert);
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
     unlisted.visible = ^BOOL { return backgroundAvailable() && !SGMusicHapticsListedByInstall(); };
     SGModRow *systemOff = SGActionRow(@"Music Haptics is off in iOS", @"Tap to turn it on in Settings", explain);
     systemOff.visible = ^BOOL { return SGMusicHapticsInBackground() && !SGSystemMusicHapticsOn(); };
 
-    return @[
-        SGSection(nil, @[SGWithSymbol(controls, @"hand.tap"), controlStrength, tabs]),
-        SGSection(nil, @[SGWithSymbol(music, @"waveform"), musicStrength, follows, everywhere, lockScreen, addonUpdate, background, unlisted, status, systemOff]),
-    ];
+    // Named for search alone: it finds two rows called Strength.
+    SGModSection *controlCard = SGSection(nil, @[SGWithSymbol(controls, @"hand.tap"), controlStrength, tabs]);
+    controlCard.searchTitle = @"Buttons and controls";
+    SGModSection *musicCard = SGSection(nil, @[SGWithSymbol(music, @"waveform"), musicStrength, follows, everywhere, lockScreen, addonUpdate, background, unlisted, status, systemOff]);
+    musicCard.searchTitle = @"Music Haptics";
+    return @[controlCard, musicCard];
 }
 
 #pragma mark - the page
@@ -289,14 +291,14 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
     // message gives the path from there.
     NSString *message = SGL(@"In the Background needs iOS's Music Haptics. Settings opens on Spotify's page: go back to Settings, then Accessibility > Music Haptics, and turn it on.");
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Turn On Music Haptics") message:message preferredStyle:UIAlertControllerStyleAlert];
-    SGPresentDark(alert);
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Not Now") style:UIAlertActionStyleCancel handler:nil]];
     UIAlertAction *open = [UIAlertAction actionWithTitle:SGL(@"Open Settings") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
     }];
     [alert addAction:open];
     alert.preferredAction = open;
-    [self presentViewController:alert animated:YES completion:nil];
+    SGPresentDark(alert);
+    [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
 @end

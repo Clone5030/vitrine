@@ -1,6 +1,6 @@
 // The look of every page of the mod's, in the dark appearance: cards of #1C1C1E on black, 13pt titles over 11pt
-// gray subtitles in Spotify's typeface, 11pt uppercase section headers and notes, a white symbol on a colored
-// rounded square leading a row, white chevrons, switches in the look's accent color. The text follows Dynamic
+// gray subtitles in Spotify's typeface, 11pt section headers and notes as they are written, a white symbol on a colored
+// rounded square leading a row, gray chevrons, switches in the look's accent color. The text follows Dynamic
 // Type through the accessibility sizes, and the app font of Shared/Fonts.
 #import <UIKit/UIKit.h>
 
@@ -8,13 +8,16 @@ UIColor *SGGrey(void);   // the secondary label's gray
 UIColor *SGGreen(void);
 UIColor *SGOnAccent(void); // black or white text on the accent
 CGFloat SGLuminance(UIColor *color);   // relative, in sRGB
-UIColor *SGAccentMark(void); // a visible accent mark on a dark card
+UIColor *SGAccentMark(void); // an accent mark or text on a dark card: white when the accent is too dark to see there
+UIColor *SGAccentFill(void); // a switch's or slider's track: the accent, lightened when it is too dark, as a white one would hide the white knob
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
 UIFont *SGTitleFont(void);      // a row's title and value, 13pt
+UIFont *SGBoldTitleFont(void);  // the same size in bold, for buttons and for names inside a drawing
 UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt
-UIFont *SGHintFont(void);       // a line of help under a drawing, 15pt
+UIFont *SGSearchFont(void);     // a search field's text, 15pt
+UIFont *SGPageFont(CGFloat size, BOOL bold);   // another size of the same typeface, for a preview
 // Both grow through the accessibility sizes with no cap. A control beside a row's title, or text inside a
 // drawing of fixed size, caps its copy so the title keeps its room.
 UIFont *SGCappedFont(UIFont *font, CGFloat largest);
@@ -37,9 +40,40 @@ UIImage *SGTileImageTinted(NSString *symbol, UIColor *color);
 UIImage *SGTileImage(NSString *symbol);
 // The chevron of a row that opens a page, in the tertiary label's gray.
 UIImageView *SGChevronView(void);
+// The arrow of a row that leaves Spotify, in the same gray.
+UIImageView *SGOutsideArrow(void);
+// The gray value of a row that opens something, before that chevron.
+UIView *SGValueAndChevron(NSString *value);
+// The same at the end of a cell SGFillCell filled; at the accessibility text sizes the value goes under the title.
+void SGEndWithValue(UITableViewCell *cell, NSString *value);
+// A value picked in place: the value in gray before the up and down arrows, the menu opening on the first touch and anchored
+// to the button. `title` is the row's, for VoiceOver. At the accessibility sizes the button is the arrows alone, and
+// SGEndWithMenu puts the value under the title; `end` is that button, or a view that holds it.
+UIButton *SGMenuButton(NSString *title, NSString *value, NSArray<UIMenuElement *> *items);
+void SGEndWithMenu(UITableViewCell *cell, UIView *end, NSString *value);
+// `end` with an ⓘ to its left, in a subtitle's gray, its touch target reaching up to `end`; and that end again.
+UIView *SGWithInfo(UIView *end, void (^tapped)(void));
+UIView *SGEndWithoutInfo(UIView *end);
+// A sheet of the mod's on the system's Liquid Glass, called before it is presented: its pages (SGPage) are clear with
+// translucent cards. The system draws a sheet at full height solid. Below iOS 26 the pages keep their black.
+void SGGlassSheet(UINavigationController *sheet);
+BOOL SGOnGlassSheet(UIViewController *page);
+// What a row waiting on a switch fades to, about the strength of the system's tertiary label.
+static const CGFloat SGWaitingAlpha = 0.4;
+void SGSetEndAlpha(UITableViewCell *cell, CGFloat alpha);   // of its accessory view, which the cell sets back to 1 by itself
+// The line under a row, from `start` (its title) to where the system ends it. SGFillCell sets it for its own rows.
+void SGSeparatorFrom(UITableViewCell *cell, CGFloat start);
+// A segmented control as every page draws it: the system's gray, equal widths and the page's font, as large as the longest
+// title has room for at `width`, its height returned. SGSegmentsHeight says it without a control.
+CGFloat SGFitSegments(UISegmentedControl *control, CGFloat width);
+CGFloat SGSegmentsHeight(NSArray<NSString *> *titles, CGFloat width);
+// A search field as every page draws it, and how tall it is at the text size.
+void SGDressSearchBar(UISearchBar *bar);
+CGFloat SGSearchBarHeight(void);
 // The separator inset of a row led by a tile, so the hairline starts under the title as in Settings.
 extern const CGFloat SGTileRowInset;
-// A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
+// A gray note in a wrapper view, for a table header or footer, in line with the rows' text; SGFitNote sizes it. At the top of a
+// page 24pt stand over it, at the end 8 as over a section's footer.
 UIView *SGNote(NSString *text);
 void SGFitNote(UITableView *table, UIView *wrapper, CGFloat top, CGFloat bottom);
 // The now playing bar and the tab bar float over the content, and so does the restart bar (SGRestartBar.h) above them,
@@ -67,9 +101,11 @@ UIEdgeInsets SGPageColumnSides(UIView *view);
 // there it is as wide as the cards. NO on a phone, where it is not set.
 BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width);
 
-CGFloat SGSectionHeaderHeight(void);   // grows with the header's text
+CGFloat SGSectionHeaderHeight(void);   // the table measures the header, which wraps
 extern const CGFloat SGSectionGap;   // above a section with no header, so its card does not touch the one before
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
+// A row that does something at a tap: its title in the accent color, or in red when it erases something.
+void SGFillActionCell(UITableViewCell *cell, NSString *title, NSString *subtitle, BOOL erases);
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 // SGSectionHeader for a title in the app language already (put together from SGL'd parts): not looked up again.
 UIView *SGSectionHeaderAsIs(UITableView *table, NSString *title);
@@ -83,6 +119,8 @@ void SGCheckCell(UITableViewCell *cell, BOOL checked, UIColor *color);
 void SGOpenURL(NSString *url);
 extern NSString *const SGRepoURL;
 // The controller on top of the key window, through whatever is presented over it.
+// Asks before `then` erases something: `button` in red beside Cancel. The texts are in the app language already.
+void SGAskToErase(NSString *title, NSString *message, NSString *button, void (^then)(void));
 UIViewController *SGTopController(void);
 // The share sheet for `file`, presented by the top controller, its popover anchored on that controller's view.
 // `done`, when given, is the sheet's completionWithItemsHandler.

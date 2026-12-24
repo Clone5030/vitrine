@@ -418,7 +418,7 @@ static BOOL headOffset(double *pitch, double *yaw) {
     [UIView animateWithDuration:kFade delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState animations:^{
         for (NSInteger i = 0; i < kSamples; i++) {
             BOOL recording = i == landed && self->_listening;
-            self->_dots[i].backgroundColor = i < landed ? SGGreen() : recording ? [SGGreen() colorWithAlphaComponent:0.4] : [UIColor colorWithWhite:1 alpha:0.18];
+            self->_dots[i].backgroundColor = i < landed ? SGAccentMark() : recording ? [SGAccentMark() colorWithAlphaComponent:0.4] : [UIColor colorWithWhite:1 alpha:0.18];
         }
     } completion:nil];
     _redoButton.hidden = !_running || _finished;

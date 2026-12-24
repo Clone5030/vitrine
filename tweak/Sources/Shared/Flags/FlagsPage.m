@@ -13,6 +13,49 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
     }
 }
 
+// A flag: its name, where it is from and what it holds, and Auto, Off and On beside them, or under them at the
+// accessibility text sizes. The control is kept with the cell, as the list is long and scrolls fast.
+@interface SGFlagCell : UITableViewCell
+@property (nonatomic, readonly) UISegmentedControl *control;
+- (void)showControl:(BOOL)shows;
+@end
+
+static const CGFloat kControlWidth = 144;
+
+@implementation SGFlagCell
+
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
+    if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
+    _control = [[UISegmentedControl alloc] initWithItems:@[SGL(@"Auto"), SGL(@"Off"), SGL(@"On")]];
+    return self;
+}
+
+// The text keeps clear of the control through its margins, which the row's height follows.
+- (void)showControl:(BOOL)shows {
+    _control.hidden = !shows;
+    if (!shows) return;
+    UIListContentConfiguration *content = (UIListContentConfiguration *)self.contentConfiguration;
+    NSDirectionalEdgeInsets margins = content.directionalLayoutMargins;
+    if (SGAccessibilityTextSize()) margins.bottom += SGFitSegments(_control, self.contentView.bounds.size.width - 32) + 9;
+    else margins.trailing += kControlWidth + 12;
+    content.directionalLayoutMargins = margins;
+    self.contentConfiguration = content;
+    // The first configuration puts a content view of its own in place of the cell's.
+    if (_control.superview != self.contentView) [self.contentView addSubview:_control];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (_control.hidden) return;
+    CGSize size = self.contentView.bounds.size;
+    CGFloat width = SGAccessibilityTextSize() ? size.width - 32 : kControlWidth, height = SGFitSegments(_control, width);
+    CGFloat y = SGAccessibilityTextSize() ? size.height - 11 - height : (size.height - height) / 2;
+    BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _control.frame = CGRectMake(mirrored ? 16 : size.width - 16 - width, y, width, height);
+}
+
+@end
+
 // Every flag in SGFlagTable, filtered by the search words; forced flags first while the search
 // is empty. Bool flags get an Auto / Off / On control, the others a text field in an alert.
 @interface SGFlagsPage : SGPage <UISearchBarDelegate>
@@ -26,21 +69,19 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
 }
 
 - (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStylePlain])) return nil;
-    self.title = SGL(@"Flags");
+    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
+    self.title = SGL(@"All flags");
     return self;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     _search = [UISearchBar new];
     _search.placeholder = [NSString stringWithFormat:SGL(@"Search %lu flags"), (unsigned long)SGFlagCount];
-    _search.searchBarStyle = UISearchBarStyleMinimal;
+    SGDressSearchBar(_search);
     _search.delegate = self;
-    _header = SGNote(@"Auto keeps Spotify's value.");
+    _header = SGNote(@"Auto keeps Spotify's value. Forcing a flag can break parts of Spotify; set it back to Auto to undo it.");
     [_header addSubview:_search];
     self.tableView.tableHeaderView = _header;
     [self reload];
@@ -48,9 +89,12 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    UIEdgeInsets sides = SGPageColumnSides(self.tableView);
-    _search.frame = CGRectMake(sides.left + 8, 4, self.tableView.bounds.size.width - sides.left - sides.right - 16, 44);
-    SGFitNote(self.tableView, _header, 52, 8);
+    // The field keeps 8pt of its own at either side, so it lines up with the card.
+    UIEdgeInsets margins = self.tableView.layoutMargins;
+    CGFloat height = SGSearchBarHeight();
+    _search.searchTextField.font = SGSearchFont();
+    _search.frame = CGRectMake(margins.left - 8, 4, self.tableView.bounds.size.width - margins.left - margins.right + 16, height);
+    SGFitNote(self.tableView, _header, height + 12, 0);
 }
 
 - (void)viewDidLayoutSubviews {
@@ -87,6 +131,10 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
     [bar resignFirstResponder];
 }
 
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    return SGSectionGap;
+}
+
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
     return (NSInteger)_shown.count;
 }
@@ -96,32 +144,26 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = SGDequeueCell(table, @"flag");
     const SGFlagDef *flag = [self flagAt:path.row];
+    SGFlagCell *cell = [table dequeueReusableCellWithIdentifier:@"flag"] ?: [[SGFlagCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"flag"];
     NSString *key = @(flag->key);
     NSUInteger dot = [key rangeOfString:@"."].location;
     id value = _overrides[key];
-
     SGFillCell(cell, [key substringFromIndex:dot + 1],
              [NSString stringWithFormat:@"%@ · %@", [key substringToIndex:dot], flagState(flag, value)],
-             value ? SGGreen() : nil, nil);
-    cell.backgroundColor = UIColor.clearColor;
-    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-
-    if (flag->type == SGFlagBool) {
-        UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[SGL(@"Auto"), SGL(@"Off"), SGL(@"On")]];
-        control.selectedSegmentIndex = value ? ([value boolValue] ? 2 : 1) : 0;
-        control.selectedSegmentTintColor = SGGreen();
-        // Capped, so the segments leave the flag's name its room at the accessibility sizes.
-        UIFont *font = SGCappedFont(SGSubtitleFont(), 15);
-        [control setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: font} forState:UIControlStateNormal];
-        [control setTitleTextAttributes:@{NSForegroundColorAttributeName: SGOnAccent(), NSFontAttributeName: font} forState:UIControlStateSelected];
-        control.tag = path.row;
-        [control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
-        [control sizeToFit];
-        cell.accessoryView = control;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+             value ? SGAccentMark() : nil, nil);
+    BOOL choice = flag->type == SGFlagBool;
+    [cell showControl:choice];
+    cell.selectionStyle = choice ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
+    if (!choice) {
+        cell.accessoryView = SGChevronView();
+        return cell;
     }
+    cell.control.selectedSegmentIndex = value ? ([value boolValue] ? 2 : 1) : 0;
+    cell.control.accessibilityLabel = [key substringFromIndex:dot + 1];
+    cell.control.tag = path.row;
+    [cell.control removeTarget:nil action:NULL forControlEvents:UIControlEventValueChanged];
+    [cell.control addTarget:self action:@selector(segmentChanged:) forControlEvents:UIControlEventValueChanged];
     return cell;
 }
 
@@ -152,7 +194,7 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
         field.keyboardType = flag->type == SGFlagInt ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
     }];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Auto") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Auto") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         [self store:nil forKey:key row:path.row];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Force") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {

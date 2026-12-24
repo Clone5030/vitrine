@@ -3,7 +3,7 @@
 
 UIViewController *SGLockScreenWidgetPage(void);
 
-// Switch to video hidden from the player under either look (VideoSwitch.x), off until switched on.
+// Switch to video hidden from the player under either look (VideoSwitch.x), once its row, which shows the chip, is switched off.
 #define SGKeyHideVideoSwitch @"spotifyglass.hide.videoSwitch"
 
 // A video keeps playing in the system's small window outside Spotify, under either look (VideoPiP.x). On until switched off.
@@ -12,7 +12,8 @@ UIViewController *SGLockScreenWidgetPage(void);
 BOOL SGPlayerVideoShowing(void);
 
 // A tap on the cover opens Spotify's full screen cover unless this is on, under either look: each look's
-// handleTap hook on CoverArtTiltView (PlayerGestures.x) returns before Spotify's. Off until switched on.
+// handleTap hook on CoverArtTiltView (PlayerGestures.x) returns before Spotify's. YES once Tap the cover for full screen
+// is switched off.
 #define SGKeyHideFullScreenCover @"spotifyglass.hide.fullScreenCover"
 
 // Long pauses in podcasts and audiobooks play shorter, under either look (TrimSilence.x). Off until switched on.

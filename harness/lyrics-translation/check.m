@@ -23,6 +23,10 @@ void SGLyricsNoteRefusal(NSString *source) {}
 SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows) { return nil; }
 NSString *SGLyricsTranslationLanguage(void) { return nil; }
 SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return [SGModRow new]; }
+SGModRow *SGFormerly(SGModRow *row, NSString *name) { return row; }
+SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { return row; }
+void SGGlassSheet(UINavigationController *sheet) {}
+BOOL SGOnGlassSheet(UIViewController *page) { return NO; }
 SGModRow *SGOptionRow(NSString *t, NSString *s, NSString *k) { return nil; }
 SGModRow *SGSwitchRow(NSString *t, NSString *s, NSString *k) { return nil; }
 id SGKaraokeTrackFor(NSString *trackID) { return nil; }

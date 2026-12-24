@@ -52,11 +52,11 @@ static UIImage *lookPicture(SGRLookKind kind, CGSize size) {
 }
 
 SGModRow *SGRLookRow(void) {
-    SGModRow *row = SGPictureRow(@"App look", @[@"Standard", @"Glossy day", @"Glossy night", @"Pixel night", @"Bubbles"],
+    SGModRow *row = SGPictureRow(@"Theme", @[@"Standard", @"Glossy day", @"Glossy night", @"Pixel night", @"Bubbles"],
                                  ^NSInteger { return SGInt(SGRKeyLook, SGRLookStandard); },
                                  ^(NSInteger index) { SGSetInt(SGRKeyLook, index); },
                                  ^UIImage *(NSInteger index, CGSize size) { return lookPicture((SGRLookKind)index, size); });
     row.slowPicture = YES;
-    row.subtitle = @"Home, Library, the tab bar and the now playing bar. Every other screen stays as it is";
-    return SGNeedsRestart(row);
+    row.subtitle = @"For Home, Library, the tab bar and the mini player";
+    return SGNeedsRestart(SGFormerly(row, @"App look"));
 }

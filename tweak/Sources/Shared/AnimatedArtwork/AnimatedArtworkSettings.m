@@ -55,15 +55,15 @@ NSArray *SGLockScreenMotionRows(void) {
         };
         SGModRow *sources = SGMotionSourcesRow();
         sources.visible = lowData.visible;
-        SGModRow *star = SGOptionRow(@"Switch with the star", @"The lock screen widget's star swaps the moving artwork for the lyrics "
-                                                             @"and back. It takes the place of Spotify's like and dislike buttons",
-                                     SGKeyLockScreenStar);
+        SGModRow *star = SGFormerly(SGOptionRow(@"Star button switches artwork and lyrics", @"In place of Spotify's like and dislike buttons",
+                                                SGKeyLockScreenStar), @"Switch with the star");
         star.visible = ^BOOL { return SGLockScreenArtwork() != SGLockArtworkOff; };
         star.willChange = ^{ SGLockScreenStarWillChange(); };
-        SGModRow *artwork = SGChoiceRow(@"Full-screen artwork", @"The Canvas or Apple Music's animated cover, or the lyrics a line at a time. "
-                                                                @"Every song puts the cover over a moving blur of it where a song has neither. "
-                                                                @"Moving artwork with lyrics puts the lines over the Canvas or animated cover",
-                                        SGKeyLockScreenArtwork, artworkNames(), SGLockArtworkOff);
+        SGModRow *artwork = SGPickRow(@"Full-screen artwork", @"Behind the player on the lock screen",
+                                      SGKeyLockScreenArtwork, artworkNames(), SGLockArtworkOff);
+        artwork.choiceNotes = @[@"", @"The Canvas or Apple Music's animated cover", @"The lyrics a line at a time",
+                                @"The Canvas or animated cover, and the cover over a moving blur of it where a song has neither",
+                                @"The lines over the Canvas or animated cover"];
         artwork.willChange = ^{
             SGLockScreenStarWillChange();
             SGKaraokeReaderWillChange();
@@ -99,7 +99,7 @@ NSArray *SGLockScreenMotionRows(void) {
 
 // Below iOS 26 the section stays, with one row that says why there is nothing to pick.
 SGModRow *SGLockScreenArtworkNeedsRow(void) {
-    return SGStatActionRow(@"Full-screen artwork", nil, ^NSString *{ return @"Needs iOS 26"; }, ^{
+    return SGWithStyle(SGStatActionRow(@"Full-screen artwork", nil, ^NSString *{ return @"Needs iOS 26"; }, ^{
         NSString *message = [NSString stringWithFormat:SGL(@"This iPhone has iOS %@. The lock screen takes moving artwork "
                                                        @"from apps from iOS 26 on, so the Canvas and Apple Music's animated "
                                                        @"covers can show there once the iPhone is updated."), UIDevice.currentDevice.systemVersion];
@@ -108,5 +108,5 @@ SGModRow *SGLockScreenArtworkNeedsRow(void) {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
-    });
+    }), SGActionStylePlain);
 }

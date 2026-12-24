@@ -1,5 +1,5 @@
 // Small drawings of the redesign's pages, for the rows of Mod Settings that show what an option does
-// (SGPictureRow, SGModRow.thumbnail, SGModRow.looks). The art in them is ours.
+// (SGPictureRow, SGModRow.looks). The art in them is ours.
 #import <UIKit/UIKit.h>
 
 @class SGModRow;
@@ -7,9 +7,11 @@
 typedef NS_ENUM(NSInteger, SGRMiniature) {
     SGRMiniatureSquareCover,   // a page led by a square cover
     SGRMiniatureFullCover,     // a page whose cover fills the top
-    SGRMiniatureTrackNumbers,  // a track list with a number before each title
-    SGRMiniaturePlayCounts,    // a track list with a count under each title
-    SGRMiniatureNote,          // a page with a note under its tracks
+    SGRMiniatureTracks,        // a track list
+    SGRMiniatureTrackNumbers,  // with a number before each title
+    SGRMiniaturePlayCounts,    // or with a count under each title
+    SGRMiniatureNoNote,        // an album's cover over its tracks
+    SGRMiniatureNote,          // with a note between them
     SGRMiniatureDiscCover,     // a page led by a square cover with a disc out from behind it
     SGRMiniatureArtistName,    // an artist's page with the name in plain type
     SGRMiniatureArtistLogo,    // and with the artist's logo

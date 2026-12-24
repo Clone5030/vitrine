@@ -3,6 +3,7 @@
 // the words are filler. Exits non-zero on the first wrong answer.
 #import <UIKit/UIKit.h>
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Settings/SGModPage.h"
 
 NSString *SGL(NSString *english) { return english; }
 
@@ -34,6 +35,7 @@ void SGLyricsNoteReply(NSURLResponse *response, NSError *error) { if (error) sg_
 NSArray<NSString *> *SGLyricsOrder(void) { return @[]; }
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {}
 SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return nil; }
+SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { return row; }
 UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
 static NSString *sg_language;   // the Lyrics page's translation language, nil for Any

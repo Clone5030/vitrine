@@ -4,7 +4,6 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
-#import "Shared/Player/SleepTimer.h"
 #import "LiveActivity.h"
 #import "SGLiveActivityPreview.h"
 
@@ -24,7 +23,7 @@ static NSArray<NSString *> *viewNames(void) {
     [self leadWithPreview:self.preview below:nil];
 }
 
-// Back from Shows' or Text size's list, the preview reads them again.
+// Back from Shows' list, the preview reads it again.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self.preview reload];
@@ -80,32 +79,25 @@ UIViewController *SGLiveActivitySettingsPage(void) {
 
     SGModRow *on = SGOptionRow(@"Live Activity", nil, SGKeyLiveActivity);
     on.changed = ^(BOOL value) { SGSetLiveActivityEnabled(value); };
-    SGModRow *view = SGChoiceRow(@"Shows", nil, SGKeyLiveActivityView, viewNames(), SGLiveActivityLyrics);
+    SGModRow *view = SGPickRow(@"Shows", nil, SGKeyLiveActivityView, viewNames(), SGLiveActivityLyrics);
     SGModRow *without = menuRow(@"Without lyrics", SGKeyLiveActivityWithoutLyrics, @[@"Note", @"Track"], SGLiveActivityWithoutLyricsNote, refresh);
     SGModRow *alignment = menuRow(@"Alignment", SGKeyLiveActivityAlignment, @[@"Left", @"Center"], SGLiveActivityAlignCenter, refresh);
     SGModRow *translation = SGOptionRow(@"Translations", @"Under the line, when the lyrics have one", SGKeyLiveActivityTranslation);
     translation.changed = ^(BOOL on) { refresh(SGKeyLiveActivityTranslation); };
-    SGModRow *size = SGChoiceRow(@"Text size", nil, SGKeyLiveActivityTextSize, @[@"Small", @"Medium", @"Large"], SGLiveActivityTextMedium);
+    SGModRow *size = SGPickRow(@"Text size", nil, SGKeyLiveActivityTextSize, @[@"Small", @"Medium", @"Large"], SGLiveActivityTextMedium);
+    size.chosen = ^(NSInteger index) { refresh(SGKeyLiveActivityTextSize); };
     for (SGModRow *row in @[without, alignment, translation, size]) row.visible = ^BOOL { return SGInt(SGKeyLiveActivityView, SGLiveActivityLyrics) == SGLiveActivityLyrics; };
     SGModRow *artwork = SGSwitchRow(@"Artwork", @"The cover beside the track's name and in the Dynamic Island", SGKeyLiveActivityArtwork);
     artwork.changed = ^(BOOL on) { refresh(SGKeyLiveActivityArtwork); };
     SGModRow *colors = menuRow(@"Colors", SGKeyLiveActivityColors, @[@"Spotify", @"Artwork", @"Plain"], SGLiveActivityColorsSpotify, refresh);
+    colors.info = @"Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, and Plain is white on the lock screen's own background.";
     SGModRow *progress = SGSwitchRow(@"Progress bar", nil, SGKeyLiveActivityProgressBar);
     progress.changed = ^(BOOL on) { refresh(SGKeyLiveActivityProgressBar); };
-    // The sleep timer's own: the card's Timer tab, the Sleep Timer shortcut and its control all fade by it, card on or
-    // off, and so does Spotify's own timer from the player's menu (Shared/Player/SpotifySleepTimer.m).
-    NSArray<NSString *> *fades = SGSleepTimerFadeNames();
-    SGModRow *fade = SGMenuRow(@"Fade out", fades, ^NSString *{ return fades[(NSUInteger)SGSleepTimerFadeChoice()]; },
-                               ^(NSInteger index) { SGSetInt(SGKeySleepTimerFade, index); });
+    for (SGModRow *row in @[view, without, alignment, translation, size, artwork, colors, progress]) row.waitsOn = SGKeyLiveActivity;
     SGLiveActivityPage *page = [[SGLiveActivityPage alloc] initWithTitle:@"Live Activity" intro:nil sections:@[
         SGSection(nil, @[missingRow(), on, view, without, alignment, translation, size]),
         SGNotedSection(@"Card", @[artwork, colors, progress],
-                       @"Colors: Spotify puts the cover's color behind Spotify's green, Artwork takes the green from the cover too, "
-                       @"and Plain is white on the lock screen's own background. "
-                       @"The card also shows on a paired Apple Watch, in its Smart Stack, from iOS 18, and in CarPlay from iOS 26, "
-                       @"as a smaller card of the line or the track. A tap there opens Spotify on the iPhone."),
-        SGNotedSection(@"Sleep timer", @[fade],
-                       @"How long the sound fades before a sleep timer pauses Spotify: the one set from the Timer tab, the Sleep Timer shortcut or Control Center, and Spotify's own from the player's ⋯ menu."),
+                       @"Also shows on Apple Watch (iOS 18) and in CarPlay (iOS 26)."),
     ] footer:nil];
     weakPage = page;
     return page;

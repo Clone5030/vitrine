@@ -1,7 +1,7 @@
-// The Start page list on the Tab bar page: the tabs the bar shows, a checkmark against the one Spotify starts on.
+// The Start page menu on the Tab bar page: the tabs the bar shows, a checkmark against the one Spotify starts on.
 #import "Core/SGCore.h"
 #import "BarTabs.h"
-#import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "StartPage.h"
 
 static NSString *const kHome = @"tab:home";
@@ -13,33 +13,34 @@ static NSString *pickedAmong(NSArray<NSDictionary *> *tabs) {
     return kHome;
 }
 
-NSString *SGStartPageName(NSArray<NSDictionary *> *shown) {
-    NSArray<NSDictionary *> *tabs = SGBarTabsWithPage(shown);
-    NSString *picked = pickedAmong(tabs);
-    for (NSDictionary *tab in tabs) if ([tab[SGBarTabKeyID] isEqual:picked]) return tab[SGBarTabKeyTitle];
-    return SGL(@"Home");   // hidden on the bar, and still Spotify's start
-}
-
-UIViewController *SGStartPageSettingsPage(NSArray<NSDictionary *> *shown) {
+void SGEndWithStartPageMenu(UITableViewCell *cell, NSArray<NSDictionary *> *shown, void (^picked)(void)) {
     NSMutableArray<NSDictionary *> *tabs = [SGBarTabsWithPage(shown) mutableCopy];
+    // Hidden on the bar, and still Spotify's start.
     if (![[tabs valueForKey:SGBarTabKeyID] containsObject:kHome]) {
         [tabs insertObject:@{SGBarTabKeyID: kHome, SGBarTabKeyTitle: SGL(@"Home")} atIndex:0];
     }
-    __block __weak SGModPage *page;
-    NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+    NSString *current = pickedAmong(tabs), *name = nil;
+    NSMutableArray<UIAction *> *items = [NSMutableArray array];
     for (NSDictionary *tab in tabs) {
         NSString *ident = tab[SGBarTabKeyID];
-        SGModRow *row = SGActionRow(tab[SGBarTabKeyTitle], nil, ^{
+        UIAction *item = [UIAction actionWithTitle:tab[SGBarTabKeyTitle] image:nil identifier:nil handler:^(UIAction *action) {
             [NSUserDefaults.standardUserDefaults setObject:[ident isEqualToString:kHome] ? nil : ident forKey:SGKeyStartPage];
             SGPrefsChanged();
-            [page.tableView reloadData];
-        });
-        row.checked = ^BOOL { return [pickedAmong(tabs) isEqualToString:ident]; };
-        [rows addObject:row];
+            picked();
+        }];
+        if ([ident isEqualToString:current]) {
+            item.state = UIMenuElementStateOn;
+            name = tab[SGBarTabKeyTitle];
+        }
+        [items addObject:item];
     }
-    SGModPage *made = [[SGModPage alloc] initWithTitle:@"Start page" intro:nil sections:@[
-        SGNotedSection(nil, rows, @"The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home."),
-    ] footer:nil];
-    page = made;
-    return made;
+    UIButton *menu = SGMenuButton(SGL(@"Start page"), name, items);
+    SGEndWithMenu(cell, SGWithInfo(menu, ^{
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Start page")
+            message:SGL(@"The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.")
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
+        [SGTopController() presentViewController:alert animated:YES completion:nil];
+    }), name);
 }

@@ -442,7 +442,7 @@ static void liftField(UIStackView *row) {
 
 // The Search settings switch takes effect on the next Search layout.
 SGModRow *SGRSearchCodesRow(void) {
-    SGModRow *codes = SGOptionRow(@"Spotify Codes", @"Show Spotify's original camera action in Search", SGRKeySearchSpotifyCodes);
+    SGModRow *codes = SGFormerly(SGOptionRow(@"Spotify Codes button", @"Opens the camera to scan a code", SGRKeySearchSpotifyCodes), @"Spotify Codes");
     codes.changed = ^(BOOL enabled) {
         (void)enabled;
         SGPrefsChanged();

@@ -28,6 +28,7 @@ static BOOL sg_pagesConform;
 // the pages built from SGModSection rows. The helpers gate the platform/look.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (SGOnGlassSheet(self)) self.tableView.backgroundColor = UIColor.clearColor;
     SGDressPageBar(self);
     SGShowRestartBar(self, YES);
 }
@@ -55,8 +56,26 @@ static BOOL sg_pagesConform;
     if (next == self || ![next isKindOfClass:SGPage.class]) SGShowRestartBar(self, NO);
 }
 
+// The cards let the sheet's glass through.
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    if (SGOnGlassSheet(self)) cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+}
+
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     SGPlacePageBar(self);
+}
+
+// Asked for all the same where a page has none: without the views the table keeps its own spacing, not the pages' heights.
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    return nil;
+}
+
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    return nil;
+}
+
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    return CGFLOAT_MIN;
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {

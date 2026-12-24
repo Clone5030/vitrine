@@ -14,7 +14,7 @@ static const CGFloat kRing = 5;                          // from a picture's edg
 static const CGFloat kWidest = 96, kScrolledWidth = 72;  // a picture's width: the most, and in a row of five or more
 static const CGFloat kIcon = 64;                         // an app icon's side
 
-static UIFont *nameFont(SGModRow *row) { return row.iconPictures ? SGSubtitleFont() : SGTitleFont(); }
+static UIFont *nameFont(SGModRow *row) { return SGTitleFont(); }
 
 static CGSize pictureSize(SGModRow *row, CGFloat width) {
     if (row.pictureSize.width > 0) return row.pictureSize;
@@ -155,7 +155,7 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
     if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
     self.selectionStyle = UITableViewCellSelectionStyleNone;
-    self.separatorInset = UIEdgeInsetsMake(0, kSide, 0, 0);
+    SGSeparatorFrom(self, kSide);
     _title = [UILabel new];
     _title.textColor = UIColor.whiteColor;
     _title.numberOfLines = 0;
@@ -229,6 +229,12 @@ static CGFloat noteRoom(SGModRow *row, CGFloat width) {
     for (SGPictureCard *card in _cards) total += columnWidth(card.name.text, card.name.font, picture);
     // Centered while they fit; from the leading edge, to scroll, where they do not.
     CGFloat x = MAX(kSide, floor((width - total) / 2));
+    if (_row.picturesLead && total + 2 * kSide <= width) {
+        // The first picture, not its wider column, stands in line with the title; mirrored, at the other side.
+        BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        CGFloat lead = (columnWidth(_cards.firstObject.name.text, _cards.firstObject.name.font, picture) - picture.width) / 2;
+        x = mirrored ? width - kSide - total + lead : kSide - lead;
+    }
     for (SGPictureCard *card in _cards) {
         CGFloat column = columnWidth(card.name.text, card.name.font, picture);
         [self drawCard:card size:picture];

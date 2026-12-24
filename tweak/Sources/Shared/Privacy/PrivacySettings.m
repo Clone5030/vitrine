@@ -1,4 +1,6 @@
+#import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGPageStyle.h"
 #import "Privacy.h"
 
 SGModSection *SGPrivacySection(void) {
@@ -8,7 +10,7 @@ SGModSection *SGPrivacySection(void) {
     ]);
 }
 
-SGModSection *SGPrivacyCountersSection(void) {
+SGModSection *SGPrivacyCountersSection(void (^reset)(void)) {
     NSMutableArray<SGModRow *> *counts = [NSMutableArray array];
     for (NSString *label in SGBlockedLabels()) {
         [counts addObject:SGStatRow(label, ^NSString *{
@@ -18,6 +20,11 @@ SGModSection *SGPrivacyCountersSection(void) {
     [counts addObject:SGStatRow(@"Total", ^NSString *{
         return @(SGBlockedCount(nil)).stringValue;
     })];
-    [counts addObject:SGActionRow(@"Reset the telemetry counters", nil, ^{ SGResetBlocked(); })];
+    [counts addObject:SGEraseRow(@"Reset the telemetry counters", nil, ^{
+        SGAskToErase(SGL(@"Reset the telemetry counters?"), SGL(@"They start again from 0."), SGL(@"Reset"), ^{
+            SGResetBlocked();
+            reset();
+        });
+    })];
     return SGSection(@"Telemetry blocked so far", counts);
 }

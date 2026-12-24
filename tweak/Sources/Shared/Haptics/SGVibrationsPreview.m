@@ -91,7 +91,7 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     _dots = [NSMutableArray array];
     _crests = [NSMutableArray array];
     CGPoint centre = CGPointMake(kField / 2, kField / 2);
-    UIColor *accent = SGGreen();
+    UIColor *accent = SGAccentMark();
     for (NSInteger ring = 0; ring < kRings; ring++) {
         CGFloat radius = kFirstRadius + ring * kRingGap;
         NSInteger count = MAX(6, lround(2 * M_PI * radius / kDotGap));

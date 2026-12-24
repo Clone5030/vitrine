@@ -2723,6 +2723,14 @@ CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height) {
     return slot;
 }
 
+CGRect SGRLegacyTabBarMinimizedRow(UIView *host) {
+    CGRect slot = SGRLegacyTabBarInlineSlot(host, kNavGlassMargin);
+    UIView *barHost = sg_stockBar ? objc_getAssociatedObject(sg_stockBar, &kHostKey) : nil;
+    if (CGRectIsNull(slot) || !barHost || sg_searchMode) return CGRectNull;
+    CGRect row = CGRectUnion(slot, [barHost convertRect:sg_leadFrame toView:host]);
+    return CGRectIsEmpty(sg_trailFrame) ? row : CGRectUnion(row, [barHost convertRect:sg_trailFrame toView:host]);
+}
+
 CGRect SGRLegacyTabBarExpandedGlassRow(UIView *host) {
     UIView *stock = sg_stockBar;
     SGRLegacyTabBar *bar = stock ? objc_getAssociatedObject(stock, &kBarKey) : nil;

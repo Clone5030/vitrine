@@ -28,7 +28,7 @@ static SGModSection *section(NSString *title, NSString *place, void (^changed)(v
 }
 
 UIViewController *SGTapActionsSettingsPage(NSArray<NSDictionary *> *tabs, void (^changed)(void)) {
-    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:section(@"Now playing bar", SGTapNowPlayingBar, changed)];
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:section(SGL(@"Mini player"), SGTapNowPlayingBar, changed)];
     for (NSDictionary *tab in SGBarTabsWithPage(tabs)) [sections addObject:section(tab[SGBarTabKeyTitle], tab[SGBarTabKeyID], changed)];
     return [[SGModPage alloc] initWithTitle:@"Double tap and hold"
         intro:@"Where a double tap is set, a single tap waits 0.3 seconds for a second one. With Nothing set, taps are as fast as before."

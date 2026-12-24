@@ -23,6 +23,20 @@ static void hideConnectButton(UIView *bar) {
     });
 }
 
+// The card has its identifier on 9.1.90 and 9.2.10. Kept once found: the search goes through the window.
+CGRect SGNowPlayingCardFrameIn(UIView *host) {
+    static __weak UIView *card;
+    if (!host.window) return CGRectNull;
+    if (card.window != host.window) {
+        __block UIView *found = nil;
+        SGForEachView(host.window, ^(UIView *v) {
+            if (!found && [v.accessibilityIdentifier isEqualToString:@"SPTNowPlayingBar"]) found = v;
+        });
+        card = found;
+    }
+    return card.bounds.size.width > 0 ? [host convertRect:card.bounds fromView:card] : CGRectNull;
+}
+
 %hook _TtC18NowPlaying_BarImpl27NowPlayingBarViewController
 - (void)viewDidLayoutSubviews {
     %orig;

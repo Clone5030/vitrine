@@ -105,7 +105,7 @@ static void offerUpdate(void) {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Later") style:UIAlertActionStyleCancel handler:nil]];
         // Over the player or Home at launch the alert would take the system's style; the mod's are dark.
         SGPresentDark(alert);
-        [top presentViewController:alert animated:YES completion:nil];
+        [SGTopController() presentViewController:alert animated:YES completion:nil];
         SGLog(@"music haptics: the add-on's build %llu is older than this Vitrine's %d, its update offered", (unsigned long long)sg_installedBuild, kSGRelayAddonBuild);
     });
 }

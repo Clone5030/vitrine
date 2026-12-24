@@ -27,6 +27,10 @@ static char kPaneKey;
 }
 @end
 
+static UIFont *tourFont(CGFloat size, UIFontWeight weight) {
+    return [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:size weight:weight]];
+}
+
 UIButton *SGOnboardingButton(NSString *title) {
     UIButtonConfiguration *config;
     if (@available(iOS 26.0, *)) config = [UIButtonConfiguration prominentGlassButtonConfiguration];
@@ -35,7 +39,7 @@ UIButton *SGOnboardingButton(NSString *title) {
     config.baseBackgroundColor = SGGreen();
     config.baseForegroundColor = SGOnAccent();
     config.contentInsets = NSDirectionalEdgeInsetsMake(15, 20, 15, 20);
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: tourFont(17, UIFontWeightSemibold)}];
     UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
     button.translatesAutoresizingMaskIntoConstraints = NO;
     return button;
@@ -52,11 +56,12 @@ static UIStackView *cardRow(NSString *symbol, NSString *title, NSString *subtitl
 
     UILabel *name = [UILabel new];
     name.text = title;
-    name.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    name.font = tourFont(17, UIFontWeightSemibold);
     name.textColor = UIColor.whiteColor;
+    name.numberOfLines = 0;
     UILabel *line = [UILabel new];
     line.text = subtitle;
-    line.font = [UIFont systemFontOfSize:13];
+    line.font = tourFont(13, UIFontWeightRegular);
     line.textColor = SGGrey();
     line.numberOfLines = 0;
     UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
@@ -128,7 +133,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
     self.clipsToBounds = YES;
     self.layer.cornerRadius = kCardRadius;
     self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.borderColor = SGGreen().CGColor;
+    self.layer.borderColor = SGAccentMark().CGColor;
     [self addSubview:_glass];
     [self addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
@@ -164,7 +169,7 @@ static UIView *tipsCard(NSArray<UIView *> *rows) {
     [super setSelected:selected];
     _check.image = [UIImage systemImageNamed:selected ? @"checkmark.circle.fill" : @"circle"
                            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular]];
-    _check.tintColor = selected ? SGGreen() : SGGrey();
+    _check.tintColor = selected ? SGAccentMark() : SGGrey();
     self.layer.borderWidth = selected && !_sharedGlass ? 2 : 0;
     if (_check) self.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0);
 }
@@ -336,7 +341,7 @@ static const CGFloat kLogoRadius = 22;
 @end
 
 static UIStackView *noteLine(UIImageView *icon, UILabel *text) {
-    text.font = [UIFont systemFontOfSize:13];
+    text.font = tourFont(13, UIFontWeightRegular);
     text.textColor = SGGrey();
     text.numberOfLines = 0;
     [text setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisVertical];
@@ -392,8 +397,8 @@ static BOOL adFree(void) {
 
     UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
     config.contentInsets = NSDirectionalEdgeInsetsMake(4, 32, 4, 0);
-    config.baseForegroundColor = SGGreen();
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:@"Report a bug" attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]}];
+    config.baseForegroundColor = SGAccentMark();
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:@"Report a bug" attributes:@{NSFontAttributeName: tourFont(13, UIFontWeightSemibold)}];
     _report = [UIButton buttonWithConfiguration:config primaryAction:[UIAction actionWithHandler:^(UIAction *action) {
         SGOpenURL([SGRepoURL stringByAppendingString:@"/issues"]);
     }]];
@@ -434,8 +439,8 @@ static BOOL adFree(void) {
 
 // What people miss in Mod Settings, as pointers only: the tour has no way into a page but holding Home.
 - (UIView *)tipsView {
-    UIStackView *split = cardRow(@"rectangle.split.2x1", @"Split Tabs",
-                                 @"Any tab, Queue for one, on a bar of its own at the trailing end.\nVitrine settings > Tab bar > Split Tabs", nil);
+    UIStackView *split = cardRow(@"rectangle.split.2x1", @"Split tabs",
+                                 @"Any tab, Queue for one, on a bar of its own at the trailing end.\nVitrine settings > Tab bar > Split tabs", nil);
     _splitTip = split;
     UIStackView *lyrics = cardRow(@"quote.bubble", @"Lyrics", @"", nil);
     // The row's text stack is its last arranged view, the gray line that stack's; updateNote writes the look's.
@@ -463,14 +468,14 @@ static BOOL adFree(void) {
     BOOL glass = SGRedesignAvailable();
     UILabel *heading = [UILabel new];
     heading.text = @"Pick your look.";
-    heading.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
+    heading.font = tourFont(30, UIFontWeightBold);
     heading.textColor = UIColor.whiteColor;
     heading.numberOfLines = 0;
 
     NSString *redesign = glass ? @"Looks like Apple Music. Better lyrics, Live Activity."
                                : [NSString stringWithFormat:@"Looks like Apple Music. Untested on iOS %@.", UIDevice.currentDevice.systemVersion];
     _redesigned = [[SGLookCard alloc] initWithSymbol:@"sparkles" title:@"Redesigned" subtitle:redesign];
-    _legacy = [[SGLookCard alloc] initWithSymbol:@"slider.horizontal.3" title:@"Legacy" subtitle:@"More options, still looks like Spotify."];
+    _legacy = [[SGLookCard alloc] initWithSymbol:@"slider.horizontal.3" title:@"Spotify's look" subtitle:@"More options, still looks like Spotify."];
     for (SGLookCard *card in @[_redesigned, _legacy]) [card addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside];
     // The first launch offers the redesign where it is at home; below iOS 26 it waits to be asked for.
     // The tour again from the About page shows the stored look.
@@ -483,7 +488,7 @@ static BOOL adFree(void) {
     if (!glass) {
         BOOL supported = SGLegacyGlassAvailable();
         _legacyGlass = [UISwitch new];
-        _legacyGlass.onTintColor = SGGreen();
+        _legacyGlass.onTintColor = SGAccentFill();
         // On a replay the switch shows what is stored (off unless set), so Finish changes nothing by itself.
         _legacyGlass.on = supported && SGFlag(SGKeyLegacyGlass, !SGFlag(SGKeyOnboardingSeen, NO));
         _legacyGlass.enabled = supported;
@@ -518,14 +523,14 @@ static BOOL adFree(void) {
     // Spotify without its ads: one switch for Hide ads, Hide upsells and Spoof Premium. Off leaves each as it
     // is; the tour again shows on only while all three are.
     _ads = [UISwitch new];
-    _ads.onTintColor = SGGreen();
+    _ads.onTintColor = SGAccentFill();
     _ads.on = adFree();
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:@"No ads"
-                                         subtitle:@"No ads, no Premium upsells, and Premium spoofed." accessory:_ads];
+                                         subtitle:@"No ads, no Premium offers, and Premium spoofed." accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];
     _adsCard.isAccessibilityElement = YES;
     _adsCard.accessibilityLabel = @"No ads";
-    _adsCard.accessibilityHint = @"No ads, no Premium upsells, and Premium spoofed.";
+    _adsCard.accessibilityHint = @"No ads, no Premium offers, and Premium spoofed.";
     _adsCard.accessibilityValue = _ads.on ? @"On" : @"Off";
     if (@available(iOS 17.0, *)) _adsCard.accessibilityTraits = UIAccessibilityTraitToggleButton;
     else _adsCard.accessibilityTraits = UIAccessibilityTraitButton;
@@ -539,7 +544,7 @@ static BOOL adFree(void) {
     adsNote.layoutMarginsRelativeArrangement = YES;
 
     _sponsorBlock = [UISwitch new];
-    _sponsorBlock.onTintColor = SGGreen();
+    _sponsorBlock.onTintColor = SGAccentFill();
     _sponsorBlock.on = SGHidden(SGKeySponsorBlockEnabled);
     _sponsorBlockCard = [[SGLookCard alloc] initWithSymbol:@"shield.lefthalf.filled" title:@"SponsorBlock"
                                                   subtitle:@"Skip sponsored segments and filler in podcasts." accessory:_sponsorBlock];
@@ -553,7 +558,7 @@ static BOOL adFree(void) {
     UILabel *sponsorBlockText = [UILabel new];
     sponsorBlockText.text = @"Skips segments submitted by listeners to sponsor.ajay.app, with an Undo banner after each skip. "
                             @"Newer or less common episodes may not be marked yet. "
-                            @"Categories and behavior live in Vitrine settings > Premium, ads & privacy.";
+                            @"Categories and behavior live in Vitrine settings > Podcasts.";
     UIStackView *sponsorBlockNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), sponsorBlockText);
     sponsorBlockNote.arrangedSubviews.firstObject.tintColor = SGGrey();
     sponsorBlockNote.layoutMargins = UIEdgeInsetsMake(4, 4, 0, 4);
@@ -561,8 +566,9 @@ static BOOL adFree(void) {
 
     UILabel *tipsHeading = [UILabel new];
     tipsHeading.text = @"Easy to miss";
-    tipsHeading.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    tipsHeading.font = tourFont(17, UIFontWeightSemibold);
     tipsHeading.textColor = UIColor.whiteColor;
+    tipsHeading.numberOfLines = 0;
     UIView *tips = [self tipsView];
 
     UIView *redesignGroup = _redesigned;
@@ -579,7 +585,7 @@ static BOOL adFree(void) {
         _redesignGroupGlass.clipsToBounds = YES;
         _redesignGroupGlass.layer.cornerRadius = kCardRadius;
         _redesignGroupGlass.layer.cornerCurve = kCACornerCurveContinuous;
-        _redesignGroupGlass.layer.borderColor = SGGreen().CGColor;
+        _redesignGroupGlass.layer.borderColor = SGAccentMark().CGColor;
         _redesignGroupGlass.layer.borderWidth = redesigned ? 2 : 0;
         group.translatesAutoresizingMaskIntoConstraints = NO;
         [_redesignGroupGlass addSubview:group];
@@ -614,9 +620,10 @@ static BOOL adFree(void) {
     [_primary addTarget:self action:@selector(finish) forControlEvents:UIControlEventTouchUpInside];
     UILabel *footer = [UILabel new];
     footer.text = @"Hold Home to open settings.";
-    footer.font = [UIFont systemFontOfSize:13];
+    footer.font = tourFont(13, UIFontWeightRegular);
     footer.textColor = SGGrey();
     footer.textAlignment = NSTextAlignmentCenter;
+    footer.numberOfLines = 0;
     footer.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_primary];
     [self.view addSubview:footer];
@@ -720,7 +727,7 @@ static BOOL adFree(void) {
 - (void)refresh {
     UIButtonConfiguration *config = _primary.configuration;
     NSString *title = self.needsRestart ? @"Restart Spotify" : @"Start listening";
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: tourFont(17, UIFontWeightSemibold)}];
     _primary.configuration = config;
 }
 

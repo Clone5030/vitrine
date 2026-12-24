@@ -37,7 +37,7 @@ assert 'if (isCoreQueued(next)) return;' in poll
 assert 'jumpWithCompletion:' not in skip + poll
 assert 'signal:parameters:' not in skip + poll
 assert 'SGInt(SGKeyDJQueueSetMode, SGDJQueueSetModeSkip)' in queue
-assert 'SGChoiceRow(@"Next DJ Set action"' in settings
+assert 'SGPickRow(@"Next DJ Set action"' in settings
 assert 'SGDJQueueSetModeSkip)' in settings
 assert 'SGSwitchRow(@"DJ queue"' in settings
 assert 'SGSwitchRow(@"Next DJ Set button"' in settings

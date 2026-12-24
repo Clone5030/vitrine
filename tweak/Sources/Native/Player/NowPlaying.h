@@ -28,7 +28,7 @@
 
 @class SGModRow, SGModSection;
 // PlayerSettings.m: the player screen's sections of the Player page, the Queue & devices page and the
-// "Glass lyrics" row of the Lyrics page.
-NSArray<SGModSection *> *SGNativePlayerScreenSections(void);
+// "Glass lyrics" row of the Lyrics page. `shared` ends "On the player": the rows both looks have.
+NSArray<SGModSection *> *SGNativePlayerScreenSections(NSArray<SGModRow *> *shared);
 UIViewController *SGQueueSettingsPage(void);
 SGModRow *SGGlassLyricsRow(void);

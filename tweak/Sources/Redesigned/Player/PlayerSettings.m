@@ -32,7 +32,6 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/SGLastTrack.h"
-#import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
 #import "PlayerChorus.h"
 #import "PlayerQuality.h"
@@ -87,12 +86,10 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     // The card reads as one image; the words glide as the player's own do.
     _title = [SGMarqueeLabel new];
     _title.textColor = SGRPrimary();
-    _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     _title.isAccessibilityElement = NO;
     [self addSubview:_title];
     _artist = [SGMarqueeLabel new];
     _artist.textColor = SGRSecondary();
-    _artist.font = [UIFont systemFontOfSize:15];
     _artist.isAccessibilityElement = NO;
     [self addSubview:_artist];
 
@@ -105,6 +102,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     [_progress addSubview:_progressFill];
     [self addSubview:_progress];
 
+    [self readFonts];
     SGAddPlayerStateObserver(self);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     [self reloadTrack];
@@ -122,6 +120,18 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)readFonts {
+    _title.font = [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]];
+    _artist.font = [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:15]];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if ([previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) return;
+    [self readFonts];
+    [self setNeedsLayout];
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
@@ -254,6 +264,9 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     [self leadWithPreview:self.showcase below:@[]];
 }
 
+// The card scrolls away with the page, which is long.
+- (BOOL)previewStays { return NO; }
+
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
     CGFloat inset = self.tableView.layoutMargins.left;
     CGFloat cardWidth = width - inset - self.tableView.layoutMargins.right;
@@ -286,24 +299,25 @@ static SGModRow *fluidSlider(NSString *title, SGRFluidSetting setting, NSString 
 }
 
 SGModRow *SGRLyricsHideRow(void) {
-    SGModRow *row = SGChoiceRow(@"Hide the controls", @"A few seconds after the last touch, the lyrics take the room",
+    SGModRow *row = SGPickRow(@"Hide the controls", @"A few seconds after the last touch, the lyrics take the room",
                                 SGRKeyLyricsAutoHide, @[@"Off", @"Everything", @"Keep the title"], SGRLyricsHideMode());
     row.choiceNotes = @[@"The controls stay", @"The lyrics take the whole player", @"The cover, the title and the top row stay; in landscape, the title"];
     return row;
 }
 
-UIViewController *SGRPlayerSettingsPage(NSArray *more) {
+UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NSArray *more) {
     SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Up to about 7 MB a song", SGKeyMotionLowData);
     lowData.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
     SGModRow *sources = SGMotionSourcesRow();
     sources.visible = lowData.visible;
 
     __block __weak UITableViewController *weakPage;
-    SGModRow *reset = SGActionRow(@"Reset", nil, ^{
-        SGRResetFluidSettings();
-        [weakPage.tableView reloadData];   // the sliders at once, rather than at the page's next tick
+    SGModRow *reset = SGEraseRow(@"Reset background sliders", nil, ^{
+        SGAskToErase(SGL(@"Reset background sliders?"), SGL(@"Speed, warp, blur, saturation and brightness go back to their first values."), SGL(@"Reset"), ^{
+            SGRResetFluidSettings();
+            [weakPage.tableView reloadData];   // the sliders at once, rather than at the page's next tick
+        });
     });
-    reset.color = SGRed();
     NSArray<SGModRow *> *fluid = @[
         fluidSlider(@"Speed", SGRFluidSpeed, @"%"), fluidSlider(@"Warp", SGRFluidWarp, @"%"), fluidSlider(@"Blur", SGRFluidBlur, @""),
         fluidSlider(@"Saturation", SGRFluidSaturation, @"%"), fluidSlider(@"Brightness", SGRFluidBrightness, @"%"), reset,
@@ -322,13 +336,10 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         SGRPlayerPickPhoto(^{ [[(SGRPlayerPage *)weakPage showcase] reloadBackgroundAnimated:YES]; });
     });
     choosePhoto.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundPhoto; };
-    SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);
-    remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
-    remember.forceTile = YES;
     SGModRow *choruses = SGSwitchRow(@"Show choruses", nil, SGRKeyPlayerChoruses);
     choruses.info = @"Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.";
     choruses.changed = ^(BOOL on) { SGRChorusRead(); };
-    SGModRow *litDevice = SGSwitchRow(@"Color the device button", @"On headphones, a speaker or another device", SGRKeyPlayerLitDevice);
+    SGModRow *litDevice = SGSwitchRow(@"Color the device button", @"In the accent color, on headphones, a speaker or another device", SGRKeyPlayerLitDevice);
     litDevice.changed = ^(BOOL on) {
         (void)on;
         SGRPlayerRefreshConnect();
@@ -340,25 +351,23 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     for (SGModRow *row in cover) row.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) == SGRPlayerStyleStandard; };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, choosePhoto, sources, lowData]),
-        SGNotedSection(@"Fluid", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
+        SGNotedSection(@"Adjust background", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
-        SGSection(nil, @[SGRPlayerStyleRow()]),
-        SGSection(nil, cover),
-        SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]),
+        SGSection(nil, @[SGRPlayerStyleRow(), SGSwitchRow(@"Landscape player", @"Turn the phone with the player open", SGRKeyLyricsLandscape)]),
+        SGSection(nil, cover), nil];
+    [sections addObjectsFromArray:beforeControls];
+    [sections addObjectsFromArray:@[
         SGNotedSection(@"Controls", @[choruses,
                                       SGNeedsRestart(SGSwitchRow(@"Lyrics line", @"The words as they are sung, over the progress bar", SGRKeyPlayerLyricLine)),
-                                      SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
-                                      SGNeedsRestart(SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover)),
+                                      SGNeedsRestart(SGFormerly(SGSwitchRow(@"Volume slider", @"Under the controls, for the device that is playing", SGRKeyPlayerVolume), @"Volume")),
+                                      SGNeedsRestart(SGFormerly(SGOptionRow(@"Buttons in the cover's color", @"Like, shuffle, repeat, device and queue", SGRKeyPlayerFollowsCover), @"Follow the cover")),
                                       litDevice,
                                       SGOptionRow(@"Streaming quality", @"Between the times under the progress bar", SGRKeyPlayerQuality),
                                       SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons))],
-                       @"Volume puts a slider under the controls for this iPhone, or the speaker's while Spotify plays on another device. "
-                       @"Follow the cover paints the like, shuffle, repeat, device and queue buttons, and the mini player's device and like, in the color of the song playing. "
-                       @"Color the device button lights it in the accent instead of keeping it with the rest of the row, as Spotify does. "
-                       @"Streaming quality shows nothing while Lossless files is on. "
-                       @"Spotify's icons keeps Spotify's own glyphs in the row under the controls instead of the Music app's."),
-        SGNotedSection(@"Mini player", SGRNowPlayingBarRows(),
-                       @"Apple Music style moves the now playing bar in between two tabs as you scroll down."), nil];
+                       @"Streaming quality shows nothing while Lossless files is on."),
+        onPlayer,
+        SGSection(@"Mini player", SGRNowPlayingBarRows()),
+    ]];
     [sections addObjectsFromArray:more];
     // The background applies at once (SGRPlayerMenuSetBackground).
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:nil];

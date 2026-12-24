@@ -150,20 +150,17 @@ BOOL SGSigningWeekLong(void) {
     return created && expires && [expires timeIntervalSinceDate:created] < 8 * 24 * 60 * 60;
 }
 
-// The row's value has little room, so it is the day; a week-long profile, which runs out at an hour of
-// a day this week, gives the hour under the title.
+// The day; a week-long profile, which runs out at an hour of a day this week, has the hour after it.
 SGModRow *SGSigningExpiryRow(void) {
     NSDate *expires = expiry();
     if (!expires) return nil;
     BOOL week = SGSigningWeekLong();
     NSDateFormatter *day = [NSDateFormatter new];
-    if (week) [day setLocalizedDateFormatFromTemplate:@"EEEMMMd"];   // "Mon, Oct 12"
+    if (week) [day setLocalizedDateFormatFromTemplate:@"EEEMMMdjmm"];   // "Mon, Oct 12 at 2:32 PM"
     else day.dateStyle = NSDateFormatterMediumStyle;                 // "Oct 6, 2027"
     NSString *value = [day stringFromDate:expires];
     SGModRow *row = SGStatRow(@"Signed until", ^NSString *{ return value; });
-    if (week) row.subtitle = [NSString stringWithFormat:SGL(@"At %@. A free Apple ID signs for 7 days."),
-                              [NSDateFormatter localizedStringFromDate:expires dateStyle:NSDateFormatterNoStyle
-                                                             timeStyle:NSDateFormatterShortStyle]];
+    if (week) row.subtitle = @"A free Apple ID signs for 7 days.";
     return row;
 }
 

@@ -63,7 +63,7 @@ static const CFTimeInterval kSettle = 0.8;
 - (CGFloat)heightForWidth:(CGFloat)width {
     if (_fitted == width) return _height;
     _fitted = width;
-    _label.font = SGCappedFont(SGTitleFont(), 22);
+    _label.font = SGCappedFont(SGBoldTitleFont(), 22);
     UIButtonConfiguration *look = _button.configuration;
     look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(@"Restart") attributes:@{NSFontAttributeName: _label.font}];
     look.titleLineBreakMode = NSLineBreakByClipping;

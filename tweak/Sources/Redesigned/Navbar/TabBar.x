@@ -1796,6 +1796,11 @@ BOOL SGRTabBarKeepsMinimized(void) {
            sg_stockBar.window.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular;
 }
 
+// From the side of Spotify's bar to the minimized row: the compact circles are centered where the larger ones stand.
+static CGFloat minimizedInset(void) {
+    return SGRIsMinimizedCircleCompact() ? kPlatterInset + round((kApartItemWidth - kCompactCircleSize) / 2.0) : kPlatterInset;
+}
+
 CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     if (SGRLegacyTabBarOn()) return SGRLegacyTabBarInlineSlot(host, height);
     UIView *stockBar = sg_stockBar;
@@ -1811,7 +1816,7 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     CGRect trail = hasApart ? [apartBar.superview convertRect:apartBar.frame toView:host] : CGRectZero;
     BOOL compact = SGRIsMinimizedCircleCompact();
     CGFloat apartItemW = compact ? kCompactCircleSize : kApartItemWidth;
-    CGFloat inset = compact ? (kPlatterInset + round((kApartItemWidth - kCompactCircleSize) / 2.0)) : kPlatterInset;
+    CGFloat inset = minimizedInset();
     CGFloat gap = compact ? kPlatterGap : SGRGrid;
     CGFloat left = CGRectGetMinX(lead) + inset + apartItemW + gap;
     CGFloat right = hasApart
@@ -1831,6 +1836,14 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
     CGRect inWindow = [host convertRect:slot toView:nil];
     if (slot.size.width < 100 || CGRectGetMaxY(inWindow) > CGRectGetMaxY(bar.window.bounds)) return CGRectNull;
     return slot;
+}
+
+CGRect SGRTabBarMinimizedRow(UIView *host) {
+    if (SGRLegacyTabBarOn()) return SGRLegacyTabBarMinimizedRow(host);
+    CGRect slot = SGRTabBarInlineSlot(host, kApartItemWidth);
+    if (CGRectIsNull(slot) || sg_searchMode) return CGRectNull;
+    CGRect row = CGRectInset([sg_stockBar convertRect:sg_stockBar.bounds toView:host], minimizedInset(), 0);
+    return CGRectMake(CGRectGetMinX(row), CGRectGetMinY(slot), CGRectGetWidth(row), CGRectGetHeight(slot));
 }
 
 // Only the x edges are meant; a bar Spotify has slid away for a page keeps them.

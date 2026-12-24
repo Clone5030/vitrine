@@ -107,7 +107,7 @@ UIImage *SGRLyricsCard(NSArray<NSString *> *lines, NSString *title, NSString *ar
     share.tintColor = SGRAccent();
     UIColor *ink = SGBelowiOS26() ? SGRAccent() : SGRInkOnAccent(SGRAccent());
     for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted)])
-        [share setTitleTextAttributes:@{NSForegroundColorAttributeName: ink, NSFontAttributeName: SGTitleFont()} forState:state.unsignedIntegerValue];
+        [share setTitleTextAttributes:@{NSForegroundColorAttributeName: ink, NSFontAttributeName: SGBoldTitleFont()} forState:state.unsignedIntegerValue];
     share.enabled = _chosen.count > 0;
     self.navigationItem.rightBarButtonItem = share;
     return self;

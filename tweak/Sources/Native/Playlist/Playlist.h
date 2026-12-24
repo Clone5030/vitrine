@@ -14,4 +14,4 @@
 #define SGHidePlaylistFind @"spotifyglass.hide.playlistFind"
 #define SGKeyPlaylistBackdrop @"spotifyglass.playlistBackdrop"
 
-UIViewController *SGPlaylistSettingsPage(void);   // opened from the Home & Library page
+UIViewController *SGPlaylistSettingsPage(void);   // opened from Mod Settings' main page

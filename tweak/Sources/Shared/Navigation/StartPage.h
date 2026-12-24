@@ -14,7 +14,6 @@ void SGStartPageTabsPlaced(void);
 // Run right after the tab was tapped, for a bar that has to look at the open tab again then (TabBarLegacy.x).
 extern void (^SGStartPageOpened)(void);
 
-// The name of the tab picked among those the bar shows, Home's when that tab is not there any more, and the page to
-// pick it on.
-NSString *SGStartPageName(NSArray<NSDictionary *> *shown);
-UIViewController *SGStartPageSettingsPage(NSArray<NSDictionary *> *shown);
+// Ends the Start page row of either look's Tab bar page: a menu of the tabs the bar shows, Home when the tab picked is not
+// there any more, and an ⓘ that says when it counts. `picked` runs after a pick.
+void SGEndWithStartPageMenu(UITableViewCell *cell, NSArray<NSDictionary *> *shown, void (^picked)(void));

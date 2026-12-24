@@ -1,7 +1,7 @@
 // The card is built again for every step, from stack views that follow the widget's SwiftUI stacks one for one
-// (FamilyView, LyricsView, QueueView, PanelView and its pages), at the sizes its text styles have at the default
-// text size: it is a picture of the lock screen, so it does not grow with the page's text. The new card
-// crossfades over the old one. The step timer runs only while the page shows and Spotify is in front.
+// (FamilyView, LyricsView, QueueView, PanelView and its pages), at the sizes its text styles have on this iPhone; the
+// date and the clock keep theirs. The new card crossfades over the old one. The step timer runs only while the page
+// shows and Spotify is in front.
 #import "Core/SGCore.h"
 #import "LiveActivity.h"
 #import "SGLiveActivityPreview.h"
@@ -20,9 +20,23 @@ static UIColor *dim(CGFloat alpha) { return [UIColor colorWithWhite:1 alpha:alph
 static UIColor *sampleTint(void) { return [UIColor colorWithRed:0x54 / 255.0 green:0x2C / 255.0 blue:0x32 / 255.0 alpha:1]; }
 static UIColor *sampleAccent(void) { return [UIColor colorWithRed:0xD7 / 255.0 green:0xB0 / 255.0 blue:0xB5 / 255.0 alpha:1]; }
 
-// The text styles the widget uses, at the default text size.
+// The text styles the widget uses, at the size the iPhone's text size gives them. The widget stops growing at xxxLarge,
+// as the card has 160 points whatever the text size, and so does this.
+static CGFloat styleSize(UIFontTextStyle style) {
+    UIContentSizeCategory category = UIApplication.sharedApplication.preferredContentSizeCategory;
+    if (UIContentSizeCategoryCompareToCategory(category, UIContentSizeCategoryExtraExtraExtraLarge) == NSOrderedDescending)
+        category = UIContentSizeCategoryExtraExtraExtraLarge;
+    UITraitCollection *traits = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:category];
+    return [UIFont preferredFontForTextStyle:style compatibleWithTraitCollection:traits].pointSize;
+}
+#define kHeadline styleSize(UIFontTextStyleHeadline)
+#define kTitle3 styleSize(UIFontTextStyleTitle3)
+#define kTitle2 styleSize(UIFontTextStyleTitle2)
+#define kSubheadline styleSize(UIFontTextStyleSubheadline)
+#define kFootnote styleSize(UIFontTextStyleFootnote)
+#define kCaption styleSize(UIFontTextStyleCaption1)
+#define kCaption2 styleSize(UIFontTextStyleCaption2)
 static UIFont *font(CGFloat size, UIFontWeight weight) { return [UIFont systemFontOfSize:size weight:weight]; }
-static const CGFloat kHeadline = 17, kTitle3 = 20, kTitle2 = 22, kSubheadline = 15, kFootnote = 13, kCaption = 12, kCaption2 = 11;
 
 static NSString *const kTitle = @"Paper Lanterns", *const kArtist = @"The Quiet Harbor";
 static NSString *const kQuietTitle = @"Low Tide (Interlude)";
@@ -79,6 +93,7 @@ static UIImageView *symbol(NSString *name, CGFloat size, UIFontWeight weight, UI
     view.tintColor = color;
     view.contentMode = UIViewContentModeCenter;
     [view setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [view setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     return view;
 }
 
@@ -185,10 +200,13 @@ static UIView *lyricsView(Look look, NSInteger step) {
         UILabel *sung = label(line.line, lineFont(look), UIColor.whiteColor, 2, edge);
         sung.adjustsFontSizeToFitWidth = YES;
         sung.minimumScaleFactor = 0.7;
+        // With large text the three do not fit the card's height: SwiftUI cuts the translation to one line first.
+        [sung setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh + 1 forAxis:UILayoutConstraintAxisVertical];
         NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObject:sung];
         if (look.translation) {
             [views addObject:label(line.translation, font(kSubheadline, UIFontWeightMedium), dim(0.7), 2, edge)];
             views.lastObject.tag = PartTranslation;
+            [views.lastObject setContentCompressionResistancePriority:UILayoutPriorityDefaultHigh - 1 forAxis:UILayoutConstraintAxisVertical];
         }
         [views addObject:label(line.next, font(kSubheadline, UIFontWeightSemibold), dim(0.6), 1, edge)];
         return stack(views, UILayoutConstraintAxisVertical, 4);
@@ -506,6 +524,11 @@ static NSString *stepName(NSInteger view, NSInteger step) {
     __weak SGLiveActivityPreview *weakSelf = self;
     _timer = [NSTimer scheduledTimerWithTimeInterval:kStep repeats:YES block:^(NSTimer *timer) { [weakSelf tick]; }];
     _timer.tolerance = kStep / 10;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (_card && ![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) [self show];
 }
 
 - (void)didMoveToWindow {

@@ -217,7 +217,7 @@ static NSString *summary(void) {
 }
 
 SGModRow *SGSavedTranslationsRow(void) {
-    return SGStatActionRow(@"Saved translations", @"Songs translated on this iPhone or by an AI translator come back translated",
+    SGModRow *row = SGStatActionRow(@"Delete saved translations", @"Songs translated on this iPhone or by an AI translator come back translated",
                            ^NSString *{ return summary(); }, ^{
         if (!files(folder()).count) return;
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved translations?")
@@ -230,4 +230,5 @@ SGModRow *SGSavedTranslationsRow(void) {
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
+    return SGWithStyle(SGFormerly(row, @"Saved translations"), SGActionStyleErase);
 }

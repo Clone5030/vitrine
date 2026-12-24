@@ -198,7 +198,7 @@ UIViewController *SGSingSettingsPage(void);
 #define SGKeySingModel @"spotifyglass.sing.model"
 typedef NS_ENUM(NSInteger, SGSingModelKind) {
     SGSingModelFull,    // separator-ane.mlmodelc, 210 MB: the cleanest separation
-    SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for older iPhones
+    SGSingModelLight,   // separator-light.mlmodelc, 31 MB: Mini-BS-RoFormer-18M's vocals, for chips before the A14
     SGSingModelStems,   // separator-stems.mlmodelc, 22 MB: SCNet's vocals, drums and bass
     SGSingModelCombined,   // the full one, then Instruments on what it leaves: both files, 232 MB
 };

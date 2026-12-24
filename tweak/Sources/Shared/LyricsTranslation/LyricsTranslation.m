@@ -575,7 +575,7 @@ static NSString *requestProblem(NSString *who, NSDictionary *reply, NSInteger st
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"error"]);
     if (error) {
         return error.code == NSURLErrorTimedOut
-            ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout or a faster model in Vitrine settings > API keys.", who]
+            ? [NSString stringWithFormat:@"%@ timed out. Try a longer wait or a faster model in Vitrine settings > API keys.", who]
             : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
@@ -715,7 +715,7 @@ static NSString *machineProblem(const SGAIProvider *p, NSDictionary *reply, NSIn
     NSString *says = string(dig(reply, @[@"error", @"message"])) ?: string(reply[@"message"]);
     BOOL limit = [says localizedCaseInsensitiveContainsString:@"quota"] || [says localizedCaseInsensitiveContainsString:@"limit"];
     if (error) {
-        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer timeout in Vitrine settings > API keys.", who]
+        return error.code == NSURLErrorTimedOut ? [NSString stringWithFormat:@"%@ timed out. Try a longer wait in Vitrine settings > API keys.", who]
                                                 : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
     // DeepL's 456: the plan's characters for the period are spent.
@@ -1496,7 +1496,6 @@ static void askForKey(const SGAIProvider *p) {
     NSString *message = [NSString stringWithFormat:@"%@\n\n%@", SGL(p->keyNote), how];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"%@ API key"), p->name]
                                                                    message:message preferredStyle:UIAlertControllerStyleAlert];
-    alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // over the dark settings, whatever the system's
     __weak UIAlertController *weakAlert = alert;
     OSStatus (^saveServer)(void) = ^OSStatus {
         if (!server) return errSecSuccess;
@@ -1720,7 +1719,6 @@ static void askForModel(const SGAIProvider *p) {
     NSString *example = p->models[1] ?: p->models[0] ?: SGL(@"gpt-6-astra, or a model your server lists");
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SGL(@"%@ model"), p->name]
         message:[NSString stringWithFormat:SGL(@"A model id, such as %@."), example] preferredStyle:UIAlertControllerStyleAlert];
-    alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     __weak UIAlertController *weakAlert = alert;
     UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         NSString *modelID = modelIDIn(weakAlert.textFields.firstObject.text, p);
@@ -1776,7 +1774,7 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
     return [names arrayByAddingObject:@"Other…"];
 }
 
-// The prompt in a sheet: the checkmark stores it, Default puts Vitrine's back in the field. Stored equal to the
+// The prompt in a sheet: the checkmark stores it, Reset to default in the ⋯ menu puts Vitrine's back in the field. Stored equal to the
 // default, or empty, it is removed, so a later change to the default reaches it.
 @interface SGPromptEditor : UIViewController
 - (instancetype)initWithBatch:(BOOL)batch;
@@ -1796,7 +1794,7 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(_batch ? @"Batch prompt" : @"Translation prompt");
-    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.view.backgroundColor = SGOnGlassSheet(self) ? UIColor.clearColor : UIColor.systemGroupedBackgroundColor;
     _text = [UITextView new];
     _text.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     _text.adjustsFontForContentSizeCategory = YES;
@@ -1814,7 +1812,7 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
                          @"told the shape of its answer, and the song's lines follow as a JSON array.");
     note.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     note.adjustsFontForContentSizeCategory = YES;
-    note.textColor = UIColor.secondaryLabelColor;
+    note.textColor = [UIColor colorWithWhite:1 alpha:0.85];   // the sheet is dark, and secondary gray fades into its glass
     note.numberOfLines = 0;
     note.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:note];
@@ -1829,18 +1827,20 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
         [_text.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
     ]];
     UIBarButtonItem *close = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(close)];
-    self.navigationItem.leftBarButtonItems = _batch ? @[close] : @[close, [self styleItem]];
+    self.navigationItem.leftBarButtonItem = close;
     // Plain: Spotify's white tint fills a Done item's glass and hides its glyph.
     UIBarButtonItem *done = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"checkmark"] style:UIBarButtonItemStylePlain target:self action:@selector(save)];
     done.accessibilityLabel = SGL(@"Save");
-    UIBarButtonItem *reset = [[UIBarButtonItem alloc] initWithTitle:SGL(@"Default") style:UIBarButtonItemStylePlain target:self action:@selector(reset)];
-    self.navigationItem.rightBarButtonItems = @[done, reset];
+    // One menu beside it: two words more in the bar would leave the title no room.
+    self.navigationItem.rightBarButtonItems = @[done, [self moreItem]];
 }
 
-// The song prompt's styles, each filling the field with its text for the user to save or edit further. Built
-// as the menu opens, so the style the field reads as now is the one checked.
-- (UIBarButtonItem *)styleItem {
+// Reset to default and, for the song prompt, its styles, each filling the field with its text for the user to save or
+// edit further. Built as the menu opens, so the style the field reads as now is the one checked.
+- (UIBarButtonItem *)moreItem {
     __weak SGPromptEditor *weakSelf = self;
+    UIAction *reset = [UIAction actionWithTitle:SGL(@"Reset to default") image:[UIImage systemImageNamed:@"arrow.counterclockwise"] identifier:nil
+                                        handler:^(UIAction *action) { [weakSelf reset]; }];
     UIDeferredMenuElement *styles = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
         SGPromptEditor *editor = weakSelf;
         if (!editor) {
@@ -1860,7 +1860,10 @@ static NSArray<NSString *> *modelMenu(const SGAIProvider *p) {
         }
         completion(items);
     }];
-    return [[UIBarButtonItem alloc] initWithTitle:SGL(@"Style") menu:[UIMenu menuWithChildren:@[styles]]];
+    UIMenu *style = [UIMenu menuWithTitle:SGL(@"Style") image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[styles]];
+    UIBarButtonItem *more = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis"] menu:[UIMenu menuWithChildren:_batch ? @[reset] : @[style, reset]]];
+    more.accessibilityLabel = SGL(@"More");
+    return more;
 }
 
 - (void)close {
@@ -1923,10 +1926,10 @@ static SGModRow *modelRow(const SGAIProvider *p) {
 }
 
 static SGModRow *keyRow(const SGAIProvider *p) {
-    return SGStatActionRow(p->name, nil, ^NSString *{
-        if (!storedSecret(p, kKeyAccount)) return @"Off";
-        return isOpenAI(p) && !serverHost() ? @"Server not usable" : @"Set";
-    }, ^{ askForKey(p); });
+    return SGWithStyle(SGStatActionRow(p->name, isOpenAI(p) ? @"Any server that speaks OpenAI's API" : nil, ^NSString *{
+        if (!storedSecret(p, kKeyAccount)) return @"Add key";
+        return isOpenAI(p) && !serverHost() ? @"Server not usable" : @"Key saved";
+    }, ^{ askForKey(p); }), SGActionStyleEdit);
 }
 
 static SGModRow *thinkingRow(void) {
@@ -1945,13 +1948,13 @@ SGModRow *SGAITimeoutRow(void) {
     NSArray<NSNumber *> *timeoutSeconds = @[@30, @60, @90, @(kDefaultAITimeout), @180, @240, @300];
     NSMutableArray<NSString *> *timeouts = [NSMutableArray array];
     for (NSNumber *seconds in timeoutSeconds) [timeouts addObject:[NSString stringWithFormat:@"%@ s", seconds]];
-    return SGMenuRow(@"Timeout", timeouts, ^NSString *{
+    return SGFormerly(SGMenuRow(@"Wait for an answer", timeouts, ^NSString *{
         return [NSString stringWithFormat:@"%ld s", (long)aiTimeout()];
     }, ^(NSInteger index) {
         NSInteger seconds = timeoutSeconds[index].integerValue;
         if (seconds == kDefaultAITimeout) [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyAITimeout];
         else [NSUserDefaults.standardUserDefaults setInteger:seconds forKey:SGKeyAITimeout];
-    });
+    }), @"Timeout");
 }
 
 NSArray<SGModSection *> *SGAIKeySections(BOOL translators) {
@@ -1970,6 +1973,22 @@ NSArray<SGModSection *> *SGAIKeySections(BOOL translators) {
     return sections;
 }
 
+// At half height, on glass, to read; a drag or the keyboard brings the whole height to write in.
+static void presentPromptEditor(UINavigationController *nav) {
+    nav.modalPresentationStyle = UIModalPresentationPageSheet;
+    SGPresentDark(nav);
+    SGGlassSheet(nav);
+    UISheetPresentationController *sheet = nav.sheetPresentationController;
+    sheet.detents = @[UISheetPresentationControllerDetent.mediumDetent, UISheetPresentationControllerDetent.largeDetent];
+    sheet.prefersGrabberVisible = YES;
+    [SGTopController() presentViewController:nav animated:YES completion:nil];
+}
+
+static BOOL anyKey(void) {
+    for (NSUInteger i = 0; i < kProviderCount; i++) if (storedSecret(&kProviders[i], kKeyAccount)) return YES;
+    return NO;
+}
+
 NSArray<SGModRow *> *SGAITranslatorRows(void) {
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSUInteger i = 0; i < kProviderCount; i++) [names addObject:kProviders[i].name];
@@ -1984,11 +2003,10 @@ NSArray<SGModRow *> *SGAITranslatorRows(void) {
     SGModRow *prompt = SGStatActionRow(@"Translation prompt", @"What the AI translator is told to do with a song's lines",
                                        ^NSString *{ return storedString(SGKeyAIPrompt) ? @"Edited" : @"Default"; }, ^{
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[SGPromptEditor new]];
-        nav.modalPresentationStyle = UIModalPresentationPageSheet;
-        SGPresentDark(nav);
-        [SGTopController() presentViewController:nav animated:YES completion:nil];
+        presentPromptEditor(nav);
     });
     prompt.visible = aiChosen;
+    prompt.actionStyle = SGActionStyleEdit;
     NSArray<NSNumber *> *batchSizes = @[@10, @20, @30, @40, @50, @0];
     NSArray<NSString *> *batchSizeOptions = @[@"10 songs", @"20 songs", @"30 songs", @"40 songs", @"50 songs", @"All at once"];
     SGModRow *batchSizeRow = SGMenuRow(@"Songs per batch", batchSizeOptions, ^NSString *{
@@ -2004,11 +2022,14 @@ NSArray<SGModRow *> *SGAITranslatorRows(void) {
     SGModRow *batchPromptRow = SGStatActionRow(@"Batch prompt", @"Prompt used when translating multiple songs at once",
                                                ^NSString *{ return storedString(SGKeyLyricsBatchPrompt) ? @"Edited" : @"Default"; }, ^{
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[[SGPromptEditor alloc] initWithBatch:YES]];
-        nav.modalPresentationStyle = UIModalPresentationPageSheet;
-        SGPresentDark(nav);
-        [SGTopController() presentViewController:nav animated:YES completion:nil];
+        presentPromptEditor(nav);
     });
     batchPromptRow.visible = aiChosen;
+    batchPromptRow.actionStyle = SGActionStyleEdit;
     SGModRow *skipSavedRow = SGSwitchRow(@"Skip saved translations", @"Skip songs that already have a saved translation", SGKeyLyricsBatchSkipSaved);
-    return @[provider, prompt, batchSizeRow, batchPromptRow, skipSavedRow];
+    NSArray<SGModRow *> *keyed = @[provider, prompt, batchSizeRow, batchPromptRow];
+    // Any key will do: with one, a translator that has it can be picked.
+    for (SGModRow *row in keyed) row.lacks = ^BOOL { return !anyKey(); };
+    // The iPhone's own translators need no key, and they skip saved songs too.
+    return [keyed arrayByAddingObject:skipSavedRow];
 }

@@ -1,4 +1,5 @@
 // Labs: Spotify's flags for features it built and did not ship; every row forces one flag.
+#import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Flags.h"
 
@@ -21,13 +22,13 @@ NSArray<SGModSection *> *SGKnownFlags(NSArray<SGModSection *> *sections) {
 
 static UIViewController *martiniPage(void) {
     return [[SGModPage alloc] initWithTitle:@"AI Chat (Martini)" intro:SGRestartNote sections:SGKnownFlags(@[
-        SGSection(@"On Home", @[
+        SGNotedSection(@"On Home", @[
             SGFlagRow(@"Chat entry point", @"ios-home-evopage-impl.interactive_entrypoint_enabled"),
             SGFlagRow(@"Martini behind it", @"ios-home-evopage-impl.interactive_entrypoint_martini_enabled"),
             SGFlagRow(@"Floating chat", @"ios-home-evopage-impl.interactive_entrypoint_floating_chat_enabled"),
             SGFlagRow(@"Microphone", @"ios-home-evopage-impl.interactive_entrypoint_mic_enabled"),
             SGFlagRow(@"Glowing pill", @"ios-home-evopage-impl.interactive_entrypoint_pill_glow_enabled"),
-        ]),
+        ], SGRedesignedUIStored() ? @"The chat button on Home is always off in Redesigned UI." : nil),
         SGSection(@"The chat", @[
             SGFlagRow(@"Intent pills", @"ios-martini-floatingchat-impl.intent_pills_enabled"),
             SGFlagRow(@"Thinking states", @"ios-martini-floatingchat-impl.thinking_states_enabled"),
@@ -52,7 +53,7 @@ UIViewController *SGLabsPage(void) {
             SGFlagRow(@"Progress bar", @"ios-widgets-widgetremoteconfig-impl.progress_bar_enabled"),
         ]),
         SGNotedSection(@"Sleep timer", @[
-            SGFlagRow(@"Fade out", @"ios-feature-sleeptimer.enable_fade_out"),
+            SGFormerly(SGFlagRow(@"Spotify's own fade out", @"ios-feature-sleeptimer.enable_fade_out"), @"Fade out"),
             SGFlagRow(@"One minute option", @"ios-feature-sleeptimer.enable_one_minute_option"),
             SGFlagRow(@"Options sheet", @"ios-feature-sleeptimer.use_options_sheet"),
         ], @"Options sheet is always on in Redesigned UI."),
@@ -68,8 +69,8 @@ UIViewController *SGLabsPage(void) {
 }
 
 SGModSection *SGDJLabsSection(void) {
-    return SGKnownFlags(@[SGSection(@"Labs", @[
-        SGFlagRow(@"Auto mix", @"ios-playlistcuration-mats.auto_mix_enabled_for_dj"),
-        SGFlagRow(@"Auto mix in the context menu", @"ios-playlistcuration-mats.dj_auto_mix_context_menu_enabled"),
-    ])]).firstObject;
+    return SGKnownFlags(@[SGNotedSection(@"Spotify's own", @[
+        SGFormerly(SGFlagRow(@"Spotify's auto mix in DJ", @"ios-playlistcuration-mats.auto_mix_enabled_for_dj"), @"Auto mix"),
+        SGFormerly(SGFlagRow(@"Spotify's auto mix in the ⋯ menu", @"ios-playlistcuration-mats.dj_auto_mix_context_menu_enabled"), @"Auto mix in the context menu"),
+    ], @"On forces this feature on. Off lets Spotify decide.")]).firstObject;
 }

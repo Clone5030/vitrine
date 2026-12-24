@@ -214,7 +214,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     UIListContentConfiguration *content = UIListContentConfiguration.cellConfiguration;
     content.text = title;
-    content.textProperties.color = enabled ? color ?: SGGreen() : UIColor.tertiaryLabelColor;
+    content.textProperties.color = enabled ? color ?: SGAccentMark() : UIColor.tertiaryLabelColor;
     cell.contentConfiguration = content;
     cell.selectionStyle = enabled ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     cell.accessibilityTraits = UIAccessibilityTraitButton | (enabled ? 0 : UIAccessibilityTraitNotEnabled);
@@ -386,8 +386,8 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"SponsorBlock";
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
-                                                                                          target:self action:@selector(close)];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
+                                                                                         target:self action:@selector(close)];
     _episode = playingEpisode();
     _episodeTitle = SGPlayerState().track.trackTitle;
     _duration = SGSponsorBlockSkipper.sharedSkipper.episodeDuration;
@@ -556,7 +556,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         configuration.background.cornerRadius = 0;
     }
     UIButton *button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
-    button.tintColor = SGGreen();   // Spotify gives every UIButton its own green
+    button.tintColor = SGAccentMark();   // Spotify gives every UIButton its own green
     button.menu = [UIMenu menuWithChildren:actions];
     button.showsMenuAsPrimaryAction = YES;
     button.accessibilityLabel = label;
@@ -591,7 +591,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     [self showTime:time title:title on:cell];
 
     UIButton *now = [UIButton buttonWithConfiguration:UIButtonConfiguration.tintedButtonConfiguration primaryAction:nil];
-    now.tintColor = SGGreen();
+    now.tintColor = SGAccentMark();
     [now setTitle:SGL(@"Now") forState:UIControlStateNormal];
     now.enabled = self.live;
     now.accessibilityLabel = start ? SGL(@"Set start to now") : SGL(@"Set end to now");

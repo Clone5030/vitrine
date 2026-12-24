@@ -33,6 +33,8 @@ void SGRegisterFlagForcer(BOOL beatsOverride, SGFlagForcer atLaunch, SGFlagForce
 UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) { return nil; }
+SGModRow *SGFormerly(SGModRow *row, NSString *name) { return row; }
+SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { return row; }
 void SGLyricsCacheUseFolder(NSURL *folder);
 static NSMutableArray<NSString *> *sg_forgotten;
 void SGMusixmatchForget(NSString *trackID) { [sg_forgotten addObject:trackID]; }

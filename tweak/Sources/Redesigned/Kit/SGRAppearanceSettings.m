@@ -15,30 +15,32 @@ static SGModRow *legacyGlassRow(void) {
     if (SGLegacyGlassAvailable()) {
         NSString *subtitle = [NSString stringWithFormat:SGL(@"An approximation of iOS 26's glass for the navbar and round buttons, on iOS %@."),
                               UIDevice.currentDevice.systemVersion];
-        SGModRow *row = SGOptionRow(@"Legacy Liquid Glass", subtitle, SGKeyLegacyGlass);
+        SGModRow *row = SGFormerly(SGOptionRow(@"Liquid Glass", subtitle, SGKeyLegacyGlass), @"Legacy Liquid Glass");
         row.subtitleTranslated = YES;
         // Every pane is made one way or the other at launch (SGUseLegacyGlass), so a change waits for the restart.
         return SGWithSymbol(SGNeedsRestart(row), @"cube.transparent");
     }
     NSString *reason = [NSString stringWithFormat:SGL(@"This phone (iOS %@) doesn't have the private APIs it leans on, so glass panes stay a plain blur."), UIDevice.currentDevice.systemVersion];
-    SGModRow *row = SGStatActionRow(@"Legacy Liquid Glass", nil, ^NSString *{ return @"Unavailable"; }, ^{
-        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Legacy Liquid Glass") message:reason preferredStyle:UIAlertControllerStyleAlert];
+    SGModRow *row = SGStatActionRow(@"Liquid Glass", nil, ^NSString *{ return @"Unavailable"; }, ^{
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Liquid Glass") message:reason preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
-    return SGWithSymbol(row, @"cube.transparent");
+    return SGWithStyle(SGWithSymbol(SGFormerly(row, @"Legacy Liquid Glass"), @"cube.transparent"), SGActionStylePlain);
 }
 
 // Full bleed covers (SGRHeaderInfo.h) as the two looks it chooses between: index 0 is off, the square cover.
 static SGModRow *coverRow(void) {
-    SGModRow *row = SGPictureRow(@"Cover", @[@"Square", @"Full width"], ^NSInteger { return SGEnabled(SGRKeyFullBleedCovers); },
+    SGModRow *row = SGPictureRow(@"Album and playlist covers", @[@"Square", @"Full width"], ^NSInteger { return SGEnabled(SGRKeyFullBleedCovers); },
                                  ^(NSInteger index) { SGSetEnabled(SGRKeyFullBleedCovers, index == 1); },
                                  ^UIImage *(NSInteger index, CGSize size) {
         return SGRMiniatureImage(index == 1 ? SGRMiniatureFullCover : SGRMiniatureSquareCover, size);
     });
+    row.pictureSize = CGSizeMake(72, 96);
+    row.picturesLead = YES;
     row.subtitle = @"An animated cover still fills the top";
-    row.searchTerms = @[@"Full bleed covers"];   // the setting's name while it was a switch
+    row.searchTerms = @[@"Cover", @"Full bleed covers"];   // its names before
     return row;
 }
 

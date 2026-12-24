@@ -2,7 +2,7 @@
 // Tour.m and WhatsNew.m as the tweak builds them, the notes being a CHANGELOG.md section build.sh wrote.
 //
 //   tour        the tour, as on a first launch (the default)
-//   old         the tour as below iOS 26: the redesign card untested, Legacy picked
+//   old         the tour as below iOS 26: the redesign card untested, Spotify's look picked
 //   whatsnew    the What's new sheet
 //   pick        taps the other look's card three seconds in, to see the note change
 //   environment loads a stand-in EeveeSpotify.dylib and runs the install check (the harness's own

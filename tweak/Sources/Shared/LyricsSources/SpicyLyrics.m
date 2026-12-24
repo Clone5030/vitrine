@@ -537,6 +537,6 @@ static void askForKey(NSString *problem) {
 }
 
 SGModRow *SGSpicyLyricsKeyRow(void) {
-    return SGStatActionRow(@"Spicy Lyrics key", @"Community word syncs, with your own key",
-                           ^NSString *{ return !SGSpicyLyricsKeySet() ? @"Off" : sg_refused ? @"Rejected" : @"Set"; }, ^{ askForKey(nil); });
+    return SGWithStyle(SGStatActionRow(@"Spicy Lyrics key", @"Community word syncs, with your own key",
+                           ^NSString *{ return !SGSpicyLyricsKeySet() ? @"Add key" : sg_refused ? @"Rejected" : @"Key saved"; }, ^{ askForKey(nil); }), SGActionStyleEdit);
 }

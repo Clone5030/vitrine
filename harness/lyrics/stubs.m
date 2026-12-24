@@ -142,7 +142,7 @@ NSString *SGURIString(id uri) { return nil; }
 UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity) { return nil; }
 // lyrics-page links the real Settings/ framework, which has these.
 #ifndef SG_HARNESS_SETTINGS
-id SGChoiceRow(NSString *title, NSString *subtitle, NSString *key, NSArray *choices, NSInteger fallback) { return nil; }
+id SGPickRow(NSString *title, NSString *subtitle, NSString *key, NSArray *choices, NSInteger fallback) { return nil; }
 UIViewController *SGTopController(void) {
     UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
     UIViewController *top = scene.windows.firstObject.rootViewController;

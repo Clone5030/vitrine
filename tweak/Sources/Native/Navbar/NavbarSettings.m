@@ -85,7 +85,7 @@ static void appendTab(NSDictionary *tab) {
 
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = SGL(@"Split Tabs");
+    self.title = SGL(@"Split tabs");
     return self;
 }
 
@@ -131,7 +131,7 @@ static void appendTab(NSDictionary *tab) {
     NSString *where = SGL([entry[SGNavbarHidden] boolValue] ? @"Hidden" : apart ? @"Apart, on the right" : @"With the others");
     SGFillCell(cell, entry[SGNavbarTitle], where, nil, nil);
     UISwitch *toggle = [UISwitch new];
-    toggle.onTintColor = SGGreen();
+    toggle.onTintColor = SGAccentFill();
     toggle.on = apart;
     toggle.tag = path.row;
     [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
@@ -167,7 +167,6 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 
 @implementation SGNavbarPage {
     NSMutableArray<NSMutableDictionary *> *_entries;
-    UIView *_intro;
 }
 
 - (instancetype)init {
@@ -180,8 +179,6 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     [super viewDidLoad];
     self.tableView.allowsSelectionDuringEditing = YES;
     self.tableView.editing = YES;
-    _intro = SGNote(@"Drag to reorder, tap to show or hide.");
-    self.tableView.tableHeaderView = _intro;
     _entries = navbarEntries();
 }
 
@@ -196,14 +193,13 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     [self reload];
 }
 
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    SGFitNote(self.tableView, _intro, 24, 0);
-}
-
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGInsetForBars(self.tableView);
+}
+
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    return section == SGNavbarSectionTabs ? SGSectionFooter(table, SGL(@"Drag to reorder, tap to show or hide.")) : nil;
 }
 
 - (void)save {
@@ -238,16 +234,16 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    return CGFLOAT_MIN;
+    return section == SGNavbarSectionTabs ? SGSectionFooterHeight(table, SGL(@"Drag to reorder, tap to show or hide.")) : CGFLOAT_MIN;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
         case SGNavbarSectionSwitch: {
-            SGFillCell(cell, SGL(@"Custom navbar"), nil, nil, nil);
+            SGFillCell(cell, SGL(@"Custom tab bar"), nil, nil, nil);
             UISwitch *toggle = [UISwitch new];
-            toggle.onTintColor = SGGreen();
+            toggle.onTintColor = SGAccentFill();
             toggle.on = SGEnabled(SGKeyNavbar);
             [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
@@ -259,21 +255,32 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             NSString *uri = entry[SGNavbarURI];
             SGFillCell(cell, entry[SGNavbarTitle], hidden ? SGL(@"Hidden") : (uri ?: SGL(@"Spotify's own tab")),
                      hidden ? SGGrey() : nil, hidden ? @"eye.slash" : @"eye");
+            // The eye is wider than the other rows' symbols.
+            UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+            content.imageProperties.reservedLayoutSize = CGSizeMake(26, 0);
+            content.imageToTextPadding = 12;
+            cell.contentConfiguration = content;
+            SGSeparatorFrom(cell, 16 + 26 + 12);
             break;
         }
         case SGNavbarSectionAdd:
-            SGFillCell(cell, SGL(@"Add a tab…"), nil, nil, @"plus");
+            SGFillCell(cell, SGL(@"Add a tab"), nil, SGAccentMark(), nil);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
         case SGNavbarSectionSplit:
-            if (path.row == 1) SGFillCell(cell, SGL(@"Start page"), SGStartPageName(SGNavbarShownTabs()), nil, @"house");
-            else if (path.row == 2) SGFillCell(cell, SGL(@"Double tap and hold"), SGL(@"On the tabs and the now playing bar"), nil, @"hand.tap");
-            else SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, @"rectangle.split.2x1");
-            cell.accessoryView = SGSymbolView(@"chevron.right", 13, UIImageSymbolWeightSemibold, 16);
+            if (path.row == 1) SGFillCell(cell, SGL(@"Start page"), nil, nil, nil);
+            else if (path.row == 2) SGFillCell(cell, SGL(@"Double tap and hold"), SGL(@"On the tabs and the mini player"), nil, nil);
+            else SGFillCell(cell, SGL(@"Split tabs"), SGL(@"Place chosen tabs apart on the right"), nil, nil);
+            if (path.row == 1) {
+                __weak typeof(self) weakSelf = self;
+                SGEndWithStartPageMenu(cell, SGNavbarShownTabs(), ^{ [weakSelf.tableView reloadData]; });
+                break;
+            }
+            cell.accessoryView = SGChevronView();
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
         default:
-            SGFillCell(cell, SGL(@"Use Spotify's order"), nil, nil, @"arrow.uturn.backward");
+            SGFillCell(cell, SGL(@"Use Spotify's tabs"), nil, SGRed(), nil);
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
     }
@@ -292,6 +299,11 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 - (UITableViewCellEditingStyle)tableView:(UITableView *)table editingStyleForRowAtIndexPath:(NSIndexPath *)path {
     if (path.section != SGNavbarSectionTabs) return UITableViewCellEditingStyleNone;
     return _entries[(NSUInteger)path.row][SGNavbarURI] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone;
+}
+
+// Room at the left only for the minus of a tab that can go.
+- (BOOL)tableView:(UITableView *)table shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)path {
+    return [self tableView:table editingStyleForRowAtIndexPath:path] == UITableViewCellEditingStyleDelete;
 }
 
 - (NSIndexPath *)tableView:(UITableView *)table targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)from toProposedIndexPath:(NSIndexPath *)to {
@@ -326,8 +338,8 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             [weakSelf reload];
         });
     } else if (path.section == SGNavbarSectionSplit) {
+        if (path.row == 1) return;
         [self.navigationController pushViewController:path.row == 0 ? [SGSplitTabsPage new]
-                : path.row == 1 ? SGStartPageSettingsPage(SGNavbarShownTabs())
                 : SGTapActionsSettingsPage(SGNavbarShownTabs(), ^{ SGRefreshTabBar(); }) animated:YES];
     } else if (path.section == SGNavbarSectionReset) {
         [self reset];
@@ -340,7 +352,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 }
 
 - (void)reset {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Use Spotify's order")
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Use Spotify's tabs")
                                                                   message:SGL(@"Every tab of Spotify's comes back where Spotify put it, the tabs you added go, and no tab is split apart.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

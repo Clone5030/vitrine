@@ -46,6 +46,7 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     SGModRow *status = SGStatActionRow(@"Status", nil, ^NSString *{ return SGStageStatusText(); }, ^{
         SGShowNotice(page, SGL(@"Stage"), SGStageStatusDetail() ?: SGStageStatusText());
     });
+    SGWithStyle(status, SGActionStylePlain);
     status.visible = ^BOOL {
         SGSingState state = SGStageCurrentState();
         return state != SGSingStateOff && state != SGSingStateSinging;
@@ -82,9 +83,11 @@ UIViewController *SGStageSettingsPage(BOOL linksToKaraoke) {
     };
     SGModRow *width = numberRow(@"Stereo width", SGKeyStageWidth, 0, 200, 5, ^NSString *(double value) { return percent(value); });
     width.neutral = @100;
+    SGModRow *echo = numberRow(@"Echo", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); });
+    echo.neutral = @25;   // where it stands until moved (Sing.x)
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGNotedSection(nil, @[on, status, venue,
-            numberRow(@"Echo", SGKeyStageRoom, 0, 100, 5, ^NSString *(double value) { return percent(value); }),
+            echo,
             width,
         ], @"Best with headphones. Uses more battery and can warm the iPhone."),
         SGNotedSection(nil, @[head, front],

@@ -94,11 +94,11 @@ static UIViewController *plainScreen(void) {
                   forKey:@"spotifyglass.update.releases"];
         [store setDouble:NSDate.date.timeIntervalSince1970 forKey:@"spotifyglass.update.checked"];
         NSString *newer = SGUpdateVersion(), *status = SGUpdateStatus();
-        if (beta ? ![newer isEqualToString:@"1.1.0-beta.2"] : (newer != nil || ![status isEqualToString:@"up to date"])) {
+        if (beta ? ![newer isEqualToString:@"1.1.0-beta.2"] : (newer != nil || ![status isEqualToString:@"Up to date"])) {
             wrong++; NSLog(@"[harness] releases: WRONG the stored list reads %@ (%@)", newer, status);
         }
         [store setObject:@[] forKey:@"spotifyglass.update.releases"];
-        if (![SGUpdateStatus() isEqualToString:@"up to date"]) { wrong++; NSLog(@"[harness] releases: WRONG an empty check reads %@", SGUpdateStatus()); }
+        if (![SGUpdateStatus() isEqualToString:@"Up to date"]) { wrong++; NSLog(@"[harness] releases: WRONG an empty check reads %@", SGUpdateStatus()); }
         if (SGUpdateIncludesBetas() != beta) { wrong++; NSLog(@"[harness] releases: WRONG Include betas starts %d", SGUpdateIncludesBetas()); }
 
         // Include betas switched the other way from the build's default: the reply keeps what the other

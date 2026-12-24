@@ -39,9 +39,8 @@ static UIView *separator(void) {
     void (^_changed)(void);
     UISegmentedControl *_models;
     NSString *_name;
-    UIFont *_titleFont;         // the segments'
     UILabel *_summary, *_quality, *_word, *_status;
-    UIStackView *_qualityTitle, *_footer;
+    UIStackView *_card, *_qualityTitle, *_footer;
     UIView *_meter, *_removeLine, *_othersLine;
     NSArray<UIView *> *_pips;
     UIProgressView *_progress;
@@ -60,7 +59,6 @@ static UIView *separator(void) {
     NSMutableArray<NSString *> *items = [NSMutableArray array];
     for (NSString *title in titles) [items addObject:SGL(title)];
     _models = [[UISegmentedControl alloc] initWithItems:items];
-    _models.apportionsSegmentWidthsByContent = YES;
     _models.accessibilityLabel = _name;
     [_models addTarget:self action:@selector(chose) forControlEvents:UIControlEventValueChanged];
     [_models.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
@@ -101,9 +99,8 @@ static UIView *separator(void) {
     _remove = [self redButton:@selector(removeTapped)];
     _others = [self redButton:@selector(removeOthersTapped)];
 
-    UIStackView *card = stack(UILayoutConstraintAxisVertical, 12, @[_summary, _meter, _progress, _footer, _removeLine, _remove, _othersLine, _others]);
+    UIStackView *card = _card = stack(UILayoutConstraintAxisVertical, 12, @[_summary, _meter, _progress, _footer, _removeLine, _remove, _othersLine, _others]);
     card.layoutMarginsRelativeArrangement = YES;
-    card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 16, 12, 16);
     // The separators sit against the 44pt buttons under them.
     [card setCustomSpacing:4 afterView:_removeLine];
     [card setCustomSpacing:4 afterView:_remove];
@@ -219,14 +216,14 @@ static UIView *separator(void) {
     _shape = shape;
 
     _models.selectedSegmentIndex = model;
-    [self fitTitles];
+    SGFitSegments(_models, self.contentView.bounds.size.width);
 
     _summary.text = [self summaryOf:model];
     NSInteger steps = [self stepsOf:model];
     _word.text = [self wordOf:model];
     _meter.accessibilityValue = _word.text;
     [_pips enumerateObjectsUsingBlock:^(UIView *pip, NSUInteger i, BOOL *stop) {
-        pip.backgroundColor = (NSInteger)i < steps ? SGGreen() : emptyTrack();
+        pip.backgroundColor = (NSInteger)i < steps ? SGAccentFill() : emptyTrack();
     }];
 
     for (UILabel *each in @[_summary, _quality, _word]) each.font = font;
@@ -239,12 +236,12 @@ static UIView *separator(void) {
     _footer.alignment = large ? UIStackViewAlignmentLeading : UIStackViewAlignmentCenter;
 
     _progress.hidden = state != SGModelDownloading;
-    _progress.progressTintColor = SGGreen();
+    _progress.progressTintColor = SGAccentFill();
     [_progress setProgress:progress animated:!UIAccessibilityIsReduceMotionEnabled() && progress > _progress.progress];
 
     BOOL done = state == SGModelReady;
     UIButtonConfiguration *look = done ? [UIButtonConfiguration plainButtonConfiguration] : [UIButtonConfiguration filledButtonConfiguration];
-    look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(title) attributes:@{NSFontAttributeName: font}];
+    look.attributedTitle = [[NSAttributedString alloc] initWithString:SGL(title) attributes:@{NSFontAttributeName: done ? font : SGBoldTitleFont()}];
     look.image = [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithFont:font scale:UIImageSymbolScaleSmall]];
     look.imagePadding = 6;
     look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
@@ -257,6 +254,8 @@ static UIView *separator(void) {
 
     _remove.hidden = _removeLine.hidden = !removable;
     _others.hidden = _othersLine.hidden = others <= 0;
+    // Under a red button as over it, so its row is as tall as the page's others.
+    _card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 16, removable || others > 0 ? 4 : 12, 16);
     [self title:self.removeName on:_remove];
     [self title:[NSString stringWithFormat:@"%@ · %@", self.othersName, SGModelBytes(others)] on:_others];
 
@@ -265,22 +264,9 @@ static UIView *separator(void) {
     else [self invalidateIntrinsicContentSize];
 }
 
-// Capped, and smaller where the names do not fit side by side: a segment does not wrap, and VoiceOver and the large
-// content viewer read it whole.
-- (void)fitTitles {
-    static const CGFloat kSmallest = 11, kPadding = 20;   // a segment's own, both sides
-    UIFont *font = SGCappedFont(SGTitleFont(), 17);
-    CGFloat width = 0, room = self.contentView.bounds.size.width - kPadding * _models.numberOfSegments;
-    for (NSUInteger i = 0; i < _models.numberOfSegments; i++) width += [[_models titleForSegmentAtIndex:i] sizeWithAttributes:@{NSFontAttributeName: font}].width;
-    if (room > 0 && width > room) font = [font fontWithSize:fmax(kSmallest, floor(font.pointSize * room / width))];
-    if ([font isEqual:_titleFont]) return;
-    _titleFont = font;
-    [_models setTitleTextAttributes:@{NSFontAttributeName: font} forState:UIControlStateNormal];
-}
-
 - (void)layoutSubviews {
     [super layoutSubviews];
-    [self fitTitles];
+    SGFitSegments(_models, self.contentView.bounds.size.width);
 }
 
 - (void)title:(NSString *)title on:(UIButton *)button {

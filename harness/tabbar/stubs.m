@@ -93,6 +93,7 @@ BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *view)) { return NO; }
 // The rest of the legacy bar, reached only behind SGRLegacyTabBarOn().
 BOOL SGRLegacyNowPlayingHeld(void) { return NO; }
 CGRect SGRLegacyTabBarGlassRow(UIView *host) { return CGRectNull; }
+CGRect SGRLegacyTabBarMinimizedRow(UIView *host) { return CGRectNull; }
 CGRect SGRLegacyTabBarExpandedGlassRow(UIView *host) { return CGRectNull; }
 BOOL SGRLegacyTabBarSearchMode(void) { return NO; }
 UIView *SGRLegacyBrowseSearchField(void) { return nil; }

@@ -370,7 +370,6 @@ static void showBatchErrorAlert(NSString *error) {
         NSString *title = SGLyricsErrorTitle(error);
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                        message:error preferredStyle:UIAlertControllerStyleAlert];
-        SGPresentDark(alert);
         if ([error hasPrefix:@"Download "]) {
             [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
             UIAlertAction *open = [UIAlertAction actionWithTitle:@"Open Settings" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
@@ -386,6 +385,7 @@ static void showBatchErrorAlert(NSString *error) {
             [alert addAction:open];
             alert.preferredAction = open;
         }
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
 }

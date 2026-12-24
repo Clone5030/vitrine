@@ -101,7 +101,7 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
 
 #pragma mark - shuffle and repeat
 
-// Each switched on under Hide on the player (SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat), read at launch. By
+// Each switched off under On the player (SGRKeyPlayerHideShuffle, SGRKeyPlayerHideRepeat), read at launch. By
 // alpha in their slots (with both gone, previous and next spread over them: spreadControls): the row is Spotify's
 // stack of five, and setting `hidden` in an Encore stack crashes. Kept by SGRSuppress, since Spotify's state render
 // sets a button's alpha back to 1 when shuffle or repeat changes.

@@ -36,11 +36,6 @@ static NSInteger hex(NSString *text) {
     return [text isEqualToString:@"-1"] ? -1 : (NSInteger)strtol(text.UTF8String, NULL, 16);
 }
 
-static SGModRow *thumbed(SGModRow *row) {
-    row.thumbnail = ^UIImage *(CGSize size) { return SGRMiniatureImage(SGRMiniatureTrackNumbers, size); };
-    return row;
-}
-
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong) UINavigationController *nav;
@@ -74,9 +69,6 @@ static SGModRow *thumbed(SGModRow *row) {
     many.waitsOn = @"spotifyglass.harness.gate";
     return [[SGModPage alloc] initWithTitle:@"Pictures" intro:SGRestartNote sections:@[
         SGSection(nil, @[row(@"Four looks", @[@"Small", @"Full width", @"Numbers", @"Counts"], &four), gate, many]),
-        // Thumbnails on the other two kinds of row that take one.
-        SGSection(nil, @[thumbed(SGChoiceRow(@"Choice with a drawing", nil, @"spotifyglass.harness.choice", @[@"Small", @"Full width"], 0)),
-                         thumbed(SGMenuRow(@"Menu with a drawing", @[@"Small", @"Full width"], ^NSString *{ return @"Small"; }, ^(NSInteger index) {}))]),
     ] footer:nil];
 }
 

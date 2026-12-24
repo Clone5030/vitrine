@@ -22,7 +22,7 @@ typedef NS_ENUM(NSInteger, SGSleepTimerMode) {
     SGSleepTimerEndOfChapter,// just before the end of the podcast chapter playing when it was set
 };
 
-// The fade's length, an index into SGSleepTimerFadeNames() (Live Activity page, Sleep timer section). Read
+// The fade's length, an index into SGSleepTimerFadeNames() (Player page, Sleep timer section). Read
 // on every check, so a change applies to a timer already running. For a time it fades over the last seconds
 // before the end; at the end of the track or the album over the last seconds of the (last) track, by the
 // player's position and the track's length, and over the whole track when the track is shorter.

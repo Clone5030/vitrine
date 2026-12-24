@@ -5,3 +5,5 @@
 #define SGHideBarConnect @"spotifyglass.hide.barConnect"   // the device button in the now playing bar
 
 UIViewController *SGNowPlayingBarSettingsPage(void);
+// Spotify's card, in `host`'s coordinates; CGRectNull while there is none on screen.
+CGRect SGNowPlayingCardFrameIn(UIView *host);

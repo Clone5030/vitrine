@@ -332,7 +332,7 @@ static NSString *signedNumber(double value, int decimals) {
 
 // The accent color is read each time the row shows, so a color picked since shows here too.
 - (void)paint {
-    UIColor *accent = SGGreen();
+    UIColor *accent = SGAccentMark();
     _curve.strokeColor = accent.CGColor;
     _fill.fillColor = [accent colorWithAlphaComponent:0.16].CGColor;
 }

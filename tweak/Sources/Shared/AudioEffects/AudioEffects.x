@@ -664,7 +664,7 @@ NSString *SGDSPStatus(void) {
     if (!engine || !atomic_load(&sg_running)) return SGL(@"Waiting for Spotify to play");
     double rate = SGDSPEngineSampleRate(engine);
     double load = SGDSPEngineReadStats(engine, false).load;
-    return [NSString stringWithFormat:SGL(@"Running at %@ kHz, %.1f%% load"), [NSString stringWithFormat:@"%g", rate / 1000], load * 100];
+    return [NSString localizedStringWithFormat:SGL(@"Running at %@ kHz, %.1f%% load"), [NSString localizedStringWithFormat:@"%g", rate / 1000], load * 100];
 }
 
 void SGDSPEqualizerResponse(NSArray<NSNumber *> *gains, NSInteger count, double *frequencies, double *decibels) {

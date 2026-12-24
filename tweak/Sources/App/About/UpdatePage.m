@@ -11,7 +11,8 @@
 @interface SGUpdateRow : NSObject
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSString *subtitle;
-@property (nonatomic, copy) NSString *symbol;
+@property (nonatomic) BOOL opens;    // the tap leaves Spotify for GitHub
+@property (nonatomic) BOOL reads;    // a line of a changelog, white though a tap opens it
 @property (nonatomic, copy) NSString *key;              // a switch row, on until it is switched off
 @property (nonatomic, copy) NSString *(^value)(void);   // read out on the right, again once a second
 @property (nonatomic, copy) void (^action)(void);
@@ -29,11 +30,11 @@
 @implementation SGUpdateGroup
 @end
 
-static SGUpdateRow *linkRow(NSString *title, NSString *subtitle, NSString *symbol, NSString *url) {
+static SGUpdateRow *linkRow(NSString *title, NSString *subtitle, NSString *url) {
     SGUpdateRow *row = [SGUpdateRow new];
     row.title = title;
     row.subtitle = subtitle;
-    row.symbol = symbol;
+    row.opens = YES;
     row.action = ^{ SGOpenURL(url); };
     return row;
 }
@@ -68,6 +69,21 @@ static NSString *shortDate(NSString *published) {   // 18 Sep 2026
 
 static NSString *longDate(NSString *published) {    // 18 September 2026
     return dateInWords(published, @"d MMMM yyyy");
+}
+
+// "album: a wider cover ([#450](...))" as "A wider cover": the part of the code and the number say nothing here.
+static NSString *plainChange(NSString *text) {
+    static NSRegularExpression *part, *number;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        part = [NSRegularExpression regularExpressionWithPattern:@"^[a-z][a-z0-9 ,_/-]{0,30}: +" options:0 error:nil];
+        number = [NSRegularExpression regularExpressionWithPattern:@"\\s*\\(#\\d+\\)" options:0 error:nil];
+    });
+    NSString *plain = [number stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, text.length) withTemplate:@""];
+    plain = [part stringByReplacingMatchesInString:plain options:0 range:NSMakeRange(0, plain.length) withTemplate:@""];
+    if (!plain.length) return text;
+    NSRange first = [plain rangeOfComposedCharacterSequenceAtIndex:0];
+    return [plain stringByReplacingCharactersInRange:first withString:[plain substringWithRange:first].uppercaseString];
 }
 
 #pragma mark - the page
@@ -128,7 +144,6 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
     NSMutableArray<SGUpdateGroup *> *groups = [NSMutableArray array];
     SGUpdateRow *check = [SGUpdateRow new];
     check.title = SGL(@"Check now");
-    check.symbol = @"arrow.clockwise";
     check.value = ^NSString *{ return SGL(SGUpdateStatus()); };
     check.action = ^{ SGCheckForUpdate(YES); };
     NSMutableArray<SGUpdateRow *> *top = [NSMutableArray arrayWithObject:check];
@@ -136,14 +151,13 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
     if (SGUpdateVersion() && newest.url.length)
         [top addObject:linkRow([NSString stringWithFormat:SGL(@"Get %@"), newest.version],
                                SGL(newest.prerelease ? @"A beta, on GitHub with its .deb" : @"The release on GitHub, where its .deb is"),
-                               @"arrow.down.circle", newest.url)];
+                               newest.url)];
     if (SGRepoURL) [top addObject:linkRow(SGL(@"All releases"), SGL(@"Every version, this one and the ones before it"),
-                           @"clock.arrow.circlepath", [SGRepoURL stringByAppendingString:@"/releases"])];
+                           [SGRepoURL stringByAppendingString:@"/releases"])];
     [groups addObject:group(nil, top)];
 
     SGUpdateRow *notice = [SGUpdateRow new];
-    notice.title = SGL(@"Auto check updates");
-    notice.symbol = @"bell";
+    notice.title = SGL(@"Check automatically");
     notice.key = SGKeyUpdateNotice;
     [groups addObject:group(nil, @[notice])];
 
@@ -158,8 +172,10 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
                 [kinds addObject:change.kind];
             }
             SGUpdateRow *row = [SGUpdateRow new];
-            row.title = change.text;
-            if (change.url.length) row.action = ^{ SGOpenURL(change.url); };
+            row.title = plainChange(change.text);
+            row.reads = YES;
+            row.opens = change.url.length > 0;
+            if (row.opens) row.action = ^{ SGOpenURL(change.url); };
             [rows addObject:row];
         }
         NSString *date = shortDate(release.date);
@@ -167,7 +183,8 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
             SGUpdateRow *empty = [SGUpdateRow new];
             empty.title = SGL(@"Nothing written down");
             empty.subtitle = release.url.length ? SGL(@"Tap to read the release on GitHub") : nil;
-            if (release.url.length) empty.action = ^{ SGOpenURL(release.url); };
+            empty.opens = release.url.length > 0;
+            if (empty.opens) empty.action = ^{ SGOpenURL(release.url); };
             [groups addObject:group([NSString stringWithFormat:@"%@%@", release.version,
                                      date.length ? [@" · " stringByAppendingString:date] : @""], @[empty])];
             continue;
@@ -218,9 +235,16 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         SGUpdateRow *row = [self rowAt:[self.tableView indexPathForCell:cell]];
-        UILabel *label = (UILabel *)cell.accessoryView;
-        if (!row.value || ![label isKindOfClass:UILabel.class]) continue;
+        if (!row.value) continue;
         NSString *next = row.value();
+        UILabel *label = (UILabel *)cell.accessoryView;
+        if (![label isKindOfClass:UILabel.class]) {
+            UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+            if ([content.secondaryText isEqualToString:next]) continue;
+            content.secondaryText = next;
+            cell.contentConfiguration = content;
+            continue;
+        }
         if ([label.text isEqualToString:next]) continue;
         label.text = next;
         [label sizeToFit];
@@ -273,31 +297,26 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     SGUpdateRow *row = [self rowAt:path];
-    UITableViewCell *cell = SGDequeueCell(table, row.symbol ? @"tiled" : @"line");
-    SGFillCell(cell, row.title, row.subtitle, nil, nil);
-    if (row.symbol) {
-        UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-        content.image = SGTileImage(row.symbol);
-        content.imageToTextPadding = 14;
-        cell.contentConfiguration = content;
-    }
-    cell.separatorInset = UIEdgeInsetsMake(0, row.symbol ? 58 : 16, 0, 0);
+    UITableViewCell *cell = SGDequeueCell(table, @"line");
+    // At the accessibility sizes the value goes under the title.
+    BOOL under = row.value && SGAccessibilityTextSize();
+    SGFillCell(cell, row.title, under ? row.value() : row.subtitle, row.action && !row.reads ? SGAccentMark() : nil, nil);
     if (row.key) {
         UISwitch *toggle = [UISwitch new];
-        toggle.onTintColor = SGGreen();
+        toggle.onTintColor = SGAccentFill();
         toggle.on = SGEnabled(row.key);
         toggle.accessibilityLabel = row.title;
         [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle;
-    } else if (row.value) {
+    } else if (row.value && !under) {
         UILabel *label = [UILabel new];
-        label.font = SGCappedFont(SGTitleFont(), 18);   // beside the title, which keeps its room
+        label.font = SGTitleFont();
         label.textColor = SGGrey();
         label.text = row.value();
         [label sizeToFit];
         cell.accessoryView = label;
     } else {
-        cell.accessoryView = nil;
+        cell.accessoryView = row.opens ? SGOutsideArrow() : nil;
     }
     cell.selectionStyle = row.action ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
     cell.accessibilityTraits = row.action ? UIAccessibilityTraitButton : UIAccessibilityTraitStaticText;

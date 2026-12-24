@@ -735,7 +735,7 @@ static void after(NSTimeInterval seconds, dispatch_block_t block) {
     // card: nothing plays; the Player page's card shows the last track played, or none.
     if ([scenario() isEqualToString:@"card"]) {
         after(1, ^{
-            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[])];
+            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[], nil, @[])];
             nav.modalPresentationStyle = UIModalPresentationFullScreen;
             [self.window.rootViewController presentViewController:nav animated:NO completion:nil];
             after(2, ^{
@@ -1270,7 +1270,7 @@ static void pickBackground(UITableView *table, NSInteger index) {
     __block CGFloat rest = 0, least = 0, most = 0, apart = 0;
     UITableView *(^table)(void) = ^{ return ((UITableViewController *)nav.topViewController).tableView; };
     after(1, ^{
-        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[])];
+        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[], nil, @[])];
         nav.modalPresentationStyle = UIModalPresentationFullScreen;
         [self.window.rootViewController presentViewController:nav animated:NO completion:nil];
     });
@@ -1344,7 +1344,7 @@ static void pickBackground(UITableView *table, NSInteger index) {
     };
     // The clip is in by 3 s (the motion scenario's first step), and the page opens over the player then.
     after(3, ^{
-        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[])];
+        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[], nil, @[])];
         nav.modalPresentationStyle = UIModalPresentationFullScreen;
         [self.window.rootViewController presentViewController:nav animated:NO completion:nil];
     });
@@ -1458,7 +1458,7 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
     after(1, ^{
         [self expect:sg_canvasServed == 0 && !SGRPlayerMotionShowing() step:@"before the page, nothing asked for"
               detail:[NSString stringWithFormat:@"the clip served %lu times, the player's clip %@", (unsigned long)sg_canvasServed, SGRPlayerMotionShowing() ? @"in" : @"none"]];
-        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[])];
+        nav = [[UINavigationController alloc] initWithRootViewController:SGRPlayerSettingsPage(@[], nil, @[])];
         nav.modalPresentationStyle = UIModalPresentationFullScreen;
         [self.window.rootViewController presentViewController:nav animated:NO completion:nil];
     });

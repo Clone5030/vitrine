@@ -121,7 +121,7 @@ static NSString *const kLoading = @"Loading…";
 
 // The rest comes in under the two rows the page opens with, so none of its rows moves.
 static NSArray<SGModSection *> *periodSections(SGStats *stats, int64_t length) {
-    NSString *time = stats ? duration(stats.ms) : kLoading, *plays = stats ? playsText(stats.plays) : kLoading;
+    NSString *time = stats ? duration(stats.ms) : kLoading, *plays = stats ? [NSString stringWithFormat:@"%lu", (unsigned long)stats.plays] : kLoading;
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, @[
         SGStatRow(@"Listening time", ^NSString *{ return time; }),
         SGStatRow(@"Plays", ^NSString *{ return plays; }),
@@ -347,20 +347,20 @@ UIViewController *SGListeningStatsPage(void) {
 
     SGModRow *import = SGWithSymbol(SGStatActionRow(@"Import Spotify's data export", nil,
                                                     ^NSString *{ return sg_importing ? @"Importing…" : nil; }, nil), @"square.and.arrow.down");
+    import.info = @"In Spotify's account privacy settings, ask for your data: the account data's StreamingHistory_music files, or the extended streaming history's Streaming_History_Audio files. Pick the JSON files or the zip they came in. Plays already here are skipped.";
     SGModRow *exportRow = SGWithSymbol(SGStatActionRow(@"Export listening history",
                                                        @"Every play here, as a Streaming_History_Audio file that this page imports again",
                                                        ^NSString *{ return sg_exporting ? @"Exporting…" : nil; }, nil), @"square.and.arrow.up");
-    SGModRow *erase = SGWithSymbol(SGActionRow(@"Erase listening history", nil, nil), @"trash");
-    erase.color = SGRed();
+    SGModRow *erase = SGWithSymbol(SGEraseRow(@"Erase listening history", nil, nil), @"trash");
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
         SGNotedSection(nil, @[SGSwitchRow(@"Record plays", nil, SGKeyListeningStats)],
                        @"A play counts once it has run 30 seconds, or half of a shorter track. Everything stays on this phone."),
         SGSection(nil, periods),
-        SGNotedSection(nil, @[
+        SGSection(nil, @[
             SGStatRow(@"Plays", ^NSString *{ return sumRead(kPeriods, ^NSString *(int64_t plays) { return [NSString stringWithFormat:@"%lld", plays]; }); }),
             import,
             exportRow,
-        ], @"In Spotify's account privacy settings, ask for your data: the account data's StreamingHistory_music files, or the extended streaming history's Streaming_History_Audio files. Pick the JSON files or the zip they came in. Plays already here are skipped."),
+        ]),
         SGSection(nil, @[erase]),
     ] footer:nil];
     weakPage = page;

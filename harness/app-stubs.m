@@ -12,3 +12,4 @@ void SGUndressPageBar(UIViewController *page) {}
 // The share picker's button (LyricsShare.m); weak, for the harnesses that compile the real ones.
 __attribute__((weak)) UIColor *SGRInkOnAccent(UIColor *accent) { return UIColor.blackColor; }
 __attribute__((weak)) UIFont *SGTitleFont(void) { return [UIFont systemFontOfSize:13]; }
+__attribute__((weak)) UIFont *SGBoldTitleFont(void) { return [UIFont boldSystemFontOfSize:13]; }

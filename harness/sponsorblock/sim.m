@@ -15,6 +15,7 @@ static NSString *server;
 #pragma mark - stand-ins
 
 static NSString *playing;   // nil: an ad
+UIColor *SGAccentMark(void) { return UIColor.systemGreenColor; }
 
 @implementation SGSponsorBlockSkipper
 + (instancetype)sharedSkipper { static SGSponsorBlockSkipper *one; if (!one) one = [self new]; return one; }

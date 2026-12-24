@@ -44,15 +44,9 @@ static UITableViewCell *errorCell(UITableView *table, NSString *text) {
     return cell;
 }
 
-static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString *subtitle, NSString *symbol, UIColor *color) {
+static UITableViewCell *actionCell(UITableView *table, NSString *title, NSString *subtitle, BOOL erases) {
     UITableViewCell *cell = SGDequeueCell(table, @"action");
-    SGFillCell(cell, title, subtitle, color, nil);
-    UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
-    content.image = SGTileImage(symbol);
-    content.imageToTextPadding = 14;
-    cell.contentConfiguration = content;
-    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    cell.separatorInset = UIEdgeInsetsMake(0, 58, 0, 0);
+    SGFillActionCell(cell, title, subtitle, erases);
     return cell;
 }
 
@@ -159,7 +153,7 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    SGFitNote(self.tableView, _footer, 16, 24);
+    SGFitNote(self.tableView, _footer, 8, 24);
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -181,7 +175,7 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
     if (path.section == 0) return [self errorCellIn:table];
     if (path.section == 2) {
         NSString *subtitle = [NSString stringWithFormat:SGL(@"A %@ file from Files"), extensionList(_kind)];
-        return tiledCell(table, SGL(@"Import file…"), subtitle, @"square.and.arrow.down", nil);
+        return actionCell(table, SGL(@"Import file…"), subtitle, NO);
     }
     UITableViewCell *cell = SGDequeueCell(table, @"file");
     if (!_files.count) {
@@ -193,7 +187,7 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
     BOOL chosen = [name isEqualToString:SGDSPString(fileKeyOf(_kind))];
     SGFillCell(cell, name, nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    SGCheckCell(cell, chosen, SGGreen());
+    SGCheckCell(cell, chosen, SGAccentMark());
     return cell;
 }
 
@@ -362,18 +356,26 @@ typedef NS_ENUM(NSInteger, SGGraphicEqRow) {
         [cell.contentView addSubview:_text];
         return cell;
     }
-    if (path.section == 3) return tiledCell(table, @"AutoEq", SGL(@"GraphicEQ files for thousands of headphones"), @"safari", nil);
+    if (path.section == 3) {
+        UITableViewCell *cell = actionCell(table, @"AutoEq", SGL(@"GraphicEQ files for thousands of headphones"), NO);
+        cell.accessoryView = SGOutsideArrow();
+        return cell;
+    }
     switch (path.row) {
         case SGGraphicEqSave: {
             BOOL edited = [self edited];
-            UITableViewCell *cell = tiledCell(table, SGL(@"Save"), SGL(edited ? @"Use the text above" : @"Nothing changed"), @"checkmark", edited ? nil : SGGrey());
-            cell.accessibilityTraits = edited ? UIAccessibilityTraitButton : UIAccessibilityTraitButton | UIAccessibilityTraitNotEnabled;
+            UITableViewCell *cell = actionCell(table, SGL(@"Save"), SGL(edited ? @"Use the text above" : @"Nothing changed"), NO);
+            if (edited) return cell;
+            UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+            content.textProperties.color = SGGrey();
+            cell.contentConfiguration = content;
+            cell.accessibilityTraits = UIAccessibilityTraitButton | UIAccessibilityTraitNotEnabled;
             return cell;
         }
         case SGGraphicEqPaste:
-            return tiledCell(table, SGL(@"Paste"), SGL(@"Replace the text with what you copied, and use it"), @"doc.on.clipboard", nil);
+            return actionCell(table, SGL(@"Paste"), SGL(@"Replace the text with what you copied, and use it"), NO);
         default:
-            return tiledCell(table, SGL(@"Reset"), SGL(@"Back to flat"), @"arrow.counterclockwise", nil);
+            return actionCell(table, SGL(@"Reset"), SGL(@"Back to flat"), YES);
     }
 }
 
@@ -390,7 +392,7 @@ typedef NS_ENUM(NSInteger, SGGraphicEqRow) {
     if (path.section != 2) return;
     if (path.row == SGGraphicEqSave) [self save:_text.text];
     else if (path.row == SGGraphicEqPaste) [self save:UIPasteboard.generalPasteboard.string];
-    else [self save:kFlatGraphicEq];
+    else SGAskToErase(SGL(@"Reset the Graphic EQ?"), SGL(@"Its text is replaced and the curve goes back to flat."), SGL(@"Reset"), ^{ [self save:kFlatGraphicEq]; });
 }
 
 - (void)save:(NSString *)text {

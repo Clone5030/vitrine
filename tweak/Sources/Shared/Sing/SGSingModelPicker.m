@@ -1,13 +1,24 @@
 #import "SGSingModelPicker.h"
 #import "Core/SGCore.h"
 #import "Sing.h"
-#import <sys/utsname.h>
+#import <Metal/Metal.h>
 
-// Chips before the A14 (the iPhone XS, XR, 11 and SE 2: iPhone11,x and iPhone12,x) are untested and may not keep up.
+// "A17 Pro" or "M4", out of the GPU's name ("Apple A17 Pro GPU"), which new chips have with no list to keep here. Nil where
+// it names none: the simulator.
+static NSString *chip(void) {
+    static NSString *chip;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *gpu = MTLCreateSystemDefaultDevice().name;
+        NSRange found = gpu ? [gpu rangeOfString:@"[AM][0-9]+[A-Z]?( (Pro|Max|Ultra))?(?= GPU)" options:NSRegularExpressionSearch] : NSMakeRange(NSNotFound, 0);
+        if (found.location != NSNotFound) chip = [gpu substringWithRange:found];
+    });
+    return chip;
+}
+
+// Chips before the A14 (the iPhone XS, XR, 11 and SE 2) are untested and may not keep up: Light is the one to try there.
 static BOOL untestedChip(void) {
-    struct utsname name;
-    int major = 0;
-    return uname(&name) == 0 && sscanf(name.machine, "iPhone%d,", &major) == 1 && major < 13;
+    return [chip() hasPrefix:@"A"] && [chip() substringFromIndex:1].integerValue < 14;
 }
 
 @implementation SGSingModelPicker
@@ -21,10 +32,17 @@ static BOOL untestedChip(void) {
 - (NSString *)missing { return SGSingOSSupported() ? nil : SGSingMissing(); }
 
 - (NSString *)summaryOf:(NSInteger)model {
-    return SGL(model == SGSingModelFull ? @"The full model, for recent iPhones"
+    if (chip() && (model == SGSingModelLight || model == SGSingModelFull)) {
+        BOOL light = model == SGSingModelLight, old = untestedChip();
+        if (light && !old) return SGL(@"A small model. The music dips under the voice");
+        return [NSString stringWithFormat:light ? SGL(@"A small model, recommended for your %@ chip. The music dips under the voice")
+                                         : old ? SGL(@"The full model. Your %@ chip may not keep up with it")
+                                         : SGL(@"The full model, recommended for your %@ chip"), chip()];
+    }
+    return SGL(model == SGSingModelFull ? @"The full model"
                : model == SGSingModelCombined ? @"Best quality takes the voice out, then Instruments splits the rest. Uses the most battery"
                : model == SGSingModelStems ? _instrumentsLine ?: @"Also separates the drums and the bass, each with its own slider"
-               : @"A small model for older iPhones. The music dips under the voice");
+               : @"A small model. The music dips under the voice");
 }
 
 // The vocals on the same 50 songs: 11.62 dB for the full model, whose vocals Combined's are, 9.15 for Instruments
@@ -55,9 +73,9 @@ static BOOL untestedChip(void) {
                          failure, self.update ? SGL(@"The new voice model runs on the Neural Engine, faster and cooler, and Karaoke keeps the one it has until it is in. ") : @"",
                          self.store.downloadText];
     if (!untestedChip()) return message;
-    return [message stringByAppendingString:SGL([self stepsOf:self.store.chosen] < 3
-        ? @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up, even with a small model."
-        : @"\n\nKaraoke is tested on the iPhone 15 Pro. On iPhones older than the iPhone 12 it may not keep up; the light model has a better chance.")];
+    return [message stringByAppendingFormat:[self stepsOf:self.store.chosen] < 3
+        ? SGL(@"\n\nKaraoke is tested on the iPhone 15 Pro. Your %@ chip may not keep up, even with a small model.")
+        : SGL(@"\n\nKaraoke is tested on the iPhone 15 Pro. Your %@ chip may not keep up; the light model has a better chance."), chip()];
 }
 
 - (NSString *)switchMessage { return SGL(@"The voice model coming in stops, and what has come in is kept for when you choose it again."); }

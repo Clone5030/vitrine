@@ -1,5 +1,5 @@
 // The Lyrics page in the redesign leads with its lyrics playing: a live preview of the lines in the look
-// the page sets, the presets under it as a row of glass buttons, and the sliders behind the button after them
+// the page sets, the presets under it as a row of glass buttons, and the sliders behind the Adjust style row
 // in a sheet that rests at half height without dimming the page, so the preview shows every change as
 // it is made. The rest of the page is App/Pages.m's sections, under them.
 #import "Core/SGCore.h"
@@ -24,10 +24,8 @@ static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad =
     CGFloat _fitted;
 }
 
-// The sheet's own glass shows through, rather than the black every page is given.
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.tableView.backgroundColor = UIColor.clearColor;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged:) name:SGRLyricsLookDidChangeNotification object:nil];
 }
 
@@ -44,11 +42,6 @@ static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad =
 
 - (CGFloat)fittedHeight {
     return _fitted;
-}
-
-// Translucent cards, so the sheet reads as glass all through.
-- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
 }
 
 - (void)lookChanged:(NSNotification *)note {
@@ -80,7 +73,9 @@ static SGModRow *lookSlider(NSString *title, double least, double most, double s
     }, format);
 }
 
+// The row that opens it stays live under the sheet.
 static void presentStyleSheet(UIViewController *owner) {
+    if (owner.presentedViewController) return;
     static __weak id sheetPage;
     NSArray<SGModRow *> *rows = @[
         lookSlider(@"Text size", 22, 40, 1, ^CGFloat(SGRLyricsLook l) { return l.size; },
@@ -94,18 +89,21 @@ static void presentStyleSheet(UIViewController *owner) {
         lookSlider(@"Wave", 0, 2, 0.1, ^CGFloat(SGRLyricsLook l) { return l.wave; },
                    ^(SGRLyricsLook *l, double v) { l->wave = v; }, ^NSString *(double v) { return share(v); }, &sheetPage),
     ];
-    for (NSUInteger i = 2; i < rows.count; i++) rows[i].neutral = @1;   // Apple Music's
+    // Apple Music's, marked on each track.
+    rows[0].neutral = @30;
+    rows[1].neutral = @24;
+    for (NSUInteger i = 2; i < rows.count; i++) rows[i].neutral = @1;
     NSString *footer = @"Blur is how much the lines away from the one sung soften. Glow and Wave are how strongly a held "
                        @"word glows and its letters rise. 100% is Apple Music's.";
-    SGRLyricsStyleSheet *page = [[SGRLyricsStyleSheet alloc] initWithTitle:@"Lyrics Style" intro:nil
+    SGRLyricsStyleSheet *page = [[SGRLyricsStyleSheet alloc] initWithTitle:@"Adjust style" intro:nil
                                                                  sections:@[SGNotedSection(nil, rows, footer)] footer:nil];
     sheetPage = page;
     page.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
                                                                                           target:page action:@selector(close)];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:page];
-    nav.view.backgroundColor = UIColor.clearColor;
     // Outside Spotify's own stacks the sheet would take the system's appearance, light in light mode.
     SGPresentDark(nav);
+    SGGlassSheet(nav);
     UISheetPresentationController *sheet = nav.sheetPresentationController;
     // As tall as the sliders, half the screen until they are measured, so the preview at the top of the page stays
     // in sight and undimmed, and its buttons live.
@@ -130,7 +128,13 @@ static UIColor *readableOn(UIColor *color) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? UIColor.blackColor : UIColor.whiteColor;
 }
 
-static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbol, BOOL chosen) {
+static UIFont *chipFont(void) {
+    return [UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]];
+}
+
+static CGFloat chipHeight(void) { return MAX(kChipHeight, ceil(chipFont().lineHeight) + 18); }
+
+static UIButtonConfiguration *chipConfiguration(NSString *title, BOOL chosen) {
     UIButtonConfiguration *config;
     if (@available(iOS 26.0, *)) {
         config = chosen ? [UIButtonConfiguration prominentGlassButtonConfiguration] : [UIButtonConfiguration glassButtonConfiguration];
@@ -142,12 +146,7 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     config.baseForegroundColor = chosen ? readableOn(SGRAccent()) : UIColor.whiteColor;
     config.contentInsets = NSDirectionalEdgeInsetsMake(0, 14, 0, 14);
     config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]}];
-    if (symbol) {
-        config.image = [UIImage systemImageNamed:symbol];
-        config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold];
-        config.imagePadding = 6;
-    }
+        NSFontAttributeName: chipFont()}];
     return config;
 }
 
@@ -160,7 +159,6 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     SGRKaraokeView *_preview;
     UIScrollView *_strip;          // the presets, scrolled sideways when they do not all fit
     NSArray<UIButton *> *_chips;
-    UIButton *_adjust;             // the sliders' button, after the last preset
     UISelectionFeedbackGenerator *_feedback;
     BOOL _stripPlaced, _showChosen;
 }
@@ -194,9 +192,6 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
         [chips addObject:chip];
     }
     _chips = chips;
-    _adjust = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_adjust addTarget:self action:@selector(adjustTapped) forControlEvents:UIControlEventPrimaryActionTriggered];
-    [_strip addSubview:_adjust];
     _feedback = [UISelectionFeedbackGenerator new];
     [self showLook];
     // The card alone stays over the rows: with the strip kept too, half an iPhone's room would be gone.
@@ -204,23 +199,15 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(showLook) name:SGRLyricsLookDidChangeNotification object:nil];
 }
 
-// Which preset the look is, lit and scrolled into sight; a look of the sliders' own lights their button.
+// Which preset the look is, lit and scrolled into sight; a look of the sliders' own lights none, and Adjust style names it.
 - (void)showLook {
     NSInteger chosen = SGRLyricsLookPresetIndex(SGRLyricsLookNow());
     NSArray<NSString *> *names = SGRLyricsLookPresetNames();
     for (UIButton *chip in _chips) {
         BOOL lit = chip.tag == chosen;
-        chip.configuration = chipConfiguration(SGL(names[(NSUInteger)chip.tag]), nil, lit);
+        chip.configuration = chipConfiguration(SGL(names[(NSUInteger)chip.tag]), lit);
         chip.accessibilityTraits = UIAccessibilityTraitButton | (lit ? UIAccessibilityTraitSelected : 0);
     }
-    UIButtonConfiguration *adjust = chipConfiguration(@"", @"slider.horizontal.3", chosen < 0);
-    adjust.attributedTitle = nil;
-    adjust.contentInsets = NSDirectionalEdgeInsetsZero;
-    _adjust.configuration = adjust;
-    _adjust.accessibilityLabel = SGL(@"Adjust");
-    _adjust.accessibilityValue = SGL(SGRLyricsLookSummary());
-    _adjust.accessibilityHint = SGL(@"Opens the sliders");
-    _adjust.accessibilityTraits = UIAccessibilityTraitButton | (chosen < 0 ? UIAccessibilityTraitSelected : 0);
     _showChosen = YES;
     [self.view setNeedsLayout];
 }
@@ -232,27 +219,18 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     SGRSetLyricsLook(SGRLyricsLookPreset(i), self);
 }
 
-// The button stays live under the sheet.
-- (void)adjustTapped {
-    if (self.presentedViewController) return;
-    presentStyleSheet(self);
-}
-
-// The card at the table's inset, the presets and then the sliders' button in a strip that scrolls from edge to
-// edge of the screen, and the note under them.
+// The card at the table's inset, and the presets in a strip that scrolls from edge to edge of the screen.
 - (CGFloat)layOutHeaderForWidth:(CGFloat)width {
     CGFloat inset = self.tableView.layoutMargins.left, inner = width - inset - self.tableView.layoutMargins.right;
     _card.frame = CGRectMake(inset, SGRGrid, inner, kPreviewHeight);
     CGFloat x = 0, top = CGRectGetMaxY(_card.frame) + kStripGap;
     for (UIButton *chip in _chips) {
-        CGFloat wide = ceil([chip sizeThatFits:CGSizeMake(CGFLOAT_MAX, kChipHeight)].width);
-        chip.frame = CGRectMake(x, kStripPad, wide, kChipHeight);
+        CGFloat wide = ceil([chip sizeThatFits:CGSizeMake(CGFLOAT_MAX, chipHeight())].width);
+        chip.frame = CGRectMake(x, kStripPad, wide, chipHeight());
         x += wide + kChipGap;
     }
-    _adjust.frame = CGRectMake(x, kStripPad, kChipHeight, kChipHeight);
-    x += kChipHeight + kChipGap;
     // Padded above and below so the glass's shadow is not cut off where the strip clips its sides.
-    _strip.frame = CGRectMake(0, top, width, kChipHeight + 2 * kStripPad);
+    _strip.frame = CGRectMake(0, top, width, chipHeight() + 2 * kStripPad);
     UIEdgeInsets sides = SGPageColumnSides(self.tableView);   // the strip adds them itself
     _strip.contentInset = UIEdgeInsetsMake(0, inset - sides.left, 0, self.tableView.layoutMargins.right - sides.right);
     _strip.contentSize = CGSizeMake(MAX(0, x - kChipGap), _strip.bounds.size.height);
@@ -271,5 +249,11 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 @end
 
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSArray<SGModSection *> *sections) {
-    return [[SGRLyricsPage alloc] initWithTitle:title sections:sections];
+    __block __weak SGRLyricsPage *weakPage;
+    SGModRow *adjust = SGStatActionRow(@"Adjust style", nil, ^NSString *{ return SGRLyricsLookSummary(); }, ^{ if (weakPage) presentStyleSheet(weakPage); });
+    adjust.searchTerms = @[@"Lyrics Style", @"Text size", @"Line spacing", @"Blur", @"Glow", @"Wave"];
+    SGRLyricsPage *page = [[SGRLyricsPage alloc] initWithTitle:title
+        sections:[@[SGSection(nil, @[SGWithStyle(adjust, SGActionStyleEdit)])] arrayByAddingObjectsFromArray:sections]];
+    weakPage = page;
+    return page;
 }

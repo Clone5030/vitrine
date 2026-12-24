@@ -5,37 +5,39 @@
 #import "NowPlaying.h"
 #import "Shared/Flags/Flags.h"
 
-NSArray<SGModSection *> *SGNativePlayerScreenSections(void) {
+NSArray<SGModSection *> *SGNativePlayerScreenSections(NSArray<SGModRow *> *shared) {
     return @[
         SGSection(@"Player screen", @[
             SGOptionRow(@"Artwork background", nil, SGKeyPlayerBackdrop),
             SGOptionRow(@"Glass header buttons", nil, SGKeyPlayer),
-            SGKillRow(@"Disable Canvas", @"ios-feature-canvas.canvas_enabled"),
+            SGFormerly(SGShownFlagRow(@"Canvas", @"ios-feature-canvas.canvas_enabled"), @"Disable Canvas"),
+        ]),
+        SGSection(@"On the player", [@[
+            SGWithPartSymbol(SGShownRow(@"Lyrics preview", nil, SGHideLyricsInline), @"quote.bubble"),
+            SGWithPartSymbol(SGShownRow(@"Shuffle", nil, SGHideShuffle), @"shuffle"),
+            SGWithPartSymbol(SGShownRow(@"Repeat", nil, SGHideRepeat), @"repeat"),
+            SGWithPartSymbol(SGShownRow(@"Add to playlist", nil, SGHideAddTo), @"plus.circle"),
+            SGWithPartSymbol(SGShownRow(@"Queue", nil, SGHideQueue), @"list.bullet"),
+            SGWithPartSymbol(SGShownRow(@"Share", nil, SGHideShare), @"square.and.arrow.up"),
+            SGWithPartSymbol(SGShownRow(@"Connect to a device", nil, SGHideConnect), @"hifispeaker"),
+        ] arrayByAddingObjectsFromArray:shared]),
+        SGSection(@"Cards below the player", @[
+            SGWithPartSymbol(SGShownRow(@"Lyrics", nil, SGHideLyricsCard), @"quote.bubble"),
+            SGWithPartSymbol(SGShownRow(@"About the artist", nil, SGHideAboutArtist), @"person.crop.square"),
+            SGWithPartSymbol(SGShownRow(@"Related videos", nil, SGHideRelatedVideos), @"play.rectangle"),
+            SGWithPartSymbol(SGShownRow(@"SongDNA", nil, SGHideSongDNA), @"point.3.connected.trianglepath.dotted"),
+            SGWithPartSymbol(SGShownRow(@"Live events", nil, SGHideLiveEvents), @"ticket"),
+            SGWithPartSymbol(SGShownRow(@"Explore the artist", nil, SGHideExploreArtist), @"safari"),
+            SGWithPartSymbol(SGShownRow(@"Credits", nil, SGHideCredits), @"list.bullet.rectangle"),
+            SGWithPartSymbol(SGShownRow(@"Merch", nil, SGHideMerch), @"bag"),
+            SGWithPartSymbol(SGShownRow(@"Recommendations", nil, SGHideRecommendations), @"star"),
+        ]),
+        SGNotedSection(@"Spotify's own", @[
             SGFlagRow(@"Sheet style player", @"ios-feature-nowplaying.sheet_style_npv"),
             SGFlagRow(@"Redesigned header", @"ios-feature-nowplaying.new_redesign_header_with_context_menu_enabled"),
             SGFlagRow(@"New progress slider", @"ios-feature-encoreexperiments.new_npv_slider_enabled"),
             SGFlagRow(@"Expand the sticky header on tap", @"ios-feature-nowplaying.expand_sticky_header_on_tap"),
-        ]),
-        SGSection(@"Hide cards below the player", @[
-            SGHideRow(@"Lyrics", nil, SGHideLyricsCard),
-            SGHideRow(@"About the artist", nil, SGHideAboutArtist),
-            SGHideRow(@"Related videos", nil, SGHideRelatedVideos),
-            SGHideRow(@"SongDNA", nil, SGHideSongDNA),
-            SGHideRow(@"Live events", nil, SGHideLiveEvents),
-            SGHideRow(@"Explore the artist", nil, SGHideExploreArtist),
-            SGHideRow(@"Credits", nil, SGHideCredits),
-            SGHideRow(@"Merch", nil, SGHideMerch),
-            SGHideRow(@"Recommendations", nil, SGHideRecommendations),
-        ]),
-        SGSection(@"Hide on the player", @[
-            SGHideRow(@"Lyrics preview", nil, SGHideLyricsInline),
-            SGHideRow(@"Shuffle", nil, SGHideShuffle),
-            SGHideRow(@"Repeat", nil, SGHideRepeat),
-            SGHideRow(@"Add to playlist", nil, SGHideAddTo),
-            SGHideRow(@"Queue", nil, SGHideQueue),
-            SGHideRow(@"Share", nil, SGHideShare),
-            SGHideRow(@"Connect to a device", nil, SGHideConnect),
-        ]),
+        ], @"On forces this feature on. Off lets Spotify decide."),
     ];
 }
 
@@ -56,5 +58,5 @@ UIViewController *SGQueueSettingsPage(void) {
             // Its name on 9.2.10; a build shows the row of the name its Spotify has.
             SGFlagRow(@"Play next in the context menu", @"ios-feature-queue.is_play_next_in_context_menus_enabled"),
         ]),
-    ]) footer:nil];
+    ]) footer:@"On forces this feature on. Off lets Spotify decide."];
 }

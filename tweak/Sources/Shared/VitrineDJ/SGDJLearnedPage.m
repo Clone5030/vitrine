@@ -65,17 +65,16 @@ static void (^forThisAccount(void (^does)(void)))(void) {
     __weak SGDJLearned *page = self;
     for (SGDJThought *thought in [taste thoughtsAt:NSDate.date.timeIntervalSince1970]) {
         SGModRow *row = SGActionRow(nameOf(thought.subject, thought.name), evidence(thought), ^{ [page ask:thought.subject name:thought.name]; });
+        row.actionStyle = SGActionStyleEdit;
         row.subtitleTranslated = YES;
         [thought.likes ? likes : skips addObject:row];
     }
     NSDictionary<NSString *, NSDictionary *> *words = SGDJTold();
     for (NSString *subject in [words keysSortedByValueUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [b[@"at"] compare:a[@"at"]]; }]) {
         NSString *name = words[subject][@"name"], *word = titleOf(subject, [words[subject][@"word"] integerValue]);
-        [told addObject:SGStatActionRow(nameOf(subject, name), nil, ^NSString *{ return SGL(word); }, ^{ [page ask:subject name:name]; })];
+        [told addObject:SGWithStyle(SGStatActionRow(nameOf(subject, name), nil, ^NSString *{ return SGL(word); }, ^{ [page ask:subject name:name]; }), SGActionStyleEdit)];
     }
-    SGModRow *add = SGWithSymbol(SGActionRow(@"Add an artist", nil, ^{ [page askArtist]; }), @"plus");
-    add.color = SGGreen();
-    [told addObject:add];
+    [told addObject:SGActionRow(@"Add an artist", nil, ^{ [page askArtist]; })];
 
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithArray:@[
         SGNotedSection(nil, @[SGSwitchRow(@"Learn from what I play", nil, SGKeyVitrineDJLearns)],
@@ -91,9 +90,7 @@ static void (^forThisAccount(void (^does)(void)))(void) {
         nothing.color = SGGrey();
         [sections addObject:SGSection(@"You seem to like", @[nothing])];
     }
-    SGModRow *forget = SGWithSymbol(SGActionRow(@"Forget everything", nil, ^{ [page askAll]; }), @"trash");
-    forget.color = SGRed();
-    if (taste) [sections addObject:SGSection(nil, @[forget])];
+    if (taste) [sections addObject:SGSection(nil, @[SGEraseRow(@"Forget everything", nil, ^{ [page askAll]; })])];
     [self replaceSettingsSections:sections];
 }
 

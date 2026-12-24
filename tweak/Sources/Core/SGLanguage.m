@@ -6,7 +6,7 @@
 extern const char *const SGLanguage_zh_Hans[], *const SGLanguage_nl[], *const SGLanguage_fr[], *const SGLanguage_de[],
     *const SGLanguage_it[], *const SGLanguage_ja[], *const SGLanguage_ko[], *const SGLanguage_pl[], *const SGLanguage_pt_BR[], *const SGLanguage_es[], *const SGLanguage_ru[], *const SGLanguage_vi[];
 
-// In the order the App language page lists them: by the name shown, the Latin alphabet first.
+// In the order the Settings language page lists them: by the name shown, the Latin alphabet first.
 static const struct { const char *code, *name, *english; const char *const *pairs; } kLanguages[] = {
     {"de", "Deutsch", "German", SGLanguage_de},
     {"es", "Español", "Spanish", SGLanguage_es},

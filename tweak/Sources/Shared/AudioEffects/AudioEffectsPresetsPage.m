@@ -28,7 +28,6 @@ static NSArray<NSString *> *userPresetNames(void) {
 @implementation SGDSPPresetList {
     NSArray<NSString *> *_builtIn, *_mine;
     NSIndexPath *_picked;
-    UIView *_footer;
     BOOL _kept;   // the settings from before this page's first pick are saved
 }
 
@@ -37,20 +36,6 @@ static NSArray<NSString *> *userPresetNames(void) {
     self.title = SGL(@"Presets");
     _builtIn = SGDSPBuiltInPresetNames();
     return self;
-}
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    _footer = SGNote(@"Picking a preset turns Audio effects on and replaces the other effects' settings. A built-in "
-                      "preset leaves the Graphic EQ, your headphones' correction, as it is; your own presets keep every "
-                      "effect, the Graphic EQ too. What you had before the first pick is kept under Yours as Before presets. "
-                      "Swipe left on one of yours to delete it.");
-    self.tableView.tableFooterView = _footer;
-}
-
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    SGFitNote(self.tableView, _footer, 16, 24);
 }
 
 - (void)viewDidLayoutSubviews {
@@ -82,19 +67,26 @@ static NSArray<NSString *> *userPresetNames(void) {
     return section == 2 ? SGSectionGap : SGSectionHeaderHeight();
 }
 
-- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+- (NSString *)noteUnder:(NSInteger)section {
+    if (section == 0) return SGL(@"Picking one turns Audio effects on and replaces your settings, except the Graphic EQ.");
+    if (section == 1 && _mine.count) return SGL(@"These replace every effect. Before presets is what you had before your first pick. Swipe left to delete.");
     return nil;
 }
 
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    NSString *note = [self noteUnder:section];
+    return note ? SGSectionFooter(table, note) : nil;
+}
+
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    return CGFLOAT_MIN;
+    NSString *note = [self noteUnder:section];
+    return note ? SGSectionFooterHeight(table, note) : CGFLOAT_MIN;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    UITableViewCell *cell = SGDequeueCell(table, @"preset");
+    UITableViewCell *cell = SGDequeueCell(table, path.section == 2 ? @"save" : @"preset");
     if (path.section == 2) {
-        SGFillCell(cell, SGL(@"Save current settings…"), SGL(@"Every effect as it is now, under a name"), nil, @"square.and.arrow.down");
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        SGFillActionCell(cell, SGL(@"Save current settings…"), SGL(@"Every effect as it is now, under a name"), NO);
         return cell;
     }
     if (path.section == 1 && !_mine.count) {
@@ -229,9 +221,7 @@ typedef NS_ENUM(NSInteger, SGDSPHeadphoneSection) {
     table.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     _search = [UISearchBar new];
     _search.placeholder = SGL(@"Search headphones");
-    _search.searchBarStyle = UISearchBarStyleMinimal;
-    _search.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    _search.keyboardAppearance = UIKeyboardAppearanceDark;
+    SGDressSearchBar(_search);
     _search.delegate = self;
     // The table insets the header to the cards' width; the bar reaches past them by the room it keeps
     // around its field, so the field lines up with the cards.
@@ -242,7 +232,7 @@ typedef NS_ENUM(NSInteger, SGDSPHeadphoneSection) {
         [_search.leadingAnchor constraintEqualToAnchor:_searchHeader.leadingAnchor constant:-8],
         [_search.trailingAnchor constraintEqualToAnchor:_searchHeader.trailingAnchor constant:8],
         [_search.topAnchor constraintEqualToAnchor:_searchHeader.topAnchor constant:kSearchTop],
-        [_search.heightAnchor constraintEqualToConstant:44],
+        [_search.bottomAnchor constraintEqualToAnchor:_searchHeader.bottomAnchor constant:-4],
     ]];
     _header = SGNote(@"Corrections that make your headphones sound neutral, measured by AutoEq. Picking one turns Audio effects and the Graphic EQ on with it.");
     table.tableHeaderView = _header;
@@ -270,8 +260,8 @@ typedef NS_ENUM(NSInteger, SGDSPHeadphoneSection) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    SGFitNote(self.tableView, _header, 4, 8);
-    SGFitNote(self.tableView, _footer, 16, 24);
+    SGFitNote(self.tableView, _header, 24, 0);
+    SGFitNote(self.tableView, _footer, 8, 24);
 }
 
 - (void)viewDidLayoutSubviews {
@@ -365,7 +355,7 @@ static BOOL headphoneInUse(void) {
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    if (section == SGDSPHeadphoneSearch) return kSearchTop + 44 + 4;
+    if (section == SGDSPHeadphoneSearch) return kSearchTop + SGSearchBarHeight() + 4;
     if ([self tableView:table numberOfRowsInSection:section] == 0) return CGFLOAT_MIN;
     return section == SGDSPHeadphoneRemembered ? SGSectionHeaderHeight() : SGSectionGap;
 }
@@ -394,12 +384,15 @@ static NSString *correctionName(NSString *path) {
     if (path.section == SGDSPHeadphoneOutput) {
         NSString *uid = SGAutoEqOutputUID();
         BOOL remembered = SGAutoEqOutputRemembered(uid);
-        NSString *current = correctionName(headphoneInUse() ? SGDSPString(SGKeyDSPGraphicEqHeadphone) : nil);
+        // With no correction picked the switch keeps just that, which "Remember None" would not say.
+        NSString *current = headphoneInUse() ? correctionName(SGDSPString(SGKeyDSPGraphicEqHeadphone)) : nil;
+        NSString *kept = current ? [NSString stringWithFormat:SGL(@"%@ while it plays"), current] : SGL(@"No correction while it plays");
+        NSString *offer = current ? [NSString stringWithFormat:SGL(@"Remember %@ for this output"), current] : SGL(@"Keep corrections off for this output");
         SGFillCell(cell, [NSString stringWithFormat:SGL(@"Use for %@"), SGAutoEqOutputName()],
-                   remembered ? [NSString stringWithFormat:SGL(@"%@ while it plays"), current] : [NSString stringWithFormat:SGL(@"Remember %@ for this output"), current], nil, nil);
+                   remembered ? kept : offer, nil, nil);
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UISwitch *toggle = [UISwitch new];
-        toggle.onTintColor = SGGreen();
+        toggle.onTintColor = SGAccentFill();
         toggle.on = remembered;
         [toggle addTarget:self action:@selector(useToggled:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = toggle;

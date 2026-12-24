@@ -28,5 +28,13 @@ NSInteger SGHomeChoiceDefault(SGHomeChoice choice);
 // this build no longer offers.
 NSInteger SGHomeChoiceValue(SGHomeChoice choice);
 
+// The tint after the presets: a color of one's own, 0xRRGGBB under its own key.
+#define SGHomeTintCustom 8
+#define SGKeyHomeGradientCustom @"spotifyglass.homeGradientCustom"
+uint32_t SGHomeTint(NSInteger index);         // what the gradient fades at Medium, dark enough for white text
+NSInteger SGHomeTintSwatch(NSInteger index);  // the same hue as bright as a circle needs, or the custom color as picked
+@class SGModRow;
+SGModRow *SGHomeGradientColorRow(void);
+
 UIViewController *SGHomeSettingsPage(void);
-UIViewController *SGHomeGradientPage(void);
+UIViewController *SGLibrarySettingsPage(void);   // Spotify's own flags for Your Library

@@ -16,7 +16,7 @@ UIViewController *SGRHomeSettingsPage(void) {
         else [NSUserDefaults.standardUserDefaults setObject:sources[(NSUInteger)index] forKey:SGRKeyHomeTopPicksFrom];
         SGPrefsChanged();
     });
-    SGModRow *look = SGSwitchRow(@"Home look", @"Top picks, the tinted shortcut pills and the title's glass pill; off, Home as the redesign had it", SGRKeyHomeLook);
+    SGModRow *look = SGFormerly(SGSwitchRow(@"Styled Home", @"Top picks, tinted shortcuts and a glass title", SGRKeyHomeLook), @"Home look");
     SGModRow *topPicks = SGRHomeTopPicksRow();
     topPicks.waitsOn = SGRKeyHomeLook;
     from.waitsOn = SGRKeyHomeTopPicks;

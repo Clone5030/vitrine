@@ -842,7 +842,7 @@ static UIImage *cutDisc(NSString *symbol) {
     }];
 }
 
-// Shuffle and repeat hidden under Hide on the player leave nothing to say they are on: the queue button says it
+// Shuffle and repeat switched off under On the player leave nothing to say they are on: the queue button says it
 // for the hidden one, with a disc over its glyph's top right and a VoiceOver value.
 static void keepQueueBadge(SPTPlayerState *state) {
     static char kBadgeViewKey, kShownKey, kContrastKey;

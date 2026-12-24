@@ -1,7 +1,7 @@
-// The Gestures page: the grid over a player-shaped preview, a cell tapped to say what a double tap
-// there does, under it the split, the seek step and a reset.
+// The Double tap the player page: the grid over a player-shaped preview, a cell tapped to say what a double tap
+// there does, under it the switch, the split, the seek step and a reset.
 #import "Core/SGCore.h"
-#import "Settings/SGPage.h"
+#import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Gestures.h"
 
@@ -9,8 +9,8 @@ static const CGFloat kPreviewHeight = 260;
 static const CGFloat kPreviewRatio = 0.46;   // a phone, standing
 
 static NSString *cellLabel(SGGestureAction action) {
-    if (action == SGGestureSeekBack) return [NSString stringWithFormat:@"−%gs", SGGestureStep()];
-    if (action == SGGestureSeekForward) return [NSString stringWithFormat:@"+%gs", SGGestureStep()];
+    if (action == SGGestureSeekBack) return [NSString stringWithFormat:@"−%g s", SGGestureStep()];
+    if (action == SGGestureSeekForward) return [NSString stringWithFormat:@"+%g s", SGGestureStep()];
     NSArray<NSString *> *names = SGGestureActionNames();
     return action >= 0 && action < (NSInteger)names.count ? SGL(names[(NSUInteger)action]) : @"";
 }
@@ -97,50 +97,33 @@ static NSString *cellLabel(SGGestureAction action) {
 
 #pragma mark - the page
 
-@interface SGGesturesPage : SGPage
+@interface SGGesturesPage : SGModPage
+@property (nonatomic, strong) SGZoneGridView *grid;
 @end
 
-@implementation SGGesturesPage {
-    SGZoneGridView *_grid;
-    UIView *_header;
-    UIView *_footer;
-}
-
-- (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = SGL(@"Gestures");
-    return self;
-}
+@implementation SGGesturesPage
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _grid = [[SGZoneGridView alloc] initWithFrame:CGRectMake(0, 12, 0, kPreviewHeight)];
+    self.grid = [[SGZoneGridView alloc] initWithFrame:CGRectZero];
     __weak typeof(self) weakSelf = self;
-    _grid.picked = ^(NSInteger cell) { [weakSelf pickActionFor:cell]; };
-    // The table sets its header's width itself, and the grid follows it, so the header never has to
-    // be handed back during layout: doing that lays the table out again and never settles.
-    _grid.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    _header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, kPreviewHeight + 24)];
-    _header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [_header addSubview:_grid];
-    self.tableView.tableHeaderView = _header;
-    _footer = SGNote(@"Spotify's own buttons keep their taps.");
-    self.tableView.tableFooterView = _footer;
+    self.grid.picked = ^(NSInteger cell) { [weakSelf pickActionFor:cell]; };
+    [self leadWithPreview:self.grid below:nil];
+    [self showOn:SGFlag(SGKeyGestures, NO)];
 }
 
-- (void)viewWillLayoutSubviews {
-    [super viewWillLayoutSubviews];
-    SGFitNote(self.tableView, _footer, 16, 24);
+- (CGFloat)layOutHeaderForWidth:(CGFloat)width {
+    self.grid.frame = CGRectMake(0, 12, width, kPreviewHeight);
+    return CGRectGetMaxY(self.grid.frame);
 }
 
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    SGInsetForBars(self.tableView);
-}
+// The grid scrolls away with the rows.
+- (BOOL)previewStays { return NO; }
 
-- (void)refresh {
-    [_grid reload];
-    [self.tableView reloadData];
+// The grid waits on the switch as the rows under it do.
+- (void)showOn:(BOOL)on {
+    self.grid.alpha = on ? 1 : SGWaitingAlpha;
+    self.grid.userInteractionEnabled = on;
 }
 
 - (void)pickActionFor:(NSInteger)cell {
@@ -151,7 +134,7 @@ static NSString *cellLabel(SGGestureAction action) {
     [names enumerateObjectsUsingBlock:^(NSString *name, NSUInteger index, BOOL *stop) {
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(name) style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             SGSetGestureZone(cell, (SGGestureAction)index);
-            [self refresh];
+            [self.grid reload];
         }]];
     }];
     [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -163,78 +146,35 @@ static NSString *cellLabel(SGGestureAction action) {
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    return 4;
-}
-
-- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    switch (section) {
-        case 1: return (NSInteger)SGGestureSplitNames().count;
-        case 2: return (NSInteger)SGGestureStepChoices().count;
-        default: return 1;
-    }
-}
-
-- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
-    if (section == 1) return SGSectionHeader(table, @"Split");
-    if (section == 2) return SGSectionHeader(table, @"Seek step");
-    return nil;
-}
-
-- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    return section == 1 || section == 2 ? SGSectionHeaderHeight() : SGSectionGap;
-}
-
-- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    return CGFLOAT_MIN;
-}
-
-- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    // The choice rows set their own traits, so they keep cells of their own that no other row resets.
-    UITableViewCell *cell = SGDequeueCell(table, path.section == 1 || path.section == 2 ? @"gestureChoice" : @"gesture");
-    switch (path.section) {
-        case 0: {
-            SGFillCell(cell, SGL(@"Double tap the player"), SGL(@"Tap a cell to set it"), nil, nil);
-            UISwitch *toggle = [UISwitch new];
-            toggle.onTintColor = SGGreen();
-            toggle.on = SGFlag(SGKeyGestures, NO);
-            [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
-            cell.accessoryView = toggle;
-            break;
-        }
-        case 1:
-        case 2: {
-            BOOL split = path.section == 1;
-            NSString *title = split ? SGL(SGGestureSplitNames()[(NSUInteger)path.row])
-                                    : [NSString stringWithFormat:SGL(@"%@ seconds"), SGGestureStepChoices()[(NSUInteger)path.row]];
-            SGFillCell(cell, title, nil, nil, nil);
-            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-            SGCheckCell(cell, path.row == (split ? SGGestureSplit() : SGGestureStepChoice()), SGGreen());
-            break;
-        }
-        default:
-            SGFillCell(cell, SGL(@"Start over"), nil, nil, @"arrow.uturn.backward");
-            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-            break;
-    }
-    return cell;
-}
-
-- (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
-    [table deselectRowAtIndexPath:path animated:YES];
-    if (path.section == 1) SGSetInt(SGKeyGestureSplit, path.row);
-    else if (path.section == 2) SGSetInt(SGKeyGestureStep, path.row);
-    else if (path.section == 3) SGResetGestureZones();
-    else return;
-    [self refresh];
-}
-
-- (void)toggled:(UISwitch *)toggle {
-    SGSetEnabled(SGKeyGestures, toggle.on);
-}
-
 @end
 
 UIViewController *SGGesturesSettingsPage(void) {
-    return [SGGesturesPage new];
+    __block __weak SGGesturesPage *weakPage;
+    SGModRow *on = SGOptionRow(@"Double tap the player", @"Tap a cell to set it", SGKeyGestures);
+    on.changed = ^(BOOL value) { [weakPage showOn:value]; };
+
+    SGModRow *split = SGMenuRow(@"Split", SGGestureSplitNames(), ^NSString *{ return SGGestureSplitNames()[(NSUInteger)SGGestureSplit()]; }, ^(NSInteger index) {
+        SGSetInt(SGKeyGestureSplit, index);
+        [weakPage.grid reload];
+    });
+    NSMutableArray<NSString *> *steps = [NSMutableArray array];
+    for (NSNumber *seconds in SGGestureStepChoices()) [steps addObject:[NSString stringWithFormat:SGL(@"%@ seconds"), seconds]];
+    SGModRow *step = SGMenuRow(@"Seek step", steps, ^NSString *{ return steps[(NSUInteger)SGGestureStepChoice()]; }, ^(NSInteger index) {
+        SGSetInt(SGKeyGestureStep, index);
+        [weakPage.grid reload];
+    });
+    SGModRow *reset = SGEraseRow(@"Reset gestures", nil, ^{
+        SGAskToErase(SGL(@"Reset gestures?"), SGL(@"Every zone goes back to its first gesture."), SGL(@"Reset"), ^{
+            SGResetGestureZones();
+            [weakPage.grid reload];
+        });
+    });
+    for (SGModRow *row in @[split, step, reset]) row.waitsOn = SGKeyGestures;
+
+    SGGesturesPage *page = [[SGGesturesPage alloc] initWithTitle:@"Double tap the player" intro:nil sections:@[
+        SGNotedSection(nil, @[on, split, step], @"Spotify's own buttons keep their taps."),
+        SGSection(nil, @[reset]),
+    ] footer:nil];
+    weakPage = page;
+    return page;
 }

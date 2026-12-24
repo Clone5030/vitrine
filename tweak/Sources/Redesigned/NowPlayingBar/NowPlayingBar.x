@@ -1195,7 +1195,7 @@ static void orderButtons(UIView *bar) {
 
 // In the row the card keeps the cover, the title and play, as the Music app's does: the device and add
 // buttons stand aside while it is there and come back with the full card, the device button staying when the
-// Player page's Device button asks for it (SGRKeyBarInlineConnect). Only what this hid is shown again.
+// Player page's Device button when minimized asks for it (SGRKeyBarInlineConnect). Only what this hid is shown again.
 static NSHashTable<UIView *> *sg_tucked;
 
 static UIView *barExtraStackItem(UIView *v, UIView *bar, BOOL includeAddTo, BOOL *isConnectOut) {

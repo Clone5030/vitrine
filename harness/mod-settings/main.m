@@ -152,7 +152,7 @@ static UIViewController *samplerPage(void) {
         SGNotedSection(@"Waiting", @[gate, waiting, waitingSlider], @"The rows under the switch wait for it."),
         SGSection(@"Choices", @[pictures, segments, info,
             SGMenuRow(@"Menu", @[@"Spotify", @"Artwork"], ^NSString *{ return @"Spotify"; }, ^(NSInteger i) {}),
-            SGChoiceRow(@"List", nil, sample(@"list"), @[@"Small", @"Medium", @"Large"], 1), page]),
+            SGPickRow(@"List", nil, sample(@"list"), @[@"Small", @"Medium", @"Large"], 1), page]),
         SGSection(@"Restart", @[restart, SGActionRow(@"Reset", nil, ^{})]),
     ] footer:nil];
     made = sampler;

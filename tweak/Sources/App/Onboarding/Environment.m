@@ -81,7 +81,7 @@ static SGProblem appChanges(void) {
 
 static SGProblem fellBack(void) {
     return @[SGL(@"The redesign did not start"),
-             [NSString stringWithFormat:SGL(@"Spotify did not get going with the redesign on iOS %@, so it is back in Legacy and Redesigned UI is off. Vitrine settings can turn it on again."),
+             [NSString stringWithFormat:SGL(@"Spotify did not get going with the redesign on iOS %@, so it is back in Spotify's look and Redesigned UI is off. Vitrine settings can turn it on again."),
                  UIDevice.currentDevice.systemVersion]];
 }
 
@@ -171,6 +171,7 @@ NSArray<SGModRow *> *SGEnvironmentWarningRows(void) {
     if (chromaLeftovers().count) {
         SGModRow *row = SGWarningRow(@"Chroma left files behind", [NSString stringWithFormat:SGL(@"%@ Vitrine never uses. Tap to delete"), sizeOf(chromaLeftovers())], ^{ offerCleanup(); });
         row.subtitleTranslated = YES;
+        row.visible = ^BOOL { return chromaLeftovers().count > 0; };   // the open page drops the row once they are deleted
         [rows addObject:row];
     }
     return rows;

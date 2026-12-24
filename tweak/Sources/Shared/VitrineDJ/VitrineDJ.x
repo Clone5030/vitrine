@@ -1613,8 +1613,9 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         NSString *problem = provider ? SGAIProviderProblem(provider) : nil;
         if (problem) SGShowNotice(nil, SGAIProviderName(provider), problem);
     });
-    requests.subtitle = SGDJReading.available ? @"Who picks songs for what you ask the DJ. Automatic uses Apple Intelligence." : @"Who picks songs for what you ask the DJ";
-    SGModRow *voice = SGOptionRow(@"DJ voice", @"The DJ introduces each set and its first song", SGKeyVitrineDJVoice);
+    requests.subtitle = SGDJReading.available ? @"Automatic uses Apple Intelligence on this iPhone. An AI you choose gets the words of your request"
+                                              : @"An AI you choose gets the words of your request";
+    SGModRow *voice = SGOptionRow(@"DJ voice", @"Introduces each set, in one of your iPhone's voices", SGKeyVitrineDJVoice);
     NSArray<NSString *> *amounts = @[@"Every set", @"Now and then", @"Only on requests"];   // as SGDJTalks
     SGModRow *talks = SGMenuRow(@"DJ talks", amounts, ^NSString *{ return amounts[(NSUInteger)talksStored()]; }, ^(NSInteger index) {
         [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGKeyVitrineDJTalks];
@@ -1630,16 +1631,13 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     SGModRow *learned = SGPageRow(@"What the DJ learned", ^UIViewController *{ return SGDJLearnedPage(); });
     learned.subtitle = @"What it thinks you like, and why";
     start.waitsOn = holiday.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
-    return SGNotedSection(SGDJName, @[
-        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, voice, talks, holiday, learned, night, start,
-    ], @"Vitrine DJ plays short sets of songs in Spotify's DJ screen. Sets take turns between songs you know, "
-       @"new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, "
-       @"and the DJ button in the player starts another set or takes a request. "
-       @"Ask for an artist, a song, a mood, a genre or a decade, for songs like another one, or for what to leave out. "
-       @"Tap DJ at the top of the player for more or less of what plays, or to go back a set. "
-       @"On an iPhone with Apple Intelligence, the phone works out what you mean by itself. "
-       @"An AI can pick the songs instead: it gets the words of your request, on your own key from API keys. "
-       @"Its voice is one of your iPhone's own. For a better one, open the Settings app, then Accessibility, then Read & Speak or Spoken Content, then Voices, and download an Enhanced or Premium voice for this language.");
+    SGModRow *on = SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ));
+    on.info = @"Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request. Ask for an artist, a song, a mood, a genre or a decade, for songs like another one, or for what to leave out. Tap DJ at the top of the player for more or less of what plays, or to go back a set. On an iPhone with Apple Intelligence, the phone works out what you mean by itself. An AI can pick the songs instead: it gets the words of your request, on your own key from API keys. Its voice is one of your iPhone's own. For a better one, open the Settings app, then Accessibility, then Read & Speak or Spoken Content, then Voices, and download an Enhanced or Premium voice for this language.";
+    // Under the page's first header the switch already says the name.
+    SGModSection *section = SGNotedSection(nil, @[on, requests, voice, talks, holiday, learned, night, start],
+        @"Plays short sets of songs you know, new ones, your mixes and the charts. Start it from Your Library or the DJ button in the player.");
+    section.searchTitle = SGDJName;
+    return section;
 }
 
 %ctor {

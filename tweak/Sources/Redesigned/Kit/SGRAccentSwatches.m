@@ -195,7 +195,7 @@ static SGModRow *swatchRow(SGRSwatches *swatches) {
     row.cell = ^UITableViewCell *(UITableView *table) {
         SGRSwatchCell *cell = [table dequeueReusableCellWithIdentifier:swatches.identifier] ?: [[SGRSwatchCell alloc] initWithSwatches:swatches];
         cell.backgroundColor = SGCardBackground();
-        cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 0);
+        SGSeparatorFrom(cell, 16);
         // The other rows' switches wear the accent: they are read again, this one stays for VoiceOver to stay on.
         __weak UITableView *weakTable = table;
         __weak SGRSwatchCell *weakCell = cell;

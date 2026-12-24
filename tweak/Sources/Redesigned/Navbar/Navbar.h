@@ -86,6 +86,7 @@ BOOL SGRLegacyTabBarMinimized(void);
 BOOL SGRLegacyNowPlayingHeld(void);
 void SGRLegacyApplyTabBarMinimized(BOOL minimized, BOOL animated);
 CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height);
+CGRect SGRLegacyTabBarMinimizedRow(UIView *host);
 CGRect SGRLegacyTabBarGlassRow(UIView *host);
 CGRect SGRLegacyTabBarExpandedGlassRow(UIView *host);
 BOOL SGRTabBarSearchMode(void);
@@ -193,6 +194,9 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height);
 // player stands as wide as its tab bar. CGRectNull out of a window or in a regular width, where Spotify's bar is not
 // the glass row.
 CGRect SGRTabBarGlassRow(UIView *host);
+// The same of the minimized bar: from its first circle to the trailing edge of its last, or of the now playing card where
+// that ends the row. Narrower than the expanded row with the compact buttons. CGRectNull while the bar is not minimized.
+CGRect SGRTabBarMinimizedRow(UIView *host);
 // The glass of the bar's tabs as it is in a regular width, where Spotify's bar is wider than it, in `host`'s coordinates:
 // the now playing card beside it grows up to there and stands level with it. CGRectNull out of a window and in a compact width.
 CGRect SGRTabBarGlassBeside(UIView *host);

@@ -20,12 +20,12 @@
 
 // Apple Music's logo in place of the artist's name (ArtistHeader.x); on until switched off.
 #define SGRKeyArtistLogo @"spotifyglass.redesign.artist.logo"
-// What the redesign takes off the page, on until switched off: the videos in the Music list (ArtistSections.x)
+// What the redesign takes off the page until its switch, which shows the part, is on: the videos in the Music list (ArtistSections.x)
 // and the Music / Video / Merch strip (ArtistField.x).
 #define SGRKeyArtistHideVideos @"spotifyglass.redesign.artist.hide.videos"
 #define SGRKeyArtistHideTabs @"spotifyglass.redesign.artist.hide.tabs"
-// And off until switched on, as the native look's hides are: the Artist pick, the Release Countdown and About
-// sections of the Music list (ArtistSections.x).
+// And what stays until its switch is off: the Artist pick, the Release Countdown and About sections of the Music
+// list (ArtistSections.x).
 #define SGRKeyArtistHidePick @"spotifyglass.redesign.artist.hide.pick"
 #define SGRKeyArtistHideCountdown @"spotifyglass.redesign.artist.hide.countdown"
 #define SGRKeyArtistHideAbout @"spotifyglass.redesign.artist.hide.about"

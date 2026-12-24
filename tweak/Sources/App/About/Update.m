@@ -205,7 +205,7 @@ NSString *SGUpdateStatus(void) {
     if (sg_failure) return sg_failure;
     NSString *latest = SGUpdateVersion();
     if (latest) return [NSString stringWithFormat:SGL(@"%@ is out"), latest];
-    if (SGUpdateChecked()) return @"up to date";
+    if (SGUpdateChecked()) return @"Up to date";
     return @"not checked";
 }
 

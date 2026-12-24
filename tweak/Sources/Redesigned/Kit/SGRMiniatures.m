@@ -177,6 +177,9 @@ static void draw(SGRMiniature kind, CGSize page) {
             gradient([UIColor colorWithWhite:0 alpha:0], UIColor.blackColor, page.height * 0.42, page.height * 0.68);
             head(page);
             break;
+        case SGRMiniatureTracks:
+            for (int i = 0; i < 4; i++) bar(part(page, 12, 13 + i * 21, i % 2 ? 50 : 68, 5), 0.45);
+            break;
         case SGRMiniatureTrackNumbers:
             for (int i = 0; i < 4; i++) {
                 CGFloat y = 11 + i * 21;
@@ -202,12 +205,15 @@ static void draw(SGRMiniature kind, CGSize page) {
                 bar(part(page, 26, y + 8.5, i % 2 ? 24 : 32, 5), 0.95);
             }
             break;
-        case SGRMiniatureNote:
+        case SGRMiniatureNoNote:
+        case SGRMiniatureNote: {
+            BOOL note = kind == SGRMiniatureNote;
             art(part(page, 30, 8, 40, 40 * page.width / page.height), page.width * 0.04);
-            for (int i = 0; i < 3; i++) bar(part(page, 12, 44 + i * 7, 76, 3), 0.25);
-            // The note: a paragraph, brighter than the tracks above it.
-            for (int i = 0; i < 4; i++) bar(part(page, 12, 70 + i * 6, i == 3 ? 46 : 76, 3), 0.95);
+            // The note: a paragraph, brighter than the tracks under it.
+            if (note) for (int i = 0; i < 4; i++) bar(part(page, 12, 44 + i * 6, i == 3 ? 46 : 76, 3), 0.95);
+            for (int i = note ? 4 : 0; i < 7; i++) bar(part(page, 12, 44 + i * 7, 76, 3), 0.25);
             break;
+        }
         case SGRMiniatureDiscCover: {
             CGFloat side = 47 * page.width / page.height;
             CGRect disc = part(page, 48, 12, 47, side);

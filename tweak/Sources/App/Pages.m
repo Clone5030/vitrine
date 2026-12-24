@@ -6,6 +6,7 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Pages.h"
+#import "RedesignHelp.h"
 #import "Native/Home/Home.h"
 #import "Redesigned/Home/Home.h"
 #import "Shared/Flags/Flags.h"
@@ -17,6 +18,7 @@
 #import "Shared/LyricsMeanings/Meanings.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerSettings.h"
+#import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
 #import "Native/Appearance/Appearance.h"
@@ -60,8 +62,6 @@ void SGSettingsNewVersionStarted(BOOL updated) {
     [defaults setObject:SGSettingsNewVersion forKey:kNewSeenVersionKey];
     [defaults setObject:updated ? @[] : SGSettingsNewPages forKey:kNewSeenKey];
 }
-NSString *const SGRedesignedUIInfo = @"The newest version of Vitrine, leaning toward Apple Music's style. It is not compatible with the legacy look's settings.\n\nThe legacy look gives you more freedom, yet still looks like Spotify.";
-
 static void lookWillChange(void) {
     SGRestartWillChange(SGKeyRedesign, ^id { return @(SGRedesignedUIStored()); });
 }
@@ -75,7 +75,7 @@ void SGSetRedesignedUI(BOOL on) {
 }
 
 NSString *SGRedesignUntestedWarning(void) {
-    return [NSString stringWithFormat:SGL(@"The redesign is built on iOS 26's Liquid Glass. iOS %@ draws a blur in its place, and nobody has tested the redesign there: pages can be laid out wrongly, and Spotify can freeze as it starts. If Spotify does not start with it, the next launch goes back to Legacy."),
+    return [NSString stringWithFormat:SGL(@"The redesign is built on iOS 26's Liquid Glass. iOS %@ draws a blur in its place, and nobody has tested the redesign there: pages can be laid out wrongly, and Spotify can freeze as it starts. If Spotify does not start with it, the next launch goes back to Spotify's look."),
             UIDevice.currentDevice.systemVersion];
 }
 
@@ -85,7 +85,8 @@ static SGModRow *untestedRow(void) {
     lookWillChange();   // read here: the switch writes its own key before SGSetRedesignedUI is called
     SGModRow *row = SGOptionRow(@"Redesigned UI", [NSString stringWithFormat:SGL(@"Untested on iOS %@"), UIDevice.currentDevice.systemVersion], SGKeyRedesignUntested);
     row.glows = YES;
-    row.info = SGRedesignedUIInfo;
+    row.help = ^{ SGShowRedesignHelp(); };
+    row.searchTerms = SGRedesignHelpTerms();
     row.changed = ^(BOOL on) {
         if (!on) {
             SGSetRedesignedUI(NO);
@@ -103,16 +104,17 @@ static SGModRow *untestedRow(void) {
         SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     };
-    return SGWithTile(SGAppliesAtOnce(row), @"sparkles", UIColor.systemIndigoColor);
+    return SGWithTile(SGAppliesAtOnce(row), @"sparkles", SGColorRGB(SGLookTile));
 }
 
 SGModRow *SGRedesignedUIRow(void) {
     if (!SGRedesignAvailable()) return untestedRow();
     SGModRow *redesign = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     redesign.glows = YES;
-    redesign.info = SGRedesignedUIInfo;
+    redesign.help = ^{ SGShowRedesignHelp(); };
+    redesign.searchTerms = SGRedesignHelpTerms();
     redesign.changed = ^(BOOL on) { SGSetRedesignedUI(on); };
-    return SGWithTile(redesign, @"sparkles", UIColor.systemIndigoColor);
+    return SGNeedsRestart(SGWithTile(redesign, @"sparkles", SGColorRGB(SGLookTile)));
 }
 
 // The stored look's own rows, then the font, the app icon and the AI badges, which work under either look on any iOS.
@@ -121,13 +123,13 @@ UIViewController *SGAppearancePage(void) {
     NSMutableArray<SGModRow *> *everywhere = [NSMutableArray arrayWithArray:SGAppFontRows()];
     SGModRow *icon = SGAppIconRow();
     if (icon) [everywhere addObject:icon];
-    [everywhere addObject:SGRWithLooks(SGAIBadgesRow(), SGRMiniatureArtists, SGRMiniatureAIBadge)];
     NSMutableArray<SGModSection *> *sections = [@[
         SGSection(nil, SGRedesignedUIStored() ? SGRAppearanceRows() : SGNativeAppearanceRows()),
     ] mutableCopy];
     SGModSection *glass = SGRedesignedUIStored() ? SGRGlassSection() : nil;
     if (glass) [sections addObject:glass];
     [sections addObject:SGSection(nil, everywhere)];
+    [sections addObject:SGSection(nil, @[SGRWithLooks(SGAIBadgesRow(), SGRMiniatureArtists, SGRMiniatureAIBadge)])];
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:SGRestartNote sections:sections footer:nil];
 }
 
@@ -138,8 +140,7 @@ UIViewController *SGNavbarPage(void) {
 // Pronunciation, romanized lines, furigana, translation, word sweeping and line meanings exist only in the redesign's lyrics view.
 static UIViewController *lyricsPage(void) {
     BOOL redesigned = SGRedesignedUIStored();
-    NSMutableArray<SGModRow *> *more = [NSMutableArray arrayWithObjects:SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow(), nil];
-    if (!redesigned) [more insertObject:SGGlassLyricsRow() atIndex:0];
+    NSArray<SGModRow *> *lockScreen = @[SGLockScreenLyricsRow(), SGLockScreenArtistInTitleRow(), SGLockScreenTranslationRow()];
     SGModRow *sing = SGIndexedPageRow(@"Karaoke", ^UIViewController *{ return SGSingSettingsPage(); });
     sing.value = ^NSString *{ return SGSingSummary(); };
     NSMutableArray<SGModRow *> *first = [NSMutableArray arrayWithObject:SGWithTile(sing, @"music.mic", UIColor.systemRedColor)];
@@ -148,15 +149,15 @@ static UIViewController *lyricsPage(void) {
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
                                                 SGSection(nil, first),
                                                 SGLyricsSourcesSection(redesigned), nil];
+    if (!redesigned) [sections insertObject:SGSection(nil, @[SGGlassLyricsRow()]) atIndex:1];
     SGModSection *timing = SGNotedSection(@"Timing", SGLyricsDelayRows(),
         @"Shows lyrics later, for Bluetooth headphones that play behind them. A custom delay replaces the general one whenever that output plays.");
     if (redesigned) {
         [sections addObjectsFromArray:@[
             SGSection(@"Display", @[SGRLyricsTextSizesRow(), SGLyricsWordTimingRow(), SGLyricsRomanisedRow(), SGLyricsRomanisedReplaceRow(), SGLyricsFuriganaRow(),
                 SGLyricsRhymesRow(),
-                SGRLyricsHideRow(),
-                SGOptionRow(@"Show backing vocals on cue", @"Backing vocals come in as they are sung, then go", SGRKeyLyricsBackingOnCue),
-                SGSwitchRow(@"Landscape player", @"Turn the phone with the player open", SGRKeyLyricsLandscape),
+                SGOptionRow(@"Show backing vocals on cue", @"Backing vocals come in as they are sung, then go", SGRKeyLyricsBackingOnCue)]),
+            SGSection(@"While the lyrics are open", @[SGRLyricsHideRow(),
                 SGOptionRow(@"Keep lyrics open", @"Leave the lyrics open when the player minimizes", SGRKeyLyricsKeepOnMinimize),
                 SGSwitchRow(@"Keep screen on", @"While the lyrics are open and a song plays", SGRKeyLyricsKeepAwake)]),
             timing,
@@ -168,7 +169,7 @@ static UIViewController *lyricsPage(void) {
     } else {
         [sections addObject:timing];
     }
-    [sections addObject:SGSection(nil, more)];
+    [sections addObject:SGSection(@"Lock screen", lockScreen)];
     // The redesign's page leads with its lyrics playing in the look the page sets, and that look's presets.
     if (redesigned) return SGRLyricsSettingsPage(@"Lyrics", sections);
     return [[SGModPage alloc] initWithTitle:@"Lyrics" intro:SGRestartNote sections:sections footer:nil];
@@ -189,6 +190,17 @@ UIViewController *SGAPIKeysPage(void) {
         sections:sections footer:nil];
 }
 
+// The fade before a sleep timer pauses: the Live Activity's, the shortcut's and Spotify's own from the player's menu. Seen
+// working from iOS 17 on only.
+static SGModSection *sleepTimerSection(void) {
+    NSArray<NSString *> *fades = SGSleepTimerFadeNames();
+    SGModRow *fade = SGMenuRow(@"Fade out", fades, ^NSString *{ return fades[(NSUInteger)SGSleepTimerFadeChoice()]; },
+                               ^(NSInteger index) { SGSetInt(SGKeySleepTimerFade, index); });
+    fade.visible = ^BOOL { if (@available(iOS 17.0, *)) return YES; return NO; };
+    return SGNotedSection(@"Sleep timer", @[fade],
+        @"How long the sound fades before a sleep timer pauses Spotify: the one set from the Timer tab, the Sleep Timer shortcut or Control Center, and Spotify's own from the player's ⋯ menu.");
+}
+
 UIViewController *SGPlayerSettingsPage(void) {
     SGModRow *blocked = SGPageRow(@"Blocked artists & songs", ^UIViewController *{ return SGArtistBlockSettingsPage(); });
     blocked.searchAliases = @[@"Block artist", @"Unblock artist", @"Block song", @"Unblock song"];
@@ -201,47 +213,47 @@ UIViewController *SGPlayerSettingsPage(void) {
     BOOL native = !SGRedesignedUIStored();
 
     // AirPods gestures, the lock screen widget and Vibrations have rows of their own on Mod Settings' main page.
-    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObject:SGSection(nil, @[
-        SGWithTile(SGIndexedPageRow(@"Gestures", ^UIViewController *{ return SGGesturesSettingsPage(); }), @"hand.tap", UIColor.systemBlueColor),
-        SGWithTile(SGPageRow(@"Double tap and hold", ^UIViewController *{
-            return native ? SGTapActionsSettingsPage(SGNavbarShownTabs(), ^{ SGRefreshTabBar(); })
-                          : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); });
-        }), @"hand.tap.fill", UIColor.systemBlueColor),
+    SGModRow *tabTaps = SGPageRow(@"Double tap and hold", ^UIViewController *{
+        return native ? SGTapActionsSettingsPage(SGNavbarShownTabs(), ^{ SGRefreshTabBar(); })
+                      : SGTapActionsSettingsPage(SGRNavbarShownTabs(), ^{ SGRRefreshTabBar(); });
+    });
+    tabTaps.subtitle = @"On the tabs and the mini player";
+    SGModSection *taps = SGSection(nil, @[
+        SGWithTile(SGFormerly(SGIndexedPageRow(@"Double tap the player", ^UIViewController *{ return SGGesturesSettingsPage(); }), @"Gestures"), @"hand.tap", UIColor.systemBlueColor),
+        SGWithTile(tabTaps, @"hand.tap.fill", UIColor.systemBlueColor),
         SGWithTile(blocked, @"person.crop.circle.badge.xmark", UIColor.systemRedColor),
-    ])];
-    if (native) {
-        SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);
-        remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
-        remember.forceTile = YES;
-        [sections insertObject:SGSection(nil, @[SGWithTile(SGAppliesAtOnce(remember), @"speedometer", UIColor.systemOrangeColor)]) atIndex:0];
-        [sections addObject:SGSection(nil, @[
-            SGWithTile(SGIndexedPageRow(@"Now playing bar", ^UIViewController *{ return SGNowPlayingBarSettingsPage(); }), @"rectangle.bottomthird.inset.filled", UIColor.systemPinkColor),
-            SGWithTile(SGIndexedPageRow(@"Queue & devices", ^UIViewController *{ return SGQueueSettingsPage(); }), @"text.line.first.and.arrowtriangle.forward", UIColor.systemIndigoColor),
-        ])];
-        [sections addObjectsFromArray:SGNativePlayerScreenSections()];
-    }
-    [sections addObject:SGSection(nil, @[
+    ]);
+    SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Keeps them when Spotify restarts", SGKeyRememberSpeedPitch);
+    remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
+    SGModSection *speed = SGSection(nil, @[SGWithTile(SGAppliesAtOnce(remember), @"speedometer", UIColor.systemOrangeColor)]);
+    SGModSection *pip = SGSection(nil, @[
         SGWithTile(SGAppliesAtOnce(SGSwitchRow(@"Picture in Picture", @"A video keeps playing in a small window when you leave Spotify", SGKeyPictureInPicture)), @"pip", UIColor.systemTealColor),
-    ])];
+    ]);
     // Switch to video is the same chip of Spotify's player under either look.
-    SGModRow *video = SGNeedsRestart(SGHideRow(@"Switch to video", @"The chip over the title of a song with a music video", SGKeyHideVideoSwitch));
+    SGModRow *video = SGNeedsRestart(SGShownRow(@"Switch to video", @"The chip over the title of a song with a music video", SGKeyHideVideoSwitch));
     // Spotify's own, under either look: a tap on the cover opens it full screen, where it turns a little with the phone.
-    SGModRow *tilt = SGAppliesAtOnce(SGHideRow(@"Full screen cover", @"What a tap on the cover opens", SGKeyHideFullScreenCover));
-    // The native look's Shuffle and Repeat rows are in its Hide on the player section, with their own keys.
-    NSArray<SGModRow *> *hidden = native ? @[video, tilt]
-        : @[SGNeedsRestart(SGHideRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle)), SGNeedsRestart(SGHideRow(@"Repeat", nil, SGRKeyPlayerHideRepeat)), video, tilt];
-    [sections addObject:SGSection(native ? nil : @"Hide on the player", hidden)];
-
-    [sections addObject:SGNotedSection(@"Lossless", @[
-        SGNeedsRestart(SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless)),
-    ], @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
+    SGModRow *tilt = SGAppliesAtOnce(SGFormerly(SGShownRow(@"Tap the cover for full screen", @"Not while Double tap the player is on", SGKeyHideFullScreenCover), @"Full screen cover"));
+    SGModRow *files = SGNeedsRestart(SGOptionRow(@"Lossless files", @"Your own FLACs in place of Spotify's stream", SGKeyLossless));
+    files.info = @"Put FLAC or ALAC files in Files › Spotify › Lossless. A file plays when its title and length match the song "
        @"and its sound matches what Spotify plays, from about 4 s after the song starts or you seek. Spotify still "
        @"streams its own copy, at its lowest quality while the next song has a file. Karaoke, Stage once it changes "
-       @"the song, and speeds other than 1x keep Spotify's sound.")];
+       @"the song, and speeds other than 1x keep Spotify's sound.";
+    SGModSection *lossless = SGNotedSection(@"Lossless", @[files], @"Put FLAC or ALAC files in Files › Spotify › Lossless.");
 
     // The redesign's page leads with a card of its player and the background's control, the background's
-    // rows and the Mini player section under it.
-    if (!native) return SGRPlayerSettingsPage(sections);
+    // rows, the controls and the Mini player section among these.
+    if (!native) return SGRPlayerSettingsPage(@[speed, sleepTimerSection()],
+        SGSection(@"On the player", @[SGNeedsRestart(SGShownRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle)),
+                                      SGNeedsRestart(SGShownRow(@"Repeat", nil, SGRKeyPlayerHideRepeat)), video, tilt]),
+        @[taps, pip, lossless]);
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:speed, sleepTimerSection(), taps, SGSection(nil, @[
+        SGWithTile(SGFormerly(SGIndexedPageRow(@"Mini player", ^UIViewController *{ return SGNowPlayingBarSettingsPage(); }), @"Now playing bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemPinkColor),
+        SGWithTile(SGIndexedPageRow(@"Queue & devices", ^UIViewController *{ return SGQueueSettingsPage(); }), @"text.line.first.and.arrowtriangle.forward", UIColor.systemIndigoColor),
+    ]), nil];
+    // The native look's own parts, Shuffle and Repeat among them, have their own keys and come before the shared two.
+    [sections addObjectsFromArray:SGNativePlayerScreenSections(@[SGWithPartSymbol(video, @"play.rectangle"),
+                                                                    SGWithPartSymbol(tilt, @"arrow.up.left.and.arrow.down.right")])];
+    [sections addObjectsFromArray:@[pip, lossless]];
     return [[SGModPage alloc] initWithTitle:@"Player" intro:SGRestartNote sections:sections footer:nil];
 }
 
@@ -250,14 +262,13 @@ UIViewController *SGDJSettingsPage(void) {
     NSMutableArray *home = [NSMutableArray array];
     if (SGRedesignedUIStored()) [home addObject:SGShownRow(@"DJ card", nil, SGRKeyHomeHideDJ)];
     else [home addObjectsFromArray:@[
-        SGHideRow(@"DJ card", nil, SGHideHomeDJ),
-        SGKillRow(@"DJ button", @"ios-home-evopage-impl.idj_show_dj_button"),
-        SGKillRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
+        SGShownRow(@"DJ card", nil, SGHideHomeDJ),
+        SGShownFlagRow(@"DJ button", @"ios-home-evopage-impl.idj_show_dj_button"),
+        SGShownFlagRow(@"DJ beta badge", @"ios-home-evopage-impl.dj_mdc_beta_badge_enabled"),
     ]];
-    NSString *heading = SGRedesignedUIStored() ? @"On Home" : @"Hide on Home";   // the native switches are on to hide
     NSMutableArray *sections = [NSMutableArray arrayWithObject:SGVitrineDJSettingsSection()];
     [sections addObjectsFromArray:SGDJMatchSettingsSections()];
-    [sections addObjectsFromArray:@[SGDJSettingsSection(), SGSection(heading, home)]];
+    [sections addObjectsFromArray:@[SGDJSettingsSection(), SGSection(@"On Home", home)]];
     SGModSection *labs = SGDJLabsSection();
     if (labs) [sections addObject:labs];
     return [[SGModPage alloc] initWithTitle:@"DJ" intro:SGRestartNote sections:sections footer:nil];

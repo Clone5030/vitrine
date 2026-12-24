@@ -13,7 +13,7 @@ NSString *SGL(NSString *english);
 // The code of the language SGL answers in.
 NSString *SGLanguageInUse(void);
 
-// The languages there are tables for, in the order the App language page lists them.
+// The languages there are tables for, in the order the Settings language page lists them.
 NSArray<NSString *> *SGLanguageCodes(void);
 // A language's name in itself ("Deutsch") and in the language in use ("German", "niemiecki"), which iOS knows.
 NSString *SGLanguageName(NSString *code);
