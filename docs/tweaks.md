@@ -223,7 +223,7 @@ Shared:
                   of its own (LyricsDelay.m, spotifyglass.lyricsOutputDelays: the last 20, by the audio session port's
                   UID), which stands in for the General delay whenever that output plays; the others keep the general one. Which output
                   plays is what the audio effects follow (AutoEq.m). SGLyricsDelayDidChangeNotification wakes what sleeps
-                  until the next line, so a change of output moves every surface at once. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics timing for the song
+                  until the next line, so a change of output moves every surface at once. The redesigned player's ⋯, and a hold on its lyrics button, also have Lyrics Timing for the song
                   playing (±2 s in steps of 0.1 and 0.5 s, shown for timed lyrics only): that song's offset, added to the Delay
                   inside SGKaraokeDelayMs, so every reader above follows it; kept as track id -> ms for the last 300 songs
                   (KaraokeSource.x) and cached for the track playing. Karaoke's audio, the scrubber and the lyrics preview
@@ -1358,7 +1358,7 @@ Redesigned:
                   Spotify's rows. While typing, Spotify's first suggestion that goes on from the text completes it in gray
                   after the caret, with an arrow that takes it, and the other suggestions are one row of glass pills in
                   place of a row each (SearchCompletion.x); a pill's tap is its row's. Left-to-right fields only for the
-                  gray text. The switches "Top result's color", "Top result card" and "Search completion" (on until
+                  gray text. On an iPad the card is as wide as the rows under it. The switches "Top result's color", "Top result card" and "Search completion" (on until
                   switched off, read at launch) sit on the Search page of Mod Settings
     Profile/      below iOS 26, the lists a profile opens (Followers, Following, playlists): UIKit's bar with the back
                   button on a glass circle, the title on a glass capsule and Spotify's dark blur behind the bar hidden
@@ -1424,7 +1424,8 @@ Redesigned:
                   across, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). With Album and
                   playlist covers on Square the cover is 68pt in from each side, 304pt at most, with corners of 10
                   (`SGRSquareCoverSide`), and starts under the pinned buttons on a phone (`SGRSquareCoverTop`), for which
-                  Spotify's header is made taller. It fades over the first 90pt of the scroll on a playlist. This
+                  Spotify's header is made taller. Where a large text size would put a playlist's Play behind the now playing
+                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). The cover fades over the first 90pt of the scroll on a playlist. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
                   `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
@@ -1471,7 +1472,8 @@ Redesigned:
                   by harness/album-credits/; a switch on the Albums page; from Spotify 9.1.90 the row's views are others, the
                   artists the label RetrievalRowElementUI.Subtitle.Label and the badge an ExplicitBadge, and
                   AlbumRows.x reads those once a row has them). The title and the line under it are as close as in
-                  a playlist (RowLines.x, artist pages too). At the accessibility text sizes the row's ⋯ is at the end of the row. With the Albums page's Play counts switch on (off until
+                  a playlist (RowLines.x, artist pages too). At the accessibility text sizes the row's ⋯ is at the end of the row
+                  (SGRRowPlaceMore, artist pages too). With the Albums page's Play counts switch on (off until
                   switched on), that second line has how often the track was played on Spotify, before the artists where
                   they still show (AlbumCounts.m; the counts are from Shared/SpotifyMetadata/, asked for once per album
                   and launch, and matched to a row by the track's id, which ends the identifier of the row's ⋯). Under the tracks
@@ -1491,7 +1493,8 @@ Redesigned:
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
                   they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
                   choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
-                  most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen; Spotify loads it small, so the large one is asked for by the
+                  most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen. The page rests with
+                  Spotify's find row hidden over it, and on an iPhone Duo with it in view (aboveHeader). Spotify loads it small, so the large one is asked for by the
                   show's URI (SGSpotifyShowCover). ShowPage.x draws the page's tabs as a segmented control, tints the
                   trailer's card, and lays out an episode's row: the plays and the date over the title, the length on
                   a play button at the leading edge, the other buttons at the trailing edge, and the row shorter by
@@ -2480,7 +2483,7 @@ Show choruses (on by default, PlayerChorus.h lists its files: each chorus still 
 and Mini player: Minimize on scroll (the tab bar's), Device button when minimized (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), Compact mini player, Next button and Artwork shape, and
 Device button and Like button for the full bar (the Like button is hidden by BarConnect.x; Spotify's own flag
-ios-feature-nowplayingbar.add_button, which the native look's row forces off, takes it away in both looks),
+ios-feature-nowplayingbar.add_button, which the native look's row forces off, takes it away in both looks until the redesign's own row turns the button on),
 checked in the simulator against harness/player/ (`settings`). Vibrations, a page of its own under either
 look opened from the main page (the row reads out which of the two are on), leads with a preview (Shared/Haptics/SGVibrationsPreview.m): rings of dots that a tap sends a crest across, out
 from the middle in the accent color, higher and further the stronger the Strength, while the first of Controls and

@@ -9,7 +9,7 @@
 //     Customize Player        the player's look in a sheet under the cover (PlayerCustomize.m)
 //     Lyrics Source           a song's lyrics from another source than the one the order chose (issue #67), in a
 //                             popover from the ⋯ that asks every source and lists each as it answers
-//     Lyrics timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps
+//     Lyrics Timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps
 //                             of 0.1 and 0.5 s that leave the menu open, shown only for a song with timed lyrics
 //     Lyrics in Picture in Picture   the song's lyrics in the system's small window over other apps
 //                             (Shared/LyricsPiP), shown only for a song with timed lyrics
@@ -361,7 +361,7 @@ static UIMenu *lyricsTimingItem(UIView *more, UIContextMenuInteraction *hold) {
                                         handler:^(__unused UIAction *selected) { change(0); }];
     reset.attributes = UIMenuElementAttributesKeepsMenuPresented | (SGLyricsTrackOffsetMs(track) ? 0 : UIMenuElementAttributesDisabled);
     [actions addObject:reset];
-    UIMenu *menu = [UIMenu menuWithTitle:@"Lyrics timing" image:symbol(@"timer") identifier:kTimingMenu options:0 children:actions];
+    UIMenu *menu = [UIMenu menuWithTitle:@"Lyrics Timing" image:symbol(@"timer") identifier:kTimingMenu options:0 children:actions];
     menu.subtitle = offsetText(SGLyricsTrackOffsetMs(track));
     return menu;
 }

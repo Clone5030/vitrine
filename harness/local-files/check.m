@@ -82,6 +82,14 @@ int main(void) {
         NSString *line = SGLogLine([NSString stringWithFormat:@"lyrics: %@#2 ends with none (%@)", uri, uri]);
         CHECK([line isEqualToString:@"lyrics: spotify:local:(file) ends with none (spotify:local:(file)"]);
         CHECK([SGLogLine(@"play spotify:track:4uLU6hMCjMI75M1A2tKUQC") isEqualToString:@"play spotify:track:4uLU6hMCjMI75M1A2tKUQC"]);
+        // The same inside another address, encoded once in either case, and twice.
+        for (NSString *colon in @[@"%3A", @"%3a", @"%253A"]) {
+            NSString *encoded = [uri stringByReplacingOccurrencesOfString:@":" withString:colon];
+            line = SGLogLine([NSString stringWithFormat:@"open https://x.test/?uri=%@ now", encoded]);
+            CHECK([line isEqualToString:@"open https://x.test/?uri=spotify:local:(file) now"]);
+        }
+        NSString *song = @"open https://x.test/?uri=spotify%3Atrack%3A4uLU6hMCjMI75M1A2tKUQC from local";
+        CHECK([SGLogLine(song) isEqualToString:song]);
         printf("local files: all checks passed\n");
     }
     return 0;

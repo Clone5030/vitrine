@@ -945,9 +945,11 @@ static UIScrollView *listAbove(UIView *header) {
 }
 
 // How far down the screen the header starts with the page at rest. An album's starts at its top; a podcast's and Local
-// Files' under the bar, with the find row hidden above (applyDrawnCover).
+// Files' under the bar, with the find row hidden above (applyDrawnCover). An iPhone Duo has no bar at the top: there a podcast
+// rests 14pt down with the find row in view (9.2.10, 2026-12-24). 0 before the page has its insets.
 static CGFloat aboveHeader(UIScrollView *list, UIView *page) {
-    if (SGRAlbumIsShow(page)) return round(list.contentInset.top - kShowFindPull);
+    CGFloat top = list.contentInset.top;
+    if (SGRAlbumIsShow(page)) return round(top > kShowFindPull ? top - kShowFindPull : top);
     return SGRAlbumIsLocalFiles(page) ? round(list.safeAreaInsets.top - kDrawnFindPull) : 0;
 }
 
@@ -995,8 +997,7 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
     CGFloat inset = aboveHeader(list, page);
     UIView *host = objc_getAssociatedObject(header, &kDrawnHostKey);
     if (inset <= 0) {
-        // Not on the page yet, or on an iPhone Duo, whose list loses the bar's room at its top once it is: there only the sides
-        // still change, as the player opens over the page.
+        // Not on the page yet, or a Local Files on an iPhone Duo: there only the sides still change, as the player opens over it.
         setFrame(host, CGRectMake(across.origin.x, host.frame.origin.y, across.size.width, host.bounds.size.height));
         [(SGRDrawnCoverHero *)host.subviews.firstObject sgr_place];
         return;

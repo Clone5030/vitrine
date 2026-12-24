@@ -78,6 +78,8 @@ BOOL SGRBarHidesButton(UIView *item) {
 %end
 
 %ctor {
+    // Turned on here, it is there: the native look's row turns the same button off by Spotify's flag.
+    if (SGString(SGRHideBarLike) && !SGHidden(SGRHideBarLike)) SGRedesignForceFlags(@"mini player", @{SGRBarLikeFlag: @YES});
     if (!SGRedesignedUI()) return;
     %init;
     SGRequireClasses(@[@"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController"]);

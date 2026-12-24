@@ -1465,8 +1465,9 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
         showWaiting(cell, [self isWaiting:row], [self switchFor:row].title);
         return cell;
     }
-    // A checked row's cells set their own accessory and traits, which no other row resets.
-    UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
+    // A checked row's cells set their own accessory and traits, which no other row resets, and a row to tap is a button.
+    BOOL button = !row.key && !row.checked && !row.menu && (row.page || row.action);
+    UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : button ? @"button" : @"row");
     SGFillCell(cell, SGL(row.title), shownSubtitle(row), titleColor(row), row.symbol);
     BOOL isNew = row.page && row.isNew && row.isNew();
     // A reused cell keeps its label, so every row sets it.
@@ -1539,6 +1540,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     if (row.checked) SGCheckCell(cell, row.checked(), SGAccentMark());
     BOOL waiting = [self isWaiting:row];
     showWaiting(cell, waiting, [self switchFor:row].title);
+    if (button) cell.accessibilityTraits = UIAccessibilityTraitButton | (waiting ? UIAccessibilityTraitNotEnabled : 0);
     if (waiting) cell.selectionStyle = UITableViewCellSelectionStyleNone;
     else if (flagRowLocked(row) || [self isDimmed:row]) showDim(cell, YES);
     return cell;

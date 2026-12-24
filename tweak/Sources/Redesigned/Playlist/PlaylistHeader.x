@@ -29,6 +29,7 @@
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRSearchDock.h"
 #import "Playlist.h"
@@ -45,7 +46,7 @@ static const CGFloat kFindPullLeadIn = 50, kFindPullDistance = 42;
 static char kFindPullKey, kFindActionKey;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
-static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
+static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey, kLiftKey;
 static char kAccessoryKey, kListKey, kListHeroKey, kListSquareKey, kListBarKey, kSquareFitKey, kWideFindKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey, kTitleKey;
 
@@ -605,6 +606,32 @@ static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *
     });
 }
 
+static UIView *fullbleedIn(UIView *layout);
+
+// At the largest text sizes a playlist with a long header has Play behind the now playing bar. The text and the buttons then
+// stand that much higher on the picture, and the room this leaves under them is behind the bar while the page is at its top.
+// A square cover stands on the block, so there the text only takes what is free in the block.
+static CGFloat liftOverBar(UIView *block, UIView *headerRoot, UIViewController *headerVC, SGRHeaderInfo *info) {
+    static const CGFloat kOverBar = 12;
+    if (info.leading || isCollectionArtist(headerRoot)) return 0;
+    // By the bar over the whole tab bar: in the minimized one's row it is another height, which would move the text.
+    NSNumber *known = objc_getAssociatedObject(headerRoot, &kLiftKey);
+    CGFloat shift = SGRNowPlayingBarInlineShift();
+    if (known && (!headerRoot.window || shift != 0)) return known.doubleValue;
+    CGRect bar = SGRNowPlayingCardFrameIn(headerRoot.window, NULL);
+    if (CGRectIsNull(bar)) return 0;
+    id<SGPlaylistHeaderHeights> header = (id<SGPlaylistHeaderHeights>)headerVC;
+    CGFloat width = info.bounds.size.width;
+    CGFloat end = header.fullHeaderHeight - header.topAccessoryViewHeight - SGRHeaderInfoBottom - [info aboutHeightForWidth:width];
+    CGFloat lift = MAX(0, ceil(end + kOverBar - (CGRectGetMinY(bar) - shift)));
+    if (!SGRFullBleedCovers() && !fullbleedIn(block.superview)) {
+        CGFloat rest = MAX(block.bounds.size.height, [objc_getAssociatedObject(block, &kBlockHeightKey) doubleValue]);
+        lift = MIN(lift, MAX(0, floor(rest - SGRHeaderInfoBottom - [info contentHeightForWidth:width])));
+    }
+    if (shift == 0) objc_setAssociatedObject(headerRoot, &kLiftKey, @(lift), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return lift;
+}
+
 // The block's own content goes, whole, and the redesign's takes its place. Spotify adds to the block as the page
 // loads and shows parts of it again when Play is pressed, so everything of Spotify's in it is concealed on every
 // pass and again from the block's own pass; concealing is idempotent and costs nothing once done.
@@ -639,8 +666,10 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
         CGFloat findBar = isCollectionArtist(headerRoot) ? 0 : ((id<SGPlaylistHeaderHeights>)headerVC).topAccessoryViewHeight;
         frame = [block convertRect:CGRectOffset(SGRSidewaysHeaderIn(headerRoot).text, 0, findBar) fromView:headerRoot];
     }
-    if (!pane && !CGRectEqualToRect(info.frame, frame)) info.frame = frame;
+    if (!pane && fabs(info.bounds.size.width - frame.size.width) > 0.5) info.frame = frame;
     showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
+    frame.size.height -= liftOverBar(block, headerRoot, headerVC, info);
+    if (!pane && !CGRectEqualToRect(info.frame, frame)) info.frame = frame;
 
     reapplyOnPass(block, &kBlockWatchedKey, block, headerRoot, headerVC);
     // Save arrives after the header has laid out on a playlist opened for the first time, in a row that lays
@@ -1303,6 +1332,7 @@ static void applyHeader(UIView *layout) {
         objc_setAssociatedObject(plane, &kRestPlaneKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(block, &kBlockHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(objc_getAssociatedObject(plane, &kHeroKey), &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(headerRoot, &kLiftKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [(SGRHeaderInfo *)objc_getAssociatedObject(headerRoot, &kInfoKey) fadeUnderBarOf:nil];
     });
     applyScrims(headerRoot);
@@ -1355,7 +1385,7 @@ static void applyHeader(UIView *layout) {
         rest = block.bounds.size.height;
         objc_setAssociatedObject(block, &kBlockHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    CGFloat reach = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:info.bounds.size.width] + SGRHeaderInfoTitleRise;
+    CGFloat reach = rest - liftOverBar(block, headerRoot, headerVC, info) - SGRHeaderInfoBottom - [info contentHeightForWidth:info.bounds.size.width] + SGRHeaderInfoTitleRise;
     if (cover) {
         applyHero(layout, cover, nil, plane, block, reach, stretch, 0, 0);
     } else if (drawn) {

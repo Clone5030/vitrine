@@ -440,7 +440,7 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
 
 // At the accessibility text sizes Spotify stacks the row, and ⋯ stands under the start of the title. It goes to the
 // trailing edge, where it is at every other size.
-static void placeMore(UIView *row, UIView *title) {
+void SGRRowPlaceMore(UIView *row, UIView *title) {
     UIView *more = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMoreKey);
     while (more.superview && ![title isDescendantOfView:more.superview]) more = more.superview;
     if (!more.superview || !title) return;
@@ -500,7 +500,7 @@ static void applyRow(UIView *cell, UIView *page) {
     SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
     // Before the artist line, which measures the title in the room that is left.
     CGFloat inset = applyNumber((UICollectionViewCell *)cell, row, page);
-    if (!SGRAlbumIsLocalFiles(page)) placeMore(row, title);
+    if (!SGRAlbumIsLocalFiles(page)) SGRRowPlaceMore(row, title);
     if (own && SGRAlbumIsLocalFiles(page)) {
         // The content's own pass first: a new row has no size in its text before it.
         [((UICollectionViewCell *)cell).contentView layoutIfNeeded];

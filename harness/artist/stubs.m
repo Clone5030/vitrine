@@ -50,3 +50,6 @@ BOOL SGOpenSpotifyURI(NSURL *uri) { return NO; }
 extern void SAPShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter);
 BOOL SGPixieCanShowArtistDownloads(void) { return YES; }
 void SGPixieShowArtistDownloads(NSString *uri, NSString *name, UIViewController *presenter) { SAPShowArtistDownloads(uri, name, presenter); }
+
+// Album/AlbumRows.x: the harness has no song rows with ⋯.
+void SGRRowPlaceMore(UIView *row, UIView *title) {}

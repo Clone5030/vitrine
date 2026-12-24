@@ -253,6 +253,9 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 
 @interface SGRPlayerPage : SGModPage
 @property (nonatomic, strong) SGRPlayerShowcase *showcase;
+// The Mini player rows, and what they started out by: whether the bar is slim, and compact unless asked otherwise.
+@property (nonatomic, strong) SGModSection *miniPlayer;
+@property (nonatomic) BOOL barSlim, barCompact;
 - (void)backgroundPicked;
 @end
 
@@ -281,6 +284,19 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     [self.showcase reloadTrack];
     [self.showcase reloadBackgroundAnimated:NO];
     [self.showcase reloadCover];
+}
+
+// A fold of an iPhone Duo and a change of the text size move those two under the open page.
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIWindow *window = self.view.window;
+    if (!window) return;
+    BOOL slim = SGRBarSlim(window), compact = SGRBarCompactByDefault(window);
+    if (slim == self.barSlim && compact == self.barCompact) return;
+    self.barSlim = slim;
+    self.barCompact = compact;
+    self.miniPlayer.rows = SGRNowPlayingBarRows();
+    [self replaceSettingsSections:self.settingsSections];
 }
 
 - (void)backgroundPicked {
@@ -349,6 +365,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     covered.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) != SGRPlayerStyleStandard; };
     NSArray<SGModRow *> *cover = SGRPlayerCoverRows(^{ [[(SGRPlayerPage *)weakPage showcase] reloadCover]; });
     for (SGModRow *row in cover) row.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) == SGRPlayerStyleStandard; };
+    SGModSection *miniPlayer = SGSection(@"Mini player", SGRNowPlayingBarRows());
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, choosePhoto, sources, lowData]),
         SGNotedSection(@"Adjust background", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
@@ -366,11 +383,14 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
                                       SGNeedsRestart(SGOptionRow(@"Spotify's icons", @"Lyrics, device, queue and the AI DJ's button", SGRKeyPlayerSpotifyIcons))],
                        @"Streaming quality shows nothing while Lossless files is on."),
         onPlayer,
-        SGSection(@"Mini player", SGRNowPlayingBarRows()),
+        miniPlayer,
     ]];
     [sections addObjectsFromArray:more];
     // The background applies at once (SGRPlayerMenuSetBackground).
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:nil];
+    page.miniPlayer = miniPlayer;
+    page.barSlim = SGRBarSlim(nil);
+    page.barCompact = SGRBarCompactByDefault(nil);
     weakPage = page;
     return page;
 }

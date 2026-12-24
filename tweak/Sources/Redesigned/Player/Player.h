@@ -375,7 +375,7 @@ void SGRSeekTapForget(void);
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
 // PlayerHeader.x with Spotify's more button and the title row's on every pass; watching one again changes nothing.
 void SGRPlayerMenuWatch(UIView *button);
-// A hold on the footer's lyrics button brings up the song's Lyrics Source and Lyrics timing (PlayerMenu.m).
+// A hold on the footer's lyrics button brings up the song's Lyrics Source and Lyrics Timing (PlayerMenu.m).
 void SGRPlayerLyricsMenuWatch(UIView *button);
 // The same for the AI DJ's player, whose sheet has rows of its own.
 void SGRDJPlayerMenuWatch(UIView *button);

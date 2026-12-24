@@ -2,10 +2,11 @@
 #import <os/log.h>
 
 // A line without the address of a local file, which is the file's artist, album and title: what the log says of a track
-// names it by its URI, and Share diagnostics hands the log on.
+// names it by its URI, and Share diagnostics hands the log on. Inside another address its colons are percent-encoded, once
+// for each address it is in.
 static inline NSString *SGLogLine(NSString *line) {
-    if (![line containsString:@"spotify:local:"]) return line;
-    return [line stringByReplacingOccurrencesOfString:@"spotify:local:\\S+" withString:@"spotify:local:(file)"
+    if (![line containsString:@"local"]) return line;
+    return [line stringByReplacingOccurrencesOfString:@"spotify(:|%(25)*3[Aa])local(:|%(25)*3[Aa])\\S+" withString:@"spotify:local:(file)"
                                               options:NSRegularExpressionSearch range:NSMakeRange(0, line.length)];
 }
 

@@ -19,10 +19,11 @@
 // A dropped cell is 0 tall but what it holds keeps the height it measured at, hidden and cut off by the
 // cell: content squeezed to 0 breaks Spotify's required constraints on every pass (Album/AlbumSections.x).
 #import "Core/SGCore.h"
+#import "Redesigned/Album/Album.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Artist.h"
 
-static char kSettledKey, kKindsKey, kDroppedKey;
+static char kSettledKey, kKindsKey, kDroppedKey, kMoreMovedKey;
 
 // The "You liked" row's heart sits on a 24pt black disc at the avatar's corner, a ring on any field but black
 // (device 2026-10-08). The disc goes; a soft shadow keeps the heart readable on the photo.
@@ -41,6 +42,19 @@ static void clearLikedBadge(UIView *cell) {
         });
     });
 }
+
+// A song's ⋯ at the end of its row, as an album's. The song is looked for at the accessibility text sizes alone, and once
+// more after them, to put ⋯ back.
+static void placeMore(UICollectionViewCell *cell) {
+    BOOL large = UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory);
+    if (!large && !objc_getAssociatedObject(cell, &kMoreMovedKey)) return;
+    objc_setAssociatedObject(cell, &kMoreMovedKey, large ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIView *title = SGFirstView(cell, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"RetrievalRowElementUI9TitleView"); });
+    if (!title) return;
+    [cell.contentView layoutIfNeeded];   // a new row has no size in its views before it
+    SGRRowPlaceMore(cell.contentView, title);
+}
+
 typedef NS_ENUM(NSInteger, SGRArtistCell) {
     SGRArtistCellOther,
     SGRArtistCellSpacer,
@@ -230,6 +244,7 @@ static void logOnce(NSString *what) {
         SGRClearCellPaint(cell);
         SGRLiftGrays(cell);
         clearLikedBadge(cell);
+        placeMore(cell);
         SGRArtistDressAbout(cell);
     }
 }
