@@ -292,6 +292,18 @@ static void watchHold(UIView *tilt) {
     objc_setAssociatedObject(tilt, &kHoldKey, hold, OBJC_ASSOCIATION_ASSIGN);
 }
 
+// Everything in it as large as it is.
+static void fill(UIView *view) {
+    for (UIView *part in view.subviews) if (!CGRectEqualToRect(part.frame, view.bounds)) part.frame = view.bounds;
+}
+
+static BOOL isImageProxy(UIView *view) {
+    static Class proxyClass;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ proxyClass = NSClassFromString(@"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy"); });
+    return [view isKindOfClass:proxyClass];
+}
+
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
 - (void)layoutSubviews {
     UIView *tilt = (UIView *)self;
@@ -316,6 +328,10 @@ static void watchHold(UIView *tilt) {
     // Its image is placed again for the new size (the ImageViewProxy hook below makes it fill the cover).
     for (UIView *image in cover.subviews) {
         if (!CGRectEqualToRect(image.frame, cover.bounds)) image.bounds = image.bounds, image.center = image.center;
+        // And what that holds, which can have been laid out before it stood in the cover.
+        if (!isImageProxy(image)) continue;
+        fill(image);
+        for (UIView *held in image.subviews) fill(held);
     }
 
     cover.layer.cornerCurve = kCACornerCurveContinuous;
@@ -360,22 +376,37 @@ static UIView *coverOfImage(UIView *image) {
     %orig;
     UIView *proxy = (UIView *)self;
     if (!coverOfImage(proxy)) return;
-    for (UIView *image in proxy.subviews) {
-        if (!CGRectEqualToRect(image.frame, proxy.bounds)) image.frame = proxy.bounds;
-    }
+    fill(proxy);
 }
 %end
 
+// The proxy that holds this Encore image view, when that fills a cover as the player's does. Asked for every Encore image of
+// the app.
+static UIView *proxyOfImage(UIView *view) {
+    UIView *proxy = view.superview;
+    return isImageProxy(proxy) && coverOfImage(proxy) ? proxy : nil;
+}
+
+// Auto Layout gives it Spotify's size again after the proxy's pass: beside an iPad's page a cover of 275 showed a picture of 183.
 %hook _TtCE15Encore_MediaKitO16EncoreFoundation6Encore9ImageView
+- (void)setBounds:(CGRect)bounds {
+    UIView *proxy = proxyOfImage((UIView *)self);
+    %orig(proxy ? (CGRect){bounds.origin, proxy.bounds.size} : bounds);
+}
+
+- (void)setCenter:(CGPoint)center {
+    UIView *proxy = proxyOfImage((UIView *)self);
+    %orig(proxy ? CGPointMake(CGRectGetMidX(proxy.bounds), CGRectGetMidY(proxy.bounds)) : center);
+}
+
 - (void)layoutSubviews {
     %orig;
     UIView *view = (UIView *)self;
-    static Class proxyClass;
-    if (!proxyClass) proxyClass = NSClassFromString(@"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy");
-    if (![view.superview isKindOfClass:proxyClass] || !coverOfImage(view.superview)) return;
-    for (UIView *part in view.subviews) {
-        if (!CGRectEqualToRect(part.frame, view.bounds)) part.frame = view.bounds;
-    }
+    UIView *proxy = proxyOfImage(view);
+    if (!proxy) return;
+    // The cover can grow around it with no new size from Auto Layout, whose own has not changed.
+    if (!CGRectEqualToRect(view.frame, proxy.bounds)) view.frame = proxy.bounds;
+    fill(view);
 }
 %end
 
@@ -416,5 +447,7 @@ static SGRPlayerArtworkWatcher *sg_artworkWatcher;
     SGRequireClasses(@[
         @"_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView",
         @"_TtC28NowPlaying_ContentLayersImpl16CoverArtCellImpl",
+        @"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy",
+        @"_TtCE15Encore_MediaKitO16EncoreFoundation6Encore9ImageView",
     ]);
 }

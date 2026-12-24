@@ -967,10 +967,19 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
     if (!image || !column.arrangedSubviews.count || !list || title.bounds.size.height < 1) return;
     // The list rests with the find row hidden: its content 64pt down, under a safe area of 116 (9.2.10, 2026-12-22). The
     // row itself is no measure of that, as it moves with every step of the scroll.
-    CGFloat width = header.bounds.size.width, inset = aboveHeader(list, page);
-    if (inset <= 0) return;   // not on the page yet
-    CGFloat under = kDrawnTop + SGRSquareCoverSide(width) + kDrawnGap - inset;
     BOOL sideways = SGRSideways(header);
+    // Over the name, which is in the middle of what an iPhone Duo's sides leave.
+    CGRect across = sideways ? header.bounds : SGRHeaderRoom(header);
+    CGFloat inset = aboveHeader(list, page);
+    UIView *host = objc_getAssociatedObject(header, &kDrawnHostKey);
+    if (inset <= 0) {
+        // Not on the page yet, or on an iPhone Duo, whose list loses the bar's room at its top once it is: there only the sides
+        // still change, as the player opens over the page.
+        setFrame(host, CGRectMake(across.origin.x, host.frame.origin.y, across.size.width, host.bounds.size.height));
+        [(SGRDrawnCoverHero *)host.subviews.firstObject sgr_place];
+        return;
+    }
+    CGFloat under = kDrawnTop + SGRSquareCoverSide(across.size.width) + kDrawnGap - inset;
     CGFloat room = sideways ? 0 : show ? showRoom(header, column, info, under) : localFilesRoom(column, title, under);
     NSDirectionalEdgeInsets margins = column.directionalLayoutMargins;
     if (!column.layoutMarginsRelativeArrangement || fabs(margins.top - room) > 0.5) {
@@ -988,7 +997,6 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
             if (weakHeader && weakPage) applyHeader(weakHeader, weakPage);
         });
     }
-    UIView *host = objc_getAssociatedObject(header, &kDrawnHostKey);
     SGRDrawnCoverHero *hero = host.subviews.firstObject;
     if (!host) {
         host = [UIView new];
@@ -999,7 +1007,7 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
     }
     if (host.superview != header) [header insertSubview:host atIndex:0];
     else if (header.subviews.firstObject != host) [header sendSubviewToBack:host];
-    setFrame(host, CGRectMake(0, -inset, width, sideways ? SGRSidewaysHeaderHeight() : inset + bottom));
+    setFrame(host, CGRectMake(across.origin.x, -inset, across.size.width, sideways ? SGRSidewaysHeaderHeight() : inset + bottom));
     hero.sidewaysFrame = SGRSidewaysCoverIn(header);
     hero.list = list;
     hero.restTop = inset;
@@ -1179,13 +1187,16 @@ static NSLayoutConstraint *columnOf(UIView *page) {
 
 // The pane of an album's page in two columns (SGRWide.h), or nil on one column. A podcast and Local Files keep one.
 static SGRWidePane *applyWide(UIView *page) {
-    static char kTabKey, kListKey, kBarKey;
+    static char kTabKey, kListKey, kBarKey, kColumnKey;
     BOOL had = [SGRWidePane on:page] != nil;
     if (!had && !(SGRIsWide(page) && !SGRAlbumIsShow(page) && !SGRAlbumIsLocalFiles(page))) return nil;
     UIView *songs = SGRFindByIdentifier(page, @"CreativeWorkPlatform.Tab", &kTabKey);
     // Spotify's list over the header and the songs both, which moves the two as one.
     UIScrollView *list = (UIScrollView *)SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kListKey);
     SGRWidePane *pane = [SGRWidePane fit:page songs:songs ? @[songs] : @[] list:list];
+    // An iPhone Duo's player closed over the page: its inset goes, and leaves the songs that far off to the side.
+    UIScrollView *column = pane ? (UIScrollView *)SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.containerScrollView", &kColumnKey) : nil;
+    if (column.contentOffset.x != 0) column.contentOffset = CGPointMake(0, column.contentOffset.y);
     // Spotify took the low header off the page once it was scrolled away, and puts the high one on only with the next scroll.
     if (had && !pane && list.contentOffset.y > 0) dispatch_async(dispatch_get_main_queue(), ^{
         [page layoutIfNeeded];
@@ -1516,14 +1527,18 @@ static void applyPage(UIView *page) {
     if ([now isEqual:was]) return;
     objc_setAssociatedObject(page, &kWidthKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!was && header.bounds.size.width == page.bounds.size.width) return;
-    __weak UIView *weakPage = page;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
+    SGRLayOutAgain(page);
 }
 
 %hook _TtC28CreativeWorkPlatform_PageKit24CreativeWorkTemplateView
 - (void)layoutSubviews {
     %orig;
     applyPage((UIView *)self);
+}
+
+- (void)safeAreaInsetsDidChange {
+    %orig;
+    SGRLayOutAgain((UIView *)self);
 }
 %end
 

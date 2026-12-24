@@ -301,6 +301,12 @@ static BOOL inCoverCell(UIView *tilt) {
 
 // Again before the tilt view lays out, so the cover, and the corners and shadow PlayerArtwork.x puts on it, follow.
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView
+// Spotify also moves it up for the preview after its last layout pass: in a player beside an iPad's page the cover stood under
+// the header.
+- (void)setCenter:(CGPoint)center {
+    %orig;
+    if (inCoverCell((UIView *)self)) fillRoom((UIView *)self);
+}
 - (void)layoutSubviews {
     if (inCoverCell((UIView *)self)) fillRoom((UIView *)self);
     %orig;

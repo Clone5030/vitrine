@@ -13,6 +13,8 @@ static const CGFloat kCover = 200, kCoverBelow = 24, kCoverGap = 28;
 // How far in the text of Spotify's column of songs is (9.2.10, 2026-12-22).
 static const CGFloat kColumnInset = 16;
 const CGFloat SGRSidewaysCornerTop = 24;
+// More than any bar or island takes off a side: Spotify's player, open over a page of an iPhone Duo.
+static const CGFloat kPlayerLeast = 200;
 
 BOOL SGRAppTurns(void) {
     static BOOL on;
@@ -25,19 +27,35 @@ BOOL SGRSidewaysWidth(CGFloat width) {
     return SGRAppTurns() && width > kSidewaysWidth;
 }
 
+// An iPad, or an open iPhone Duo. By the shorter side, which a turn does not change; the main screen's bounds are not the open
+// screen's (27.1 simulator, 2026-12-23).
+static BOOL wideBothWays(UIWindow *window) {
+    CGSize size = window.bounds.size;
+    return MIN(size.width, size.height) > kSidewaysWidth;
+}
+
 BOOL SGRSideways(UIView *view) {
-    // An open iPhone Duo is wide and tall both, and laid out as an iPad is. The shorter side, which a turn does not change;
-    // the main screen's bounds are not the open screen's (27.1 simulator, 2026-12-23).
-    CGSize window = view.window.bounds.size;
-    if (MIN(window.width, window.height) > kSidewaysWidth) return NO;
+    // An open iPhone Duo is laid out as an iPad is.
+    if (wideBothWays(view.window)) return NO;
     return SGRSidewaysWidth(view.bounds.size.width);
 }
 
 UIEdgeInsets SGRSideInsets(UIView *view) {
     // The window's: a page that turned under the player has its own only after its last pass.
     UIEdgeInsets safe = view.window.safeAreaInsets;
+    // Except beside a player that lies over the page, which only the page is told of.
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && wideBothWays(view.window)) {
+        UIEdgeInsets own = view.safeAreaInsets;
+        if (own.left > safe.left + kPlayerLeast) safe.left = own.left;
+        if (own.right > safe.right + kPlayerLeast) safe.right = own.right;
+    }
     if (!SGRSideways(view) && fabs(safe.left - safe.right) < 1) return UIEdgeInsetsZero;
     return UIEdgeInsetsMake(0, safe.left, 0, safe.right);
+}
+
+void SGRLayOutAgain(UIView *page) {
+    __weak UIView *weakPage = page;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
 }
 
 CGRect SGRHeaderRoom(UIView *header) {

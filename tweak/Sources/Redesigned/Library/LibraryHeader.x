@@ -708,12 +708,22 @@ static void layoutFolder(UIView *page) {
     %orig;
     layoutRoot((UIView *)self);
 }
+
+- (void)safeAreaInsetsDidChange {
+    %orig;
+    SGRLayOutAgain((UIView *)self);
+}
 %end
 
 %hook _TtC22YourLibrary_FolderImpl10FolderView
 - (void)layoutSubviews {
     %orig;
     layoutFolder((UIView *)self);
+}
+
+- (void)safeAreaInsetsDidChange {
+    %orig;
+    SGRLayOutAgain((UIView *)self);
 }
 %end
 
