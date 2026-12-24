@@ -196,7 +196,8 @@ typedef struct {
     __unsafe_unretained SGPlay *play;
 } Candidate;
 
-// How far apart two sources put the time listened to one play, at most: the recorder's clock runs on through a stall.
+// How far apart two sources put the time listened to one play, at most: plays recorded before
+// 2026-12-24 count the time that Spotify buffered as well.
 static const int64_t kSameListen = 10000;
 
 // Two songs that only share a title: other URIs, and artists of whom neither names the other. A song's single and album have

@@ -73,6 +73,9 @@ Importing… until the merge, a second tap on it ignored meanwhile), and `record
 31 s play and one of 35 s around a 10 s pause written down (32.5 s and 36.8 s, `dispatch_after` running late), a
 5 s skip left out.
 
+`stuck` (23 s) feeds the recorder a song that only buffers, which is not written down, and one that buffers before and
+after its 7 s of sound, which counts as 7 s.
+
 `history` and `young` seed plays for the ranking chart; its page was checked in Spotify itself (9.1.90, 2026-12-23) with a
 log of three years of plays: a tap, a drag either way, the page scrolled from the chart, the swipe back from the edge, and the
 largest text size.

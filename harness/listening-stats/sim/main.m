@@ -8,7 +8,7 @@
 // Actions: erase (the log emptied), seed (a week, a month and a year of plays merged in), history (three years of plays whose
 // tops change, for the chart), young (three days of plays, too few for it), record (a track played
 // 31 s, one played 5 s, one paused after 10 s for 10 s and played 25 s more, then playback stopped: takes 82 s, so put it
-// last), pick (an extended export and a zip of a basic one handed to the picker's delegate as if picked),
+// last), stuck (a song that only buffers, and one that buffers before and after 7 s of sound: takes 23 s), pick (an extended export and a zip of a basic one handed to the picker's delegate as if picked),
 // select=<section>.<row> (a tap on a row of the page on top), pop, bottom, dump (the rows each section shows).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -113,6 +113,28 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     }]; }];
 }
 
+// A song that buffers, as PlayerState.x tells it: every report, and then the change of song.
+- (void)report:(NSString *)title buffering:(BOOL)buffering changed:(BOOL)changed {
+    SPTPlayerState *s = state([@"spotify:track:" stringByAppendingString:title], title, @"Recorder", 10, YES);
+    [s setValue:@(buffering) forKey:@"isBuffering"];
+    [SGHarnessObserver playerStateDidReport:s];
+    if (changed) [SGHarnessObserver playerStateDidChange:s];
+}
+
+- (void)stuck {
+    __block NSUInteger before = 0;
+    [SGListeningLog() read:^(NSArray<SGPlay *> *plays) { before = plays.count; }];
+    [self report:@"Never Heard" buffering:YES changed:YES];
+    [self after:8 do:^{ [self report:@"Heard Late" buffering:YES changed:YES]; }];
+    [self after:10 do:^{ [self report:@"Heard Late" buffering:NO changed:NO]; }];
+    [self after:17 do:^{ [self report:@"Heard Late" buffering:YES changed:NO]; }];
+    [self after:22 do:^{ [SGHarnessObserver playerStateDidChange:state(nil, nil, nil, 0, NO)]; }];
+    [self after:23 do:^{ [SGListeningLog() read:^(NSArray<SGPlay *> *plays) {
+        NSLog(@"[harness] stuck: %lu new plays (expected 1: Heard Late about 7 s)", (unsigned long)(plays.count - before));
+        for (SGPlay *p in [plays subarrayWithRange:NSMakeRange(before, plays.count - before)]) NSLog(@"[harness] recorded %@, %lld ms", p.title, p.ms);
+    }]; }];
+}
+
 // An extended export and a zip holding a basic one with one play the extended has and one it has not.
 - (void)pick {
     NSString *dir = NSTemporaryDirectory();
@@ -205,6 +227,8 @@ static UIDocumentPickerViewController *SGHarnessPicker;
         [SGListeningLog() merge:@[plays] then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
     } else if ([verb isEqualToString:@"record"]) {
         [self record];
+    } else if ([verb isEqualToString:@"stuck"]) {
+        [self stuck];
     } else if ([verb isEqualToString:@"pick"]) {
         [self pick];
     } else if ([verb isEqualToString:@"select"]) {

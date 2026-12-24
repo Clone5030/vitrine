@@ -936,8 +936,8 @@ Shared:
 
     ListeningStats/ listening stats kept on the phone (ListeningStats.h lists its files): each music track timed while
                   it plays through PlayerState's observer and written to a text log in Application Support once it ran 30 s
-                  or half the track (ListeningStats.x; the time between two reports of the player counts as at most the track
-                  once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
+                  or half the track (ListeningStats.x; not while Spotify buffers, as at a song it does not get to play; the
+                  time between two reports of the player counts as at most the track once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
                   already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
                   says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
                   a year and all time (ListeningStatsPage.m). Over the tops of a period a chart shows which place its first five

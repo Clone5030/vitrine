@@ -82,17 +82,25 @@ static BOOL isMusic(NSString *uri) {
     _play = nil;
 }
 
+// Whether the song is heard. One that Spotify does not get to play stays "playing", and buffers.
+static BOOL sounds(SPTPlayerState *state) {
+    if (!state.isPlaying || state.isPaused) return NO;
+    if ([state respondsToSelector:@selector(isLoading)] && state.isLoading) return NO;
+    return ![state respondsToSelector:@selector(isBuffering)] || !state.isBuffering;
+}
+
 - (void)start:(SPTPlayerState *)state at:(CFAbsoluteTime)now {
     _since = now;
     _speed = state.playbackSpeed;
 }
 
 // A seek back or a repeat starts a new stretch, so the cap on one does not cut a song heard more than once through.
+// That buffering begins or ends is told only here.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (!_since || ![SGURIString(state.track.URI) isEqualToString:_play.uri]) return;
+    if (![SGURIString(state.track.URI) isEqualToString:_play.uri]) return;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     [self count:now];
-    [self start:state at:now];
+    if (sounds(state)) [self start:state at:now];
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
@@ -114,8 +122,7 @@ static BOOL isMusic(NSString *uri) {
     }
     if (!_play) return;
     [self fill:state];
-    BOOL loading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
-    if (state.isPlaying && !state.isPaused && !loading) [self start:state at:now];
+    if (sounds(state)) [self start:state at:now];
 }
 
 - (void)forget {
