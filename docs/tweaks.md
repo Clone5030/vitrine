@@ -530,7 +530,9 @@ Shared:
                   that connects with a link, a notification, a user activity or a shortcut, or gets one before the page opened, drops it for that launch, and
                   coming back from the background brings no scene. With Home picked its %ctor reads the setting and
                   installs nothing. A tab not on the bar within 5 s of its first pass leaves Spotify on Home
-    Player/       the player's open and close announced (PlayerEvents.x), what the player is doing read through
+    Player/       the player's open and close announced (PlayerEvents.x; in a wide window, an iPad's, the player is part
+                  of the page and stays in it closed, below the screen: whenever the page and not the
+                  player itself brings it up, its place says whether it is open), what the player is doing read through
                   one hook for every feature that wants it (PlayerState.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m), Spotify's own now playing bar asked for as soon
                   as the main screen is up and the player has a song, which Spotify does some 2 s later at launch

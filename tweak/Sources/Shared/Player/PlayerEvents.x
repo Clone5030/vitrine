@@ -23,19 +23,39 @@ CFTimeInterval SGPlayerTransitionEnds(void) {
     return sg_transitionEnds > CACurrentMediaTime() ? sg_transitionEnds : 0;
 }
 
+static void settle(BOOL open) {
+    BOOL changed = sg_open != open || sg_transitionEnds > 0;
+    sg_open = open;
+    sg_transitionEnds = 0;
+    if (changed) [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
+}
+
+static BOOL isOnScreen(UIView *view) {
+    UIWindow *window = view.window;
+    return window && CGRectGetMinY([view convertRect:view.bounds toView:nil]) < CGRectGetMaxY(window.bounds);
+}
+
 static void announceTransition(UIViewController *unit, BOOL animated, BOOL opens) {
-    BOOL wasOpen = sg_open;
-    sg_open = opens;
     NSUInteger generation = ++sg_transitionGeneration;
     id<UIViewControllerTransitionCoordinator> coordinator = unit.transitionCoordinator;
-    if (!animated || !coordinator) {
-        BOOL hadTransition = sg_transitionEnds > 0;
-        sg_transitionEnds = 0;
-        if (wasOpen != opens || hadTransition) {
-            [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
-        }
+    // In a wide window (an iPad's) the player is part of the page, not presented, and stays in it closed, below the screen.
+    // Only its own opening is animated by itself. Any other appearance is the page's: made at launch, back from under a full
+    // screen page, or given the player that was full screen, at its side. Whether the player is open is told by its place then.
+    if (opens && !unit.presentingViewController && (!animated || coordinator)) {
+        __weak UIViewController *weakUnit = unit;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIView *view = weakUnit.viewIfLoaded;
+            [view.window layoutIfNeeded];
+            if (generation == sg_transitionGeneration) settle(isOnScreen(view));
+        });
         return;
     }
+    if (!animated || !coordinator) {
+        settle(opens);
+        return;
+    }
+    BOOL wasOpen = sg_open;
+    sg_open = opens;
     // A swipe let go of is told twice in its one transition: the player disappears, then appears again. The state to go
     // back to is the one before the first of the two, or the open player counts as closed from then on.
     if (coordinator != sg_transition) {

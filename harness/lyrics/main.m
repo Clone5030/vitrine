@@ -496,6 +496,46 @@ static void dragPlayer(UIView *host, BOOL closes, dispatch_block_t then) {
     });
 }
 
+// The page of a wide window, which keeps its player in it: below the screen while that is closed, at its side while open.
+@interface SGHarnessWidePage : UIViewController
+@property (nonatomic) BOOL playerUp;
+@end
+@implementation SGHarnessWidePage
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGRect bounds = self.view.bounds;
+    self.childViewControllers.firstObject.view.frame = CGRectOffset(bounds, 0, self.playerUp ? 40 : bounds.size.height);
+}
+@end
+
+// The page comes to the window with its player in it, which is all UIKit says of the player either way.
+static void checkWidePlayer(UIView *host, BOOL up, dispatch_block_t then) {
+    SGHarnessWidePage *page = [SGHarnessWidePage new];
+    page.playerUp = up;
+    UIViewController *root = host.window.rootViewController, *player = [_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController new];
+    [page addChildViewController:player];
+    [page.view addSubview:player.view];
+    [player didMoveToParentViewController:page];
+    [root addChildViewController:page];
+    [root.view addSubview:page.view];
+    [page didMoveToParentViewController:root];
+    after(0.3, ^{
+        expect(SGPlayerIsOpen() == up, up ? @"a player put at the side of the page is open" : @"a page made with its player below the screen has it closed");
+        UIViewController *over = [UIViewController new];
+        over.modalPresentationStyle = UIModalPresentationFullScreen;
+        [root presentViewController:over animated:YES completion:^{
+            expect(!SGPlayerIsOpen(), @"a player under a full screen page is not open");
+            [root dismissViewControllerAnimated:YES completion:^{
+                expect(SGPlayerIsOpen() == up, [NSString stringWithFormat:@"with that page closed it is as it was, %@", up ? @"open" : @"closed"]);
+                [page willMoveToParentViewController:nil];
+                [page.view removeFromSuperview];
+                [page removeFromParentViewController];
+                then();
+            }];
+        }];
+    });
+}
+
 // The page is alive: its clock runs with the song, and scrolled by hand the mask goes with the lines.
 static void expectAlive(SGRKaraokeView *karaoke, BOOL alive, NSString *when, dispatch_block_t then) {
     double before = [[karaoke valueForKey:@"clock"] doubleValue];
@@ -682,14 +722,18 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
                             dragPlayer(host, YES, ^{
                                 expect(!SGPlayerIsOpen(), @"a player closed is not open");
                                 expectAlive(karaoke, NO, @"with the player closed", ^{
-                                    openPlayer(host, ^{
-                                        expectAlive(karaoke, YES, @"opened again,", ^{
-                                            checkBrowse(karaoke, host, ^{
-                                                checkGlide(karaoke, ^{
-                                                    checkDelay(karaoke, ^{
-                                                        printf("%d failed\n", sg_failures);
-                                                        fflush(stdout);
-                                                        exit(sg_failures);
+                                    checkWidePlayer(host, NO, ^{
+                                        checkWidePlayer(host, YES, ^{
+                                            openPlayer(host, ^{
+                                                expectAlive(karaoke, YES, @"opened again,", ^{
+                                                    checkBrowse(karaoke, host, ^{
+                                                        checkGlide(karaoke, ^{
+                                                            checkDelay(karaoke, ^{
+                                                                printf("%d failed\n", sg_failures);
+                                                                fflush(stdout);
+                                                                exit(sg_failures);
+                                                            });
+                                                        });
                                                     });
                                                 });
                                             });
