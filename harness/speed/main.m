@@ -67,15 +67,16 @@ typedef struct {
 @interface SPTPlayerState : NSObject
 @property (nonatomic) double positionAsOfTimestamp;
 @property (nonatomic, strong) NSDate *timestamp;
+@property (nonatomic, strong) id track;   // nil but in the check of a song change
 @end
 
 @implementation SPTPlayerState
-// The hooked -position (SpeedPitch.x) also reads which track and whether paused: one track, playing.
-- (id)track {
-    return nil;
-}
+// The hooked -position (SpeedPitch.x) also reads whether paused: playing.
 - (BOOL)isPaused {
     return NO;
+}
+- (BOOL)isPlaying {
+    return YES;
 }
 - (double)playbackSpeed {
     return 1;
@@ -85,9 +86,16 @@ typedef struct {
 }
 @end
 
-// Shared/Player/PlayerState.x: no player state for SGSetPlayerSpeed to start the mod's clock from (the mock has
-// no track), so the speed checks see the units alone.
-SPTPlayerState *SGPlayerState(void) { return nil; }
+@interface HarnessTrack : NSObject
+@property (nonatomic, strong) NSURL *URI;
+@end
+@implementation HarnessTrack
+@end
+
+// Shared/Player/PlayerState.x: no player state for SGSetPlayerSpeed to start the mod's clock from but in the check of a
+// song change, so the speed checks see the units alone.
+static SPTPlayerState *sg_playing;
+SPTPlayerState *SGPlayerState(void) { return sg_playing; }
 void SGReportPlayerStateAgain(void) {}
 void SGNowPlayingSetRate(double rate) {}
 void SGAddPlayerStateObserver(id observer) { (void)observer; }
@@ -269,6 +277,10 @@ static void expect(NSString *what, double wantA, double wantB) {
         [self runTwo];
         return YES;
     }
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"change"]) {
+        [self runChange];
+        return YES;
+    }
     [self startChain];
     NSLog(@"[harness] speed allowed: %d", SGPlayerSpeedAllowed());
     [self after:1 do:^{ [self playerReports]; self->_lastDecoded = atomic_load(&sg_decoded); self->_lastAt = CACurrentMediaTime(); }];
@@ -302,6 +314,36 @@ static void expect(NSString *what, double wantA, double wantB) {
         exit(0);
     }];
     return YES;
+}
+
+// A song change at 1.5x, where someone still reads the old song's state after the new one's. The mod's clock keeps counting
+// the new song: one that started over would show Spotify's, half a second behind.
+- (void)runChange {
+    [self startChain];
+    __block SPTPlayerState *old, *now;
+    SPTPlayerState *(^state)(NSString *, double) = ^(NSString *uri, double position) {
+        SPTPlayerState *one = [SPTPlayerState new];
+        one.track = [HarnessTrack new];
+        [one.track setURI:[NSURL URLWithString:uri]];
+        one.positionAsOfTimestamp = position;
+        one.timestamp = [NSDate date];
+        return one;
+    };
+    [self after:1 do:^{
+        sg_playing = old = state(@"spotify:track:old", 60);
+        SGSetPlayerSpeed(1.5);
+    }];
+    [self after:5 do:^{ 
+        now = state(@"spotify:track:new", 0);
+        (void)now.position;
+        now.positionAsOfTimestamp = -0.5;   // Spotify's own clock, behind the sound
+    }];
+    [self after:8 do:^{
+        double before = now.position, raw = old.position, after = now.position;
+        BOOL pass = before > 3.7 && fabs(after - before) < 0.05;
+        NSLog(@"[harness] %@ the new song is at %.2f s after 3 s at 1.5x, and at %.2f s once the old one's state was read (%.2f s)", pass ? @"PASS" : @"FAIL", before, after, raw);
+        exit(!pass);
+    }];
 }
 
 // Two chains at once. Every step is measured over 2 s, from half a second after the change it makes; a silent

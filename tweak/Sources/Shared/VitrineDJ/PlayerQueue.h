@@ -18,5 +18,7 @@ SGDJKeeper *SGDJQueueKeeper(void);
 // A part of the hash of the account that is signed in, nil until Spotify has said which one. No session starts before that. Main queue.
 NSString *SGDJAccount(void);
 void SGDJAccountTurned(void);   // it changed (VitrineDJ.x)
+// Puts songs that the listener asked for at the end of their own queue, one after the other. `done` has how many Spotify took, from the front. Main queue.
+void SGDJQueueSongs(NSArray<NSString *> *songs, void (^done)(NSUInteger added));
 // The uids of the song that plays and those before it.
 NSSet<NSString *> *SGDJPlayed(void);

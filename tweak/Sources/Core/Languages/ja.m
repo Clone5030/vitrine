@@ -1807,6 +1807,7 @@ const char *const SGLanguage_ja[] = {
     "Playing what is popular", "人気の曲を再生中",
     "Without %@", "%@を除く",
     "Picked by %@", "%@が選曲",
+    "Added to the queue", "キューに追加しました",
     "Nothing found for “%@”", "「%@」に合う曲は見つかりませんでした",
     "Try an artist, a song, a mood or a genre.", "アーティスト、曲、気分、ジャンルで試してください。",
     "No artist called “%@”", "「%@」というアーティストは見つかりませんでした",

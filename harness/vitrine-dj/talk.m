@@ -528,6 +528,12 @@ static void checkShow(void) {
     CHECK(sUnpicked == 1 && sMade == 3 && [sSong isEqualToString:@"s3a"], "a request does not get the set that was ready");
     started(); sSettings = @"another account"; [sShow start:NO]; live(5);
     CHECK(sUnpicked == 1 && [sSong isEqualToString:@"s3a"], "nor does a start with other settings");
+    // Another account signs in while a set is picked for the one before, and starts the DJ itself.
+    fresh(); sPicks = 3; [sShow start:NO]; live(1); [sShow leave]; sAccount = @"another"; sSettings = @"another account";
+    live(1); [sShow start:NO]; live(8);
+    CHECK(sPlayed == 1 && [sShow.playing.account isEqualToString:@"another"] && [sShow.playing.made isEqualToString:@"another account"], "a set that is being picked is not played for the account that signs in meanwhile (%d played)", sPlayed);
+    fresh(); sRecords = 3; [sShow start:NO]; live(1); int spare = sUnpicked; [sShow leave]; live(10);
+    CHECK(!sPlayed && sUnpicked == spare + 1, "nor is one that waits for its introduction");
     started(); sTongue = @"de"; sSpeech = 4; plays(sSong, 20); live(2); from = sNow;
     [sShow start:NO]; live(8);
     CHECK(sMade == 2 && [heard(from) hasSuffix:@"voice s2a"] && near(heardAt(@"s2a", from + 1, NULL) + 1 - heardAt(@"voice", from, NULL), 4.2), "another language is spoken with the same set");

@@ -1808,6 +1808,7 @@ const char *const SGLanguage_ru[] = {
     "Playing what is popular", "Играет популярное",
     "Without %@", "Без %@",
     "Picked by %@", "Выбор: %@",
+    "Added to the queue", "Добавлено в очередь",
     "Nothing found for “%@”", "По запросу «%@» ничего не найдено",
     "Try an artist, a song, a mood or a genre.", "Попробуйте исполнителя, трек, настроение или жанр.",
     "No artist called “%@”", "Исполнитель «%@» не найден",

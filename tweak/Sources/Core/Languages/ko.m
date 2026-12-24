@@ -1807,6 +1807,7 @@ const char *const SGLanguage_ko[] = {
     "Playing what is popular", "인기 곡 재생 중",
     "Without %@", "%@ 제외",
     "Picked by %@", "%@에서 선곡",
+    "Added to the queue", "대기열에 추가했습니다",
     "Nothing found for “%@”", "“%@”에 맞는 곡을 찾지 못했습니다",
     "Try an artist, a song, a mood or a genre.", "아티스트, 곡, 분위기 또는 장르로 시도하세요.",
     "No artist called “%@”", "“%@”(이)라는 아티스트가 없습니다",

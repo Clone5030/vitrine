@@ -1683,6 +1683,9 @@ request change no source's score. The words are never logged.
   - "More upbeat" is added to the request before it, or used alone when nothing fits both. "More like this" plays the radio of
     the current song.
   - "No Drake" leaves an artist out until the next request. Only artists can be left out.
+  - "Queue Hello", "add Hello to the queue" and "play Hello next" put the song at the end of the listener's own queue, as Spotify's Add to queue does, and what plays goes on.
+    An album is queued whole, and of an artist, a mood or anything else five songs are. The DJ keeps to what it was asked for before. With nothing playing the words start the DJ as others do.
+    These always use Spotify's search, also when an AI service picks the songs for other requests.
   - On iOS 26 and an iPhone with Apple Intelligence, Apple's on-device model reads the request while the search runs. It gives the artists and songs
     asked for, those to leave out, and up to three searches. This is used when the words alone fit nothing well ("I got promoted
     today", "reggaeton sin Bad Bunny", where "sin" is Spanish for "without"). The model makes up names, so a name counts only when the listener wrote it.
@@ -1748,7 +1751,7 @@ Special cases:
   the saved queue at once, since Spotify can be closed the next moment.
 - **Accounts:** each account has its own saved queue, so songs of one are never put in the queue of another. In the preferences, each
   saved queue is stored under a part of a hash of the user name, not under the name. After a log-out the mod leaves the queue alone until Spotify says who is signed in.
-  What the DJ learned about the playlists it picks from, and the list of the last 300 songs (see "Which songs play"), are shared by all accounts on the phone.
+  The list of the last 300 songs (see "Which songs play") is shared by all accounts on the phone. What the DJ learned is each account's own.
 - **When the DJ does not start:** the saved queue has to be stored before the DJ plays, so the mod first needs the account and Spotify's complete queue. While the
   queue keeps changing, it waits up to 10 s and then takes what it has. If it
   does not get both within 15 s, the DJ does not start, and a banner says "Spotify did not answer". The device log (`make log`) says which of the two was missing.

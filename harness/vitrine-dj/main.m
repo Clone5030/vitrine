@@ -558,6 +558,34 @@ int main(int argc, const char **argv) {
         CHECK(!SGDJRead(@"summer").change && SGDJRead(@"something slower").change, "\"summer\" does not change the request before, \"something slower\" does");
         CHECK([SGDJRead(@"jazz with no lyrics").words isEqualToString:@"jazz instrumental"] && !SGDJRead(@"jazz without words").without, "no lyrics is not an artist");
 
+        // "Queue Hello" was read as "play Hello", which cut off the song that played.
+        for (NSString *ask in @[@"Queue Hello", @"queue up Hello", @"please queue Hello", @"can you queue Hello, please", @"I want to queue Hello", @"add Hello to the queue", @"put Hello in my queue please", @"Add Hello to queue", @"add Hello to the end of the queue", @"play Hello after this song", @"play Hello next", @"add Hello next", @"add Hello to the queue next", @"Can you add Hello to the queue, thanks", @"queue Hello next", @"queue Hello after this song"])
+            CHECK(SGDJRead(ask).queue && [SGDJRead(ask).words isEqualToString:@"Hello"], "\"%s\" puts Hello in the queue: %s", ask.UTF8String, SGDJRead(ask).words.UTF8String);
+        for (NSString *ask in @[@"play Hello", @"Hello", @"queue", @"put on Hello", @"Add It Up", @"music for a queue", @"play next", @"play the next song"]) CHECK(!SGDJRead(ask).queue, "\"%s\" is no request for the queue", ask.UTF8String);
+        CHECK([SGDJRead(@"play thank u, next").orTitle isEqualToString:@"thank u, next"] && !SGDJRead(@"thank u, next").queue && !SGDJRead(@"queue Hello").orTitle, "\"next\" at the end may belong to a title");
+        CHECK([SGDJRead(@"queue thank u, next").title isEqualToString:@"thank u, next"] && !SGDJRead(@"queue thank u, next").orTitle, "and is looked for as one when it is queued");
+        for (NSString *ask in @[@"queue this song", @"add this to my queue", @"queue this again"]) CHECK(SGDJRead(ask).queue && SGDJRead(ask).again, "\"%s\" is about the song that plays", ask.UTF8String);
+        CHECK(!SGDJRead(@"queue this is america").again && !SGDJRead(@"play this song").again, "a title that begins so is not");
+        for (NSString *any in @[@"queue some songs", @"play some music", @"queue something"]) CHECK(!SGDJRead(any).words && !SGDJRead(any).title && !SGDJRead(any).kind, "\"%s\" leaves it to the DJ", any.UTF8String);
+        CHECK(!SGDJRead(@"queue songs but no Drake").words && SGDJRead(@"queue songs but no Drake").without, "but no Drake counts there too");
+        CHECK([SGDJRead(@"queue Ain't No Sunshine").title isEqualToString:@"Ain't No Sunshine"], "a title keeps its words behind \"queue\"");
+        CHECK(SGDJRead(@"queue jazz but no Drake").queue && [SGDJRead(@"queue jazz but no Drake").without isEqualToString:@"Drake"] && SGDJRead(@"queue more like this").playing && SGDJRead(@"queue something new").kind, "what is queued can leave an artist out, be like the song that plays, or be new");
+        NSDictionary *(^thing)(NSString *, NSString *) = ^(NSString *kind, NSString *name) { return @{@"uri": [NSString stringWithFormat:@"spotify:%@:%@", kind, name], @"name": name, @"artists": @[@"Someone"]}; };
+        SGDJChoice *(^queued)(NSString *, NSArray *) = ^(NSString *ask, NSArray *answer) { return SGDJBestToQueue(hearing(@{@"found": answer}, SGDJRead(ask))); };
+        CHECK([queued(@"queue Hello", @[thing(@"album", @"Hello"), thing(@"track", @"Hello"), thing(@"artist", @"Hello")]).first isEqualToString:@"spotify:track:Hello"], "a name on its own is the song's before the single's and an artist's");
+        CHECK(queued(@"queue Drake", @[thing(@"artist", @"Drake"), thing(@"track", @"Drake")]).heard == SGDJHeardArtist, "but the artist's when Spotify puts them first");
+        CHECK(queued(@"queue songs like Rumours", @[thing(@"album", @"Rumours")]).heard == SGDJHeardLike, "songs like an album are not queued as the album is");
+        CHECK(queued(@"queue Rumours", @[thing(@"track", @"Rumours of Rain"), thing(@"album", @"Rumours")]).heard == SGDJHeardAlbum && !queued(@"queue Hello", @[]), "an album is found, and nothing where nothing is");
+        NSArray *ten = songs(@"q", 10);
+        SGDJChoice *wish = [SGDJChoice new];
+        wish.heard = SGDJHeardArtist;
+        CHECK([SGDJSongsToQueue(wish, ten, @[ten[0]]) isEqual:[ten subarrayWithRange:NSMakeRange(1, SGDJQueuedMost)]], "five of an artist's songs are queued from the top, without one that was just played");
+        wish.heard = SGDJHeardAlbum;
+        CHECK([SGDJSongsToQueue(wish, ten, ten) isEqual:ten], "an album is queued whole and in its order");
+        wish.heard = SGDJHeardSong;
+        wish.first = @"spotify:track:Hello";
+        CHECK([SGDJSongsToQueue(wish, ten, @[@"spotify:track:Hello"]) isEqual:@[@"spotify:track:Hello"]] && !SGDJSongsToQueue(nil, @[], @[]).count, "of a song only that one is, also when it was just played");
+
         CHECK([SGDJNameSaid(@[@"Drake", @"Rosé"], @"energy boost with ROSÉ") isEqualToString:@"Rosé"], "a name the model read counts when the listener wrote it");
         CHECK(!SGDJNameSaid(@[@"Drake"], @"music for work") && !SGDJNameSaid(@[@"chill pop"], @"some chill pop"), "not one it made up, nor a mood or a genre");
 

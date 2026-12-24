@@ -1726,6 +1726,11 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
     }
     // Silent, Spotify's clock shows, and a report from the other device is no news to this one, whatever it says.
     BOOL counts = sg_clock.on && !sg_clock.silent, seekedAway = counts && seeked;
+    // The song before, read after the one that plays now: no news either.
+    if (counts && stamp < sg_lastReport.stamp && ![track isEqualToString:sg_clockTrack]) {
+        os_unfair_lock_unlock(&sg_clockLock);
+        return position;
+    }
     if (seekedAway || (counts && ![track isEqualToString:sg_clockTrack])) {
         sg_clock = (typeof(sg_clock)){.armed = needsClock(), .played = -1};
     } else if (sg_clock.on && source != sg_clock.speed) {

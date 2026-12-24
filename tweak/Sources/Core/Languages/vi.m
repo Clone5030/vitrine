@@ -1807,6 +1807,7 @@ const char *const SGLanguage_vi[] = {
     "Playing what is popular", "Đang phát nhạc thịnh hành",
     "Without %@", "Không có %@",
     "Picked by %@", "Do %@ chọn",
+    "Added to the queue", "Đã thêm vào danh sách chờ",
     "Nothing found for “%@”", "Không tìm thấy gì cho “%@”",
     "Try an artist, a song, a mood or a genre.", "Hãy thử một nghệ sĩ, bài hát, tâm trạng hoặc thể loại.",
     "No artist called “%@”", "Không có nghệ sĩ nào tên “%@”",

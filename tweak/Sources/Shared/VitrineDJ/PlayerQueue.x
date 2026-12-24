@@ -106,6 +106,22 @@ static void answer(SPTask *task, void (^done)(NSError *)) {
     }];
 }
 
+static void queueFrom(NSArray<NSString *> *songs, NSUInteger at, NSString *account, void (^done)(NSUInteger)) {
+    id<SGDJQueuePlayer> player = SGPlayer();
+    if (at == songs.count || !player || ![account isEqualToString:sAccount]) { done(at); return; }
+    __block BOOL over = NO;
+    void (^once)(BOOL) = ^(BOOL added) {
+        if (over) return;
+        over = YES;
+        if (added) queueFrom(songs, at + 1, account, done);
+        else done(at);
+    };
+    answer([player addToQueue:[NSClassFromString(@"SPTPlayerTrack") trackWithURI:[NSURL URLWithString:songs[at]] andUID:nil]], ^(NSError *error) { once(!error); });
+    // Spotify can leave a command without an answer, as SGDJKeeper knows it.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ once(NO); });
+}
+void SGDJQueueSongs(NSArray<NSString *> *songs, void (^done)(NSUInteger)) { queueFrom(songs, 0, sAccount, done); }
+
 @implementation SGDJPlayerQueue {
     __weak id _observed;
     SPTPlayerQueueImplementation *_reported;   // until the player's state has come to its song

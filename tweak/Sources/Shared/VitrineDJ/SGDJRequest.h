@@ -13,6 +13,9 @@
 @property (nonatomic) BOOL like;                 // songs like it, not only its own
 @property (nonatomic) BOOL artist;               // the words name an artist: "songs by Heart"
 @property (nonatomic) BOOL album;                // the words name an album: "the album Rumours"
+@property (nonatomic) BOOL queue;                // "queue Hello", "play Hello next": after what plays, which goes on
+@property (nonatomic) BOOL again;                // the song that plays, in the queue: "queue this song"
+@property (nonatomic, copy) NSString *orTitle;   // with "next" at its end, that can be a title's: "play thank u, next"
 @property (nonatomic) BOOL change;               // "more upbeat": goes with what was asked before
 @property (nonatomic, strong) NSNumber *kind;    // the listener asked for one of the DJ's own kinds (SGDJKind): "something new"
 @end
@@ -59,6 +62,12 @@ SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried);
 NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said);
 // The song or album called `title` among the first few found, nil for none.
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found);
+// What to put in the queue for a request that says so. A name on its own is a song's before anything else's: "queue Hello".
+SGDJChoice *SGDJBestToQueue(SGDJHearing *hearing);
+// And its songs, of the `songs` that the choice's sources have: the one that was named, an album in its order, or SGDJQueuedMost of the rest.
+// None of `recent`, the oldest first, as long as there are enough others.
+enum { SGDJQueuedMost = 5 };
+NSArray<NSString *> *SGDJSongsToQueue(SGDJChoice *choice, NSArray<NSString *> *songs, NSArray<NSString *> *recent);
 // The artist the words name among the first few found, nil for none.
 SGDJFound *SGDJArtistNamed(NSString *words, NSArray<SGDJFound *> *found);
 // The first song found whose title and artist are both in `line`, a title and an artist an AI wrote.

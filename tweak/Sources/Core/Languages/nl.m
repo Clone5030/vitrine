@@ -1807,6 +1807,7 @@ const char *const SGLanguage_nl[] = {
     "Playing what is popular", "Speelt wat populair is",
     "Without %@", "Zonder %@",
     "Picked by %@", "Gekozen door %@",
+    "Added to the queue", "Toegevoegd aan de wachtrij",
     "Nothing found for “%@”", "Niets gevonden voor ‘%@’",
     "Try an artist, a song, a mood or a genre.", "Probeer een artiest, een nummer, een stemming of een genre.",
     "No artist called “%@”", "Geen artiest met de naam ‘%@’",

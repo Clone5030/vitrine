@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGGlass.h"
 #import "Core/SGLanguage.h"
+#import "PlayerQueue.h"
 #import "SGDJLearning.h"
 #import "SGDJRequest.h"
 #import "Settings/SGModPage.h"
@@ -36,6 +37,12 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
         case SGDJWordNone: return @"Let the DJ decide";
     }
     return @"";   // of a newer version
+}
+
+// `does`, unless another account signs in before the listener has chosen: it was not that one's taste they saw.
+static void (^forThisAccount(void (^does)(void)))(void) {
+    NSString *account = SGDJAccount();
+    return ^{ if ([account isEqualToString:SGDJAccount()]) does(); };
 }
 
 @implementation SGDJLearned
@@ -111,10 +118,11 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
     SGDJWord now = [SGDJTold()[subject][@"word"] integerValue];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:shown message:nil preferredStyle:UIAlertControllerStyleActionSheet];
     void (^add)(NSString *, UIAlertActionStyle, void (^)(void)) = ^(NSString *title, UIAlertActionStyle style, void (^does)(void)) {
-        [sheet addAction:[UIAlertAction actionWithTitle:SGL(title) style:style handler:^(UIAlertAction *action) {
+        void (^chosen)(void) = forThisAccount(^{
             does();
             [self done:shown word:title];
-        }]];
+        });
+        [sheet addAction:[UIAlertAction actionWithTitle:SGL(title) style:style handler:^(UIAlertAction *action) { chosen(); }]];
     };
     for (NSNumber *one in @[@(SGDJWordMore), @(SGDJWordLess), @(SGDJWordWrong), @(SGDJWordNone)]) {
         SGDJWord word = one.integerValue;
@@ -128,10 +136,11 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Forget everything?")
                                                                   message:SGL(@"This deletes what the DJ learned and what you told it. This cannot be undone.")
                                                            preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Forget everything") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    void (^forget)(void) = forThisAccount(^{
         SGDJForgetAll();
         [self fill];
-    }]];
+    });
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Forget everything") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) { forget(); }]];
     [self show:alert];
 }
 
@@ -159,7 +168,9 @@ static NSString *titleOf(NSString *subject, SGDJWord word) {
 
 // The artist shows with Spotify's name, so a wrong one is seen and can be changed.
 - (void)find:(NSString *)words word:(SGDJWord)word {
+    NSString *account = SGDJAccount();
     SGSpotifySearch(@"artist", words, ^(NSData *answer) {
+        if (![account isEqualToString:SGDJAccount()]) return;
         SGDJFound *artist;
         for (SGDJFound *one in answer ? SGDJFoundIn(answer) : @[]) if (!artist && isArtist(one.uri) && one.name.length) artist = one;
         if (!answer) SGShowNotice(self, SGL(@"Spotify did not answer"), nil);

@@ -1807,6 +1807,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Playing what is popular", "正在播放热门歌曲",
     "Without %@", "不含 %@",
     "Picked by %@", "由 %@ 选歌",
+    "Added to the queue", "已添加到播放队列",
     "Nothing found for “%@”", "没有找到与“%@”相符的歌曲",
     "Try an artist, a song, a mood or a genre.", "试试艺人、歌曲、心情或曲风。",
     "No artist called “%@”", "没有名为“%@”的艺人",

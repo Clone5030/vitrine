@@ -74,6 +74,7 @@ void SGDJLearningTurns(void) {
     } then:^(SGDJTaste *taste) {
         if (history != sHistory) return;   // another account since
         if (!sTaste) sTaste = taste;       // else all of it was forgotten meanwhile
+        sTaste.told = SGDJTold();          // the listener can have told it more meanwhile
         for (SGDJNote *note in sSince) [sTaste take:note];
         sSince = nil;
         NSArray<dispatch_block_t> *waiting = sReady;

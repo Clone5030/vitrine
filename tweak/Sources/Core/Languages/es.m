@@ -1807,6 +1807,7 @@ const char *const SGLanguage_es[] = {
     "Playing what is popular", "Suena lo más popular",
     "Without %@", "Sin %@",
     "Picked by %@", "Elegido por %@",
+    "Added to the queue", "Añadido a la cola",
     "Nothing found for “%@”", "Nada encontrado para «%@»",
     "Try an artist, a song, a mood or a genre.", "Prueba con un artista, una canción, un estado de ánimo o un género.",
     "No artist called “%@”", "Ningún artista llamado «%@»",
