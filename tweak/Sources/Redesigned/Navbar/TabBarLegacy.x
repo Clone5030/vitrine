@@ -1802,6 +1802,8 @@ static void alignTabContent(UITabBar *bar) {
     }
 }
 
+static const CGFloat kLetGoOutside = 44;
+
 // The lens provides its anchored (not raw-finger) horizontal target.
 // The selection is the nearest tab at every touch update; release switches Spotify's content like a plain tap.
 - (void)dragged:(SGRLegacyTabDragRecognizer *)g {
@@ -1838,7 +1840,7 @@ static void alignTabContent(UITabBar *bar) {
         } else {
             [lens moveTouchToX:hostX];
         }
-    } else if (g.state == UIGestureRecognizerStateEnded) {
+    } else if (g.state == UIGestureRecognizerStateEnded && CGRectContainsPoint(CGRectInset(self.bounds, -kLetGoOutside, -kLetGoOutside), g.currentLocation)) {
         setBarPressed(self, NO);
         [self holdPillFor:kLabelRepaint];
         // Create is selected before the bubble is let go, so it settles on Create and not back on the open tab.
@@ -1860,7 +1862,8 @@ static void alignTabContent(UITabBar *bar) {
             [self showOpenTab];
         }
         self.gestureStartItem = nil;
-    } else if (g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
+    } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
+        // Let go well away from the bar changes nothing, as with a button.
         setBarPressed(self, NO);
         [[self lens] cancelTouch];
         [self showOpenTab];

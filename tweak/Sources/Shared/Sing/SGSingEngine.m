@@ -223,7 +223,8 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
         uint64_t need = (uint64_t)MIN(count, MAX(0, (int64_t)frames - (int64_t)held)), ahead = 0;
         OSStatus status = pullInto(engine, written, need, pull, context, NULL);
         if (status == noErr && (uint64_t)count > need) {
-            status = pullInto(engine, written + need, (uint64_t)count - need, pull, context, &ahead);
+            // An error for the lead alone does not cost the sound that plays now.
+            pullInto(engine, written + need, (uint64_t)count - need, pull, context, &ahead);
             if (ahead < (uint64_t)count - need) atomic_fetch_add_explicit(&engine->aheadStops, 1, memory_order_relaxed);
         }
         if (status != noErr) {

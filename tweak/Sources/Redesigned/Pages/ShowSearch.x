@@ -54,7 +54,7 @@ static void dress(UIViewController *page) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
-    Class page = SGRSwiftClass(@"ShowPage_ShowSearchPageImpl", @"ShowSearchViewController");
+    Class page = (SGRSwiftClass(@"ShowPage_ShowSearchPageKit", @"ShowSearchViewController") ?: SGRSwiftClass(@"ShowPage_ShowSearchPageImpl", @"ShowSearchViewController"));
     if (!page) SGLog(@"class ShowPage_ShowSearchPageImpl.ShowSearchViewController not found, the podcast search keeps Spotify's bar and field");
     // Hosted by a controller of Spotify's page template. The field and Cancel are made after the first layout, and the
     // grey comes back as the field is focused.

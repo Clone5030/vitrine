@@ -618,8 +618,8 @@ Shared:
                   when the timer was set (where the last one paused), but pauses when SponsorBlock's own skip passes it, hides End of chapter and
                   falls back to end of episode if chapters are absent or fail to load, and toggles off on a second tap in
                   Spotify's sheet), or at the end of the album or playlist, the last track of it found by the tracks to come
-                  that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), or by the next one
-                  having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
+                  that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), with repeat off while
+                  it waits and on again after, since a repeating queue does not mark its end. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track
                   when it is shorter) it fades the sound 60 dB through a gain of the mod's own, applied by SpeedPitch.x's notify on the music's RemoteIO unit (never the system
                   volume), and puts the gain back a second after the pause. Both timers check on a strict GCD timer, since

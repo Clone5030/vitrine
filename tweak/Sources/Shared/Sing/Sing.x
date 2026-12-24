@@ -1309,12 +1309,13 @@ static NSString *nextTrack(SPTPlayerState *state) {
 }
 
 static void commanded(NSString *why, double target) {
-    flush(why);
     sg_commandTarget = target;
     sg_commandTrack = SGURIString(SGPlayerState().track.URI);
     atomic_store(&sg_commandAt, CFAbsoluteTimeGetCurrent());
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLeadCap(engine, 0);
+    // Last: flushed before the cap, the worker could read ahead again what comes before the jump.
+    flush(why);
 }
 
 static void updateCap(void) {

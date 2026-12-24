@@ -61,6 +61,8 @@ extern void (^SGRestartMayHaveChanged)(void);
 
 // Quits Spotify so the hooks read the switches afresh on the next launch; the writes reach cfprefsd first.
 void SGRestartSpotify(void);
+// Posted on main right before that exit, which sends no UIApplicationWillTerminateNotification.
+extern NSNotificationName const SGWillRestartNotification;
 
 // Whether a key of the mod's belongs to this install rather than to its user's choices: a token or session a
 // service handed this install, a counter, a timestamp, a cache, or the record of what it has already shown.

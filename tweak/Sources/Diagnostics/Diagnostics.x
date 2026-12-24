@@ -130,11 +130,15 @@ BOOL SGRunOnMain(NSTimeInterval timeout, dispatch_block_t block) {
         return YES;
     }
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    dispatch_async(dispatch_get_main_queue(), ^{
+    // A block that has not begun when the time is up never runs: its caller was told it did not.
+    dispatch_block_t work = dispatch_block_create(0, ^{
         block();
         dispatch_semaphore_signal(done);
     });
-    return dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC))) == 0;
+    dispatch_async(dispatch_get_main_queue(), work);
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC))) == 0) return YES;
+    dispatch_block_cancel(work);
+    return NO;
 }
 
 // The server: GET /tree (or any path that is not a driver command) answers with the current screen's

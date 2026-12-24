@@ -18,6 +18,8 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     SGHarnessObserver = observer;
 }
 
+SPTPlayerState *SGPlayerState(void) { return nil; }
+
 NSString *SGURIString(id uri) {
     return [uri isKindOfClass:NSString.class] ? uri : nil;
 }

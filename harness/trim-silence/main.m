@@ -96,10 +96,13 @@ typedef struct {
     Show *show;
     size_t at, asked;
     double queued, refill;
+    bool failsAhead;            // an error for whatever is asked for past the 1024 frames of one render
+    UInt32 came;
 } Source;
 
 static OSStatus pull(void *context, UInt32 frames, AudioBufferList *data, UInt32 *sounding) {
     Source *source = context;
+    if (source->failsAhead && (source->came += frames) > 1024) return -1;
     UInt32 got = (UInt32)MIN(frames, source->show->frames - source->at);
     if (source->refill) got = MIN(got, (UInt32)source->queued);
     source->queued -= got;
@@ -335,6 +338,22 @@ static void testQueue(double rate, double refill) {
     SGTrimSilenceFree(trim);
 }
 
+// An error for the extra sound asked for: what plays now still plays.
+static void testAheadFails(double rate) {
+    Show show = makeShow(rate, 60, -62, kRoom, 0);
+    SGTrimSilence *trim = SGTrimSilenceCreate(rate, 2);
+    SGTrimSilenceSetOn(trim, true);
+    SGTrimSilenceSetPullRatio(trim, 2);
+    Source source = {&show};
+    source.failsAhead = true;
+    Run run = play(trim, &source, 0, ^(size_t index, SGTrimSilence *t, Source *s) { s->came = 0; });
+    check(SGTrimSilenceShortPulls(trim) > 0, @"the extra was asked for and failed");
+    check(!run.silent && !memcmp(run.out[0], show.sound[0], (show.frames - 1024) * sizeof(float)), @"an error for the extra costs none of what plays");
+    freeRun(&run);
+    freeShow(&show);
+    SGTrimSilenceFree(trim);
+}
+
 static int cutFile(NSString *path) {
     ExtAudioFileRef file = NULL, written = NULL;
     AudioStreamBasicDescription given;
@@ -402,6 +421,7 @@ int main(int count, char **arguments) {
             for (Bed bed = kPad; bed <= kDrums; bed++) for (double level = -50; level <= -30; level += 10) testSpeech(rate, -70, bed, level, 0, true);
             testOff(rate);
             testSeek(rate);
+            testAheadFails(rate);
             testQueue(rate, 2.4);
             testQueue(rate, 1.2);
             testQueue(rate, 1.02);

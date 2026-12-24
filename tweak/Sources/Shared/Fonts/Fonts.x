@@ -16,7 +16,7 @@ static NSCache<NSString *, UIFont *> *sg_made;   // the font made for each reque
 // Spotify's: the family name has spaces, and matching only the font name left most of the app in Spotify's font.
 static BOOL spotifys(NSString *name) {
     if (!name.length) return NO;
-    return [name hasPrefix:@"Circular"] || [name hasPrefix:@"SpotifyMix"] || [name hasPrefix:@"Spotify Mix"];
+    return [name hasPrefix:@"CircularSp"] || [name hasPrefix:@"Circular Sp"] || [name hasPrefix:@"SpotifyMix"] || [name hasPrefix:@"Spotify Mix"];
 }
 
 // The weight a descriptor's attributes ask for: its traits', else its variable font's weight axis ('wght', 100 to 900), else
@@ -187,7 +187,7 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
     if (sg_font == SGAppFontSpotify) return;
     // A process-wide registration ends with the process, so the file is registered again before any hook
     // runs. A file that is gone (a restored backup, a reinstall) leaves Spotify's font and keeps the choice,
-    // so importing again is all it takes; Circular imported as a file of its own needs nothing done either.
+    // so importing again is all it takes; one of Spotify's own imported as a file needs nothing done either.
     if (sg_font == SGAppFontCustom) {
         sg_family = SGRegisterCustomFont();
         if (!sg_family || spotifys(sg_family)) {

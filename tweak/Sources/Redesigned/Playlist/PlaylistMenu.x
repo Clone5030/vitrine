@@ -415,10 +415,13 @@ static CGFloat rowHeight(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
-    _glyph.frame = CGRectMake(kSideMargin, round((bounds.size.height - kGlyphSide) / 2), kGlyphSide, kGlyphSide);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat lead = kSideMargin + kGlyphSide + kGlyphGap;
+    _glyph.frame = CGRectMake(rtl ? bounds.size.width - kSideMargin - kGlyphSide : kSideMargin,
+                              round((bounds.size.height - kGlyphSide) / 2), kGlyphSide, kGlyphSide);
+    _word.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
     [_word sizeToFit];
-    _word.frame = CGRectMake(lead, round((bounds.size.height - _word.bounds.size.height) / 2),
+    _word.frame = CGRectMake(rtl ? kSideMargin : lead, round((bounds.size.height - _word.bounds.size.height) / 2),
                              MAX(0, bounds.size.width - lead - kSideMargin), _word.bounds.size.height);
 }
 
@@ -592,10 +595,10 @@ static void install(UIViewController *menu) {
         return;
     }
 
-    CGRect frame = CGRectMake(0, 0, width, height);
     UIView *placed = inFooter ? table.tableFooterView : table.tableHeaderView;
-    if (placed == block && CGRectEqualToRect(block.frame, frame)) return;
-    block.frame = frame;
+    // The size alone: the table puts its footer under the rows, so its origin is never zero there.
+    if (placed == block && CGSizeEqualToSize(block.bounds.size, CGSizeMake(width, height))) return;
+    block.frame = CGRectMake(0, 0, width, height);
     if (inFooter) table.tableFooterView = block;
     else table.tableHeaderView = block;
     [table invalidateIntrinsicContentSize];

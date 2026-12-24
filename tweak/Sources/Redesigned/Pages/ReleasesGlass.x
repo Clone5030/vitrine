@@ -13,7 +13,7 @@ static BOOL inReleasesFilters(UIView *view) {
     BOOL inChips = NO;
     for (UIView *v = view; v; v = v.superview) {
         if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.FilterChips"]) inChips = YES;
-        if (inChips && SGClassNamed(v.class, @"Creator_ReleasesPageImpl") &&
+        if (inChips && SGClassNamed(v.class, @"_ReleasesPageImpl") &&
             SGClassNamed(v.class, @"FiltersElement")) return YES;
     }
     return NO;
@@ -107,7 +107,7 @@ static void dressReleases(UIViewController *page) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
-    Class page = SGRSwiftClass(@"Creator_ReleasesPageImpl", @"ReleasesViewController");
+    Class page = (SGRSwiftClass(@"CreatorPages_ReleasesPageImpl", @"ReleasesViewController") ?: SGRSwiftClass(@"Creator_ReleasesPageImpl", @"ReleasesViewController"));
     if (page) SGRDressBarPagesWith(page, YES, ^(UIViewController *c) { dressReleases(c); });
     Class chip = SGRSwiftClass(@"EncoreConsumerMobile_BaseKit", @"FilterChipView");
     if (chip) SGRPassView(chip, ^(UIView *view) { glassReleaseChip(view); });

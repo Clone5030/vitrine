@@ -947,11 +947,12 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
 // they come back with its first row, so the whole section is faded rather than its rows. Answers whether
 // anything moved; `done` runs once it has, and only then.
 - (BOOL)showRowsThen:(void (^)(void))done {
-    return [self showRows:YES then:done];
+    return [self showRows:YES waiting:nil then:done];
 }
 
-// The same, scrolling only when `scroll`: rows that come by themselves do not move the page under the eye.
-- (BOOL)showRows:(BOOL)scroll then:(void (^)(void))done {
+// The same, scrolling only when `scroll`: rows that come by themselves do not move the page under the eye. The rows of
+// `waiting` that stay fade to their new state in the same update.
+- (BOOL)showRows:(BOOL)scroll waiting:(NSArray<NSIndexPath *> *)waiting then:(void (^)(void))done {
     NSArray<NSArray<SGModRow *> *> *next = [self rowsToShow];
     if ([next isEqualToArray:_shown]) return NO;
     NSMutableArray<NSIndexPath *> *gone = [NSMutableArray array], *coming = [NSMutableArray array];
@@ -978,6 +979,8 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         self->_shown = next;
         // A section is reloaded whole, or its rows moved, never both in one batch.
         [table reloadSections:flipped withRowAnimation:UITableViewRowAnimationFade];
+        NSPredicate *stays = [NSPredicate predicateWithBlock:^BOOL(NSIndexPath *path, NSDictionary *bindings) { return ![gone containsObject:path]; }];
+        [table reloadRowsAtIndexPaths:[[waiting ?: @[] filteredArrayUsingPredicate:stays] filteredArrayUsingPredicate:notFlipped] withRowAnimation:UITableViewRowAnimationFade];
         [table deleteRowsAtIndexPaths:[gone filteredArrayUsingPredicate:notFlipped] withRowAnimation:UITableViewRowAnimationFade];
         [table insertRowsAtIndexPaths:[coming filteredArrayUsingPredicate:notFlipped] withRowAnimation:UITableViewRowAnimationFade];
     } completion:^(BOOL finished) {
@@ -1310,7 +1313,7 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
 // Each second: the rows that come and go by themselves, then every value, slider and menu in view.
 - (void)tick {
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    if (_hasVisiblePredicates) [self showRows:NO then:nil];
+    if (_hasVisiblePredicates) [self showRows:NO waiting:nil then:nil];
     [self readValues];
     for (UITableViewCell *cell in self.tableView.visibleCells) {
         NSIndexPath *path = [self.tableView indexPathForCell:cell];
@@ -1705,15 +1708,17 @@ static const NSTimeInterval kGlassSwitchSettle = 0.95;
     void (^reload)(void) = ^{
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self reloadWhenIdle]; });
     };
-    BOOL moved = [self showRowsThen:row.changed ? reload : nil];
-    // The rows waiting on this switch stay where they are and fade to their new state.
+    // The rows waiting on this switch stay where they are and fade to their new state. Looked up before rows go: until
+    // the table has laid out, the paths it calls visible are the old ones, past the end of a section that got shorter.
     NSMutableArray<NSIndexPath *> *waiting = [NSMutableArray array];
     for (NSIndexPath *visible in self.tableView.indexPathsForVisibleRows) {
         SGModRow *other = [self rowAt:visible];
         if ([self row:other waitsOnKey:row.key] || (row.key && [other.dimsWithout isEqualToString:row.key])) [waiting addObject:visible];
     }
-    if (waiting.count) [self.tableView reloadRowsAtIndexPaths:waiting withRowAnimation:UITableViewRowAnimationFade];
-    if (row.changed && !moved) reload();
+    if (![self showRows:YES waiting:waiting then:row.changed ? reload : nil]) {
+        if (waiting.count) [self.tableView reloadRowsAtIndexPaths:waiting withRowAnimation:UITableViewRowAnimationFade];
+        if (row.changed) reload();
+    }
     if (on && row.warning) [self warn:row];
 }
 

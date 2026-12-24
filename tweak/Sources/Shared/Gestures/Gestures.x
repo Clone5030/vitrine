@@ -50,8 +50,8 @@ static void performOnPlayer(SGGestureAction action, id<SPTPlayer> player, SPTPla
         case SGGestureRepeat:
             // Off, then the playlist or album, then the track, then off again, the way Spotify's button goes.
             if (state.options.repeatingTrack) {
-                [player setRepeatingTrack:NO];
                 [player setRepeatingContext:NO];
+                [player setRepeatingTrack:NO];
             } else if (state.options.repeatingContext) {
                 [player setRepeatingTrack:YES];
             } else {

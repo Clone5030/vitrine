@@ -207,11 +207,8 @@ static BOOL isHomeTab(UIViewController *page) {
     return home;
 }
 
-%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
+static void findList(UIViewController *page) {
     if (!probing() || sg_list) return;
-    UIViewController *page = (UIViewController *)self;
     if (!isHomeTab(page)) return;
     for (UIView *sub in page.viewIfLoaded.subviews) {
         if ([sub isKindOfClass:UICollectionView.class]) sg_list = (UIScrollView *)sub;
@@ -223,6 +220,22 @@ static BOOL isHomeTab(UIViewController *page) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGHangSamplerStart(@"after launch", 90); });
 }
+
+%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    findList((UIViewController *)self);
+}
+%end
+
+// 9.2.10 has a second class for Home's page, with the same methods.
+%group HomeIA
+%hook _TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    findList((UIViewController *)self);
+}
+%end
 %end
 
 // The list lays out on every frame it moves, which is when a scroll is noticed.
@@ -239,6 +252,7 @@ static BOOL isHomeTab(UIViewController *page) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
     SGRequireClasses(@[
         @"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController",
         @"_TtC16Home_CarouselKit29TouchCancellingCollectionView",

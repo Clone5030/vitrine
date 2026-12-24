@@ -11,6 +11,7 @@
 #import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
+#import "Shared/VitrineDJ/PlayerQueue.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
 
@@ -41,6 +42,10 @@ static BOOL sg_fading;
 static CFAbsoluteTime sg_skipUntil;
 static NSUInteger sg_lastNativeType;
 static NSDate *sg_ignoreNativeUntil;
+// Repeat was on, and is off until End of album is done. Stored too: Spotify keeps repeat across launches, so one that ends
+// while the timer waits leaves it to the next.
+static BOOL sg_repeatHeld;
+static NSString *const kRepeatHeld = @"spotifyglass.sleepTimer.repeatHeld";
 
 void SGSleepTimerNoteNativeCleared(void) {
     sg_ignoreNativeUntil = [NSDate dateWithTimeIntervalSinceNow:3.0];
@@ -104,6 +109,7 @@ static BOOL isContextTrack(id track) {
 }
 
 BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state) {
+    if (state.options.repeatingTrack) return YES;
     id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
     SPTPlayerTrack *next = nil;
     for (id track in [future isKindOfClass:NSArray.class] ? future : @[]) {
@@ -113,16 +119,7 @@ BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state) {
             && [SGURIString([(SPTPlayerTrack *)track URI]) isEqualToString:@"spotify:delimiter"]) break;
         if (isContextTrack(track)) { next = track; break; }
     }
-    if (!next) return YES;
-    // Repeating, the album comes round again: the next track is this one or one already played.
-    if (!state.options.repeatingContext) return NO;
-    NSString *uri = SGURIString(next.URI);
-    if ([uri isEqualToString:SGURIString(state.track.URI)]) return YES;
-    id reverse = [state respondsToSelector:@selector(reverse)] ? state.reverse : nil;
-    for (id track in [reverse isKindOfClass:NSArray.class] ? reverse : @[]) {
-        if ([track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")] && [SGURIString([(SPTPlayerTrack *)track URI]) isEqualToString:uri]) return YES;
-    }
-    return NO;
+    return !next;
 }
 
 static NSInteger positionMsFromState(SPTPlayerState *state) {
@@ -168,7 +165,28 @@ NSTimeInterval SGSleepTimerTrackLeft(SPTPlayerState *state) {
     return duration > 0 && position >= 0 ? MAX(0, duration - position / 1000.0) : -1;
 }
 
+// Repeating, the tracks to come go round without a mark where the album starts over (9.2.10: no delimiter, no index, the
+// same UIDs each round, tracks not yet played among the ones before). Without repeat they end where the round does,
+// shuffled or not, and turning it on again keeps the order.
+static void holdRepeat(SPTPlayerState *state) {
+    if (sg_mode != SGSleepTimerEndOfAlbum || !state.options.repeatingContext || state.options.repeatingTrack) return;
+    if (!sg_repeatHeld) SGLog(@"sleep timer: repeat is off until the end of the album");
+    sg_repeatHeld = YES;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:kRepeatHeld];
+    [(id<SPTPlayer>)SGPlayer() setRepeatingContext:NO];
+}
+
+static void letRepeatGo(void) {
+    id<SPTPlayer> player = SGPlayer();
+    if (!sg_repeatHeld || !player) return;
+    sg_repeatHeld = NO;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kRepeatHeld];
+    // The DJ starts without repeat, which would play its first songs over and over.
+    if (![SGURIString(player.state.contextURI) hasPrefix:SGDJMark]) [player setRepeatingContext:YES];
+}
+
 static void stopChecking(void) {
+    letRepeatGo();
     if (sg_timer) dispatch_source_cancel(sg_timer);
     sg_timer = nil;
     sg_mode = SGSleepTimerOff;
@@ -365,6 +383,7 @@ static void check(void) {
         if (!sg_track.length) sg_track = track;
         if (!sg_context.length) sg_context = context;
     }
+    holdRepeat(state);
     NSTimeInterval left = secondsLeft(state);
     double speed = (sg_mode != SGSleepTimerAtTime && [state respondsToSelector:@selector(playbackSpeed)] && state.playbackSpeed > 1)
         ? state.playbackSpeed : 1;
@@ -435,7 +454,7 @@ static void logQueue(SPTPlayerState *state) {
 // A seek, a skip or a pause moves the end of a track: a check put off for later comes now.
 // Also cancel Vitrine's timer if the user turns on Spotify's native sleep timer.
 - (void)playerStateDidReport:(SPTPlayerState *)state {
-    if (sg_mode == SGSleepTimerOff) return;
+    if (sg_mode == SGSleepTimerOff) return letRepeatGo();
     NSUInteger nativeType = nativeTimerType(state);
     if (nativeType != 0 && sg_lastNativeType == 0 && (!sg_ignoreNativeUntil || sg_ignoreNativeUntil.timeIntervalSinceNow <= 0)) {
         SGPodcastChapterTrace(@"sleep timer: canceled because Spotify native timer turned on (type %lu)", (unsigned long)nativeType);
@@ -452,10 +471,21 @@ static void logQueue(SPTPlayerState *state) {
 }
 @end
 
-void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
+static void watchPlayer(void) {
     static SGSleepTimerWake *wake;   // the observers are held weakly
-    if (!wake) {
-        SGAddPlayerStateObserver(wake = [SGSleepTimerWake new]);
+    if (!wake) SGAddPlayerStateObserver(wake = [SGSleepTimerWake new]);
+}
+
+__attribute__((constructor)) static void takeUpHeldRepeat(void) {
+    sg_repeatHeld = [NSUserDefaults.standardUserDefaults boolForKey:kRepeatHeld];
+    if (sg_repeatHeld) watchPlayer();
+}
+
+void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds) {
+    watchPlayer();
+    static BOOL listens;
+    if (!listens) {
+        listens = YES;
         [NSNotificationCenter.defaultCenter addObserverForName:SGPodcastChaptersDidLoadNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             id loadedURI = note.object;
             BOOL failed = [note.userInfo[@"failed"] boolValue];

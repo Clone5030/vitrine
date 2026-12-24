@@ -18,6 +18,8 @@
 #define SGKeyListeningStats @"spotifyglass.stats.record"
 
 SGPlayLog *SGListeningLog(void);
+// The song playing counts from here on, as if it began now.
+void SGListeningForgetPlay(void);
 // Which plays of that log Vitrine DJ chose, for the DJ alone: the address, when the song was left, and the time since its start (SGDJOwnPlays).
 // Erased with it.
 SGPlayLog *SGListeningChosenLog(void);

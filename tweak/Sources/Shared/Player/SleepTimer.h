@@ -68,8 +68,8 @@ NSTimeInterval SGSleepTimerWait(NSTimeInterval left, NSTimeInterval fade, BOOL o
 // way when `fade` is 0.
 float SGSleepTimerGain(NSTimeInterval left, NSTimeInterval fade);
 // Whether the playing track is the last of its album or playlist: no track of the context follows it in
-// the state's tracks to come (tracks queued by hand and autoplay's don't count), or the next one already
-// played, which is repeat starting the album over.
+// the state's tracks to come (tracks queued by hand and autoplay's don't count), or it repeats by itself. With
+// the album on repeat there is always one to come: the timer turns repeat off while it waits for the end.
 BOOL SGSleepTimerOnLastOfContext(SPTPlayerState *state);
 // Seconds of the playing track left, by the player's position and the track's length; -1 when either is
 // not known. Spotify's own timer's End of track fades by it too (SpotifySleepTimer.m).

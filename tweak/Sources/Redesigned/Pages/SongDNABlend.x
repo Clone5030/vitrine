@@ -44,10 +44,10 @@ static void dress(UIViewController *page) {
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
     // Both are hosted by a controller of Spotify's page template, which is the top of the stack.
-    Class page = SGRSwiftClass(@"SongDNA_ArtistsDNAPageImpl", @"BlendViewController");
+    Class page = (SGRSwiftClass(@"SongDNAPages_ArtistsDNAPageImpl", @"BlendViewController") ?: SGRSwiftClass(@"SongDNA_ArtistsDNAPageImpl", @"BlendViewController"));
     if (!page) SGLog(@"class SongDNA_ArtistsDNAPageImpl.BlendViewController not found, Song DNA keeps Spotify's bar");
     SGRDressBarPagesWith(page, YES, ^(UIViewController *c) { dress(c); });
-    Class artists = SGRSwiftClass(@"SongDNA_ArtistsDNAPageImpl", @"ArtistsDNAViewController");
+    Class artists = (SGRSwiftClass(@"SongDNAPages_ArtistsDNAPageImpl", @"ArtistsDNAViewController") ?: SGRSwiftClass(@"SongDNA_ArtistsDNAPageImpl", @"ArtistsDNAViewController"));
     if (!artists) SGLog(@"class SongDNA_ArtistsDNAPageImpl.ArtistsDNAViewController not found, the contributors' page keeps Spotify's bar");
     SGRDressBarPagesOf(artists, YES);
 }

@@ -137,7 +137,7 @@ static void dressFacepilePlus(UIView *icon) {
     } else {
         SGLog(@"class AccountSwitching_AccountSwitchingUIImpl.AddAccountCell not found, the left menu's Add account keeps its grey plus");
     }
-    Class picker = SGRSwiftClass(@"AccountSwitching_AccountPickerImpl", @"AccountPickerAddAccountTableViewCell");
+    Class picker = (SGRSwiftClass(@"AccountSwitching_AccountPickerPageImpl", @"AccountPickerAddAccountTableViewCell") ?: SGRSwiftClass(@"AccountSwitching_AccountPickerImpl", @"AccountPickerAddAccountTableViewCell"));
     if (picker) {
         %init(SGRPickerPlus, SGRPickerAddAccount = picker);
     } else {

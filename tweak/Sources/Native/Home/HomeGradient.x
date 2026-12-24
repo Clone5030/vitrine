@@ -145,12 +145,26 @@ static UIScrollView *pageList(UIView *view) {
     return nil;
 }
 
+static void pageLaidOut(UIViewController *page) {
+    UIScrollView *list = pageList(page.viewIfLoaded);
+    if (list) layoutGradient(list);
+}
+
 %hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    UIScrollView *list = pageList(((UIViewController *)self).viewIfLoaded);
-    if (list) layoutGradient(list);
+    pageLaidOut((UIViewController *)self);
 }
+%end
+
+// 9.2.10 has a second class for Home's page, with the same methods.
+%group HomeIA
+%hook _TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    pageLaidOut((UIViewController *)self);
+}
+%end
 %end
 
 // The list lays out on every scroll too, which is when the bars change its inset. Album, artist
@@ -178,6 +192,7 @@ static UIScrollView *pageList(UIView *view) {
 %ctor {
     if (!SGNativeUI() || !SGFlag(SGKeyHomeGradient, NO)) return;
     %init;
+    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
     SGRequireClasses(@[
         @"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController",
         @"_TtC16Home_CarouselKit29TouchCancellingCollectionView",

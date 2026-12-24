@@ -294,7 +294,7 @@ static void dressPromoCard(UIView *card) {
     Class primary = NSClassFromString(kPrimaryButtonClass);
     if (!primary) SGLog(@"class Encore.Button.Primary not found, the Mix transition's More, Save and the promo's Try out keep Spotify's fills");
     SGRPassView(primary, ^(UIView *v) { dressPrimary(v); });
-    Class dismissable = SGRSwiftClass(@"PlaylistMixing_MixingUIImpl", @"MixingDismissableView");
+    Class dismissable = (SGRSwiftClass(@"PlaylistMixing_ElementKit", @"MixingDismissableView") ?: SGRSwiftClass(@"PlaylistMixing_MixingUIImpl", @"MixingDismissableView"));
     if (!dismissable) SGLog(@"class PlaylistMixing_MixingUIImpl.MixingDismissableView not found, the Mix transition's effect cards and bar picker keep Spotify's grey");
     SGRPassView(dismissable, ^(UIView *v) { dressSheetCard(v); });
     Class tertiary = NSClassFromString(@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary");

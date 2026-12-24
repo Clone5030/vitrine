@@ -10,7 +10,7 @@
 
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
-    Class page = SGRSwiftClass(@"AccountSwitching_AccountPickerImpl", @"AccountPickerViewController");
+    Class page = (SGRSwiftClass(@"AccountSwitching_AccountPickerPageImpl", @"AccountPickerViewController") ?: SGRSwiftClass(@"AccountSwitching_AccountPickerImpl", @"AccountPickerViewController"));
     if (page) {
         SGRRegisterBarPages(^BOOL(UIViewController *top) { return SGRPageIsOrHolds(top, page); });
     } else {

@@ -322,6 +322,7 @@ static void confirmErase(UITableViewController *page) {
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Erase") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         [SGListeningLog() erase];
         [SGListeningChosenLog() erase];
+        SGListeningForgetPlay();
         [page.tableView reloadData];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

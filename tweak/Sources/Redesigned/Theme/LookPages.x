@@ -635,9 +635,20 @@ static void dressLibraryCell(UIView *cell) {
 
 %end
 
+// 9.2.10 has a second class for Home's page, with the same methods.
+%group LookHomeIA
+%hook _TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    dressHome(((UIViewController *)self).view);
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI() || !SGRLookNow()) return;
     sg_pages = [NSHashTable weakObjectsHashTable];
     if (SGRLookNow().square) SGRHomeTileRadius = SGRHomeCardRadius = 0;
     %init(Look);
+    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(LookHomeIA);
 }

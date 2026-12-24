@@ -23,6 +23,7 @@
 
 @interface SPTPlayerOptions ()
 @property (nonatomic, readwrite) BOOL repeatingContext;
+@property (nonatomic, readwrite) BOOL repeatingTrack;
 @end
 @implementation SPTPlayerOptions
 @end
@@ -66,6 +67,10 @@ static NSInteger sg_positionMs = -1;
     self.state.isPlaying = NO;
     return nil;
 }
+- (id)setRepeatingContext:(BOOL)on {
+    self.state.options.repeatingContext = on;
+    return nil;
+}
 @end
 
 // The timers' player state observers (SpotifySleepTimer.m's, and SleepTimer.m's that brings a check back), and Spotify's own Fade out flag as forced (nil for not).
@@ -84,6 +89,7 @@ void SGEpisodeTimerSet(SPTPlayerState *state) {}
 void SGEpisodeTimerEnded(void) {}
 
 static MockPlayer *sg_player;
+NSString *const SGDJMark = @"spotify:internal:vitrine-dj:";
 static float sg_gain = 1;
 // The Fade out choice as stored, nil for none picked.
 static NSNumber *sg_fadeChoice;
@@ -233,9 +239,10 @@ int main(void) {
         CHECK(SGSleepTimerOnLastOfContext(state(c, @[autoplay, autoplayByKey], @[a, b], NO)), "only autoplay's to come: the last");
         CHECK(!SGSleepTimerOnLastOfContext(state(b, @[queued, c, autoplay], @[a], NO)), "a queued track, then the album's: not the last");
         CHECK(!SGSleepTimerOnLastOfContext(state(b, @[unknown], @[a], NO)), "a track that names no provider counts as the album's");
-        CHECK(SGSleepTimerOnLastOfContext(state(c, @[a, b], @[b, a], YES)), "repeating, the album starting over: the last");
-        CHECK(SGSleepTimerOnLastOfContext(state(a, @[a], @[], YES)), "repeating a one track album: the last");
-        CHECK(!SGSleepTimerOnLastOfContext(state(b, @[c, a], @[a], YES)), "repeating, mid album: not the last");
+        CHECK(!SGSleepTimerOnLastOfContext(state(a, @[b, c, a], @[c, b, a], YES)), "repeating, tracks not yet played listed before this one: not the last");
+        SPTPlayerState *one = state(b, @[c], @[a], YES);
+        one.options.repeatingTrack = YES;
+        CHECK(SGSleepTimerOnLastOfContext(one), "the track itself repeating: the last");
         CHECK(!SGSleepTimerOnLastOfContext(state(c, @[a, b], @[b, a], NO)), "not repeating, a track played before to come: not the last");
         CHECK(!SGSleepTimerOnLastOfContext(state(b, @[@"not a track", c], @[a], NO)), "what is not a track is skipped");
         SPTPlayerTrack *delimiter = track(@"x", @"context", @{@"hidden": @"true"});
@@ -318,6 +325,37 @@ int main(void) {
         CHECK(sg_player.pauses == 6, "end of album, another album or playlist on: paused at once");
         runFor(1.2);
         CHECK(sg_gain == 1, "and the gain is back after");
+
+        // Repeat on: off while the timer waits, and on again once it is done, the pick canceled or changed.
+        NSInteger paused = sg_player.pauses;
+        sg_player.state = state(a, @[b, c, a], @[c, b, a], YES);
+        sg_positionMs = 99900;
+        SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+        CHECK(!sg_player.state.options.repeatingContext && sg_player.pauses == paused, "end of album, repeating: repeat is off and the first track plays on");
+        sg_player.state = state(c, @[], @[b, a], NO);
+        runFor(0.4);
+        CHECK(sg_player.pauses == paused + 1 && sg_player.state.options.repeatingContext, "paused at the end of the round, repeat back on");
+        for (NSNumber *next in @[@(SGSleepTimerOff), @(SGSleepTimerEndOfTrack)]) {
+            sg_player.state = state(a, @[b, c, a], @[c, b, a], YES);
+            sg_positionMs = 10000;
+            SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+            SGSetSleepTimer(next.integerValue, 0);
+            CHECK(sg_player.state.options.repeatingContext, next.integerValue ? "changed to end of track: repeat back on" : "canceled: repeat back on");
+        }
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        sg_player.state = state(a, @[b, c, a], @[c, b, a], YES);
+        SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+        NSString *stored = @"spotifyglass.sleepTimer.repeatHeld";
+        CHECK([NSUserDefaults.standardUserDefaults boolForKey:stored], "while it waits, the next launch is told to turn repeat on");
+        sg_player.state = state(a, @[b, c], @[], NO);
+        sg_player.state.contextURI = @"spotify:internal:vitrine-dj:one";
+        runFor(0.4);
+        CHECK(!sg_player.state.options.repeatingContext && ![NSUserDefaults.standardUserDefaults boolForKey:stored], "the DJ started meanwhile: it stays without repeat");
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        sg_player.state = state(a, @[b, c], @[], NO);
+        SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        CHECK(!sg_player.state.options.repeatingContext, "repeat off before: still off after");
 
         // The player's state lost for a moment, then back: no pause, and no jump in the sound.
         NSInteger before = sg_player.pauses;

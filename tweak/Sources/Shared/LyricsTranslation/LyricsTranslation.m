@@ -578,14 +578,16 @@ static NSString *requestProblem(NSString *who, NSDictionary *reply, NSInteger st
             ? [NSString stringWithFormat:@"%@ timed out. Try a longer wait or a faster model in Vitrine settings > API keys.", who]
             : [NSString stringWithFormat:@"%@ could not be reached.", who];
     }
-    if (status == 401 || status == 403 || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
+    // A 403 can be about the account, the model or the country, and says so.
+    if (status == 401 || (status == 403 && (!says.length || [says localizedCaseInsensitiveContainsString:@"key"]))
+        || (status == 400 && [says localizedCaseInsensitiveContainsString:@"API key"])) {
         return [NSString stringWithFormat:@"%@ turned the key down. Check it in Vitrine settings > API keys.", who];
     }
     if (status == 404) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@. This model may be retired; choose another model in Vitrine settings > API keys.", who, says]
                                : [NSString stringWithFormat:@"The selected model was not found on %@. Choose an active model in Vitrine settings > API keys.", who];
     }
-    if (status == 400) {
+    if (status == 400 || status == 403) {
         return says.length ? [NSString stringWithFormat:@"%@ did not take the request: %@", who, says]
                                : [NSString stringWithFormat:@"%@ did not take the request (%ld).", who, (long)status];
     }

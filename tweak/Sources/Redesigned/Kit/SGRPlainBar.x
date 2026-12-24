@@ -72,7 +72,7 @@ static NSArray<NSString *> *pageMarkers(void) {
                     @"Profile_BlockedListImpl", @"Profile_EditBioPageImpl", @"Profile_EditSocialHandlePageImpl",
                     @"Profile_PronounsPageImpl", @"Profile_CompletionImpl",
                     @"Notifications_NotificationPreferencesImpl", @"Notifications_PodcastNewEpisodeNotificationImpl",
-                    @"PodcastSettings_CommonImpl", @"AutoDownload_CommonImpl", @"Language_LanguageSettingsImpl",
+                    @"PodcastSettings_CommonImpl", @"PodcastSettings_PodcastSettingsPageImpl", @"AutoDownload_CommonImpl", @"Language_LanguageSettingsImpl",
                     @"Fitness_SettingsPageImpl", @"LegalInformation_BusinessInformationPageImpl",
                     @"RemoteDownloads_RemoteDownloadsUIImpl", @"CollectionEpisodes_EpisodesSettingsImpl",
                     @"YourLibraryOfflineSyncViewController", @"Settings_SearchPageImpl",

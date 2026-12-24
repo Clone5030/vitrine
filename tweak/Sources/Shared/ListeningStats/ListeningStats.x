@@ -118,6 +118,12 @@ static BOOL isMusic(NSString *uri) {
     if (state.isPlaying && !state.isPaused && !loading) [self start:state at:now];
 }
 
+- (void)forget {
+    _play = nil;
+    _since = 0;
+    [self playerStateDidChange:SGPlayerState()];
+}
+
 - (void)terminate {
     [self count:CFAbsoluteTimeGetCurrent()];
     [self finish];
@@ -127,9 +133,14 @@ static BOOL isMusic(NSString *uri) {
 
 @end
 
+static SGPlayRecorder *sg_recorder;
+
+void SGListeningForgetPlay(void) {
+    [sg_recorder forget];
+}
+
 %ctor {
-    static SGPlayRecorder *recorder;
-    recorder = [SGPlayRecorder new];
+    SGPlayRecorder *recorder = sg_recorder = [SGPlayRecorder new];
     SGAddPlayerStateObserver(recorder);
     [NSNotificationCenter.defaultCenter addObserver:recorder selector:@selector(terminate) name:UIApplicationWillTerminateNotification object:nil];
 }

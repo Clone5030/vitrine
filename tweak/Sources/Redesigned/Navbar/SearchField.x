@@ -155,6 +155,19 @@ static void traceFieldArriving(UIView *button) {
     sampleField(button, 0);
 }
 
+static UIView *glassIn(UIView *host) {
+    CGFloat radius = host.bounds.size.height / 2;
+    UIView *glass = SGGlassAt(host, 0);
+    // Dark like every glass of the redesign's, rather than by grace of the navigation stack Spotify hosts
+    // the page in (TabBar.x).
+    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    glass.frame = host.bounds;
+    SGShapeGlass(glass, radius, YES);
+    // Match the playlist Find pill's shading only in the pre-26 fallback.
+    if (SGBelowiOS26()) SGRDarkenGlass(glass, &kMainSearchDim, radius, SGRBarDim);
+    return glass;
+}
+
 static void styleSearchField(UIView *button) {
     CGSize size = button.bounds.size;
     if (size.width < 200 || size.height < 40 || size.height > 60) return;
@@ -170,19 +183,59 @@ static void styleSearchField(UIView *button) {
     // Spotify's button clips to its bounds (r=24 clips), which cut the grown capsule off at its edges.
     if (SGUseLegacyGlass() && button.layer.masksToBounds) button.layer.masksToBounds = NO;
 
-    UIView *glass = SGGlassAt(button, 0);
-    // Dark like every glass of the redesign's, rather than by grace of the navigation stack Spotify hosts
-    // the page in (TabBar.x).
-    if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    glass.frame = button.bounds;
-    SGShapeGlass(glass, size.height / 2, YES);
-    // Match the playlist Find pill's shading only in the pre-26 fallback.
-    if (SGBelowiOS26()) SGRDarkenGlass(glass, &kMainSearchDim, size.height / 2, SGRBarDim);
-    SGGlassInteractive(button, glass);
+    SGGlassInteractive(button, glassIn(button));
 
     SGForEachView(button, ^(UIView *v) { whiten(v); });
     traceField(button, @"styled");
 }
+
+// Opening and closing the full screen search, Spotify moves stand-ins for the field: a white view under a snapshot on the
+// way in, and a picture of the field, which holds no glass, on the way out.
+static void glassStandIns(UIView *view, int depth) {
+    for (UIView *part in view.subviews.copy) {
+        CGSize size = part.bounds.size;
+        BOOL shaped = part.clipsToBounds && size.width >= 200 && size.height >= 30 && size.height <= 60 && !part.subviews.count;
+        UIImageView *picture = shaped && [part isKindOfClass:UIImageView.class] && ((UIImageView *)part).image ? (UIImageView *)part : nil;
+        if (picture) {
+            UIImageView *ink = [[UIImageView alloc] initWithImage:picture.image];
+            ink.contentMode = picture.contentMode;
+            ink.frame = picture.bounds;
+            ink.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            picture.image = nil;
+            [picture addSubview:ink];
+        } else if (shaped && [part isMemberOfClass:UIView.class] && [part.backgroundColor isEqual:UIColor.whiteColor]) {
+            part.backgroundColor = UIColor.clearColor;
+        } else {
+            if (depth) glassStandIns(part, depth - 1);
+            continue;
+        }
+        glassIn(part).autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        SGLog(@"redesign search: glass on a %@", picture ? @"picture" : @"backing");
+    }
+}
+
+// The animator is built once and kept: asked for before %orig starts it, the stand-ins are up and their glass moves along.
+// Without a page to go to, building it ends the transition instead, which %orig is then left to do.
+static void glassTransition(id<UIViewControllerAnimatedTransitioning> transition, id<UIViewControllerContextTransitioning> context, int depth) {
+    if (![context viewControllerForKey:UITransitionContextToViewControllerKey]) return;
+    [transition interruptibleAnimatorForTransition:context];
+    glassStandIns(context.containerView, depth);
+}
+
+%group SGRSearchTransition
+%hook SGRSearchPush
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    glassTransition(self, context, 1);
+    %orig;
+}
+%end
+%hook SGRSearchPop
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    glassTransition(self, context, 2);
+    %orig;
+}
+%end
+%end
 
 %group SGRBottomSearchBrowseField
 %hook _TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary
@@ -245,7 +298,13 @@ static void styleSearchField(UIView *button) {
     if (!SGRedesignedUI()) return;
     %init;
     if (SGHidden(SGRKeyBottomSearch)) { %init(SGRBottomSearchBrowseField); }
-    SGRequireClasses(@[@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary", @"SPTEncoreIconView"]);
+    NSString *push = @"_TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0729BrowseToSearchBarPushAnimator";
+    NSString *pop = @"_TtC18Search_FeatureImplP33_559EC12468D116245D704246CB34AE0728SearchToBrowseBarPopAnimator";
+    // With the search field in the tab bar the page's own is see-through, and its stand-ins stay so.
+    if (!SGHidden(SGRKeyBottomSearch) && NSClassFromString(push) && NSClassFromString(pop)) {
+        %init(SGRSearchTransition, SGRSearchPush = NSClassFromString(push), SGRSearchPop = NSClassFromString(pop));
+    }
+    SGRequireClasses(@[@"_TtCCE16Encore_ButtonKitO16EncoreFoundation6Encore6Button8Tertiary", @"SPTEncoreIconView", push, pop]);
 }
 
 // The field is a proxy for the existing native Browse button. Focus, query,

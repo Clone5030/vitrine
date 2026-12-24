@@ -1560,10 +1560,8 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
     });
 }
 
-%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
-    UIView *view = ((UIViewController *)self).viewIfLoaded;
+static void feedLaidOut(UIViewController *page) {
+    UIView *view = page.viewIfLoaded;
     if (!sg_pageView || !view.window || ![view isDescendantOfView:sg_pageView]) return;
     if (legacyFridayEvidence()) scheduleHomeReflowForLoadedPage(view);
     else probeFridayContent(sg_pageView);
@@ -1574,6 +1572,22 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
         }
     }
 }
+
+%hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    feedLaidOut((UIViewController *)self);
+}
+%end
+
+// 9.2.10 has a second class for Home's page, with the same methods.
+%group HomeIA
+%hook _TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    feedLaidOut((UIViewController *)self);
+}
+%end
 %end
 
 %hook _TtC19Home_FunkisPageImpl20FunkisViewController
@@ -1598,6 +1612,7 @@ static void scheduleHomeReflowForLoadedPage(UIView *loadedView) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
     sg_followsPlayer = SGRHomeLook() && SGHidden(SGRKeyHomePlayingColour);
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

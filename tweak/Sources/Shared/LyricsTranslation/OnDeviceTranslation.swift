@@ -237,7 +237,9 @@ public final class SGOnDeviceTranslation: NSObject {
     private static func translateSplitting(_ lines: [String], into language: String, song: String?, before: [(String, String)],
                                            failure: inout Error?) async throws -> [String?] {
         do {
+            // An empty answer is a line left out, not a translation.
             return try await translateChunk(lines, into: language, song: song, before: before)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         } catch where refused(error) {
             failure = error
             if lines.count == 1 { return [nil] }

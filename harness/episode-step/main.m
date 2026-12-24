@@ -103,6 +103,7 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     if (!sObservers) sObservers = [NSMutableArray array];
     [sObservers addObject:observer];
 }
+NSString *const SGDJMark = @"spotify:internal:vitrine-dj:";
 NSString *SGURIString(id uri) { return [uri isKindOfClass:NSURL.class] ? [uri absoluteString] : uri; }
 void SGPlayerSetGain(float gain) {}
 NSInteger SGKaraokePositionMs(void) { return -1; }

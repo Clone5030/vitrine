@@ -214,6 +214,23 @@ static void readLevels(SGTrimSilence *t) {
     }
 }
 
+// `frames` of the source into the ring; answers how many came.
+static UInt32 pull(SGTrimSilence *t, UInt32 frames, SGTrimSource source, void *context, OSStatus *status) {
+    struct { AudioBufferList list; AudioBuffer more; } into;
+    into.list.mNumberBuffers = t->channels;
+    for (UInt32 c = 0; c < t->channels; c++) into.list.mBuffers[c] = (AudioBuffer){1, frames * sizeof(float), t->scratch[c]};
+    UInt32 got = frames;
+    *status = source(context, frames, &into.list, &got);
+    if (*status != noErr) got = 0;
+    for (UInt32 c = 0; c < t->channels; c++) {
+        UInt32 at = t->wrote & (kRing - 1), first = MIN(got, kRing - at);
+        memcpy(t->ring[c] + at, t->scratch[c], first * sizeof(float));
+        memcpy(t->ring[c], t->scratch[c] + first, (got - first) * sizeof(float));
+    }
+    t->wrote += got;
+    return got;
+}
+
 // At most kSlice frames into `out`; answers how many are sound.
 static UInt32 step(SGTrimSilence *t, UInt32 frames, float *const *out, SGTrimSource source, void *context, OSStatus *status) {
     uint64_t held = t->wrote - t->plays;
@@ -227,22 +244,14 @@ static UInt32 step(SGTrimSilence *t, UInt32 frames, float *const *out, SGTrimSou
         extra = (UInt32)(frames * (atomic_load(&t->ratio) - 1));
     }
     if (base + extra) {
-        struct { AudioBufferList list; AudioBuffer more; } into;
-        into.list.mNumberBuffers = t->channels;
-        for (UInt32 c = 0; c < t->channels; c++) into.list.mBuffers[c] = (AudioBuffer){1, (base + extra) * sizeof(float), t->scratch[c]};
-        UInt32 got = base + extra;
-        *status = source(context, base + extra, &into.list, &got);
-        if (*status != noErr) got = 0;
+        // The extra is asked for by itself: an error there does not cost the sound that plays now.
+        OSStatus ahead = noErr;
+        UInt32 got = base ? pull(t, base, source, context, status) : 0;
+        if (got == base && extra) got += pull(t, extra, source, context, &ahead);
         if (got < base + extra) {
             atomic_fetch_add(&t->shortPulls, 1);
             t->rest = (got < base ? kRestStarved : kRestAhead) * t->rate;
         }
-        for (UInt32 c = 0; c < t->channels; c++) {
-            UInt32 at = t->wrote & (kRing - 1), first = MIN(got, kRing - at);
-            memcpy(t->ring[c] + at, t->scratch[c], first * sizeof(float));
-            memcpy(t->ring[c], t->scratch[c] + first, (got - first) * sizeof(float));
-        }
-        t->wrote += got;
         if (atomic_load(&t->on)) readLevels(t);
     }
 

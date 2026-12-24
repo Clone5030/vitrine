@@ -167,6 +167,8 @@ int main(void) {
         CHECK(!readReply(@"{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"[\\\"a\\\"]\"}]},\"finishReason\":\"STOP\"}]}", 200, 2, &problem)
               && [problem containsString:@"1 lines for the song's 2"]);
         CHECK(!readReply(@"{\"error\":{}}", 403, 2, &problem) && [problem containsString:@"key"]);
+        CHECK(!readReply(@"{\"error\":{\"message\":\"This country is not supported\"}}", 403, 2, &problem) && [problem containsString:@"This country is not supported"]
+              && ![problem containsString:@"turned the key down"]);
         CHECK(!readReply(@"{\"error\":{\"message\":\"API key not valid. Please pass a valid API key.\"}}", 400, 2, &problem) && [problem containsString:@"key"]);
         CHECK(!readReply(@"{\"error\":{\"message\":\"Invalid JSON payload\"}}", 400, 2, &problem) && [problem containsString:@"Invalid JSON payload"]);
         CHECK(!readReply(@"{\"error\":{}}", 503, 2, &problem) && [problem containsString:@"busy"]);
