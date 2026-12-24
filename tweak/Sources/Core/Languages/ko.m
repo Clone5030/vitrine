@@ -2581,5 +2581,10 @@ const char *const SGLanguage_ko[] = {
     "Your plays in menus", "메뉴에 내 재생 표시",
     "In the ⋯ menu of songs, albums and artists", "곡, 앨범, 아티스트의 ⋯ 메뉴",
     "Back to {name}", "‘{name}’(으)로 돌아가기",
+    "That was {seed}. Here's more like it.", "방금 들으신 건 {seed}, 비슷한 곡들을 이어 갈게요.",
+    "That was {seed}, and these go well with it.", "지금까지 {seed}, 이제 잘 어울리는 곡들이에요.",
+    "You just heard {seed}. Let's stay with that sound.", "방금 {seed} 들으셨어요. 이 느낌으로 계속 갈게요.",
+    "Continue when your music ends", "음악이 끝나면 이어서 재생",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "앨범이나 플레이리스트가 끝나면 Spotify 자동 재생 대신 DJ가 비슷한 곡을 재생합니다. Spotify에서 자동 재생이 꺼져 있거나, Jam 중이거나, 수면 타이머나 크로스페이드가 켜져 있으면 재생하지 않습니다.",
     0,
 };

@@ -2581,5 +2581,10 @@ const char *const SGLanguage_ja[] = {
     "Your plays in menus", "メニューに再生記録を表示",
     "In the ⋯ menu of songs, albums and artists", "曲、アルバム、アーティストの⋯メニュー",
     "Back to {name}", "「{name}」に戻る",
+    "That was {seed}. Here's more like it.", "{seed}でした。似た感じの曲を続けます。",
+    "That was {seed}, and these go well with it.", "{seed}でした。これによく合う曲をどうぞ。",
+    "You just heard {seed}. Let's stay with that sound.", "ただいまの曲は{seed}でした。この感じで続けましょう。",
+    "Continue when your music ends", "音楽が終わったら続ける",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "アルバムやプレイリストが終わると、Spotifyの自動再生の代わりにDJが似た曲を流します。Spotifyの自動再生がオフのとき、Jamの間、スリープタイマーの作動中、クロスフェードがオンのときは流しません。",
     0,
 };

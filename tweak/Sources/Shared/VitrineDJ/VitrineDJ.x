@@ -20,9 +20,11 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGAlbumPlaces.h"
+#import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Shared/SpotifyPrefs/SpotifyPrefs.h"
@@ -121,6 +123,15 @@ static __weak SPTPlayerState *sLeft;                  // the player's last repor
 static double sBackUntil;                             // when it is offered no longer, in Unix seconds
 static const double kBackFor = 5 * 60;                // the DJ can start by accident, by a hold on a tab or the mini player
 static SGDJSource *sGrows;                            // the radio of a song that the listener showed they want more of: the next set, until it plays
+
+static NSString *sEnding;                             // the last song of the listener's album or playlist, which the DJ is ready to go on after
+static NSString *sComes;                              // the song of autoplay's that is listed after it
+static NSSet<NSString *> *sEnded;                     // the songs of it that were played
+static BOOL sTakes;                                   // the DJ takes over from Spotify's autoplay, and the player was not told yet
+static const double kBlends = 1.5;                    // seconds of a song that are left when it was not played to its end
+static NSString *sTakesFrom;                          // which song of autoplay's, and since when
+static double sTakesSince;
+static const double kTakesWithin = 2;                 // the song is silent for 3.5 s (kHush and kHolds in SGDJShow.m), in which the DJ's has to begin
 
 static __weak SPTEsperantoCosmosTransport *sTransport;   // the one that Spotify's own calls about playlists take. Any thread.
 
@@ -721,6 +732,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     NSMutableSet<NSString *> *out = [NSMutableSet setWithArray:recent];
     [out unionSet:SGDJTasteNow().hidden ?: NSSet.set];
     if (source == sGrows) [out addObject:source.seed];   // just heard
+    if (source.cause == SGDJCauseEnded) [out unionSet:sEnded ?: NSSet.set];
     // Twice as many as a set has, to choose from by how they sound.
     SGDJTaste *taste = SGDJTasteNow();
     BOOL late = !source.leaning && source != sGrows && SGDJIsLate(unixNow(), NSTimeZone.localTimeZone);   // "More like this" is not bent by the hour
@@ -934,7 +946,7 @@ static void findYear(void) {
 static void newSet(SetDone done) {
     resumeRequest();
     // The songs of a request are known, and wait for no list.
-    if (sRequest) { nextSet(0, done); return; }
+    if (sRequest || sGrows.cause == SGDJCauseEnded) { nextSet(0, done); return; }
     findSources(unlessAnew(^{
         findHoliday();
         findYear();
@@ -964,12 +976,16 @@ static NSArray<SPTPlayerTrack *> *tracksFor(NSArray<NSString *> *songs, NSString
 
 // A session that plays `songs` first. `done` runs with whether the player was told to.
 static NSUInteger sBegins;
+static BOOL inJam(SPTPlayerState *state) {
+    NSString *jam = state.options.modes[@"jam"];
+    return jam && ![jam isEqualToString:@"off"];
+}
+static BOOL takesOver(SPTPlayerState *state);
 // Not a session of the DJ's: more sets in the first minutes leave the way back as it is.
 static void keepPlace(SPTPlayerState *state) {
     if (isOurs(state)) return;
     // Not a Jam's, where others choose, nor what the account before played: the player keeps its last report.
-    NSString *jam = state.options.modes[@"jam"];
-    sBack = (jam && ![jam isEqualToString:@"off"]) || (state && state == sLeft) ? nil : [SGPlace placeIn:state];
+    sBack = inJam(state) || (state && state == sLeft) ? nil : [SGPlace placeIn:state];
     sBackUntil = unixNow() + kBackFor;
     NSString *name = [state.contextMetadata isKindOfClass:NSDictionary.class] ? state.contextMetadata[@"context_description"] : nil;
     // A song of another album can play in an album, and would name that one.
@@ -979,13 +995,31 @@ static void keepPlace(SPTPlayerState *state) {
 
 static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
     NSUInteger number = ++sBegins;
+    BOOL takes = sTakes;
+    sTakes = NO;
+    NSUInteger asked = sStart;
+    SGDJSource *grows = sGrows;
+    void (^leaves)(void) = ^{   // the listener can have asked for something since, or another last song has a set picked for it
+        if (sGrows == grows) sGrows = nil;
+        if (sStart == asked) sTitle = sDetail = nil;
+    };
     [SGDJQueueKeeper() start:songs.count play:^(NSString *address) {
         if (number != sBegins) { done(NO); return; }   // another one was asked for since, or other music
+        // Nobody asked for this one: the listener can have paused meanwhile.
+        if (takes && !(takesOver(SGPlayerState()) && [SGURIString(SGPlayerState().track.URI) isEqualToString:sTakesFrom] && CFAbsoluteTimeGetCurrent() - sTakesSince < kTakesWithin)) {
+            SGLog(@"vitrine dj: does not take over after all, %.1f s after autoplay began", CFAbsoluteTimeGetCurrent() - sTakesSince);
+            leaves();
+            done(NO);
+            return;
+        }
         id<SGVitrineDJPlayer> player = SGPlayer();
         if (!address || !player) {
             SGLog(@"vitrine dj: does not start, %s", SGDJAccount() ? "the queue could not be read" : "Spotify has not said which account is signed in");
-            notice(@"Spotify did not answer");
-            sTitle = sDetail = nil;
+            if (takes) leaves();
+            else {
+                notice(@"Spotify did not answer");
+                sTitle = sDetail = nil;
+            }
             done(NO);
             return;
         }
@@ -1004,7 +1038,7 @@ static void begin(NSArray<NSString *> *songs, void (^done)(BOOL starts)) {
         sPlaying = nil;   // the song a new set cuts off was not skipped
         sSkips = 0;
         // Not when nothing of the kind asked for was left, and the set is another kind's.
-        if (sTitle && (sRequest || sKind || sWithout)) tell(sTitle, sDetail, kPlays);
+        if (sTitle && (takes || sRequest || sKind || sWithout)) tell(sTitle, sDetail, kPlays);
         else waitsNoMore();
         sTitle = sDetail = nil;
         [player playContext:context options:options];
@@ -1284,6 +1318,9 @@ static NSUInteger newStart(void) {
     sTried = [NSMutableSet set];
     sNext = nil;
     sMisses = 0;
+    sTakes = NO;
+    sEnding = nil;
+    if (sGrows.cause == SGDJCauseEnded) sGrows = nil;
     return ++sStart;
 }
 
@@ -1334,6 +1371,90 @@ static void otherMusic(SPTPlayerState *state) {
     dropsStart();
     sGrows = nil;
     sBack = nil;
+}
+
+#pragma mark - After the listener's own music
+
+// An album, a playlist, Liked Songs or an artist's songs. A song that was found by a search is over after a few minutes, and a radio never.
+static BOOL isList(NSString *context) {
+    for (NSString *kind in @[@"album", @"playlist", @"artist", @"collection"]) if ([context hasPrefix:[NSString stringWithFormat:@"spotify:%@:", kind]]) return YES;
+    return [context hasPrefix:@"spotify:user:"] && [context containsString:@":collection"];
+}
+
+// Whether the DJ can come in by itself now: it is switched on, and no sleep timer, no Jam and no other device is.
+static BOOL comesIn(SPTPlayerState *state) {
+    return SGHidden(SGKeyVitrineDJAfter) && state.isPlaying && !state.isPaused && !inJam(state) && !SGPlaysElsewhere()
+        && SGSleepTimerCurrentMode() == SGSleepTimerOff && !([state respondsToSelector:@selector(sleepTimer)] && state.sleepTimer.type)
+        && !SGDJSoundTaken();   // autoplay's song could not be kept silent until the DJ's begins
+}
+static BOOL takesOver(SPTPlayerState *state) {
+    SGSpotifyBlends blends = SGSpotifyKeptBlends();   // with Crossfade on the end of the last song still plays under autoplay's
+    return !sWaiting && !sWaits && comesIn(state) && blends.known && !blends.crossfade && SGDJIsAutoplay((id<SGDJQueued>)state.track);
+}
+
+// The song of Spotify's autoplay that comes after the one that plays: nothing of the album or the listener's queue is left, and Autoplay is on in
+// Spotify's settings. Nil otherwise: with it off Spotify names no such song, and the music stops as the listener wants.
+static NSString *comesAfter(SPTPlayerState *state) {
+    if (![SGURIString(state.track.URI) hasPrefix:@"spotify:track:"] || SGDJIsAutoplay((id<SGDJQueued>)state.track) || !isList(SGURIString(state.contextURI))) return nil;
+    for (id<SGDJQueued> next in state.future) if (![SGURIString(next.URI) isEqualToString:@"spotify:delimiter"]) return SGDJIsAutoplay(next) ? SGURIString(next.URI) : nil;
+    return nil;
+}
+
+// Picks a set during the last song, so that nothing is cut off later than at autoplay's first moment.
+static void prepare(SPTPlayerState *state) {
+    NSString *song = SGURIString(state.track.URI);
+    if (!SGHidden(SGKeyVitrineDJAfter)) return;
+    if ([song isEqualToString:sEnding]) { sComes = comesAfter(state); return; }
+    NSString *comes = comesAfter(state);
+    if (!comes || sWaiting || sWaits || sShow.starts || !comesIn(state)) return;   // or the listener has asked for something
+    sEnding = song;
+    sComes = comes;
+    SGSpotifyReadBlends();
+    if (SGSpotifyKeptBlends().crossfade) return;
+    resumeRequest();   // or the first set of this launch would go on with it
+    sRequest = nil;
+    sKind = nil;
+    sAsked = nil;
+    NSString *context = SGURIString(state.contextURI);
+    BOOL album = [context hasPrefix:@"spotify:album:"] && [state.track.metadata[@"album_uri"] isEqual:context];
+    sGrows = [SGDJSource source:SGDJStation(album ? context : song) kind:SGDJKindRadio];
+    sGrows.seed = album ? context : song;
+    sGrows.seedName = SGDJSpokenTitle(album ? state.track.metadata[@"album_title"] : state.track.trackTitle);
+    sGrows.cause = SGDJCauseEnded;
+    NSMutableSet<NSString *> *played = [NSMutableSet setWithObject:song];
+    for (SPTPlayerTrack *track in state.reverse) if (SGURIString(track.URI)) [played addObject:SGURIString(track.URI)];
+    sEnded = played;
+    SGLog(@"vitrine dj: the last song of %s plays, a set is made for after it", album ? "an album" : "a list");
+    SGDJVoiceWake();
+    [sShow prepare];
+}
+
+// Another song than the one it was made for plays. Autoplay's first song: the DJ's set in its place. Before the show hears of it.
+// `left` seconds of the last one were to come. With Automix on Spotify may have blended the two, and its end is still heard; or the
+// listener went on to the next song, which looks the same.
+static void takeOver(SPTPlayerState *state, double left) {
+    NSString *song = SGURIString(state.track.URI);
+    if (!sEnding || [song isEqualToString:sEnding]) return;
+    sEnding = nil;
+    NSString *name = sGrows.seedName;
+    BOOL ready = sShow.next.source && sShow.next.source == sGrows;
+    BOOL blends = left > kBlends && SGSpotifyKeptBlends().automix;
+    sTakes = ready && !blends && [song isEqualToString:sComes] && takesOver(state);
+    sTakesFrom = song;
+    sTakesSince = CFAbsoluteTimeGetCurrent();
+    // A banner says so once it plays, and not later, when the app comes to the front.
+    if (sTakes && name && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+        sTitle = filled(@"Playing songs like %@", name);
+        sDetail = SGDJName;
+    }
+    if (sTakes && [sShow takeOver:song]) {
+        SGLog(@"vitrine dj: the listener's music is over, and the DJ goes on, %.1f s before its end", left);
+        return;
+    }
+    if (sTakes) sTitle = sDetail = nil;
+    sTakes = NO;
+    SGLog(@"vitrine dj: does not go on after the last song, %s", !ready ? "no set was ready" : blends ? "Automix can have blended it" : "something else plays or a timer runs");
+    if (sGrows.cause == SGDJCauseEnded) sGrows = nil;
 }
 
 // A long request would cover the player's two header buttons for as long as it is looked up.
@@ -1897,6 +2018,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     if ([SGURIString(sOn.track.URI) isEqualToString:SGURIString(state.track.URI)]) {
         sOn = state;
         [sShow reports:nowOf(state)];   // not of a new song, whose position would be read before the old one's (below)
+        prepare(state);   // Spotify can name autoplay's songs late
     }
     if (!sPlaying || ![SGURIString(sPlaying.track.URI) isEqualToString:SGURIString(state.track.URI)]) return;
     sPlaying = state;
@@ -1914,7 +2036,9 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSString *song = SGURIString(state.track.URI);
     [self chose:[state.track.UID hasPrefix:SGDJMark] && !([sNamed containsObject:song] && [sFrom[song] isEqualToString:kRequest]) ? song : nil];
     otherMusic(state);
+    takeOver(state, on.duration - position);
     [sShow now:nowOf(state) left:position];
+    prepare(state);
     // A set of before Spotify was closed, and songs of the listener's own, were not looked up.
     if (sPlaying && [song hasPrefix:@"spotify:track:"]) askTraits(setOf(song).songs ?: @[song]);
     if (![SGURIString(on.track.URI) ?: song isEqualToString:song]) {
@@ -1963,6 +2087,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 
 - (void)pick:(void (^)(SGDJSet *))done {
     sPicks++;
+    SGSpotifyReadBlends();   // for -taken, when its introduction is to be said
     NSString *conditions = self.conditions;
     newSet(^(NSArray<NSString *> *songs, SGDJSource *source) {
         if (!songs) { done(nil); return; }
@@ -2026,7 +2151,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 
 - (NSString *)silence { return SGDJVoiceSilence(); }
 - (BOOL)startsLate { return SGHidden(SGKeyVitrineDJSinging); }
-- (NSString *)taken { return SGDJSoundTaken() ?: (SGSpotifyPreferences().audioCrossfade ? @"Crossfade is on" : nil); }
+- (NSString *)taken { return SGDJSoundTaken() ?: (SGSpotifyKeptBlends().crossfade ? @"Crossfade is on" : nil); }
 - (NSString *)speech { return SGLanguageInUse(); }
 - (double)speed { return SGPlayerSpeed(); }
 - (double)position { return SGPlayerState().position; }
@@ -2199,11 +2324,13 @@ SGModSection *SGVitrineDJSettingsSection(void) {
     SGModRow *singing = SGOptionRow(@"Start near the singing", @"In the DJ's own sets, a song with a long intro starts a few seconds before the singing. Not with Crossfade on.", SGKeyVitrineDJSinging);
     singing.changed = ^(BOOL on) { [sShow look]; };   // the set that is ready is picked again (stands:)
     singing.appliesAtOnce = voice.appliesAtOnce = YES;
-    start.waitsOn = singing.waitsOn = holiday.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
+    SGModRow *after = SGOptionRow(@"Continue when your music ends", @"When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", SGKeyVitrineDJAfter);
+    after.appliesAtOnce = YES;
+    start.waitsOn = after.waitsOn = singing.waitsOn = holiday.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
     SGModRow *on = SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ));
     on.info = @"Sets take turns between songs you know, new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, and the DJ button in the player starts another set or takes a request. Ask for an artist, a song, a mood, a genre or a decade, for songs like another one, or for what to leave out. Tap DJ at the top of the player for more or less of what plays, or to go back a set. On an iPhone with Apple Intelligence, the phone works out what you mean by itself. An AI can pick the songs instead: it gets the words of your request, on your own key from API keys. Its voice is one of your iPhone's own. For a better one, open the Settings app, then Accessibility, then Read & Speak or Spoken Content, then Voices, and download an Enhanced or Premium voice for this language.";
     // Under the page's first header the switch already says the name.
-    SGModSection *section = SGNotedSection(nil, @[on, requests, voice, talks, words, name, singing, holiday, learned, night, start],
+    SGModSection *section = SGNotedSection(nil, @[on, requests, voice, talks, words, name, after, singing, holiday, learned, night, start],
         @"Plays short sets of songs you know, new ones, your mixes and the charts. Start it from Your Library or the DJ button in the player.");
     section.searchTitle = SGDJName;
     return section;

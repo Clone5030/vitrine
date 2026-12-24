@@ -952,6 +952,69 @@ static void checkLate(void) {
     CHECK(sPosition > 24, "a set without a word starts near the singing as well (%.1f s)", sPosition);
 }
 
+// The album's last song is over, and Spotify goes on with one of its own.
+static BOOL ends(void) {
+    BOOL takes = [sShow takeOver:@"auto"];
+    plays(@"auto", 0);
+    return takes;
+}
+
+static void checkAfter(void) {
+    printf("After the listener's own music:\n");
+    double from, place = 9;
+    fresh(); sPlayTakes = 1; [sShow prepare]; live(20);
+    CHECK(sMade == 1 && sRecorded && !sPlayed && [sSong isEqualToString:@"album"] && sShow.next, "a set is made during the last song, which plays on");
+    plays(@"album", sPosition); live(1);
+    CHECK(sShow.next && !sUnpicked, "a pause of that song does not lose it");
+    from = sNow; BOOL takes = ends(); live(8);
+    CHECK(takes && sPlayed == 1 && [heard(from) isEqualToString:@"silence voice s1a"] && heardAt(@"s1a", from, &place) > 0 && place < 0.2, "it plays when that song is over, with its introduction first and nothing of autoplay (%s)", heard(from).UTF8String);
+    skips(4, 12);
+    CHECK([sSong isEqualToString:@"s1e"], "its songs play");
+    skip(); live(2);
+    CHECK([sSong isEqualToString:@"s2a"] && !sShow.ends, "and the session goes on like any other");
+
+    fresh(); sWhy = @"DJ voice is off"; [sShow prepare]; live(20); from = sNow; ends(); live(8);
+    CHECK(sPlayed == 1 && [sSong isEqualToString:@"s1a"] && spokenSince(from) == 0, "without the voice it plays as well");
+    fresh(); sTalks = SGDJTalksAsked; sPlayTakes = 1; [sShow prepare]; live(20); from = sNow; ends(); live(8);
+    CHECK([heard(from) isEqualToString:@"silence s1a"] && heardAt(@"s1a", from, &place) < 1.6 && place < 0.2, "a set without a word is heard from its first moment (%s)", heard(from).UTF8String);
+    fresh(); sLeads = YES; sPlayTakes = 1; [sShow prepare]; live(20); from = sNow; ends(); live(12);
+    CHECK(!sLed.count && [heard(from) isEqualToString:@"silence voice s1a"], "nobody called the DJ, so it greets nobody");
+
+    fresh(); sLeads = YES; [sShow prepare]; live(0.2); [sShow start:NO]; live(12);
+    CHECK([sLed isEqual:@[@(SGDJLeadGreeting)]] && sPlayed == 1 && [sSong isEqualToString:@"s1a"], "a listener who starts the DJ meanwhile gets a set of their own, and is greeted");
+    fresh(); [sShow prepare]; live(20); [sShow start:NO]; live(12);
+    CHECK(sPlayed == 1 && [sSong isEqualToString:@"s2a"] && sUnpicked == 1, "also when the one for after the song was ready");
+
+    fresh(); sPlayTakes = 2; [sShow prepare]; live(20); from = sNow; ends(); live(9);
+    CHECK([heard(from) isEqualToString:@"silence voice s1a"] && heardAt(@"auto", from + 0.2, NULL) < 0, "a start that takes 2 s lets nothing of autoplay through (%s)", heard(from).UTF8String);
+    fresh(); sRecords = 60; [sShow prepare]; live(20); takes = ends(); live(10);
+    CHECK(!takes && !sPlayed && [sSong isEqualToString:@"auto"], "without its introduction the set is not ready");
+    fresh(); sLeads = YES; sPlayTakes = 2; [sShow prepare]; live(20); ends(); live(0.5); from = sNow; [sShow start:NO]; live(12);
+    CHECK(sLed.count == 1 && sUnpicked == 1 && spokenSince(from) > 5.5, "a listener who starts the DJ just then hears the whole greeting (%.1f s)", spokenSince(from));
+
+    fresh(); sPlayTakes = 2; [sShow prepare]; live(20); ends(); live(0.5); from = sNow; plays(@"theirs", 0); live(1);
+    CHECK(!sShow.starts && heardAt(@"theirs", from, &place) >= 0 && heardAt(@"theirs", from, NULL) < 0.3 && sUnpicked == 1, "a song that the listener chooses just then is heard at once (after %.1f s)", heardAt(@"theirs", from, NULL));
+    fresh(); sPlayTakes = 0.5; [sShow prepare]; live(20); ends(); live(0.3); sTalks = SGDJTalksAsked; sPicks = 0.5; sPlayTakes = 1; from = sNow; [sShow start:NO]; live(12);
+    CHECK(spokenSince(from) == 0, "nor does a set that is to be without a word get one for the silence before it (%s)", heard(from).UTF8String);
+    fresh(); sPicks = 5; [sShow prepare]; live(1); plays(@"theirs", 0); live(1); sPicks = 0.5; from = sNow; [sShow start:NO]; live(2.4);
+    CHECK(sMade == 1, "a start by hand after another song has a set picked for it, and does not wait for the one from before");
+    fresh(); sPicks = 5; [sShow prepare]; live(2); from = sNow; takes = ends(); live(20);
+    CHECK(!takes && !sPlayed && sUnpicked == 1 && [heard(from) isEqualToString:@"auto"], "a set that is not ready in time never cuts off what plays");
+    fresh(); sNoSongs = YES; [sShow prepare]; live(20); takes = ends(); live(10);
+    CHECK(!takes && !sPlayed && !sNothing, "without songs nothing happens, and nobody is told");
+    fresh(); [sShow prepare]; live(20); plays(@"theirs", 0); live(1); takes = ends(); live(10);
+    CHECK(!takes && !sPlayed && sUnpicked == 1, "another song of the listener's in between, and the set is gone");
+    fresh(); [sShow prepare]; live(20); sSettings = @"other"; takes = ends(); live(10);
+    CHECK(!takes && !sPlayed, "nor does a set play that does not fit any more");
+    fresh(); [sShow prepare]; live(20); sPlayFails = YES; from = sNow; takes = ends(); live(10);
+    CHECK(takes && !sPlayed && sUnpicked == 1 && !sNothing && !sShow.starts && [sSong isEqualToString:@"auto"] && sOut > kSong * 0.99f, "a start that comes to nothing leaves autoplay playing, and loud");
+    fresh(); CHECK(!ends() && !sPlayed, "and without -prepare nothing is taken over");
+    fresh(); [sShow start:NO]; live(20); [sShow end:YES]; live(2); skips(4, 12); skip(); live(5);
+    int played = sPlayed;
+    sContext = @"album"; sPaused = NO; plays(@"album", 50); [sShow prepare]; live(20); ends(); live(5);
+    CHECK(sPlayed == played + 1, "after a session that the listener ended, an album of theirs can be gone on from");
+}
+
 int DJTalkChecks(void) {
     checkTalks();
     printf("The same with an output that flags its silence:\n");
@@ -964,5 +1027,6 @@ int DJTalkChecks(void) {
     checkSearch();
     checkStuck();
     checkLate();
+    checkAfter();
     return sFailed;
 }

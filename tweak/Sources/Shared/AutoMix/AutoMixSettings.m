@@ -20,7 +20,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
     SGModRow *blend = SGSliderRow(@"Blend length", nil, kShortest, kLongest, 1,
         ^double {
             SGTransitionSettings s;
-            return SGTransitionSettingsRead(&s) ? MAX(kShortest, MIN(kLongest, s.milliseconds / 1000.0)) : 5;
+            return SGTransitionSettingsKept(&s) ? MAX(kShortest, MIN(kLongest, s.milliseconds / 1000.0)) : 5;
         },
         ^(double value) { SGAutoMixSetSeconds(lround(value)); },
         ^NSString *(double value) { return [NSString stringWithFormat:@"%ld s", lround(value)]; });

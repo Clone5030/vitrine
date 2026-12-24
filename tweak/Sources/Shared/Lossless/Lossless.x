@@ -8,6 +8,7 @@
 #import "SGLossless.h"
 #import "SGLosslessStore.h"
 #import "LosslessQuality.h"
+#import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 
 static const int kTries = 3;            // failed anchors in a row before waiting for the next change of source
 static const double kRetrySeconds = 2;
@@ -20,6 +21,7 @@ static dispatch_queue_t sg_storeQueue;
 @implementation SGLosslessCoordinator {
     NSString *_track, *_path;
     BOOL _busy, _looked, _looking, _nextLooking;
+    BOOL _lowers;   // the quality last asked for, which is set off main
     NSString *_next, *_nextPath;
     NSMutableDictionary<NSString *, NSString *> *_refused;   // track -> the file given up on for it, this session
     NSTimer *_ticker;
@@ -115,7 +117,11 @@ static dispatch_queue_t sg_storeQueue;
     // Away from 1x or with Karaoke on no file plays, so Spotify's own sound keeps its quality. With Stage on a file may
     // play and stop in mid-song, at the first part dragged, so what is heard from there keeps it too.
     BOOL nextPlays = _nextPath && ![_refused[_next] isEqualToString:_nextPath];
-    if (!_nextLooking) SGLosslessLowerQuality(nextPlays && SGPlayerSpeed() == 1 && !SGSingRuns());
+    BOOL lower = nextPlays && SGPlayerSpeed() == 1 && !SGSingRuns();
+    if (!_nextLooking && (lower != _lowers || lower != SGLosslessQualityLowered())) {
+        _lowers = lower;
+        dispatch_async(SGSpotifyPreferencesQueue(), ^{ SGLosslessLowerQuality(lower); });
+    }
 
     if (!_path || _busy || SGLosslessPlaying()) return;
     if (!state.isPlaying || state.isPaused || fabs(state.playbackSpeed - 1) > 0.001 || SGSingChangesSound()) return;

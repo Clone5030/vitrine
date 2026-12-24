@@ -2582,5 +2582,10 @@ const char *const SGLanguage_ru[] = {
     "Your plays in menus", "Ваши прослушивания в меню",
     "In the ⋯ menu of songs, albums and artists", "В меню ⋯ треков, альбомов и исполнителей",
     "Back to {name}", "Вернуться к «{name}»",
+    "That was {seed}. Here's more like it.", "Это было: {seed}. Вот ещё в том же духе.",
+    "That was {seed}, and these go well with it.", "Это было: {seed}, и эти треки хорошо сочетаются.",
+    "You just heard {seed}. Let's stay with that sound.", "Только что звучало: {seed}. Останемся в этом стиле.",
+    "Continue when your music ends", "Продолжать, когда ваша музыка закончится",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "Когда альбом или плейлист заканчивается, диджей включает похожие треки вместо автовоспроизведения Spotify. Он не вступает, если автовоспроизведение в Spotify выключено, во время джема, пока работает таймер сна и если включён плавный переход.",
     0,
 };

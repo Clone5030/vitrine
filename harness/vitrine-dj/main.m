@@ -300,6 +300,10 @@ int main(int argc, const char **argv) {
         SGDJSource *bestOf = source(@"best", SGDJKindYear);
         bestOf.name = @"RapCaviar Presents: Best Hip-Hop Songs of 2026";
         NSMutableDictionary *said_ = [NSMutableDictionary dictionary];
+        SGDJSource *over = [SGDJSource source:SGDJStation(@"spotify:album:a") kind:SGDJKindRadio];
+        over.seed = @"spotify:album:a"; over.seedName = @"The Album"; over.cause = SGDJCauseEnded;
+        NSMutableDictionary *ended = [NSMutableDictionary dictionary];
+        CHECK(SGDJFactsOf(over, NO, @"spotify:track:a", nil, 2026, ended) == SGDJFactEnded && [SGDJFilled(SGDJReason(over, NO, ended), ended) isEqual:@"More like The Album"], "a set after an album that is over says which one that was");
         CHECK(SGDJFactsOf(bestOf, NO, @"spotify:track:a", nil, 2026, said_) == SGDJFactBest && [SGDJFilled(SGDJReason(bestOf, NO, said_), said_) isEqual:@"The best Hip-Hop songs of 2026"], "a set of them says what it is");
         NSUInteger bests = 0, both_ = 0;
         previous = nil;

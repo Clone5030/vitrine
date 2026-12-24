@@ -24,6 +24,12 @@ static int sg_failures;
 
 static Preferences *sg_preferences;
 SPTPreferences *SGSpotifyPreferences(void) { return (id)sg_preferences; }
+dispatch_queue_t SGSpotifyPreferencesQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("preferences", DISPATCH_QUEUE_SERIAL); });
+    return queue;
+}
 
 @interface SPTPlayerTrack ()
 @property (nonatomic, readwrite) id URI;

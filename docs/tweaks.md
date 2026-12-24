@@ -737,7 +737,10 @@ Shared:
     SpotifyPrefs/ Spotify's preferences object, the one Settings > Playback writes, captured as Spotify makes it at
                   launch, for Lossless's streaming quality and AutoMix. Its user's settings read 0 until they are read
                   in, about 3 s into a launch, so SGSpotifyPreferences is nil until the playback speed (a percent, never
-                  0) is set; then what Lossless and AutoMix left to do is done
+                  0) is set; then what Lossless and AutoMix left to do is done.
+                  Each getter waits for Spotify's CoreThread, which can be held up while the sound starts: main then
+                  waited until CoreAudio aborted Spotify (once, simulator). So what comes with a song or a timer reads them on SGSpotifyPreferencesQueue, and the DJ and
+                  AutoMix's page and probe use the last Automix and Crossfade read (SGSpotifyKeptBlends)
     ModelDownload/ files a feature runs on, downloaded by choice: the store that downloads, checks, keeps and removes
                   them (SGModelStore.m), and the card that shows it (SGModelPicker.m). Karaoke's voice models and Vitrine DJ's match files use it.
                   iOS runs the requests (a background URLSession named after the app's own bundle id), all made at the start, as iOS puts off
@@ -1671,6 +1674,7 @@ else is played.
 | DJ talks | `spotifyglass.vitrineDJ.talks` | how much it says with DJ voice on: 0 every set (the default), 1 now and then, 2 only on requests |
 | DJ's words | `spotifyglass.vitrineDJ.words` | who words the introductions: Ready-made (the default), Apple Intelligence where the iPhone has it, or an AI service with a key. See [Words by an AI](#words-by-an-ai) |
 | Your name | `spotifyglass.vitrineDJ.name` | empty until typed: about half of the greetings then say it. It is sent to nobody, also not to an AI, and is left out of exported settings |
+| Continue when your music ends | `spotifyglass.vitrineDJ.after` | off until switched on: the DJ goes on after an album or playlist, in place of Spotify's Autoplay. See [After the listener's own music](#after-the-listeners-own-music) |
 | Start near the singing | `spotifyglass.vitrineDJ.singing` | off until switched on: a song with a long intro, in a set that nobody asked for by name, starts 6 s before its singing |
 | Holiday music | `spotifyglass.vitrineDJ.holiday` | whether some sets are of Christmas or Halloween music close to the day: 0 automatic (the default), 1 on, 2 off |
 | Not me tonight | in `spotifyglass.vitrineDJ.memory` | off; once on, it ends at 6:00. See [More, less, back, and not me](#more-less-back-and-not-me) |
@@ -1952,6 +1956,17 @@ Special cases:
   - When Spotify is closed on both phones and the session ends on a third device, the songs come back when Spotify is opened on one of the phones.
   - When Spotify takes more than 15 s to add a song that the mod puts back, the mod tries again and the song can come twice.
   - Two phones that put the same songs back at the same time put them in twice.
+
+### After the listener's own music
+
+With **Continue when your music ends** on, the DJ goes on where Spotify's Autoplay would: after the last song of an album, a playlist, Liked Songs or an artist's songs, and after what the listener queued. The set is the radio of the album,
+or of the last song when it was a list, without the songs that were just played. "That was {seed}. Here's more like it." It is a session like any other, so "Stop after this set" ends it.
+
+- **When it knows** (`comesAfter` in `VitrineDJ.x`): the next song that the player lists is one of Autoplay's. So the DJ comes only where Spotify would have gone on by itself. With Autoplay off in Spotify's settings no such song is listed, and the music stops.
+- **It never cuts off anything.** The set is picked, and its introduction recorded, during the last song. It starts in Autoplay's first moment, with the sound silent while the start takes its second or two, or not at all: when it takes 2 s, the listener chose another of its songs, or the last song was skipped before the set was ready, Autoplay goes on. When the start is given up after it began, the first two or three seconds of Autoplay's song were silent. With Automix on it also stays out when the last song was not played to its end, as Spotify can have blended the two. No banner tells of a set that was not found.
+- **It stays out** while a sleep timer runs (the mod's or Spotify's), in a Jam, while another device plays, with Crossfade on (the end of the last song is still heard then), with Karaoke, Stage or Lossless on (Autoplay's song cannot be kept silent then), when the music is paused, after an episode, after a single song from a search, and while the DJ still looks for something that was asked for. After "Stop after this set" the session has no Autoplay song after it, so it stays over.
+- An ad between the last song and Autoplay's makes it miss its moment.
+- **Shuffle:** the DJ's session plays without it. An album's page keeps its own shuffle, and the listener's next album plays as its page says (Spotify 9.2.10 in the simulator, 2026-12-24).
 
 ### More, less, back, and not me
 

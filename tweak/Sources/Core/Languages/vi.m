@@ -2581,5 +2581,10 @@ const char *const SGLanguage_vi[] = {
     "Your plays in menus", "Lượt phát của bạn trong menu",
     "In the ⋯ menu of songs, albums and artists", "Trong menu ⋯ của bài hát, album và nghệ sĩ",
     "Back to {name}", "Quay lại “{name}”",
+    "That was {seed}. Here's more like it.", "Vừa rồi là {seed}. Đây là thêm nhạc tương tự.",
+    "That was {seed}, and these go well with it.", "Vừa rồi là {seed}, và những bài này rất hợp.",
+    "You just heard {seed}. Let's stay with that sound.", "Bạn vừa nghe {seed}. Mình tiếp tục với chất nhạc đó nhé.",
+    "Continue when your music ends", "Tiếp tục khi nhạc của bạn kết thúc",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "Khi một album hoặc playlist kết thúc, DJ phát các bài tương tự thay cho Tự động phát của Spotify. DJ không phát nếu Tự động phát đang tắt trong Spotify, khi đang ở trong Jam, khi hẹn giờ ngủ đang chạy hoặc khi bật Crossfade.",
     0,
 };

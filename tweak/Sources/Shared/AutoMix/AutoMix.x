@@ -28,6 +28,13 @@ BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
     return YES;
 }
 
+BOOL SGTransitionSettingsKept(SGTransitionSettings *settings) {
+    SGSpotifyReadBlends();
+    SGSpotifyBlends kept = SGSpotifyKeptBlends();
+    *settings = (SGTransitionSettings){kept.automix, kept.crossfade, kept.milliseconds};
+    return kept.known;
+}
+
 BOOL SGTransitionSettingsWrite(SGTransitionSettings settings) {
     SPTPreferences *preferences = SGSpotifyPreferences();
     if (!preferences) return NO;
@@ -95,7 +102,7 @@ void SGAutoMixReconcile(void) {
 
 SGAutoMixStyle SGAutoMixCurrentStyle(void) {
     SGTransitionSettings s;
-    if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsRead(&s)) return s.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;
+    if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsKept(&s)) return s.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;
     return storedStyle();
 }
 
@@ -174,8 +181,8 @@ static NSUInteger metadataCount(id track) {
     // Counted rather than formatted, since this runs on every report; a new count is metadata that came after its track.
     NSUInteger count = metadataCount(state.track) + metadataCount(next);
     if (uri && ![uri isEqualToString:_uri]) {
-        SGTransitionSettings s;
-        NSString *settings = SGTransitionSettingsRead(&s) ? describe(s) : @"not read yet";
+        SGSpotifyBlends blends = SGSpotifyKeptBlends();
+        NSString *settings = blends.known ? [NSString stringWithFormat:@"automix %d, crossfade %d", blends.automix, blends.crossfade] : @"not read yet";
         double left = 0;
         if (_last) {
             // Where the old track stood at this report's time, not at now, which comes later.

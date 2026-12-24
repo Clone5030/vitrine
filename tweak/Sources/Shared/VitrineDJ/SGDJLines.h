@@ -30,6 +30,7 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactMoment = 1 << 22,      // its list goes with the hour, the day or the car
     SGDJFactNear = 1 << 23,        // of one that goes on: songs close to what was asked for, whose own songs have played
     SGDJFactFind = 1 << 24,        // songs the listener knows, after a good find (SGDJTaste.h) that the DJ played before
+    SGDJFactEnded = 1 << 25,       // like the album, or the last song, that has just ended
     SGDJFactGoesOn = 1 << 14,      // another set of what the listener asked for: of a request (SGDJFactAsked when its words are known), or of a kind
 };
 

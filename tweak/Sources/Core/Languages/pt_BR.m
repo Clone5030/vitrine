@@ -2581,5 +2581,10 @@ const char *const SGLanguage_pt_BR[] = {
     "Your plays in menus", "Suas reproduções nos menus",
     "In the ⋯ menu of songs, albums and artists", "No menu ⋯ de músicas, álbuns e artistas",
     "Back to {name}", "Voltar para “{name}”",
+    "That was {seed}. Here's more like it.", "Você ouviu {seed}. Aqui vai mais nesse estilo.",
+    "That was {seed}, and these go well with it.", "Você ouviu {seed}, e estas combinam bem.",
+    "You just heard {seed}. Let's stay with that sound.", "Acabamos de ouvir {seed}. Vamos ficar nesse som.",
+    "Continue when your music ends", "Continuar quando sua música acabar",
+    "When an album or playlist is over, the DJ plays songs like it in place of Spotify's Autoplay. It stays out if Autoplay is off in Spotify, in a Jam, while a sleep timer runs and with Crossfade on.", "Quando um álbum ou uma playlist acaba, o DJ toca músicas parecidas no lugar do Autoplay do Spotify. Ele não entra se o Autoplay estiver desativado no Spotify, em uma Jam, enquanto um timer de desligamento estiver ativo ou com o Crossfade ativado.",
     0,
 };

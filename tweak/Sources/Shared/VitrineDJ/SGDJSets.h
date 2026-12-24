@@ -36,7 +36,7 @@ enum { SGDJKnownPercent = 40 };
 enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked at yet stay out of it
 
 // What the listener did that a radio answers.
-typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCauseLiked };
+typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCauseLiked, SGDJCauseEnded };   // the last: their album or playlist is over
 
 @interface SGDJSource : NSObject
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind;

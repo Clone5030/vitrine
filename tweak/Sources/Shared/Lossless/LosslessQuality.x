@@ -23,7 +23,16 @@ BOOL SGSetStreamQuality(NSInteger metered, NSInteger nonMetered) {
     return YES;
 }
 
+BOOL SGLosslessQualityLowered(void) { return [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyLosslessSavedQuality] != nil; }
+
+static BOOL sg_ended;   // on the queue
+void SGLosslessQualityEnd(void) {
+    SGLosslessLowerQuality(NO);
+    sg_ended = YES;
+}
+
 void SGLosslessLowerQuality(BOOL lower) {
+    if (lower && sg_ended) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSArray<NSNumber *> *saved = [defaults arrayForKey:SGKeyLosslessSavedQuality];
     NSInteger metered, nonMetered;
@@ -37,7 +46,7 @@ void SGLosslessLowerQuality(BOOL lower) {
         // Each on its own: one the user changed meanwhile stays, and the other still comes back.
         if (metered == kLowest) metered = saved[0].integerValue;
         if (nonMetered == kLowest) nonMetered = saved[1].integerValue;
-        SGSetStreamQuality(metered, nonMetered);
+        if (!SGSetStreamQuality(metered, nonMetered)) return;
         [defaults removeObjectForKey:SGKeyLosslessSavedQuality];
         SGLog(@"lossless: Spotify's quality back to %ld, %ld", (long)metered, (long)nonMetered);
     }

@@ -5,6 +5,7 @@
 #import "Shared/SponsorBlock/SGSponsorBlockContribute.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/Lossless/LosslessQuality.h"
+#import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
@@ -17,10 +18,7 @@
 
 // Every key of the mod's is under one prefix, so a reset is a sweep of the defaults with the stock
 // marker of SGPrefs.h left behind; the hooks read them at launch, so it ends in a restart.
-static void resetAll(void) {
-    // Spotify's own settings that AutoMix and Lossless changed go back first, while the keys that hold them are there.
-    SGAutoMixApply(NO);
-    SGLosslessLowerQuality(NO);
+static void sweep(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSUInteger removed = 0;
     for (NSString *key in [store persistentDomainForName:NSBundle.mainBundle.bundleIdentifier].allKeys) {
@@ -31,6 +29,15 @@ static void resetAll(void) {
     [store setBool:YES forKey:SGKeyStock];
     SGLog(@"reset: removed %lu keys", (unsigned long)removed);
     SGRestartSpotify();
+}
+
+static void resetAll(void) {
+    // Spotify's own settings that AutoMix and Lossless changed go back first, while the keys that hold them are there.
+    dispatch_async(SGSpotifyPreferencesQueue(), ^{
+        SGAutoMixApply(NO);
+        SGLosslessQualityEnd();
+        dispatch_async(dispatch_get_main_queue(), ^{ sweep(); });
+    });
 }
 
 static void confirmReset(void) {
