@@ -2,9 +2,11 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
+#import "TabBarColor.h"
 #import "TabBarGeometry.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/AddTabSheet.h"
 #import "Shared/Navigation/BarTabs.h"
@@ -14,6 +16,7 @@
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Pages/Pages.h"
+#import "Redesigned/Theme/AppLook.h"
 
 // What "Add a tab" offers: URIs Spotify's own router resolves to a page of its own, each with the
 // name of the SPTEncoreIcon class method that draws its glyph. Playlists was spotify:collection:playlists
@@ -528,6 +531,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     [_apart setItems:itemsFor(apart, names) animated:NO];
     _apart.selectedItem = nil;
     _apart.hidden = !apart.count;
+    if (!SGRLegacyTabBarOn()) for (UITabBar *bar in @[_main, _apart]) SGRInkTabBar(bar);
     NSMutableArray<NSString *> *spoken = [NSMutableArray array];
     for (NSDictionary *entry in shown) [spoken addObject:SGRNavbarShownTitle(entry)];
     self.accessibilityValue = [spoken componentsJoinedByString:@", "];
@@ -568,6 +572,7 @@ static NSArray<UITabBarItem *> *itemsFor(NSArray<NSDictionary *> *entries, BOOL 
     for (UITabBar *bar in @[_main, _apart]) {
         [bar layoutIfNeeded];
         SGRShrinkTabTitles(bar);
+        SGRTintTabBarPlatter(SGRTabBarPlatter(bar));
         if (SGRLegacyTabBarOn() && bar == _main) alignLegacyPreviewContents(bar);
     }
 }
@@ -738,6 +743,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRTabBarPreview *_preview;
     UIView *_header;
     SGRLabelCard *_withNames, *_iconsOnly;
+    SGModRow *_color;
 }
 
 - (instancetype)init {
@@ -758,6 +764,11 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     _iconsOnly = [[SGRLabelCard alloc] initWithTitle:SGL(@"Icons only") names:NO];
     for (SGRLabelCard *card in @[_withNames, _iconsOnly]) [card addTarget:self action:@selector(labelsPicked:) forControlEvents:UIControlEventTouchUpInside];
     _entries = navbarEntries();
+    __weak typeof(self) weakSelf = self;
+    _color = SGRGlassColorRow(@"Glass color", SGRKeyTabBarColor, SGRKeyTabBarColorCustom, ^{
+        SGRRefreshTabBar();
+        [weakSelf showChoices];
+    });
     [self showChoices];
 }
 
@@ -818,8 +829,9 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     if (section == SGRNavbarSectionCompact) return 2;
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
     // Under the switch: the fade under the glass bar on iOS 26, tabs in the accent on the capsule bar below (the iOS 26 bar is the system's).
-    // Apple-style icons is the glass bar's only: the capsule bar learns its glyphs from Spotify's live icon views.
-    if (section == SGRNavbarSectionSwitch) return 3;
+    // Apple-style icons is the glass bar's only: the capsule bar learns its glyphs from Spotify's live icon views. So is
+    // its color, which an app look's own plate would cover.
+    if (section == SGRNavbarSectionSwitch) return SGRLegacyTabBarOn() || SGRLookNow() ? 3 : 4;
     if (section == SGRNavbarSectionSplit) return 3;
     return section == SGRNavbarSectionLinks ? 2 : 1;
 }
@@ -921,6 +933,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     if (path.section == SGRNavbarSectionLabels) return [self labelsCell:table];
     if (path.section == SGRNavbarSectionTabs) return [self tabCell:table at:path];
+    if (path.section == SGRNavbarSectionSwitch && path.row == 3) return _color.cell(table);
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     cell.accessibilityTraits = UIAccessibilityTraitNone;
     switch (path.section) {
@@ -1199,5 +1212,6 @@ NSArray<NSString *> *SGRNavbarSearchTerms(void) {
     ]];
     [terms addObject:SGRLegacyTabBarOn() ? @"Tabs in the accent" : @"Fade under the bar"];
     [terms addObject:SGRLegacyTabBarOn() ? @"Keep short tab bars split" : @"Apple-style icons"];
+    if (!SGRLegacyTabBarOn() && !SGRLookNow()) [terms addObject:@"Glass color"];
     return terms;
 }

@@ -3,6 +3,7 @@
 //
 //     SGFeedback.m         which tap each kind of control gets, played while Controls is on
 //     ControlHaptics.x     the player's and the now playing bar's controls, the scrubber, the cover swipes, the gestures
+//     TabHaptics.m         the tab bar's tabs, under either look
 //     MusicHaptics.x       Spotify's audio output listened to, and Core Haptics played along with it
 //     SGMusicAnalyzer.m    the listening: taps and a rumble out of the samples
 //     SystemMusicHaptics.x iOS's own Music Haptics given the song's Apple Music id or ISRC (In the Background)
@@ -19,6 +20,8 @@
 #import <UIKit/UIKit.h>
 
 #define SGKeyControlHaptics @"spotifyglass.haptics.controls"
+// A tap as a finger opens another tab, while Controls is on. On until switched off, as Controls is.
+#define SGKeyTabHaptics @"spotifyglass.haptics.controls.tabs"
 // Music Haptics, the mod's own, worked out from the sound while Spotify is in front. Off until switched on.
 #define SGKeyMusicHaptics @"spotifyglass.haptics.music"
 // In the Background: the song named to iOS's own Music Haptics, which plays on the lock screen and in other apps
@@ -62,11 +65,21 @@ typedef NS_ENUM(NSInteger, SGFeedback) {
     SGFeedbackDetent,    // the scrubber passing a tenth of the song, a cover swipe passing halfway
     SGFeedbackEdge,      // the scrubber reaching the start or the end
     SGFeedbackRelease,   // the scrubber let go
+    SGFeedbackTab,       // another tab opened
     SGFeedbackMark,      // the scrubber passing a mark on its bar (a chorus)
 };
 
 // Plays `feedback` while Controls is on.
 void SGPlayFeedback(SGFeedback feedback);
+// A finger's tap on a tab of `stockBar`, Spotify's own bar: made before Spotify is given the tap, and done with after,
+// which plays SGFeedbackTab when another tab opened or the open page's list went to its top (TabHaptics.m). nil while
+// Tabs is off.
+@interface SGTabTap : NSObject
+@end
+SGTabTap *SGTabTapBegan(UIView *stockBar);
+void SGTabTapDone(SGTabTap *tap);
+// The same tap for a tab of the mod's own, which opens a link and changes no tab of Spotify's.
+void SGPlayTabFeedback(void);
 // Wakes the Taptic Engine for feedback about to follow quickly (a finger on the scrubber).
 void SGPrepareFeedback(SGFeedback feedback);
 

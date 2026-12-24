@@ -13,7 +13,7 @@ xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-ar
     "$SRC"/Shared/Navigation/AddTabSheet.m "$SRC"/Shared/Navigation/TabIcons.m "$SRC"/Shared/Navigation/StockTabs.m \
     "$SRC"/Shared/Navigation/BarTabs.m "$SRC"/Shared/Navigation/StartPageSettings.m "$SRC"/Settings/SGModPage.m "$SRC"/Settings/SGGlowSwitch.m "$SRC"/Settings/SGPictureCell.m \
     "$SRC"/Shared/Gestures/TapActionStore.m "$SRC"/Shared/Gestures/TapActionsSettings.m "$SRC"/Shared/Gestures/GestureZones.m \
-    "$SRC"/Redesigned/Navbar/NavbarSettings.m "$SRC"/Redesigned/Navbar/NavbarLayout.m \
+    "$SRC"/Redesigned/Navbar/NavbarSettings.m "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Redesigned/Navbar/TabBarColor.m "$SRC"/Redesigned/Kit/SGRAccentSwatches.m \
     "$SRC"/Settings/SGPage.m "$SRC"/Settings/SGPageStyle.m "$SRC"/Settings/SGRestartBar.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m \

@@ -19,7 +19,7 @@ xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-ar
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m \
     "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRPass.m "$SRC"/Redesigned/Kit/SGRGlyph.m \
-    "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Redesigned/Navbar/TabBarRoom.m "$SRC"/Shared/Navigation/TabIcons.m "$SRC"/Shared/Navigation/StockTabs.m "$SRC"/Shared/Navigation/BarTabs.m "$SRC"/Shared/Gestures/TapActionStore.m "$SRC"/Shared/Gestures/GestureZones.m "$SRC"/Settings/SGMarquee.m \
+    "$SRC"/Redesigned/Navbar/NavbarLayout.m "$SRC"/Redesigned/Navbar/TabBarRoom.m "$SRC"/Redesigned/Navbar/TabBarColor.m "$SRC"/Redesigned/Navbar/NavbarTap.m "$SRC"/Shared/Haptics/TabHaptics.m "$SRC"/Shared/Navigation/TabIcons.m "$SRC"/Shared/Navigation/StockTabs.m "$SRC"/Shared/Navigation/BarTabs.m "$SRC"/Shared/Gestures/TapActionStore.m "$SRC"/Shared/Gestures/GestureZones.m "$SRC"/Settings/SGMarquee.m \
     -framework UIKit -framework IOKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Symbols \
     -o "$OUT/TabBarHarness.app/TabBarHarness"
 

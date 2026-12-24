@@ -8,10 +8,16 @@
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/Gestures/TapActions.h"
+#import "Shared/Haptics/Haptics.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 
 UIColor *SGRAccentColor(void) { return nil; }
+NSInteger SGRAccentRGB(void) { return 0x37F200; }
+// Settings/SGModPage.m's.
+UIColor *SGColorRGB(NSInteger rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1];
+}
 __weak UIView *sgr_nowPlayingRoot = nil;
 NSHashTable<UIView *> *sgr_nowPlayingPainted = nil;
 __weak UIView *sgr_lyricsPageRoot = nil;
@@ -119,3 +125,12 @@ void SGPlayerBarMoved(void) {}
 
 // Kit/SGRSideways.m: the app does not turn on its side, as by default.
 BOOL SGRSideways(UIView *view) { return NO; }
+
+// The Taptic Engine: how often a tab's tap was played (the `feel` launch word). TabHaptics.m and NavbarTap.m are the tweak's.
+NSInteger sgHarnessTabTaps = 0;
+void SGPlayFeedback(SGFeedback feedback) { if (feedback == SGFeedbackTab) sgHarnessTabTaps++; }
+// A tab of the mod's own (Navbar.x), only as far as its class name.
+@interface SGRTabItemView : UIControl
+@end
+@implementation SGRTabItemView
+@end

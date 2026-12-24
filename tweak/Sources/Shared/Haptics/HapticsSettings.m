@@ -1,6 +1,6 @@
 // The Vibrations page, under either look (App/ModSettings.x links it from the main page): the preview at the
 // top (SGVibrationsPreview.m), then a card per kind, the way the Audio effects page has one per effect.
-// Controls is a switch with its strength under it. Music Haptics is two switches in one card that work together:
+// Controls is a switch with its strength and the tabs' own switch under it. Music Haptics is two switches in one card that work together:
 // Music Haptics itself, the mod's own from the sound while Spotify is in front, with its strength and what it
 // follows (a choice that also says whether the rumble plays, rather than a switch of its own that one choice would
 // leave with nothing to do) under it; and In the Background, which names the song to iOS's own Music Haptics, with
@@ -175,6 +175,8 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
         [preview() rippleAt:SGHapticsStrength(SGKeyControlStrength)];
     });
     controlStrength.waitsOn = SGKeyControlHaptics;
+    SGModRow *tabs = SGSwitchRow(@"Switching tabs", @"A light tap when another tab opens", SGKeyTabHaptics);
+    tabs.waitsOn = SGKeyControlHaptics;
 
     void (^switched)(BOOL) = ^(BOOL on) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGMusicHapticsSwitchesChangedNotification object:nil];
@@ -238,7 +240,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
     systemOff.visible = ^BOOL { return SGMusicHapticsInBackground() && !SGSystemMusicHapticsOn(); };
 
     return @[
-        SGSection(nil, @[SGWithSymbol(controls, @"hand.tap"), controlStrength]),
+        SGSection(nil, @[SGWithSymbol(controls, @"hand.tap"), controlStrength, tabs]),
         SGSection(nil, @[SGWithSymbol(music, @"waveform"), musicStrength, follows, everywhere, lockScreen, addonUpdate, background, unlisted, status, systemOff]),
     ];
 }

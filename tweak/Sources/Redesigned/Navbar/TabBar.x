@@ -13,6 +13,7 @@
 //   ElementContentView<TabBarItemElement>, each with an SPTEncoreIconView and an SPTEncoreLabel.
 #import "Core/SGCore.h"
 #import "Navbar.h"
+#import "TabBarColor.h"
 #import "TabBarGeometry.h"
 #import "Redesigned/Kit/SGRSideways.h"
 #import "Redesigned/Theme/AppLook.h"
@@ -380,13 +381,6 @@ static BOOL isLitCopy(UIView *view, UIView *host) {
     return NO;
 }
 
-static UIView *platterIn(UIView *bar) {
-    if (!bar) return nil;
-    return SGFirstView(bar, ^BOOL(UIView *v) {
-        return !v.hidden && v.alpha >= 0.01 && SGClassNamed(v.class, @"PlatterView");
-    });
-}
-
 // Spotify repaints its labels a moment after a tap; a tap it did not take snaps the selection back.
 static void syncBarSoon(UIView *stockBar) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -437,7 +431,7 @@ static void syncBarSoon(UIView *stockBar) {
             if (name) objc_setAssociatedObject(litButtons[i], &kTabNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
         }
     }
-    UIView *platter = platterIn(self);
+    UIView *platter = SGRTabBarPlatter(self);
     if (platter) {
         BOOL compactCircles = SGRIsMinimizedCircleCompact();
         BOOL compactFull = SGRIsNavbarCompact();
@@ -487,6 +481,7 @@ static void syncBarSoon(UIView *stockBar) {
             if (!compactFull) objc_setAssociatedObject(platter, &kPlatterTouchedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
+    SGRTintTabBarPlatter(platter);
     SGRLookDressTabBar(self, platter, self.selectedItem ?: self.shown);
     self.layingOut = NO;
 }
@@ -538,11 +533,12 @@ static void syncBarSoon(UIView *stockBar) {
         }
     }
     // One of Spotify's own takes the light back from a tab of the mod's own.
+    UIView *was = SGRNavbarLitTab();
     if (!SGClassIs(source.class, @"SGRTabItemView")) SGRNavbarForgetTab();
     // Home tapped while on Home pops Spotify's stack, which would take Mod Settings straight off it.
     if (!self.holding) {
         if (SGHidden(SGRKeyBottomSearch) && !SGRIsSearchTab(source) && !SGRLocalSearchDockActive()) sg_lastNonSearchTab = source;
-        forwardTap(source);
+        SGRNavbarPassTap(source, self.stockBar, was);
     }
     self.partner.selectedItem = nil;
     self.partner.shown = nil;
@@ -707,8 +703,8 @@ static SGRSystemTabBar *makeBar(UIView *stockBar) {
     // UIKit draws the glass in the appearance the bar inherits, and the bar is outside the navigation
     // stacks Spotify makes dark itself (-[SPNavigationController viewDidLoad] while +[SPTLiquidGlass
     // isEnabled]), so a phone in light mode had it light over Spotify's black. Spotify is dark whatever
-    // the system is, and so is the bar.
-    bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // the system is, and so is the bar, but for a light color of its own (SGRInkTabBar).
+    bar.overrideUserInterfaceStyle = SGRTabBarStyle();
     // An iPad's regular width puts each title beside its icon; the capsule is laid out for the title under it.
     if (@available(iOS 17.0, *)) bar.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
     bar.delegate = bar;
@@ -755,7 +751,7 @@ static void setGlyphs(UITabBarItem *item, UIImage *image, UIImage *selectedImage
 
 // One bar's share of the tabs: its items, their glyphs and titles. YES while a glyph is still missing.
 static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideLabels, UIView *active, BOOL minimized) {
-    bar.tintColor = SGRAccent();
+    SGRInkTabBar(bar);
     NSArray *owns = ownsOf(sources);
     if (![sources isEqualToArray:bar.sources]) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
@@ -788,7 +784,7 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
     BOOL missing = NO, apple = appleIconsOn();
     BOOL compactMode = SGRIsNavbarCompact();
     BOOL compactMin = minimized && compactMode;
-    UIColor *accent = compactMin ? SGRAccent() : nil;
+    UIColor *accent = compactMin ? SGRTabBarInk() ?: SGRAccent() : nil;
     for (NSUInteger i = 0; i < sources.count; i++) {
         UITabBarItem *item = bar.items[i];
         // A tab's filled glyph is not an isActive state of its icon view: Spotify gives the selected tab's view the
@@ -1384,7 +1380,7 @@ static UILabel *labelPicture(UILabel *label, UIView *host) {
     copy.minimumScaleFactor = label.minimumScaleFactor;
     copy.lineBreakMode = label.lineBreakMode;
     copy.alpha = label.alpha;
-    copy.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    copy.overrideUserInterfaceStyle = SGRTabBarStyle();
     return copy;
 }
 
@@ -1399,7 +1395,7 @@ static UIView *buttonPicture(UIView *button, UIView *host) {
     CGRect shown = shownIn(button, host);
     UIView *picture = [[UIView alloc] initWithFrame:shown];
     picture.userInteractionEnabled = NO;
-    picture.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    picture.overrideUserInterfaceStyle = SGRTabBarStyle();
     UIImageView *glyph = glyphView(button);
     if (glyph.image) {
         UIImageView *copy = [[UIImageView alloc] initWithImage:glyph.image];

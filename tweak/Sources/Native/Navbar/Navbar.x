@@ -16,6 +16,7 @@
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "Shared/Gestures/TapActions.h"
+#import "Shared/Haptics/Haptics.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Navigation/StartPage.h"
@@ -115,10 +116,15 @@ static UIView *iconView(NSDictionary *entry) {
     self.alpha = highlighted ? 0.5 : 1;
 }
 
-// A tap the mod sends itself (forwardTap) comes with no event, and is no first of two.
+// A tap the mod sends itself (forwardTap) comes with no event, and is no first of two. The native bar never lights a tab
+// of the mod's own, so each finger's tap on one opens its page and is felt.
 - (void)tapped:(id)sender event:(UIEvent *)event {
-    if (event && SGTapWaits(SGBarTabID(self), ^{ [self open]; }, nil)) return;
-    [self open];
+    void (^open)(void) = ^{
+        [self open];
+        if (event) SGPlayTabFeedback();
+    };
+    if (event && SGTapWaits(SGBarTabID(self), open, nil)) return;
+    open();
 }
 
 - (void)open {

@@ -138,6 +138,9 @@ BOOL SGRCreateMenuUp(UIView *view);
 BOOL SGRTabIsApart(UIView *item);
 // The tab of the mod's own whose page is on screen, which the glass bar shows selected; nil when none is.
 UIView *SGRNavbarLitTab(void);
+// A finger's tap on `source` given to Spotify's hidden bar, with the tap of Vibrations > Controls when it opens another
+// tab. `was` is what SGRNavbarLitTab said before the tap: Spotify counts a tab of the mod's own as the tab under it.
+void SGRNavbarPassTap(UIView *source, UIView *stockBar, UIView *was);
 // A tap on one of Spotify's tabs: no tab of the mod's own is lit any more.
 void SGRNavbarForgetTab(void);
 // Only the wait for the page of the last tap on a tab of the mod's own: a page already up keeps its tab.

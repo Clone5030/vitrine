@@ -1680,8 +1680,9 @@ static void alignTabContent(UITabBar *bar) {
     if (isHome(source, self.stockBar)) SGRHomeLegacyResetFilterSelection();
     // A tap Spotify did not take, or a link that opened no page, gives the pill back.
     [self holdPillFor:kLabelRepaint];
+    UIView *was = SGRNavbarLitTab();
     SGRNavbarForgetTap();
-    forwardTap(source);
+    SGRNavbarPassTap(source, self.stockBar, was);
 }
 
 // The apart tab's round button tapped, as the capsule's own tap would be: Create pops its menu, any other tab is
@@ -1703,8 +1704,9 @@ static void alignTabContent(UITabBar *bar) {
     self.selectedItem = nil;
     if (isHome(source, stockBar)) SGRHomeLegacyResetFilterSelection();
     [self holdPillFor:kLabelRepaint];
+    UIView *was = SGRNavbarLitTab();
     SGRNavbarForgetTap();
-    forwardTap(source);
+    SGRNavbarPassTap(source, stockBar, was);
     if (stockBar) syncBar(stockBar);
 }
 
