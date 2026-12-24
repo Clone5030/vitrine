@@ -522,7 +522,7 @@ static void install(UIViewController *menu) {
             return;
         }
         decide(menu, YES);
-        SGLog(@"local files: Edit info offered for %@", uri);
+        SGLog(@"local files: Edit info offered");
         return;
     }
     SGMenuFooterPlace(table, row);

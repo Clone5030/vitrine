@@ -784,8 +784,9 @@ NSString *SGPodcastChaptersDiagnosticsText(void) {
     NSArray<SGPodcastChapter *> *cached = isEpisode ? SGPodcastChaptersForURI(uri) : nil;
     SGPodcastChapter *cur = isEpisode ? SGPodcastChapterAt(state, posMs) : nil;
 
+    // A local file's address is its artist, album and title.
     [out appendFormat:@"track=%@ isEpisode=%d dur=%.1fs posMs=%ld paused=%d nativeTimer=%ld\n",
-     uri ?: @"(nil)", isEpisode, duration, (long)posMs, state.isPaused, (long)nativeType];
+     isEpisode ? uri : uri ? @"(not an episode)" : @"(nil)", isEpisode, duration, (long)posMs, state.isPaused, (long)nativeType];
     [out appendFormat:@"cached=%@ currentChapter=%@\n",
      cached ? [NSString stringWithFormat:@"%lu", (unsigned long)cached.count] : @"nil",
      cur ? [NSString stringWithFormat:@"[%ld..%ld]", (long)cur.startMs, (long)cur.endMs] : @"nil"];

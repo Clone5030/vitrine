@@ -207,6 +207,6 @@ void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *na
         [edits removeObjectForKey:uri];
     }
     storeEdits(edits);
-    SGLog(@"local files: %@ %@", uri, edit.count ? named ? @"has names of the user's" : @"has a cover of the user's" : @"back to its own tags");
+    SGLog(@"local files: a track %@", edit.count ? named ? @"has names of the user's" : @"has a cover of the user's" : @"back to its own tags");
     changed(uri);
 }

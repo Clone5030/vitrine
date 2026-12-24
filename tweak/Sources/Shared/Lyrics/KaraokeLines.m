@@ -122,6 +122,7 @@ static UILabel *wordLabel(NSString *text, UIFont *font, UIColor *color, CGRect f
 @property (nonatomic) BOOL whole;
 @property (nonatomic) double riseStart, riseEnd;
 // How far a reading over the word reaches past its two ends, which the sweep keeps dark before the word and lights by its end.
+// After it the last letter of a word that waves counts too, whose label is a little wider than the letter.
 @property (nonatomic, readonly) CGFloat reachBefore, reachAfter;
 - (void)fillTo:(CGFloat)cursor;
 - (void)showPlain;
@@ -156,7 +157,6 @@ static UILabel *readingLabel(SGKaraokeReadingPlace *place, UIFont *words, UIColo
 @implementation SGKaraokeWordView {
     CAGradientLayer *_fill;
     CGFloat _filled, _lift, _glow;
-    CGFloat _litReach;   // how far the lit word reaches past its end
     BOOL _rightToLeft;
     // A word that waves: its letters, dim and lit, each letter's middle as a share of the word's width,
     // and how high each is lifted now.
@@ -213,7 +213,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
             _letterAt[i] = (xs[i].doubleValue + next) / 2 / MAX(size.width, 1);
         }
         _waveHeight = font.pointSize * kWaveShare;
-        for (UILabel *letter in lit) _litReach = MAX(_litReach, CGRectGetMaxX(letter.frame) - self.bounds.size.width);
+        for (UILabel *letter in lit) _reachAfter = MAX(_reachAfter, CGRectGetMaxX(letter.frame) - self.bounds.size.width);
     } else {
         [self addSubview:wordLabel(word.text, font, [color colorWithAlphaComponent:kDimAlpha], self.bounds, rightToLeft)];
         _lit = wordLabel(word.text, font, color, self.bounds, rightToLeft);
@@ -230,7 +230,6 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
         _dimLetters = [_dimLetters arrayByAddingObject:dim];
         _litLetters = [_litLetters arrayByAddingObject:lit];
     }
-    _litReach = MAX(_litReach, _reachAfter);
     _lit.hidden = YES;   // until it is sung (trim)
     [self addSubview:_lit];
 
@@ -290,7 +289,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
 - (void)trim {
     if (_whole) return;
     _lit.hidden = _glow == 0 && _filled <= -kFillEdge / 2 - _reachBefore;
-    BOOL cleared = _glow == 0 && _filled >= self.bounds.size.width + _litReach + kFillEdge / 2 - 0.01;   // the sums' rounding
+    BOOL cleared = _glow == 0 && _filled >= self.bounds.size.width + _reachAfter + kFillEdge / 2 - 0.01;   // the sums' rounding
     CALayer *mask = cleared ? nil : _fill;
     if (_lit.layer.mask != mask) _lit.layer.mask = mask;
 }

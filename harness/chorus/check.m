@@ -3,6 +3,7 @@
 // the lyrics and the seek played by this file.
 // Exits non-zero on the first wrong answer.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Player/PlayerChorus.h"
 #import "Shared/Haptics/Haptics.h"
@@ -16,6 +17,12 @@
 @property (nonatomic, readonly) double position, positionAsOfTimestamp;
 @property (nonatomic, readonly) NSString *track;
 @property (nonatomic) BOOL isPaused;
+@end
+
+@interface FakeApplication : NSObject
+@property (nonatomic) UIApplicationState applicationState;
+@end
+@implementation FakeApplication
 @end
 
 static FakeState *sg_state;
@@ -53,7 +60,8 @@ void SGLogRemember(NSString *line) {}
 const CGFloat SGRRadiusArtwork = 8;
 UIFont *SGRMonospacedDigitsFont(UIFont *font) { return font; }
 BOOL SGRedesignAvailable(void) { return YES; }
-BOOL SGRedesignedUI(void) { return NO; }   // no hooks: Spotify's classes are not here
+static BOOL sg_redesign;   // off while the constructors run, so no hooks: Spotify's classes are not here
+BOOL SGRedesignedUI(void) { return sg_redesign; }
 Class SGRDJClass(NSString *name) { return Nil; }
 
 static SGKaraokeLine *line(NSInteger start, NSInteger end, NSInteger chorus) {
@@ -109,6 +117,12 @@ int main(void) {
         sg_state.duration = 200;
         sg_state.playbackSpeed = 1;
         sg_track = @"a";
+        // Turned on in the settings before the restart that brings the redesign: no marks for the native look.
+        sg_lines = @[line(50000, 70000, 1)];
+        SGRChorusRead();
+        CHECK(!SGRChorusShares());
+        sg_lines = nil;
+        sg_redesign = YES;
         [sg_observer playerStateDidChange:SGPlayerState()];
         CHECK(!SGRChorusShares() && !SGRChorusAhead());
         SGRChorusJump();
@@ -172,6 +186,20 @@ int main(void) {
         run(0.6);
         CHECK(SGRChorusAhead());
         sg_state.isPaused = NO;
+
+        // In the background no timer waits for the last chorus; coming to the front looks again.
+        FakeApplication *application = [FakeApplication new];
+        application.applicationState = UIApplicationStateBackground;
+        Method shared = class_getClassMethod(UIApplication.class, @selector(sharedApplication));
+        IMP own = method_setImplementation(shared, imp_implementationWithBlock(^id(id class) { return application; }));
+        report(148500);
+        sg_position = 149100;
+        run(1.5);
+        CHECK(SGRChorusAhead());
+        application.applicationState = UIApplicationStateActive;
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+        CHECK(!SGRChorusAhead());
+        method_setImplementation(shared, own);
 
         // The lyrics' delay moves the marks and the seek alike.
         sg_delay = 2000;

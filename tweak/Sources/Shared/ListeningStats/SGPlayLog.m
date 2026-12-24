@@ -196,11 +196,15 @@ typedef struct {
     __unsafe_unretained SGPlay *play;
 } Candidate;
 
+// How far apart two sources put the time listened to one play, at most: the recorder's clock runs on through a stall.
+static const int64_t kSameListen = 10000;
+
 // Two songs that only share a title: other URIs, and artists of whom neither names the other. A song's single and album have
-// other URIs as well, and the recorder adds the guests to the artist Spotify's export names.
+// other URIs as well, and the recorder adds the guests to the artist Spotify's export names. The basic export has no URI, and
+// names a compilation's artist where the recorder has the song's, so there the times listened to must differ as well.
 static BOOL otherSongs(const Candidate *a, const Candidate *b) {
     SGPlay *x = a->play, *y = b->play;
-    if (!x.uri.length || !y.uri.length || [x.uri isEqualToString:y.uri]) return NO;
+    if (x.uri.length && y.uri.length ? [x.uri isEqualToString:y.uri] : llabs(x.ms - y.ms) <= kSameListen) return NO;
     return ![x.artist localizedCaseInsensitiveContainsString:y.artist] && ![y.artist localizedCaseInsensitiveContainsString:x.artist];
 }
 

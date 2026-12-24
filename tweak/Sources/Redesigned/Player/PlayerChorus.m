@@ -46,7 +46,9 @@ static NSInteger nextStart(void) {
 
 static void look(void);
 
+// Not in the background, where nothing shows the button: becoming active looks again.
 static void lookIn(NSTimeInterval seconds) {
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
     sg_clock = [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) { look(); }];
     sg_clock.tolerance = 0.2;
 }
@@ -75,6 +77,7 @@ static void look(void) {
 }
 
 void SGRChorusRead(void) {
+    if (!SGRedesignedUI()) return;   // switched before the restart that brings the redesign
     SPTPlayerState *state = SGPlayerState();
     sg_duration = state.duration;
     sg_track = SGKaraokeTrackIn(state);
@@ -137,6 +140,9 @@ void SGRChorusJump(void) {
 - (void)delayMoved {
     if (sg_shares) SGRChorusRead();
 }
+- (void)cameToFront {
+    if (sg_shares) look();
+}
 @end
 
 void SGRChorusStart(void) {
@@ -146,6 +152,7 @@ void SGRChorusStart(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:watcher selector:@selector(linesKept:) name:SGKaraokeLinesKeptNotification object:nil];
     [center addObserver:watcher selector:@selector(delayMoved) name:SGLyricsDelayDidChangeNotification object:nil];
+    [center addObserver:watcher selector:@selector(cameToFront) name:UIApplicationDidBecomeActiveNotification object:nil];
 }
 
 #pragma mark - the marks
@@ -270,7 +277,7 @@ static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone 
 - (void)tapped { SGRChorusJump(); }
 
 - (BOOL)accessibilityActivate {
-    SGRChorusJump();
+    [self sendActionsForControlEvents:UIControlEventTouchUpInside];
     return YES;
 }
 

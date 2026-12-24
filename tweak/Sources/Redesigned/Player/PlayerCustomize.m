@@ -165,8 +165,8 @@ static SGModRow *lyricsRow(void) {
 static SGRCustomizePage *customizePage(BOOL popover) {
     __block __weak SGRCustomizePage *weakPage;
     BOOL sideways = SGRCoveredByWindow(SGRPlayerSpotifyView());
-    // What is under a style or a video, or on the screen a phone on its side has, is not there to change.
-    BOOL (^coverUp)(void) = ^BOOL { return !SGRPlayerLyricsOpen() && !SGRPlayerSkinShowing() && !SGRPlayerVideoShowing(); };
+    // What is under a style, a video or a moving cover, or on the screen a phone on its side has, is not there to change.
+    BOOL (^coverUp)(void) = ^BOOL { return !SGRPlayerLyricsOpen() && !SGRPlayerSkinShowing() && !SGRPlayerVideoShowing() && !SGRPlayerMotionShowing(); };
 
     SGModRow *style = SGRPlayerStyleRow();
     style.subtitle = nil;
@@ -185,8 +185,10 @@ static SGRCustomizePage *customizePage(BOOL popover) {
             return;
         }
         // None picked yet: the picker first, and the background stays as it is when that is canceled.
+        SGRPlayerBackgroundKind before = SGRPlayerBackground();
         SGRPlayerPickPhoto(^{
-            picked(index);
+            // A large picture takes a while, and a background chosen meanwhile stands.
+            if (SGRPlayerBackground() == before) picked(index);
             [weakPage photoPicked];
         });
     };

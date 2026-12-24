@@ -191,7 +191,7 @@ static void findSources(void (^done)(void)) {
     whose = account ?: whose;
     static double listsRead;
     double now = unixNow();
-    // The old ones stand when none of the new loads, as offline, and are tried again an hour later.
+    // The old ones stand when most of the new do not load, as offline, and are tried again an hour later.
     NSMutableArray<SGDJSource *> *old = nil;
     NSMutableDictionary<NSString *, NSNumber *> *oldLists = sLists;
     SGDJSource *oldRadio = sRadio;
@@ -274,7 +274,7 @@ static void findSources(void (^done)(void)) {
     }];
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
         SGLog(@"vitrine dj: %lu sources, %lu lists did not load", (unsigned long)sSources.count, (unsigned long)sLists.count);
-        if (old && sLists == lists && lists.count == asked) {   // another account can have come meanwhile
+        if (old && sLists == lists && lists.count * 2 > asked) {   // another account can have come meanwhile
             sSources = old;
             sLists = oldLists;
             sRadio = oldRadio;

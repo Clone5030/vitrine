@@ -465,21 +465,28 @@ static NSString *videoOf(NSDictionary *editorialVideo, SGMotionShape shape) {
     return nil;
 }
 
+// What `pick` finds in the playlist, resolved: NSNull for a playlist without it, nil for a body that is no playlist, as
+// an error page sent with a 200 is.
+static id namedIn(NSData *data, NSURL *playlist, NSString *(^pick)(NSString *text)) {
+    NSString *text = textOf(data);
+    if (![text hasPrefix:@"#EXTM3U"]) return nil;
+    NSString *uri = pick(text);
+    return (uri ? [NSURL URLWithString:uri relativeToURL:playlist].absoluteURL : nil) ?: (id)NSNull.null;
+}
+
 // The master playlist names a stream per size and codec; the chosen stream's playlist names one file.
 static void wholeFileOf(NSURL *master, CGFloat pixels, void (^answer)(id file, BOOL keep)) {
     fetch(requestFor(master), ^id(NSData *data) {
-        NSString *uri = SGMotionStreamIn(textOf(data), pixels);
-        return uri ? [NSURL URLWithString:uri relativeToURL:master].absoluteURL : nil;
-    }, ^(NSURL *stream, NSInteger status) {
-        if (!stream) {
-            answer(nil, status == 200);
+        return namedIn(data, master, ^(NSString *text) { return SGMotionStreamIn(text, pixels); });
+    }, ^(id stream, NSInteger status) {
+        if (![stream isKindOfClass:NSURL.class]) {
+            answer(nil, stream != nil);
             return;
         }
         fetch(requestFor(stream), ^id(NSData *data) {
-            NSString *uri = SGMotionWholeFileIn(textOf(data));
-            return uri ? [NSURL URLWithString:uri relativeToURL:stream].absoluteURL : nil;
-        }, ^(NSURL *file, NSInteger streamStatus) {
-            answer(file, streamStatus == 200);
+            return namedIn(data, stream, ^(NSString *text) { return SGMotionWholeFileIn(text); });
+        }, ^(id file, NSInteger streamStatus) {
+            answer([file isKindOfClass:NSURL.class] ? file : nil, file != nil);
         });
     });
 }

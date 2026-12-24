@@ -33,7 +33,7 @@ API_AVAILABLE(ios(17.0))
 + (BOOL)showWithView:(NSInteger)view paused:(BOOL)paused line:(NSString *)line nextLine:(NSString *)nextLine
               titles:(NSArray<NSString *> *)titles artists:(NSArray<NSString *> *)artists uris:(NSArray<NSString *> *)uris
                  tab:(NSInteger)tab title:(NSString *)title artist:(NSString *)artist shuffle:(BOOL)shuffle repeatMode:(NSInteger)repeatMode
-            timerEnd:(NSDate *)timerEnd timerEndOfTrack:(BOOL)timerEndOfTrack timerEndOfAlbum:(BOOL)timerEndOfAlbum timerEndOfChapter:(BOOL)timerEndOfChapter
+            timerEnd:(NSDate *)timerEnd timerEndOfTrack:(BOOL)timerEndOfTrack timerEndOfAlbum:(BOOL)timerEndOfAlbum timerEndOfChapter:(NSNumber *)timerEndOfChapter
                 tint:(NSString *)tint trackStart:(NSDate *)trackStart trackEnd:(NSDate *)trackEnd pausedAt:(NSNumber *)pausedAt
          translation:(NSString *)translation cover:(NSData *)cover textSize:(NSInteger)textSize
            alignment:(NSInteger)alignment noLyrics:(BOOL)noLyrics withoutLyrics:(NSInteger)withoutLyrics
@@ -462,6 +462,12 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger tab = panel ? sg_tab : 0;
     SGSleepTimerMode sleepMode = SGSleepTimerCurrentMode();
     NSDate *sleepEnd = SGSleepTimerEnd();
+    // Whether the timer waits for the chapter's end, nil when none plays. Read for the timer page, which offers it.
+    NSNumber *chapterTimer = sleepMode == SGSleepTimerEndOfChapter ? @YES : nil;
+    if (!chapterTimer && panel && tab == SGLiveActivityTabTimer) {
+        SGPodcastChaptersPrefetch(SGURIString(track.URI));
+        if (SGPodcastChapterAt(state, position)) chapterTimer = @NO;
+    }
 
     // The fields as read, before the string below is built from them: equal fields give an equal string, which
     // send would set aside, so the string and its two dozen pieces are built only once a field moved or kRefresh
@@ -472,7 +478,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
         paused ? @0 : @((long long)trackStart.timeIntervalSince1970), paused ? @0 : @((long long)trackEnd.timeIntervalSince1970),
         paused ? @(round(pausedAt.doubleValue * 100)) : @0,
         cover ? sg_artTrack : @"", @(textSize), @(alignment), @(noLyrics), @(withoutLyrics), @(colors), accent ?: @"", @(progressBar),
-        titles, artists, uris];
+        chapterTimer ?: @"", titles, artists, uris];
     if ([fields isEqualToArray:sg_shownFields] && -sg_lastSent.timeIntervalSinceNow < kRefresh) return changeMs;
 
     NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithObjects:@(view).stringValue, paused ? @"1" : @"0", line, next,
@@ -481,14 +487,14 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
         paused ? @"" : @((long long)trackStart.timeIntervalSince1970).stringValue,
         paused ? @"" : @((long long)trackEnd.timeIntervalSince1970).stringValue, paused ? @(round(pausedAt.doubleValue * 100)).stringValue : @"",
         cover ? sg_artTrack : @"", @(textSize).stringValue, @(alignment).stringValue, noLyrics ? @"1" : @"0",
-        @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", nil];
+        @(withoutLyrics).stringValue, @(colors).stringValue, accent ?: @"", progressBar ? @"1" : @"0", chapterTimer.stringValue ?: @"", nil];
     for (NSUInteger i = 0; i < titles.count; i++) [parts addObject:[NSString stringWithFormat:@"%@\t%@\t%@", titles[i], artists[i], uris[i]]];
     send([parts componentsJoinedByString:@"\n"], fields, ^BOOL(NSString *showing) {
         return [SGLiveActivityBridge showWithView:view paused:paused line:line nextLine:next titles:titles artists:artists uris:uris
                                         tab:tab title:title artist:artist shuffle:shuffle repeatMode:repeatMode
                                    timerEnd:sleepEnd timerEndOfTrack:sleepMode == SGSleepTimerEndOfTrack
                             timerEndOfAlbum:sleepMode == SGSleepTimerEndOfAlbum
-                          timerEndOfChapter:sleepMode == SGSleepTimerEndOfChapter
+                          timerEndOfChapter:chapterTimer
                                        tint:tint trackStart:trackStart trackEnd:trackEnd pausedAt:pausedAt translation:translation
                                       cover:cover textSize:textSize alignment:alignment noLyrics:noLyrics
                               withoutLyrics:withoutLyrics colors:colors accent:accent progressBar:progressBar showing:showing];
@@ -703,7 +709,8 @@ void SGSetLiveActivityEnabled(BOOL on) {
                 dispatch_async(dispatch_get_main_queue(), ^{ tickSoon(); });
             }];
             // A song with a speed of its own, whose bar runs at that one, and an output with a delay of its own.
-            for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification]) {
+            // And an episode's chapters, for the timer page.
+            for (NSNotificationName name in @[SGPlayerSongSpeedDidChangeNotification, SGLyricsDelayDidChangeNotification, SGPodcastChaptersDidLoadNotification]) {
                 [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *note) { tickSoon(); }];
             }
             // The card's intents post from a background thread. With a queue, the post would wait for main, which

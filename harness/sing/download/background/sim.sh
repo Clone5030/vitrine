@@ -4,7 +4,7 @@
 # half a minute, puts its app on screen for the first seconds and removes it at the end.
 set -euo pipefail
 cd "$(dirname "$0")"
-U=$1 OWN=${2:-} ID=com.vitrine.modelbackgroundsim
+OWN=${2:-} ID=com.vitrine.modelbackgroundsim
 SRC=../../../../tweak/Sources OUT=../../build/background-sim
 APP=$OUT/ModelBackgroundSim.app SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 rm -rf "$OUT"; mkdir -p "$APP"
@@ -12,6 +12,7 @@ rm -rf "$OUT"; mkdir -p "$APP"
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -isysroot "$SDK" ${2:+-DOWN} -Wall -Werror -Wno-deprecated-declarations \
     -I simshim -I "$SRC" -I "$SRC/Shared/ModelDownload" sim.m "$OUT/SGModelBackground.m" "$SRC/Shared/ModelDownload/SGModelStore.m" \
     -framework UIKit -framework Foundation -framework Network -o "$APP/ModelBackgroundSim"
+U=$1   # after the build, which scripts/check-harnesses.sh --build-only wants without a simulator
 cat > "$APP/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

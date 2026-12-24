@@ -23,7 +23,7 @@ else
     printf '#import "Flags.h"\nconst SGFlagDef SGFlagTable[] = {{"", SGFlagUnknown, 0, 0, 0}};\nconst NSUInteger SGFlagCount = 0;\n' > $flags
 fi
 
-# The scripts call these to compile. Ahead of the real ones on PATH, they note a compile or link that fails.
+# The scripts call these to compile. Ahead of the real ones on PATH, they note that one ran, and a compile or link that fails.
 mkdir "$HARNESS_WORK/bin"
 for tool in xcrun clang clang++ cc swiftc; do
     real=$(command -v "$tool") || continue
@@ -32,7 +32,9 @@ for tool in xcrun clang clang++ cc swiftc; do
 "$real" "\$@"
 code=\$?
 case "$tool \$*" in
-    "xcrun "*clang*|"xcrun "*swiftc*|clang*|cc*|swiftc*) [ \$code = 0 ] || echo "$tool" >> "\$HARNESS_BROKEN" ;;
+    "xcrun "*clang*|"xcrun "*swiftc*|clang*|cc*|swiftc*)
+        echo "$tool" >> "\$HARNESS_COMPILED"
+        [ \$code = 0 ] || echo "$tool" >> "\$HARNESS_BROKEN" ;;
 esac
 exit \$code
 SHIM
@@ -42,7 +44,7 @@ done
 one() {
     script=$1
     name=$(echo "$script" | tr '/' '-')
-    export HARNESS_BROKEN="$HARNESS_WORK/$name.broken"
+    export HARNESS_BROKEN="$HARNESS_WORK/$name.broken" HARNESS_COMPILED="$HARNESS_WORK/$name.compiled"
     log="$HARNESS_WORK/$name.log"
     # A harness stuck on a window or a server that does not answer ends after six minutes, with all it started.
     (cd "$(dirname "$script")" && PATH="$HARNESS_WORK/bin:$PATH" perl -e '
@@ -62,6 +64,8 @@ one() {
     if [ $code = 0 ]; then echo "ok      $script"; return; fi
     if [ -s "$HARNESS_BROKEN" ]; then
         echo "BROKEN  $script does not build. Add the new source file or a stand-in for its functions to the script:"
+    elif [ ! -s "$HARNESS_COMPILED" ] && grep -v '^ *#' "$script" | grep -qE 'clang|swiftc|(^|[ "])cc '; then
+        echo "BROKEN  $script ends with $code before it compiles anything:"
     elif [ "$HARNESS_BUILD_ONLY" = 1 ]; then
         echo "built   $script (its run ends with $code here)"
         return

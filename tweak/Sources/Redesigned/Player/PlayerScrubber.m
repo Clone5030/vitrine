@@ -155,6 +155,8 @@ NSString *SGRPlayerTimeText(double seconds) {
     if (self.seeked) self.seeked(_seconds);
 }
 
+- (void)forgetSeek { _seekedAt = 0; }
+
 #pragma mark - VoiceOver
 
 - (NSString *)accessibilityValue {

@@ -55,7 +55,8 @@ struct SGLyricsAttributes: ActivityAttributes {
         var textSize: Int?
         // The sleep timer pauses at the end of the album or playlist playing.
         var timerEndOfAlbum: Bool?
-        // The sleep timer pauses at the end of the podcast chapter playing.
+        // The sleep timer pauses at the end of the podcast chapter playing; nil when no chapter plays, and the timer
+        // page then offers the album's end instead.
         var timerEndOfChapter: Bool?
         // The page's options (LiveActivity.h), nil in a state from a build before them, which reads as each
         // one's default. The lyric lines' alignment, SGLiveActivityAlignment's values: 0 left, 1 center.

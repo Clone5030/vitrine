@@ -17,6 +17,18 @@ int main(void) {
             failed += !ok;
             printf("%s %s -> %s\n", ok ? "ok  " : "FAIL", part[0].UTF8String, opened.UTF8String ?: "(nil)");
         }
+        // What the log says of a link holds no key and no name.
+        NSDictionary<NSString *, NSString *> *shown = @{
+            @"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M?pt=secret": @"spotify:playlist", @"spotify:user:someone": @"spotify:user",
+            @"spotify:socialsession:secret": @"spotify:socialsession", @"https://spotify.link/secret?x=1": @"spotify.link",
+        };
+        for (NSString *link in shown) {
+            NSString *said = logged([NSURL URLWithString:link]);
+            BOOL ok = [said isEqualToString:shown[link]];
+            count++;
+            failed += !ok;
+            printf("%s in the log: %s\n", ok ? "ok  " : "FAIL", said.UTF8String ?: "(nil)");
+        }
         printf("%d checks, %d failed\n", count, failed);
         return failed || !count;
     }

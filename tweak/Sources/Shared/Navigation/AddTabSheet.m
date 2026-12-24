@@ -28,7 +28,7 @@ static NSString *const kCompactDetent = @"spotifyglass.addTab.compact";
 static SGLinkRoute routeOf(NSURL *url, NSString *what) {
     NSString *via = nil;
     SGLinkRoute route = SGSpotifyURIRoute(url, &via);
-    SGLog(@"add tab: %@ %@ -> %@", what, url.absoluteString,
+    SGLog(@"add tab: %@ -> %@", what,
           route == SGLinkRouteOpens ? via : route == SGLinkRouteNone ? @"no handler" : @"unknown");
     return route;
 }
@@ -401,7 +401,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     _add = [add copy];
     NSMutableArray<NSDictionary *> *kept = [NSMutableArray array];
     for (NSDictionary *tab in presets) {
-        if (routeOf([NSURL URLWithString:tab[SGTabURI]], @"preset") != SGLinkRouteNone) [kept addObject:tab];
+        if (routeOf([NSURL URLWithString:tab[SGTabURI]], tab[SGTabURI]) != SGLinkRouteNone) [kept addObject:tab];
     }
     _presets = kept;
     return self;

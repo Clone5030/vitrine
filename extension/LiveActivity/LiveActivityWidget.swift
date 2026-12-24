@@ -796,7 +796,11 @@ private struct TimerPage: View {
                     ChipButton(action: "timer:30", symbol: "moon", label: "30m", spoken: "30 minutes")
                     ChipButton(action: "timer:60", symbol: "moon", label: "1h", spoken: "1 hour")
                     ChipButton(action: "timer:track", symbol: "music.note", label: "Track", spoken: "End of track")
-                    ChipButton(action: "timer:album", symbol: "square.stack", label: "Album", spoken: "End of album")
+                    if state.timerEndOfChapter != nil {
+                        ChipButton(action: "timer:chapter", symbol: "list.bullet", label: "Chapter", spoken: "End of chapter")
+                    } else {
+                        ChipButton(action: "timer:album", symbol: "square.stack", label: "Album", spoken: "End of album")
+                    }
                 }
             }
         }

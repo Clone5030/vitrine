@@ -444,7 +444,7 @@ void SGAlbumQueueInstall(UIViewController *menu) {
         row = [[SGAlbumQueueRow alloc] initWithFrame:CGRectZero];
         row.menu = menu;
         objc_setAssociatedObject(menu, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SGLog(@"album queue: row offered for %@", uri);
+        SGLog(@"album queue: row offered");
     }
     row.uri = uri;
     CGFloat height = MAX(56, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].lineHeight + 24);

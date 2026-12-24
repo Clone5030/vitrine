@@ -502,7 +502,7 @@ static SGLyricsIndex *currentIndex(NSString *track, NSArray<NSString *> *names) 
     }
     os_unfair_lock_unlock(&sg_indexLock);
     if (start) rebuildIndex(nil);
-    if (!index && track) SGLog(@"lrc: %@ asked before the folder was indexed", track);
+    if (!index && track) SGLog(@"lrc: a track asked before the folder was indexed");
     return index;
 }
 
@@ -705,7 +705,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
         storeLinks(links);
     }
     if (first || key) moveToTop();
-    SGLog(@"lrc: imported a .%@ file%@", name.pathExtension, key ? [@" for " stringByAppendingString:key] : @"");
+    SGLog(@"lrc: imported a .%@ file%@", name.pathExtension, key ? @" for a song" : @"");
     // A file linked to the song now stands over a source picked for it before.
     NSString *spotify = spotifyID(key);
     if (spotify) SGLyricsForgetChoice(spotify);

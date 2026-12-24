@@ -15,7 +15,7 @@ typedef NS_ENUM(NSInteger, SGLinkRoute) {
     SGLinkRouteNone = 0,
     SGLinkRouteOpens = 1,
 };
-// `via`, when given, is the class of the handler that said yes, prefixed "remap <uri> " when it took
+// `via`, when given, is the class of the handler that said yes, prefixed "remap " when it took
 // the fallback resolver's URI; nil otherwise.
 SGLinkRoute SGSpotifyURIRoute(NSURL *uri, NSString **via);
 

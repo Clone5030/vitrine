@@ -371,6 +371,11 @@ int main(void) {
         NSMutableDictionary *namesake = [extendedRow(t + 45, 40000, guest.title, @"Someone Else", @"Other") mutableCopy];
         namesake[@"spotify_track_uri"] = @"spotify:track:namesake";
         CHECK(merged(q, SGPlaysFromExport([NSJSONSerialization dataWithJSONObject:@[namesake] options:0 error:nil])) == 1, "another artist's song of the same title is another play");
+        // The same in the basic export, which has no URI to tell them by; a compilation's artist there is still the same play.
+        q = freshLog(dir);
+        [q record:heard(t)];
+        CHECK(merged(q, SGPlaysFromExport(json(@[basicRow(t + 45, 90000, guest.title, @"Someone Else")]))) == 1, "nor does a basic export's namesake go for it");
+        CHECK(merged(q, SGPlaysFromExport(json(@[basicRow(t + 2, 40000, guest.title, @"Various Artists")]))) == 0, "a compilation's artist in a basic export is the same play");
         q = freshLog(dir);
         SGPlay *renamed = heard(t);
         renamed.title = @"Song R - Live";

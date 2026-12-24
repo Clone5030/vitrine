@@ -181,6 +181,8 @@ static void checkLine(const char *name, SGKaraokeLine *line, SGKaraokeStyle *sty
             }
         }
     }
+    // The last word too, where the sweep rests: a mask left on it is drawn until the next line.
+    CHECK(!masksOf(words), "%s: %lu words keep their mask once the line is sung", name, (unsigned long)masksOf(words));
     printf("%-10s %3lu frames the same (at most %d of 255 off), masks a frame %.1f of %.1f\n", name, (unsigned long)frames, most, masks / (double)frames, all / (double)frames);
     [view removeFromSuperview];
 }

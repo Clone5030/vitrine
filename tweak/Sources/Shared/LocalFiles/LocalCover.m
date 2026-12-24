@@ -97,6 +97,6 @@ UIImage *SGLocalFileFallbackCover(SPTPlayerTrack *track) {
     }
     sg_found[key] = image;
     [sg_missed removeObjectForKey:uri];
-    SGLog(@"local files: %@ has its cover from %@", uri, source);
+    SGLog(@"local files: a track has its cover from %@", source);
     return image;
 }

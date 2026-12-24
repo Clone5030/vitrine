@@ -14,6 +14,8 @@
 // position given is left aside.
 - (void)showPosition:(double)position duration:(double)duration;
 @property (nonatomic, copy) void (^seeked)(double seconds);
+// Something else moved the song: the bar no longer waits for the place its own last seek went to.
+- (void)forgetSeek;
 @property (nonatomic, readonly) UILabel *played;   // the time on the left
 @end
 

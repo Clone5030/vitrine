@@ -117,6 +117,9 @@ int main(void) {
         dispatch_async(dispatch_get_global_queue(0, 0), ^{ text = SGPodcastChaptersDiagnosticsText(); dispatch_semaphore_signal(done); });
         for (int i = 0; i < 40 && dispatch_semaphore_wait(done, DISPATCH_TIME_NOW); i++) turn();
         check([text containsString:@"cached=3"] && ![text containsString:@"secret"], @"diagnostics from another thread, with no title in them");
+        check([text containsString:kEpisode], @"an episode is named by its address");
+        sg_state.track.URI = @"spotify:local:Someone:Something:Song:180";
+        check(![SGPodcastChaptersDiagnosticsText() containsString:@"Some"], @"a local file is not");
     }
     printf("%s\n", sg_failures ? "FAILED" : "all held");
     return sg_failures ? 1 : 0;

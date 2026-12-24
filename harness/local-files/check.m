@@ -3,6 +3,7 @@
 // Runs in its own defaults domain and Application Support, so nothing of the Mac's is touched. Exits
 // non-zero on the first wrong answer.
 #import <UIKit/UIKit.h>
+#import "Core/SGLog.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
@@ -76,6 +77,11 @@ int main(void) {
         SGLocalFileSaveEdit(uri, @{}, nil, NO);
         CHECK(!SGLocalFileEditFor(uri) && ![NSFileManager.defaultManager fileExistsAtPath:cover]);
         CHECK(!SGLocalFileInfo(@"spotify:local:too:few:parts"));
+
+        // The log says of a local file that it is one, and no more; a song's address stays whole.
+        NSString *line = SGLogLine([NSString stringWithFormat:@"lyrics: %@#2 ends with none (%@)", uri, uri]);
+        CHECK([line isEqualToString:@"lyrics: spotify:local:(file) ends with none (spotify:local:(file)"]);
+        CHECK([SGLogLine(@"play spotify:track:4uLU6hMCjMI75M1A2tKUQC") isEqualToString:@"play spotify:track:4uLU6hMCjMI75M1A2tKUQC"]);
         printf("local files: all checks passed\n");
     }
     return 0;

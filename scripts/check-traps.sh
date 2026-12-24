@@ -211,6 +211,9 @@ hits=$(files -exec awk '
             gsub(/@"([^"\\]|\\.)*"/, "@", gjoined)
             if (file ~ /^Shared\/(Lossless|LocalFiles|Fonts|AudioEffects)\// && gjoined ~ /lastPathComponent|\.path([^A-Za-z]|$)|absoluteString/ && !gallowed)
                 out(gstart, "the name of a file of the user\047s in the log: log its pathExtension or a count, or say why it is safe in `// logged: <why>` on the line before")
+            # A local file\047s address (spotify:local:artist:album:title) names it as well, whole or behind SGURIString.
+            if (file ~ /^Shared\/LocalFiles\// && gjoined ~ /SGURIString\(|[,:?][ \t]*([A-Za-z_]+\.)*(uri|URI|track|key)[ \t]*[],);:]/ && !gallowed)
+                out(gstart, "a local file\047s address in the log holds its artist, album and title: leave it out, or say why it is safe in `// logged: <why>` on the line before")
             quoted = gjoined ~ /localizedDescription|localizedFailureReason|\.userInfo/
             # What a function of ours makes of the error is that function\047s to keep clean.
             while (sub(/[A-Za-z_][A-Za-z0-9_]*\([^()]*\)/, "0", gjoined)) {}

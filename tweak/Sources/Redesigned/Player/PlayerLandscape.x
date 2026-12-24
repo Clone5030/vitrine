@@ -203,6 +203,7 @@ static id<SPTPlayer> player(void) {
         [_controls insertSubview:_line belowSubview:_scrubber];
     }
     _chorus = [SGRChorusButton new];
+    [_chorus addTarget:_scrubber action:@selector(forgetSeek) forControlEvents:UIControlEventTouchUpInside];
     [_controls addSubview:_chorus];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(shuffleControl());
