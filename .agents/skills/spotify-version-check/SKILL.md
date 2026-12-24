@@ -3,115 +3,134 @@ name: spotify-version-check
 description: >
   Check Vitrine against a new Spotify version: sweep every class, selector and ivar the tweak hooks or calls
   against the new build's class dump, and read a Spotify method's body from the binary when a selector is gone.
-  Use when Vitrine moves to or adds a Spotify version, when a feature works on one version and not another, or
-  when a selector or class the tweak needs has disappeared.
+  Use when Vitrine moves to or adds a Spotify version, when a feature works on one version and not another, when
+  9.1.x code is to be removed, or when a selector or class the tweak needs has disappeared.
 ---
 
 # Checking a new Spotify version
 
-Spotify renames and removes Objective-C classes and selectors between versions. A hook on a missing class
-fails at launch in `SGRequireClasses`, so it is easy to see. A selector the tweak *calls* is different: the
-call sits behind `respondsToSelector:`, so a missing one does nothing and logs nothing. Sweep both.
+`AGENTS.md` lists the versions Vitrine is made for, supports and likely works on. Spotify renames and removes classes and
+selectors between versions, and each kind of break shows differently:
 
-## What 9.1.88 and later broke
+- A missing class that the tweak hooks: the log says `class … not found, its hooks are inactive` at launch, for the classes
+  given to `SGRequireClasses`.
+- A missing selector that the tweak calls: the call sits behind `respondsToSelector:`, so it does nothing and logs nothing.
+- A new class, module name or default beside the old one: nothing is missing, so no sweep finds it. Only a look at the
+  screens does.
 
-| Feature | Cause | How it showed |
-|---|---|---|
-| Player morph from the now playing bar | `SPTBarOverlayPresentationTransition` gone; the player now opens through `MainUI_TabBarUIImpl.CompactOverlayTransition` | No morph; the hook sweep caught it |
-| Tabs of the mod's own (`SGOpenSpotifyURI`) | `-[SPTLinkDispatcherImplementation navigateToURI:options:interactionID:]` gone | A tap did nothing; the sweep missed it, since the selector is called, not hooked |
-| Redesigned player header blurred | iOS 26's scroll edge effect over a header inside the player's list | Not a Spotify change; found on the phone |
+So sweep the hooks, sweep the calls, then run the app.
 
-The second row is the reason this skill exists. Read the third as a reminder that the phone check
-(`phone-check`) still runs after a clean sweep.
+You need your own decrypted IPAs of both versions, as Spotify made them. Never open an upstream build or an IPA that
+another mod changed: the clean-room rule (`clean-room-describer`) holds here too.
 
-## What 9.2.4 broke
+## The dumps
 
-| Feature | Cause | How it showed |
-|---|---|---|
-| Player gestures, blocked-artist skip | `SPTNowPlayingPlaybackControllerImplementation` gone (the controller is Swift only) | Nothing happened; the calls sat behind a nil controller. They now go to `SGPlayer()` when there is no controller |
-| Redesigned playlist | The list class is `FTPPlaylistCollectionView`, was `FTPTouchCancellingCollectionView` | The hook sweep caught it |
-| Redesigned player on a Free account | Reinvented Free is the now playing mode of every Free account, and no flag turns it off. Only `-[…ReinventFreeNpvService load]` registers it | Spotify's Free player drew over the redesign; `Redesigned/Player/PlayerFree.x` skips that `load` |
+Unpack each version outside the repo and dump its Objective-C metadata (seconds; needs Xcode):
 
-`SGSpotifyUses92Architecture()` (`Core/SGSpotifyBuild.h`) is the gate for code that differs on 9.2.0 and later.
+    repo=$PWD; work=$(mktemp -d); cd "$work"
+    dump() {    # dump <ipa> <version>
+      unzip -oq "$1" 'Payload/Spotify.app/Spotify' 'Payload/Spotify.app/Frameworks/SpotifyShared.framework/SpotifyShared' -d "$2"
+      find "$2" -type f -exec xcrun dyld_info -objc {} \; > "$2.txt"
+      grep -oE '[-+]\[[^]]+\]' "$2.txt" | sed -E 's/.* (.*)\]/\1/' | sort -u > "$2.selectors"
+    }
+    dump <old.ipa> <old>; dump <new.ipa> <new>
 
-- The dump lists an Objective-C `-init` for a Swift class, but Swift code makes the object without calling it: a
-  hook there never fires (tried on the Reinvented Free mode). Hook a method that is sent as a message, such as a
-  service's `load`.
-- A hooked selector that still exists can be off the path. Diff the class's selector list between the two dumps
-  (`grep '\[Class ' di-objc-<ver>.txt | sort`), and for each new longer variant read the old one with `dis.py`.
-  9.2.4 added `-[SPTEsperantoPlayer seekTo:relative:options:creatorTimestampPositionMs:ingestedTimestampPositionMs:]`:
-  the older seeks still tail-call into it one after another, so hooks on them fire, but the new
-  `seekToIngested:options:` goes straight to it and passes them by.
-- A report that a feature works on one version and not the next: run the feature on the simulator with the new
-  version (`phone-check`, Simulator) before reading the binary. Karaoke on 9.2.4 was reported broken and ran there
-  with 0 failures; a likely cause was an install with no voice model.
+`<version>.txt` has a line `<address>  -[Class selector]` for each method and an `@interface` line for each class. Keep the
+dumps out of the repo, or in `notes/`, which git ignores.
 
 ## The sweep
 
-Class dumps of a version live in `notes/spotify-<ver>/data/` (gitignored): `di-objc-<ver>.txt` holds
-`-[Class selector]` lines, `classes-<ver>.txt` every class name. `notes/spotify-9.1.90/tools/hook-sweep.py`
-compares the tweak's `%hook` classes and methods, and its `NSClassFromString` and `SGRequireClasses` names,
-against two versions. Copy the tools folder to the new version's notes and change the two version strings.
+1. What the tweak hooks and looks up by name:
 
-The hook sweep does not check what the tweak calls. Check these by hand, or extend the script:
+       python3 "$repo/.agents/skills/spotify-version-check/scripts/hook-sweep.py" <old>.txt <new>.txt
 
-    grep -rhoE 'respondsToSelector:@selector\(([^)]+)\)|NSSelectorFromString\(@"[^"]+"\)|@selector\([^)]+\)' tweak/Sources | sort -u
-    grep -rhoE 'class_getInstanceVariable\([^,]+, "[^"]+"\)' tweak/Sources | sort -u
+   The first two lists are what the new version lost. Go through every entry: the code has another path for it, or the
+   feature is broken. The lists of names in neither version hold inherited methods and code for other versions.
 
-For each selector, find which class it is sent to in the code, then grep the new dump:
+2. What the tweak calls. This prints each selector named in the source that no class of the new version has any more:
 
-    grep -c '\[SPTLinkDispatcherImplementation navigateToURI:options:interactionID:\]' notes/spotify-<ver>/data/di-objc-<ver>.txt
+       grep -rhoE '(@selector\(|NSSelectorFromString\(@")[A-Za-z_][A-Za-z0-9_:]*' "$repo/tweak/Sources" | sed -E 's/.*[("]//' | sort -u > called
+       comm -23 <old>.selectors <new>.selectors | comm -12 - called
 
-A count of 0 on a selector that the old version had is a silent break. A Swift ivar (`class_getInstanceVariable`)
-is not in the dump. Check it on the phone, or read the class's ivar list with `otool -ov` (below).
+   It misses a selector that the class lost and another class still has. For a feature you doubt, find the class in the code
+   and count the method in the new dump. 0 where the old version has 1 is a silent break:
+
+       grep -c '\[SPTLinkDispatcherImplementation navigateToURI:options:reason:completionHandler:resultHandler:\]' <new>.txt
+
+3. Swift ivars are not in the dump. List what the tweak reads, and look for each in the class's `ivars` in the output of
+   `otool -arch arm64 -ov <new>/Payload/Spotify.app/Spotify` (about 180 MB, so write it to a file):
+
+       grep -rhoE 'class_getInstanceVariable\([^,]+, "[^"]+"\)' "$repo/tweak/Sources" | sort -u
+
+4. Run the new version in the Simulator and on a phone (`phone-check`). Open Home, Search, Library, a playlist, an album, an
+   artist, the player, its menu and the queue, in both looks, with the old version beside it.
+
+Two traps when a hook exists and still does nothing:
+
+- The dump lists an Objective-C `-init` for a Swift class, but Swift code makes the object without calling it, so a hook
+  there never fires. Hook a method that is sent as a message, such as a service's `load`.
+- A selector that still exists can be off the path. Compare the class's selectors in the two dumps, and read the body of
+  each new, longer variant (below).
 
 ## Reading a method in the binary
 
 When a selector is gone, read what the old version's method did. It is often a thin wrapper around one the new
-version still has. Use Vitrine's own decrypted base IPAs in `ipa/` only. Never open upstream builds or the
-Eevee+Chroma IPAs; the clean-room rule (`clean-room-describer`) still holds.
+version still has. Take its address from the old dump, and the next higher address in the dump as the end:
 
-1. Unzip the binary outside the repo (`$CLAUDE_JOB_DIR/tmp` in a background job, else `$TMPDIR`). The
-   later steps run in that folder:
+    grep 'SPTLinkDispatcherImplementation navigateToURI' <old>.txt
+    python3 "$repo/.agents/skills/spotify-version-check/scripts/dis.py" <old>/Payload/Spotify.app/Spotify <start> <end>
 
-       repo=$PWD; mkdir -p "$TMPDIR/s78" && cd "$TMPDIR/s78"
-       unzip -o -q "$repo/ipa/Spotify-9.1.78.ipa" 'Payload/Spotify.app/Spotify'
+`dis.py` names the selector of each `objc_msgSend` stub. `x0` is self, `x1` the selector, and `x2` onward the arguments in
+order.
 
-2. Dump the Objective-C metadata once (about 170 MB, a minute) and find the class's method list:
-
-       otool -arch arm64 -ov Payload/Spotify.app/Spotify > ov.txt
-       grep -n 'name .* SPTLinkDispatcherImplementation$' ov.txt
-
-   Under `baseMethods`, each entry has `name` (a selector reference), `types` and `imp`, and the address in
-   parentheses is the absolute one. The list is relative, so the names are not printed. Match by `types`: a
-   method of `v40@0:8@16q24@32` takes an object, a long and an object. A wrapper's `imp` is a few
-   instructions before the next one's.
-
-3. Disassemble the range. `dis.py` uses Xcode's `llvm-objdump` and names every `objc_msgSend$` stub:
-
-       python3 -I "$repo/notes/spotify-9.1.90/tools/dis.py" Payload/Spotify.app/Spotify 0x109776338 0x109776350
-
-   `/usr/bin/objdump` ignores `--start-address` on this binary and prints from the top. Use the Xcode one.
-   `stubs.py` resolves single stub addresses (`adrp x1` + `ldr x1, [x1, #off]` to a selector reference; the
-   pointer's low 36 bits under chained fixups, base `0x100000000`).
-
-4. Read the arguments: `x0` self, `x1` the selector, `x2` onward the arguments in order. A class reference
-   loaded before an `init…` stub gives the class. Search `ov.txt` for the reference's address to name it.
-
-## What 9.1.78's link dispatcher did
-
-The worked example behind the tabs fix (`Shared/Navigation/Links.x`):
+The worked example is Spotify 9.1.78's link dispatcher, behind `Shared/Navigation/Links.x`:
 
     navigateToURI:options:interactionID:
       -> navigateToURI:sourceApplication:nil options: interactionID: completionHandler:nil resultHandler:nil
          -> reason = [[SPTUBINavigationReason alloc] initWithSourceApplication:nil interactionID:]
          -> navigateToURI:options:reason:completionHandler:resultHandler:
 
-A nil reason crashes 9.1.90 (`swift_getEnumCaseMultiPayload`): a Swift reason is not optional just because the
-selector takes an object. Build the argument the old wrapper built.
+Only the last one is left in 9.1.90, and a nil reason crashes there (`swift_getEnumCaseMultiPayload`): a Swift argument is
+not optional just because the selector takes an object. Build the argument the old wrapper built.
 
 ## After the sweep
 
 - A fix for a new Spotify version leaves the code path of every version Vitrine has code for unchanged where that
   path exists: the supported, the likely-works and the unsupported 9.1.x versions `AGENTS.md` lists.
-- Check each fix on the phone with `phone-check`, and say which versions were run and which were not.
+  `SGSpotifyUses92Architecture()` (`Core/SGSpotifyBuild.h`) is the gate for code that differs on 9.2.0 and later.
+- A version joins one of the two lists in `App/Onboarding/Onboarding.h`. The same versions are named in `AGENTS.md`,
+  `README.md`, `docs/tweaks.md` and `.github/ISSUE_TEMPLATE/bug_report.yml`.
+- Say which versions were run, on what, and which were not.
+
+## History: what earlier versions broke
+
+Found on 9.2.10; some may date from an earlier 9.2.x. A sweep finds only the last row:
+
+| Feature | Cause | How it showed |
+|---|---|---|
+| Home's tint and header | A second class for Home's page, `HomeIAEvoLoadableResourceViewController`, beside the one that was hooked | They did not follow the page |
+| Hide Song DNA, Hide credits | The cards' modules were renamed (`SongDNAElements_NPVCardElementKit`, `CreatorElements_CreditsElementAPI`), and the tweak knows them by a part of the class name | The cards stayed |
+| Library header | Spotify can add a Download Center button | Search lay on top of it |
+| Row of pinned covers | Spotify's Pins section starts off and makes the pins from another card | The row never showed |
+| Tab bar page on an iPhone Duo | UIKit's own tab bar in place of Spotify's | Nothing on the page had an effect |
+| A flag of the queue | Renamed from `…is_play_next_context_menu_enabled` to `…is_play_next_in_context_menus_enabled` | Its row left the settings |
+| Queue of Spotify's DJ (`Shared/Player/DJQueue.x`) | `QueuedTracksObserver` and `onSwipePanGestureWithGesture:` gone | The hook sweep caught it. The effect was not tested |
+
+9.2.4:
+
+| Feature | Cause | How it showed |
+|---|---|---|
+| Player gestures, blocked-artist skip | `SPTNowPlayingPlaybackControllerImplementation` gone (the controller is Swift only) | Nothing happened: the calls sat behind a nil controller. They go to `SGPlayer()` now |
+| Redesigned playlist | The list class is `FTPPlaylistCollectionView`, was `FTPTouchCancellingCollectionView` | The hook sweep caught it |
+| Redesigned player on a Free account | Every Free account gets the Reinvented Free player, and no flag turns it off | Spotify's Free player drew over the redesign. `Redesigned/Player/PlayerFree.x` skips the `load` that registers it |
+| Seeks | `seekToIngested:options:` goes straight to the longest `seekTo:…` and passes the older ones by | Hooks on the older ones miss those seeks |
+
+9.1.88:
+
+| Feature | Cause | How it showed |
+|---|---|---|
+| Player morph from the now playing bar | `SPTBarOverlayPresentationTransition` gone; the player opens through `CompactOverlayTransition` | No morph; the hook sweep caught it |
+| Tabs of the mod's own | `navigateToURI:options:interactionID:` gone | A tap did nothing. The selector is called, not hooked, so the hook sweep missed it |
+
+Not every such report is a break: Karaoke was reported broken on 9.2.4 and ran there. A likely cause was an install without
+its voice model. Run the feature on the new version before you read the binary.
