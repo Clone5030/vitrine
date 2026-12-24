@@ -112,6 +112,8 @@ SGSingState SGSingCurrentState(void);
 // more to say (what is missing, why it failed), nil otherwise.
 NSString *SGSingStatusText(void);
 NSString *SGSingStatusDetail(void);
+// Whether Karaoke has failed in a way that switching it off and on can change.
+BOOL SGSingCanRetry(void);
 // Which of the OS, the voice model or the iPhone Sing was built for is missing; nil when none is.
 NSString *SGSingMissing(void);
 

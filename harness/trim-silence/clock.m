@@ -336,6 +336,11 @@ static void testHeldSong(void) {
     check(@"which the state's observers and the system's info are told", sg_reportedAgain == reported + 1 && sg_infoRate == 1);
     SGPlayerSetLeadReaders(NULL, NULL);
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySpeedSongs];
+    sg_state.speed = 1.25;
+    reported = sg_reportedAgain;
+    SGTellPlayerSpeed();
+    check(@"and so they are when the finger lets go of the slider", sg_reportedAgain == reported + 1 && sg_infoRate == SGPlayerState().playbackSpeed && sg_infoRate > 1);
+    sg_state.speed = 1;
 }
 
 // The slider moved while another device plays: Spotify's clock shows on, at Spotify's speed.

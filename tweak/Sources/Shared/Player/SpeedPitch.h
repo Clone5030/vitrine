@@ -28,6 +28,8 @@ double SGPlayerSpeed(void);
 // Whether speed can apply: Spotify's output was taken over when it wired it.
 BOOL SGPlayerSpeedAllowed(void);
 void SGSetPlayerSpeed(double speed);
+// Spotify has no word of a speed set here: tells what waits for the song's next line or draws its time, and the system's bar.
+void SGTellPlayerSpeed(void);
 // Semitones Spotify's output is moved by, 0 when it is not.
 float SGPlayerPitch(void);
 void SGSetPlayerPitch(float semitones);

@@ -90,6 +90,18 @@ void SGPlacePageBar(UIViewController *page) {}
 - (UIWindow *)window { return self.open ? (UIWindow *)self : nil; }
 @end
 
+// A finger on a part, where it is on the stage.
+@interface SGStageView (Harness)
+- (void)dragged:(UILongPressGestureRecognizer *)drag;
+@end
+@interface Finger : NSObject
+@property (nonatomic, strong) UIView *view;
+@property (nonatomic) UIGestureRecognizerState state;
+@end
+@implementation Finger
+- (CGPoint)locationInView:(UIView *)view { return self.view.center; }
+@end
+
 static void show(OpenStage *page, BOOL open) {
     page.open = open;
     [page refresh];
@@ -156,6 +168,17 @@ int main(void) {
         SGSetStageOn(YES);
         pass(1.2);
         SAY(!separates() && SGStageCurrentState() == SGSingStateWaiting, @"Stage on, everything home and no page: the model rests (%@)", SGStageStatusText());
+        [page layoutIfNeeded];
+        UIView *band = [[page valueForKey:@"marks"] lastObject];
+        CGPoint place = band.center;
+        band.center = CGPointMake(place.x + 30, place.y - 20);   // on its way back
+        Finger *finger = [Finger new];
+        finger.view = band;
+        for (NSNumber *state in @[@(UIGestureRecognizerStateBegan), @(UIGestureRecognizerStateEnded)]) {
+            finger.state = state.integerValue;
+            [page dragged:(id)finger];
+        }
+        SAY(place.x > 0 && hypot(band.center.x - place.x, band.center.y - place.y) < 0.5, @"a part tapped on its way back gets there (%.1f, %.1f of %.1f, %.1f)", band.center.x, band.center.y, place.x, place.y);
         show(page, YES);
         pass(3);
         SAY(separates() && SGStageCurrentState() == SGSingStateSinging, @"the page opened: the parts are told apart before one is dragged (%@)", SGStageStatusText());
@@ -213,6 +236,27 @@ int main(void) {
         SGSetStageHead(NO);
         pass(0.5);
         SAY(!separates() && !sg_listening.count, @"Head tracking off: it rests, nothing listens");
+
+        puts("A seek to the start, asked for near the start");
+        sg_song.timestamp = [NSDate dateWithTimeIntervalSinceNow:-1];
+        sg_song.positionAsOfTimestamp = 0.1;
+        commanded(@"a seek", 0);
+        checkLanding((id)sg_song);
+        SAY(atomic_load(&sg_commandAt) != 0, @"the report from before it is not its landing");
+        sg_song.timestamp = [NSDate date];
+        sg_song.positionAsOfTimestamp = 0;
+        checkLanding((id)sg_song);
+        SAY(atomic_load(&sg_commandAt) == 0, @"the next one is");
+
+        puts("Try again");
+        SGSetSingOn(YES);
+        SAY(!SGSingCanRetry(), @"nothing failed: not offered");
+        sg_refused = kOverAirPlay;
+        SAY(SGSingCurrentState() == SGSingStateFailed && !SGSingCanRetry(), @"over AirPlay: not offered");
+        sg_refused = nil;
+        sg_stopped = @"stopped";
+        SAY(SGSingCurrentState() == SGSingStateFailed && SGSingCanRetry(), @"stopped by itself: offered");
+        SGSetSingOn(NO);
 
         puts("VoiceOver with Stage off");
         SGSetStageOn(NO);

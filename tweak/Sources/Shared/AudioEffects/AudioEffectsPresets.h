@@ -55,7 +55,8 @@ NSString *SGAutoEqNameOf(NSString *path);
 // cached copy still answering when GitHub does not). `done` runs once on the main queue, with the
 // headphones, and why GitHub did not answer when it did not.
 void SGAutoEqLoadIndex(BOOL refresh, void (^done)(NSArray<SGAutoEqHeadphone *> *headphones, NSString *error));
-// Downloads the headphone's GraphicEQ and applies it; `done` on the main queue with nil or why not.
+// Downloads the headphone's GraphicEQ and applies it; `done` on the main queue with nil or why not. A file that comes
+// after a newer pick is dropped, and one that comes after a move to another output counts for the output of the pick.
 void SGAutoEqApply(SGAutoEqHeadphone *headphone, void (^done)(NSString *error));
 // The second half of that: the file's text into the Graphic EQ, its switch and the master switch on. NO when
 // it is not GraphicEQ. When the output playing now is remembered (below), the pick becomes its correction.

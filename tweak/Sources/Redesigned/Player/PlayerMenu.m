@@ -377,7 +377,7 @@ static UIMenuElement *downloadItem(void) {
             if (state == SGPixieTrackDownloaded || state == SGPixieTrackDownloading) {
                 BOOL done = state == SGPixieTrackDownloaded;
                 UIAction *shown = [UIAction actionWithTitle:done ? SGL(@"Downloaded") : SGL(@"Downloading…")
-                                                      image:symbol(done ? @"arrow.down.circle.fill" : @"arrow.down.circle.dotted")
+                                                      image:symbol(done ? @"arrow.down.circle.fill" : @"arrow.down.circle")
                                                  identifier:nil handler:^(__unused UIAction *action) {}];
                 shown.attributes = UIMenuElementAttributesDisabled;
                 completion(@[shown]);

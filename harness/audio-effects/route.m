@@ -124,6 +124,125 @@ static void phase(NSString *name) {
     }
 }
 
+// AutoEq's server, holding each headphone's file back until the check lets it go.
+static NSMutableDictionary<NSString *, NSURLProtocol *> *held;
+
+@interface HeldFile : NSURLProtocol
+@end
+
+@implementation HeldFile
++ (BOOL)canInitWithRequest:(NSURLRequest *)request {
+    return YES;
+}
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request {
+    return request;
+}
+- (void)startLoading {
+    @synchronized(held) {
+        held[self.request.URL.lastPathComponent] = self;
+    }
+}
+- (void)stopLoading {
+}
+@end
+
+static void spin(BOOL (^until)(void)) {
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!until() && end.timeIntervalSinceNow > 0) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
+}
+
+// Taps a headphone. The block it returns lets the file arrive.
+static void (^pick(NSString *path, NSString *line))(void) {
+    SGAutoEqHeadphone *headphone = [SGAutoEqHeadphone new];
+    headphone.path = path;
+    __block BOOL answered = NO;
+    SGAutoEqApply(headphone, ^(NSString *error) { answered = !error; });
+    NSString *file = [SGAutoEqNameOf(path) stringByAppendingString:@" GraphicEQ.txt"];
+    __block NSURLProtocol *load;
+    spin(^BOOL{
+        @synchronized(held) {
+            load = held[file];
+            [held removeObjectForKey:file];
+        }
+        return load != nil;
+    });
+    return ^{
+        NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:load.request.URL statusCode:200 HTTPVersion:@"HTTP/1.1" headerFields:nil];
+        [load.client URLProtocol:load didReceiveResponse:response cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [load.client URLProtocol:load didLoadData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+        [load.client URLProtocolDidFinishLoading:load];
+        spin(^BOOL{ return answered; });
+        check(answered, [NSString stringWithFormat:@"the file of %@ arrived and was answered", SGAutoEqNameOf(path)]);
+    };
+}
+
+// Files that arrive late: after a move to another output, and after another pick.
+static void late(void) {
+    held = [NSMutableDictionary dictionary];
+    [NSURLProtocol registerClass:HeldFile.class];
+
+    clearDefaults();
+    SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+    SGAutoEqRememberOutput(YES);
+    void (^arrive)(void) = pick(@"crinacle/AirPods%20Pro", kLine);
+    SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+    arrive();
+    check([playing() isEqualToString:@"off"], [NSString stringWithFormat:@"picked for the AirPods, arrived on the Sony: not on there (%@)", playing()]);
+    check(SGDSPSwitch(SGKeyDSP), @"and Audio effects are on, as after any pick");
+    SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+    check([playing() isEqualToString:@"crinacle/AirPods%20Pro"] && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqualToString:kLine], @"the AirPods have it once they are back");
+
+    // Picked where nothing is remembered: the user's own, as after a pick that came in time.
+    clearDefaults();
+    SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+    SGAutoEqRememberOutput(YES);
+    SGAutoEqApplyText(@"oratory1990/Sony%20WH-1000XM5", kSonyLine);
+    SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+    arrive = pick(@"someone/Speaker%20Fix", kLine);
+    SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+    arrive();
+    check([playing() isEqualToString:@"oratory1990/Sony%20WH-1000XM5"], [NSString stringWithFormat:@"picked on the speaker, arrived on the Sony: the Sony's stays (%@)", playing()]);
+    check([SGAutoEqRememberedOutputs().firstObject[@"path"] isEqualToString:@"oratory1990/Sony%20WH-1000XM5"], @"and stays remembered for it");
+    SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+    check(plays(kLine, @"someone/Speaker%20Fix", YES), @"the speaker plays the pick");
+
+    arrive = pick(@"someone/Speaker%20Fix", kLine);
+    SGAutoEqOutputChanged(kAirPods, @"AirPods Pro");
+    arrive();
+    check([playing() isEqualToString:@"someone/Speaker%20Fix"], @"with neither output remembered the pick plays on both");
+
+    void (^first)(void) = pick(@"crinacle/First", kLine), (^second)(void) = pick(@"crinacle/Second", kSonyLine);
+    second();
+    first();
+    check(plays(kSonyLine, @"crinacle/Second", YES), [NSString stringWithFormat:@"two picks: the newer one stays, whichever comes last (%@)", playing()]);
+    first = pick(@"crinacle/First", kLine);
+    SGAutoEqTakeOff();
+    first();
+    check([playing() isEqualToString:@"off"], @"None picked while a file is on its way stays None");
+
+    // The Sony brings a preset of the user's with a curve of its own.
+    for (NSNumber *none in @[@NO, @YES]) {
+        clearDefaults();
+        SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+        SGDSPSetString(SGKeyDSPGraphicEqNodes, kSonyLine);
+        SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
+        SGDSPSaveUserPreset(@"Curve");
+        SGAutoEqSetOutputPreset(@"Curve");
+        if (none.boolValue) {
+            SGAutoEqTakeOff();
+            SGAutoEqRememberOutput(YES);
+        }
+        SGAutoEqOutputChanged(kSpeaker, @"Speaker");
+        arrive = pick(@"someone/Speaker%20Fix", kLine);
+        SGAutoEqOutputChanged(kSony, @"WH-1000XM5");
+        check(plays(kSonyLine, @"", YES), @"the Sony came with its preset's curve");
+        arrive();
+        check(plays(kSonyLine, @"", YES), [NSString stringWithFormat:@"which a file picked on the speaker leaves on%@ (%@)", none.boolValue ? @", with None remembered too" : @"", playing()]);
+    }
+
+    [NSURLProtocol unregisterClass:HeldFile.class];
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc > 1) {
@@ -270,6 +389,8 @@ int main(int argc, char **argv) {
         check(!SGDSPSwitch(SGKeyDSP), @"a preset picked with the effects off leaves them off");
         SGAutoEqSetOutputPreset(@"Curve");
         check(!SGDSPSwitch(SGKeyDSP), @"and one of the user's too");
+
+        late();
 
         clearDefaults();
         printf("%d failed\n", failures);

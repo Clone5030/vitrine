@@ -38,6 +38,24 @@ static NSArray<NSString *> *userPresetNames(void) {
     return self;
 }
 
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(outputsChanged) name:SGAutoEqOutputsChangedNotification object:nil];
+}
+
+// Another output's own preset saves Before presets as it loads, so the list can have one more. The table must know
+// before a row is deleted from it.
+- (void)outputsChanged {
+    NSArray<NSString *> *names = userPresetNames();
+    if ([names isEqualToArray:_mine]) return;
+    if (_picked.section == 1) {
+        NSUInteger row = [names indexOfObject:_mine[(NSUInteger)_picked.row]];
+        _picked = row == NSNotFound ? nil : [NSIndexPath indexPathForRow:(NSInteger)row inSection:1];
+    }
+    _mine = names;
+    [self.tableView reloadData];
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGInsetForBars(self.tableView);

@@ -1090,6 +1090,13 @@ NSString *SGSingStatusDetail(void) {
     return detailOf(SGSingCurrentState());
 }
 
+// Off and on reads what stands in the way again (AirPlay, another device, a podcast, Spotify's output), and a window that
+// failed is tried again without it: only a stop and a load are begun afresh.
+BOOL SGSingCanRetry(void) {
+    if (SGSingCurrentState() != SGSingStateFailed) return NO;
+    return sg_stopped || (!sg_refused && (SGSingLoaderError() || !atomic_load(&sg_engine)));
+}
+
 NSString *SGStageStatusDetail(void) {
     // The same engine and the same reasons, told under the name the user switched on.
     return [detailOf(SGStageCurrentState()) stringByReplacingOccurrencesOfString:@"Karaoke" withString:@"Stage"];
@@ -1342,7 +1349,9 @@ static void checkLanding(SPTPlayerState *state) {
     NSDate *stamp = [state respondsToSelector:@selector(timestamp)] ? state.timestamp : nil;
     double at = state ? rawAsOf(state) : -1;
     BOOL after = [stamp isKindOfClass:NSDate.class] && stamp.timeIntervalSinceReferenceDate >= asked;
-    BOOL landed = state && (sg_commandTarget < 0 ? after : (track && sg_commandTrack && ![track isEqualToString:sg_commandTrack]) || fabs(at - sg_commandTarget) < kLandedNear);
+    // The report from before the command can be near the target too: the start of a song asked for again at its start.
+    BOOL there = after && (sg_commandTarget < 0 || fabs(at - sg_commandTarget) < kLandedNear);
+    BOOL landed = state && (there || (sg_commandTarget >= 0 && track && sg_commandTrack && ![track isEqualToString:sg_commandTrack]));
     double waited = CFAbsoluteTimeGetCurrent() - asked;
     if (!landed && waited < kLandWithin) return;
     atomic_store(&sg_commandAt, 0);

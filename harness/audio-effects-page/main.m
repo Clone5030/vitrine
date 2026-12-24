@@ -11,7 +11,8 @@
 // Actions: scroll=<y>, section=<n> (that card at the top), toggle=<n> (flips card n's switch the way a tap
 // does), drag=<band>:<gain> (the equalizer's band mid-drag, the bubble up), release (lets it go),
 // preset=<i>, reset=eq, select=<section>.<row> (a tap on a row of the page on top), push=convolver|ddc|
-// liveprog|geq|headphones, output=<uid>:<name> (audio going to that output, as a route change hands it over),
+// liveprog|geq|headphones|presets, output=<uid>:<name> (audio going to that output, as a route change hands it over),
+// outputpreset=<name> (that preset kept for the output playing now),
 // import=<name> (a file of that name picked in the document picker), paste=<text> (the
 // GraphicEQ editor's Paste with that on the clipboard), slide=<section>.<row>:<value> (a slider dragged
 // there), swipe=<section>.<row>:<n> and band=<band>:<n> (VoiceOver's swipe on a slider or an equalizer band,
@@ -164,11 +165,13 @@ static void findViews(UIView *root, Class kind, NSMutableArray *found) {
         NSDictionary<NSString *, NSNumber *> *kinds = @{@"convolver": @(SGDSPFileImpulseResponse), @"ddc": @(SGDSPFileDDC), @"liveprog": @(SGDSPFileLiveprog)};
         UIViewController *page = kinds[value] ? SGDSPLibraryPage(kinds[value].integerValue)
                                : [value isEqualToString:@"reference"] ? [self referencePage]
-                               : [value isEqualToString:@"headphones"] ? SGDSPHeadphonesPage() : SGDSPGraphicEqPage();
+                               : [value isEqualToString:@"headphones"] ? SGDSPHeadphonesPage() : [value isEqualToString:@"presets"] ? SGDSPPresetsPage() : SGDSPGraphicEqPage();
         [self.nav pushViewController:page animated:NO];
     } else if ([verb isEqualToString:@"output"]) {
         NSRange colon = [value rangeOfString:@":"];
         SGAutoEqOutputChanged([value substringToIndex:colon.location], [value substringFromIndex:NSMaxRange(colon)]);
+    } else if ([verb isEqualToString:@"outputpreset"]) {
+        SGAutoEqSetOutputPreset(value);
     } else if ([verb isEqualToString:@"remember"]) {
         SGAutoEqRememberOutput(YES);
     } else if ([verb isEqualToString:@"search"]) {

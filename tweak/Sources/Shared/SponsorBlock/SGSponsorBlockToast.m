@@ -19,6 +19,7 @@
 
 - (instancetype)initWithMessage:(NSString *)message
                     buttonTitle:(NSString *)buttonTitle
+                         prompt:(BOOL)prompt
                   categoryColor:(UIColor *)categoryColor
                          action:(void (^)(void))action
                            vote:(void (^)(void))vote {
@@ -57,7 +58,7 @@
     [_actionButton setTitle:buttonTitle ?: @"Action" forState:UIControlStateNormal];
     _actionButton.titleLabel.font = [UIFont systemFontOfSize:subheadline.pointSize weight:UIFontWeightBold];
     _actionButton.titleLabel.adjustsFontForContentSizeCategory = YES;
-    UIColor *btnColor = [buttonTitle isEqualToString:@"Skip"]
+    UIColor *btnColor = prompt
         ? [UIColor colorWithRed:0.25 green:0.65 blue:1.0 alpha:1.0]
         : [UIColor colorWithRed:0.12 green:0.84 blue:0.38 alpha:1.0];
     [_actionButton setTitleColor:btnColor forState:UIControlStateNormal];
@@ -206,6 +207,7 @@ static NSString *formatSegmentDuration(NSTimeInterval duration) {
 
         SGSponsorBlockToastView *toast = [[SGSponsorBlockToastView alloc] initWithMessage:message
                                                                               buttonTitle:buttonTitle
+                                                                                   prompt:segmentUUID.length > 0
                                                                             categoryColor:categoryColor
                                                                                    action:action
                                                                                      vote:vote];
@@ -254,13 +256,12 @@ static NSString *formatSegmentDuration(NSTimeInterval duration) {
                 duration:(NSTimeInterval)duration
              undoHandler:(void (^)(void))undoHandler
              voteHandler:(void (^)(void))voteHandler {
-    NSString *name = SGSponsorBlockCategoryDisplayName(category);
+    NSString *name = SGL(SGSponsorBlockCategoryDisplayName(category));
     NSString *durStr = formatSegmentDuration(duration);
-    NSString *msg = durStr ? [NSString stringWithFormat:@"Skipped %@ (%@)", name, durStr]
-                           : [NSString stringWithFormat:@"Skipped %@", name];
+    NSString *msg = [NSString stringWithFormat:SGL(@"Skipped %@"), durStr ? [NSString stringWithFormat:@"%@ (%@)", name, durStr] : name];
     NSTimeInterval undoTimeout = SGSponsorBlockToastDuration();
     [self showWithMessage:msg
-              buttonTitle:@"Undo"
+              buttonTitle:SGL(@"Undo")
             categoryColor:SGSponsorBlockCategoryColor(category)
               segmentUUID:nil
           displayDuration:undoTimeout
@@ -273,14 +274,14 @@ static NSString *formatSegmentDuration(NSTimeInterval duration) {
                  skipHandler:(void (^)(void))skipHandler
                  voteHandler:(void (^)(void))voteHandler {
     if (!segment.uuid.length) return;
-    NSString *name = SGSponsorBlockCategoryDisplayName(segment.category);
+    NSString *name = SGL(SGSponsorBlockCategoryDisplayName(segment.category));
     NSString *durStr = formatSegmentDuration(remaining);
     NSString *msg = durStr ? [NSString stringWithFormat:@"%@ (%@)", name, durStr]
-                           : [NSString stringWithFormat:@"%@ detected", name];
+                           : [NSString stringWithFormat:SGL(@"%@ detected"), name];
     NSTimeInterval promptPref = SGSponsorBlockPromptDuration();
     NSTimeInterval displaySeconds = (promptPref > 0 && promptPref < SGSponsorBlockPromptDurationInfinite) ? promptPref : 0;
     [self showWithMessage:msg
-              buttonTitle:@"Skip"
+              buttonTitle:SGL(@"Skip")
             categoryColor:SGSponsorBlockCategoryColor(segment.category)
               segmentUUID:segment.uuid
           displayDuration:displaySeconds

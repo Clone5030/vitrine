@@ -288,6 +288,7 @@ typedef NS_ENUM(NSInteger, SGGraphicEqRow) {
 
 @implementation SGDSPGraphicEqEditor {
     UITextView *_text;
+    NSString *_stored;   // the text as the page took it from the settings
     UIView *_intro;
 }
 
@@ -320,7 +321,15 @@ typedef NS_ENUM(NSInteger, SGGraphicEqRow) {
     _text.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
     _text.accessibilityLabel = @"GraphicEQ";
     _text.delegate = self;
-    _text.text = SGDSPString(SGKeyDSPGraphicEqNodes);
+    _text.text = _stored = SGDSPString(SGKeyDSPGraphicEqNodes);
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(outputsChanged) name:SGAutoEqOutputsChangedNotification object:nil];
+}
+
+// Another output brought its own curve: the page shows it, unless the user has written something meanwhile.
+- (void)outputsChanged {
+    if (![_text.text isEqualToString:_stored]) return;
+    _text.text = _stored = SGDSPString(SGKeyDSPGraphicEqNodes);
+    [self reloadSave];
 }
 
 - (void)viewWillLayoutSubviews {
@@ -406,11 +415,15 @@ typedef NS_ENUM(NSInteger, SGGraphicEqRow) {
     // Text of one's own is no longer the headphone's correction the Headphones row names.
     if (![line isEqualToString:SGDSPString(SGKeyDSPGraphicEqNodes)]) SGDSPSetString(SGKeyDSPGraphicEqHeadphone, @"");
     SGDSPSetString(SGKeyDSPGraphicEqNodes, line);
-    _text.text = line;
-    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:SGGraphicEqSave inSection:2]] withRowAnimation:UITableViewRowAnimationNone];
+    _text.text = _stored = line;
+    [self reloadSave];
 }
 
 - (void)textViewDidChange:(UITextView *)textView {
+    [self reloadSave];
+}
+
+- (void)reloadSave {
     [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:SGGraphicEqSave inSection:2]] withRowAnimation:UITableViewRowAnimationNone];
 }
 

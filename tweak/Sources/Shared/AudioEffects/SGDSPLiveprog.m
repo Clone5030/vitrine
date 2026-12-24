@@ -82,6 +82,7 @@ static bool compile(SGDSPLiveprog *liveprog, const char *script, char *error, si
     int lines[SectionCount] = {0};
     int current = -1, number = 0;
     bool header = true;
+    if (!strncmp(script, "\xEF\xBB\xBF", 3)) script += 3;   // a byte order mark, which would hide a section on the first line
     for (const char *line = script; *line;) {
         const char *end = strchr(line, '\n');
         if (!end) end = line + strlen(line);

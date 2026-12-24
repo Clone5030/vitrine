@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGAccount.h"
 #import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 #import "AutoMix.h"
 
@@ -70,17 +71,40 @@ static SGAutoMixStyle storedStyle(void) {
     return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched) == SGAutoMixCrossfade ? SGAutoMixCrossfade : SGAutoMixBeatMatched;
 }
 
+// Where the settings of the account signed in are saved, nil while Spotify has not said which that is.
+static NSString *savedKey(void) {
+    NSString *account = SGAccount();
+    if (!account) return nil;
+    NSString *key = [SGKeyAutoMixSaved stringByAppendingFormat:@".%@", account];
+    // Up to beta.26 they were saved for no account in particular.
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSArray *old = [defaults arrayForKey:SGKeyAutoMixSaved];
+    if (old) {
+        [defaults setObject:old forKey:key];
+        [defaults removeObjectForKey:SGKeyAutoMixSaved];
+    }
+    return key;
+}
+
+static BOOL sg_waitsForAccount;   // Spotify's settings were read before it said whose they are
+
 void SGAutoMixApply(BOOL on) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSString *key = savedKey();
     SGTransitionSettings now;
     if (!SGTransitionSettingsRead(&now)) {
         SGLog(@"automix: Spotify's settings not read yet, applied once they are");
         return;
     }
-    NSArray<NSNumber *> *saved = [defaults arrayForKey:SGKeyAutoMixSaved];
+    if (!key) {
+        sg_waitsForAccount = YES;
+        SGLog(@"automix: Spotify has not said which account is signed in yet, applied once it has");
+        return;
+    }
+    NSArray<NSNumber *> *saved = [defaults arrayForKey:key];
     if (on) {
         if (saved.count != 3) {
-            [defaults setObject:@[@(now.automix), @(now.crossfade), @(now.milliseconds)] forKey:SGKeyAutoMixSaved];
+            [defaults setObject:@[@(now.automix), @(now.crossfade), @(now.milliseconds)] forKey:key];
             SGLog(@"automix: on, Spotify was %@", describe(now));
         }
         applyStyle(storedStyle(), now.milliseconds);
@@ -88,7 +112,7 @@ void SGAutoMixApply(BOOL on) {
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
         SGTransitionSettingsWrite(before);
-        [defaults removeObjectForKey:SGKeyAutoMixSaved];
+        [defaults removeObjectForKey:key];
         SGLog(@"automix: off, Spotify back to %@", describe(before));
     }
 }
@@ -96,8 +120,11 @@ void SGAutoMixApply(BOOL on) {
 // The saved array is there exactly while the switch has taken effect, so a mismatch is a switch flipped before
 // Spotify's settings were read. Reapplying an applied switch would undo a change made since in Settings > Playback.
 void SGAutoMixReconcile(void) {
+    NSString *key = savedKey();
+    sg_waitsForAccount = !key;
+    if (!key) return;
     BOOL on = SGFlag(SGKeyAutoMix, NO);
-    if (on != ([NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAutoMixSaved].count == 3)) SGAutoMixApply(on);
+    if (on != ([NSUserDefaults.standardUserDefaults arrayForKey:key].count == 3)) SGAutoMixApply(on);
 }
 
 SGAutoMixStyle SGAutoMixCurrentStyle(void) {
@@ -234,7 +261,7 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
             @"type" : [sg_productState stringForKey:@"type"] ?: @"unknown",
             @"catalogue" : [sg_productState stringForKey:@"catalogue"] ?: @"unknown",
             @"switch" : @(SGFlag(SGKeyAutoMix, NO)), @"style" : @(SGAutoMixCurrentStyle()),
-            @"saved" : [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAutoMixSaved] ?: @[],
+            @"saved" : (savedKey() ? [NSUserDefaults.standardUserDefaults arrayForKey:savedKey()] : nil) ?: @[],
             @"allows" : @(SGAutoMixAccountAllows()),
             // Every metadata key of the playing track and the next, to look for what a transition carries.
             @"now" : SGPlayerState().track.metadata ?: @{},
@@ -250,4 +277,9 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
     %init;
     SGRequireClasses(@[@"SPTCoreProductState"]);
     if (SGFlag(SGKeyAutoMix, NO)) startProbe();
+    [NSNotificationCenter.defaultCenter addObserverForName:SGAccountChanged object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+        // Signed out, the settings read are the last account's; the next one's are read when it signs in (SpotifyPrefs.x).
+        if (!SGAccount()) sg_waitsForAccount = NO;
+        else if (sg_waitsForAccount) SGAutoMixReconcile();
+    }];
 }

@@ -12,8 +12,8 @@
 
 static const NSTimeInterval kPreviewLead = 3;
 
-// Posted when a submission's request has ended, however it ended: an open editor and confirmation page look again.
-static NSString *const kSubmissionEnded = @"SGSponsorBlockSubmissionEnded";
+// Posted when a submission's or a vote's request has ended, however it ended: an open editor and confirmation page look again.
+static NSString *const kRequestEnded = @"SGSponsorBlockRequestEnded";
 static BOOL sg_submitting;   // one submission at a time, so a second page cannot send a draft that is on its way
 
 static NSString *userAgent(void) {
@@ -109,13 +109,16 @@ static void sendVote(NSString *server, SGSponsorBlockSegment *segment, SGSponsor
     withUserID(server, ^{
         NSURLRequest *request = SGSponsorBlockVoteRequest(server, segment.uuid, type, category, userAgent());
         SGSponsorBlockSend(request, ^(NSString *problem, BOOL answered) {
-            if (problem) {
+            if (problem && answered) {
                 showResult(SGL(@"Vote refused"), problem);
                 return;
             }
+            // Counted, or perhaps counted: what the server has now is there to see.
             SGSponsorBlockReload();
+            [NSNotificationCenter.defaultCenter postNotificationName:kRequestEnded object:nil];
             // The server also answers this to a vote it does not count, so no more is claimed.
-            showResult(SGL(@"Vote sent"), nil);
+            if (!problem) showResult(SGL(@"Vote sent"), nil);
+            else showResult(SGL(@"Vote not confirmed"), [NSString stringWithFormat:@"%@\n\n%@", SGL(@"It is not known whether the vote arrived."), problem]);
         });
     });
 }
@@ -239,7 +242,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = SGL(@"Submit segment");
-    [NSNotificationCenter.defaultCenter addObserver:self.tableView selector:@selector(reloadData) name:kSubmissionEnded object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self.tableView selector:@selector(reloadData) name:kRequestEnded object:nil];
 }
 
 - (NSArray<NSArray<NSString *> *> *)summary {
@@ -311,7 +314,7 @@ static UITableViewCell *buttonCell(NSString *title, UIColor *color, BOOL enabled
         if (!problem) SGSponsorBlockDeleteDraft(draft, episode);
         // Sent, or perhaps sent: the segments are loaded again, so what arrived is there to see.
         if (!refused) SGSponsorBlockReload();
-        [NSNotificationCenter.defaultCenter postNotificationName:kSubmissionEnded object:nil];
+        [NSNotificationCenter.defaultCenter postNotificationName:kRequestEnded object:nil];
         if (!refused && sheet.topViewController == self) [sheet popViewControllerAnimated:YES];
         if (!problem) showResult(SGL(@"Segment submitted"), nil);
         else if (refused) showResult(SGL(@"Submission refused"), problem);
@@ -392,7 +395,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     _episodeTitle = SGPlayerState().track.trackTitle;
     _duration = SGSponsorBlockSkipper.sharedSkipper.episodeDuration;
     _draft = SGSponsorBlockDrafts(_episode).lastObject;
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(submissionEnded) name:kSubmissionEnded object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(requestEnded) name:kRequestEnded object:nil];
 
     _clock = [UILabel new];
     _clock.font = [UIFont monospacedDigitSystemFontOfSize:[UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize weight:UIFontWeightRegular];
@@ -447,7 +450,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     [SGSponsorBlockAPI fetchSegmentsForEpisode:_episode categories:SGSponsorBlockAllCategories() actionTypes:@[@"skip", @"mute", @"full"]
                                     completion:^(NSArray<SGSponsorBlockSegment *> *segments, NSError *error) {
         SGSponsorBlockEditorPage *page = weakSelf;
-        if (!page) return;
+        if (!page || (error && page->_segments.count)) return;   // what is listed stays when it cannot be read again
         page->_segments = segments;
         page->_segmentsNote = error ? SGL(@"Segments could not be loaded.") : segments.count ? nil : SGL(@"No segments for this episode yet.");
         page->_timeline.segments = segments;
@@ -492,7 +495,7 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
     [self.tableView reloadData];
 }
 
-- (void)submissionEnded {
+- (void)requestEnded {
     [self loadSegments];
     [self changed];
 }

@@ -200,7 +200,10 @@ static const CGFloat kControlWidth = 144;
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Force") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         NSString *text = alert.textFields.firstObject.text;
         if (!text.length) return;
-        [self store:flag->type == SGFlagInt ? @(text.integerValue) : text forKey:key row:path.row];
+        NSInteger number;
+        NSScanner *scanner = [NSScanner scannerWithString:text];
+        if (flag->type == SGFlagInt && !([scanner scanInteger:&number] && scanner.atEnd)) return;
+        [self store:flag->type == SGFlagInt ? @(number) : text forKey:key row:path.row];
     }]];
     SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];

@@ -66,7 +66,7 @@ static UIFont *rowFont(void) {
     BOOL done = state == SGPixieTrackDownloaded, busy = state == SGPixieTrackDownloading;
     if (!done && !busy) return;
     UIColor *tint = done ? UIColor.systemGreenColor : [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.80 : 0.65];
-    UIImage *glyph = [UIImage systemImageNamed:done ? @"arrow.down.circle.fill" : @"arrow.down.circle.dotted"
+    UIImage *glyph = [UIImage systemImageNamed:done ? @"arrow.down.circle.fill" : @"arrow.down.circle"
                              withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
     _icon.image = [glyph imageWithTintColor:tint renderingMode:UIImageRenderingModeAlwaysOriginal];
     _label.text = done ? SGL(@"Downloaded") : SGL(@"Downloading…");

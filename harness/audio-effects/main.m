@@ -745,6 +745,10 @@ static void checkLiveprog(void) {
     CHECK(ok && l < -120 && fabs(r - 20 * log10(0.5)) < 0.01, "a script swapping the channels: left %.0f dB, right %.2f dB", l, r);
     freeAudio(left);
 
+    ok = SGDSPEngineSetLiveprog(engine, true, "\xEF\xBB\xBF@sample\nspl0 *= 0.4;\nspl1 *= 0.4;\n", error, sizeof error);
+    double marked = stepGain(engine, 1000, 0.5, kRate, NULL);
+    CHECK(ok && fabs(marked - 20 * log10(0.4)) < 0.01, "a byte order mark before a first line's @sample: %+.3f dB", marked);
+
     const char *gain = "desc: gain\n// a comment\nslider1:-6<-24,24,0.1>Gain (dB)\n\n@init\ng = 10^(slider1/20);\n@sample\nspl0 *= g;\nspl1 *= g;\n";
     ok = SGDSPEngineSetLiveprog(engine, true, gain, error, sizeof error);
     double measured = stepGain(engine, 1000, 0.5, kRate, NULL);

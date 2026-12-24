@@ -1456,12 +1456,15 @@ static void noteHeard(void) {
     if (sg_song && tapped() && !ownValues()) sg_generalHeard = YES;
 }
 
-// A speed Spotify has no word of: what waits for the song's next line or draws its time is told, and the system's bar.
-static void takeUp(float speed) {
-    setSpeed(speed);
+void SGTellPlayerSpeed(void) {
     SGReportPlayerStateAgain();
     double rate = SGPlayerState().playbackSpeed;
     if (rate > 0) SGNowPlayingSetRate(rate);
+}
+
+static void takeUp(float speed) {
+    setSpeed(speed);
+    SGTellPlayerSpeed();
 }
 
 static void playWanted(void) {

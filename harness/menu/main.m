@@ -37,6 +37,7 @@ NSNotificationName const SGPlayerSongSpeedDidChangeNotification = @"harness.song
 BOOL SGPlayerSongCanKeepSpeed(void) { return YES; }
 BOOL SGPlayerSongKeepsSpeed(void) { return sg_kept; }
 void SGPlayerSetSongKeepsSpeed(BOOL keeps) { sg_kept = keeps; NSLog(@"[harness] speed kept for the song %d", keeps); }
+void SGTellPlayerSpeed(void) { NSLog(@"[harness] speed told"); }
 void SGRememberPlayerSpeed(void) { NSLog(@"[harness] speed remembered"); }
 void SGRememberPlayerPitch(void) { NSLog(@"[harness] pitch remembered"); }
 BOOL SGPlayerPitchAvailable(void) { return YES; }

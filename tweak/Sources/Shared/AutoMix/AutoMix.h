@@ -14,7 +14,8 @@
 #define SGKeyAutoMix @"spotifyglass.automix"
 // SGAutoMixStyle, applied as the switch goes on and kept while it is off.
 #define SGKeyAutoMixStyle @"spotifyglass.automix.style"
-// Spotify's [automix, crossfade, crossfade time] from before the switch went on; set only while it is on.
+// Followed by a dot and the account (SGAccount): Spotify's [automix, crossfade, crossfade time] from before the switch
+// went on there; set only while it is on.
 #define SGKeyAutoMixSaved @"spotifyglass.automix.saved"
 
 typedef NS_ENUM(NSInteger, SGAutoMixStyle) { SGAutoMixBeatMatched, SGAutoMixCrossfade };

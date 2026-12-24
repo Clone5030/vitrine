@@ -463,13 +463,14 @@ static CGFloat height(float rms) {
     NSString *detail = SGSingStatusDetail();
     if (!detail) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Karaoke") message:detail preferredStyle:UIAlertControllerStyleAlert];
-    if (SGSingCurrentState() == SGSingStateFailed) {
+    BOOL retries = SGSingCanRetry();
+    if (retries) {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Try again") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             SGSetSingOn(NO);
             SGSetSingOn(YES);
         }]];
     }
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(SGSingCurrentState() == SGSingStateFailed ? @"Cancel" : @"OK") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:SGL(retries ? @"Cancel" : @"OK") style:UIAlertActionStyleCancel handler:nil]];
     SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }

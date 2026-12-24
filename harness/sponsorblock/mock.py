@@ -5,8 +5,8 @@ POSTs are checked the way SponsorBlockServer checks them and answered in its wor
 "refuse-<status>" is answered with that status, one of "redirect:<base>" is redirected there, one starting
 "slow-" is answered after 3 s, and one starting "drop-" gets the connection closed with no answer. GET /_last
 returns the last POST and how many there have been. With --episode <id>, GET /api/skipSegments/<prefix> offers
-that episode two skip segments, a mute one and one over the whole episode, filtered by actionTypes as the server
-does ("skip" when not asked), for a simulator.
+that episode two skip segments, a mute one (which drops a vote, as above) and one over the whole episode, filtered by
+actionTypes as the server does ("skip" when not asked), for a simulator. One voted wrong is offered no more.
 
 Usage: mock.py [port, 0 for any free one] [--episode <id>]; prints the port it listens on.
 """
@@ -25,6 +25,7 @@ REFUSALS = {
 }
 EPISODE = sys.argv[sys.argv.index("--episode") + 1] if "--episode" in sys.argv else None
 last = {}
+voted_out = set()
 posts = 0
 
 
@@ -43,10 +44,10 @@ class Handler(BaseHTTPRequestHandler):
             prefix = urlsplit(self.path).path.rsplit("/", 1)[1]
             if hashlib.sha256(EPISODE.encode()).hexdigest().startswith(prefix):
                 asked = json.loads(parse_qs(urlsplit(self.path).query).get("actionTypes", ['["skip"]'])[0])
-                segments = [{"segment": [s, e], "category": c, "actionType": a, "UUID": f"mock-{c}-{a}"}
+                segments = [{"segment": [s, e], "category": c, "actionType": a, "UUID": f"{'drop' if a == 'mute' else 'mock'}-{c}-{a}"}
                             for s, e, c, a in ((60, 90, "sponsor", "skip"), (200, 230, "selfpromo", "skip"),
                                                (300, 330, "intro", "mute"), (0, 0, "sponsor", "full"))
-                            if a in asked]
+                            if a in asked and f"mock-{c}-{a}" not in voted_out]
                 return self.answer(200, json.dumps([{"videoID": EPISODE, "segments": segments}]))
         self.answer(404, "Not Found")
 
@@ -86,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
         if target.startswith("refuse-"):
             status = int(target[7:])
             return self.answer(status, REFUSALS[status])
+        if query.get("type") == "0":
+            voted_out.add(target)
         self.answer(200, "[]" if url.path == "/api/skipSegments" else "")
 
     def log_message(self, *args):

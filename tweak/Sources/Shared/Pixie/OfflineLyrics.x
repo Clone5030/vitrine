@@ -2,7 +2,7 @@
 // tracks (vendor/vitrine-pixie/NativeDownloads/src/Spotify/OfflineLyrics.m); the sources are asked for each one in
 // turn, and the lines go into Spotify's own offline lyrics table (OfflineLyricsStore.swift). A removed download puts
 // back what was there. Only in builds where Pixie patched Spotify to read that table (SAPOfflineLyricsPatched), and
-// only while a lyrics source is on: with none, the mod leaves Spotify's lyrics alone.
+// nothing is saved with every lyrics source off: the mod then leaves Spotify's lyrics alone.
 //
 // Pixie's Lyrics page (Pixie Download Manager > Lyrics) drives the same queue through SGPixieLyricsBridge: it shows
 // what is saved, turns saving off and on, asks for the lyrics of every song already downloaded and deletes them all.
@@ -440,15 +440,9 @@ static void askNext(void) {
 @end
 
 %ctor {
-    if (!SGLyricsEnabled()) return;
     setup();
-    // Pixie posts on the main queue; queue:nil runs the blocks there without waiting on it.
-    [NSNotificationCenter.defaultCenter addObserverForName:@"SAPOfflineLyricsRequested" object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) {
-        if (!patched() || !savingOn()) return;
-        [sg_pending addObjectsFromArray:trackIDs(note.userInfo[@"tracks"])];
-        askNext();
-    }];
+    // Pixie posts on the main queue; queue:nil runs the blocks there without waiting on it. A removed download takes its
+    // saved lyrics with it with every source off too.
     [NSNotificationCenter.defaultCenter addObserverForName:@"SAPOfflineLyricsRemoved" object:nil queue:nil
                                                 usingBlock:^(NSNotification *note) {
         if (!patched()) return;
@@ -467,6 +461,13 @@ static void askNext(void) {
             if (error) SGLog(@"offline lyrics: removing %@ failed: %@", all ? @"every download" : ids, error);
             dispatch_async(dispatch_get_main_queue(), ^{ sg_statsLoaded = NO; changed(); });
         }];
+    }];
+    if (!SGLyricsEnabled()) return;
+    [NSNotificationCenter.defaultCenter addObserverForName:@"SAPOfflineLyricsRequested" object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) {
+        if (!patched() || !savingOn()) return;
+        [sg_pending addObjectsFromArray:trackIDs(note.userInfo[@"tracks"])];
+        askNext();
     }];
     // Pixie's dylib loads with the app's other libraries, all before the main queue first runs (under LiveContainer
     // too: one dlopen loads them all), though its constructor may run after this one. So whether it patched Spotify

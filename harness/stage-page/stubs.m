@@ -29,6 +29,7 @@ NSString *SGSingStatusDetail(void) {
     return state == SGSingStateFailed ? @"The voice model did not load in 120 s, so that load was given up. Switch Sing off and on again to try again."
          : state == SGSingStateSinging ? @"Karaoke runs on the Neural Engine." : nil;
 }
+BOOL SGSingCanRetry(void) { return SGSingCurrentState() == SGSingStateFailed; }
 NSString *SGSingMissing(void) { return nil; }
 BOOL SGSingOn(void) { return SGHidden(SGKeySing); }
 void SGSetSingOn(BOOL on) { SGSetEnabled(SGKeySing, on); }

@@ -526,6 +526,7 @@ static NSString *pitchText(float pitch) {
     _speedSentAt = CACurrentMediaTime();
     SGSetPlayerSpeed(_shownSpeed);
     SGRememberPlayerSpeed();
+    if (!_speed.tracking) SGTellPlayerSpeed();   // a slide is told once, as the finger lets go
 }
 
 - (void)sliderMoved:(UISlider *)slider {
@@ -575,6 +576,7 @@ static NSString *pitchText(float pitch) {
     if (slider == _speed) {
         slider.value = _shownSpeed;
         if (_speedPending || snappedSpeed(SGPlayerSpeed()) != _shownSpeed) [self sendSpeed];
+        SGTellPlayerSpeed();
     } else if (slider == _reverb) {
         slider.value = _shownReverb;
     } else {

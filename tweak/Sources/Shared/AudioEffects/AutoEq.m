@@ -237,6 +237,9 @@ BOOL SGAutoEqApplyText(NSString *path, NSString *text) {
     return YES;
 }
 
+// Counts the picks, None too: a headphone's file that arrives after a newer pick is dropped.
+static NSUInteger sg_picks;
+
 // None on this output: the user's own Graphic EQ is back, and when that is a correction too it goes off, and is kept
 // for the outputs that remember nothing.
 static void applyNone(NSDictionary *own, BOOL fromPreset) {
@@ -248,6 +251,7 @@ static void applyNone(NSDictionary *own, BOOL fromPreset) {
 }
 
 void SGAutoEqTakeOff(void) {
+    sg_picks++;
     if (entryOf(sg_outputUID)) {
         applyNone(ownGraphicEq(), NO);
         rememberPick();
@@ -431,16 +435,36 @@ NSArray<NSDictionary<NSString *, NSString *> *> *SGAutoEqRememberedOutputs(void)
     return list;
 }
 
+// A pick made while `uid` played, whose file is here now. When audio went to another output meanwhile, it leaves what
+// it would have left had the file come before the move.
+static BOOL applyPick(NSString *path, NSString *text, NSString *uid) {
+    BOOL moved = uid && ![uid isEqualToString:sg_outputUID];
+    NSDictionary *picked = entryOf(uid);
+    // One of the user's presets, loaded as this output came, has a Graphic EQ of its own that plays here.
+    BOOL fromPreset = moved && [SGDSPUserPresetNames() containsObject:outputPreset(sg_outputUID) ?: @""];
+    if (!moved || (!picked && !fromPreset && !entryOf(sg_outputUID))) return SGAutoEqApplyText(path, text);
+    NSString *line = SGDSPGraphicEqLine(text);
+    if (!line || !path.length) return NO;
+    if (picked) setOutput(uid, @{@"name": stringIn(picked, @"name"), @"path": path, @"nodes": line});
+    else applyRemembered(sg_outputUID, @{@"nodes": line, @"headphone": path, @"on": @YES}, fromPreset);
+    if (!SGDSPSwitch(SGKeyDSP)) SGDSPSetSwitch(SGKeyDSP, YES);
+    changed();
+    return YES;
+}
+
 void SGAutoEqApply(SGAutoEqHeadphone *headphone, void (^done)(NSString *)) {
     NSURL *url = SGAutoEqGraphicEqURL(headphone.path);
     if (!url) {
         done(@"Its address could not be made");
         return;
     }
+    NSUInteger pick = ++sg_picks;
+    NSString *uid = sg_outputUID;
     fetchText(url, ^(NSString *text, NSString *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (error) done(error);
-            else done(SGAutoEqApplyText(headphone.path, text) ? nil : @"The file is not a GraphicEQ line");
+            if (pick != sg_picks) done(nil);
+            else if (error) done(error);
+            else done(applyPick(headphone.path, text, uid) ? nil : @"The file is not a GraphicEQ line");
         });
     });
 }

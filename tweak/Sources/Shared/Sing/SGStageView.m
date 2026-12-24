@@ -624,7 +624,8 @@ static void setPath(CAShapeLayer *shape, UIBezierPath *path, CAMediaTimingFuncti
         return;
     }
     [self hold:nil];
-    if (_dragged) [self placeMarksAnimated:YES];
+    // A tap too: it may have stopped the part on its way back.
+    [self placeMarksAnimated:YES];
 }
 
 - (void)carry:(SGStageMark *)mark to:(CGPoint)to {

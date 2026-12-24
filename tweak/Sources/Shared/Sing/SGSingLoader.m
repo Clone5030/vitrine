@@ -241,11 +241,14 @@ BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded)
 }
 
 static void startCPU(void) {
-    if (!roomFor(sg_outstanding ? copyRoom(sg_urls) : firstRoom(sg_urls))) {
+    unsigned long long room = sg_outstanding ? copyRoom(sg_urls) : firstRoom(sg_urls);
+    if (!roomFor(room)) {
+        // The copy compiling ahead of the mic is out too, and was not given up.
+        BOOL preparing = sg_prepareLoad && !sg_prepareLoad.finished && !sg_prepareLoad.abandoned;
         sg_state = SGSingLoaderFailed;
-        sg_error = sg_outstanding
+        sg_error = sg_outstanding > (preparing ? 1 : 0)
             ? [NSString stringWithFormat:@"A load abandoned earlier still holds memory, and %@. Close Spotify and open it again to load the voice model.", memoryText()]
-            : [NSString stringWithFormat:@"iOS leaves Spotify too little memory for the voice model: %@, and it needs %.1f GB. Closing Spotify and opening it again can free some.", memoryText(), firstRoom(sg_urls) / 1e9];
+            : [NSString stringWithFormat:@"iOS leaves Spotify too little memory for the voice model: %@, and it needs %.1f GB. Closing Spotify and opening it again can free some.", memoryText(), room / 1e9];
         SGLog(@"sing: no new load: %@", sg_error);
         changed();
         return;
