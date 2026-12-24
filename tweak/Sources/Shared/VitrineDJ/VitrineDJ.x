@@ -6,6 +6,7 @@
 //  - Later sets are written into the queue as songs of the context. -updateWithContext: answers yes and adds nothing.
 //    The core keeps them as it keeps hand-queued songs, in whatever is played next, so they are taken out there.
 // Both of Spotify's messages (SGDJMessages.h) pass SPTEsperantoCosmosTransport, the core's one door for them.
+#import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Core/SGLanguage.h"
 #import "Headers/SPTPlayer.h"
@@ -26,6 +27,7 @@
 #import "SGDJOrder.h"
 #import "SGDJMatches.h"
 #import "SGDJMessages.h"
+#import "SGDJMoment.h"
 #import "SGDJRequest.h"
 #import "SGDJLearning.h"
 #import "SGDJLines.h"
@@ -112,7 +114,7 @@ void SGDJKeep(NSDictionary<NSString *, id> *changes) {
     [kept addEntriesFromDictionary:changes];
     [kept removeObjectsForKeys:[changes allKeysForObject:NSNull.null]];
     SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:kept forKey:SGKeyVitrineDJMemory]; });
-    if (changes[@"accounts"]) [sShow look];   // a set that is ready can have an artist who was just left out (conditions)
+    if (changes[@"accounts"]) [sShow look];   // a set that is ready can have an artist who was just left out (stands:)
 }
 static void remember(NSArray *recent) {
     SGDJKeep(@{@"recent": recent.count > kRecent ? [recent subarrayWithRange:NSMakeRange(recent.count - kRecent, kRecent)] : recent});
@@ -309,12 +311,55 @@ static NSDictionary<NSString *, NSNumber *> *weights(void) {
     // And by how its songs sound, for those that were looked at.
     SGDJTaste *taste = SGDJTasteNow();
     double at = unixNow();
+    BOOL late = !SGDJWanted(sSources);   // the hour does not change what they asked for
     for (SGDJSource *source in sKind ? @[] : sSources) if (source.traits.count) {   // not for a kind that was asked for
         double lean = 0;
-        for (NSArray<NSString *> *song in source.traits) lean += [taste leanTo:song at:at];
+        for (NSArray<NSString *> *song in source.traits) lean += [taste leanTo:song late:late at:at];
         if (taste) weights[source.uri] = @([weights[source.uri] doubleValue] + MIN(1.6, MAX(-1.6, lean / source.traits.count)));
     }
+    double fitting = sKind ? 0 : SGDJFitting(sSources);
+    if (fitting) for (SGDJSource *source in sSources) if (source.fits) weights[source.uri] = @([weights[source.uri] doubleValue] + fitting);
     return weights;
+}
+
+#pragma mark - The moment
+
+enum { kMoodsAtOnce = 4, kMoodsMost = 300 };
+// The names of the mood and activity lists by address, which only a list itself says. They are kept, as it takes a request each.
+static NSDictionary<NSString *, NSString *> *moods(void) { return SGDJKept()[@"moods"] ?: @{}; }
+
+static NSInteger fitsNow(NSString *name) { return SGDJFitsMoment(name, unixNow(), NSTimeZone.localTimeZone, [SGDJOutput() isEqualToString:AVAudioSessionPortCarAudio]); }
+
+// Marks the lists that go with the hour, the day or the car, and leaves out of this set those that do not. What the listener wants more of stays.
+static void markMoment(void) {
+    NSDictionary<NSString *, NSString *> *names = moods();
+    NSUInteger fit = 0, not = 0;
+    for (SGDJSource *source in sSources) if (source.about == SGDJAboutMood) {
+        NSInteger fits = fitsNow(source.name ?: names[source.uri]);
+        source.fits = fits > 0;
+        if (fits < 0 && !source.leaning) source.missed = YES;
+        fit += fits > 0;
+        not += fits < 0;
+    }
+    SGLog(@"vitrine dj: %lu mood lists fit now and %lu do not", (unsigned long)fit, (unsigned long)not);
+}
+
+// Reads some of the names that are not known yet, once the set that is picked has its songs.
+static void learnMoods(void) {
+    NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionaryWithDictionary:moods()];
+    NSMutableArray<SGDJSource *> *unknown = [NSMutableArray array];
+    for (SGDJSource *source in sSources) if (source.about == SGDJAboutMood && !names[source.uri]) {
+        if (source.name) names[source.uri] = source.name;
+        else if (unknown.count < kMoodsAtOnce) [unknown addObject:source];
+    }
+    void (^keep)(void) = ^{ if (![names isEqual:moods()]) SGDJKeep(@{@"moods": names.count > kMoodsMost ? NSNull.null : names}); };
+    if (!unknown.count) { keep(); return; }
+    each(unknown, ^(SGDJSource *source, void (^answer)(id)) {
+        SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source.uri], ^(id json, NSInteger status) {
+            if (json || status == 404) names[source.uri] = SGDJNameIn(json) ?: @"";
+            answer(nil);
+        });
+    }, ^(NSArray *none) { keep(); });
 }
 
 typedef void (^SetDone)(NSArray<NSString *> *songs, SGDJSource *source);   // nil for no songs
@@ -575,7 +620,8 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     if (source == sGrows) [out addObject:source.seed];   // just heard
     // Twice as many as a set has, to choose from by how they sound.
     SGDJTaste *taste = SGDJTasteNow();
-    BOOL leans = !asked && !source.ordered && [taste leansAt:unixNow()];
+    BOOL late = !source.leaning && source != sGrows && SGDJIsLate(unixNow(), NSTimeZone.localTimeZone);   // "More like this" is not bent by the hour
+    BOOL leans = !asked && !source.ordered && (late || [taste leansAt:unixNow()]);
     NSArray *songs = source == sRequest ? SGDJPickAsked(source, recent, sGiven, SGDJAskedMost) : SGDJPickSongs(source, out, asked ? SGDJAskedMost : leans ? 2 * SGDJSetMost : SGDJSetMost, chance);
     if (!songs.count) {
         source.spent = YES;
@@ -601,7 +647,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         }
         NSArray<NSString *> *able = kept;
         if (sounds.count) source.traits = [sTraits objectsForKeys:sounds.allKeys notFoundMarker:@[]];
-        if (leans) able = SGDJLeaned(able, first != nil && [able.firstObject isEqualToString:first], SGDJSetMost, ^double(NSString *song) { return [taste leanTo:sTraits[song] at:unixNow()]; }, chance);
+        if (leans) able = SGDJLeaned(able, first != nil && [able.firstObject isEqualToString:first], SGDJSetMost, ^double(NSString *song) { return [taste leanTo:sTraits[song] late:late at:unixNow()]; }, chance);
         // An album is not cut: what was taken off it would not come again.
         NSArray<NSString *> *set = (source.ordered ? able : SGDJSetOf(able, lengths, asked, chance)) ?: @[];
         // A request starts with what fits it best, and a song's radio with that song.
@@ -780,6 +826,8 @@ static void newSet(SetDone done) {
         NSString *without = SGLyricsFoldedText(sWithout);
         for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];
         SGDJSteer(sSources, SGDJOwn()[@"taps"], [sShow.sets valueForKey:@"began"], nightEnds() > 0, unixNow());
+        markMoment();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ learnMoods(); });
         if (sShow.searching) tasters(done);
         else nextSet(0, done);
     }));
@@ -934,6 +982,7 @@ static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
         if (!songs.count) {
             if (sTried.count) nothingElse(said);
             else if (choice.sources.count && !lists.count) notice(@"Vitrine DJ found no songs. Try again.");
+            else if (choice.heard == SGDJHeardLiked) notice(@"You have no Liked Songs yet");
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
             return;
         }
@@ -1180,6 +1229,7 @@ static void queueChoice(SGDJChoice *choice, NSString *without, NSString *said, N
             NSArray<NSString *> *songs = SGDJSongsToQueue(choice, kept ?: @[], SGDJKept()[@"recent"] ?: @[]);
             if (songs.count) addToQueue(songs, choice.name, account);
             else if (choice.sources.count && !choice.first && !lists.count) notice(@"Vitrine DJ found no songs. Try again.");
+            else if (choice.heard == SGDJHeardLiked && !all.count) notice(@"You have no Liked Songs yet");
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
         });
     });
@@ -1414,7 +1464,7 @@ static void grow(NSString *song, NSString *title, SGDJCause cause) {
     sGrows.seed = song;
     sGrows.seedName = SGDJSpokenTitle(title);
     sGrows.cause = cause;
-    [sShow look];   // one that is ready gives way (conditions)
+    [sShow look];   // one that is ready gives way (stands:)
 }
 
 // The player went on from one song to another, whoever chose them.
@@ -1624,6 +1674,11 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     NSDictionary *told = SGDJTold();
     return [NSString stringWithFormat:@"%@ %d %ld %ld %@ %@ %lu %@ %lu", SGDJAccount(), SGHidden(SGKeyVitrineDJMatch), (long)[NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJMatchFile], (long)holidayStored(), [SGDJOwn()[@"taps"] lastObject][@"at"], sGrows.uri,
             (unsigned long)told.count, [told.allValues valueForKeyPath:@"@max.at"], (unsigned long)SGDJTasteNow().hidden.count];
+}
+// A set can wait for hours, or until the car is parked.
+- (BOOL)stands:(SGDJSet *)set {
+    if (![set.made isEqualToString:self.conditions]) return NO;
+    return set.asked || set.source.about != SGDJAboutMood || set.source.leaning || fitsNow(set.source.name) >= set.source.fits;
 }
 - (NSString *)account { return SGDJAccount(); }
 - (SGDJTalks)talks { return talksStored(); }

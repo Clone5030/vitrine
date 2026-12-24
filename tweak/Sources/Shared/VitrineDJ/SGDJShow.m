@@ -170,7 +170,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 // What the session needs now.
 - (void)look {
     if (_start || !_now.mine || !_now.plays || _now.paused) return;
-    if (_next && !_added && ![_next.made isEqualToString:_studio.conditions]) [self forget];
+    if (_next && !_added && ![_studio stands:_next]) [self forget];
     if (_next && (_next.quiet == [self talksOf:_next] || (!_next.quiet && !_studio.silence && ![_next.spoken isEqualToString:_studio.speech]))) [self record:_next];
     BOOL few = _now.left < SGDJSetMinimum;
     if (!_next) {
@@ -263,7 +263,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     start.itself = itself;
     start.greets = !itself && _studio.talks != SGDJTalksAsked && [self wasAway] && !(_over && _studio.clock - _leadAt < kStarts);   // not after the words for a request
     if (start.greets) [self say:SGDJLeadGreeting over:NO];
-    if (_next && ![_next.made isEqualToString:_studio.conditions]) [self forget];
+    if (_next && ![_studio stands:_next]) [self forget];
     SGDJSet *next = _next;
     _next = nil;
     _added = _replaces = NO;

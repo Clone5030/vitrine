@@ -1,5 +1,6 @@
 #import "SGDJTaste.h"
 #import "SGDJOrder.h"
+#import "SGDJMoment.h"
 
 double SGDJSkipSays(double heard, double length) { return heard < SGDJQuick ? 0.3 : length > 0 && heard >= length / 2 ? 0.1 : 1; }
 
@@ -18,6 +19,11 @@ BOOL SGDJSearches(NSArray<NSNumber *> *skips) {
 NSString *SGDJKindSubject(SGDJKind kind) { return [NSString stringWithFormat:@"kind:%ld", (long)kind]; }
 static BOOL isArtist(NSString *subject) { return [subject hasPrefix:@"spotify:artist:"]; }
 BOOL SGDJIsTrait(NSString *subject) { return [subject hasPrefix:SGDJTraitPrefix]; }
+// What a song sounds like late in the evening and at night, a score beside that of the trait for all day.
+static NSString *const kLateCalm = @"late:calm", *const kLateLively = @"late:energetic";
+static BOOL isLate(NSString *subject) { return [subject hasPrefix:@"late:"]; }
+static NSString *lateOf(NSString *trait) { return [trait stringByReplacingOccurrencesOfString:SGDJTraitPrefix withString:@"late:"]; }
+static NSString *traitOf(NSString *late) { return [late stringByReplacingOccurrencesOfString:@"late:" withString:SGDJTraitPrefix]; }
 static BOOL isKind(NSString *subject) { return [subject hasPrefix:@"kind:"]; }
 
 NSDictionary<NSString *, NSDictionary *> *SGDJToldAlso(NSDictionary<NSString *, NSDictionary *> *told, NSString *subject, NSString *name, SGDJWord word, double now) {
@@ -60,6 +66,7 @@ static const double kTold = 1.2;       // the score of what the listener said th
 static const double kSavedMost = 0.7;   // how far likes, or unlikes and hidden songs, go by themselves: an artist is not left out for a tidied library
 static const double kLeftOut = -0.75;  // about five songs of an artist, all of them skipped
 static const double kThought = 0.35;   // a score that the DJ says out loud
+static const double kLate = 0.3;        // what the late hour says for a calm song and against a lively one, until late plays say something else: less than a trait that was learned
 static const double kLeans = 0.1;       // a trait this far from nothing is looked for in songs
 enum { kThoughtSongs = 5, kAlone = 3 };
 
@@ -75,6 +82,7 @@ enum { kThoughtSongs = 5, kAlone = 3 };
 - (instancetype)initWithTold:(NSDictionary *)told forgot:(NSDictionary *)forgot {
     if (!(self = [super init])) return nil;
     _told = [told copy];
+    _zone = NSTimeZone.localTimeZone;
     _forgot = [NSMutableDictionary dictionaryWithDictionary:forgot];
     _overall = [SGDJScore start:0.3 deviation:0.7 days:90];
     _scores = [NSMutableDictionary dictionary];
@@ -87,17 +95,27 @@ enum { kThoughtSongs = 5, kAlone = 3 };
 - (NSSet<NSString *> *)hidden { return _hidden; }
 - (void)forget:(NSString *)subject at:(double)now {
     _scores[subject] = nil;
+    if (SGDJIsTrait(subject)) _scores[lateOf(subject)] = nil;   // the page shows one for both
     _forgot[subject] = @(now);
 }
 - (BOOL)hasPlayed:(NSString *)song { return song && [_played containsObject:song]; }
 
 #pragma mark - Learning
 
+static double startOf(NSString *subject) { return [subject isEqualToString:kLateCalm] ? kLate : [subject isEqualToString:kLateLively] ? -kLate : 0; }
+
+// `traits` with what the hour adds.
+static NSArray<NSString *> *traitsAt(NSArray<NSString *> *traits, double at, NSTimeZone *zone) {
+    BOOL calm = [traits containsObject:[SGDJTraitPrefix stringByAppendingString:@"calm"]];
+    if ((!calm && ![traits containsObject:[SGDJTraitPrefix stringByAppendingString:@"energetic"]]) || !SGDJIsLate(at, zone)) return traits;
+    return [traits arrayByAddingObject:calm ? kLateCalm : kLateLively];
+}
+
 // Nil when there is no subject, or `note` is from before the listener had it forgotten.
 - (SGDJScore *)scoreOf:(NSString *)subject named:(NSString *)name for:(SGDJNote *)note {
-    if (!subject.length || note.at <= _forgot[subject].doubleValue) return nil;
+    if (!subject.length || note.at <= _forgot[isLate(subject) ? traitOf(subject) : subject].doubleValue) return nil;
     SGDJScore *score = _scores[subject];
-    if (!score) score = _scores[subject] = [SGDJScore start:0 deviation:isArtist(subject) ? 0.7 : 0.5 days:isArtist(subject) ? 180 : isKind(subject) || SGDJIsTrait(subject) ? 90 : 45];
+    if (!score) score = _scores[subject] = [SGDJScore start:startOf(subject) deviation:isArtist(subject) ? 0.7 : 0.5 days:isArtist(subject) ? 180 : isKind(subject) || SGDJIsTrait(subject) || isLate(subject) ? 90 : 45];
     if (name.length) score.name = name;
     [score ageTo:note.at];
     return score;
@@ -105,8 +123,8 @@ enum { kThoughtSongs = 5, kAlone = 3 };
 
 - (NSArray<SGDJScore *> *)traitsOf:(SGDJNote *)note {
     NSMutableArray<SGDJScore *> *traits = [NSMutableArray array];
-    for (NSString *trait in note.traits) {
-        SGDJScore *score = SGDJIsTrait(trait) ? [self scoreOf:trait named:nil for:note] : nil;
+    for (NSString *trait in traitsAt(note.traits, note.at, _zone)) {
+        SGDJScore *score = SGDJIsTrait(trait) || isLate(trait) ? [self scoreOf:trait named:nil for:note] : nil;
         if (score) [traits addObject:score];
     }
     return traits;
@@ -221,13 +239,14 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
         case SGDJWordWrong: return 0;
         case SGDJWordNone: break;
     }
-    return [_scores[subject] meanAt:now];
+    SGDJScore *score = _scores[subject];
+    return score ? [score meanAt:now] : startOf(subject);
 }
 
 - (NSDictionary<NSString *, NSNumber *> *)weightsAt:(double)now {
     NSMutableDictionary *weights = [NSMutableDictionary dictionary];
     for (NSString *subject in [_scores.allKeys arrayByAddingObjectsFromArray:_told.allKeys ?: @[]])
-        if (!isArtist(subject) && !isKind(subject) && !SGDJIsTrait(subject)) weights[subject] = @(2 * [self scoreFor:subject at:now]);
+        if (!isArtist(subject) && !isKind(subject) && !SGDJIsTrait(subject) && !isLate(subject)) weights[subject] = @(2 * [self scoreFor:subject at:now]);
     double best = -INFINITY;
     for (NSInteger kind = 0; kind < SGDJKindHoliday; kind++) best = MAX(best, [self scoreFor:SGDJKindSubject(kind) at:now]);
     // What comes for a few weeks says nothing about the kinds that play all year.
@@ -257,9 +276,10 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
     return NO;
 }
 
-- (double)leanTo:(NSArray<NSString *> *)traits at:(double)now {
+- (double)leanTo:(NSArray<NSString *> *)traits late:(BOOL)late at:(double)now {
     double sum = 0;
-    for (NSString *trait in traits) sum += (_told[trait] ? 1 : partOf(traits.count)) * [self scoreFor:trait at:now];
+    if (late) traits = traitsAt(traits, now, _zone);
+    for (NSString *trait in traits) if (!isLate(trait) || !_told[traitOf(trait)]) sum += (_told[trait] ? 1 : partOf(traits.count)) * [self scoreFor:trait at:now];
     return 2 * sum;
 }
 

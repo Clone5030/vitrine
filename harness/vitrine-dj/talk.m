@@ -289,7 +289,7 @@ static NSString *sKeptSong;                      // that ended a search
     int _ask;
 }
 - (double)clock { return sNow; }
-- (NSString *)conditions { return sSettings; }
+- (BOOL)stands:(SGDJSet *)set { return [set.made isEqualToString:sSettings]; }
 - (NSString *)account { return sAccount; }
 - (SGDJTalks)talks { return sTalks; }
 - (NSString *)silence { return sWhy; }

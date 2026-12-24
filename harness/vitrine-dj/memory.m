@@ -22,6 +22,12 @@ static SGDJSource *made(NSString *uri, SGDJKind kind, SGDJAbout about, NSString 
     return source;
 }
 
+static SGDJSource *fitting(NSString *name) {
+    SGDJSource *source = made(@"m", SGDJKindMix, SGDJAboutMood, name, nil);
+    source.fits = YES;
+    return source;
+}
+
 static void reasons(void) {
     printf("Why a set was picked:\n");
     NSArray *cases = @[
@@ -37,6 +43,8 @@ static void reasons(void) {
         @[made(@"p", SGDJKindPopular, SGDJAboutNothing, @"Mega Hit Mix", nil), @NO, @"Popular songs"],
         @[made(@"d", SGDJKindMix, SGDJAboutDecade, @"2000s Mix", nil), @NO, @"The 2000s, made for you"],
         @[made(@"g", SGDJKindMix, SGDJAboutGenre, @"Rock Mix", nil), @NO, @"Rock, made for you"],
+        @[fitting(@"Evening Mix"), @NO, @"Evening, made for you"],
+        @[fitting(@"Gentle Quiet Morning Mix"), @NO, @"Picked for right now"],
         @[made(@"a", SGDJKindMix, SGDJAboutArtist, @"Queen Mix", nil), @NO, @"More like Queen"],
         @[made(@"u", SGDJKindMix, SGDJAboutDaily, @"Daily Mix 3", nil), @NO, @"Close to what you usually play"],
         @[made(SGDJRequested, SGDJKindNow, SGDJAboutNothing, @"rainy day jazz", nil), @YES, @"You asked for rainy day jazz"],
@@ -47,6 +55,8 @@ static void reasons(void) {
         NSString *reason = SGDJFilled(SGDJReason(one[0], [one[1] boolValue], names), names);
         CHECK([reason isEqualToString:one[2]], "%s", reason.UTF8String);
     }
+    NSMutableDictionary *names = [NSMutableDictionary dictionary];
+    CHECK(SGDJFactsOf(fitting(@"Gentle Quiet Morning Mix"), NO, @"s", nil, 2026, names) == SGDJFactMoment && SGDJFactsOf(fitting(@"Evening Mix"), NO, @"s", nil, 2026, names) == (SGDJFactMoment | SGDJFactMood), "a set that fits the moment says so");
 }
 
 static void lines(void) {

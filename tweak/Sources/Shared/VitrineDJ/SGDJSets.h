@@ -59,6 +59,7 @@ typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCaus
 @property (nonatomic) BOOL spent;   // too few songs left that were not played lately
 @property (nonatomic) BOOL missed;   // did not load for the set being picked
 @property (nonatomic) BOOL held;   // the listener wants less of it for a while (SGDJSteer)
+@property (nonatomic) BOOL fits;   // its name goes with the hour, the day or the car (SGDJMoment.h)
 @property (nonatomic) NSInteger leaning;   // or more: 0 for one that is not meant, and else the higher the better it fits
 @property (nonatomic) SGDJCause cause;
 @end
@@ -74,6 +75,11 @@ SGDJSource *SGDJNextSource(NSArray<SGDJSource *> *sources, NSUInteger set, NSStr
 NSArray<SGDJSource *> *SGDJUnalike(NSArray<SGDJSource *> *sources, NSString *last, NSUInteger most, double (^random)(void));
 // How many songs of `mix` are by an artist of the familiar ones of `sources`.
 NSUInteger SGDJKnownSongs(SGDJSource *mix, NSArray<SGDJSource *> *sources);
+// Whether the next set is one of those that the listener asked for more like (SGDJSteer).
+BOOL SGDJWanted(NSArray<SGDJSource *> *sources);
+// How much likelier each source that `fits` is, as a power of two for the `taste` of SGDJNextSource: together they get half of the turns that its kind has.
+// 0 while SGDJWanted, as the listener said what they want.
+double SGDJFitting(NSArray<SGDJSource *> *sources);
 // Decides on an unproven mix that SGDJNextSource gave, once its artists and those of the familiar sources were asked for. One with
 // enough known songs is unproven no more, and one with too few is taken out of `sources`. When that cannot be told, all
 // unproven mixes count as missed, so that of the mixes only the others are left for this set: no artists were read, or

@@ -198,6 +198,24 @@ int main(int argc, const char **argv) {
         CHECK([SGDJNextSource(all, 1, nil, @{@"repeat": @3, @"rewind": @-3}, ^{ return 0.9; }).uri isEqualToString:@"repeat"] &&
               [SGDJNextSource(all, 1, nil, nil, ^{ return 0.9; }).uri isEqualToString:@"rewind"], "taste weighs the choice");
 
+        // Of ten lists for a mood, two that fit now.
+        NSMutableArray *moods = [NSMutableArray array];
+        for (int i = 0; i < 10; i++) {
+            SGDJSource *mood = source([NSString stringWithFormat:@"mood%d", i], SGDJKindMix);
+            mood.share = 0.1;
+            mood.fits = i < 2;
+            [moods addObject:mood];
+        }
+        [moods addObject:source(@"daily", SGDJKindMix)];
+        double fitting = SGDJFitting(moods);
+        NSUInteger fitted = 0;
+        for (int i = 0; i < 4000; i++) fitted += [SGDJNextSource(moods, 4, nil, @{@"mood0": @(fitting), @"mood1": @(fitting)}, ^{ return drand48(); }) fits];
+        CHECK(fitted > 1850 && fitted < 2150, "lists that fit the moment get half of the turns: %lu of 4000", (unsigned long)fitted);
+        for (SGDJSource *mood in moods) mood.fits = NO;
+        CHECK(!SGDJFitting(moods), "and without one nothing changes");
+        [moods[0] setFits:YES];
+        [moods[5] setLeaning:1];
+        CHECK(!SGDJFitting(moods), "nor when the listener said what they want more of");
         // Holiday music: the days, who gets it, and how often.
         double (^on)(NSInteger, NSInteger, NSInteger) = ^(NSInteger month, NSInteger day, NSInteger hour) {
             NSDateComponents *date = [NSDateComponents new];

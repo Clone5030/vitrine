@@ -60,6 +60,8 @@ static const Line kSet[] = {
     {SGDJFactMood, @"Let's put on some {mood} music."},
     {SGDJFactMood, @"I've got a theme for this one: {mood}."},
     {SGDJFactMood, @"The theme this time: {mood}."},
+    {SGDJFactMoment, @"This one fits the moment."},
+    {SGDJFactMoment, @"Here's something for right now."},
     {SGDJFactUsual, @"Here's something close to what you usually play."},
     {SGDJFactUsual, @"This one should sound like you."},
     {SGDJFactUsual, @"Let's go with your kind of music."},
@@ -255,6 +257,7 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
         case SGDJAboutArtist: seed = topic; break;
         default: facts = SGDJFactUsual;
     }
+    if (source.kind == SGDJKindMix && source.fits) facts = (facts & ~SGDJFactUsual) | SGDJFactMoment;
     if (source.kind == SGDJKindYear) {
         NSArray<NSString *> *best = SGDJBestOf(source.name);
         names[@"genre"] = best.firstObject;
@@ -320,6 +323,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
         }
         case SGDJKindMix: break;
     }
+    if (!topic && source.fits) return @"Picked for right now";
     if (!topic) return @"Close to what you usually play";
     switch (source.about) {
         case SGDJAboutDecade: names[@"decade"] = topic; return @"The {decade}s, made for you";

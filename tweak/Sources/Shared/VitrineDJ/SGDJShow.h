@@ -29,7 +29,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) BOOL goesOn;                // with what they asked for before
 @property (nonatomic) BOOL tasters;               // songs unlike each other, while the listener searches
 @property (nonatomic) BOOL plain;                 // without an introduction: an album goes on
-@property (nonatomic, copy) NSString *made;       // SGDJStudio's `conditions` when it was picked
+@property (nonatomic, copy) NSString *made;       // what songs were picked by then, for SGDJStudio's -stands:
 @property (nonatomic, copy) NSString *account;    // and its `account`
 @property (nonatomic, copy) NSString *reason;     // SGDJReason's, and the names in it
 @property (nonatomic, copy) NSDictionary<NSString *, NSString *> *names;
@@ -63,7 +63,6 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 
 @protocol SGDJStudio <NSObject>
 @property (nonatomic, readonly) double clock;               // seconds
-@property (nonatomic, readonly) NSString *conditions;       // the account, the settings by which songs are picked, and what the listener wants more or less of
 @property (nonatomic, readonly) NSString *account;
 @property (nonatomic, readonly) SGDJTalks talks;
 @property (nonatomic, readonly) NSString *silence;          // why nothing is to be said now, nil when something can be
@@ -76,6 +75,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)record:(SGDJSet *)set done:(dispatch_block_t)done;  // fills in its `clip` and `singing`
 - (SGDJClip *)lead:(SGDJLead)lead;                          // a new one each time, nil when none is recorded
 - (void)kept:(NSString *)song;                              // the search has ended with it: the next set is to go on from there
+- (BOOL)stands:(SGDJSet *)set;                              // it still fits the account, the settings by which songs are picked, what the listener wants more or less of, and the moment
 - (void)unpick:(SGDJSet *)set;                              // it will not play
 - (void)began:(SGDJSet *)set again:(BOOL)again sets:(NSArray<SGDJSet *> *)sets;   // `sets` has the last ones with this one at the end, to be kept
 - (void)left:(void (^)(NSUInteger left))done;               // SGDJKeeper's
