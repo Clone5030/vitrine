@@ -46,6 +46,8 @@ NSString *SGRPlayerTimeText(double seconds) {
     [_track insertSubview:_marks belowSubview:_fill];
     _played = [UILabel new];
     _left = [UILabel new];
+    // The bar runs from left to right in every language.
+    _played.textAlignment = NSTextAlignmentLeft;
     _left.textAlignment = NSTextAlignmentRight;
     [self addSubview:_played];
     [self addSubview:_left];

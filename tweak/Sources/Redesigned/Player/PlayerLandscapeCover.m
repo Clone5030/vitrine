@@ -15,6 +15,8 @@ static const CGFloat kFadeFrom = 0.55;
 @interface SGRLandscapeCover () <SGPlayerStateObserver>
 @end
 
+static char kShadowKey;
+
 @implementation SGRLandscapeCover {
     UIImageView *_still;
     CAGradientLayer *_fade;
@@ -60,8 +62,25 @@ static const CGFloat kFadeFrom = 0.55;
     [self dropClip];
 }
 
+- (void)setFramed:(BOOL)framed {
+    _framed = framed;
+    self.layer.mask = framed ? nil : _fade;
+    SGRShadowPlateIn(self, &kShadowKey).hidden = !framed;
+    [self setNeedsLayout];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
+    CGFloat radius = _framed ? SGRPlayerCoverRadius() : 0;
+    if (_framed) {
+        SGRShadowPlate *shadow = SGRShadowPlateIn(self, &kShadowKey);
+        if (shadow.cornerRadius != radius) shadow.cornerRadius = radius;
+        shadow.frame = self.bounds;
+    }
+    for (UIView *picture in @[_still, _clip ?: _still]) {
+        picture.layer.cornerRadius = radius;
+        picture.layer.cornerCurve = kCACornerCurveContinuous;
+    }
     _still.frame = self.bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -121,6 +140,7 @@ static const CGFloat kFadeFrom = 0.55;
     _player.preventsDisplaySleepDuringVideoPlayback = NO;
     _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:[AVPlayerItem playerItemWithURL:file]];
     _clip = [UIView new];
+    _clip.clipsToBounds = YES;
     AVPlayerLayer *layer = [AVPlayerLayer playerLayerWithPlayer:_player];
     layer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     layer.masksToBounds = YES;

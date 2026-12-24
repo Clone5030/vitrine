@@ -21,7 +21,7 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind);
 // The mod's button over `button`, which takes the ⋯'s touches once SGRSystemMenuWatch has been called; nil before.
 UIControl *SGRSystemMenuFront(UIView *button);
 
-// Whether `sheet` is one a picked row presented that the menu keeps hidden while it reads it: it becomes a menu, or is
+// Whether `sheet` is the ⋯'s own or one a picked row presented, kept hidden while the menu reads it: it becomes a menu, or is
 // presented again to be seen.
 BOOL SGRSystemMenuHolds(UIViewController *sheet);
 // Whether a sheet of Spotify's is up in the menu's own window, over the app's, where SGTopController does not look.

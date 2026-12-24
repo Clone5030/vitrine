@@ -34,6 +34,7 @@
 #import "ContextMenu.h"
 #import "ContextMenuNative26.h"
 #import "SGRDropdownController.h"
+#import "Redesigned/Player/Player.h"
 #import "Redesigned/Playlist/Playlist.h"
 
 // After a pick of Spotify's, how long its sheet has to start going, or to push a page of its own (which shows
@@ -279,9 +280,11 @@ static void hidePageSheet(UIViewController *controller) {
     container.userInteractionEnabled = NO;
 }
 
+static BOOL sessionHides(UIViewController *sheet);
+
 BOOL SGRSystemMenuHolds(UIViewController *sheet) {
     if (!SGBelowiOS26()) return SGRSystemMenuHoldsIOS26(sheet);
-    return sg_pageSheet && sheet == sg_pageSheet;
+    return (sg_pageSheet && sheet == sg_pageSheet) || sessionHides(sheet);
 }
 
 static NSString *pageMenuIdentifier(NSString *title) {
@@ -478,7 +481,15 @@ BOOL SGRSystemMenuShowsSheet(void) {
     return sg_host.windowLevel > UIWindowLevelNormal && sg_host.rootViewController.presentedViewController;
 }
 
+// Spotify's sheet, asked for and not shown. In a wide window UIKit takes it from the mod's window into Spotify's (simulator, iOS 27).
+static BOOL sessionHides(UIViewController *sheet) {
+    SGRMenuSession *session = sg_hosted;
+    return session.presented && session.presented == sheet && !session.revealed;
+}
+
 static void raiseHost(UIWindow *window) {
+    // There it would come up under the sideways player.
+    if (window && window != sg_host) SGRPlayerShowLandscape(NO);
     if (!window || window != sg_host || sg_host.windowLevel >= UIWindowLevelNormal) return;
     // Over the landscape player (PlayerLandscape.x) too, which stays: Spotify takes this sheet down when the scene turns.
     sg_host.windowLevel = UIWindowLevelNormal + 2;

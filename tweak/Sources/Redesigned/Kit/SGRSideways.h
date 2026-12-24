@@ -19,6 +19,9 @@ BOOL SGRAppTurns(void);   // read once, at launch
 // in the middle of a turn a view and its window do not agree.
 BOOL SGRSideways(UIView *view);
 BOOL SGRSidewaysWidth(CGFloat width);
+// Whether a window of `size` is an iPad's or an open iPhone Duo's. By the shorter side, which a turn does not change; the main
+// screen's bounds are not the open screen's (27.1 simulator, 2026-12-23).
+BOOL SGRWideBothWays(CGSize size);
 // The sides of its safe area sideways, the Dynamic Island's and the one opposite, and on an iPhone Duo, whose clock, back
 // button and tabs are down one side and whose player can lie over the other; zero where nothing is kept free at the sides.
 UIEdgeInsets SGRSideInsets(UIView *view);

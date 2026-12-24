@@ -5,6 +5,8 @@
 // what is behind it at its trailing end (PlayerLandscapeCover.m): the animated artwork's clip while the player has
 // one, else the cover.
 @interface SGRLandscapeCover : UIView
+// The whole picture with the player's corners and a shadow, not faded, on a screen with two sides.
+@property (nonatomic) BOOL framed;
 @end
 
 // A progress bar with the time played and the time left under it (PlayerScrubber.m). A finger anywhere on it moves

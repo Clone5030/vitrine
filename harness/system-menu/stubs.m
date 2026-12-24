@@ -18,6 +18,7 @@ UIView *SGRPlaylistMoreSortSource(UIView *more, NSString **title, BOOL *visible)
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) { return @[@"Still", @"Colors", @"Fluid", @"Animated", @"Visualizer", @"Black", @"Photo"]; }
 BOOL SGRPlayerHasPhoto(void) { return NO; }
 void SGRPlayerPickPhoto(void (^done)(void)) {}
+void SGRPlayerShowLandscape(BOOL show) {}
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 void SGLyricsFetchAgain(NSString *trackID) {}
 BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }

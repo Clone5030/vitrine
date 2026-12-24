@@ -27,16 +27,13 @@ BOOL SGRSidewaysWidth(CGFloat width) {
     return SGRAppTurns() && width > kSidewaysWidth;
 }
 
-// An iPad, or an open iPhone Duo. By the shorter side, which a turn does not change; the main screen's bounds are not the open
-// screen's (27.1 simulator, 2026-12-23).
-static BOOL wideBothWays(UIWindow *window) {
-    CGSize size = window.bounds.size;
+BOOL SGRWideBothWays(CGSize size) {
     return MIN(size.width, size.height) > kSidewaysWidth;
 }
 
 BOOL SGRSideways(UIView *view) {
     // An open iPhone Duo is laid out as an iPad is.
-    if (wideBothWays(view.window)) return NO;
+    if (SGRWideBothWays(view.window.bounds.size)) return NO;
     return SGRSidewaysWidth(view.bounds.size.width);
 }
 
@@ -44,7 +41,7 @@ UIEdgeInsets SGRSideInsets(UIView *view) {
     // The window's: a page that turned under the player has its own only after its last pass.
     UIEdgeInsets safe = view.window.safeAreaInsets;
     // Except beside a player that lies over the page, which only the page is told of.
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && wideBothWays(view.window)) {
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone && SGRWideBothWays(view.window.bounds.size)) {
         UIEdgeInsets own = view.safeAreaInsets;
         if (own.left > safe.left + kPlayerLeast) safe.left = own.left;
         if (own.right > safe.right + kPlayerLeast) safe.right = own.right;

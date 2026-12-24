@@ -351,6 +351,7 @@ void SGScrubMoved(float position) {}
 void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 // AppLandscape.x: the harness' own window doesn't turn with the player.
 BOOL SGRAppTurns(void) { return NO; }
+BOOL SGRWideBothWays(CGSize size) { return MIN(size.width, size.height) > 500; }
 void SGRAppPlaceUnderPlayer(void) {}
 
 // Theme/PlayerSkin.x: the Standard player style, or in `styled` another, which the open lyrics take away.

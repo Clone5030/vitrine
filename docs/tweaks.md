@@ -1185,7 +1185,13 @@ Redesigned:
                   back until the phone has stood upright again. Once it covers the portrait player, that one's field,
                   clip, visualizer and lines hold still (SGRSetCoveringWindow). The landscape screen's progress timer
                   runs only while its bar shows and the song plays. Its clip does not play while the song is paused,
-                  under Reduce Motion or in Low Power Mode. The Lyrics page's Landscape player switch
+                  under Reduce Motion or in Low Power Mode. On an iPad on its side and an iPhone Duo open on its side, opening the lyrics gives that screen two
+                  sides: the cover with the controls under it, and the lyrics beside them, where nothing fades and the
+                  sung line above the progress bar goes. PlayerSides.h is the rule and the places, numbers alone, checked by
+                  harness/player-sides/: two sides from 700 pt of width and 600 of height, and an iPhone Duo's fold is
+                  always between them. Without the lyrics Spotify's own player stays there. An open iPhone Duo's
+                  UIDevice orientation is the opposite of how its app stands, so the scene's is read.
+                  The Lyrics page's Landscape player switch
                   (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
                   whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
                   against harness/player/ (`landscape`)
