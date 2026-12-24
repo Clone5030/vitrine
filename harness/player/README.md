@@ -145,6 +145,11 @@ come late, out of order, or not at all.
   level with the ordinary name and in the middle with its mark, the mark before the name in a right to left launch, the reason for
   VoiceOver, where a finger reaches it and that a tap at its lower edge opens the menu. The log ends with
   `dj checks: n of 9 right -- PASS` or `FAIL`, 8 in the native look (`-spotifyglass.redesign 0` after the bundle's name).
+- `refuse`, with `HARNESS_DJ=1`, is the DJ's X in the title row (`PlayerHeader.x`). It checks its place between the title and the add
+  button, that the title ends before it, its 44 pt of touch and a tap, closed and with the lyrics open, and that it goes and the title
+  gets its room back on a song the listener asked for. Launch it with `-AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`
+  for right to left. `HARNESS_PLAIN=1` is the Plain checkmark option and `HARNESS_ASKED=1` a song that was asked for, in every scenario.
+  The log ends with `refuse checks: n of 12 right -- PASS` or `FAIL`.
 - `still` does nothing to the player, for a picture of it. `HARNESS_TOP` is where the header begins (59 on an iPhone 15 Pro, 62 if unset),
   `HARNESS_SONG`, `HARNESS_BY` and `HARNESS_NAME` the title, the artist and what plays (Spotify writes "Queue" or nothing over the DJ's songs), `HARNESS_REASON` why the DJ picked the set,
   `HARNESS_COVER=light` a light cover and `HARNESS_LYRICS=0` a song without lyrics. They work in every scenario.

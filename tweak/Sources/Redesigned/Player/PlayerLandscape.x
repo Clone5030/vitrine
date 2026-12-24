@@ -38,6 +38,7 @@
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Player.h"
 #import "SGRLyricLine.h"
@@ -124,7 +125,7 @@ static id<SPTPlayer> player(void) {
     SGRArtworkField *_field;
     SGRLandscapeCover *_cover;
     SGMarqueeLabel *_title, *_artist;
-    SGRGlyphButton *_add, *_more;
+    SGRGlyphButton *_refuse, *_add, *_more;   // _refuse: the DJ's X, as in the upright player (PlayerHeader.x)
     UIView *_controls;               // everything the lyrics take the place of
     SGRPlayerScrubber *_scrubber;
     SGRLyricLineView *_line;         // the one being sung, nil when it is switched off
@@ -218,6 +219,8 @@ static id<SPTPlayer> player(void) {
         SGRActivate(addControl());
         [screen readButtonsLater];
     }];
+    _refuse = [self button:@"xmark" size:kAddSize label:@"Not this song" in:view tap:^(SGRLandscapeLyricsController *screen) { SGVitrineDJRefuse(); }];
+    _refuse.hidden = YES;
     _more = [self button:@"ellipsis" size:kMoreSize label:@"More" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(spotifyControl(@"Context menu", &kMoreKey));
     }];
@@ -376,7 +379,9 @@ static id<SPTPlayer> player(void) {
     [self placeButton:_more x:end y:middle];
     [self placeButton:_add x:rtl ? end + kHeadGap : end - kHeadGap y:middle];
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
-    CGRect beside = (_add.hidden ? _more : _add).frame;
+    UIView *last = _add.hidden ? _more : _add;
+    [self placeButton:_refuse x:last.center.x + (rtl ? kHeadGap : -kHeadGap) y:middle];
+    CGRect beside = (_refuse.hidden ? last : _refuse).frame;
     CGFloat textLeft = rtl ? CGRectGetMaxX(beside) : left, textWidth = (rtl ? right : CGRectGetMinX(beside)) - textLeft;
     CGFloat textTop = round(middle - (titleHeight + artistHeight) / 2);
     _title.frame = CGRectMake(textLeft, textTop, textWidth, titleHeight);
@@ -529,6 +534,11 @@ static id<SPTPlayer> player(void) {
     [self holdField];
     [self showModes];
     [self readAdd];
+    BOOL refuses = SGVitrineDJCanRefuse();
+    if (_refuse.hidden == refuses) {
+        _refuse.hidden = !refuses;
+        [self.view setNeedsLayout];
+    }
     // A pause brings the buttons back and keeps them; playing again, from here or anywhere, starts the clock.
     if (state.isPaused) [self wake];
     else if (!_rest && !_alone) [self restartRest];
@@ -724,7 +734,7 @@ static id<SPTPlayer> player(void) {
 
 - (void)showButtons:(BOOL)shown {
     // Keeping the title (Player.h), the title and the artist stay over the lines.
-    NSArray<UIView *> *fading = @[_add, _more, _lyricsButton, _route, _routeName, _queue];
+    NSArray<UIView *> *fading = @[_refuse, _add, _more, _lyricsButton, _route, _routeName, _queue];
     if (SGRLyricsHideMode() != SGRLyricsHideControls) fading = [fading arrayByAddingObjectsFromArray:@[_title, _artist]];
     for (UIView *view in fading) view.alpha = shown ? 1 : 0;
     // Its own mark of whether there are lyrics to open, over the alpha just written.

@@ -54,6 +54,8 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Theme/SkinView.h"
 #import "Redesigned/Player/SGRLyricLine.h"
+#import "Core/SGLanguage.h"
+#import "Redesigned/Kit/SGRGlyph.h"
 
 void SGRHarnessPlayFrom(NSInteger ms);
 extern BOOL sgr_harnessStyled;   // stubs.m
@@ -63,6 +65,8 @@ void SGRHarnessNames(NSString *track, NSDictionary<NSString *, NSArray<SGKaraoke
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
 extern NSUInteger SGRHarnessDJMenus(void);
+NSUInteger SGRHarnessDJRefused(void);
+void SGRHarnessDJAsked(BOOL asked);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -243,6 +247,8 @@ static NSString *colorName(UIImage *image) {
 // The AI DJ's player has a header unit of its own, with the same row in it.
 @interface _TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController : UIViewController @end
 @implementation _TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController @end
+@interface _TtC19Endless_DJMusicImpl32DJMInformationUnitViewController : UIViewController @end
+@implementation _TtC19Endless_DJMusicImpl32DJMInformationUnitViewController @end
 
 @interface _TtC20NowPlaying_ModesImpl18FooterElementsUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl18FooterElementsUnit @end
@@ -742,7 +748,7 @@ static UIViewController *playerPage(void) {
 
     [self.window makeKeyAndVisible];
 
-    UIViewController *info = [_TtC20NowPlaying_ModesImpl23InformationElementsUnit new];
+    UIViewController *info = env[@"HARNESS_DJ"] ? [_TtC19Endless_DJMusicImpl32DJMInformationUnitViewController new] : [_TtC20NowPlaying_ModesImpl23InformationElementsUnit new];
     info.view = infoView;
     UIViewController *duration = [_TtC20NowPlaying_ModesImpl19DurationElementUnit new];
     duration.view = durationView;
@@ -807,6 +813,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
+    else if ([scenario() isEqualToString:@"refuse"]) [self runRefuseChecks];
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
@@ -2535,6 +2542,66 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
     after(3.5, ^{
         check(@"menu", SGRHarnessDJMenus() == 1, [NSString stringWithFormat:@"a tap at its lower edge opened the menu %lu times", (unsigned long)SGRHarnessDJMenus()]);
         NSLog(@"[harness] dj checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == (redesigned ? 9 : 8) ? @"PASS" : @"FAIL");
+    });
+}
+
+// The DJ's X in the title row (PlayerHeader.x), with HARNESS_DJ=1 and the long title of the harness, or a longer one in HARNESS_SONG.
+- (void)runRefuseChecks {
+    __block NSUInteger right = 0, checks = 0;
+    void (^check)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL ok, NSString *detail) {
+        checks++;
+        if (ok) right++;
+        NSLog(@"[harness] refuse %@: %@ -- %@", step, detail, ok ? @"ok" : @"WRONG");
+    };
+    UIWindow *window = self.window;
+    UIView *(^find)(NSString *) = ^UIView *(NSString *name) { return SGFirstView(window, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:name]; }); };
+    CGRect (^onScreen)(UIView *) = ^CGRect(UIView *view) { return [view convertRect:view.bounds toView:nil]; };
+    CGFloat (^middle)(UIView *) = ^CGFloat(UIView *view) { return CGRectGetMidX(onScreen(view)); };
+    UIView *add = find(@"Components.UI.AddToButton"), *title = find(@"now-playing-title-label");
+    BOOL mirrored = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    // From the title's end to `to`'s near edge.
+    CGFloat (^gap)(UIView *) = ^CGFloat(UIView *to) {
+        UIView *drawn = firstOfClass(title, @"SGMarqueeLabel");   // Spotify's own label keeps its width with the lyrics open
+        return mirrored ? CGRectGetMinX(onScreen(drawn)) - CGRectGetMaxX(onScreen(to)) : CGRectGetMinX(onScreen(to)) - CGRectGetMaxX(onScreen(drawn));
+    };
+    __block CGFloat wide = 0;
+    void (^stands)(NSString *) = ^(NSString *step) {
+        UIView *refuse = find(@"vitrine-player-refuse"), *more = find(@"vitrine-player-more");
+        SGRGlyphView *glyph = ((SGRGlyphButton *)refuse).glyph;
+        check(step, !refuse.hidden && fabs(fabs(middle(add) - middle(refuse)) - 48) < 0.6 && fabs(fabs(middle(more) - middle(add)) - 48) < 0.6 && (middle(refuse) < middle(add)) != mirrored && fabs(CGRectGetMidY(onScreen(refuse)) - CGRectGetMidY(onScreen(add))) < 0.6,
+              [NSString stringWithFormat:@"the X at %.1f, add at %.1f, the ⋯ at %.1f", middle(refuse), middle(add), middle(more)]);
+        check(step, gap(glyph) >= 8, [NSString stringWithFormat:@"the title ends %.1f before the X's glyph", gap(glyph)]);
+        CGPoint at = CGPointMake(middle(refuse), CGRectGetMidY(onScreen(refuse)));
+        BOOL takes = [window hitTest:at withEvent:nil] == refuse && [window hitTest:CGPointMake(at.x - 20, at.y - 20) withEvent:nil] == refuse && [window hitTest:CGPointMake(at.x + 20, at.y + 20) withEvent:nil] == refuse;
+        check(step, takes && [window hitTest:CGPointMake(middle(add), at.y) withEvent:nil] != refuse, @"44 pt to touch, and add keeps its own");
+    };
+    after(2, ^{
+        stands(@"closed");
+        UIView *refuse = find(@"vitrine-player-refuse");
+        check(@"voiceover", [refuse.accessibilityLabel isEqualToString:SGL(@"Not this song")] && (refuse.accessibilityTraits & UIAccessibilityTraitButton), refuse.accessibilityLabel);
+        wide = title.superview.bounds.size.width;
+        SGHarnessTap(window, CGPointMake(middle(refuse), CGRectGetMidY(onScreen(refuse))));
+    });
+    after(3.5, ^{
+        check(@"tap", SGRHarnessDJRefused() == 1, [NSString stringWithFormat:@"refused %lu times", (unsigned long)SGRHarnessDJRefused()]);
+        SGRPlayerToggleLyrics();
+    });
+    after(5.5, ^{
+        stands(@"lyrics open");
+        SGRPlayerToggleLyrics();
+    });
+    after(7.5, ^{
+        SGRHarnessDJAsked(YES);
+        [self playTrack:@"spotify:track:asked" image:imageURI(@"b")];
+    });
+    after(8, ^{
+        check(@"asked for", find(@"vitrine-player-refuse").hidden && fabs(title.superview.bounds.size.width - wide - 48) < 0.6, [NSString stringWithFormat:@"no X on a song the listener asked for, and the title has %.0f pt more", title.superview.bounds.size.width - wide]);
+        SGRHarnessDJAsked(NO);
+        [self playTrack:@"spotify:track:chosen" image:imageURI(@"c")];
+    });
+    after(8.5, ^{
+        stands(@"back");
+        NSLog(@"[harness] refuse checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 12 ? @"PASS" : @"FAIL");
     });
 }
 

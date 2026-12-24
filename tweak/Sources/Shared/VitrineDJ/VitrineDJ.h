@@ -57,6 +57,8 @@ NSString *SGDJWriter(void);
 NSString *SGVitrineDJReason(void);            // why the set that plays was picked, nil when that is not known
 NSArray<UIMenuElement *> *SGVitrineDJMenu(void);
 BOOL SGVitrineDJPlays(void);                  // whether the DJ plays
+BOOL SGVitrineDJCanRefuse(void);              // whether the song that plays is one the DJ chose
+void SGVitrineDJRefuse(void);                 // goes on to the next song, and the DJ does not pick this one again
 void SGVitrineDJReasonChanged(void);          // DJLabels.x shows it anew
 
 // The lines that the DJ said of its last sets, and what it says besides an introduction (SGDJVoice.m). Main queue.

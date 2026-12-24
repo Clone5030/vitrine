@@ -331,7 +331,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 #pragma mark - A search
 
 - (void)left:(NSString *)song at:(double)position {
-    if (_unheard) return;
+    if (_unheard || _now.refused) return;
     NSArray<NSString *> *songs = _set.songs;
     BOOL back = [songs containsObject:_now.song] && [songs indexOfObject:_now.song] < [songs indexOfObject:song];
     if (back || _ends || !_now.mine || _set.asked || position >= SGDJQuick || ![songs containsObject:song]) { [_quick removeAllObjects]; return; }

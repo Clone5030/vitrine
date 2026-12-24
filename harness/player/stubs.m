@@ -358,7 +358,7 @@ void SGRDJPlayerMenuWatch(UIView *button) {}
 // Shared/LyricsPiP.
 void SGLyricsPiPWatch(UIView *lyrics) { NSLog(@"harness: the Picture in Picture window is told of the lyrics in %@", lyrics.window.class); }
 // SGRPlainCheck.x.
-BOOL SGRPlainCheckOn(void) { return NO; }
+BOOL SGRPlainCheckOn(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_PLAIN"] != nil; }
 // ArtistBlock.m: the mock tracks have one artist each, which the landscape player reads from the track itself.
 NSString *const SGArtistName = @"name";
 NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
@@ -391,6 +391,13 @@ BOOL SGRBarCompactByDefault(UIWindow *window) { return YES; }
 static NSUInteger sg_djMenus;
 BOOL SGVitrineDJOn(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_DJ"] != nil; }
 BOOL SGVitrineDJPlays(void) { return SGVitrineDJOn(); }
+// The song is one that the DJ chose, but for HARNESS_ASKED=1 and until the harness says otherwise.
+static BOOL sg_djAsked;
+static NSUInteger sg_djRefused;
+BOOL SGVitrineDJCanRefuse(void) { return SGVitrineDJOn() && !sg_djAsked && !NSProcessInfo.processInfo.environment[@"HARNESS_ASKED"]; }
+void SGVitrineDJRefuse(void) { sg_djRefused++; }
+NSUInteger SGRHarnessDJRefused(void) { return sg_djRefused; }
+void SGRHarnessDJAsked(BOOL asked) { sg_djAsked = asked; }
 NSString *SGVitrineDJReason(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_REASON"]; }
 NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     sg_djMenus++;

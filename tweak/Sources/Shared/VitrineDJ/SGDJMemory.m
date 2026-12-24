@@ -81,6 +81,7 @@ NSArray<NSDictionary *> *SGDJKeptOf(NSArray<SGDJSet *> *sets) {
         NSMutableDictionary *one = [@{@"songs": set.songs, @"source": set.source.uri, @"kind": @(set.source.kind), @"asked": @(set.asked), @"began": @(set.began)} mutableCopy];
         if (set.tasters) one[@"tasters"] = @YES;
         one[@"seed"] = set.source.seed;
+        one[@"named"] = [set.source.named filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF IN %@", set.songs]];
         one[@"from"] = set.source.from;
         one[@"account"] = set.account;
         one[@"reason"] = set.reason;
@@ -97,6 +98,7 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
         set.source = [SGDJSource source:one[@"source"] kind:[one[@"kind"] integerValue]];
         set.source.seed = one[@"seed"];
         set.source.from = one[@"from"];
+        set.source.named = one[@"named"];
         set.songs = one[@"songs"];
         set.asked = [one[@"asked"] boolValue];
         set.tasters = [one[@"tasters"] boolValue];
@@ -146,6 +148,7 @@ SGDJSource *SGDJRequestIn(NSDictionary *kept) {
     request.seedName = kept[@"seedName"];
     request.following = kept[@"following"];
     request.ordered = [kept[@"ordered"] boolValue];
+    if (request.ordered) request.named = request.tracks;
     request.near = [kept[@"near"] boolValue];
     return request;
 }

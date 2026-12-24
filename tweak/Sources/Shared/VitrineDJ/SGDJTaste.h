@@ -56,7 +56,8 @@ enum { SGDJThoughtsMost = 30, SGDJTraitsMost = 6 };
 - (BOOL)leansAt:(double)now;   // whether it is for any, but for the hour
 // How much likelier the artist's radio is, 1 for one of whom nothing is known.
 - (double)drawTo:(NSString *)artist at:(double)now;
-@property (nonatomic, readonly) NSSet<NSString *> *hidden;   // the songs that the listener hid
+@property (nonatomic, readonly) NSSet<NSString *> *hidden;   // the songs that the listener hid or refused
+@property (nonatomic, readonly) NSArray<SGDJNote *> *hiddenNotes;   // what was written down of them, the newest first
 - (BOOL)hasPlayed:(NSString *)song;                          // the DJ has
 // Good finds: songs that the DJ brought as new ones and that played to their end. Each comes back twice at most, the first time after 5 days and
 // then after 14 more, but none that was not heard for 60 days. A skip ends it, and so does whatever shows that the listener knows the song by now: they liked, queued or played

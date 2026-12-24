@@ -101,6 +101,15 @@ static void (^forThisAccount(void (^does)(void)))(void) {
         nothing.color = SGGrey();
         [sections addObject:SGSection(@"You seem to like", @[nothing])];
     }
+    NSMutableArray<SGModRow *> *hidden = [NSMutableArray array];
+    for (SGDJNote *note in taste.hiddenNotes) {
+        // A line of an older version has no title.
+        SGModRow *row = SGActionRow(note.title ?: note.artistName ?: @"Unknown song", note.title ? note.artistName : nil, ^{ [page askSong:note]; });
+        row.actionStyle = SGActionStyleEdit;
+        row.subtitleTranslated = YES;
+        [hidden addObject:row];
+    }
+    if (hidden.count) [sections addObject:SGNotedSection(@"Songs the DJ no longer picks", hidden, @"You hid these songs or tapped the X on them. The DJ still plays one when you ask for the song or its album. Tap one to change it.")];
     if (taste) [sections addObject:SGSection(nil, @[SGEraseRow(@"Forget everything", nil, ^{ [page askAll]; })])];
     [self replaceSettingsSections:sections];
 }
@@ -137,6 +146,15 @@ static void (^forThisAccount(void (^does)(void)))(void) {
         if (word != now) add(titleOf(subject, word), UIAlertActionStyleDefault, ^{ SGDJTell(subject, name, word); });
     }
     if (!now) add(@"Forget this", UIAlertActionStyleDestructive, ^{ SGDJForget(subject); });
+    [self show:sheet];
+}
+
+- (void)askSong:(SGDJNote *)note {
+    NSString *name = note.title ?: note.artistName ?: SGL(@"Unknown song"), *again = @"Let the DJ pick it again";
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:name message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak SGDJLearned *page = self;
+    void (^back)(void) = forThisAccount(^{ SGDJTakeBack(note.song, ^{ [page done:name word:again]; }); });
+    [sheet addAction:[UIAlertAction actionWithTitle:SGL(again) style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { back(); }]];
     [self show:sheet];
 }
 

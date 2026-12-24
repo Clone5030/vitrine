@@ -2,13 +2,15 @@
 #import "Core/SGCore.h"
 #import "PlayerQueue.h"
 #import "SGDJLearning.h"
+#import "SGDJMemory.h"
 
 NSString *SGDJLearningFolder;
 static BOOL sBegun;
 static NSString *sAccount;                               // whose the rest is, nil while none is known
 static SGDJNotebook *sHistory;
 static SGDJTaste *sTaste;
-static NSMutableArray<SGDJNote *> *sSince;               // written down while the file was read
+static NSMutableArray<SGDJNote *> *sSince;               // written down while the file is read, nil when it is not
+static NSUInteger sReads;                                // only the last one started counts
 static NSMutableArray<dispatch_block_t> *sReady;
 static NSString *sOutput;
 
@@ -55,6 +57,26 @@ static void readOutput(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ sOutput = output; });
 }
 
+static void readHistory(void) {
+    SGDJTaste *before = sTaste;
+    NSUInteger number = ++sReads;
+    sSince = [NSMutableArray array];
+    NSDictionary *own = SGDJOwn();
+    [sHistory read:^id(NSArray<SGDJNote *> *notes) {
+        SGLog(@"vitrine dj: learned from %lu lines", (unsigned long)notes.count);
+        return made(own, notes);
+    } then:^(SGDJTaste *taste) {
+        if (number != sReads) return;           // another account since, or another song was taken back
+        if (sTaste == before) sTaste = taste;   // else all of it was forgotten meanwhile
+        sTaste.told = SGDJTold();               // the listener can have told it more meanwhile
+        for (SGDJNote *note in sSince) [sTaste take:note];
+        sSince = nil;
+        NSArray<dispatch_block_t> *waiting = sReady;
+        sReady = nil;
+        for (dispatch_block_t one in waiting) one();
+    }];
+}
+
 void SGDJLearningTurns(void) {
     NSString *account = SGDJAccount();
     if (!sBegun || account == sAccount || [account isEqualToString:sAccount]) return;
@@ -62,25 +84,12 @@ void SGDJLearningTurns(void) {
     sHistory = nil;   // what it was still told to write is written
     sTaste = nil;
     sSince = nil;
+    sReads++;
     if (!account) return;
     adopt();
     NSString *folder = SGDJLearningFolder ?: [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Vitrine"];
-    SGDJNotebook *history = sHistory = [[SGDJNotebook alloc] initWithPath:[folder stringByAppendingPathComponent:[NSString stringWithFormat:@"DJ-%@.tsv", account]]];
-    sSince = [NSMutableArray array];
-    NSDictionary *own = SGDJOwn();
-    [history read:^id(NSArray<SGDJNote *> *notes) {
-        SGLog(@"vitrine dj: learned from %lu lines", (unsigned long)notes.count);
-        return made(own, notes);
-    } then:^(SGDJTaste *taste) {
-        if (history != sHistory) return;   // another account since
-        if (!sTaste) sTaste = taste;       // else all of it was forgotten meanwhile
-        sTaste.told = SGDJTold();          // the listener can have told it more meanwhile
-        for (SGDJNote *note in sSince) [sTaste take:note];
-        sSince = nil;
-        NSArray<dispatch_block_t> *waiting = sReady;
-        sReady = nil;
-        for (dispatch_block_t one in waiting) one();
-    }];
+    sHistory = [[SGDJNotebook alloc] initWithPath:[folder stringByAppendingPathComponent:[NSString stringWithFormat:@"DJ-%@.tsv", account]]];
+    readHistory();
 }
 
 void SGDJLearningBegin(void (^ready)(void)) {
@@ -92,6 +101,11 @@ void SGDJLearningBegin(void (^ready)(void)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ readOutput(); });
     // On the thread that posts it, which is not the main one.
     [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionRouteChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { readOutput(); }];
+}
+
+BOOL SGDJLearnsNow(void) {
+    NSTimeZone *zone = NSTimeZone.localTimeZone;
+    return sHistory && SGEnabled(SGKeyVitrineDJLearns) && !SGDJNightEnds(SGDJNightsAt(SGDJKept()[@"nights"], NSDate.date.timeIntervalSince1970, zone, NO), zone);
 }
 
 void SGDJLearn(SGDJNote *note) {
@@ -116,6 +130,15 @@ void SGDJForget(NSString *subject) {
     SGDJKeepOwn(@{@"forgot": forgot});
     [sTaste forget:subject at:now];
     SGDJTell(subject, nil, SGDJWordNone);
+    if (sSince) readHistory();   // the scores that are being made do not know of it
+}
+
+// What a song taught cannot be taken off the scores, on which each later one rests. They are made again without it.
+void SGDJTakeBack(NSString *song, void (^done)(void)) {
+    if (!sHistory) return;
+    [sHistory takeBack:song];
+    if (done) [sReady = sReady ?: [NSMutableArray array] addObject:done];
+    readHistory();
 }
 
 // The account's own, and no other's. The songs played lately stay known, or they would all come again.

@@ -269,8 +269,10 @@ static BOOL sStuck, sLoading;                    // whether songs that begin do 
 static BOOL sOver;                              // with the session at its end
 static int sTold;                               // how often the listener was told
 static double loadsAt(double at) { return sStuck ? INFINITY : at; }
+static BOOL sRefuses;   // each song is left with the X
 static SGDJNow *nowPlaying(void) {
     SGDJNow *now = [SGDJNow new];
+    now.refused = sRefuses;
     now.song = sSong; now.context = sContext; now.mine = [sContext hasPrefix:@"dj"];
     now.queued = sByHand; now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
     now.loads = sLoading = sPlays && !sPaused && sNow < sLoads;
@@ -829,6 +831,8 @@ static void checkSearch(void) {
     skip(); live(2); from = sNow; skip(); live(8);
     CHECK(!sShow.playing.tasters && [sSong isEqualToString:sShow.playing.songs[0]] && spokenSince(from) > 0, "it is introduced again");
 
+    started(); sRefuses = YES; skips(4, 3); sRefuses = NO;
+    CHECK(!sShow.searching && sPlayed == 1, "four songs refused with the X are none, and the set goes on");
     started(); skips(2, 12); skips(1, 3);
     CHECK(!sShow.searching, "three skips in half a minute are none");
     started(); live(16); skips(3, 16);

@@ -337,6 +337,9 @@ static CGFloat roomIn(UIView *info, CGFloat shift) {
         CGFloat x = left ? CGRectGetMaxX(frame) : CGRectGetMinX(frame);
         if (left ? x < start && x > limit : x > start && x < limit) limit = x;
     }
+    // The DJ's X is in a spacing after the title (PlayerHeader.x).
+    CGFloat own = [(UIStackView *)row customSpacingAfterView:title];
+    if (own != UIStackViewSpacingUseDefault) limit += left ? own : -own;
     return (left ? start + shift - limit : limit - start - shift) - kTitleGap;
 }
 

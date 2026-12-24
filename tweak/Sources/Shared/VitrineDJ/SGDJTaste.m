@@ -75,7 +75,8 @@ enum { kThoughtSongs = 5, kAlone = 3 };
     NSMutableDictionary<NSString *, NSNumber *> *_forgot;
     SGDJScore *_overall;
     NSMutableDictionary<NSString *, SGDJScore *> *_scores;   // by subject
-    NSMutableSet<NSString *> *_hidden, *_played;
+    NSMutableDictionary<NSString *, SGDJNote *> *_hidden;      // by song
+    NSMutableSet<NSString *> *_played;
     NSMutableDictionary<NSString *, NSNumber *> *_finds;       // when a good find ended last
     NSMutableSet<NSString *> *_returned;                       // those that came back once
     NSMutableSet<NSString *> *_met;                            // every song that something was written down of
@@ -90,7 +91,7 @@ enum { kThoughtSongs = 5, kAlone = 3 };
     _forgot = [NSMutableDictionary dictionaryWithDictionary:forgot];
     _overall = [SGDJScore start:0.3 deviation:0.7 days:90];
     _scores = [NSMutableDictionary dictionary];
-    _hidden = [NSMutableSet set];
+    _hidden = [NSMutableDictionary dictionary];
     _played = [NSMutableSet set];
     _finds = [NSMutableDictionary dictionary];
     _returned = [NSMutableSet set];
@@ -99,7 +100,10 @@ enum { kThoughtSongs = 5, kAlone = 3 };
     return self;
 }
 
-- (NSSet<NSString *> *)hidden { return _hidden; }
+- (NSSet<NSString *> *)hidden { return [NSSet setWithArray:_hidden.allKeys]; }
+- (NSArray<SGDJNote *> *)hiddenNotes {
+    return [_hidden.allValues sortedArrayUsingComparator:^NSComparisonResult(SGDJNote *a, SGDJNote *b) { return [@(b.at) compare:@(a.at)] ?: [a.song compare:b.song]; }];
+}
 - (void)forget:(NSString *)subject at:(double)now {
     _scores[subject] = nil;
     if (SGDJIsTrait(subject)) _scores[lateOf(subject)] = nil;   // the page shows one for both
@@ -241,11 +245,12 @@ static void learn(BOOL heard, double weight, NSArray<SGDJScore *> *scores, NSArr
         case SGDJNoteAdded: [self save:note up:YES counts:YES]; return;
         case SGDJNoteUnliked: [self save:note up:NO counts:YES]; return;
         case SGDJNoteHidden:
-            [_hidden addObject:note.song];
+            if (_hidden[note.song]) return;   // one tap can come as two calls of Spotify's
+            _hidden[note.song] = note;
             [self save:note up:NO counts:NO];
             return;
         case SGDJNoteUnhidden:
-            [_hidden removeObject:note.song];
+            [_hidden removeObjectForKey:note.song];
             [self save:note up:YES counts:NO];
             return;
         case SGDJNoteQueued:

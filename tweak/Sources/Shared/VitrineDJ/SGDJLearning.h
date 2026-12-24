@@ -11,11 +11,14 @@ void SGDJLearningBegin(void (^ready)(void));   // `ready` may be nil, and runs a
 void SGDJLearningTurns(void);                  // another account may be signed in, or none
 SGDJTaste *SGDJTasteNow(void);                 // nil until the file was read
 NSString *SGDJOutput(void);                    // where the sound goes, as AVAudioSession's port type
+BOOL SGDJLearnsNow(void);                      // the switch is on, an account is known, and it is no night of "Not me tonight"
 // Writes it down and learns from it, unless the switch is off.
 void SGDJLearn(SGDJNote *note);
 NSDictionary<NSString *, NSDictionary *> *SGDJTold(void);   // as SGDJToldAlso has it
 void SGDJTell(NSString *subject, NSString *name, SGDJWord word);
 void SGDJForget(NSString *subject);            // what was learned and what was said
+// That the song was hidden or refused, with all that this taught. `done` runs when the DJ can pick it again.
+void SGDJTakeBack(NSString *song, void (^done)(void));
 void SGDJForgetAll(void);
 void SGDJLearningFlush(void);
 extern NSString *SGDJLearningFolder;           // where the files are, nil for Vitrine's own folder
