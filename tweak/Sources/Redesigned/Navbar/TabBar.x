@@ -71,23 +71,84 @@ static void syncBar(UIView *stockBar);
 
 #pragma mark - reading Spotify's items
 
-// The SPTEncoreIcon an icon view was built with. Encore keeps it in a Swift ivar with no getter.
+// Apple-style icons: the SF Symbols that stand in for Spotify's Encore glyphs, by glyph name. The second name is
+// the selected tab's filled symbol, where the symbol has one. A glyph that is not here stays Spotify's.
+static NSDictionary<NSString *, NSArray<NSString *> *> *appleTable(void) {
+    static NSDictionary<NSString *, NSArray<NSString *> *> *table;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        table = @{
+            @"home": @[@"house", @"house.fill"],
+            @"search": @[@"magnifyingglass"],
+            @"collection": @[@"square.stack", @"square.stack.fill"],
+            @"plus": @[@"plus"],
+            @"spotifyLogo": @[@"crown", @"crown.fill"],
+        };
+    });
+    return table;
+}
+
+static char kGlyphNameKey, kFilledKey;   // on an SPTEncoreIcon of the table: its name there (iconName), its filled one
+
+// The Swift Encore.Icon a view or an SPTEncoreIcon keeps in its ivar "icon".
+static void *encoreIconKept(id object) {
+    Ivar ivar = class_getInstanceVariable(object_getClass(object), "icon");
+    ptrdiff_t offset = ivar ? ivar_getOffset(ivar) : -1;
+    if (offset < 0 || (size_t)offset + sizeof(void *) > class_getInstanceSize(object_getClass(object))) return NULL;
+    return *(void **)((uint8_t *)(__bridge void *)object + offset);
+}
+
+// The SPTEncoreIcon of one of the table's glyphs, by the Encore.Icon it wraps, which has no name Objective-C can ask
+// for: +[SPTEncoreIcon home] and the rest wrap the same Encore.Icon objects, one per glyph. The item's accessibility
+// identifier is no use for this: Spotify builds it from the localized title. Nil for a glyph that is not in the table.
+// An outline one keeps its filled one under kFilledKey: its own -active wraps a new Encore.Icon each time, which this
+// table cannot know.
+static id wrappedIcon(void *shown) {
+    // Read once, as the bar asks on every pass. The wrappers are kept, so no other object gets these addresses.
+    static NSMutableDictionary<NSValue *, id> *wrappers;
+    if (!wrappers) {
+        wrappers = [NSMutableDictionary dictionary];
+        Class wrapperClass = NSClassFromString(@"SPTEncoreIcon");
+        id (^named)(NSString *) = ^id(NSString *name) {
+            SEL selector = NSSelectorFromString(name);
+            id wrapper = [wrapperClass respondsToSelector:selector] ? ((id (*)(id, SEL))objc_msgSend)(wrapperClass, selector) : nil;
+            void *kept = [wrapper isKindOfClass:wrapperClass] ? encoreIconKept(wrapper) : NULL;
+            if (!kept) return nil;
+            objc_setAssociatedObject(wrapper, &kGlyphNameKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            wrappers[[NSValue valueWithPointer:kept]] = wrapper;
+            return wrapper;
+        };
+        for (NSString *glyph in appleTable()) {
+            id outline = named(glyph), filled = named([glyph stringByAppendingString:@"Active"]);
+            if (outline && filled) objc_setAssociatedObject(outline, &kFilledKey, filled, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    return shown ? wrappers[[NSValue valueWithPointer:shown]] : nil;
+}
+
+// The SPTEncoreIcon an icon view shows. Encore keeps it in an ivar with no getter, on 9.1.78 and later as a Swift
+// Encore.Icon. The capsule bar learns those glyphs from Spotify's live views instead (TabBarLegacy.x).
 static id encoreIconOf(UIView *view) {
     Ivar ivar = class_getInstanceVariable(view.class, "icon");
     const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
-    return type && type[0] == '@' ? object_getIvar(view, ivar) : nil;
+    if (type && type[0] == '@') return object_getIvar(view, ivar);
+    return ivar && !SGRLegacyTabBarOn() ? wrappedIcon(encoreIconKept(view)) : nil;
 }
 
 // An SPTEncoreIcon's name, which is what tells two icons apart: Spotify may hand a view a new instance of the
-// same glyph. Nil for an icon that does not say.
+// same glyph. Nil for an icon that is not known by name.
 static NSString *iconName(id icon) {
-    id name = [icon respondsToSelector:@selector(name)] ? [icon name] : nil;
+    // 9.1.90 writes "Plus" for +plus, so the table's own name goes first.
+    id name = icon ? objc_getAssociatedObject(icon, &kGlyphNameKey) : nil;
+    if (!name && [icon respondsToSelector:@selector(name)]) name = [icon name];
     return [name isKindOfClass:NSString.class] ? name : nil;
 }
 
 // The filled variant of a tab's SPTEncoreIcon (-active, which fillBar's log prints), when it has one. A filled
 // icon has none: its -active is itself, or the same glyph again.
 static id activeVariantOf(id icon) {
+    NSString *known = icon ? objc_getAssociatedObject(icon, &kGlyphNameKey) : nil;
+    if (known) return [known hasSuffix:@"Active"] ? nil : objc_getAssociatedObject(icon, &kFilledKey);
     SEL selector = NSSelectorFromString(@"active");
     if (!icon || ![icon respondsToSelector:selector]) return nil;
     id variant = ((id (*)(id, SEL))objc_msgSend)(icon, selector);
@@ -111,66 +172,14 @@ static UIImage *symbolGlyph(NSString *name) {
     return image;
 }
 
-// Apple-style icons: the SF Symbols that stand in for Spotify's Encore glyphs, by glyph name. The second name is
-// the selected tab's filled symbol, where the symbol has one. A glyph that is not here stays Spotify's.
-static NSDictionary<NSString *, NSArray<NSString *> *> *appleTable(void) {
-    static NSDictionary<NSString *, NSArray<NSString *> *> *table;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        table = @{
-            @"home": @[@"house", @"house.fill"],
-            @"search": @[@"magnifyingglass"],
-            @"collection": @[@"square.stack", @"square.stack.fill"],
-            @"plus": @[@"plus"],
-            @"spotifyLogo": @[@"crown", @"crown.fill"],
-        };
-    });
-    return table;
-}
-
-// The table's glyph an icon view shows. 9.1.78 and 9.2.4 keep the view's icon as a Swift Encore.Icon, which has no
-// name Objective-C can ask for (encoreIconOf gives nil there), so it is told by identity: +[SPTEncoreIcon home] and
-// the rest wrap the same Encore.Icon objects, one per glyph. The item's accessibility identifier is no use for
-// this: Spotify builds it from the localized title.
-static NSString *appleGlyphOf(UIView *live, id icon) {
-    NSString *name = iconName(icon);
-    if (name) return [name hasSuffix:@"Active"] ? [name substringToIndex:name.length - 6] : name;
-    Class wrapperClass = NSClassFromString(@"SPTEncoreIcon");
-    Ivar held = live ? class_getInstanceVariable(live.class, "icon") : NULL;
-    ptrdiff_t heldOffset = held ? ivar_getOffset(held) : -1;
-    void *shown = (held && heldOffset >= 0 && (size_t)heldOffset + sizeof(void *) <= class_getInstanceSize(live.class))
-        ? *(void **)((uint8_t *)(__bridge void *)live + heldOffset)
-        : NULL;
-    if (!shown || !wrapperClass) return nil;
-    unsigned int count = 0;
-    Ivar *ivars = class_copyIvarList(wrapperClass, &count);
-    NSString *found = nil;
-    for (NSString *glyph in appleTable()) {
-        for (NSString *variant in @[glyph, [glyph stringByAppendingString:@"Active"]]) {
-            SEL selector = NSSelectorFromString(variant);
-            if (![wrapperClass respondsToSelector:selector]) continue;
-            id wrapper = ((id (*)(id, SEL))objc_msgSend)(wrapperClass, selector);
-            if (![wrapper isKindOfClass:wrapperClass]) continue;
-            size_t wrapperSize = class_getInstanceSize(wrapperClass);
-            for (unsigned int i = 0; i < count && !found; i++) {
-                ptrdiff_t offset = ivar_getOffset(ivars[i]);
-                if (offset < 0 || (size_t)offset + sizeof(void *) > wrapperSize) continue;
-                if (*(void **)((uint8_t *)(__bridge void *)wrapper + offset) == shown) found = glyph;
-            }
-        }
-        if (found) break;
-    }
-    free(ivars);
-    return found;
-}
-
 // Only for a tab of Spotify's own, whose item carries an identifier that starts "TabBar.Item." in every language:
 // a tab the user added keeps the icon picked for it, the same glyph or not.
 static NSArray<NSString *> *appleSymbols(UIView *live, id icon) {
     UIView *item = live;
     while (item && ![item.accessibilityIdentifier hasPrefix:@"TabBar.Item."]) item = item.superview;
     if (!item) return nil;
-    NSString *glyph = appleGlyphOf(live, icon);
+    NSString *glyph = iconName(icon);
+    if ([glyph hasSuffix:@"Active"]) glyph = [glyph substringToIndex:glyph.length - 6];
     return glyph ? appleTable()[glyph] : nil;
 }
 
@@ -390,6 +399,21 @@ static BOOL isLitCopy(UIView *view, UIView *host) {
     return NO;
 }
 
+// The bar's tab buttons in the order of its items. None while UIKit has yet to make one for each.
+static NSArray<UIView *> *buttonsOf(UITabBar *bar) {
+    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
+    SGForEachView(bar, ^(UIView *v) {
+        if (isTabButton(v) && !isLitCopy(v, bar)) [buttons addObject:v];
+    });
+    if (buttons.count != bar.items.count) return nil;
+    BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    [buttons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        NSComparisonResult order = [@(SGFrameIn(a, bar).origin.x) compare:@(SGFrameIn(b, bar).origin.x)];
+        return rtl ? -order : order;
+    }];
+    return buttons;
+}
+
 // Spotify repaints its labels a moment after a tap; a tap it did not take snaps the selection back.
 static void syncBarSoon(UIView *stockBar) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -555,24 +579,18 @@ static void syncBarSoon(UIView *stockBar) {
     syncBarSoon(self.stockBar);
 }
 
-// UIKit's item views are private, so the item under a touch is the one whose title label or glyph is
-// nearest. With the labels hidden only the glyph is left; UIKit shows the item's own image instance.
+// UIKit's item views are private, so the item under a touch is the one whose button is nearest. Never told by its
+// glyph or title: two tabs of the user's own may have the same.
 - (UITabBarItem *)itemAt:(CGPoint)point {
-    __block UITabBarItem *nearest = nil;
-    __block CGFloat best = CGFLOAT_MAX;
-    SGForEachView(self, ^(UIView *v) {
-        BOOL label = [v isKindOfClass:UILabel.class], glyph = [v isKindOfClass:UIImageView.class];
-        if ((!label && !glyph) || v.bounds.size.width < 1) return;
-        CGFloat distance = fabs([v convertPoint:CGPointMake(CGRectGetMidX(v.bounds), 0) toView:self].x - point.x);
-        if (distance >= best) return;
-        for (UITabBarItem *item in self.items) {
-            UIImage *image = glyph ? ((UIImageView *)v).image : nil;
-            if (label ? ![((UILabel *)v).text isEqualToString:item.title] : !image || (image != item.image && image != item.selectedImage)) continue;
-            best = distance;
-            nearest = item;
-            break;
-        }
-    });
+    UITabBarItem *nearest = nil;
+    CGFloat best = CGFLOAT_MAX;
+    NSArray<UIView *> *buttons = buttonsOf(self);
+    for (NSUInteger i = 0; i < buttons.count; i++) {
+        CGFloat distance = fabs(CGRectGetMidX(SGFrameIn(buttons[i], self)) - point.x);
+        if (distance >= best) continue;
+        best = distance;
+        nearest = self.items[i];
+    }
     return nearest;
 }
 
@@ -714,16 +732,8 @@ static void speakTaps(SGRSystemTabBar *bar) {
     static BOOL spoke;
     if (!spoke && !SGTapAnySet()) return;
     spoke = YES;
-    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
-    SGForEachView(bar, ^(UIView *v) {
-        if (isTabButton(v) && !isLitCopy(v, bar)) [buttons addObject:v];
-    });
+    NSArray<UIView *> *buttons = buttonsOf(bar);
     if (buttons.count != bar.sources.count) return;
-    BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    [buttons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
-        NSComparisonResult order = [@(SGFrameIn(a, bar).origin.x) compare:@(SGFrameIn(b, bar).origin.x)];
-        return rtl ? -order : order;
-    }];
     [buttons enumerateObjectsUsingBlock:^(UIView *button, NSUInteger i, BOOL *stop) { SGTapSpeak(button, SGBarTabID(bar.sources[i])); }];
 }
 
@@ -1025,7 +1035,10 @@ static void syncBarCore(UIView *stockBar, NSArray<UIView *> *sources, UIView *ac
     // One row with the card while the app is on its side (TabBarMinimize.x), from the bar's first pass there.
     static BOOL wasSideways;
     BOOL sideways = SGRSideways(stockBar.window);
-    if (sideways != wasSideways) sg_minimized = sg_minimizedTarget = wasSideways = sideways;
+    if (sideways != wasSideways) {
+        sg_minimized = sg_minimizedTarget = wasSideways = sideways;
+        sg_keepApart = NO;   // an expand cut short by the turn no longer lets go of it itself
+    }
     if (input) sg_minimized = sg_minimizedTarget = NO;
     if (SGHidden(SGRKeyBottomSearch) && active && !SGRIsSearchTab(active)) sg_lastNonSearchTab = active;
 

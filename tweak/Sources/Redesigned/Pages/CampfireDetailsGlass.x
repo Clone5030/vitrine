@@ -2,6 +2,7 @@
 // action is Settings (not an ellipsis). Mirror that real action with a gear.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Pages.h"
 
 static char kSettings, kEdit, kAddMember;
@@ -16,10 +17,10 @@ static void glassDetails(UIViewController *page) {
         SGRPinnedTrailing(root, &kSettings, settings, 0, [UIImage systemImageNamed:@"gearshape"]);
 
     SGForEachView(root, ^(UIView *v) {
-        if ([v.accessibilityLabel isEqualToString:@"Edit"] &&
-            [v.accessibilityIdentifier isEqualToString:@"Encore.Button.Secondary"])
+        if ([v.accessibilityIdentifier isEqualToString:@"Encore.Button.Secondary"] &&
+            SGSpotifySays(v.accessibilityLabel, @"Edit"))
             SGRGlassEncoreButton(v, &kEdit, NO);
-        if (![v.accessibilityLabel isEqualToString:@"Manage people"]) return;
+        if (!SGSpotifySays(v.accessibilityLabel, @"Manage people")) return;
         UIView *plus = SGRChildNamed(v, @"FacepileIconView");
         if (plus && plus.bounds.size.width > 1) {
             SGRGlassInside(plus, &kAddMember, plus.bounds.size.width);

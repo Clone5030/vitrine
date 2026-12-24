@@ -15,6 +15,33 @@ id SGSpotifyStrings(NSString *name) {
     return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
 }
 
+NSSet<NSString *> *SGSpotifyWords(NSString *english) {
+    static NSMutableDictionary<NSString *, NSSet<NSString *> *> *known;
+    static NSCache<NSString *, NSArray *> *tables;   // a few words are asked for together, and the tables are large
+    if (!known) {
+        known = [NSMutableDictionary dictionary];
+        tables = [NSCache new];
+    }
+    if (known[english]) return known[english];
+    NSArray *(^table)(NSString *) = ^NSArray *(NSString *language) {
+        NSArray *strings = [tables objectForKey:language] ?: SGSpotifyStrings(language);
+        if (![strings isKindOfClass:NSArray.class]) return nil;
+        [tables setObject:strings forKey:language];
+        return strings;
+    };
+    NSMutableSet<NSString *> *words = [NSMutableSet setWithObject:english];
+    NSString *language = NSBundle.mainBundle.preferredLocalizations.firstObject ?: @"en";
+    NSArray *own = [language isEqualToString:@"en"] ? nil : table(language);
+    if (own) [table(@"en") enumerateObjectsUsingBlock:^(id text, NSUInteger i, BOOL *stop) {
+        if (i < own.count && [text isEqual:english] && [own[i] isKindOfClass:NSString.class]) [words addObject:own[i]];
+    }];
+    return known[english] = words;
+}
+
+BOOL SGSpotifySays(NSString *shown, NSString *english) {
+    return shown.length && ([shown isEqualToString:english] || [SGSpotifyWords(english) containsObject:shown]);
+}
+
 // Where the tabs' names stand in a table: "NavigationUI_TabBarItemsImpl:sNavTitleHome" and its like.
 static NSDictionary<NSNumber *, NSString *> *tabPlaces(void) {
     NSArray<NSString *> *keys = SGSpotifyStrings(@"KEYS");

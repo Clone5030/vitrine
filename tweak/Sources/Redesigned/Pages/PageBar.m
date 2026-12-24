@@ -49,9 +49,10 @@ static const CGFloat kCorner = 16, kGap = 8;
 // back button is no such item: it is a direct subview of the content view.
 static UIView *stackIn(UIView *content, BOOL leading) {
     CGFloat middle = content.bounds.size.width / 2;
+    BOOL left = leading != SGRRightToLeft(content);
     for (UIView *sub in content.subviews) {
         if (!SGClassIs(sub.class, @"_UIButtonBarStackView")) continue;
-        if ((CGRectGetMidX(sub.frame) < middle) == leading) return sub;
+        if ((CGRectGetMidX(sub.frame) < middle) == left) return sub;
     }
     return nil;
 }

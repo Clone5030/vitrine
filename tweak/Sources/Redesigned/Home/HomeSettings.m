@@ -34,16 +34,18 @@ UIViewController *SGRHomeSettingsPage(void) {
     for (NSString *identity in shelves) [rows addObject:SGShownRow(identity, nil, SGRHomeShelfHideKey(identity))];
     if (!rows.count) [rows addObject:SGStatRow(@"None seen yet", ^NSString *{ return @""; })];
 
+    NSMutableArray<SGModRow *> *onHome = [NSMutableArray arrayWithObjects:playing, SGShownRow(@"Shortcuts", nil, SGRKeyHomeHideShortcuts), nil];
+    // The title keeps its place with iOS 26's own edge effect (keepTitle, HomeHeader.x).
+    if (SGRedesignAvailable()) [onHome addObject:SGOptionRow(@"Title stays on scroll", @"The title, the avatar and the pill stay at the top as Home scrolls under them", SGRKeyHomeKeepTitle)];
+    [onHome addObjectsFromArray:@[
+        SGOptionRow(@"Song suggestions", @"Spotify's carousel of songs to try, when Home offers one", SGRKeyHomeSongSuggestions),
+        SGOptionRow(@"Video and playlist previews", @"The cards that play as Home scrolls", SGRKeyHomePreviews),
+    ]];
+
     return [[SGModPage alloc] initWithTitle:@"Home" intro:SGRestartNote sections:@[
         SGNotedSection(nil, @[look, glass, topPicks, from, colour, heading],
                        @"A shelf Home does not show today leaves Top picks off until it is back."),
-        SGSection(@"On Home", @[
-            playing,
-            SGShownRow(@"Shortcuts", nil, SGRKeyHomeHideShortcuts),
-            SGOptionRow(@"Title stays on scroll", @"The title, the avatar and the pill stay at the top as Home scrolls under them", SGRKeyHomeKeepTitle),
-            SGOptionRow(@"Song suggestions", @"Spotify's carousel of songs to try, when Home offers one", SGRKeyHomeSongSuggestions),
-            SGOptionRow(@"Video and playlist previews", @"The cards that play as Home scrolls", SGRKeyHomePreviews),
-        ]),
+        SGSection(@"On Home", onHome),
         SGNotedSection(@"Shelves", rows, @"The shelves Home has shown in the last 30 days. A shelf is known by its heading, so one "
                                          @"Spotify names differently in another language is listed again."),
     ] footer:nil];

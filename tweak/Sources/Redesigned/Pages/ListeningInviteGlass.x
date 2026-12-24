@@ -3,6 +3,7 @@
 // common cell pass to the specific InviteCarouselItemElement before touching it.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 
 static char kInviteGlass, kInvitePlus;
 
@@ -13,9 +14,9 @@ static void dressInvite(UIView *host) {
     // The cell and the generic ElementView have different immediate children.
     // Search only their small subtree for the named 72pt Invite Friends item.
     UIView *button = SGFirstView(host, ^BOOL(UIView *v) {
-        return [v.accessibilityLabel isEqualToString:@"Invite Friends"] && [v isMemberOfClass:UIView.class] &&
+        return [v isMemberOfClass:UIView.class] &&
                v.bounds.size.width >= 70 && v.bounds.size.width <= 74 && v.bounds.size.height >= 75 &&
-               v.bounds.size.height <= 83;
+               v.bounds.size.height <= 83 && SGSpotifySays(v.accessibilityLabel, @"Invite Friends");
     });
     UIView *disc = nil;
     for (UIView *v in button.subviews) {
@@ -37,7 +38,7 @@ static void dressInvite(UIView *host) {
     }
     for (UIView *sub in button.subviews) {
         if (!SGClassIs(sub.class, @"SPTEncoreLabel") ||
-            ![sub.accessibilityLabel isEqualToString:@"Invite Friends"]) continue;
+            !SGSpotifySays(sub.accessibilityLabel, @"Invite Friends")) continue;
         if (fabs(sub.frame.origin.y - 68) > 0.5) {
             CGRect frame = sub.frame;
             frame.origin.y = 68;

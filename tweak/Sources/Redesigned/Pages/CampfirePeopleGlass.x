@@ -2,6 +2,7 @@
 // holds a separate 48pt grey icon. Keep the row's existing tap handling.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Pages.h"
 
 static char kInviteRow, kInvitePlus;
@@ -14,7 +15,7 @@ static void peopleGlass(UIViewController *c) {
     if (!row || !row.accessibilityLabel || ![row.accessibilityLabel containsString:@"Invite"]) {
         // The row often has no accessibility label; identify its visible text.
         BOOL invited = SGFirstView(row, ^BOOL(UIView *v) {
-            return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:@"Invite people"];
+            return [v isKindOfClass:UILabel.class] && SGSpotifySays(((UILabel *)v).text, @"Invite people");
         }) != nil;
         if (!invited) return;
     }

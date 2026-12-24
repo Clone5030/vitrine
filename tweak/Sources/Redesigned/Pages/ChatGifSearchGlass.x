@@ -2,6 +2,7 @@
 // button is embedded in the same UITextField, not a trailing Cancel control.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 
 static char kGifField, kGifClear;
 
@@ -15,8 +16,8 @@ static void glassGifSearch(UIView *view) {
     SGRHoldClear(field);
     __block UIView *clear = nil;
     SGForEachView(field, ^(UIView *v) {
-        if ([v.accessibilityLabel isEqualToString:@"Clear search text"] &&
-            [v.accessibilityIdentifier isEqualToString:@"Encore.Button.Tertiary"]) clear = v;
+        if ([v.accessibilityIdentifier isEqualToString:@"Encore.Button.Tertiary"] &&
+            SGSpotifySays(v.accessibilityLabel, @"Clear search text")) clear = v;
     });
     if (clear && clear.bounds.size.width > 1 && !clear.hidden) {
         SGRUnclipUpTo(clear, ^BOOL(UIView *v) { return v == view; });

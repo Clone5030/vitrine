@@ -3,6 +3,7 @@
 // the searchable field and actions without changing their event targets.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Pages.h"
 
 static char kShareSearch, kShareRow, kShareInvite, kGroupName, kCancel;
@@ -62,12 +63,12 @@ static void glassNamedActions(UIView *root) {
         if (!name.length) return;
         NSString *lower = [name.lowercaseString stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
         const void *key = NULL;
-        if ([lower containsString:@"copy link"] || [lower isEqualToString:@"copy invite link"])
+        if ([lower containsString:@"copy link"] || [lower isEqualToString:@"copy invite link"] || SGSpotifySays(name, @"Copy link"))
             key = &kCopyAction;
-        else if ([lower isEqualToString:@"more"] || [lower hasPrefix:@"more options"])
+        else if ([lower isEqualToString:@"more"] || [lower hasPrefix:@"more options"] || SGSpotifySays(name, @"More"))
             key = &kMoreAction;
         else if ([lower isEqualToString:@"search"] || [lower hasPrefix:@"search people"] ||
-                 [lower hasPrefix:@"search for people"])
+                 [lower hasPrefix:@"search for people"] || SGSpotifySays(name, @"Search"))
             key = &kSearchAction;
         if (!key) return;
         UIView *button = actionWithText(view, root);
@@ -145,6 +146,11 @@ static BOOL isOnSharePage(UIView *view) {
     return NO;
 }
 
+static BOOL isOwnRow(UIView *row) {
+    for (NSString *you in SGSpotifyWords(@"(you)")) if ([row.accessibilityLabel containsString:you]) return YES;
+    return NO;
+}
+
 // The self row has a 48pt FaceStackView containing its own AvatarView.
 // Keep the real image/initials, inset only that content so the same 48pt
 // material as Create group remains visible around it. Do not glass the row.
@@ -155,7 +161,7 @@ static void dressSelfAvatar(UIView *stack, BOOL onSharePage) {
         if ([v.accessibilityIdentifier isEqualToString:@"User.Row.Chat"]) { row = v; break; }
         if ([v isKindOfClass:UICollectionViewCell.class]) break;
     }
-    BOOL own = (onSharePage || (row && isOnSharePage(row))) && [row.accessibilityLabel containsString:@"(you)"] &&
+    BOOL own = (onSharePage || (row && isOnSharePage(row))) && isOwnRow(row) &&
         fabs(stack.bounds.size.width - 48) <= 2 && fabs(stack.bounds.size.height - 48) <= 2;
     UIView *avatar = nil;
     NSUInteger count = 0;
@@ -196,7 +202,7 @@ static void dressSelfAvatar(UIView *stack, BOOL onSharePage) {
 
 static void dressSelfRow(UIView *row) {
     if (![row.accessibilityIdentifier isEqualToString:@"User.Row.Chat"]) return;
-    if ([row.accessibilityLabel containsString:@"(you)"]) removeWideGlassFromShareRow(row);
+    if (isOwnRow(row)) removeWideGlassFromShareRow(row);
     if (!SGUseLegacyGlass()) return;
     SGForEachView(row, ^(UIView *v) {
         if (SGClassEndsWith(v.class, @"FaceStackView")) dressSelfAvatar(v, YES);
@@ -492,7 +498,7 @@ static void shareGlass(UIViewController *c) {
     // button, not the standard UIKit back control.
     UIView *content = SGRChildNamed(bar, @"_UINavigationBarContentView");
     UIView *cancel = SGRBarStackButton(content, YES);
-    if ([cancel.accessibilityLabel isEqualToString:@"Cancel"] && cancel.bounds.size.height > 1) {
+    if (SGSpotifySays(cancel.accessibilityLabel, @"Cancel") && cancel.bounds.size.height > 1) {
         SGRUnclipUpTo(cancel, ^BOOL(UIView *v) { return v.superview == bar; });
         cancel.backgroundColor = UIColor.clearColor;
         cancel.layer.backgroundColor = NULL;

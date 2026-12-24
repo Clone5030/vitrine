@@ -2,6 +2,7 @@
 // plus, the same structure as Save in's Add songs. Never change the row action.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 
 static char kNewMessageGlass, kRowKey;
 
@@ -10,7 +11,7 @@ static void dressRow(UIView *row) {
     __block BOOL newMessage = NO;
     __block UIView *disc = nil;
     SGForEachView(row, ^(UIView *v) {
-        if ([v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:@"New message"]) newMessage = YES;
+        if ([v isKindOfClass:UILabel.class] && SGSpotifySays(((UILabel *)v).text, @"New message")) newMessage = YES;
         if ([v isMemberOfClass:UIView.class] && fabs(v.bounds.size.width-48)<0.5 &&
             fabs(v.bounds.size.height-48)<0.5 && SGRChildNamed(v, @"SPTEncoreIconView")) disc = v;
     });

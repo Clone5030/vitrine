@@ -170,6 +170,7 @@ static void updateBottomFade(UIView *stockBar) {
 @interface SGRLegacyTabDragRecognizer : UIGestureRecognizer
 @property (nonatomic) CGPoint currentLocation;
 @property (nonatomic) BOOL moved;
+@property (nonatomic, weak) UITouch *finger;
 @end
 
 @implementation SGRLegacyTabDragRecognizer
@@ -188,29 +189,40 @@ static void updateBottomFade(UIView *stockBar) {
 - (void)reset {
     [super reset];
     self.moved = NO;
+    self.finger = nil;
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesBegan:touches withEvent:event];
-    self.currentLocation = [touches.anyObject locationInView:self.view];
+    // The first finger leads until it lifts. UIKit takes a later one from the tab's own button only as the state is set.
+    if (self.state == UIGestureRecognizerStateBegan || self.state == UIGestureRecognizerStateChanged) {
+        self.state = UIGestureRecognizerStateChanged;
+        return;
+    }
+    if (self.state != UIGestureRecognizerStatePossible) return;
+    self.finger = touches.anyObject;
+    self.currentLocation = [self.finger locationInView:self.view];
     self.state = UIGestureRecognizerStateBegan;
 }
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesMoved:touches withEvent:event];
-    self.currentLocation = [touches.anyObject locationInView:self.view];
+    if (!self.finger || ![touches containsObject:self.finger]) return;
+    self.currentLocation = [self.finger locationInView:self.view];
     self.moved = YES;
     self.state = UIGestureRecognizerStateChanged;
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesEnded:touches withEvent:event];
-    self.currentLocation = [touches.anyObject locationInView:self.view];
+    if (!self.finger || ![touches containsObject:self.finger]) return;
+    self.currentLocation = [self.finger locationInView:self.view];
     self.state = UIGestureRecognizerStateEnded;
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesCancelled:touches withEvent:event];
+    if (!self.finger || ![touches containsObject:self.finger]) return;
     self.state = UIGestureRecognizerStateCancelled;
 }
 
@@ -477,7 +489,6 @@ static char kNavDimKey, kCircleDimKey;
         // The glyph remains outside this subtree and does not move.
         [_heldEdge.layer addSublayer:_heldRimOverlay];
     }
-    self.isAccessibilityElement = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
     [self addTarget:self action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
     return self;
@@ -591,6 +602,7 @@ static char kNavDimKey, kCircleDimKey;
 - (void)setShown:(BOOL)shown {
     // Before the early return: holdGlyphOnly already counts as hidden, and a roll cut short leaves the rim part way.
     [self setRollRimProgress:shown ? 1 : 0];
+    self.isAccessibilityElement = shown;   // VoiceOver reads a button whose parts are all clear
     if (_configured && _shown == shown) return;
     _configured = YES;
     _shown = shown;
@@ -621,6 +633,7 @@ static char kNavDimKey, kCircleDimKey;
 - (void)holdGlyphOnly:(CGFloat)alpha {
     _configured = YES;
     _shown = NO;
+    self.isAccessibilityElement = NO;
     SGRShowGlass(_pane, NO);
     _film.alpha = 0;
     _glyph.alpha = alpha;
@@ -2846,6 +2859,9 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
         bar = [[SGRLegacyTabBar alloc] initWithFrame:stockBar.bounds];
         // Outside the navigation stacks Spotify makes dark itself, so the glass would follow a light system.
         bar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        // Spotify's row is composed left to right in every language (placeRow, Navbar.x), and so are the slots, the
+        // pill and the circles here. UIKit would mirror the names alone.
+        bar.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
         // The glass (navGlass) is the bar's only background.
         bar.backgroundColor = UIColor.clearColor;
         // White in every state but the open tab's, which Tabs in the accent may tint.
@@ -2979,6 +2995,8 @@ static void syncBarCore(UIView *stockBar, BOOL rescanSelection) {
         missing |= glyphNeedsRetry(sources[i], item);
         NSString *title = hideLabels ? nil : labelIn(sources[i]).text;
         if (hideLabels ? item.title != nil : title.length && ![title isEqualToString:item.title]) item.title = title;
+        NSString *name = labelIn(sources[i]).text;
+        if (name && ![item.accessibilityLabel isEqualToString:name]) item.accessibilityLabel = name;
         // UIKit lays the icon out as if a label sat under it, so without labels it is nudged down to centre.
         UIEdgeInsets wantInsets = hideLabels && !nativeTabLayout(bar)
             ? UIEdgeInsetsMake(kNavIconOnlyImageShift, 0, -kNavIconOnlyImageShift, 0) : UIEdgeInsetsZero;

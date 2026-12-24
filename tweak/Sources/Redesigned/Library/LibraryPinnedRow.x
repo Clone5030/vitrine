@@ -327,7 +327,9 @@ static void pickTiles(void) {
 static void giveLayoutBack(void) {
     if (!SGFlag(kKeptKey, NO)) return;
     eachPinLayout([@"-pinsViewMode" stringByAppendingString:kAsideSuffix], ^(NSUserDefaults *defaults, NSString *key) {
-        [defaults setObject:[defaults objectForKey:key] forKey:[key substringToIndex:key.length - kAsideSuffix.length]];
+        // Another layout than the tiles was picked since.
+        NSString *layout = [key substringToIndex:key.length - kAsideSuffix.length];
+        if ([[defaults objectForKey:layout] isEqual:@"compactGrid"]) [defaults setObject:[defaults objectForKey:key] forKey:layout];
         [defaults removeObjectForKey:key];
     });
     SGSetEnabled(kKeptKey, NO);

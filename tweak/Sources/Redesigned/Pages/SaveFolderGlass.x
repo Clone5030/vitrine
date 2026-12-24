@@ -2,6 +2,7 @@
 // The grey Add songs square. Make it the same round glass.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 
 static char kNewRow, kPlusGlass, kHeader, kBack, kBackGlass;
 
@@ -24,7 +25,7 @@ static void dressFolderRoot(UIView *root) {
     // and style the Back button from its own header view's layout pass.
     UIView *heading = SGRFindByIdentifier(root, @"Components.UI.SavedInHeaderAddToPlaylist", &kHeader);
     BOOL newFolder = SGFirstView(heading, ^BOOL(UIView *v) {
-        return [v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:@"New folder"] && !v.hidden;
+        return [v isKindOfClass:UILabel.class] && !v.hidden && SGSpotifySays(((UILabel *)v).text, @"New folder");
     }) != nil;
     if (newFolder && heading) {
         if (heading.transform.ty != 24) heading.transform = CGAffineTransformMakeTranslation(0, 24);

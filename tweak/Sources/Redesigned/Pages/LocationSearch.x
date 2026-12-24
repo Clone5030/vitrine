@@ -23,6 +23,7 @@
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Pages.h"
 
@@ -65,8 +66,8 @@ static void dressClearButtons(UIView *table) {
         if (known && [known isDescendantOfView:cell]) continue;
         __block UIView *cross = nil;
         SGFirstView(cell, ^BOOL(UIView *v) {
-            if (![v.accessibilityLabel isEqualToString:@"Clear"]) return NO;
             if (!SGClassNamed(v.class, @"Tertiary")) return NO;
+            if (!SGSpotifySays(v.accessibilityLabel, @"Clear")) return NO;
             if (v.bounds.size.width < 1 || v.bounds.size.width > 48) return NO;
             cross = v;
             return cross != nil;
@@ -79,7 +80,7 @@ static void dressClearButtons(UIView *table) {
 
 static UIView *backIn(UIView *header) {
     return SGFirstView(header, ^BOOL(UIView *v) {
-        return [v.accessibilityLabel isEqualToString:@"Back"] && SGClassNamed(v.class, @"Button");
+        return SGClassNamed(v.class, @"Button") && SGSpotifySays(v.accessibilityLabel, @"Back");
     });
 }
 

@@ -53,6 +53,10 @@ playing bar (through the hook on the page's `TouchPassthroughView`); expanded ag
 it. Every report also gives the frame of the fade under the bars. The mock card's labels have fixed
 frames, so how Spotify's own content takes the narrower card is not shown here.
 
+Every launch word counts the glass bar's layout passes in one turn of the run loop and ends the app with `passes: FAILED`
+above 40; `mini` logs the most at its end. The brightness watcher of #602 held the platter by constraints, so each move of
+the platter by the minimized bar asked for another pass and Spotify hung on the first scroll down Home.
+
 `names` logs every title the glass bars show and whether UIKit cut it short ("CUT", against the width the text
 needs at the smallest size its label may shrink to): at rest, as the bar starts to expand from minimized, mid-way,
 once expanded, after four turns 0.1 s apart, after a minimize and an expand with no animation (the player opening

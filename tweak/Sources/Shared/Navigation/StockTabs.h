@@ -17,3 +17,8 @@ NSString *SGStockTabTitle(NSString *ident);
 NSArray *SGStockTabsByID(NSArray *list);
 // One of Spotify's string tables: "KEYS", "INDEX" or a language's, as StockTabs.m describes them.
 id SGSpotifyStrings(NSString *name);
+// What Spotify writes for one of its English texts in the language it runs in, the English one included: every string
+// that is exactly `english` in its English table, as this language has it.
+NSSet<NSString *> *SGSpotifyWords(NSString *english);
+// Whether `shown` is one of those. For a control that nothing but its words tells apart.
+BOOL SGSpotifySays(NSString *shown, NSString *english);

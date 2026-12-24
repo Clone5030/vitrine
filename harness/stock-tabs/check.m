@@ -53,6 +53,11 @@ int main(void) {
         expect([SGStockTabOnBar(@"Start") isEqual:@"tab:home"] && [SGStockTabOnBar(@"Suche") isEqual:@"tab:search"], @"the bar in another language has the same tabs");
         expect([SGStockTabTitle(@"tab:home") isEqual:@"Start"], @"and the settings show its names");
         expect([SGStockTabID(@"Premium") isEqual:@"tab:upsell"] && [SGStockTabID(@"Your Library") isEqual:@"tab:collection"] && [SGStockTabID(@"Create") isEqual:@"tab:create"], @"the other tabs are known too");
+        // A control known by its words alone, in German too, where one English word has more than one.
+        expect([NSBundle.mainBundle.preferredLocalizations.firstObject isEqual:@"de"], @"the check runs in German");
+        expect(SGSpotifySays(@"Edit", @"Edit") && SGSpotifySays(@"Bearbeiten", @"Edit"), @"a word of Spotify's is known in its language");
+        expect(!SGSpotifySays(@"Suche", @"Edit") && !SGSpotifySays(nil, @"Edit") && !SGSpotifySays(@"", @"Edit"), @"and another word, or none, is not it");
+        expect(SGSpotifySays(@"Not in the tables", @"Not in the tables") && SGSpotifyWords(@"Not in the tables").count == 1, @"a text the tables do not have stays English");
         // The bar's items by identity: known while they are on it, under the name they last had, and gone with it.
         NSView *row = [NSView new], *item = [NSView new];
         [row addSubview:item];
