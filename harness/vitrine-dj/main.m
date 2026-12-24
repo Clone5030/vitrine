@@ -9,7 +9,9 @@
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Shared/VitrineDJ/SGDJRequest.h"
 #import "Shared/VitrineDJ/SGDJLines.h"
+#import "Shared/VitrineDJ/SGDJSeason.h"
 #import "Shared/VitrineDJ/SGDJSets.h"
+#import "Shared/VitrineDJ/SGDJTaste.h"
 
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
 NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
@@ -195,6 +197,47 @@ int main(int argc, const char **argv) {
         CHECK([SGDJNextSource(all, 1, nil, @{@"repeat": @3, @"rewind": @-3}, ^{ return 0.9; }).uri isEqualToString:@"repeat"] &&
               [SGDJNextSource(all, 1, nil, nil, ^{ return 0.9; }).uri isEqualToString:@"rewind"], "taste weighs the choice");
 
+        // Holiday music: the days, who gets it, and how often.
+        double (^on)(NSInteger, NSInteger, NSInteger) = ^(NSInteger month, NSInteger day, NSInteger hour) {
+            NSDateComponents *date = [NSDateComponents new];
+            date.year = 2026; date.month = month; date.day = day; date.hour = hour; date.timeZone = [NSTimeZone timeZoneWithName:@"America/New_York"];
+            return [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:date].timeIntervalSince1970;
+        };
+        SGDJAbout (^season)(NSInteger, NSInteger, NSInteger) = ^(NSInteger month, NSInteger day, NSInteger hour) { return SGDJSeasonAt(on(month, day, hour), [NSTimeZone timeZoneWithName:@"America/New_York"]); };
+        CHECK(!season(11, 30, 23) && season(12, 1, 0) == SGDJAboutChristmas && season(12, 26, 23) == SGDJAboutChristmas && !season(12, 27, 0), "Christmas music is for the 1st to the 26th of December, where the listener is");
+        CHECK(!season(10, 23, 23) && season(10, 24, 0) == SGDJAboutHalloween && season(10, 31, 23) == SGDJAboutHalloween && !season(11, 1, 0) && !season(7, 4, 12), "and Halloween's for the last week of October");
+        BOOL asks = YES;
+        for (NSString *words in @[@"Christmas music", @"holiday songs", @"música de Navidad", @"Weihnachtslieder", @"chansons de Noël", @"クリスマスソング", @"villancicos", @"kolędy", @"Święta Bożego Narodzenia", @"musica natalizia", @"Kerstmuziek", @"play some noel music", @"캐럴", @"圣诞歌"]) asks &= SGDJAsksForSeason(words, SGDJAboutChristmas);
+        CHECK(asks && !SGDJAsksForSeason(@"holiday road trip", SGDJAboutChristmas) && !SGDJAsksForSeason(nil, SGDJAboutChristmas) && !SGDJAsksForSeason(@"Christmas music", SGDJAboutHalloween) && !SGDJAsksForSeason(@"Christmas music", SGDJAboutNothing) && SGDJAsksForSeason(@"Halloween party", SGDJAboutHalloween), "a request for it is known in more than one language");
+        for (NSString *words in @[@"Halloweenmuziek", @"ハロウィン", @"할로윈", @"万圣节", @"Хэллоуин"]) asks &= SGDJAsksForSeason(words, SGDJAboutHalloween);
+        for (NSString *words in @[@"Natalie Cole", @"play Natalia Lafourcade", @"Noel Gallagher", @"Kerstin Ott", @"stop playing Christmas music", @"don't play Christmas songs"]) asks &= !SGDJAsksForSeason(words, SGDJAboutChristmas);
+        CHECK(asks, "and an artist's name, or a wish for none, is no such request");
+        int64_t eve = (int64_t)on(12, 24, 12);
+        NSArray *carols = @[@[@"spotify:track:c1", @"spotify:track:c2"], @[@"spotify:track:c3"]];
+        SGPlay *(^heardAt_)(NSString *, int64_t) = ^(NSString *uri, int64_t end) { SGPlay *one = [SGPlay new]; one.uri = uri; one.end = end; one.ms = 200000; return one; };
+        NSArray *twice_ = @[heardAt_(@"spotify:track:c1", eve - 100), heardAt_(@"spotify:track:c3", eve - 900), heardAt_(@"spotify:track:x", eve - 50), heardAt_(@"spotify:track:c2", eve - 40 * 86400)];
+        CHECK(!SGDJPlaysSeason(twice_, carols, eve) && SGDJPlaysSeason([twice_ arrayByAddingObject:heardAt_(@"spotify:track:c1", eve - 5000)], carols, eve), "it plays by itself once the listener played three such songs in 30 days");
+        CHECK([SGDJEditorial(@[@"spotify:playlist:622", @"spotify:playlist:37i9dQZF1DX1", @"spotify:playlist:37i9dQZF1EI2", @"spotify:playlist:37i9dQZF1DW3", @"spotify:playlist:37i9dQZF1DX4", @"spotify:playlist:37i9dQZF1DX5"]) isEqual:(@[@"spotify:playlist:37i9dQZF1DX1", @"spotify:playlist:37i9dQZF1DW3", @"spotify:playlist:37i9dQZF1DX4"])], "from three of the playlists that Spotify's editors make");
+        SGDJSource *carol = source(@"carols", SGDJKindHoliday), *winter = source(@"winter", SGDJKindHoliday);
+        NSArray *festive = [all arrayByAddingObjectsFromArray:@[carol, winter]];
+        NSUInteger merry = 0, row_ = 0;
+        NSString *previous;
+        srand48(7);
+        for (NSUInteger set = 0; set < 5000; set++) {
+            SGDJSource *next = SGDJNextSource(festive, set, previous, nil, ^{ return drand48(); });
+            merry += next.kind == SGDJKindHoliday;
+            row_ += next.kind == SGDJKindHoliday && [@[@"carols", @"winter"] containsObject:previous ?: @""];
+            previous = next.uri;
+        }
+        CHECK(merry > 850 && merry < 1150 && !row_, "about one set of five is of the season, never two in a row (%lu of 5000)", (unsigned long)merry);
+        double (^always)(void) = ^{ return 0.0; };
+        CHECK(SGDJNextSource(festive, 0, nil, nil, always).kind == SGDJKindHoliday && SGDJNextSource(festive, 0, @"carols", nil, always).kind != SGDJKindHoliday, "by chance, so not always at the same place in a session");
+        carol.held = winter.held = YES;
+        CHECK(SGDJNextSource(festive, 1, nil, nil, always).kind != SGDJKindHoliday, "none after \"Less like this\"");
+        carol.held = winter.held = NO;
+        __block int turn_ = 0;
+        CHECK(SGDJNextSource(festive, 1, nil, @{SGDJKindSubject(SGDJKindHoliday): @0.3}, ^{ return turn_++ ? 0.0 : 0.9; }).kind != SGDJKindHoliday, "and fewer when the listener skips them");
+
         [all[0] setSpent:NO];
         [all[0] setMissed:YES];
         CHECK([SGDJNextSource(all, 0, nil, nil, first).uri isEqualToString:@"repeat"] && !SGDJNextSource(@[all[0]], 0, @"day", nil, first), "one that did not load is passed over");
@@ -347,6 +390,7 @@ int main(int argc, const char **argv) {
             @[made(@"11", SGDJKindNew, SGDJAboutNothing, @"Discover Weekly"), @(SGDJFactNew | SGDJFactListed)], @[made(@"12", SGDJKindNew, SGDJAboutNothing, @"Dein Mix der Woche"), @(SGDJFactNew)],
             @[made(@"13", SGDJKindFamiliar, SGDJAboutNothing, @"On Repeat"), @(SGDJFactKnown | SGDJFactListed)], @[most, @(SGDJFactKnown | SGDJFactMostPlayed)],
             @[ofArtist, @(SGDJFactLike | SGDJFactListening)], @[ofSong, @(SGDJFactLike | SGDJFactListening)], @[wanted, @(SGDJFactAsked)],
+            @[made(@"37i9dQZF1DXc", SGDJKindHoliday, SGDJAboutChristmas, @"Christmas Hits"), @(SGDJFactChristmas)], @[made(@"37i9dQZF1DXh", SGDJKindHoliday, SGDJAboutHalloween, nil), @(SGDJFactHalloween)],
         ];
         NSArray *setLines = SGDJSetLines(), *firstLines = SGDJFirstSongLines();
         NSMutableSet<NSString *> *starts = [NSMutableSet set], *alike = [NSMutableSet set];

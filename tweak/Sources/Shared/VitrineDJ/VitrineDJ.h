@@ -20,6 +20,9 @@
 // Of which sets it says something: an SGDJTalks (SGDJShow.h), 0 for every set.
 #define SGKeyVitrineDJTalks @"spotifyglass.vitrineDJ.talks"
 
+// Whether some sets are of Christmas or Halloween music in the season: an SGDJHoliday (SGDJSeason.h), 0 for automatic.
+#define SGKeyVitrineDJHoliday @"spotifyglass.vitrineDJ.holiday"
+
 // Song match (SGDJMatches.h), off until switched on, and which file it uses: 0 for 500,000 songs, 1 for 1 million.
 #define SGKeyVitrineDJMatch @"spotifyglass.vitrineDJ.match"
 #define SGKeyVitrineDJMatchFile @"spotifyglass.vitrineDJ.match.file"

@@ -164,7 +164,7 @@ static void habits(void) {
 
 static void kinds(void) {
     printf("Kinds and playlists:\n");
-    CHECK([[[tasteOf(@[]) weightsAt:kStart] allValues] isEqual:(@[@1, @1, @1, @1, @1, @1])], "with nothing learned each kind keeps its turn");
+    CHECK([[[tasteOf(@[]) weightsAt:kStart] allValues] isEqual:(@[@1, @1, @1, @1, @1, @1, @1])], "with nothing learned each kind keeps its turn");
     NSMutableArray<SGDJNote *> *notes = [NSMutableArray array];
     for (int i = 0; i < 60; i++) {
         SGDJNote *new = played(kStart - 60000 + i * 1000, [NSString stringWithFormat:@"n%d", i], 60), *known = played(kStart - 59500 + i * 1000, [NSString stringWithFormat:@"k%d", i], 200);

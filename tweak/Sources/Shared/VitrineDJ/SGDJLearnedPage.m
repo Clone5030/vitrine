@@ -17,7 +17,7 @@ static BOOL isArtist(NSString *subject) { return [subject hasPrefix:@"spotify:ar
 static NSString *nameOf(NSString *subject, NSString *name) {
     if (![subject hasPrefix:@"kind:"]) return name.length ? name : subject;
     NSInteger kind = [subject substringFromIndex:5].integerValue;
-    NSArray<NSString *> *names = @[@"Your daylist", @"Songs you know", @"New music", @"Your mixes", @"Popular songs", @"Radios"];   // as SGDJKind
+    NSArray<NSString *> *names = @[@"Your daylist", @"Songs you know", @"New music", @"Your mixes", @"Popular songs", @"Radios", @"Holiday music"];   // as SGDJKind
     return kind >= 0 && kind < SGDJKinds ? SGL(names[(NSUInteger)kind]) : subject;
 }
 

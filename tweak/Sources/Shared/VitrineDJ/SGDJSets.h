@@ -9,11 +9,14 @@ typedef NS_ENUM(NSInteger, SGDJKind) {
     SGDJKindMix,        // Daily Mixes, and the mood, genre, artist, decade and activity mixes
     SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix, Top Tracks of 2026
     SGDJKindRadio,      // of a familiar song or artist: known songs and new ones
+    SGDJKindHoliday,    // Christmas and Halloween music, in the season (SGDJSeason.h)
 };
-enum { SGDJKinds = SGDJKindRadio + 1 };
+enum { SGDJKinds = SGDJKindHoliday + 1 };
+enum { SGDJHolidayEvery = 5 };   // of about so many sets one is of that kind, while there is such a source, and never two in a row
 
 // Which list of Made For You a mix is on, and so what its name says.
-typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAboutGenre, SGDJAboutArtist, SGDJAboutDecade, SGDJAboutMood };   // activities are moods
+typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAboutGenre, SGDJAboutArtist, SGDJAboutDecade, SGDJAboutMood,   // activities are moods
+    SGDJAboutChristmas, SGDJAboutHalloween };   // of SGDJKindHoliday
 
 extern NSString *const SGDJMostPlayed;   // the address of the source of the most played songs
 extern NSString *const SGDJRequested;    // and of what the listener asked for in words
@@ -55,7 +58,7 @@ typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCaus
 @property (nonatomic) SGDJCause cause;
 @end
 
-// The source of set number `set` (from 0): the kinds take turns, a kind with no source left is passed over, and the
+// The source of set number `set` (from 0): the kinds take turns, but for SGDJKindHoliday, which comes by chance, a kind with no source left is passed over, and the
 // source of the last set comes again only when it is the only one. A source that the listener wants more of goes before the turns, and one that
 // is held back plays only when there is no other. `share` and `taste` weigh the sources of one
 // kind, each point of `taste` doubling the chance. `taste` also has, by a kind's subject (SGDJTaste.h), the chance that the kind keeps its turn. `random` answers 0 up to 1. Nil when every source is spent or missed.

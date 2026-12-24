@@ -124,7 +124,7 @@ void SGDJForgetAll(void) {
     [sHistory erase];
     sTaste = [[SGDJTaste alloc] initWithTold:nil forgot:nil];
     if (sSince) sSince = [NSMutableArray array];
-    SGDJKeepOwn(@{@"told": NSNull.null, @"forgot": NSNull.null, @"taste": NSNull.null, @"taps": NSNull.null});
+    SGDJKeepOwn(@{@"told": NSNull.null, @"forgot": NSNull.null, @"taste": NSNull.null, @"taps": NSNull.null, @"holiday": NSNull.null});
 }
 
 void SGDJLearningFlush(void) { [SGDJNotebook flush]; }

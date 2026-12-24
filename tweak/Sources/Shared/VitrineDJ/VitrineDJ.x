@@ -29,6 +29,7 @@
 #import "SGDJLearning.h"
 #import "SGDJLines.h"
 #import "SGDJMemory.h"
+#import "SGDJSeason.h"
 #import "SGDJSets.h"
 #import "SGDJShow.h"
 #import "SGDJVoice.h"
@@ -608,10 +609,64 @@ static void tasters(SetDone done) {
     }));
 }
 
+static SGDJHoliday holidayStored(void) {
+    NSInteger stored = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJHoliday];
+    return stored == SGDJHolidayOn || stored == SGDJHolidayOff ? stored : SGDJHolidayAutomatic;
+}
+
+// Gives the DJ the season's playlists, or takes them away. No set waits for it: they play once they are there.
+static void findHoliday(void) {
+    static NSString *looked;                       // for what, nil when that is to be asked again
+    static NSMutableArray<SGDJSource *> *into;     // the sources of then
+    double now = unixNow();
+    SGDJHoliday wish = holidayStored();
+    SGDJAbout season = wish == SGDJHolidayOff ? SGDJAboutNothing : SGDJSeasonAt(now, NSTimeZone.localTimeZone);
+    // Asked for in the last 30 days, which is this season.
+    double asked = [SGDJOwn()[@"holiday"] doubleValue];
+    BOOL wanted = wish == SGDJHolidayOn || (asked <= now && now - asked < 30 * 86400);
+    NSString *look = [NSString stringWithFormat:@"%ld %d", (long)season, wanted];
+    if (looked && into == sSources && [looked isEqualToString:look]) return;
+    looked = look;
+    into = sSources;
+    if (!season || !wanted) [sSources filterUsingPredicate:[NSPredicate predicateWithFormat:@"kind != %d", (int)SGDJKindHoliday]];
+    if (!season) return;
+    BOOL (^over)(void) = ^BOOL { return into != sSources || ![looked isEqualToString:look]; };
+    void (^add)(NSArray<NSString *> *) = ^(NSArray<NSString *> *lists) {
+        SGLog(@"vitrine dj: %lu playlists for the season", (unsigned long)lists.count);
+        for (NSString *list in lists) addSource(list, SGDJKindHoliday, 1).about = season;
+    };
+    SGSpotifySearch(@"playlist", SGL(SGDJSeasonWord(season)), ^(NSData *answer) {
+        if (over()) return;
+        if (!answer) { looked = nil; return; }
+        NSArray<NSString *> *lists = SGDJEditorial([SGDJFoundIn(answer) valueForKey:@"uri"]);
+        if (wanted) { add(lists); return; }
+        each(lists, ^(NSString *list, void (^songs)(id)) {
+            SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:list], ^(id json, NSInteger status) { songs(json ? SGDJTracksIn(json) : nil); });
+        }, ^(NSArray<NSArray<NSString *> *> *tracks) {
+            if (over()) return;
+            if (tracks.count < lists.count) { looked = nil; return; }   // asked again before the next set
+            NSArray<NSDictionary *> *others = nights();
+            [SGListeningLog() read:^(NSArray<SGPlay *> *all) {
+                [SGListeningChosenLog() read:^(NSArray<SGPlay *> *chosen) {
+                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                        BOOL plays = SGDJPlaysSeason(SGDJPlaysWithout(others, SGDJOwnPlays(all, chosen)), tracks, (int64_t)now);
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            if (over()) return;
+                            if (plays) add(lists);
+                            else SGLog(@"vitrine dj: no music of the season, as the listener plays none");
+                        });
+                    });
+                }];
+            }];
+        });
+    });
+}
+
 static void newSet(SetDone done) {
     // The songs of a request are known, and wait for no list.
     if (sRequest) { nextSet(0, done); return; }
     findSources(unlessAnew(^{
+        findHoliday();
         sLooks = 0;
         NSString *without = SGLyricsFoldedText(sWithout);
         for (SGDJSource *source in sSources) source.missed = without.length && source.seedName && [SGLyricsFoldedText(source.seedName) isEqualToString:without];
@@ -1068,6 +1123,7 @@ void SGVitrineDJStart(NSString *said) {
     }
     said = [said stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     SGDJRequest *request = SGDJRead(said ?: @"");
+    if (!request.without && !nightEnds() && SGDJAsksForSeason(said, SGDJSeasonAt(unixNow(), NSTimeZone.localTimeZone))) SGDJKeepOwn(@{@"holiday": @(unixNow())});
     if (request.queue && SGPlayerState().track) { queueUp(request, said); return; }
     request.title = request.orTitle ?: request.title;   // with nothing to come after, it plays
     NSUInteger number = newStart();
@@ -1143,6 +1199,12 @@ static SGDJTalks talksStored(void) {
     return talks >= SGDJTalksAlways && talks <= SGDJTalksAsked ? talks : SGDJTalksAlways;
 }
 
+static void noHoliday(void) {
+    [NSUserDefaults.standardUserDefaults setInteger:SGDJHolidayOff forKey:SGKeyVitrineDJHoliday];
+    startOwn(newStart(), YES);
+    tell(SGL(@"No holiday music"), SGL(@"You can turn it on again in the DJ's settings"), @"checkmark.circle");
+}
+
 static NSString *nightShown(void) {
     double ends = nightEnds();
     return !ends ? SGL(@"Off") : filled(@"Until %@", [NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:ends] dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]);
@@ -1174,10 +1236,11 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     });
     night.subtitle = SGL(@"No learning until morning");   // true before the tap and while it is on
     night.state = nightEnds() ? UIMenuElementStateOn : UIMenuElementStateOff;
+    NSArray<UIAction *> *season = sShow.playing.source.kind == SGDJKindHoliday ? @[item(@"No holiday music", @"xmark.circle", YES, ^{ noHoliday(); })] : @[];
     // The reason once more, in full: the player's line has room for a short one.
-    return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[
+    return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:[@[
                  item(@"More like this", @"hand.thumbsup", plays && SGDJLeans(sShow.playing.source), ^{ tap(YES); }), item(@"Less like this", @"hand.thumbsdown", plays, ^{ tap(NO); }),
-                 item(@"Previous set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); })]],
+                 item(@"Previous set", @"arrow.uturn.backward", sShow.before != nil, ^{ goBack(); })] arrayByAddingObjectsFromArray:season]],
              [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[night]]];
 }
 
@@ -1377,7 +1440,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)log:(NSString *)line { SGLog(@"vitrine dj: %@", line); }
 - (NSString *)conditions {
     NSDictionary *told = SGDJTold();
-    return [NSString stringWithFormat:@"%@ %d %ld %@ %@ %lu %@ %lu", SGDJAccount(), SGHidden(SGKeyVitrineDJMatch), (long)[NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJMatchFile], [SGDJOwn()[@"taps"] lastObject][@"at"], sGrows.uri,
+    return [NSString stringWithFormat:@"%@ %d %ld %ld %@ %@ %lu %@ %lu", SGDJAccount(), SGHidden(SGKeyVitrineDJMatch), (long)[NSUserDefaults.standardUserDefaults integerForKey:SGKeyVitrineDJMatchFile], (long)holidayStored(), [SGDJOwn()[@"taps"] lastObject][@"at"], sGrows.uri,
             (unsigned long)told.count, [told.allValues valueForKeyPath:@"@max.at"], (unsigned long)SGDJTasteNow().hidden.count];
 }
 - (NSString *)account { return SGDJAccount(); }
@@ -1557,12 +1620,18 @@ SGModSection *SGVitrineDJSettingsSection(void) {
         [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGKeyVitrineDJTalks];
     });
     talks.waitsOn = SGKeyVitrineDJVoice;
+    NSArray<NSString *> *wishes = @[@"Automatic", @"On", @"Off"];   // as SGDJHoliday
+    SGModRow *holiday = SGMenuRow(@"Holiday music", wishes, ^NSString *{ return wishes[(NSUInteger)holidayStored()]; }, ^(NSInteger index) {
+        [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGKeyVitrineDJHoliday];
+        [sShow look];
+    });
+    holiday.subtitle = @"A few sets for Christmas and Halloween, close to the day. Automatic waits until you play or ask for such songs.";
     SGModRow *night = SGStatActionRow(@"Not me tonight", @"Until the morning, nothing you play changes what the DJ thinks you like", ^{ return nightShown(); }, ^{ switchNight(); });
     SGModRow *learned = SGPageRow(@"What the DJ learned", ^UIViewController *{ return SGDJLearnedPage(); });
     learned.subtitle = @"What it thinks you like, and why";
-    start.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
+    start.waitsOn = holiday.waitsOn = requests.waitsOn = voice.waitsOn = night.waitsOn = SGKeyVitrineDJ;
     return SGNotedSection(SGDJName, @[
-        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, voice, talks, learned, night, start,
+        SGNeedsRestart(SGOptionRow(SGDJName, @"A DJ made on your phone, in place of Spotify's", SGKeyVitrineDJ)), requests, voice, talks, holiday, learned, night, start,
     ], @"Vitrine DJ plays short sets of songs in Spotify's DJ screen. Sets take turns between songs you know, "
        @"new ones, your mixes and the charts, and favor the mixes you skip less. It has a row in Your Library, "
        @"and the DJ button in the player starts another set or takes a request. "

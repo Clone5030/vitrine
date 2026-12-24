@@ -71,6 +71,14 @@ static const Line kSet[] = {
     {SGDJFactLiked, @"You liked {seed}, so here's more like it."},
     {SGDJFactLiked, @"Since you liked {seed}, try these."},
     {SGDJFactLiked, @"I saw you liked {seed}. Here's more of that."},
+    {SGDJFactChristmas, @"It's December, so here's some Christmas music."},
+    {SGDJFactChristmas, @"How about some Christmas songs?"},
+    {SGDJFactChristmas, @"Let's put on some Christmas music."},
+    {SGDJFactChristmas, @"Time for a few Christmas songs."},
+    {SGDJFactHalloween, @"Halloween is close, so here are some songs for it."},
+    {SGDJFactHalloween, @"How about some Halloween music?"},
+    {SGDJFactHalloween, @"Let's put on some Halloween music."},
+    {SGDJFactHalloween, @"Time for a few Halloween songs."},
     {SGDJFactAround, @"Let's build a set around one song."},
     {SGDJFactAround, @"Here's one song, and then more like it."},
     {SGDJFactAround, @"This one starts with a song and goes from there."},
@@ -210,6 +218,7 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
         case SGDJAboutArtist: seed = topic; break;
         default: facts = SGDJFactUsual;
     }
+    if (source.kind == SGDJKindHoliday) return source.about == SGDJAboutHalloween ? SGDJFactHalloween : SGDJFactChristmas;
     if (source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
     if ([source.uri isEqualToString:SGDJMostPlayed]) facts |= SGDJFactMostPlayed;
     if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
@@ -255,6 +264,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
         case SGDJKindNew: return listed ? @"New picks for you, from {playlist}" : @"New picks for you";
         case SGDJKindPopular: return listed ? @"Popular songs, from {playlist}" : @"Popular songs";
         case SGDJKindRadio: return source.seedName ? @"More like {seed}" : @"More like a song you know";
+        case SGDJKindHoliday: return source.about == SGDJAboutHalloween ? @"Halloween music" : @"Christmas music";
         case SGDJKindMix: break;
     }
     if (!topic) return @"Close to what you usually play";
