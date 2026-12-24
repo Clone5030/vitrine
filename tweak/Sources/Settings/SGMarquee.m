@@ -1,3 +1,4 @@
+#import <CoreText/CoreText.h>
 #import "SGMarquee.h"
 
 // Points a second the text moves at, the rest at each end, and the fade over the edge it runs past.
@@ -7,11 +8,25 @@ static const CFTimeInterval kRest = 2;
 static const CFTimeInterval kStartFade = 0.25;
 static NSString *const kScroll = @"sg.marquee";
 
+// Whether the text reads right to left, by its own letters as the label lays it out and not by the phone's language. A mark
+// put before it takes the line's direction, where a number would stay left to right.
+static BOOL readsRightToLeft(NSString *text) {
+    CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)
+        [[NSAttributedString alloc] initWithString:[@"!" stringByAppendingString:text ?: @""]]);
+    BOOL reversed = NO;
+    for (id run in (__bridge NSArray *)CTLineGetGlyphRuns(line)) {
+        if (CTRunGetStringRange((__bridge CTRunRef)run).location == 0) reversed = CTRunGetStatus((__bridge CTRunRef)run) & kCTRunStatusRightToLeft;
+    }
+    CFRelease(line);
+    return reversed;
+}
+
 @implementation SGMarqueeLabel {
     UILabel *_label;
     CAGradientLayer *_fade;
     CGFloat _scrolled;        // how far the running animation travels, 0 while still
     CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
+    BOOL _rightToLeft;        // read along with it
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -73,12 +88,15 @@ static NSString *const kScroll = @"sg.marquee";
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
-    if (_measuredWidth < 0) _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
+    if (_measuredWidth < 0) {
+        _measuredWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width);
+        _rightToLeft = readsRightToLeft(_label.text);
+    }
     CGFloat textWidth = _measuredWidth;
     CGFloat overflow = textWidth - size.width;
     BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window;
     _label.lineBreakMode = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
-    CGRect frame = CGRectMake(0, 0, scrolls ? textWidth : size.width, size.height);
+    CGRect frame = CGRectMake(scrolls && _rightToLeft ? -overflow : 0, 0, scrolls ? textWidth : size.width, size.height);
     if (!CGRectEqualToRect(_label.frame, frame)) _label.frame = frame;
 
     CALayer *wantMask = scrolls ? _fade : nil;
@@ -92,12 +110,13 @@ static NSString *const kScroll = @"sg.marquee";
     [_fade removeAnimationForKey:kScroll];
     if (!scrolls) return;
     CGFloat edge = MIN(kFade / size.width, 0.2);
-    // The trailing edge fades, where the text runs on; its start stays crisp at rest.
-    NSArray<NSNumber *> *atStart = @[@0, @0, @(1 - edge), @1], *away = @[@0, @(edge), @(1 - edge), @1];
+    // The edge the text runs on past fades; its start stays crisp at rest.
+    NSArray<NSNumber *> *atStart = _rightToLeft ? @[@0, @(edge), @1, @1] : @[@0, @0, @(1 - edge), @1], *away = @[@0, @(edge), @(1 - edge), @1];
     _fade.locations = atStart;
     CFTimeInterval glide = travel / kSpeed, total = 2 * (kRest + glide);
     CAKeyframeAnimation *scroll = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
-    scroll.values = @[@0, @0, @(-travel), @(-travel), @0];
+    CGFloat end = _rightToLeft ? travel : -travel;
+    scroll.values = @[@0, @0, @(end), @(end), @0];
     scroll.keyTimes = @[@0, @(kRest / total), @((kRest + glide) / total), @((2 * kRest + glide) / total), @1];
     scroll.timingFunctions = @[
         [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear],
