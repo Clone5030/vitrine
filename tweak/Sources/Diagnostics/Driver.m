@@ -279,6 +279,13 @@ static BOOL matches(UIView *view, NSDictionary *p) {
     return YES;
 }
 
+// Whether a tap on the middle of `view` reaches it: a submenu lies over its parent's rows, which stay in the tree.
+static BOOL takesTaps(UIView *view) {
+    CGPoint middle = [view convertPoint:CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMidY(view.bounds)) toView:nil];
+    UIView *hit = [view.window hitTest:middle withEvent:nil];
+    return hit && ([view isDescendantOfView:hit] || [hit isDescendantOfView:view]);
+}
+
 static UIViewController *topController(NSMutableArray<NSString *> *path, NSMutableArray<NSString *> *presented);
 
 // The view of the page in front: a sheet over the player, Mod Settings over Home.
@@ -934,8 +941,8 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
                 if (!title) fail(@"menu.pick takes the row's title");
                 NSDictionary *where = onMain(^id {
                     if (!shownMenu()) fail(@"no menu is up");
-                    UIView *row = titled(title, ^BOOL(UIView *v) { return insideMenu(v); });
-                    if (!row) fail(@"the menu has no row \"%@\"", title);
+                    UIView *row = titled(title, ^BOOL(UIView *v) { return insideMenu(v) && takesTaps(v); });
+                    if (!row) fail(@"the menu has no row \"%@\" that is on the screen and not covered", title);
                     return @{@"point" : [NSValue valueWithCGPoint:screenCenter(row)], @"target" : describe(row)};
                 });
                 return touchAt(where, 0.08);

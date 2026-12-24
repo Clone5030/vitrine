@@ -454,11 +454,18 @@ static UIAction *statusAction(NSString *title) {
 
 // Measure labels at the same width and font that the panel actually uses.
 // English character counts are not a reliable proxy for the number of lines.
+static BOOL isSortDropdownAction(UIMenuElement *element) {
+    return [element isKindOfClass:UIAction.class] && [((UIAction *)element).identifier hasPrefix:SGRDropdownSortOption];
+}
+
 static BOOL needsWrappedTitle(UIMenuElement *element) {
     NSString *title = element.title;
     if (!title.length) return NO;
+    CGFloat maxWidth = 162;
+    if ([element isKindOfClass:UIMenu.class]) maxWidth = 152;
+    else if ([element isKindOfClass:UIAction.class] && ((UIAction *)element).state == UIMenuElementStateOn && !isSortDropdownAction(element)) maxWidth = 148;
     UIFont *font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
-    CGRect size = [title boundingRectWithSize:CGSizeMake(162, CGFLOAT_MAX)
+    CGRect size = [title boundingRectWithSize:CGSizeMake(maxWidth, CGFLOAT_MAX)
                                      options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
                                   attributes:@{ NSFontAttributeName: font } context:nil];
     return size.size.height > font.lineHeight * 1.4;
@@ -480,8 +487,15 @@ static CGFloat quickHeight(NSUInteger count) {
 // UIKit 26 leaves 11pt after the quick tile group, 21pt before a
 // standalone submenu, and 10pt at the foot. Those gaps are part of the
 // menu layout, not padding supplied by a screen-wide overlay.
-static CGFloat gapBeforeGroup(NSArray<NSArray<SGRDropdownItem *> *> *groups, NSUInteger index, BOOL hasHeader) {
-    if (!index || hasHeader) return 0;
+// Under a submenu's header the groups close up, but for the submenus whose
+// groups are choices of different kinds.
+static BOOL submenuSkipsSectionGaps(UIMenu *menu) {
+    return ![menu.identifier isEqualToString:@"com.vitrine.player.background"] &&
+           ![menu.identifier isEqualToString:@"spotifyglass.sleepTimer"];
+}
+
+static CGFloat gapBeforeGroup(NSArray<NSArray<SGRDropdownItem *> *> *groups, NSUInteger index, BOOL suppressGaps) {
+    if (!index || suppressGaps) return 0;
     NSArray<SGRDropdownItem *> *group = groups[index];
     if (group.count == 1 && [group.firstObject.element isKindOfClass:UIMenu.class])
         return kSubmenuSectionGap;
@@ -499,10 +513,10 @@ static CGFloat topPadding(NSArray<NSArray<SGRDropdownItem *> *> *groups, BOOL wi
 static CGFloat contentHeight(UIMenu *menu, BOOL withHeader) {
     CGFloat height = withHeader ? kHeader + 10 : 0;
     NSArray<NSArray<SGRDropdownItem *> *> *groups = groupsOf(menu);
+    BOOL suppressGaps = withHeader && submenuSkipsSectionGaps(menu);
     height += topPadding(groups, withHeader);
-    BOOL keepGaps = [menu.identifier isEqualToString:@"com.vitrine.player.background"];
     for (NSUInteger i = 0; i < groups.count; ++i) {
-        height += gapBeforeGroup(groups, i, withHeader && !keepGaps);
+        height += gapBeforeGroup(groups, i, suppressGaps);
         NSArray<SGRDropdownItem *> *group = groups[i];
         if (group.firstObject.tile) height += quickHeight(group.count);
         else for (SGRDropdownItem *item in group) height += rowHeight(item.element);
@@ -1533,12 +1547,11 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
     press.pick = self.choose;
     BOOL enabled = !(dropdownAttributes(element) & UIMenuElementAttributesDisabled);
     press.enabled = enabled;
-    BOOL sortOption = [element isKindOfClass:UIAction.class] &&
-        [((UIAction *)element).identifier hasPrefix:SGRDropdownSortOption];
+    BOOL sortOption = isSortDropdownAction(element);
+    BOOL checkedAction = [element isKindOfClass:UIAction.class] && ((UIAction *)element).state == UIMenuElementStateOn;
     if (self.liveSourceRows || sortOption) {
         if (!enabled) press.accessibilityTraits |= UIAccessibilityTraitNotEnabled;
-        if ([element isKindOfClass:UIAction.class] && ((UIAction *)element).state == UIMenuElementStateOn)
-            press.accessibilityTraits |= UIAccessibilityTraitSelected;
+        if (checkedAction) press.accessibilityTraits |= UIAccessibilityTraitSelected;
     }
     press.accessibilityLabel = element.title;
     if ([element isKindOfClass:UIAction.class] &&
@@ -1559,7 +1572,10 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
     BOOL wrapsTitle = !element.subtitle.length && h > kRow;
     CGFloat labelY = tallSubtitle ? 9 : (element.subtitle.length ? 9 : (wrapsTitle ? 10 : (h-22)/2));
     CGFloat labelHeight = tallSubtitle || wrapsTitle ? 44 : 23;
-    CGFloat labelWidth = tallSubtitle ? 144 : 166;
+    BOOL trailingCheck = checkedAction && !self.homeFilterRoot && !sortOption && !item.accessory && !(self.liveSourceRows && !sortOption);
+    BOOL trailingChevron = [element isKindOfClass:UIMenu.class] && !item.accessory;
+    CGFloat maxRowWidth = trailingCheck ? 148 : (trailingChevron ? 152 : 166);
+    CGFloat labelWidth = tallSubtitle ? MIN(144, maxRowWidth) : maxRowWidth;
     UILabel *name = textLabel(element.title, [UIFont systemFontOfSize:17 weight:UIFontWeightRegular], foreground);
     CGFloat labelX = self.liveSourceRows && !sortOption ? 14 : 50;
     if (self.liveSourceRows && !sortOption) labelWidth = 186;
@@ -1569,7 +1585,7 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
     [press addSubview:name];
     if (element.subtitle.length) {
         UILabel *detail = textLabel(element.subtitle, [UIFont systemFontOfSize:13], [UIColor colorWithWhite:1 alpha:enabled ? 0.65 : 0.32]);
-        detail.frame = CGRectMake(labelX, tallSubtitle ? 54 : 32, item.accessory ? labelWidth : (self.liveSourceRows && !sortOption ? 186 : 166), 18);
+        detail.frame = CGRectMake(labelX, tallSubtitle ? 54 : 32, item.accessory ? labelWidth : (self.liveSourceRows && !sortOption ? 186 : maxRowWidth), 18);
         detail.numberOfLines = 1;
         [press addSubview:detail];
     }
@@ -2172,11 +2188,11 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
         y = kHeader+10;
     }
     NSArray<NSArray<SGRDropdownItem *> *> *groups = groupsOf(menu);
-    BOOL keepGaps = [menu.identifier isEqualToString:@"com.vitrine.player.background"];
+    BOOL suppressGaps = title.length > 0 && submenuSkipsSectionGaps(menu);
     y += topPadding(groups, title.length > 0 || self.liveSourceRows);
     for (NSUInteger i=0; i<groups.count; ++i) {
         NSArray<SGRDropdownItem *> *group = groups[i];
-        CGFloat gap = gapBeforeGroup(groups, i, title.length > 0 && !keepGaps);
+        CGFloat gap = gapBeforeGroup(groups, i, suppressGaps);
         if (gap > 0) {
             CGFloat lineY = y + (gap == kSubmenuSectionGap ? 10 :
                                  groups[i-1].firstObject.tile ? 0 : 5);

@@ -36,6 +36,9 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
   nine (the first pays for UIKit's menu classes loading).
 - `rows`: More holds Go to album, the grayed-out Lyrics and Sleep timer (below the sheet's fold), not the rows
   the quick row has; picking Go to album taps Spotify's row and the sheet goes.
+- `chapters`, `nochapters`: the first menu of an episode, its Sleep Timer submenu opened before Spotify has said
+  whether it has chapters: the submenu is up at once, End of Chapter comes into it with the answer (3 s) and sets the
+  timer, or, the answer failing, no row and no loading row is left.
 - `loading`: the first menu ever, its rows 1.5 s late: More shows the system's loading row, then the rows come
   into the open More, and Go to album fires.
 - `stored`: a first menu reads and stores the rows and is closed with no pick (its sheet goes); a second menu's

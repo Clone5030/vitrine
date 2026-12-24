@@ -8,3 +8,5 @@ NSString *SGURIString(id uri);
 - (void)playerStateDidReport:(SPTPlayerState *)state;
 @end
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer);
+id SGPlayer(void);
+SPTPlayerState *SGPlayerState(void);

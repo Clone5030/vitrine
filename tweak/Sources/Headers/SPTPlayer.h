@@ -69,3 +69,7 @@
 - (id)setRepeatingContext:(BOOL)on;
 - (id)setRepeatingTrack:(BOOL)on;
 @end
+
+@protocol SGPlayerSleepTimerControl
+- (void)setSleepTimer:(NSUInteger)type durationSeconds:(id)seconds options:(id)options loggingParams:(id)logging;
+@end

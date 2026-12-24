@@ -4,6 +4,8 @@
 //
 //     Speed, Pitch & Reverb   opens the sliders in a popover from the ⋯ (SGPlayerShowSpeedPitchPanel): speed,
 //                             pitch, reverb and Pitch follows speed, as on Spotify's sheet (issue #14)
+//     Sleep Timer             the mod's sleep timer submenu (5m–1h, End of Chapter on episodes with chapters,
+//                             End of Episode/Track, End of Show/Album or Playlist)
 //     Lyrics Source           a song's lyrics from another source than the one the order chose (issue #67), in a
 //                             popover from the ⋯ that asks every source and lists each as it answers
 //     Lyrics timing           this song's lyrics earlier or later than the Lyrics page's Delay has them, in steps
@@ -13,10 +15,14 @@
 //     Download                Pixie's download of the song playing (Shared/Pixie), only while Pixie is loaded
 //
 // The item says under its name what is not as Spotify plays it, so the menu reads as a settings summary.
+#import <math.h>
 #import "Core/SGCore.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
+#import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PodcastChapters.h"
+#import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
@@ -436,8 +442,221 @@ static UIMenu *playerBackgroundMenu(void) {
     return menu;
 }
 
+
+static SPTPlayerState *activePlayerState(void) {
+    SPTPlayerState *reported = SGPlayerState();
+    if (reported && SGURIString(reported.track.URI).length) return reported;
+    id player = SGPlayer() ?: SGKaraokePlayer();
+    SPTPlayerState *ps = [player respondsToSelector:@selector(state)] ? [(id<SPTPlayer>)player state] : nil;
+    return (ps && SGURIString(ps.track.URI).length) ? ps : (reported ?: ps);
+}
+
+static NSInteger positionMsForState(SPTPlayerState *state) {
+    if (state) {
+        double seconds = -1;
+        if (state.isPaused && [state respondsToSelector:@selector(positionAsOfTimestamp)]) {
+            seconds = state.positionAsOfTimestamp;
+        } else if ([state respondsToSelector:@selector(position)]) {
+            seconds = state.position;
+        }
+        if (isfinite(seconds) && seconds >= 0) return (NSInteger)(seconds * 1000.0);
+    }
+    return SGKaraokePositionMs();
+}
+
+static void clearSpotifyNativeSleepTimerIfAny(void) {
+    id player = SGPlayer() ?: SGKaraokePlayer();
+    SPTPlayerState *state = activePlayerState();
+    SPTSleepTimer *native = [state respondsToSelector:@selector(sleepTimer)] ? state.sleepTimer : nil;
+    NSUInteger type = [native respondsToSelector:@selector(type)] ? native.type : 0;
+    if (!type && [player respondsToSelector:@selector(state)]) {
+        SPTPlayerState *ps = [(id<SPTPlayer>)player state];
+        SPTSleepTimer *pn = [ps respondsToSelector:@selector(sleepTimer)] ? ps.sleepTimer : nil;
+        type = [pn respondsToSelector:@selector(type)] ? pn.type : 0;
+    }
+    if (type != 0 && [player respondsToSelector:@selector(setSleepTimer:durationSeconds:options:loggingParams:)]) {
+        SGSleepTimerNoteNativeCleared();
+        @try {
+            [(id<SGPlayerSleepTimerControl>)player setSleepTimer:0 durationSeconds:nil options:nil loggingParams:nil];
+        } @catch (__unused NSException *e) {}
+    }
+}
+
+static NSString *formatRemainingTimer(NSTimeInterval left) {
+    if (left <= 0) return SGL(@"Ending…");
+    if (left < 60) return [NSString stringWithFormat:SGL(@"%lds left"), (long)MAX(1, llround(left))];
+    long mins = (long)ceil(left / 60.0);
+    if (mins >= 60 && (mins % 60) == 0) {
+        long hrs = mins / 60;
+        return hrs == 1 ? SGL(@"1 hr left") : [NSString stringWithFormat:SGL(@"%ld hr left"), hrs];
+    }
+    return [NSString stringWithFormat:SGL(@"%ld min left"), mins];
+}
+
+static UIMenuIdentifier const kSleepTimerMenu = @"spotifyglass.sleepTimer";
+
+static NSString *sleepTimerSummary(SGSleepTimerMode mode, SPTSleepTimer *native, NSUInteger nativeType,
+                                   BOOL isEpisode, BOOL isPodcast, BOOL *activeOut) {
+    if (mode == SGSleepTimerAtTime) {
+        NSDate *end = SGSleepTimerEnd();
+        NSTimeInterval left = end ? end.timeIntervalSinceNow : 0;
+        if (left > 0) {
+            if (activeOut) *activeOut = YES;
+            return formatRemainingTimer(left);
+        }
+    } else if (mode == SGSleepTimerEndOfChapter) {
+        if (activeOut) *activeOut = YES;
+        return SGL(@"End of Chapter");
+    } else if (mode == SGSleepTimerEndOfTrack) {
+        if (activeOut) *activeOut = YES;
+        return isEpisode ? SGL(@"End of Episode") : SGL(@"End of Track");
+    } else if (mode == SGSleepTimerEndOfAlbum) {
+        if (activeOut) *activeOut = YES;
+        return isPodcast ? SGL(@"End of Show or Playlist") : SGL(@"End of Album or Playlist");
+    }
+
+    if (nativeType == 1 && [native respondsToSelector:@selector(timestamp)] && [native.timestamp isKindOfClass:NSDate.class]) {
+        NSTimeInterval left = native.timestamp.timeIntervalSinceNow;
+        if (left > 0) {
+            if (activeOut) *activeOut = YES;
+            return formatRemainingTimer(left);
+        }
+    } else if (nativeType == 2) {
+        if (activeOut) *activeOut = YES;
+        return isEpisode ? SGL(@"End of Episode") : SGL(@"End of Track");
+    }
+
+    if (activeOut) *activeOut = NO;
+    return SGL(@"Off");
+}
+
+static UIAction *endOfChapterAction(void) {
+    UIAction *action = [UIAction actionWithTitle:SGL(@"End of Chapter") image:symbol(@"bookmark") identifier:nil
+                                         handler:^(__unused UIAction *picked) {
+        clearSpotifyNativeSleepTimerIfAny();
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+    }];
+    if (SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter) action.state = UIMenuElementStateOn;
+    return action;
+}
+
+// How long the submenu waits for Spotify to say whether the episode has chapters.
+static const NSTimeInterval kChaptersWait = 5;
+
+// End of Chapter for an episode whose chapters were asked for as this menu opened: the menu's loading row until the
+// answer, then the row, or none.
+static UIMenuElement *awaitedEndOfChapter(NSString *episode) {
+    return [UIDeferredMenuElement elementWithUncachedProvider:^(void (^completion)(NSArray<UIMenuElement *> *)) {
+        __block id loaded;
+        __block BOOL answered = NO;
+        void (^answer)(void) = ^{
+            if (answered) return;
+            answered = YES;
+            if (loaded) [NSNotificationCenter.defaultCenter removeObserver:loaded];
+            loaded = nil;
+            SPTPlayerState *state = activePlayerState();
+            BOOL playing = [SGURIString(state.track.URI) isEqualToString:episode];
+            completion(playing && SGPodcastChapterAt(state, positionMsForState(state)) ? @[endOfChapterAction()] : @[]);
+        };
+        if (SGPodcastChaptersForURI(episode) || SGPodcastChaptersFailedForURI(episode)) {
+            answer();
+            return;
+        }
+        // Posted on the main thread.
+        loaded = [NSNotificationCenter.defaultCenter addObserverForName:SGPodcastChaptersDidLoadNotification object:nil queue:nil
+                                                             usingBlock:^(NSNotification *note) {
+            if ([note.object isEqual:episode]) answer();
+        }];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kChaptersWait * NSEC_PER_SEC)), dispatch_get_main_queue(), answer);
+    }];
+}
+
+static UIMenu *sleepTimerMenu(void) {
+    SGSleepTimerMode modMode = SGSleepTimerCurrentMode();
+    SPTPlayerState *state = activePlayerState();
+    SPTSleepTimer *native = [state respondsToSelector:@selector(sleepTimer)] ? state.sleepTimer : nil;
+    NSUInteger nativeType = [native respondsToSelector:@selector(type)] ? native.type : 0;
+    NSString *trackURI = SGURIString(state.track.URI);
+    BOOL isEpisode = [trackURI hasPrefix:@"spotify:episode:"];
+    BOOL isPodcast = isEpisode || [SGURIString(state.contextURI) hasPrefix:@"spotify:show:"];
+    BOOL active = NO;
+    NSString *summary = sleepTimerSummary(modMode, native, nativeType, isEpisode, isPodcast, &active);
+
+    NSMutableArray<UIMenuElement *> *groups = [NSMutableArray array];
+    if (active) {
+        UIAction *turnOff = [UIAction actionWithTitle:SGL(@"Turn Off Timer") image:symbol(@"xmark.circle") identifier:nil handler:^(__unused UIAction *action) {
+            SGSetSleepTimer(SGSleepTimerOff, 0);
+            clearSpotifyNativeSleepTimerIfAny();
+        }];
+        turnOff.attributes = UIMenuElementAttributesDestructive;
+        turnOff.subtitle = summary;
+        [groups addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[turnOff]]];
+    }
+
+    NSArray<NSArray *> *presets = @[
+        @[SGL(@"5 Minutes"), @300],
+        @[SGL(@"10 Minutes"), @600],
+        @[SGL(@"15 Minutes"), @900],
+        @[SGL(@"30 Minutes"), @1800],
+        @[SGL(@"45 Minutes"), @2700],
+        @[SGL(@"1 Hour"), @3600],
+    ];
+    NSMutableArray<UIAction *> *timeActions = [NSMutableArray arrayWithCapacity:presets.count];
+    for (NSArray *preset in presets) {
+        NSString *label = preset[0];
+        NSTimeInterval secs = [preset[1] doubleValue];
+        UIAction *act = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__unused UIAction *action) {
+            clearSpotifyNativeSleepTimerIfAny();
+            SGSetSleepTimer(SGSleepTimerAtTime, secs);
+        }];
+        [timeActions addObject:act];
+    }
+    [groups addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:timeActions]];
+
+    NSMutableArray<UIMenuElement *> *endChildren = [NSMutableArray array];
+    if (isEpisode) {
+        if (!SGPodcastChaptersForURI(trackURI)) SGPodcastChaptersPrefetch(trackURI);
+        if (SGPodcastChapterAt(state, positionMsForState(state)) || (modMode == SGSleepTimerEndOfChapter && !SGPodcastChaptersFailedForURI(trackURI))) {
+            [endChildren addObject:endOfChapterAction()];
+        } else if (!SGPodcastChaptersForURI(trackURI) && !SGPodcastChaptersFailedForURI(trackURI)) {
+            [endChildren addObject:awaitedEndOfChapter(trackURI)];
+        }
+    }
+
+    UIAction *endTrack = [UIAction actionWithTitle:isEpisode ? SGL(@"End of Episode") : SGL(@"End of Track")
+                                             image:symbol(isEpisode ? @"waveform" : @"music.note")
+                                        identifier:nil
+                                           handler:^(__unused UIAction *action) {
+        clearSpotifyNativeSleepTimerIfAny();
+        SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
+    }];
+    if (modMode == SGSleepTimerEndOfTrack || (modMode == SGSleepTimerOff && nativeType == 2)) {
+        endTrack.state = UIMenuElementStateOn;
+    }
+    [endChildren addObject:endTrack];
+
+    UIAction *endContext = [UIAction actionWithTitle:(isPodcast ? SGL(@"End of Show or Playlist") : SGL(@"End of Album or Playlist"))
+                                               image:symbol(@"music.note.list")
+                                          identifier:nil
+                                             handler:^(__unused UIAction *action) {
+        clearSpotifyNativeSleepTimerIfAny();
+        SGSetSleepTimer(SGSleepTimerEndOfAlbum, 0);
+    }];
+    if (modMode == SGSleepTimerEndOfAlbum) {
+        endContext.state = UIMenuElementStateOn;
+    }
+    [endChildren addObject:endContext];
+    [groups addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:endChildren]];
+
+    UIMenu *menu = [UIMenu menuWithTitle:SGL(@"Sleep Timer") image:symbol(active ? @"moon.zzz.fill" : @"moon.zzz")
+                              identifier:kSleepTimerMenu options:0 children:groups];
+    menu.subtitle = summary;
+    return menu;
+}
+
 static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
+    [items addObject:sleepTimerMenu()];
     [items addObject:playerBackgroundMenu()];
     UIAction *lyrics = lyricsSourceItem(more);
     if (lyrics) [items addObject:lyrics];
@@ -490,7 +709,7 @@ void SGRPlayerLyricsMenuWatch(UIView *button) {
 // What the player is playing, from its URI (spotify:track:…, spotify:episode:…, spotify:local:…): a podcast's
 // sheet has other rows than a song's.
 static NSString *sheetKind(void) {
-    NSArray<NSString *> *parts = [SGURIString(SGPlayerState().track.URI) componentsSeparatedByString:@":"];
+    NSArray<NSString *> *parts = [SGURIString(activePlayerState().track.URI) componentsSeparatedByString:@":"];
     return parts.count > 2 ? parts[1] : @"";
 }
 

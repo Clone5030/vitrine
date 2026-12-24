@@ -19,6 +19,7 @@ typedef NS_ENUM(NSInteger, SGSleepTimerMode) {
     SGSleepTimerAtTime,      // at SGSleepTimerEnd()
     SGSleepTimerEndOfTrack,  // just before the end of the track playing when it was set
     SGSleepTimerEndOfAlbum,  // just before the end of the last track of the album or playlist playing
+    SGSleepTimerEndOfChapter,// just before the end of the podcast chapter playing when it was set
 };
 
 // The fade's length, an index into SGSleepTimerFadeNames() (Live Activity page, Sleep timer section). Read
@@ -39,6 +40,11 @@ NSDate *SGSleepTimerEnd(void);
 // Sets a timer up `seconds` from now (SGSleepTimerAtTime, `seconds` then counting) or at the end of the
 // track or the album (`seconds` ignored), in place of any set before. SGSleepTimerOff cancels.
 void SGSetSleepTimer(SGSleepTimerMode mode, NSTimeInterval seconds);
+// Gives an in-flight async clear of Spotify's native timer a short grace period so it cannot cancel ours.
+void SGSleepTimerNoteNativeCleared(void);
+// The mod is about to skip a segment by itself: End of chapter pauses if that passes the chapter's end, where it
+// follows the listener's own seek into the next one.
+void SGSleepTimerNoteSkip(void);
 // Moves an SGSleepTimerAtTime timer's end `seconds` on; starts one from now when none is set or another kind is.
 void SGSleepTimerAdd(NSTimeInterval seconds);
 

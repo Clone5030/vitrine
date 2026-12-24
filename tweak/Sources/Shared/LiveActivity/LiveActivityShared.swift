@@ -55,6 +55,8 @@ struct SGLyricsAttributes: ActivityAttributes {
         var textSize: Int?
         // The sleep timer pauses at the end of the album or playlist playing.
         var timerEndOfAlbum: Bool?
+        // The sleep timer pauses at the end of the podcast chapter playing.
+        var timerEndOfChapter: Bool?
         // The page's options (LiveActivity.h), nil in a state from a build before them, which reads as each
         // one's default. The lyric lines' alignment, SGLiveActivityAlignment's values: 0 left, 1 center.
         var alignment: Int?
@@ -157,7 +159,7 @@ private func askSpotify(_ action: String) async throws -> String {
 @available(iOS 16.0, *)
 enum SGSleepTimerLength: String, AppEnum {
     // The raw values are the timer action's, timer:VALUE.
-    case fifteen = "15", thirty = "30", hour = "60", endOfTrack = "track", endOfAlbum = "album", off = "cancel"
+    case fifteen = "15", thirty = "30", hour = "60", endOfTrack = "track", endOfAlbum = "album", endOfChapter = "chapter", off = "cancel"
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Sleep Timer"
     static let caseDisplayRepresentations: [SGSleepTimerLength: DisplayRepresentation] = [
@@ -166,6 +168,7 @@ enum SGSleepTimerLength: String, AppEnum {
         .hour: "1 Hour",
         .endOfTrack: "End of Track",
         .endOfAlbum: "End of Album",
+        .endOfChapter: "End of Chapter",
         .off: "Off",
     ]
 }

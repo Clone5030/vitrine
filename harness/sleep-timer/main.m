@@ -6,6 +6,7 @@
 //     ./build.sh && build/sleep-timer
 #import <Foundation/Foundation.h>
 #import "Headers/SPTPlayer.h"
+#import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/PlayerState.h"
 #import "Core/SGPrefs.h"
@@ -39,11 +40,17 @@
 @property (nonatomic, readwrite) BOOL isPaused;
 @property (nonatomic, readwrite) BOOL isPlaying;
 @property (nonatomic, readwrite) SPTSleepTimer *sleepTimer;
+@property (nonatomic, readwrite) double playbackSpeed;
 @property (nonatomic, readwrite) double duration;
+@property (nonatomic, readwrite) double position;
+@property (nonatomic, readwrite) double positionAsOfTimestamp;
 @property (nonatomic, readwrite) NSArray *future;
 @property (nonatomic, readwrite) NSArray *reverse;
 @end
+static NSInteger sg_positionMs = -1;
 @implementation SPTPlayerState
+- (double)position { return sg_positionMs >= 0 ? sg_positionMs / 1000.0 : _position; }
+- (double)positionAsOfTimestamp { return sg_positionMs >= 0 ? sg_positionMs / 1000.0 : _positionAsOfTimestamp; }
 @end
 
 // The player: its state, and the pauses asked of it.
@@ -72,7 +79,6 @@ id SGForcedFlagValue(NSString *key) {
 }
 
 static MockPlayer *sg_player;
-static NSInteger sg_positionMs = -1;
 static float sg_gain = 1;
 // The Fade out choice as stored, nil for none picked.
 static NSNumber *sg_fadeChoice;
@@ -85,10 +91,43 @@ static float SGSleepTimerGainAt(NSTimeInterval left) {
     return SGSleepTimerGain(left, 60);
 }
 
+NSNotificationName const SGPodcastChaptersDidLoadNotification = @"SGPodcastChaptersDidLoadNotification";
+@implementation SGPodcastChapter
+@end
+static NSMutableDictionary<NSString *, NSArray<SGPodcastChapter *> *> *sg_chaptersByURI;
+static NSMutableSet<NSString *> *sg_failedChapters;
+NSArray<SGPodcastChapter *> *SGPodcastChaptersForURI(NSString *episodeURI) {
+    return sg_chaptersByURI[episodeURI];
+}
+BOOL SGPodcastChaptersFailedForURI(NSString *episodeURI) {
+    return [sg_failedChapters containsObject:episodeURI];
+}
+void SGPodcastChaptersPrefetch(NSString *episodeURI) { (void)episodeURI; }
+SGPodcastChapter *SGPodcastChapterAt(SPTPlayerState *state, NSInteger positionMs) {
+    NSString *uri = SGURIString(state.track.URI);
+    NSArray<SGPodcastChapter *> *chapters = sg_chaptersByURI[uri];
+    for (SGPodcastChapter *ch in chapters ?: @[]) {
+        if (ch.startMs <= positionMs && positionMs < ch.endMs) return ch;
+    }
+    return nil;
+}
+void SGPodcastChapterTrace(NSString *format, ...) { (void)format; }
+static SGPodcastChapter *chapter(NSString *title, NSInteger startMs, NSInteger endMs) {
+    SGPodcastChapter *ch = [SGPodcastChapter new];
+    ch.title = title;
+    ch.startMs = startMs;
+    ch.endMs = endMs;
+    return ch;
+}
+
 NSInteger SGKaraokePositionMs(void) { return sg_positionMs; }
 // How often the player's state was asked for: SpotifySleepTimer.m's check asks it four times a second.
 static NSInteger sg_playerAsks;
-id SGKaraokePlayer(void) { sg_playerAsks++; return sg_player; }
+static BOOL sg_hideKaraokePlayer;
+static SPTPlayerState *sg_reportedState;
+id SGKaraokePlayer(void) { sg_playerAsks++; return sg_hideKaraokePlayer ? nil : sg_player; }
+id SGPlayer(void) { return sg_player; }
+SPTPlayerState *SGPlayerState(void) { return sg_reportedState ?: sg_player.state; }
 void SGPlayerSetGain(float gain) { sg_gain = gain; }
 NSString *SGURIString(id uri) {
     if ([uri isKindOfClass:NSString.class]) return uri;
@@ -465,13 +504,209 @@ int main(void) {
         SGSetSleepTimer(SGSleepTimerAtTime, 300);
         sg_player.state.sleepTimer = spotifyTimer(1, 10);
         runFor(0.4);
-        CHECK(sg_gain == 1, "the mod's own timer running (300 s): it has the gain, Spotify's is not faded");
-        SGSetSleepTimer(SGSleepTimerOff, 0);
-        runFor(0.4);
-        CHECK(sg_gain < 0.1f, "the mod's own canceled: Spotify's, 10 s on, is faded");
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerOff && sg_gain < 0.1f,
+              "Spotify's timer started while the mod's ran: the mod's stops and Spotify's fades");
         sg_player.state.sleepTimer = nil;
         runFor(0.4);
         CHECK(sg_gain == 1 && sg_player.pauses == pauses, "and canceled: full volume; the mod sent no pause for Spotify's");
+
+        // End of chapter (podcast episodes).
+        sg_fadeChoice = @3; // 1 minute
+        sg_chaptersByURI = [NSMutableDictionary dictionary];
+        SPTPlayerTrack *ep = track(@"ep1", @"context", nil);
+        ep.URI = [NSURL URLWithString:@"spotify:episode:ep1"];
+        sg_chaptersByURI[@"spotify:episode:ep1"] = @[chapter(@"Intro", 0, 20000), chapter(@"Main", 20000, 120000)];
+        sg_player.state = state(ep, @[], @[], NO);
+        sg_player.state.duration = 120;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 10000;
+        NSInteger epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && near(sg_gain, SGSleepTimerGain(10, 20)),
+              "end of chapter, halfway through 20 s chapter with 1 min fade: 30 dB down");
+        sg_positionMs = 19700;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "end of chapter: paused just before chapter boundary");
+        runFor(1.2);
+
+        // Chapter metadata overshooting episode duration clamps to track end instead of leaking into next episode.
+        sg_chaptersByURI[@"spotify:episode:ep1"] = @[chapter(@"Intro", 0, 20000), chapter(@"Outro", 20000, 125000)];
+        sg_player.state = state(ep, @[], @[], NO);
+        sg_player.state.duration = 120;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 119000;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && near(sg_gain, SGSleepTimerGain(1, 60)),
+              "end of chapter: overshooting chapter end clamps to episode duration");
+        sg_positionMs = 119600;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "end of chapter: paused at clamped episode end");
+        runFor(1.2);
+
+        // Delayed chapter resolution: notification wakes timer immediately to begin fade.
+        SPTPlayerTrack *ep2 = track(@"ep2", @"context", nil);
+        ep2.URI = [NSURL URLWithString:@"spotify:episode:ep2"];
+        sg_player.state = state(ep2, @[], @[], NO);
+        sg_player.state.duration = 300;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 10000;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(sg_gain == 1, "end of chapter before chapters load: full volume");
+        sg_chaptersByURI[@"spotify:episode:ep2"] = @[chapter(@"Part 1", 0, 30000), chapter(@"Part 2", 30000, 300000)];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPodcastChaptersDidLoadNotification object:@"spotify:episode:ep2"];
+        runFor(0.1);
+        CHECK(near(sg_gain, SGSleepTimerGain(20, 30)), "end of chapter loaded mid-timer: faded to chapter end");
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        runFor(0.1);
+
+        // Confirmed chapterless episode downgrades EndOfChapter to EndOfTrack.
+        SPTPlayerTrack *ep3 = track(@"ep3", @"context", nil);
+        ep3.URI = [NSURL URLWithString:@"spotify:episode:ep3"];
+        sg_player.state = state(ep3, @[], @[], NO);
+        sg_player.state.duration = 300;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 10000;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter, "end of chapter pending before metadata arrives");
+        sg_chaptersByURI[@"spotify:episode:ep3"] = @[];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPodcastChaptersDidLoadNotification object:@"spotify:episode:ep3"];
+        runFor(0.1);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfTrack, "confirmed chapterless episode downgrades to end of episode");
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        runFor(0.1);
+
+        // High playback speed scales pre-end pause margin so fast podcasts do not bleed into the next chapter.
+        SPTPlayerTrack *ep4 = track(@"ep4", @"context", nil);
+        ep4.URI = [NSURL URLWithString:@"spotify:episode:ep4"];
+        sg_chaptersByURI[@"spotify:episode:ep4"] = @[chapter(@"One", 0, 20000), chapter(@"Two", 20000, 120000)];
+        sg_player.state = state(ep4, @[], @[], NO);
+        sg_player.state.duration = 120;
+        sg_player.state.playbackSpeed = 2.5;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 15000;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        sg_positionMs = 19200;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "2.5x playback pauses cleanly within scaled margin before chapter boundary");
+        sg_player.state.playbackSpeed = 1.0;
+        runFor(0.1);
+
+        // Native mode fallback: SGKaraokePlayer() nil and SGKaraokePositionMs() -1 still lock and pause via SGPlayer()/state.position.
+        sg_hideKaraokePlayer = YES;
+        sg_positionMs = -1;
+        sg_player.state = state(ep4, @[], @[], NO);
+        sg_player.state.duration = 120;
+        sg_player.state.position = 18;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses,
+              "end of chapter stays armed when SGKaraokePlayer is nil and uses state.position");
+        sg_player.state.position = 19.7;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "end of chapter pauses via SGPlayer() fallback when SGKaraokePlayer is nil");
+        sg_hideKaraokePlayer = NO;
+        sg_positionMs = 10000;
+        runFor(1.2);
+
+        // Transient nil state must not silently cancel an armed End of Chapter timer.
+        sg_player.state = state(ep4, @[], @[], NO);
+        sg_player.state.duration = 120;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 10000;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        sg_player.state = nil;
+        sg_reportedState = nil;
+        runFor(0.4);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses,
+              "transient nil player state does not cancel End of Chapter");
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        runFor(0.1);
+
+        // Seek past locked chapter's end follows the new chapter instead of pausing at once, and backward seek follows the earlier chapter.
+        sg_fadeChoice = @3; // 1 minute
+        sg_chaptersByURI[@"spotify:episode:ep5"] = @[chapter(@"Ch 1", 0, 20000), chapter(@"Ch 2", 20000, 120000)];
+        SPTPlayerTrack *ep5 = track(@"ep5", @"context", nil);
+        ep5.URI = [NSURL URLWithString:@"spotify:episode:ep5"];
+        sg_player.state = state(ep5, @[], @[], NO);
+        sg_player.state.duration = 120;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 10000;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        sg_positionMs = 30000;
+        runFor(0.4);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses && sg_gain == 1,
+              "seek past chapter end follows the new chapter instead of pausing");
+        sg_positionMs = 10000;
+        runFor(0.4);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && near(sg_gain, SGSleepTimerGain(10, 20)),
+              "seek back before chapter start follows the earlier chapter");
+        sg_positionMs = 19700;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "natural arrival at chapter end still pauses");
+        runFor(1.2);
+
+        // Set again where it paused, as the next evening: the chapter after is the one whose end it is.
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        CHECK(sg_player.state.isPaused && SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_gain == 1,
+              "set where the last one paused: stays on, for the next chapter");
+        sg_player.state.isPaused = NO;
+        sg_positionMs = 20500;
+        runFor(0.4);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfChapter && sg_player.pauses == epPauses, "and plays on into it");
+        sg_positionMs = 119600;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1, "and pauses at its end");
+        runFor(1.2);
+
+        // A segment skipped by the mod past the chapter's end pauses there, where the listener's seek is followed.
+        sg_player.state.isPaused = NO;
+        sg_positionMs = 10000;
+        epPauses = sg_player.pauses;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        SGSleepTimerNoteSkip();
+        sg_positionMs = 30000;
+        runFor(0.4);
+        CHECK(sg_player.pauses == epPauses + 1 && SGSleepTimerCurrentMode() == SGSleepTimerOff,
+              "a segment skipped past the chapter's end: paused");
+        runFor(1.2);
+
+        // Failed chapter fetch downgrades EndOfChapter so "End of chapter" does not stay shown.
+        sg_failedChapters = [NSMutableSet set];
+        SPTPlayerTrack *ep6 = track(@"ep6", @"context", nil);
+        ep6.URI = [NSURL URLWithString:@"spotify:episode:ep6"];
+        sg_player.state = state(ep6, @[], @[], NO);
+        sg_player.state.duration = 300;
+        sg_player.state.isPaused = NO;
+        sg_player.state.isPlaying = YES;
+        sg_positionMs = 10000;
+        SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
+        [sg_failedChapters addObject:@"spotify:episode:ep6"];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPodcastChaptersDidLoadNotification
+                                                          object:@"spotify:episode:ep6"
+                                                        userInfo:@{@"failed": @YES}];
+        runFor(0.1);
+        CHECK(SGSleepTimerCurrentMode() == SGSleepTimerEndOfTrack, "failed chapter fetch downgrades EndOfChapter to EndOfTrack");
+        SGSetSleepTimer(SGSleepTimerOff, 0);
+        [sg_failedChapters removeAllObjects];
     }
     printf("%s\n", sg_failures ? "FAILED" : "all held");
     return sg_failures ? 1 : 0;

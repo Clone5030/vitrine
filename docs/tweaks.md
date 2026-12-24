@@ -577,8 +577,14 @@ Shared:
                   (PlayerGestures.x) returns before Spotify's, as it does while Gestures is on. Spotify's own flag
                   (cover_art_tilt_enabled) is left alone: with it off the cover is built without CoverArtTiltView,
                   and every hook on that view (the redesign's rounding and shadow, the hold to 2x) has nothing to reach.
-                  The sleep timer (SleepTimer.m, set from the Live Activity) pauses Spotify at a time, at the end of
-                  the track or at the end of the album or playlist, the last track of it found by the tracks to come
+                  The sleep timer (SleepTimer.m, set from the Live Activity, PlayerMenu.m's Sleep Timer menu, or
+                  PodcastSleepTimerSheet.x's End of chapter row on Spotify's sleep timer sheet) pauses Spotify at a time,
+                  at the end of the track, at the end of the podcast chapter (PodcastChapters.m reads DisplaySegments,
+                  PodcastSegments, and description timestamps via SGSpotifyMetadata only when the menu or sheet opens,
+                  follows a new chapter if the listener seeks past the current chapter's end, or was within a second of it
+                  when the timer was set (where the last one paused), but pauses when SponsorBlock's own skip passes it, hides End of chapter and
+                  falls back to end of episode if chapters are absent or fail to load, and toggles off on a second tap in
+                  Spotify's sheet), or at the end of the album or playlist, the last track of it found by the tracks to come
                   that are neither queued by hand nor autoplay's (SPTPlayerTrack's provider), or by the next one
                   having played already when it repeats. Over the last seconds (the Live Activity page's Fade out: Off,
                   10 s, 30 s, 1 minute or 2 minutes, 30 s unless picked; at the end of a track, over the whole track

@@ -7,6 +7,7 @@
 #import "Core/SGCore.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SleepTimer.h"
 #import <QuartzCore/QuartzCore.h>
 
 @interface SGSponsorBlockSkipper ()
@@ -841,6 +842,7 @@ void SGSponsorBlockSeek(double targetSec) {
     else [_chainedUUIDsByUUID removeObjectForKey:seg.uuid];
     SGRecordSponsorBlockSkip(skippedDuration);
 
+    SGSleepTimerNoteSkip();
     SGSponsorBlockSeek(target);
     if (_isPlaying && _currentSegments.count > 0) {
         [self startPolling];
