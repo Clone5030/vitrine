@@ -623,8 +623,11 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
     CGFloat step = (side + kCornerGap) * slot;
     BOOL sideways = SGRSideways(page);
     CGFloat edge = sideways ? SGRSidewaysCornerSide(page) : kCornerSide;
-    CGFloat x = leading ? edge + step : page.bounds.size.width - edge - side - step;
-    CGFloat y = sideways ? SGRSidewaysCornerTop : space.safeAreaInsets.top;
+    // Clear of an iPhone Duo's side with the clock, the back button and the tabs. Nothing is kept free at the top there.
+    UIEdgeInsets sides = sideways ? UIEdgeInsetsZero : inSheet(page) ? page.safeAreaInsets : SGRSideInsets(page);
+    BOOL oneSided = fabs(sides.left - sides.right) >= 1;
+    CGFloat x = leading ? sides.left + edge + step : page.bounds.size.width - sides.right - edge - side - step;
+    CGFloat y = sideways ? SGRSidewaysCornerTop : MAX(space.safeAreaInsets.top, oneSided ? kCornerSide : 0);
     if (window) {
         // A page a sheet is being presented over, or has just been dismissed from, is moved down and scaled by UIKit
         // for the length of the transition (the presenting view at {16, 47}, then back at {0, 0} with the pinned

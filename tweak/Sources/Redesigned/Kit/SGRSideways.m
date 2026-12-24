@@ -25,13 +25,22 @@ BOOL SGRSidewaysWidth(CGFloat width) {
 }
 
 BOOL SGRSideways(UIView *view) {
+    // An open iPhone Duo is wide and tall both, and laid out as an iPad is. The shorter side, which a turn does not change;
+    // the main screen's bounds are not the open screen's (27.1 simulator, 2026-12-23).
+    CGSize window = view.window.bounds.size;
+    if (MIN(window.width, window.height) > kSidewaysWidth) return NO;
     return SGRSidewaysWidth(view.bounds.size.width);
 }
 
 UIEdgeInsets SGRSideInsets(UIView *view) {
     // The window's: a page that turned under the player has its own only after its last pass.
-    UIEdgeInsets safe = SGRSideways(view) ? view.window.safeAreaInsets : UIEdgeInsetsZero;
+    UIEdgeInsets safe = view.window.safeAreaInsets;
+    if (!SGRSideways(view) && fabs(safe.left - safe.right) < 1) return UIEdgeInsetsZero;
     return UIEdgeInsetsMake(0, safe.left, 0, safe.right);
+}
+
+CGRect SGRHeaderRoom(UIView *header) {
+    return SGRSideways(header) ? SGRSidewaysHeaderIn(header).text : UIEdgeInsetsInsetRect(header.bounds, SGRSideInsets(header));
 }
 
 CGFloat SGRSidewaysCornerSide(UIView *page) {
@@ -69,8 +78,9 @@ CGRect SGRSidewaysCoverIn(UIView *header) {
 
 void SGRForgetSideways(UIView *header, void (^forget)(void)) {
     static char kWasKey;
-    CGFloat width = header.bounds.size.width;
-    if (width < 1) return;
+    if (header.bounds.size.width < 1) return;
+    // The text's width and not the header's: before the header has a window, a Duo's side is not known.
+    CGFloat width = SGRHeaderRoom(header).size.width;
     NSNumber *was = objc_getAssociatedObject(header, &kWasKey), *now = @(width);
     if ([now isEqual:was]) return;
     objc_setAssociatedObject(header, &kWasKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

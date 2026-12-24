@@ -525,7 +525,8 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     }
     // The page's width, centered on the screen: Spotify's block is 16pt narrower than the page (386 of 402).
     CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
-    CGRect frame = CGRectMake(round(x), 0, headerRoot.bounds.size.width, block.bounds.size.height);
+    CGRect room = SGRHeaderRoom(headerRoot);
+    CGRect frame = CGRectMake(round(x + room.origin.x), 0, room.size.width, block.bounds.size.height);
     info.leading = SGRSideways(headerRoot);
     if (info.leading) {
         // The find bar of Liked Songs is part of the header, over the screen until the page is pulled down. An artist's liked
