@@ -5,6 +5,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRAccentSwatches.h"
+#import "Redesigned/Kit/SGRBackdropLuma.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Theme/AppLook.h"
@@ -60,18 +61,31 @@ UIColor *SGRBarTint(void) {
 
 void SGRTintBarGlass(UIView *pane) {
     static char kTintedKey;
-    if (!SGRBarTint() || objc_getAssociatedObject(pane, &kTintedKey)) return;
-    objc_setAssociatedObject(pane, &kTintedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // A pane switched off (SGRShowGlass) has no effect to change, and is looked at again once it shows.
+    if (!SGRBarTint() || ![pane isKindOfClass:UIVisualEffectView.class]) return;
+    BOOL bright = SGRBrightBehind(pane, ^(UIView *view) { SGRTintBarGlass(view); });
+    UIVisualEffectView *glass = (UIVisualEffectView *)pane;
+    NSNumber *was = objc_getAssociatedObject(pane, &kTintedKey);
+    if (!glass.effect || (was ? was.boolValue == bright : !bright)) return;
+    objc_setAssociatedObject(pane, &kTintedKey, @(bright), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIVisualEffect *effect = SGGlassEffect();
-    [effect setValue:SGRBarTint() forKey:@"tintColor"];
-    ((UIVisualEffectView *)pane).effect = effect;
+    if (bright) [effect setValue:SGRBarTint() forKey:@"tintColor"];
+    [UIView animateWithDuration:pane.window ? 0.25 : 0 animations:^{ glass.effect = effect; }];
 }
 
-UIColor *SGRTabBarGlassTint(void) {
+void (^SGRPlatterTinted)(void);
+
+UIColor *SGRTabBarGlassTint(UIView *platter) {
+    UIColor *picked = SGRTabBarColor();
+    if (picked && platter) SGRStopBehind(platter);
+    if (picked || !SGRBarTint()) return picked;
     static UIColor *dark;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ if (SGRBarTint()) dark = [UIColor colorWithWhite:0 alpha:SGRBarDim]; });
-    return SGRTabBarColor() ?: dark;
+    dispatch_once(&once, ^{ dark = [UIColor colorWithWhite:0 alpha:SGRBarDim]; });
+    return SGRBrightBehind(platter, ^(UIView *view) {
+        SGRTintTabBarPlatter(view);
+        if (SGRPlatterTinted) SGRPlatterTinted();
+    }) ? dark : nil;
 }
 
 UIView *SGRTabBarPlatter(UIView *bar) {
@@ -83,8 +97,9 @@ UIView *SGRTabBarPlatter(UIView *bar) {
 
 void SGRTintTabBarPlatter(UIView *platter) {
     static char kTintKey;
-    UIColor *color = SGRTabBarGlassTint();
-    if (!platter || (!color && !objc_getAssociatedObject(platter, &kTintKey))) return;
+    if (!platter) return;
+    UIColor *color = SGRTabBarGlassTint(platter);
+    if ((!color && !objc_getAssociatedObject(platter, &kTintKey))) return;
     // -[UIView _background] is the _UIViewGlass UIKit draws the platter with (UIKitCore, iOS 27.0).
     SEL get = NSSelectorFromString(@"_background"), set = NSSelectorFromString(@"_setBackground:");
     id glass = [platter respondsToSelector:get] ? ((id (*)(id, SEL))objc_msgSend)(platter, get) : nil;

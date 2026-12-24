@@ -32,7 +32,6 @@
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Core/SGLegacyGlass.h"
 #import "Redesigned/Navbar/Navbar.h"
-#import "Redesigned/Navbar/TabBarColor.h"
 
 @interface SPTBarOverlayPresentationTransition : NSObject
 - (id<UIViewControllerContextTransitioning>)transitioningContext;
@@ -542,7 +541,10 @@ static CGRect coverTarget(UIView *overlay) {
             _miniDim = SGRDarkenGlass(_miniGlass, &kMorphCardDimKey, radius, 0.63);
         } else {
             _miniGlass = SGGlassFor(_sheet, &kMorphCardGlassKey);
-            SGRTintBarGlass(_miniGlass);
+            // As the bar's own pane is now, dimmed or not.
+            UIView *barPane = SGRNowPlayingBarGlassPane();
+            if ([barPane isKindOfClass:UIVisualEffectView.class] && ((UIVisualEffectView *)barPane).effect)
+                ((UIVisualEffectView *)_miniGlass).effect = ((UIVisualEffectView *)barPane).effect;
             _miniGlass.userInteractionEnabled = NO;
             _miniGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
             _miniGlass.frame = _sheet.bounds;

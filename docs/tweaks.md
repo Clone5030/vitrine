@@ -1132,7 +1132,9 @@ Redesigned:
                   glass stays on the track and Spotify's Jam strip gets a pane of the same glass above it, and the fade under
                   the bars reaches above the strip while the card is above the bar; in the minimized row the card docks as it does outside a Jam and the strip
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
-                  The bars' glass is darkened by SGRBarDim, 45%, so that the artists' line reads over a white cover: at 82% white
+                  While something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
+                  reads over a white cover (UIKit's luminance trackers under the pane, for the card a row of them close around its
+                  two lines, so one cover there is enough, Kit/SGRBackdropLuma.m; always darkened where UIKit has none): at 82% white
                   it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
                   Contrast it is 90% white. From iOS 26 the dark is the
                   glass's own tint (SGRBarTint, Navbar/TabBarColor.m), the same in the card, the Jam strip, the tab bar, the search

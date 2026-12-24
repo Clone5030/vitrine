@@ -24,7 +24,6 @@ BOOL SGRTabBarMinimized(void) { return NO; }
 void SGRSetPlayerMorphActive(BOOL active) {}
 
 UIView *SGRNowPlayingBarGlassPane(void) { return nil; }
-void SGRTintBarGlass(UIView *pane) {}
 BOOL SGRPlayerMeetsMinimizedBar(void) { return NO; }
 CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width) { return width / 2; }
 CGFloat SGRNowPlayingBarInlineShift(void) { return 0; }

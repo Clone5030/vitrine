@@ -41,7 +41,7 @@ static NSMutableDictionary<NSString *, UITab *> *sg_ownTabs; // the mod's own, b
 static NSString *sg_stockProminent;
 static BOOL sg_started, sg_applying, sg_leaving;
 
-static char kIdentKey, kTitleKey, kImageKey, kSelectedImageKey, kEntryKey, kHoldKey, kGlassKey;
+static char kIdentKey, kTitleKey, kImageKey, kSelectedImageKey, kEntryKey, kHoldKey, kGlassKey, kGlassTintKey;
 
 BOOL SGRSystemTabBarOn(void) {
     return sg_container != nil;
@@ -325,11 +325,17 @@ static void colorPlatters(UITabBarController *container) {
         SGRTintTabBarPlatter(platter);
         glass = ((id (*)(id, SEL))objc_msgSend)(platter, get);
     }
-    if (!SGRTabBarGlassTint()) glass = nil;
+    if (!SGRTabBarColor() && !SGRBarTint()) glass = nil;
+    UIColor *tint = [glass respondsToSelector:@selector(tintColor)] ? ((UIColor *(*)(id, SEL))objc_msgSend)(glass, @selector(tintColor)) : nil;
+    __weak UITabBarController *weakContainer = container;
+    SGRPlatterTinted = clear.count && glass ? ^{ [weakContainer.view setNeedsLayout]; } : nil;
     for (UIView *platter in clear) {
-        if (glass == objc_getAssociatedObject(platter, &kGlassKey)) continue;
+        // The same glass with another tint has to be set again to show it.
+        UIColor *was = objc_getAssociatedObject(platter, &kGlassTintKey);
+        if (glass == objc_getAssociatedObject(platter, &kGlassKey) && (tint == was || [tint isEqual:was])) continue;
         ((void (*)(id, SEL, id))objc_msgSend)(platter, set, glass);
         objc_setAssociatedObject(platter, &kGlassKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(platter, &kGlassTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 }
 

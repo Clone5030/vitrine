@@ -540,7 +540,7 @@ static void checkColor(SGHarnessChrome *chrome, NSInteger rgb, NSString *moment)
         // The appearance the bar is in decides what the tabs that are not open are drawn in, whatever their labels' own
         // textColor says; pictures (`show=`) prove that UIKit draws them so.
         UIUserInterfaceStyle style = bar.traitCollection.userInterfaceStyle;
-        BOOL tinted = rgb < 0 ? [tint isEqual:SGRTabBarGlassTint()] : got == rgb;
+        BOOL tinted = rgb < 0 ? (tint == SGRTabBarGlassTint(platterIn(bar)) || [tint isEqual:SGRTabBarGlassTint(platterIn(bar))]) : got == rgb;
         BOOL ink = rgb < 0 ? style == UIUserInterfaceStyleDark
             : [bar.tintColor isEqual:SGRTabBarInk()] && style == (SGRTabBarInk() == UIColor.blackColor ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark);
         NSLog(@"[harness] %@ %@: glass %@, tabs %@", tinted && ink ? @"  ok  " : @"FAILED", moment,

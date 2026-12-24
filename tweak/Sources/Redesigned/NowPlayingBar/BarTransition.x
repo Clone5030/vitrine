@@ -61,7 +61,8 @@ static UIVisualEffectView *copyPane(UIView *pane) {
     Class plain = NSClassFromString(@"UIGlassEffect");
     UIVisualEffect *effect = !platter ? ((UIVisualEffectView *)pane).effect
         : [plain respondsToSelector:@selector(effectWithStyle:)] ? [plain effectWithStyle:0] : SGGlassEffect();
-    if (platter && SGRTabBarGlassTint()) [effect setValue:SGRTabBarGlassTint() forKey:@"tintColor"];
+    UIColor *tint = platter ? SGRTabBarGlassTint(pane) : nil;
+    if (tint) [effect setValue:tint forKey:@"tintColor"];
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     // The effect does not carry the appearance the pane was drawn in, dark for both bars, and the stand-in
