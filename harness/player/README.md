@@ -49,7 +49,8 @@ come late, out of order, or not at all.
   with `scrub checks: ... -- PASS` or `FAIL`.
 - `cover` is issue #77. The cover is checked untouched first, then given Spotify's layout for a track with
   lyrics, a smaller cover over the lyric preview, and must take its room back as a centered square the
-  Kit also reports. The log ends with `cover checks: n of 4 right -- PASS` or `FAIL`.
+  Kit also reports. The log ends with `cover checks: n of 5 right -- PASS` or `FAIL`.
+  The fifth is large text, where the cover is smaller than its tilt view from its first pass.
 - `immersive` opens the lyrics and waits past the rest: only the bottom stack under the title row
   (progress bar, buttons, volume row, footer) fades, the lines grow down only, a touch where the buttons
   were lands on the lines, the thumbnail takes its own, and the lines' tap is off. Then the tap that

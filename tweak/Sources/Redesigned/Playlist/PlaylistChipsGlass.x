@@ -109,7 +109,7 @@ static CGFloat slide(UIView *item, CGFloat ride) {
     NSNumber *from = objc_getAssociatedObject(item, &kFromKey);
     objc_setAssociatedObject(item, &kFromKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     CGFloat off = from ? from.doubleValue - (item.center.x - ((UIScrollView *)item.superview).contentOffset.x) : ride;
-    if (fabs(off) < 0.5) return 0;
+    if (fabs(off) < 0.5 || SGRReduceMotion()) return 0;   // the fade alone
     CASpringAnimation *spring = [CASpringAnimation animationWithKeyPath:@"position.x"];
     spring.additive = YES;
     spring.fromValue = @(off);

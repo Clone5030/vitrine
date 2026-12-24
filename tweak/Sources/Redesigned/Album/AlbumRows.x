@@ -32,7 +32,8 @@
 // of the mod's on the row, in a column as wide as "88" in the title's size, right-aligned so that 1 and 2 digits
 // end at the same x, and the row's text (title, artists) is moved over by the column and a gap. The number
 // fills the row's height, so it is centred whichever of the two layouts above the title has. It is no
-// accessibility element: the row's own label stands.
+// accessibility element: the row's own label stands. At the accessibility text sizes there is no number: Spotify
+// stacks the row there, and the title gets the full width.
 //
 // **Local Files**, on the accounts that have it on this template, gets a playlist's row instead (AlbumLocalRows.m).
 //
@@ -339,7 +340,8 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     NSIndexPath *path = nil;
     UICollectionView *list = (UICollectionView *)cell.superview;
     // A podcast's episode page is the same template, and has no artist line for the header to have read.
-    if (numbersOn() && objc_getAssociatedObject(page, &kArtistKey)) {
+    if (numbersOn() && !UIContentSizeCategoryIsAccessibilityCategory(row.traitCollection.preferredContentSizeCategory)
+        && objc_getAssociatedObject(page, &kArtistKey)) {
         path = [list isKindOfClass:UICollectionView.class] ? [list indexPathForCell:cell] : nil;
         BOOL own;
         title = onlyLabel(titleViewOf(row, &own));

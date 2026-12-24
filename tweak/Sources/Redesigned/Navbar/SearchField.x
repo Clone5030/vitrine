@@ -155,14 +155,17 @@ static void traceFieldArriving(UIView *button) {
     sampleField(button, 0);
 }
 
+// A capsule on one line of text. At the accessibility text sizes the field has two or three, and keeps a one-line field's corners.
+static const CGFloat kMostRadius = 26;
+
 static UIView *glassIn(UIView *host) {
-    CGFloat radius = host.bounds.size.height / 2;
+    CGFloat radius = MIN(host.bounds.size.height / 2, kMostRadius);
     UIView *glass = SGGlassAt(host, 0);
     // Dark like every glass of the redesign's, rather than by grace of the navigation stack Spotify hosts
     // the page in (TabBar.x).
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = host.bounds;
-    SGShapeGlass(glass, radius, YES);
+    SGShapeGlass(glass, radius, host.bounds.size.height / 2 <= kMostRadius);
     // Match the playlist Find pill's shading only in the pre-26 fallback.
     if (SGBelowiOS26()) SGRDarkenGlass(glass, &kMainSearchDim, radius, SGRBarDim);
     return glass;
@@ -170,14 +173,15 @@ static UIView *glassIn(UIView *host) {
 
 static void styleSearchField(UIView *button) {
     CGSize size = button.bounds.size;
-    if (size.width < 200 || size.height < 40 || size.height > 60) return;
+    if (size.width < 200 || size.height < 40) return;
+    if (size.height > 60 && ![button.accessibilityIdentifier isEqualToString:@"SearchHeaderFind.SearchBar"]) return;
     BOOL styled = [objc_getAssociatedObject(button, &kStyledKey) boolValue];
     if (!styled && !isSearchField(button)) return;
     objc_setAssociatedObject(button, &kStyledKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (sg_searchField != button) sg_searchField = button;
 
     button.layer.backgroundColor = NULL;
-    button.layer.cornerRadius = size.height / 2;
+    button.layer.cornerRadius = MIN(size.height / 2, kMostRadius);
     button.layer.cornerCurve = kCACornerCurveContinuous;
     // The legacy glass grows and stretches under a finger (SGGlassInteractive) and the pane has the corners itself, but
     // Spotify's button clips to its bounds (r=24 clips), which cut the grown capsule off at its edges.
@@ -192,9 +196,10 @@ static void styleSearchField(UIView *button) {
 // Opening and closing the full screen search, Spotify moves stand-ins for the field: a white view under a snapshot on the
 // way in, and a picture of the field, which holds no glass, on the way out.
 static void glassStandIns(UIView *view, int depth) {
+    CGFloat tallest = MAX(60, sg_searchField.bounds.size.height);
     for (UIView *part in view.subviews.copy) {
         CGSize size = part.bounds.size;
-        BOOL shaped = part.clipsToBounds && size.width >= 200 && size.height >= 30 && size.height <= 60 && !part.subviews.count;
+        BOOL shaped = part.clipsToBounds && size.width >= 200 && size.height >= 30 && size.height <= tallest && !part.subviews.count;
         UIImageView *picture = shaped && [part isKindOfClass:UIImageView.class] && ((UIImageView *)part).image ? (UIImageView *)part : nil;
         if (picture) {
             UIImageView *ink = [[UIImageView alloc] initWithImage:picture.image];

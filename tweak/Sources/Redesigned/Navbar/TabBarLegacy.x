@@ -328,8 +328,8 @@ static void turnCreate(UIView *disc, UIView *glyph, BOOL open, void (^layoutPose
     disc.backgroundColor = tinted ? accent : UIColor.whiteColor;
     UIImage *image = [glyph isKindOfClass:UIImageView.class] ? ((UIImageView *)glyph).image : nil;
     disc.layer.mask = tinted ? discHole(image, disc.bounds.size.width) : nil;
-    if (!target && !open) {
-        [UIView performWithoutAnimation:^{ applyCreatePose(disc, glyph, NO); if (layoutPose) layoutPose(); }];
+    if ((!target && !open) || SGRReduceMotion()) {
+        [UIView performWithoutAnimation:^{ applyCreatePose(disc, glyph, open); if (layoutPose) layoutPose(); }];
         return;
     }
     [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.8 initialSpringVelocity:0
@@ -1042,7 +1042,7 @@ static BOOL glyphNeedsRetry(UIView *source, UITabBarItem *item) {
 // persistent view transforms, so rapid retaps cannot accumulate hidden state.
 static NSArray<UIView *> *tabButtons(UITabBar *bar);
 static void bumpIcon(UITabBar *bar, UITabBarItem *item) {
-    if (!item) return;
+    if (!item || SGRReduceMotion()) return;
     NSUInteger index = [bar.items indexOfObject:item];
     NSArray<UIView *> *buttons = tabButtons(bar);
     UIView *button = index < buttons.count ? buttons[index] : nil;

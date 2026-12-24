@@ -53,7 +53,8 @@ static const NSTimeInterval kMoveStagger = 0.05, kMoveStaggerMost = 0.3;
 // The lines fade out over this much at the top at the most: the line before the sung one is right under it.
 static const CGFloat kTopFade = 36;
 static const NSTimeInterval kEarlierIn = 0.2;   // the earlier lines coming back as the page is scrolled by hand
-static const NSTimeInterval kReducedMove = 0.45;   // the stack moving on under Reduce Motion, unstaggered and undamped
+static const NSTimeInterval kReducedFade = 0.25;   // the stack moving on under Reduce Motion: a crossfade to its new place
+static const CGFloat kLargestGrown = 48;           // a line's size at the largest text sizes, where the slider asks for less
 static const NSTimeInterval kBrowseHold = 3;   // after scrolling by hand, how long until it follows the song again
 static const double kClockSnapMs = 250, kClockPull = 0.08;
 // After a tap seeks to a line, the clock holds at it until the player reports a position this near it,
@@ -196,13 +197,8 @@ static BOOL hasWords(SGKaraokeLine *line) {
     return NO;
 }
 
-// The lines' move; under Reduce Motion one block for all of them, without the stagger or the overshoot.
+// The lines' move. Under Reduce Motion there is none (-dissolve).
 static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(void)) {
-    if (SGRReduceMotion()) {
-        [UIView animateWithDuration:kReducedMove delay:0 usingSpringWithDamping:1 initialSpringVelocity:0
-                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:place completion:^(BOOL finished) { if (done) done(); }];
-        return;
-    }
     UISpringTimingParameters *spring = [[UISpringTimingParameters alloc] initWithMass:1 stiffness:kMoveStiffness damping:kMoveDamping initialVelocity:CGVectorMake(0, 0)];
     UIViewPropertyAnimator *move = [[UIViewPropertyAnimator alloc] initWithDuration:0 timingParameters:spring];   // the spring's own length
     [move addAnimations:place];
@@ -379,6 +375,9 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
 
 - (void)creditStyleChanged {
     dispatch_async(dispatch_get_main_queue(), ^{
+        CGFloat before = self->_fontSize;
+        [self takeLook];
+        if (self->_fontSize != before) [self lookChanged];
         [self refreshCreditStyle];
         [self setNeedsLayout];
     });
@@ -408,7 +407,10 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
 // and the wave every held word's, so a change is the song measured again in it and crossfaded over.
 - (void)takeLook {
     SGRLyricsLook look = SGRLyricsLookNow();
-    _fontSize = look.size;
+    // The slider's size, larger with a text size over the usual one.
+    CGFloat usual = [UIFont preferredFontForTextStyle:UIFontTextStyleLargeTitle compatibleWithTraitCollection:[UITraitCollection traitCollectionWithPreferredContentSizeCategory:UIContentSizeCategoryLarge]].pointSize;
+    CGFloat grown = look.size * SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryAccessibilityMedium).pointSize / usual;
+    _fontSize = MAX(look.size, MIN(kLargestGrown, round(grown)));
     _lineGap = look.spacing;
     _blurPerLine = SGKaraokeBlurPerLine * look.blur;
     _maxBlur = SGKaraokeMaxBlur * look.blur;
@@ -672,8 +674,22 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     [self followSongSoon];
 }
 
+// Under Reduce Motion the lines go to their places at once, and what is seen crossfades there.
+- (void)dissolve {
+    CATransition *fade = [CATransition animation];
+    fade.type = kCATransitionFade;
+    fade.duration = kReducedFade;
+    fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [_scroll.layer addAnimation:fade forKey:@"dissolve"];
+}
+
 // Back to the sung line. The lines before it stay in sight until the page has passed over them.
 - (void)scrollHome {
+    if (SGRReduceMotion()) {
+        [self dissolve];
+        _scroll.contentOffset = CGPointZero;
+        return;
+    }
     _homing = YES;
     moveLines(0, ^{ self->_scroll.contentOffset = CGPointZero; }, ^{
         self->_homing = NO;
@@ -1534,6 +1550,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
 }
 
 - (void)placeShownLinesAnimated:(BOOL)animated {
+    if (animated && SGRReduceMotion()) {
+        [self dissolve];
+        animated = NO;
+    }
     [self showLinesInSight];
     for (NSNumber *key in _shown) [self placeLine:_shown[key] at:key.integerValue animated:animated];
     // Lines scrolled by hand left no room for a break that opened since.
@@ -1818,8 +1838,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         _openBreak = openBreak;
         _arrangement++;
         if (openBreak < 0) [_dots removeFromSuperview];
-        // With Reduce Motion a row is there or it is not: nothing grows, and the lines under it do not slide.
-        [self placeLinesAnimated:(glide || !jump) && !(recued && SGRReduceMotion())];
+        [self placeLinesAnimated:glide || !jump];
     } else {
         [self showLinesInSight];   // the page may be scrolling by hand, or springing back
     }

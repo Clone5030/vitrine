@@ -157,7 +157,7 @@ static UILabel *readingLabel(SGKaraokeReadingPlace *place, UIFont *words, UIColo
 @implementation SGKaraokeWordView {
     CAGradientLayer *_fill;
     CGFloat _filled, _lift, _glow;
-    BOOL _rightToLeft;
+    BOOL _rightToLeft, _still;   // still: Reduce Motion, no lift and no wave
     // A word that waves: its letters, dim and lit, each letter's middle as a share of the word's width,
     // and how high each is lifted now.
     NSArray<UILabel *> *_dimLetters, *_litLetters;
@@ -188,11 +188,12 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     _riseStart = word.start;
     _riseEnd = word.end;
     _rightToLeft = rightToLeft;
+    _still = UIAccessibilityIsReduceMotionEnabled();
     // Only a word held long enough to glow waves, and only one written left to right: a script that joins
     // its letters, as Arabic does, cannot be set a letter at a time.
     NSMutableArray<NSString *> *letters = [NSMutableArray array];
     NSMutableArray<NSNumber *> *xs = [NSMutableArray array];
-    if (word.end - word.start >= kGlowFromMs && !rightToLeft && !UIAccessibilityIsReduceMotionEnabled()) {
+    if (word.end - word.start >= kGlowFromMs && !rightToLeft && !_still) {
         NSDictionary *attributes = @{NSFontAttributeName: font};
         [word.text enumerateSubstringsInRange:NSMakeRange(0, word.text.length) options:NSStringEnumerationByComposedCharacterSequences
                                    usingBlock:^(NSString *letter, NSRange range, NSRange enclosing, BOOL *stop) {
@@ -300,7 +301,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     double x = MAX(0, ms - _riseStart + kFloatLeadMs) / MAX(_riseEnd - _riseStart, kFloatMinMs) * 5;
     // In steps of 1/8 pt, under half a pixel: a rising word is moved every other frame or so, and one that has
     // landed not at all (the curve itself only comes to rest seconds after the word).
-    CGFloat lift = round(kLift * (1 - (1 + x) * exp(-x)) * 8) / 8;
+    CGFloat lift = _still ? 0 : round(kLift * (1 - (1 + x) * exp(-x)) * 8) / 8;
     [self glowAt:ms];
     [self waveAt:ms];
     if (lift == _lift) return;
@@ -1288,6 +1289,10 @@ static double wholeFrom(SGKaraokeLine *run, BOOL sweepsEstimates) {
     _blur = blur;
     if (!self.layer.filters) return;
     [self.layer setValue:@(blur) forKeyPath:kBlurPath];
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        [self.layer removeAnimationForKey:@"blur"];
+        return;
+    }
     CABasicAnimation *ease = [CABasicAnimation animationWithKeyPath:kBlurPath];
     ease.fromValue = @(from);
     ease.toValue = @(blur);

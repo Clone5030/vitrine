@@ -53,7 +53,7 @@ static UIFont *capsuleFont(void) {
     static UIContentSizeCategory madeFor;
     UIContentSizeCategory category = UIApplication.sharedApplication.preferredContentSizeCategory;
     if (!font || ![category isEqualToString:madeFor]) {
-        font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+        font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryExtraExtraExtraLarge);
         madeFor = category;
     }
     return font;

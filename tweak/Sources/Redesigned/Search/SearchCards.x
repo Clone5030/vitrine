@@ -23,6 +23,8 @@ static const CGFloat kTintAlpha = 0.35;
 static const CGFloat kFarBrightness = 0.55;
 // Where the title's top leading corner moves to, clear of the larger corner.
 static const CGFloat kTitleInset = 12;
+// At the text sizes over XL a title is drawn smaller, down to kLeastTitle, to end this far from the cover and the card's edge.
+static const CGFloat kTitleClear = 6, kLeastTitle = 0.73;
 static const CGFloat kPressScale = 0.96;
 
 static char kPartsKey, kRoundedKey;
@@ -148,12 +150,44 @@ static void paint(SGRSearchCardParts *parts, UIColor *color) {
     }
 }
 
+// How much smaller the title is drawn for its text to end before the cover, and over the card's foot.
+static CGFloat titleScale(UIView *content, UIView *title, BOOL rtl) {
+    UIView *cover = nil;
+    UILabel *label = nil;
+    for (UIView *sub in content.subviews) if ([sub.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) cover = sub;
+    for (UIView *sub in title.subviews) if ([sub isKindOfClass:UILabel.class]) label = (UILabel *)sub;
+    if (!cover || !label.text.length) return 1;
+    // A title on one line that is longer than Spotify's label gets smaller letters first, not an ellipsis.
+    label.adjustsFontSizeToFitWidth = YES;
+    label.minimumScaleFactor = kLeastTitle;
+    CGSize text = [label textRectForBounds:label.bounds limitedToNumberOfLines:label.numberOfLines].size;
+    CGFloat wide = (rtl ? content.bounds.size.width - CGRectGetMaxX(cover.frame) : CGRectGetMinX(cover.frame)) - kTitleClear - kTitleInset;
+    CGFloat high = content.bounds.size.height - kTitleClear - kTitleInset;
+    if (text.width <= 0 || text.height <= 0) return 1;
+    return MAX(kLeastTitle, MIN(1, MIN(wide / text.width, high / text.height)));
+}
+
 // The title's own position, before the move, is where Spotify's layout put its center.
 static void moveTitleIn(UIView *content) {
+    // A card's first pass comes before its content's own: the title was still at the corner then, and went too far in.
+    [content layoutIfNeeded];
+    BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    BOOL large = UIContentSizeCategoryCompareToCategory(content.traitCollection.preferredContentSizeCategory, UIContentSizeCategoryExtraLarge) == NSOrderedDescending;
     for (UIView *sub in content.subviews) {
         if (!SGClassNamed(sub.class, @"EncoreLabel")) continue;
-        CGPoint origin = CGPointMake(sub.center.x - sub.bounds.size.width / 2, sub.center.y - sub.bounds.size.height / 2);
+        CGSize size = sub.bounds.size;
+        CGPoint origin = CGPointMake(sub.center.x - size.width / 2, sub.center.y - size.height / 2);
         CGAffineTransform moved = CGAffineTransformMakeTranslation(MAX(0, kTitleInset - origin.x), MAX(0, kTitleInset - origin.y));
+        CGFloat scale = large ? titleScale(content, sub, rtl) : 1;
+        // A card used again after the text size went back.
+        for (UILabel *label in large ? @[] : sub.subviews) {
+            if ([label isKindOfClass:UILabel.class] && label.minimumScaleFactor == kLeastTitle) label.adjustsFontSizeToFitWidth = NO;
+        }
+        if (scale < 1) {
+            // About its top leading corner.
+            CGFloat dx = size.width / 2 * (1 - scale), dy = size.height / 2 * (1 - scale);
+            moved = CGAffineTransformScale(CGAffineTransformTranslate(moved, rtl ? dx : -dx, -dy), scale, scale);
+        }
         if (!CGAffineTransformEqualToTransform(sub.transform, moved)) sub.transform = moved;
     }
 }

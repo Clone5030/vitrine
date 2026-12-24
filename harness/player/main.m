@@ -263,6 +263,10 @@ static NSString *colorName(UIImage *image) {
 - (void)handleTap {}
 @end
 
+// What holds the cover's picture, and tells PlayerArtwork.x which view is the cover.
+@interface _TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy : UIView @end
+@implementation _TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy @end
+
 @interface _TtC22Lyrics_NPVContainerKit19LyricsContainerView : UIView @end
 @implementation _TtC22Lyrics_NPVContainerKit19LyricsContainerView @end
 
@@ -535,6 +539,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     CGFloat bottomTop = H - bottomHeight - 61.33;
     CGFloat bandHeight = bottomTop - bandTop;
     CGFloat coverSide = MIN(354, W - 48);
+    if (bandHeight < coverSide) NSLog(@"[harness] a window of %.0fx%.0f has no room for this player: the `cover` and `title` checks need a phone's", W, H);
 
     // NPVScrollViewController: the list the player is the header of.
     UIView *page = box(root.view, UIView.class, root.view.bounds, nil);
@@ -1718,14 +1723,24 @@ static CGFloat hillHeight(UIView *view, NSString *ivar) {
         [self->_covers layoutIfNeeded];
     });
     after(2.5, ^{
-        check(@"the preview takes no room", CGSizeEqualToSize(preview.frame.size, CGSizeZero)
-              && CGSizeEqualToSize(preview.intrinsicContentSize, CGSizeZero) && CGSizeEqualToSize([preview sizeThatFits:room.bounds.size], CGSizeZero),
-              [NSString stringWithFormat:@"frame %@, intrinsic %@", NSStringFromCGRect(preview.frame), NSStringFromCGSize(preview.intrinsicContentSize)]);
+        check(@"the preview is hidden", preview && preview.hidden, preview.hidden ? @"hidden" : @"on screen");
         check(@"with lyrics, the cover fills its room", CGRectEqualToRect(tilt.frame, square), NSStringFromCGRect(tilt.frame));
         CGRect drawn = SGRPlayerCoverFrameIn(room);
         check(@"the Kit sees it", CGRectEqualToRect(CGRectIntegral(drawn), square),
               [NSString stringWithFormat:@"%@, the picture %@", NSStringFromCGRect(drawn), NSStringFromCGSize(self->_cover.bounds.size)]);
         NSLog(@"[harness] cover: screenshot with lyrics now");
+    });
+    after(2.7, ^{
+        // Large text: too little room for the preview under a whole cover, so the cover comes smaller than its tilt view.
+        UIView *large = [[_TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView alloc] initWithFrame:square];
+        UIView *cover = box(large, UIView.class, CGRectMake(0, 0, side - 92, side - 92), nil);
+        box(cover, _TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy.class, cover.bounds, nil);
+        [room addSubview:large];
+        [large setNeedsLayout];
+        [large layoutIfNeeded];
+        check(@"with large text, the cover fills its tilt view", CGSizeEqualToSize(cover.bounds.size, square.size) && fabs(cover.center.x - side / 2) < 0.5,
+              [NSString stringWithFormat:@"%@ in the middle of %.0f", NSStringFromCGSize(cover.bounds.size), side]);
+        [large removeFromSuperview];
     });
     after(3, ^{
         NSLog(@"[harness] cover checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks ? @"PASS" : @"FAIL");

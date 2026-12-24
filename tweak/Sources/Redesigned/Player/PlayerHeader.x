@@ -144,7 +144,11 @@ static void placeGrabber(UIView *header) {
     CGAffineTransform below = closes ? CGAffineTransformMakeTranslation(0, kHeadingDrop) : CGAffineTransformIdentity;
     if (heading && !CGAffineTransformEqualToTransform(heading.transform, below)) heading.transform = below;
     // At the accessibility text sizes the name is taller than the room under the bar.
-    if (name && !name.maximumContentSizeCategory) name.maximumContentSizeCategory = UIContentSizeCategoryExtraExtraExtraLarge;
+    if (name && !name.maximumContentSizeCategory) {
+        name.maximumContentSizeCategory = UIContentSizeCategoryExtraExtraExtraLarge;
+        // Spotify measured it before, and does not again: the smaller text goes in the middle of that room.
+        SGForEachView(name, ^(UIView *v) { if ([v isKindOfClass:UILabel.class]) ((UILabel *)v).textAlignment = NSTextAlignmentCenter; });
+    }
 
     // The branch of Spotify's player view that the header is in; the touch goes just over it, under the open lyrics.
     UIView *player = playerOf(header), *branch = header;

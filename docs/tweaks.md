@@ -1065,6 +1065,11 @@ Redesigned:
                   presented over the app's window (SGRDialogPopups.x), its actions firing Spotify's own buttons. Nothing of
                   Spotify's is repainted, so there is no frame of the white dialog first; one that cannot be read in a second
                   is shown as Spotify's and dressed. A dialog that was answered or given up is not read again while it stays up
+                  Reduce Motion: what would move fades. SGRAnimateLayout puts the new layout in place at once under a picture of the
+                  old one that fades in 0.2 s, and the player opens, closes and leaves a finger the same way (PlayerMorph.x's
+                  "Reduce Motion"; Spotify 9.1.78's transition keeps Spotify's own slide). Text sizes: our text grows with the
+                  system's up to a cap for each place (SGRFont's last argument), the page headers' and the lyric lines' into the
+                  accessibility sizes. There a header's title takes up to three lines and an album's rows drop their number.
     Navbar/       the glass tab bar (TabBar.x) over its own composition (Navbar.x, NavbarLayout.m) and editor, the glass search field.
                   TabBarSystem.x does the same on UIKit's own bar, which Spotify 9.2.10 has on an iPhone Duo.
                   Spotify is made to leave the glass bar its height where its own bar is shorter (a phone with a home button,
@@ -1241,7 +1246,7 @@ Redesigned:
                   the rest was or a scroll back; set
                   to Keep the title, only the controls under the title row and the lyrics' own button fade and the
                   lines grow down into their room): lines sung over each other lit together, the stack moving on
-                  once the first is sung out (as one block, with no stagger or overshoot, under Reduce Motion); an
+                  once the first is sung out (under Reduce Motion the old place fades into the new one, and no word lifts); an
                   instrumental break of 7 s or more held by three dots
                   that breathe and fill over its length on a Core Animation timeline laid against the song's clock; and
                   a line's pronunciation (under the words it spells) and translation, switched on from a glass button in

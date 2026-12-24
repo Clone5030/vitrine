@@ -16,7 +16,8 @@
 #import "Redesigned/Theme/AppLook.h"
 #import "Player.h"
 
-// The two sizes beside the small cover, as shares of the ones under the large one.
+// The two sizes beside the small cover, as shares of the ones under the large one, which count up to XXXL: the cover, and
+// so the room beside it, does not grow with the text.
 static const CGFloat kSmallTitle = 17.0 / 20, kSmallArtist = 15.0 / 20;
 static const CGFloat kMostOver = 0.3;   // the most a line grows by at each side, as a share of the type's size
 
@@ -197,7 +198,13 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     if (!artist) return;
     UIView *badge = objc_getAssociatedObject(info, &kBadgeKey);
     CGRect over = placed(title), under = placed(artist);
-    CGFloat first = small ? kSmallTitle : 1, second = small ? kSmallArtist : 1;
+    CGFloat (^counted)(UIView *, UIFont *) = ^CGFloat(UIView *marquee, UIFont *most) {
+        BOOL isArtist = NO;
+        CGFloat has = labelOf(marquee, &isArtist).font.pointSize;
+        return has > 0 ? MIN(1, most.pointSize / has) : 1;
+    };
+    CGFloat first = small ? kSmallTitle * counted(title, SGRPlayerTitleFont(UIContentSizeCategoryExtraExtraExtraLarge)) : 1;
+    CGFloat second = small ? kSmallArtist * counted(artist, SGRPlayerArtistFont(UIContentSizeCategoryExtraExtraExtraLarge)) : 1;
     CGFloat firstWide = small ? first * widening(title, first) : 1, secondWide = small ? second * widening(artist, second) : 1;
     CGFloat edge = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? CGRectGetMaxX(over) : CGRectGetMinX(over);
     // The two lines stay one over the other, with the middle of the two where it was.

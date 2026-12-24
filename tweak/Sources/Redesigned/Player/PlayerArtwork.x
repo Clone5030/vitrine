@@ -73,11 +73,25 @@ void SGRPlayerShadeCover(SGRShadowPlate *plate) {
     shade(plate, 1, NULL);
 }
 
+static BOOL isImageProxy(UIView *view) {
+    static Class proxyClass;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ proxyClass = NSClassFromString(@"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy"); });
+    return [view isKindOfClass:proxyClass];
+}
+
+// By its picture as well as its size: with large text there is no room for Spotify's lyric preview under a whole cover, and
+// the cover is smaller than its tilt view from the first pass on, even with the preview hidden.
+static BOOL isCover(UIView *view, UIView *tilt) {
+    if ([view isKindOfClass:SGRShadowPlate.class]) return NO;
+    return CGSizeEqualToSize(view.bounds.size, tilt.bounds.size) || isImageProxy(view.subviews.firstObject);
+}
+
 static UIView *coverIn(UIView *tilt) {
     UIView *cover = [sg_covers objectForKey:tilt];
     if (cover.superview == tilt) return cover;
     for (UIView *sub in tilt.subviews) {
-        if (![sub isKindOfClass:SGRShadowPlate.class] && CGSizeEqualToSize(sub.bounds.size, tilt.bounds.size)) {
+        if (isCover(sub, tilt)) {
             [sg_covers setObject:sub forKey:tilt];
             return sub;
         }
@@ -344,13 +358,6 @@ static void watchHold(UIView *tilt) {
 // Everything in it as large as it is.
 static void fill(UIView *view) {
     for (UIView *part in view.subviews) if (!CGRectEqualToRect(part.frame, view.bounds)) part.frame = view.bounds;
-}
-
-static BOOL isImageProxy(UIView *view) {
-    static Class proxyClass;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ proxyClass = NSClassFromString(@"_TtC22NowPlaying_ElementsKitP33_1D6A1393FEB35D7207F503DA17E7748E14ImageViewProxy"); });
-    return [view isKindOfClass:proxyClass];
 }
 
 %hook _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView

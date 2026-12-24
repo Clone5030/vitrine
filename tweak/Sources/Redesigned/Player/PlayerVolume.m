@@ -765,7 +765,7 @@ static const CGFloat kEdgeClear = 0.004;
     }
     void (^apply)(void) = ^{ [self syncTrack]; [self syncStyle]; };
     UIViewAnimationOptions options = UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction;
-    if (held) {
+    if (held && !SGRReduceMotion()) {
         [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0 options:options
                          animations:apply completion:nil];
     } else {

@@ -225,8 +225,9 @@ void SGRAnimateLayout(UIView *host, void (^animations)(void), void (^completion)
         SGRAnimate(SGRMotionLayout, animations, completion);
         return;
     }
-    // Snapshot the host, so the layout changes in place while the old picture dissolves.
+    // Snapshot the host, so the layout changes in place while the old picture dissolves. In the transition's own block it
+    // would still slide under the picture.
     [UIView transitionWithView:host duration:0.2
         options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
-        animations:animations completion:completion];
+        animations:^{ [UIView performWithoutAnimation:animations]; } completion:completion];
 }

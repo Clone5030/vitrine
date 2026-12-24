@@ -37,11 +37,14 @@ static CGAffineTransform dropdownSelectionPose(CGPoint delta, CGSize size, CGPoi
 // Lightweight presentation transitions only. The touch-driven iOS 26 morph
 // remains a separate task; never replay an open transition on a data refresh.
 static const NSTimeInterval kOpenTime = 0.27, kSubmenuTime = 0.23, kDismissTime = 0.20;
+// Under Reduce Motion a menu only fades.
 static CGAffineTransform dropdownEnteringTransform(void) {
+    if (UIAccessibilityIsReduceMotionEnabled()) return CGAffineTransformIdentity;
     return CGAffineTransformConcat(CGAffineTransformMakeScale(0.92, 0.92),
                                    CGAffineTransformMakeTranslation(0, 9));
 }
 static CGAffineTransform dropdownExitingTransform(void) {
+    if (UIAccessibilityIsReduceMotionEnabled()) return CGAffineTransformIdentity;
     return CGAffineTransformConcat(CGAffineTransformMakeScale(0.95, 0.95),
                                    CGAffineTransformMakeTranslation(0, 5));
 }
