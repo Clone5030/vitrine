@@ -29,7 +29,7 @@ void SGRDJQueueDrawNextSet(UIView *page, UIView *edit, BOOL visible, BOOL enable
     if (!button) {
         button = [UIButton buttonWithType:UIButtonTypeSystem];
         button.accessibilityIdentifier = @"vitrine-dj-new-segment";
-        button.accessibilityLabel = @"Next DJ Set";
+        button.accessibilityLabel = SGL(@"Next DJ Set");
         button.titleLabel.adjustsFontForContentSizeCategory = YES;
         [button addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
             SGDJQueueNextSetTapped();
@@ -59,7 +59,7 @@ void SGRDJQueueDrawNextSet(UIView *page, UIView *edit, BOOL visible, BOOL enable
             return result;
         };
         button.configuration = config;
-        button.accessibilityHint = requestMode ? @"Ask DJ for a new set using a neutral suggestion" : @"Skip to the next DJ segment";
+        button.accessibilityHint = requestMode ? SGL(@"Ask DJ for a new set using a neutral suggestion") : SGL(@"Skip to the next DJ segment");
         objc_setAssociatedObject(button, &kConfigKey, signature, OBJC_ASSOCIATION_COPY_NONATOMIC);
     }
     if (button.enabled != enabled) button.enabled = enabled;

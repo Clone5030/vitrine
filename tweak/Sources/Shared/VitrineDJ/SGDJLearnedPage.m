@@ -97,7 +97,7 @@ static void (^forThisAccount(void (^does)(void)))(void) {
     if (likes.count || skips.count) {
         sections.lastObject.footer = @"Tap one to change it.";
     } else {
-        SGModRow *nothing = SGStatRow(@"Nothing yet", nil);
+        SGModRow *nothing = SGStatRow(taste ? @"Nothing yet" : @"Shown while Vitrine DJ is on", nil);
         nothing.color = SGGrey();
         [sections addObject:SGSection(@"You seem to like", @[nothing])];
     }

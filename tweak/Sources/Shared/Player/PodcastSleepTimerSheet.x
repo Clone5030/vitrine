@@ -195,6 +195,7 @@ static UIFont *defaultOptionFont(void) {
 @implementation SGChapterTimerRow
 - (instancetype)initWithFrame:(CGRect)frame {
     if ((self = [super initWithFrame:frame])) {
+        self.isAccessibilityElement = YES;
         self.accessibilityIdentifier = @"vitrine.sleepTimer.endOfChapter";
         self.accessibilityLabel = SGL(@"End of chapter");
         self.accessibilityTraits = UIAccessibilityTraitButton;

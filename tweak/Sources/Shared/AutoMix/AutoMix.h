@@ -35,7 +35,7 @@ BOOL SGTransitionSettingsWrite(SGTransitionSettings settings);
 
 // The switch's work: saves Spotify's settings and applies the style, or puts them back.
 void SGAutoMixApply(BOOL on);
-// Main thread, once Spotify's settings are read: SGAutoMixApply for a switch flipped before they were.
+// On SGSpotifyPreferencesQueue, once Spotify's settings are read: SGAutoMixApply for a switch flipped before they were.
 void SGAutoMixReconcile(void);
 // The style in effect: Spotify's Automix while the switch is on, the stored one while it is off.
 SGAutoMixStyle SGAutoMixCurrentStyle(void);

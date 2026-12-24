@@ -29,6 +29,8 @@ void SGDSPEngineFree(SGDSPEngine *engine);
 double SGDSPEngineSampleRate(const SGDSPEngine *engine);
 // A new rate, every effect off until the caller sets them again.
 void SGDSPEngineSetSampleRate(SGDSPEngine *engine, double sampleRate);
+// Every effect off and freed at once, a block being processed finished first. Off until the caller sets them again.
+void SGDSPEngineDropEffects(SGDSPEngine *engine);
 // Frees what the effects replaced once their crossfades are over; the setters do it too.
 void SGDSPEngineCollect(SGDSPEngine *engine);
 

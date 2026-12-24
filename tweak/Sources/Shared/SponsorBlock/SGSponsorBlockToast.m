@@ -44,20 +44,20 @@
         [_blur.contentView addSubview:_dotView];
     }
 
-    UIFont *subheadline = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    // The banner is no wider than the screen, so its words stop growing before the longest fills a line by itself.
+    CGFloat textSize = MIN([UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline].pointSize, 21);
 
     _label = [UILabel new];
     _label.text = message;
     _label.textColor = UIColor.whiteColor;
-    _label.font = [UIFont systemFontOfSize:subheadline.pointSize weight:UIFontWeightMedium];
-    _label.adjustsFontForContentSizeCategory = YES;
+    _label.font = [UIFont systemFontOfSize:textSize weight:UIFontWeightMedium];
+    _label.numberOfLines = 0;
     _label.lineBreakMode = NSLineBreakByTruncatingTail;
     [_blur.contentView addSubview:_label];
 
     _actionButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_actionButton setTitle:buttonTitle ?: @"Action" forState:UIControlStateNormal];
-    _actionButton.titleLabel.font = [UIFont systemFontOfSize:subheadline.pointSize weight:UIFontWeightBold];
-    _actionButton.titleLabel.adjustsFontForContentSizeCategory = YES;
+    _actionButton.titleLabel.font = [UIFont systemFontOfSize:textSize weight:UIFontWeightBold];
     UIColor *btnColor = prompt
         ? [UIColor colorWithRed:0.25 green:0.65 blue:1.0 alpha:1.0]
         : [UIColor colorWithRed:0.12 green:0.84 blue:0.38 alpha:1.0];
@@ -84,8 +84,9 @@
 - (void)layoutSubviews {
     [super layoutSubviews];
     _blur.frame = self.bounds;
-    CGFloat radius = self.bounds.size.height / 2.0;
-    SGShapeGlass(_blur, radius, YES);
+    BOOL oneLine = self.bounds.size.height <= 48;
+    CGFloat radius = oneLine ? self.bounds.size.height / 2.0 : 24;
+    SGShapeGlass(_blur, radius, oneLine);
     self.layer.cornerRadius = radius;
 
     CGSize buttonSize = [_actionButton sizeThatFits:CGSizeMake(120, CGFLOAT_MAX)];

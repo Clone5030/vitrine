@@ -610,7 +610,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         [self endSearch];
         _set = _due = nil;
     }
-    if (!changed && !_talk && now.position < _leftOut - kLate) _leftOut = 0;   // the listener went back to its intro
+    if (!changed && !_talk && !_lead && now.position < _leftOut - kLate) _leftOut = 0;   // the listener went back to its intro
     if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
     [self keeps];
     [self speak];
@@ -674,6 +674,11 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     SGDJClip *clip = _studio.silence ? nil : [_studio lead:lead];
     if (!clip) return NO;
     [_studio log:[NSString stringWithFormat:@"a lead of %.1f s is said", clip.length]];
+    if (over && _talk.alone && !_jumps && _studio.said >= 0) {   // the song ran silently, and sounds under the lead
+        if (_jump) _leftOut = _talk.back;
+        _jump = 0;
+        [_studio seek:_talk.back];
+    }
     _talk = nil;
     _jumps = NO;
     _due = nil;

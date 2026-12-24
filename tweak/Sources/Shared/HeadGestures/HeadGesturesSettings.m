@@ -67,8 +67,9 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
     SGModRow *chime = SGWithSymbol(SGSwitchRow(@"Chime on activation", @"Rising when it worked, low when it did not", SGKeyHeadChime), @"bell");
 
     __block __weak SGModPage *page;
+    __block BOOL trying = NO;
     SGModRow *teach = SGStatActionRow(@"Teach your gestures", @"Five of each, one after each tone", ^NSString *{ return learnedValue(); }, ^{
-        if (!headTracking()) return;
+        if (trying || !headTracking()) return;   // teaching would end the try with no answer
         SGPresentHeadGesturesTeaching(page, ^{ [page refreshVisibility]; });
     });
     SGWithStyle(teach, SGActionStyleEdit);
@@ -85,7 +86,6 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
 
     // What the last try picked up, read out on its row until the next; a new page starts blank.
     __block NSString *tried = @"";
-    __block BOOL trying = NO;
     SGModRow *tryRow = SGStatActionRow(@"Try it", @"Listens after the tone and says what it picked up", ^NSString *{ return tried; }, ^{
         if (trying || !headTracking()) return;
         trying = YES;

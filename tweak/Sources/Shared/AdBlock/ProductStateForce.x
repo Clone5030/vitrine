@@ -29,6 +29,10 @@ static NSString *sg_forcedStringForKey(NSString *key) {
             @"unrestricted": @"1",
             @"shuffle-eligible": @"1",
             @"high-bitrate": @"1",
+            @"mixing-tools": @"EDIT",
+            @"can_use_superbird": @"1",
+            @"enable-crossfade-product-state": @"1",
+            @"enable-gapless-product-state": @"1",
             @"streaming-rules": @"",
             @"previous-streaming-rules": @"",
             @"shuffle": @"0",
@@ -51,7 +55,9 @@ static BOOL sg_isStrippedKey(NSString *key) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         stripped = [NSSet setWithObjects:@"payment-state", @"last-premium-activation-date",
-                    @"on-demand-trial", @"on-demand-trial-in-progress", @"smart-shuffle", nil];
+                    @"on-demand-trial", @"on-demand-trial-in-progress", @"smart-shuffle", @"at-signal", @"feature-set-id-masked",
+                    @"strider-key", @"is-eligible-for-trial", @"is-eligible-for-upsell", @"upsell-state",
+                    @"ad-session-persistence", @"ad-formats-preroll-video", nil];
     });
     return [stripped containsObject:key] || [key hasPrefix:@"is-premium-eligible"];
 }

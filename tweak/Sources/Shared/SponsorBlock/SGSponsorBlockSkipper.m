@@ -196,7 +196,9 @@ double SGSponsorBlockStepBack(double from, double to) {
 - (double)stepBackFrom:(double)from to:(double)to {
     if ([self eeveeSponsorBlockActive]) return to;
     if (_pendingSeekSegmentUUID && [self hasActivePendingSeekAt:CACurrentMediaTime()]) return from;   // skipping already
+    BOOL respectManual = SGSponsorBlockSubSwitchEnabled(SGKeySponsorBlockRespectManual);
     for (SGSponsorBlockSegment *seg in _currentSegments) {
+        if (respectManual && [_dismissedUUIDs containsObject:seg.uuid]) continue;   // it would not be skipped again
         if (seg.end > to && seg.end <= from && [seg.actionType isEqualToString:@"skip"] && seg.duration >= SGSponsorBlockMinDuration()
             && ![_playthroughAllowed containsObject:seg.uuid] && SGSponsorBlockCategoryBehavior(seg.category) == SGSponsorBlockBehaviorSkip) to = seg.end;
     }

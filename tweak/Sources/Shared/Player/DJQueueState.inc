@@ -248,16 +248,23 @@ static char kNewSegmentEditPending;
 static void drawNewSegmentButtonSoon(UIView *page);
 static void hideNextDJSet(UIView *page);
 
-static void loadCardAvatar(NSString *url) {
-    if (!url.length || [url isEqualToString:sCardAvatarURL]) return;
+static void loadCardAvatar(NSString *url, NSString *card) {
+    static NSString *failedFor;   // the card whose avatar did not load: the next one asks again
+    if (!url.length || [url isEqualToString:sCardAvatarURL] || [card isEqualToString:failedFor]) return;
+    failedFor = nil;
     sCardAvatarURL = url;
     NSURL *address = [NSURL URLWithString:url];
     if (!address) return;
     [[[NSURLSession sharedSession] dataTaskWithURL:address completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
         SGLog(@"queue: card avatar %@: %@", url, image ? @"loaded" : (SGErrorCode(error) ?: @"no image"));
-        if (!image) return;
         dispatch_async(dispatch_get_main_queue(), ^{
+            if (![url isEqualToString:sCardAvatarURL]) return;   // another card's by now
+            if (!image) {
+                sCardAvatarURL = nil;
+                failedFor = card;
+                return;
+            }
             sCardAvatar = image;
             for (UITableViewCell *cell in sQueueCells.allObjects) [cell setNeedsLayout];
         });
@@ -399,7 +406,7 @@ static NSArray<SPTPlayerTrack *> *djFuture(NSArray<SPTPlayerTrack *> *future) {
             sCardTracks[track.UID] = track;
             card = track;
             sCardTitle = track.metadata[@"title"];
-            loadCardAvatar(track.metadata[@"image_url"]);
+            loadCardAvatar(track.metadata[@"image_url"], track.UID);
             track = cardRow(track);
         } else if (!track.metadata[@"segment"] && ((card && [card.UID isEqualToString:track.UID]) || [sCarded containsObject:track.UID])) {
             // The card's track: with the card before it, and after the card has gone, the same row.

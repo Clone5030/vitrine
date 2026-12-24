@@ -121,6 +121,8 @@ def literals(sources):
             continue
         for match in LITERAL.finditer(path.read_text(errors='replace')):
             found.add(match.group(1) + ''.join(MORE.findall(match.group(2))))
+        # The audio effects' engine is plain C and names its errors in C strings, which AudioEffects.x shows through SGL.
+        found.update(re.findall(r'copyError\(\w+, \w+, "((?:[^"\\\n]|\\.)*)"', path.read_text(errors='replace')))
     return found
 
 

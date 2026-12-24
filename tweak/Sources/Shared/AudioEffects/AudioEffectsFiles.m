@@ -126,10 +126,10 @@ static BOOL looksLike(SGDSPFileKind kind, NSData *data) {
 NSString *SGDSPImportFile(SGDSPFileKind kind, NSURL *url, NSError **error) {
     NSString *name = url.lastPathComponent;
     NSArray<NSString *> *extensions = SGDSPFileExtensions(kind);
-    NSString *kindName = kind == SGDSPFileImpulseResponse ? @"an impulse response" : kind == SGDSPFileDDC ? @"a DDC file" : @"a Liveprog script";
+    NSString *isNot = [NSString stringWithFormat:kind == SGDSPFileImpulseResponse ? SGL(@"%@ is not an impulse response") : kind == SGDSPFileDDC ? SGL(@"%@ is not a DDC file")
+                                                                                  : SGL(@"%@ is not a Liveprog script"), name ?: SGL(@"The file")];
     if (!name.length || [name hasPrefix:@"."] || ![extensions containsObject:name.pathExtension.lowercaseString]) {
-        if (error) *error = fileError([NSString stringWithFormat:@"%@ is not %@ (.%@)", name ?: @"The file", kindName,
-                                       [extensions componentsJoinedByString:@", ."]]);
+        if (error) *error = fileError([NSString stringWithFormat:@"%@ (.%@)", isNot, [extensions componentsJoinedByString:@", ."]]);
         return nil;
     }
     BOOL scoped = [url startAccessingSecurityScopedResource];
@@ -137,11 +137,11 @@ NSString *SGDSPImportFile(SGDSPFileKind kind, NSURL *url, NSError **error) {
     NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:&readError];
     if (scoped) [url stopAccessingSecurityScopedResource];
     if (!data) {
-        if (error) *error = readError ?: fileError([NSString stringWithFormat:@"%@ could not be read", name]);
+        if (error) *error = readError ?: fileError([NSString stringWithFormat:SGL(@"%@ could not be read"), name]);
         return nil;
     }
     if (!looksLike(kind, data)) {
-        if (error) *error = fileError([NSString stringWithFormat:@"%@ is not %@", name, kindName]);
+        if (error) *error = fileError(isNot);
         return nil;
     }
     NSString *path = [SGDSPLibraryDirectory(kind) stringByAppendingPathComponent:name];

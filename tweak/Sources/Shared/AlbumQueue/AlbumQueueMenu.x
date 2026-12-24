@@ -174,6 +174,8 @@ static NSTimeInterval stayOf(NSString *detail, NSString *symbol) { return detail
     NSString *_spoken;
     NSString *_label;
     NSMutableArray<void (^)(NSString *)> *_whenLeft;
+    NSString *_waitingTitle;      // the progress that came while an offer could be tapped, for when it leaves
+    void (^_waiting)(void);
 }
 static __weak SGAlbumQueueNotice *sg_notice;
 
@@ -219,13 +221,18 @@ static __weak SGAlbumQueueNotice *sg_notice;
     SGAlbumQueueNotice *existing = sg_notice;
     if (existing && !existing->_leaving && existing.superview) {
         // The next word of progress comes after the few seconds in which this one can be tapped.
-        if (existing->_action && persistent) return;
+        if (existing->_action && persistent) {
+            existing->_waitingTitle = [title copy];
+            existing->_waiting = ^{ [self showIn:nil title:title detail:detail symbol:symbol persistent:YES]; };
+            return;
+        }
         [existing take:action spoken:spoken label:label];
         [existing updateTitle:title detail:detail symbol:symbol persistent:persistent];
         return;
     }
 
-    [sg_notice leave:0];
+    if (existing) existing->_waiting = nil;
+    [existing leave:0];
     SGAlbumQueueNotice *notice = [[self alloc] initWithFrame:CGRectZero];
     notice.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [notice take:action spoken:spoken label:label];
@@ -240,13 +247,16 @@ static __weak SGAlbumQueueNotice *sg_notice;
 
 + (void)hideTitled:(NSString *)title {
     SGAlbumQueueNotice *notice = sg_notice;
-    if (notice && [notice->_top.text isEqualToString:title]) [notice leave:0];
+    if (!notice) return;
+    if ([notice->_waitingTitle isEqualToString:title]) notice->_waiting = nil;
+    if ([notice->_top.text isEqualToString:title]) [notice leave:0];
 }
 
 - (void)take:(void (^)(void))action spoken:(NSString *)spoken label:(NSString *)label {
     _action = [action copy];
     _spoken = [spoken copy];
     _label = [label copy];
+    _waiting = nil;
 }
 
 - (NSTimeInterval)stay {
@@ -269,7 +279,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     NSString *detail = _spoken ?: _bottom.text;
     self.accessibilityLabel = _label ?: detail ? [NSString stringWithFormat:@"%@, %@", _top.text, detail] : _top.text;
     self.accessibilityTraits = _action ? UIAccessibilityTraitButton : UIAccessibilityTraitNone;
-    self.accessibilityHint = _label ? nil : _action ? SGL(@"Plays from where you stopped.") : @"Double-tap to dismiss.";
+    self.accessibilityHint = _label ? nil : _action ? SGL(@"Plays from where you stopped.") : SGL(@"Double-tap to dismiss.");
 }
 
 // Hugs its words, up to a width that keeps a line short enough to read at a glance. Places what is in it and returns its frame.
@@ -293,6 +303,9 @@ static __weak SGAlbumQueueNotice *sg_notice;
     CGFloat y = (height - textHeight) / 2;
     _top.frame = CGRectMake(pad + iconSide + gap, y, textWidth, topSize.height);
     _bottom.frame = CGRectMake(pad + iconSide + gap, y + topSize.height, textWidth, bottomSize.height);
+    if (window.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) {
+        for (UIView *view in @[_icon, _top, _bottom]) view.frame = CGRectOffset(view.frame, width - CGRectGetMinX(view.frame) - CGRectGetMaxX(view.frame), 0);
+    }
     return CGRectMake((window.bounds.size.width - width) / 2, _restY, width, height);
 }
 
@@ -427,6 +440,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     } completion:^(BOOL finished) {
         [self removeFromSuperview];
         for (void (^block)(NSString *) in self->_whenLeft) block(self->_top.text);
+        if (self->_waiting) self->_waiting();
     }];
 }
 @end
@@ -443,7 +457,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     if (!(self = [super initWithFrame:frame])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _title = [UILabel new];
-    _title.text = @"Add to Queue";
+    _title.text = SGL(@"Add to Queue");
     _title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     _title.adjustsFontForContentSizeCategory = YES;
     _title.textColor = UIColor.whiteColor;
@@ -452,7 +466,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     _icon.contentMode = UIViewContentModeScaleAspectFit;
     for (UIView *v in @[_title, _icon]) { v.userInteractionEnabled = NO; [self addSubview:v]; }
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Add to Queue";
+    self.accessibilityLabel = SGL(@"Add to Queue");
     self.accessibilityIdentifier = @"spotifyglass.albumQueue";
     self.accessibilityTraits = UIAccessibilityTraitButton;
     [self addTarget:self action:@selector(addAlbum) forControlEvents:UIControlEventTouchUpInside];
@@ -463,6 +477,9 @@ static __weak SGAlbumQueueNotice *sg_notice;
     CGFloat h = self.bounds.size.height, w = self.bounds.size.width;
     _icon.frame = CGRectMake(16, (h - 24) / 2, 24, 24);
     _title.frame = CGRectMake(56, 0, MAX(0, w - 72), h);
+    if (self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) {
+        for (UIView *view in @[_icon, _title]) view.frame = CGRectOffset(view.frame, w - CGRectGetMinX(view.frame) - CGRectGetMaxX(view.frame), 0);
+    }
 }
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
@@ -483,8 +500,8 @@ static __weak SGAlbumQueueNotice *sg_notice;
         if (error) {
             [SGAlbumQueueNotice showIn:window title:error detail:nil symbol:@"exclamationmark.circle"];
         } else {
-            NSString *songs = count == 1 ? @"1 song" : [NSString stringWithFormat:@"%lu songs", (unsigned long)count];
-            [SGAlbumQueueNotice showIn:window title:@"Added to Queue" detail:songs symbol:@"text.line.last.and.arrowtriangle.forward"];
+            NSString *songs = [NSString stringWithFormat:count == 1 ? SGL(@"%lu song") : SGL(@"%lu songs"), (unsigned long)count];
+            [SGAlbumQueueNotice showIn:window title:SGL(@"Added to Queue") detail:songs symbol:@"text.line.last.and.arrowtriangle.forward"];
         }
     });
 }

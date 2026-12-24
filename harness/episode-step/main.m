@@ -4,6 +4,7 @@
 #import <objc/runtime.h>
 #import "Core/SGPrefs.h"
 #import "EpisodeStep.h"
+#import "SGAccount.h"
 #import "SGPlace.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
@@ -121,6 +122,13 @@ void SGKaraokeSeek(NSInteger ms) {}
 static BOOL sElsewhere;
 static NSDictionary *sOffer;
 BOOL SGPlaysElsewhere(void) { return sElsewhere; }
+NSNotificationName const SGAccountChanged = @"account";
+static NSString *sAccount = @"one";
+NSString *SGAccount(void) { return sAccount; }
+static void signsIn(NSString *account) {
+    sAccount = account;
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAccountChanged object:nil];
+}
 void SGOfferTimerPlace(NSDictionary *place) { sOffer = place; }
 
 #pragma mark - settings, chapters, SponsorBlock's screens
@@ -321,6 +329,14 @@ static void sponsorBlock(void) {
     check(is(seeksIn(^{ play(kA, at); }), @"480"), @"a segment left to play is stepped back into");
     runFor(1.5);
     check(!sSkips && !sPrompts, @"and is still left to play, as the step is not the listener's seek");
+    // A segment the listener sought into plays to its end, so it was heard and is no segment to stay behind.
+    play(kA, 470);
+    [sPlayer seekTo:490];
+    runFor(0.55);
+    play(kA, 504);
+    pauseAt(kA, 504);
+    sAhead += 400;
+    check(is(seeksIn(^{ play(kA, 504); }), @"499"), @"the step goes into a segment the listener sought into");
     sSponsorBlock = NO;
     play(kB, 1);
 }
@@ -404,6 +420,23 @@ static void timers(void) {
     runFor(1.2);
 }
 
+static void accounts(void) {
+    play(kA, 600);
+    pauseAt(kA, 600);
+    signsIn(nil);
+    signsIn(@"one");
+    sAhead += 30000;
+    check(is(seeksIn(^{ play(kA, 600); }), @"585"), @"the same account signed in again keeps its pause");
+    SGSetSleepTimer(SGSleepTimerAtTime, 0.3);
+    play(kA, 1500);
+    runFor(0.6);
+    signsIn(nil);
+    signsIn(@"two");
+    sAhead += 30000;
+    check(is(seeksIn(^{ play(kA, 1500); }), @"") && !sOffer, @"another account gets neither the step nor the offer");
+    signsIn(@"one");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         method_exchangeImplementations(class_getClassMethod(NSDate.class, @selector(date)), class_getClassMethod(NSDate.class, @selector(ahead_date)));
@@ -420,6 +453,7 @@ int main(int argc, char **argv) {
             chapter();
             sponsorBlock();
             timers();
+            accounts();
             play(kA, 1200);
             SGSetSleepTimer(SGSleepTimerAtTime, 0.3);
             play(kA, 2000);
@@ -431,6 +465,6 @@ int main(int argc, char **argv) {
             [NSUserDefaults.standardUserDefaults setObject:left forKey:SGKeyEpisodePause];
         }
         printf("%d checks, %d failed\n", checks, failed);
-        return failed || checks != (restarted ? 3 : 44);
+        return failed || checks != (restarted ? 3 : 47);
     }
 }

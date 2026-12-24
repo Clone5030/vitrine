@@ -16,7 +16,7 @@
     scripts/phone.py play | pause | next
     scripts/phone.py seek 42 | seek --by -15            # to a position, or by an amount as Spotify's relative seeks do
     scripts/phone.py speed 1.5                         # playback speed, 1 when normal
-    scripts/phone.py gain 0                            # the mod's output gain, 0 to 1 (mutes a simulator test run)
+    scripts/phone.py gain 0                            # the mod's output gain, 0 to 1 (0 from launch on in the simulator)
     scripts/phone.py sing 1                            # Karaoke on (0 off)
     scripts/phone.py landscape 1                       # the redesign's landscape player up (0 down), no turn needed
     scripts/phone.py lossless anchor --path P | lossless check | lossless stop   # a local FLAC in place of Spotify's sound

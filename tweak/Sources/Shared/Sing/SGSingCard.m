@@ -99,7 +99,7 @@ static CGFloat height(float rms) {
 }
 
 - (void)setAndSend:(float)level {
-    level = roundf(level / kLevelStep) * kLevelStep;
+    level = fmaxf(0, fminf(2, roundf(level / kLevelStep) * kLevelStep));
     if (level == _level) return;
     // A tick at each stop the segments below name.
     if (floorf(level) != floorf(_level) || level == 2) [_feedback selectionChanged];

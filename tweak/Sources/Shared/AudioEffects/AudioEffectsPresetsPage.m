@@ -399,6 +399,7 @@ static NSString *correctionName(NSString *path) {
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = SGDequeueCell(table, @"headphone");
     cell.accessoryView = nil;
+    cell.accessibilityValue = cell.accessibilityHint = nil;
     if (path.section == SGDSPHeadphoneOutput) {
         NSString *uid = SGAutoEqOutputUID();
         BOOL remembered = SGAutoEqOutputRemembered(uid);
@@ -426,13 +427,11 @@ static NSString *correctionName(NSString *path) {
         cell.accessibilityHint = SGL(@"Swipe left to remove");
         return cell;
     }
-    cell.accessibilityHint = nil;
     if (path.section == SGDSPHeadphoneMessage) {
         SGFillCell(cell, _message, nil, _failed ? SGRed() : SGGrey(), _failed ? @"exclamationmark.triangle.fill" : nil);
         cell.selectionStyle = _failed ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
         return cell;
     }
-    cell.accessibilityValue = nil;
     if (path.section == SGDSPHeadphoneNone) {
         SGFillCell(cell, SGL(@"None"), nil, nil, nil);
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;

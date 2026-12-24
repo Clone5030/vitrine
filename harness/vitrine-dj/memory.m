@@ -160,6 +160,8 @@ static void taps(void) {
           "for the evening, and for the account that asked");
     NSDictionary *kind = SGDJRequestKept(nil, nil, @(SGDJKindNew), nil, @"me", 1000);
     CHECK([kind[@"kind"] isEqual:@(SGDJKindNew)] && !SGDJRequestIn(kind) && !SGDJRequestKept(nil, nil, nil, nil, @"me", 1) && !SGDJRequestKept(asked, nil, nil, nil, nil, 1), "one for something new does too, and nothing is kept when nothing was asked for");
+    NSDictionary *without = relaunched(@[SGDJRequestKept(nil, nil, nil, @"Abba", @"me", 1000) ?: @{}])[0];
+    CHECK([without[@"without"] isEqual:@"Abba"] && !without[@"kind"] && !SGDJRequestIn(without) && SGDJRequestStands(without, @"me", 1001), "and so does one that only leaves an artist out");
 }
 
 static double at(NSString *time) {

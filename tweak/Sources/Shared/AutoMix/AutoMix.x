@@ -86,7 +86,7 @@ static NSString *savedKey(void) {
     return key;
 }
 
-static BOOL sg_waitsForAccount;   // Spotify's settings were read before it said whose they are
+static _Atomic BOOL sg_waitsForAccount;   // Spotify's settings were read before it said whose they are
 
 void SGAutoMixApply(BOOL on) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -108,7 +108,7 @@ void SGAutoMixApply(BOOL on) {
             SGLog(@"automix: on, Spotify was %@", describe(now));
         }
         applyStyle(storedStyle(), now.milliseconds);
-        startProbe();
+        dispatch_async(dispatch_get_main_queue(), ^{ startProbe(); });
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
         SGTransitionSettingsWrite(before);
@@ -120,9 +120,10 @@ void SGAutoMixApply(BOOL on) {
 // The saved array is there exactly while the switch has taken effect, so a mismatch is a switch flipped before
 // Spotify's settings were read. Reapplying an applied switch would undo a change made since in Settings > Playback.
 void SGAutoMixReconcile(void) {
+    sg_waitsForAccount = YES;   // before the look: an account that comes just after it calls this again
     NSString *key = savedKey();
-    sg_waitsForAccount = !key;
     if (!key) return;
+    sg_waitsForAccount = NO;
     BOOL on = SGFlag(SGKeyAutoMix, NO);
     if (on != ([NSUserDefaults.standardUserDefaults arrayForKey:key].count == 3)) SGAutoMixApply(on);
 }
@@ -280,6 +281,6 @@ NSDictionary *SGAutoMixProbeCommand(NSDictionary *p, NSString **error) {
     [NSNotificationCenter.defaultCenter addObserverForName:SGAccountChanged object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
         // Signed out, the settings read are the last account's; the next one's are read when it signs in (SpotifyPrefs.x).
         if (!SGAccount()) sg_waitsForAccount = NO;
-        else if (sg_waitsForAccount) SGAutoMixReconcile();
+        else if (sg_waitsForAccount) dispatch_async(SGSpotifyPreferencesQueue(), ^{ SGAutoMixReconcile(); });
     }];
 }

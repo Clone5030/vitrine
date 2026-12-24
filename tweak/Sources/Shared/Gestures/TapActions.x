@@ -171,7 +171,7 @@ void SGTapSpeak(UIView *view, NSString *place) {
     if (kinds.count == 2 && SGTapActionOf(place, SGTapDouble) == SGTapActionOf(place, SGTapHold)) [kinds removeLastObject];
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     for (NSNumber *kind in kinds) [names addObject:SGL(SGTapActionName(SGTapActionOf(place, (SGTapKind)kind.integerValue)))];
-    NSString *spoken = names.count ? [NSString stringWithFormat:@"%@ %@", place, [names componentsJoinedByString:@", "]] : nil;
+    NSString *spoken = names.count ? [NSString stringWithFormat:@"%@ %@ %@", place, [kinds componentsJoinedByString:@" "], [names componentsJoinedByString:@", "]] : nil;
     NSString *before = objc_getAssociatedObject(view, &kSpokenKey);
     if (before == spoken || [before isEqualToString:spoken]) return;
     objc_setAssociatedObject(view, &kSpokenKey, spoken, OBJC_ASSOCIATION_COPY_NONATOMIC);

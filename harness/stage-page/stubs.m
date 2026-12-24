@@ -326,3 +326,7 @@ void SGHeadMotionAskPermission(void) {
 void SGDressPageBar(UIViewController *page) {}
 void SGUndressPageBar(UIViewController *page) {}
 void SGPlacePageBar(UIViewController *page) {}
+
+#pragma mark - Shared/Player/SGAccount.x
+
+NSString *SGAccount(void) { return @"account"; }

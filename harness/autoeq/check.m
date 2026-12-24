@@ -18,6 +18,9 @@ static void check(BOOL ok, NSString *what) {
     failures += !ok;
 }
 
+// Core/SGLanguage.m: English only, without the translation tables.
+NSString *SGL(NSString *english) { return english; }
+
 // The engine is not here: what it was handed is counted instead.
 static NSCountedSet<NSString *> *applied;
 void SGDSPApply(NSString *effect) {
@@ -129,6 +132,43 @@ static void checkPresets(void) {
     check([SGDSPUserPresetNames() isEqualToArray:@[@"Mine"]], @"a preset deleted");
 }
 
+// A pick on an output that is not remembered, over the user's own curve.
+static void checkOwnCurve(void) {
+    clearDefaults();
+    SGDSPSetString(SGKeyDSPGraphicEqNodes, @"GraphicEQ: 1000 3;");
+    SGDSPSetSwitch(SGKeyDSPGraphicEq, YES);
+    SGAutoEqApplyText(@"a/b", @"GraphicEQ: 20 -1; 21 -1;");
+    SGAutoEqApplyText(@"c/d", @"GraphicEQ: 20 -2; 21 -2;");
+    SGAutoEqTakeOff();
+    check([SGDSPString(SGKeyDSPGraphicEqNodes) isEqualToString:@"GraphicEQ: 1000 3;"] && SGDSPSwitch(SGKeyDSPGraphicEq)
+          && !SGDSPString(SGKeyDSPGraphicEqHeadphone).length, @"None after two picks: the user's own curve is back");
+
+    // The same with a trip to a remembered output between the pick and None.
+    SGAutoEqOutputChanged(@"remembered", @"Remembered");
+    SGAutoEqRememberOutput(YES);
+    SGAutoEqApplyText(@"r/r", @"GraphicEQ: 20 -5; 21 -5;");
+    SGAutoEqOutputChanged(@"plain", @"Plain");
+    BOOL own = [SGDSPString(SGKeyDSPGraphicEqNodes) isEqualToString:@"GraphicEQ: 1000 3;"];
+    SGAutoEqApplyText(@"a/b", @"GraphicEQ: 20 -1; 21 -1;");
+    SGAutoEqOutputChanged(@"remembered", @"Remembered");
+    BOOL there = [SGDSPString(SGKeyDSPGraphicEqHeadphone) isEqualToString:@"r/r"];
+    SGAutoEqOutputChanged(@"plain", @"Plain");
+    BOOL pick = [SGDSPString(SGKeyDSPGraphicEqHeadphone) isEqualToString:@"a/b"];
+    SGAutoEqTakeOff();
+    check(own && there && pick && [SGDSPString(SGKeyDSPGraphicEqNodes) isEqualToString:@"GraphicEQ: 1000 3;"] && SGDSPSwitch(SGKeyDSPGraphicEq)
+          && !SGDSPString(SGKeyDSPGraphicEqHeadphone).length, @"and also after a remembered output in between");
+
+    // A preset with a correction of its own over the first pick.
+    SGAutoEqApplyText(@"h/2", @"GraphicEQ: 20 -2; 21 -2;");
+    SGDSPSaveUserPreset(@"H2");
+    SGAutoEqTakeOff();
+    SGAutoEqApplyText(@"h/1", @"GraphicEQ: 20 -1; 21 -1;");
+    SGDSPLoadUserPreset(@"H2");
+    SGAutoEqApplyText(@"h/3", @"GraphicEQ: 20 -3; 21 -3;");
+    SGAutoEqTakeOff();
+    check(!SGDSPString(SGKeyDSPGraphicEqHeadphone).length, @"None does not bring back a preset's correction");
+}
+
 static void checkOnline(void) {
     clearDefaults();
     __block NSArray<SGAutoEqHeadphone *> *all;
@@ -185,6 +225,7 @@ int main(int argc, char **argv) {
         applied = [NSCountedSet set];
         checkParsing();
         checkPresets();
+        checkOwnCurve();
         if (argc > 1 && !strcmp(argv[1], "online")) checkOnline();
         clearDefaults();
         printf("%d failed\n", failures);

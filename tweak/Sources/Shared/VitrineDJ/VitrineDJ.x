@@ -1348,6 +1348,7 @@ void SGDJAccountTurned(void) {
     sKind = nil;
     sWithout = sAsked = sSaid = sHeard = sArtist = nil;
     sNamed = nil;
+    sBrought = nil;
     sGoesOn = NO;
     [sShow leave];
 }
@@ -1837,12 +1838,15 @@ static void grow(NSString *song, NSString *title, SGDJCause cause) {
     [sShow look];   // one that is ready gives way (stands:)
 }
 
+static NSMutableSet<NSString *> *sPassed;   // the uids of the session's songs that were left
+static BOOL sameContext(SPTPlayerState *left, SPTPlayerState *now) { return [SGURIString(left.contextURI) isEqualToString:SGURIString(now.contextURI)]; }
+static BOOL goesBack(SPTPlayerState *left, SPTPlayerState *now) { return now.track.UID && sameContext(left, now) && [sPassed containsObject:now.track.UID]; }
+
 // The player went on from one song to another, whoever chose them.
 static void learn(SPTPlayerState *left, double position, double heardOf, SPTPlayerState *now) {
-    static NSMutableSet<NSString *> *passed;   // the uids of the session's songs that were left
-    BOOL same = [SGURIString(left.contextURI) isEqualToString:SGURIString(now.contextURI)];
-    if (!same || !passed) passed = [NSMutableSet set];
-    if (left.track.UID) [passed addObject:left.track.UID];
+    BOOL same = sameContext(left, now);
+    if (!same || !sPassed) sPassed = [NSMutableSet set];
+    if (left.track.UID) [sPassed addObject:left.track.UID];
     if (sShow.unheard) return;   // Spotify did not play it
     NSString *song = SGURIString(left.track.URI);
     if (![song hasPrefix:@"spotify:track:"]) return;
@@ -1850,7 +1854,7 @@ static void learn(SPTPlayerState *left, double position, double heardOf, SPTPlay
     SGDJEnd end = SGDJEndAt(heard, length);
     NSString *artist = SGURIString(left.track.artistURI);
     BOOL blocked = SGSongBlocked(song) || [blockedArtists() containsObject:artist ?: @""];
-    if (end == SGDJEndSkipped && (!same || blocked || (now.track.UID && [passed containsObject:now.track.UID]))) end = SGDJEndOther;
+    if (end == SGDJEndSkipped && (!same || blocked || goesBack(left, now))) end = SGDJEndOther;
     NSInteger alone = sAlone;
     sAlone = end == SGDJEndFinished ? sAlone + 1 : 0;
     BOOL ours = [left.track.UID hasPrefix:SGDJMark], own = !SGDJIsAutoplay((id<SGDJQueued>)left.track);
@@ -1960,9 +1964,9 @@ static void saved(SGDJSave *save) {
 
 // A song of what was asked for was left. Two skips in a row mean it was understood wrong: the next thing that fits
 // plays, and after two such the listener is asked for other words.
-static void judge(SPTPlayerState *left, double position) {
+static void judge(SPTPlayerState *left, double position, SPTPlayerState *now) {
     // By the set, which is kept when Spotify is closed.
-    if (sShow.unheard || !setOf(SGURIString(left.track.URI)).asked) return;
+    if (sShow.unheard || goesBack(left, now) || !setOf(SGURIString(left.track.URI)).asked) return;
     resumeRequest();
     sSkips = SGPlayCounts(position, left.duration) ? 0 : sSkips + 1;
     if (sSkips < 2 || !(sNext || sRequest) || sShow.ends) return;
@@ -2054,7 +2058,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     // A set of before Spotify was closed, and songs of the listener's own, were not looked up.
     if (sPlaying && [song hasPrefix:@"spotify:track:"]) askTraits(setOf(song).songs ?: @[song]);
     if (![SGURIString(on.track.URI) ?: song isEqualToString:song]) {
-        if (sPlaying && before) judge(before, position);
+        if (sPlaying && before) judge(before, position, state);
         learn(on, position, heard, state);
     }
 }

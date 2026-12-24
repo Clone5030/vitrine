@@ -266,6 +266,7 @@ static NSArray<SGModSection *> *sections(SGVibrationsPreview *(^preview)(void), 
 }
 
 - (void)systemMusicHapticsChanged:(NSNotification *)note {
+    [self.preview reload];
     [self refreshVisibility];
     [self.tableView reloadData];
 }

@@ -152,7 +152,7 @@ void SGDJQueueNextSetTapped(void) {
     }
     SGDJPickRequest(queuePlayer(), ^(NSError *error) {
         if (error && error.code != NSUserCancelledError) {
-            [SGAlbumQueueNotice showIn:sQueuePageView.window title:@"Couldn't change DJ set"
+            [SGAlbumQueueNotice showIn:sQueuePageView.window title:SGL(@"Couldn't change DJ set")
                                detail:error.localizedDescription symbol:@"exclamationmark.circle"];
         }
     });
@@ -183,7 +183,7 @@ static void renderNextDJSet(UIView *page, UIView *edit, BOOL visible) {
     BOOL requestMode = SGInt(SGKeyDJQueueSetMode, SGDJQueueSetModeSkip) == SGDJQueueSetModeRequest;
     BOOL enabled = !sPickingSegment && !sHandingOver && (!requestMode ||
         [queuePlayer() respondsToSelector:NSSelectorFromString(@"signal:parameters:options:loggingParams:")]);
-    NSString *title = sPickingSegment ? @"Changing…" : @"Next DJ Set";
+    NSString *title = sPickingSegment ? SGL(@"Changing…") : SGL(@"Next DJ Set");
     if (SGRedesignedUI()) SGRDJQueueDrawNextSet(page, edit, visible, enabled, requestMode, title);
     else SGDJNativeDrawNextSet(page, edit, visible, enabled, requestMode, title);
 }
@@ -464,6 +464,7 @@ static BOOL queueEditActionFrom(UIView *control, UIView *page, NSString *identif
         objc_setAssociatedObject(page, &kNewSegmentEditPending, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         hideNextDJSet(page);
     }
+    if (enteringEdit || leavingEdit) [sPicked removeAllObjects];   // the page starts each Edit with nothing ticked
     %orig;
     if (leavingEdit) {
         objc_setAssociatedObject(page, &kNewSegmentEditPending, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

@@ -22,6 +22,9 @@ static void check(BOOL ok, NSString *what) {
     failures += !ok;
 }
 
+// Core/SGLanguage.m: English only, without the translation tables.
+NSString *SGL(NSString *english) { return english; }
+
 // The engine is not here.
 void SGDSPApply(NSString *effect) {
 }

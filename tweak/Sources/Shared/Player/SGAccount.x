@@ -10,9 +10,9 @@ NSString *SGAccount(void) { return sAccount; }
 
 static void take(NSString *account) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *before = sAccount;
+        // The same account keeps its string: AutoMix reads it on another queue.
+        if (sAccount == account || [sAccount isEqualToString:account]) return;
         sAccount = account;
-        if (before == account || [before isEqualToString:account]) return;
         SGLog(account ? @"account: Spotify said which one is signed in" : @"account: signed out");
         [NSNotificationCenter.defaultCenter postNotificationName:SGAccountChanged object:nil];
     });

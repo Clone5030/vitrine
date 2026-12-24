@@ -628,6 +628,7 @@ int main(int argc, const char **argv) {
             return @{@"lyrics": @{@"syncType": sync, @"lines": @[@{@"words": @"♪", @"startTimeMs": @"0"}, @{@"words": @"Hello", @"startTimeMs": @"9320"}]}};
         };
         CHECK(SGDJSingingStart(lyrics(@"LINE_SYNCED")) == 9.32 && SGDJSingingStart(lyrics(@"UNSYNCED")) == -1 && SGDJSingingStart(@"404 NOT FOUND") == -1, "the singing starts at the first line with words");
+        CHECK(SGDJSingingStart(@{@"lyrics": @{@"syncType": @"LINE_SYNCED", @"lines": @[@{@"words": @"Hello", @"startTimeMs": NSNull.null}]}}) == -1, "and is not known when that line has no time");
         NSTimeZone *berlin = [NSTimeZone timeZoneWithName:@"Europe/Berlin"];
         double seven = 1798092000;   // 2026-12-24 07:00 in Berlin
         CHECK(SGDJSamePart(seven, seven + 3600, berlin) && !SGDJSamePart(seven, seven + 2 * 3600, berlin), "daylist is read again once its part of the day is over");

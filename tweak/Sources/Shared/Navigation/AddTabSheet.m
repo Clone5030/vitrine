@@ -18,6 +18,8 @@ static NSString *const kCompactDetent = @"spotifyglass.addTab.compact";
 @property (nonatomic) BOOL symbols;
 // Once an icon is picked, a preset picked after it leaves the icon alone.
 @property (nonatomic) BOOL iconChosen;
+// Until a name is typed, each link picked gives the tab its own.
+@property (nonatomic) BOOL nameTyped;
 @end
 
 @implementation SGTabDraft
@@ -148,7 +150,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
     if (path.section == 0) {
         NSDictionary *tab = _presets[(NSUInteger)path.row];
         _draft.uri = tab[SGTabURI];
-        if (!_draft.title.length) _draft.title = tab[SGTabTitle];
+        if (!_draft.nameTyped) _draft.title = tab[SGTabTitle];
         if (!_draft.iconChosen) {
             _draft.icon = tab[SGTabIcon];
             _draft.symbols = NO;
@@ -185,7 +187,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
         return;
     }
     _draft.uri = url.absoluteString;
-    if (!_draft.title.length) _draft.title = _draft.uri;
+    if (!_draft.nameTyped) _draft.title = _draft.uri;
     [self.navigationController popViewControllerAnimated:YES];
 }
 
@@ -415,7 +417,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     _draft.icon = tab[SGTabIcon] ?: (_stock ? nil : @"star");
     _draft.symbols = [tab[SGTabIconSet] isEqual:SGTabIconSetSymbols];
     // A link picked from the presets now leaves the name and the icon the tab has.
-    _draft.iconChosen = YES;
+    _draft.iconChosen = _draft.nameTyped = YES;
     _remove = [remove copy];
     return self;
 }
@@ -468,6 +470,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
 
 - (void)nameChanged {
     _draft.title = _name.text;
+    _draft.nameTyped = _name.text.length > 0;
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)field {

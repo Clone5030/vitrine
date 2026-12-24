@@ -62,6 +62,7 @@
 // the record changes under sg_outputsLock, there and on sg_outputsQueue (format changes, the silence check).
 // A change waits for a render in progress to end; a render never waits. Everything else is main thread.
 #import <AudioToolbox/AudioToolbox.h>
+#import <dlfcn.h>
 #import <mach/mach_time.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
@@ -732,6 +733,53 @@ static OSStatus rendered(void *refCon, AudioUnitRenderActionFlags *flags, const 
     return noErr;
 }
 
+#if SG_DRIVER
+// The driver's own factor over all of it, the DJ's voice too, that nothing but its `gain` raises: a test in the
+// simulator starts silent. Asked at run time, as the simulator runs the phone's build (scripts/sim-build.sh).
+static atomic_uint sg_testGainBits;
+
+BOOL SGPlayerSetTestGain(float gain) {
+    if (!getenv("SIMULATOR_UDID")) return NO;
+    storeFloat(&sg_testGainBits, fmaxf(0, fminf(gain, 1)));
+    // Sound that is not from an output seen here, a video's or a player's of the system: the Mac's own switch for the
+    // whole process (kAudioHardwarePropertyProcessIsAudible), which the simulator has and iOS's headers leave out.
+    const UInt32 audible = gain > 0, address[3] = {'pmut', 'glob', 0};
+    OSStatus (*set)(UInt32, const UInt32 *, UInt32, const void *, UInt32, const void *) = dlsym(RTLD_DEFAULT, "AudioObjectSetPropertyData");
+    OSStatus status = set ? set(1, address, 0, NULL, sizeof audible, &audible) : kAudio_UnimplementedError;
+    if (status != noErr) SGLog(@"audio: the simulator's Spotify could not be made %@ as a whole (%d)", audible ? @"audible" : @"silent", (int)status);
+    return YES;
+}
+
+static OSStatus scaleForTest(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *timestamp, UInt32 bus,
+                             UInt32 frames, AudioBufferList *data) {
+    float gain = loadFloat(&sg_testGainBits);
+    if (gain == 1 || !(*flags & kAudioUnitRenderAction_PostRender) || bus != 0 || !data) return noErr;
+    Format *hardware = &((Output *)refCon)->hardware;
+    UInt32 bytes = atomic_load_explicit(&hardware->bytes, memory_order_relaxed), format = atomic_load_explicit(&hardware->flags, memory_order_relaxed);
+    if (gain == 0 || (bytes != 2 && bytes != 4)) {
+        silence(data);
+        return noErr;
+    }
+    BOOL isFloat = (format & kAudioFormatFlagIsFloat) != 0;
+    UInt32 fraction = (format & kLinearPCMFormatFlagsSampleFractionMask) >> kLinearPCMFormatFlagsSampleFractionShift;
+    for (UInt32 b = 0; b < data->mNumberBuffers; b++) {
+        void *samples = data->mBuffers[b].mData;
+        for (UInt32 i = 0; samples && i < data->mBuffers[b].mDataByteSize / bytes; i++) {
+            writeSample(samples, i, readSample(samples, i, bytes, isFloat, fraction) * gain, bytes, isFloat, fraction);
+        }
+    }
+    return noErr;
+}
+
+// Put on the output again after whatever else was: Audio effects add sound of their own, and the last one on runs last.
+static void scaleLast(Output *output) {
+    AudioUnit unit = atomic_load(&output->unit);
+    if (!unit || !getenv("SIMULATOR_UDID")) return;
+    AudioUnitRemoveRenderNotify(unit, scaleForTest, output);
+    AudioUnitAddRenderNotify(unit, scaleForTest, output);
+}
+#endif
+
 #pragma mark - the outputs (sg_outputsLock)
 
 static BOOL isRemoteIO(AudioUnit unit) {
@@ -863,6 +911,9 @@ static void tellWatchers(void) {
     Output *output = music();
     AudioUnit unit = output ? atomic_load(&output->unit) : NULL;
     for (int i = 0; i < kMaxWatchers && sg_watchers[i]; i++) sg_watchers[i](unit);
+#if SG_DRIVER
+    if (output) scaleLast(output);
+#endif
 }
 
 static void applyToFormat(void);
@@ -1059,6 +1110,9 @@ static OSStatus startOutput(AudioUnit unit) {
         }
         // Every start of the music's output is told, so what holds sound from before the pause starts over.
         reselect(music() == output, @"Spotify started it last");
+#if SG_DRIVER
+        scaleLast(output);
+#endif
         AudioUnit source = atomic_load(&output->source);
         SGLog(@"audio: output %p started: Spotify's side %@, the hardware's %@, %@; the processors are on %@", unit, formatText(&client),
               formatText(&hardware), !source ? @"fed by Spotify itself" : why ? [NSString stringWithFormat:@"mixer %p through Spotify's connection (%@)", source, why]
@@ -1812,6 +1866,10 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
     }
     storeFloat(&sg_speedBits, 1);
     storeFloat(&sg_gainBits, 1);
+#if SG_DRIVER
+    storeFloat(&sg_testGainBits, 1);
+    SGPlayerSetTestGain(0);
+#endif
     rebind();
     %init;
     SGRequireClasses(@[@"SPTPlayerState"]);

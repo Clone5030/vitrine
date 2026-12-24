@@ -713,6 +713,8 @@ static void checkLeads(void) {
     CHECK([led() isEqualToString:@"2"] && [heard(from) hasSuffix:@"voice s1a"], "and no greeting after that (%s)", heard(from).UTF8String);
     leads(); from = sNow; [sShow hear]; live(0.2); [sShow start:YES]; live(12);
     CHECK([heard(from) hasSuffix:@"voice s1a"] && near(spokenSince(from), 4.5), "songs that are found quickly wait for it (%.1f s of 4.5)", spokenSince(from));
+    fresh(); [sShow start:NO]; live(2); sLeads = YES; [sShow hear]; live(1);
+    CHECK([led() isEqualToString:@"2"] && [sSong isEqualToString:@"s1a"] && sPosition < 1.1, "a request while an introduction is said over the silent first song: the song goes back to its start (at %.1f s after 1 s)", sPosition);
 
     struct { int skips; BOOL said; const char *what; } cases[] = {{0, NO, "all heard"}, {1, NO, "one skipped"}, {2, NO, "two skipped"}, {3, YES, "the last three skipped"}, {5, YES, "all skipped"}};
     for (int i = 0; i < 5; i++) {

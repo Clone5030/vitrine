@@ -2,6 +2,7 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "PlayerState.h"
+#import "SGAccount.h"
 #import "SGLastTrack.h"
 
 // The cover a track's metadata names, largest first: a local file's cover on the phone, or Spotify's picture on
@@ -48,8 +49,10 @@ static NSDictionary<NSString *, NSString *> *describe(SPTPlayerTrack *track) {
 
 @end
 
+// Nil when another account played it, or when it is not known yet who is signed in.
 static NSDictionary *stored(void) {
     NSDictionary *value = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyLastTrack];
+    if (value[@"account"] && ![value[@"account"] isEqual:SGAccount()]) return nil;
     return [value[@"uri"] isKindOfClass:NSString.class] && [value[@"title"] isKindOfClass:NSString.class] ? value : nil;
 }
 
@@ -70,9 +73,11 @@ SGShownTrack *SGShownTrackNow(void) {
 }
 
 // Written only when it changes: a new track, or its metadata filled in (a Canvas that came late). A track with no
-// title yet (still loading) is not kept.
+// title yet (still loading) is not kept, nor one while it is not known whose it is.
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    NSDictionary *track = describe(state.track);
+    if (!SGAccount()) return;
+    NSMutableDictionary *track = [describe(state.track) mutableCopy];
+    track[@"account"] = SGAccount();
     if (!track[@"title"] || [track isEqualToDictionary:_last ?: stored()]) return;
     _last = track;
     SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:track forKey:SGKeyLastTrack]; });

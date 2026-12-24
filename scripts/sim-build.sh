@@ -11,6 +11,8 @@
 # SG_DRIVER=1 builds the tweak with the phone driver, on port 8086: PHONE_PORT=8086 scripts/phone.py state.
 # SIM_PORT=8087 moves it, so two simulators can run their drivers at once.
 #
+# The simulator's volume is set to 0; SIM_VOLUME=60 is its usual one.
+#
 # EEVEE_ICONS=1 adds the icons of --eevee-icons (docs/eevee-icons.md).
 #
 # Needs: full Xcode with an iOS Simulator runtime, Theos in $THEOS, gmake.
@@ -25,7 +27,7 @@ while [ $# -gt 0 ]; do
     --no-tweak) TWEAK=0; shift ;;
     --device) DEVICE="$2"; shift 2 ;;
     --no-launch) LAUNCH=0; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) IN="$1"; shift ;;
   esac
 done
@@ -182,6 +184,11 @@ echo "==> installing on $DEVICE ($UDID)"
 # An install over the last one keeps its data (a login). CLEAN_DATA=1 starts from a fresh container.
 [ -z "${CLEAN_DATA:-}" ] || xcrun simctl uninstall "$UDID" com.spotify.client 2>/dev/null || true
 xcrun simctl install "$UDID" "$APP"
+# The simulator's own volume, which a boot puts back to 60. It holds for all sound, whatever is in the app.
+VOLUME="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/var/run/simulatoraudio/audiosettings.plist"
+for _ in $(seq 40); do [ -f "$VOLUME" ] && break; sleep 0.5; done
+plutil -replace sim_volume -integer "${SIM_VOLUME:-0}" "$VOLUME"
+echo "==> volume of $DEVICE: ${SIM_VOLUME:-0} (SIM_VOLUME=60 to hear it)"
 [ "$LAUNCH" = 1 ] || exit 0
 xcrun simctl terminate "$UDID" com.spotify.client 2>/dev/null || true
 xcrun simctl launch "$UDID" com.spotify.client

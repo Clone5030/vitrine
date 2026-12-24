@@ -251,6 +251,9 @@ static BOOL headOffset(double *pitch, double *yaw) {
 
 #pragma mark - the sheet
 
+static NSString *const kNodLine = @"After each tone, nod twice the way you would say yes. Five nods, then five shakes.";
+static NSString *const kShakeLine = @"After each tone, shake your head the way you would say no.";
+
 @interface SGTeachController : UIViewController
 @end
 
@@ -381,8 +384,28 @@ static BOOL headOffset(double *pitch, double *yaw) {
     ]];
 
     [self showGesture];
-    _line.text = SGL(@"After each tone, nod twice the way you would say yes. Five nods, then five shakes.");
+    _line.text = SGL(kNodLine);
     _redoButton.hidden = YES;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(enteredBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:self selector:@selector(entersForeground) name:UIApplicationWillEnterForegroundNotification object:nil];
+}
+
+// Spotify left for another app, or the phone locked: nothing is recorded or played there, and the gestures do as they are set.
+- (void)enteredBackground {
+    SGHeadGesturesHold(NO);
+    if (!_running) return;
+    _step++;
+    _listening = _running = NO;
+    SGHeadGesturesStopListening();
+    if ((NSInteger)_samples.count >= kSamples) [self turnToShakes];   // the nod was learned a moment ago
+    else [self showCount];
+    _line.text = SGL(self.nod ? kNodLine : kShakeLine);
+    [self setPrimaryTitle:SGL(@"Try again")];
+}
+
+- (void)entersForeground {
+    if (self.viewIfLoaded.window) SGHeadGesturesHold(YES);
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -489,6 +512,12 @@ static BOOL headOffset(double *pitch, double *yaw) {
     else [self learn];
 }
 
+- (void)turnToShakes {
+    _axis = SGHeadAxisYaw;
+    [_samples removeAllObjects];
+    [self showGesture];
+}
+
 - (void)learn {
     if (SGHeadGesturesLearnFrom(_samples, _axis) <= 0) {
         [_samples removeAllObjects];
@@ -504,10 +533,8 @@ static BOOL headOffset(double *pitch, double *yaw) {
         _line.text = SGL(@"Your nod is learned. Next, five shakes.");
         announce(_line.text);
         [self after:self.gap * 1.5 then:^{
-            self->_axis = SGHeadAxisYaw;
-            [self->_samples removeAllObjects];
-            [self showGesture];
-            self->_line.text = SGL(@"After each tone, shake your head the way you would say no.");
+            [self turnToShakes];
+            self->_line.text = SGL(kShakeLine);
             [self after:self.gap then:^{ [self record]; }];
         }];
         return;

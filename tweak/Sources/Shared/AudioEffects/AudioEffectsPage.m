@@ -354,6 +354,8 @@ static BOOL marksNeutral(SGDSPRange range) {
     _slider.value = (float)_shown;
     // The balance is kept per output, so with none known yet there is nowhere to keep it.
     _slider.enabled = !row.set || SGAutoEqOutputUID().length > 0;
+    // The balance's left is the left ear, in every language.
+    _slider.semanticContentAttribute = row.set ? UISemanticContentAttributeForceLeftToRight : UISemanticContentAttributeUnspecified;
     _slider.accessibilityLabel = _title.text;
     [self showValue];
 }

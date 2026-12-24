@@ -398,3 +398,7 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
                           children:@[row(@"More like this", @"hand.thumbsup"), row(@"Less like this", @"hand.thumbsdown"), row(@"Previous set", @"arrow.uturn.backward")]]];
 }
 NSUInteger SGRHarnessDJMenus(void) { return sg_djMenus; }   // how many times it was asked for
+
+#pragma mark - Shared/Player/SGAccount.x
+
+NSString *SGAccount(void) { return @"account"; }

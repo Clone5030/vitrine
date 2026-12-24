@@ -30,13 +30,14 @@ static const CGFloat kPulse = 0.32;
 typedef NS_ENUM(NSInteger, Feature) {
     FeatureControls,
     FeatureMusic,
+    FeatureCovered,  // Music Haptics too, but iOS plays its own for this song, and the mod's stays quiet
     FeatureNative,   // only In the Background: iOS plays it, nothing to play from here
     FeatureNone,
 };
 
 static Feature featureNow(void) {
     if (SGEnabled(SGKeyControlHaptics)) return FeatureControls;
-    if (SGMusicHapticsOn()) return FeatureMusic;
+    if (SGMusicHapticsOn()) return SGMusicHapticsSystemCovers() ? FeatureCovered : FeatureMusic;
     return SGMusicHapticsInBackground() ? FeatureNative : FeatureNone;
 }
 
@@ -46,6 +47,7 @@ static NSString *captionFor(Feature feature) {
     switch (feature) {
         case FeatureControls: return SGL(@"Tap to feel Controls");
         case FeatureMusic: return SGL(@"Tap to feel Music Haptics");
+        case FeatureCovered: return SGL(@"iOS plays Music Haptics for this song. Turn on Controls to feel a tap");
         case FeatureNative: return SGL(@"In the Background is played by iOS. Turn on Controls or Music Haptics to feel a tap");
         case FeatureNone: return SGL(@"Turn on Controls or Music Haptics to feel a tap");
     }
@@ -179,6 +181,7 @@ static CAKeyframeAnimation *keyframes(NSString *path, NSArray *values, NSArray<N
     switch (_feature) {
         case FeatureControls: SGPlayFeedback(SGFeedbackAdd); break;
         case FeatureMusic: SGMusicHapticsPreview(); break;
+        case FeatureCovered:
         case FeatureNative:
         case FeatureNone: break;
     }

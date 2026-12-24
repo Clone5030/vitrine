@@ -615,11 +615,16 @@ typedef NS_ENUM(NSInteger, SGEditorRow) { SGRowStart, SGRowEnd, SGRowCategory, S
         double value = ((UIStepper *)action.sender).value;
         if (start) page->_draft.start = value;
         else page->_draft.end = value;
-        // Only this cell's text and the Submit row are redrawn: a reload would take the stepper from under the finger.
+        // Only this cell's text, the Submit row and the draft's own row under Drafts are redrawn: a reload would take the stepper from under the finger.
         [page showTime:value title:title on:weakCell];
         [page stored];
         NSUInteger submit = [page.draftRows indexOfObject:@(SGRowSubmit)];
-        [page.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:submit inSection:SGEditorDraft]] withRowAnimation:UITableViewRowAnimationNone];
+        NSMutableArray<NSIndexPath *> *rows = [NSMutableArray arrayWithObject:[NSIndexPath indexPathForRow:submit inSection:SGEditorDraft]];
+        if (page->_drafts.count > 1) {
+            NSUInteger row = [[page->_drafts valueForKey:@"identifier"] indexOfObject:page->_draft.identifier];
+            [rows addObject:[NSIndexPath indexPathForRow:row inSection:SGEditorDrafts]];
+        }
+        [page.tableView reloadRowsAtIndexPaths:rows withRowAnimation:UITableViewRowAnimationNone];
     }] forControlEvents:UIControlEventValueChanged];
 
     CGFloat height = MAX(now.bounds.size.height, stepper.bounds.size.height);

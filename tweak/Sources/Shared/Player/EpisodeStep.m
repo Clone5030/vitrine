@@ -2,6 +2,7 @@
 #import "Core/SGPrefs.h"
 #import "Shared/SponsorBlock/SGSponsorBlock.h"
 #import "EpisodeStep.h"
+#import "SGAccount.h"
 #import "SGPlace.h"
 #import "SleepTimer.h"
 
@@ -31,6 +32,11 @@ double SGEpisodeStep(double pause) {
 static double now(void) { return NSDate.date.timeIntervalSince1970; }
 
 static void keep(NSDictionary *pause) {
+    if (pause && !pause[@"account"] && SGAccount()) {
+        NSMutableDictionary *owned = [pause mutableCopy];
+        owned[@"account"] = SGAccount();
+        pause = owned;
+    }
     sPause = pause;
     SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:pause forKey:SGKeyEpisodePause]; });
 }
@@ -133,6 +139,14 @@ static void started(NSString *episode, SPTPlayerState *state) {
 @end
 
 @implementation SGEpisodeWatch
+// What one account paused and where it set a timer is not the next one's.
+- (void)accountChanged {
+    static NSString *whose;
+    NSString *account = SGAccount();
+    if (whose) sTimerPlace = nil;
+    whose = account ?: whose;
+    if (account && sPause[@"account"] && ![sPause[@"account"] isEqualToString:account]) keep(nil);
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
 }
 - (void)playerStateDidReport:(SPTPlayerState *)state {
@@ -160,4 +174,5 @@ __attribute__((constructor)) static void sg_watchEpisodes(void) {
     watch = [SGEpisodeWatch new];
     sPause = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyEpisodePause];
     SGAddPlayerStateObserver(watch);
+    [NSNotificationCenter.defaultCenter addObserver:watch selector:@selector(accountChanged) name:SGAccountChanged object:nil];
 }

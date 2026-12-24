@@ -12,6 +12,7 @@
 #import "Diagnostics/Diagnostics.h"
 
 // SpeedPitch.x's gain, which the driver's mute command sets; there is no audio here.
+BOOL SGPlayerSetTestGain(float gain) { return NO; }
 void SGPlayerSetGain(float gain) { SGLog(@"harness: gain %.2f", gain); }
 
 // Diagnostics.x's SGIsDebugBuild looks for FLEX by this class.

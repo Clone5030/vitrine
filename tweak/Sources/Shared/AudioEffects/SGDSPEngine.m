@@ -177,6 +177,10 @@ void SGDSPEngineSetSampleRate(SGDSPEngine *engine, double sampleRate) {
     if (validRate(sampleRate) && sampleRate != engine->rate) dropAll(engine, sampleRate);
 }
 
+void SGDSPEngineDropEffects(SGDSPEngine *engine) {
+    dropAll(engine, engine->rate);
+}
+
 void SGDSPEngineCollect(SGDSPEngine *engine) {
     void *done[SlotCount] = {0};
     pthread_mutex_lock(&engine->lock);

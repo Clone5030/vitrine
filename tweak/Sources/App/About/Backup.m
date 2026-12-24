@@ -4,8 +4,10 @@
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "Shared/AudioEffects/AudioEffectsPresets.h"
+#import "Shared/AutoMix/AutoMix.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PodcastChapters.h"
+#import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
 #import "ImportShape.h"
@@ -182,7 +184,12 @@ static void importSettings(NSDictionary *settings) {
     NSString *mod = [file[@"mod"] isKindOfClass:NSString.class] ? file[@"mod"] : @"unknown";
     NSString *message = [NSString stringWithFormat:SGL(@"Your settings are replaced by the file's, exported from version %@. Anything it does not have goes back to its default, and Spotify restarts."), mod];
     showAlert(SGL(@"Import settings?"), message, [UIAlertAction actionWithTitle:SGL(@"Import and restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        importSettings(settings);
+        // Spotify goes back to its own transitions first: with them kept as saved, the next launch would take the file's
+        // AutoMix style as applied already.
+        dispatch_async(SGSpotifyPreferencesQueue(), ^{
+            SGAutoMixApply(NO);
+            dispatch_async(dispatch_get_main_queue(), ^{ importSettings(settings); });
+        });
     }]);
 }
 

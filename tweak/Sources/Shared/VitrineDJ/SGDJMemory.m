@@ -113,7 +113,7 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
 #pragma mark - A request
 
 NSDictionary *SGDJRequestKept(SGDJSource *request, NSSet<NSString *> *given, NSNumber *kind, NSString *without, NSString *account, double now) {
-    if (!account || !(request || kind)) return nil;
+    if (!account || !(request || kind || without)) return nil;
     enum { kKeptSongs = 100 };   // the closest: an evening has fewer, and Liked Songs can have thousands
     NSMutableDictionary *kept = [@{@"account": account, @"at": @(now)} mutableCopy];
     kept[@"without"] = without;

@@ -518,7 +518,8 @@ double SGDJSingingStart(id json) {
     if (![lyrics isKindOfClass:NSDictionary.class] || ![lyrics[@"lines"] isKindOfClass:NSArray.class] || [lyrics[@"syncType"] isEqual:@"UNSYNCED"]) return -1;
     for (NSDictionary *line in lyrics[@"lines"]) {
         if (![line isKindOfClass:NSDictionary.class] || ![line[@"words"] isKindOfClass:NSString.class]) return -1;
-        if ([line[@"words"] rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound) return [line[@"startTimeMs"] doubleValue] / 1000;   // not "♪"
+        if ([line[@"words"] rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound)   // not "♪"
+            return [line[@"startTimeMs"] respondsToSelector:@selector(doubleValue)] ? [line[@"startTimeMs"] doubleValue] / 1000 : -1;
     }
     return -1;
 }

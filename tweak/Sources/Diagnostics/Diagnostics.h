@@ -22,6 +22,8 @@ void SGOpenModSettings(UIView *source);
 double SGPlayerSpeed(void);
 void SGSetPlayerSpeed(double speed);
 void SGPlayerSetGain(float gain);
+// The factor over that gain which holds the simulator silent from launch on. NO on a phone, where it is always 1.
+BOOL SGPlayerSetTestGain(float gain);
 // Defined in Shared/Sing/Sing.x.
 void SGSetSingOn(BOOL on);
 // Defined in Redesigned/Player/PlayerLandscape.x: the landscape player, for a Simulator that cannot turn.
