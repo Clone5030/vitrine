@@ -1941,10 +1941,10 @@ Special cases:
 
 ### More, less, back, and not me
 
-The heading "DJ" at the top of the player is a button. Under it is one line that says why the set was picked, and a tap opens a menu.
+The heading "DJ" at the top of the player is a button: a small chevron after the name says so, and a tap opens a menu. The heading is one line, as the ordinary one is.
 
 - **The reason** follows from the source of the set (`SGDJReason` in `SGDJLines.m`), such as "More like Queen", "New picks for you, from Discover Weekly" or
-  "You asked for rainy day jazz". It never says "Mix". A long one is cut off on the player and stands in full at the top of the menu. It is there with DJ voice off
+  "You asked for rainy day jazz". It never says "Mix". It stands at the top of the menu, on as many lines as it needs, and VoiceOver reads it with the heading. Until 2026-12-24 it was also a second line under the heading, cut off there when it was long. It is there with DJ voice off
   too, but not while a song from the listener's own queue plays.
 - **More like this:** the next 3 sets that begin within 2 hours lean towards the set. They come from the same source while it has songs, then from the radio made from it, then from another source of its kind. A banner says so, and what plays goes on.
   Of a request for songs like another one, the sets lean towards the radio of that song or artist. Of any other request the menu does not offer it, since no source is like it.
@@ -2039,7 +2039,8 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
   `AIDJPredicatesImpl` has to say that the DJ plays, and `CompositeJumpable` that there is another set to go to. The mod makes these
   answer yes while Vitrine DJ plays.
 - **The labels:** the player's heading reads "DJ", as with Spotify's DJ. For the mod's songs Spotify leaves it empty or writes "Queue",
-  so the mod hides it and draws a heading in the same place, with the reason and the menu (above). That button was not seen in Spotify yet (2026-12-23): its place comes from the ordinary player, whose row is 48 pt high. The sheet's greeting is replaced too, because Spotify's names a voice of its
+  so the mod hides it and draws a heading in the same place, with the menu (above). A tap counts 160 pt wide in the whole row of 48 pt. In the redesign `PlayerHeader.x` puts the name level with the ordinary one, under the grabber, and a tap counts 44 pt high, 14 of them below the row. The text grows up to the size XXXL.
+  `harness/player` checks both looks (`dj`). The sheet's greeting is replaced too, because Spotify's names a voice of its
   own ("DJ X").
 - **Starting:** the row in Your Library and the sheet both make Spotify send a message to play the DJ's playlist
   (`PlaylistPlayService` `Play`, through `SPTEsperantoCosmosTransport`). The mod answers that message itself and starts a set. Spotify

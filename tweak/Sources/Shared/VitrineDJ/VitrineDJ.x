@@ -1670,7 +1670,7 @@ NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
     [rows addObjectsFromArray:waysBack(item(@"Previous set", @"backward.end", sShow.before != nil, ^{ goBack(); }))];
     [rows addObject:item(@"Save as playlist", @"music.note.list", plays && sTransport != nil, ^{ savePlaylist(); })];
     [rows addObjectsFromArray:season];
-    // The reason once more, in full: the player's line has room for a short one.
+    // The only place on the screen that says why the set was picked.
     return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:rows],
              [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:@[last, night]]];
 }

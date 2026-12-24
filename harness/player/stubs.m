@@ -366,3 +366,18 @@ UIFont *SGRLookFont(UIFont *font) { return font; }
 // NowPlayingBar.x: what the mini player's rows say until they are set, as on an iPhone.
 BOOL SGRBarSlim(UIWindow *window) { return YES; }
 BOOL SGRBarCompactByDefault(UIWindow *window) { return YES; }
+
+#pragma mark - Shared/VitrineDJ/VitrineDJ.x
+
+// HARNESS_DJ: the DJ plays, in its own header unit. HARNESS_REASON is why the set was picked, unset for one of which nothing is known.
+static NSUInteger sg_djMenus;
+BOOL SGVitrineDJOn(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_DJ"] != nil; }
+BOOL SGVitrineDJPlays(void) { return SGVitrineDJOn(); }
+NSString *SGVitrineDJReason(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_REASON"]; }
+NSArray<UIMenuElement *> *SGVitrineDJMenu(void) {
+    sg_djMenus++;
+    UIAction *(^row)(NSString *, NSString *) = ^(NSString *title, NSString *symbol) { return [UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil handler:^(UIAction *chosen) {}]; };
+    return @[[UIMenu menuWithTitle:SGVitrineDJReason() ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline
+                          children:@[row(@"More like this", @"hand.thumbsup"), row(@"Less like this", @"hand.thumbsdown"), row(@"Previous set", @"arrow.uturn.backward")]]];
+}
+NSUInteger SGRHarnessDJMenus(void) { return sg_djMenus; }   // how many times it was asked for

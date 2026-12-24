@@ -41,6 +41,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "Core/SGViewTree.h"
+#import "Core/SGUIMode.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerLandscape.h"
@@ -58,6 +59,7 @@ extern void (^sgr_harnessPhotoPicked)(void);
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
+extern NSUInteger SGRHarnessDJMenus(void);
 
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
@@ -230,6 +232,10 @@ static NSString *colorName(UIImage *image) {
 @interface _TtC20NowPlaying_ModesImpl18HeaderElementsUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl18HeaderElementsUnit @end
 
+// The AI DJ's player has a header unit of its own, with the same row in it.
+@interface _TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController : UIViewController @end
+@implementation _TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController @end
+
 @interface _TtC20NowPlaying_ModesImpl18FooterElementsUnit : UIViewController @end
 @implementation _TtC20NowPlaying_ModesImpl18FooterElementsUnit @end
 
@@ -372,6 +378,24 @@ static UIView *glyphButton(UIView *parent, CGRect frame, NSString *symbol, NSStr
     return button;
 }
 
+static UIFont *nameFont(UITraitCollection *traits) {
+    return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote] scaledFontForFont:[UIFont boldSystemFontOfSize:13] compatibleWithTraitCollection:traits];
+}
+
+// The name of what plays, in the middle of the header's row (01.txt): Spotify's own 13 pt bold, which grows with the text size.
+static void headerName(UIView *header, NSString *text) {
+    UILabel *label = [UILabel new];
+    label.accessibilityIdentifier = @"Encore.Label-internal";
+    label.text = text;
+    label.textColor = UIColor.whiteColor;
+    if (text.length) label.font = nameFont(nil);   // an empty one of Spotify's was never given its font (17 pt, a tree of the DJ's player)
+    label.adjustsFontForContentSizeCategory = YES;
+    CGFloat width = MIN(ceil(label.intrinsicContentSize.width), header.bounds.size.width - 144);
+    UIView *name = box(header, UIView.class, CGRectMake(round((header.bounds.size.width - width) / 2), 0, width, header.bounds.size.height), @"now-playing-navigation-unit-title-label");
+    label.frame = name.bounds;
+    [name addSubview:label];
+}
+
 static UIImage *artwork(void) {
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(354, 354)];
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
@@ -385,6 +409,21 @@ static UIImage *artwork(void) {
         [@"LOOSE\nCANON" drawAtPoint:CGPointMake(28, 28) withAttributes:@{
             NSFontAttributeName: [UIFont systemFontOfSize:44 weight:UIFontWeightHeavy],
             NSForegroundColorAttributeName: [UIColor colorWithRed:1 green:0.92 blue:0.2 alpha:1],
+        }];
+    }];
+}
+
+// A cover as light as they come, for what is written near it.
+static UIImage *lightArtwork(void) {
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(354, 354)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [[UIColor colorWithRed:0.95 green:0.93 blue:0.88 alpha:1] setFill];
+        [ctx fillRect:CGRectMake(0, 0, 354, 354)];
+        [[UIColor colorWithRed:0.98 green:0.72 blue:0.62 alpha:1] setFill];
+        CGContextFillEllipseInRect(ctx.CGContext, CGRectMake(70, 60, 214, 214));
+        [@"PAPER\nMOON" drawAtPoint:CGPointMake(26, 240) withAttributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:38 weight:UIFontWeightHeavy],
+            NSForegroundColorAttributeName: [UIColor colorWithRed:0.25 green:0.22 blue:0.3 alpha:1],
         }];
     }];
 }
@@ -418,6 +457,7 @@ static UIImage *secondArtwork(void) {
 
 // A song with words timed inside each line, the shape SGRKaraokeView draws.
 static void loadLyrics(void) {
+    if ([NSProcessInfo.processInfo.environment[@"HARNESS_LYRICS"] isEqualToString:@"0"]) return;   // a song without any
     NSArray<NSString *> *texts = @[
         @"Who got the 808 under the 809",
         @"Making everybody jump?",
@@ -537,7 +577,8 @@ static UIViewController *playerPage(void) {
     CGFloat W = root.view.bounds.size.width, H = root.view.bounds.size.height;
     // The player's own numbers are the tree's 402x874; the simulator's screen is whatever it is, so the
     // rows are placed as shares of it, the way Spotify's layout puts them.
-    CGFloat headerTop = 62, headerHeight = 48;
+    NSDictionary<NSString *, NSString *> *env = NSProcessInfo.processInfo.environment;
+    CGFloat headerTop = env[@"HARNESS_TOP"] ? env[@"HARNESS_TOP"].doubleValue : 62, headerHeight = 48;   // under the safe area: 62 on the tree's phone
     CGFloat bandTop = headerTop + headerHeight;
     const char *volumeEnv = getenv("HARNESS_VOLUME");
     BOOL hasVolume = !(volumeEnv && volumeEnv[0] == '0');
@@ -584,7 +625,7 @@ static UIViewController *playerPage(void) {
     // The Encore.ImageView holding the picture (01.txt:40), which PlayerField.x reads the cover from.
     UIView *coverElement = box(tilt, UIView.class, tilt.bounds, @"Encore.ImageView");
     coverElement.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    UIImage *picture = artwork();
+    UIImage *picture = [env[@"HARNESS_COVER"] isEqualToString:@"light"] ? lightArtwork() : artwork();
     UIImageView *cover = [[UIImageView alloc] initWithFrame:coverElement.bounds];
     cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     cover.image = picture;
@@ -596,6 +637,7 @@ static UIViewController *playerPage(void) {
     UIView *header = box(host, UIStackView.class, CGRectMake(0, headerTop, W, headerHeight), nil);
     glyphButton(header, CGRectMake(12, 0, 48, 48), @"chevron.down", @"now-playing-minimize-button");
     glyphButton(header, CGRectMake(W - 60, 0, 48, 48), @"ellipsis", @"Context menu");
+    headerName(header, env[@"HARNESS_NAME"] ?: (env[@"HARNESS_DJ"] ? @"" : @"Discovery"));
 
     // the bottom stack: information, duration, controls, volume, footer
     UIView *bottom = box(host, UIStackView.class, CGRectMake(0, bottomTop, W, bottomHeight), @"npv.bottomStackView");
@@ -621,11 +663,11 @@ static UIViewController *playerPage(void) {
     UIView *titleElement = box(infoInner, UIView.class, CGRectMake(12, 0, titleWidth, 48), nil);
     UIView *titleContainer = box(titleElement, MockTrackInfo.class, titleElement.bounds, nil);
     titleContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    marquee(titleContainer, @"We Are The People - southstar Remix (Extended)", 24, UIColor.whiteColor, @"now-playing-title-label");
+    marquee(titleContainer, env[@"HARNESS_SONG"] ?: @"We Are The People - southstar Remix (Extended)", 24, UIColor.whiteColor, @"now-playing-title-label");
     UIView *badges = box(titleContainer, UIView.class, CGRectZero, @"harness-badges");
     badges.backgroundColor = [UIColor colorWithWhite:0.7 alpha:1];
     badges.hidden = YES;
-    marquee(titleContainer, @"Canon", 16, [UIColor colorWithWhite:1 alpha:0.7], @"now-playing-subtitle-label");
+    marquee(titleContainer, env[@"HARNESS_BY"] ?: @"Canon", 16, [UIColor colorWithWhite:1 alpha:0.7], @"now-playing-subtitle-label");
     UIView *add = glyphButton(infoInner, CGRectMake(0, 0, 48, 48), @"star", @"Components.UI.AddToButton");
     NSArray<NSArray *> *sizes = @[@[miniCover, @0, @0], @[spacer, @12, @0], @[titleElement, @-1, @48], @[add, @48, @48]];
     for (NSArray *size in sizes) {
@@ -689,7 +731,7 @@ static UIViewController *playerPage(void) {
     footer.view = footerView;
     UIViewController *playback = [_TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit new];
     playback.view = controls;
-    UIViewController *headerUnit = [_TtC20NowPlaying_ModesImpl18HeaderElementsUnit new];
+    UIViewController *headerUnit = env[@"HARNESS_DJ"] ? [_TtC19Endless_DJMusicImpl35DJMHeaderElementsUnitViewController new] : [_TtC20NowPlaying_ModesImpl18HeaderElementsUnit new];
     headerUnit.view = header;
     UIViewController *player = [_TtC19NowPlaying_ViewImpl24NowPlayingViewController new];
     player.view = host;
@@ -741,6 +783,8 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
+    else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
+    else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
     else for (NSNumber *at in @[@2, @6, @10]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(at.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -2171,6 +2215,50 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
         CGFloat inset = CGRectGetMaxX(onScreen(row)) - CGRectGetMidX(onScreen(more));
         check(@"narrower", fabs(inset - 21) < 0.5, [NSString stringWithFormat:@"after one pass the ⋯ is %.1f from the end of the row, %.0f wide", inset, row.bounds.size.width]);
         NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 16 ? @"PASS" : @"FAIL");
+    });
+}
+
+// The DJ's name in the header (DJLabels.x, moved by PlayerHeader.x), with HARNESS_DJ=1 and a HARNESS_REASON too long for a line.
+- (void)runDJChecks {
+    __block NSUInteger right = 0, checks = 0;
+    void (^check)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL ok, NSString *detail) {
+        checks++;
+        if (ok) right++;
+        NSLog(@"[harness] dj %@: %@ -- %@", step, detail, ok ? @"ok" : @"WRONG");
+    };
+    UIWindow *window = self.window;
+    UIView *(^find)(NSString *) = ^UIView *(NSString *name) { return SGFirstView(window, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:name]; }); };
+    CGRect (^onScreen)(UIView *) = ^CGRect(UIView *view) { return [view convertRect:view.bounds toView:nil]; };
+    UIView *header = _units.firstObject.view;
+    BOOL redesigned = SGRedesignedUI();
+    NSString *reason = NSProcessInfo.processInfo.environment[@"HARNESS_REASON"];
+
+    after(2, ^{
+        UIButton *heading = (UIButton *)find(@"vitrine-dj-heading");
+        CGRect row = onScreen(header), text = onScreen(heading.titleLabel), mark = onScreen(heading.imageView), both = CGRectUnion(text, mark);
+        CGFloat middle = CGRectGetMinY(row) + (redesigned ? 30 : 24), center = CGRectGetMidX(window.bounds);
+        BOOL mirrored = heading.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        check(@"one line", [heading.titleLabel.text isEqualToString:@"DJ"] && !heading.subtitleLabel.text.length && fabs(heading.titleLabel.font.pointSize - nameFont(heading.traitCollection).pointSize) < 0.1 && heading.titleLabel.font.pointSize < 20,
+              [NSString stringWithFormat:@"\"%@\" in %.0f pt, nothing under it", heading.titleLabel.text, heading.titleLabel.font.pointSize]);
+        check(@"place", fabs(CGRectGetMidY(text) - middle) < 1 && fabs(CGRectGetMidY(mark) - middle) < 1.5 && fabs(CGRectGetMidX(both) - center) < 1,
+              [NSString stringWithFormat:@"the name %@ and the mark %@, meant for a middle of %.1f, %.1f", NSStringFromCGRect(text), NSStringFromCGRect(mark), center, middle]);
+        check(@"mark", mark.size.width > 0 && mark.size.width < heading.titleLabel.font.pointSize && (mirrored ? CGRectGetMaxX(mark) <= CGRectGetMinX(text) : CGRectGetMinX(mark) >= CGRectGetMaxX(text)), [NSString stringWithFormat:@"%.1f pt wide, %@ the name", mark.size.width, mirrored ? @"before" : @"after"]);
+        check(@"voiceover", [heading.accessibilityLabel isEqualToString:@"DJ"] && reason.length && [heading.accessibilityValue isEqualToString:reason] && (heading.accessibilityTraits & UIAccessibilityTraitButton), @"DJ, the whole reason, a button");
+        CGFloat first = CGRectGetMinY(row) + (redesigned ? 19 : 1), last = CGRectGetMinY(row) + (redesigned ? 61 : 47);
+        BOOL takes = YES;
+        for (NSNumber *x in @[@-78, @0, @78]) for (NSNumber *y in @[@(first), @((first + last) / 2), @(last)])
+            takes = takes && [[window hitTest:CGPointMake(center + x.doubleValue, y.doubleValue) withEvent:nil] isDescendantOfView:heading];
+        check(@"touch", takes, [NSString stringWithFormat:@"160 pt wide from %.0f to %.0f", first, last]);
+        check(@"touch", ![[window hitTest:CGPointMake(center, last + 3) withEvent:nil] isDescendantOfView:heading], @"and nothing under that");
+        if (redesigned) check(@"touch", [NSStringFromClass([window hitTest:CGPointMake(center, first - 3) withEvent:nil].class) isEqualToString:@"SGRPlayerGrabberTouch"], @"over it is the bar's");
+        header.alpha = 0;
+        check(@"faded", ![[window hitTest:CGPointMake(center, last) withEvent:nil] isDescendantOfView:heading], @"with the header faded it takes no touch");
+        header.alpha = 1;
+        SGHarnessTap(window, CGPointMake(center, last));
+    });
+    after(3.5, ^{
+        check(@"menu", SGRHarnessDJMenus() == 1, [NSString stringWithFormat:@"a tap at its lower edge opened the menu %lu times", (unsigned long)SGRHarnessDJMenus()]);
+        NSLog(@"[harness] dj checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == (redesigned ? 9 : 8) ? @"PASS" : @"FAIL");
     });
 }
 
