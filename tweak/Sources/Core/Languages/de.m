@@ -2469,6 +2469,7 @@ const char *const SGLanguage_de[] = {
     "Which is largest: lyrics, pronunciation or translation", "Was am größten ist: Songtext, Aussprache oder Übersetzung",
     "While the lyrics are open", "Während der Songtext geöffnet ist",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "Arbeitet mit „Beim Scrollen verkleinern“ und „Kompakter Mini-Player“ auf der Seite „Player“ zusammen.",
+    "Names show when the tab bar stands at the bottom of the screen.", "Die Namen erscheinen, wenn die Tab-Leiste am unteren Bildschirmrand steht.",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "Eine Geste mit „Wiedergabe oder Pause“ hört auch bei pausiertem Song zu. Der Signalton ist ein Ton in der Musik und ertönt auch bei stummgeschaltetem iPhone.",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "Eine schmalere Leiste mit kleinerem Cover. Macht auch die minimierte Tab-Leiste kleiner",
     "Ad and offer flags", "Werbe- und Angebots-Flags",

@@ -2469,6 +2469,7 @@ const char *const SGLanguage_ja[] = {
     "Which is largest: lyrics, pronunciation or translation", "歌詞、発音、翻訳のうちどれを一番大きくするか",
     "While the lyrics are open", "歌詞を開いている間",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "「プレーヤー」ページの「スクロール時に最小化」と「コンパクトなミニプレーヤー」に連動します。",
+    "Names show when the tab bar stands at the bottom of the screen.", "タブバーが画面の下にあるときに名前が表示されます。",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "「再生／一時停止」に設定したジェスチャは、曲の一時停止中も聞き取ります。チャイムは音楽の中の音で、iPhoneがサイレントでも鳴ります。",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "小さなジャケットの細いバー。最小化したタブバーも小さくなります",
     "Ad and offer flags", "広告・案内のフラグ",

@@ -40,7 +40,7 @@ NSArray<NSDictionary *> *SGRNavbarOwnedStock(void);
 // SGRNavbarLayout's. A tab of the mod's own here is independent of the bar's; one of Spotify's can stand in one
 // place only, so it leaves the bar's list while it is here.
 NSArray<NSDictionary *> *SGRNavbarSplit(void);
-// The split tabs the bar shows: the list, or below iOS 26 its last one alone (the capsule bar's one round button).
+// The split tabs the bar shows: the list, or its last one alone where the bar has room for one (SGRNavbarSplitsOne).
 NSArray<NSDictionary *> *SGRNavbarSplitShown(void);
 void SGRSetNavbarSplit(NSArray<NSDictionary *> *split);
 // The split tabs as they were stored before they had a list of their own (.split, the identities of entries of the
@@ -63,6 +63,17 @@ void SGRComposeTabBar(UIView *tabBar);
 void SGRLogTabBarRow(UIView *tabBar);
 // Lays the bar out again after the Navbar page changes something, so it does not wait for a touch.
 void SGRRefreshTabBar(void);
+// TabBarSystem.x: the bar Spotify 9.2.10 has on an iPhone Duo, UIKit's own. Whether it is the one in place, its tabs made
+// again from the lists, and the glyph Spotify gave the tab `ident` on it (nil without that bar).
+BOOL SGRSystemTabBarOn(void);
+void SGRRefreshSystemTabBar(void);
+UIImage *SGRSystemTabGlyph(NSString *ident, BOOL active);
+// The Apple-style icon of one of Spotify's tabs, nil while those are off (TabBar.x).
+UIImage *SGRAppleTabGlyph(NSString *ident, BOOL active);
+// A tap on a tab of the mod's own on that bar (Navbar.x): its link, or back to its page while that is open.
+void SGRNavbarOpenEntry(NSDictionary *entry);
+// Whether the bar has room for one split tab only: the capsule bar and the system's.
+BOOL SGRNavbarSplitsOne(void);
 // The tabs the bar shows, as the shared pages list them (Shared/Navigation/BarTabs.h).
 NSArray<NSDictionary *> *SGRNavbarShownTabs(void);
 // After the app has turned: UIKit cut the tabs' names to the room they had while the bar grew out of its circle, and

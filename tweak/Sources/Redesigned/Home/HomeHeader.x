@@ -21,6 +21,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Navigation/BarTabs.h"
+#import "Shared/Navigation/StockTabs.h"
 #import "Home.h"
 
 static char kTitleKey, kPillGlassKey, kPillDimKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
@@ -87,7 +88,7 @@ static UIView *childNamed(UIView *host, NSString *marker) {
 static NSString *tabName(void) {
     if (sg_tabName) return sg_tabName;
     UIView *item = SGBarTab(@"tab:home");
-    if (!item) return @"Home";
+    if (!item) return SGBarTabOpen ? SGStockTabTitle(@"tab:home") : @"Home";
     __block NSString *name = nil;
     SGFirstView(item, ^BOOL(UIView *v) {
         if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) name = ((UILabel *)v).text;

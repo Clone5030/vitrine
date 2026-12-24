@@ -2469,6 +2469,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Which is largest: lyrics, pronunciation or translation", "歌词、发音和翻译中哪个最大",
     "While the lyrics are open", "歌词打开时",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "与“播放器”页面上的“滚动时最小化”和“紧凑迷你播放器”配合使用。",
+    "Names show when the tab bar stands at the bottom of the screen.", "标签栏位于屏幕底部时会显示名称。",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "设为“播放或暂停”的动作在歌曲暂停时也会聆听。提示音是音乐中的一声音调，iPhone 静音时也会响。",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "更窄的播放栏和更小的封面，最小化的标签栏也会变小",
     "Ad and offer flags", "广告和推广标志",

@@ -56,6 +56,8 @@ NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTrans
 void SGRRefreshTabBar(void) {}
 // TabBarLegacy.x, the bar below iOS 26 with Legacy Liquid Glass: the harness drives the bar main has, so it is off.
 BOOL SGRLegacyTabBarOn(void) { return NO; }
+BOOL SGRSystemTabBarOn(void) { return NO; }   // only an iPhone Duo has that bar
+UIImage *SGRSystemTabGlyph(NSString *ident, BOOL active) { return nil; }
 BOOL SGRLegacyTabBarMinimized(void) { return NO; }
 void SGRLegacyApplyTabBarMinimized(BOOL minimized, BOOL animated) {}
 CGRect SGRLegacyTabBarInlineSlot(UIView *host, CGFloat height) { return CGRectNull; }

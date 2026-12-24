@@ -6,6 +6,9 @@
 void SGBarTabPlaced(NSString *ident, UIView *item);
 UIView *SGBarTab(NSString *ident);      // nil when it is not on the row; it can be hidden
 NSString *SGBarTabID(UIView *item);     // nil for a view that is no item of the row
+// Set by a look whose bar is the system's own (an iPhone Duo's), which has no items to find or tap: opens the tab as a tap
+// does. NO when it is not on the bar.
+extern BOOL (^SGBarTabOpen)(NSString *ident);
 
 // A tab as a settings page lists it, with the name and the link: what a look gives for the tabs its bar shows. The
 // keys are those of both looks' saved lists.

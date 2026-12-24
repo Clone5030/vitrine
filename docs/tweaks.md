@@ -1066,6 +1066,7 @@ Redesigned:
                   Spotify's is repainted, so there is no frame of the white dialog first; one that cannot be read in a second
                   is shown as Spotify's and dressed. A dialog that was answered or given up is not read again while it stays up
     Navbar/       the glass tab bar (TabBar.x) over its own composition (Navbar.x, NavbarLayout.m) and editor, the glass search field.
+                  TabBarSystem.x does the same on UIKit's own bar, which Spotify 9.2.10 has on an iPhone Duo.
                   Spotify is made to leave the glass bar its height where its own bar is shorter (a phone with a home button,
                   Offline or Private Session under the bar), so the now playing bar and the pages move up with it. Under both
                   bars the pages fade to half black (SGRBarFade, the stock bar's own subview), unless the Navbar page's Fade under the bar is off (on by default; iOS 26's glass bar only, the capsule bar below iOS 26 keeps SGRLegacyBottomFade; the bar's next layout drops the fade, and Spotify's own stays hidden, so no fade at all). A page scrolled down
@@ -2488,6 +2489,12 @@ whatever it is, Blue, Red, Orange, Purple and a custom one (`spotifyglass.redesi
 puts the color in the glass of UIKit's platter as its tint, so it moves and minimizes with it, and draws every tab in black or white, whichever
 has the higher contrast with the color and the darker bubble on it (3.7:1 or more, TabBarInk.h), by giving the bar the light or the dark appearance; the open tab keeps UIKit's bubble and its filled glyph. It applies at once, and is not
 there with an app look on or below iOS 26. Checked against harness/tabbar (`color`, `ink-check.c`).
+On an iPhone Duo, Spotify 9.2.10 uses a `UITabBarController` with UIKit's own bar, which stands at the side of the screen, or at its
+foot with the phone open and upright. There `Navbar/TabBarSystem.x` puts the same choices into the controller's tabs, and TabBar.x draws
+nothing. The tab apart is UIKit's prominent tab, so there is room for one, Create unless Split tabs has another. The page leaves out
+Minimize and Fade under the bar, and app looks do not draw this bar. Three things UIKit does there (iOS 27.1): it shows a tab marked
+hidden all the same, so a hidden one is left out of the list; it takes up a new order at the side only at the change after, so one tab
+goes out first; and it draws the names white or black from the style of the view that holds the buttons, whatever their color is.
 `appleTable` in TabBar.x holds the list, keyed by the name of the Encore glyph Spotify gave the tab (not by the tab's title, so it works in every language); to cover another tab, add its glyph's name there. Glyph names are the class methods of Spotify's `SPTEncoreIcon` (`home`, `search`, `collection`, `plus`, `spotifyLogo`), which the Add a tab sheet lists as its Encore icons. Checked
 in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edit`, `remove`, `links`).
 

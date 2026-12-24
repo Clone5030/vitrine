@@ -340,7 +340,15 @@ UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
         if (SGClassIs(item.class, @"SGRTabItemView")) continue;
         if ([SGStockTabID(labelIn(item).text) isEqualToString:entry[SGRNavbarID]]) return glyphOf(item, active);
     }
-    return nil;
+    return SGRSystemTabGlyph(entry[SGRNavbarID], active);
+}
+
+UIImage *SGRAppleTabGlyph(NSString *ident, BOOL active) {
+    if (!appleIconsOn()) return nil;
+    NSDictionary<NSString *, NSString *> *glyphs = @{@"tab:home": @"home", @"tab:search": @"search", @"tab:collection": @"collection",
+                                                     @"tab:create": @"plus", @"tab:upsell": @"spotifyLogo"};
+    NSArray<NSString *> *pair = appleTable()[glyphs[ident ?: @""] ?: @""];
+    return appleGlyph(active ? pair.lastObject : pair.firstObject);
 }
 
 #pragma mark - the system bar

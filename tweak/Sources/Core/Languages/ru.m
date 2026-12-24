@@ -2471,6 +2471,7 @@ const char *const SGLanguage_ru[] = {
     "Which is largest: lyrics, pronunciation or translation", "Что крупнее всего: текст, произношение или перевод",
     "While the lyrics are open", "Пока открыт текст",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "Работает вместе с «Сворачивать при прокрутке» и «Компактный мини-плеер» на странице «Плеер».",
+    "Names show when the tab bar stands at the bottom of the screen.", "Названия видны, когда панель вкладок находится внизу экрана.",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "Жест «Воспроизведение / пауза» распознаётся и на паузе. Звуковой сигнал — это тон в музыке, он слышен и в бесшумном режиме iPhone.",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "Более тонкая панель с обложкой поменьше. Уменьшает и свёрнутую панель вкладок",
     "Ad and offer flags", "Флаги рекламы и предложений",

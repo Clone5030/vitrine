@@ -2469,6 +2469,7 @@ const char *const SGLanguage_nl[] = {
     "Which is largest: lyrics, pronunciation or translation", "Wat het grootst is: songtekst, uitspraak of vertaling",
     "While the lyrics are open", "Terwijl de songtekst open is",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "Werkt samen met 'Minimaliseer bij scrollen' en 'Compacte miniplayer' op de pagina Speler.",
+    "Names show when the tab bar stands at the bottom of the screen.", "Namen verschijnen als de tabbalk onderaan het scherm staat.",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "Een gebaar op Afspelen of pauzeren luistert ook als een nummer gepauzeerd is. Het geluidje is een toon in de muziek en klinkt ook als de iPhone op stil staat.",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "Een smallere balk met een kleinere hoes. Maakt ook de geminimaliseerde tabbalk kleiner",
     "Ad and offer flags", "Advertentie- en aanbiedingsflags",

@@ -2469,6 +2469,7 @@ const char *const SGLanguage_ko[] = {
     "Which is largest: lyrics, pronunciation or translation", "가사, 발음, 번역 중 가장 크게 표시할 것",
     "While the lyrics are open", "가사가 열려 있는 동안",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "플레이어 페이지의 ‘스크롤하면 최소화’, ‘컴팩트 미니 플레이어’와 함께 작동해요.",
+    "Names show when the tab bar stands at the bottom of the screen.", "탭 바가 화면 아래쪽에 있을 때 이름이 표시됩니다.",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "재생 또는 일시정지로 설정한 제스처는 곡이 일시정지된 동안에도 들어요. 알림음은 음악에 섞이는 신호음이며 iPhone이 무음이어도 들려요.",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "더 작은 커버가 있는 얇은 바. 최소화된 탭 바도 작아져요",
     "Ad and offer flags", "광고 및 제안 플래그",

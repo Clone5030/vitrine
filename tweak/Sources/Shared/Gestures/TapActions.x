@@ -8,6 +8,7 @@
 #import "Core/SGCore.h"
 #import "Gestures.h"
 #import "TapActions.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Navigation/TabItems.h"
@@ -38,6 +39,12 @@ static void tapSearchField(__weak UIWindow *window, NSUInteger tries) {
 }
 
 static void openSearch(void) {
+    if (SGBarTabOpen) {
+        UIWindow *window = SGTopController().view.window;
+        if (searchField(window) || SGBarTabOpen(@"tab:search")) tapSearchField(window, 20);
+        else SGOpenSpotifyURI([NSURL URLWithString:@"spotify:search"]);   // hidden on the bar: its page alone
+        return;
+    }
     UIView *tab = SGBarTab(@"tab:search");
     if (!tab) return;
     if (!isActive(tab) || !searchField(tab.window)) forwardTap(tab);

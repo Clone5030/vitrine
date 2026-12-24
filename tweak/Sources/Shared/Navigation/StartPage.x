@@ -17,6 +17,16 @@ static BOOL sg_linksReady;
 
 static void openTab(void) {
     if (!SGStartPagePending) return;
+    if (SGBarTabOpen) {
+        NSString *ident = SGString(SGKeyStartPage);
+        if (!sg_linksReady && ![ident hasPrefix:@"tab:"]) return;
+        SGStartPagePending = NO;
+        [UIView performWithoutAnimation:^{
+            if (SGBarTabOpen(ident)) SGLog(@"start page: opened on the system's bar");
+            else SGStartPagePending = YES;
+        }];
+        return;
+    }
     UIView *item = SGBarTab(SGString(SGKeyStartPage));
     if (!item || item.hidden) return;
     if ([item isKindOfClass:UIControl.class] && !sg_linksReady) return;

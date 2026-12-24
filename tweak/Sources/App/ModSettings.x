@@ -457,6 +457,8 @@ static UIView *rowChevron(void) {
 
 static UINavigationController *navigationIn(UIViewController *page) {
     if ([page isKindOfClass:UINavigationController.class]) return (UINavigationController *)page;
+    // An iPhone Duo's tab bar controller has every tab's stack among its children.
+    if ([page isKindOfClass:UITabBarController.class]) return navigationIn(((UITabBarController *)page).selectedViewController);
     for (UIViewController *child in page.childViewControllers) {
         UINavigationController *found = navigationIn(child);
         if (found) return found;

@@ -74,6 +74,7 @@ static UIView *iconView(NSDictionary *entry) {
 @property (nonatomic, copy) NSString *uri;
 - (instancetype)initWithEntry:(NSDictionary *)entry;
 - (void)applyEntry:(NSDictionary *)entry;
+- (void)open;
 @end
 
 @implementation SGRTabItemView {
@@ -156,6 +157,15 @@ static UIView *iconView(NSDictionary *entry) {
 }
 
 @end
+
+void SGRNavbarOpenEntry(NSDictionary *entry) {
+    static NSMutableDictionary<NSString *, SGRTabItemView *> *items;
+    if (!items) items = [NSMutableDictionary dictionary];
+    NSString *ident = entry[SGRNavbarID];
+    if (items[ident]) [items[ident] applyEntry:entry];
+    else items[ident] = [[SGRTabItemView alloc] initWithEntry:entry];
+    [items[ident] open];
+}
 
 #pragma mark - composition
 
@@ -459,6 +469,7 @@ BOOL SGRTabIsApart(UIView *item) {
 
 void SGRRefreshTabBar(void) {
     [sg_navbarRoot setNeedsLayout];
+    SGRRefreshSystemTabBar();
 }
 
 // What the row settled on, logged whenever it changes: `make log` then says whether the items fit,

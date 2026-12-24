@@ -19,6 +19,7 @@ void SGLog(NSString *format, ...) {
 static BOOL applies = YES;
 BOOL SGRedesignedUI(void) { return applies; }
 BOOL SGRLegacyTabBarOn(void) { return NO; }
+BOOL SGRSystemTabBarOn(void) { return NO; }   // only an iPhone Duo has that bar
 NSURL *SGSpotifyURIFromText(NSString *text) { return [NSURL URLWithString:text]; }
 BOOL SGVitrineDJOn(void) { return applies; }
 

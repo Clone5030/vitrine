@@ -2469,6 +2469,7 @@ const char *const SGLanguage_vi[] = {
     "Which is largest: lyrics, pronunciation or translation", "Phần nào lớn nhất: lời bài hát, phát âm hay bản dịch",
     "While the lyrics are open", "Khi lời bài hát đang mở",
     "Works together with Minimize on scroll and Compact mini player, on the Player page.", "Hoạt động cùng Thu nhỏ khi cuộn và Trình phát thu nhỏ gọn, trên trang Trình phát.",
+    "Names show when the tab bar stands at the bottom of the screen.", "Tên hiển thị khi thanh tab nằm ở cuối màn hình.",
     "A gesture set to Play or pause listens with a song paused too. The chime is a tone in the music and sounds with the iPhone on silent too.", "Cử chỉ đặt là Phát hoặc tạm dừng cũng lắng nghe khi bài đang tạm dừng. Âm báo là một âm trong nhạc và vẫn kêu khi iPhone ở chế độ im lặng.",
     "A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", "Thanh mỏng hơn với ảnh bìa nhỏ hơn. Thanh tab thu gọn cũng nhỏ lại",
     "Ad and offer flags", "Cờ quảng cáo và lời mời",

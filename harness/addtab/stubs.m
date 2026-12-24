@@ -11,6 +11,7 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
 void SGOpenModSettings(UIView *source) {}
+BOOL SGRSystemTabBarOn(void) { return NO; }   // only an iPhone Duo has that bar
 void SGRRefreshTabBar(void) {}
 void SGRShrinkTabTitles(UIView *bar) {
     for (UIView *sub in bar.subviews) {

@@ -5,6 +5,8 @@ NSString *const SGBarTabKeyID = @"id";
 NSString *const SGBarTabKeyTitle = @"title";
 NSString *const SGBarTabKeyURI = @"uri";
 
+BOOL (^SGBarTabOpen)(NSString *ident);
+
 static char kIdentKey;
 static NSMapTable<NSString *, UIView *> *sg_tabs;
 
