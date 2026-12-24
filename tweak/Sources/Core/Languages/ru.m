@@ -684,6 +684,7 @@ const char *const SGLanguage_ru[] = {
     "LRCLIB", "LRCLIB",
     "Lyrics", "Текст песни",
     "Transcript", "Расшифровка",
+    "Playing at 2 times speed", "Воспроизведение с двойной скоростью",
     "Lyrics for every track", "Тексты для любых треков",
     "Lyrics linked", "Текст привязан",
     "Lyrics on the large cover", "Текст поверх большой обложки",

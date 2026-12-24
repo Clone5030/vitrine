@@ -14,12 +14,16 @@
 static NSString *const kTrack = @"spotify:track:";
 // The second line is kept free this long for counts to come: offline, Spotify's servers are never asked.
 static const NSTimeInterval kWait = 5;
+// Counts that did not come are asked for again as a row is laid out, this long after the last time.
+static const NSTimeInterval kAgain = 30;
 
 static char kCountsKey, kLabelKey, kMoreKey;
 
 @interface SGRAlbumPlays : NSObject
 @property (nonatomic, copy) NSString *albumID;
-@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *counts;   // by track id, written out; nil until they came
+@property (nonatomic, copy) NSDictionary<NSString *, NSString *> *counts;   // by track id, written out; nil while the rows wait for them
+@property (nonatomic) CFTimeInterval askedAt;
+@property (nonatomic) BOOL answered;
 @end
 @implementation SGRAlbumPlays
 @end
@@ -45,6 +49,24 @@ static void followSwitch(UIView *page) {
     [pages addObject:page];
 }
 
+static void ask(UIView *page, SGRAlbumPlays *plays) {
+    plays.askedAt = CACurrentMediaTime();
+    __weak UIView *weakPage = page;
+    __weak SGRAlbumPlays *weakPlays = plays;
+    SGSpotifyPlayCounts([@"spotify:album:" stringByAppendingString:plays.albumID], ^(NSDictionary<NSString *, NSNumber *> *counts) {
+        SGRAlbumPlays *now = weakPlays;
+        if (!now || objc_getAssociatedObject(weakPage, &kCountsKey) != now || now.answered) return;
+        now.answered = counts != nil;
+        if (!counts && now.counts) return;   // the rows wait no more
+        NSMutableDictionary<NSString *, NSString *> *written = [NSMutableDictionary dictionary];
+        [counts enumerateKeysAndObjectsUsingBlock:^(NSString *uri, NSNumber *count, BOOL *stop) {
+            written[[uri substringFromIndex:kTrack.length]] = [NSNumberFormatter localizedStringFromNumber:count numberStyle:NSNumberFormatterDecimalStyle];
+        }];
+        now.counts = written;
+        SGRAlbumLayRows(weakPage);
+    });
+}
+
 void SGRAlbumAskCounts(UIView *page, NSString *albumID) {
     followSwitch(page);
     SGRAlbumPlays *plays = objc_getAssociatedObject(page, &kCountsKey);
@@ -58,19 +80,10 @@ void SGRAlbumAskCounts(UIView *page, NSString *albumID) {
     plays = [SGRAlbumPlays new];
     plays.albumID = albumID;
     objc_setAssociatedObject(page, &kCountsKey, plays, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    ask(page, plays);
+    if (plays.counts) return;
     __weak UIView *weakPage = page;
     __weak SGRAlbumPlays *weakPlays = plays;
-    SGSpotifyPlayCounts([@"spotify:album:" stringByAppendingString:albumID], ^(NSDictionary<NSString *, NSNumber *> *counts) {
-        SGRAlbumPlays *now = weakPlays;
-        if (!now || objc_getAssociatedObject(weakPage, &kCountsKey) != now) return;
-        NSMutableDictionary<NSString *, NSString *> *written = [NSMutableDictionary dictionary];
-        [counts enumerateKeysAndObjectsUsingBlock:^(NSString *uri, NSNumber *count, BOOL *stop) {
-            written[[uri substringFromIndex:kTrack.length]] = [NSNumberFormatter localizedStringFromNumber:count numberStyle:NSNumberFormatterDecimalStyle];
-        }];
-        now.counts = written;
-        SGRAlbumLayRows(weakPage);
-    });
-    if (plays.counts) return;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!weakPage || !weakPlays || weakPlays.counts) return;
         weakPlays.counts = @{};
@@ -81,6 +94,11 @@ void SGRAlbumAskCounts(UIView *page, NSString *albumID) {
 NSString *SGRAlbumCountOf(UIView *page, UIView *row, BOOL *coming) {
     SGRAlbumPlays *plays = objc_getAssociatedObject(page, &kCountsKey);
     *coming = plays && !plays.counts;
+    if (plays && !plays.answered && CACurrentMediaTime() - plays.askedAt >= kAgain) {
+        plays.askedAt = CACurrentMediaTime();
+        // Not in the row's own pass: one that another page got meanwhile answers at once and lays the rows out.
+        dispatch_async(dispatch_get_main_queue(), ^{ ask(page, plays); });
+    }
     if (!plays.counts.count) return nil;
     NSString *more = SGRFindByIdentifier(row, @"Components.UI.ContextMenuButton*", &kMoreKey).accessibilityIdentifier;
     NSString *trackID = [more componentsSeparatedByString:@"-"].lastObject;

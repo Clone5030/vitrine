@@ -273,7 +273,7 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     NSArray<SGKaraokeLine *> *_passedOver;   // lines kept for the song that changed nothing here, not looked at again
     UIView *_extrasBox;   // the Kit's glass and _extras over it, which holds none, so its alpha can fade
     UIButton *_extras;
-    NSArray<SGKaraokeLine *> *_translating;   // the lines a translator is translating, nil while it is not
+    BOOL _announces;         // posting that a translation is saved, which it shows already
     SGRSingButton *_sing;   // across from _extras
     CGFloat _builtWidth, _placedHeight;
     BOOL _showing;
@@ -349,7 +349,8 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionEndedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGLyricsDisplayDidChangeNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationsChanged) name:SGLyricsTranslationsDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationsChanged:) name:SGLyricsTranslationsDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(offerExtras) name:kTranslatingChanged object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sourceChosen:) name:SGLyricsSourceChosenNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(voiceOverChanged) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
@@ -965,6 +966,22 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     return texts;
 }
 
+// The songs a translator is translating, for every page: the player's two ways up have one each, and neither asks again for
+// what the other asked. Main thread.
+static NSNotificationName const kTranslatingChanged = @"Vitrine.LyricsTranslatingChanged";
+static NSMutableSet<NSString *> *sg_translating;
+
+static BOOL isTranslating(NSString *track) {
+    return track && [sg_translating containsObject:track];
+}
+
+static void setTranslating(NSString *track, BOOL translating) {
+    if (!sg_translating) sg_translating = [NSMutableSet set];
+    if (translating) [sg_translating addObject:track];
+    else [sg_translating removeObject:track];
+    [NSNotificationCenter.defaultCenter postNotificationName:kTranslatingChanged object:nil];
+}
+
 static BOOL anyUntranslated(NSArray<SGKaraokeLine *> *lines) {
     for (SGKaraokeLine *line in lines) if (!line.translation.length && hasWords(line)) return YES;
     return NO;
@@ -1179,7 +1196,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         self.extrasHidden = _extrasHidden;
     }
     // While a translation is worked out the glyph turns into a spinner, and the menu has nothing to ask a second time.
-    BOOL translating = _translating && _translating == _lines;
+    BOOL translating = isTranslating(_track);
     BOOL sharesOnly = !_hasSpoken && !_hasTranslation && !translatable;
     UIButtonConfiguration *config = _extras.configuration;
     if (!config.image || config.showsActivityIndicator != translating || _extras.showsMenuAsPrimaryAction == sharesOnly) {
@@ -1271,26 +1288,24 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     // Starred words can be filled in meanwhile: the page then shows the same lines with other words.
     NSArray<SGKaraokeLine *> *asked = _lines;
     NSString *track = _track;
-    if (!asked.count || _translating == asked) return;
-    _translating = asked;
-    [self offerExtras];
+    if (!asked.count || !track || isTranslating(track)) return;
+    setTranslating(track, YES);
     NSString *language = SGLyricsTranslationTarget();
     // Kept a batch at a time too, so a translation cut off by Spotify closing keeps what was done.
     translator(asked, track, language, ^(NSArray<NSString *> *soFar, NSString *error) {
         NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
         [self takeTranslations:soFar into:lines];
-        [self save:lines of:track in:language from:source];
+        [self save:lines of:track in:language from:source last:NO];
     }, ^(NSArray<NSString *> *translations, NSString *error) {
         NSArray<SGKaraokeLine *> *lines = SGKaraokeOnlyWordsDiffer(asked, self->_lines) ? self->_lines : asked;
-        if (self->_translating == lines) self->_translating = nil;
         // Translations can come with a note, which names the lines left out. Those lines stay untranslated, and
         // asking again sends only them.
         if (translations) {
             [self takeTranslations:translations into:lines];
-            [self save:lines of:track in:language from:source];
+            [self save:lines of:track in:language from:source last:YES];
             if (lines == self->_lines) self->_untranslated = anyUntranslated(lines);
         }
-        [self offerExtras];
+        setTranslating(track, NO);
         if (error) {
             BOOL needsDownload = [source.by isEqualToString:SGTranslatedOnDevice] && [error hasPrefix:@"Download "];
             NSString *title = translations ? @"Partly Translated" : SGLyricsErrorTitle(error);
@@ -1341,10 +1356,17 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     [self offerExtras];
 }
 
-// The menu names who made the song's translation as soon as it is on disk, if the song is still the one shown.
-- (void)save:(NSArray<SGKaraokeLine *> *)lines of:(NSString *)track in:(NSString *)language from:(SGTranslationSource *)source {
+// The menu names who made the song's translation as soon as it is on disk, if the song is still the one shown. The whole
+// of it (`last`) is announced then, for the page of the player's other way up, which shows the same lines; not before, or
+// that one would read the file without it.
+- (void)save:(NSArray<SGKaraokeLine *> *)lines of:(NSString *)track in:(NSString *)language from:(SGTranslationSource *)source last:(BOOL)last {
     __block SGTranslationSource *dated = nil;
     dated = SGLyricsSaveTranslation(track, language, lines, source, ^(BOOL written) {
+        if (written && last) {
+            self->_announces = lines == self->_lines;
+            [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:track];
+            self->_announces = NO;
+        }
         if (!written || lines != self->_lines) return;
         self->_saved = dated;
         self->_savedLanguage = language;
@@ -1352,9 +1374,10 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     });
 }
 
-// The saved translations deleted, or Translate any song switched: the song is synced again and redrawn.
-- (void)translationsChanged {
-    if (!_lines) return;
+// The saved translations deleted, one made on another page, or Translate any song switched: the song is synced again and
+// redrawn. One that names a song is that song's alone.
+- (void)translationsChanged:(NSNotification *)note {
+    if (!_lines || _announces || (note.object && ![note.object isEqual:_track])) return;
     [self timeLines];
     [self restyle];
 }
@@ -1727,7 +1750,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
         BOOL translated = !_hasTranslation && kept.count == _lines.count && SGKaraokeLinesTiming(kept) == SGKaraokeLinesTiming(_lines)
             && SGKaraokeHasTranslations(kept);
         BOOL words = !translated && SGKaraokeOnlyWordsDiffer(_lines, kept);
-        BOOL finer = !translated && !words && !_plain && _translating != _lines && timedFiner(kept, _lines);
+        BOOL finer = !translated && !words && !_plain && !isTranslating(track) && timedFiner(kept, _lines);
         if (translated || words || finer) {
             // Musixmatch's translations come in a moment after the lines, as copies of them, and so do the words a
             // source starred out: the song is restyled with them where it stands. So it is with the same lines timed
@@ -1743,7 +1766,6 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
                     kept[i].translationMade = YES;
                 }
             }
-            if (_translating == _lines) _translating = kept;
             if (_tops) {
                 _lines = kept;
                 [self timeLines];
@@ -1762,7 +1784,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
             _builtWidth = 0;
             [self creditTo:nil];
             [self dropLineViews];
-        } else if (_translating != _lines) {   // else looked at again once the translation is in
+        } else if (!isTranslating(track)) {   // else looked at again once the translation is in
             _passedOver = kept;
         }
     }

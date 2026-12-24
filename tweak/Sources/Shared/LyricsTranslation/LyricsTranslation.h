@@ -8,7 +8,8 @@
 @class SGKaraokeLine, SGModRow, SGModSection;
 
 // Posted on the main thread when the saved translations are deleted, an album or playlist was translated or Translate
-// any song changes: the lyrics page syncs its song again and redraws.
+// any song changes, and with a track's id as its object when a lyrics page saved that song's translation: the lyrics
+// page syncs its song again and redraws.
 extern NSNotificationName const SGLyricsTranslationsDidChangeNotification;
 
 // On: the translate menu is offered for every song, not only those found in another language.

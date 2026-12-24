@@ -287,14 +287,27 @@ static id<SPTPlayer> player(void) {
     [center addObserver:self selector:@selector(holdField) name:SGRPlayerMotionDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(showRoute) name:SGRPlayerRouteDidChangeNotification object:nil];
     [center addObserver:self selector:@selector(wake) name:UIAccessibilityVoiceOverStatusDidChangeNotification object:nil];
-    [center addObserver:self selector:@selector(runProgress) name:UIApplicationDidBecomeActiveNotification object:nil];
-    [center addObserver:self selector:@selector(stopProgress) name:UIApplicationWillResignActiveNotification object:nil];
+    [center addObserver:self selector:@selector(becameActive) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(willResignActive) name:UIApplicationWillResignActiveNotification object:nil];
 }
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_rest invalidate];
     [_progress invalidate];
+}
+
+- (void)becameActive {
+    [self runProgress];
+    [self restartRest];
+}
+
+// The buttons are there on the way back, as in the portrait player.
+- (void)willResignActive {
+    [self stopProgress];
+    [self setAlone:NO];
+    [_rest invalidate];
+    _rest = nil;
 }
 
 - (BOOL)upright {
@@ -749,7 +762,8 @@ static id<SPTPlayer> player(void) {
 - (void)restartRest {
     [_rest invalidate];
     _rest = nil;
-    if (![self linesOverControls] || _alone || _touching || SGRLyricsHideMode() == SGRLyricsHideOff || SGPlayerState().isPaused || UIAccessibilityIsVoiceOverRunning()) return;
+    if (![self linesOverControls] || _alone || _touching || SGRLyricsHideMode() == SGRLyricsHideOff || SGPlayerState().isPaused || UIAccessibilityIsVoiceOverRunning()
+        || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     __weak SGRLandscapeLyricsController *weakSelf = self;
     _rest = [NSTimer scheduledTimerWithTimeInterval:kLandscapeRest repeats:NO block:^(NSTimer *timer) {
         SGRLandscapeLyricsController *screen = weakSelf;

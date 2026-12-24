@@ -6,8 +6,8 @@
 #import "Redesigned/Kit/SGRGlass.h"
 
 static const CGFloat kSide = 24, kTop = 28, kGap = 12;
-// The footer's row is drawn 22pt tall; its buttons take touches over 44, centered on it.
-static const CGFloat kRow = 22, kTouch = 44;
+// The footer's row is drawn at least 22pt tall; its buttons take touches over 44, centered on it.
+static const CGFloat kRow = 22, kTouch = 44, kApart = 20;
 static char kMeaningGlassKey;
 
 static NSString *authorName(SGLyricsMeaningAuthor author) {
@@ -71,12 +71,10 @@ static NSAttributedString *linkedBody(NSString *body) {
     return self;
 }
 
-- (UILabel *)labelWithFont:(UIFont *)font color:(UIColor *)color {
+- (UILabel *)labelWithColor:(UIColor *)color {
     UILabel *label = [UILabel new];
     label.numberOfLines = 0;
-    label.font = font;
     label.textColor = color;
-    label.adjustsFontForContentSizeCategory = YES;
     [_scroll addSubview:label];
     return label;
 }
@@ -88,7 +86,7 @@ static NSAttributedString *linkedBody(NSString *body) {
     config.baseForegroundColor = SGRAccent();
     config.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
         NSMutableDictionary *out = [attributes mutableCopy];
-        out[NSFontAttributeName] = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        out[NSFontAttributeName] = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryAccessibilityMedium);
         return out;
     };
     UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
@@ -116,7 +114,7 @@ static NSAttributedString *linkedBody(NSString *body) {
     _scroll.alwaysBounceVertical = YES;
     [self.view addSubview:_scroll];
 
-    _quote = [self labelWithFont:[UIFont systemFontOfSize:20 weight:UIFontWeightBold] color:SGRPrimary()];
+    _quote = [self labelWithColor:SGRPrimary()];
     UIButtonConfiguration *badge = [UIButtonConfiguration filledButtonConfiguration];
     badge.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     badge.buttonSize = UIButtonConfigurationSizeMini;
@@ -140,11 +138,27 @@ static NSAttributedString *linkedBody(NSString *body) {
     _body.linkTextAttributes = @{NSForegroundColorAttributeName: SGRAccent(),
                                  NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle)};
     [_scroll addSubview:_body];
-    _count = [self labelWithFont:[UIFont systemFontOfSize:13 weight:UIFontWeightRegular] color:SGRTertiary()];
+    _count = [self labelWithColor:SGRTertiary()];
     _count.numberOfLines = 1;
     _next = [self buttonWithTitle:@"Next" action:@selector(showNext)];
     _open = [self buttonWithTitle:@"View on Genius" action:@selector(openGenius)];
+    [self takeFonts];
     [self show];
+}
+
+// The buttons' size stops where the two of them still stand side by side on a phone.
+- (void)takeFonts {
+    _quote.font = SGRFont(UIFontTextStyleTitle3, UIFontWeightBold, nil);
+    _count.font = SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryAccessibilityMedium);
+    [_next setNeedsUpdateConfiguration];
+    [_open setNeedsUpdateConfiguration];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (!self.viewLoaded || [previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) return;
+    [self takeFonts];
+    [self.view setNeedsLayout];
 }
 
 - (void)show {
@@ -176,17 +190,18 @@ static NSAttributedString *linkedBody(NSString *body) {
     y = CGRectGetMaxY(_author.frame) + kGap + 4;
     _body.frame = CGRectMake(left, y, width, [_body sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height);
     y = CGRectGetMaxY(_body.frame) + kGap * 2;
-    _count.frame = CGRectMake(left, y, [_count sizeThatFits:CGSizeMake(width, kRow)].width, kRow);
-    CGFloat right = left + width, touchTop = y - (kTouch - kRow) / 2;
-    if (!_next.hidden) {
-        CGFloat side = MAX(kTouch, [_next sizeThatFits:CGSizeZero].width);
-        _next.frame = CGRectMake(right - side, touchTop, side, kTouch);
-        right = CGRectGetMinX(_next.frame) - 20;
+    CGSize count = [_count sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)];
+    CGFloat row = MAX(kRow, ceil(count.height));
+    CGFloat next = _next.hidden ? 0 : MAX(kTouch, [_next sizeThatFits:CGSizeZero].width), open = _open.hidden ? 0 : MAX(kTouch, [_open sizeThatFits:CGSizeZero].width);
+    _count.frame = CGRectMake(left, y, MIN(width, count.width), row);
+    // Large text takes the buttons to a row of their own.
+    if (count.width + (next ? kApart + next : 0) + (open ? kApart + open : 0) > width) y += row + kGap;
+    CGFloat right = left + width, touchTop = y - (kTouch - row) / 2;
+    if (next) {
+        _next.frame = CGRectMake(right - next, touchTop, next, kTouch);
+        right -= next + kApart;
     }
-    if (!_open.hidden) {
-        CGFloat side = MAX(kTouch, [_open sizeThatFits:CGSizeZero].width);
-        _open.frame = CGRectMake(right - side, touchTop, side, kTouch);
-    }
+    if (open) _open.frame = CGRectMake(right - open, touchTop, open, kTouch);
     _scroll.contentSize = CGSizeMake(self.view.bounds.size.width, touchTop + kTouch + kTop + self.view.safeAreaInsets.bottom);
 }
 

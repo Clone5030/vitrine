@@ -17,10 +17,10 @@ static const NSTimeInterval kNewSong = 0.2, kMinimizing = 0.15;
 @end
 
 @implementation SGRBarMotion {
-    NSString *_artist, *_album;   // the last album played, and who made the song it began with
+    NSString *_uri, *_artist, *_album;   // the last album played, and who made the song it began with
     BOOL _owed;                   // its pass is still to come
     BOOL _standing;               // kStands runs
-    BOOL _nameless;               // the song playing has no album name yet
+    BOOL _nameless;               // the song playing has no album yet
     NSUInteger _items;            // counts what the cover stood for, so an album skipped past is told from this one
     __weak SGRMovingCover *_cover;
 }
@@ -39,15 +39,17 @@ static const NSTimeInterval kNewSong = 0.2, kMinimizing = 0.15;
     SPTPlayerTrack *track = state.track;
     BOOL song = [SGURIString(track.URI) hasPrefix:@"spotify:track:"];
     NSDictionary *metadata = song && [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : nil;
-    NSString *album = metadata[@"album_title"];
-    _nameless = song && !album.length;
-    if (!album.length) {
+    NSString *album = metadata[@"album_title"], *uri = metadata[@"album_uri"];
+    BOOL named = album.length && uri.length;
+    _nameless = song && !named;
+    if (!named) {
         // An ad or an episode between two songs of an album, or a song not named yet: the album had its pass all the same.
         [self stop];
         return;
     }
-    // By the album's name alone, as its songs can name different artists.
-    if (![album isEqualToString:_album]) {
+    // By its address: its songs can name different artists, and another album can have its name.
+    if (![uri isEqualToString:_uri]) {
+        _uri = uri;
         _artist = track.artistName;
         _album = album;
         _owed = YES;

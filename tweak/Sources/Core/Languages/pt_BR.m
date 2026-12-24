@@ -683,6 +683,7 @@ const char *const SGLanguage_pt_BR[] = {
     "LRCLIB", "LRCLIB",
     "Lyrics", "Letras",
     "Transcript", "Transcrição",
+    "Playing at 2 times speed", "Reproduzindo em velocidade dobrada",
     "Lyrics for every track", "Letra para toda faixa",
     "Lyrics linked", "Letra vinculada",
     "Lyrics on the large cover", "Letra na capa grande",

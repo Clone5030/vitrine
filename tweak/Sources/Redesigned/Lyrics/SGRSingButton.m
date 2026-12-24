@@ -212,7 +212,11 @@ static char kButtonGlassKey, kPanelGlassKey;
 }
 
 - (void)stepLevel:(int)direction {
-    SGSetSingLevel(roundf((SGSingLevel() + direction * 2 * kLevelStep) / kLevelStep) * kLevelStep);
+    if ([self missing]) {
+        [self tapped];
+        return;
+    }
+    [self setLevel:roundf((SGSingLevel() + direction * 2 * kLevelStep) / kLevelStep) * kLevelStep];
     if (_panel) {
         _slider.value = SGSingLevel();
         [self showLevel];
@@ -259,7 +263,20 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
 
 - (void)held:(UILongPressGestureRecognizer *)hold {
     if (hold.state != UIGestureRecognizerStateBegan) return;
-    [self showPanel];
+    if ([self missing]) [self tapped];
+    else [self showPanel];
+}
+
+// Karaoke has no model yet, or cannot run at all: a tap says why, and no level would be heard.
+- (BOOL)missing {
+    SGSingState state = SGSingCurrentState();
+    return state == SGSingStateUnavailable || state == SGSingStateNoModel;
+}
+
+// Off, no level is heard either, so one other than As sung turns Karaoke on.
+- (void)setLevel:(float)level {
+    SGSetSingLevel(level);
+    if (level != 1 && SGSingCurrentState() == SGSingStateOff) SGSetSingOn(YES);
 }
 
 - (void)showPanel {
@@ -270,6 +287,7 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
         _slider = [UISlider new];
         _slider.minimumValue = 0;
         _slider.maximumValue = 2;
+        _slider.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;   // or its top would be vocals gone
         _slider.transform = CGAffineTransformMakeRotation(-M_PI_2);
         _slider.accessibilityLabel = @"Vocals";
         [_slider addTarget:self action:@selector(slid) forControlEvents:UIControlEventValueChanged];
@@ -331,7 +349,7 @@ static void tell(NSString *message, NSString *action, void (^then)(void)) {
     if (caught) _slider.value = 1;
     if (caught && !_caught) [_feedback selectionChanged];
     _caught = caught;
-    SGSetSingLevel(roundf(_slider.value / kLevelStep) * kLevelStep);
+    [self setLevel:roundf(_slider.value / kLevelStep) * kLevelStep];
     [self showLevel];
 }
 

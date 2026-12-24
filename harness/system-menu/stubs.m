@@ -38,3 +38,4 @@ NSUInteger sg_customized;
 UIAction *SGRPlayerCustomizeItem(UIView *more) {
     return [UIAction actionWithTitle:@"Customize Player" image:nil identifier:nil handler:^(__unused UIAction *action) { sg_customized++; }];
 }
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return SGKaraokePlayingTrack(); }   // main.m's

@@ -158,8 +158,8 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
             CGFloat wide = ceil([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, 30)].width);
             CGFloat x = round(CGRectGetMidX(frame) - (side + gap + wide) / 2);
             glyph.bounds = CGRectMake(0, 0, side, side);
-            glyph.center = CGPointMake(x + side / 2, size.height / 2);
-            name.frame = CGRectMake(x + side + gap, 0, wide, size.height);
+            glyph.center = CGPointMake(x + (rightToLeft ? wide + gap : 0) + side / 2, size.height / 2);
+            name.frame = CGRectMake(rightToLeft ? x : x + side + gap, 0, wide, size.height);
         }
         if (!lit) continue;
         CGRect plate = circle ? CGRectInset(tabs.bounds, 5, 5) : CGRectMake(CGRectGetMinX(frame), 4, frame.size.width, size.height - 8);

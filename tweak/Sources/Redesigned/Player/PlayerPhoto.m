@@ -34,7 +34,9 @@ UIImage *SGRPlayerPhoto(void) {
             UIImage *image = [[UIImage imageWithContentsOfFile:photoURL().path] imageByPreparingForDisplay];
             dispatch_async(dispatch_get_main_queue(), ^{
                 // A pick made meanwhile is newer.
-                if (image && !sg_photo) showPhoto(image);
+                if (!image || sg_photo) return;
+                showPhoto(image);
+                [NSNotificationCenter.defaultCenter postNotificationName:SGRPlayerPhotoDidLoadNotification object:nil];
             });
         });
     }

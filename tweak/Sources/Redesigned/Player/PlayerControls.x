@@ -382,7 +382,8 @@ static const NSTimeInterval kSeekLongest = 0.5;
 // The tap is played to the slider as a short drag, so Spotify's unit seeks the way it does at the end of one.
 // Meanwhile the slider says it is still tracking, until the player's position is this near the place tapped or
 // for this long at most, so the unit does not put the thumb back to the old place first. A drag that did not
-// seek by kSeekCheck is seeked directly.
+// seek by kSeekCheck is seeked directly: the song is then still where it would be without the tap, and anywhere else
+// another seek has the say.
 static const NSInteger kSeekNear = 1500;
 static const NSTimeInterval kSeekHold = 2, kSeekCheck = 1;
 
@@ -459,6 +460,8 @@ static void seekTo(UISlider *slider, CGFloat share) {
     sg_seekTarget = ms;
     sg_seekHeldUntil = CACurrentMediaTime() + kSeekHold;
     NSString *track = SGURIString(state.track.URI);
+    NSInteger before = SGKaraokePositionMs();
+    CFTimeInterval tapped = CACurrentMediaTime();
     [slider sendActionsForControlEvents:UIControlEventTouchDown];
     [slider sendActionsForControlEvents:UIControlEventValueChanged];
     [slider sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -470,8 +473,13 @@ static void seekTo(UISlider *slider, CGFloat share) {
             return;
         }
         NSInteger at = SGKaraokePositionMs();
-        // Faster than 1x, a seek that landed has moved further on by now.
-        if (at < 0 || labs(at - ms) < kSeekNear * MAX(1, SGPlayerSpeed())) return;
+        // Faster than 1x, a seek that landed has moved further on by now, and so has a song that did not move to it.
+        double faster = MAX(1, SGPlayerSpeed());
+        if (at < 0 || labs(at - ms) < kSeekNear * faster) return;
+        if (before >= 0 && (at < before - kSeekNear / 2 || at > before + ((CACurrentMediaTime() - tapped) * 1000 + kSeekNear) * faster)) {
+            sg_seekHeldUntil = 0;
+            return;
+        }
         SGLog(@"redesign player: the played drag did not seek (at %ld ms, not %ld), seeking directly", (long)at, (long)ms);
         sg_seekHeldUntil = 0;
         SGKaraokeSeek(ms);

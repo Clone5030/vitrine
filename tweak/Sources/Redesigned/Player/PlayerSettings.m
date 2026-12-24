@@ -105,6 +105,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     [self readFonts];
     SGAddPlayerStateObserver(self);
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(photoLoaded) name:SGRPlayerPhotoDidLoadNotification object:nil];
     [self reloadTrack];
     [self reloadBackgroundAnimated:NO];
     [self reloadCover];
@@ -220,6 +221,11 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
         apply();
     }
     [self setNeedsLayout];
+}
+
+// The page was the first to ask for the picture, which is read off the main thread.
+- (void)photoLoaded {
+    if (SGRPlayerBackground() == SGRPlayerBackgroundPhoto) [self reloadBackgroundAnimated:YES];
 }
 
 // The clip runs from the card's top at its width, as in the player, and its blur comes in from the

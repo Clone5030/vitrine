@@ -203,7 +203,7 @@ void SGRPlayerLyricsButtonFollow(SGRGlyphButton *glyph) {
 }
 
 SGRGlyphButton *SGRPlayerMakeLyricsButton(void) {
-    SGRGlyphButton *glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
+    SGRGlyphButton *glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:SGL(@"Lyrics")];
     glyph.glyph.tintColor = SGRSecondary();
     glyph.onTap = ^{ lyricsTapped(); };
     SGRPlayerLyricsMenuWatch(glyph);

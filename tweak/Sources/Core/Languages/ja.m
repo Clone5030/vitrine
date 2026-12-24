@@ -683,6 +683,7 @@ const char *const SGLanguage_ja[] = {
     "LRCLIB", "LRCLIB",
     "Lyrics", "歌詞",
     "Transcript", "文字起こし",
+    "Playing at 2 times speed", "2倍速で再生中",
     "Lyrics for every track", "すべての曲の歌詞",
     "Lyrics linked", "歌詞をリンク済み",
     "Lyrics on the large cover", "大きなジャケットの歌詞",

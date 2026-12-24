@@ -355,13 +355,34 @@ CGFloat SGRSkinTextSize(CGFloat size, CGFloat most) {
     return MIN(size * most, [UIFontMetrics.defaultMetrics scaledValueForValue:size]);
 }
 
+static BOOL isHangul(unichar character) {
+    return character >= 0xAC00 && character <= 0xD7A3;
+}
+
+// The pieces of the text a line should not end inside: the words of English and Korean, near enough each character of Japanese.
+static NSArray<NSString *> *unbroken(NSString *text) {
+    NSMutableArray<NSString *> *pieces = [NSMutableArray array];
+    CFStringTokenizerRef breaks = CFStringTokenizerCreate(NULL, (__bridge CFStringRef)text, CFRangeMake(0, (CFIndex)text.length), kCFStringTokenizerUnitLineBreak, NULL);
+    while (CFStringTokenizerAdvanceToNextToken(breaks) != kCFStringTokenizerTokenNone) {
+        CFRange at = CFStringTokenizerGetCurrentTokenRange(breaks);
+        NSString *piece = [[text substringWithRange:NSMakeRange((NSUInteger)at.location, (NSUInteger)at.length)] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        // A line may end inside a Korean word by the tokenizer's rules, which Korean does not do where it has spaces.
+        BOOL within = at.location > 0 && isHangul([text characterAtIndex:(NSUInteger)at.location]) && isHangul([text characterAtIndex:(NSUInteger)at.location - 1]);
+        if (within && pieces.count) pieces[pieces.count - 1] = [pieces.lastObject stringByAppendingString:piece];
+        else [pieces addObject:piece];
+    }
+    CFRelease(breaks);
+    return pieces;
+}
+
 CGFloat SGRSkinFit(UILabel *label, NSString *text, UIFont *font, CGFloat kern, CGFloat width, CGFloat most, CGFloat least) {
-    NSArray<NSString *> *words = [text componentsSeparatedByString:@" "];
+    NSArray<NSString *> *words = unbroken(text);
     NSDictionary *look = nil;
     CGFloat height = 0, lineHeight = 0;
     for (CGFloat share = 1; ; share = MAX(least, share - 0.04)) {
         UIFont *sized = [font fontWithSize:floor(font.pointSize * share)];
         NSMutableParagraphStyle *style = [NSMutableParagraphStyle new];
+        style.alignment = NSTextAlignmentLeft;   // the styles are not mirrored
         lineHeight = ceil(sized.pointSize * 1.04);
         style.minimumLineHeight = style.maximumLineHeight = lineHeight;
         look = @{NSFontAttributeName: sized, NSKernAttributeName: @(kern * sized.pointSize), NSParagraphStyleAttributeName: style};

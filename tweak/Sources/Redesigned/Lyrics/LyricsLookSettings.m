@@ -57,7 +57,7 @@ static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad =
 typedef void (^SGRLookChange)(SGRLyricsLook *look, double value);
 
 static NSString *share(double value) {
-    return value <= 0 ? @"Off" : [NSString stringWithFormat:@"%.0f%%", value * 100];
+    return value <= 0 ? SGL(@"Off") : [NSString stringWithFormat:@"%.0f%%", value * 100];
 }
 
 static NSString *points(double value) {

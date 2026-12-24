@@ -153,6 +153,7 @@ NSString *SGRPlayerTimeText(double seconds) {
 }
 
 - (void)seekTo:(double)seconds {
+    if (_duration <= 0) return;
     _seconds = _seekedTo = MIN(MAX(0, seconds), _duration);
     _seekedAt = CACurrentMediaTime();
     [self showSeconds];

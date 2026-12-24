@@ -683,6 +683,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "LRCLIB", "LRCLIB",
     "Lyrics", "歌词",
     "Transcript", "文字稿",
+    "Playing at 2 times speed", "正在以 2 倍速播放",
     "Lyrics for every track", "每首曲目的歌词",
     "Lyrics linked", "歌词已关联",
     "Lyrics on the large cover", "大封面上的歌词",

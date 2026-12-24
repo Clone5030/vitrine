@@ -86,6 +86,8 @@ void SGRPlayerFieldSetBackground(SGRArtworkField *field, SGRPlayerBackgroundKind
 // YES once the user has picked a photo (present on disk or already decoded), even before SGRPlayerPhoto() finishes decoding.
 BOOL SGRPlayerHasPhoto(void);
 UIImage *SGRPlayerPhoto(void);
+// Posted on main once the stored picture is decoded, for a field that asked before.
+#define SGRPlayerPhotoDidLoadNotification @"Vitrine.PlayerPhotoDidLoad"
 // Opens the system photo picker over the top controller. The picked image replaces the stored one, then `done`
 // runs on main. A picture that cannot be read or written is logged, leaves the old one and does not run `done`.
 void SGRPlayerPickPhoto(void (^done)(void));
