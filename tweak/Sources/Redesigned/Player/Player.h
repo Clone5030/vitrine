@@ -19,6 +19,7 @@
 //     PlayerScroll.x     the list held at its top, so the player is one screen and cannot be scrolled up,
 //                        and its pull held off while the progress bar is scrubbed
 //     PlayerLyrics.x     the lyrics in the player: the cover as a thumbnail, the title up beside it
+//     PlayerLyricLine.x  the line being sung over the progress bar (SGRLyricLine.h), and the room it stands in
 //     PlayerGestures.x   the gestures' hookup
 //     PlayerMorph.x      the open and close grown out of the now playing bar's card, the cover flown
 //     PlayerMotion.x     Animated artwork: the Canvas or Apple Music's animated cover behind the player
@@ -136,6 +137,15 @@ void SGRPlayerToggleLyrics(void);
 // Called by PlayerLyrics.x whenever either of those two changed, so the footer's lyrics glyph follows
 // (PlayerFooter.x). It returns at once when nothing changed.
 void SGRPlayerLyricsChanged(void);
+// The line being sung, over the progress bar (PlayerLyricLine.x): on until switched off, read once a launch. Wanted is
+// whether the song playing has timed lyrics for it.
+#define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
+BOOL SGRPlayerLyricLineOn(void);
+BOOL SGRPlayerLyricLineWanted(void);
+// After the lyrics came, went, opened or closed, and after the opening player's layers were held (PlayerMorph.x).
+void SGRPlayerLyricLineUpdate(void);
+// The landscape player makes room for its own, or takes it back (PlayerLandscape.x).
+void SGRPlayerLandscapeLyricLineChanged(void);
 // The lyrics glyph of the footer, made on first ask in `host` and kept there; the ordinary player's footer
 // (PlayerFooter.x) and the AI DJ's (DJPlayer.x) share it. Only the one asked for last is followed by
 // SGRPlayerLyricsChanged, which is the footer on screen: each layout of a footer asks again.

@@ -1015,6 +1015,7 @@ static void runAtSpeed(CALayer *layer, float speed) {
         layer.speed = 1;
         layer.beginTime = layer.timeOffset = 0;
     } else if (self.sped) runAtSpeed(self.container.layer, 1);
+    SGRPlayerLyricLineUpdate();   // its clock was laid against the held one
     // Whether a close in a Jam ends at t 0: Spotify parks the player at its bar frame's top, the strip's, and restY is the card's.
     if (self.closing && self.morph.masksStrip) {
         static dispatch_once_t once;

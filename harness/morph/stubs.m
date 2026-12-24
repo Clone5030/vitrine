@@ -39,3 +39,5 @@ void SGRPlayerSetLyricsThumbHidden(BOOL hidden) {}
 
 // Theme/PlayerSkin.x: the Standard player style.
 BOOL SGRPlayerSkinShowing(void) { return NO; }
+// Player/PlayerLyricLine.x: no line.
+void SGRPlayerLyricLineUpdate(void) {}

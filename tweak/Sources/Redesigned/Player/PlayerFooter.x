@@ -176,6 +176,7 @@ void SGRPlayerLyricsChanged(void) {
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
     SGRPlayerSkinUpdate();
+    SGRPlayerLyricLineUpdate();
     SGRPlayerLandscapeLyricsChanged();
     SGRPlayerLyricsButtonFollow(sg_lyricsGlyph);
 }
