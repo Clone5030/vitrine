@@ -146,8 +146,8 @@ static NSString *trackLine(id track) {
     if (![track isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) return @"none";
     SPTPlayerTrack *t = track;
     NSDictionary *metadata = t.metadata;
-    return [NSString stringWithFormat:@"%@ \"%@\" album \"%@\" provider %@, %@", SGURIString(t.URI), t.trackTitle ?: metadata[@"title"],
-            metadata[@"album_title"], t.provider, automixKeys(t)];
+    return [NSString stringWithFormat:@"%@ \"%@\" album \"%@\" provider %@, %@", SGURIString(t.URI), SGLogName(SGURIString(t.URI), t.trackTitle ?: metadata[@"title"]),
+            SGLogName(SGURIString(t.URI), metadata[@"album_title"]), t.provider, automixKeys(t)];
 }
 
 // The previous state, kept from every report so the line can say how much of the old track was left at the change:

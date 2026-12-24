@@ -214,6 +214,11 @@ hits=$(files -exec awk '
             # A local file\047s address (spotify:local:artist:album:title) names it as well, whole or behind SGURIString.
             if (file ~ /^Shared\/LocalFiles\// && gjoined ~ /SGURIString\(|[,:?][ \t]*([A-Za-z_]+\.)*(uri|URI|track|key)[ \t]*[],);:]/ && !gallowed)
                 out(gstart, "a local file\047s address in the log holds its artist, album and title: leave it out, or say why it is safe in `// logged: <why>` on the line before")
+            # A song\047s names go through SGLogName, or SGTrackLogName and SGLyricsLogName, which leave a local file\047s out.
+            named_ = gjoined
+            gsub(/SGLogName\(SGURIString\([^()]*\),[^()]*\)|SGLogName\(trackKey\([^()]*\),[^()]*\)|SG(Track|Lyrics)?LogName\([^()]*(\(\)[^()]*)?\)/, "0", named_)
+            if (named_ ~ /\.trackTitle|\.artistName|(query|asked)\.(title|artist|album)|[,:?][ \t]*(title, (artist|lead)|artist, album|album, artist)[ \t]*[,)]/ && !gallowed)
+                out(gstart, "a song\047s title, artist or album in the log, which are a local file\047s tags: log SGLogName(uri, name) (Core/SGLog.h), SGTrackLogName or SGLyricsLogName, or say why it is safe in `// logged: <why>` on the line before")
             quoted = gjoined ~ /localizedDescription|localizedFailureReason|\.userInfo/
             # What a function of ours makes of the error is that function\047s to keep clean.
             while (sub(/[A-Za-z_][A-Za-z0-9_]*\([^()]*\)/, "0", gjoined)) {}

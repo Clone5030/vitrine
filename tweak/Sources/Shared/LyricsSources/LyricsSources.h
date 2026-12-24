@@ -6,6 +6,7 @@
 // SGTTML.m reads the TTML that Apple Music's own lyrics are written in, which is what BiniLyrics,
 // Unison and AMLL serve. It is the only shape carrying a second voice and the (oh, aye) sung under a line; every other source times lines, or the words inside them, and nothing more.
 #import <UIKit/UIKit.h>
+#import "Core/SGLog.h"
 #import "Shared/Lyrics/Lyrics.h"
 
 // The sources in the order they are asked, as their keys. Unset means the order below, so a source
@@ -76,6 +77,11 @@
 @property (nonatomic, copy) NSString *title, *artist, *album;
 @property (nonatomic) NSInteger seconds;
 @end
+
+// The song a query is for as the log may name it.
+static inline NSString *SGLyricsLogName(SGLyricsQuery *query) {
+    return SGLogName(query.trackID, [NSString stringWithFormat:@"%@ by %@", query.title, query.artist]);
+}
 
 // The lines as Spotify's own page takes them, ♪ over a break and an empty line at the end.
 void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **starts, NSArray<NSString *> **texts);

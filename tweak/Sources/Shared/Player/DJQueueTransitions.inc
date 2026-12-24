@@ -553,7 +553,7 @@ static void holdAtEnd(void) {
     id<SPTPlayer> player = (id<SPTPlayer>)queuePlayer();
     NSString *from = trackKey(state.track);
     SGLog(@"queue: the player is at the end of the segment's last item %@ and the next segment has not come: paused until it does",
-          state.track.trackTitle ?: SGURIString(state.track.URI));
+          SGTrackLogName(state.track));
     pauseForDJTransition(player);
     __block int tries = 0;
     __block void (^poll)(void);
@@ -684,8 +684,8 @@ static void handOver(void) {
     if (atSegmentEnd(state)) { holdAtEnd(); return; }
     SPTPlayerTrack *to = skipPastSpent(state);
     if (to) {
-        SGLog(@"queue: %@ is about to end and the core's next was removed or played: on to %@ [%@] in one skip", state.track.trackTitle,
-              to.trackTitle ?: SGURIString(to.URI), to.UID);
+        SGLog(@"queue: %@ is about to end and the core's next was removed or played: on to %@ [%@] in one skip", SGTrackLogName(state.track),
+              SGTrackLogName(to), to.UID);
         skipForward(to);
     }
 }

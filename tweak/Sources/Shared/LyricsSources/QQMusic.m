@@ -101,7 +101,7 @@ static void suggested(NSString *term, SGLyricsQuery *query, void (^done)(NSArray
 // is then the only thing against a cover.
 static void tryLyrics(NSArray<NSNumber *> *songs, NSUInteger index, SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     if (index >= songs.count) {
-        SGLog(@"qqmusic: no recording of %@ by %@ near %lds among %lu", query.title, SGLyricsLeadArtist(query.artist), (long)query.seconds, (unsigned long)songs.count);
+        SGLog(@"qqmusic: no recording of %@ near %lds among %lu", SGLyricsLogName(query), (long)query.seconds, (unsigned long)songs.count);
         done(nil);
         return;
     }

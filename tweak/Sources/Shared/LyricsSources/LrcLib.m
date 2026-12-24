@@ -218,7 +218,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
     void (^bySearch)(void) = ^{
         SGLyricsGetJSON(SGLyricsURL(kSearch, search), headers(), ^(id found) {
             resultFor(matching(found, query), query.seconds, ^(SGLyricsResult *result) {
-                SGLog(@"lrclib: search for %@ by %@ gave %@", query.title, query.artist,
+                SGLog(@"lrclib: search for %@ gave %@", SGLyricsLogName(query),
                       !result ? @"nothing" : result.instrumental ? @"an instrumental"
                       : result.synced ? [NSString stringWithFormat:@"%lu %@ lines", (unsigned long)result.karaokeLines.count, result.wordTimed ? @"word timed" : @"timed"]
                       : [NSString stringWithFormat:@"%lu untimed lines", (unsigned long)result.texts.count]);
@@ -240,7 +240,7 @@ SGLyricsAsk SGLrcLibAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
                 bySearch();
                 return;
             }
-            SGLog(@"lrclib: %@ by %@ matched exactly, %@", query.title, query.artist,
+            SGLog(@"lrclib: %@ matched exactly, %@", SGLyricsLogName(query),
                   result.instrumental ? @"instrumental" : result.wordTimed ? @"word timed" : result.synced ? @"timed" : @"untimed");
             done(result);
         });

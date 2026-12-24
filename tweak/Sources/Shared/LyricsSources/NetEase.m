@@ -143,7 +143,7 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
             [ids addObject:stringIn(song[@"id"])];
             if (ids.count >= kTriedSongs) break;
         }
-        if (!ids.count) SGLog(@"netease: no recording of %@ by %@ within %lds of %lds among %lu", title, lead, (long)kLengthSlack, (long)seconds, (unsigned long)([songs isKindOfClass:NSArray.class] ? [songs count] : 0));
+        if (!ids.count) SGLog(@"netease: no recording of %@ within %lds of %lds among %lu", SGLyricsLogName(query), (long)kLengthSlack, (long)seconds, (unsigned long)([songs isKindOfClass:NSArray.class] ? [songs count] : 0));
         tryLyrics(ids, 0, answer);
     });
 };

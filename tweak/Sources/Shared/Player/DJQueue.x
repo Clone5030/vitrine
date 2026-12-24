@@ -607,14 +607,14 @@ static void swipeDJRow(SPTPlayerTrack *row, CGFloat x) {
         // Native setQueue may acknowledge the swipe without including any DJ rows;
         // its timestamp alone does not mean the DJ row was actually removed.
         if (x > 0 && sNativeQueueAt && [sNativeQueueAt timeIntervalSinceDate:at] >= 0) {
-            SGLog(@"queue page: the page acted on the swipe of %@ itself", row.trackTitle);
+            SGLog(@"queue page: the page acted on the swipe of %@ itself", SGTrackLogName(row));
             return;
         }
         if (x > 0) {
             SPTPlayerTrack *own = originalOf(row);
             id wrapper = sWrapper;
             if (!wrapper) wrapper = queueWrapper();
-            SGLog(@"queue page: swipe adds %@ [%@] to the queue, the DJ's row stays (wrapper %@)", row.trackTitle, own.UID, [wrapper class]);
+            SGLog(@"queue page: swipe adds %@ [%@] to the queue, the DJ's row stays (wrapper %@)", SGTrackLogName(row), own.UID, [wrapper class]);
             id result = [wrapper respondsToSelector:NSSelectorFromString(@"queueTrack:")] ? ((id (*)(id, SEL, id))objc_msgSend)(wrapper, NSSelectorFromString(@"queueTrack:"), own) : nil;
             SGLog(@"queue page: the swipe's queue answered %@", result);
         } else {
@@ -633,7 +633,7 @@ static void swipeDJRow(SPTPlayerTrack *row, CGFloat x) {
         // A DJ row: its copy is not the core's track. The core queues the player's own, as one more track among the
         // hand-queued ones before the DJ's. The DJ's row of it is hidden by the addToQueue that follows.
         SPTPlayerTrack *own = originalOf(track);
-        SGLog(@"queue page: queue track %@ given to the core as its own %@ [%@], the DJ's row stays", track.trackTitle, SGURIString(own.URI), own.UID);
+        SGLog(@"queue page: queue track %@ given to the core as its own %@ [%@], the DJ's row stays", SGTrackLogName(track), SGURIString(own.URI), own.UID);
         return %orig(own, options, params);
     }
     return %orig;
@@ -722,7 +722,7 @@ static void swipeDJRow(SPTPlayerTrack *row, CGFloat x) {
 
     NSString *was = state.track.UID;
     NSUInteger arrivalSerial = sDJTrackArrivalSerial;
-    SGLog(@"queue: previous in the DJ history: %@ [%@]", target.trackTitle, target.UID);
+    SGLog(@"queue: previous in the DJ history: %@ [%@]", SGTrackLogName(target), target.UID);
     id result = %orig(options, target, params);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kJumpSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         // The targeted Previous may have succeeded and the user may have
@@ -733,12 +733,12 @@ static void swipeDJRow(SPTPlayerTrack *row, CGFloat x) {
             return;
         }
         if (![SGPlayerState().track.UID isEqualToString:was]) {
-            SGLog(@"queue: the core went back to %@", SGPlayerState().track.trackTitle);
+            SGLog(@"queue: the core went back to %@", SGTrackLogName(SGPlayerState().track));
             return;
         }
         sJumpRefused = YES;
 
-        SGLog(@"queue: the core did not go back to %@, the plain step back instead", target.trackTitle);
+        SGLog(@"queue: the core did not go back to %@, the plain step back instead", SGTrackLogName(target));
         [(id<SPTPlayer>)queuePlayer() skipToPreviousTrackWithOptions:options];
     });
     return result;

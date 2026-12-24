@@ -259,7 +259,14 @@ static NSString *tokenIn(NSData *script) {
     return nil;
 }
 
-// The script's name carries a hash that changes with every web player release, so the page names it.
+// After a 403 or a 429, or once Apple's page or script came with no token in it, the catalog is left alone this long:
+// each lookup meanwhile finds nothing at once and is not kept, so it is asked again once the pause is over. Without it
+// every skip sent a search to a catalog that had said to stop, or read the page and the script again.
+static const NSTimeInterval kCatalogPause = 600;
+static NSDate *sg_catalogPausedUntil;
+
+// The script's name carries a hash that changes with every web player release, so the page names it. A page or script lost
+// on the way is asked for again with the next lookup.
 static void readToken(void (^done)(NSString *token)) {
     NSURL *browse = [NSURL URLWithString:kBrowse];
     fetch(requestFor(browse), ^id(NSData *data) {
@@ -270,11 +277,13 @@ static void readToken(void (^done)(NSString *token)) {
     }, ^(NSURL *script, NSInteger status) {
         if (!script) {
             SGLog(@"motion: no web player script on the browse page (%ld)", (long)status);
+            if (status == 200) sg_catalogPausedUntil = [NSDate dateWithTimeIntervalSinceNow:kCatalogPause];
             done(nil);
             return;
         }
         fetch(requestFor(script), ^id(NSData *data) { return tokenIn(data); }, ^(NSString *token, NSInteger scriptStatus) {
             SGLog(@"motion: token %@ in %@", token ? @"found" : @"not found", script.lastPathComponent);
+            if (!token && scriptStatus == 200) sg_catalogPausedUntil = [NSDate dateWithTimeIntervalSinceNow:kCatalogPause];
             done(token);
         });
     });
@@ -303,12 +312,6 @@ static void forgetToken(NSString *token) {
 }
 
 #pragma mark - catalog
-
-// After a 403 or a 429 the catalog is left alone this long: each lookup meanwhile finds nothing at once and is
-// not kept, so it is asked again once the pause is over. Without it every skip sent a search to a catalog that
-// had said to stop.
-static const NSTimeInterval kCatalogPause = 600;
-static NSDate *sg_catalogPausedUntil;
 
 static NSString *escaped(NSString *value) {
     static NSCharacterSet *unreserved;
@@ -503,9 +506,9 @@ static NSString *chosenEdition(NSString *artist, NSString *album) {
     return [name isKindOfClass:NSString.class] ? name : nil;
 }
 
-void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead, void (^done)(NSURL *file)) {
+void SGMotionAlbumCover(NSString *uri, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead, void (^done)(NSURL *file)) {
     if (!NSThread.isMainThread) {
-        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionAlbumCover(artist, album, shape, pixels, ahead, done); });
+        dispatch_async(dispatch_get_main_queue(), ^{ SGMotionAlbumCover(uri, artist, album, shape, pixels, ahead, done); });
         return;
     }
     NSString *artistKey = SGMotionNameKey(artist), *albumKey = SGMotionNameKey(album);
@@ -527,7 +530,7 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, 
                 if (video) break;
             }
             NSURL *master = video ? [NSURL URLWithString:video] : nil;
-            SGLog(@"motion: %@ by %@ has %@", album, artist, master ? @"an animated cover" : @"no animated cover");
+            SGLog(@"motion: %@ by %@ has %@", SGLogName(uri, album), SGLogName(uri, artist), master ? @"an animated cover" : @"no animated cover");
             if (!master) {
                 answer(nil, YES);
                 return;
@@ -545,7 +548,7 @@ void SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *f
         done(nil, YES);
         return;
     }
-    SGMotionAlbumCover(artist, album, SGMotionSquare, 1, NO, ^(NSURL *file) {
+    SGMotionAlbumCover(nil, artist, album, SGMotionSquare, 1, NO, ^(NSURL *file) {
         done(file, file || albumAnswer([NSString stringWithFormat:@"album\n%ld\n%@", (long)SGMotionSquare, key]));
     });
 }

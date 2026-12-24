@@ -1,13 +1,19 @@
 #import <Foundation/Foundation.h>
 #import <os/log.h>
 
-// A line without the address of a local file, which is the file's artist, album and title: what the log says of a track
-// names it by its URI, and Share diagnostics hands the log on. Inside another address its colons are percent-encoded, once
-// for each address it is in.
+// A line without the address of a local file, which is the file's artist, album and title, or of its cover, which is the
+// file's path: what the log says of a track names it by its URI, and Share diagnostics hands the log on. Inside another
+// address its colons are percent-encoded, once for each address it is in.
 static inline NSString *SGLogLine(NSString *line) {
     if (![line containsString:@"local"]) return line;
-    return [line stringByReplacingOccurrencesOfString:@"spotify(:|%(25)*3[Aa])local(:|%(25)*3[Aa])\\S+" withString:@"spotify:local:(file)"
+    return [line stringByReplacingOccurrencesOfString:@"spotify(:|%(25)*3[Aa])local(fileimage)?(:|%(25)*3[Aa])\\S+" withString:@"spotify:local:(file)"
                                               options:NSRegularExpressionSearch range:NSMakeRange(0, line.length)];
+}
+
+// A song's title, artist or album as the log may show it, by the song's URI or lyrics key: a local file's are its tags, as
+// its address is. Every log line that names a song goes through this (scripts/check-traps.sh).
+static inline NSString *SGLogName(NSString *uri, NSString *name) {
+    return [uri hasPrefix:@"spotify:local:"] ? @"(file)" : name;
 }
 
 // %{public}s so idevicesyslog on the Mac sees the text instead of <private>.

@@ -65,7 +65,7 @@ static void search(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     SGLyricsGetJSON(SGLyricsURL(kAPI, search), nil, ^(id root) {
         NSDictionary *found = bestOf([root isKindOfClass:NSDictionary.class] ? root[@"results"] : nil, query.seconds);
         if (!found) {
-            SGLog(@"binilyrics: nothing within %lds of %@ by %@", (long)kLengthSlack, query.title, query.artist);
+            SGLog(@"binilyrics: nothing within %lds of %@", (long)kLengthSlack, SGLyricsLogName(query));
             done(nil);
             return;
         }
@@ -73,7 +73,7 @@ static void search(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
             return resultFor(ttml, [found[@"timing_type"] isEqual:@"word"]);
         }, ^(SGLyricsResult *result) {
             if (!result) SGLog(@"binilyrics: %@ gave nothing the page could show", found[@"lyricsUrl"]);
-            else SGLog(@"binilyrics: %@ by %@ has %lu %@ lines", query.title, query.artist,
+            else SGLog(@"binilyrics: %@ has %lu %@ lines", SGLyricsLogName(query),
                        (unsigned long)result.karaokeLines.count, result.wordTimed ? @"word timed" : @"line timed");
             done(result);
         });
@@ -100,7 +100,7 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
                 search(query, done);
                 return;
             }
-            SGLog(@"binilyrics: %@ (%@) has %lu %@ lines", query.title ?: query.trackID, isrc,
+            SGLog(@"binilyrics: %@ (%@) has %lu %@ lines", SGLogName(query.trackID, query.title ?: query.trackID), isrc,
                   (unsigned long)result.karaokeLines.count, result.wordTimed ? @"word timed" : @"line timed");
             done(result);
         });

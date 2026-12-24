@@ -423,7 +423,7 @@ static BOOL askLrcLib(NSString *trackID, void (^done)(SGLyricsResult *lyrics)) {
     query.artist = info[@"artist"];
     query.album = info[@"album"];
     query.seconds = [info[@"seconds"] integerValue];
-    SGLog(@"karaoke: no source is on, asking LRCLIB for the local file \"%@\" by \"%@\"", query.title, query.artist);
+    SGLog(@"karaoke: no source is on, asking LRCLIB for the local file");
     lrclib.ask(query, ^(SGLyricsResult *lyrics) {
         if (lyrics.karaokeLines && !lyrics.provider) lyrics.provider = lrclib.name;
         done(lyrics);

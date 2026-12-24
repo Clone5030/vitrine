@@ -12,6 +12,7 @@
 #import "ArtistBlock.h"
 #import "Headers/SPTPlayer.h"
 #import "Headers/SPTNowPlayingPlaybackController.h"
+#import "Shared/Player/PlayerState.h"
 
 static __weak id sg_player;
 static __weak SPTNowPlayingPlaybackControllerImplementation *sg_controller;
@@ -64,13 +65,13 @@ static void skip(SPTPlayerTrack *track, NSDictionary *artist) {
         // 9.2.4 has no playback controller to ask, so the player is told and the core decides. A controller
         // that is there and refuses is still obeyed.
         [(id<SPTPlayer>)player skipToNextTrackWithOptions:nil];
-        SGLog(@"artist block: skip sent for %@ by %@", track.trackTitle, artist[SGArtistName]);
+        SGLog(@"artist block: skip sent for %@ by %@", SGTrackLogName(track), SGLogName(trackKey(track), artist[SGArtistName]));
         return;
     } else {
-        SGLog(@"artist block: %@ by %@ cannot be skipped", track.trackTitle, artist[SGArtistName]);
+        SGLog(@"artist block: %@ by %@ cannot be skipped", SGTrackLogName(track), SGLogName(trackKey(track), artist[SGArtistName]));
         return;
     }
-    SGLog(@"artist block: skipped %@ by %@", track.trackTitle, artist[SGArtistName]);
+    SGLog(@"artist block: skipped %@ by %@", SGTrackLogName(track), SGLogName(trackKey(track), artist[SGArtistName]));
 }
 
 static NSString *const kSongPrefix = @"spotify:track:";
@@ -85,7 +86,7 @@ NSDictionary *SGPlayingSong(void) {
 static void judge(SPTPlayerTrack *track, NSDictionary *artist) {
     static SGSkipRun run;
     if (SGSkipRunTakes(&run, artist != nil, CACurrentMediaTime())) skip(track, artist);
-    else if (artist) SGLog(@"artist block: %ld skips in a row, so %@ by %@ plays", (long)SGSkipsInARow, track.trackTitle, artist[SGArtistName]);
+    else if (artist) SGLog(@"artist block: %ld skips in a row, so %@ by %@ plays", (long)SGSkipsInARow, SGTrackLogName(track), SGLogName(trackKey(track), artist[SGArtistName]));
 }
 
 static void trackMayHaveChanged(void) {

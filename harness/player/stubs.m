@@ -267,7 +267,7 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
 }
 void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead,
                      void (^done)(NSURL *file, NSString *source)) {
-    void (^apple)(void) = ^{ SGMotionAlbumCover(artist, album, shape, pixels, ahead, ^(NSURL *file) { done(file, file ? @"applemusic" : nil); }); };
+    void (^apple)(void) = ^{ SGMotionAlbumCover(nil, artist, album, shape, pixels, ahead, ^(NSURL *file) { done(file, file ? @"applemusic" : nil); }); };
     if (!canvas) { apple(); return; }
     SGMotionFile(canvas, ahead, ^(NSURL *file) { if (file) done(file, @"canvas"); else apple(); });
 }

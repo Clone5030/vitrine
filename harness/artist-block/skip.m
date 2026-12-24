@@ -16,6 +16,7 @@ static void expect(BOOL ok, NSString *what) {
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 NSArray *SGArray(NSString *key) { return [NSUserDefaults.standardUserDefaults arrayForKey:key]; }
 void SGLogRemember(NSString *line) {}
+NSString *SGURIString(id uri) { return [uri description]; }
 void SGRequireClasses(NSArray<NSString *> *names) {}
 
 // The ISRCs Spotify would answer, what has been answered, and the answers held back.

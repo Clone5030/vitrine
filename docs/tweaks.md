@@ -452,7 +452,7 @@ Shared:
                   answer of the catalog's own is kept. A new choice drops what was kept for that album, which is the
                   clip of the edition shown before. The list holds every edition with an animated cover, the one
                   shown by default too, so picking that one undoes a choice.
-                  After a 403 or 429 the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
+                  After a 403 or 429, or a web player page or script with no token in it, the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
                   fails on the way tried once more; 200 MB, the ones used longest ago go first, never one that a view plays or the lock screen has, SGMotionHold) and are, on iOS 26, the lock screen's full-screen
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it

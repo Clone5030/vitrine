@@ -143,7 +143,7 @@ void SGMotionClipFor(NSString *uri, NSURL *canvas, NSString *artist, NSString *a
                 else next(nil);
             });
         } else {
-            SGMotionAlbumCover(artist, album, shape, pixels, ahead, next);
+            SGMotionAlbumCover(uri, artist, album, shape, pixels, ahead, next);
         }
     };
     ask = step;

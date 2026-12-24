@@ -104,7 +104,7 @@ SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *re
         return;
     }
     void (^use)(NSArray<NSDictionary *> *) = ^(NSArray<NSDictionary *> *songs) {
-        if (!songs.count) SGLog(@"kugou: no recording of %@ by %@ near %lds", query.title, lead, (long)query.seconds);
+        if (!songs.count) SGLog(@"kugou: no recording of %@ near %lds", SGLyricsLogName(query), (long)query.seconds);
         tryLyrics(songs, 0, ^(NSArray<SGKaraokeLine *> *lines) {
             if (!lines.count) {
                 done(nil);

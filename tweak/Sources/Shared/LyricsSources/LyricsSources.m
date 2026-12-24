@@ -929,8 +929,8 @@ static BOOL askNext(SGLyricsWalk *walk) {
             // A source that matches by id named the track partway down: the ones passed over ask now,
             // in the order they came in. Once, since they cannot be passed over again with a name.
             if (!walk.passedOver.count || !named(query)) return NO;
-            SGLog(@"lyrics: %@ named partway as \"%@\" by \"%@\", asking %@ after all", query.trackID,
-                  query.title, query.artist, [walk.passedOver componentsJoinedByString:@", "]);
+            SGLog(@"lyrics: %@ named partway as \"%@\", asking %@ after all", query.trackID,
+                  SGLyricsLogName(query), [walk.passedOver componentsJoinedByString:@", "]);
             walk.order = walk.passedOver;
             walk.index = 0;
             walk.passedOver = [NSMutableArray array];
@@ -1043,8 +1043,8 @@ static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, S
     walk.order = order;
     walk.picked = chosen;
     void (^ask)(void) = ^{
-        SGLog(@"lyrics: asking %@ for %@ as \"%@\" by \"%@\", album \"%@\", %lds",
-              [order componentsJoinedByString:@", "], trackID, query.title, query.artist, query.album, (long)query.seconds);
+        SGLog(@"lyrics: asking %@ for %@ as \"%@\", album \"%@\", %lds",
+              [order componentsJoinedByString:@", "], trackID, SGLyricsLogName(query), SGLogName(trackID, query.album), (long)query.seconds);
         after(kWalkLimit, ^{
             if (walk.over) return;
             SGLog(@"lyrics: %@ took %.0fs, ends with what there is", trackID, kWalkLimit);
@@ -1166,7 +1166,7 @@ static void askUnderOwnNames(NSString *trackID, SGLyricsQuery *query) {
     if (!asked || asked.again >= kAskedAgainMost || !(kept || waiting)
         || !otherNames(asked.title, asked.artist, asked.seconds, query)) return;
     SGLog(@"lyrics: %@ plays as \"%@\", %lds, and was asked for as \"%@\", %lds; asking again", trackID,
-          query.title, (long)query.seconds, asked.title, (long)asked.seconds);
+          SGLogName(trackID, query.title), (long)query.seconds, SGLogName(trackID, asked.title), (long)asked.seconds);
     asked.walk.over = YES;
     if (!waiting) {
         // The answer under the other names may show already. Who waits for a walk still running gets the new one's.

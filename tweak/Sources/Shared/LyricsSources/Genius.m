@@ -77,18 +77,18 @@ SGLyricsAsk SGGeniusAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *r
     SGLyricsGetJSON(SGLyricsURL(SGGeniusSearchURL, SGGeniusSearchQuery(query.title, query.artist)), nil, ^(id root) {
         NSNumber *song = SGGeniusSongIn([root isKindOfClass:NSDictionary.class] ? root[@"response"] : nil, query.title, query.artist);
         if (!song) {
-            SGLog(@"genius: no song for %@ by %@", query.title, query.artist);
+            SGLog(@"genius: no song for %@", SGLyricsLogName(query));
             done(nil);
             return;
         }
         NSURL *embed = [NSURL URLWithString:[NSString stringWithFormat:@"https://genius.com/songs/%@/embed.js", song]];
         SGLyricsGetTextThen(embed, ^id(NSString *js) { return SGGeniusEmbedRows(js); }, ^(NSArray<NSString *> *rows) {
             if (!rows) {
-                SGLog(@"genius: %@ by %@ is song %@, no lines in its embed", query.title, query.artist, song);
+                SGLog(@"genius: %@ is song %@, no lines in its embed", SGLyricsLogName(query), song);
                 done(nil);
                 return;
             }
-            SGLog(@"genius: %@ by %@ is song %@, %lu untimed lines", query.title, query.artist, song, (unsigned long)rows.count);
+            SGLog(@"genius: %@ is song %@, %lu untimed lines", SGLyricsLogName(query), song, (unsigned long)rows.count);
             done(SGLyricsPlainResult(rows));
         });
     });

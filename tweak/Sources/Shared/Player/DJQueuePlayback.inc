@@ -341,7 +341,7 @@ static void queueAhead(void) {
     }
     // Taken out by the page (Clear, a swipe) a while after it was put in: it is put in again.
     if (sAheadQueued && !copy && sAheadAt && -sAheadAt.timeIntervalSinceNow > 2) {
-        SGLog(@"queue: %@, put in ahead, is no longer in the core's queue", sAheadQueued.trackTitle);
+        SGLog(@"queue: %@, put in ahead, is no longer in the core's queue", SGTrackLogName(sAheadQueued));
         sAheadQueued = nil;
     }
     if (sAheadQueued) return;
@@ -359,16 +359,16 @@ static void queueAhead(void) {
         sAheadQueued = want;
         sAheadAt = [NSDate date];
         noteCopy(have, want);
-        SGLog(@"queue: %@ [%@], the user's next, is in the core's queue already", want.trackTitle, want.UID);
+        SGLog(@"queue: %@ [%@], the user's next, is in the core's queue already", SGTrackLogName(want), want.UID);
         // Its copy is a row of the DJ's from now on, not one queued by hand.
         sSignature = nil;
         refreshReaders();
         return;
     }
-    if (!queueInCore(want)) { SGLog(@"queue: no queue wrapper to put %@ in ahead with", want.trackTitle); return; }
+    if (!queueInCore(want)) { SGLog(@"queue: no queue wrapper to put %@ in ahead with", SGTrackLogName(want)); return; }
     sAheadQueued = want;
     sAheadAt = [NSDate date];
-    SGLog(@"queue: %@ [%@], the user's next, is put in the core's queue ahead of its turn", want.trackTitle, want.UID);
+    SGLog(@"queue: %@ [%@], the user's next, is put in the core's queue ahead of its turn", SGTrackLogName(want), want.UID);
 }
 
 // Goes forward to `target`, a DJ track, as any next goes (the now playing screens move on to it):
@@ -426,7 +426,7 @@ static id advanceTo(SPTPlayerTrack *target, BOOL voiceFirst) {
             sAheadQueued = nil;
         }
         BOOL voice = [SGURIString(next.URI) hasPrefix:@"spotify:media:"];
-        SGLog(@"queue: on to %@%@ [%@], the core's next", voice && voiceFirst ? @"the voice of " : @"", target.trackTitle, target.UID);
+        SGLog(@"queue: on to %@%@ [%@], the core's next", voice && voiceFirst ? @"the voice of " : @"", SGTrackLogName(target), target.UID);
         return skipForward(voice && !voiceFirst ? target : next);
     }
     // Already put in ahead of its turn: the player goes on to that copy. Another one put in ahead goes out first.
@@ -435,14 +435,14 @@ static id advanceTo(SPTPlayerTrack *target, BOOL voiceFirst) {
     if (sAheadQueued && !ahead) dropQueued(sAheadQueued, @"another track is played");
     sAheadQueued = nil;
     if (ahead) {
-        SGLog(@"queue: %@ [%@] is played from the core's queue, where it was put ahead", target.trackTitle, target.UID);
+        SGLog(@"queue: %@ [%@] is played from the core's queue, where it was put ahead", SGTrackLogName(target), target.UID);
         result = @YES;
     } else {
-        SGLog(@"queue: %@ [%@] is played through the core's queue (the core has %@ [%@] first)", target.trackTitle, target.UID,
-              next.trackTitle ?: SGURIString(next.URI), next.UID);
+        SGLog(@"queue: %@ [%@] is played through the core's queue (the core has %@ [%@] first)", SGTrackLogName(target), target.UID,
+              SGTrackLogName(next), next.UID);
         result = queueInCore(target);
         if (!result) {
-            SGLog(@"queue: no queue wrapper to queue %@ with, a skip to it", target.trackTitle);
+            SGLog(@"queue: no queue wrapper to queue %@ with, a skip to it", SGTrackLogName(target));
             return skipForward(target);
         }
     }
@@ -468,7 +468,7 @@ static id advanceTo(SPTPlayerTrack *target, BOOL voiceFirst) {
         }
         wait = nil;
         sQueueWaiting = NO;
-        if (!there) SGLog(@"queue: %@ did not come first in the core's queue, the player goes on anyway", target.trackTitle);
+        if (!there) SGLog(@"queue: %@ did not come first in the core's queue, the player goes on anyway", SGTrackLogName(target));
         // To that copy, not to the first of the core's queue: a copy put in ahead for another track may still be there
         // (taking it out had not come through, and a tap played it in place of the tapped track).
         skipForward(copy);
@@ -505,8 +505,8 @@ static BOOL enforceOrder(SPTPlayerState *state, BOOL arrived, BOOL walking) {
     if (!sBounced) sBounced = [NSMutableSet set];
     [sBounced addObject:uid];
     sSkipVoiceUID = nil;
-    SGLog(@"queue: the player came to %@ [%@]%@, the user's order has %@ [%@] first, skipping to it", current.trackTitle, current.UID,
-          replay ? @", which played" : @"", want.trackTitle, want.UID);
+    SGLog(@"queue: the player came to %@ [%@]%@, the user's order has %@ [%@] first, skipping to it", SGTrackLogName(current), current.UID,
+          replay ? @", which played" : @"", SGTrackLogName(want), want.UID);
     dispatch_async(dispatch_get_main_queue(), ^{ advanceTo(want, YES); });
     return YES;
 }
@@ -543,8 +543,8 @@ static SPTPlayerTrack *redirectedNext(void) {
     if (!want) {
         SPTPlayerTrack *coreNext = state.future.firstObject, *next = coreNextUnplayed(state);
         if (!next || !coreNext || isCoreQueued(coreNext) || [trackKey(next) isEqualToString:trackKey(coreNext)]) return nil;
-        SGLog(@"queue: next pressed on %@, the core's next that has not played is %@ [%@], skipping to it", current.trackTitle,
-              next.trackTitle ?: SGURIString(next.URI), next.UID);
+        SGLog(@"queue: next pressed on %@, the core's next that has not played is %@ [%@], skipping to it", SGTrackLogName(current),
+              SGTrackLogName(next), next.UID);
         return next;
     }
     if ([baseUID(want.UID) isEqualToString:baseUID(current.UID)]) return nil;
@@ -558,8 +558,8 @@ static SPTPlayerTrack *redirectedNext(void) {
         sWalkUID = baseUID(want.UID);
         sWalkAt = [NSDate date];
     }
-    SGLog(@"queue: next pressed on %@, %@ %@ [%@], skipping to it at once", current.trackTitle,
-          replay ? @"it played before" : @"the user's order has", want.trackTitle, want.UID);
+    SGLog(@"queue: next pressed on %@, %@ %@ [%@], skipping to it at once", SGTrackLogName(current),
+          replay ? @"it played before" : @"the user's order has", SGTrackLogName(want), want.UID);
     return want;
 }
 

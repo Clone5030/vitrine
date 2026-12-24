@@ -10,6 +10,10 @@
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
+// What the mod logged, as the phone driver's build keeps it.
+static NSMutableString *sg_logged;
+void SGLogRemember(NSString *line) { [sg_logged appendFormat:@"%@\n", line]; }
+
 // What the sources reach outside themselves for: the requests, answered by sg_answer.
 @implementation SGLyricsResult
 @end
@@ -384,6 +388,35 @@ static void checkScripts(void) {
     CHECK([translationIn(@"zh-Hant-TW", @[@"zh-Hans", @"zh-Hant"]) isEqualToString:@"zh-Hant"]);
     CHECK([translationIn(@"zh-Hant", @[@"zh-Hans"]) isEqualToString:@"zh-Hans"] && !translationIn(@"zh-Hant", @[@"en"]));
     CHECK([translationIn(@"en", @[@"de", @"en-US"]) isEqualToString:@"en-US"]);
+}
+
+// A local file's lyrics are asked for by its names, and the log, which Share diagnostics hands on, has none of them. A
+// song of Spotify's is named there as before.
+static void checkLoggedNames(void) {
+    SGLyricsAsk asks[] = {SGLrcLibAsk, SGKuGouAsk, SGQQMusicAsk, SGNetEaseAsk, SGPetitLyricsAsk};
+    for (int found = 0; found < 2; found++) for (int local = 0; local < 2; local++) {
+        for (size_t i = 0; i < sizeof asks / sizeof *asks; i++) {
+            SGLyricsQuery *query = [SGLyricsQuery new];
+            query.trackID = local ? @"spotify:local:Secretband:Privatealbum:Hiddensong:200" : @"4uLU6hMCjMI75M1A2tKUQC";
+            query.title = @"Hiddensong";
+            query.artist = @"Secretband";
+            query.album = @"Privatealbum";
+            query.seconds = 200;
+            sg_answer = ^id(NSURL *url, id body) {
+                if (!found || ![url.host containsString:@"lrclib"]) return nil;
+                return @{@"id": @1, @"trackName": @"Hiddensong", @"artistName": @"Secretband", @"duration": @200, @"syncedLyrics": @"[00:01.00] one\n[00:02.00] two"};
+            };
+            sg_logged = [NSMutableString string];
+            __block BOOL answered = NO;
+            asks[i](query, ^(SGLyricsResult *result) { answered = YES; });
+            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+            while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+            CHECK(answered && sg_logged.length);
+            BOOL named = [sg_logged containsString:@"Hiddensong"] || [sg_logged containsString:@"Secretband"] || [sg_logged containsString:@"Privatealbum"];
+            CHECK(named == !local);
+        }
+    }
+    sg_logged = nil;
 }
 
 int main(int argc, char **argv) {
@@ -870,6 +903,7 @@ int main(int argc, char **argv) {
         got = petitAnswer(petit);
         CHECK(got && !got.synced);
 
+        checkLoggedNames();
         checkAMLL();
 
         for (int i = 1; i < argc; i++) checkLive(@(argv[i]));

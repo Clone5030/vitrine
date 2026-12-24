@@ -42,7 +42,7 @@ static NSUInteger sDJTrackArrivalSerial;
         [sOrder insertObject:uid atIndex:0];
         sOrdered = YES;
         sOrderVersion++;
-        SGLog(@"queue: back from %@, played from the core's queue: its row is the user's next again", backFrom[@"title"] ?: uid);
+        SGLog(@"queue: back from %@, played from the core's queue: its row is the user's next again", SGLogName(backFrom[@"uri"], backFrom[@"title"] ?: uid));
     }
     lastKey = trackKey(track);
     // After the rows and the queue put in ahead have settled for this state.
@@ -75,7 +75,7 @@ static NSUInteger sDJTrackArrivalSerial;
     if (arrived && copied.length && !put && ![sHidden containsObject:baseUID(copied)]) {
         if (!sHidden) sHidden = [NSMutableSet set];
         [sHidden addObject:baseUID(copied)];
-        SGLog(@"queue: %@ plays from the core's queue, its DJ track [%@] is passed", track.trackTitle, copied);
+        SGLog(@"queue: %@ plays from the core's queue, its DJ track [%@] is passed", SGTrackLogName(track), copied);
         sSignature = nil;
         refreshReaders();
     }
@@ -84,7 +84,7 @@ static NSUInteger sDJTrackArrivalSerial;
     if (put && arrived && isCoreQueued(track) && [ownedArrival[@"uid"] isEqualToString:put.UID] &&
         [ownedArrival[@"uri"] isEqualToString:SGURIString(put.URI)]) {
         // By the player's own track: its row is no longer among the page's once the core's copy of it plays.
-        SGLog(@"queue: %@, put in ahead, is playing from the core's queue", track.trackTitle);
+        SGLog(@"queue: %@, put in ahead, is playing from the core's queue", SGTrackLogName(track));
         noteCopy(track, put);
         hideTrack(put, @"played through the queue");
         sAheadQueued = nil;
@@ -93,7 +93,7 @@ static NSUInteger sDJTrackArrivalSerial;
     }
     if (movedPlaying) {
         SPTPlayerTrack *row = movedPlaying[@"row"];
-        SGLog(@"queue: moved %@ is playing, its row is taken out of the DJ's order", track.trackTitle);
+        SGLog(@"queue: moved %@ is playing, its row is taken out of the DJ's order", SGTrackLogName(track));
         hideTrack(row, @"moved track played");
         [sMoved removeObjectForKey:baseUID(row.UID)];
         sOrderVersion++;
@@ -132,7 +132,7 @@ static NSUInteger sDJTrackArrivalSerial;
             break;
         }
         if (to) {
-            SGLog(@"queue: a step back came to the removed or played %@, back to %@", track.trackTitle, to.trackTitle ?: SGURIString(to.URI));
+            SGLog(@"queue: a step back came to the removed or played %@, back to %@", SGTrackLogName(track), SGTrackLogName(to));
             skipForward(to);
             return;
         }
@@ -150,15 +150,15 @@ static NSUInteger sDJTrackArrivalSerial;
                 // from there once the next segment has come.
                 SPTPlayerTrack *last = lastOfSegment(state);
                 if (last && !sameGroup(last, track)) {
-                    SGLog(@"queue: the player is on a hidden track %@, nothing of the segment is left: on to its last, %@", track.trackTitle, SGURIString(last.URI));
+                    SGLog(@"queue: the player is on a hidden track %@, nothing of the segment is left: on to its last, %@", SGTrackLogName(track), SGURIString(last.URI));
                     skipForward(last);
                 } else {
-                    SGLog(@"queue: the player is on the segment's last track %@, hidden: on once the next segment comes", track.trackTitle);
+                    SGLog(@"queue: the player is on the segment's last track %@, hidden: on once the next segment comes", SGTrackLogName(track));
                     awaitNextSegment(trackKey(track));
                 }
                 return;
             }
-            SGLog(@"queue: the player is on a hidden track %@ %@, skipping it to %@", track.trackTitle, SGURIString(track.URI), SGURIString(to.URI));
+            SGLog(@"queue: the player is on a hidden track %@ %@, skipping it to %@", SGTrackLogName(track), SGURIString(track.URI), SGURIString(to.URI));
             skipForward(to);
             return;
         }
@@ -180,7 +180,7 @@ static NSUInteger sDJTrackArrivalSerial;
         // on it would go back to the track that played after it, and the two would take turns.
         [sPlayed removeObjectAtIndex:at];
         [sPlayed addObject:track];
-        SGLog(@"queue: %@ played again, as the newest of the played", track.trackTitle);
+        SGLog(@"queue: %@ played again, as the newest of the played", SGTrackLogName(track));
     }
 }
 @end

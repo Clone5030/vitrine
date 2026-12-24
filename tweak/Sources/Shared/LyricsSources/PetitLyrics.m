@@ -217,7 +217,7 @@ static void findSong(SGLyricsQuery *query, NSString *lead, BOOL withArtist, void
             findSong(query, lead, NO, then);
             return;
         }
-        if (!found) SGLog(@"petitlyrics: none of %lu songs fits %@ by %@", (unsigned long)songs.count, query.title, lead);
+        if (!found) SGLog(@"petitlyrics: none of %lu songs fits %@", (unsigned long)songs.count, SGLyricsLogName(query));
         then(found);
     });
 }
@@ -235,7 +235,7 @@ SGLyricsAsk SGPetitLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResu
         }
         NSString *lyricsID = found[@"lyricsId"];
         void (^answer)(SGLyricsResult *) = ^(SGLyricsResult *result) {
-            SGLog(@"petitlyrics: %@ by %@ has %lu %@ lines (copy %@)", query.title, lead, (unsigned long)result.karaokeLines.count,
+            SGLog(@"petitlyrics: %@ has %lu %@ lines (copy %@)", SGLyricsLogName(query), (unsigned long)result.karaokeLines.count,
                   result.wordTimed ? @"word timed" : result.synced ? @"line timed" : @"untimed", lyricsID);
             done(result);
         };

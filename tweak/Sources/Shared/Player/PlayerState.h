@@ -9,10 +9,16 @@
 // Threading: the player reports from several threads and everything here is moved onto the main one,
 // so observers are called there.
 #import <UIKit/UIKit.h>
+#import "Core/SGLog.h"
 #import "Headers/SPTPlayer.h"
 
 // A URI Spotify types as id (NSURL or NSString) as a string; nil for anything else.
 NSString *SGURIString(id uri);
+// A track as the log may name it: its title, or its URI while it has none.
+static inline NSString *SGTrackLogName(SPTPlayerTrack *track) {
+    NSString *uri = SGURIString(track.URI);
+    return SGLogName(uri, track.trackTitle ?: uri);
+}
 
 @protocol SGPlayerStateObserver <NSObject>
 // Called when the track, the context, paused, playing, loading or shuffle changed, not for position.
