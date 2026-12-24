@@ -390,3 +390,6 @@ UIFont *SGRPlayerArtistFont(UIContentSizeCategory largest);
 UIColor *SGRPlayerArtistColor(SGRArtworkField *field);
 // The title, given by its label, with the artist and the badges under it: small, as beside the lyrics' cover, or full size.
 void SGRPlayerPlaceTitle(UIView *title, BOOL small);
+// How much of the row the two lines have, from where they start: beside the lyrics' cover, less than their own width.
+// A line longer than that scrolls within it.
+void SGRPlayerTitleRoom(UIView *title, CGFloat width);

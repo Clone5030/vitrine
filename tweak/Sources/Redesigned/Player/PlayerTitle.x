@@ -23,7 +23,7 @@ static const CGFloat kMostOver = 0.3;   // the most a line grows by at each side
 
 static NSString *const kTitleName = @"now-playing-title-label", *const kArtistName = @"now-playing-subtitle-label";
 static const CGFloat kBadgeShare = 0.65, kBadgeGap = 6;   // its size, as a share of the title's, and the room before it
-static char kBadgeKey, kLeadingKey;
+static char kBadgeKey, kLeadingKey, kScrollKey, kRoomKey;
 
 static NSHashTable<UIView *> *sg_artists;   // the artist's marquees: the AI DJ's player has its own
 
@@ -82,6 +82,34 @@ static UILabel *labelOf(UIView *marquee, BOOL *artist) {
     if (!*artist && ![name isEqualToString:kTitleName]) return nil;
     for (UIView *view in marquee.subviews) if ([view isKindOfClass:UILabel.class]) return (UILabel *)view;
     return nil;
+}
+
+// Spotify's marquee glides to the line's end and back. The mod's scrolls it in its place, and Spotify's label stays at
+// alpha 0, where Spotify goes on measuring it, with the fade Spotify masks the marquee with taken off.
+// Ours ends where the row's room does (SGRPlayerTitleRoom), and the title's before its badge.
+static void scrollAsOurs(UIView *marquee, UILabel *label) {
+    SGMarqueeLabel *ours = objc_getAssociatedObject(marquee, &kScrollKey);
+    if (!ours) {
+        ours = [SGMarqueeLabel new];
+        ours.userInteractionEnabled = NO;
+        ours.isAccessibilityElement = NO;
+        objc_setAssociatedObject(marquee, &kScrollKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [marquee addSubview:ours];
+    }
+    CGRect frame = marquee.bounds;
+    NSNumber *room = objc_getAssociatedObject(marquee.superview, &kRoomKey);
+    if (room) {
+        // The room is the row's, and the marquee may be drawn smaller than it is (SGRPlayerPlaceTitle).
+        CGFloat most = room.doubleValue / (marquee.transform.a ?: 1);
+        UIView *badge = objc_getAssociatedObject(marquee.superview, &kBadgeKey);
+        if (badge && !badge.hidden && [marquee.accessibilityIdentifier isEqualToString:kTitleName]) most -= badge.bounds.size.width + kBadgeGap;
+        frame.size.width = MAX(0, MIN(frame.size.width, most));
+        if (marquee.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) frame.origin.x = CGRectGetMaxX(marquee.bounds) - frame.size.width;
+    }
+    if (!CGRectEqualToRect(ours.frame, frame)) [UIView performWithoutAnimation:^{ ours.frame = frame; }];
+    ours.attributedText = label.attributedText;
+    if (label.alpha != 0) label.alpha = 0;
+    if (marquee.layer.mask) marquee.layer.mask = nil;
 }
 
 static UIView *childNamed(UIView *view, NSString *name) {
@@ -162,7 +190,10 @@ static void placeBadge(UIView *info) {
     setConstant(start, -[badges systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width);
 
     // Where the title ends: at its last letter, or at its window's end when it is too long.
-    CGFloat window = info.bounds.size.width - ceil(size.width + kBadgeGap), wide = MIN(ceil(label.intrinsicContentSize.width), window);
+    NSNumber *room = objc_getAssociatedObject(info, &kRoomKey);
+    CGFloat most = info.bounds.size.width;
+    if (room) most = MIN(most, room.doubleValue / (title.transform.a ?: 1));
+    CGFloat window = most - ceil(size.width + kBadgeGap), wide = MIN(ceil(label.intrinsicContentSize.width), window);
     CGFloat middle = wide + kBadgeGap + size.width / 2;
     if (title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) middle = info.bounds.size.width - middle;
     ours.bounds = (CGRect){CGPointZero, size};
@@ -224,6 +255,19 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
     }
 }
 
+void SGRPlayerTitleRoom(UIView *title, CGFloat width) {
+    UIView *info = title.superview;
+    if (!info) return;
+    objc_setAssociatedObject(info, &kRoomKey, width < CGFLOAT_MAX ? @(width) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    placeBadge(info);
+    for (NSString *name in @[kTitleName, kArtistName]) {
+        BOOL artist = NO;
+        UIView *marquee = childNamed(info, name);
+        UILabel *label = marquee ? labelOf(marquee, &artist) : nil;
+        if (label) scrollAsOurs(marquee, label);
+    }
+}
+
 %hook _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel
 - (CGSize)intrinsicContentSize {
     CGSize size = %orig;
@@ -246,7 +290,10 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
         if (artist) [sg_artists addObject:(UIView *)self];
     }
     %orig;
-    if (label) placeBadge([(UIView *)self superview]);
+    if (label) {
+        scrollAsOurs((UIView *)self, label);
+        placeBadge([(UIView *)self superview]);
+    }
 }
 %end
 
@@ -260,7 +307,10 @@ void SGRPlayerPlaceTitle(UIView *title, BOOL small) {
         for (UIView *marquee in sg_artists.allObjects) {
             BOOL artist = NO;
             UILabel *label = labelOf(marquee, &artist);
-            if (label) dress(label, artist);
+            if (label) {
+                dress(label, artist);
+                scrollAsOurs(marquee, label);
+            }
             placeBadge(marquee.superview);
         }
     }];

@@ -2318,19 +2318,18 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
     });
     after(5, ^{
         UIView *more = find(@"vitrine-player-more");
-        UIView *element = title.superview.superview;
-        CGFloat end = CGRectGetMinX(onScreen(element)) + (element.layer.mask ? CGRectGetMaxX(element.layer.mask.frame) : element.bounds.size.width);
+        CGFloat end = CGRectGetMaxX(onScreen(title.subviews.lastObject));
         check(@"lyrics", SGRPlayerLyricsOpen(), @"the lyrics are open");
         check(@"lyrics", [window hitTest:middle(more) withEvent:nil] == more && [window hitTest:middle(add) withEvent:nil] == add, @"over the lyrics add and the ⋯ still take their touches");
-        check(@"lyrics", end <= CGRectGetMinX(onScreen(add)), [NSString stringWithFormat:@"the title fades out at %.1f, before add at %.1f", end, CGRectGetMinX(onScreen(add))]);
+        check(@"lyrics", end <= CGRectGetMinX(onScreen(add)), [NSString stringWithFormat:@"the title ends at %.1f, before add at %.1f", end, CGRectGetMinX(onScreen(add))]);
         add.hidden = YES;   // an ad, an episode with nothing to add
         [self->_units[1].view setNeedsLayout];
         [self->_units[1].view layoutIfNeeded];
     });
     after(5.6, ^{
-        UIView *more = find(@"vitrine-player-more"), *element = title.superview.superview;
-        CGFloat end = CGRectGetMinX(onScreen(element)) + (element.layer.mask ? CGRectGetMaxX(element.layer.mask.frame) : element.bounds.size.width);
-        check(@"no add", end <= CGRectGetMinX(onScreen(more)), [NSString stringWithFormat:@"with no add button the title fades out at %.1f, before the ⋯ at %.1f", end, CGRectGetMinX(onScreen(more))]);
+        UIView *more = find(@"vitrine-player-more");
+        CGFloat end = CGRectGetMaxX(onScreen(title.subviews.lastObject));
+        check(@"no add", end <= CGRectGetMinX(onScreen(more)), [NSString stringWithFormat:@"with no add button the title ends at %.1f, before the ⋯ at %.1f", end, CGRectGetMinX(onScreen(more))]);
         add.hidden = NO;
         SGRPlayerToggleLyrics();
         // Spotify takes the header's row out and puts it back on top; a wider player lays the title row out anew.

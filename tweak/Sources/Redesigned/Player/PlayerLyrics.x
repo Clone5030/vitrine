@@ -49,7 +49,6 @@
 static const CGFloat kThumbSide = 72;          // the cover once the lyrics are up
 static const CGFloat kThumbGap = 11;           // between the thumbnail and the title beside it
 static const CGFloat kTitleGap = 12;           // between the title and the controls at the trailing edge
-static const CGFloat kTitleFade = 20;          // over how much of its end a title too long to fit fades out
 static const CGFloat kThumbTop = 8;            // below the top of the artwork band
 static const CGFloat kSmallRadius = 4;         // Spotify's corners on a music video's small cover
 static const CGFloat kLyricsTop = 20;          // between the title row and the first line
@@ -340,36 +339,6 @@ static CGFloat roomIn(UIView *info, CGFloat shift) {
     return (left ? start + shift - limit : limit - start - shift) - kTitleGap;
 }
 
-// The title moved right by the thumbnail would run into the add button beside it, and it cannot simply
-// be narrowed: Spotify lays its marquee labels out with constraints, which put the width back the next
-// time anything in the row lays out -- and a long title, being a marquee, lays out often. A mask on the
-// element takes no part in that, so it holds between passes, and it fades the title out where Spotify's
-// own fade would have been rather than cutting it.
-static void clipTitle(UIView *element, CGFloat width) {
-    CGRect bounds = element.bounds;
-    if (width >= bounds.size.width - 0.5 || bounds.size.height < 1) {
-        if (element.layer.mask) element.layer.mask = nil;
-        return;
-    }
-    CAGradientLayer *mask = [element.layer.mask isKindOfClass:CAGradientLayer.class] ? (CAGradientLayer *)element.layer.mask : nil;
-    if (!mask) {
-        mask = [CAGradientLayer layer];
-        mask.colors = @[(id)UIColor.whiteColor.CGColor, (id)UIColor.whiteColor.CGColor, (id)UIColor.clearColor.CGColor];
-        element.layer.mask = mask;
-    }
-    CGFloat fade = MIN(kTitleFade, width);
-    BOOL left = mirrored(element);
-    CGRect frame = CGRectMake(left ? bounds.size.width - MAX(0, width) : 0, 0, MAX(0, width), bounds.size.height);
-    if (CGRectEqualToRect(frame, mask.frame)) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    mask.frame = frame;
-    mask.startPoint = CGPointMake(left ? 1 : 0, 0.5);
-    mask.endPoint = CGPointMake(left ? 0 : 1, 0.5);
-    mask.locations = @[@0, @(width > 0 ? (width - fade) / width : 0), @1];
-    [CATransaction commit];
-}
-
 // The unit's row lays its arranged views out after the unit's own pass, so the transforms go on after it.
 static void placeTitleRow(SGRLyricsLayout l) {
     UIView *info = sg_info.viewIfLoaded;
@@ -380,11 +349,13 @@ static void placeTitleRow(SGRLyricsLayout l) {
     if (!CGAffineTransformEqualToTransform(info.transform, rise)) info.transform = rise;
     UIView *title = sg_titleElement;
     if (!title) return;
-    SGRPlayerPlaceTitle(SGRFindByIdentifier(info, @"now-playing-title-label", &kTitleKey), sg_open);
+    UIView *name = SGRFindByIdentifier(info, @"now-playing-title-label", &kTitleKey);
+    SGRPlayerPlaceTitle(name, sg_open);
     CGAffineTransform slide = CGAffineTransformMakeTranslation(round(shift), 0);
     if (!CGAffineTransformEqualToTransform(title.transform, slide)) title.transform = slide;
-    // Closed it reaches as far as Spotify meant it to; moved, only as far as the controls it moved toward.
-    clipTitle(title, sg_open ? roomIn(info, shift) : CGFLOAT_MAX);
+    // Closed it reaches as far as Spotify meant it to; moved, only as far as the controls it moved toward, which Spotify's
+    // constraints would not keep it to.
+    SGRPlayerTitleRoom(name, sg_open ? roomIn(info, shift) : CGFLOAT_MAX);
 }
 
 #pragma mark - opening and closing
