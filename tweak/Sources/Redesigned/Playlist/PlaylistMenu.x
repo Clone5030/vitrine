@@ -251,8 +251,11 @@ static void layoutSort(UIView *page, SGRMirrorButton *pinned, SGRMirrorButton *m
     BOOL animate = changed && holder.window && SGUseLegacyGlass() && !SGRReduceMotion();
     if (animate) SGRGlassNoteLeaving(holder); // same morph as Queue Edit -> Close
     CGFloat width = collapsed ? side : 2 * side;
-    CGRect frame = CGRectMake(CGRectGetMaxX(more.frame) - width, CGRectGetMinY(more.frame), width, side);
-    CGPoint center = CGPointMake(more.center.x - (collapsed ? 0 : side), more.center.y);
+    // Sort is on the inner side of ⋯: at its left, and right to left at its right.
+    BOOL rtl = page.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat inward = rtl ? side : -side;
+    CGRect frame = CGRectMake(rtl ? CGRectGetMinX(more.frame) : CGRectGetMaxX(more.frame) - width, CGRectGetMinY(more.frame), width, side);
+    CGPoint center = CGPointMake(more.center.x + (collapsed ? 0 : inward), more.center.y);
     if (previous && !changed && holder.superview == page && pinned.sharedGlass && more.sharedGlass &&
         CGRectEqualToRect(holder.frame, frame) && CGPointEqualToPoint(pinned.center, center)) return;
     if (!CGRectEqualToRect(holder.frame, frame)) holder.frame = frame;
@@ -264,17 +267,17 @@ static void layoutSort(UIView *page, SGRMirrorButton *pinned, SGRMirrorButton *m
         [page insertSubview:holder belowSubview:lower];
     pinned.sharedGlass = YES;
     more.sharedGlass = YES;
-    UIView *pane = SGRGlassGroupPillInside(holder, collapsed ? @[more] : @[pinned, more], &kPinnedGroupGlassKey, frame.size);
+    UIView *pane = SGRGlassGroupPillInside(holder, collapsed ? @[more] : rtl ? @[more, pinned] : @[pinned, more], &kPinnedGroupGlassKey, frame.size);
     SGRDarkenGlass(pane, &kPinnedGroupDimKey, side / 2, SGRBarDim);
     if (collapsed && SGUseLegacyGlass()) SGGlassInteractiveViaPeers(more, holder, pane, @[more]);
     objc_setAssociatedObject(holder, &kSortCollapsedKey, @(collapsed), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sortVisibility(pinned, collapsed ? 0 : 1, animate);
     if (animate) {
-        // The sort glyph moves into the right circle while its hit target is
+        // The sort glyph moves into the circle of ⋯ while its hit target is
         // disabled. More stays fixed. Model positions remain layout-owned.
         CASpringAnimation *slide = [CASpringAnimation animationWithKeyPath:@"position.x"];
         slide.additive = YES;
-        slide.fromValue = @(collapsed ? -side : side);
+        slide.fromValue = @(collapsed ? inward : -inward);
         slide.toValue = @0;
         slide.stiffness = 320;
         slide.damping = 26;

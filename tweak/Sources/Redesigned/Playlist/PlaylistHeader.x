@@ -46,7 +46,7 @@ static char kFindPullKey, kFindActionKey;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
 static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
-static char kAccessoryKey, kListKey, kListHeroKey;
+static char kAccessoryKey, kListKey, kListHeroKey, kWideFindKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey, kTitleKey;
 
 #pragma mark - finding things
@@ -268,7 +268,7 @@ static CGFloat scrolledFrom(UIScrollView *list, CGFloat bar) {
 void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar) {
     SGRPlaylistHero *hero = (SGRPlaylistHero *)((SGRWeakView *)objc_getAssociatedObject(list, &kListHeroKey)).view;
     if (!hero) return;
-    if (hero.restHeight > 0 && !SGRSideways(list)) placeDrawn(hero, scrolledFrom(list, bar), bar);
+    if (hero.restHeight > 0 && !SGRSideways(list) && ![hero.superview isKindOfClass:SGRWidePane.class]) placeDrawn(hero, scrolledFrom(list, bar), bar);
 }
 
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
@@ -283,19 +283,24 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(plane, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    SGRWidePane *pane = [SGRWidePane on:SGRPlaylistPageOf(layout)];
     // On its side: the cover beside the text, still a square, and in the text's view, which moves and fades with the header.
     // The plane is no use for it: it keeps the height it has upright, folded away.
     BOOL sideways = SGRSideways(layout);
-    UIView *host = sideways ? objc_getAssociatedObject(SGRPlaylistHeaderOf(layout).view, &kInfoKey) : plane;
+    UIView *host = pane ?: sideways ? objc_getAssociatedObject(SGRPlaylistHeaderOf(layout).view, &kInfoKey) : plane;
     if (hero.superview != host) [host insertSubview:hero atIndex:0];
     else if (host.subviews.firstObject != hero) [host sendSubviewToBack:hero];
-    if (sideways) {
-        SGRSidewaysHeader at = SGRSidewaysHeaderIn(layout);
+    if (sideways || pane) {
         hero.autoresizingMask = UIViewAutoresizingNone;
         hero.square = YES;
         hero.hidden = NO;
         hero.alpha = 1;
-        hero.frame = CGRectOffset(at.cover, -CGRectGetMinX(at.text), -CGRectGetMinY(at.text));
+        if (pane) {
+            hero.frame = pane.cover;
+        } else {
+            SGRSidewaysHeader at = SGRSidewaysHeaderIn(layout);
+            hero.frame = CGRectOffset(at.cover, -CGRectGetMinX(at.text), -CGRectGetMinY(at.text));
+        }
         if (cover) [hero followCover:coverImageIn(cover)];
         else [hero takeImage:art];
         conceal(cover);
@@ -499,7 +504,8 @@ static void reapplyOnPass(UIView *view, const void *key, UIView *block, UIView *
     __weak UIViewController *weakVC = headerVC;
     SGRObserveLayout(view, ^(UIView *laidOut) {
         // A block the view has since left is Spotify's to lay out alone.
-        if (!weakBlock || !weakRoot || !weakVC || [objc_getAssociatedObject(weakRoot, &kInfoKey) superview] != weakBlock) return;
+        UIView *holder = [objc_getAssociatedObject(weakRoot, &kInfoKey) superview];
+        if (!weakBlock || !weakRoot || !weakVC || (holder != weakBlock && ![holder isKindOfClass:SGRWidePane.class])) return;
         applyInfo(weakBlock, weakRoot, weakVC);
     });
 }
@@ -515,11 +521,13 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
         info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(headerRoot, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (info.superview != block) {
-        if (info.superview) SGLog(@"redesign playlist: the block moved, %@ -> %@", NSStringFromCGRect(info.superview.frame), NSStringFromCGRect(block.frame));
-        [block addSubview:info];
+    SGRWidePane *pane = [SGRWidePane on:SGRPlaylistPageOf(headerRoot)];
+    UIView *host = pane ?: block;
+    if (info.superview != host) {
+        if (info.superview && !pane) SGLog(@"redesign playlist: the block moved, %@ -> %@", NSStringFromCGRect(info.superview.frame), NSStringFromCGRect(block.frame));
+        [host addSubview:info];
     }
-    else if (block.subviews.lastObject != info) [block bringSubviewToFront:info];
+    else if (host.subviews.lastObject != info) [host bringSubviewToFront:info];
     for (UIView *sub in block.subviews) {
         if (sub != info) conceal(sub);
     }
@@ -527,14 +535,16 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
     CGRect room = SGRHeaderRoom(headerRoot);
     CGRect frame = CGRectMake(round(x + room.origin.x), 0, room.size.width, block.bounds.size.height);
-    info.leading = SGRSideways(headerRoot);
-    if (info.leading) {
+    BOOL sideways = SGRSideways(headerRoot);
+    info.leading = sideways || pane;
+    info.fillsRow = pane != nil;
+    if (sideways) {
         // The find bar of Liked Songs is part of the header, over the screen until the page is pulled down. An artist's liked
         // songs have none, and their controller is of another kind.
         CGFloat findBar = isCollectionArtist(headerRoot) ? 0 : ((id<SGPlaylistHeaderHeights>)headerVC).topAccessoryViewHeight;
         frame = [block convertRect:CGRectOffset(SGRSidewaysHeaderIn(headerRoot).text, 0, findBar) fromView:headerRoot];
     }
-    if (!CGRectEqualToRect(info.frame, frame)) info.frame = frame;
+    if (!pane && !CGRectEqualToRect(info.frame, frame)) info.frame = frame;
     showPlaylist(info, block, headerRoot, viewModelOf(headerVC));
 
     reapplyOnPass(block, &kBlockWatchedKey, block, headerRoot, headerVC);
@@ -1161,9 +1171,21 @@ static void fadeUnderBar(SGRHeaderInfo *info, UIView *page) {
     if (!page) return;
     for (UIView *sub in info.subviews) {
         CGFloat top = CGRectGetMinY([info convertRect:sub.frame toView:page]);
-        CGFloat alpha = MAX(0, MIN(1, (top - kBarBottom) / kFadeSpan));
+        CGFloat alpha = [SGRWidePane on:page] ? 1 : MAX(0, MIN(1, (top - kBarBottom) / kFadeSpan));
         if (fabs(sub.alpha - alpha) > 0.01) sub.alpha = alpha;
     }
+}
+
+// The pane of a page in two columns (SGRWide.h), or nil on one column. The header keeps the page's width and lies over the
+// songs' part, low (PlaylistWide.x).
+static SGRWidePane *applyWide(UIView *headerRoot, UIView *page) {
+    if (![SGRWidePane on:page] && !SGRIsWide(page)) return nil;
+    // The songs liked by one artist are on a page of another kind, with no such list, which keeps its one column.
+    UIScrollView *list = (UIScrollView *)SGRFindByIdentifier(page, SGRPlaylistListIdentifier, &kListKey);
+    UIView *findBar = SGRFindByIdentifier(headerRoot, @"_topAccessoryViewContainer", &kWideFindKey);
+    SGRWidePane *pane = [SGRWidePane fit:page songs:!list ? @[] : findBar ? @[list, findBar] : @[list] list:list];
+    SGRPlaylistWideMargins(list);
+    return pane;
 }
 
 static void applyHeader(UIView *layout) {
@@ -1179,6 +1201,8 @@ static void applyHeader(UIView *layout) {
     if (!block) { applyToolbar(headerRoot, headerVC); return; }
 
     UIView *plane = applyBackground(layout);
+    UIView *page = SGRPlaylistPageOf(headerRoot);
+    SGRWidePane *pane = applyWide(headerRoot, page);
     SGRForgetSideways(headerRoot, ^{
         objc_setAssociatedObject(plane, &kRestPlaneKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(block, &kBlockHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1187,8 +1211,9 @@ static void applyHeader(UIView *layout) {
     });
     applyScrims(headerRoot);
     SGRHeaderInfo *info = applyInfo(block, headerRoot, headerVC);
+    [pane layOut:info];
     applyToolbar(headerRoot, headerVC);
-    fadeUnderBar(info, SGRPlaylistPageOf(headerRoot));
+    fadeUnderBar(info, page);
 
     // How far the page is pulled down past the top: the plane grows by that much and the block moves with it,
     // so nothing is measured then. Rest is the smallest the plane has been.
@@ -1215,7 +1240,6 @@ static void applyHeader(UIView *layout) {
         stretch = list ? SGRPlaylistLikedPull(list, 0) : 0;
         scrolled = scrolledFrom(list, 0);
     } else if (drawn) {
-        UIView *page = SGRPlaylistPageOf(headerRoot);
         list = (UIScrollView *)SGRFindByIdentifier(page, SGRPlaylistListIdentifier, &kListKey);
         UIView *bar = SGRFindByIdentifier(page, @"_topAccessoryViewContainer", &kAccessoryKey);
         SGRPlaylistLikedFit(layout, list, bar);
@@ -1288,7 +1312,18 @@ static UIView *layoutIn(UIView *root) {
     %orig;
     UIView *button = (UIView *)self;
     if (button.layer.hidden || ![button.accessibilityIdentifier isEqualToString:@"header-play-button"]) return;
-    if (SGRPlaylistHeaderOf(button)) conceal(button);
+    if (SGRPlaylistHeaderOf(button)) {
+        conceal(button);
+        return;
+    }
+    // Spotify 9.2 puts another in UIKit's bar once the header has folded away, over the pinned ⋯.
+    BOOL playlist = NO;
+    for (UIView *v = button.superview; v && ![v isKindOfClass:UINavigationBar.class]; v = v.superview) {
+        if (strstr(object_getClassName(v), "PLPlaylistEntityModel")) playlist = YES;
+        if (!playlist || !SGClassNamed(v.class, @"ItemWrapperView")) continue;
+        conceal(v);
+        return;
+    }
 }
 %end
 

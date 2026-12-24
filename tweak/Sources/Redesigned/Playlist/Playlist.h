@@ -138,3 +138,5 @@ void SGRPlaylistArtistListed(UITableView *list);
 // PlaylistHeader.x. The list of a page with a drawn cover was scrolled, and the cover follows; `bar` is the height of the
 // find bar over the header, 0 where there is none. Does nothing for a list whose page has no such cover.
 void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar);
+// PlaylistWide.x. The margins of the page's list beside the pane of two columns, or Spotify's own back on one.
+void SGRPlaylistWideMargins(UIScrollView *list);

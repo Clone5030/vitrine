@@ -626,6 +626,9 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
     // Clear of an iPhone Duo's side with the clock, the back button and the tabs. Nothing is kept free at the top there.
     UIEdgeInsets sides = sideways ? UIEdgeInsetsZero : inSheet(page) ? page.safeAreaInsets : SGRSideInsets(page);
     BOOL oneSided = fabs(sides.left - sides.right) >= 1;
+    // Right to left the back button is at the right, so ⋯ is at the left.
+    BOOL back = leading;
+    if (page.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft) leading = !leading;
     CGFloat x = leading ? sides.left + edge + step : page.bounds.size.width - sides.right - edge - side - step;
     CGFloat y = sideways ? SGRSidewaysCornerTop : MAX(space.safeAreaInsets.top, oneSided ? kCornerSide : 0);
     if (window) {
@@ -638,7 +641,7 @@ static void placeInCorner(UIView *page, UIView *button, BOOL leading, NSUInteger
         BOOL displaced = SGBelowiOS26() && CGRectGetMinY(inWindow) > 1 && fabs(inWindow.size.width - page.bounds.size.width) > 0.5;
         if (!displaced) y = [page convertPoint:CGPointMake(0, y) fromView:nil].y;
         // An iPad's page column starts below the status bar: centred in the navigation bar, as Spotify's back button is.
-        BOOL settingsBack = leading && SGBelowiOS26() && [page.nextResponder isKindOfClass:SGPage.class];
+        BOOL settingsBack = back && SGBelowiOS26() && [page.nextResponder isKindOfClass:SGPage.class];
         if (y < 0 && !settingsBack) y = MAX(0, (page.safeAreaInsets.top - side) / 2);
     }
     // A page in a sheet (the Add songs sheet's Find) has no status bar over it: its bar is the sheet's own row,

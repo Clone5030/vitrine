@@ -195,24 +195,10 @@ UIEdgeInsets SGPageColumnSides(UIView *view) {
     return roomy(view) || oneSided(view) ? UIEdgeInsetsMake(0, safe.left, 0, safe.right) : UIEdgeInsetsZero;
 }
 
-// The right end of the fold that runs down `view`, with the clearance the system asks for, or 0. iOS 27.1's reserved
-// regions, called by name: the SDK that builds a release may be older. A flat fold is told too, so nothing moves as it bends.
-static CGFloat foldEnd(UIView *view) {
-    SEL regions = NSSelectorFromString(@"reservedRegionsOfKind:options:");
-    if (![view respondsToSelector:regions]) return 0;
-    id kind = ((id (*)(id, SEL))objc_msgSend)(NSClassFromString(@"UIViewReservedRegionKind"), NSSelectorFromString(@"divisionRegionKind"));
-    const NSUInteger includeInactive = 1;
-    for (id region in ((NSArray *(*)(id, SEL, id, NSUInteger))objc_msgSend)(view, regions, kind, includeInactive)) {
-        CGRect frame = [[region valueForKey:@"frame"] CGRectValue];
-        if (frame.size.height > frame.size.width) return CGRectGetMaxX(frame);
-    }
-    return 0;
-}
-
 BOOL SGPageBarSpan(UIView *host, UITableView *table, CGFloat widest, CGFloat *x, CGFloat *width) {
     if (!roomy(table) && !oneSided(table)) return NO;
     UIEdgeInsets margins = table.layoutMargins;
-    CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = foldEnd(host);
+    CGFloat left = margins.left, right = host.bounds.size.width - margins.right, fold = CGRectGetMaxX(SGFoldIn(host));
     if (fold > left && right - fold >= kLeastBar) left = fold;
     *width = MIN(right - left, widest);
     *x = left == fold ? left : (left + right - *width) / 2;

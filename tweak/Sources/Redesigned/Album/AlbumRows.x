@@ -57,11 +57,11 @@ static void clearSurface(UIView *view) {
 }
 
 // Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears
-// the page margin. `inset` is the room the track number takes at the leading edge, 0 without one.
-static void applyHairline(UIView *row, CGFloat inset) {
+// the page margin. As long as the cell is wide: the row in it takes a new width only after this pass. `inset` is the room the track number takes at the leading edge, 0 without one.
+static void applyHairline(UIView *row, UIView *cell, CGFloat inset) {
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     SGRLayoutHairline(row, &kLineKey, rtl ? SGRSideMargin : SGRSideMargin + inset,
-                      MAX(0, row.bounds.size.width - 2 * SGRSideMargin - inset));
+                      MAX(0, cell.bounds.size.width - 2 * SGRSideMargin - inset));
 }
 
 #pragma mark - the artist line
@@ -458,7 +458,7 @@ static void applyRow(UIView *cell, UIView *page) {
         [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
         inset = SGRAlbumPlaceLocalRow(row, title, subtitle);
     }
-    applyHairline(row, inset);
+    applyHairline(row, cell, inset);
     applyCredit(cell, row, page, inset);
     noteSize(row);
 }

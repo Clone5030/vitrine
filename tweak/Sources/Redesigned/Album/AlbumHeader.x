@@ -703,7 +703,8 @@ static UIImageView *coverImageIn(UIView *cover) {
 // `bottom` is taken from the header at rest, never from where it is mid scroll, and only ever grows: a header
 // still loading is shorter than it will end up, and once the cover and the artist are in it settles and the
 // picture does not change size again.
-static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
+// In two columns (`pane`) it is a square in the pane.
+static void applyHero(UIView *header, UIView *cover, CGFloat bottom, SGRWidePane *pane) {
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     if (!hero) {
         hero = [[SGRAlbumHero alloc] initWithFrame:CGRectZero];
@@ -714,10 +715,11 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
         // So only an album has a disc: a podcast, an episode and Local Files have no album id.
         if (hero.albumID && SGHidden(SGRKeyAlbumDisc)) [hero addDisc];
     }
-    if (hero.superview != header) [header insertSubview:hero atIndex:0];
-    else if (header.subviews.firstObject != hero) [header sendSubviewToBack:hero];
+    UIView *host = pane ?: header;
+    if (hero.superview != host) [host insertSubview:hero atIndex:0];
+    else if (host.subviews.firstObject != hero) [host sendSubviewToBack:hero];
 
-    hero.sidewaysFrame = SGRSidewaysCoverIn(header);
+    hero.sidewaysFrame = pane ? pane.cover : SGRSidewaysCoverIn(header);
     if (hero.sideways) {
         [hero followCover:coverImageIn(cover)];
         conceal(cover);
@@ -1156,31 +1158,75 @@ static NSString *metadataText(UIView *metadata) {
     return parts.count ? [parts componentsJoinedByString:@" "] : nil;
 }
 
-// The Kit's view over the whole header, its content on the header's bottom edge; Spotify's own column goes.
-static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist, NSString **album) {
+#pragma mark - two columns
+
+// What holds an album's songs to a column in the middle of their part: a layout guide's width.
+static NSLayoutConstraint *columnOf(UIView *page) {
+    static char kHeadingKey, kColumnKey;
+    UIView *host = SGRFindByIdentifier(page, @"Components.UI.TabsSection*", &kHeadingKey).superview;
+    if (!host) return nil;
+    NSLayoutConstraint *column = objc_getAssociatedObject(host, &kColumnKey);
+    if (column.active) return column;
+    for (NSLayoutConstraint *c in host.constraints) {
+        if ([c.firstItem isKindOfClass:UILayoutGuide.class] && c.firstAttribute == NSLayoutAttributeWidth && !c.secondItem
+            && c.constant == SGRHeaderColumn) column = c;
+    }
+    objc_setAssociatedObject(host, &kColumnKey, column, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return column;
+}
+
+// The pane of an album's page in two columns (SGRWide.h), or nil on one column. A podcast and Local Files keep one.
+static SGRWidePane *applyWide(UIView *page) {
+    static char kTabKey, kListKey, kBarKey;
+    BOOL had = [SGRWidePane on:page] != nil;
+    if (!had && !(SGRIsWide(page) && !SGRAlbumIsShow(page) && !SGRAlbumIsLocalFiles(page))) return nil;
+    UIView *songs = SGRFindByIdentifier(page, @"CreativeWorkPlatform.Tab", &kTabKey);
+    // Spotify's list over the header and the songs both, which moves the two as one.
+    UIScrollView *list = (UIScrollView *)SGRFindByIdentifier(page, @"PCFFTabLayoutViewController.overlayScrollView", &kListKey);
+    SGRWidePane *pane = [SGRWidePane fit:page songs:songs ? @[songs] : @[] list:list];
+    // Spotify took the low header off the page once it was scrolled away, and puts the high one on only with the next scroll.
+    if (had && !pane && list.contentOffset.y > 0) dispatch_async(dispatch_get_main_queue(), ^{
+        [page layoutIfNeeded];
+        list.contentOffset = CGPointMake(list.contentOffset.x, list.contentOffset.y - 1);
+        [page layoutIfNeeded];
+        list.contentOffset = CGPointMake(list.contentOffset.x, list.contentOffset.y + 1);
+    });
+    // Spotify's bar has a haze over the whole page, and before 9.2 the name.
+    UIView *bar = SGRFindByIdentifier(page, @"CreativeWorkPlatform.HeaderNavigationBar", &kBarKey);
+    if (bar && !pane == !!bar.layer.mask) {
+        bar.layer.mask = pane ? [CALayer layer] : nil;
+        bar.accessibilityElementsHidden = pane != nil;
+    }
+    return pane;
+}
+
+// The Kit's view over the whole header, its content on the header's bottom edge, or in the pane; Spotify's own column goes.
+static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane, NSString **artist, NSString **album) {
     SGRHeaderInfo *info = objc_getAssociatedObject(header, &kInfoKey);
     if (!info) {
         info = [[SGRHeaderInfo alloc] initWithFrame:CGRectZero];
         info.aboutLines = 0;   // cut to a line or two already, with "More" at its end
         objc_setAssociatedObject(header, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (info.superview != header) [header addSubview:info];
-    else if (header.subviews.lastObject != info) [header bringSubviewToFront:info];
+    UIView *host = pane ?: header;
+    if (info.superview != host) [host addSubview:info];
+    else if (host.subviews.lastObject != info) [host bringSubviewToFront:info];
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     UIView *drawn = objc_getAssociatedObject(header, &kDrawnHostKey);
     for (UIView *sub in header.subviews) {
         if (sub != info && sub != hero && sub != drawn) blank(sub);
     }
     BOOL sideways = SGRSideways(header);
-    info.leading = sideways;
-    setFrame(info, sideways ? CGRectOffset(SGRHeaderRoom(header), 0, -aboveHeader(listAbove(header), page)) : SGRHeaderRoom(header));
-    if (sideways) info.pinnedTop = 0;
+    info.leading = sideways || pane;
+    info.fillsRow = pane != nil;
+    if (!pane) setFrame(info, sideways ? CGRectOffset(SGRHeaderRoom(header), 0, -aboveHeader(listAbove(header), page)) : SGRHeaderRoom(header));
+    if (info.leading) info.pinnedTop = info.aboutRoom = 0;
 
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
     // Spotify's header grows and shrinks as its Play turns to Pause (issue #25), its title row does not. A podcast's text
     // goes by its cover (applyDrawnCover).
     BOOL show = SGRAlbumIsShow(page);
-    if (title.window && !show && !sideways) {
+    if (title.window && !show && !info.leading) {
         CGFloat top = [title convertRect:title.bounds toView:header].origin.y;
         if (fabs(top - info.pinnedTop) > 0.5) info.pinnedTop = top;
     }
@@ -1202,7 +1248,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, NSString **artist,
         info.aboutAction = about.note ? ^{ SGRAlbumShowNote(notePage); } : nil;
     }
     // Local Files and a podcast have their own margins on the column, and no note.
-    if (!show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1) applyNoteRoom(header, info);
+    if (!pane && !show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1) applyNoteRoom(header, info);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.
     // A podcast has none: with one, its rows are an album's (AlbumRows.x).
     SGRAlbumSetArtist(page, show ? nil : line);
@@ -1370,14 +1416,19 @@ static void applyHeader(UIView *header, UIView *page) {
     SGRAlbumHoldPage(page);
     applyWash(page);
     NSString *artist, *album;
+    SGRWidePane *pane = applyWide(page);
     SGRForgetSideways(header, ^{
         SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
         hero.square = CGRectZero;
         objc_setAssociatedObject(hero, &kHeroHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(header, &kHeaderHeightKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     });
-    holdHeight(header, SGRSideways(header) ? SGRSidewaysHeaderHeight() - aboveHeader(listAbove(header), page) : 0);
-    SGRHeaderInfo *info = applyInfo(header, page, &artist, &album);
+    // The first song's row has 8pt above it. Spotify fades its header over what there is of it below the bar, so there is a little.
+    holdHeight(header, pane ? MAX(SGRWideSongsTop(page) - 8, page.safeAreaInsets.top + 1)
+                     : SGRSideways(header) ? SGRSidewaysHeaderHeight() - aboveHeader(listAbove(header), page) : 0);
+    SGRHeaderInfo *info = applyInfo(header, page, pane, &artist, &album);
+    [pane layOut:info];
+    if (pane) [pane set:columnOf(page) to:page.bounds.size.width - pane.width];
 
     // The picture reaches to where the content's top is at rest, plus the title and the artist. The header at
     // rest is the tallest it has been, so the picture does not change size as the header loads or scrolls.
@@ -1386,7 +1437,7 @@ static void applyHeader(UIView *header, UIView *page) {
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:SGRHeaderRoom(header).size.width] + SGRHeaderInfoTitleRise;
     UIView *cover = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kCoverKey);
     if (cover && SGRAlbumIsShow(page)) applyShowCover(header, cover, info, page, bottom);
-    else if (cover) applyHero(header, cover, bottom);
+    else if (cover) applyHero(header, cover, bottom, pane);
     else if (SGRAlbumIsLocalFiles(page)) applyDrawnCover(header, info, bottom, SGRLocalFilesCover(), page);
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     [hero playMotionForArtist:artist album:album];

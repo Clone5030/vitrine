@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "SGRSideways.h"
+#import "SGRWide.h"
 #import "SGRHeaderInfo.h"
 #import "SGRTokens.h"
 #import <objc/runtime.h>
@@ -81,6 +82,8 @@ void SGRForgetSideways(UIView *header, void (^forget)(void)) {
     if (header.bounds.size.width < 1) return;
     // The text's width and not the header's: before the header has a window, a Duo's side is not known.
     CGFloat width = SGRHeaderRoom(header).size.width;
+    // And whether the page has two columns: a window made taller ends those at the same width.
+    for (UIView *up = header; up; up = up.superview) if ([SGRWidePane on:up]) width += 10000;
     NSNumber *was = objc_getAssociatedObject(header, &kWasKey), *now = @(width);
     if ([now isEqual:was]) return;
     objc_setAssociatedObject(header, &kWasKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

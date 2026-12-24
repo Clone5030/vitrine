@@ -52,3 +52,7 @@ BOOL SGIsFaintWhite(CGColorRef color);
 BOOL SGIsBaseSurface(CGColorRef color);
 // A painted, card-sized view: the now playing bar's card, for one.
 BOOL SGLooksLikeCard(UIView *view, CGColorRef color);
+
+// Where an iPhone Duo's fold runs down `view`, with the clearance the system asks for; zero where none does, as with the
+// device upright. A flat fold is told too, so nothing moves as it bends.
+CGRect SGFoldIn(UIView *view);

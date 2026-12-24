@@ -43,6 +43,7 @@
 #import "SGRHeaderInfo.h"
 #import "SGRStretchHero.h"
 #import "SGRSideways.h"
+#import "SGRWide.h"
 #import "SGRRestyle.h"
 #import "SGRChips.h"
 #import "SGRBridges.h"

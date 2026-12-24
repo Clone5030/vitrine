@@ -991,6 +991,13 @@ Redesigned:
                   the player opens too, since the app can turn twice under it. What a header measured of itself is dropped as a phone
                   turns back upright and as an iPad's page changes width (SGRForgetSideways). The sideways header follows a design by
                   the GitHub user michaelmelita1, from pull request 199
+                  Where an album's or a playlist's page is at least 700 pt wide and wider than tall (an iPad on its side, an iPhone Duo
+                  open on its side), it has two columns: the cover, the title and the buttons stay in a pane of ours, and the songs
+                  scroll beside it (Kit/SGRWide.h, which has the size rule, checked by harness/wide-pages). The songs' part is
+                  Spotify's own view with its leading constraint moved in, so Spotify lays the rows out at the narrower width: rows we
+                  resized ourselves have frozen the iPad. A Duo's fold (SGFoldIn in Core/SGViewTree.h) is the split. Podcasts, Local
+                  Files and the songs liked by one artist keep one column. Playlist/PlaylistWide.x keeps a playlist's header low
+                  and its list's margins right
                   Below iOS 26 every UIAlertController (alert or action sheet) comes up as Telegram's alert, a glass
                   card with 35pt corners and capsule buttons (SGRAlertScreen.m, swapped in at presentViewController by
                   SGRAlertHook.x); the system's alert is never shown, its handlers and text fields are used as they are.
