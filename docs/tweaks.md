@@ -1145,6 +1145,9 @@ Redesigned:
                   A pick finds its row in the sheet again by title and identifier, and shows Spotify's sheet if the row is
                   gone. A menu says that its options did not load when the sheet has no rows after 4 s.
                   Close dismisses the hidden sheet, and picks that open a Spotify sheet keep that presentation.
+                  On an iPad and an open iPhone Duo Spotify's sheets are popovers. UIKit presents a popover in the window of its
+                  source view, so a sheet that goes up in another window gets the ⋯ as its source there (the hook on
+                  NavigationUI_SheetImpl's TransitionController). On iPadOS 18 and older this is not done.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's

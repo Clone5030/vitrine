@@ -55,7 +55,7 @@ static NSString *const kPlainRowsKey = @"spotifyglass.redesign.player.menuPlainR
 // Sleep timer's item number (9.1.78), a submenu from the start.
 static NSString *const kSleepTimerItem = @"51";
 
-static char kAnchorKey, kFrontKey, kPlacedKey, kSessionKey, kLitKey;
+static char kAnchorKey, kFrontKey, kPlacedKey, kSessionKey, kLitKey, kMoreKey;
 static NSUInteger sg_dropdownMenuDepth;
 BOOL SGRDropdownMenuIsOpenedFromButtonIOS26(void) { return sg_dropdownMenuDepth > 0; }
 
@@ -240,10 +240,8 @@ static void hidePageSheet(UIViewController *controller) {
     container.userInteractionEnabled = NO;
 }
 
-static BOOL sessionHides(UIViewController *sheet);
-
 BOOL SGRSystemMenuHoldsIOS26(UIViewController *sheet) {
-    return (sg_pageSheet && sheet == sg_pageSheet) || sessionHides(sheet);
+    return sg_pageSheet && sheet == sg_pageSheet;
 }
 
 static NSString *pageMenuIdentifier(NSString *title) {
@@ -507,14 +505,14 @@ BOOL SGRSystemMenuShowsSheetIOS26(void) {
     return sg_host.windowLevel > UIWindowLevelNormal && sg_host.rootViewController.presentedViewController;
 }
 
-// Spotify's sheet, asked for and not shown. In a wide window UIKit takes it from the mod's window into Spotify's (simulator, iOS 27).
-static BOOL sessionHides(UIViewController *sheet) {
-    SGR26MenuSession *session = sg_hosted;
-    return session.presented && session.presented == sheet && !session.revealed;
+// `presented` is about to go up from another window than Spotify asked for, the mod's or back in Spotify's: `more`, the ⋯
+// of its menu, is what a popover comes from there (TransitionController's hook below).
+static void comesFrom(UIViewController *presented, UIView *more) {
+    objc_setAssociatedObject(presented, &kMoreKey, more, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void raiseHost(UIWindow *window) {
-    // There it would come up under the sideways player.
+    // A picked row's own page (song credits) can be up in Spotify's window, under the sideways player.
     if (window && window != sg_host) SGRPlayerShowLandscape(NO);
     if (!window || window != sg_host || sg_host.windowLevel >= UIWindowLevelNormal) return;
     // Over the landscape player (PlayerLandscape.x) too, which stays: Spotify takes this sheet down when the scene turns.
@@ -748,6 +746,7 @@ static void openAnchorMenu(SGR26MenuAnchor *anchor, BOOL (^up)(void)) {
     void (^present)(void) = ^{
         // A newer menu's sheet came while the one before this was going.
         if (sg_hosted != self) return;
+        comesFrom(presented, self.spotify);
         sg_redirecting = YES;
         [root presentViewController:presented animated:NO completion:^{
             if (completion) completion();
@@ -2298,6 +2297,7 @@ static void openWhenUp(SGR26MenuSession *session, UIViewController *sheet, int t
         if (!from.viewIfLoaded.window) from = self;
         SGLog(@"system menu: the row picked presents %@ from %@, which goes up from %@, hidden, read for the menu", controllersIn(presented),
               NSStringFromClass(self.class), NSStringFromClass(from.class));
+        comesFrom(presented, firing.spotify);
         sg_redirecting = YES;
         [from presentViewController:presented animated:NO completion:^{
             if (completion) completion();
@@ -2320,6 +2320,7 @@ static void openWhenUp(SGR26MenuSession *session, UIViewController *sheet, int t
         while (from.presentedViewController && !from.presentedViewController.isBeingDismissed) from = from.presentedViewController;
         if (from) {
             SGLog(@"system menu: %@ presented from Spotify's hidden sheet goes up from %@ instead", NSStringFromClass(presented.class), NSStringFromClass(from.class));
+            comesFrom(presented, hosted.spotify);
             sg_redirecting = YES;
             [from presentViewController:presented animated:animated completion:completion];
             sg_redirecting = NO;
@@ -2335,6 +2336,25 @@ static void openWhenUp(SGR26MenuSession *session, UIViewController *sheet, int t
         if (completion) completion();
         [session open];
     });
+}
+%end
+
+// In a wide window (an iPad, an open iPhone Duo) Spotify's sheets are popovers from the control touched, and UIKit presents a
+// popover in the window its source view is in, whichever controller it is asked of. One the mod puts up in another window
+// gets the menu's ⋯ as its source there. Without it the ⋯'s sheet went to Spotify's window, where the open menu had it
+// refused. Changed here, as UIKit asks for the controller: read any earlier, UIKit names the sheet itself as its presenter,
+// and one Spotify centers in its presenter would have none to be centered in.
+%hook _TtC22NavigationUI_SheetImpl20TransitionController
+- (UIPresentationController *)presentationControllerForPresentedViewController:(UIViewController *)presented presentingViewController:(UIViewController *)presenting sourceViewController:(UIViewController *)source {
+    UIPresentationController *controller = %orig;
+    UIView *more = objc_getAssociatedObject(presented, &kMoreKey);
+    UIWindow *window = source.viewIfLoaded.window;
+    if (!more || !window || ![controller isKindOfClass:UIPopoverPresentationController.class]) return controller;
+    UIPopoverPresentationController *popover = (UIPopoverPresentationController *)controller;
+    if (popover.sourceView.window == window) return controller;
+    popover.sourceView = window;
+    popover.sourceRect = [window convertRect:[more convertRect:more.bounds toView:nil] fromWindow:more.window];
+    return controller;
 }
 %end
 
@@ -2407,5 +2427,5 @@ static void watchPinnedMore(SGRMirrorButton *button) {
         }
         if (session && !session.revealed) [session hide];
     });
-    SGRequireClasses(@[kSheetClass]);
+    SGRequireClasses(@[kSheetClass, @"_TtC22NavigationUI_SheetImpl20TransitionController"]);
 }

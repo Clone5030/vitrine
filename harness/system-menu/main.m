@@ -301,8 +301,27 @@ static BOOL songRun(void) { return is(@"song") || is(@"songquick") || is(@"songn
 - (void)giveRows;
 @end
 
+// Spotify's own transitioning delegate under its class name, which makes its sheets popovers in a wide window (`popover`),
+// here on a phone too.
+@interface _TtC22NavigationUI_SheetImpl20TransitionController : NSObject <UIViewControllerTransitioningDelegate, UIPopoverPresentationControllerDelegate>
+@property (nonatomic, weak) UIView *more;
+@end
+@implementation _TtC22NavigationUI_SheetImpl20TransitionController
+- (UIPresentationController *)presentationControllerForPresentedViewController:(UIViewController *)presented presentingViewController:(UIViewController *)presenting sourceViewController:(UIViewController *)source {
+    UIPopoverPresentationController *popover = [[UIPopoverPresentationController alloc] initWithPresentedViewController:presented presentingViewController:presenting];
+    popover.sourceView = self.more;
+    popover.sourceRect = self.more.bounds;
+    popover.delegate = self;
+    return popover;
+}
+- (UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller traitCollection:(UITraitCollection *)traits {
+    return UIModalPresentationNone;
+}
+@end
+
 @interface SGHarnessPlayer : UIViewController
 @property (nonatomic, strong) UIButton *more, *arrow;
+@property (nonatomic, strong) _TtC22NavigationUI_SheetImpl20TransitionController *transition;
 @property (nonatomic, strong) UIView *header;
 @property (nonatomic) NSUInteger arrowTaps, frontDowns, frontUps, frontCancels;
 @property (nonatomic, weak) UINavigationController *sheet;
@@ -739,6 +758,12 @@ static void pick(NSString *title) {
         [self presentViewController:wrapper animated:YES completion:nil];
         return;
     }
+    if (is(@"popover")) {
+        navigation.modalPresentationStyle = UIModalPresentationCustom;
+        self.transition = [_TtC22NavigationUI_SheetImpl20TransitionController new];
+        self.transition.more = self.more;
+        navigation.transitioningDelegate = self.transition;
+    }
     [self presentViewController:navigation animated:YES completion:nil];
 }
 
@@ -916,7 +941,7 @@ static NSArray<NSString *> *quickTitles(void) {
 }
 
 - (void)run:(NSString *)run finish:(dispatch_block_t)finish {
-    if ([run isEqualToString:@"rows"] || [run isEqualToString:@"sort"] || [run isEqualToString:@"wrapped"]) {
+    if ([run isEqualToString:@"rows"] || [run isEqualToString:@"sort"] || [run isEqualToString:@"wrapped"] || [run isEqualToString:@"popover"]) {
         after(0.3, ^{
             pick(@"More");
             waitFor(^BOOL { return menuShows(@"Go to album"); }, 3, ^{

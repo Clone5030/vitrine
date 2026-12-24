@@ -86,3 +86,5 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
   `harness/player`'s `customize`.
 - `wrapped`: Spotify presents a controller of its own that puts the sheet in only as it appears
   (NavigationUI_SheetImpl.ContainerViewController on the phone); More and a pick work the same.
+- `popover`: Spotify's sheet is a popover from its ⋯, as on an iPad and an open iPhone Duo: UIKit presents it in the window of
+  its source, so it has to get one there in the mod's window, or the open menu has it refused; More and a pick work the same.
