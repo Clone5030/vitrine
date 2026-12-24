@@ -53,6 +53,7 @@ UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGS
 static NSMutableDictionary<NSString *, id> *sg_shown;
 static NSMutableArray<NSString *> *sg_askedAgain;
 void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) { sg_shown[track] = lines ?: NSNull.null; }
+NSString *SGKaraokeLinesTrack(NSString *track) { return track; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) {
     id lines = sg_shown[track];
     return lines == NSNull.null ? nil : lines;

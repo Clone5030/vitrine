@@ -51,6 +51,11 @@ come late, out of order, or not at all.
   lyrics, a smaller cover over the lyric preview, and must take its room back as a centered square the
   Kit also reports. The log ends with `cover checks: n of 5 right -- PASS` or `FAIL`.
   The fifth is large text, where the cover is smaller than its tilt view from its first pass.
+- `height` gives a music video's player, which Spotify makes only as high as its parts, twice with a song between, and
+  checks that it takes the screen's height each time. The log ends with `height checks: n of 3 right`, PASS or FAIL.
+- `video` is the player of a music video: no large cover, a small one before the title. Opening the lyrics must hide the
+  video's band and the small cover, with the 72 pt thumbnail and the title where a song's stand, and closing them must
+  bring both back. The log ends with `video checks: n of 4 right -- PASS` or `FAIL`.
 - `immersive` opens the lyrics and waits past the rest: everything but the lines fades and they grow up and down, or,
   with `HARNESS_KEEP_TITLE=1` (Hide controls at Keep the title), only the bottom stack under the title row (progress
   bar, buttons, volume row, footer) fades and they grow down. A touch where the buttons were lands on the lines, the

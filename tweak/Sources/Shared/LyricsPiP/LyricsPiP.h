@@ -12,8 +12,7 @@
 #define SGKeyLyricsPiPAuto @"spotifyglass.lyricsPiP.auto"
 
 // A menu's item that starts the window, or closes it while it is up. nil where there is nothing to start: a device
-// without Picture in Picture, lyrics not read in this launch, a song without timed lyrics, an ad, an episode, or a
-// video, which has the window for itself (Shared/Player/VideoPiP.x).
+// without Picture in Picture, lyrics not read in this launch, a song without timed lyrics, an ad or an episode.
 UIAction *SGLyricsPiPAction(void);
 // The lyrics on screen, kept weakly, the last one told being the one meant: with the switch on, leaving Spotify while
 // `lyrics` is in a window starts the window. Main thread.

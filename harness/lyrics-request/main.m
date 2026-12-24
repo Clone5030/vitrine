@@ -41,8 +41,11 @@ UIImage *SGNowPlayingCover(NSString *title, NSString **mark) { return nil; }   /
 @implementation SPTPlayerTrack {
 @public
     NSString *_title, *_name;
+    NSDictionary *_metadata;
 }
+- (NSDictionary *)metadata { return _metadata; }
 - (NSString *)trackTitle { return _name ?: _title; }
+- (NSString *)artistName { return @"Artist"; }
 - (id)URI { return [@"spotify:track:" stringByAppendingString:_title]; }
 @end
 
@@ -164,6 +167,7 @@ void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
     if (!sg_playing) sg_playing = [NSMutableArray array];
     [sg_playing addObject:track.trackTitle];
 }
+void SGLyricsNoteTrackNames(NSString *track, NSString *title, NSString *artist) {}
 // The sources are sure of "none" for the songs named so, until they let that go, and could not say for any other.
 static BOOL sg_noneLetGo;
 id SGLyricsKeptAnswer(NSString *track) { return !sg_noneLetGo && [track hasPrefix:@"surely none"] ? NSNull.null : nil; }
@@ -347,6 +351,54 @@ static void checkAskAll(void) {
     sg_noneLetGo = sg_spotifyHasNone = NO;
 }
 
+static void playVideo(NSString *name, NSString *length) {
+    SPTPlayerTrack *video = [SPTPlayerTrack new];
+    video->_title = name;
+    video->_metadata = @{@"media.type": @"video", @"duration": length, @"requested_uri": [@"spotify:track:" stringByAppendingString:name],
+                         @"audio_association": @"spotify:track:song"};
+    SPTPlayerState *state = [SPTPlayerState new];
+    state->_track = video;
+    sg_state = state;
+    sg_answer = nil;
+    [[SPTEsperantoPlayer new] state];
+    pass(0.3);
+}
+
+// A music video that nothing has lyrics for has its song's: with their times when the two are as long, without them when
+// they are not. Lines of the video's own stand over those.
+static void checkVideo(void) {
+    sg_spotifyHasNone = YES;
+    SPTPlayerTrack *audio = [SPTPlayerTrack new];
+    audio->_title = @"song";
+    audio->_metadata = @{@"media.type": @"audio", @"duration": @"200000"};
+    SGKaraokeRememberTrack(audio, @"song");
+    SGKaraokeKeepLines(@"song", song());
+    pass(0.1);
+    for (NSString *length in @[@"201000", @"217000"]) {
+        NSString *name = [@"video of " stringByAppendingString:length];
+        playVideo(name, length);
+        NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(name);
+        BOOL timed = SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;
+        check(lines.count == 40 && [SGKaraokeLinesTrack(name) isEqualToString:@"song"] && timed == [length isEqualToString:@"201000"] && lines == SGKaraokeLinesForTrack(name),
+              [NSString stringWithFormat:@"a %@ ms has the lines of its song of 200000 ms, %@", name, timed ? @"timed" : @"untimed"]);
+    }
+    NSArray<SGKaraokeLine *> *own = song();
+    SGKaraokeKeepLines(@"video of 217000", own);
+    pass(0.1);
+    check(SGKaraokeLinesForTrack(@"video of 217000") == own && [SGKaraokeLinesTrack(@"video of 217000") isEqualToString:@"video of 217000"], @"and its own once they come");
+    // Asked again, as after a change of the sources' order: the song's are asked for though the video plays.
+    SGKaraokeAskAllAgain(nil);
+    sg_answer = song();
+    until(^{ return (BOOL)(SGKaraokeLinesForTrack(@"song") != nil); });
+    check(SGKaraokeLinesForTrack(@"song") != nil, @"the song's lines are asked for again while its video plays");
+    // Spotify's own for a video have no times, and do not take the place of times that fit.
+    playVideo(@"video of 201000", @"201000");
+    SGKaraokeKeepLines(@"video of 201000", SGKaraokeStaticLines(@[@"la", @"la"]));
+    pass(0.1);
+    check(SGKaraokeLinesTiming(SGKaraokeLinesForTrack(@"video of 201000")) == SGKaraokeTimingLine, @"untimed lines of the video's own leave the song's timed ones");
+    sg_spotifyHasNone = NO;
+}
+
 int main(void) {
     @autoreleasepool {
         printf("%s\n", getenv("READER"));
@@ -406,6 +458,7 @@ int main(void) {
         check([SGKaraokeTrackFor(@"headers").trackTitle isEqualToString:@"another name"],
               @"a list's copy of the track playing does not take that name away");
         if (!again) checkUnsure();
+        if (!again) checkVideo();
         checkAskAll();
         checkOutputs();
     }

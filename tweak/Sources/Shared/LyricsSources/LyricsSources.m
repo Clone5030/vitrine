@@ -386,6 +386,7 @@ static SGLyricsQuery *queryFrom(NSString *trackID, SPTPlayerTrack *track) {
     id length = metadata[@"duration"];
     if ([album isKindOfClass:NSString.class]) query.album = album;
     if ([length respondsToSelector:@selector(integerValue)]) query.seconds = [length integerValue] / 1000;
+    query.video = [@"video" isEqual:metadata[@"media.type"]];
     return query;
 }
 
@@ -1088,7 +1089,8 @@ static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, S
         ask();
         return;
     }
-    walk.saveAs = cacheOrder();
+    // Lyrics saved for a video before its length was looked at can have the song's times (Musixmatch.m).
+    walk.saveAs = query.video ? [cacheOrder() stringByAppendingString:@"+video"] : cacheOrder();
     if (old) {
         walk.expired = old;
         ask();
@@ -1329,7 +1331,7 @@ NSString *SGLyricsTranslationLanguage(void) {
 
 NSString *SGLyricsCreditFor(NSString *trackID) {
     setUp();
-    return trackID ? [sg_credits objectForKey:trackID] : nil;
+    return trackID ? [sg_credits objectForKey:SGKaraokeLinesTrack(trackID)] : nil;
 }
 
 void SGLyricsSetCredit(NSString *trackID, NSString *name) {

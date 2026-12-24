@@ -48,6 +48,9 @@ static NSMutableSet<NSString *> *sg_askAfter;  // of those, the ones SGKaraokeAs
 static NSDictionary<NSString *, NSString *> *sg_spclientHeaders;
 static NSMutableArray<void (^)(NSDictionary<NSString *, NSString *> *)> *sg_headersWaiting;   // SGSpclientHeaders
 static __weak id sg_player;
+// The music video playing and the song it is of (noteVideo). Main queue.
+static NSString *sg_video, *sg_videoSong;
+static NSArray<SGKaraokeLine *> *sg_videoOwn, *sg_videoFrom, *sg_videoLines;   // its lines, the song's, and what it shows
 // Every track the player has reported, by id, so a source can name a track that is not the one
 // playing at the moment it is asked: a lyrics request routinely lands a beat before the player
 // moves on to its track. The last object seen is kept by pointer so the check on each call is free,
@@ -70,6 +73,7 @@ static NSString *trackInURL(NSURL *url) {
 // comes in, while each chunk of it came through here.
 static char kHeadersReadKey;
 static void askForPlaying(void);
+static BOOL linesShown(void);
 
 static void rememberHeaders(NSURLSession *session, NSURLSessionTask *task) {
     if (objc_getAssociatedObject(task, &kHeadersReadKey)) return;
@@ -182,6 +186,7 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"spotifyglass.karaoke
 // again now, though not from inside the look's end, which still has its answer to put away and may ask Spotify next.
 static void announce(NSString *track) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:track];
+    if ([track isEqualToString:sg_videoSong]) [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:sg_video];
     if (!track || ![sg_askAfter containsObject:track]) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         // Left noted while a look is out again (Spotify asked next for timing): its end announces once more.
@@ -196,7 +201,7 @@ static void announce(NSString *track) {
 }
 
 BOOL SGKaraokeLooking(NSString *trackID) {
-    return trackID && [sg_looking containsObject:trackID];
+    return trackID && ([sg_looking containsObject:trackID] || ([trackID isEqualToString:sg_video] && [sg_looking containsObject:sg_videoSong]));
 }
 
 // Main queue only. Past kKeptTracks the track used least recently goes, but never the track playing, the one up
@@ -246,8 +251,34 @@ static void completed(NSURLSessionTask *task, NSError *error) {
     if (lines) SGKaraokeKeepLines(track, lines);
 }
 
+static NSInteger lengthOf(NSString *trackID) {
+    return [SGKaraokeTrackFor(trackID).metadata[@"duration"] integerValue];
+}
+
+// Its own lines, but for the song's when it has none, or none with times where the song's times fit. The same array until
+// one of the two changes: a new one is what tells the lyrics view to look.
+static NSArray<SGKaraokeLine *> *videoLines(void) {
+    NSArray<SGKaraokeLine *> *own = sg_lyrics[sg_video], *song = sg_lyrics[sg_videoSong];
+    if (own != sg_videoOwn || song != sg_videoFrom) {
+        sg_videoOwn = own;
+        sg_videoFrom = song;
+        sg_videoLines = SGKaraokeVideoKeepsTimes(lengthOf(sg_video), lengthOf(sg_videoSong)) ? song : SGKaraokeLinesUntimed(song);
+        if (own && (!sg_videoLines || SGKaraokeLinesTiming(own) != SGKaraokeTimingNone || SGKaraokeLinesTiming(sg_videoLines) == SGKaraokeTimingNone)) sg_videoLines = own;
+        else if (song) SGLog(@"karaoke: the video %@ has %lu lines of its song %@, %@", sg_video, (unsigned long)sg_videoLines.count, sg_videoSong,
+                        sg_videoLines == song ? @"with their times" : @"without times");
+    }
+    return sg_videoLines;
+}
+
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) {
-    return trackID ? sg_lyrics[trackID] : nil;
+    if (!trackID) return nil;
+    return [trackID isEqualToString:sg_video] ? videoLines() : sg_lyrics[trackID];
+}
+
+NSString *SGKaraokeLinesTrack(NSString *trackID) {
+    if (![trackID isEqualToString:sg_video]) return trackID;
+    NSArray<SGKaraokeLine *> *lines = videoLines();
+    return lines && lines != sg_videoOwn ? sg_videoSong : trackID;
 }
 
 // Main queue only. The track stays asked for through the pause, so the readers asking on every tick
@@ -387,7 +418,7 @@ void SGKaraokeAskAgain(NSString *trackID) {
     [sg_asking removeObject:trackID];
     [sg_losses removeObjectForKey:trackID];
     [sg_pauses removeObjectForKey:trackID];
-    if ([trackID isEqualToString:SGKaraokePlayingTrack()]) SGKaraokeRequestLyrics(trackID);
+    if ([trackID isEqualToString:SGKaraokePlayingTrack()] || [trackID isEqualToString:sg_videoSong]) SGKaraokeRequestLyrics(trackID);
     announce(trackID);
 }
 
@@ -449,6 +480,7 @@ static void askSpotifyNext(NSString *trackID) {
 
 // Main queue only.
 void SGKaraokeRequestLyrics(NSString *trackID) {
+    if ([trackID isEqualToString:sg_video]) SGKaraokeRequestLyrics(sg_videoSong);
     if (!trackID || sg_lyrics[trackID] || [sg_requested containsObject:trackID]) return;
     NSNumber *nothingAt = sg_nothingAt[trackID];
     if (nothingAt && CACurrentMediaTime() - nothingAt.doubleValue < kNothingPause) return;
@@ -690,6 +722,33 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
     SGLyricsPrefetch(nextID);
 }
 
+// A music video is a track of its own, often one that no source has lyrics for. The song it was switched to from, or
+// else the one Spotify pairs it with, is asked for then.
+static NSString *songOfVideo(SPTPlayerTrack *track, NSString *trackID) {
+    NSDictionary<NSString *, NSString *> *metadata = track.metadata;
+    if (![@"video" isEqual:metadata[@"media.type"]]) return nil;
+    for (NSString *key in @[@"requested_uri", @"audio_association"]) {
+        NSString *uri = metadata[key];
+        if (![uri hasPrefix:@"spotify:track:"]) continue;
+        NSString *song = [uri substringFromIndex:@"spotify:track:".length];
+        if (![song isEqualToString:trackID]) return song;
+    }
+    return nil;
+}
+
+static void noteVideo(SPTPlayerTrack *track, NSString *trackID) {
+    NSString *song = songOfVideo(track, trackID), *title = track.trackTitle, *artist = track.artistName;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        sg_video = song ? trackID : nil;
+        sg_videoSong = song;
+        sg_videoOwn = sg_videoFrom = sg_videoLines = nil;
+        if (!song || !linesShown()) return;
+        SGLyricsNoteTrackNames(song, title, artist);
+        if (sg_lyrics[song]) announce(song);
+        else SGKaraokeRequestLyrics(song);
+    });
+}
+
 // A state the player reported or was asked for: a new track is remembered and its walk begun. From the
 // -state hook on any thread, and from the player's own reports on the main one. The same track comes under another
 // name and length when Spotify plays another recording than it had listed, a moment after it starts.
@@ -711,6 +770,7 @@ static void seen(SPTPlayerState *state) {
         SGLRUSetPlaying(trackID);
     }
     remember(track, trackID);
+    noteVideo(track, trackID);
     if (!renamed) prefetch(track, trackID, state);
     else if (sg_ownSources && !SGLocalFileIs(trackID)) SGLyricsPlaying(trackID, track);
 }

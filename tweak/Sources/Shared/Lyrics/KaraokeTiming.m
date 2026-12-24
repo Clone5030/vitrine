@@ -437,6 +437,18 @@ NSArray<SGKaraokeLine *> *SGKaraokeStaticLines(NSArray<NSString *> *texts) {
     return lines.count ? lines : nil;
 }
 
+NSArray<SGKaraokeLine *> *SGKaraokeLinesUntimed(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableArray<SGKaraokeLine *> *untimed = [NSMutableArray array];
+    for (SGKaraokeLine *line in lines) {
+        SGKaraokeLine *plain = SGKaraokeStaticLines(@[SGKaraokeLineText(line)]).firstObject;
+        if (!plain) continue;
+        plain.translation = line.translation;
+        plain.translationMade = line.translationMade;
+        [untimed addObject:plain];
+    }
+    return untimed.count ? untimed : nil;
+}
+
 SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines) {
     SGKaraokeTiming finest = SGKaraokeTimingNone;
     for (SGKaraokeLine *line in lines) finest = MIN(finest, line.timing);

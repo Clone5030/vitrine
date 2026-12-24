@@ -290,7 +290,10 @@ Shared:
                   its own under the same id 0.1 s after it starts; once they have stood for 0.5 s the lyrics are asked
                   for again under those (SGLyricsPlaying). Spotify's own page reads its lyrics once, so for a track that has
                   just begun its answer waits that 0.5 s (SGLyricsFetchForPage). The player's card-loading timeout flag is forced to its 5 s maximum while a
-                  source is on. In the redesign, with a translation language chosen, lines kept for the lyrics view with
+                  source is on. A music video is a track of its own with a length of its own. Spotify gives its lyrics without
+                  times and Musixmatch gives the song's, so Musixmatch's times are kept only when the two lengths are
+                  within 2 s; a video nothing has timed lyrics for shows its song's, by the same rule and without times when the
+                  player has not told the song's length (KaraokeSource.x). In the redesign, with a translation language chosen, lines kept for the lyrics view with
                   no translation of their own take Musixmatch's community translations (Musixmatch.m), whichever
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
                   lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
@@ -413,7 +416,7 @@ Shared:
     LyricsPiP/    the song's lyrics in the system's Picture in Picture window, over other apps, under either look
                   (LyricsPiP.h). Started and closed from the player's ⋯
                   (PlayerMenu.m, and a row in SpeedPitchMenu.x's block where the sheet itself shows), offered only for a
-                  song with timed lyrics and no video. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
+                  song with timed lyrics. Start by itself (spotifyglass.lyricsPiP.auto, off) starts it when
                   Spotify is left with the lyrics open: a window is held ready for that from the first play, through any
                   pause, with nothing running. However it was started, it closes when Spotify comes back to
                   the front. One started from the menu stays when Spotify was in front all along and only the phone was
@@ -428,8 +431,9 @@ Shared:
                   while the song is paused, has no timed lyrics, or the window is stowed away or the phone locked. Play
                   and pause go to Spotify's player, a turn of the main queue late: the close button says pause too, and the song
                   is to play on. A skip goes about as far as its button says, to the start of the
-                  line there. It touches neither the audio session nor the now playing info. A music video has the
-                  window first: it closes this one while Spotify is in front (SGPlayerVideoShowing, VideoPiP.x). An ad,
+                  line there. It touches neither the audio session nor the now playing info. A window that is up
+                  stays when the song is switched to its music video; none is held ready over a video, whose own window
+                  comes up as Spotify is left (SGPlayerVideoShowing, VideoPiP.x). An ad,
                   an episode, a song without lyrics and one without timing each say so. A song whose lyrics are not in and
                   not being looked for is asked for every 5 s while the window is seen and the song plays. What a line shows with it is the
                   lyrics' own setting; the Lyrics page's Lyrics in Picture in Picture page has the shape, background and
@@ -1288,7 +1292,10 @@ Redesigned:
                   for each cover, off the main thread. With Standard no hook of
                   LookPages.x is installed
     Lyrics/       the full screen lyrics page on glass with Apple Music style lyrics over it, always on (SGRKaraokeView,
-                  which the player shows in itself too, Player/PlayerLyrics.x, where with Hide the controls set to
+                  which the player shows in itself too, Player/PlayerLyrics.x; over a music video the small cover before
+                  the title grows into the thumbnail and the video fades out where it is, plays on unseen, and is back as
+                  the lyrics close; Player/PlayerCards.x makes that player as high as the screen, since Spotify makes it
+                  only as high as its parts for the cards to follow. In the player, with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
                   fades a few seconds after the last touch and the lines take the whole safe area until a tap where
                   the rest was or a scroll back; set

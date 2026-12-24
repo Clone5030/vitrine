@@ -40,6 +40,7 @@ NSURL *SGLyricsURL(NSString *base, NSDictionary<NSString *, NSString *> *query) 
     return url.URL;
 }
 // Musixmatch.m asks these of a local file, which no check here plays.
+SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) { return nil; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
 static id (^sg_answer)(NSURL *url, id body);

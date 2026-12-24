@@ -57,6 +57,7 @@ static NSString *text(NSArray<SGKaraokeLine *> *lines) {
     return [texts componentsJoinedByString:@"/"];
 }
 void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) { sg_view = text(lines); }
+NSString *SGKaraokeLinesTrack(NSString *track) { return track; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) { return nil; }
 void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) { sg_view = text(to); }
 void SGKaraokeAskSpotifyForTiming(NSString *track) {}

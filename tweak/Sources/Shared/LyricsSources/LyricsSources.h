@@ -76,6 +76,7 @@
 @property (nonatomic, copy) NSString *trackID;   // Spotify's base62 id
 @property (nonatomic, copy) NSString *title, *artist, *album;
 @property (nonatomic) NSInteger seconds;
+@property (nonatomic) BOOL video;   // a music video
 @end
 
 // The song a query is for as the log may name it.

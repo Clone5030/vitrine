@@ -255,6 +255,18 @@ static SGLyricsResult *withTrack(SGLyricsResult *lyrics, id track) {
     return result;
 }
 
+// Musixmatch answers for a music video with the song's lyrics, timed for the song.
+static void fitToVideo(NSString *trackID, SGLyricsResult *lyrics) {
+    SGLyricsQuery *query = SGLyricsQueryFor(trackID);
+    if (!lyrics.synced || !query.video || SGKaraokeVideoKeepsTimes(query.seconds * 1000, lyrics.seconds * 1000)) return;
+    SGLog(@"musixmatch: %@ is a video of %ld s and the lyrics are for %ld s, kept without times", trackID, (long)query.seconds, (long)lyrics.seconds);
+    lyrics.karaokeLines = SGKaraokeLinesUntimed(lyrics.karaokeLines);
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    for (NSUInteger i = 0; i < lyrics.texts.count; i++) [starts addObject:@0];
+    lyrics.starts = starts;
+    lyrics.synced = lyrics.wordTimed = NO;
+}
+
 static void ask(NSString *trackID, NSDictionary<NSString *, NSString *> *match, BOOL renewToken) {
     withToken(^(NSString *token) {
         if (!token) {
@@ -288,7 +300,9 @@ static void ask(NSString *trackID, NSDictionary<NSString *, NSString *> *match, 
                   : lyrics.wordTimed ? [NSString stringWithFormat:@"%lu word timed lines", (unsigned long)lyrics.karaokeLines.count]
                   : lyrics.synced ? [NSString stringWithFormat:@"%lu line timed lines", (unsigned long)lyrics.karaokeLines.count]
                   : [NSString stringWithFormat:@"%lu untimed lines", (unsigned long)lyrics.texts.count]);
-            finish(trackID, withTrack(lyrics, dig(calls, @"matcher.track.get/message/body/track")), YES);
+            lyrics = withTrack(lyrics, dig(calls, @"matcher.track.get/message/body/track"));
+            fitToVideo(trackID, lyrics);
+            finish(trackID, lyrics, YES);
         });
     });
 }

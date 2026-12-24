@@ -200,13 +200,23 @@ SGKaraokeLine *SGKaraokePieceLine(NSArray<SGKaraokePiece *> *pieces, NSInteger s
 NSArray<SGKaraokeLine *> *SGKaraokeEstimatedLines(NSArray<NSNumber *> *starts, NSArray<NSString *> *texts);
 // Lines with no time at all, for lyrics that come as plain text; a ♪ or empty text is dropped.
 NSArray<SGKaraokeLine *> *SGKaraokeStaticLines(NSArray<NSString *> *texts);
+// The lines without their times, for another recording of the song than the one they were timed for.
+NSArray<SGKaraokeLine *> *SGKaraokeLinesUntimed(NSArray<SGKaraokeLine *> *lines);
+// Whether a music video this long, in milliseconds, can go by the times of a recording that long. One with an intro or
+// another cut cannot, and Spotify's own lyrics for a video come without times.
+static inline BOOL SGKaraokeVideoKeepsTimes(NSInteger video, NSInteger recording) {
+    return video > 0 && recording > 0 && labs(video - recording) <= 2000;
+}
 // The finest timing any of the lines has; SGKaraokeTimingNone for none at all.
 SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines);
 // The lines in the order they start, lines starting together kept as they came; the array itself when
 // it is in order already, which it nearly always is.
 NSArray<SGKaraokeLine *> *SGKaraokeInTimeOrder(NSArray<SGKaraokeLine *> *lines);
 
-NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID);   // nil until the lyrics came
+// nil until the lyrics came. The music video playing has its song's when none came for the video.
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID);
+// The track those lines were found for: the video's song when they are its song's, else the track itself.
+NSString *SGKaraokeLinesTrack(NSString *trackID);
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines);
 // The words of `to` put in the track's kept lines for those of `from` (SGKaraokeLinesTakingWords), once whatever was
 // handed to SGKaraokeKeepLines before this is kept. Nothing when the lines kept are other ones.

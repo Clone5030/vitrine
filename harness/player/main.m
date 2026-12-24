@@ -217,6 +217,11 @@ static NSString *colorName(UIImage *image) {
 
 #pragma mark - Spotify's classes, by name
 
+// The player is the header of the list, and its cards are the cells (PlayerCards.x).
+@interface _TtC12Element_List21SupplementaryItemView : UIView @end
+@implementation _TtC12Element_List21SupplementaryItemView @end
+@interface _TtC12Element_List18CollectionViewCell : UICollectionViewCell @end
+@implementation _TtC12Element_List18CollectionViewCell @end
 @interface _TtC19NowPlaying_ViewImpl24NowPlayingViewController : UIViewController @end
 @implementation _TtC19NowPlaying_ViewImpl24NowPlayingViewController @end
 
@@ -661,7 +666,20 @@ static UIViewController *playerPage(void) {
     UIStackView *infoInner = (UIStackView *)box(infoRow, UIStackView.class, infoRow.bounds, nil);
     infoInner.alignment = UIStackViewAlignmentCenter;
     CGFloat titleWidth = infoInner.bounds.size.width - 12 - 60;
-    UIView *miniCover = box(infoInner, UIView.class, CGRectZero, nil);   // Spotify's own mini cover, unused
+    // Spotify's own small cover, which only a music video's player shows. The video has the band there and no cover does.
+    BOOL video = [scenario() isEqualToString:@"video"];
+    UIView *miniCover = box(infoInner, UIView.class, CGRectZero, nil);
+    if (video) {
+        UIView *smallTilt = box(miniCover, _TtC35CreativeWorkCommons_CoverArtTiltKit16CoverArtTiltView.class, CGRectMake(0, 0, 48, 48), nil);
+        UIImageView *smallCover = [[UIImageView alloc] initWithFrame:smallTilt.bounds];
+        smallCover.image = picture;
+        [smallTilt addSubview:smallCover];
+        layers.frame = band.frame;
+        covers.frame = layers.bounds;
+        covers.backgroundColor = UIColor.brownColor;
+        cell.hidden = YES;
+        chipLabel.text = @"  \u266B  Switch to audio";
+    }
     UIView *spacer = box(infoInner, UIView.class, CGRectZero, nil);
     UIView *titleElement = box(infoInner, UIView.class, CGRectMake(12, 0, titleWidth, 48), nil);
     UIView *titleContainer = box(titleElement, MockTrackInfo.class, titleElement.bounds, nil);
@@ -672,7 +690,7 @@ static UIViewController *playerPage(void) {
     badges.hidden = YES;
     marquee(titleContainer, env[@"HARNESS_BY"] ?: @"Canon", 16, [UIColor colorWithWhite:1 alpha:0.7], @"now-playing-subtitle-label");
     UIView *add = glyphButton(infoInner, CGRectMake(0, 0, 48, 48), @"star", @"Components.UI.AddToButton");
-    NSArray<NSArray *> *sizes = @[@[miniCover, @0, @0], @[spacer, @12, @0], @[titleElement, @-1, @48], @[add, @48, @48]];
+    NSArray<NSArray *> *sizes = @[@[miniCover, video ? @48 : @0, video ? @48 : @0], @[spacer, @12, @0], @[titleElement, @-1, @48], @[add, @48, @48]];
     for (NSArray *size in sizes) {
         [infoInner addArrangedSubview:size[0]];
         if ([size[1] doubleValue] >= 0) [[size[0] widthAnchor] constraintEqualToConstant:[size[1] doubleValue]].active = YES;
@@ -788,6 +806,8 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
+    else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
+    else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
     else for (NSNumber *at in @[@2, @6, @10]) {
@@ -1946,6 +1966,79 @@ static UIView *lyricsOverlay(UIView *host) {
         if ([NSStringFromClass(view.class) isEqualToString:@"SGRPlayerLyricsOverlay"]) return view;
     }
     return nil;
+}
+
+// The lyrics over a music video: its band and the small cover before the title go while they are up, the cover grown into
+// the thumbnail with the title beside it, and both are back once they close. Then opened while the video is still coming back.
+- (void)runVideoChecksWithCover:(UIView *)small title:(UIView *)title {
+    UIView *host = _host, *list = _covers;
+    CGRect before = [host convertRect:small.bounds fromView:small], band = [host convertRect:list.bounds fromView:list];
+    CGFloat titleAt = CGRectGetMinX([host convertRect:title.bounds fromView:title]);
+    void (^closed)(NSString *) = ^(NSString *step) {
+        CGFloat at = CGRectGetMinX([host convertRect:title.bounds fromView:title]);
+        [self expect:!lyricsOverlay(host) && list.alpha == 1 && small.alpha == 1 && at == titleAt step:step
+              detail:[NSString stringWithFormat:@"video %.2f, small cover %.2f, title at %.0f", list.alpha, small.alpha, at]];
+    };
+    void (^open)(NSString *) = ^(NSString *step) {
+        UIView *thumb = [lyricsOverlay(host) valueForKey:@"thumb"], *stage = [lyricsOverlay(host) valueForKey:@"stage"];
+        CGRect frame = [host convertRect:thumb.bounds fromView:thumb], lines = [host convertRect:stage.bounds fromView:stage];
+        CGFloat at = CGRectGetMinX([host convertRect:title.bounds fromView:title]);
+        BOOL placed = fabs(frame.size.width - 72) < 0.1 && fabs(frame.size.height - 72) < 0.1 && fabs(CGRectGetMinX(frame) - CGRectGetMinX(before)) < 0.6
+            && fabs(CGRectGetMinY(frame) - CGRectGetMinY(band) - 8) < 0.6;
+        [self expect:placed && at == CGRectGetMinX(before) + 72 + 11 && list.alpha == 0 && small.alpha == 0 && stage.alpha == 1 && CGRectGetMinY(lines) > CGRectGetMaxY(frame) step:step
+              detail:[NSString stringWithFormat:@"thumbnail %@, title at %.0f, lines %@, video %.2f, small cover %.2f", NSStringFromCGRect(frame), at,
+                      NSStringFromCGRect(lines), list.alpha, small.alpha]];
+    };
+    after(2, ^{ closed(@"closed"); SGRPlayerToggleLyrics(); });
+    after(4, ^{ open(@"open"); SGRPlayerToggleLyrics(); });
+    after(6, ^{ closed(@"closed again"); SGRPlayerToggleLyrics(); });
+    after(7, ^{ SGRPlayerToggleLyrics(); });
+    after(7.2, ^{ SGRPlayerToggleLyrics(); });
+    after(9, ^{
+        open(@"opened as it came back");
+        NSLog(@"[harness] video checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
+// A music video's player, made by Spotify as high as its parts, takes the screen's height each time one comes on: the
+// second time too, after a song in the same view, with new parts and constraints as Spotify makes them.
+- (void)runHeightChecks {
+    CGFloat width = 402, height = 874;
+    UIView *list = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, height)];
+    list.accessibilityIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
+    UIView *item = [[_TtC12Element_List21SupplementaryItemView alloc] initWithFrame:list.bounds], *host = [UIView new];
+    host.accessibilityIdentifier = @"SPTNowPlayingView";
+    [_host.window insertSubview:list atIndex:0];
+    [list addSubview:item];
+    [item addSubview:host];
+    host.frame = item.bounds;
+    host.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    for (NSString *step in @[@"a video", @"a song after it", @"a second video"]) {
+        BOOL video = [step hasSuffix:@"video"];
+        SGRHarnessSetTrack([@"spotify:track:" stringByAppendingString:[step stringByReplacingOccurrencesOfString:@" " withString:@""]], nil, YES);
+        for (UIView *old in host.subviews.copy) [old removeFromSuperview];
+        UIView *content = [UIView new];
+        UIStackView *units = [UIStackView new];
+        for (UIView *part in @[content, units]) {
+            part.translatesAutoresizingMaskIntoConstraints = NO;
+            [host addSubview:part];
+            [NSLayoutConstraint activateConstraints:@[[part.leadingAnchor constraintEqualToAnchor:host.leadingAnchor], [part.trailingAnchor constraintEqualToAnchor:host.trailingAnchor]]];
+        }
+        [NSLayoutConstraint activateConstraints:@[[content.topAnchor constraintEqualToAnchor:host.topAnchor constant:110], [units.heightAnchor constraintEqualToConstant:309]]];
+        if (video) {
+            NSLayoutConstraint *shape = [content.heightAnchor constraintEqualToAnchor:content.widthAnchor multiplier:9 / 16.0];
+            [NSLayoutConstraint activateConstraints:@[shape, [content.bottomAnchor constraintEqualToAnchor:units.topAnchor], [units.bottomAnchor constraintEqualToAnchor:host.bottomAnchor constant:-16]]];
+        } else {
+            [NSLayoutConstraint activateConstraints:@[[content.heightAnchor constraintEqualToConstant:394], [units.topAnchor constraintEqualToAnchor:content.bottomAnchor]]];
+        }
+        item.frame = CGRectMake(0, 0, width, video ? 661 : height);
+        [item setNeedsLayout];
+        [list layoutIfNeeded];
+        CGFloat top = CGRectGetMinY([list convertRect:units.bounds fromView:units]);
+        [self expect:item.bounds.size.height == height && fabs(top - 504) < 1 && fabs(content.bounds.size.height - 394) < 1 step:step
+              detail:[NSString stringWithFormat:@"player %.0f high, units at %.0f, content %.0f high", item.bounds.size.height, top, content.bounds.size.height]];
+    }
+    NSLog(@"[harness] height checks: %lu of %lu right -- %@", (unsigned long)(_checks - _failures), (unsigned long)_checks, _failures ? @"FAIL" : @"PASS");
 }
 
 // Whether a tap somewhere from `top` to `bottom`, in the player, would seek.

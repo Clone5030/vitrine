@@ -240,7 +240,8 @@ void SGKaraokeRequestLyrics(NSString *track) {
 }
 
 BOOL SGPlayerIsOpen(void) { return YES; }
-BOOL SGPlayerVideoShowing(void) { return NO; }
+static BOOL sg_video;
+BOOL SGPlayerVideoShowing(void) { return sg_video; }
 NSString *SGL(NSString *english) { return english; }
 void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {}
 
@@ -375,6 +376,29 @@ static void held(void) {
     check(!controller(), @"switched off, it goes");
 }
 
+// A song switched to its music video while its lyrics are in the window.
+static void video(void) {
+    printf("a music video\n");
+    play(@"song");
+    toggle(YES);
+    sg_video = YES;
+    report();
+    pass(0.3);
+    check(up(), @"the window stays as the video starts");
+    toggle(NO);
+    toggle(YES);
+    check(up(), @"and comes up over a video");
+    leave();
+    comeBack();
+    check(!up(), @"left for another app, it goes once Spotify is back");
+    hold(YES);
+    check(!controller(), @"none is held ready over a video");
+    sg_video = NO;
+    report();
+    check(controller() != nil, @"until the song is sound alone again");
+    hold(NO);
+}
+
 static void steps(void) {
     printf("steps of a word\n");
     sg_lyrics[@"song"] = song();
@@ -449,6 +473,7 @@ int main(int argc, const char **argv) {
         if (!part || [part isEqualToString:@"lyrics"]) lyrics();
         if (!part || [part isEqualToString:@"locks"]) locks();
         if (!part || [part isEqualToString:@"held"]) held();
+        if (!part || [part isEqualToString:@"video"]) video();
         if (!part || [part isEqualToString:@"steps"]) steps();
     }
     printf(failures ? "FAILED: %d\n" : "all passed\n", failures);

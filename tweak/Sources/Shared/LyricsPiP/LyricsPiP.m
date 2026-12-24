@@ -286,15 +286,10 @@ static UIWindow *spotifysWindow(void) {
 
 // With the switch on, a window is held ready while the player is open, as the system starts only one that is
 // there before Spotify leaves; it has one picture and no timer until then. It is made as the song plays and kept through
-// a pause, which only keeps the system from starting it: making one lays a picture out and blurs a cover. A video gets
-// the window: it closes this one while Spotify is in front. In the background it stays, since the video's own cannot
-// come up there any more.
+// a pause, which only keeps the system from starting it: making one lays a picture out and blurs a cover. None is held
+// ready over a video, whose own window comes up as Spotify is left (VideoPiP.x). One that is up stays.
 - (void)settle {
-    if (_asked || _up) {
-        if (!_behind && SGPlayerVideoShowing()) _up ? [_pip stopPictureInPicture] : [self end];
-        return;
-    }
-    if (_behind) return;
+    if (_asked || _up || _behind) return;
     BOOL waits = self.waits, paused = self.paused;
     if (waits && !_pip && !paused) [self prepare];
     if (!waits && _pip) [self end];
@@ -649,7 +644,7 @@ static SGLyricsPiPScene *message(NSString *title, NSString *artist, NSString *no
 
 UIAction *SGLyricsPiPAction(void) {
     SGLyricsPiP *pip = SGLyricsPiP.shared;
-    if (!pip->_up && (!AVPictureInPictureController.isPictureInPictureSupported || !SGKaraokeRuns() || !timedLines() || SGPlayerVideoShowing())) return nil;
+    if (!pip->_up && (!AVPictureInPictureController.isPictureInPictureSupported || !SGKaraokeRuns() || !timedLines())) return nil;
     return [UIAction actionWithTitle:pip->_up ? SGL(@"Close Picture in Picture") : SGL(@"Lyrics in Picture in Picture")
                                image:[UIImage systemImageNamed:pip->_up ? @"pip.exit" : @"pip.enter"] identifier:nil
                              handler:^(UIAction *action) { [pip toggle]; }];
