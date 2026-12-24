@@ -983,6 +983,8 @@ Shared:
     SongDNA/      Spotify's SongDNA flags forced on while Spoof Premium is on (SongDNA.x)
     Toasts/       Spotify's toast timer put in the run loop's common modes as well, so a toast goes when its time is
                   up while a finger holds the screen (ToastTimer.x)
+    RatingPrompt/ Spotify's own rate-the-app prompt never shown: its service is kept from starting the controller that
+                  asks (RatingPrompt.x)
     Lossless/     a local FLAC or ALAC file of the same recording played in place of Spotify's sound (SGLossless.h
                   lists its files); see Lossless below
     Pixie/        Pixie's functions that either look calls, found with dlsym as Pixie may not be in the IPA (the
