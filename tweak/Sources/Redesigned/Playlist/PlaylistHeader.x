@@ -437,15 +437,15 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
 // where the height kept on the block is forgotten while Spotify counts.
 @property (nonatomic) CGFloat width, blockHeight;
 @property (nonatomic, weak) UIView *block;
-// How far our text stands over that block, on whose bottom it sits: 9.1.90's has no room for a description, and the title
-// went up over the cover by it (simulator, 2026-12-24). Beside a disc only: Spotify places its own square from the block.
+// How far our text stands over that block, on whose bottom it sits: the block has no room for a description, and the title
+// went up over the cover by it (9.1.90 and 9.2.10, simulator, 2026-12-24).
 @property (nonatomic) CGFloat over;
 @end
 @implementation SGRSquareFit
 @end
 
 static CGFloat overBlock(UIView *headerRoot, CGFloat blockHeight) {
-    if (!discPicked() || SGRSideways(headerRoot) || SGRIsWide(SGRPlaylistPageOf(headerRoot))) return 0;
+    if (SGRSideways(headerRoot) || SGRIsWide(SGRPlaylistPageOf(headerRoot))) return 0;
     SGRHeaderInfo *info = objc_getAssociatedObject(headerRoot, &kInfoKey);
     CGFloat width = info.bounds.size.width;
     if (width < 1 || blockHeight <= 0) return 0;
@@ -466,11 +466,12 @@ static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
     static const CGFloat kSpotifyTop = 68, kSpotifyGap = 16;   // over the square, and from it to the block
     UIView *view = header.viewIfLoaded;
     UIView *cover = view ? SGRFindByIdentifier(view, @"Components.Header.UI.ArtworkImage", &kCoverKey) : nil;
-    NSLayoutConstraint *cap = nil;
+    NSLayoutConstraint *cap = nil, *pin = nil;
     UIView *under = nil;
     for (NSLayoutConstraint *c in cover.superview.constraints) {
         if (c.firstItem != cover || !c.secondItem) continue;
         if (c.firstAttribute == NSLayoutAttributeWidth && c.relation == NSLayoutRelationLessThanOrEqual) cap = c;
+        if (c.firstAttribute == NSLayoutAttributeTop && c.relation == NSLayoutRelationGreaterThanOrEqual) pin = c;
         if (c.firstAttribute == NSLayoutAttributeBottom && c.secondAttribute == NSLayoutAttributeTop) under = c.secondItem;
     }
     // Kept whatever comes of it, as squareMisfits asks for another -update by it: Spotify's first ones come before the cover
@@ -482,6 +483,14 @@ static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
     fit.over = overBlock(view, fit.blockHeight);
     objc_setAssociatedObject(header, &kSquareFitKey, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!cap || !under) return;
+    // Spotify's square stands on the block, and goes up by what our text has over that. By a transform, as Spotify itself
+    // writes the constraint between the two (9.1.90, 2026-12-24). The place where the square stops on a scroll and starts to
+    // shrink goes down by as much, which leaves it where it was on the screen.
+    CGAffineTransform up = CGAffineTransformMakeTranslation(0, -fit.over);
+    if (!CGAffineTransformEqualToTransform(cover.transform, up)) cover.transform = up;
+    NSNumber *stop = objc_getAssociatedObject(pin, &kOwnKey);
+    if (pin && !stop) objc_setAssociatedObject(pin, &kOwnKey, stop = @(pin.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (pin.constant != stop.doubleValue + fit.over) pin.constant = stop.doubleValue + fit.over;
     NSNumber *own = objc_getAssociatedObject(cap, &kOwnKey);
     if (!own) objc_setAssociatedObject(cap, &kOwnKey, own = @(cap.constant), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // Two limits that do not go by the page's width: one that did pushed a page still being put together wider, which moved it
