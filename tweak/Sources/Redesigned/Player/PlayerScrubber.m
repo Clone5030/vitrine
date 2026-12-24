@@ -2,6 +2,7 @@
 // this one looks and feels as that does: the bar grows under the finger, and the taps are the ones ControlHaptics.x
 // plays for it.
 #import "PlayerChip.h"
+#import "Core/SGLanguage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Haptics/Haptics.h"
 #import "PlayerChorus.h"
@@ -53,7 +54,7 @@ NSString *SGRPlayerTimeText(double seconds) {
     [self addSubview:_played];
     [self addSubview:_left];
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Track position";
+    self.accessibilityLabel = SGL(@"Track position");
     self.accessibilityTraits = UIAccessibilityTraitAdjustable;
     [self applyStyle];
     return self;

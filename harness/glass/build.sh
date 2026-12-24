@@ -8,7 +8,7 @@ rm -rf "$OUT"; mkdir -p "$OUT/GlassHarness.app"
 
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -fobjc-arc -g -O0 \
-    -I"$SRC" -isysroot "$SDK" -Wno-deprecated-declarations \
+    -I"$SRC" -isysroot "$SDK" -Wno-deprecated-declarations -DUIAccessibilityIsReduceTransparencyEnabled=SGRHarnessReduceTransparency \
     "$(dirname "$0")/main.m" "$(dirname "$0")/../scene.m" \
     "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRTokens.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m "$SRC"/Core/SGUIMode.m \

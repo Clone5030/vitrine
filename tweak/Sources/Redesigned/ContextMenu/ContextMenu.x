@@ -2263,7 +2263,8 @@ static void rememberPage(NSString *kind) {
         if (self.revealed) return;
         // The player's menu with no sheet yet: a pick asks for it and waits for its rows; with no pick, a sheet
         // still on its way goes as it comes.
-        if (self.direct && !presented) {
+        // Not a page's own menu: Spotify let go of its sheet for the page, which is what is up.
+        if (self.direct && !self->_page && !presented) {
             if (pick) pick();
             else self->_dropOnArrival = YES;
             return;
@@ -2450,6 +2451,12 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind) {
 UIControl *SGRSystemMenuFront(UIView *button) {
     if (!SGBelowiOS26()) return SGRSystemMenuFrontIOS26(button);
     return objc_getAssociatedObject(button, &kFrontKey);
+}
+
+void SGRSystemMenuRefresh(UIView *button) {
+    SGRMenuAnchor *front = objc_getAssociatedObject(button, &kFrontKey), *anchor = objc_getAssociatedObject(button, &kAnchorKey);
+    [front.session refreshMore];
+    [anchor.session refreshMore];
 }
 
 static SGRMenuAnchor *anchorIn(UIView *host) {

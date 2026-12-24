@@ -11,6 +11,12 @@ int main(void) {
     assert(SGRWideCardWidth(600, 700, 1366, 1024) == 600);  // never narrower than Spotify's
     assert(SGRWideCardWidth(375, 775, 951, 669) == 530);    // the Duo open on its side
     assert(SGRWideCardWidth(400, 669, 669, 951) == 0);
+    // Below iOS 26 the card over three tabs and Search ends where they do: 290 + 8 + 62.
+    for (int host = 320; host <= 480; ++host) {
+        double row = SGRTabPinnedSearchWidth(host, 62, 8, 290) + 70;
+        assert(SGRTabPinnedCardWidth(host, row) == row);
+    }
+    assert(SGRTabPinnedCardWidth(430, 262) == 360);   // two tabs and Search: as wide as on the reference
     puts("wide card: passed");
     return 0;
 }

@@ -535,7 +535,7 @@ static const CGFloat kEdgeClear = 0.004;
                                                name:UIApplicationWillResignActiveNotification object:nil];
 
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Volume";
+    self.accessibilityLabel = SGL(@"Volume");
     self.accessibilityTraits = UIAccessibilityTraitAdjustable;
     return self;
 }

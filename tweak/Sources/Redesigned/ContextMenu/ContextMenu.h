@@ -21,6 +21,10 @@ void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind);
 // The mod's button over `button`, which takes the ⋯'s touches once SGRSystemMenuWatch has been called; nil before.
 UIControl *SGRSystemMenuFront(UIView *button);
 
+// The menu open from `button` gets its items afresh, in place: a row that keeps the menu up has changed what they say.
+// Below iOS 26 only, where the menu is the mod's own; UIKit's is changed by -updateVisibleMenuWithBlock:.
+void SGRSystemMenuRefresh(UIView *button);
+
 // Whether `sheet` is the ⋯'s own or one a picked row presented, kept hidden while the menu reads it: it becomes a menu, or is
 // presented again to be seen.
 BOOL SGRSystemMenuHolds(UIViewController *sheet);

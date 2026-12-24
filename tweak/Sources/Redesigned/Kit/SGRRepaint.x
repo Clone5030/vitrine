@@ -224,12 +224,14 @@ enum { kInNowPlaying = 1, kInLyrics = 2, kInPage = 4 };
     if (color && CGColorGetAlpha(color) > 0 && delegateView && (nowPlaying || lyrics || playlist || album || artist || sheet) && !SGKeepsColor(delegateView)) {
         enum { kInSheet = 8 };
         NSUInteger inside = 0;
+        BOOL inPane = NO;   // the mod's own glass: a sheet keeps the body its pane is given (SGRThickenSheetGlass)
         for (UIView *v = delegateView; v && !(inside & kInNowPlaying); v = v.superview) {
             if ([v isKindOfClass:UIVisualEffectView.class]) break;
+            if (sheet && [v isKindOfClass:SGLegacyGlassView.class]) inPane = YES;
             if (v == nowPlaying) inside |= kInNowPlaying;
             if (v == lyrics) inside |= kInLyrics;
             if (v == playlist || v == album || v == artist) inside |= kInPage;
-            if (v == sheet) inside |= kInSheet;
+            if (v == sheet && !inPane) inside |= kInSheet;
         }
         if (inside & kInNowPlaying) {
             // Its size is judged when the bar picks its card: Spotify can paint a card before it sizes it.
@@ -297,7 +299,7 @@ static void watchSheetView(UIView *view, void (^pass)(UIView *view));
 // row already in the sheet goes through the layer hook above. A scroll costs one lookup per visible row.
 static void sweepSheet(UIView *view, int depth) {
     UIView *root = sgr_sheetChromeRoot;
-    if (!root || !view || depth > 16) return;
+    if (!root || !view || depth > 16 || [view isKindOfClass:SGLegacyGlassView.class]) return;
     if ([view isKindOfClass:UITableViewCell.class] || [view isKindOfClass:UICollectionViewCell.class]) {
         UIView *content = [view respondsToSelector:@selector(contentView)] ? [(id)view contentView] : view;
         NSNumber *held = @(view.subviews.count * 1000 + content.subviews.count);

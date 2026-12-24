@@ -3004,6 +3004,10 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     [self clearSourceTouch];
     if ([element isKindOfClass:UIMenu.class]) { [self pushMenu:(UIMenu *)element title:element.title]; return; }
     if (dropdownAttributes(element) & (UIMenuElementAttributesDisabled | UIMenuElementAttributesHidden)) return;
+    if (dropdownAttributes(element) & UIMenuElementAttributesKeepsMenuPresented) {
+        SGRDropdownPerformAction(element);
+        return;
+    }
     if (self.legacyMorph && self.liveRowsBuilder && self.liveRowsSourceMenu &&
         [element isKindOfClass:UIAction.class] && [((UIAction *)element).identifier isEqualToString:SGRDropdownDJBackAction]) {
         // Unlike a selection, Back closes only the hidden native picker.

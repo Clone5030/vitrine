@@ -8,7 +8,7 @@
 // put. The list typed into (AutocompleteSERPViewController) is the same class without the identifier, and its top rows
 // are suggestions, so it is left alone. The first row's cover is a UIImageView 48x48 deep in the cell
 // (Element_List.CollectionViewCell). A row whose cover has not loaded shows a grey 48x48 UIView instead, which says
-// nothing about the color: no image yet means wait, and the wash keeps what it had.
+// nothing about the color: no image yet means wait, and the wash keeps what it had until the last look (kLooksAgain).
 //
 // The list's layout pass finds item 0's cell and its cover (the cell for the index path, so a reused cell showing
 // another row is never mistaken for it) and asks the cover for its picture whenever that changes, which setting an image
@@ -139,6 +139,10 @@ static void refresh(UICollectionView *list, BOOL pass) {
             UICollectionView *strongList = weakList;
             if (strongList) refresh(strongList, NO);
         });
+    } else if (shown) {
+        // A top result with no picture: the color was the one's before it.
+        objc_setAssociatedObject(list, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        paint(list, nil);
     }
     if (!image || image == shown) return;
     objc_setAssociatedObject(list, &kShownKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

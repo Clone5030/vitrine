@@ -12,7 +12,11 @@
 // the nearest ancestor that gathers one. A shape inside the button is in the button's group, so the glyph can
 // be in its backdrop however the shape is ordered; a shape outside cannot be. The three columns are here to
 // show which of those actually happens.
+//
+// `-check 1` checks the glass below iOS 26 (SGLegacyGlass.m), whose layers later systems have too, prints PASS and FAIL
+// lines and quits with the number of failures.
 #import <UIKit/UIKit.h>
+#import "Core/SGLegacyGlass.h"
 #import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 
@@ -29,6 +33,56 @@ BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }
 BOOL SGRWatchLayout(UIView *view, void (^laidOut)(UIView *)) { return NO; }
 
 static const CGFloat kButton = 48;
+
+// build.sh renames UIKit's Reduce Transparency to this.
+static BOOL sg_reduceTransparency;
+BOOL SGRHarnessReduceTransparency(void) { return sg_reduceTransparency; }
+
+static int sg_failures;
+static void expect(BOOL ok, NSString *what) {
+    printf("%s %s\n", ok ? "PASS" : "FAIL", what.UTF8String);
+    if (!ok) sg_failures++;
+}
+
+static SGLegacyGlassView *legacyPane(UIView *page) {
+    SGLegacyGlassView *pane = [[SGLegacyGlassView alloc] initWithFrame:CGRectMake(40, 500, 300, 200)];
+    pane.cornerRadius = 30;
+    [page addSubview:pane];
+    [pane layoutIfNeeded];
+    return pane;
+}
+
+// Whether something opaque lies behind what the pane holds, over all of it.
+static BOOL solid(SGLegacyGlassView *pane) {
+    for (CALayer *layer in pane.layer.sublayers) {
+        if (!layer.hidden && layer.backgroundColor && CGColorGetAlpha(layer.backgroundColor) == 1 && CGRectEqualToRect(layer.frame, pane.bounds)) return YES;
+    }
+    return NO;
+}
+
+static void runChecks(UIView *page) {
+    SGLegacyGlassView *sheet = legacyPane(page);
+    SGRThickenSheetGlass(sheet, 30);
+    SGRThickenSheetGlass(sheet, 30);
+    NSArray<UIView *> *held = sheet.contentView.subviews;
+    expect(held.count == 2 && fabs(CGColorGetAlpha(held.firstObject.backgroundColor.CGColor) - 0.24) < 0.001 && held.lastObject.layer.borderWidth > 0,
+           @"a sheet's pane holds its body and, over it, its edge");
+    expect(!solid(sheet), @"a pane is glass while Reduce Transparency is off");
+    SGLegacyGlassView *lens = legacyPane(page);
+    lens.clear = YES;
+    sg_reduceTransparency = YES;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    expect(solid(sheet) && solid(legacyPane(page)), @"turned on, the pane there and a new one are solid");
+    expect(!solid(lens), @"a lens stays clear");
+    lens.clear = NO;
+    expect(solid(lens), @"and is solid once it is a pane again");
+    sg_reduceTransparency = NO;
+    [NSNotificationCenter.defaultCenter postNotificationName:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+    expect(!solid(sheet), @"turned off, the pane is glass again");
+    printf("%d failed\n", sg_failures);
+    fflush(stdout);
+    exit(sg_failures);
+}
 
 // Spotify's header button: a control with the glyph as a subview of its own, which is what a shape inside has
 // to sit behind (trees/clean/player/01.txt:103, id=now-playing-minimize-button 48x48).
@@ -98,6 +152,7 @@ static UIView *mockButton(NSString *symbol) {
 
     [self.window makeKeyAndVisible];
     [page layoutIfNeeded];
+    if ([NSUserDefaults.standardUserDefaults boolForKey:@"check"]) runChecks(page);
     return YES;
 }
 

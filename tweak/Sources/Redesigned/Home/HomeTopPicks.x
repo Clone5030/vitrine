@@ -563,7 +563,7 @@ UIControl *SGRHomeTopPicksShowAll(NSString **title) {
 
 #pragma mark - the large card
 
-static char kPartsKey, kCoverKey, kShownKey;
+static char kPartsKey, kCoverKey, kShownKey, kItemKey, kBareKey;
 CGFloat SGRHomeCardRadius = 16;
 
 @interface SGRLargeCardParts : NSObject
@@ -633,19 +633,45 @@ static BOOL isFirstCard(UIView *card) {
     return path && path.item == 0;
 }
 
+// How long a new item's cover may take before the color of the item before goes: until then the page would go black between.
+static const NSTimeInterval kCoverWait = 2;
+
 static void tintCard(UIView *card, UIImageView *cover) {
     SGRLargeCardParts *parts = objc_getAssociatedObject(card, &kPartsKey);
     UIImage *image = cover.image;
     if (!parts) return;
     SGRHomeFridayCardChanged(card, image);
+    // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
+    // rather than the card and the page going black between. A card reused for an item with no picture has another name:
+    // it shows Spotify's placeholder, on no color of the item before.
+    NSString *item = card.accessibilityLabel, *was = objc_getAssociatedObject(card, &kItemKey);
+    BOOL bare = !image && item != was && ![item isEqualToString:was];
+    if (image && item != was && ![item isEqualToString:was]) objc_setAssociatedObject(card, &kItemKey, item, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    UIView *holder = cover.superview;
+    if (holder.alpha != (bare ? 1 : 0)) holder.alpha = bare ? 1 : 0;
     if (!SGEnabled(SGRKeyHomeTopPicksColour)) {
         objc_setAssociatedObject(card, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         setColor(parts, nil, NO);
         if (isFirstCard(card)) SGRHomeSetPageTint(nil);
         return;
     }
-    // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
-    // rather than the card and the page going black between.
+    NSString *name = item ?: @"";
+    if (bare && objc_getAssociatedObject(card, &kShownKey) && ![name isEqualToString:objc_getAssociatedObject(card, &kBareKey)]) {
+        objc_setAssociatedObject(card, &kBareKey, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        __weak UIView *weakBare = card;
+        __weak UIImageView *weakCover = cover;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kCoverWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *late = weakBare;
+            if (!late || ![name isEqualToString:objc_getAssociatedObject(late, &kBareKey)]) return;
+            objc_setAssociatedObject(late, &kBareKey, nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+            SGRLargeCardParts *now = objc_getAssociatedObject(late, &kPartsKey);
+            if (!now || !weakCover || weakCover.image || ![(late.accessibilityLabel ?: @"") isEqualToString:name]) return;
+            objc_setAssociatedObject(late, &kShownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            now.tint = nil;
+            setColor(now, nil, YES);
+            if (isFirstCard(late)) SGRHomeSetPageTint(nil);
+        });
+    }
     if (!image) return;
     if (objc_getAssociatedObject(card, &kShownKey) == image) {
         // The page lost its color as the shelf was made large again (dropLarge), the card kept its own.
@@ -727,9 +753,8 @@ static BOOL styleLargeCard(UIView *card) {
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
     // The card's own corners round the cover's top; its bottom meets the footer square. Spotify's holder goes
-    // transparent as a whole: its image view's alpha is Spotify's to fade in as the image loads.
+    // transparent as a whole (tintCard): its image view's alpha is Spotify's to fade in as the image loads.
     if (parts.cover.layer.cornerRadius != 0) parts.cover.layer.cornerRadius = 0;
-    if (holder.alpha != 0) holder.alpha = 0;
     if (parts.cover.image != cover.image) parts.cover.image = cover.image;
 
     if (parts.surface.superview != card) [card insertSubview:parts.surface atIndex:0];

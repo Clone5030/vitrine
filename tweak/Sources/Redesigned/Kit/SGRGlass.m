@@ -595,7 +595,7 @@ void SGRClearSheetCellPaint(UIView *cell, UIView *root) {
 // (clearListPaint); its rows are otherwise left as every other list in the redesign leaves them
 // (SGRRestyle.h). Gives up well down rather than walk into a sheet this has never seen.
 static void stripSheetChrome(UIView *view, UIView *skip, CGFloat wide, int depth) {
-    if (!view || view == skip || depth > 14) return;
+    if (!view || view == skip || depth > 14 || [view isKindOfClass:SGLegacyGlassView.class]) return;
     clearFill(view);
     if ([view isKindOfClass:UIScrollView.class]) {
         for (UIView *sub in view.subviews) clearListPaint(sub, wide, 0);
@@ -636,8 +636,8 @@ void SGRThickenSheetGlass(UIView *glass, CGFloat cornerRadius) {
         rim.layer.cornerCurve = kCACornerCurveContinuous;
     }
     if (rim.layer.cornerRadius != cornerRadius) rim.layer.cornerRadius = cornerRadius;
-    if (body.superview == host && host.subviews.firstObject != body) [host sendSubviewToBack:body];
-    if (rim.superview == host && host.subviews.lastObject != rim) [host bringSubviewToFront:rim];
+    if (host.subviews.firstObject != body) [host insertSubview:body atIndex:0];
+    if (host.subviews.lastObject != rim) [host addSubview:rim];
 }
 
 void SGRDimSheetGlassTint(UIView *glass, UIColor *color) {

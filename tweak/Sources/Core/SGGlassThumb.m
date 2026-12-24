@@ -435,11 +435,13 @@ static const CGFloat kPullShare = 0.3, kMaxPull = 14, kPullStretch = 0.25;
 - (BOOL)canBePrevented:(UIGestureRecognizer *)other { return NO; }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)a shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)b { return YES; }
 
-// The thumb's middle at the two ends of its travel, in the slider.
+// The thumb's middle at the left and the right end of its travel, in the slider. Right to left the lowest value is right.
 static void travelOf(UISlider *slider, CGFloat *lo, CGFloat *hi) {
     CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds];
-    *lo = CGRectGetMidX([slider thumbRectForBounds:bounds trackRect:track value:slider.minimumValue]);
-    *hi = CGRectGetMidX([slider thumbRectForBounds:bounds trackRect:track value:slider.maximumValue]);
+    CGFloat least = CGRectGetMidX([slider thumbRectForBounds:bounds trackRect:track value:slider.minimumValue]);
+    CGFloat most = CGRectGetMidX([slider thumbRectForBounds:bounds trackRect:track value:slider.maximumValue]);
+    *lo = MIN(least, most);
+    *hi = MAX(least, most);
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
@@ -702,6 +704,15 @@ static UIColor *surfaceOf(UISwitch *toggle) {
 
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if (!_touch || ![touches containsObject:_touch]) return;
+    // A finger moving diagonally can turn the drop before the page takes it: the scroll ends the press, as it ends UIKit's.
+    for (UIView *v = self.view.superview; v; v = v.superview) {
+        if (![v isKindOfClass:UIScrollView.class]) continue;
+        UIGestureRecognizerState pan = ((UIScrollView *)v).panGestureRecognizer.state;
+        if (pan == UIGestureRecognizerStateBegan || pan == UIGestureRecognizerStateChanged) {
+            [self finishTurning:NO];
+            return;
+        }
+    }
     CGFloat dx = [_touch locationInView:self.view].x - _startX;
     if (!_dragging && fabs(dx) < 3) {
         if (fabs([_touch locationInView:nil].y - _startY) > kScrollSlop) [self finishTurning:NO];

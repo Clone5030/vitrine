@@ -46,7 +46,8 @@ UIImage *SGPlaceholderArtwork(UIColor *tint) {
         UIRectFill(context.format.bounds);
     }];
 }
-SGPlayLog *SGListeningLog(void) { return nil; }
+SGPlayLog *sg_harnessLog;   // main.m's `gone` fills it
+SGPlayLog *SGListeningLog(void) { return sg_harnessLog; }
 SPTPlayerState *SGPlayerState(void) { return nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 BOOL SGRIsBarCompact(UIWindow *window) { return NO; }

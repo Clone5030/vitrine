@@ -29,6 +29,9 @@ static NSString *const kScroll = @"sg.marquee";
     _measuredWidth = -1;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    // The app going to the background drops layer animations; a layout pass starts them again.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
+                                               name:UIApplicationWillEnterForegroundNotification object:nil];
     return self;
 }
 

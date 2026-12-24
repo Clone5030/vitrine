@@ -343,6 +343,10 @@ static UIMenu *lyricsTimingItem(UIView *more, UIContextMenuInteraction *hold) {
     void (^change)(NSInteger) = ^(NSInteger ms) {
         if (![track isEqualToString:SGKaraokePlayingTrack()]) return;
         SGLyricsSetTrackOffsetMs(track, ms);
+        if (!held && SGBelowiOS26()) {
+            SGRSystemMenuRefresh(weakMore);
+            return;
+        }
         UIContextMenuInteraction *shown = held ? weakHold : SGRSystemMenuFront(weakMore).contextMenuInteraction;
         [shown updateVisibleMenuWithBlock:^UIMenu *(UIMenu *visible) {
             return [visible.identifier isEqualToString:kTimingMenu] ? lyricsTimingItem(weakMore, weakHold) ?: visible : visible;

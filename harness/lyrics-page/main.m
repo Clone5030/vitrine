@@ -115,9 +115,19 @@ static void runChecks(UIViewController *page) {
         [sheet dismissViewControllerAnimated:YES completion:nil];
         after(1.2, ^{
             expect(!page.presentedViewController && adjustSays(page, @"Custom"), @"the sheet closed after a slider, the row Adjust style says Custom");
-            printf("%d failed\n", sg_failures);
-            fflush(stdout);
-            exit(sg_failures);
+            // The lines scrolled by hand, then larger: the room under them follows.
+            UIScrollView *scroll = [preview valueForKey:@"scroll"];
+            [preview setValue:@YES forKey:@"browsing"];
+            CGFloat before = scroll.contentInset.top + scroll.contentInset.bottom;
+            [chips[1] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+            after(1, ^{
+                CGFloat room = scroll.contentInset.top + scroll.contentInset.bottom, last = [[[preview valueForKey:@"tops"] lastObject] doubleValue];
+                expect(room >= last && fabs(room - before) > 1,
+                       [NSString stringWithFormat:@"scrolled by hand, larger lines can still be scrolled to the last (room %.0f, was %.0f, the last line at %.0f)", room, before, last]);
+                printf("%d failed\n", sg_failures);
+                fflush(stdout);
+                exit(sg_failures);
+            });
         });
     });
 }

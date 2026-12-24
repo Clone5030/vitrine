@@ -1423,13 +1423,13 @@ static void placeText(UIView *page) {
     NSString *title = line;
     if (artists) {
         title = [line substringToIndex:line.length - artists.length - kBullet.length];
+    } else if (shown) {
+        artists = shown;   // the second way: a bullet in the first line is the title's own
     } else {
         NSRange bullet = [line rangeOfString:kBullet];
         if (bullet.location != NSNotFound) {
             title = [line substringToIndex:bullet.location];
             artists = [line substringFromIndex:NSMaxRange(bullet)];
-        } else {
-            artists = shown;
         }
     }
 

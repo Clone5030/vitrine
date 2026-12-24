@@ -45,7 +45,7 @@ static inline BOOL SGRIsBarAutoSplit(void) {
 
 static char kBarKey, kApartBarKey, kHostKey, kFadeKey, kSearchPillKey, kTabNameKey, kPlatterSubKey, kPlatterTouchedKey;
 // On a UITabBarItem: the names of the Encore icons its image and selectedImage were drawn from (see fillBar).
-static char kGlyphNamesKey, kAppleIconsKey, kOwnIconKey, kModeTagKey, kActiveTintKey;
+static char kGlyphNamesKey, kAppleIconsKey, kOwnIconKey, kModeTagKey, kActiveTintKey, kDrawnFromKey;
 // The glass row and inline slot in the window as the now playing card was last told of them (syncBar), CGRectNull for none.
 static CGRect sg_glassRow = {{INFINITY, INFINITY}, {0, 0}};
 static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
@@ -823,10 +823,13 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
         // outline icon gives image and its -active variant selectedImage, and a filled one, or one with no variant,
         // gives both, which is right for the state it is shown in. The item keeps the names it was drawn from, so it
         // is drawn again only when the view holds an icon outside them: a filled icon whose outline drew the item
-        // changes nothing. Tabs of the mod's own have no Encore icon and are drawn once.
+        // changes nothing. A tab of the mod's own has no such name: it gets a new icon view with each icon the user gives it
+        // (Navbar.x), so its item is known by the view it was drawn from.
         UIView *live = iconIn(sources[i]);
         id icon = live ? encoreIconOf(live) : nil;
         NSString *name = iconName(icon);
+        BOOL modsTab = SGClassIs(sources[i].class, @"SGRTabItemView");
+        BOOL newView = modsTab && live && live != objc_getAssociatedObject(item, &kDrawnFromKey);
         // An icon the user gave the tab wins over Spotify's glyph and the Apple-style switch, and is drawn again only when
         // it changes: Spotify's view keeps its own icon underneath.
         NSDictionary *own = !owns || owns[i] == NSNull.null ? nil : owns[i];
@@ -838,7 +841,7 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
         BOOL modeChanged = ![objc_getAssociatedObject(item, &kModeTagKey) isEqualToString:modeTag]
                         || (activeMinimized && ![objc_getAssociatedObject(item, &kActiveTintKey) isEqual:accent]);
         BOOL ownChanged = ![(objc_getAssociatedObject(item, &kOwnIconKey) ?: @"") isEqualToString:ownIcon];
-        BOOL spotifyChanged = !ownIcon.length && ((name && ![objc_getAssociatedObject(item, &kGlyphNamesKey) containsObject:name]) ||
+        BOOL spotifyChanged = !ownIcon.length && (newView || (name && ![objc_getAssociatedObject(item, &kGlyphNamesKey) containsObject:name]) ||
                                                   [objc_getAssociatedObject(item, &kAppleIconsKey) boolValue] != apple);
         if (!item.image || !item.selectedImage || modeChanged || ownChanged || spotifyChanged) {
             objc_setAssociatedObject(item, &kOwnIconKey, ownIcon, OBJC_ASSOCIATION_COPY_NONATOMIC);
@@ -889,12 +892,13 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
                 }
             }
             if (drew) {
+                if (modsTab && live) objc_setAssociatedObject(item, &kDrawnFromKey, live, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
                 objc_setAssociatedObject(item, &kModeTagKey, modeTag, OBJC_ASSOCIATION_COPY_NONATOMIC);
                 objc_setAssociatedObject(item, &kActiveTintKey, accent, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
             if (largeImage) item.largeContentSizeImage = largeImage;
         }
-        missing |= !item.image || !item.selectedImage;
+        missing |= !item.image || !item.selectedImage || (modsTab && !live);   // a new view has no size before its first layout
         NSString *itemTitle = titleOf(sources[i], own);
         if (itemTitle && ![item.accessibilityLabel isEqualToString:itemTitle]) item.accessibilityLabel = itemTitle;
         item.accessibilityHint = sg_minimized && bar == objc_getAssociatedObject(bar.stockBar, &kBarKey) ? SGL(@"Shows all tabs") : nil;

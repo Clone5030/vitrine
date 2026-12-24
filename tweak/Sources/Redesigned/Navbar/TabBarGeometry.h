@@ -82,6 +82,10 @@ static inline double SGRTabPinnedSearchWidth(double hostWidth, double searchSide
                                             double gap, double preferredWidth) {
     return fmax(0, fmin(preferredWidth, hostWidth - 42 - searchSide - gap));
 }
+// How wide the now playing card over that row is: as the row, and never under the 360pt of the reference's.
+static inline double SGRTabPinnedCardWidth(double hostWidth, double rowWidth) {
+    return fmax(0, fmin(hostWidth - 42, fmax(360, rowWidth)));
+}
 static inline double SGRTabPinnedThreeSlotWidth(double platterWidth) {
     return platterWidth > 8 ? (302.0 / 3.0) * fmin(1, (platterWidth - 8) / 282.0) : 0;
 }

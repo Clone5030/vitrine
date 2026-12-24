@@ -28,6 +28,7 @@
 // (the creator, and the length line, already in the app's language). Its buttons draw Spotify's glyphs and
 // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
 #import "Core/SGCore.h"
+#import "Core/SGEntities.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -360,8 +361,8 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     // hero only reads the picture for the field. A mix's picture is full bleed in Spotify's own layout, so it stays.
     if (!SGRFullBleedCovers() && [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"]) {
         hero.hidden = YES;
-        // Concealed while the page was on its side.
-        if (SGRAppTurns() && cover.layer.hidden) SGRReveal(cover);
+        // Concealed while the page was on its side or in two columns.
+        if (cover.layer.hidden) SGRReveal(cover);
         return;
     }
     conceal(cover);
@@ -483,13 +484,7 @@ static NSString *plainText(NSString *html) {
     if ([html isEqualToString:lastHTML]) return lastText;
     static NSRegularExpression *tags;
     if (!tags) tags = [NSRegularExpression regularExpressionWithPattern:@"<[^>]+>" options:0 error:NULL];
-    NSMutableString *text = [[tags stringByReplacingMatchesInString:html options:0 range:NSMakeRange(0, html.length)
-                                                       withTemplate:@""] mutableCopy];
-    NSDictionary<NSString *, NSString *> *entities = @{@"&amp;": @"&", @"&quot;": @"\"", @"&#x27;": @"'", @"&#39;": @"'",
-                                                       @"&lt;": @"<", @"&gt;": @">", @"&nbsp;": @" "};
-    for (NSString *entity in entities) {
-        [text replaceOccurrencesOfString:entity withString:entities[entity] options:0 range:NSMakeRange(0, text.length)];
-    }
+    NSString *text = SGDecodedEntities([tags stringByReplacingMatchesInString:html options:0 range:NSMakeRange(0, html.length) withTemplate:@""]);
     NSString *trimmed = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     lastHTML = [html copy];
     lastText = trimmed.length ? trimmed : nil;

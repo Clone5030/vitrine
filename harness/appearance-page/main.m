@@ -14,7 +14,8 @@
 // Actions: swatch=<n> (the redesign's nth accent circle tapped), open=<section>.<row> (the row's menu opened as a tap does), menu=<section>.<row>:<n> (its nth item
 // picked), select=<section>.<row> (a tap on the row), color=<hex> (the open picker moved there), confirm (its
 // checkmark), card=<section>.<row>:<n> (a picture row's nth card tapped), show=<section>.<row> (scrolled to it), info=<section>.<row> (the row's ⓘ tapped), pick=<0|1> (Off or On in what it opened), close (the sheet dismissed without it), import=<path,path> (those files handed to the font import as
-// Files would), dismiss (whatever is presented goes), dump (the stored keys and every row with what it reads).
+// Files would), dismiss (whatever is presented goes), gone (a font preview that is
+// freed before the listening log answers it), dump (the stored keys and every row with what it reads).
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
@@ -27,6 +28,9 @@
 #import "Redesigned/Kit/SGRAccentSwatches.h"
 #import "Shared/Fonts/Fonts.h"
 #import "App/SGFontPreview.h"
+#import "Shared/ListeningStats/SGPlayLog.h"
+
+extern SGPlayLog *sg_harnessLog;
 
 static void findViews(UIView *root, Class kind, NSMutableArray *found) {
     if ([root isKindOfClass:kind]) [found addObject:root];
@@ -209,6 +213,25 @@ static NSInteger hex(NSString *text) {
         [UIApplication.sharedApplication sendAction:close.action to:close.target from:close forEvent:nil];
     } else if ([verb isEqualToString:@"dismiss"]) {
         [self.nav dismissViewControllerAnimated:YES completion:nil];
+    } else if ([verb isEqualToString:@"gone"]) {
+        sg_harnessLog = [[SGPlayLog alloc] initWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"gone.log"]];
+        SGPlay *play = [SGPlay new];
+        play.end = 1700000000;
+        play.ms = 60000;
+        play.uri = @"spotify:track:gone";
+        play.title = @"A song";
+        play.artist = @"An artist";
+        [sg_harnessLog record:play];
+        __weak SGFontPreview *gone;
+        @autoreleasepool {
+            SGFontPreview *preview = [SGFontPreview new];
+            gone = preview;
+            [self.window addSubview:preview];
+            [preview removeFromSuperview];
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [sg_harnessLog read:^(NSArray<SGPlay *> *plays) { NSLog(@"[harness] the log of %lu answered, the preview is %@", (unsigned long)plays.count, gone ? @"still there" : @"gone"); }];
+        });
     } else if ([verb isEqualToString:@"import"]) {
         // After a tap on the card that adds a font, the delegate of the picker it opened, so the card reloads as it does there.
         UIDocumentPickerViewController *open = (UIDocumentPickerViewController *)self.nav.presentedViewController;

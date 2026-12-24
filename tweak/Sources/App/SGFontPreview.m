@@ -237,8 +237,8 @@ static NSString *artistsOf(SPTPlayerTrack *track, NSString *first) {
             for (SGPlay *play in plays) {
                 if (play.title.length && play.end > latest.end && ![play.uri isEqualToString:current.uri] && ![play.title isEqualToString:current.title]) latest = play;
             }
-            SGFontPreview *preview = weakSelf;
-            if (latest && [preview->_shownURI isEqualToString:current.uri]) [preview showSecond:[SGFontPreviewSong song:latest.uri title:latest.title artist:latest.artist]];
+            SGFontPreview *preview = weakSelf;   // nil once the page has closed, as below
+            if (preview && latest && [preview->_shownURI isEqualToString:current.uri]) [preview showSecond:[SGFontPreviewSong song:latest.uri title:latest.title artist:latest.artist]];
         }];
     });
 }
@@ -258,7 +258,7 @@ static NSString *artistsOf(SPTPlayerTrack *track, NSString *first) {
     __weak SGFontPreview *weakSelf = self;
     coverOf(song.uri, ^(UIImage *cover) {
         SGFontPreview *preview = weakSelf;
-        if (cover && [preview->_second.text isEqualToString:song.title]) preview->_secondCover.image = cover;
+        if (preview && cover && [preview->_second.text isEqualToString:song.title]) preview->_secondCover.image = cover;
     });
 }
 

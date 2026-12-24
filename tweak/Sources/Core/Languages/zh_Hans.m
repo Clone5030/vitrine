@@ -682,6 +682,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Low", "低",
     "LRCLIB", "LRCLIB",
     "Lyrics", "歌词",
+    "Transcript", "文字稿",
     "Lyrics for every track", "每首曲目的歌词",
     "Lyrics linked", "歌词已关联",
     "Lyrics on the large cover", "大封面上的歌词",

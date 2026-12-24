@@ -15,6 +15,7 @@
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Core/SGLanguage.h"
+#import "Shared/Lyrics/KaraokeLines.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGModPage.h"
 #import "Search.h"
@@ -82,11 +83,12 @@ static SGRSearchGhost *ghostOf(UITextView *field) {
 static NSString *placeGhost(UITextView *field) {
     if (!field) return nil;
     NSString *typed = field.text ?: @"";
-    // shortcut: left to right only, upgrade when a right-to-left user asks for it.
+    // shortcut: left to right only, the app and the text both; upgrade when a right-to-left user asks for it.
     // The suggestions are the page's: with its list gone they are an old search's.
     BOOL shown = field.isFirstResponder && !field.markedTextRange && sg_list.window &&
         field.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionLeftToRight;
     NSString *whole = shown ? completionOf(typed) : nil;
+    if (whole && SGKaraokeReadsRightToLeft(whole)) whole = nil;
     SGRSearchGhost *ghost = objc_getAssociatedObject(field, &kGhostKey);
     if (!whole) {
         if (!ghost.rest) return nil;

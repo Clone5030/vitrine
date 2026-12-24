@@ -176,7 +176,7 @@ static id<SPTPlayer> player(void) {
 }
 
 - (SGRGlyphButton *)button:(NSString *)symbol size:(CGFloat)size label:(NSString *)label in:(UIView *)host tap:(void (^)(SGRLandscapeLyricsController *screen))tap {
-    SGRGlyphButton *button = [SGRGlyphButton buttonWithSymbol:symbol pointSize:size title:label];
+    SGRGlyphButton *button = [SGRGlyphButton buttonWithSymbol:symbol pointSize:size title:SGL(label)];
     __weak SGRLandscapeLyricsController *weakSelf = self;
     button.onTap = ^{
         SGRLandscapeLyricsController *screen = weakSelf;
@@ -502,7 +502,7 @@ static id<SPTPlayer> player(void) {
         [self readButtonsLater];
     }
     [_play.glyph setSymbol:state.isPaused ? @"play.fill" : @"pause.fill" animated:YES];
-    _play.accessibilityLabel = _play.largeContentTitle = state.isPaused ? @"Play" : @"Pause";
+    _play.accessibilityLabel = _play.largeContentTitle = SGL(state.isPaused ? @"Play" : @"Pause");
     BOOL episode = [uri hasPrefix:@"spotify:episode:"];
     if (episode != _episode) {
         _episode = episode;
@@ -529,7 +529,7 @@ static id<SPTPlayer> player(void) {
 - (void)showJump:(SGRGlyphButton *)button symbol:(NSString *)symbol label:(NSString *)label {
     button.glyph.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:_episode ? kJumpSize : kSkipSize];
     [button.glyph setSymbol:symbol animated:NO];
-    button.accessibilityLabel = button.largeContentTitle = label;
+    button.accessibilityLabel = button.largeContentTitle = SGL(label);
     [button setNeedsLayout];
 }
 
@@ -668,6 +668,7 @@ static id<SPTPlayer> player(void) {
     UIView *view = self.view, *stage = _stage;
     if (lines) {
         if (!_lyrics) [self makeLyrics];
+        _lyrics.seeksBelow = _lyrics.seeksAbove = 0;   // closed on their own, they kept the limits of that
         // Out of the window while they are away, so their display link stops with them.
         [view insertSubview:stage aboveSubview:_controls];
         // In its place before it fades in, or it would grow into it.

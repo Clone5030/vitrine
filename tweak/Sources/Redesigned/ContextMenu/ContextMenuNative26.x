@@ -1840,8 +1840,9 @@ static void rememberPage(NSString *kind) {
         if (self.revealed) return;
         // The player's menu with no sheet yet: a pick asks for it and waits for its rows; with no pick, a sheet
         // still on its way goes as it comes.
+        // Not a page's own menu: Spotify let go of its sheet for the page, which is what is up.
         // A sheet that has come but waits for the one before it to go (adoptSheet) is still on its way too.
-        if (self.direct && (!presented || !self->_arrived)) {
+        if (self.direct && !self->_page && (!presented || !self->_arrived)) {
             if (pick) pick();
             else self->_dropOnArrival = YES;
             return;

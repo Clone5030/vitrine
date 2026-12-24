@@ -123,8 +123,9 @@ static void hairline(UIView *cell, UIView *thumb) {
     if (line.superlayer != cell.layer) [cell.layer addSublayer:line];
 
     CGFloat thickness = 1.0 / MAX(1, cell.window.screen.scale ?: UIScreen.mainScreen.scale);
-    CGFloat leading = CGRectGetMaxX(artwork) + kTextGap;
-    CGRect frame = CGRectMake(leading, size.height - thickness, MAX(0, size.width - leading), thickness);
+    BOOL rtl = cell.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat start = rtl ? 0 : CGRectGetMaxX(artwork) + kTextGap, end = rtl ? CGRectGetMinX(artwork) - kTextGap : size.width;
+    CGRect frame = CGRectMake(start, size.height - thickness, MAX(0, end - start), thickness);
     if (line.hidden || !CGRectEqualToRect(line.frame, frame)) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];

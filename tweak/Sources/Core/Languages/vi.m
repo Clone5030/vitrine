@@ -682,6 +682,7 @@ const char *const SGLanguage_vi[] = {
     "Low", "Thấp",
     "LRCLIB", "LRCLIB",
     "Lyrics", "Lời bài hát",
+    "Transcript", "Bản chép lời",
     "Lyrics for every track", "Lời bài hát cho mọi bài",
     "Lyrics linked", "Đã liên kết lời bài hát",
     "Lyrics on the large cover", "Lời bài hát trên ảnh bìa lớn",

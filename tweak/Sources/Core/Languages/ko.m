@@ -682,6 +682,7 @@ const char *const SGLanguage_ko[] = {
     "Low", "낮음",
     "LRCLIB", "LRCLIB",
     "Lyrics", "가사",
+    "Transcript", "스크립트",
     "Lyrics for every track", "모든 트랙의 가사",
     "Lyrics linked", "가사 연결됨",
     "Lyrics on the large cover", "큰 커버의 가사",

@@ -52,9 +52,14 @@ static void clearSurface(UIView *view) {
     if (color && SGIsBaseSurface(color.CGColor)) view.backgroundColor = UIColor.clearColor;
 }
 
-// As long as the cell is wide: the row in it takes a new width only after this pass.
+static BOOL readsRightToLeft(UIView *row) {
+    return row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+}
+
+// As long as the cell is wide: the row in it takes a new width only after this pass. `leading` is measured from the
+// row's leading edge.
 static void applyHairline(UIView *row, UIView *cell, CGFloat leading) {
-    SGRLayoutHairline(row, &kLineKey, leading, MAX(0, cell.bounds.size.width - leading - SGRSideMargin));
+    SGRLayoutHairline(row, &kLineKey, readsRightToLeft(row) ? SGRSideMargin : leading, MAX(0, cell.bounds.size.width - leading - SGRSideMargin));
 }
 
 // Where the artwork has no Encore.ImageView of its own (Track.Row): the holder the picture is drawn in, a private
@@ -97,7 +102,8 @@ static BOOL applyRow(UIView *cell) {
             art.clipsToBounds = YES;
         }
         CGRect frame = [row convertRect:art.bounds fromView:art];
-        if (frame.size.width > 0) leading = CGRectGetMaxX(frame) + kHairlineGap;
+        CGFloat end = readsRightToLeft(row) ? row.bounds.size.width - CGRectGetMinX(frame) : CGRectGetMaxX(frame);
+        if (frame.size.width > 0) leading = end + kHairlineGap;
     }
 
     UIView *subtitle = identified(row, @"Track.Row.Content.Subtitle", &kSubtitleKey);

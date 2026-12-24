@@ -388,16 +388,20 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     if (!number) {
         number = [UILabel new];
         number.isAccessibilityElement = NO;
+        // The row can shrink with no pass of its cell after it (rowResized), and the number stays in its middle.
+        number.autoresizingMask = UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(row, &kNumberKey, number, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    // The font and the column it gives, measured again only for another font of the title.
-    static CGFloat column;
+    // The font and the room a digit takes in it, measured again only for another font of the title.
+    static CGFloat digit;
     static UIFont *font;
     UIFont *digitsFont = SGRMonospacedDigitsFont(title.font);
     if (![font isEqual:digitsFont]) {
         font = digitsFont;
-        column = ceil([@"88" sizeWithAttributes:@{NSFontAttributeName: font}].width);
+        digit = [@"8" sizeWithAttributes:@{NSFontAttributeName: font}].width;
     }
+    // One column for the whole album: room for its last track's number, and for two digits in a short one.
+    CGFloat column = ceil(digit * MAX(2, @([list numberOfItemsInSection:path.section]).stringValue.length));
     number.font = font;
     number.textColor = SGRPageSecondary();
     NSMutableIndexSet *known = breaks(list, path.section, NO);
@@ -427,7 +431,7 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     CGFloat width = text.bounds.size.width, whole = (width - inset) / width, fade = kNumberGap / width;
     // Over and under the text too: a second line's letters reach past its box (SGRLabelRoom.x).
     CGRect shown = CGRectInset(text.bounds, 0, -SGRGrid);
-    if (CGRectEqualToRect(mask.frame, shown) && mask.startPoint.x == (rtl ? 1 : 0)) return inset;
+    if (CGRectEqualToRect(mask.frame, shown) && mask.startPoint.x == (rtl ? 1 : 0) && [mask.locations[1] isEqual:@(MAX(0, whole))]) return inset;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     mask.frame = shown;
@@ -526,6 +530,9 @@ static void layOutCellOf(UIView *view) {
 static void rowResized(UIView *row) {
     NSValue *was = objc_getAssociatedObject(row, &kRowSizeKey);
     if (!was || CGSizeEqualToSize(was.CGSizeValue, row.bounds.size)) return;
+    // The cell's pass does not always follow, as a disc's first rows come in: the line goes along at once.
+    CALayer *line = objc_getAssociatedObject(row, &kLineKey);
+    if (line) SGRLayoutHairline(row, &kLineKey, line.frame.origin.x, line.frame.size.width);
     layOutCellOf(row);
 }
 
