@@ -26,6 +26,7 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactHalloween = 1 << 18,
     SGDJFactBefore = 1 << 19,      // songs the listener played a lot, but not for months
     SGDJFactBest = 1 << 20,        // the best songs of a year in a genre
+    SGDJFactSaved = 1 << 21,       // the listener's Liked Songs
     SGDJFactGoesOn = 1 << 14,      // another set of what the listener asked for: of a request (SGDJFactAsked when its words are known), or of a kind
 };
 

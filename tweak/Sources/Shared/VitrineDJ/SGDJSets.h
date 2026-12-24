@@ -4,7 +4,7 @@
 
 typedef NS_ENUM(NSInteger, SGDJKind) {
     SGDJKindNow,        // daylist
-    SGDJKindFamiliar,   // On Repeat, Repeat Rewind, Your Top Songs, the most played songs of Listening stats
+    SGDJKindFamiliar,   // Liked Songs, On Repeat, Repeat Rewind, Your Top Songs, the most played songs of Listening stats
     SGDJKindNew,        // Discover Weekly, Release Radar
     SGDJKindMix,        // Daily Mixes, and the mood, genre, artist, decade and activity mixes
     SGDJKindPopular,    // Today's Top Hits, Mega Hit Mix, Top Tracks of 2026
@@ -22,6 +22,7 @@ typedef NS_ENUM(NSInteger, SGDJAbout) { SGDJAboutNothing, SGDJAboutDaily, SGDJAb
 
 extern NSString *const SGDJMostPlayed;   // the address of the source of the most played songs
 extern NSString *const SGDJThrowback;    // of the songs played a lot, but not for months
+extern NSString *const SGDJLiked;        // Spotify's own of the listener's Liked Songs
 extern NSString *const SGDJRequested;    // and of what the listener asked for in words
 extern NSString *const SGDJTasters;      // and of songs unlike each other, while the listener skips one after the other
 
@@ -91,6 +92,9 @@ NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *rec
 // As many of the picked `songs`, from the front, as come nearest to a length that chance draws: 14 to 20 minutes, or 30 to 40 for a set that the
 // listener `asked` for, within the numbers of songs above. `lengths` has the seconds of those that are known, and the others count as 3.5 minutes.
 NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void));
+// `most` of `songs` with the same distance between them, or all when there are no more: of thousands of Liked Songs, old and new ones.
+NSArray<NSString *> *SGDJSpread(NSArray<NSString *> *songs, NSUInteger most);
+NSArray<NSString *> *SGDJShuffled(NSArray<NSString *> *songs, double (^random)(void));
 // The songs of the lists taking turns, each list from its top, where Spotify puts what fits it best. Each song once.
 NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists);
 // The address of the radio of a song, artist or album.

@@ -31,6 +31,9 @@ static const Line kSet[] = {
     {SGDJFactBefore, @"Here are some songs you used to play a lot."},
     {SGDJFactBefore, @"Let's go back to songs you played a lot before."},
     {SGDJFactBefore, @"Do you remember these?"},
+    {SGDJFactSaved, @"Here are some of your Liked Songs."},
+    {SGDJFactSaved, @"You liked all of these."},
+    {SGDJFactSaved, @"Let's play some songs you liked."},
     {SGDJFactNew, @"Time for something new."},
     {SGDJFactNew, @"Here are some you may not have heard yet."},
     {SGDJFactNew, @"Let's find you something new."},
@@ -262,6 +265,7 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
     if (source.kind == SGDJKindFamiliar) facts |= SGDJFactKnown;
     if ([source.uri isEqualToString:SGDJMostPlayed]) facts |= SGDJFactMostPlayed;
     if ([source.uri isEqualToString:SGDJThrowback]) facts |= SGDJFactBefore;
+    if ([source.uri isEqualToString:SGDJLiked]) facts |= SGDJFactSaved;
     if (source.kind == SGDJKindNew) facts |= SGDJFactNew;
     if (source.kind == SGDJKindPopular) facts |= SGDJFactPopular;
     if (source.kind != SGDJKindMix && [source.uri hasPrefix:@"spotify:playlist:"] && source.name && !matches(source.name, @"\\bmix\\b")) {
@@ -297,6 +301,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
     if ([source.uri isEqualToString:SGDJTasters]) return @"Finding out what you're in the mood for";
     if ([source.uri isEqualToString:SGDJMostPlayed]) return @"Songs you played the most lately";
     if ([source.uri isEqualToString:SGDJThrowback]) return @"Songs you used to play a lot";
+    if ([source.uri isEqualToString:SGDJLiked]) return @"From your Liked Songs";
     if (source.name && !matches(source.name, @"\\bmix\\b")) names[@"playlist"] = source.name;
     BOOL listed = names[@"playlist"] != nil;
     NSString *topic = SGDJTopic(source.about, source.name);

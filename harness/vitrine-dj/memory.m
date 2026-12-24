@@ -27,6 +27,7 @@ static void reasons(void) {
     NSArray *cases = @[
         @[made(SGDJMostPlayed, SGDJKindFamiliar, SGDJAboutNothing, nil, nil), @NO, @"Songs you played the most lately"],
         @[made(SGDJThrowback, SGDJKindFamiliar, SGDJAboutNothing, nil, nil), @NO, @"Songs you used to play a lot"],
+        @[made(SGDJLiked, SGDJKindFamiliar, SGDJAboutNothing, nil, nil), @NO, @"From your Liked Songs"],
         @[made(@"r", SGDJKindRadio, SGDJAboutNothing, nil, @"Queen"), @NO, @"More like Queen"],
         @[made(@"r", SGDJKindRadio, SGDJAboutNothing, nil, @"{song}"), @NO, @"More like {song}"],
         @[made(@"r", SGDJKindRadio, SGDJAboutNothing, nil, nil), @NO, @"More like a song you know"],

@@ -3,6 +3,7 @@
 
 NSString *const SGDJMostPlayed = @"vitrine:most-played";
 NSString *const SGDJThrowback = @"vitrine:throwback";
+NSString *const SGDJLiked = @"spotify:collection:tracks";
 NSString *const SGDJRequested = @"vitrine:request";
 NSString *const SGDJTasters = @"vitrine:tasters";
 
@@ -205,6 +206,19 @@ NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString
         count = i + 1;
     }
     return [songs subarrayWithRange:NSMakeRange(0, count)];
+}
+
+NSArray<NSString *> *SGDJSpread(NSArray<NSString *> *songs, NSUInteger most) {
+    if (songs.count <= most) return songs;
+    NSMutableArray<NSString *> *some = [NSMutableArray array];
+    for (NSUInteger i = 0; i < most; i++) [some addObject:songs[i * songs.count / most]];
+    return some;
+}
+
+NSArray<NSString *> *SGDJShuffled(NSArray<NSString *> *songs, double (^random)(void)) {
+    NSMutableArray<NSString *> *left = [songs mutableCopy];
+    for (NSUInteger i = left.count; i > 1; i--) [left exchangeObjectAtIndex:i - 1 withObjectAtIndex:(NSUInteger)(random() * i)];
+    return left;
 }
 
 NSArray<NSString *> *SGDJTurns(NSArray<NSArray<NSString *> *> *lists) {

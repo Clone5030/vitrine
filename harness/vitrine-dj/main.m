@@ -416,6 +416,13 @@ int main(int argc, const char **argv) {
         for (int i = 0; i < 6; i++) [single_ addObjectsFromArray:@[titled(@"spotify:track:single", @"Hit", 400 + i), titled(@"spotify:track:gone", @"Gone", 400 + i)]];
         CHECK([SGDJThrowbacks(single_, single_, today, 50) isEqual:@[@"spotify:track:gone"]], "nor one that played lately under its name alone");
         CHECK(!SGDJThrowbacks(@[], @[], today, 50).count, "without plays there are none");
+        NSMutableArray *thousand = [NSMutableArray array];
+        for (int i = 0; i < 1000; i++) [thousand addObject:@(i).stringValue];
+        NSArray *spread = SGDJSpread(thousand, 300);
+        CHECK(spread.count == 300 && [spread[0] isEqual:@"0"] && [spread.lastObject intValue] > 990 && [NSSet setWithArray:spread].count == 300 && SGDJSpread(spread, 300) == spread, "300 of 1000 liked songs are old and new ones");
+        CHECK([[NSSet setWithArray:SGDJShuffled(thousand, ^{ return drand48(); })] isEqual:[NSSet setWithArray:thousand]] && ![SGDJShuffled(thousand, ^{ return drand48(); }) isEqual:thousand] && [SGDJShuffled(@[], first) isEqual:@[]] && SGDJShuffled(thousand, last).count == 1000, "in any order they are still all there");
+        SGDJSource *likes = [SGDJSource source:SGDJLiked kind:SGDJKindFamiliar];
+        CHECK(SGDJFactsOf(likes, NO, @"spotify:track:old", nil, 2026, [NSMutableDictionary dictionary]) == (SGDJFactKnown | SGDJFactSaved), "a set of Liked Songs says so");
         SGDJSource *throwback = [SGDJSource source:SGDJThrowback kind:SGDJKindFamiliar];
         SGDJFacts ofBefore = SGDJFactsOf(throwback, NO, @"spotify:track:old", nil, 2026, [NSMutableDictionary dictionary]);
         CHECK(ofBefore == (SGDJFactKnown | SGDJFactBefore), "a set of them says so");
@@ -678,6 +685,18 @@ int main(int argc, const char **argv) {
         CHECK(queued(@"queue Drake", @[thing(@"artist", @"Drake"), thing(@"track", @"Drake")]).heard == SGDJHeardArtist, "but the artist's when Spotify puts them first");
         CHECK(queued(@"queue songs like Rumours", @[thing(@"album", @"Rumours")]).heard == SGDJHeardLike, "songs like an album are not queued as the album is");
         CHECK(queued(@"queue Rumours", @[thing(@"track", @"Rumours of Rain"), thing(@"album", @"Rumours")]).heard == SGDJHeardAlbum && !queued(@"queue Hello", @[]), "an album is found, and nothing where nothing is");
+        NSDictionary *(^by)(NSString *, NSString *, NSString *) = ^(NSString *uri, NSString *name, NSString *artist) { return @{@"uri": uri, @"name": name, @"artists": @[artist]}; };
+        NSArray<SGDJFound *> *hellos = hearing(@{@"found": @[by(@"spotify:artist:h", @"Hello", @""), by(@"spotify:track:one", @"Hello", @"One"), by(@"spotify:album:two", @"Hello", @"Two"), by(@"spotify:track:other", @"Hello Again", @"Two"), by(@"spotify:track:two", @"Hello (feat. Three)", @"Two")]}, SGDJRead(@"queue Hello")).found;
+        NSString *(^firstOf)(NSString *) = ^(NSString *artist) { return [[SGDJPlayedFirst(hellos, @"hello", ^BOOL(SGDJFound *song) { return [song.artists containsObject:artist]; }) valueForKey:@"uri"] componentsJoinedByString:@" "]; };
+        CHECK([firstOf(@"Two") isEqualToString:@"spotify:artist:h spotify:track:two spotify:track:one spotify:album:two spotify:track:other"], "of two songs called Hello that of an artist the listener plays goes first: %s", firstOf(@"Two").UTF8String);
+        CHECK([firstOf(@"One") isEqualToString:firstOf(@"Nobody")] && [firstOf(@"One") hasPrefix:@"spotify:artist:h spotify:track:one"], "and Spotify's first one when none or that one is");
+        BOOL likes_ = YES;
+        for (NSString *ask in @[@"liked songs", @"play my liked songs", @"Shuffle my Liked Songs", @"my likes", @"some liked songs", @"queue some of my liked songs", @"songs from my liked songs", @"songs I've liked", @"play the songs I liked", @"my saved songs", @"my liked songs but no Drake"]) {
+            SGDJRequest *read = SGDJRead(ask);
+            if (!read.liked || read.words || read.title || read.kind) { likes_ = NO; printf("  \"%s\"\n", ask.UTF8String); }
+        }
+        CHECK(likes_ && SGDJRead(@"queue my likes").queue && [SGDJRead(@"my liked songs but no Drake").without isEqualToString:@"Drake"], "Liked Songs are known in more than one way of asking for them");
+        CHECK(!SGDJRead(@"songs I like").liked && !SGDJRead(@"Likes").liked && !SGDJRead(@"songs like Hello").liked && !SGDJRead(@"I Liked You").liked, "songs I like are any that they know, and a title is a title");
         NSArray *ten = songs(@"q", 10);
         SGDJChoice *wish = [SGDJChoice new];
         wish.heard = SGDJHeardArtist;

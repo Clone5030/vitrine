@@ -180,12 +180,17 @@ SGDJRequest *SGDJRead(NSString *text) {
     dispatch_once(&once, ^{
         kinds = @{@"^(?:some(?:thing)?|any(?:thing)?|discover)? ?(?:brand )?(?:new|fresh|different|unfamiliar)(?: (?:music|songs?|stuff|things?|artists?|releases?))?(?: for me)?$": @(SGDJKindNew),
                   @"^(?:discover|(?:something|songs|music) i (?:have ?nt|have not|dont|do not) (?:heard|know).*)$": @(SGDJKindNew),
-                  @"^(?:my (?:music|songs|favou?rites?(?: (?:songs|music))?|likes|top songs|usual)|(?:something|songs|music|stuff)(?: that)? (?:familiar|i (?:already )?(?:like|love|know)))$": @(SGDJKindFamiliar),
+                  @"^(?:my (?:music|songs|favou?rites?(?: (?:songs|music))?|top songs|usual)|(?:something|songs|music|stuff)(?: that)? (?:familiar|i (?:already )?(?:like|love|know)))$": @(SGDJKindFamiliar),
                   @"^(?:the )?(?:top|biggest|latest|current|popular|todays?)? ?(?:hits|charts?|popular)(?: (?:songs|music|right now|today))?$|^(?:whats|something|songs) (?:popular|trending)(?: right now)?$": @(SGDJKindPopular)};
         changes = @{@"slower": @"slow", @"faster": @"fast", @"calmer": @"calm", @"happier": @"happy", @"sadder": @"sad", @"louder": @"loud", @"softer": @"soft", @"heavier": @"heavy",
                     @"darker": @"dark", @"mellower": @"mellow", @"older": @"old", @"newer": @"new", @"angrier": @"angry", @"livelier": @"energetic", @"quieter": @"calm", @"chiller": @"chill"};
     });
     if (!plain.length || after(@"^(?:surprise me|(?:any|some)(?:thing|thing else)?|whatever|random|you (?:pick|choose|decide)|(?:(?:some|any|more|a|another) )?(?:music|songs?)|next)$", plain)) { request.words = request.title = nil; return request; }
+    if (after(@"^(?:shuffle )?(?:(?:some |something |songs |music )?(?:from |of |in )?(?:my |the )?(?:liked|saved) (?:songs|music|tracks)(?: playlist)?|my likes|(?:the |some )?(?:songs|music|tracks) i(?: ?ve| have)? liked)$", plain)) {
+        request.liked = YES;
+        request.words = request.title = nil;
+        return request;
+    }
     for (NSString *pattern in kinds) if (after(pattern, plain)) { request.kind = kinds[pattern]; request.title = nil; return request; }
 
     NSString *more = after(@"^(?:(?:something|anything|music|songs|a (?:bit|little)|even|much) )*(?:more )(?!like |than )(.+)$", plain) ?: after(@"^(?:(?:something|anything|music|songs|a (?:bit|little)|even|much) )*(\\S+er)$", plain);
@@ -335,6 +340,17 @@ static SGDJChoice *playlistChoice(NSString *text, NSArray<SGDJFound *> *found, N
     made.lists = [NSDictionary dictionaryWithObjects:[own valueForKey:@"name"] forKeys:[own valueForKey:@"uri"]];
     made.loose = best < 1;
     return made;
+}
+
+NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *title, BOOL (^plays)(SGDJFound *)) {
+    NSString *wanted = bare(title);
+    NSIndexSet *titled = [found indexesOfObjectsPassingTest:^BOOL(SGDJFound *one, NSUInteger i, BOOL *stop) { return isA(one, @"track") && [bare(SGLyricsBareTitle(one.name)) isEqualToString:wanted]; }];
+    NSUInteger known = [found indexOfObjectAtIndexes:titled options:0 passingTest:^BOOL(SGDJFound *one, NSUInteger i, BOOL *stop) { return plays(one); }];
+    if (known == NSNotFound || known == titled.firstIndex) return found;
+    NSMutableArray<SGDJFound *> *sorted = [found mutableCopy];
+    [sorted removeObjectAtIndex:known];
+    [sorted insertObject:found[known] atIndex:titled.firstIndex];
+    return sorted;
 }
 
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found) {

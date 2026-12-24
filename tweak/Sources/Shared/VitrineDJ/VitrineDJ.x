@@ -228,6 +228,7 @@ static void findSources(void (^done)(void)) {
         listsRead = now;
         sSources = [NSMutableArray array];
         addSource(kDaylist, SGDJKindNow, 1);
+        addSource(SGDJLiked, SGDJKindFamiliar, 2);
         addSource(@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", SGDJKindPopular, 1);   // Today's Top Hits
         addSource(@"spotify:playlist:37i9dQZF1DXbYM3nMM0oPk", SGDJKindPopular, 1);   // Mega Hit Mix
         dispatch_group_enter(group);
@@ -462,6 +463,7 @@ static void loadSongs(SGDJSource *source, void (^done)(void)) {
     if (source.tracks) { done(); return; }
     SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source.uri], ^(id json, NSInteger status) {
         NSArray *tracks = SGDJTracksIn(json);
+        if ([source.uri isEqualToString:SGDJLiked]) SGLog(@"vitrine dj: %lu liked songs, status %ld", (unsigned long)tracks.count, (long)status);
         if (tracks.count < SGDJSetMinimum) {
             SGLog(@"vitrine dj: nothing from %@", logged(source));
             if (json || status == 404) [sSources removeObject:source];
@@ -471,7 +473,7 @@ static void loadSongs(SGDJSource *source, void (^done)(void)) {
         }
         source.tracks = tracks;
         source.loaded = unixNow();
-        source.name = SGDJNameIn(json);
+        if (![source.uri isEqualToString:SGDJLiked]) source.name = SGDJNameIn(json);
         if (source.kind != SGDJKindRadio) { done(); return; }
         SGDJMatch(tracks, NO, ^(NSArray<NSString *> *nearest) {
             if (nearest) source.tracks = nearest;
@@ -481,10 +483,11 @@ static void loadSongs(SGDJSource *source, void (^done)(void)) {
     });
 }
 
+enum { kArtistsOf = 300 };   // songs of a source: Liked Songs can have thousands
 // Reads the artists of the source's songs, once. They stay nil when Spotify does not say them.
 static void readArtists(SGDJSource *source, void (^done)(void)) {
     if (source.artists || !source.tracks) { done(); return; }
-    SGSpotifyMetadata(SGMetadataRequest(source.tracks, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
+    SGSpotifyMetadata(SGMetadataRequest(SGDJSpread(source.tracks, kArtistsOf), @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
         NSMutableDictionary<NSString *, NSString *> *names = [NSMutableDictionary dictionary], *by = [NSMutableDictionary dictionary];
         NSMutableArray<NSString *> *artists = [NSMutableArray array];
         SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *track) {
@@ -912,16 +915,25 @@ static void playFound(SGDJChoice *choice, NSArray<NSString *> *songs, NSUInteger
                 details.count ? [details componentsJoinedByString:@" · "] : nil);
 }
 
+// The songs Spotify lists for `source`, for a request, nil when it did not answer. The listener's Liked Songs come in any order.
+static void askSongs(NSString *source, void (^answer)(NSArray<NSString *> *songs)) {
+    SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source], ^(id json, NSInteger status) {
+        NSArray<NSString *> *songs = json || status == 404 ? SGDJTracksIn(json) : nil;
+        answer([source isEqualToString:SGDJLiked] ? SGDJShuffled(songs, chance) : songs);
+    });
+}
+
 // Plays what `said` was understood as. A request for songs that Spotify does not list says so, and what plays goes on.
 static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
     each(choice.sources, ^(NSString *source, void (^answer)(id)) {
-        SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source], ^(id json, NSInteger status) { answer(SGDJTracksIn(json)); });
+        askSongs(source, answer);
     }, ^(NSArray<NSArray<NSString *> *> *lists) {
         if (start != sStart) return;
         NSArray<NSString *> *songs = SGDJTurns(lists);
         SGLog(@"vitrine dj: a request heard as %ld, %lu songs", (long)choice.heard, (unsigned long)songs.count);
         if (!songs.count) {
             if (sTried.count) nothingElse(said);
+            else if (choice.sources.count && !lists.count) notice(@"Vitrine DJ found no songs. Try again.");
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
             return;
         }
@@ -937,6 +949,23 @@ static void playChoice(SGDJChoice *choice, NSString *said, NSUInteger start) {
     });
 }
 
+// What a search for `title` found. Of songs with the same title, that of an artist the listener plays goes first, as far as the DJ knows their artists by now.
+static NSArray<SGDJFound *> *foundFor(NSString *title, NSData *answer) {
+    return SGDJPlayedFirst(SGDJFoundIn(answer), title, ^BOOL(SGDJFound *song) {
+        for (NSString *artist in song.artists) if ([sListened containsObject:artist]) return YES;
+        for (SGDJSource *source in sSources) if (source.kind == SGDJKindFamiliar && song.artist && [source.artists containsObject:song.artist]) return YES;
+        return NO;
+    });
+}
+
+static SGDJChoice *likedChoice(void) {
+    SGDJChoice *liked = [SGDJChoice new];
+    liked.heard = SGDJHeardLiked;
+    liked.name = SGL(@"Liked Songs");
+    liked.sources = @[SGDJLiked];
+    return liked;
+}
+
 // What Spotify's search has for `request`, nil when it could not be asked.
 static void hear(SGDJRequest *request, void (^done)(SGDJHearing *hearing)) {
     SGDJHearing *hearing = [SGDJHearing new];
@@ -944,7 +973,7 @@ static void hear(SGDJRequest *request, void (^done)(SGDJHearing *hearing)) {
     dispatch_group_t group = dispatch_group_create();
     dispatch_group_enter(group);
     SGSpotifySearch(request.artist ? @"artist" : @"artist,track,album,playlist", request.words, ^(NSData *answer) {
-        hearing.found = answer ? SGDJFoundIn(answer) : nil;
+        hearing.found = answer ? foundFor(request.words, answer) : nil;
         dispatch_group_leave(group);
     });
     if (!request.artist) {
@@ -1035,6 +1064,8 @@ static void start(SGDJRequest *request, NSString *said, NSUInteger number) {
         playChoice(like, said, number);
         return;
     }
+    if (request.liked || request.kind) sAsked = nil;   // "more upbeat" after it is not about the request before
+    if (request.liked) { playChoice(likedChoice(), said, number); return; }
     if (request.kind) {
         sKind = request.kind;
         sRequest = nil;
@@ -1083,6 +1114,7 @@ void SGDJAccountTurned(void) {
     whose = account ?: whose;
     SGDJLearningTurns();
     if (!another) return;
+    sSources = nil;   // its mixes, Liked Songs and artists
     sOn = nil;
     sAlone = 0;
     sGrows = nil;
@@ -1138,13 +1170,16 @@ static void addToQueue(NSArray<NSString *> *songs, NSString *name, NSString *acc
 static void queueChoice(SGDJChoice *choice, NSString *without, NSString *said, NSString *account) {
     NSString *playing = SGURIString(SGPlayerState().track.URI) ?: @"";   // its radio can have it
     each(choice.first ? @[] : choice.sources, ^(NSString *source, void (^answer)(id)) {
-        SGSpotifyJSON([@"context-resolve/v1/" stringByAppendingString:source], ^(id json, NSInteger status) { answer(SGDJTracksIn(json)); });
+        askSongs(source, answer);
     }, ^(NSArray<NSArray<NSString *> *> *lists) {
+        NSArray<NSString *> *all = SGDJTurns(lists);
+        if (choice.heard == SGDJHeardLiked) all = SGDJSpread(all, 50);   // they are all looked up below
         BOOL named = choice.first || choice.heard == SGDJHeardAlbum;
-        lookUp(named ? SGDJTurns(lists) : [shown(SGDJTurns(lists)) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", playing]], without, YES, NO, ^(NSArray<NSString *> *kept, NSDictionary *lengths, NSDictionary *sounds) {
+        lookUp(named ? all : [shown(all) filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@", playing]], without, YES, NO, ^(NSArray<NSString *> *kept, NSDictionary *lengths, NSDictionary *sounds) {
             if (gone(account)) return;
             NSArray<NSString *> *songs = SGDJSongsToQueue(choice, kept ?: @[], SGDJKept()[@"recent"] ?: @[]);
             if (songs.count) addToQueue(songs, choice.name, account);
+            else if (choice.sources.count && !choice.first && !lists.count) notice(@"Vitrine DJ found no songs. Try again.");
             else tell(filled(@"Nothing found for “%@”", said), SGL(@"Try an artist, a song, a mood or a genre."), @"exclamationmark.circle");
         });
     });
@@ -1193,6 +1228,7 @@ static void queueUp(SGDJRequest *request, NSString *said) {
         return;
     }
     void (^find)(NSString *) = ^(NSString *without) {
+        if (request.liked) { queueChoice(likedChoice(), without, said, account); return; }
         if (request.kind || !request.words) { queueKind(request.kind, without, 0, account); return; }
         hear(request, ^(SGDJHearing *hearing) {
             if (gone(account)) return;
@@ -1213,7 +1249,7 @@ static void queueUp(SGDJRequest *request, NSString *said) {
     if (!title) { go(); return; }
     SGSpotifySearch(@"artist,track,album,playlist", title, ^(NSData *answer) {
         if (gone(account)) return;
-        SGDJChoice *titled = SGDJTitled(title, SGDJFoundIn(answer));
+        SGDJChoice *titled = SGDJTitled(title, foundFor(title, answer));
         if (!titled) go();
         // The title of what is to play now, unless something newer was asked for.
         else if (request.orTitle) { if (number == sStart) SGVitrineDJStart(request.orTitle); }
@@ -1235,7 +1271,7 @@ void SGVitrineDJStart(NSString *said) {
     NSUInteger number = newStart();
     sSaid = said;
     SGDJVoiceWake();
-    if (!request.words && !request.title && !request.playing && !request.kind) {
+    if (!request.words && !request.title && !request.playing && !request.kind && !request.liked) {
         startOwn(number, sRequest || sKind);
         return;
     }
@@ -1257,14 +1293,14 @@ void SGVitrineDJStart(NSString *said) {
             if (number != sStart) return;
             sWithout = SGDJArtistNamed(request.without, SGDJFoundIn(answer)).name;
             if (!sWithout) tell(filled(@"No artist called “%@”", request.without), SGL(@"The DJ can leave out artists only."), @"exclamationmark.circle");
-            else if (request.words) start(request, said, number);
+            else if (request.words || request.liked) start(request, said, number);
             else play(number, YES, filled(@"Without %@", sWithout), nil);   // goes on with what was asked before
         });
     };
     if (!request.title) { go(); return; }
     SGSpotifySearch(@"artist,track,album,playlist", request.title, ^(NSData *answer) {
         if (number != sStart) return;
-        SGDJChoice *titled = SGDJTitled(request.title, SGDJFoundIn(answer));
+        SGDJChoice *titled = SGDJTitled(request.title, foundFor(request.title, answer));
         sNext = go;
         if (titled) playChoice(titled, said, number);
         else go();
@@ -1450,6 +1486,12 @@ static void saved(SGDJSave *save) {
     BOOL playing = save.songs.count == 1 && [save.songs[0] isEqualToString:SGURIString(track.URI)];
     if (playing && save.what == SGDJNoteLiked && isOurs(state)) grow(save.songs[0], track.trackTitle, SGDJCauseLiked);
     if (sGrows && (save.what == SGDJNoteUnliked || save.what == SGDJNoteHidden) && [save.songs containsObject:sGrows.seed]) sGrows = nil;
+    if (save.what == SGDJNoteLiked || save.what == SGDJNoteUnliked) for (SGDJSource *source in sSources) if (source.tracks && [source.uri isEqualToString:SGDJLiked]) {
+        NSMutableOrderedSet<NSString *> *liked = [NSMutableOrderedSet orderedSetWithArray:save.what == SGDJNoteLiked ? save.songs : @[]];
+        [liked addObjectsFromArray:source.tracks];
+        if (save.what == SGDJNoteUnliked) [liked minusSet:[NSSet setWithArray:save.songs]];
+        source.tracks = liked.array;
+    }
     if (save.songs.count > kSaved || nightEnds() || !SGEnabled(SGKeyVitrineDJLearns)) return;
     NSString *account = SGDJAccount();
     void (^learnt)(NSString *, NSString *, NSString *) = ^(NSString *song, NSString *artist, NSString *name) {
@@ -1469,6 +1511,15 @@ static void saved(SGDJSave *save) {
             nextSave();
             return;
         }
+        __block BOOL over = NO;
+        void (^learn)(NSDictionary<NSString *, NSArray<SGPBField *> *> *) = ^(NSDictionary<NSString *, NSArray<SGPBField *> *> *artists) {
+            if (over) return;
+            over = YES;
+            for (NSString *song in save.songs) learnt(song, artist ?: SGDJArtistURI(SGPBFirst(artists[song], kArtistID).payload), name ?: SGPBText(SGPBFirst(artists[song], kArtistName)));
+            nextSave();
+        };
+        // The request ends after 15 s, but it starts only once Spotify itself has asked its server for something, and without a connection it does not.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ learn(nil); });
         SGSpotifyMetadata(SGMetadataRequest(save.songs, @[@(SGMetadataTrack), @(SGDJMetadataTempo), @(SGDJMetadataWords)]), ^(NSData *data, NSInteger status, NSError *error) {
             NSMutableDictionary<NSString *, NSArray<SGPBField *> *> *artists = [NSMutableDictionary dictionary];
             NSMutableDictionary<NSString *, SGDJSound *> *sounds = [NSMutableDictionary dictionary];
@@ -1479,8 +1530,7 @@ static void saved(SGDJSave *save) {
             NSDictionary *traits = traitsIn(sounds);
             dispatch_async(dispatch_get_main_queue(), ^{
                 keepTraits(traits);
-                for (NSString *song in save.songs) learnt(song, artist ?: SGDJArtistURI(SGPBFirst(artists[song], kArtistID).payload), name ?: SGPBText(SGPBFirst(artists[song], kArtistName)));
-                nextSave();
+                learn(artists);
             });
         });
     });

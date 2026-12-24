@@ -17,6 +17,7 @@
 @property (nonatomic) BOOL again;                // the song that plays, in the queue: "queue this song"
 @property (nonatomic, copy) NSString *orTitle;   // with "next" at its end, that can be a title's: "play thank u, next"
 @property (nonatomic) BOOL change;               // "more upbeat": goes with what was asked before
+@property (nonatomic) BOOL liked;                // the listener's own Liked Songs
 @property (nonatomic, strong) NSNumber *kind;    // the listener asked for one of the DJ's own kinds (SGDJKind): "something new"
 @end
 // English only; words in another language are looked for as they are.
@@ -33,7 +34,7 @@ SGDJRequest *SGDJRead(NSString *text);
 @end
 NSArray<SGDJFound *> *SGDJFoundIn(NSData *answer);
 
-typedef NS_ENUM(NSInteger, SGDJHeard) { SGDJHeardPlaylists, SGDJHeardArtist, SGDJHeardLike, SGDJHeardSong, SGDJHeardAlbum };
+typedef NS_ENUM(NSInteger, SGDJHeard) { SGDJHeardPlaylists, SGDJHeardArtist, SGDJHeardLike, SGDJHeardSong, SGDJHeardAlbum, SGDJHeardLiked };
 
 @interface SGDJChoice : NSObject
 @property (nonatomic) SGDJHeard heard;
@@ -60,6 +61,8 @@ NSString *SGDJMixWords(NSString *words);
 SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried);
 // The first of `names` that is in the listener's own words, as the model adds names of its own, and is no genre or mood.
 NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said);
+// `found`, but of several songs called `title` the first by an artist that the listener `plays` is in the place of the first one.
+NSArray<SGDJFound *> *SGDJPlayedFirst(NSArray<SGDJFound *> *found, NSString *title, BOOL (^plays)(SGDJFound *song));
 // The song or album called `title` among the first few found, nil for none.
 SGDJChoice *SGDJTitled(NSString *title, NSArray<SGDJFound *> *found);
 // What to put in the queue for a request that says so. A name on its own is a song's before anything else's: "queue Hello".
