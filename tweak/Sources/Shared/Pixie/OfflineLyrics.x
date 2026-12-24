@@ -442,6 +442,11 @@ static void askNext(void) {
             if (sg_statsLoaded) checkSources();
             else readStatistics();
         }];
+        // A song saved under another version's name, as Spotify listed it: its saved lines may be that version's.
+        [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsRenamedNotification object:nil
+                                                         queue:nil usingBlock:^(NSNotification *note) {
+            if (savingOn() && [sg_saved containsObject:note.object]) queueRefresh(@[note.object]);
+        }];
         static atomic_bool scheduled;
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil
                                                          queue:nil usingBlock:^(__unused NSNotification *note) {

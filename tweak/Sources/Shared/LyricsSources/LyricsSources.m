@@ -1037,6 +1037,8 @@ void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result)) {
     });
 }
 
+NSNotificationName const SGLyricsRenamedNotification = @"spotifyglass.lyricsRenamed";
+
 // Main queue. Asks again for the track playing when its walk asked under other names than these, its own.
 static void askUnderOwnNames(NSString *trackID, SGLyricsQuery *query) {
     SGLyricsAsked *asked = sg_askedAs[trackID];
@@ -1051,14 +1053,40 @@ static void askUnderOwnNames(NSString *trackID, SGLyricsQuery *query) {
         // The answer under the other names may show already. Who waits for a walk still running gets the new one's.
         waiting = sg_waiting[trackID] = [NSMutableArray arrayWithObject:^(SGLyricsResult *lyrics) {
             NSArray<SGKaraokeLine *> *shown = SGKaraokeLinesForTrack(trackID);
-            if (lyrics == kept || !lyrics.karaokeLines.count || !shown.count) return;
-            if (SGKaraokeLinesTiming(shown) < SGKaraokeLinesTiming(lyrics.karaokeLines)) return;
+            if (lyrics == kept || !lyrics.karaokeLines.count) return;
+            // Spotify's own lines stand when they are timed finer. The other version's go however they are timed.
+            NSString *old = [kept isKindOfClass:SGLyricsResult.class] ? [(SGLyricsResult *)kept provider] : nil;
+            if (shown.count && ![SGLyricsCreditFor(trackID) isEqualToString:old]
+                && SGKaraokeLinesTiming(shown) < SGKaraokeLinesTiming(lyrics.karaokeLines)) return;
             SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
         }];
     }
     [sg_kept removeObjectForKey:trackID];
     removeMissing(trackID);
     startWalk(trackID, query, asked.again + 1, [kept isKindOfClass:SGLyricsResult.class] ? kept : nil);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsRenamedNotification object:trackID];
+}
+
+// Main queue only. The track whose names have not stood for kNamesSettle yet, and who waits for them.
+static NSString *sg_settling;
+static NSMutableArray<dispatch_block_t> *sg_settlingWaiting;
+
+static void settledNames(void) {
+    NSArray<dispatch_block_t> *waiting = sg_settlingWaiting;
+    sg_settling = nil;
+    sg_settlingWaiting = nil;
+    for (dispatch_block_t each in waiting) each();
+}
+
+void SGLyricsFetchForPage(NSString *trackID, void (^done)(SGLyricsResult *result)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!trackID || ![trackID isEqualToString:sg_settling]) {
+            SGLyricsFetch(trackID, done);
+            return;
+        }
+        if (!sg_settlingWaiting) sg_settlingWaiting = [NSMutableArray array];
+        [sg_settlingWaiting addObject:^{ SGLyricsFetch(trackID, done); }];
+    });
 }
 
 void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
@@ -1068,8 +1096,12 @@ void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
     dispatch_async(dispatch_get_main_queue(), ^{
         static NSUInteger newest;
         NSUInteger report = ++newest;
+        if (![trackID isEqualToString:sg_settling]) settledNames();   // another track's: it plays no more
+        sg_settling = trackID;
         after(kNamesSettle, ^{
-            if (report == newest) askUnderOwnNames(trackID, query);
+            if (report != newest) return;
+            askUnderOwnNames(trackID, query);
+            settledNames();
         });
     });
 }

@@ -632,7 +632,12 @@ SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) {
 }
 
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {
-    if (sg_seenTracks && trackID) remember(track, trackID);
+    if (!sg_seenTracks || !trackID) return;
+    // The track playing goes by the names the player gave it (seen): a list can hold it under another version's.
+    @synchronized (sg_seenTracks) {
+        if ([trackID isEqualToString:sg_lastSeenID] && sg_seenTracks[trackID]) return;
+    }
+    remember(track, trackID);
 }
 
 // With a source of the mod's on, the walk for a track starts the moment the player moves to it and,

@@ -36,6 +36,7 @@ extern NSNotificationName const SGShaderPortDidChangeNotification;
 extern NSNotificationName const SGShaderPortPaletteReadyNotification;
 extern NSNotificationName const SGShaderPortArtworkReadyNotification;
 void SGShaderPortChanged(void);
+NSUInteger SGShaderPortImports(void); // how often the library was read again; fonts may have come with it
 
 // One declared parameter of one shader, straight out of the sidecar's schema.
 @interface SGPortShaderParam : NSObject

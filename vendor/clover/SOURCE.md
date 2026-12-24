@@ -36,6 +36,7 @@ To import a whole shader pack from one ZIP. Upstream takes one shader at a time 
 - `SGShaderPortStore.m`, `SGShaderPort.h`: the library can be read off the main thread, a shader's images are looked for
   beside it before `Player`, `SGShaderPortFileName` holds the
   naming `SGPortImport.m` had, and `SGShaderPortFontFolders` lists the imported fonts before the IPA's.
+- `SGPortLine.m`: a font that came with a later import is looked for again without a restart (`SGShaderPortImports`).
 - `SGPortLine.m`, `SGPortCards.m`, `SGPortNativeCard.m`, `SGPortCardDrawing.m`, `SGPortCardDrawing.h`: use those folders.
 - `SGShaderPortSettings.m`: the texts of the import row and of Enable Clover's info button.
 

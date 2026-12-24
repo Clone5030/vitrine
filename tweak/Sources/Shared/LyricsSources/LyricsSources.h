@@ -110,6 +110,9 @@ BOOL SGLyricsEnabled(void);   // any source at all is on
 // Asks the sources in order and merges what they give, on the main queue. nil when none had lyrics, or when none of
 // those that answered within the walk's 20 s did. A source that answers later can still change what is kept for the track.
 void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result));
+// The same for Spotify's own page, which reads its text once: for a track that has just begun, once its names have stood
+// for half a second and it is being asked for under them (SGLyricsPlaying).
+void SGLyricsFetchForPage(NSString *trackID, void (^done)(SGLyricsResult *result));
 // Whether the sources are being asked for the track right now, so that SGLyricsFetch joins that walk. Main thread.
 BOOL SGLyricsFetching(NSString *trackID);
 // NO once every source has said it has nothing for the track; safe from any thread.
@@ -121,6 +124,8 @@ void SGLyricsPrefetch(NSString *trackID);
 // The same for the track playing, each time the player reports it under a new name or length. Spotify can list a track
 // under another version's until it plays; lyrics asked for under those are asked for again. Safe from any thread.
 void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track);
+// Posted on the main queue as a track is asked for again under its own names (object the track's id).
+extern NSNotificationName const SGLyricsRenamedNotification;
 // What Spotify's own metadata says of a track: 1 has lyrics, 0 has none, -1 not seen yet. The
 // player-track hook notes it, and the walk when it names a track; the request hook reads it to send a
 // track Spotify has none for to the donor, and the walk to pass Genius over. Safe from any thread.

@@ -1054,7 +1054,23 @@ int main(int argc, char **argv) {
         sg_answers[@"lrclib"] = lines(YES);
         plays(@"n3", @"a2", @"b", 200);
         pump(^BOOL { return SGLyricsMayHave(@"n3"); });
-        CHECK([fetch(@"n3").provider isEqualToString:@"LRCLIB"]);
+        got = fetch(@"n3");
+        CHECK([got.provider isEqualToString:@"LRCLIB"] && sg_shown[@"n3"] == got.karaokeLines);
+
+        // The other version's lines go however finely they are timed. Spotify's own, timed finer than the new ones, stay.
+        for (NSString *track in @[@"n6", @"n7"]) {
+            sg_answers[@"lrclib"] = lines(YES);
+            got = fetch(track);
+            NSArray<SGKaraokeLine *> *before = sg_shown[track] = got.karaokeLines;
+            SGLyricsSetCredit(track, [track isEqualToString:@"n6"] ? got.provider : @"Spotify");
+            sg_answers[@"lrclib"] = lines(NO);
+            plays(track, @"a2", @"b", 200);
+            settle();
+            got = fetch(track);
+            CHECK(SGKaraokeLinesTiming(got.karaokeLines) == SGKaraokeTimingNone);
+            CHECK(sg_shown[track] == ([track isEqualToString:@"n6"] ? got.karaokeLines : before));
+        }
+        sg_answers[@"lrclib"] = lines(YES);
 
         // Renamed while its walk runs: who waits gets the new walk's answer, and the old walk's late one is let go.
         sg_answers[@"musixmatch"] = lines(YES);
@@ -1073,6 +1089,20 @@ int main(int argc, char **argv) {
         sg_answers[@"musixmatch"] = lines(YES);
         oldRelease();
         CHECK(fetch(@"n4") == renamed && answered == 1);
+
+        // Spotify's page, which reads its text once, gets the lyrics of the track's own names as it begins; any other
+        // track's come at once.
+        sg_answers[@"musixmatch"] = nil;
+        sg_answers[@"lrclib"] = lines(YES);
+        SGLyricsResult *listed = fetch(@"n8");
+        __block SGLyricsResult *page = nil, *other = nil;
+        plays(@"n8", @"a2", @"b", 200);
+        SGLyricsFetchForPage(@"n8", ^(SGLyricsResult *result) { page = result; });
+        SGLyricsFetchForPage(@"n4", ^(SGLyricsResult *result) { other = result; });
+        pump(^BOOL { return other != nil; });
+        CHECK(!page);
+        pump(^BOOL { return page != nil; });
+        CHECK(page != listed && page == fetch(@"n8"));
 
         // A source picked for the track stands.
         offers(@"n5");

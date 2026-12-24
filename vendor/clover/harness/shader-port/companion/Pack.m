@@ -24,7 +24,8 @@ static BOOL hidden(NSString *name) {
 }
 
 static BOOL isPackage(NSString *name) {
-    return [name.pathExtension.lowercaseString isEqual:@"json"] && ![name.lastPathComponent isEqual:@"manifest.json"] && !hidden(name);
+    return [name.pathExtension.lowercaseString isEqual:@"json"] && ![name.lastPathComponent isEqual:@"manifest.json"] &&
+        ![name.pathComponents containsObject:@"Fonts"] && !hidden(name);
 }
 
 BOOL CloverIsPack(NSData *zip) {
@@ -77,7 +78,7 @@ static NSString *install(NSString *name, NSData *data, NSDictionary<NSString *, 
         NSString *picture = plainName([image isKindOfClass:NSDictionary.class] ? image[@"file"] : nil);
         if (!picture) continue; // SGShaderPortRead says what is wrong with it
         for (NSString *place in @[package, stem, @""]) {
-            Read read = resources[[[folder stringByAppendingPathComponent:place] stringByAppendingPathComponent:picture]];
+            Read read = resources[[[folder stringByAppendingPathComponent:place] stringByAppendingPathComponent:picture].precomposedStringWithCanonicalMapping];
             NSData *bytes = read ? read() : nil;
             if (!bytes) continue;
             if ((pack.written += bytes.length) > kPackLimit) return nil; // many shaders can name one image
@@ -88,7 +89,7 @@ static NSString *install(NSString *name, NSData *data, NSDictionary<NSString *, 
     }
     if (!save(data, file, error)) return nil;
     SGPortShader *shader = SGShaderPortRead(file, SGShaderPortSpotPlayer);
-    if (!shader || shader.problem) return shader.problem ?: @"This file has no shader in it.";
+    if (!shader || shader.problem) return shader.problem; // nil: some other JSON file
     // The folder says where a package that names no kind belongs, so that one stays in a folder of that name.
     NSString *destination = @"CloverPackages";
     if (!shader.lockStyle && !shader.linePass && !shader.manifest[@"kind"]) {
@@ -165,7 +166,9 @@ CloverPack *CloverInstallPack(NSData *zip, NSString **problem) {
         NSError *writing = nil;
         if (data) save(data, [root URLByAppendingPathComponent:
             [NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(fonts, parts.count - fonts)]]], &writing);
-        if (writing) { stopped = writing.localizedDescription; break; }
+        if (writing.code == NSFileWriteOutOfSpaceError) { stopped = writing.localizedDescription; break; }
+        if (writing && !pack.problem)
+            pack.problem = [NSString stringWithFormat:@"%@: %@", name.lastPathComponent, writing.localizedDescription];
     }
     [NSFileManager.defaultManager removeItemAtURL:stage error:nil];
     if (stopped) pack.problem = stopped;

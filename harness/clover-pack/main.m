@@ -126,6 +126,28 @@ int main(int argc, char **argv) { @autoreleasepool {
     pack = import(@"twice.zip", &problem);
     check(pack.player == 1 && imported() == 1, @"one shader twice in a pack counts once");
     empty();
+    pack = import(@"accents.zip", &problem);
+    check(find(@"workshop:id-a").imageFiles.count == 1, @"an image with an accent in its name is found");
+    check(pack.player == 2 && !pack.failed && find(@"workshop:id-b"), @"a name in the older encoding comes in");
+    empty();
+    NSUInteger imports = SGShaderPortImports();
+    pack = import(@"fonts.zip", &problem);
+    check(pack.player == 1 && !pack.failed, @"other JSON files are no failed shaders");
+    NSUInteger ttf = 0;
+    for (NSURL *file in [NSFileManager.defaultManager enumeratorAtURL:SGShaderPortFontFolders().firstObject includingPropertiesForKeys:nil options:0 errorHandler:nil])
+        ttf += [file.pathExtension isEqual:@"ttf"];
+    check(ttf == 8 && pack.problem.length, @"a font that cannot be written does not stop the others");
+    check(SGShaderPortImports() > imports, @"an import has the fonts looked for again");
+    empty();
+    import(@"whole.zip", &problem);
+    NSURL *newer = [NSURL fileURLWithPath:[home stringByAppendingPathComponent:@"tmp/newer.json"]];
+    [NSFileManager.defaultManager createDirectoryAtURL:newer.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"{\"shader\":{\"id\":\"id-b\",\"msl\":\"vertex x fragment y\",\"manifest\":{\"images\":[{\"file\":\"wall.webp\",\"slot\":0}]}}}"
+        writeToURL:newer atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    SGPortShader *again = SGShaderPortRead(newer, SGShaderPortSpotPlayer);
+    check(!again.problem && again.imageFiles.count == 1, @"a newer file of one shader finds the images its pack brought");
+    [NSFileManager.defaultManager removeItemAtURL:newer.URLByDeletingLastPathComponent error:nil];
+    empty();
     pack = import(@"bomb.zip", &problem);
     check([pack.problem containsString:@"512 MB"] && pack.player < 40, @"one image under many shaders cannot fill the disk");
     empty();

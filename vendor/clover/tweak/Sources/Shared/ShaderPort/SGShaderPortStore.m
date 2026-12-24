@@ -2,6 +2,7 @@
 // Plain Foundation; no Metal here, so the settings page can list files the engine never compiled.
 #import "SGShaderPort.h"
 #import <CommonCrypto/CommonDigest.h>
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 
 @implementation SGPortShaderParam
@@ -12,6 +13,8 @@
 @end
 
 static NSArray<SGPortShader *> *sg_library;
+static atomic_ulong sg_imports;
+NSUInteger SGShaderPortImports(void) { return atomic_load(&sg_imports); }
 NSNotificationName const SGShaderPortDidChangeNotification = @"SGShaderPortDidChange";
 NSNotificationName const SGShaderPortPaletteReadyNotification = @"SGShaderPortPaletteReady";
 NSNotificationName const SGShaderPortArtworkReadyNotification = @"SGShaderPortArtworkReady";
@@ -213,6 +216,10 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
             NSString *packageID = [body[@"id"] description];
             if (![packageID.lastPathComponent isEqual:packageID] || [packageID hasPrefix:@"."]) packageID = stem;
             NSMutableArray *roots = [NSMutableArray arrayWithObject:folder];
+            // The images that came with this shader in a pack, for a newer file of it imported by itself.
+            if ([shader.identifier hasPrefix:@"workshop:"])
+                [roots addObject:[[NSURL fileURLWithPath:SGShaderPortImportDir() isDirectory:YES] URLByAppendingPathComponent:
+                    [@"CloverPackages" stringByAppendingPathComponent:SGShaderPortFileName(shader, @"x.json").stringByDeletingPathExtension]]];
 #if TARGET_OS_IOS
             [roots addObject:[NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player"]]];
 #endif
@@ -321,6 +328,7 @@ static NSArray<SGPortShader *> *scan(void) {
 
 void SGShaderPortReloadLibrary(void) {
     sg_library = scan();
+    atomic_fetch_add(&sg_imports, 1);
     SGShaderPortChanged();
 }
 
@@ -328,6 +336,7 @@ void SGShaderPortReloadLibraryFromWorker(void) {
     NSArray<SGPortShader *> *library = scan();
     dispatch_sync(dispatch_get_main_queue(), ^{
         sg_library = library;
+        atomic_fetch_add(&sg_imports, 1);
         SGShaderPortChanged();
     });
 }

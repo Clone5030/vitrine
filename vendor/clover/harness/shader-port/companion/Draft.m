@@ -25,7 +25,10 @@ BOOL CloverZipEntries(NSData *zip, void (^visit)(NSString *name, NSUInteger size
         NSUInteger len = u16(h+28);
         offset += 46 + len + u16(h+30) + u16(h+32);
         if (offset > end) return NO;
-        NSString *name = [[NSString alloc] initWithBytes:h+46 length:len encoding:NSUTF8StringEncoding];
+        // Older Windows tools write code page 437. A Mac may write an accent as a character of its own.
+        NSString *name = [[NSString alloc] initWithBytes:h+46 length:len encoding:NSUTF8StringEncoding] ?:
+            [[NSString alloc] initWithBytes:h+46 length:len encoding:CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingDOSLatinUS)];
+        name = name.precomposedStringWithCanonicalMapping;
         if (!name.length || [name hasPrefix:@"/"] || [name.pathComponents containsObject:@".."] ||
             [name hasPrefix:@"__MACOSX/"]) continue;
         NSUInteger size = u32(h+24), packed = u32(h+20);

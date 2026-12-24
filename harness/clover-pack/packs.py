@@ -51,6 +51,13 @@ pack('no-id.zip', {'Player/x.json': shader(None, 'Px', 'player'), 'Lyrics/x.json
 pack('odd-id.zip', {'Player/foo.json': shader('foo.json', 'Foo', images=['i.webp']), 'Player/foo/i.webp': b'i',
                     'Player/zoo.json': shader('id-z', 'Zoo')})
 pack('twice.zip', {'Player/1.json': shader('id-1', 'One'), 'Player/2.json': shader('id-1', 'One again')})
+# Names as a Mac stores them (an accent of its own) and as older Windows tools do (code page 437, without the UTF-8 flag).
+pack('accents.zip', {'Player/a.json': shader('id-a', 'Mac', images=['caf\u00e9.webp']), 'Player/a/cafe\u0301.webp': b'i',
+                     'Player/caf@.json': shader('id-b', 'Windows')})
+names = (out / 'accents.zip').read_bytes()
+(out / 'accents.zip').write_bytes(names.replace(b'caf@.json', b'caf\x82.json'))
+pack('fonts.zip', {'Player/a.json': shader('id-a', 'Aurora'), 'notes.json': '{"about": "the pack"}', 'Fonts/x/metadata.json': '{}',
+                   **{f'Fonts/f{i}/F{i}.ttf': b'font' for i in range(8)}, 'Fonts/x/' + 'n' * 300 + '.ttf': b'font'})
 picture = bytes(16 << 20)
 pack('bomb.zip', {'Player/i.webp': picture, **{f'Player/{i:02}.json': shader(f'id-{i}', f'S{i}', images=['i.webp']) for i in range(40)}})
 pack('heavy.zip', {f'Player/{i}.json': shader(f'id-{i}', f'S{i}', msl=MSL + ' ' * (7 << 20)) for i in range(12)})

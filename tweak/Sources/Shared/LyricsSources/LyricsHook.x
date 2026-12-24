@@ -467,7 +467,7 @@ static void receivedResponse(id delegate, NSURLSession *session, NSURLSessionDat
         forward(response, handler);
         return;
     }
-    SGLyricsFetch(state.track, ^(SGLyricsResult *chain) {
+    SGLyricsFetchForPage(state.track, ^(SGLyricsResult *chain) {
         answerHeld(delegate, session, task, state, chain, response, handler, forward);
     });
 }
@@ -507,7 +507,7 @@ static void finishSpotify(id delegate, NSURLSession *session, NSURLSessionDataTa
             forward(nil);
         });
     };
-    SGLyricsFetch(state.track, ^(SGLyricsResult *chain) {
+    SGLyricsFetchForPage(state.track, ^(SGLyricsResult *chain) {
         if (!answered) {
             answer(chain);
             return;

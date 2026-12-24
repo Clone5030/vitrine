@@ -349,6 +349,11 @@ int main(void) {
         reports(@"headers", @"another name");
         check([sg_playing isEqualToArray:@[@"another name"]] && [SGKaraokeTrackFor(@"headers").trackTitle isEqualToString:@"another name"],
               @"a name the player gives the track playing later is passed on, once");
+        SPTPlayerTrack *listed = [SPTPlayerTrack new];
+        listed->_title = @"headers";
+        SGKaraokeRememberTrack(listed, @"headers");
+        check([SGKaraokeTrackFor(@"headers").trackTitle isEqualToString:@"another name"],
+              @"a list's copy of the track playing does not take that name away");
         if (!again) checkUnsure();
         checkOutputs();
     }

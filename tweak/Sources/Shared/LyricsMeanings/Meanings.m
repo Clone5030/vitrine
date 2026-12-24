@@ -148,14 +148,14 @@ static void fetchReferents(NSNumber *song, NSUInteger page, NSMutableArray<SGLyr
 
 #pragma mark - asking once per track
 
-// Main queue only: every meaning Genius has for a track, empty for none.
+// Main queue only: every meaning Genius has for a track, by its id and names, empty for none.
 static SGLRU<NSString *, NSArray<SGLyricsMeaning *> *> *sg_meanings;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 
-static void answer(NSString *trackID, NSArray<SGLyricsMeaning *> *meanings, BOOL keep) {
-    if (keep) [sg_meanings setObject:meanings forKey:trackID];
-    NSArray *waiting = sg_waiting[trackID];
-    [sg_waiting removeObjectForKey:trackID];
+static void answer(NSString *key, NSArray<SGLyricsMeaning *> *meanings, BOOL keep) {
+    if (keep) [sg_meanings setObject:meanings forKey:key];
+    NSArray *waiting = sg_waiting[key];
+    [sg_waiting removeObjectForKey:key];
     for (void (^each)(NSArray<SGLyricsMeaning *> *) in waiting) each(meanings);
 }
 
@@ -164,35 +164,37 @@ static void meaningsOf(NSString *trackID, void (^done)(NSArray<SGLyricsMeaning *
         sg_meanings = [[SGLRU alloc] initWithLimit:kKeptTracks];
         sg_waiting = [NSMutableDictionary dictionary];
     }
-    NSArray<SGLyricsMeaning *> *known = [sg_meanings objectForKey:trackID];
-    if (known) {
-        done(known);
-        return;
-    }
-    if (sg_waiting[trackID]) {
-        [sg_waiting[trackID] addObject:[done copy]];
-        return;
-    }
-    sg_waiting[trackID] = [NSMutableArray arrayWithObject:[done copy]];
-
+    // Kept by the names too: Spotify can list a track under another version's until it plays (SGLyricsPlaying).
     SPTPlayerTrack *track = SGKaraokeTrackFor(trackID);
     NSString *title = track.trackTitle, *artist = track.artistName;
     // Not kept: the player may name the track later.
     if (!title.length || !artist.length) {
-        answer(trackID, @[], NO);
+        done(@[]);
         return;
     }
+    NSString *key = [NSString stringWithFormat:@"%@|%@|%@", trackID, title, artist];
+    NSArray<SGLyricsMeaning *> *known = [sg_meanings objectForKey:key];
+    if (known) {
+        done(known);
+        return;
+    }
+    if (sg_waiting[key]) {
+        [sg_waiting[key] addObject:[done copy]];
+        return;
+    }
+    sg_waiting[key] = [NSMutableArray arrayWithObject:[done copy]];
+
     getJSON(SGGeniusSearchURL, SGGeniusSearchQuery(title, artist), ^(NSDictionary *response) {
         NSNumber *song = SGGeniusSongIn(response, title, artist);
         if (!song) {
             SGLog(@"meanings: no Genius song for %@ by %@", title, artist);
-            answer(trackID, @[], response != nil);   // a failed search is asked again next time
+            answer(key, @[], response != nil);   // a failed search is asked again next time
             return;
         }
         NSMutableArray<SGLyricsMeaning *> *meanings = [NSMutableArray array];
         fetchReferents(song, 1, meanings, ^(BOOL complete) {
             SGLog(@"meanings: Genius song %@ for %@ has %lu annotations", song, title, (unsigned long)meanings.count);
-            answer(trackID, meanings, complete);
+            answer(key, meanings, complete);
         });
     });
 }
