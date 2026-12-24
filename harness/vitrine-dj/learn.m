@@ -484,6 +484,62 @@ static void singing(void) {
     CHECK(!singsAt(@[@[@30, @90, @120]]), "values that are none of these");
 }
 
+// What was written down of the song "x", as {letter, day, end, kind}.
+static SGDJTaste *found(NSArray<NSArray *> *lines) {
+    NSMutableArray *notes = [NSMutableArray array];
+    for (NSArray *line in lines) {
+        SGDJNote *one = note([line[0] characterAtIndex:0], kStart + [line[1] doubleValue] * 86400, @"a");
+        one.song = @"spotify:track:x";
+        one.end = [line[2] integerValue];
+        one.kind = [line[3] integerValue];
+        [notes addObject:one];
+    }
+    return tasteOf(notes);
+}
+static NSString *dueOn(SGDJTaste *taste) {
+    NSMutableArray *days = [NSMutableArray array];
+    for (int day = 0; day < 200; day++) if ([taste findsDueAt:kStart + day * 86400 + 60].count != [taste findsDueAt:kStart + (day - 1) * 86400 + 60].count) [days addObject:@(day)];
+    return [days componentsJoinedByString:@"-"];
+}
+static void finds(void) {
+    printf("Good finds:\n");
+    NSArray *new = @[@"p", @0, @(SGDJEndFinished), @(SGDJKindNew)], *back = @[@"p", @6, @(SGDJEndFinished), @(SGDJKindFamiliar)], *again = @[@"p", @21, @(SGDJEndFinished), @(SGDJKindFamiliar)];
+    CHECK([dueOn(found(@[new])) isEqualToString:@"5-60"], "a new song that was heard to its end comes back after 5 days, but not after 60: %s", dueOn(found(@[new])).UTF8String);
+    CHECK([dueOn(found(@[new, back])) isEqualToString:@"20-66"], "once more, 14 days after that: %s", dueOn(found(@[new, back])).UTF8String);
+    CHECK(!dueOn(found(@[new, back, again])).length && !found(@[new, back, again]).finds.count, "and no third time");
+    BOOL ends = YES;
+    for (NSArray *line in @[@[@"p", @6, @(SGDJEndSkipped), @(SGDJKindFamiliar)], @[@"p", @6, @(SGDJEndSearched), @(SGDJKindMix)], @[@"l", @1, @0, @-1], @[@"h", @1, @0, @-1], @[@"a", @1, @0, @-1], @[@"o", @1, @0, @-1], @[@"o", @1, @1, @-1], @[@"q", @1, @0, @-1]])
+        ends &= !found(@[new, line]).finds.count && !found(@[new, line, @[@"p", @8, @0, @(SGDJKindNew)]]).finds.count;
+    CHECK(ends, "one skip ends it, and so does a like, a playlist, hiding it, or the listener playing or queueing it, for good");
+    CHECK(found(@[new, @[@"p", @6, @(SGDJEndOther), @(SGDJKindFamiliar)]]).finds.count == 1, "other music in the middle of it does not");
+    BOOL none = YES;
+    for (NSArray *line in @[@[@"p", @0, @(SGDJEndSkipped), @(SGDJKindNew)], @[@"p", @0, @(SGDJEndOther), @(SGDJKindNew)], @[@"p", @0, @0, @(SGDJKindFamiliar)], @[@"p", @0, @0, @(SGDJKindNow)], @[@"p", @0, @0, @-1], @[@"o", @0, @0, @-1], @[@"l", @0, @0, @-1]]) none &= !found(@[line]).finds.count && !found(@[line, @[@"p", @1, @0, @(SGDJKindNew)]]).finds.count;
+    CHECK(none, "a song that was skipped, left or known the first time is none, then or later");
+    SGDJNote *asked = played(kStart, @"a", 200), *asleep = played(kStart, @"b", 200);
+    asked.asked = YES;
+    asleep.alone = 3;
+    CHECK(!tasteOf(@[asked, asleep]).finds.count, "nor one that was asked for, or that played to an empty room");
+    SGDJNote *opens = played(kStart, @"a", 200), *searched = played(kStart, @"b", 200);
+    opens.kind = SGDJKindRadio;
+    opens.source = SGDJStation(opens.song);
+    searched.source = SGDJTasters;
+    CHECK(!tasteOf(@[opens, searched]).finds.count, "nor the known song that its own radio starts with, or one of a search");
+    SGDJNote *request = played(kStart + 6 * 86400, @"a", 200), *before = played(kStart, @"a", 200);
+    request.song = before.song;
+    request.asked = YES;
+    CHECK(tasteOf(@[before]).finds.count == 1 && !tasteOf(@[before, request]).finds.count, "and asking for one ends it");
+    // Three new ones a day for 40 days, and one that came back 15 days ago.
+    NSMutableArray *many = [NSMutableArray array];
+    for (int one = 0; one < 120; one++) [many addObject:played(kStart + one * 28800, @"m", 200)];
+    SGDJNote *second = played(kStart + 25 * 86400, @"m", 200);
+    second.song = [many[3] song];
+    second.kind = -1;
+    [many addObject:second];
+    NSArray<NSString *> *due = [tasteOf(many) findsDueAt:kStart + 40 * 86400];
+    CHECK(due.count > 100 && [due[0] isEqualToString:second.song], "one that came back once goes before %lu others", (unsigned long)due.count - 1);
+    CHECK([due[1] isEqualToString:[many[105] song]], "then the newest of them, which played 5 days ago, not the one that is nearly given up");
+}
+
 int DJLearnChecks(void) {
     sZone = [NSTimeZone timeZoneWithName:@"UTC"];
     history();
@@ -497,5 +553,6 @@ int DJLearnChecks(void) {
     sounds();
     moment();
     singing();
+    finds();
     return sFailed;
 }

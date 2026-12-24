@@ -28,6 +28,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) BOOL asked;                 // the listener asked for what is in it
 @property (nonatomic) BOOL goesOn;                // with what they asked for before
 @property (nonatomic) BOOL tasters;               // songs unlike each other, while the listener searches
+@property (nonatomic) BOOL find;                  // its first song is a good find (SGDJTaste.h)
 @property (nonatomic) BOOL plain;                 // without an introduction: an album goes on
 @property (nonatomic, copy) NSString *made;       // what songs were picked by then, for SGDJStudio's -stands:
 @property (nonatomic, copy) NSString *account;    // and its `account`

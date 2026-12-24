@@ -58,5 +58,10 @@ enum { SGDJThoughtsMost = 30, SGDJTraitsMost = 6 };
 - (double)drawTo:(NSString *)artist at:(double)now;
 @property (nonatomic, readonly) NSSet<NSString *> *hidden;   // the songs that the listener hid
 - (BOOL)hasPlayed:(NSString *)song;                          // the DJ has
+// Good finds: songs that the DJ brought as new ones and that played to their end. Each comes back twice at most, the first time after 5 days and
+// then after 14 more, but none that was not heard for 60 days. A skip ends it, and so does whatever shows that the listener knows the song by now: they liked, queued or played
+// it, asked for it, or added it to a playlist.
+@property (nonatomic, readonly) NSSet<NSString *> *finds;
+- (NSArray<NSString *> *)findsDueAt:(double)now;             // those that came back once first, then the newest
 - (NSArray<SGDJThought *> *)thoughtsAt:(double)now;          // the clearest first
 @end
