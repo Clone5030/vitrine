@@ -10,6 +10,7 @@ const char *const SGLanguage_nl[] = {
     "AMLL", "AMLL",
     "Artist in the title", "Artiest in de titel",
     "Lyrics line", "Songtekstregel",
+    "Lyrics Line", "Songtekstregel",
     "The words as they are sung, over the progress bar", "De woorden terwijl ze gezongen worden, boven de voortgangsbalk",
     "Opens the lyrics", "Opent de songtekst",
     "Brown noise", "Bruine ruis",

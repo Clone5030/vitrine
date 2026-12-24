@@ -9,6 +9,11 @@
 // places (PlayerRows.m) it is there for every song. The line is a view of the stack's that
 // it does not arrange, tied to the duration unit.
 //
+// The line obeys Spotify's own switch for lyrics in the player, one for all songs: with it off a song is as one without
+// lyrics here. Spotify shows the switch as a chip over the title ("Hide lyrics") and as a row of the track's menu, each by a
+// flag. The chip is kept away, as it goes on saying the old state after the row was used, and the row is always there: the
+// player's menu has it as Lyrics Line (PlayerMenu.m).
+//
 // The preview sits under the cover in its cell: hidden, and the cover takes its room back. Spotify picks its class, on
 // either version: Lyrics_NPVContainerKit.LyricsContainerView or Lyrics_NPVElementsKitImpl.LyricsElementWrapperView.
 #import "Core/SGCore.h"
@@ -36,6 +41,7 @@ static __weak UIStackView *sg_stack;
 static SGRLyricLineView *sg_line;
 static NSLayoutConstraint *sg_height, *sg_bottom, *sg_leading, *sg_trailing;
 static BOOL sg_wanted, sg_stands;   // the song has a line, and the player has the room for it
+static BOOL sg_off;                 // Spotify's switch, as last read
 static char kGivenKey;              // the room a stack has for it
 static BOOL sg_waiting;
 static NSUInteger sg_wait;
@@ -152,6 +158,16 @@ static void want(BOOL wanted) {
     SGRPlayerLandscapeLyricLineChanged();
 }
 
+// Where Spotify keeps its switch (Lyrics_NPVElementsKitImpl.LyricsSwitchObserverImpl, read in 9.1.90 and 9.2.10): one bool
+// for the whole app, written as either control is tapped and read back at launch. Spotify writes it only where its flag
+// ios-feature-lyrics.persistent_selected_state_enabled is on; with none written the line shows.
+static NSString *const kSpotifySwitch = @"lyricsButtonNPVEnabled";
+
+BOOL SGRPlayerLyricsSwitchedOff(void) {
+    id on = [NSUserDefaults.standardUserDefaults objectForKey:kSpotifySwitch];
+    return [on isKindOfClass:NSNumber.class] && ![on boolValue];
+}
+
 static void ask(void);
 
 static void waitThenAsk(void) {
@@ -167,6 +183,10 @@ static void waitThenAsk(void) {
 // Whether the song playing gets a line. Between two songs the room stays as it is until the new one's timed lyrics are in
 // or known to be missing (plain ones can come in first, with the timed still asked for), and through the AI DJ's talking.
 static void ask(void) {
+    if (sg_off) {
+        want(NO);
+        return;
+    }
     // The song just reported: the player itself still names the one before as a song begins.
     NSString *uri = SGURIString(SGPlayerState().track.URI), *track = SGKaraokeTrackIn(SGPlayerState());
     if ([uri hasPrefix:@"spotify:media:"]) return;
@@ -196,6 +216,16 @@ void SGRPlayerLyricLineUpdate(void) {
 }
 - (void)linesKept:(NSNotification *)note {
     if ([note.object isEqual:SGKaraokeTrackIn(SGPlayerState())]) ask();
+}
+// Spotify's switch, on the thread that wrote it.
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL off = SGRPlayerLyricsSwitchedOff();
+        if (sg_off == off) return;
+        sg_off = off;
+        SGLog(@"redesign player: Spotify's lyrics switch is %@", off ? @"off" : @"on");
+        ask();
+    });
 }
 // A player style came or went too.
 - (void)covered:(NSNotification *)note {
@@ -338,12 +368,20 @@ static BOOL inCoverCell(UIView *tilt) {
 %end
 
 %ctor {
+    // Registered whatever the switch says: the flag rows elsewhere lock to these while it is on.
+    SGRedesignForceFlags(@"player lyrics", @{
+        @"ios-feature-lyrics.lyrics_entry_point_enabled": @NO,           // the chip
+        @"ios-feature-lyrics.lyrics_context_menu_toggle_enabled": @YES,  // the row
+        @"ios-feature-lyrics.persistent_selected_state_enabled": @YES,   // the state kept in kSpotifySwitch
+    });
     if (!SGRedesignedUI() || !SGRPlayerLyricLineOn()) return;
     %init;
     Class djInformation = SGRDJClass(@"DJMInformationUnitViewController"), djDuration = SGRDJClass(@"DJMDurationElementsUnit");
     if (djInformation) %init(SGRDJInformationLine, SGRDJInformationUnit = djInformation);
     if (djDuration) %init(SGRDJDurationLine, SGRDJDurationUnit = djDuration);
     sg_watcher = [SGRPlayerLyricLineWatcher new];
+    sg_off = SGRPlayerLyricsSwitchedOff();
+    [NSUserDefaults.standardUserDefaults addObserver:sg_watcher forKeyPath:kSpotifySwitch options:0 context:NULL];
     SGAddPlayerStateObserver(sg_watcher);
     [NSNotificationCenter.defaultCenter addObserver:sg_watcher selector:@selector(linesKept:) name:SGKaraokeLinesKeptNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:sg_watcher selector:@selector(covered:) name:SGRCoveringWindowDidChangeNotification object:nil];

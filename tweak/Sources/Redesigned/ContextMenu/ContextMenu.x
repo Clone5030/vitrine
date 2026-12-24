@@ -131,6 +131,10 @@ static NSArray<NSArray<NSString *> *> *quickItems(void) {
              @[@"Add to Queue", @"text.line.last.and.arrowtriangle.forward", @"add to queue", @"11"]];
 }
 
+// Spotify's switch for lyrics in the player, kept with the quick items: its row's name here, and its item numbers, one for
+// each state. Its title says the state too and is translated ("Lyrics • On"), so only the numbers are matched.
+static NSString *const kLyricsRow = @"lyrics", *const kLyricsOffNumber = @"28", *const kLyricsOnNumber = @"29";
+
 // Which quick items (their rows' titles) the last sheet of each kind had.
 static NSMutableDictionary<NSString *, NSArray<NSString *> *> *sg_quickSeen;
 
@@ -873,7 +877,7 @@ static void raiseHost(UIWindow *window) {
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     UIMenu *quick = [self quickRow];
     if (quick) [children addObject:quick];
-    NSArray<UIMenuElement *> *ours = self.items();
+    NSArray<UIMenuElement *> *ours = [self ownItems];
     if (ours.count) [children addObject:inlineGroup(ours)];
     if (rows.count) {
         UIMenu *more = [UIMenu menuWithTitle:@"More" image:[UIImage systemImageNamed:@"ellipsis.circle"]
@@ -1852,6 +1856,31 @@ static void rememberPage(NSString *kind) {
     return row;
 }
 
+// The mod's items for the player, the lyrics switch among them only while Spotify's sheet has its row: by the rows once
+// they are in, by the last sheet of this kind before.
+- (NSArray<UIMenuElement *> *)ownItems {
+    SGRSheetRow *row = [self rowForQuick:kLyricsRow];
+    BOOL has = _groups ? row != nil : [sg_quickSeen[self.kind ?: @""] containsObject:kLyricsRow];
+    NSMutableArray<UIMenuElement *> *items = [self.items() mutableCopy];
+    NSUInteger at = [items indexOfObjectPassingTest:^BOOL(UIMenuElement *item, NSUInteger index, BOOL *stop) {
+        return [item isKindOfClass:UIAction.class] && [((UIAction *)item).identifier isEqualToString:SGRMenuLyricsSwitch];
+    }];
+    if (at == NSNotFound) return items;
+    if (!has) {
+        [items removeObjectAtIndex:at];
+        return items;
+    }
+    UIAction *item = (UIAction *)items[at];
+    __weak SGRMenuSession *weakSelf = self;
+    UIAction *passed = [UIAction actionWithTitle:item.title image:item.image identifier:item.identifier handler:^(UIAction *picked) {
+        weakSelf.pick = ^{ [weakSelf fireQuick:kLyricsRow]; };
+    }];
+    passed.subtitle = item.subtitle;
+    if (row && !row.enabled) passed.attributes = UIMenuElementAttributesDisabled;
+    items[at] = passed;
+    return items;
+}
+
 // The rows came in while the menu is up: the quick row is put right if they changed it.
 - (void)refreshQuickRow {
     if (!self.displayed || self.ended) return;
@@ -2135,6 +2164,11 @@ static void rememberPage(NSString *kind) {
                 if (!([row.identifier isEqualToString:item[3]] || [title isEqualToString:item[2]]) || [found containsObject:item[2]]) continue;
                 row.quick = item[2];
                 [found addObject:item[2]];
+            }
+            // Out of More only where the mod's item stands for it.
+            if (self.items && SGRPlayerLyricLineOn() && ([row.identifier isEqualToString:kLyricsOffNumber] || [row.identifier isEqualToString:kLyricsOnNumber])) {
+                row.quick = kLyricsRow;
+                [found addObject:kLyricsRow];
             }
         }
     }

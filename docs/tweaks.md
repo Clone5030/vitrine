@@ -2559,7 +2559,12 @@ the progress bar, upright and sideways, from the lyrics page's lines and clock. 
 its whole length, so nothing moves as lines come and go, and where the rows have the Music app's places the room stays, empty, for a song without; Spotify's own preview under the cover is gone and the cover has
 its size back. The lyrics page's three dots stand there through a break of 7 s or more before a line, nothing after the
 last one. A mask over a line drawn once is moved by Core Animation on a clock laid against the song's, so nothing of
-the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/),
+the mod's runs between two lines; LyricLineTiming.m has when and how far, checked by harness/lyric-line/. One line fades out before
+the next fades in. The line obeys Spotify's own switch for lyrics in the player, one for all songs, kept by Spotify in its defaults under
+`lyricsButtonNPVEnabled` and followed there by KVO: off, a song is as one without lyrics, and the lyrics button still opens the page.
+Spotify draws the switch as a chip over the title ("Hide lyrics") and as a row of the ⋯ sheet ("Lyrics • On", item 29, or 28 while off). The
+redesign forces the chip's flag off and the row's and the stored state's on, and the ⋯ menu has the row as Lyrics Line, over Lyrics Source, a
+pick passed on to Spotify's row; with the Lyrics line setting off the row stays under More; harness/player's `switch`, harness/system-menu's `lyrics`),
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
 Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Minimize on scroll (the tab bar's), Device button when minimized (the now playing bar keeps

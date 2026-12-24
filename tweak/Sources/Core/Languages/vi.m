@@ -10,6 +10,7 @@ const char *const SGLanguage_vi[] = {
     "AMLL", "AMLL",
     "Artist in the title", "Nghệ sĩ trong tiêu đề",
     "Lyrics line", "Dòng lời bài hát",
+    "Lyrics Line", "Dòng lời bài hát",
     "The words as they are sung, over the progress bar", "Lời đang được hát, phía trên thanh tiến trình",
     "Opens the lyrics", "Mở lời bài hát",
     "Brown noise", "Tiếng ồn nâu",

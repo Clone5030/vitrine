@@ -111,6 +111,11 @@ come late, out of order, or not at all.
 - `next` begins songs whose lines are kept already, while the player itself still names the song before, and looks at
   the lines of a player style (`Theme/SkinView.m`), the player's own line (`SGRLyricLine.m`) and at whether there are lyrics to open. The log ends with
   `next checks: n of 4 right -- PASS` or `FAIL`.
+- `switch` turns Spotify's own switch for lyrics in the player off and on (the bool its "Hide lyrics" chip writes) and
+  follows the line over the progress bar on every frame (`PlayerLyricLine.x`): it fades out and in, stays away on the next
+  song and sideways, the title never moves, and the lyrics button keeps its lyrics. At a change of line the
+  two are never seen together. The log ends with `switch checks: n of 10 right -- PASS` or `FAIL`; with
+  `HARNESS_SWITCH=off` it launches with the switch off, `3 of 3`.
 - `styled` opens and closes the lyrics as if a player style (`Theme/PlayerSkin.x`, a stub here) were on, and looks 60
   times a second: the thumbnail and the lines fade at one size and the title is never between its two places. The log
   ends with `styled checks: n of 2 right -- PASS` or `FAIL`; `HARNESS_STYLED=0` is the Standard player, which fails both.

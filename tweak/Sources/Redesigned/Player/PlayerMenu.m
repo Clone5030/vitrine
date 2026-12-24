@@ -611,10 +611,21 @@ static UIMenu *sleepTimerMenu(void) {
     return menu;
 }
 
+// Spotify's switch for lyrics in the player, which the line over the progress bar obeys. The menu passes a pick on to
+// Spotify's own row (ContextMenu.h).
+static UIAction *lyricsSwitchItem(void) {
+    if (!SGRPlayerLyricLineOn()) return nil;
+    UIAction *item = [UIAction actionWithTitle:SGL(@"Lyrics Line") image:symbol(@"captions.bubble") identifier:SGRMenuLyricsSwitch handler:^(__unused UIAction *action) {}];
+    item.subtitle = SGRPlayerLyricsSwitchedOff() ? SGL(@"Off") : SGL(@"On");
+    return item;
+}
+
 static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
     [items addObject:sleepTimerMenu()];
     [items addObject:SGRPlayerCustomizeItem(more)];
+    UIAction *line = lyricsSwitchItem();
+    if (line) [items addObject:line];
     UIAction *lyrics = lyricsSourceItem(more);
     if (lyrics) [items addObject:lyrics];
     UIMenu *timing = lyricsTimingItem(more, nil);

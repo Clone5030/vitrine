@@ -10,6 +10,7 @@ const char *const SGLanguage_ko[] = {
     "AMLL", "AMLL",
     "Artist in the title", "제목에 아티스트 표시",
     "Lyrics line", "가사 줄",
+    "Lyrics Line", "가사 줄",
     "The words as they are sung, over the progress bar", "지금 부르는 가사를 진행 막대 위에 표시",
     "Opens the lyrics", "가사를 엽니다",
     "Brown noise", "브라운 노이즈",

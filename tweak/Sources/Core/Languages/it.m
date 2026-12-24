@@ -10,6 +10,7 @@ const char *const SGLanguage_it[] = {
     "AMLL", "AMLL",
     "Artist in the title", "Artista nel titolo",
     "Lyrics line", "Riga del testo",
+    "Lyrics Line", "Riga del testo",
     "The words as they are sung, over the progress bar", "Le parole mentre vengono cantate, sopra la barra di avanzamento",
     "Opens the lyrics", "Apre il testo",
     "Brown noise", "Rumore marrone",

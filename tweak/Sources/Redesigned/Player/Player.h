@@ -154,10 +154,12 @@ void SGRPlayerToggleLyrics(void);
 // (PlayerFooter.x). It returns at once when nothing changed.
 void SGRPlayerLyricsChanged(void);
 // The line being sung, over the progress bar (PlayerLyricLine.x): on until switched off, read once a launch. Wanted is
-// whether the song playing has timed lyrics for it.
+// whether the song playing has timed lyrics for it and Spotify's own switch for lyrics in the player is on.
 #define SGRKeyPlayerLyricLine @"spotifyglass.redesign.player.lyricLine"
 BOOL SGRPlayerLyricLineOn(void);
 BOOL SGRPlayerLyricLineWanted(void);
+// Spotify's switch, as it is stored now. Only Spotify writes it.
+BOOL SGRPlayerLyricsSwitchedOff(void);
 // The room the line stands in, or Spotify's preview with it switched off, and how much of it `stack` has now.
 CGFloat SGRPlayerLyricLineRoom(void);
 CGFloat SGRPlayerLyricLineGiven(UIStackView *stack);

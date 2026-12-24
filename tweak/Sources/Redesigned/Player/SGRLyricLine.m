@@ -10,11 +10,24 @@ static const CGFloat kFeather = 12;                      // the soft edge of the
 static const CGFloat kFadeIn = 12, kFadeOut = 24;        // a long line's two ends
 static const CGFloat kChevronGap = 8, kChevronSize = 11;
 static const CGFloat kTapReach = 12;   // not under the row, where the progress bar's own touches begin
-static const NSTimeInterval kSwap = 0.25;
+// One line, or the dots, for another: out first, then in. Both begin at the row's start, so seen at once they ran through
+// each other, and a longer line stood faint beside the end of a short one.
+static const NSTimeInterval kOut = 0.1, kIn = 0.15;
 // A clock this far from the song's is set again; closer, it is left to run.
 static const double kSlack = 0.05;
 // An animation's begin time on the clock layer: past zero, which Core Animation reads as now.
 static const CFTimeInterval kEpoch = 1000;
+
+static void fadeOut(UIView *view) {
+    [UIView animateWithDuration:kOut delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{ view.alpha = 0; } completion:^(BOOL finished) { [view removeFromSuperview]; }];
+}
+
+static void fadeIn(UIView *view) {
+    view.alpha = 0;
+    [UIView animateWithDuration:kIn delay:kOut options:UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ view.alpha = 1; } completion:nil];
+}
 
 #pragma mark - one line
 
@@ -389,14 +402,11 @@ static NSInteger songMs(void) {
         if (SGFlag(SGKeyLyricsRomanised, NO) && SGFlag(SGKeyLyricsRomanisedReplace, NO)) text = SGLyricsRomanisedLine(line, _japanese) ?: line;
         run = [[SGRLyricRun alloc] initWithLine:line text:text font:[SGRLyricLineView font] size:self.bounds.size
                                        leftward:self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft];
-        run.alpha = 0;
         [self addSubview:run];
+        fadeIn(run);
     }
     _run = run;
-    [UIView animateWithDuration:kSwap delay:0 options:UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionAllowUserInteraction animations:^{
-        old.alpha = 0;
-        run.alpha = 1;
-    } completion:^(BOOL finished) { [old removeFromSuperview]; }];
+    if (old) fadeOut(old);
 }
 
 // Only before a line, and in a break as long as the lyrics page asks for.
@@ -405,7 +415,7 @@ static NSInteger songMs(void) {
     if (_dots && (!rests || _dotsTo != moment.restTo)) {
         UIView *old = _dots.superview;
         _dots = nil;
-        [UIView animateWithDuration:kSwap animations:^{ old.alpha = 0; } completion:^(BOOL finished) { [old removeFromSuperview]; }];
+        fadeOut(old);
     }
     if (!rests) return;
     if (!_dots) {
@@ -424,8 +434,7 @@ static NSInteger songMs(void) {
         [holder addSubview:_dots];
         [self addSubview:holder];
         [_dots layoutIfNeeded];
-        holder.alpha = 0;   // their own coming in is over by the time the line before them goes
-        [UIView animateWithDuration:kSwap animations:^{ holder.alpha = 1; }];
+        fadeIn(holder);   // their own coming in is over by the time the line before them goes
     }
     // They count in their view's own time, which goes at the song's speed.
     if (speed > 0 && _dots.layer.speed != (float)speed) _dots.layer.speed = (float)speed;

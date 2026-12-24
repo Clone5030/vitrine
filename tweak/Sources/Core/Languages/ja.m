@@ -10,6 +10,7 @@ const char *const SGLanguage_ja[] = {
     "AMLL", "AMLL",
     "Artist in the title", "タイトルにアーティストを表示",
     "Lyrics line", "歌詞の行",
+    "Lyrics Line", "歌詞の行",
     "The words as they are sung, over the progress bar", "歌われている歌詞を再生バーの上に表示",
     "Opens the lyrics", "歌詞を開きます",
     "Brown noise", "ブラウンノイズ",

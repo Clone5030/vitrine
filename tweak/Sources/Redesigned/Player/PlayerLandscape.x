@@ -228,6 +228,7 @@ static id<SPTPlayer> player(void) {
     if (SGRPlayerLyricLineOn()) {
         _line = [SGRLyricLineView new];
         [_controls insertSubview:_line belowSubview:_scrubber];
+        [self holdLine];
     }
     _chorus = [SGRChorusButton new];
     [_chorus addTarget:_scrubber action:@selector(forgetSeek) forControlEvents:UIControlEventTouchUpInside];
@@ -336,9 +337,11 @@ static id<SPTPlayer> player(void) {
     [self restartRest];
 }
 
-// The sung line is not said twice: beside the lyrics it goes.
+// The sung line is not said twice: beside the lyrics it goes. It goes too while Spotify's lyrics are switched off.
 - (void)holdLine {
-    _line.held = _lines;
+    BOOL wanted = SGRPlayerLyricLineWanted();
+    _line.held = _lines || !wanted;
+    _line.alpha = wanted ? 1 : 0;
     _line.hidden = _lines && _sides.two;
 }
 
@@ -872,9 +875,14 @@ void SGRPlayerLandscapeLyricsChanged(void) {
 }
 
 void SGRPlayerLandscapeLyricLineChanged(void) {
-    UIView *view = shownScreen().viewIfLoaded;
-    if (!view.window) return;
+    SGRLandscapeLyricsController *screen = shownScreen();
+    UIView *view = screen.viewIfLoaded;
+    if (!view.window) {
+        [screen holdLine];
+        return;
+    }
     SGRAnimateLayout(view, ^{
+        [screen holdLine];
         [view setNeedsLayout];
         [view layoutIfNeeded];
     }, nil);

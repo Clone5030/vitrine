@@ -18,6 +18,11 @@ typedef NSString *(^SGRMenuKind)(void);
 // (SGRPinnedMoreRecentButton).
 void SGRSystemMenuWatch(UIView *button, SGRMenuItems items, SGRMenuKind kind);
 
+// The identifier of the item among `items` that stands for Spotify's own switch for lyrics in the player ("Lyrics • On" in
+// its sheet). The menu shows the item only while the sheet has that row, takes the row out of More, and passes a pick on to
+// it, so the item's own handler is never run.
+#define SGRMenuLyricsSwitch @"com.vitrine.systemmenu.lyricsswitch"
+
 // The mod's button over `button`, which takes the ⋯'s touches once SGRSystemMenuWatch has been called; nil before.
 UIControl *SGRSystemMenuFront(UIView *button);
 

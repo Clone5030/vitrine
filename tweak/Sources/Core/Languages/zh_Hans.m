@@ -10,6 +10,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "AMLL", "AMLL",
     "Artist in the title", "在标题中显示艺人",
     "Lyrics line", "歌词行",
+    "Lyrics Line", "歌词行",
     "The words as they are sung, over the progress bar", "在进度条上方显示正在演唱的歌词",
     "Opens the lyrics", "打开歌词",
     "Brown noise", "棕色噪音",

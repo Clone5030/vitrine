@@ -169,12 +169,16 @@ static UIMenu *recordMenu(id self, SEL _cmd, NSString *title, UIImage *image, NS
 
 #pragma mark - Spotify's sheet
 
+// Spotify's switch for lyrics in the player (`lyrics`): its row has another title and item number in each state.
+static BOOL sg_lyricsOff;
+
 // The rows of 9.1.78's player sheet, with their item numbers; Sleep timer last, below what the sheet shows.
 static NSArray<NSArray<NSString *> *> *spotifyRows(void) {
     if (is(@"podcast")) return @[@[@"text.badge.plus", @"Add to queue", @"11"], @[@"square.stack", @"Go to show", @"40"], @[@"square.and.arrow.up", @"Share", @"9"]];
     NSMutableArray *rows = [@[@[@"plus.circle", @"Add to playlist", @"19"], @[@"text.badge.plus", @"Add to queue", @"11"],
                               @[@"square.and.arrow.up", @"Share", @"9"], @[@"square.stack", @"Go to album", @"1"],
-                              @[@"quote.bubble", @"Lyrics", @"28"]] mutableCopy];
+                              @[@"quote.bubble", @"Lyrics", @"30"]] mutableCopy];
+    if (is(@"lyrics")) [rows insertObject:sg_lyricsOff ? @[@"quote.bubble", @"Lyrics • Off", @"28"] : @[@"quote.bubble", @"Lyrics • On", @"29"] atIndex:0];
     for (int i = 0; i < 9; i++) [rows addObject:@[@"circle", [NSString stringWithFormat:@"Row %d", i + 1], [NSString stringWithFormat:@"%d", 60 + i]]];
     // The DJ's Voice language: a row the mod does not know opens a page (item 0, as on the phone).
     if (is(@"pagepopup")) [rows addObject:@[@"globe", @"Voice language", @"0"]];
@@ -403,6 +407,7 @@ static BOOL songRun(void) { return is(@"song") || is(@"songquick") || is(@"songn
 - (void)rowTapped:(SGHarnessListRow *)row {
     sg_selected = row.title;
     NSLog(@"[harness] selected %@", row.title);
+    if ([row.title hasPrefix:@"Lyrics • "]) sg_lyricsOff = !sg_lyricsOff;
     UINavigationController *navigation = self.navigationController;
     if ([row.title isEqualToString:@"Share"]) {
         UIViewController *page = [UIViewController new];
@@ -947,11 +952,43 @@ static NSArray<NSString *> *quickTitles(void) {
             waitFor(^BOOL { return menuShows(@"Go to album"); }, 3, ^{
                 check(menuShowsAll(@[@"Go to album", @"Lyrics", @"Sleep timer"]), @"More holds the rest of Spotify's rows, Sleep timer below the sheet's fold too");
                 check(!menuShowsAny(@[@"Add to playlist", @"Add to queue"]), @"More leaves out the rows the quick row has");
+                check(!sg_elements[@"Lyrics Line"] || !menuShows(@"Lyrics Line"), @"a sheet with no switch for lyrics has no Lyrics Line");
                 if ([run isEqualToString:@"sort"]) check(menuShows(@"Sort"), @"the mod's row in the sheet's header is in More");
                 after(0.3, ^{
                     NSString *title = [run isEqualToString:@"sort"] ? @"Sort" : @"Go to album";
                     pick(title);
                     [self gone:[@"picked " stringByAppendingString:title] selected:title from:CACurrentMediaTime() finish:finish];
+                });
+            });
+        });
+        return;
+    }
+    if ([run isEqualToString:@"lyrics"]) {
+        // Spotify's switch for lyrics in the player: the mod's Lyrics Line stands for its row.
+        waitFor(^BOOL { return menuShows(@"Lyrics Line"); }, 3, ^{
+            check(menuShows(@"Lyrics Line"), @"Lyrics Line came into the open menu with the sheet's rows");
+            pick(@"More");
+            waitFor(^BOOL { return menuShows(@"Go to album"); }, 3, ^{
+                check(!menuShows(@"Lyrics • On"), @"More leaves Spotify's row for it out");
+                [self.front.contextMenuInteraction dismissMenu];
+                waitFor(^BOOL { return self.sheetGone && !openMenu(); }, 3, ^{
+                    after(1, ^{
+                        [self tap:^(CFTimeInterval took) {
+                            check(menuShows(@"Lyrics Line"), @"the next menu has it from the start");
+                            pick(@"Lyrics Line");
+                            [self gone:@"picked Lyrics Line" selected:@"Lyrics • On" from:CACurrentMediaTime() finish:^{
+                                after(1, ^{
+                                    [self tap:^(CFTimeInterval again) {
+                                        after(1.5, ^{   // the live rows are in
+                                            check(menuShows(@"Lyrics Line"), @"with the lyrics off the menu still has it");
+                                            pick(@"Lyrics Line");
+                                            [self gone:@"picked Lyrics Line again" selected:@"Lyrics • Off" from:CACurrentMediaTime() finish:finish];
+                                        });
+                                    }];
+                                });
+                            }];
+                        }];
+                    });
                 });
             });
         });

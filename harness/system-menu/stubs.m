@@ -32,6 +32,8 @@ BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
 void SGSponsorBlockShowContribute(void) {}
 // Theme/PlayerSkin.x: the Standard player style adds no row.
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
+BOOL SGRPlayerLyricLineOn(void) { return YES; }
+BOOL SGRPlayerLyricsSwitchedOff(void) { return NO; }
 
 // Redesigned/Player/PlayerCustomize.m: the item alone, counted.
 NSUInteger sg_customized;

@@ -11,6 +11,7 @@ const char *const SGLanguage_ru[] = {
     "AMLL", "AMLL",
     "Artist in the title", "Исполнитель в названии",
     "Lyrics line", "Строка текста",
+    "Lyrics Line", "Строка текста",
     "The words as they are sung, over the progress bar", "Слова по мере пения, над полосой прогресса",
     "Opens the lyrics", "Открывает текст песни",
     "Brown noise", "Коричневый шум",
