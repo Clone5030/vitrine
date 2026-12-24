@@ -232,6 +232,8 @@ static NSString *noteCommontrack(NSString *trackID, id commontrack) {
 static void finish(NSString *trackID, SGLyricsResult *lyrics, BOOL answered) {
     if (answered) {
         [sg_kept setObject:lyrics ?: NSNull.null forKey:trackID];
+    } else {
+        SGLyricsNoteRefusal(@"musixmatch");
     }
     NSArray *waiting = sg_waiting[trackID];
     [sg_waiting removeObjectForKey:trackID];

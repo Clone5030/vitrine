@@ -70,6 +70,7 @@
         SGMotionFollower *follower = weakSelf;
         if (!follower || walk != follower->_walk) return;
         follower->_source = source;
+        SGMotionHold(follower, file);
         follower->_found(uri, file);
         [follower fetchAhead];
     });

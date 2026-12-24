@@ -167,6 +167,7 @@ void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
 // The sources are sure of "none" for the song named so, and could not say for any other.
 id SGLyricsKeptAnswer(NSString *track) { return [track isEqualToString:@"surely none"] ? NSNull.null : nil; }
 void SGLyricsRestoreKept(NSString *track, id kept) {}
+void SGLyricsCacheDropNone(NSString *track) {}
 BOOL SGLyricsFetching(NSString *track) { return NO; }
 void SGLyricsSetCredit(NSString *track, NSString *credit) {}
 void SGLyricsNotesEmptied(void) {}

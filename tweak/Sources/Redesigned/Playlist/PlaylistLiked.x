@@ -8,6 +8,7 @@
 // from, and what the list is inset by, so the collapse and the scroll position follow (read from the 9.2.4
 // binary, 2026-12-13).
 #import "Core/SGCore.h"
+#import "Core/SGFolderLimit.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGModPage.h"
@@ -77,10 +78,11 @@ static void download(NSURL *url, void (^done)(UIImage *image, NSData *data)) {
     }] resume];
 }
 
-static void store(NSData *data, NSString *path) {
+static void store(NSData *data, NSString *path, dispatch_block_t then) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
         [data writeToFile:path atomically:YES];
+        if (then) then();
     });
 }
 
@@ -167,7 +169,7 @@ static UIImage *likedArtwork(UIView *layout) {
     download([NSURL URLWithString:kArtworkURL], ^(UIImage *image, NSData *data) {
         if (!image) return;
         sArtwork = image;
-        store(data, path);
+        store(data, path, nil);
         SGRLikedSongsCoverChanged();
     });
     return gradientCover(0);
@@ -182,6 +184,7 @@ static NSCache<NSString *, UIImage *> *sPhotos;
 static NSMutableSet<NSString *> *sPhotosAsked;                   // being read or downloaded
 static NSMutableDictionary<NSString *, NSDate *> *sPhotosFailed;
 static const NSTimeInterval kPhotoAge = 7 * 24 * 60 * 60;        // then the kept one is shown and a new one asked for
+static const unsigned long long kPhotoBytes = 20 * 1000 * 1000;  // of the files; one was 58 KB
 
 static NSString *artistIDOf(UIView *root) {
     static char kIDKey;
@@ -219,7 +222,7 @@ static void askForPhoto(NSString *artist, NSString *path) {
         sPhotosFailed[artist] = image ? nil : [NSDate date];
         if (image) {
             [sPhotos setObject:image forKey:artist];
-            store(data, path);
+            store(data, path, ^{ SGFolderTrim([NSURL fileURLWithPath:path.stringByDeletingLastPathComponent], kPhotoBytes, nil); });
         }
         SGRLikedSongsCoverChanged();
     };
@@ -242,6 +245,7 @@ static void readPhoto(NSString *artist) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         UIImage *photo = [[UIImage imageWithContentsOfFile:path] imageByPreparingForDisplay];
         NSDate *written = photo ? [NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL].fileModificationDate : nil;
+        if (photo) SGFileUsed([NSURL fileURLWithPath:path]);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (photo) {
                 [sPhotos setObject:photo forKey:artist];

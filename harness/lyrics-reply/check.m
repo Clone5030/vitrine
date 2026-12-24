@@ -40,6 +40,8 @@ UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGS
 void SGLyricsCacheRead(NSString *track, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired)) { done(nil, NO); }
 void SGLyricsCacheSave(NSString *track, NSString *order, SGLyricsResult *result) {}
 void SGLyricsCacheDelete(NSString *track) {}
+void SGLyricsCacheDropNone(NSString *track) {}
+void SGLyricsCacheSaveNone(NSString *track, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify) {}
 static NSString *sg_saved;   // the page's text of the words saved last
 void SGLyricsCacheSaveWords(NSString *track, SGLyricsResult *result) { sg_saved = [result.texts componentsJoinedByString:@"/"]; }
 
@@ -56,6 +58,7 @@ void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray
 void SGKaraokeAskSpotifyForTiming(NSString *track) {}
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {}
 NSString *SGKaraokePlayingTrack(void) { return nil; }
+BOOL SGKaraokeLooking(NSString *track) { return NO; }
 void SGKaraokeAskAgain(NSString *track) {}
 void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {}
 

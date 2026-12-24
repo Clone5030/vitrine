@@ -88,6 +88,7 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
     // Asked once: the lyrics wait on it, and the search is there when Spotify does not answer.
     SGSpotifyISRC([@"spotify:track:" stringByAppendingString:query.trackID], 1, ^(NSString *isrc) {
         if (!isrc) {
+            SGLyricsNoteRefusal(@"binilyrics");   // it was not asked for the file under the ISRC
             search(query, done);
             return;
         }

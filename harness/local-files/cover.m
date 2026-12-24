@@ -3,6 +3,7 @@
 #import <UIKit/UIKit.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <objc/runtime.h>
+#import "Core/SGLRU.h"
 #import "Headers/SPTPlayer.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 
@@ -82,6 +83,18 @@ int main(void) { @autoreleasepool {
         SGTestLocalTrack *remote = track(@{@"image_url": @"cover.jpg"});
         remote.URI = [NSURL URLWithString:@"spotify:track:4uLU6hMCjMI75M1A2tKUQC"];
         CHECK(!resolve(remote));
+        // Of many covers the ones asked for last stay, and the playing song's; after a memory warning that one alone.
+        NSDictionary *found = @{@"image_url": file};
+        SGTestLocalTrack *playing = track(found), *other = track(found);
+        SGLRUSetPlaying(playing.URI.absoluteString);
+        UIImage *first = resolve(playing);
+        for (int i = 0; i < 20; i++) resolve(track(found));
+        UIImage *second = resolve(other);
+        resolve(track(found));
+        CHECK(first && resolve(playing) == first && second && resolve(other) == second);
+        [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidReceiveMemoryWarningNotification object:nil];
+        CHECK(resolve(playing) == first && resolve(other) && resolve(other) != second);
+        SGLRUSetPlaying(nil);
         CHECK(legacyCalls == 0);
         [NSFileManager.defaultManager removeItemAtPath:file error:nil];
         puts("PASS: local covers; malformed/unrelated URLs, paths, file URLs, escaped Spotify URIs, next-field/system fallback, edited covers; no unsafe Spotify parser calls");

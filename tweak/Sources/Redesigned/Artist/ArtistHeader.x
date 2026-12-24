@@ -145,8 +145,8 @@ static NSString *trimmed(NSString *text) {
 static char kLogoNameKey, kPlayWatchKey, kLogoTokenKey;
 
 // The artist's own logo (Kit/SGRLogo.h) in place of the name, else Apple Music's logo for the artist, where Apple Music
-// has one. Asked once per name (a pick or a removal clears the memory); the catalog remembers Apple's
-// answer for the launch. Of the answers that come back only the newest is shown.
+// has one. Asked once per name (a pick or a removal clears the memory); the catalog keeps Apple's
+// answer. Of the answers that come back only the newest is shown.
 static NSString *artistIDOf(UIView *header);
 
 static void showLogo(SGRHeaderInfo *info, NSString *name, UIView *header) {

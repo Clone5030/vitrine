@@ -176,7 +176,8 @@ static void each(NSArray *items, void (^ask)(id item, void (^answer)(id)), void 
     });
 }
 
-// Before each set: a list that did not load is asked again.
+// Before each set: a list that did not load is asked again, and all of them when they were read a day ago.
+static const double kListsLife = 24 * 3600, kListsAgain = 3600;
 static void findSources(void (^done)(void)) {
     dispatch_group_t group = dispatch_group_create();
     // The mixes are one account's own, and another can sign in without Spotify being closed.
@@ -188,6 +189,23 @@ static void findSources(void (^done)(void)) {
         sHeard = sArtist = nil;
     }
     whose = account ?: whose;
+    static double listsRead;
+    double now = unixNow();
+    // The old ones stand when none of the new loads, as offline, and are tried again an hour later.
+    NSMutableArray<SGDJSource *> *old = nil;
+    NSMutableDictionary<NSString *, NSNumber *> *oldLists = sLists;
+    SGDJSource *oldRadio = sRadio;
+    if (sSources && fabs(now - listsRead) > kListsLife) {
+        SGLog(@"vitrine dj: the lists are a day old, read again");
+        old = sSources;
+        sSources = nil;
+        sRadio = nil;
+    }
+    for (SGDJSource *source in sSources) {
+        if (![source.uri isEqualToString:kDaylist] || !source.tracks || SGDJSamePart(source.loaded, now, NSTimeZone.localTimeZone)) continue;
+        source.tracks = source.artists = nil;
+        source.spent = NO;
+    }
     NSDictionary<NSString *, NSNumber *> *mixes = @{
         @"0JQ5DACFo5h0jxzOyHOsIo": @(SGDJAboutDaily),
         @"0JQ5DACFo5h0jxzOyHOsIc": @(SGDJAboutMood),
@@ -197,6 +215,7 @@ static void findSources(void (^done)(void)) {
         @"0JQ5DATaxswzruE2nWp3Lr": @(SGDJAboutMood),   // 50 more moods and activities: Cooking Mix, Road Trip Mix
     };
     if (!sSources) {
+        listsRead = now;
         sSources = [NSMutableArray array];
         addSource(kDaylist, SGDJKindNow, 1);
         addSource(@"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", SGDJKindPopular, 1);   // Today's Top Hits
@@ -231,6 +250,8 @@ static void findSources(void (^done)(void)) {
         } mutableCopy];
         for (NSString *list in mixes) sLists[list] = @(SGDJKindMix);
     }
+    NSMutableDictionary<NSString *, NSNumber *> *lists = sLists;
+    NSUInteger asked = lists.count;
     [[sLists copy] enumerateKeysAndObjectsUsingBlock:^(NSString *list, NSNumber *kind, BOOL *stop) {
         dispatch_group_enter(group);
         void (^read)(NSArray<NSString *> *, BOOL) = ^(NSArray<NSString *> *playlists, BOOL answered) {
@@ -253,6 +274,12 @@ static void findSources(void (^done)(void)) {
     }];
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
         SGLog(@"vitrine dj: %lu sources, %lu lists did not load", (unsigned long)sSources.count, (unsigned long)sLists.count);
+        if (old && sLists == lists && lists.count == asked) {   // another account can have come meanwhile
+            sSources = old;
+            sLists = oldLists;
+            sRadio = oldRadio;
+            listsRead = now - kListsLife + kListsAgain;
+        }
         done();
     });
 }
@@ -334,6 +361,7 @@ static void loadSongs(SGDJSource *source, void (^done)(void)) {
             return;
         }
         source.tracks = tracks;
+        source.loaded = unixNow();
         source.name = SGDJNameIn(json);
         if (source.kind != SGDJKindRadio) { done(); return; }
         SGDJMatch(tracks, NO, ^(NSArray<NSString *> *nearest) {

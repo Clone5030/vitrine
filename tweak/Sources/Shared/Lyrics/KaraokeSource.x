@@ -189,6 +189,7 @@ static void announce(NSString *track) {
         [sg_askAfter removeObject:track];
         // The look that ended kept its answer with the sources, which the fresh ask must not get back.
         SGLyricsRestoreKept(track, nil);
+        SGLyricsCacheDropNone(track);
         SGKaraokeAskAgain(track);
     });
 }

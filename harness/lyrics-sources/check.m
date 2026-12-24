@@ -25,6 +25,7 @@ void SGLyricsPageLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSNumber *> **st
     *texts = said;
 }
 void SGLyricsNoteReply(NSURLResponse *response, NSError *error) {}
+void SGLyricsNoteRefusal(NSString *source) {}
 NSURL *SGLyricsURL(NSString *base, NSDictionary<NSString *, NSString *> *query) {
     NSURLComponents *url = [NSURLComponents componentsWithString:base];
     NSMutableArray<NSURLQueryItem *> *items = [NSMutableArray array];

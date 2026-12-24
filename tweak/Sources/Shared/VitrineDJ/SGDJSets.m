@@ -226,6 +226,11 @@ NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSSt
     return left.count;
 }
 
+static double partOf(double time, NSTimeZone *zone) {
+    return floor((time + [zone secondsFromGMTForDate:[NSDate dateWithTimeIntervalSince1970:time]]) / (3 * 3600));
+}
+BOOL SGDJSamePart(double one, double other, NSTimeZone *zone) { return partOf(one, zone) == partOf(other, zone); }
+
 NSString *SGDJNameIn(id json) {
     NSDictionary *metadata = [json isKindOfClass:NSDictionary.class] ? json[@"metadata"] : nil;
     NSString *name = [metadata isKindOfClass:NSDictionary.class] ? metadata[@"context_description"] : nil;

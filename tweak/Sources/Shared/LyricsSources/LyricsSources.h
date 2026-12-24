@@ -177,6 +177,9 @@ void SGLyricsPostFormThen(NSURL *url, NSDictionary<NSString *, NSString *> *fiel
 void SGLyricsNoteReply(NSURLResponse *response, NSError *error);
 // What it counts as lost: the network failed, or the server answered 429 or 5xx.
 BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error);
+// The source with this key gave no real answer though its server did: a refused token, an error in the body. A song that
+// ends without lyrics is then not saved as having none. The two above note a refused status and a body that is no JSON. Any thread.
+void SGLyricsNoteRefusal(NSString *source);
 
 // SGTTML.m. Apple Music's TTML as timed lines, the voices already turned into alignments and each
 // line's translation and pronunciation added where the head has them; nil when the document holds no
@@ -353,6 +356,8 @@ void SGLyricsEachKept(void (^each)(NSString *trackID, SGLyricsResult *result));
 void SGLyricsRestoreKept(NSString *trackID, id kept);
 // Drops every kept answer with lyrics but those of `picked`, and starts the walks under way over. Main queue.
 void SGLyricsDropKept(NSSet<NSString *> *picked);
+// The sources asked anew for a track they are being asked for right now; nothing for another.
+void SGLyricsStartOver(NSString *trackID);
 // Forgets everything kept for the track, its pick, its saved lyrics and the sources' own answers, and asks for
 // its lyrics as on a first play, for the "Fetch Lyrics Again" of the player's ⋯. Main queue.
 void SGLyricsFetchAgain(NSString *trackID);
@@ -363,15 +368,24 @@ void SGLyricsTranslationLanguageChanged(void);
 void SGMusixmatchForget(NSString *trackID);
 void SGSpicyLyricsForget(NSString *trackID);   // nil forgets every track's
 
+// Forgets which songs have no lyrics, as their files are deleted. Main queue.
+void SGLyricsDropNone(void);
+
 // LyricsCache.m. The walk's answers on disk, a file a track, read under the `order` they were saved under
 // (another order's file is no answer). `done` is called on the main queue, with nil for none and `expired`
 // when the lyrics are due to be asked for again. A nil track deletes every file. Only Spotify's own ids
-// are kept: a local file's read gives nil and its save does nothing.
+// are kept: a local file's read gives nil and its save does nothing. A result without lines says that no source had
+// the song when it was asked for, under the names it carries.
 void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired));
 void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *result);
+// That no source has the song `asked` names. `leftToSpotify`: not every source was asked, as Spotify has its lyrics, so it is
+// an answer only while Spotify does.
+void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify);
 // The filled words of an answer saved before, and when to ask about its stars again, put in its file; when the lyrics
 // were fetched stays. Nothing when the file holds other lyrics by now.
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result);
 void SGLyricsCacheDelete(NSString *trackID);
+// Drops "no lyrics" alone, for a track asked again.
+void SGLyricsCacheDropNone(NSString *trackID);
 // The Lyrics page's row: how many songs are saved and their size, and a tap that deletes them.
 SGModRow *SGSavedLyricsRow(void);

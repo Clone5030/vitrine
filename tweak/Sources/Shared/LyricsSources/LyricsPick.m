@@ -222,6 +222,8 @@ void SGLyricsFetchAgain(NSString *trackID) {
     SGMusixmatchForget(trackID);
     SGSpicyLyricsForget(trackID);
     SGAMLLForget(trackID);
+    // A walk that is out saves what it finds after the delete. SGKaraokeAskAgain waits for one of its own, but others ask too.
+    if (!SGKaraokeLooking(trackID)) SGLyricsStartOver(trackID);
     SGKaraokeAskAgain(trackID);
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:trackID];
 }

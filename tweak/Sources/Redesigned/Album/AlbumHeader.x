@@ -521,6 +521,7 @@ static void *kReadyContext = &kReadyContext;
 // under it until the first frame is decoded, and only then does the clip fade in: a fade started at once was
 // spent on a layer with nothing in it, and the clip cut in after it.
 - (void)showMotion:(NSURL *)file {
+    SGMotionHold(self, file);
     AVPlayerItem *item = [AVPlayerItem playerItemWithURL:file];
     _player = [AVQueuePlayer new];
     _player.muted = YES;

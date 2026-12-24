@@ -393,6 +393,9 @@ static NSString *errorCodeIn(id root) {
     return stringIn(body, @"error") ?: stringIn(root, @"error");
 }
 
+// Kept for a reply that was not Spicy Lyrics' word on the song, a 400 or a page: not asked again, and not "no lyrics".
+static id const kUnclear = @"unclear";
+
 static void keepAnswer(NSString *trackID, id answer) {
     if (!sg_answers) {
         sg_answers = [[SGLRU alloc] initWithLimit:kKeptTracks];
@@ -415,7 +418,8 @@ void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLy
     }
     id kept = [sg_answers objectForKey:trackID];
     if (kept) {
-        done(kept == NSNull.null ? nil : kept);
+        if (kept == kUnclear) SGLyricsNoteRefusal(SGSpicyLyricsKey);
+        done([kept isKindOfClass:SGLyricsResult.class] ? kept : nil);
         return;
     }
     NSTimeInterval now = uptime();
@@ -448,7 +452,7 @@ void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLy
         }
         if (status == 200 || status == 404) sg_refused = nil;
         SGLyricsResult *result = status == 200 ? SGSpicyLyricsResult(root) : nil;
-        if (status == 200 || status == 404 || status == 400) keepAnswer(trackID, result ?: NSNull.null);
+        if (status == 200 || status == 404 || status == 400) keepAnswer(trackID, result ?: (status == 404 || (status == 200 && root) ? (id)NSNull.null : kUnclear));
         SGLog(@"spicy lyrics: %@ %@", trackID, result
               ? [NSString stringWithFormat:@"has %lu %@ lines, credited to %@", (unsigned long)result.karaokeLines.count,
                  result.wordTimed ? @"word timed" : result.synced ? @"line timed" : @"untimed", result.provider]

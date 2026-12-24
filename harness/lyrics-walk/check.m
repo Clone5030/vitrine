@@ -25,7 +25,8 @@ NSString *const SGImportedLRCKey = @"importedLRC";
 NSString *SGImportedLyricsLinkFor(NSString *track) { return nil; }
 NSString *SGSpicyLyricsStatus(void) { return nil; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
-NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return @{@"title": @"a", @"artist": @"b", @"seconds": @200}; }
+static NSInteger sg_length = 200;
+NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return @{@"title": @"a", @"artist": @"b", @"seconds": @(sg_length)}; }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
 BOOL SGLyricsStandAsideForEevee(void) { return NO; }
 void SGRegisterFlagForcer(BOOL beatsOverride, SGFlagForcer atLaunch, SGFlagForcer locked) {}
@@ -60,6 +61,7 @@ void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray
 }
 static NSString *sg_playing;
 NSString *SGKaraokePlayingTrack(void) { return sg_playing; }
+BOOL SGKaraokeLooking(NSString *track) { return NO; }
 void SGKaraokeAskAgain(NSString *track) {
     [sg_askedAgain addObject:track];
     [sg_shown removeObjectForKey:track];
@@ -396,15 +398,131 @@ int main(int argc, char **argv) {
         CHECK(got.creditRequired && got.creditLinks.count == 1 && [got.creditLinks[0].url.host isEqualToString:@"example.com"] && [got.creditLinks[0].title isEqualToString:@"maker"]);
         CHECK(SGLyricsCreditRequired(@"Musixmatch"));
 
-        // "No lyrics" is never saved: the track is asked for again once the walk has forgotten it.
-        sg_answers[@"musixmatch"] = nil;
+        // "No lyrics" is saved apart from the lyrics: once the walk has forgotten it, no source is asked for a week.
+        NSURL *noneFile = [saved URLByAppendingPathComponent:@"None/c2.plist"];
+        BOOL (^saysNone)(NSString *) = ^BOOL(NSString *track) {   // from its file, with sources that would have it now
+            walkOthers(NO);
+            sg_answers[@"musixmatch"] = nil;
+            sg_answers[@"lrclib"] = lines(YES);
+            [sg_asked removeAllObjects];
+            SGLyricsResult *found = fetch(track);
+            CHECK(!found == !sg_asked.count);
+            return !found && !SGLyricsMayHave(track);
+        };
+        SGAnswer refusing = ^SGLyricsResult *{ SGLyricsNoteRefusal(@"musixmatch"); return nil; };
+        void (^none)(NSString *) = ^(NSString *track) {
+            sg_answers[@"musixmatch"] = sg_answers[@"lrclib"] = nil;
+            CHECK(!fetch(track));
+        };
+        none(@"c2");
+        CHECK(saysNone(@"c2") && saysNone(@"c2"));
+        // A week later it is asked for again, and the lyrics found take the file's place.
+        [noneFile setResourceValue:[NSDate dateWithTimeIntervalSinceNow:-8 * 24 * 3600.0] forKey:NSURLContentModificationDateKey error:nil];
+        CHECK(!saysNone(@"c2") && SGLyricsMayHave(@"c2"));
+        drain();
+        CHECK(![NSFileManager.defaultManager fileExistsAtPath:noneFile.path]);
+        // Nor does a file count that is damaged, or was written under another order or by another version.
+        none(@"z1");
+        drain();
+        NSURL *damaged = [saved URLByAppendingPathComponent:@"None/z1.plist"];
+        NSData *whole = [NSData dataWithContentsOfURL:damaged];
+        CHECK(whole.length);
+        [[whole subdataWithRange:NSMakeRange(0, whole.length / 2)] writeToURL:damaged atomically:YES];
+        CHECK(!saysNone(@"z1"));
+        for (NSString *key in @[@"order", @"version", @"track", @"leftToSpotify"]) {
+            NSString *track = [@"z" stringByAppendingString:key];
+            none(track);
+            drain();
+            NSURL *file = [saved URLByAppendingPathComponent:[NSString stringWithFormat:@"None/%@.plist", track]];
+            NSMutableDictionary *other = [NSMutableDictionary dictionaryWithContentsOfURL:file];
+            CHECK(other[key]);
+            other[key] = @"another";
+            [other writeToURL:file atomically:YES];
+            CHECK(!saysNone(track));
+        }
+        // It is not saved when a request failed, or a source refused.
+        for (SGAnswer unsure in @[failing(), refusing]) {
+            NSString *track = unsure == refusing ? @"z3" : @"z2";
+            sg_answers[@"musixmatch"] = unsure;
+            sg_answers[@"lrclib"] = nil;
+            CHECK(!fetch(track) && !saysNone(track));
+        }
+        // Nor when the song's length is not known: NetEase is not asked then.
+        sg_length = 0;
+        none(@"z10");
+        sg_length = 200;
+        CHECK(!saysNone(@"z10"));
+        // Not even when another source gives it: by then NetEase may have been passed by.
+        sg_length = 0;
+        sg_answers[@"musixmatch"] = ^SGLyricsResult *{ SGLyricsResult *result = [SGLyricsResult new]; result.seconds = 200; return result; };
         sg_answers[@"lrclib"] = nil;
-        CHECK(!fetch(@"c2"));
+        CHECK(!fetch(@"z11").texts.count);
+        sg_length = 200;
+        CHECK(!saysNone(@"z11"));
+        // Fetch Lyrics Again while the sources are being asked: what they answer is of a new ask.
+        sg_answers[@"musixmatch"] = nil;
+        sg_held = @"lrclib";
+        __block SGLyricsResult *fresh = nil;
+        SGLyricsFetch(@"z12", ^(SGLyricsResult *result) { fresh = result; });
+        pump(^BOOL { return sg_release != nil; });
+        dispatch_block_t old = sg_release;
+        sg_release = nil;
+        sg_held = nil;
+        sg_answers[@"lrclib"] = lines(YES);
+        SGLyricsFetchAgain(@"z12");
+        old();
+        pump(^BOOL { return fresh != nil; });
+        [sg_forgotten removeAllObjects];
+        CHECK(fresh.texts.count);
+        // An instrumental is, unless a source above the one that says so failed.
+        SGAnswer noWords = ^SGLyricsResult *{ SGLyricsResult *result = [SGLyricsResult new]; result.instrumental = YES; return result; };
+        sg_answers[@"musixmatch"] = nil;
+        sg_answers[@"lrclib"] = noWords;
+        CHECK(!fetch(@"z4") && saysNone(@"z4"));
+        sg_answers[@"musixmatch"] = failing();
+        sg_answers[@"lrclib"] = noWords;
+        CHECK(!fetch(@"z5") && !saysNone(@"z5"));
+        // Genius is left out for a song that Spotify has lyrics for: the answer counts while Spotify does.
+        order(@[@"musixmatch", @"genius"], NO);
+        SGLyricsNoteSpotifyHas(@"z8", YES);
+        sg_answers[@"musixmatch"] = nil;
+        sg_answers[@"genius"] = lines(NO);
+        CHECK(!fetch(@"z8"));
         walkOthers(NO);
         sg_answers[@"musixmatch"] = nil;
-        sg_answers[@"lrclib"] = lines(YES);
         [sg_asked removeAllObjects];
-        CHECK(fetch(@"c2") && [sg_asked isEqualToArray:(@[@"musixmatch:c2", @"lrclib:c2"])]);
+        CHECK(!fetch(@"z8") && !sg_asked.count);
+        walkOthers(NO);
+        sg_answers[@"musixmatch"] = nil;
+        [sg_asked removeAllObjects];
+        SGLyricsNoteSpotifyHas(@"z8", NO);
+        CHECK(fetch(@"z8") && [sg_asked isEqualToArray:(@[@"musixmatch:z8", @"genius:z8"])]);
+        // A song listed under other names than it plays under is asked for again under its own.
+        order(@[@"musixmatch", @"lrclib"], NO);
+        none(@"z9");
+        CHECK(saysNone(@"z9"));
+        plays(@"z9", @"a (Live)", @"b", 200);
+        settle();
+        CHECK(fetch(@"z9") && sg_asked.count);
+        SGLyricsPlaying(@"z0", nil);
+        settle();
+        // Fetch Lyrics Again forgets it, as deleting the saved lyrics does, with what memory has.
+        none(@"z6");
+        CHECK(saysNone(@"z6"));
+        SGLyricsFetchAgain(@"z6");
+        CHECK(fetch(@"z6"));
+        [sg_forgotten removeAllObjects];
+        none(@"z7");
+        CHECK(!SGLyricsMayHave(@"z7"));
+        SGLyricsCacheDelete(nil);
+        SGLyricsDropNone();
+        sg_answers[@"lrclib"] = lines(YES);
+        CHECK(SGLyricsMayHave(@"z7") && fetch(@"z7"));
+        // The deleted folder took the lyrics this check goes on with.
+        sg_answers[@"musixmatch"] = lines(YES);
+        SGLyricsFetchAgain(@"c1");
+        [sg_forgotten removeAllObjects];
+        fetch(@"c1");
 
         // Nor is an answer found while a request failed, which may be the lesser one.
         sg_answers[@"musixmatch"] = failing();
@@ -1124,6 +1242,7 @@ int main(int argc, char **argv) {
         sg_answers[@"musixmatch"] = sg_answers[@"lrclib"] = nil;
         CHECK(!fetch(@"m1") && !SGLyricsMayHave(@"m1"));
         walkOthers(NO);
+        SGLyricsCacheDelete(@"m1");
         CHECK(!SGLyricsKeptAnswer(@"m1") && fetch(@"m1") && SGLyricsMayHave(@"m1"));
 
         // While Spicy Lyrics refuses the key nothing is saved, so once it takes it the song is asked for again.
@@ -1190,6 +1309,7 @@ int main(int argc, char **argv) {
         CHECK(readSaved(@"fill0"));
         SGLyricsCacheSave(@"fill500", @"x", lines(YES)());
         CHECK(readSaved(@"fill500"));
+        [NSFileManager.defaultManager removeItemAtURL:[saved URLByAppendingPathComponent:@"None"] error:nil];
         NSArray<NSString *> *kept = [NSFileManager.defaultManager contentsOfDirectoryAtPath:saved.path error:nil];
         CHECK(kept.count == 500 && [kept containsObject:@"fill0.plist"] && ![kept containsObject:@"fill1.plist"] && ![kept containsObject:@"c1.plist"]);
         // A local file's lyrics are not saved, nor anything that could name a path.

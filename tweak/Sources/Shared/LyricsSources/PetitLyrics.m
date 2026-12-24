@@ -156,6 +156,7 @@ static void post(NSDictionary<NSString *, NSString *> *fields, id (^read)(NSArra
     form[@"terminalType"] = @"10";
     SGLyricsPostFormThen([NSURL URLWithString:kAPI], form, ^id(NSData *body) {
         NSArray *songs = songsIn(body);
+        if (!songs && body.length) SGLyricsNoteRefusal(@"petitlyrics");   // a search that finds nothing goes through, with no songs
         return songs && read ? read(songs) : songs;
     }, done);
 }

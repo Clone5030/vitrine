@@ -33,6 +33,7 @@ enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked 
 @property (nonatomic) SGDJAbout about;
 @property (nonatomic, copy) NSString *name;   // the playlist's, or what the listener asked for; nil when it is not known
 @property (nonatomic, copy) NSArray<NSString *> *tracks;   // nil until loaded
+@property (nonatomic) double loaded;   // when, in seconds since 1970
 @property (nonatomic, copy) NSString *seed, *seedName;   // of a radio: the song or artist it is made from, and its name when that is known
 @property (nonatomic, copy) NSString *from;   // of a radio: the source whose song or artist it was made from
 @property (nonatomic, copy) NSString *first;   // starts the source's first set, played lately or not
@@ -103,6 +104,9 @@ NSSet<NSString *> *SGDJWaiting(NSArray<id<SGDJQueued>> *next, NSString *mark, NS
 NSArray *SGDJQueue(NSArray<id<SGDJQueued>> *next, NSArray *added, NSString *mark, NSString *context, NSSet<NSString *> *waiting, NSSet<NSString *> *played);
 // How many songs of the session `context` are to come, repeats and `played` left out as above.
 NSUInteger SGDJLeft(NSArray<id<SGDJQueued>> *next, NSString *context, NSSet<NSString *> *played);
+// Whether two times are in one part of the day, of three hours by the clock in `zone`. Spotify makes daylist anew when one of
+// its parts of the day begins, and does not say when that is.
+BOOL SGDJSamePart(double one, double other, NSTimeZone *zone);
 // The name of a context-resolve answer's playlist, nil when it has none.
 NSString *SGDJNameIn(id json);
 // The songs of a context-resolve answer, in its order, each once.

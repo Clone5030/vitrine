@@ -284,6 +284,7 @@ static UIBlurEffect *blurEffect(void) {
         return;
     }
     _file = [file copy];
+    SGMotionHold(self, file);
     [_looper disableLooping];
     [_player pause];
     _aspect = poster.size.height / poster.size.width;
@@ -609,6 +610,7 @@ UIView *SGRPlayerMotionPreview(void (^arrived)(void)) {
             }
             sg_previewFile = file;
             sg_previewPoster = poster;
+            SGMotionHold(poster, file);   // the two are kept together, with no view for as long as the page is not open
             SGLog(@"redesign player: the Player page's clip from %@, %@", source, file.lastPathComponent);
             if (done) done();
         });

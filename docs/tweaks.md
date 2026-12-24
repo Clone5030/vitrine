@@ -298,7 +298,7 @@ Shared:
                   Saved lyrics (LyricsCache.m, always on): the lyrics the sources gave for a song are written to
                   Caches/Vitrine/Lyrics, one plist a track, so the song shows them after a relaunch and offline
                   with no source asked. Not saved: a source picked from Lyrics Source, the lines of an imported
-                  .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics, "no lyrics",
+                  .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics,
                   and lyrics found while a request failed or Spicy Lyrics refused the key, since a better source may only have been busy. Each
                   file records the sources order it was made under, the Prefer word-by-word timing switch and
                   whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
@@ -307,6 +307,11 @@ Shared:
                   translation language at once; the saved ones show until the sources answer. The 500 files read most recently are kept: each read sets the file's access date.
                   Saves and deletes run at QOS_CLASS_UTILITY. The Lyrics page's Saved lyrics row shows their count and
                   size and deletes them all; the count, the size and the pruning see the plists alone.
+                  That a song has no lyrics is saved too, for a week, in Lyrics/None (1000 songs, not in the row's count), when every
+                  source answered: none failed, sent an error status, refused a token or key, or answered in another form than its own
+                  (SGLyricsNoteRefusal), and the song's length was known. It holds for the same order and for the mod's version. Spotify is still asked for its
+                  own lyrics, and once it has them, an answer for which a source was left out in favor of Spotify's does not hold without them.
+                  Fetch lyrics again and the row's Delete forget it.
                   A change of the translation language or of Prefer word-by-word timing applies at once: the lyrics kept
                   in memory go, but for the ones the user picked, the song playing is asked for again, and any other
                   when it plays next. With EeveeSpotify answering the lyrics, the lines there are stay. The last
@@ -421,11 +426,13 @@ Shared:
                   spotifyglass.motion.editions, a dictionary from the artist's and the album's name (lowercased, the
                   edition left off) to the chosen edition's name, and it holds in either look; an edition the catalog
                   no longer lists falls back to the rule above. What the search found for an album is kept on disk for a
-                  week, so a relaunch skips the search. A new choice drops what was kept for that album, which is the
+                  week, so a relaunch skips the search (500 albums). So are the artists' logos, for 30 days, what Apple says of an album, and that there is
+                  no logo or no note, for a week each, in Caches/Vitrine/Catalog (SGCatalogStore.m, 20 MB, checked by harness/catalog/); only an
+                  answer of the catalog's own is kept. A new choice drops what was kept for that album, which is the
                   clip of the edition shown before. The list holds every edition with an animated cover, the one
                   shown by default too, so picking that one undoes a choice.
                   After a 403 or 429 the catalog is not asked for 10 minutes. The clips are kept as local files (SGMotionStore.m, a download that
-                  fails on the way tried once more) and are, on iOS 26, the lock screen's full-screen
+                  fails on the way tried once more; 200 MB, the ones used longest ago go first, never one that a view plays or the lock screen has, SGMotionHold) and are, on iOS 26, the lock screen's full-screen
                   artwork (LockScreenMotion.x). With Every song, a song with neither gets its cover over copies of it
                   blurred and swaying, a seamless 8 s 3:4 loop drawn on the CPU only when the lock screen asks for it
                   and kept per picture and its look (SGFluidClip.m), so a clip drawn from the placeholder Spotify hands
@@ -486,7 +493,7 @@ Shared:
                   (LocalCover.m) in the image fields of its metadata or, while the titles and artists agree, in the
                   system's now playing artwork, which the lock screen shows; the native look puts it into the front
                   cover's empty image view (Native/LocalFiles/LocalCover.x), the redesign's artwork bridge takes it
-                  as the picture of a local file whose metadata names none. A cover picked in Edit info wins.
+                  as the picture of a local file whose metadata names none. The covers used last are kept in memory, the playing song's always. A cover picked in Edit info wins.
                   The model and the LRC and TTML reading are checked on the Mac against harness/local-files/, the row and
                   the editor in the simulator against its sim/
     Navigation/   the page transition fix (PageTransition.x), opening a spotify: link or a vitrine: one from the Safari
@@ -1530,7 +1537,7 @@ The code is in `Shared/VitrineDJ/`:
     never makes a radio.
 - **Where the lists come from:** a source's songs are at `context-resolve/v1/<uri>` on Spotify's server. On Repeat, Repeat Rewind,
   Discover Weekly, Release Radar, all of Mix and the 2026 playlists are found through section ids
-  (`playlist/v2/section/<id>`), which were read on one account. On an account where these ids do not work, daylist,
+  (`playlist/v2/section/<id>`). The lists are read again before the first set after 24 hours, and daylist when its part of the day is over: every three hours by the clock, as Spotify does not say when it changes. The section ids were read on one account. On an account where these ids do not work, daylist,
   Today's Top Hits, Mega Hit Mix, Your Top Songs, the most played songs and the radios remain. Your Top Songs is found by searching
   for that name, and so is Your All-Time Top Songs. Other people share copies of theirs, so only ids that start with `37i9dQZEVX` count.
 - **When a source fails:** the set comes from another one. A source that the server says does not exist, or that has under

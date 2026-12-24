@@ -12,6 +12,7 @@ static NSString *const kAPI = @"https://u.y.qq.com/cgi-bin/musicu.fcg";
 static const NSInteger kLengthSlack = 6;
 static NSString *const kLyricRequest = @"music.musichallSong.PlayLyricInfo.GetPlayLyricInfo";
 static NSString *const kDetailRequest = @"detail";
+static const NSInteger kNoSuchLyrics = 24001;   // for a song id that QQ does not know (read 2026-12-23)
 static NSString *const kSuggest = @"https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg";
 static const NSUInteger kTriedSongs = 3;
 
@@ -66,6 +67,12 @@ static NSDictionary<NSString *, NSString *> *headers(void) {
     return @{@"Referer": @"https://y.qq.com/", @"User-Agent": SGLyricsBrowserAgent, @"Accept": @"application/json"};
 }
 
+// 0 for an answer that went through.
+static NSInteger codeIn(id answer) {
+    id code = dig(answer, @[@"code"]);
+    return [code isKindOfClass:NSNumber.class] ? [code integerValue] : 0;
+}
+
 // The songs QQ suggests for `term` that carry the track's title and a singer who can be its artist, in QQ's
 // order, kTriedSongs at most. The suggestions are asked because the full search (DoSearchForQQMusicDesktop)
 // refuses most requests from one address with code 2001; they name no length, which the song's details give.
@@ -76,6 +83,7 @@ static void suggested(NSString *term, SGLyricsQuery *query, void (^done)(NSArray
         NSString *title = SGLyricsMatchKey(query.title);
         NSMutableArray<NSNumber *> *songs = [NSMutableArray array];
         id list = dig(root, @[@"data", @"song", @"itemlist"]);
+        if (codeIn(root)) SGLyricsNoteRefusal(@"qqmusic");
         for (NSDictionary *song in [list isKindOfClass:NSArray.class] ? list : @[]) {
             if (songs.count >= kTriedSongs) break;
             if (![song isKindOfClass:NSDictionary.class]) continue;
@@ -102,6 +110,8 @@ static void tryLyrics(NSArray<NSNumber *> *songs, NSUInteger index, SGLyricsQuer
         kLyricRequest: @{@"module": @"music.musichallSong.PlayLyricInfo", @"method": @"GetPlayLyricInfo", @"param": @{@"crypt": @0, @"qrc": @0, @"songID": song}},
         kDetailRequest: @{@"module": @"music.pf_song_detail_svr", @"method": @"get_song_detail_yqq", @"param": @{@"song_id": song}}};
     SGLyricsPostJSON([NSURL URLWithString:kAPI], headers(), body, ^(id root) {
+        NSInteger lyricCode = codeIn(dig(root, @[kLyricRequest]));
+        if (codeIn(root) || codeIn(dig(root, @[kDetailRequest])) || (lyricCode && lyricCode != kNoSuchLyrics)) SGLyricsNoteRefusal(@"qqmusic");
         id interval = dig(root, @[kDetailRequest, @"data", @"track_info", @"interval"]);
         NSInteger length = [interval isKindOfClass:NSNumber.class] ? [interval integerValue] : 0;
         BOOL timed = query.seconds > 0 && length > 0;

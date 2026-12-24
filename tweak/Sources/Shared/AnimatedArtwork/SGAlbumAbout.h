@@ -10,4 +10,7 @@
 + (instancetype)aboutIn:(id)attributes;
 // The same without the note; nil without a genre.
 - (instancetype)genreAlone;
+// The same as a property list, and back; nil for a list that holds neither or anything but text.
+- (NSDictionary<NSString *, NSString *> *)plist;
++ (instancetype)aboutInPlist:(id)plist;
 @end

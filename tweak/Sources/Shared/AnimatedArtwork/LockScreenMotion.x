@@ -83,7 +83,7 @@ static void show(NSURL *file) {
             return;
         }
         BOOL fits = fabs(poster.size.width / poster.size.height - ratio) <= kSameShape;
-        NSURL *shaped = fits ? file : SGMotionMadeFile([NSString stringWithFormat:@"cut\n%@\n%g", file.lastPathComponent, ratio]);
+        NSURL *shaped = fits ? file : SGMotionMadeFile([NSString stringWithFormat:@"cut 2\n%@\n%g", file.lastPathComponent, ratio]);
         MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:shaped.lastPathComponent
             previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) { completion(filled(poster, wanted)); }
             videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
@@ -99,6 +99,7 @@ static void show(NSURL *file) {
                     completion(ok ? shaped : nil);
                 });
             }];
+        SGMotionHold(artwork, shaped);
         SGNowPlayingSetExtras(@"motion", @{key: artwork}, title);
         SGLog(@"lock motion: %@, %.0fx%.0f, as %@%@", file.lastPathComponent, poster.size.width, poster.size.height,
               ratio == 1 ? @"1:1" : @"3:4", fits ? @"" : @", cut to fit");
@@ -141,7 +142,7 @@ static void showCover(void) {
     if (!cover || [mark isEqualToString:sg_coverMark]) return;
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) return;
     sg_coverMark = mark;
-    NSURL *file = SGMotionMadeFile([NSString stringWithFormat:@"fluid\n%@\n%@", sg_picture, mark]);
+    NSURL *file = SGMotionMadeFile([NSString stringWithFormat:@"fluid 2\n%@\n%@", sg_picture, mark]);
     CGSize size = SGLyricsClipSize(SGMotionPixels());
     MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:file.lastPathComponent
         previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) {
@@ -160,6 +161,7 @@ static void showCover(void) {
                 completion(ok ? file : nil);
             });
         }];
+    SGMotionHold(artwork, file);
     SGNowPlayingSetExtras(@"motion", @{MPNowPlayingInfoProperty3x4AnimatedArtwork: artwork}, title);
     SGLog(@"lock motion: no moving artwork, the cover's clip offered as %@", file.lastPathComponent);
 }

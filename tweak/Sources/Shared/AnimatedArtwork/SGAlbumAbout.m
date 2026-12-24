@@ -47,4 +47,22 @@ static NSString *cut(NSString *note) {
     return about;
 }
 
+- (NSDictionary<NSString *, NSString *> *)plist {
+    NSMutableDictionary *plist = [NSMutableDictionary dictionary];
+    plist[@"genre"] = _genre;
+    plist[@"teaser"] = _teaser;
+    plist[@"note"] = _note;
+    return plist;
+}
+
++ (instancetype)aboutInPlist:(id)plist {
+    if (![plist isKindOfClass:NSDictionary.class]) return nil;
+    for (id text in [plist allValues]) if (![text isKindOfClass:NSString.class]) return nil;
+    SGAlbumAbout *about = [SGAlbumAbout new];
+    about->_genre = [plist[@"genre"] copy];
+    about->_teaser = [plist[@"teaser"] copy];
+    about->_note = [plist[@"note"] copy];
+    return about->_teaser || about->_genre ? about : nil;
+}
+
 @end

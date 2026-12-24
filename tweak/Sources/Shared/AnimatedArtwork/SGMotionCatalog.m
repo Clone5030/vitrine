@@ -1,9 +1,12 @@
 // Animated album covers, artist logos and songs by ISRC from Apple Music's catalog. The catalog takes the developer
 // token Apple Music's web player carries, so the token is read out of the web player's script and
-// kept until it is about to expire. Answers are kept for the launch, and an album's for a week on disk.
+// kept until it is about to expire. The answers used last are kept in memory. On disk an album cover's address stays for
+// a week, and logos and what is said of albums as SGCatalogStore.h says.
 #import "Core/SGCore.h"
+#import "Core/SGLRU.h"
 #import "AnimatedArtwork.h"
 #import "SGAlbumAbout.h"
+#import "SGCatalogStore.h"
 
 static NSString *const kTokenKey = @"spotifyglass.motion.token";
 static NSString *const kBrowse = @"https://music.apple.com/us/browse";
@@ -12,14 +15,20 @@ static NSString *const kSafari = @"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
 // A token this close to its expiry is read again rather than used.
 static const NSTimeInterval kTokenMargin = 3600;
 
-// Main queue only. NSNull is kept for an album or artist that has nothing.
-static NSMutableDictionary<NSString *, id> *sg_kept;
+// Main queue only. NSNull is kept for an album or artist that has nothing. The logos are apart, in a cache that iOS empties
+// when memory runs low, as one takes 2 MB drawn on a phone; the album covers' addresses are in sg_albumAnswers alone.
+static SGLRU<NSString *, id> *sg_kept;
+static const NSUInteger kKept = 100;
+static NSCache<NSString *, UIImage *> *sg_logos;
+static const NSUInteger kLogoBytes = 16 * 1024 * 1024;
+static const NSTimeInterval kLogoLife = 30 * 24 * 3600, kAboutLife = 7 * 24 * 3600;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *)> *sg_tokenWaiting;
 
 // An album's answer, its clip's address or that it has none, kept on disk so that an album opened before starts at
 // once after a relaunch, without the token and the search. Older answers are asked again.
 static const NSTimeInterval kAlbumAnswerLife = 7 * 24 * 3600;
+static const NSUInteger kAlbumAnswers = 500;   // past it the oldest fifth goes, as the file is written whole each time
 
 static NSURL *albumAnswersFile(void) {
     static NSURL *file;
@@ -51,13 +60,28 @@ static void writeAlbumAnswersAsync(void) {
 
 static void keepAlbumAnswer(NSString *key, NSURL *remote) {
     sg_albumAnswers[key] = @{@"url": remote.absoluteString ?: @"", @"at": NSDate.date};
+    if (sg_albumAnswers.count > kAlbumAnswers) {
+        NSArray<NSString *> *oldest = [sg_albumAnswers keysSortedByValueUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+            return [a[@"at"] compare:b[@"at"]];
+        }];
+        [sg_albumAnswers removeObjectsForKeys:[oldest subarrayWithRange:NSMakeRange(0, oldest.count - kAlbumAnswers * 4 / 5)]];
+    }
     writeAlbumAnswersAsync();
+}
+
+// NSNull for an album without a moving cover, nil when that is not known.
+static id albumAnswer(NSString *key) {
+    NSDictionary *answer = sg_albumAnswers[key];
+    if (!answer || -[answer[@"at"] timeIntervalSinceNow] > kAlbumAnswerLife) return nil;
+    return [answer[@"url"] length] ? [NSURL URLWithString:answer[@"url"]] ?: NSNull.null : NSNull.null;
 }
 
 static void setUp(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        sg_kept = [NSMutableDictionary dictionary];
+        sg_kept = [[SGLRU alloc] initWithLimit:kKept];
+        sg_logos = [NSCache new];
+        sg_logos.totalCostLimit = kLogoBytes;
         sg_albumAnswers = [NSMutableDictionary dictionary];
         NSDictionary *stored = [NSDictionary dictionaryWithContentsOfURL:albumAnswersFile()];
         for (NSString *key in stored) {
@@ -66,7 +90,6 @@ static void setUp(void) {
             NSString *url = [at isKindOfClass:NSDate.class] ? answer[@"url"] : nil;
             if (![url isKindOfClass:NSString.class] || -at.timeIntervalSinceNow > kAlbumAnswerLife) continue;
             sg_albumAnswers[key] = answer;
-            sg_kept[key] = url.length ? ([NSURL URLWithString:url] ?: NSNull.null) : NSNull.null;
         }
         sg_waiting = [NSMutableDictionary dictionary];
         sg_tokenWaiting = [NSMutableArray array];
@@ -315,6 +338,8 @@ static void askCatalog(NSString *address, NSString *path, BOOL renew, void (^don
         [request setValue:@"https://music.apple.com" forHTTPHeaderField:@"Origin"];
         fetch(request, ^id(NSData *data) {
             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            // Anything else that came with a 200 is not the catalog's answer, and says nothing of what it has.
+            if (!dig(json, [path componentsSeparatedByString:@"/"].firstObject)) return nil;
             id found = dig(json, path);
             return [found isKindOfClass:NSArray.class] ? found : @[];
         }, ^(NSArray *found, NSInteger status) {
@@ -328,7 +353,7 @@ static void askCatalog(NSString *address, NSString *path, BOOL renew, void (^don
                 sg_catalogPausedUntil = [NSDate dateWithTimeIntervalSinceNow:kCatalogPause];
                 SGLog(@"motion: the catalog answered %ld, not asked for %.0f minutes", (long)status, kCatalogPause / 60);
             }
-            done(found, status == 200);
+            done(found, found != nil);
         });
     });
 }
@@ -338,11 +363,11 @@ static void search(NSString *type, NSString *term, NSString *extend, BOOL renew,
     askCatalog(address, [NSString stringWithFormat:@"results/%@/data", type], renew, done);
 }
 
-// Runs `look` once per key and launch. `look` calls `answer` exactly once; `keep` is NO for a failure
-// worth asking again.
+// Runs `look` for a key whose answer is not in memory, once for all who ask meanwhile. `look` calls `answer` exactly once;
+// `keep` is NO for a failure worth asking again.
 static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^answer)(id value, BOOL keep))) {
     setUp();
-    id kept = sg_kept[key];
+    id kept = sg_kept[key] ?: [sg_logos objectForKey:key] ?: albumAnswer(key);
     if (kept) {
         done(kept == NSNull.null ? nil : kept);
         return;
@@ -359,8 +384,11 @@ static void lookUp(NSString *key, void (^done)(id value), void (^look)(void (^an
         // get their answer, and it is not kept.
         if (sg_waiting[key] == callers) {
             [sg_waiting removeObjectForKey:key];
-            if (keep) sg_kept[key] = value ?: NSNull.null;
-            if (keep && [key hasPrefix:@"album\n"] && (!value || [value isKindOfClass:NSURL.class])) keepAlbumAnswer(key, value);
+            if (keep && [key hasPrefix:@"album\n"]) keepAlbumAnswer(key, value);
+            else if (keep && [value isKindOfClass:UIImage.class]) {
+                CGSize size = [value size];
+                [sg_logos setObject:value forKey:key cost:(NSUInteger)(size.width * size.height * 4)];
+            } else if (keep) sg_kept[key] = value ?: NSNull.null;
         }
         for (void (^caller)(id) in [callers copy]) caller(value);
     });
@@ -399,7 +427,7 @@ void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumA
         return;
     }
     NSString *key = [NSString stringWithFormat:@"about\n%@\n%@", SGMotionNameKey(artist), plain(album)];
-    lookUp(key, done, ^(void (^answer)(id, BOOL)) {
+    void (^ask)(void (^)(id, BOOL)) = ^(void (^answer)(id, BOOL)) {
         findAlbums(artist, album, ^(NSArray *found) {
             // By the album's own name, not the edition chosen for its cover. Another edition's genre is the album's too, but
             // its note tells of what that edition adds, so a note comes from the same name or from one with no edition.
@@ -412,7 +440,14 @@ void SGMotionAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumA
                 if (about && (!best || about.teaser)) best = about;
                 if (best.teaser) break;
             }
+            if (found) SGCatalogSave(key, best.plist);
             answer(best, found != nil);
+        });
+    };
+    lookUp(key, done, ^(void (^answer)(id, BOOL)) {
+        SGCatalogRead(key, kAboutLife, ^id(id saved) { return [SGAlbumAbout aboutInPlist:saved]; }, ^(SGAlbumAbout *about, BOOL found) {
+            if (found) answer(about, YES);
+            else ask(answer);
         });
     });
 }
@@ -504,7 +539,6 @@ void SGMotionSetAlbumEdition(NSString *artist, NSString *album, NSString *editio
     // The answers kept for the album are the other edition's, in memory and on disk.
     for (SGMotionShape shape = SGMotionSquare; shape <= SGMotionTall; shape++) {
         NSString *kept = [NSString stringWithFormat:@"album\n%ld\n%@", (long)shape, key];
-        [sg_kept removeObjectForKey:kept];
         [sg_waiting removeObjectForKey:kept];
         [sg_albumAnswers removeObjectForKey:kept];
     }
@@ -551,7 +585,8 @@ void SGMotionArtistLogo(NSString *artist, CGFloat pixels, void (^done)(UIImage *
         done(nil);
         return;
     }
-    lookUp([@"logo\n" stringByAppendingString:artistKey], ^(UIImage *logo) { done(logo); }, ^(void (^answer)(id, BOOL)) {
+    NSString *key = [NSString stringWithFormat:@"logo\n%ld\n%@", lround(pixels), artistKey];
+    void (^ask)(void (^)(id, BOOL)) = ^(void (^answer)(id, BOOL)) {
         search(@"artists", artist, @"editorialArtwork", YES, ^(NSArray *found, BOOL answered) {
             if (!answered) {
                 answer(nil, NO);
@@ -566,12 +601,21 @@ void SGMotionArtistLogo(NSString *artist, CGFloat pixels, void (^done)(UIImage *
             }
             SGLog(@"motion: %@ has %@", artist, url ? @"a logo" : @"no logo");
             if (!url) {
+                SGCatalogSave(key, nil);
                 answer(nil, YES);
                 return;
             }
-            fetch(requestFor(url), ^id(NSData *data) { return [UIImage imageWithData:data]; }, ^(UIImage *logo, NSInteger status) {
-                answer(logo, status == 200);
-            });
+            fetch(requestFor(url), ^id(NSData *data) {
+                UIImage *logo = [UIImage imageWithData:data];
+                if (logo) SGCatalogSave(key, data);
+                return logo;
+            }, ^(UIImage *logo, NSInteger status) { answer(logo, logo != nil); });
+        });
+    };
+    lookUp(key, done, ^(void (^answer)(id, BOOL)) {
+        SGCatalogRead(key, kLogoLife, ^id(id saved) { return [saved isKindOfClass:NSData.class] ? [UIImage imageWithData:saved] : nil; }, ^(UIImage *logo, BOOL found) {
+            if (found) answer(logo, YES);
+            else ask(answer);
         });
     });
 }

@@ -35,8 +35,10 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 - the saved lyrics (`LyricsCache.m`, the walk's answers written to disk), kept in a temporary folder made
   for the run:
   - a walk's answer is read back from its file with no source asked, with its credit;
-  - "no lyrics", a pick and an answer found while a request failed are not saved, and a local file's id
-    writes no file;
+  - a pick and an answer found while a request failed are not saved, and a local file's id writes no file;
+  - "no lyrics" and an instrumental are saved in a folder of their own, and no source is asked for a week: not after a
+    failed or refused request, not from a damaged file, one of another order or version or one asked for under other
+    names, and not once the song is fetched again or the saved lyrics are deleted;
   - a file saved under another sources order is not read;
   - an imported LRC file wins over a saved file;
   - lyrics that are not timed word by word are asked for again once their file is 30 days old, and the saved

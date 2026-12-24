@@ -28,6 +28,8 @@ void SGLyricsGetJSONReply(NSURL *url, NSDictionary *headers, void (^done)(id roo
     sg_headers = headers;
     done(sg_body, sg_reply);
 }
+static int sg_unclear;
+void SGLyricsNoteRefusal(NSString *source) { sg_unclear++; }
 void SGLyricsNoteReply(NSURLResponse *response, NSError *error) { if (error) sg_lost++; }
 NSArray<NSString *> *SGLyricsOrder(void) { return @[]; }
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {}
@@ -182,6 +184,12 @@ int main(void) {
         sg_reply = reply(404, @{});
         sg_body = nil;
         CHECK(!ask(@"0123456789abcdefghijkB") && !ask(@"0123456789abcdefghijkB") && sg_sent == 2);
+
+        CHECK(sg_unclear == 0);
+        // A bad request is not asked again, and each time not taken for "no lyrics".
+        sg_reply = reply(400, @{});
+        CHECK(!ask(@"0123456789abcdefghijkF") && !ask(@"0123456789abcdefghijkF") && sg_sent == 3 && sg_unclear == 1);
+        sg_sent--;
 
         // A 429 is waited out, each skip counted as lost; then asked again.
         sg_reply = reply(429, @{@"Retry-After": @"1"});

@@ -443,6 +443,10 @@ int main(int argc, const char **argv) {
             return @{@"lyrics": @{@"syncType": sync, @"lines": @[@{@"words": @"♪", @"startTimeMs": @"0"}, @{@"words": @"Hello", @"startTimeMs": @"9320"}]}};
         };
         CHECK(SGDJSingingStart(lyrics(@"LINE_SYNCED")) == 9.32 && SGDJSingingStart(lyrics(@"UNSYNCED")) == -1 && SGDJSingingStart(@"404 NOT FOUND") == -1, "the singing starts at the first line with words");
+        NSTimeZone *berlin = [NSTimeZone timeZoneWithName:@"Europe/Berlin"];
+        double seven = 1798092000;   // 2026-12-24 07:00 in Berlin
+        CHECK(SGDJSamePart(seven, seven + 3600, berlin) && !SGDJSamePart(seven, seven + 2 * 3600, berlin), "daylist is read again once its part of the day is over");
+        CHECK(!SGDJSamePart(seven, seven + 24 * 3600, berlin), "and on the next day at the same time");
         CHECK([SGDJNameIn(@{@"metadata": @{@"context_description": @"RapCaviar"}}) isEqualToString:@"RapCaviar"] && !SGDJNameIn(@[]), "a playlist's name is read");
 
         SGDJSource *asked = [SGDJSource source:@"asked" kind:SGDJKindNow];
