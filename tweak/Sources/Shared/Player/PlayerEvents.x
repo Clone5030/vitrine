@@ -11,6 +11,9 @@ NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTrans
 static CFTimeInterval sg_transitionEnds;
 static NSUInteger sg_transitionGeneration;
 static BOOL sg_open;
+// The transition last announced, and whether the player was open before it.
+static __weak id sg_transition;
+static BOOL sg_openBefore;
 
 BOOL SGPlayerIsOpen(void) {
     return sg_open;
@@ -33,12 +36,18 @@ static void announceTransition(UIViewController *unit, BOOL animated, BOOL opens
         }
         return;
     }
+    // A swipe let go of is told twice in its one transition: the player disappears, then appears again. The state to go
+    // back to is the one before the first of the two, or the open player counts as closed from then on.
+    if (coordinator != sg_transition) {
+        sg_transition = coordinator;
+        sg_openBefore = wasOpen;
+    }
     NSTimeInterval duration = MAX(0.1, coordinator.transitionDuration);
     sg_transitionEnds = CACurrentMediaTime() + duration;
     [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
     [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
         if (generation != sg_transitionGeneration) return;
-        if (context.isCancelled) sg_open = wasOpen;
+        if (context.isCancelled) sg_open = sg_openBefore;
         sg_transitionEnds = 0;
         [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionEndedNotification object:nil];
     }];

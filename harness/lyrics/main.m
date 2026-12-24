@@ -29,7 +29,7 @@
 //   -intelligence 1 Translate with Apple Intelligence is offered (stubs.m answers it)
 //   -seekLag S     the player reports a seek S seconds after it is asked for (stubs.m)
 //   -check 1       asserts the view's fixes (see runChecks), prints PASS and FAIL lines and quits with the
-//                  number of failures; run it with -song duet -at 20000 -gemini 1 -geminiDelay 1 -seekLag 0.4
+//                  number of failures; run it with -song duet -at 20000 -gemini 1 -geminiDelay 3 -seekLag 0.4
 // and the lyrics' own settings by their keys: -spotifyglass.lyricsSimulateWords 1 (sweep line timed
 // lines on the estimate), -spotifyglass.redesign.lyricsPronunciation 1,
 // -spotifyglass.redesign.lyricsTranslation 1, -spotifyglass.lyricsRomanised 1, -spotifyglass.redesign.lyricsTextOrder '(translation, lyrics, pronunciation)'.
@@ -41,6 +41,7 @@
 #import "Shared/Lyrics/KaraokeLines.h"
 #import "Redesigned/Lyrics/SGRSingButton.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/Player/PlayerEvents.h"
 // HEAD's sources (build.sh old) may be from before the lyrics had anything but their words.
 #if __has_include("Redesigned/Lyrics/LyricsText.h")
 #import "Redesigned/Lyrics/LyricsText.h"
@@ -443,6 +444,75 @@ static void checkBrowse(SGRKaraokeView *karaoke, UIView *host, dispatch_block_t 
     });
 }
 
+#pragma mark a player let go of
+
+// The controller PlayerEvents.x hears the player from, by its name in Spotify. Clear, over the page: UIKit tells it of
+// its appearance as it tells the player's.
+@interface _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController : UIViewController
+@end
+@implementation _TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController
+@end
+
+// The player's presentation: a close can be dragged and let go of.
+@interface SGHarnessPlayer : NSObject <UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning>
+@property (nonatomic, strong) UIPercentDrivenInteractiveTransition *drag;
+@end
+
+@implementation SGHarnessPlayer
+- (id<UIViewControllerAnimatedTransitioning>)animationControllerForPresentedController:(UIViewController *)presented presentingController:(UIViewController *)presenting sourceController:(UIViewController *)source { return self; }
+- (id<UIViewControllerAnimatedTransitioning>)animationControllerForDismissedController:(UIViewController *)dismissed { return self; }
+- (id<UIViewControllerInteractiveTransitioning>)interactionControllerForDismissal:(id<UIViewControllerAnimatedTransitioning>)animator { return self.drag; }
+- (NSTimeInterval)transitionDuration:(id<UIViewControllerContextTransitioning>)context { return 0.3; }
+- (void)animateTransition:(id<UIViewControllerContextTransitioning>)context {
+    UIView *coming = [context viewForKey:UITransitionContextToViewKey], *page = coming ?: [context viewForKey:UITransitionContextFromViewKey];
+    if (coming) [context.containerView addSubview:coming];
+    CGAffineTransform away = CGAffineTransformMakeTranslation(0, context.containerView.bounds.size.height);
+    if (coming) page.transform = away;
+    [UIView animateWithDuration:0.3 animations:^{ page.transform = coming ? CGAffineTransformIdentity : away; } completion:^(BOOL finished) {
+        [context completeTransition:!context.transitionWasCancelled];
+    }];
+}
+@end
+
+static SGHarnessPlayer *sg_player;
+
+static void openPlayer(UIView *host, dispatch_block_t then) {
+    if (!sg_player) sg_player = [SGHarnessPlayer new];
+    UIViewController *player = [_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController new];
+    player.modalPresentationStyle = UIModalPresentationCustom;
+    player.transitioningDelegate = sg_player;
+    [host.window.rootViewController presentViewController:player animated:YES completion:then];
+}
+
+// The player pulled down a little and let go of, or closed.
+static void dragPlayer(UIView *host, BOOL closes, dispatch_block_t then) {
+    UIPercentDrivenInteractiveTransition *drag = sg_player.drag = [UIPercentDrivenInteractiveTransition new];
+    [host.window.rootViewController.presentedViewController dismissViewControllerAnimated:YES completion:nil];
+    after(0.1, ^{ [drag updateInteractiveTransition:0.2]; });
+    after(0.2, ^{ closes ? [drag finishInteractiveTransition] : [drag cancelInteractiveTransition]; });
+    after(1, ^{
+        sg_player.drag = nil;
+        then();
+    });
+}
+
+// The page is alive: its clock runs with the song, and scrolled by hand the mask goes with the lines.
+static void expectAlive(SGRKaraokeView *karaoke, BOOL alive, NSString *when, dispatch_block_t then) {
+    double before = [[karaoke valueForKey:@"clock"] doubleValue];
+    UIScrollView *scroll = [karaoke valueForKey:@"scroll"];
+    CALayer *fade = [karaoke valueForKey:@"fade"];
+    [(id<UIScrollViewDelegate>)karaoke scrollViewWillBeginDragging:scroll];
+    scroll.contentOffset = CGPointMake(0, 200);
+    after(0.4, ^{
+        double moved = [[karaoke valueForKey:@"clock"] doubleValue] - before;
+        BOOL follows = fabs(fade.frame.origin.y - 200) < 1;
+        expect((moved > 200) == alive && follows == alive, [NSString stringWithFormat:@"%@ the page %@ (its clock went on %.0f ms, its mask is at %.0f of 200)",
+                                                          when, alive ? @"goes on" : @"rests", moved, fade.frame.origin.y]);
+        ((void (*)(id, SEL))objc_msgSend)(karaoke, NSSelectorFromString(@"followSong"));
+        after(0.8, then);
+    });
+}
+
 static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     // Lines listed out of time order are estimated up to the line sung after it, and kept in time order.
     NSArray<SGKaraokeLine *> *estimated = SGKaraokeInTimeOrder(SGKaraokeEstimatedLines(@[@1000, @8000, @6000, @3000, @6000], @[@"a", @"b", @"c", @"d", @"e"]));
@@ -598,15 +668,36 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     BOOL offered = NO;
     for (UIMenuElement *item in extras.menu.children) offered |= [item.title isEqualToString:@"Translate with Gemini"];
     expect(extras.configuration.showsActivityIndicator && !offered, @"while Gemini works the button spins and the item is gone");
-    after([NSUserDefaults.standardUserDefaults doubleForKey:@"geminiDelay"] + 0.5, ^{
-        expect(!extras.configuration.showsActivityIndicator, @"once it answers the spinner is gone");
-        after(0.5, ^{
-            checkBrowse(karaoke, host, ^{
-                checkGlide(karaoke, ^{
-                    checkDelay(karaoke, ^{
-                        printf("%d failed\n", sg_failures);
-                        fflush(stdout);
-                        exit(sg_failures);
+    // Pulled down and let go of while Gemini works, the player is still open, and its lines go on: then, once the
+    // translation is in, and after a second time.
+    CFTimeInterval answered = CACurrentMediaTime() + [NSUserDefaults.standardUserDefaults doubleForKey:@"geminiDelay"] + 0.5;
+    dragPlayer(host, NO, ^{
+        expect(SGPlayerIsOpen(), @"a player pulled down and let go of is still open");
+        expectAlive(karaoke, YES, @"let go of while Gemini works,", ^{
+            after(MAX(0, answered - CACurrentMediaTime()), ^{
+                expect(!extras.configuration.showsActivityIndicator, @"once it answers the spinner is gone");
+                expectAlive(karaoke, YES, @"with the translation in,", ^{
+                    dragPlayer(host, NO, ^{
+                        expectAlive(karaoke, YES, @"let go of again,", ^{
+                            dragPlayer(host, YES, ^{
+                                expect(!SGPlayerIsOpen(), @"a player closed is not open");
+                                expectAlive(karaoke, NO, @"with the player closed", ^{
+                                    openPlayer(host, ^{
+                                        expectAlive(karaoke, YES, @"opened again,", ^{
+                                            checkBrowse(karaoke, host, ^{
+                                                checkGlide(karaoke, ^{
+                                                    checkDelay(karaoke, ^{
+                                                        printf("%d failed\n", sg_failures);
+                                                        fflush(stdout);
+                                                        exit(sg_failures);
+                                                    });
+                                                });
+                                            });
+                                        });
+                                    });
+                                });
+                            });
+                        });
                     });
                 });
             });
@@ -670,7 +761,12 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
     }];
     self.window.rootViewController = root;
     [self.window makeKeyAndVisible];
-    if ([args boolForKey:@"check"]) after(2, ^{ runChecks(karaoke, host); });
+    if ([args boolForKey:@"check"]) {
+        // In the player, as on the phone: the page runs only while that is open.
+        karaoke.pausesWhenPlayerClosed = YES;
+        after(0.5, ^{ openPlayer(host, nil); });
+        after(2, ^{ runChecks(karaoke, host); });
+    }
     if ([args objectForKey:@"openMenu"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)([args doubleForKey:@"openMenu"] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             // The button sits in a box with its glass, as the mic does.

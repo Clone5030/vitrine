@@ -10,10 +10,13 @@
 UIColor *SGRAccentColor(void) { return nil; }
 BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b) { return NO; }
 
+// The lyrics harness links the real PlayerEvents.x, for its check of a close that is let go of; ../lyrics-page has no player.
+#ifndef SG_REAL_PLAYER_EVENTS
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
 BOOL SGPlayerIsOpen(void) { return YES; }
+#endif
 double SGPlayerSpeed(void) { return 1; }
 NSNotificationName const SGRCoveringWindowDidChangeNotification = @"spotifyglass.coveringWindow";
 BOOL SGRCoveredByWindow(UIView *view) { return NO; }

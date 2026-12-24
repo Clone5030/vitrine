@@ -229,6 +229,7 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     CGFloat _browseAnchor;
     NSInteger _browseBreak;
     CADisplayLink *_link;
+    NSString *_linkState;        // what the log last said of the link (tellLink:)
     NSTimer *_poll;              // looking a few times a second while the link is paused, nothing on the page moving
     CFTimeInterval _stirredAt;   // when something last set the page moving
     NSString *_track;
@@ -486,7 +487,8 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
 - (void)seekToLine:(SGKaraokeLine *)line {
     // The line shows Delay later than the song, so its sound is that much past its start.
     NSInteger delay = SGKaraokeDelayMs();
-    SGLog(@"lyrics: tapped the line at %ld-%ld ms, the clock at %.0f ms, %ld ms of delay", (long)line.start, (long)line.end, _clock, (long)delay);
+    SGLog(@"lyrics: tapped the line at %ld-%ld ms, the clock at %.0f ms, read %.1f s ago with the link %@, %ld ms of delay", (long)line.start, (long)line.end,
+          _clock, MAX(0, CACurrentMediaTime() - _clockTime), _link ? @"up" : @"down", (long)delay);
     SGKaraokeSeek(line.start + delay);
     SGPlayFeedback(SGFeedbackSkip);
     [self glideTo:line.start];
@@ -745,15 +747,30 @@ static void moveLines(NSTimeInterval delay, void (^place)(void), void (^done)(vo
     _poll = nil;
     [_link invalidate];
     _link = nil;
-    if (!self.window) return;
     NSTimeInterval wait = SGPlayerTransitionEnds() - CACurrentMediaTime();
-    if (wait <= 0) [self startLink];
-    else [self performSelector:@selector(startLink) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
+    if (!self.window || wait <= 0) {
+        [self startLink];
+        return;
+    }
+    [self tellLink:@"waits: the player moves"];
+    [self performSelector:@selector(startLink) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
+}
+
+// A page whose link stays down stands still for good, so the log says why it is down, once for each change.
+- (void)tellLink:(NSString *)state {
+    if (_sample || [state isEqualToString:_linkState]) return;
+    _linkState = state;
+    SGLog(@"lyrics: the page's clock %@ (in %@)", state, self.window ? NSStringFromClass(self.window.class) : @"no window");
 }
 
 - (void)startLink {
-    if (!self.window || _link || SGRCoveredByWindow(self) || (_pausesWhenPlayerClosed && !SGPlayerIsOpen())) return;
-    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    NSString *refused = !self.window ? @"stops: no window"
+                      : _link ? @"is there already"
+                      : SGRCoveredByWindow(self) ? @"stops: the landscape player covers it"
+                      : _pausesWhenPlayerClosed && !SGPlayerIsOpen() ? @"stops: the player is closed"
+                      : UIApplication.sharedApplication.applicationState != UIApplicationStateActive ? @"stops: the app is not active" : nil;
+    [self tellLink:refused ?: @"runs"];
+    if (refused) return;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
     _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
     _stirredAt = CACurrentMediaTime();

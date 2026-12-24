@@ -15,9 +15,13 @@ if [ "$VARIANT" = old ]; then
     SRC=$OUT/tweak/Sources
 fi
 
+mkdir -p "$OUT/gen"
+"$THEOS/bin/logos.pl" -c generator=internal "$SRC/Shared/Player/PlayerEvents.x" > "$OUT/gen/PlayerEvents.m"
+
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g ${OPT:--O0} \
     -I"$SRC" -I"$SRC/Redesigned/Lyrics" -isysroot "$SDK" -Wall -Wno-deprecated-declarations \
+    -DSG_REAL_PLAYER_EVENTS=1 -I"$SRC/Shared/Player" "$OUT/gen/PlayerEvents.m" \
     "$HERE/main.m" "$HERE/../scene.m" "$HERE/stubs.m" \
     "$SRC"/Redesigned/Lyrics/SGRKaraokeView.m "$SRC"/Shared/Lyrics/KaraokeLines.m $( [ -f "$SRC"/Redesigned/Lyrics/LyricsText.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsText.m ) $( [ -f "$SRC"/Redesigned/Lyrics/LyricsLook.m ] && echo "$SRC"/Redesigned/Lyrics/LyricsLook.m ) "$SRC"/Shared/Lyrics/KaraokeTiming.m "$SRC"/Shared/Lyrics/Rhymes.m "$SRC"/Shared/Lyrics/KaraokeBody.m $( [ -f "$SRC"/Shared/Lyrics/Romanise.m ] && echo "$SRC"/Shared/Lyrics/Romanise.m ) $( [ -f "$SRC"/Shared/Lyrics/Furigana.m ] && echo "$SRC"/Shared/Lyrics/Furigana.m ) "$SRC"/Shared/AdBlock/Protobuf.m \
     "$SRC"/Shared/LyricsSources/SGTTML.m "$SRC"/Redesigned/Kit/SGRTokens.m \
