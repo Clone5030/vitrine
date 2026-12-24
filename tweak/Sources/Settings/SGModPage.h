@@ -143,6 +143,8 @@ typedef NS_ENUM(NSInteger, SGActionStyle) {
 // The root settings search reads the same descriptors the page draws, without loading its view.
 @property (nonatomic, readonly) NSArray<SGModSection *> *settingsSections;
 - (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections;
+// The same, but the first `kept` sections stay as they are drawn, with a control that is in use in one of them.
+- (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections keeping:(NSUInteger)kept;
 - (void)revealSettingRow:(SGModRow *)row;
 - (void)updateSettingsInsets;
 

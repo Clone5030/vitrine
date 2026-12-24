@@ -881,7 +881,28 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
 
 - (NSArray<SGModSection *> *)settingsSections { return _sections; }
 
-- (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections {
+- (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections { [self replaceSettingsSections:sections keeping:0]; }
+
+- (void)replaceSettingsSections:(NSArray<SGModSection *> *)sections keeping:(NSUInteger)kept {
+    UITableView *table = self.tableView;
+    // Nothing is in use on a page that is not on screen yet.
+    if (!kept || !self.viewIfLoaded.window) {
+        [self takeSections:sections];
+        [table reloadData];
+    } else {
+        // The new sections are taken inside the update: the table may first count the old ones there.
+        [UIView performWithoutAnimation:^{
+            [table performBatchUpdates:^{
+                [table deleteSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(kept, self->_sections.count - kept)] withRowAnimation:UITableViewRowAnimationNone];
+                [table insertSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(kept, sections.count - kept)] withRowAnimation:UITableViewRowAnimationNone];
+                [self takeSections:sections];
+            } completion:nil];
+        }];
+    }
+    if (self.viewIfLoaded.window) [self startTicker];   // the settings back after a search may be the first rows that tick
+}
+
+- (void)takeSections:(NSArray<SGModSection *> *)sections {
     _sections = [sections copy];
     _shown = [self rowsToShow];
     _nudgeAfterScroll = nil;
@@ -891,8 +912,6 @@ static void markRestartRows(NSArray<SGModSection *> *sections, BOOL page) {
         _live |= row.value || row.visible || row.number || row.segments.count > 0;
         _hasVisiblePredicates |= (row.visible != nil);
     }
-    [self.tableView reloadData];
-    if (self.viewIfLoaded.window) [self startTicker];   // the settings back after a search may be the first rows that tick
 }
 
 - (void)showSearchFocus {

@@ -24,6 +24,7 @@
 void SGAlbumQueueInstall(UIViewController *menu) {}
 void SGBatchTranslationInstall(UIViewController *menu) {}
 void SGSongBlockInstall(UIViewController *menu) {}
+void SGStatsMenuInstall(UIViewController *menu) {}
 BOOL SGIsAlertController(UIViewController *controller) { return [controller isKindOfClass:UIAlertController.class]; }
 void SGPlayerStylePanel(UIView *content) {}
 

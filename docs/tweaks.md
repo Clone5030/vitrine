@@ -939,8 +939,15 @@ Shared:
                   or half the track (ListeningStats.x; not while Spotify buffers, as at a song it does not get to play; the
                   time between two reports of the player counts as at most the track once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
                   already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
-                  says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
-                  a year and all time (ListeningStatsPage.m). Over the tops of a period a chart shows which place its first five
+                  says what makes two plays the same), and a page (ListeningStatsPage.m) that opens one for today, the past week, month and year,
+                  all time and two dates picked on it (SGPeriodPage.m): the listening time and plays, with those of as many days before
+                  up to the same time of day, once the plays on record go back that far; bars of the listening time by day, month
+                  or year, by weekday (the average of such a day, from two weeks on) and by hour (SGBarsChart.m); and the top tracks,
+                  artists or albums, by plays or by listening time. A line of a top list opens all there is on record of that song, artist or album
+                  (SGOnePage.m), and so does Your plays in the ⋯ menu of a song, album or artist when Your plays in menus is on (StatsMenu.x;
+                  what the menu is for is read off its rows, SheetSong.swift, and the row shares the menu's foot with the mod's others, Core/SGMenuFooter.m). Periods begin at midnight and are cut by the calendar, so a day the clock changes on is one day,
+                  the hours are those of the phone's time zone now, and a play counts as a whole at the moment it ended (SGTimes.m, which adds up 100,000 plays in a few ms). The log has no genres.
+                  Over the tops of a period a chart shows which place its first five
                   tracks, artists or albums had on the days before (SGPlacesChart.m), and a line of a top list has an arrow with
                   the places gained or lost since the chart's first day, or New. A day's place is the one the page would have shown
                   that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main

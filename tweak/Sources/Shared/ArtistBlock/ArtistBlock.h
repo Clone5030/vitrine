@@ -39,6 +39,12 @@ void SGSkipIfPlaying(NSString *uri);
 // SongBlockMenu.x: Block This Song put into a song's menu that has Spotify's rows, for the redesign, which reads the
 // sheet's rows before the sheet lays out.
 void SGSongBlockInstall(UIViewController *menu);
+// The song Spotify's menu is for, with the keys above, or nil. Asked once its rows are there.
+NSDictionary *SGMenuSong(UIViewController *menu);
+// The URI of the album or artist it is for, or nil, asked at the same time.
+NSString *SGMenuCollection(UIViewController *menu);
+// The lines of the sheet's heading: the title, then the artists.
+NSArray<NSString *> *SGMenuHeading(UIViewController *menu);
 
 // The artists of a track, the main one first, as dictionaries of the keys above.
 NSArray<NSDictionary *> *SGArtistsOfTrack(id track);

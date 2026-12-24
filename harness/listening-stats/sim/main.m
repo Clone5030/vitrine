@@ -9,7 +9,9 @@
 // tops change, for the chart), young (three days of plays, too few for it), record (a track played
 // 31 s, one played 5 s, one paused after 10 s for 10 s and played 25 s more, then playback stopped: takes 82 s, so put it
 // last), stuck (a song that only buffers, and one that buffers before and after 7 s of sound: takes 23 s), pick (an extended export and a zip of a basic one handed to the picker's delegate as if picked),
-// select=<section>.<row> (a tap on a row of the page on top), pop, bottom, dump (the rows each section shows).
+// select=<section>.<row> (a tap on a row of the page on top), segment=<n>.<index> (a tap on the page's nth segment control),
+// date=<n>.<days> (the nth date picker set to so many days ago), show=<section> (that section scrolled to the top), pop, bottom, dump (the rows each section shows).
+// big (200,000 plays over ten years, of 9,000 songs) goes before the page is built, as erase, seed, history and young do.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
@@ -71,13 +73,13 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     NSArray<NSString *> *actions = [args subarrayWithRange:NSMakeRange(1, args.count - 1)];
     // erase and seed go before the page is built, so it opens on them.
-    for (NSString *action in actions) if ([@[@"erase", @"seed", @"history", @"young"] containsObject:action]) [self run:action];
+    for (NSString *action in actions) if ([@[@"erase", @"seed", @"history", @"young", @"big"] containsObject:action]) [self run:action];
     self.nav = [[UINavigationController alloc] initWithRootViewController:SGListeningStatsPage()];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
     __block NSUInteger i = 0;
     for (NSString *action in actions) {
-        if ([@[@"erase", @"seed", @"history", @"young"] containsObject:action]) continue;
+        if ([@[@"erase", @"seed", @"history", @"young", @"big"] containsObject:action]) continue;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1 + 0.7 * i++) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             NSLog(@"[harness] %@", action);
             [self run:action];
@@ -177,13 +179,13 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     [picker.delegate documentPicker:picker didPickDocumentsAtURLs:@[json, zipURL]];
     // The import row while the files are read, before the merge comes back, and the guard against a second pick.
     UITableView *table = self.table;
-    UITableViewCell *row = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:2]];
+    UITableViewCell *row = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];
     SGHarnessPicker = nil;
-    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:2]];
+    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];
     NSLog(@"[harness] importing: the row reads \"%@\", a second tap %@", [(UILabel *)row.accessoryView text],
           SGHarnessPicker ? @"opens the picker again" : @"is ignored");
     [self after:1.5 do:^{
-        UITableViewCell *after = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:2]];
+        UITableViewCell *after = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];
         NSLog(@"[harness] imported: the row reads \"%@\"", [(UILabel *)after.accessoryView text]);
     }];
     [self after:2 do:^{
@@ -225,6 +227,16 @@ static UIDocumentPickerViewController *SGHarnessPicker;
             [plays addObject:play(now - day * 86400 - i * 3000, 180000 + rand() % 90000, songs[song][0], songs[song][1], songs[song][2])];
         }
         [SGListeningLog() merge:@[plays] then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
+    } else if ([verb isEqualToString:@"big"]) {
+        int64_t now = time(NULL);
+        NSMutableArray *plays = [NSMutableArray arrayWithCapacity:200000];
+        srand(7);
+        for (int64_t i = 0; i < 200000; i++) {
+            int song = (rand() % 95) * (rand() % 95);   // the low numbers come up most
+            [plays addObject:play(now - i * 1577 - rand() % 900, 60000 + rand() % 240000, [NSString stringWithFormat:@"Song %d", song],
+                                  [NSString stringWithFormat:@"Artist %d", song % 1200], [NSString stringWithFormat:@"Album %d", song % 3100])];
+        }
+        [SGListeningLog() merge:@[plays] then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
     } else if ([verb isEqualToString:@"record"]) {
         [self record];
     } else if ([verb isEqualToString:@"stuck"]) {
@@ -234,6 +246,24 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     } else if ([verb isEqualToString:@"select"]) {
         NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
         [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:at[1].integerValue inSection:at[0].integerValue]];
+    } else if ([verb isEqualToString:@"segment"]) {
+        NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
+        NSMutableArray<UISegmentedControl *> *controls = [NSMutableArray array];
+        findViews(table, UISegmentedControl.class, controls);
+        [controls sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) { return [@([a convertPoint:CGPointZero toView:table].y) compare:@([b convertPoint:CGPointZero toView:table].y)]; }];
+        if ((NSUInteger)at[0].integerValue >= controls.count) return NSLog(@"[harness] no segment control %@ in sight", at[0]);
+        UISegmentedControl *control = controls[(NSUInteger)at[0].integerValue];
+        control.selectedSegmentIndex = at[1].integerValue;
+        [control sendActionsForControlEvents:UIControlEventValueChanged];
+    } else if ([verb isEqualToString:@"date"]) {
+        NSArray<NSString *> *at = [value componentsSeparatedByString:@"."];
+        NSMutableArray<UIDatePicker *> *pickers = [NSMutableArray array];
+        findViews(table, UIDatePicker.class, pickers);
+        UIDatePicker *picker = pickers[(NSUInteger)at[0].integerValue];
+        picker.date = [NSDate dateWithTimeIntervalSinceNow:-86400.0 * at[1].integerValue];
+        [picker sendActionsForControlEvents:UIControlEventValueChanged];
+    } else if ([verb isEqualToString:@"show"]) {
+        [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:value.integerValue] atScrollPosition:UITableViewScrollPositionTop animated:NO];
     } else if ([verb isEqualToString:@"pop"]) {
         [self.nav popViewControllerAnimated:YES];
     } else if ([verb isEqualToString:@"bottom"]) {

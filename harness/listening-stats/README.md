@@ -3,9 +3,10 @@
 Listening stats keeps a log of plays on the phone and shows the top songs, artists and albums from it. The tweak
 appends each play as it ends. The Listening stats page (Mod Settings → Listening stats) can also merge in the
 history files from Spotify's data export, and write the log out as a file the import reads back.
-The log, the import and the export are `tweak/Sources/Shared/ListeningStats/SGPlayLog.m` and the top lists `SGStats.m`
-beside it. Both need only Foundation, so this harness (`main.m`) builds them on a Mac and runs them without a phone. It
-does not build on Linux. Run it from the repository's root after a change to either:
+The log, the import and the export are `tweak/Sources/Shared/ListeningStats/SGPlayLog.m`, and beside it are the top lists
+(`SGStats.m`) and the periods, hours, weekdays and months (`SGTimes.m`). They need only Foundation, so this harness
+(`main.m`) builds them on a Mac and runs them without a phone. It does not build on Linux. Run it from the repository's
+root after a change to any of them:
 
     harness/listening-stats/build.sh
 
@@ -47,6 +48,16 @@ What the harness checks:
   A song has no place before its first play, today's place is the one in the list, and a play dated after now counts today.
 - With too little history there are no days, and the day named as the first with a chart is the first with one. After a
   year without plays the days begin again with the first new play.
+- Sorted by listening time, the list, its places on the days before and the values with them go by time.
+- Today and the past week, month and year begin at midnight in the phone's time zone, also over the days on which the
+  clock changes, and two dates picked are both whole days. A play in the first second of a day is on that day.
+- A period is compared with as many days before it, up to the same time of day when it is not over, and only when the
+  plays on record go back to the start of those days.
+- A play is at the hour the clock on the wall showed, in a zone with a quarter-hour offset too, and on that weekday. The
+  weekdays are averages, and days before the first play are not among them.
+- Bars are days up to 45 of them, then months up to 24, then years, and they add up to the period's time.
+- One song, artist or album has the plays its line in the top list of all time has, whatever the letter case. It is found
+  too when all its artists are named, as Spotify's menus do, or by its address when the title is not the one in the log.
 
 The timings line gives, in milliseconds, how long 100,000 rows of extended history take in each stage: parsing
 the JSON, merging the plays into the log (and merging them again, when all are duplicates), loading the log from
@@ -62,8 +73,8 @@ picker is a remote service), so `pick` hands its delegate a JSON file and a zip 
 
     THEOS=$HOME/theos ./build-sim.sh
     xcrun simctl install <udid> build/sim/ListeningStatsHarness.app
-    xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase seed select=1.0 dump
-    xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase history select=1.1
+    xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase seed select=0.1 dump
+    xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase history select=0.2
     xcrun simctl spawn <udid> log show --last 2m --predicate 'eventMessage CONTAINS "[harness]"' --style compact
 
 2026-10-05, iPhone 17 Pro on iOS 27.0: the page with seeded plays (week 1 h 36 min, month 2 h 12 min, as the seed

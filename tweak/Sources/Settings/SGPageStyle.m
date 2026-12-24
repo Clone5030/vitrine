@@ -301,6 +301,10 @@ UIView *SGValueAndChevron(NSString *text) {
     label.font = SGTitleFont();
     label.textColor = SGGrey();
     label.text = text;
+    return SGLabelAndChevron(label);
+}
+
+UIView *SGLabelAndChevron(UILabel *label) {
     label.lineBreakMode = NSLineBreakByTruncatingTail;
     [label sizeToFit];
     if (label.bounds.size.width > kValueMaxWidth) label.bounds = CGRectMake(0, 0, kValueMaxWidth, label.bounds.size.height);

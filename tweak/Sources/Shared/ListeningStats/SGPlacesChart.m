@@ -1,19 +1,14 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "SGPlacesChart.h"
+#import "StatsPages.h"
 
 enum { kLines = 5, kPlaces = 10 };   // the lines drawn, and the places with a level of their own: all below them share one
-static const CGFloat kSide = 16, kPlotHeight = 220, kAxis = 28, kNameGap = 10, kDot = 4;
+static const CGFloat kPlotHeight = 220, kAxis = 28, kNameGap = 10, kDot = 4;
 
 NSString *SGPlacesDay(int64_t day, NSArray<NSNumber *> *days) {
-    static NSDateFormatter *formatter;
-    if (!formatter) {
-        formatter = [NSDateFormatter new];
-        formatter.locale = [NSLocale localeWithLocaleIdentifier:SGLanguageInUse()];
-    }
     BOOL years = days.lastObject.longLongValue - days.firstObject.longLongValue > 300 * 86400;
-    [formatter setLocalizedDateFormatFromTemplate:years ? @"dMMMy" : @"dMMM"];
-    return [formatter stringFromDate:[NSDate dateWithTimeIntervalSince1970:day]];
+    return SGStatsDate(day, years ? @"dMMMy" : @"dMMM");
 }
 
 NSString *SGPlacesMove(SGStatEntry *entry) {
@@ -29,11 +24,12 @@ NSString *SGPlacesMove(SGStatEntry *entry) {
 @property (nonatomic) NSUInteger line;
 @end
 
-@interface SGPlacesPlot : UIView <UIGestureRecognizerDelegate>
+@interface SGPlacesPlot : SGChartPlot
 @property (nonatomic, copy) NSArray<SGStatEntry *> *entries;
 @property (nonatomic, copy) NSArray<NSNumber *> *days;
 @property (nonatomic) NSUInteger line, day;   // the chosen ones
 @property (nonatomic, copy) void (^chosen)(void);
+@property (nonatomic, copy) NSString *(^written)(int64_t value);   // one of SGStatEntry's valuesThen
 - (void)choose:(NSUInteger)line day:(NSUInteger)day;
 - (NSString *)readout;
 @end
@@ -70,19 +66,6 @@ NSString *SGPlacesMove(SGStatEntry *entry) {
 @implementation SGPlacesPlot {
     NSUInteger _levels;   // of the places drawn, the shared one for those past kPlaces among them
     BOOL _past;           // whether that one is there
-    UIPanGestureRecognizer *_drag;
-}
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
-    self.backgroundColor = UIColor.clearColor;
-    self.contentMode = UIViewContentModeRedraw;
-    [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)]];
-    _drag = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragged:)];
-    _drag.maximumNumberOfTouches = 1;
-    _drag.delegate = self;
-    [self addGestureRecognizer:_drag];
-    return self;
 }
 
 - (void)setEntries:(NSArray<SGStatEntry *> *)entries {
@@ -117,21 +100,19 @@ NSString *SGPlacesMove(SGStatEntry *entry) {
 // "No. 3 · 12 plays · 23 Nov"
 - (NSString *)readout {
     SGStatEntry *entry = _entries[_line];
-    unsigned long place = entry.places[_day].unsignedLongValue, plays = entry.playsThen[_day].unsignedLongValue;
+    unsigned long place = entry.places[_day].unsignedLongValue;
     NSString *when = _day + 1 == _days.count ? SGL(@"Now") : SGPlacesDay(_days[_day].longLongValue, _days);
     if (!place) return [@[SGL(@"No plays"), when] componentsJoinedByString:@" · "];
     return [@[[NSString stringWithFormat:SGL(@"No. %lu"), place],
-              [NSString stringWithFormat:SGL(plays == 1 ? @"%lu play" : @"%lu plays"), plays], when] componentsJoinedByString:@" · "];
+              self.written(entry.valuesThen[_day].longLongValue), when] componentsJoinedByString:@" · "];
 }
 
 #pragma mark - where things are
 
-static UIFont *labelFont(void) { return SGCappedFont(SGSubtitleFont(), 15); }
-
 // The lines' own room: the places' numbers left of it, the names right of it, the days under it.
 - (CGRect)field {
     CGFloat names = MIN(170, floor(self.bounds.size.width * 0.36));
-    CGFloat under = ceil(labelFont().lineHeight) + 6;
+    CGFloat under = ceil(SGChartLabelFont().lineHeight) + 6;
     return CGRectMake(kAxis, 0, self.bounds.size.width - kAxis - names - kNameGap, self.bounds.size.height - under);
 }
 
@@ -161,13 +142,12 @@ static UIFont *labelFont(void) { return SGCappedFont(SGSubtitleFont(), 15); }
     return (NSUInteger)lround(MAX(0, MIN(at, _days.count - 1.0)));
 }
 
-- (void)tapped:(UITapGestureRecognizer *)tap {
-    CGPoint at = [tap locationInView:self];
+- (void)touchedAt:(CGPoint)at tap:(BOOL)tap {
     CGRect field = self.field;
     NSUInteger day = [self dayAt:at.x], nearest = _line;
     CGFloat least = CGFLOAT_MAX;
     // From the line after the chosen one, so that of lines on one level another tap takes the next.
-    for (NSUInteger n = 1; n <= _entries.count; n++) {
+    for (NSUInteger n = 1; tap && n <= _entries.count; n++) {
         NSUInteger i = (_line + n) % _entries.count, place = _entries[i].places[day].unsignedIntegerValue;
         if (!place) continue;
         CGFloat away = fabs([self yOf:place in:field] - at.y);
@@ -176,27 +156,6 @@ static UIFont *labelFont(void) { return SGCappedFont(SGSubtitleFont(), 15); }
         nearest = i;
     }
     [self choose:nearest day:day];
-}
-
-- (void)dragged:(UIPanGestureRecognizer *)drag {
-    if (drag.state == UIGestureRecognizerStateBegan || drag.state == UIGestureRecognizerStateChanged) {
-        [self choose:_line day:[self dayAt:[drag locationInView:self].x]];
-    }
-}
-
-// Sideways only: up and down is the page's. UIKit asks the touched view for the recognizers of the views around it too,
-// the page's scrolling among them.
-- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
-    if (recognizer != _drag) return YES;
-    CGPoint speed = [_drag velocityInView:self];
-    return fabs(speed.x) > fabs(speed.y);
-}
-
-// iOS 26 goes back from a drag that starts anywhere on the page; from one on the chart it does not. The one from the
-// screen's edge still does.
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
-    return [other isKindOfClass:UIPanGestureRecognizer.class] && ![other isKindOfClass:UIScreenEdgePanGestureRecognizer.class]
-        && ![other.view isKindOfClass:UIScrollView.class];
 }
 
 #pragma mark - drawing
@@ -235,7 +194,7 @@ static UIFont *labelFont(void) { return SGCappedFont(SGSubtitleFont(), 15); }
 - (void)drawRect:(CGRect)rect {
     if (!_entries.count) return;
     CGRect field = self.field;
-    UIFont *font = labelFont();
+    UIFont *font = SGChartLabelFont();
     CGFloat half = font.lineHeight / 2;
     NSMutableParagraphStyle *right = [NSMutableParagraphStyle new], *cut = [NSMutableParagraphStyle new];
     right.alignment = NSTextAlignmentRight;
@@ -264,8 +223,7 @@ static UIFont *labelFont(void) { return SGCappedFont(SGSubtitleFont(), 15); }
     CGFloat room = field.size.width - [first sizeWithAttributes:gray].width - 8;
     if ([now sizeWithAttributes:gray].width <= room) [now drawAtPoint:CGPointMake(CGRectGetMaxX(field) - [now sizeWithAttributes:gray].width, under) withAttributes:gray];
 
-    UIColor *rest = [UIColor colorWithWhite:UIAccessibilityDarkerSystemColorsEnabled() ? 0.6 : 0.42 alpha:1];
-    for (NSUInteger i = 0; i < _entries.count; i++) if (i != _line) [self strokeLine:i in:field color:rest width:1.5];
+    for (NSUInteger i = 0; i < _entries.count; i++) if (i != _line) [self strokeLine:i in:field color:SGChartRest() width:1.5];
     [self strokeLine:_line in:field color:SGAccentMark() width:3];
     NSUInteger place = _entries[_line].places[_day].unsignedIntegerValue;
     if (place) {
@@ -287,55 +245,30 @@ static UIFont *labelFont(void) { return SGCappedFont(SGSubtitleFont(), 15); }
 @end
 
 @implementation SGPlacesChart {
-    UILabel *_name, *_readout;
     SGPlacesPlot *_plot;
 }
 
-- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
-    if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
-    self.selectionStyle = UITableViewCellSelectionStyleNone;
-    self.backgroundColor = SGCardBackground();
-    _name = [UILabel new];
-    _name.textColor = UIColor.whiteColor;
-    _readout = [UILabel new];
-    _readout.textColor = SGGrey();
-    _readout.numberOfLines = 2;
-    // The plot's elements read the same out.
-    _name.isAccessibilityElement = _readout.isAccessibilityElement = NO;
-    _plot = [SGPlacesPlot new];
+- (instancetype)init {
+    SGPlacesPlot *plot = [SGPlacesPlot new];
+    if (!(self = [super initWithPlot:plot height:kPlotHeight])) return nil;
+    _plot = plot;
     __weak SGPlacesChart *weakSelf = self;
     _plot.chosen = ^{ [weakSelf readOut]; };
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[_name, _readout, _plot]];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 2;
-    [stack setCustomSpacing:12 afterView:_readout];
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.contentView addSubview:stack];
-    NSLayoutConstraint *foot = [stack.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-11];
-    foot.priority = UILayoutPriorityRequired - 1;   // against the height the table gives a cell before it has measured it
-    [NSLayoutConstraint activateConstraints:@[
-        [stack.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:11],
-        [stack.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:kSide],
-        [stack.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-kSide],
-        foot,
-        [_plot.heightAnchor constraintEqualToConstant:kPlotHeight],
-    ]];
     return self;
 }
 
 - (void)readOut {
     SGStatEntry *entry = _plot.entries[_plot.line];
-    _name.text = entry.detail.length ? [NSString stringWithFormat:@"%@ · %@", entry.name, entry.detail] : entry.name;
+    self.name.text = entry.detail.length ? [NSString stringWithFormat:@"%@ · %@", entry.name, entry.detail] : entry.name;
     // The day on a line of its own where the text is large, so it is not what gets cut off.
     NSString *text = _plot.readout;
     NSRange last = [text rangeOfString:@" · " options:NSBackwardsSearch];
-    _readout.text = SGAccessibilityTextSize() ? [text stringByReplacingCharactersInRange:last withString:@"\n"] : text;
+    self.readout.text = SGAccessibilityTextSize() ? [text stringByReplacingCharactersInRange:last withString:@"\n"] : text;
 }
 
-- (void)showEntries:(NSArray<SGStatEntry *> *)entries days:(NSArray<NSNumber *> *)days {
-    // Read again with each showing, as the text size can change with the page open.
-    _name.font = SGTitleFont();
-    _readout.font = SGSubtitleFont();
+- (void)showEntries:(NSArray<SGStatEntry *> *)entries days:(NSArray<NSNumber *> *)days written:(NSString *(^)(int64_t value))written {
+    [self fitText];
+    _plot.written = written;
     NSArray<SGStatEntry *> *drawn = [entries subarrayWithRange:NSMakeRange(0, MIN(entries.count, (NSUInteger)kLines))];
     if (![_plot.entries isEqualToArray:drawn]) {
         _plot.line = 0;

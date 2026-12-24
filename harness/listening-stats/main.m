@@ -5,6 +5,7 @@
 #import <Foundation/Foundation.h>
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/ListeningStats/SGStats.h"
+#import "Shared/ListeningStats/SGTimes.h"
 
 static int failures = 0;
 #define CHECK(cond, ...) do { if (cond) printf("ok    "); else { printf("FAIL  "); failures++; } printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -122,6 +123,11 @@ static SGStatEntry *named(NSArray<SGStatEntry *> *entries, NSString *name) {
     return nil;
 }
 
+// The list of the last `length` days to the second, most played first (0: all time).
+static SGStats *over(NSArray<SGPlay *> *plays, int64_t length, int64_t now, NSUInteger top) {
+    return SGStatsOver(plays, length, (SGSpan){length ? now - length * 86400 : INT64_MIN, INT64_MAX}, now, top, NO);
+}
+
 // The places on the days before now. Whatever day a list is of, its places have to be the ones the page showed that day,
 // so each of them is asked again of the plays there were by then.
 static void checkPlaces(int64_t now, int64_t day) {
@@ -135,11 +141,11 @@ static void checkPlaces(int64_t now, int64_t day) {
     for (int d = 0; d < 14; d++) heard(@"Steady", d + 0.5, 1);
     heard(@"Riser", 8.5, 2); heard(@"Riser", 2.5, 8);
     heard(@"Newcomer", 1.5, 3);
-    SGStats *week = SGStatsOver(plays, 7, now, 25);
+    SGStats *week = over(plays, 7, now, 25);
     CHECK(week.days.count == 8 && week.days[0].longLongValue == now - 7 * day && week.days.lastObject.longLongValue == now, "places: a week has its 8 days: %lu", (unsigned long)week.days.count);
     CHECK([row(named(week.tracks, @"Riser").places) isEqualToString:@"3 3 3 3 2 1 1 1"], "places: a song on the way up: %s", row(named(week.tracks, @"Riser").places).UTF8String);
     CHECK([row(named(week.tracks, @"Newcomer").places) isEqualToString:@"0 0 0 0 0 0 3 3"], "places: a song new this week has none before its first play: %s", row(named(week.tracks, @"Newcomer").places).UTF8String);
-    CHECK([row(named(week.tracks, @"Steady").playsThen) isEqualToString:@"7 7 7 7 7 7 7 7"], "places: with the plays of each day's list: %s", row(named(week.tracks, @"Steady").playsThen).UTF8String);
+    CHECK([row(named(week.tracks, @"Steady").valuesThen) isEqualToString:@"7 7 7 7 7 7 7 7"], "places: with the plays of each day's list: %s", row(named(week.tracks, @"Steady").valuesThen).UTF8String);
     CHECK(!named(week.tracks, @"Faller"), "places: a song not played this week is not in this week's list");
 
     // Two years of plays, unordered as an import leaves them, against the page as it was on each of the days.
@@ -152,22 +158,22 @@ static void checkPlaces(int64_t now, int64_t day) {
     }
     NSUInteger wrong = 0, asked = 0;
     for (NSNumber *length in @[@7, @30, @365, @0]) {
-        SGStats *stats = SGStatsOver(plays, length.longLongValue, now, 10);
+        SGStats *stats = over(plays, length.longLongValue, now, 10);
         for (NSUInteger d = 0; d < stats.days.count; d++) {
             int64_t then = stats.days[d].longLongValue;
             NSArray<SGPlay *> *known = [plays filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPlay *p, id b) { return p.end <= then; }]];
-            SGStats *shown = SGStatsOver(known, length.longLongValue, then, 1000);
+            SGStats *shown = over(known, length.longLongValue, then, 1000);
             for (NSArray *pair in @[@[stats.tracks, shown.tracks], @[stats.artists, shown.artists], @[stats.albums, shown.albums]]) {
                 for (SGStatEntry *entry in pair[0]) {
                     SGStatEntry *was = named(pair[1], entry.name);
                     asked++;
                     NSUInteger place = was ? [pair[1] indexOfObject:was] + 1 : 0;
-                    if (entry.places.count != stats.days.count || entry.places[d].unsignedIntegerValue != place || entry.playsThen[d].unsignedIntegerValue != was.plays) wrong++;
+                    if (entry.places.count != stats.days.count || entry.places[d].unsignedIntegerValue != place || entry.valuesThen[d].unsignedIntegerValue != was.plays) wrong++;
                 }
             }
         }
         [stats.tracks enumerateObjectsUsingBlock:^(SGStatEntry *entry, NSUInteger i, BOOL *stop) {
-            CHECK(entry.places.lastObject.unsignedIntegerValue == i + 1 && entry.playsThen.lastObject.unsignedIntegerValue == entry.plays, "places: over %s days, today's place is the one in the list (%lu)", length.stringValue.UTF8String, (unsigned long)i + 1);
+            CHECK(entry.places.lastObject.unsignedIntegerValue == i + 1 && entry.valuesThen.lastObject.unsignedIntegerValue == entry.plays, "places: over %s days, today's place is the one in the list (%lu)", length.stringValue.UTF8String, (unsigned long)i + 1);
         }];
     }
     CHECK(asked > 900 && !wrong, "places: each is what the page showed on its day: %lu asked, %lu wrong", (unsigned long)asked, (unsigned long)wrong);
@@ -180,26 +186,160 @@ static void checkPlaces(int64_t now, int64_t day) {
         NSArray<SGPlay *> *(^by)(int64_t) = ^(int64_t then) {
             return [plays filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGPlay *p, id b) { return p.end <= then; }]];
         };
-        SGStats *early = SGStatsOver(by(now), n, now, 5);
-        SGStats *eve = SGStatsOver(by(early.daysFrom - 3600), n, early.daysFrom - 3600, 5), *then = SGStatsOver(by(early.daysFrom), n, early.daysFrom, 5);
+        SGStats *early = over(by(now), n, now, 5);
+        SGStats *eve = over(by(early.daysFrom - 3600), n, early.daysFrom - 3600, 5), *then = over(by(early.daysFrom), n, early.daysFrom, 5);
         CHECK(!early.days && early.daysFrom > now && !eve.days && then.days.count >= 3, "places: over %s days, 5 days of history wait %lld more, and then there are %lu days",
               length.stringValue.UTF8String, (early.daysFrom - now) / day, (unsigned long)then.days.count);
         CHECK(early.tracks.firstObject.plays > 0 && !early.tracks.firstObject.places.count, "places: the list is there meanwhile, without places");
     }
-    SGStats *none = SGStatsOver(@[], 7, now, 5);
+    SGStats *none = over(@[], 7, now, 5);
     CHECK(!none.days && !none.daysFrom && !none.tracks.count, "places: no plays, no days");
 
     // Back after a year without music: the days before the first new play are not compared with.
     [plays removeAllObjects];
     heard(@"Long ago", 400, 20);
     heard(@"Back", 4.5, 3); heard(@"Back", 0.5, 3);
-    SGStats *back = SGStatsOver(plays, 7, now, 5);
+    SGStats *back = over(plays, 7, now, 5);
     CHECK(back.days.count == 5 && ![back.tracks[0].places containsObject:@0], "places: after a year away they start with the first new play: %lu days", (unsigned long)back.days.count);
 
     // A clock that was ahead left a play after now: it is in the list, so it is in today's place too.
     [plays addObject:play(now + day, 60000, @"Ahead", @"Clock", @"")];
-    back = SGStatsOver(plays, 7, now, 5);
+    back = over(plays, 7, now, 5);
     CHECK([named(back.tracks, @"Ahead").places.lastObject isEqual:@2], "places: a play dated after now counts today");
+
+    // Sorted by time, the places have to follow the time as well.
+    [plays removeAllObjects];
+    for (int d = 0; d < 20; d++) {
+        for (int i = 0; i < 3; i++) [plays addObject:play(now - d * day - i * 300, 60000, @"Short", @"S", @"")];
+        if (d < 5) [plays addObject:play(now - d * day - 1000, 900000, @"Long", @"L", @"")];
+    }
+    SGSpan week7 = {now - 7 * day, INT64_MAX};
+    SGStats *byPlays = SGStatsOver(plays, 7, week7, now, 5, NO), *byTime = SGStatsOver(plays, 7, week7, now, 5, YES);
+    CHECK([byPlays.tracks[0].name isEqualToString:@"Short"] && [byTime.tracks[0].name isEqualToString:@"Long"], "sort: the most played song is not the one listened to longest");
+    CHECK([row(byTime.tracks[0].places) isEqualToString:@"0 0 0 2 1 1 1 1"] && byTime.tracks[0].valuesThen.lastObject.longLongValue == 4500000
+          && [byTime.tracks[1].places.lastObject isEqual:@2], "sort: by time, the places and what they stand for are by time: %s", row(byTime.tracks[0].places).UTF8String);
+}
+
+static NSCalendar *calendarIn(NSString *zone) {
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = [NSTimeZone timeZoneWithName:zone];
+    return calendar;
+}
+
+static int64_t at(NSCalendar *calendar, NSInteger y, NSInteger mo, NSInteger d, NSInteger h, NSInteger mi) {
+    return (int64_t)[calendar dateWithEra:1 year:y month:mo day:d hour:h minute:mi second:0 nanosecond:0].timeIntervalSince1970;
+}
+
+static NSString *when(int64_t t, NSCalendar *calendar) {
+    if (t == INT64_MIN || t == INT64_MAX) return @"-";
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    f.timeZone = calendar.timeZone;
+    f.dateFormat = @"yyyy-MM-dd HH:mm";
+    return [f stringFromDate:[NSDate dateWithTimeIntervalSince1970:t]];
+}
+
+static int64_t sumOf(NSArray<NSNumber *> *numbers) {
+    int64_t sum = 0;
+    for (NSNumber *n in numbers) sum += n.longLongValue;
+    return sum;
+}
+
+static SGPlay *heardAt(int64_t end) { return play(end, 60000, @"S", @"A", @"L"); }
+
+// Which day, hour and weekday a play is on, and what a period is compared with.
+static void checkTimes(void) {
+    NSCalendar *prague = calendarIn(@"Europe/Prague"), *kathmandu = calendarIn(@"Asia/Kathmandu"), *york = calendarIn(@"America/New_York");
+    int64_t now = at(prague, 2026, 12, 24, 15, 30);
+
+    SGSpan today = SGSpanOfPastDays(1, now, prague), week = SGSpanOfPastDays(7, now, prague), all = SGSpanOfPastDays(0, now, prague);
+    CHECK([when(today.from, prague) isEqualToString:@"2026-12-24 00:00"] && [when(week.from, prague) isEqualToString:@"2026-12-18 00:00"]
+          && all.from == INT64_MIN, "period: today and the past week begin at midnight: %s", when(week.from, prague).UTF8String);
+    SGSpan yesterday = SGSpanBefore(today, now, prague), weekBefore = SGSpanBefore(week, now, prague);
+    CHECK([when(yesterday.from, prague) isEqualToString:@"2026-12-23 00:00"] && [when(yesterday.to, prague) isEqualToString:@"2026-12-23 15:30"],
+          "period: today is compared with yesterday up to the same time: %s", when(yesterday.to, prague).UTF8String);
+    CHECK([when(weekBefore.from, prague) isEqualToString:@"2026-12-11 00:00"] && [when(weekBefore.to, prague) isEqualToString:@"2026-12-17 15:30"],
+          "period: a week with the 7 days before, cut at the same time");
+    SGSpan picked = SGSpanOfDays(at(prague, 2026, 3, 1, 18, 0), at(prague, 2026, 3, 31, 2, 0), prague), pickedBefore = SGSpanBefore(picked, now, prague);
+    CHECK([when(picked.from, prague) isEqualToString:@"2026-03-01 00:00"] && [when(picked.to, prague) isEqualToString:@"2026-04-01 00:00"] && SGSpanDays(picked, now, prague) == 31,
+          "dates: the last one counts as a whole, and March has 31 days with the clock changed in it");
+    CHECK([when(pickedBefore.from, prague) isEqualToString:@"2026-01-29 00:00"] && [when(pickedBefore.to, prague) isEqualToString:@"2026-03-01 00:00"],
+          "dates: as many days before them, whole ones: %s", when(pickedBefore.to, prague).UTF8String);
+    SGSpan one = SGSpanOfDays(now, now, prague);
+    CHECK(SGSpanDays(one, now, prague) == 1 && [when(SGSpanBefore(one, now, prague).to, prague) isEqualToString:@"2026-12-23 15:30"], "dates: today alone is one day, not over yet");
+
+    // The days the clock changes, 25 and 23 hours long: seven days of 86400 s would begin at another hour.
+    int64_t autumn = at(prague, 2026, 10, 27, 9, 0), spring = at(prague, 2026, 3, 31, 9, 0);
+    CHECK([when(SGSpanOfPastDays(7, autumn, prague).from, prague) isEqualToString:@"2026-10-21 00:00"]
+          && [when(SGSpanOfPastDays(7, spring, prague).from, prague) isEqualToString:@"2026-03-25 00:00"]
+          && SGSpanDays(SGSpanOfPastDays(7, autumn, prague), autumn, prague) == 7, "clock change: a week over it begins at midnight and has 7 days");
+    SGTimes *changed = SGTimesOver(@[heardAt(at(prague, 2026, 10, 25, 23, 30)), heardAt(at(prague, 2026, 10, 25, 0, 30)), heardAt(at(prague, 2026, 10, 24, 8, 5)), heardAt(at(prague, 2026, 10, 26, 8, 5))],
+                                   SGSpanOfPastDays(7, autumn, prague), autumn, prague);
+    CHECK([row(changed.parts) isEqualToString:@"0 0 0 60000 120000 60000 0"], "clock change: both ends of the long day are on it: %s", row(changed.parts).UTF8String);
+    CHECK([changed.hours[8] isEqual:@120000] && [changed.hours[0] isEqual:@60000] && [changed.hours[23] isEqual:@60000], "clock change: 8:05 is the hour from 8 on either side of it");
+
+    // Hours are the wall's, also where the offset is not a whole hour, and midnight belongs to the day it begins.
+    SGTimes *nepal = SGTimesOver(@[heardAt(at(kathmandu, 2026, 12, 24, 0, 0)), heardAt(at(kathmandu, 2026, 12, 23, 23, 59))],
+                                 SGSpanOfPastDays(7, at(kathmandu, 2026, 12, 24, 12, 0), kathmandu), at(kathmandu, 2026, 12, 24, 12, 0), kathmandu);
+    CHECK([nepal.hours[0] isEqual:@60000] && [nepal.hours[23] isEqual:@60000] && [nepal.parts[6] isEqual:@60000] && [nepal.parts[5] isEqual:@60000],
+          "midnight: the first second of a day is on it, and the last minute on the one before");
+    int64_t evening = at(york, 2026, 12, 24, 21, 0);
+    SGTimes *there = SGTimesOver(@[heardAt(evening)], SGSpanOfPastDays(1, evening, york), evening, york), *here = SGTimesOver(@[heardAt(evening)], SGSpanOfPastDays(1, evening, prague), evening, prague);
+    CHECK([there.hours[21] isEqual:@60000] && [here.hours[3] isEqual:@60000], "time zone: the same play is at 21 in New York and at 3 in Prague");
+
+    // In Cairo 24 April 2026 begins at one in the morning, and the days after it at midnight again.
+    NSCalendar *cairo = calendarIn(@"Africa/Cairo");
+    int64_t late = at(cairo, 2026, 4, 28, 12, 0);
+    SGTimes *summer = SGTimesOver(@[play(at(cairo, 2026, 4, 28, 0, 30), 60000, @"Song", @"Artist", @"Record")], SGSpanOfPastDays(5, late, cairo), late, cairo);
+    CHECK([row(summer.parts) isEqualToString:@"0 0 0 0 60000"], "clock change at midnight: the bars after that day begin at midnight: %s", row(summer.parts).UTF8String);
+
+    // Weekdays, Sunday first, on average: 30 days have five of two weekdays and four of the others.
+    NSMutableArray<SGPlay *> *daily = [NSMutableArray array];
+    for (int d = 0; d < 90; d++) [daily addObject:heardAt(at(prague, 2026, 12, 24 - d, 12, 0))];
+    SGTimes *month = SGTimesOver(daily, SGSpanOfPastDays(30, now, prague), now, prague);
+    CHECK([row(month.weekdays) isEqualToString:@"60000 60000 60000 60000 60000 60000 60000"], "weekdays: one play a day is as much on each of them: %s", row(month.weekdays).UTF8String);
+    SGTimes *thursday = SGTimesOver(@[heardAt(at(prague, 2026, 12, 24, 1, 0))], SGSpanOfPastDays(30, now, prague), now, prague);
+    CHECK([thursday.weekdays[4] isEqual:@60000] && sumOf(thursday.weekdays) == 60000, "weekdays: 24 December 2026 is a Thursday, and days before the first play are not averaged over");
+    CHECK(month.step == SGStepDay && month.parts.count == 30 && month.plays == 30 && sumOf(month.parts) == month.ms && sumOf(month.hours) == month.ms, "bars: a month has 30 days, which add up to its time");
+
+    // Compared only when what is on record covers the whole stretch before.
+    CHECK(month.compared && month.playsBefore == 30 && month.msBefore == 30 * 60000, "compared: 30 days with the 30 before: %lu", (unsigned long)month.playsBefore);
+    SGTimes *young = SGTimesOver([daily subarrayWithRange:NSMakeRange(0, 45)], SGSpanOfPastDays(30, now, prague), now, prague);
+    CHECK(!young.compared && young.plays == 30, "compared: not with 15 days of history before");
+    CHECK(!SGTimesOver(daily, all, now, prague).compared, "compared: all time has nothing before it");
+    SGTimes *none = SGTimesOver(@[], SGSpanOfPastDays(7, now, prague), now, prague);
+    CHECK(!none.plays && !none.compared && none.parts.count == 7 && !SGTimesOver(@[], all, now, prague).parts, "no plays: nothing to add up, and nothing breaks");
+
+    // The bars get larger with the stretch: 45 days, 24 months, then years.
+    SGTimes *year = SGTimesOver(daily, SGSpanOfPastDays(365, now, prague), now, prague);
+    CHECK(year.step == SGStepMonth && year.starts.count == 13 && [when(year.starts[1].longLongValue, prague) isEqualToString:@"2026-01-01 00:00"] && sumOf(year.parts) == year.ms, "bars: a year is 13 months, cut at the first of each");
+    [daily addObject:heardAt(at(prague, 2015, 6, 1, 12, 0))];
+    SGTimes *years = SGTimesOver(daily, all, now, prague);
+    CHECK(years.step == SGStepYear && years.starts.count == 12 && sumOf(years.parts) == years.ms && [years.parts[0] isEqual:@60000], "bars: eleven years are years, the empty ones among them: %lu", (unsigned long)years.starts.count);
+    [daily addObject:heardAt(now + 86400)];
+    SGTimes *ahead = SGTimesOver(daily, SGSpanOfPastDays(7, now, prague), now, prague);
+    CHECK(ahead.plays == 8 && [ahead.parts[6] isEqual:@120000], "a play dated after now counts today");
+
+    // One song, artist or album.
+    int64_t first = at(prague, 2026, 2, 3, 10, 0), last = at(prague, 2026, 11, 30, 23, 30);
+    NSArray<SGPlay *> *mine = @[play(last, 60000, @"Song", @"Artist", @"Album"), play(first, 50000, @"SONG", @"artist", @"Single"), play(first + 60, 40000, @"Other", @"Artist", @"Album"),
+                                play(first - 86400, 30000, @"Song", @"Someone else", @"Album")];
+    SGOneStats *song = SGStatsOfOne(mine, SGStatTrack, nil, @"Song", @"Artist", now, prague, 10), *artist = SGStatsOfOne(mine, SGStatArtist, nil, @"Artist", nil, now, prague, 10),
+        *album = SGStatsOfOne(mine, SGStatAlbum, nil, @"album", @"Artist", now, prague, 10), *never = SGStatsOfOne(mine, SGStatTrack, nil, @"Never", @"Artist", now, prague, 10);
+    CHECK(song.plays == 2 && song.ms == 110000 && song.first == first && song.last == last && song.since == first - 86400, "one song: its plays from a single and an album, not another artist's: %lu", (unsigned long)song.plays);
+    CHECK(song.step == SGStepMonth && song.parts.count == 11 && [song.parts[0] isEqual:@1] && [song.parts[9] isEqual:@1] && sumOf(song.parts) == 2, "one song: by month from its first play to now: %s", row(song.parts).UTF8String);
+    CHECK(artist.plays == 3 && artist.tracks.count == 2 && [artist.tracks[0].name isEqualToString:@"Song"] && artist.tracks[0].plays == 2, "one artist: every play, and the songs most played first");
+    CHECK(album.plays == 2 && album.tracks.count == 2, "one album: the songs played from it");
+    // As a menu of Spotify's names them: all the artists, and a title the song was not played under.
+    SGPlay *renamed = play(first, 1000, @"Old Title", @"Tyler, The Creator", @"Record");
+    renamed.uri = @"spotify:track:renamed";
+    NSArray<SGPlay *> *menu = [mine arrayByAddingObjectsFromArray:@[renamed, play(first, 1000, @"Other", @"Tyler", @"Record")]];
+    CHECK(SGStatsOfOne(menu, SGStatTrack, nil, @"Song", @"Artist, Guest", now, prague, 10).plays == 2, "one song: found with its guest named as well");
+    CHECK([SGStatsOfOne(menu, SGStatAlbum, nil, @"Record", @"Tyler, The Creator, Guest", now, prague, 10).artist isEqualToString:@"Tyler, The Creator"], "one album: an artist with a comma in the name is one artist");
+    CHECK(SGStatsOfOne(menu, SGStatAlbum, nil, @"Record", @"Single • Tyler, The Creator", now, prague, 10).plays == 1, "one album: found when the menu says what it is before the artist");
+    SGOneStats *old = SGStatsOfOne(menu, SGStatTrack, @"spotify:track:renamed", @"New Title", @"Tyler, The Creator", now, prague, 10);
+    CHECK(old.plays == 1 && [old.name isEqualToString:@"Old Title"], "one song: found by its address under the title it was played with");
+    CHECK(!never.plays && !never.first && !never.starts && never.since == first - 86400, "one song never played: no plays, and where the record starts");
 }
 
 int main(int argc, const char *argv[]) {
@@ -403,8 +543,8 @@ int main(int argc, const char *argv[]) {
 
         // Periods from the fixed now. Week: Song A x2, Song B, Song F, Tab here. Month adds Song C, year
         // Song D, all time the old Song A.
-        SGStats *week = SGStatsOver(plays, 7, now, 10), *month = SGStatsOver(plays, 30, now, 10);
-        SGStats *year = SGStatsOver(plays, 365, now, 10), *all = SGStatsOver(plays, 0, now, 10);
+        SGStats *week = over(plays, 7, now, 10), *month = over(plays, 30, now, 10);
+        SGStats *year = over(plays, 365, now, 10), *all = over(plays, 0, now, 10);
         CHECK(week.plays == 5 && month.plays == 6 && year.plays == 7 && all.plays == 8, "plays per period 5/6/7/8: %lu/%lu/%lu/%lu",
               (unsigned long)week.plays, (unsigned long)month.plays, (unsigned long)year.plays, (unsigned long)all.plays);
         CHECK(week.ms == 200000 + 180000 + 61000 + 100000 + 40000, "week: listening time adds up: %lld", week.ms);
@@ -414,9 +554,10 @@ int main(int argc, const char *argv[]) {
         CHECK(all.tracks.firstObject.plays == 3 && [all.tracks.firstObject.name isEqualToString:@"Song A"], "all time: Song A x3");
         CHECK([all.artists.firstObject.name isEqualToString:@"Artist 1"] && all.artists.firstObject.plays == 4, "all time: Artist 1 x4");
         CHECK(all.albums.count == 4 && [all.albums.firstObject.name isEqualToString:@"Album X"], "all time: 4 albums (basic plays have none), Album X first");
-        CHECK(SGStatsOver(plays, 0, now, 2).tracks.count == 2, "a top list is capped");
+        CHECK(over(plays, 0, now, 2).tracks.count == 2, "a top list is capped");
 
         checkPlaces(now, day);
+        checkTimes();
 
         CHECK(SGPlayCounts(30, 300) && !SGPlayCounts(29, 300) && SGPlayCounts(20, 40) && !SGPlayCounts(19, 40) && !SGPlayCounts(10, 0),
               "a play counts past 30 s or half the track");
@@ -445,11 +586,17 @@ int main(int argc, const char *argv[]) {
         NSUInteger readBack = bigRead.count;
         double load = since(start);
         start = [NSDate date];
-        SGStatsOver(bigRead, 0, now, 25);
+        over(bigRead, 0, now, 25);
         double stats = since(start);
+        start = [NSDate date];
+        SGTimesOver(bigRead, SGSpanOfPastDays(0, now, SGTimesCalendar()), now, SGTimesCalendar());
+        double times = since(start);
+        start = [NSDate date];
+        SGStatsOfOne(bigRead, SGStatArtist, nil, @"Artist 7", nil, now, SGTimesCalendar(), 10);
+        double one = since(start);
         CHECK(bigAdded == 100000 && again == 0 && readBack == 100000, "100k rows: all added, none twice, all read back");
-        printf("      100k rows (%.1f MB JSON): parse %.0f ms, merge %.0f ms, merge again %.0f ms, load %.0f ms, add up %.0f ms\n",
-               bigData.length / 1e6, parse, merge, remerge, load, stats);
+        printf("      100k rows (%.1f MB JSON): parse %.0f ms, merge %.0f ms, merge again %.0f ms, load %.0f ms, add up %.0f ms, times %.0f ms, one artist %.0f ms\n",
+               bigData.length / 1e6, parse, merge, remerge, load, stats, times, one);
 
         // A song can end while the log is read or an import merged, so plays are recorded all through each.
         __block int number = 0;

@@ -78,30 +78,34 @@ static void add(Sum *const *sums, const Row *row, int sign) {
     }
 }
 
-// Most played first, then most listened to, then by name.
-static BOOL before(const Sum *sums, NSArray<SGStatEntry *> *entries, NSUInteger a, NSUInteger b) {
-    if (sums[a].plays != sums[b].plays) return sums[a].plays > sums[b].plays;
-    if (sums[a].ms != sums[b].ms) return sums[a].ms > sums[b].ms;
+// What a list goes by first, and what it goes by between equals: the plays and the time listened to, or the other way around.
+static int64_t valueOf(Sum sum, BOOL byTime) { return byTime ? sum.ms : sum.plays; }
+
+static BOOL before(const Sum *sums, NSArray<SGStatEntry *> *entries, BOOL byTime, NSUInteger a, NSUInteger b) {
+    int64_t x = valueOf(sums[a], byTime), y = valueOf(sums[b], byTime);
+    if (x != y) return x > y;
+    x = valueOf(sums[a], !byTime), y = valueOf(sums[b], !byTime);
+    if (x != y) return x > y;
     NSComparisonResult order = [entries[a].name localizedCaseInsensitiveCompare:entries[b].name];
     return order == NSOrderedSame ? a < b : order == NSOrderedAscending;
 }
 
-static NSArray<NSNumber *> *topOf(const Sum *sums, NSArray<SGStatEntry *> *entries, NSUInteger top) {
+static NSArray<NSNumber *> *topOf(const Sum *sums, NSArray<SGStatEntry *> *entries, BOOL byTime, NSUInteger top) {
     NSMutableArray<NSNumber *> *played = [NSMutableArray array];
     for (NSUInteger i = 0; i < entries.count; i++) if (sums[i].plays) [played addObject:@(i)];
     [played sortUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
         if (a == b || a.integerValue == b.integerValue) return NSOrderedSame;
-        return before(sums, entries, a.unsignedIntegerValue, b.unsignedIntegerValue) ? NSOrderedAscending : NSOrderedDescending;
+        return before(sums, entries, byTime, a.unsignedIntegerValue, b.unsignedIntegerValue) ? NSOrderedAscending : NSOrderedDescending;
     }];
     return [played subarrayWithRange:NSMakeRange(0, MIN(top, played.count))];
 }
 
-static NSUInteger placeOf(NSUInteger one, const Sum *sums, NSArray<SGStatEntry *> *entries) {
+static NSUInteger placeOf(NSUInteger one, const Sum *sums, NSArray<SGStatEntry *> *entries, BOOL byTime) {
     if (!sums[one].plays) return 0;
     NSUInteger place = 1, count = entries.count;
     for (NSUInteger i = 0; i < count; i++) {
-        if (sums[i].plays < sums[one].plays || i == one) continue;
-        if (before(sums, entries, i, one)) place++;
+        if (valueOf(sums[i], byTime) < valueOf(sums[one], byTime) || i == one) continue;
+        if (before(sums, entries, byTime, i, one)) place++;
     }
     return place;
 }
@@ -126,8 +130,10 @@ static NSArray<NSNumber *> *daysOver(int64_t length, int64_t now, int64_t first,
 
 // Tracks go by title and artist rather than URI: the basic export has no URIs, and a track's URI can
 // differ between its single and its album.
-SGStats *SGStatsOver(NSArray<SGPlay *> *plays, int64_t length, int64_t now, NSUInteger top) {
-    int64_t since = length ? now - length * kDay : INT64_MIN, reach = length ? since - length * kDay : INT64_MIN;
+SGStats *SGStatsOver(NSArray<SGPlay *> *plays, int64_t length, SGSpan span, int64_t now, NSUInteger top, BOOL byTime) {
+    BOOL hasDays = !length || length == 7 || length == 30 || length == 365;
+    // The list of a day before counts as long a stretch up to that day.
+    int64_t since = span.from, window = length ? now - since : 0, reach = length && hasDays ? since - length * kDay : since;
     int64_t first = INT64_MAX, reached = INT64_MAX;
     NSMutableArray<SGStatEntry *> *entries[kLists];
     NSMutableDictionary<NSNumber *, NSNumber *> *lines[kLists];
@@ -140,6 +146,7 @@ SGStats *SGStatsOver(NSArray<SGPlay *> *plays, int64_t length, int64_t now, NSUI
     size_t count = 0;
     SGStats *stats = [SGStats new];
     for (SGPlay *play in plays) {
+        if (play.end >= span.to) continue;
         first = MIN(first, play.end);
         if (play.end < reach) continue;
         reached = MIN(reached, play.end);
@@ -157,7 +164,7 @@ SGStats *SGStatsOver(NSArray<SGPlay *> *plays, int64_t length, int64_t now, NSUI
     qsort(rows, count, sizeof *rows, byEnd);
 
     int64_t from = 0;
-    stats.days = plays.count ? daysOver(length, now, first, reached, &from) : nil;
+    stats.days = hasDays && plays.count ? daysOver(length, now, first, reached, &from) : nil;
     stats.daysFrom = from;
 
     // The list as it stands now, the plays of the period added up; then as it stood on each day, each day's plays put in and
@@ -168,12 +175,12 @@ SGStats *SGStatsOver(NSArray<SGPlay *> *plays, int64_t length, int64_t now, NSUI
     for (size_t i = 0; i < count; i++) if (rows[i].end >= since) add(sums, &rows[i], 1);
     for (int list = 0; list < kLists; list++) {
         NSMutableArray<SGStatEntry *> *best = [NSMutableArray array];
-        tops[list] = topOf(sums[list], entries[list], top);
+        tops[list] = topOf(sums[list], entries[list], byTime, top);
         for (NSNumber *number in tops[list]) {
             SGStatEntry *entry = entries[list][number.unsignedIntegerValue];
             entry.plays = (NSUInteger)sums[list][number.unsignedIntegerValue].plays;
             entry.ms = sums[list][number.unsignedIntegerValue].ms;
-            entry.places = entry.playsThen = @[];
+            entry.places = entry.valuesThen = @[];
             [best addObject:entry];
         }
         if (list == kTracks) stats.tracks = best;
@@ -186,13 +193,13 @@ SGStats *SGStatsOver(NSArray<SGPlay *> *plays, int64_t length, int64_t now, NSUI
         // A clock put back leaves plays that end after now; the list above has them.
         int64_t end = day == stats.days.lastObject ? INT64_MAX : day.longLongValue;
         for (; in < count && rows[in].end <= end; in++) add(sums, &rows[in], 1);
-        if (length) for (; out < in && rows[out].end < day.longLongValue - length * kDay; out++) add(sums, &rows[out], -1);
+        if (length) for (; out < in && rows[out].end < day.longLongValue - window; out++) add(sums, &rows[out], -1);
         for (int list = 0; list < kLists; list++) {
             for (NSNumber *number in tops[list]) {
                 NSUInteger one = number.unsignedIntegerValue;
                 SGStatEntry *entry = entries[list][one];
-                entry.places = [entry.places arrayByAddingObject:@(placeOf(one, sums[list], entries[list]))];
-                entry.playsThen = [entry.playsThen arrayByAddingObject:@(sums[list][one].plays)];
+                entry.places = [entry.places arrayByAddingObject:@(placeOf(one, sums[list], entries[list], byTime))];
+                entry.valuesThen = [entry.valuesThen arrayByAddingObject:@(valueOf(sums[list][one], byTime))];
             }
         }
     }

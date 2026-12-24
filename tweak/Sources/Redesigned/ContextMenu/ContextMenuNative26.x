@@ -10,6 +10,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/ArtistBlock/ArtistBlock.h"
+#import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/LyricsTranslation/BatchTranslation.h"
 #import "ContextMenu.h"
 #import "Redesigned/Player/Player.h"
@@ -1581,6 +1582,7 @@ static void rememberPage(NSString *kind) {
     SGAlbumQueueInstall(self.sheet);
     SGBatchTranslationInstall(self.sheet);
     SGSongBlockInstall(self.sheet);
+    SGStatsMenuInstall(self.sheet);
     CFTimeInterval started = CACurrentMediaTime();
     [table layoutIfNeeded];
     _table = table;

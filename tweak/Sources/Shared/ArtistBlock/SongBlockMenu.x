@@ -14,40 +14,23 @@
 
 @interface SGSheetSong : NSObject
 + (NSString *)uri:(NSObject *)binder;
++ (NSString *)collection:(NSObject *)binder;
 @end
-
-// The sheet's own measures, as Speed and pitch has them.
-static const CGFloat kSideMargin = 16, kIconSide = 24, kTitleGap = 12;
 
 static char kRowKey, kDecidedKey;
 
-@interface SGSongBlockRow : UIControl
+@interface SGSongBlockRow : SGSheetMenuRow
 @property (nonatomic, copy) NSDictionary *song;
 @property (nonatomic, weak) UIViewController *menu;
 @end
 
 @implementation SGSongBlockRow {
-    UILabel *_title;
-    UIImageView *_icon;
     BOOL _blocked;
 }
 
 - (instancetype)initWithSong:(NSDictionary *)song {
-    CGFloat height = MAX(56, [UIFont preferredFontForTextStyle:UIFontTextStyleBody].lineHeight + 24);
-    if (!(self = [super initWithFrame:CGRectMake(0, 0, 0, height)])) return nil;
+    if (!(self = [super initWithIdentifier:@"spotifyglass.songBlock"])) return nil;
     _song = [song copy];
-    _title = [UILabel new];
-    _title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    _title.textColor = UIColor.whiteColor;
-    _icon = [UIImageView new];
-    _icon.contentMode = UIViewContentModeCenter;
-    for (UIView *view in @[_title, _icon]) {
-        view.userInteractionEnabled = NO;
-        [self addSubview:view];
-    }
-    self.isAccessibilityElement = YES;
-    self.accessibilityTraits = UIAccessibilityTraitButton;
-    self.accessibilityIdentifier = @"spotifyglass.songBlock";
     [self addTarget:self action:@selector(picked) forControlEvents:UIControlEventTouchUpInside];
     [self show:SGSongBlocked(song[SGArtistURI])];
     __weak SGSongBlockRow *weakSelf = self;
@@ -61,23 +44,7 @@ static char kRowKey, kDecidedKey;
 
 - (void)show:(BOOL)blocked {
     _blocked = blocked;
-    self.accessibilityLabel = _title.text = blocked ? SGL(@"Unblock This Song") : SGL(@"Block This Song");
-    UIColor *secondary = [UIColor colorWithWhite:1 alpha:UIAccessibilityDarkerSystemColorsEnabled() ? 0.80 : 0.65];
-    UIImage *glyph = [UIImage systemImageNamed:blocked ? @"checkmark.circle" : @"nosign"
-                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular]];
-    _icon.image = [glyph imageWithTintColor:secondary renderingMode:UIImageRenderingModeAlwaysOriginal];
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    CGFloat height = self.bounds.size.height, titleX = kSideMargin + kIconSide + kTitleGap;
-    _icon.frame = CGRectMake(kSideMargin, (height - kIconSide) / 2, kIconSide, kIconSide);
-    _title.frame = CGRectMake(titleX, 0, MAX(0, self.bounds.size.width - titleX - kSideMargin), height);
-}
-
-- (void)setHighlighted:(BOOL)highlighted {
-    [super setHighlighted:highlighted];
-    self.backgroundColor = [UIColor colorWithWhite:1 alpha:highlighted ? 0.08 : 0];
+    [self showTitle:blocked ? SGL(@"Unblock This Song") : SGL(@"Block This Song") symbol:blocked ? @"checkmark.circle" : @"nosign"];
 }
 
 - (void)picked {
@@ -97,10 +64,9 @@ static UITableView *tableIn(UIView *root) {
     return (UITableView *)SGFirstView(root, ^BOOL(UIView *view) { return [view isKindOfClass:UITableView.class]; });
 }
 
-// The title and the artist in the sheet's heading, in that order.
-static NSArray<NSString *> *headingOf(UIView *sheet) {
+NSArray<NSString *> *SGMenuHeading(UIViewController *menu) {
     NSMutableArray<NSString *> *texts = [NSMutableArray array];
-    SGForEachView(SGFirstView(sheet, ^BOOL(UIView *view) {
+    SGForEachView(SGFirstView(menu.view, ^BOOL(UIView *view) {
         return [view.accessibilityIdentifier isEqualToString:@"context-menu-header-view"];
     }), ^(UIView *view) {
         NSString *text = [view isKindOfClass:UILabel.class] ? ((UILabel *)view).text : nil;
@@ -109,12 +75,24 @@ static NSArray<NSString *> *headingOf(UIView *sheet) {
     return texts;
 }
 
-static NSDictionary *songOf(UIViewController *menu, UITableView *table) {
-    NSString *uri = [(id)table.dataSource isKindOfClass:NSObject.class] ? [NSClassFromString(@"SGSheetSong") uri:(NSObject *)table.dataSource] : nil;
+// Spotify's rows of the menu, as Swift keeps them.
+static NSObject *binderOf(UIViewController *menu) {
+    id rows = tableIn(menu.viewIfLoaded).dataSource;
+    return [rows isKindOfClass:NSObject.class] ? rows : nil;
+}
+
+NSString *SGMenuCollection(UIViewController *menu) {
+    NSObject *rows = binderOf(menu);
+    return rows ? [NSClassFromString(@"SGSheetSong") collection:rows] : nil;
+}
+
+NSDictionary *SGMenuSong(UIViewController *menu) {
+    NSObject *rows = binderOf(menu);
+    NSString *uri = rows ? [NSClassFromString(@"SGSheetSong") uri:rows] : nil;
     NSDictionary *playing = SGPlayingSong();
     if (!uri) return SGPlayerMenuIsPlayers(menu) ? playing : nil;
     if ([uri isEqualToString:playing[SGArtistURI]]) return playing;
-    NSArray<NSString *> *heading = headingOf(menu.view);
+    NSArray<NSString *> *heading = SGMenuHeading(menu);
     // The second line can name the album after the artist.
     NSString *artist = heading.count > 1 ? [heading[1] componentsSeparatedByString:@" • "].firstObject : @"";
     return @{SGArtistURI: uri, SGArtistName: heading.firstObject ?: uri, SGSongArtist: artist};
@@ -135,7 +113,7 @@ void SGSongBlockInstall(UIViewController *menu) {
     if (!rows) return;
     // Speed and pitch takes the player's header, or the footer when Spotify has a header there: it goes first.
     if (SGPlayerMenuIsPlayers(menu) && !SGPlayerMenuReplaced(menu) && !SGClassStartsWith(table.tableHeaderView.class, @"SG")) return;
-    NSDictionary *song = songOf(menu, table);
+    NSDictionary *song = SGMenuSong(menu);
     row = song ? [[SGSongBlockRow alloc] initWithSong:song] : nil;
     row.menu = menu;
     // Kept first: placing it lays the menu out, which comes back here.

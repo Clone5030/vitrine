@@ -5,6 +5,9 @@ class SPAction: NSObject {}
 final class TrackCreditsContextMenuAction: SPAction { var trackUri: URL; init(_ uri: String) { trackUri = URL(string: uri)! } }
 final class ACUAddToPlaylistAction: SPAction { let entityURL: URL; init(_ uri: String) { entityURL = URL(string: uri)! } }
 final class GoToAlbumAction: SPAction { let albumURL = URL(string: "spotify:track:notthisone")! }
+final class ACUAlbumCollectionAction: SPAction { let albumURL: URL; init(_ uri: String) { albumURL = URL(string: uri)! } }
+class ToggleAction: SPAction { let entityUri: URL; init(_ uri: String) { entityUri = URL(string: uri)! } }
+final class CollectionFollowAction: ToggleAction {}
 @objc(SPTContextMenuTaskAction) final class SPTContextMenuTaskAction: NSObject {
     @objc let action: SPAction?
     init(_ action: SPAction?) { self.action = action }
@@ -27,4 +30,9 @@ precondition(SGSheetSong.uri(TableBinder([], [SPTContextMenuTaskAction(nil), SPT
 precondition(SGSheetSong.uri(TableBinder([ACUAddToPlaylistAction(other)], [TrackCreditsContextMenuAction(song)])) == nil)
 precondition(SGSheetSong.uri(TableBinder([ACUAddToPlaylistAction("spotify:album:4eLPsYPBmXABThSJ821sqY")], [])) == nil)
 precondition(SGSheetSong.uri(NSObject()) == nil)
-print("6 menu song checks passed")
+let album = "spotify:album:4eLPsYPBmXABThSJ821sqY", artist = "spotify:artist:1Xyo4u8uXC1ZmMpatF05PJ"
+precondition(SGSheetSong.collection(TableBinder([], [ACUAlbumCollectionAction(album), GoToAlbumAction()])) == album)
+precondition(SGSheetSong.collection(TableBinder([], [CollectionFollowAction(artist)])) == artist)
+precondition(SGSheetSong.collection(TableBinder([], [CollectionFollowAction("spotify:user:someone")])) == nil)
+precondition(SGSheetSong.collection(TableBinder([ACUAddToPlaylistAction(song)], [TrackCreditsContextMenuAction(song)])) == nil)
+print("10 menu song, album and artist checks passed")

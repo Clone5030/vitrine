@@ -44,6 +44,7 @@ UIImageView *SGChevronView(void);
 UIImageView *SGOutsideArrow(void);
 // The gray value of a row that opens something, before that chevron.
 UIView *SGValueAndChevron(NSString *value);
+UIView *SGLabelAndChevron(UILabel *label);   // the same for a label written already
 // The same at the end of a cell SGFillCell filled; at the accessibility text sizes the value goes under the title.
 void SGEndWithValue(UITableViewCell *cell, NSString *value);
 // A value picked in place: the value in gray before the up and down arrows, the menu opening on the first touch and anchored
