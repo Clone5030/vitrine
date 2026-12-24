@@ -24,6 +24,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
+#import "PlayerChip.h"
 #import "Player.h"
 #import "PlayerChorus.h"
 
@@ -568,6 +569,12 @@ static void durationLaidOut(UIViewController *unit) {
     watchSlider(host);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
     monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
+    // Lower, with the chips between them (PlayerChip.h): a transform survives the stack laying them out again.
+    CGAffineTransform drop = CGAffineTransformMakeTranslation(0, SGRChipRowDrop);
+    UIView *takenTime = SGRFindByIdentifier(host, @"now-playing-time-take-label", &kTakeTimeKey);
+    UIView *remainingTime = SGRFindByIdentifier(host, @"now-playing-time-remaning-label", &kRemainingTimeKey);
+    if (!CGAffineTransformEqualToTransform(takenTime.transform, drop)) takenTime.transform = drop;
+    if (!CGAffineTransformEqualToTransform(remainingTime.transform, drop)) remainingTime.transform = drop;
     if (!taken) return;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign player: monospaced times in %@ %.0fpt, features %@", taken.font.fontName, taken.font.pointSize, taken.font.fontDescriptor.fontAttributes[UIFontDescriptorFeatureSettingsAttribute]); });

@@ -33,13 +33,14 @@ extern const CGFloat SGRChorusSoftEdge;   // how far a stretch fades in and out 
 - (void)placeOn:(CGRect)bar;
 @end
 
-// "Chorus" and two chevrons, in the look of the time beside it. There while a chorus is ahead, and it fades as the last
-// one comes.
+// "Chorus" and two chevrons on a chip (PlayerChip.h), in the look of the time beside it. There while a chorus is
+// ahead, and it fades as the last one comes.
 @interface SGRChorusButton : UIControl
 - (void)takeLook:(UILabel *)time;
 - (void)placeAt:(CGPoint)middle like:(UILabel *)time;
 @property (nonatomic) UIEdgeInsets reach;   // how far past its text it is touched
 @property (nonatomic) BOOL fits;            // NO keeps it away where there is no room
+@property (nonatomic) BOOL plain;           // without the chip, on a player style's own art (Theme/)
 @property (nonatomic, weak) UIView *under;  // the stack that hands it the touches of the unit over it (PlayerChorusBar.x)
 @end
 

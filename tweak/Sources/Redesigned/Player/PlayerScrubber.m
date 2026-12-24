@@ -1,13 +1,14 @@
 // The landscape player's progress bar (PlayerLandscape.h). Spotify's own slider stays with the portrait player, and
 // this one looks and feels as that does: the bar grows under the finger, and the taps are the ones ControlHaptics.x
 // plays for it.
+#import "PlayerChip.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Haptics/Haptics.h"
 #import "PlayerChorus.h"
 #import "PlayerLandscape.h"
 
 static const CGFloat kTrackRest = 7, kTrackHeld = 12, kStretch = 5;
-static const CGFloat kTrackMiddle = 14, kTimesTop = 25;   // from the control's top
+static const CGFloat kTrackMiddle = 14, kTimesTop = 25 + SGRChipRowDrop;   // from the control's top
 // Where the player says it is this far from where the finger let go, it has not caught up yet, for so long at most.
 static const double kCaughtUp = 1.5;
 static const CFTimeInterval kCatchUp = 1.5;

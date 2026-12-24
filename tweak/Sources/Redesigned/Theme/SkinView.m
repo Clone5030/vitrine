@@ -59,6 +59,7 @@ static UILabel *label(UIView *host) {
     _progress = [SGRSkinProgress new];
     [self addSubview:_progress];
     _chorus = [SGRChorusButton new];
+    _chorus.plain = YES;
     [self addSubview:_chorus];
     _close = button(@"chevron.down", @"Close", ^(SGRSkinView *skin) { [skin fire:@"now-playing-minimize-button"]; });
     // Its touches go to the mod's button over Spotify's ⋯ (PlayerSkin.x), which lies in the same corner; VoiceOver's

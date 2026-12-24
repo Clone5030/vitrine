@@ -9,9 +9,10 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
 #import "PlayerChorus.h"
+#import "PlayerChip.h"
 
 static const CGFloat kLeastHeight = 5;
-static const CGFloat kRowInset = 24, kBeside = 16, kFree = 12;
+static const CGFloat kRowInset = 24, kFree = 12;
 static char kMarksKey, kButtonKey, kMiddleKey, kPinKey, kBesideKey, kTakenKey, kRemainingKey;
 
 #pragma mark - between the times
@@ -49,11 +50,12 @@ CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, 
     if (!pin.active || pin.secondItem != taken.superview) {
         pin.active = NO;
         pin = [button.centerYAnchor constraintEqualToAnchor:taken.superview.centerYAnchor];
+        pin.constant = SGRChipRowDrop;
         pin.active = YES;
         objc_setAssociatedObject(unit, &kPinKey, pin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [button takeLook:taken];
-    CGFloat own = button.intrinsicContentSize.width, both = beside > 0 ? beside + kBeside + own : own;
+    CGFloat own = button.intrinsicContentSize.width, both = beside > 0 ? beside + SGRChipApart + own : own;
     CGFloat time = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width);
     button.fits = both <= unit.bounds.size.width - 2 * (kRowInset + time + kFree);
     BOOL shares = beside > 0 && button.fits && SGRChorusAhead();

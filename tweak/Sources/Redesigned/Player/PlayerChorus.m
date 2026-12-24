@@ -1,5 +1,6 @@
 #import "Player.h"
 #import "PlayerChorus.h"
+#import "PlayerChip.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Haptics/Haptics.h"
@@ -238,7 +239,7 @@ NSArray<NSValue *> *SGRChorusStretches(CGFloat length) {
 
 #pragma mark - the button
 
-static const CGFloat kChevronGap = 4, kChevronShare = 0.8, kLeastTouchWidth = 64;
+static const CGFloat kLeastTouchWidth = 64;
 static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone still takes a tap
 
 @implementation SGRChorusButton {
@@ -260,6 +261,7 @@ static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone 
     [_face addSubview:_word];
     [_face addSubview:_chevrons];
     [self addSubview:_face];
+    SGRChipStyle(_face);
     _reach = UIEdgeInsetsMake(6, 12, 8, 12);
     _fits = YES;
     self.accessibilityTraits = UIAccessibilityTraitButton;
@@ -308,11 +310,18 @@ static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone 
     });
 }
 
+- (void)setPlain:(BOOL)plain {
+    _plain = plain;
+    _face.backgroundColor = nil;
+    if (!plain) SGRChipStyle(_face);
+    [self invalidateIntrinsicContentSize];
+    [self setNeedsLayout];
+}
+
 - (void)takeLook:(UILabel *)time {
     if (![_word.font isEqual:time.font]) {
         _word.font = time.font;
-        UIFont *smaller = [time.font fontWithSize:time.font.pointSize * kChevronShare];
-        _chevrons.image = [UIImage systemImageNamed:@"chevron.forward.2" withConfiguration:[UIImageSymbolConfiguration configurationWithFont:smaller]];
+        _chevrons.image = SGRChipGlyph(@"chevron.forward.2", time.font);
         [self invalidateIntrinsicContentSize];
         [self setNeedsLayout];
     }
@@ -328,17 +337,19 @@ static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone 
 
 - (CGSize)intrinsicContentSize {
     CGSize word = _word.intrinsicContentSize;
-    return CGSizeMake(ceil(word.width) + kChevronGap + ceil(_chevrons.image.size.width), ceil(word.height));
+    CGFloat x = _plain ? 0 : SGRChipInsetX, y = _plain ? 0 : SGRChipInsetY;
+    return CGSizeMake(ceil(word.width) + SGRChipGlyphGap + ceil(_chevrons.image.size.width) + 2 * x, ceil(word.height) + 2 * y);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize size = self.bounds.size;
     _face.frame = self.bounds;
-    CGFloat chevrons = ceil(_chevrons.image.size.width), word = MAX(0, size.width - chevrons - kChevronGap);
+    CGFloat x = _plain ? 0 : SGRChipInsetX;
+    CGFloat chevrons = ceil(_chevrons.image.size.width), word = MAX(0, size.width - 2 * x - chevrons - SGRChipGlyphGap);
     BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    _word.frame = CGRectMake(mirrored ? chevrons + kChevronGap : 0, 0, word, size.height);
-    _chevrons.frame = CGRectMake(mirrored ? 0 : size.width - chevrons, 0, chevrons, size.height);
+    _word.frame = CGRectMake(mirrored ? x + chevrons + SGRChipGlyphGap : x, 0, word, size.height);
+    _chevrons.frame = CGRectMake(mirrored ? x : size.width - x - chevrons, 0, chevrons, size.height);
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
