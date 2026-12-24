@@ -214,6 +214,7 @@ static void confirmErase(UITableViewController *page) {
         [page.tableView reloadData];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 

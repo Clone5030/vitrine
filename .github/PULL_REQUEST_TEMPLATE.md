@@ -8,8 +8,6 @@
 
 ## Checked
 
-- [ ] The checks pass (a build runs all three first; if you did not build, run them by hand):
-      `sh scripts/check-layers.sh tweak/Sources`, `sh scripts/check-traps.sh tweak/Sources`,
-      `python3 scripts/check-languages.py tweak/Sources`
+- [ ] The checks pass: `make check`, and `make check-harnesses` on a Mac when a harness compiles what changed
 - [ ] Built (`make quick`, `make install` or `env -u MAKELEVEL gmake -C tweak clean package`)
 - [ ] Ran it on a device / the simulator: Spotify version ___, iOS version ___

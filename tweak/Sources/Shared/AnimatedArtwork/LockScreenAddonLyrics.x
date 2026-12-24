@@ -116,7 +116,7 @@ static void offer(BOOL force) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (generation != sg_generation) return;
             if (!written) {
-                SGLog(@"lock lyrics: the lines not written for the add-on: %@", error.localizedDescription);
+                SGLog(@"lock lyrics: the lines not written for the add-on: %@", SGErrorCode(error));
                 sg_written = nil;
                 notify_post(kSGRelayLockLyricsNone);
                 return;

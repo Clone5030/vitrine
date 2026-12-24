@@ -714,7 +714,7 @@ static void riseOverApp(UIWindow *window, UIWindowScene *scene) {
 static void requestOrientations(UIWindowScene *scene, UIInterfaceOrientationMask mask, dispatch_block_t refused) {
     UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
     [scene requestGeometryUpdateWithPreferences:preferences errorHandler:^(NSError *error) {
-        SGLog(@"redesign player: the scene did not turn: %@", error.localizedDescription);
+        SGLog(@"redesign player: the scene did not turn: %@", SGErrorCode(error));
         if (refused) dispatch_async(dispatch_get_main_queue(), refused);
     }];
 }

@@ -97,12 +97,6 @@ static void removeImported(void) {
     if (SGAppFontChosen() == SGAppFontCustom) SGSetInt(SGKeyAppFont, SGAppFontSpotify);
 }
 
-static void tell(NSString *title, NSString *message) {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
-}
-
 // The new files are put beside the ones in use, which are deleted only once Core Text has taken the new ones: an import
 // that fails at any step leaves the font as it was.
 static void import(NSArray<NSURL *> *picked) {
@@ -148,8 +142,8 @@ static void import(NSArray<NSURL *> *picked) {
         SGRegisterCustomFont();
     }
     deleteFiles(copied);
-    tell(SGL(@"Font not imported"), SGL(fonts && !family ? @"These files are more than one family. Pick the files of one family together."
-                                               : @"Choose valid .ttf, .otf, .ttc or .otc font files."));
+    SGShowNotice(nil, SGL(@"Font not imported"), SGL(fonts && !family ? @"These files are more than one family. Pick the files of one family together."
+                                                                    : @"Choose valid .ttf, .otf, .ttc or .otc font files."));
 }
 
 @interface SGFontPicker : NSObject <UIDocumentPickerDelegate>
@@ -159,7 +153,7 @@ static void import(NSArray<NSURL *> *picked) {
 @implementation SGFontPicker
 
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    // The alert waits for the picker to be gone, or it has nothing to present over.
+    // Reading and copying the files waits for the picker to start closing.
     dispatch_async(dispatch_get_main_queue(), ^{
         if (urls.count) import(urls);
         if (self.done) self.done();

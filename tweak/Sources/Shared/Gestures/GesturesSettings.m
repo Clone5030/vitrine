@@ -158,6 +158,7 @@ static NSString *cellLabel(SGGestureAction action) {
     sheet.popoverPresentationController.sourceView = self.view.window;
     sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.window.bounds), CGRectGetMidY(self.view.window.bounds), 0, 0);
     sheet.popoverPresentationController.permittedArrowDirections = 0;
+    SGPresentDark(sheet);
     [self presentViewController:sheet animated:YES completion:nil];
 }
 

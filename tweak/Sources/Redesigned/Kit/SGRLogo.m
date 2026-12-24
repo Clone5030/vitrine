@@ -89,14 +89,14 @@ static CGImageRef cutOut(CGImageRef picture) {
         VNGenerateForegroundInstanceMaskRequest *request = [VNGenerateForegroundInstanceMaskRequest new];
         NSError *failure = nil;
         if (![handler performRequests:@[request] error:&failure]) {
-            SGLog(@"redesign logo: no subject found: %@", failure.localizedDescription);
+            SGLog(@"redesign logo: no subject found: %@", SGErrorCode(failure));
             return CGImageRetain(picture);
         }
         VNInstanceMaskObservation *mask = request.results.firstObject;
         if (!mask.allInstances.count) return CGImageRetain(picture);
         CVPixelBufferRef masked = [mask generateMaskedImageOfInstances:mask.allInstances fromRequestHandler:handler croppedToInstancesExtent:NO error:&failure];
         if (!masked) {
-            SGLog(@"redesign logo: not cut out: %@", failure.localizedDescription);
+            SGLog(@"redesign logo: not cut out: %@", SGErrorCode(failure));
             return CGImageRetain(picture);
         }
         static CIContext *context;

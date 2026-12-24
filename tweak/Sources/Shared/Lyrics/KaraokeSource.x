@@ -232,7 +232,7 @@ static void completed(NSURLSessionTask *task, NSError *error) {
     if (!body) {
         NSString *path = task.currentRequest.URL.path;
         if (!sg_ownSources && path && [path rangeOfString:@"lyrics" options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            SGLog(@"karaoke: lyrics request not read: %@ (error %@)", path, error);
+            SGLog(@"karaoke: lyrics request not read: %@ (error %@)", path, SGErrorCode(error));
         }
         return;
     }
@@ -336,7 +336,7 @@ static BOOL requestFromSpotify(NSString *trackID) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
         SGLog(@"karaoke: fetched lyrics for %@: status %ld, %lu lines (%@), error %@", trackID,
               (long)status, (unsigned long)lines.count,
-              SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone ? @"untimed" : @"line timed", error);
+              SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone ? @"untimed" : @"line timed", SGErrorCode(error));
         // A refused authorization is lost too: the captured one may have expired, and Spotify's next
         // spclient request brings a fresh one.
         BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;

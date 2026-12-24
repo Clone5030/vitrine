@@ -33,6 +33,7 @@ NSArray<NSString *> *SGLyricsOrder(void) { return @[]; }
 void SGLyricsSetOrder(NSArray<NSString *> *keys) {}
 SGModRow *SGStatActionRow(NSString *t, NSString *s, NSString *(^v)(void), void (^a)(void)) { return nil; }
 UIViewController *SGTopController(void) { return nil; }
+void SGPresentDark(UIViewController *controller) {}
 static NSString *sg_language;   // the Lyrics page's translation language, nil for Any
 NSString *SGLyricsTranslationLanguage(void) { return sg_language; }
 

@@ -87,7 +87,7 @@ static void getJSON(NSString *base, NSDictionary<NSString *, NSString *> *query,
         id root = !error && status < 400 && data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         id response = [root isKindOfClass:NSDictionary.class] ? root[@"response"] : nil;
         if (![response isKindOfClass:NSDictionary.class]) {
-            SGLog(@"meanings: %@ answered %ld, error %@", url.path, (long)status, error);
+            SGLog(@"meanings: %@ answered %ld, error %@", url.path, (long)status, SGErrorCode(error));
             response = nil;
         }
         dispatch_async(dispatch_get_main_queue(), ^{ done(response); });

@@ -42,7 +42,7 @@ static void setIcon(NSString *icon, NSInteger index) {
     [UIApplication.sharedApplication setAlternateIconName:icon completionHandler:^(NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{ if (ask == asks) asked = NSNotFound; });
         if (!error) return;   // iOS says so itself when it worked
-        SGLog(@"app icon: %@ not set: %@", label(icon), error.localizedDescription);
+        SGLog(@"app icon: %@ not set: %@", label(icon), SGErrorCode(error));
         // A re-signed install, or a call while the app is not frontmost, can be refused; without
         // a word the row looks broken. The handler can run off the main thread.
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -50,6 +50,7 @@ static void setIcon(NSString *icon, NSInteger index) {
                                                                            message:error.localizedDescription
                                                                     preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+            SGPresentDark(alert);
             [SGTopController() presentViewController:alert animated:YES completion:nil];
         });
     }];

@@ -62,8 +62,8 @@ static SGModRow *missingRow(void) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Live Activity is missing")
             message:SGL(@"iOS shows a Live Activity only for an app that says it has one, and only Vitrine's IPA build writes that into Spotify. This Spotify was put together another way, such as with Vitrine's .deb injected by hand, so iOS turns the card down. Build the IPA with Vitrine to get it.")
             preferredStyle:UIAlertControllerStyleAlert];
-        alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
     row.visible = ^BOOL { return !SGLiveActivityAllowedByInstall(); };

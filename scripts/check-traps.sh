@@ -2,7 +2,9 @@
 # Fails on the AGENTS.md traps a script can see in the source, so they are caught before a build rather
 # than on a phone: an observer that waits for the main queue on a notification other threads post (Spotify
 # hangs at launch), a repeating timer with no tolerance, alloc/init through objc_msgSend left to ARC
-# (over-release), and a display link capped at 60 Hz (it drags the player's 120 Hz transitions down with it).
+# (over-release), a display link capped at 60 Hz (it drags the player's 120 Hz transitions down with it), one of the
+# mod's own screens presented without SGPresentDark (its glass goes light in light mode), and a log line that names
+# the user's own files or quotes an NSError (Share diagnostics hands the log on).
 # A legitimate exception carries a comment on the line before the statement, in the form each message gives,
 # saying why. Diagnostics/ is left out: its code runs only in builds made for debugging. Run from
 # tweak/Makefile before every build.
@@ -16,6 +18,9 @@ files() {
 }
 
 hits=$(files -exec awk '
+    # 5 and 6 below do not read Shared/Sing yet: SGSingCard.m and SGSingSeparator.m each have one line to change
+    # while feat/sing-cache is open. Take this out with them.
+    BEGIN { later = "^Shared/Sing/" }
     function out(line, message) { printf "%s:%d: %s\n", file, line, message }
     function allowed(before, form) { return before ~ ("^[ \t]*//[ \t]*" form) }
     # The arguments of the call that starts at the first "(" after "at" in text, split at its top-level commas.
@@ -61,7 +66,8 @@ hits=$(files -exec awk '
         if (file != "") { flushTimers(0); flushAllocs(0) }
         for (i in initsel) delete initsel[i]
         file = FILENAME; sub(/^\.\//, "", file)
-        prev = ""; observing = 0; timing = 0; leeway = 0
+        prev = ""; observing = 0; timing = 0; leeway = 0; logging = 0; signing = 0; signature = ""
+        split("", dark); split("", system_); split("", failure)
     }
     {
         code = $0
@@ -147,6 +153,76 @@ hits=$(files -exec awk '
         if (index(code, "CFBridgingRelease")) for (i in aline) delete aline[i]
         flushAllocs(/^}/ ? 0 : 1)
         if (/^}/) for (i in initsel) delete initsel[i]
+    }
+
+    # The signature of the function a line is in: a controller or an error handed to it is named there.
+    /^[-+A-Za-z_]/ && !signing { signing = 1; signature = ""; split("", failure) }
+    signing {
+        signature = signature " " code
+        if (code ~ /[{;}][ \t]*$/) signing = 0
+    }
+
+    # 5. A sheet or an alert takes the system appearance unless SGPresentDark sets its presentation too. A controller
+    # that came in as an argument is its caller\047s to set, and the system\047s own pickers and share sheet are left as they are.
+    match(code, /SGPresentDark\([^;]*\);/) { dark[substr(code, RSTART + 14, RLENGTH - 16)] = 1 }
+    code ~ /(UIDocumentPicker|UIImagePicker|PHPicker|UIActivity)[A-Za-z]*Controller[ \t]*\*[ \t]*[A-Za-z_]/ {
+        name = code
+        sub(/^.*(UIDocumentPicker|UIImagePicker|PHPicker|UIActivity)[A-Za-z]*Controller[ \t]*\*[ \t]*/, "", name)
+        sub(/[^A-Za-z0-9_].*/, "", name)
+        system_[name] = 1
+    }
+    code ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*[A-Za-z_][A-Za-z0-9_]*;/ {
+        name = code; gsub(/[ \t;]/, "", name); split(name, part, "=")
+        if (part[2] in system_) system_[part[1]] = 1
+    }
+    !signing && match(code, /[ \t]presentViewController:/) {
+        name = substr(code, RSTART + RLENGTH)
+        sub(/^[ \t]*/, "", name); sub(/[ \t]+animated:.*/, "", name)
+        plain = name ~ /^[A-Za-z_][A-Za-z0-9_]*$/
+        if (file !~ later && !(name in dark) && !(name in system_) && !(plain && signature ~ ("[^A-Za-z0-9_]" name "[^A-Za-z0-9_]")) \
+            && !allowed(prev, "appearance: "))
+            out(FNR, "a screen of the mod goes light in light mode: call SGPresentDark(" \
+                (plain ? name : "...") ") (Core/SGGlass.h) in this function before it is presented, or " \
+                "`// appearance: <why not dark>` on the line before")
+    }
+
+    # 6. The log leaves the phone in Share diagnostics. An NSError printed whole, or its description, holds file
+    # names, addresses with their queries and the server\047s own words. Lossless, LocalFiles, Fonts and AudioEffects
+    # handle files the user named.
+    {
+        name = code
+        while (match(name, /NSError[ \t]*\*[ \t]*(__[a-z]+[ \t]+)?[A-Za-z_][A-Za-z0-9_]*/)) {
+            found = substr(name, RSTART, RLENGTH)
+            sub(/^.*[ \t*]/, "", found)
+            failure[found] = 1
+            name = substr(name, RSTART + RLENGTH)
+        }
+        # The same name for the text shown to the user is no error object.
+        if (match(code, /NSString[ \t]*\*[ \t]*[A-Za-z_][A-Za-z0-9_]*/)) {
+            found = substr(code, RSTART, RLENGTH)
+            sub(/^.*[ \t*]/, "", found)
+            if (code !~ ("NSError[ \t]*\\*[ \t]*" found "([^A-Za-z0-9_]|$)")) delete failure[found]
+        }
+    }
+    # A file\047s own wrapper of SGLog (artworkLog) counts too.
+    !logging && code ~ /(^|[^A-Za-z0-9_])[A-Za-z]*Log(Long)?\(/ { logging = 1; gstart = FNR; gjoined = ""; gallowed = allowed(prev, "logged: ") }
+    logging {
+        gjoined = gjoined " " code
+        if (code ~ /;/ || FNR - gstart > 8) {
+            logging = 0
+            sub(/^.*[A-Za-z]Log(Long)?\(/, "", gjoined)
+            gsub(/@"([^"\\]|\\.)*"/, "@", gjoined)
+            if (file ~ /^Shared\/(Lossless|LocalFiles|Fonts|AudioEffects)\// && gjoined ~ /lastPathComponent|\.path([^A-Za-z]|$)|absoluteString/ && !gallowed)
+                out(gstart, "the name of a file of the user\047s in the log: log its pathExtension or a count, or say why it is safe in `// logged: <why>` on the line before")
+            quoted = gjoined ~ /localizedDescription|localizedFailureReason|\.userInfo/
+            # What a function of ours makes of the error is that function\047s to keep clean.
+            while (sub(/[A-Za-z_][A-Za-z0-9_]*\([^()]*\)/, "0", gjoined)) {}
+            for (name in failure) if (gjoined ~ ("[,:?][ \t]*" name "[ \t]*([,);:]|$)")) quoted = 1
+            if (quoted && file !~ later && !gallowed) out(gstart, "an NSError in the log can name the user\047s files, servers or tokens: log SGErrorCode(error) (Core/SGLog.h), or say why it is safe in `// logged: <why>` on the line before")
+        }
+    }
+    {
+        if (/^}/) { split("", dark); split("", system_); split("", failure) }
         prev = $0
     }
     END { flushTimers(0); flushAllocs(0) }
@@ -199,4 +275,4 @@ if [ -n "$hits" ]; then
     echo "$hits" >&2
     exit 1
 fi
-echo "traps: no main-queue observer of another thread's notification, untolerated repeating timer, alloc/init left to ARC or 60 Hz display link"
+echo "traps: no main-queue observer of another thread's notification, untolerated repeating timer, alloc/init left to ARC, 60 Hz display link, screen presented without SGPresentDark or name of the user's in the log"

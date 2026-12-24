@@ -278,7 +278,7 @@ void SGCheckForUpdate(BOOL force) {
                 // carrier NAT can be told to wait, and that is worth reading apart from a dead network.
                 sg_failure = status == 403 || status == 429 ? @"asked too often" : @"check failed";
                 SGLog(@"update check failed: HTTP %ld, %@", (long)status,
-                      error.localizedDescription ?: @"no release in the reply");
+                      SGErrorCode(error) ?: @"no release in the reply");
             } else {
                 [store setObject:releases forKey:kReleases];
                 [store setDouble:NSDate.date.timeIntervalSince1970 forKey:kChecked];

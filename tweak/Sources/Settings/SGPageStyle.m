@@ -402,11 +402,14 @@ BOOL SGIsAlertController(UIViewController *controller) {
 @end
 
 void SGPresentAfterMenu(UIViewController *controller) {
+    SGPresentDark(controller);
     __block int tries = 0;
     __block void (^present)(void);
     present = ^{
         UIViewController *top = SGTopController();
-        if ((top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < 20) {
+        // A file picker calls its delegate before it starts to close, and takes what is presented over it along.
+        BOOL picker = [top isKindOfClass:UIDocumentPickerViewController.class];
+        if ((picker || top.isBeingDismissed || top.isBeingPresented || top.transitionCoordinator) && ++tries < (picker ? 100 : 20)) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), present);
             return;
         }
@@ -429,7 +432,6 @@ void SGPresentPopover(UIViewController *panel, UIView *from) {
     popover.permittedArrowDirections = sideways ? UIPopoverArrowDirectionLeft | UIPopoverArrowDirectionRight
                                                 : UIPopoverArrowDirectionUp | UIPopoverArrowDirectionDown;
     popover.delegate = style;
-    SGPresentDark(panel);
     SGPresentAfterMenu(panel);
 }
 
@@ -455,7 +457,12 @@ void SGOfferRestart(NSString *message) {
 void SGShowNotice(UIViewController *owner, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    // A picker that has just handed over its pick is still on the owner, or is the top controller itself: UIKit presents
+    // nothing over the first and takes the alert away with the second.
+    if (!owner || owner.presentedViewController) {
+        SGPresentAfterMenu(alert);
+        return;
+    }
     SGPresentDark(alert);
-    UIViewController *presenter = owner ?: SGTopController();
-    [presenter presentViewController:alert animated:YES completion:nil];
+    [owner presentViewController:alert animated:YES completion:nil];
 }

@@ -51,7 +51,7 @@ static void offer(NSURL *file, NSUInteger walk) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (walk != sg_walk) return;
             if (!copied) {
-                SGLog(@"lock clip: %@ not copied for the add-on: %@", file.lastPathComponent, error.localizedDescription);
+                SGLog(@"lock clip: %@ not copied for the add-on: %@", file.lastPathComponent, SGErrorCode(error));
                 notify_post(kSGRelayLockClipNone);
                 return;
             }

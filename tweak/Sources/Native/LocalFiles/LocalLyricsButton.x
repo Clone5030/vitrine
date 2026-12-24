@@ -48,7 +48,9 @@ static void addButton(UIViewController *unit) {
     button.translatesAutoresizingMaskIntoConstraints = NO;
     __weak UIViewController *weakUnit = unit;
     [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
-        [weakUnit presentViewController:SGLocalLyricsPage() animated:YES completion:nil];
+        UIViewController *page = SGLocalLyricsPage();
+        SGPresentDark(page);
+        [weakUnit presentViewController:page animated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
     [host addSubview:button];
 

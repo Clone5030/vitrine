@@ -763,5 +763,6 @@ void SGShowOnboarding(void) {
     }
     SGOnboardingController *tour = [SGOnboardingController new];
     sg_tour = tour;
+    SGPresentDark(tour);
     [top presentViewController:tour animated:YES completion:nil];
 }

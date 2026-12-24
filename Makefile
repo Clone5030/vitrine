@@ -26,7 +26,7 @@ EEVEE_ICONS_ARG := $(if $(filter 1,$(EEVEE_ICONS)),--eevee-icons,)
 DEV_NAME ?= spoti.dev
 DEV_ICON ?= docs/icon.png
 
-.PHONY: build release install quick trees session log flags
+.PHONY: build release install quick trees session log flags check check-harnesses
 build:    ## FLEX + glass IPA into out/
 	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
 release:  ## glass only, no FLEX (PIXIE=1 to build Pixie in, CLOVER=1 for Clover, EEVEE_ICONS=1 for EeveeSpotify's icons)
@@ -35,6 +35,10 @@ install:  ## build, sign with your certificate, push to the phone on USB (FLEX=1
 	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --install $(FLEX_ARG) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
 quick:    ## a tweak-only change into the app the last build made: rebuild, sign, install in seconds
 	./scripts/quick.sh
+check:    ## every check of the sources and the C tests, as a pull request runs them
+	./scripts/check.sh
+check-harnesses: ## build every harness under harness/ and run the ones that run on the Mac (needs THEOS)
+	./scripts/check-harnesses.sh
 trees:    ## record per-screen view trees into trees/ (needs a FLEX build on the phone)
 	./scripts/record-trees.py
 session:  ## record clean trees screen by screen into trees/clean/, Enter per snapshot, n for the next screen (SCREENS="playlist artist" for some)

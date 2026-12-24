@@ -106,6 +106,7 @@ SGModRow *SGLockScreenArtworkNeedsRow(void) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Needs iOS 26") message:message
                                                                 preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
 }

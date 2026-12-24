@@ -91,7 +91,7 @@ static void call(NSString *method, NSDictionary<NSString *, NSString *> *query, 
         SGLyricsNoteReply(response, error);
         id message = dig(jsonOf(data), @"message");
         // Not the error itself, whose description holds the request's URL and with it the token.
-        if (error || !message) SGLog(@"musixmatch: %@ failed: status %ld, error %ld %@", method, (long)[(NSHTTPURLResponse *)response statusCode], (long)error.code, error.localizedDescription);
+        if (error || !message) SGLog(@"musixmatch: %@ failed: status %ld, error %@", method, (long)[(NSHTTPURLResponse *)response statusCode], SGErrorCode(error));
         dispatch_async(dispatch_get_main_queue(), ^{ done([message isKindOfClass:NSDictionary.class] ? message : nil); });
     }] resume];
 }

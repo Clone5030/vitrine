@@ -1560,6 +1560,7 @@ static void askForKey(const SGAIProvider *p) {
         }]];
     }
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 
@@ -1737,6 +1738,7 @@ static void askForModel(const SGAIProvider *p) {
     }];
     [alert addAction:save];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 

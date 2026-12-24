@@ -72,7 +72,7 @@ static void askSpotify(NSString *uri, NSUInteger triesLeft, void (^done)(NSStrin
                 return;
             }
             SGLog(@"isrc: Spotify's metadata for %@ not answered (%ld, %@), %lu tries left", uri, (long)status,
-                  error.localizedDescription, (unsigned long)triesLeft - 1);
+                  SGErrorCode(error), (unsigned long)triesLeft - 1);
             if (triesLeft <= 1) {
                 done(nil);
                 return;

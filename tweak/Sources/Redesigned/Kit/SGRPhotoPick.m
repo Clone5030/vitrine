@@ -98,7 +98,7 @@ static UIImage *scale(NSURL *picked, NSURL *destination, CGSize fill, CGFloat ca
     NSError *failure = nil;
     if (![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:&failure]
         || ![data writeToURL:url options:0 error:&failure]) {
-        SGLog(@"redesign: photo not stored: %@", failure.localizedDescription);
+        SGLog(@"redesign: photo not stored: %@", SGErrorCode(failure));
         return nil;
     }
     *written = url;
@@ -130,7 +130,7 @@ static UIImage *exportClip(NSURL *picked, NSURL *still, CGFloat longSide, NSURL 
     }];
     dispatch_semaphore_wait(generated, DISPATCH_TIME_FOREVER);
     if (!frame) {
-        SGLog(@"redesign: video frame not read: %@", frameFailure.localizedDescription);
+        SGLog(@"redesign: video frame not read: %@", SGErrorCode(frameFailure));
         return nil;
     }
     UIImage *image = [UIImage imageWithCGImage:frame];
@@ -142,7 +142,7 @@ static UIImage *exportClip(NSURL *picked, NSURL *still, CGFloat longSide, NSURL 
     NSURL *picture = [folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"part"]];
     NSError *failure = nil;
     if (![files createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:&failure]) {
-        SGLog(@"redesign: video not stored: %@", failure.localizedDescription);
+        SGLog(@"redesign: video not stored: %@", SGErrorCode(failure));
         return nil;
     }
     // A 4K ProRes minute is several GB, and the header shows it small; the export also takes any container. The audio
@@ -160,7 +160,7 @@ static UIImage *exportClip(NSURL *picked, NSURL *still, CGFloat longSide, NSURL 
         return nil;
     }
     if (![UIImageJPEGRepresentation(image, 0.85) writeToURL:picture options:0 error:&failure]) {
-        SGLog(@"redesign: video frame not stored: %@", failure.localizedDescription);
+        SGLog(@"redesign: video frame not stored: %@", SGErrorCode(failure));
         [files removeItemAtURL:movie error:nil];
         return nil;
     }
@@ -307,7 +307,7 @@ void SGRRemovePhoto(NSURL *destination) {
         removed = [NSFileManager.defaultManager removeItemAtURL:destination error:&failure];
         removeClips(destination);
     }
-    if (!removed) SGLog(@"redesign: photo not removed: %@", failure.localizedDescription);
+    if (!removed) SGLog(@"redesign: photo not removed: %@", SGErrorCode(failure));
 }
 
 NSString *SGRPlainID(NSString *identifier) {

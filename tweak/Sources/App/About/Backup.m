@@ -24,7 +24,6 @@ static void showAlert(NSString *title, NSString *message, UIAlertAction *confirm
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     if (confirm) [alert addAction:confirm];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(confirm ? @"Cancel" : @"OK") style:UIAlertActionStyleCancel handler:nil]];
-    SGPresentDark(alert);
     // The file picker can still be closing, with nothing to present over.
     SGPresentAfterMenu(alert);
 }

@@ -32,9 +32,11 @@
                                 Spotify's extensions), install.sh (sign + install), find-ipa.sh (the IPA
                                 the Makefile builds from), record-trees.py, record-session.py,
                                 dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
-                                Pronouncing Dictionary), check-layers.sh (the one-way imports between layers),
+                                Pronouncing Dictionary), check.sh (every check below but Clover's, and the C tests: `make
+                                check`), check-harnesses.sh (builds and runs harness/), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
-                                Clover looks up in the tweak is there; --clover builds only), check-languages.py
+                                Clover looks up in the tweak is there; --clover builds only), check-settings.py (each list
+                                or dictionary setting has its place in an export), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
                                 without Theos or a Mac (scripts/tests/shim stands in for the Accelerate calls)
@@ -1381,7 +1383,7 @@ shown. `SGPrefsKeyIsInstallState` (Core/SGPrefs.h) is the one list of them, by p
 export, are kept as they are through an import, and are left out of the diagnostics (Diagnostics.x). A new
 key of that kind goes in that list. An import checks each value (App/About/ImportShape.m): one of the wrong type is
 skipped, since a hook that finds a list where its switch belongs crashes Spotify at launch. A new key that holds a
-list or a dictionary needs its shape in that file, or an import leaves it out. A stored file name is
+list or a dictionary needs its shape in that file, or an import leaves it out: `scripts/check-settings.py` fails without it. A stored file name is
 checked with `SGIsFileName` (Core/SGFileName.h) before it is joined to its folder, so no import reaches outside it.
 
 A hook reads its switch when it runs (`SGEnabled`, `SGHidden`, `SGFlag` from Core/SGPrefs.h), so a
@@ -1936,21 +1938,27 @@ Spotify's own through.
 build, release, install and flags take the one IPA in `ipa/`. With several there, name one: `make release
 IPA="ipa/Spotify 9.2.10.ipa"`.
 
-tweak/Makefile runs `scripts/check-layers.sh` (see Layers) and `scripts/check-traps.sh` before every build.
+tweak/Makefile runs the source checks (`scripts/check.sh sources`: check-layers.sh, see Layers, check-traps.sh,
+check-settings.py and check-languages.py) before every build. `make check` runs them and the C tests.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent
-through objc_msgSend without a `void *(*)` cast and `CFBridgingRelease`, and a display link capped at 60 Hz. A
+through objc_msgSend without a `void *(*)` cast and `CFBridgingRelease`, a display link capped at 60 Hz, a
+controller presented without `SGPresentDark` earlier in the same function (the system's pickers and share sheet are left
+alone, and a controller that came in as an argument is its caller's to set), and an `SGLog` line that prints an `NSError`, or a file's
+name in Lossless, LocalFiles, Fonts or AudioEffects. Those last two do not read Shared/Sing yet. A
 line that is right as it is says why in a comment on the line before, in the form the message gives:
-`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>` or
-`// display link: 60 Hz (<why>)`.
+`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
+`// appearance: <why not dark>` or `// logged: <why it is safe>`.
 
-On every pull request and push to main, .github/workflows/checks.yml runs both scripts,
-`scripts/check-languages.py` and every C test in scripts/tests/ on Linux: accent-presets.c checks the accent color constants in SGPrefs.h, dsp-filters.c holds the Graphic EQ,
+On every pull request and push to main, .github/workflows/checks.yml runs `make check` on Linux.
+Of the C tests in scripts/tests/, accent-presets.c checks the accent color constants in SGPrefs.h, dsp-filters.c holds the Graphic EQ,
 DDC and equalizer math of SGDSPFilters.m to what SGDSPFilters.h promises, with scripts/tests/shim standing in for
 Accelerate, and translation-language-codes.c checks SGTranslationCodes.h. A pull request is also built on a Mac
-as release.yml builds main, with an empty flag table in place of the one read from Spotify, and runs the
-Foundation test of SGLRU. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
+as release.yml builds main, with an empty flag table in place of the one read from Spotify, with the
+lock screen add-on, and runs the Foundation test of SGLRU. A job beside it runs `scripts/check-harnesses.sh --build-only`:
+a harness that no longer compiles or links fails the pull request, and one that builds and then fails is only named, since
+most are arm64 programs and the runner is an Intel Mac. `make check-harnesses` on a Mac fails for both. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
 
 ## Diagnostics
 

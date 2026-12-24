@@ -65,6 +65,7 @@ static UIView *withChevron(UIView *view) {
 static void showProblem(UIViewController *page, NSString *title, NSString *message) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
+    SGPresentDark(alert);
     [page presentViewController:alert animated:YES completion:nil];
 }
 
@@ -151,6 +152,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Use Link") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         [self useLink:alert.textFields.firstObject.text];
     }]];
+    SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
 }
 
@@ -567,6 +569,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     alert.popoverPresentationController.sourceView = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:SGAddTabSectionRemove]];
+    SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
 }
 

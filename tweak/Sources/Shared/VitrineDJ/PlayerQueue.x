@@ -100,7 +100,7 @@ static void answer(SPTask *task, void (^done)(NSError *)) {
     [task addCallback:^(id value) { dispatch_async(dispatch_get_main_queue(), ^{ done(nil); }); }];
     [task addErrorCallback:^(NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            SGLog(@"vitrine dj: Spotify refused a change of the queue: %@", error.localizedDescription);
+            SGLog(@"vitrine dj: Spotify refused a change of the queue: %@", SGErrorCode(error));
             done(error ?: [NSError errorWithDomain:@"VitrineDJ" code:0 userInfo:nil]);
         });
     }];

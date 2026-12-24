@@ -292,7 +292,7 @@ static NSString *sha256Of(NSURL *url) {
     }
     NSData *resume = error.userInfo[NSURLSessionDownloadTaskResumeData];
     if (++_attempts <= kRetries) {
-        SGLog(@"%@: %@ stopped (%@), trying again%@", self.store.tag, self.model->files[self.file].path, error.localizedDescription, resume ? @" from where it was" : @"");
+        SGLog(@"%@: %@ stopped (%@ %ld), trying again%@", self.store.tag, self.model->files[self.file].path, error.domain, (long)error.code, resume ? @" from where it was" : @"");
         [self download:[self fileURL] resumeData:resume];
         return;
     }

@@ -227,6 +227,7 @@ SGModRow *SGSavedTranslationsRow(void) {
             deleteQueued(folder(), @"saved translations");
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     });
 }

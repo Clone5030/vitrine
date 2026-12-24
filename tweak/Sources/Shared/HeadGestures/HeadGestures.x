@@ -150,7 +150,7 @@ static AVAudioPlayer *cuePlayer(SGHeadCue cue) {
         for (NSUInteger i = 0; i < sounds.count; i++) {
             NSError *error = nil;
             players[i] = [[AVAudioPlayer alloc] initWithData:tones(sounds[i]) error:&error];
-            if (!players[i]) SGLog(@"head gestures: no cue player, the system sound instead: %@", error);
+            if (!players[i]) SGLog(@"head gestures: no cue player, the system sound instead: %@", SGErrorCode(error));
             [players[i] prepareToPlay];
         }
     });

@@ -1,7 +1,7 @@
-# The checks the tweak's Makefile runs before every build, and the C tests under scripts/tests, on every pull
-# request: none of them needs Theos or a Mac, so a contributor learns of a layer or language-table problem
-# before the release build does. A pull request is also built on a Mac the way release.yml builds main, so a
-# change that does not compile is caught before it is merged.
+# scripts/check.sh (`make check`) on every pull request: the checks the tweak's Makefile runs before every build, and
+# the C tests under scripts/tests. None of them needs Theos or a Mac, so a contributor learns of a layer or
+# language-table problem before the release build does. A pull request is also built on a Mac the way release.yml builds
+# main, so a change that does not compile is caught before it is merged, and so is a harness that no longer builds.
 name: Checks
 
 on:
@@ -23,24 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Layers and %ctor gates
-        run: sh scripts/check-layers.sh tweak/Sources
-
-      - name: Known traps
-        run: sh scripts/check-traps.sh tweak/Sources
-
-      - name: Language tables
-        run: python3 scripts/check-languages.py tweak/Sources
-
-      - name: C tests
-        run: |
-          for test in scripts/tests/*.c; do
-            echo "::group::$test"
-            cc -std=c11 -O1 -Wall -Werror -I scripts/tests/shim -Wno-deprecated -Wno-unknown-pragmas \
-              -o "$RUNNER_TEMP/test" "$test" -lm
-            "$RUNNER_TEMP/test"
-            echo "::endgroup::"
-          done
+      # The same command as on a developer's machine, so a check cannot be in one place alone.
+      - name: Checks
+        run: make check
 
   # The tweak built as release.yml builds it, with the same Theos and tools. The flag table is read out of
   # Spotify's binary and comes to release.yml from a secret a pull request cannot see, so an empty one is
@@ -90,7 +75,36 @@ jobs:
       - name: Build
         run: env -u MAKELEVEL gmake -C tweak clean package
 
-      - name: Foundation tests
-        run: |
-          clang -fobjc-arc -framework Foundation -I tweak/Sources scripts/tests/sglru.m tweak/Sources/Core/SGLRU.m -o "$RUNNER_TEMP/sglru"
-          "$RUNNER_TEMP/sglru"
+      # release.yml builds the add-on too, and it reads the tweak's headers.
+      - name: Build Vitrine Addon
+        run: env -u MAKELEVEL gmake -C addons/haptics clean package THEOS_PACKAGE_SCHEME=rootless
+
+      # The checks job runs the rest; Foundation is a Mac's.
+      - name: Checks on a Mac
+        run: make check
+
+  # Every harness compiled, beside the build so neither waits for the other. A compile or link that fails fails the
+  # job. Most harnesses are arm64 programs, which this Intel Mac does not run, so a run that fails is only named here;
+  # `make check-harnesses` on a developer's Mac fails for it.
+  harnesses:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/checkout@v5
+        with:
+          repository: theos/theos
+          ref: cdc3404953920f96877a4701ed083f64616d7d4c
+          path: theos
+          submodules: recursive
+
+      - name: Harnesses build
+        run: ./scripts/check-harnesses.sh --build-only

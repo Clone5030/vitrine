@@ -52,15 +52,7 @@ Spotify's flag table from the IPA it builds, and again when the version changes.
 Rules:
 
 - Imports run one way: `Core <- Settings <- Shared <- Native | Redesigned <- App`. Native and
-  Redesigned never import each other. `scripts/check-layers.sh` runs before every build and on every pull
-  request, and fails on a violation, or on a `%ctor` in `Native/` or `Redesigned/` that does not open with
-  its gate from the table above. Don't work around it. `scripts/check-traps.sh` runs at the same two times and
-  fails on four mistakes a script can find, which the timer bullet and Known traps under "Working on it"
-  explain: a main-queue observer of a notification other threads may post, a repeating timer with no
-  tolerance, `alloc`/`init` sent through a cast `objc_msgSend` and left to ARC, and a display link capped at
-  60 Hz. A deliberate exception says why in a comment on the line before: `// posted on main: <who posts it>`
-  for a notification only ever posted on the main thread, `// timer: exact (<why>)`, `// alloc: <why>` or
-  `// display link: 60 Hz (<why>)`.
+  Redesigned never import each other.
 - Change one look without touching the other. When both need the same thing, each side keeps its own
   copy under its own names (`SG…` native, `SGR…` redesign) and its own keys. Examples are the tab bar
   composition and editor, AMOLED and the accent color. Don't merge copies back into
@@ -72,6 +64,34 @@ Rules:
 - Keys start with `spotifyglass.` (redesign-only ones with `spotifyglass.redesign.`). Switches are
   read live through the `Core/SGPrefs.m` memo, but Redesigned UI and any feature whose `%ctor` installs
   its hooks only when it is on take effect at the next launch.
+
+## Rules and what enforces them
+
+`make check` runs the checks below on any machine, `make check-harnesses` the harnesses on a Mac with Theos. Every build
+runs the source checks first, and every pull request runs both. An error names what to use instead. Don't work around a check.
+
+| Rule | Enforced by |
+|---|---|
+| Imports run one way between the layers | `scripts/check-layers.sh` |
+| A `%ctor` in `Native/` or `Redesigned/` opens with its gate; no other load-time code there | `scripts/check-layers.sh` |
+| Settings keys use the mod's prefixes | `scripts/check-layers.sh` |
+| A setting that holds a list or a dictionary has its shape in `App/About/ImportShape.m`, or is this install's own (`SGPrefsKeyIsInstallState`) | `scripts/check-settings.py` |
+| No main-queue observer of a notification another thread may post | `scripts/check-traps.sh` |
+| A repeating timer has a tolerance | `scripts/check-traps.sh` |
+| `alloc`/`init` through a cast `objc_msgSend` ends in `CFBridgingRelease` | `scripts/check-traps.sh` |
+| No display link is capped at 60 Hz | `scripts/check-traps.sh` |
+| A screen of the mod goes through `SGPresentDark` before it is presented | `scripts/check-traps.sh`; `SGPresentAfterMenu` and `SGShowNotice` do it themselves |
+| The log names no file of the user's and prints no `NSError`: `SGErrorCode(error)` (`Core/SGLog.h`), a count or an extension. Share diagnostics hands the log on | `scripts/check-traps.sh` |
+| Text the user sees has a line in every language table | `scripts/check-languages.py`, for text written in the call that shows it |
+| A harness builds after a change to the sources it compiles | `scripts/check-harnesses.sh` |
+| An alert after a file or photo picker waits for the picker: `SGShowNotice` or `SGPresentAfterMenu` | nothing |
+| An answer that comes late is dropped when the song, page or account it was asked for is gone | nothing |
+| A failed request is not kept or shown as "nothing found" | nothing |
+| Many cells are not hidden with a height of 0, since the list then builds them all at once: take them out of the data | nothing |
+
+A deliberate exception to a rule of `check-traps.sh` says why in a comment on the line before:
+`// posted on main: <who posts it>`, `// timer: exact (<why>)`, `// alloc: <why>`, `// display link: 60 Hz (<why>)`,
+`// appearance: <why not dark>` or `// logged: <why it is safe>`. The other rules have no exception. When a mistake happens a second time, add its rule here with a check that fails on it.
 
 ## Working on it
 

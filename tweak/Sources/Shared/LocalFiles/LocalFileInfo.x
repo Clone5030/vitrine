@@ -124,7 +124,7 @@ static NSDictionary *withEdit(NSDictionary *metadata, NSString *uri, NSDictionar
     }
     NSData *data = [NSData dataWithContentsOfFile:path];
     if (!data) {
-        SGLog(@"local files: the cover %@ is gone, the track shows none", path.lastPathComponent);
+        SGLog(@"local files: a cover of the user's is gone, the track shows none");
         %orig;
         return;
     }

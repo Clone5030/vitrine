@@ -320,7 +320,7 @@ static BOOL startEngine(void) {
         // Spotify's own session rather than a new one, and haptics only, so nothing touches its audio.
         sg_engine = [[CHHapticEngine alloc] initWithAudioSession:AVAudioSession.sharedInstance error:&error];
         if (!sg_engine) {
-            SGLog(@"music haptics: no haptic engine: %@", error);
+            SGLog(@"music haptics: no haptic engine: %@", SGErrorCode(error));
             return NO;
         }
         sg_engine.playsHapticsOnly = YES;
@@ -341,7 +341,7 @@ static BOOL startEngine(void) {
     if (![sg_engine startAndReturnError:&error]) {
         retryAt = now + kStartRetryAfter;
         static int logged;
-        if (logged++ < 3) SGLog(@"music haptics: the engine did not start: %@", error);
+        if (logged++ < 3) SGLog(@"music haptics: the engine did not start: %@", SGErrorCode(error));
         return NO;
     }
     sg_engineRunning = YES;
@@ -391,7 +391,7 @@ static void playTap(const SGMusicEvent *event) {
     id<CHHapticPatternPlayer> player = pattern ? [sg_engine createPlayerWithPattern:pattern error:&error] : nil;
     if (!player || ![player startAtTime:at error:&error]) {
         static int logged;
-        if (logged++ < 3) SGLog(@"music haptics: a tap did not play: %@", error);
+        if (logged++ < 3) SGLog(@"music haptics: a tap did not play: %@", SGErrorCode(error));
         handleEngineStopped(error);
         return;
     }
@@ -418,7 +418,7 @@ static void playPreview(BOOL rumbles) {
     CHHapticPattern *pattern = [[CHHapticPattern alloc] initWithEvents:events parameters:@[] error:&error];
     id<CHHapticPatternPlayer> player = pattern ? [sg_engine createPlayerWithPattern:pattern error:&error] : nil;
     if (!player || ![player startAtTime:CHHapticTimeImmediate error:&error]) {
-        SGLog(@"music haptics: the preview did not play: %@", error);
+        SGLog(@"music haptics: the preview did not play: %@", SGErrorCode(error));
         handleEngineStopped(error);
     }
 }
@@ -453,7 +453,7 @@ static void playLevel(const SGMusicEvent *event) {
         sg_rumble.loopEnabled = YES;
         if (!sg_rumble) {
             static int logged;
-            if (logged++ < 3) SGLog(@"music haptics: no rumble: %@", error);
+            if (logged++ < 3) SGLog(@"music haptics: no rumble: %@", SGErrorCode(error));
             handleEngineStopped(error);
             return;
         }
@@ -466,7 +466,7 @@ static void playLevel(const SGMusicEvent *event) {
         [sg_rumble sendParameters:controls atTime:CHHapticTimeImmediate error:nil];
         if (![sg_rumble startAtTime:at error:&error]) {
             static int logged;
-            if (logged++ < 3) SGLog(@"music haptics: the rumble did not start: %@", error);
+            if (logged++ < 3) SGLog(@"music haptics: the rumble did not start: %@", SGErrorCode(error));
             handleEngineStopped(error);
             sg_rumble = nil;
             return;

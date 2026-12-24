@@ -210,7 +210,7 @@ static void subscribe(SGRFollowWatch *watch, id provider) {
     SGLog(@"redesign artist: follow subscribes for %@ on %@", uri.absoluteString, NSStringFromClass([provider class]));
     watch.token = [(id<SGRCollectionStateProvider>)provider subscribeCollectionStateForURL:uri completion:^(id state, NSError *error) {
         if (error || ![state respondsToSelector:@selector(rawValue)]) {
-            SGLog(@"redesign artist: follow state for %@ unreadable: %@ %@", uri.absoluteString, [state class], error);
+            SGLog(@"redesign artist: follow state for %@ unreadable: %@ %@", uri.absoluteString, [state class], SGErrorCode(error));
             return;
         }
         NSInteger raw = [(id<SGRCollectionState>)state rawValue];

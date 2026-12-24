@@ -59,7 +59,7 @@ void SGSpotifyAlbumTracks(NSString *albumURI, void (^done)(NSArray<NSString *> *
         NSString *reason;
         NSArray *uris = SGAlbumTracksIn(context, albumURI, &reason);
         if (failure || status != 200) {
-            SGLog(@"spotify metadata: context-resolve status %ld, %@", (long)status, failure);
+            SGLog(@"spotify metadata: context-resolve status %ld, %@", (long)status, SGErrorCode(failure));
             reason = @"Spotify could not load the album. Try again.";
         }
         dispatch_async(dispatch_get_main_queue(), ^{ done(uris, reason); });
@@ -120,7 +120,7 @@ void SGSpotifyShowCover(NSString *showURI, void (^done)(UIImage *cover)) {
         NSURL *url = [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:picture]];
         [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *bytes, NSURLResponse *response, NSError *error) {
             UIImage *cover = bytes ? [[UIImage imageWithData:bytes] imageByPreparingForDisplay] : nil;
-            SGLog(@"spotify metadata: show cover %@", cover ? NSStringFromCGSize(cover.size) : error);
+            SGLog(@"spotify metadata: show cover %@", cover ? NSStringFromCGSize(cover.size) : SGErrorCode(error));
             finish(cover);
         }] resume];
     });

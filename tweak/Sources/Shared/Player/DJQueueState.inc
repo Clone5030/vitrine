@@ -175,7 +175,7 @@ static void askName(NSString *uri) {
         NSString *title = [json[@"title"] isKindOfClass:NSString.class] ? json[@"title"] : nil;
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
         SGLog(@"queue: name of %@: %@", uri, title ?: [NSString stringWithFormat:@"none (http %ld, %lu bytes, %@)", (long)status,
-              (unsigned long)data.length, error.localizedDescription ?: @"no error"]);
+              (unsigned long)data.length, SGErrorCode(error) ?: @"no error"]);
         if (!title.length) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 [sNameAsked removeObject:uri];
@@ -255,7 +255,7 @@ static void loadCardAvatar(NSString *url) {
     if (!address) return;
     [[[NSURLSession sharedSession] dataTaskWithURL:address completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
-        SGLog(@"queue: card avatar %@: %@", url, image ? @"loaded" : (error.localizedDescription ?: @"no image"));
+        SGLog(@"queue: card avatar %@: %@", url, image ? @"loaded" : (SGErrorCode(error) ?: @"no image"));
         if (!image) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             sCardAvatar = image;

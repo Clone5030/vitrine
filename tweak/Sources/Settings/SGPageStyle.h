@@ -92,7 +92,7 @@ void SGShowNotice(UIViewController *owner, NSString *title, NSString *message);
 BOOL SGIsAlertController(UIViewController *controller);
 
 // Presents `controller` from the top controller. Picked from a system menu, which is a presentation still going away,
-// it waits for the menu.
+// it waits for the menu; asked for as a file or photo picker hands over its pick, for the picker. Dark (SGPresentDark).
 void SGPresentAfterMenu(UIViewController *controller);
 // `panel` as a dark popover from `from` (beside it on a phone on its side), at its preferredContentSize, a popover on iPhone too, after the menu it was
 // picked from.

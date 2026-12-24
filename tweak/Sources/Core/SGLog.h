@@ -18,6 +18,16 @@ uint64_t SGLogLastSeq(void);
 #define SGLog(fmt, ...) os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEFAULT, "[spotifyglass] %{public}s", [NSString stringWithFormat:(fmt), ##__VA_ARGS__].UTF8String)
 #endif
 
+// An NSError as the log may show it. Share diagnostics hands the log on, and an error's own text holds file names,
+// addresses with their queries and what a server wrote; scripts/check-traps.sh fails a log line that prints one. The
+// error under it is what tells a full disk from a refused write, or why AVFoundation's "unknown" -11800 came.
+static inline NSString *SGErrorCode(NSError *error) {
+    if (!error) return nil;
+    NSError *under = error.userInfo[NSUnderlyingErrorKey];
+    NSString *code = [NSString stringWithFormat:@"%@ %ld", error.domain, (long)error.code];
+    return under ? [code stringByAppendingFormat:@" (%@ %ld)", under.domain, (long)under.code] : code;
+}
+
 // Long dumps, split into numbered parts under the unified log's size cap.
 void SGLogLong(NSString *tag, NSString *text);
 // Logs every class of the list that this Spotify does not have; a feature calls it from its %ctor.

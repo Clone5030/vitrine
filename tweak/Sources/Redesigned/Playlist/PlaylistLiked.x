@@ -72,7 +72,7 @@ static NSString *cachePath(NSString *name) {
 static void download(NSURL *url, void (^done)(UIImage *image, NSData *data)) {
     [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         UIImage *image = data.length && data.length < 8 * 1024 * 1024 ? [UIImage imageWithData:data] : nil;
-        if (!image) SGLog(@"redesign playlist: no picture from %@, %@", url.host, error.localizedDescription ?: @"not a picture");
+        if (!image) SGLog(@"redesign playlist: no picture from %@, %@", url.host, SGErrorCode(error) ?: @"not a picture");
         dispatch_async(dispatch_get_main_queue(), ^{ done(image, data); });
     }] resume];
 }
@@ -230,7 +230,7 @@ static void askForPhoto(NSString *artist, NSString *path) {
             download(photo, done);
             return;
         }
-        SGLog(@"redesign playlist: no photo for an artist, %@", error.localizedDescription ?: @"none in the answer");
+        SGLog(@"redesign playlist: no photo for an artist, %@", SGErrorCode(error) ?: @"none in the answer");
         dispatch_async(dispatch_get_main_queue(), ^{ done(nil, nil); });
     }] resume];
 }
