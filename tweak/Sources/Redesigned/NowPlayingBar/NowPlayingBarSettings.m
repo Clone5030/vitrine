@@ -1,5 +1,5 @@
-// The now playing bar's rows of the redesign, the Mini player section of the Player page
-// (Redesigned/Player/PlayerSettings.m puts them there).
+// The now playing bar's rows of the redesign, the Mini player section of the Tab bar & mini player page
+// (Redesigned/Navbar/NavbarSettings.m puts them there).
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRMiniatures.h"
@@ -76,6 +76,8 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         if (on && SGFlagOverride(SGRBarLikeFlag)) SGSetFlagOverride(SGRBarLikeFlag, nil);
         SGRRefreshNowPlayingBar();
     };
+    SGModRow *motion = SGAppliesAtOnce(SGSwitchRow(@"Animated mini player cover", @"Plays once when the album changes, up to 1 MB each", SGRKeyBarMotion));
+    motion.info = @"Only the names of albums and artists are sent to Apple Music. The cover stays still in Low Power Mode.";
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObject:minimize];
     if (expandOnUp) [rows addObject:expandOnUp];
     if (scrollSquish) [rows addObject:scrollSquish];
@@ -85,6 +87,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         progressBar,
         nextButton,
         artworkShape,
+        motion,
         connect,
         inlineConnect,
         like,

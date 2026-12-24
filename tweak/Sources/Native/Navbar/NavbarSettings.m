@@ -1,7 +1,9 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
+#import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
+#import "Native/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/Gestures/TapActions.h"
 #import "Shared/Navigation/AddTabSheet.h"
 #import "Shared/Navigation/BarTabs.h"
@@ -152,6 +154,7 @@ static void appendTab(NSDictionary *tab) {
 
 typedef NS_ENUM(NSInteger, SGNavbarSection) {
     SGNavbarSectionSwitch,
+    SGNavbarSectionMiniPlayer,   // the link to the now playing bar's page, drawn by SGModPage
     SGNavbarSectionTabs,
     SGNavbarSectionAdd,
     SGNavbarSectionSplit,   // Split tabs, Start page, Double tap and hold
@@ -162,17 +165,22 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 // The tabs, in the order the bar shows them: drag to reorder, tap to show or hide, swipe a tab of
 // your own away. Spotify's own tabs can only be hidden, never removed. Mod Settings and the welcome
 // tour show the same editor.
-@interface SGNavbarPage : SGPage
+@interface SGNavbarPage : SGModPage
 @end
 
 @implementation SGNavbarPage {
     NSMutableArray<NSMutableDictionary *> *_entries;
 }
 
+// SGModPage keeps the Mini player row, and an empty section for each one this page draws itself.
 - (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = SGL(@"Tab bar");
-    return self;
+    SGModSection *miniPlayer = SGSection(nil, @[
+        SGFormerly(SGIndexedPageRow(@"Mini player", ^UIViewController *{ return SGNowPlayingBarSettingsPage(); }), @"Now playing bar"),
+    ]);
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
+    for (NSInteger i = 0; i < SGNavbarSectionCount; i++)
+        [sections addObject:i == SGNavbarSectionMiniPlayer ? miniPlayer : SGSection(nil, @[])];
+    return [super initWithTitle:@"Tab bar & mini player" intro:nil sections:sections footer:nil];
 }
 
 - (void)viewDidLoad {
@@ -193,12 +201,8 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     [self reload];
 }
 
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    SGInsetForBars(self.tableView);
-}
-
 - (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    if (section == SGNavbarSectionMiniPlayer) return [super tableView:table viewForFooterInSection:section];
     return section == SGNavbarSectionTabs ? SGSectionFooter(table, SGL(@"Drag to reorder, tap to show or hide.")) : nil;
 }
 
@@ -210,11 +214,8 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     SGRefreshTabBar();
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    return SGNavbarSectionCount;
-}
-
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    if (section == SGNavbarSectionMiniPlayer) return [super tableView:table numberOfRowsInSection:section];
     if (section == SGNavbarSectionSplit) return 3;
     return section == SGNavbarSectionTabs ? (NSInteger)_entries.count : 1;
 }
@@ -224,20 +225,24 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    if (section == SGNavbarSectionMiniPlayer) return [super tableView:table viewForHeaderInSection:section];
     NSString *title = [self headerFor:section];
     return title ? SGSectionHeader(table, title) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    if (section == SGNavbarSectionMiniPlayer) return [super tableView:table heightForHeaderInSection:section];
     if ([self headerFor:section]) return SGSectionHeaderHeight();
     return [self tableView:table numberOfRowsInSection:section] ? SGSectionGap : CGFLOAT_MIN;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    if (section == SGNavbarSectionMiniPlayer) return [super tableView:table heightForFooterInSection:section];
     return section == SGNavbarSectionTabs ? SGSectionFooterHeight(table, SGL(@"Drag to reorder, tap to show or hide.")) : CGFLOAT_MIN;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
+    if (path.section == SGNavbarSectionMiniPlayer) return [super tableView:table cellForRowAtIndexPath:path];
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
         case SGNavbarSectionSwitch: {
@@ -245,7 +250,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGAccentFill();
             toggle.on = SGEnabled(SGKeyNavbar);
-            [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
+            [toggle addTarget:self action:@selector(customToggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
             break;
         }
@@ -325,6 +330,10 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
+    if (path.section == SGNavbarSectionMiniPlayer) {
+        [super tableView:table didSelectRowAtIndexPath:path];
+        return;
+    }
     [table deselectRowAtIndexPath:path animated:YES];
     if (path.section == SGNavbarSectionTabs) {
         NSMutableDictionary *entry = _entries[(NSUInteger)path.row];
@@ -346,7 +355,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
     }
 }
 
-- (void)toggled:(UISwitch *)toggle {
+- (void)customToggled:(UISwitch *)toggle {
     SGSetEnabled(SGKeyNavbar, toggle.on);
     SGRefreshTabBar();
 }

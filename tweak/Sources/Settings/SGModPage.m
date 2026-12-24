@@ -1403,8 +1403,10 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     [cell setNeedsLayout];
 }
 
+// Nil past a section's rows: a subclass draws sections of its own over empty ones here (the Tab bar pages).
 - (SGModRow *)rowAt:(NSIndexPath *)path {
-    return _shown[(NSUInteger)path.section][(NSUInteger)path.row];
+    NSArray<SGModRow *> *rows = _shown[(NSUInteger)path.section];
+    return (NSUInteger)path.row < rows.count ? rows[(NSUInteger)path.row] : nil;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {

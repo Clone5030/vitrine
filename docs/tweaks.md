@@ -1091,7 +1091,7 @@ Redesigned:
                   bars the pages fade to half black (SGRBarFade, the stock bar's own subview), unless the Navbar page's Fade under the bar is off (on by default; iOS 26's glass bar only, the capsule bar below iOS 26 keeps SGRLegacyBottomFade; the bar's next layout drops the fade, and Spotify's own stays hidden, so no fade at all). A page scrolled down
                   minimizes the bar to two circles, the first or current tab and the last, with the now playing card
                   between them, and a scroll back up, its top or another tab brings it back
-                  (TabBarMinimize.x, MinimizeStep.h; the Player page's Minimize on scroll). It stays minimized while the
+                  (TabBarMinimize.x, MinimizeStep.h; the Tab bar & mini player page's Minimize on scroll). It stays minimized while the
                   player opens and closes; upright with Stay minimized in player off or under Reduce Motion, and always at an iPad's
                   width, the player brings it back too (SGRTabBarKeepsMinimized). On a phone on its side the bar is
                   minimized as soon as the app turns, whatever the tab bar switches say, so the bar and the card take one
@@ -1109,7 +1109,7 @@ Redesigned:
                   the bar half way `turns`, a minimize from inside Spotify's own animations `nested`, every frame of
                   the move sampled `motion`), the scroll's steps checked by harness/tabbar/minimize-check.c
     NowPlayingBar/ the glass now playing bar (NowPlayingBar.x), with Spotify's device button on it hidden on request
-                  (BarConnect.x, its own key and its own row on the Player page, apart from the native look's). On an iPhone, and
+                  (BarConnect.x, its own key and its own row on the Tab bar & mini player page, apart from the native look's). On an iPhone, and
                   an iPhone Duo while it is closed (SGRBarSlim), it is 48 pt high with a rounded square cover of 32 pt, and its
                   buttons are the device, play and Next; the Like button is an option, and the progress line stands in 24 pt from
                   each end. These are defaults: Compact mini player (not at the accessibility text sizes, where Spotify's card grows),
@@ -1133,7 +1133,7 @@ Redesigned:
                   the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
                   harness/tabbar/wide-card-check.c); upright it is Spotify's width with today's buttons
                   As another album starts to play, its cover moves once where Apple Music has an animated one
-                  (BarMotion.m, on until switched off, on the Albums page with the album page's own), in the catalog's smallest
+                  (BarMotion.m, on until switched off, on the Tab bar & mini player page), in the catalog's smallest
                   stream (SGMotionSmallCover). The next song of the same album, the minimized row and the open player leave it still
     ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
                   Earlier versions use the redesign's own dropdown for button-triggered menus, including an

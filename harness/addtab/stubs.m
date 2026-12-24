@@ -58,3 +58,10 @@ NSInteger SGRAccentRGB(void) { return 0x1ED760; }
 const CGFloat SGRBarDim = 0.45;   // Kit/SGRGlass.m
 @class SGRLook;
 SGRLook *SGRLookNow(void) { return nil; }
+
+// NowPlayingBar.x and TabBarMinimize.x: what the mini player's rows say until they are set, as on an iPhone.
+BOOL SGRBarSlim(UIWindow *window) { return YES; }
+BOOL SGRBarCompactByDefault(UIWindow *window) { return YES; }
+void SGRRefreshNowPlayingBar(void) {}
+void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {}
+void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {}

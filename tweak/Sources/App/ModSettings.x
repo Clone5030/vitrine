@@ -100,7 +100,7 @@ static UIViewController *modSettingsPage(void) {
     [sections addObject:SGSection(@"Look", @[
         SGRedesignedUIRow(),
         pageRow(@"Appearance", @"paintpalette.fill", SGColorRGB(kLookTile), ^UIViewController *{ return SGAppearancePage(); }),
-        pageRow(@"Tab bar", @"rectangle.bottomthird.inset.filled", SGColorRGB(kLookTile), ^UIViewController *{ return SGNavbarPage(); }),
+        pageRow(@"Tab bar & mini player", @"rectangle.bottomthird.inset.filled", SGColorRGB(kLookTile), ^UIViewController *{ return SGNavbarPage(); }),
         language,
     ])];
 
@@ -205,11 +205,11 @@ static UIViewController *modSettingsPage(void) {
         if ([row.title isEqualToString:@"Audio effects"]) {
             row.searchChildren = NO;
             row.searchAliases = SGDSPSettingsSearchTerms();
-        } else if ([row.title isEqualToString:@"Tab bar"]) {
-            row.searchChildren = NO;
-            row.searchAliases = SGRedesignedUIStored()
+        } else if ([row.title isEqualToString:@"Tab bar & mini player"]) {
+            // Its mini player rows are indexed from the page; the tab editor's own controls are named here.
+            row.searchAliases = [@[@"Tab bar"] arrayByAddingObjectsFromArray:SGRedesignedUIStored()
                 ? SGRNavbarSearchTerms()
-                : @[@"Custom tab bar", @"Custom navbar", @"Add a tab", @"Split tabs", @"Start page", @"Double tap and hold", @"Use Spotify's tabs", @"Use Spotify's order"];
+                : @[@"Custom tab bar", @"Custom navbar", @"Add a tab", @"Split tabs", @"Start page", @"Double tap and hold", @"Use Spotify's tabs", @"Use Spotify's order"]];
         } else if ([row.title isEqualToString:@"All flags"]) {
             row.searchChildren = NO;
             row.searchAliases = @[@"Flag overrides", @"Remote config"];

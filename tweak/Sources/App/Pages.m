@@ -241,13 +241,12 @@ UIViewController *SGPlayerSettingsPage(void) {
     SGModSection *lossless = SGNotedSection(@"Lossless", @[files], @"Put FLAC or ALAC files in Files › Spotify › Lossless.");
 
     // The redesign's page leads with a card of its player and the background's control, the background's
-    // rows, the controls and the Mini player section among these.
+    // rows and the controls among these. The mini player's settings are on Tab bar & mini player.
     if (!native) return SGRPlayerSettingsPage(@[speed, sleepTimerSection()],
         SGSection(@"On the player", @[SGNeedsRestart(SGShownRow(@"Shuffle", nil, SGRKeyPlayerHideShuffle)),
                                       SGNeedsRestart(SGShownRow(@"Repeat", nil, SGRKeyPlayerHideRepeat)), video, tilt]),
         @[taps, pip, lossless]);
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:speed, sleepTimerSection(), taps, SGSection(nil, @[
-        SGWithTile(SGFormerly(SGIndexedPageRow(@"Mini player", ^UIViewController *{ return SGNowPlayingBarSettingsPage(); }), @"Now playing bar"), @"rectangle.bottomthird.inset.filled", UIColor.systemPinkColor),
         SGWithTile(SGIndexedPageRow(@"Queue & devices", ^UIViewController *{ return SGQueueSettingsPage(); }), @"text.line.first.and.arrowtriangle.forward", UIColor.systemIndigoColor),
     ]), nil];
     // The native look's own parts, Shuffle and Repeat among them, have their own keys and come before the shared two.

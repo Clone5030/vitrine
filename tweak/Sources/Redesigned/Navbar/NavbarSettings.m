@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
+#import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Navbar.h"
 #import "TabBarColor.h"
@@ -719,6 +720,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNavbarSectionSwitch,
     SGRNavbarSectionLabels,
     SGRNavbarSectionCompact,
+    SGRNavbarSectionMiniPlayer,   // the now playing bar's rows, drawn by SGModPage
     SGRNavbarSectionTabs,
     SGRNavbarSectionLinks,   // Add a tab, Use Spotify's tabs
     SGRNavbarSectionSplit,   // Split tabs, Start page, Double tap and hold
@@ -745,7 +747,7 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 // Tab sheet to edit or remove), then adding one, going back to Spotify's tabs and splitting tabs apart.
 // Spotify's own tabs are named by their label and drawn by Spotify, so they can be hidden but not renamed,
 // given another icon or removed. Mod Settings and the welcome tour show the same editor.
-@interface SGRNavbarPage : SGPage
+@interface SGRNavbarPage : SGModPage
 @end
 
 @implementation SGRNavbarPage {
@@ -754,11 +756,21 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     UIView *_header;
     SGRLabelCard *_withNames, *_iconsOnly;
     SGModRow *_color;
+    // The Mini player rows, and what they started out by: whether the bar is slim, and compact unless asked otherwise.
+    SGModSection *_miniPlayer;
+    BOOL _barSlim, _barCompact;
 }
 
+// SGModPage keeps the Mini player section, and an empty one for each section this page draws itself.
 - (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = SGL(@"Tab bar");
+    SGModSection *miniPlayer = SGSection(@"Mini player", SGRNowPlayingBarRows());
+    NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
+    for (NSInteger i = 0; i < SGRNavbarSectionCount; i++)
+        [sections addObject:i == SGRNavbarSectionMiniPlayer ? miniPlayer : SGSection(nil, @[])];
+    if (!(self = [super initWithTitle:@"Tab bar & mini player" intro:nil sections:sections footer:nil])) return nil;
+    _miniPlayer = miniPlayer;
+    _barSlim = SGRBarSlim(nil);
+    _barCompact = SGRBarCompactByDefault(nil);
     return self;
 }
 
@@ -802,9 +814,17 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     table.tableHeaderView = _header;
 }
 
+// A fold of an iPhone Duo and a change of the text size move those two under the open page.
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    SGInsetForBars(self.tableView);
+    UIWindow *window = self.view.window;
+    if (!window) return;
+    BOOL slim = SGRBarSlim(window), compact = SGRBarCompactByDefault(window);
+    if (slim == _barSlim && compact == _barCompact) return;
+    _barSlim = slim;
+    _barCompact = compact;
+    _miniPlayer.rows = SGRNowPlayingBarRows();
+    [self replaceSettingsSections:self.settingsSections];
 }
 
 - (void)showChoices {
@@ -831,11 +851,8 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     [self showChoices];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    return SGRNavbarSectionCount;
-}
-
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
+    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table numberOfRowsInSection:section];
     // The system's bar on an iPhone Duo never minimizes and has no fade of the mod's.
     if (section == SGRNavbarSectionCompact) return SGRSystemTabBarOn() ? 0 : 2;
     if (section == SGRNavbarSectionTabs) return (NSInteger)_entries.count;
@@ -856,7 +873,7 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
     if (section == SGRNavbarSectionSwitch && !SGEnabled(SGRKeyNavbar))
         return SGL(@"With Custom tab bar off, the bar shows Spotify's own tabs in Spotify's order. Your list is kept for when it is on again.");
     if (section == SGRNavbarSectionCompact && !SGRSystemTabBarOn())
-        return SGL(@"Works together with Minimize on scroll and Compact mini player, on the Player page.");
+        return SGL(@"Works together with Minimize on scroll and Compact mini player, below.");
     if (section == SGRNavbarSectionLabels && SGRSystemTabBarOn()) return SGL(@"Names show when the tab bar stands at the bottom of the screen.");
     if (section == SGRNavbarSectionTabs)
         return SGL(SGRLegacyTabBarOn() ? @"Drag a tab to move it. Tap one you added to rename it or change its icon, or one of Spotify's to hide it."
@@ -865,26 +882,31 @@ static const CGFloat kCheckCenter = 26;   // a 17pt symbol at a row's 16pt margi
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table viewForHeaderInSection:section];
     NSString *title = [self headerFor:section];
     return title ? SGSectionHeader(table, title) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table heightForHeaderInSection:section];
     if (section == SGRNavbarSectionCompact && SGRSystemTabBarOn()) return CGFLOAT_MIN;
     return [self headerFor:section] ? SGSectionHeaderHeight() : SGSectionGap;
 }
 
 - (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table viewForFooterInSection:section];
     NSString *text = [self footerFor:section];
     return text ? SGSectionFooter(table, text) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    if (section == SGRNavbarSectionMiniPlayer) return [super tableView:table heightForFooterInSection:section];
     NSString *text = [self footerFor:section];
     return text ? SGSectionFooterHeight(table, text) : CGFLOAT_MIN;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
+    if (path.section == SGRNavbarSectionMiniPlayer) return [super tableView:table heightForRowAtIndexPath:path];
     return path.section == SGRNavbarSectionLabels ? [SGRLabelCard height] + 2 * kLabelsEdge : UITableViewAutomaticDimension;
 }
 
@@ -946,6 +968,7 @@ static const CGFloat kLabelsSide = 16 - kPictureRing, kLabelsEdge = 11;   // the
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     if (path.section == SGRNavbarSectionLabels) return [self labelsCell:table];
     if (path.section == SGRNavbarSectionTabs) return [self tabCell:table at:path];
+    if (path.section == SGRNavbarSectionMiniPlayer) return [super tableView:table cellForRowAtIndexPath:path];
     // Without the fade's row the ones under it move up.
     if (path.section == SGRNavbarSectionSwitch && path.row && SGRSystemTabBarOn()) path = [NSIndexPath indexPathForRow:path.row + 1 inSection:path.section];
     if (path.section == SGRNavbarSectionSwitch && path.row == 3) return _color.cell(table);
@@ -1086,6 +1109,10 @@ static const CGFloat kLabelsSide = 16 - kPictureRing, kLabelsEdge = 11;   // the
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
+    if (path.section == SGRNavbarSectionMiniPlayer) {
+        [super tableView:table didSelectRowAtIndexPath:path];
+        return;
+    }
     [table deselectRowAtIndexPath:path animated:YES];
     __weak typeof(self) weakSelf = self;
     switch (path.section) {

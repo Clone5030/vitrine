@@ -48,7 +48,7 @@ typedef NS_ENUM(NSInteger, SGRBarArtworkShape) {
 void SGRBarMotionStart(void);
 void SGRBarMotionBarStyled(void);   // the bar goes into the minimized tab bar's row, or comes back
 
-// The bar's rows, the Mini player section of the Player page (Redesigned/Player/PlayerSettings.m):
+// The Mini player section of the Tab bar & mini player page (Redesigned/Navbar/NavbarSettings.m):
 // Apple Music style (Redesigned/Navbar/Navbar.h), the device button in that
 // row, and the device button hidden on the full card.
 NSArray<SGModRow *> *SGRNowPlayingBarRows(void);
