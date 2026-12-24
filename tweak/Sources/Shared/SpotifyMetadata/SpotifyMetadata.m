@@ -30,6 +30,13 @@ void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status
     ask(@"https://spclient.wg.spotify.com/extended-metadata/v0/extended-metadata", @"application/x-protobuf", nil, body, done);
 }
 
+void SGSpotifyList(NSString *list, void (^done)(NSData *reply, NSInteger status)) {
+    ask([@"https://spclient.wg.spotify.com/playlist/v2/list/" stringByAppendingString:list], @"application/x-protobuf", nil, nil, ^(NSData *data, NSInteger status, NSError *error) {
+        if (status != 200) SGLog(@"spotify metadata: a list, status %ld, %@", (long)status, SGErrorCode(error));
+        dispatch_async(dispatch_get_main_queue(), ^{ done(status == 200 ? data : nil, status); });
+    });
+}
+
 void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status)) {
     ask([@"https://spclient.wg.spotify.com/" stringByAppendingString:path], @"application/json", nil, nil, ^(NSData *data, NSInteger status, NSError *error) {
         id json = status == 200 && data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;

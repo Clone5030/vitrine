@@ -7,6 +7,8 @@
 // Whether the top lists go by the time listened to instead of the plays.
 #define SGKeyStatsByTime @"spotifyglass.stats.byTime"
 
+// In place of a listening time where there are plays and none of them has one.
+extern NSString *const SGStatsNoTime;
 extern NSString *const SGStatsLoading;
 
 // The app language, as it is written in the region of the phone.

@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "StatsPages.h"
 
+NSString *const SGStatsNoTime = @"–";
 NSString *const SGStatsLoading = @"Loading…";
 
 NSLocale *SGStatsLocale(void) {

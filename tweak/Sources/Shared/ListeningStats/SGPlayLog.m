@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <time.h>
 #import "SGPlayLog.h"
+#import "SGOtherPlays.h"
 
 @implementation SGPlay
 @end
@@ -166,7 +167,7 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip) {
 
 #pragma mark - the log
 
-static NSString *field(NSString *text) {
+NSString *SGLogField(NSString *text) {
     if (!text) return @"";
     static NSCharacterSet *tabsAndLines;
     static dispatch_once_t once;
@@ -176,8 +177,8 @@ static NSString *field(NSString *text) {
 }
 
 static NSString *lineOf(SGPlay *play) {
-    return [NSString stringWithFormat:@"%lld\t%lld\t%@\t%@\t%@\t%@%@\n", play.end, play.ms, field(play.uri), field(play.title),
-            field(play.artist), field(play.album), play.fromSpotify ? @"\tspotify" : @""];
+    return [NSString stringWithFormat:@"%lld\t%lld\t%@\t%@\t%@\t%@%@\n", play.end, play.ms, SGLogField(play.uri), SGLogField(play.title),
+            SGLogField(play.artist), SGLogField(play.album), play.fromSpotify ? @"\tspotify" : @""];
 }
 
 static NSString *keyOf(SGPlay *play) {
@@ -399,9 +400,22 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     return plays;
 }
 
+void SGAppendText(NSString *text, NSString *path) {
+    [NSFileManager.defaultManager createDirectoryAtPath:path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    FILE *file = fopen(path.fileSystemRepresentation, "a+");
+    if (!file) return;
+    // After an append cut short, the first new play must not land on its line.
+    BOOL cut = !fseek(file, -1, SEEK_END) && fgetc(file) != '\n';
+    fseek(file, 0, SEEK_END);
+    if (cut) fputc('\n', file);
+    fputs(text.UTF8String, file);
+    fclose(file);
+}
+
 @implementation SGPlayLog {
     NSString *_path;
     NSMutableArray<SGPlay *> *_plays;   // _queue's alone, nil until withPlays or merge needs them
+    NSArray<SGPlay *> *_extra;   // _queue's alone: what others adds to _plays, nil until asked for
     dispatch_queue_t _queue;
 }
 
@@ -422,7 +436,12 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
 }
 
 - (void)withPlays:(void (^)(NSArray<SGPlay *> *plays))use {
-    dispatch_async(_queue, ^{ use([self keptPlays]); });
+    SGOtherPlays *others = _countsOthers && _countsOthers() ? _others : nil;
+    dispatch_async(_queue, ^{
+        NSArray<SGPlay *> *plays = [self keptPlays];
+        if (others && !self->_extra) self->_extra = [others playsBeside:plays];
+        use(others && self->_extra.count ? [plays arrayByAddingObjectsFromArray:self->_extra] : plays);
+    });
 }
 
 - (void)read:(void (^)(NSArray<SGPlay *> *plays))done {
@@ -430,19 +449,6 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
         NSArray<SGPlay *> *plays = self->_plays ? [self->_plays copy] : playsAt(self->_path);
         dispatch_async(dispatch_get_main_queue(), ^{ done(plays); });
     });
-}
-
-// On _queue.
-- (void)appendText:(NSString *)text {
-    [NSFileManager.defaultManager createDirectoryAtPath:_path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    FILE *file = fopen(_path.fileSystemRepresentation, "a+");
-    if (!file) return;
-    // After an append cut short, the first new play must not land on its line.
-    BOOL cut = !fseek(file, -1, SEEK_END) && fgetc(file) != '\n';
-    fseek(file, 0, SEEK_END);
-    if (cut) fputc('\n', file);
-    fputs(text.UTF8String, file);
-    fclose(file);
 }
 
 - (void)flush {
@@ -454,7 +460,8 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     _changes++;
     dispatch_async(_queue, ^{
         [self->_plays addObject:play];
-        [self appendText:lineOf(play)];
+        self->_extra = nil;
+        SGAppendText(lineOf(play), self->_path);
     });
 }
 
@@ -462,6 +469,7 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     _changes++;
     dispatch_async(_queue, ^{
         NSUInteger added = [self mergeNow:files];
+        self->_extra = nil;
         dispatch_async(dispatch_get_main_queue(), ^{ done(added); });
     });
 }
@@ -513,7 +521,7 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     }
     NSMutableString *text = [NSMutableString string];
     for (NSUInteger i = before; i < plays.count; i++) [text appendString:lineOf(plays[i])];
-    if (text.length) [self appendText:text];
+    if (text.length) SGAppendText(text, _path);
     return plays.count - before;
 }
 
@@ -522,11 +530,28 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     dispatch_async(_queue, ^{
         [NSFileManager.defaultManager removeItemAtPath:self->_path error:nil];
         self->_plays = [NSMutableArray array];
+        self->_extra = nil;
+        [self->_others eraseAt:(int64_t)time(NULL)];
     });
 }
 
 - (void)forget {
-    dispatch_async(_queue, ^{ self->_plays = nil; });
+    dispatch_async(_queue, ^{
+        self->_plays = nil;
+        self->_extra = nil;
+        [self->_others forget];
+    });
+}
+
+- (void)withOthers:(BOOL (^)(SGOtherPlays *others))use then:(void (^)(BOOL changed))done {
+    dispatch_async(_queue, ^{
+        BOOL changed = use(self->_others);
+        if (changed) self->_extra = nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (changed) self->_changes++;
+            if (done) done(changed);
+        });
+    });
 }
 
 @end

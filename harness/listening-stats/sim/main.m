@@ -179,13 +179,13 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     [picker.delegate documentPicker:picker didPickDocumentsAtURLs:@[json, zipURL]];
     // The import row while the files are read, before the merge comes back, and the guard against a second pick.
     UITableView *table = self.table;
-    UITableViewCell *row = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];
+    UITableViewCell *row = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:3 inSection:1]];
     SGHarnessPicker = nil;
-    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];
+    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:3 inSection:1]];
     NSLog(@"[harness] importing: the row reads \"%@\", a second tap %@", [(UILabel *)row.accessoryView text],
           SGHarnessPicker ? @"opens the picker again" : @"is ignored");
     [self after:1.5 do:^{
-        UITableViewCell *after = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:1 inSection:1]];
+        UITableViewCell *after = [table.dataSource tableView:table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:3 inSection:1]];
         NSLog(@"[harness] imported: the row reads \"%@\"", [(UILabel *)after.accessoryView text]);
     }];
     [self after:2 do:^{

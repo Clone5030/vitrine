@@ -224,11 +224,11 @@ static UITableViewCell *fittedPicker(UITableViewCell *cell) {
     SGStats *stats = _sums.stats;
     SGTimes *times = _sums.times;
     [sections addObject:SGSection(nil, @[
-        [self totalRow:@"Listening time" value:stats ? SGStatsDuration(stats.ms) : SGStatsLoading before:SGStatsDuration(times.msBefore)],
+        [self totalRow:@"Listening time" value:!stats ? SGStatsLoading : stats.ms || !stats.plays ? SGStatsDuration(stats.ms) : SGStatsNoTime before:SGStatsDuration(times.msBefore)],
         [self totalRow:@"Plays" value:stats ? SGStatsNumber(stats.plays) : SGStatsLoading before:SGStatsPlays(times.playsBefore)],
     ])];
     if (!stats.plays) return sections;
-    [sections addObject:self.whenSection];
+    if (stats.ms) [sections addObject:self.whenSection];
     [sections addObject:self.pickSection];
     SGModSection *places = self.placesSection;
     if (places) [sections addObject:places];
@@ -384,11 +384,12 @@ static NSAttributedString *movedText(SGStatEntry *entry) {
     SGStatKind kind = _list == 0 ? SGStatTrack : _list == 1 ? SGStatArtist : SGStatAlbum;
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     [self.entries enumerateObjectsUsingBlock:^(SGStatEntry *entry, NSUInteger i, BOOL *stop) {
-        NSString *name = [NSString stringWithFormat:@"%lu. %@", (unsigned long)i + 1, entry.name], *value = byTime ? SGStatsDuration(entry.ms) : SGStatsPlays(entry.plays);
+        NSString *name = [NSString stringWithFormat:@"%lu. %@", (unsigned long)i + 1, entry.name], *value = !byTime ? SGStatsPlays(entry.plays) : entry.ms ? SGStatsDuration(entry.ms) : SGStatsNoTime;
         SGModRow *row = SGPageRow(name, ^UIViewController *{ return SGListeningOnePage(kind, nil, entry.name, entry.detail); });
         NSMutableArray<NSString *> *spoken = [NSMutableArray array];
         if (entry.detail.length) [spoken addObject:entry.detail];
-        [spoken addObject:byTime ? SGStatsSpokenDuration(entry.ms) : value];
+        if (!byTime) [spoken addObject:value];
+        else if (entry.ms) [spoken addObject:SGStatsSpokenDuration(entry.ms)];
         NSString *move = moves ? SGPlacesMove(entry) : nil;
         if (move) [spoken addObject:move];
         row.cell = ^UITableViewCell *(UITableView *table) { return SGStatsLineCell(table, name, entry.detail, moves ? movedText(entry) : nil, value, spoken); };

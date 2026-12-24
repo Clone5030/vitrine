@@ -185,6 +185,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts",
             @"spotifyglass.sponsorblock.skipCount", @"spotifyglass.sponsorblock.timeSaved",
             @"spotifyglass.trimSilence.saved",
+            // When Spotify was last asked for the plays from other devices.
+            @"spotifyglass.stats.others.asked",
             // The order of Your Library's pins, kept to this device as its page says.
             @"spotifyglass.pinOrder",
             // Repeat turned off by a sleep timer still waiting.

@@ -7,7 +7,8 @@
 #import "Shared/ListeningStats/SGStats.h"
 #import "Shared/ListeningStats/SGTimes.h"
 
-static int failures = 0;
+int failures = 0;
+void checkOthers(void);   // others.m
 #define CHECK(cond, ...) do { if (cond) printf("ok    "); else { printf("FAIL  "); failures++; } printf(__VA_ARGS__); printf("\n"); } while (0)
 
 static NSData *json(id object) {
@@ -666,6 +667,8 @@ int main(int argc, const char *argv[]) {
         NSArray<SGPlay *> *left = playsOf([[SGPlayLog alloc] initWithPath:cutPath]);
         CHECK(left.count == 2 && [left[0].title isEqualToString:@"Before"] && [left[1].title isEqualToString:@"After"],
               "a line cut inside a letter is left out, and the plays before and after it stay: %lu", (unsigned long)left.count);
+
+        checkOthers();
 
         printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
         return failures ? 1 : 0;

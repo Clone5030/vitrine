@@ -956,6 +956,14 @@ Shared:
                   that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
                   thread (100,000 plays in 0.1 to 0.2 s on a Mac), and the page keeps the result until a play comes in or ten minutes
                   passed. With too little history to compare, a row says the day the chart starts. All time has no arrows.
+                  Plays from other devices, off until switched on (OtherDevices.m, SGOtherPlays.m): the list of recent plays that
+                  Spotify's Recents page shows (GET playlist/v2/list/recents/page) is asked for as the page opens, at most once an hour, and
+                  kept in Vitrine/OtherDevices.tsv, never in the log. An entry is a song and the moment the next one began; it names no
+                  device and no listened time. SGOtherPlays.h has the rules: which entries are the phone's own plays, what an export
+                  takes over, and the time: a song whose gap to the one before is its length was heard whole, and every other play counts
+                  with no time, as a pause cannot be told from listening. A song played again in one sitting is listed once, so repeats are missing.
+                  The file also keeps when this phone left a song it did not count or had paused, to know its entry by, and when Record
+                  plays was off. The export and Vitrine DJ take only the log's own plays.
                   The plays are not in the settings backup, so the page's Export
                   listening history shares them as a Streaming_History_Audio file of Spotify's extended streaming history
                   shape, oldest first (SGExtendedHistoryJSON, built off the main thread; a play the recorder counted

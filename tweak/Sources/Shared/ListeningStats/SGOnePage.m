@@ -36,7 +36,7 @@ static NSArray<SGModSection *> *sectionsOf(SGStatKind kind, NSString *name, NSSt
         return sections;
     }
     NSString *(^shown)(NSString *) = ^NSString *(NSString *value) { return one ? value : SGStatsLoading; };
-    NSString *plays = shown(SGStatsNumber(one.plays)), *time = shown(SGStatsDuration(one.ms)), *first = shown(SGStatsDate(one.first, @"dMMMy")), *last = shown(SGStatsDate(one.last, @"dMMMy"));
+    NSString *plays = shown(SGStatsNumber(one.plays)), *time = shown(one.ms ? SGStatsDuration(one.ms) : SGStatsNoTime), *first = shown(SGStatsDate(one.first, @"dMMMy")), *last = shown(SGStatsDate(one.last, @"dMMMy"));
     [sections addObject:SGNotedSection(@"All time", @[
         SGStatRow(@"Plays", ^NSString *{ return plays; }),
         SGStatRow(@"Listening time", ^NSString *{ return time; }),

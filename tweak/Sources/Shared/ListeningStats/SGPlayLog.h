@@ -13,6 +13,8 @@
 // lands after it. The parsers are pure and run on any thread.
 #import <Foundation/Foundation.h>
 
+@class SGOtherPlays;
+
 @interface SGPlay : NSObject
 @property (nonatomic) int64_t end;   // Unix seconds, when the play stopped
 @property (nonatomic) int64_t ms;    // how long it was listened to
@@ -38,15 +40,25 @@ NSArray<SGPlay *> *SGPlaysFromExport(NSData *json);
 // master_metadata_album_artist_name, master_metadata_album_album_name and spotify_track_uri (null when empty).
 // Imported again it adds nothing, as merge already has every play in it.
 NSData *SGExtendedHistoryJSON(NSArray<SGPlay *> *plays);
+// Adds the text to the file, on a line of its own, and makes the file and its folder when they are missing.
+void SGAppendText(NSString *text, NSString *path);
+// The text as one field of a line: with no tab or line break in it.
+NSString *SGLogField(NSString *text);
 // The .json files inside a zip, such as the export as Spotify mails it. Empty when it is not a zip.
 NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 
 @interface SGPlayLog : NSObject
 - (instancetype)initWithPath:(NSString *)path;
+// What other devices played (SGOtherPlays.h), on this log's queue, and whether withPlays adds it: asked on the main thread
+// at each withPlays. Nil for a log that has none. Set before the log is used.
+@property (nonatomic, strong) SGOtherPlays *others;
+@property (nonatomic, copy) BOOL (^countsOthers)(void);
+// Runs `use` on the log's queue; its YES says the plays are others now, and `changes` goes up. `done` runs on the main queue.
+- (void)withOthers:(BOOL (^)(SGOtherPlays *others))use then:(void (^)(BOOL changed))done;
 // Runs `use` on the log's queue with every play, read from the file the first time and kept until forget. The array
 // is the log's own: copy it to hold on to it.
 - (void)withPlays:(void (^)(NSArray<SGPlay *> *plays))use;
-// Every play, read without being kept. `done` runs on the main queue.
+// Every play of the log's own, read without being kept: the export's and the DJ's. `done` runs on the main queue.
 - (void)read:(void (^)(NSArray<SGPlay *> *plays))done;
 // Goes up with each record, merge and erase, so sums of the plays are known to be old. Read where those are called.
 @property (nonatomic, readonly) NSUInteger changes;

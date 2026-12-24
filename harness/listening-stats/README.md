@@ -59,6 +59,13 @@ What the harness checks:
 - One song, artist or album has the plays its line in the top list of all time has, whatever the letter case. It is found
   too when all its artists are named, as Spotify's menus do, or by its address when the title is not the one in the log.
 
+- The plays from other devices (`others.m`, `SGOtherPlays.m`): Spotify's reply is read and an odd one is no list; a song this
+  phone played is not counted again, whether it counted here or not, was paused, or is listed under another address; what an
+  export covers is left to the export; a skipped song is no play, and one left early or
+  paused has no listening time; nothing counts from while Record plays was off, or comes back after an erase.
+- What the estimated times are worth: 90 days on two devices, made up, with skips, pauses and repeats. The lines without
+  `ok` say how many plays were counted and how many of the times are within 5 s. At least 95 of 100 have to be.
+
 The timings line gives, in milliseconds, how long 100,000 rows of extended history take in each stage: parsing
 the JSON, merging the plays into the log (and merging them again, when all are duplicates), loading the log from
 disk, and adding up the top lists. In the tweak none of it runs on the main thread, and a last line gives the

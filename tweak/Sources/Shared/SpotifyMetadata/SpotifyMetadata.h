@@ -5,6 +5,9 @@
 
 // Sends a body SGMetadataRequest made, once. `done` runs off the main queue; the status is 0 for no answer.
 void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status, NSError *error));
+// One of the account's lists that Spotify's server makes, such as recents/page for spotify:list:recents:page, as a playlist
+// message, nil when it could not be read. `done` runs on the main queue.
+void SGSpotifyList(NSString *list, void (^done)(NSData *reply, NSInteger status));
 // What Spotify's server answers to `path` as JSON, nil when it could not be read, and the status, 0 for no answer.
 // `done` runs on the main queue.
 void SGSpotifyJSON(NSString *path, void (^done)(id json, NSInteger status));

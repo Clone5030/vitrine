@@ -2,6 +2,7 @@
 // report states to it, and the player's classes are plain objects main.m fills through KVC.
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 
 @implementation SPTPlayerTrack
 @end
@@ -25,3 +26,9 @@ NSString *SGURIString(id uri) {
 }
 
 NSString *SGLanguageInUse(void) { return @"en"; }
+
+// Spotify's server never answers here: what a reply comes to is for the Mac harness, and the asking for Spotify itself.
+void SGSpotifyList(NSString *list, void (^done)(NSData *reply, NSInteger status)) { NSLog(@"[harness] asked for the list %@", list); done(nil, 0); }
+void SGSpotifyMetadata(NSData *body, void (^done)(NSData *data, NSInteger status, NSError *error)) { done(nil, 0, nil); }
+
+BOOL SGPlaysElsewhere(void) { return NO; }
