@@ -2266,5 +2266,7 @@ const char *const SGLanguage_vi[] = {
     "Songs only", "Chỉ bài hát",
     "Stopped", "Đã dừng",
     "Failed", "Không thành công",
+    "Safari links", "Liên kết Safari",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "Mở tại đây các liên kết Spotify bạn chạm trong Safari thay vì trên trang web.\n\n1. Trong ứng dụng Cài đặt, mở Safari (trong mục Ứng dụng từ iOS 18), rồi Phần mở rộng, rồi Vitrine.\n2. Bật Cho phép phần mở rộng.\n3. Trong phần Quyền, đặt open.spotify.com thành Cho phép.\n\nSafari hỏi trước khi mở Spotify. Chạm Hủy để ở lại trang web.",
     0,
 };

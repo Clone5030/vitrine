@@ -1,0 +1,5 @@
+{
+  "description": {
+    "message": "Opens links to open.spotify.com in this Spotify app. It reads the page's address only, and sends nothing anywhere."
+  }
+}

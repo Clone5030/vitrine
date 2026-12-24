@@ -21,6 +21,10 @@ CLOVER_ARG := $(if $(filter 1,$(CLOVER)),--clover,)
 EEVEE_ICONS ?= 0
 EEVEE_ICONS_ARG := $(if $(filter 1,$(EEVEE_ICONS)),--eevee-icons,)
 
+# The Safari extension that opens Spotify links in the app (docs/safari-links.md), the same way: make release SAFARI_LINKS=1.
+SAFARI_LINKS ?= 0
+SAFARI_LINKS_ARG := $(if $(filter 1,$(SAFARI_LINKS)),--safari-links,)
+
 # A local install is renamed and re-iconed so it is told apart from the released app on the home
 # screen.
 DEV_NAME ?= spoti.dev
@@ -28,11 +32,11 @@ DEV_ICON ?= docs/icon.png
 
 .PHONY: build release install quick trees session log flags check check-harnesses
 build:    ## FLEX + glass IPA into out/
-	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
-release:  ## glass only, no FLEX (PIXIE=1 to build Pixie in, CLOVER=1 for Clover, EEVEE_ICONS=1 for EeveeSpotify's icons)
-	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --no-flex $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
+	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) $(SAFARI_LINKS_ARG)
+release:  ## glass only, no FLEX (PIXIE=1 to build Pixie in, CLOVER=1 for Clover, EEVEE_ICONS=1 for EeveeSpotify's icons, SAFARI_LINKS=1 for Safari links)
+	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --no-flex $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) $(SAFARI_LINKS_ARG)
 install:  ## build, sign with your certificate, push to the phone on USB (FLEX=1 to take FLEX too)
-	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --install $(FLEX_ARG) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
+	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --install $(FLEX_ARG) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) $(SAFARI_LINKS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
 quick:    ## a tweak-only change into the app the last build made: rebuild, sign, install in seconds
 	./scripts/quick.sh
 check:    ## every check of the sources and the C tests, as a pull request runs them

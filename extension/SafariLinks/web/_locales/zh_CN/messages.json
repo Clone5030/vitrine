@@ -1,0 +1,5 @@
+{
+  "description": {
+    "message": "在此 Spotify 应用中打开 open.spotify.com 链接。只读取网页地址，不发送任何内容。"
+  }
+}

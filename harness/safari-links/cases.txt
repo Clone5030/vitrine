@@ -1,0 +1,17 @@
+https://open.spotify.com/track/7xtG2Kac0KPcd1ThPEGbZw?si=abc&nd=1&utm_source=copy-link spotify:track:7xtG2Kac0KPcd1ThPEGbZw
+https://open.spotify.com/intl-de/album/4aawyAB9vmqN3uQ7FjRGTy spotify:album:4aawyAB9vmqN3uQ7FjRGTy
+https://open.spotify.com/intl-pt/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x spotify:playlist:37i9dQZF1DXcBWIGoYBM5M
+https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF/ spotify:artist:0OdUWJ0sBjDrqHygGUXeCF
+https://open.spotify.com/episode/512ojhOuo1ktJprKbVcKyQ?t=90 spotify:episode:512ojhOuo1ktJprKbVcKyQ?t=90
+https://open.spotify.com/show/38bS44xjbVVZ3No3ByF1dJ#top spotify:show:38bS44xjbVVZ3No3ByF1dJ
+https://open.spotify.com/user/spotify/playlist/37i9dQZF1DXcBWIGoYBM5M spotify:user:spotify:playlist:37i9dQZF1DXcBWIGoYBM5M
+https://open.spotify.com/ -
+https://open.spotify.com/intl-de/ -
+https://open.spotify.com/track -
+https://open.spotify.com/search/daft%20punk -
+https://open.spotify.com/embed/track/7xtG2Kac0KPcd1ThPEGbZw -
+https://open.spotify.com/preferences/account -
+https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x&pt=abc -
+https://open.spotify.com/artist/0OdUWJ0sBjDrqHygGUXeCF/discography/all -
+https://open.spotify.com/user/spotify spotify:user:spotify
+https://open.spotify.com/user/spotify/playlists -

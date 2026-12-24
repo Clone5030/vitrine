@@ -2266,5 +2266,7 @@ const char *const SGLanguage_fr[] = {
     "Songs only", "Chansons uniquement",
     "Stopped", "Arrêté",
     "Failed", "Échec",
+    "Safari links", "Liens Safari",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "Ouvre ici les liens Spotify que tu touches dans Safari, au lieu de la page web.\n\n1. Dans l'app Réglages, ouvre Safari (dans Apps à partir d'iOS 18), puis Extensions, puis Vitrine.\n2. Active Autoriser l'extension.\n3. Dans Autorisations, règle open.spotify.com sur Autoriser.\n\nSafari demande avant d'ouvrir Spotify. Touche Annuler pour rester sur la page web.",
     0,
 };

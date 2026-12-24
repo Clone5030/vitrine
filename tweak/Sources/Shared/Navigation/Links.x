@@ -150,13 +150,14 @@ static NSURL *spotifyURIForPieces(NSArray<NSString *> *raw, NSString *percentEnc
 
 // Sideloaded builds have no associated-domains entitlement for open.spotify.com, so Safari
 // extensions open the app via spotify:// with the web link or path inside (spotify://eevee/…,
-// spotify://open.spotify.com/…, spotify://intl-xx/…). Unwrap those and open.spotify.com share
+// spotify://open.spotify.com/…, spotify://intl-xx/…), and the mod's own (extension/SafariLinks) via
+// vitrine://open.spotify.com/…. Unwrap those and open.spotify.com share
 // links into spotify: URIs, and hand wrapped short links back as https://.
 static NSURL *rewrittenURI(NSString *raw) {
     if (!raw.length) return nil;
     raw = unwrapEncodedWrapper(raw);
     NSString *rest = raw;
-    if (stripPrefix(&rest, @"spotify://")) {
+    if (stripPrefix(&rest, @"spotify://") || stripPrefix(&rest, @"vitrine://")) {
         stripPrefix(&rest, @"eevee/");
         rest = unwrapEncodedWrapper(rest);
         BOOL hadHTTP = stripPrefix(&rest, @"https://") || stripPrefix(&rest, @"http://");

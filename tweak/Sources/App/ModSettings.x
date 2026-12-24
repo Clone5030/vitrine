@@ -16,6 +16,7 @@
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import "Core/SGCore.h"
 #import "Shared/Haptics/SGHapticRelay.h"
+#import "Shared/Navigation/SafariLinks.h"
 #import "Shared/Navigation/TabIcons.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -164,6 +165,12 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *headGestures = pageRow(@"AirPods gestures", @"airpods", UIColor.systemCyanColor, ^UIViewController *{ return SGHeadGesturesSettingsPage(); });
     headGestures.value = ^NSString *{ return onOrOff(SGFlag(SGKeyHeadGestures, NO)); };
     [outside addObject:headGestures];
+    if (SGSafariLinksInstalled()) {
+        SGSafariLinksSummary();   // Safari answers later, by the time the row is drawn
+        SGModRow *safariLinks = pageRow(@"Safari links", @"safari.fill", UIColor.systemBlueColor, ^UIViewController *{ return SGSafariLinksPage(); });
+        safariLinks.value = ^NSString *{ return SGSafariLinksSummary() ?: @""; };
+        [outside addObject:safariLinks];
+    }
     [sections addObject:SGSection(@"Outside Spotify", outside)];
 
     SGModRow *about = pageRow(@"About", @"info.circle", SGColorRGB(0x7D7D81), ^UIViewController *{ return SGAboutPage(); });

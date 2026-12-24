@@ -2266,5 +2266,7 @@ const char *const SGLanguage_ko[] = {
     "Songs only", "노래만 가능",
     "Stopped", "중지됨",
     "Failed", "실패",
+    "Safari links", "Safari 링크",
+    "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "Safari에서 탭한 Spotify 링크를 웹페이지 대신 여기에서 엽니다.\n\n1. 설정 앱에서 Safari(iOS 18 이상은 앱 안에 있음)를 열고 확장 프로그램, Vitrine을 차례로 탭하세요.\n2. 확장 프로그램 허용을 켜세요.\n3. 권한에서 open.spotify.com을 허용으로 설정하세요.\n\nSafari는 Spotify를 열기 전에 확인합니다. 웹페이지에 남으려면 취소를 탭하세요.",
     0,
 };

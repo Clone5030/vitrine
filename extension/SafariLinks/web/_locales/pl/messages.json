@@ -1,0 +1,5 @@
+{
+  "description": {
+    "message": "Otwiera linki do open.spotify.com w tej aplikacji Spotify. Odczytuje tylko adres strony i niczego nie wysyła."
+  }
+}
