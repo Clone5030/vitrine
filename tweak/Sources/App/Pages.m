@@ -100,6 +100,7 @@ static SGModRow *untestedRow(void) {
             SGSetRedesignedUI(YES);
             SGRestartSpotify();
         }]];
+        SGPresentDark(alert);
         [SGTopController() presentViewController:alert animated:YES completion:nil];
     };
     return SGWithTile(SGAppliesAtOnce(row), @"sparkles", UIColor.systemIndigoColor);

@@ -102,14 +102,6 @@ static BOOL isMDNSGroup(const struct sockaddr *to, socklen_t length) {
     return v6->sin6_port == htons(SGMDNSPort) && memcmp(&v6->sin6_addr, group, sizeof group) == 0;
 }
 
-NSString *SGConnectAddressText(const struct sockaddr *address) {
-    char text[INET6_ADDRSTRLEN] = "?";
-    const void *ip = address->sa_family == AF_INET6 ? (const void *)&((const struct sockaddr_in6 *)address)->sin6_addr
-                                                    : (const void *)&((const struct sockaddr_in *)address)->sin_addr;
-    inet_ntop(address->sa_family, ip, text, sizeof text);
-    return @(text);
-}
-
 #pragma mark - answers handed over
 
 typedef struct {
@@ -151,7 +143,7 @@ static void handOver(int spotify, const uint8_t *reply, size_t length, const str
     if (sendto(sender, reply, length, 0, (const struct sockaddr *)loopback, loopback->ss_len) >= 0) {
         // The first few of a launch only: answers come about fifty a second, and a line each filled the log.
         static _Atomic int logged;
-        if (atomic_fetch_add(&logged, 1) < 5) SGLog(@"connect: relayed %zu bytes from %@", length, SGConnectAddressText((const struct sockaddr *)from));
+        if (atomic_fetch_add(&logged, 1) < 5) SGLog(@"connect: relayed %zu bytes from a receiver", length);
         return;
     }
     os_unfair_lock_lock(&sg_lock);

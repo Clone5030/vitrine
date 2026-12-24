@@ -203,6 +203,45 @@ int main(void) {
         CHECK([starred[0].translation isEqualToString:@"une lampe verte"]);
         CHECK(!SGLyricsHasSavedTranslation(@"vitrineharness", @"fr"));
 
+        // More songs than the 200 files that used to be kept, as a playlist saves them.
+        NSArray<SGKaraokeLine *> *one = song(@"a green lamp", nil);
+        one[0].translation = @"une lampe verte";
+        NSString *(^numbered)(NSUInteger) = ^(NSUInteger i) { return [NSString stringWithFormat:@"vitrineharness%lu", (unsigned long)i]; };
+        __block BOOL told = NO, allThere = NO;
+        id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsTranslationsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            if (told) return;
+            told = allThere = YES;
+            for (NSUInteger i = 0; i < 230; i++) allThere &= SGLyricsHasSavedTranslation(numbered(i), @"fr");
+        }];
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.2, false);   // the deletions above tell of themselves too
+        told = NO;
+        for (NSUInteger i = 0; i < 230; i++) SGLyricsSaveTranslation(numbered(i), @"fr", one, source);
+        SGLyricsTranslationsSaved();
+        for (NSUInteger i = 0; i < 100 && !told; i++) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
+        for (NSUInteger i = 0; i < 230; i++) SGLyricsDeleteSavedTranslation(numbered(i), @"fr");
+        for (NSUInteger i = 0; i < 100 && SGLyricsHasSavedTranslation(numbered(229), @"fr"); i++) usleep(20000);
+        CHECK(told && allThere);   // told once the last is on disk, and none pushed out
+
+        // Past the cap the oldest go, by size.
+        NSURL *kept10 = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"vitrine-keep-newest"] isDirectory:YES];
+        [NSFileManager.defaultManager removeItemAtURL:kept10 error:nil];
+        [NSFileManager.defaultManager createDirectoryAtURL:kept10 withIntermediateDirectories:YES attributes:nil error:nil];
+        for (NSUInteger i = 0; i < 10; i++) {
+            NSURL *file = [kept10 URLByAppendingPathComponent:@(i).stringValue];
+            [[NSMutableData dataWithLength:100] writeToURL:file atomically:YES];
+            [file setResourceValue:[NSDate dateWithTimeIntervalSince1970:1790000000 - (NSTimeInterval)i * 60] forKey:NSURLContentModificationDateKey error:nil];
+        }
+        CHECK(SGLyricsKeepNewestFiles(kept10, 1000) == 1000 && SGLyricsKeepNewestFiles(kept10, 450) == 400);
+        NSArray *names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:kept10.path error:nil] sortedArrayUsingSelector:@selector(compare:)];
+        CHECK([names isEqualToArray:(@[@"0", @"1", @"2", @"3"])]);
+        [NSFileManager.defaultManager removeItemAtURL:kept10 error:nil];
+
+        // A batch's answer: by the model's key, and by place when the key is no text.
+        CHECK([SGAIBatchSongsIn(@"{\"songs\":{\"a\":[\"x\"]}}") isEqualToDictionary:(@{@"a": @[@"x"]})]);
+        CHECK([SGAIBatchSongsIn(@"[{\"id\":7,\"lines\":[\"x\"]},{\"id\":null,\"lines\":[\"y\"]},{\"id\":\"b\",\"lines\":[\"z\"]}]")
+               isEqualToDictionary:(@{@"0": @[@"x"], @"1": @[@"y"], @"b": @[@"z"]})]);
+
         // Gemini's models. A list fetched by an older build, before Helium: the default is in it, and it alone is marked.
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         NSString *idsKey = @"spotifyglass.lyrics.gemini.polled_ids", *namesKey = @"spotifyglass.lyrics.gemini.polled_names", *modelKey = @"spotifyglass.lyrics.gemini.model";

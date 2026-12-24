@@ -19,6 +19,15 @@ int main(void) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyLocalFileEdits];
         NSString *uri = @"spotify:local:Daft+Punk:Discovery:One+More+Time%3A+Remix:320";
 
+        // A cover name from a settings file made by hand is no way out of the covers' folder: what it points at stays.
+        NSString *outside = [SGLocalFileCoversDirectory() stringByAppendingPathComponent:@"../../outside"].stringByStandardizingPath;
+        [NSFileManager.defaultManager createDirectoryAtPath:SGLocalFileCoversDirectory() withIntermediateDirectories:YES attributes:nil error:nil];
+        [@"kept" writeToFile:outside atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [NSUserDefaults.standardUserDefaults setObject:@{uri: @{@"cover": @"../../outside"}} forKey:SGKeyLocalFileEdits];
+        CHECK(!SGLocalFileCoverPath(SGLocalFileEditFor(uri)) && !SGLocalFileCoverPath(@{@"cover": @".."}));
+        SGLocalFileSaveEdit(uri, @{}, nil, NO);
+        CHECK(!SGLocalFileEditFor(uri) && [NSFileManager.defaultManager fileExistsAtPath:outside]);
+
         // The URI's own names, form decoded, and the bare URI as the key.
         NSDictionary *tags = SGLocalFileTags(uri);
         CHECK([tags[@"title"] isEqualToString:@"One More Time: Remix"] && [tags[@"artist"] isEqualToString:@"Daft Punk"]);

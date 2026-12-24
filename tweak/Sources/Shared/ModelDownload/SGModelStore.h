@@ -7,7 +7,7 @@
 // A model comes in file by file from its folder in the store's repo, each file kept only once its size and SHA-256
 // are the ones pinned in the code, and is then moved as a whole into Application Support/Vitrine/<store>/<folder>, which
 // backups leave out. Each model has its own staging folder, resume data and paused bytes. A dropped connection carries on
-// from where it stopped, three times per file, and a stopped download keeps the file it was in the middle of
+// from where it stopped, three times per file, and a stopped download, or one that failed after that, keeps the file it was in the middle of
 // (NSURLSession's resume data, kept beside the staging folder) for the next one to carry on from. A resumed request is
 // answered 206, with the whole file handed over all the same.
 //

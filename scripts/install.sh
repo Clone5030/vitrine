@@ -25,29 +25,40 @@ command -v zsign >/dev/null || { echo "missing zsign -> brew install zsign" >&2;
 # The bundle id has to equal the App ID of the profile. iOS may well install a mismatched pair, but
 # MediaRemote launches the now playing app by its application-identifier entitlement rather than by
 # CFBundleIdentifier, so tapping the lock screen card then asks for a bundle that does not exist and
-# nothing opens. A wildcard App ID needs no rewrite: the entitlement takes the IPA's own bundle id.
+# nothing opens. The wildcard App ID * needs no rewrite: the entitlement takes the IPA's own bundle id. A wildcard
+# with a prefix (com.example.*) covers only the ids under it, so the app gets one of those: com.example.client.
 PROFILE_PLIST="$(mktemp)"
 security cms -D -i "$SIGN_PROFILE" > "$PROFILE_PLIST" 2>/dev/null || { echo "cannot read the profile $SIGN_PROFILE" >&2; exit 1; }
 APP_ID="$(plutil -extract Entitlements.application-identifier raw -o - "$PROFILE_PLIST" 2>/dev/null || true)"
 rm -f "$PROFILE_PLIST"
 APP_ID="${APP_ID#*.}"
+if [ "$APP_ID" = "*" ]; then APP_ID=""; fi
+APP_ID="${APP_ID/%\*/client}"
 
-sign() {  # sign [bundle id]
-  echo "==> signing${1:+ as $1}"
-  if [ -d "$IN" ]; then
-    zsign -k "$SIGN_P12" -p "$SIGN_P12_PASSWORD" -m "$SIGN_PROFILE" ${1:+-b "$1"} "$IN" >/dev/null
-  else
-    zsign -k "$SIGN_P12" -p "$SIGN_P12_PASSWORD" -m "$SIGN_PROFILE" ${1:+-b "$1"} -z 1 -o "$SIGNED" "$IN" >/dev/null
-  fi
-}
+echo "==> signing${APP_ID:+ as $APP_ID}"
+TO=()
+[ -d "$IN" ] || TO=(-z 1 -o "$SIGNED")
+# zsign gives the reason of a failure on standard output.
+SAID="$(zsign -k "$SIGN_P12" -p "$SIGN_P12_PASSWORD" -m "$SIGN_PROFILE" ${APP_ID:+-b "$APP_ID"} ${TO[@]+"${TO[@]}"} "$IN")" \
+  || { printf '%s\n' "$SAID" "signing failed" >&2; exit 1; }
 
-if [ -n "$APP_ID" ] && [ "$APP_ID" != "*" ]; then sign "$APP_ID"; else sign; fi
 # The paired iPhone's UDID; its state reads "connected" over USB and "available (paired)" over Wi-Fi.
-phone() { xcrun devicectl list devices 2>/dev/null | awk '/physical/ && /iPhone/ && (/connected/ || /available/) { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9A-F]+-[0-9A-F]+$/) { print $i; exit } }'; }
+# The list of an older Xcode has no "physical" column and gives a CoreDevice id, with four dashes.
+phone() {
+  xcrun devicectl list devices 2>/dev/null | awk '
+    /physical|simulated|virtual/ { kinds = 1 }
+    /iPhone/ && (/connected/ || /available/) {
+      for (i = 1; i <= NF; i++) {
+        if (/physical/ && !udid && $i ~ /^[0-9A-F]+-[0-9A-F]+$/) udid = $i
+        if (!/unavailable/ && !id && $i ~ /^[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+$/) id = $i
+      }
+    }
+    END { if (udid) print udid; else if (!kinds && id) print id }'
+}
 
 # An install waits on the app while it runs, so a copy already on the phone is quit first.
 quit_app() {
-  [ -n "$APP_ID" ] && [ "$APP_ID" != "*" ] || return 0
+  [ -n "$APP_ID" ] || return 0
   local udid="$UDID" apps procs pid
   apps="$(mktemp)"; procs="$(mktemp)"
   xcrun devicectl device info apps --device "$udid" --bundle-id "$APP_ID" --json-output "$apps" >/dev/null 2>&1 || true

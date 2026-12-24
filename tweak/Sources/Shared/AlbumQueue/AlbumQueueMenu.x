@@ -276,6 +276,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     _top.numberOfLines = 0;
     _top.textAlignment = detail ? NSTextAlignmentNatural : NSTextAlignmentCenter;
     _bottom = [UILabel new];
+    _bottom.numberOfLines = 0;
     _bottom.text = detail;
     _bottom.font = footnoteTabularFont();
     // secondaryLabelColor reads under 3:1 on the tinted glass; this reads about 5.7:1.

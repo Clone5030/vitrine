@@ -24,8 +24,15 @@
 // what is missing, the sizes it says, and what each removal takes (checkCombined).
 //
 //     ./build.sh && CFFIXED_USER_HOME=<empty dir> ../build/download combined
+// `drops` checks a connection that keeps breaking, against a server of its own on this Mac: the fourth break ends the
+// download, and the next one carries on from there (checkDrops).
+//
+//     ./build.sh && CFFIXED_USER_HOME=<empty dir> ../build/download drops
+#import <CommonCrypto/CommonDigest.h>
 #import <Foundation/Foundation.h>
+#import <netinet/in.h>
 #import <objc/runtime.h>
+#import <sys/socket.h>
 #import "Shared/ModelDownload/SGModelStore.h"
 #import "Shared/Sing/Sing.h"
 
@@ -226,6 +233,78 @@ static int checkLight(NSURL *sing) {
     return failures ? 1 : 0;
 }
 
+// Serves `body` on a port of its own, which it returns: each of the first `drops` answers breaks off after `most` bytes.
+static int sg_served;
+static long long sg_from[16];   // where each answer began
+static int serve(NSData *body, int drops, long long most) {
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t length = sizeof address;
+    if (bind(listener, (struct sockaddr *)&address, length) || listen(listener, 8) || getsockname(listener, (struct sockaddr *)&address, &length)) return 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        for (;;) {
+            int client = accept(listener, NULL, NULL);
+            if (client < 0) return;
+            int on = 1;
+            setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+            char request[8192];
+            size_t got = 0;
+            ssize_t n;
+            while (got < sizeof request - 1 && (n = read(client, request + got, sizeof request - 1 - got)) > 0) {
+                got += (size_t)n;
+                request[got] = 0;
+                if (strstr(request, "\r\n\r\n")) break;
+            }
+            const char *range = strcasestr(request, "range: bytes=");
+            long long total = (long long)body.length, from = range ? atoll(range + strlen("range: bytes=")) : 0;
+            int number = sg_served++;
+            if (number < 16) sg_from[number] = from;
+            NSMutableString *head = [NSMutableString stringWithFormat:@"HTTP/1.1 %@\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\n"
+                                     @"ETag: \"weights\"\r\nContent-Length: %lld\r\nConnection: close\r\n", range ? @"206 Partial Content" : @"200 OK", total - from];
+            if (range) [head appendFormat:@"Content-Range: bytes %lld-%lld/%lld\r\n", from, total - 1, total];
+            [head appendString:@"\r\n"];
+            write(client, head.UTF8String, strlen(head.UTF8String));
+            long long end = number < drops ? MIN(total, from + most) : total;
+            while (from < end && (n = write(client, (const char *)body.bytes + from, (size_t)(end - from))) > 0) from += n;
+            // What was sent is read before the connection goes.
+            usleep(300000);
+            close(client);
+        }
+    });
+    return ntohs(address.sin_port);
+}
+
+static int checkDrops(void) {
+    NSMutableData *body = [NSMutableData dataWithLength:8 << 20];
+    arc4random_buf(body.mutableBytes, body.length);
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(body.bytes, (CC_LONG)body.length, digest);
+    static char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) snprintf(hex + 2 * i, 3, "%02x", digest[i]);
+    static SGModelFile file;
+    file = (SGModelFile){.path = @"weights.bin", .size = (long long)body.length, .sha256 = hex};
+    static SGModelFiles model;
+    model = (SGModelFiles){.folder = @"m", .staging = @"download-m", .pausedKey = @"spotifyglass.harness.paused", .files = &file, .count = 1};
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:model.pausedKey];
+    int port = serve(body, 4, 1 << 20);
+    SGModelStore *store = [[SGModelStore alloc] initWithModels:&model count:1 repo:[NSString stringWithFormat:@"http://127.0.0.1:%d/", port]
+                                                       folder:@"Drops" key:@"spotifyglass.harness.model"];
+    store.notification = @"harness";
+    store.tag = @"drops";
+    store.owner = @"the harness";
+    store.noun = @"the file";
+    [store downloadOverCellular];
+    runUntil(^BOOL { return !store.downloading; }, 60);
+    CHECK(store.error && sg_served == 4, @"the fourth break ends the download (%d answers, %@)", sg_served, store.error);
+    CHECK(store.pausedBytes > 0, @"what came in counts as paused (%lld bytes)", store.pausedBytes);
+    [store download];
+    runUntil(^BOOL { return !store.downloading; }, 60);
+    CHECK(sg_served == 5 && sg_from[4] > sg_from[3], @"the next download carries on from byte %lld, not from the start", sg_from[4]);
+    CHECK(store.url && !store.error && !store.pausedBytes, @"and the file is in place and checked (%@)", store.error ?: @"no error");
+    printf("%s\n", failures ? "FAILED" : "all passed");
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
@@ -238,6 +317,8 @@ int main(int argc, char **argv) {
         if (argc > 1 && !strcmp(argv[1], "dev")) return checkDev(sing);
         if (argc > 1 && !strcmp(argv[1], "combined")) return checkCombined(sing);
         if (argc > 1 && !strcmp(argv[1], "light")) return checkLight(sing);
+
+        if (argc > 1 && !strcmp(argv[1], "drops")) return checkDrops();
 
         if (argc > 1 && !strcmp(argv[1], "update")) return checkUpdate(sing);
 

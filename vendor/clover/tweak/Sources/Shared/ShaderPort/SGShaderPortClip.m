@@ -147,8 +147,8 @@ void SGShaderPortLockClip(SGPortShader *shader, NSString *uri, void (^done)(NSUR
             sg_current = nil;
             if (problem) shader.problem = problem;
             shader.clipStatus = ready ? @"Clip ready" : active ? @"Clip failed" : @"Waiting for foreground";
-            SGLog(@"shader port: lock %@: %@", shader.identifier,
-                  ready ? @"clip ready" : problem ?: (active ? @"movie failed" : @"waiting for foreground"));
+            SGLog(@"shader port: lock %@: %@", SGShaderPortLogName(shader),
+                  ready ? @"clip ready" : SGShaderPortLogProblem(problem) ?: (active ? @"movie failed" : @"waiting for foreground"));
             done(ready ? file : nil);
         });
     }];

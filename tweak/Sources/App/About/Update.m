@@ -264,7 +264,9 @@ void SGCheckForUpdate(BOOL force) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSTimeInterval last = [store doubleForKey:kChecked];
     if (!SGUpdateURL || sg_running) return;
-    if (!force && last > 0 && NSDate.date.timeIntervalSince1970 - last < kInterval) return;
+    // A last check in the future is from before the clock was set back, and says nothing about how long ago it was.
+    NSTimeInterval since = NSDate.date.timeIntervalSince1970 - last;
+    if (!force && since >= 0 && since < kInterval) return;
 
     sg_running = YES;
     sg_failure = nil;

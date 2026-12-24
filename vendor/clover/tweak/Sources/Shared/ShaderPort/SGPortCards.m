@@ -78,7 +78,7 @@ static NSString *stamp(SGKaraokeLine *line) {
 - (void)failed:(NSError *)error {
     if (cards != self) return;
     _pick.clipStatus = @"Card unavailable";
-    SGLog(@"shader port: card %@ failed: %@", _pick.name, error.localizedDescription);
+    SGLog(@"shader port: card %@ failed: %@ %ld", SGShaderPortLogName(_pick), error.domain, (long)error.code);
     _web = nil;
     _ready = NO;
 }

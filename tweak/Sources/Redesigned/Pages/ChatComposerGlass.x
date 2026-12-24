@@ -68,7 +68,8 @@ static void glassComposer(UIViewController *page) {
     SGRChatComposerFollowTabBar();
 
     // Only the trailing 12pt arrow of the chat title is removed; the 24pt
-    // facepile and the title button (which opens chat details) stay active.
+    // facepile and the title button (which opens chat details) stay. The bar
+    // takes no touches: ChatHeaderGlass.x fires that button from the page.
     UIView *bar = page.navigationController.navigationBar;
     UIView *content = SGRChildNamed(bar, @"_UINavigationBarContentView");
     UIView *title = SGRChildNamed(content, @"_UINavigationBarTitleControl");

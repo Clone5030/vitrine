@@ -155,6 +155,7 @@ static void pollNextSegmentSkip(NSTimer *timer) {
         endNextSegmentSkip(NO, @"DJ didn't load another segment. Try again.", NO);
         return;
     }
+    if (!sNextSegmentRemote) SGPlayerSetDJTransitionMuted(YES);   // again: the mute ends by itself before kNextSegmentTimeout
     if (!sNextSegmentAnchorSent) {
         // The pause acknowledgement must arrive before a targeted skip: skip
         // commands can resume audio before a second pause has been accepted.

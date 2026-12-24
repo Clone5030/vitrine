@@ -1,4 +1,7 @@
-IPA ?= $(firstword $(wildcard ipa/*.ipa))
+# The IPA to build from: IPA="path.ipa", else the only one in ipa/ (scripts/find-ipa.sh). The recipes read it from the
+# environment, so its name can hold spaces and brackets.
+export IPA
+FIND_IPA := IPA="$$(./scripts/find-ipa.sh)"
 
 # What goes on the phone is the mod alone. FLEX is the inspector `make trees` reads the screens
 # through, so it rides along only when it is asked for: make install FLEX=1. (A make target cannot
@@ -25,11 +28,11 @@ DEV_ICON ?= docs/icon.png
 
 .PHONY: build release install quick trees session log flags
 build:    ## FLEX + glass IPA into out/
-	./scripts/pipeline.sh $(IPA) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
+	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
 release:  ## glass only, no FLEX (PIXIE=1 to build Pixie in, CLOVER=1 for Clover, EEVEE_ICONS=1 for EeveeSpotify's icons)
-	./scripts/pipeline.sh $(IPA) --no-flex $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
+	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --no-flex $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG)
 install:  ## build, sign with your certificate, push to the phone on USB (FLEX=1 to take FLEX too)
-	./scripts/pipeline.sh $(IPA) --install $(FLEX_ARG) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
+	$(FIND_IPA) && ./scripts/pipeline.sh "$$IPA" --install $(FLEX_ARG) $(PIXIE_ARG) $(CLOVER_ARG) $(EEVEE_ICONS_ARG) --name "$(DEV_NAME)" --icon "$(DEV_ICON)" -o out/spoti.dev.ipa
 quick:    ## a tweak-only change into the app the last build made: rebuild, sign, install in seconds
 	./scripts/quick.sh
 trees:    ## record per-screen view trees into trees/ (needs a FLEX build on the phone)
@@ -39,5 +42,4 @@ session:  ## record clean trees screen by screen into trees/clean/, Enter per sn
 log:     ## stream the tweak's log lines from the phone
 	./scripts/dump-log.sh
 flags:    ## regenerate tweak/Sources/Shared/Flags/SGFlagList.m, Spotify's remote-config flags, from the IPA
-	@test -n "$(IPA)" || { echo 'no IPA in ipa/' >&2; exit 1; }
-	./scripts/extract-flags.py $(IPA)
+	$(FIND_IPA) && ./scripts/extract-flags.py "$$IPA"

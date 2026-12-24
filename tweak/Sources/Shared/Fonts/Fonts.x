@@ -206,5 +206,5 @@ NSArray<NSString *> *SGAppFontFamilies(void) {
     sg_made = [NSCache new];
     %init;
     if (sg_font >= SGAppFontRounded) %init(Designs);
-    SGLog(@"fonts: %@ in place of Spotify's", sg_family ?: SGAppFontNames()[sg_font]);
+    SGLog(@"fonts: %@ in place of Spotify's", sg_font == SGAppFontCustom ? @"an imported font" : sg_family ?: SGAppFontNames()[sg_font]);
 }

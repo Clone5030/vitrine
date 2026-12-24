@@ -295,6 +295,26 @@ int main(void) {
         CHECK(hasOnce(busy, bigPath, 1, recording), "a log erased while it is read keeps only what came after");
         printf("      the longest a read, a merge or a record held the thread that asked: %.1f ms\n", held);
 
+        // Two reports of the player hours apart, with Spotify suspended between them, are at most the track once through.
+        CHECK(SGPlayHeard(7200, 200, 1) == 200 && SGPlayHeard(7200, 200, 0.5) == 400, "hours between two reports count as one time through the track");
+        CHECK(SGPlayHeard(150, 200, 1) == 150 && SGPlayHeard(90, 0, 1) == 90 && SGPlayHeard(7200, 200, 0) == 200, "shorter ones as they are, and a track of unknown length");
+
+        // An append cut inside a letter (the first byte of an é), as when the app is killed while it writes.
+        NSString *cutPath = [dir stringByAppendingPathComponent:@"cut.tsv"];
+        SGPlayLog *cutLog = [[SGPlayLog alloc] initWithPath:cutPath];
+        [cutLog record:play(now - 600, 60000, @"Before", @"Artist", @"Album")];
+        [cutLog flush];
+        NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:cutPath];
+        [handle seekToEndOfFile];
+        [handle writeData:[@"1790000000\t60000\t\tCaf" dataUsingEncoding:NSUTF8StringEncoding]];
+        [handle writeData:[NSData dataWithBytes:"\xc3" length:1]];
+        [handle closeFile];
+        [cutLog record:play(now, 60000, @"After", @"Artist", @"Album")];
+        [cutLog flush];
+        NSArray<SGPlay *> *left = playsOf([[SGPlayLog alloc] initWithPath:cutPath]);
+        CHECK(left.count == 2 && [left[0].title isEqualToString:@"Before"] && [left[1].title isEqualToString:@"After"],
+              "a line cut inside a letter is left out, and the plays before and after it stay: %lu", (unsigned long)left.count);
+
         printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
         return failures ? 1 : 0;
     }

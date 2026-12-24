@@ -674,7 +674,7 @@ static void swipeDJRow(SPTPlayerTrack *row, CGFloat x) {
         // song. Next would otherwise play spent context originals (audibly)
         // before reaching that song's closing DJ voice. Cross them muted.
         SPTPlayerTrack *outro = repeatedCurrentOutro(SGPlayerState());
-        if (outro) {
+        if (outro && canMuteDJLocally()) {
             SGLog(@"queue: next pressed with spent context songs before the outro; crossing them muted");
             skipRepeatedCurrentIntoOutro(outro);
             return @YES;

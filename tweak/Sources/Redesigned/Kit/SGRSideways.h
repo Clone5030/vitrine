@@ -30,9 +30,10 @@ CGRect SGRSidewaysCoverIn(UIView *header);   // zero upright
 // How tall such a header is, on this phone.
 CGFloat SGRSidewaysHeaderHeight(void);
 
-// What a header measured of itself on its side is wrong upright, and its first pass after the turn back can still find
-// Spotify's views as they were. Called on every pass: at that first one `forget` drops what was measured, and once more on
-// the next turn of the run loop and when the app has turned, each time before the page lays out again.
+// What a header measured of itself on its side is wrong upright, and on an iPad so is what it measured at another width (a
+// turn, a resized window). Its first pass after that can still find Spotify's views as they were. Called on every pass: at
+// that first one `forget` drops what was measured, and once more on the next turn of the run loop and when the app has
+// turned, each time before the page lays out again.
 void SGRForgetSideways(UIView *header, void (^forget)(void));
 
 // How far a button pinned in a page's corner is from its side, and from the top of the screen (SGRActionRow.m), where

@@ -58,6 +58,11 @@ static void applyStyle(SGAutoMixStyle style, NSInteger milliseconds) {
 
 static void startProbe(void);
 
+// Any other number, from a settings file made by hand, is the default.
+static SGAutoMixStyle storedStyle(void) {
+    return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched) == SGAutoMixCrossfade ? SGAutoMixCrossfade : SGAutoMixBeatMatched;
+}
+
 void SGAutoMixApply(BOOL on) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     SGTransitionSettings now;
@@ -71,7 +76,7 @@ void SGAutoMixApply(BOOL on) {
             [defaults setObject:@[@(now.automix), @(now.crossfade), @(now.milliseconds)] forKey:SGKeyAutoMixSaved];
             SGLog(@"automix: on, Spotify was %@", describe(now));
         }
-        applyStyle(SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched), now.milliseconds);
+        applyStyle(storedStyle(), now.milliseconds);
         startProbe();
     } else if (saved.count == 3) {
         SGTransitionSettings before = {saved[0].boolValue, saved[1].boolValue, saved[2].integerValue};
@@ -91,7 +96,7 @@ void SGAutoMixReconcile(void) {
 SGAutoMixStyle SGAutoMixCurrentStyle(void) {
     SGTransitionSettings s;
     if (SGFlag(SGKeyAutoMix, NO) && SGTransitionSettingsRead(&s)) return s.automix ? SGAutoMixBeatMatched : SGAutoMixCrossfade;
-    return SGInt(SGKeyAutoMixStyle, SGAutoMixBeatMatched);
+    return storedStyle();
 }
 
 void SGAutoMixSetStyle(SGAutoMixStyle style) {

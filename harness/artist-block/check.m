@@ -49,6 +49,12 @@ static void songList(void) {
     expect(!SGBlockedArtists().count && !SGArtistBlocked(@"spotify:track:a"), @"the artists' list is another one");
     SGUnblockSong(@"spotify:track:a");
     expect(!SGSongBlocked(@"spotify:track:a") && SGSongBlocked(@"spotify:track:b"), @"one song unblocked leaves the other");
+    NSDictionary *good = @{SGArtistURI: @"spotify:track:c", SGArtistName: @"C", SGSongArtist: @""};
+    [defaults setObject:@[@"text", @{SGArtistURI: @1}, @{SGArtistURI: @"spotify:track:d", SGSongISRC: @[]}, good] forKey:SGKeySongBlockList];
+    expect([SGBlockedSongs() isEqual:@[good]] && SGSongBlocked(@"spotify:track:c") && !SGSongBlocked(@"spotify:track:e"),
+           @"entries of another shape are left out");
+    SGUnblockSong(@"spotify:track:c");
+    expect(!SGBlockedSongs().count, @"and do not stop an unblock");
     [defaults removeObjectForKey:SGKeySongBlockList];
 }
 

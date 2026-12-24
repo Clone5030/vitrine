@@ -606,6 +606,14 @@ static void after(NSTimeInterval seconds, dispatch_block_t work) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), work);
 }
 
+// Whether Spicy Lyrics was asked and refuses the user's key. Its answer was no answer then, and lyrics saved without it
+// would stand once the key works.
+static BOOL spicyRefused(SGLyricsWalk *walk) {
+    if (!SGSpicyLyricsRefused()) return NO;
+    for (SGLyricsWalkAsk *ask in walk.asks) if ([ask.provider.key isEqualToString:SGSpicyLyricsKey]) return YES;
+    return NO;
+}
+
 // Musixmatch's community translations are not waited for here: the lines take them as they are kept
 // for the lyrics view (Shared/Lyrics/KaraokeSource.x), whichever source won, Spotify included.
 static void finish(SGLyricsWalk *walk) {
@@ -646,8 +654,9 @@ static void finish(SGLyricsWalk *walk) {
         // against Spotify's own lines as any walk's does, and the next walk asks the pick first again.
         if (sg_kept.count >= kKeptTracks) emptyKeepingPlaying(sg_kept);
         sg_kept[trackID] = lyrics ?: NSNull.null;
-        if (!lyrics) addMissing(trackID);
-        if (sure && walk.saveAs) {
+        if (lyrics) removeMissing(trackID);
+        else addMissing(trackID);
+        if (sure && walk.saveAs && !spicyRefused(walk)) {
             // The merged answer names its source and no more; the credit's links and whether it must show are
             // noted by its text, in memory, so they go into the file with the lines.
             // shortcut: the page text's own credit, when another source gave it, is saved by name only; save both when a source with links answers text alone.
@@ -1272,4 +1281,20 @@ void SGLyricsRestoreKept(NSString *trackID, id kept) {
     else [sg_kept removeObjectForKey:trackID];
     if (kept == NSNull.null) addMissing(trackID);
     else removeMissing(trackID);
+}
+
+void SGLyricsDropKept(NSSet<NSString *> *picked) {
+    setUp();
+    for (NSString *track in sg_kept.allKeys) {
+        if (sg_kept[track] != NSNull.null && ![picked containsObject:track]) [sg_kept removeObjectForKey:track];
+    }
+    for (NSString *track in sg_askedAs.allKeys) {
+        SGLyricsAsked *asked = sg_askedAs[track];
+        asked.walk.kept = nil;   // no late answer of a walk made under the old setting is taken
+        if (sg_kept[track] && !sg_waiting[track]) continue;   // the names it was asked under still count, for a "no lyrics" that stays
+        [sg_askedAs removeObjectForKey:track];
+        if (!sg_waiting[track]) continue;
+        asked.walk.over = YES;
+        startWalk(track, SGLyricsQueryFor(track), asked.again, nil);
+    }
 }

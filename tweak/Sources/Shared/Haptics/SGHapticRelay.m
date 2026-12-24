@@ -123,6 +123,7 @@ void SGHapticAddonExplain(NSString *feature) {
     } else {
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     }
+    SGPresentDark(alert);
     [SGTopController() presentViewController:alert animated:YES completion:nil];
 }
 

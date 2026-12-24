@@ -18,7 +18,7 @@
 
 // How much further down a playlist's title sits than Liked Songs' on a 402pt screen (screenshots,
 // 2026-12-13: 344pt and 129pt). The cover's square grows with the screen's width, and this with it.
-static const CGFloat kCoverRoom = 215, kCoverRoomWidth = 402, kMaxCoverRoom = 260;
+static const CGFloat kCoverRoom = 215, kCoverRoomWidth = 402;
 
 // The artist page's title sits this much higher in its header than Liked Songs' does (block at 115 against 123), and
 // the count under the name, which Spotify's own header has no line for, takes 18 more.
@@ -50,7 +50,7 @@ static NSString *const kArtworkURL = @"https://misc.scdn.co/liked-songs/liked-so
 
 static UIImage *sArtwork;
 static NSDate *sAsked;
-// The headers without their picture, or with Liked Songs', each laid out again when one arrives or its colors change.
+// The headers without their picture, or with one whose color is still to be read, each laid out again when one arrives or its colors change.
 static NSHashTable<UIView *> *sWaiting;
 
 static void waitForPicture(UIView *layout) {
@@ -255,6 +255,7 @@ static void readPhoto(NSString *artist) {
 
 // nil while the photo is on its way. Without one to be had, Liked Songs' picture.
 UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
+    waitForPicture(layout);
     NSString *artist = artistIDOf(root);
     if (!artist) return likedArtwork(layout);
     if (!sPhotos) {
@@ -265,12 +266,9 @@ UIImage *SGRPlaylistArtistPhoto(UIView *root, UIView *layout) {
     UIImage *photo = [sPhotos objectForKey:artist];
     if (photo) return photo;
     NSDate *failed = sPhotosFailed[artist];
-    BOOL asked = [sPhotosAsked containsObject:artist];
-    if (!asked && (!failed || -failed.timeIntervalSinceNow > 60)) {
+    if (![sPhotosAsked containsObject:artist] && (!failed || -failed.timeIntervalSinceNow > 60)) {
         readPhoto(artist);
-        asked = YES;
     }
-    if (asked) waitForPicture(layout);
     return failed ? likedArtwork(layout) : nil;
 }
 
@@ -299,7 +297,7 @@ static BOOL isImpl(Class cls, const char *impl) {
 
 static CGFloat coverRoom(void) {
     CGSize screen = UIScreen.mainScreen.bounds.size;
-    return MIN(kMaxCoverRoom, kCoverRoom + MIN(screen.width, screen.height) - kCoverRoomWidth);
+    return kCoverRoom + SGRSquareCoverSide(MIN(screen.width, screen.height)) - SGRSquareCoverSide(kCoverRoomWidth);
 }
 
 static CGFloat roomierHeight(CGFloat height) {

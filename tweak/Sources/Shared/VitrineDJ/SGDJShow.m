@@ -272,6 +272,13 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     }];
 }
 
+- (void)drop {
+    if (_start.told) return;
+    [self endLead];
+    if (_start.set && !_start.again) [_studio unpick:_start.set];
+    _start = nil;
+}
+
 // The start came to nothing, and the set from the queue can have begun meanwhile.
 - (void)follow { if (_now.mine && _added && [_next.songs containsObject:_now.song]) [self begins:_next first:NO again:NO]; }
 
@@ -426,6 +433,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
             _talk.waits = YES;
             return;
         }
+        [_studio say:nil alone:NO];
     }
     if (!_heardAt) _heardAt = _studio.clock;
     BOOL late = _studio.clock - _heardAt > kLatestStart;

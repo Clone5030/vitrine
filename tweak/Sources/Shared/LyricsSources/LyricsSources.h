@@ -305,6 +305,8 @@ BOOL SGSpicyLyricsKeySet(void);
 // Removes the key from the Keychain (Mod > Clear Keychain).
 void SGSpicyLyricsForgetKey(void);
 NSString *SGSpicyLyricsStatus(void);
+// Whether the API refused the key when it was last asked with it.
+BOOL SGSpicyLyricsRefused(void);
 @class SGModRow;
 SGModRow *SGSpicyLyricsKeyRow(void);
 SGLyricsResult *SGSpicyLyricsResult(id root);
@@ -349,11 +351,17 @@ void SGLyricsShow(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> 
 id SGLyricsKeptAnswer(NSString *trackID);
 void SGLyricsEachKept(void (^each)(NSString *trackID, SGLyricsResult *result));
 void SGLyricsRestoreKept(NSString *trackID, id kept);
+// Drops every kept answer with lyrics but those of `picked`, and starts the walks under way over. Main queue.
+void SGLyricsDropKept(NSSet<NSString *> *picked);
 // Forgets everything kept for the track, its pick, its saved lyrics and the sources' own answers, and asks for
 // its lyrics as on a first play, for the "Fetch Lyrics Again" of the player's ⋯. Main queue.
 void SGLyricsFetchAgain(NSString *trackID);
+// Prefer word-by-word timing or the translation language has changed: the lyrics kept in memory go, but for the ones
+// the user picked, and the song playing is asked for again. Main queue.
+void SGLyricsWordTimingChanged(void);
+void SGLyricsTranslationLanguageChanged(void);
 void SGMusixmatchForget(NSString *trackID);
-void SGSpicyLyricsForget(NSString *trackID);
+void SGSpicyLyricsForget(NSString *trackID);   // nil forgets every track's
 
 // LyricsCache.m. The walk's answers on disk, a file a track, read under the `order` they were saved under
 // (another order's file is no answer). `done` is called on the main queue, with nil for none and `expired`

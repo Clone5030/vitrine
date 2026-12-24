@@ -77,11 +77,19 @@ void SGShaderPortPrepare(SGShaderPortSpot spot, SGPortShader *shader) {
     });
 }
 
+// Whatever is kept for a later surface costs GPU memory. Gone with the player and when iOS runs low.
+static void dropPrepared(void) {
+    for (int i = 0; i <= SGShaderPortSpotLockScreen; i++) prepared[i] = nil;
+}
+
 @interface SGShaderPortView : UIView <UIGestureRecognizerDelegate, SGPlayerStateObserver>
 @property (nonatomic) BOOL replacesCover;
 @property (nonatomic, readonly) SGPortShader *shader;
 - (instancetype)initWithShader:(SGPortShader *)shader;
+- (void)makeWayFor:(SGPortShader *)next;
 @end
+
+static char kViewKey, kSpotKey, kTopKey;
 
 // Main-thread only. A selection does not take over until its lyrics view can render.
 static NSHashTable<UIView *> *activeLyrics;
@@ -132,7 +140,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     __weak id<SGPortLyricsHost> _page;
     __weak UIView *_canvas;
     CAMetalLayer *_backdrop;
-    BOOL _noDrawable, _reading;
+    BOOL _noDrawable, _reading, _makesWay, _gpuFailed;
 #ifdef SG_SHADER_COMPANION
     BOOL _ownsField;
 #endif
@@ -190,10 +198,44 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)fail:(NSString *)message {
     _shader.problem = message ?: @"Metal failed to render this shader.";
-    SGLog(@"shader port: %@ failed: %@", _shader.identifier, _shader.problem);
+    SGLog(@"shader port: %@ failed: %@", SGShaderPortLogName(_shader), SGShaderPortLogProblem(_shader.problem));
     [self updateMotion];
     [self.superview setNeedsLayout];
     [self removeFromSuperview];
+}
+
+// A GPU error can come from other work on the phone, so a shader gets one more try in each launch.
+- (void)gpuFailed:(NSString *)message {
+    if (_gpuFailed) return; // the frames that were under way fail with it
+    _gpuFailed = YES;
+    static NSMutableSet<NSString *> *failed;
+    if (!failed) failed = [NSMutableSet set];
+    NSString *key = [NSString stringWithFormat:@"%ld:%@", (long)_shader.spot, _shader.identifier];
+    if ([failed containsObject:key]) { [self fail:message]; return; }
+    [failed addObject:key];
+    SGLog(@"shader port: %@ failed once, trying again: %@", SGShaderPortLogName(_shader), SGShaderPortLogProblem(message));
+    UIView *host = self.superview;
+    [self stop];
+    if (objc_getAssociatedObject(host, &kViewKey) == self)
+        objc_setAssociatedObject(host, &kViewKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [self removeFromSuperview];
+    [host setNeedsLayout];
+    [host.superview setNeedsLayout];
+}
+
+// The player's field swaps between the Player and the Lyrics shader. The compiled one that makes way is kept for the
+// way back, without its surface, while the other one draws. Not with more than 16 MB of images.
+- (void)makeWayFor:(SGPortShader *)next {
+    _makesWay = YES;
+    [self stop];
+    [self removeFromSuperview];
+    // Another pick for the same spot, or the library was read again since: this one is not asked for anymore.
+    if (next.spot == _shader.spot || SGShaderPortPick(_shader.spot) != _shader) return;
+    if (!_renderer || _shader.problem || prepared[_shader.spot].shader == _shader || [_renderer rest] > 16 << 20) return;
+    SGPortPreparation *job = [SGPortPreparation new];
+    job.shader = _shader;
+    job.renderer = _renderer;
+    prepared[_shader.spot] = job;
 }
 
 - (void)compiled:(SGPortRenderer *)renderer {
@@ -366,6 +408,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
+    if (!self.window && !_makesWay) dropPrepared();
     if (_shader.backgroundPass && self.window) [self.superview setNeedsLayout];
     [self setNeedsLayout];
     [self updateMotion];
@@ -685,7 +728,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
     [self audio:&frame at:now];
     id<CAMetalDrawable> drawable = [metal nextDrawable];
     if (!drawable) {
-        if (!_noDrawable) SGLog(@"shader port: %@ has no drawable", _shader.identifier);
+        if (!_noDrawable) SGLog(@"shader port: %@ has no drawable", SGShaderPortLogName(_shader));
         _noDrawable = YES;
         return;
     }
@@ -727,7 +770,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
         if (held) CFRelease(held);
         if (result.status == MTLCommandBufferStatusError) {
             NSString *error = result.error.localizedDescription;
-            dispatch_async(dispatch_get_main_queue(), ^{ [weak fail:error]; });
+            dispatch_async(dispatch_get_main_queue(), ^{ [weak gpuFailed:error]; });
         } else if (first || reveal || takeField) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 SGShaderPortView *view = weak;
@@ -738,7 +781,7 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
                 }
 #endif
                 if (reveal && view && view->_link && view.window) view.replacesCover = YES;
-                if (first) SGLog(@"shader port: first frame %@ on %@", weak.shader.identifier, NSStringFromClass(weak.superview.class));
+                if (first) SGLog(@"shader port: first frame %@ on %@", SGShaderPortLogName(weak.shader), NSStringFromClass(weak.superview.class));
             });
         }
     }];
@@ -757,7 +800,6 @@ static BOOL lyricsCoverPlayer(UIWindow *window) {
 
 // A field, the fullscreen page and a landscape window can coexist. Never reparent the same
 // CAMetalLayer among them. Remember even the hosts with no pick so enabling applies immediately.
-static char kViewKey, kSpotKey, kTopKey;
 BOOL SGShaderPortReplacesCover(UIView *host) {
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
     return view.replacesCover;
@@ -768,6 +810,8 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     if (!host) return;
     if (!hosts) {
         hosts = [NSHashTable weakObjectsHashTable];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:nil
+            usingBlock:^(NSNotification *note) { dropPrepared(); }];
         [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil queue:nil
             usingBlock:^(NSNotification *note) {
                 dispatch_block_t refresh = ^{
@@ -800,12 +844,15 @@ void SGShaderPortAttach(UIView *host, SGShaderPortSpot spot, BOOL onTop) {
     if (pick.linePass != [host conformsToProtocol:@protocol(SGPortLyricsHost)]) pick = nil;
     SGShaderPortView *view = objc_getAssociatedObject(host, &kViewKey);
     if (view.shader != pick) {
-        [view stop];
-        [view removeFromSuperview];
+        if (pick) [view makeWayFor:pick];
+        else {
+            [view stop];
+            [view removeFromSuperview];
+        }
         view = pick ? [[SGShaderPortView alloc] initWithShader:pick] : nil;
         objc_setAssociatedObject(host, &kViewKey, view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         if (view) {
-            SGLog(@"shader port: attaching %@ to %@", pick.identifier, NSStringFromClass(host.class));
+            SGLog(@"shader port: attaching %@ to %@", SGShaderPortLogName(pick), NSStringFromClass(host.class));
             // The visualizer can bring itself to the front every layout. Avoid a reorder loop.
             if (onTop) view.layer.zPosition = 1;
             if (onTop) [host addSubview:view];

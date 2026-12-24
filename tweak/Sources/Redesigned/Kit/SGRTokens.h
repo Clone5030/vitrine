@@ -23,6 +23,9 @@ extern const CGFloat SGRTitlePadding;    // 18, the glass each side of a name on
 extern const CGFloat SGRActionHeight;    // 48, a button of the action row under a hero
 extern const CGFloat SGRActionSpacing;   // 12, between the buttons of an action row
 extern const CGFloat SGRGlassSpacing;    // 16, how near two glass shapes merge in one container
+// The side of the square cover over a header's title on a page `width` wide: Spotify's own, 80pt in from each side, up to
+// 287pt. Every iPhone upright is under that; on an iPad it leaves the title and Play on the first screen both ways up.
+CGFloat SGRSquareCoverSide(CGFloat width);
 extern const NSTimeInterval SGRCrossfade;   // 0.35, a new image or field color fading in
 
 UIColor *SGRPrimary(void);      // white

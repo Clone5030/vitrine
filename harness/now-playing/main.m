@@ -243,6 +243,40 @@ static void sameTitle(void) {
     SGNowPlayingSetExtras(@"haptics", nil, nil);
 }
 
+static MPMediaItemArtwork *artworkOf(UIColor *color) {
+    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(64, 64)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [color setFill];
+        [context fillRect:CGRectMake(0, 0, 64, 64)];
+    }];
+    return [[MPMediaItemArtwork alloc] initWithBoundsSize:image.size requestHandler:^UIImage *(CGSize size) { return image; }];
+}
+
+// Spotify's placeholder, then the cover, each a new artwork object under one title: told once each, and told apart by look.
+static void coverAfterPlaceholder(void) {
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    __block NSUInteger told = 0;
+    id watch = [NSNotificationCenter.defaultCenter addObserverForName:SGNowPlayingCoverDidChangeNotification object:nil queue:nil
+                                                           usingBlock:^(NSNotification *note) { told++; }];
+    void (^send)(MPMediaItemArtwork *) = ^(MPMediaItemArtwork *artwork) {
+        NSMutableDictionary *info = [spotifyInfo(@"Song", 70, 0) mutableCopy];
+        info[MPMediaItemPropertyArtwork] = artwork;
+        center.nowPlayingInfo = info;
+        runFor(0.1);
+    };
+    NSString *placeholder, *cover, *again;
+    MPMediaItemArtwork *gray = artworkOf(UIColor.grayColor), *red = artworkOf(UIColor.redColor), *sameRed = artworkOf(UIColor.redColor);
+    send(gray);
+    check(SGNowPlayingCover(@"Song", &placeholder) != nil && told == 1, @"a placeholder is told of and read");
+    send(gray);
+    check(told == 1, @"the same artwork sent again is not told of");
+    check(!SGNowPlayingCover(@"Other", NULL), @"nothing is read for another title");
+    send(red);
+    check(SGNowPlayingCover(@"Song", &cover) != nil && told == 2 && ![cover isEqualToString:placeholder], @"the cover after it is told of, with a mark of its own");
+    send(sameRed);
+    check(SGNowPlayingCover(@"Song", &again) != nil && [again isEqualToString:cover], @"the same cover in a new object keeps its mark");
+    [NSNotificationCenter.defaultCenter removeObserver:watch];
+}
+
 int main(void) {
     @autoreleasepool {
         SPTPlayerTrack *track = [SPTPlayerTrack new];
@@ -260,6 +294,7 @@ int main(void) {
         if (lyrics) translation();
         newRate(lyrics);
         sameTitle();
+        coverAfterPlaceholder();
         printf(failures ? "%d failed\n" : "all passed\n", failures);
         return failures ? 1 : 0;
     }

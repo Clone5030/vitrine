@@ -7,7 +7,7 @@
 // it, so a clip that does not fit (a Canvas is mostly 9:16) is cut to the key's shape about its middle, and
 // the still is filled to the size the system asks for. The cut, like the cover's clip, is made only when the
 // lock screen asks for the video, and kept: the cut by the clip and shape, the cover's clip by the picture
-// the track names, so an album's songs share one.
+// the track names and how it looks, so an album's songs share one and a placeholder's is never taken for the cover's.
 //
 // The choice is read on every track, and a change applies at once: Off takes the clip away, Moving artwork
 // and Every song look the playing track up. Lyrics is LyricsArtwork.x's, which reads it the same way, so the
@@ -29,6 +29,8 @@ static const CGFloat kSameShape = 0.02;
 
 static NSString *sg_title;
 static NSString *sg_picture;   // the picture the track names, for the cover's clip
+static BOOL sg_coverWanted;    // the track has no moving artwork, so its cover's clip shows
+static NSString *sg_coverMark; // the picture the clip offered is drawn from (SGNowPlayingCover), nil for none
 static NSUInteger sg_walk;   // counts the tracks walked, so a poster that comes late is told from the newest
 static SGLockArtwork sg_choice;
 static dispatch_queue_t sg_queue;   // cuts clips and makes the cover's, one at a time
@@ -121,18 +123,6 @@ void SGLockMotionShowPlain(BOOL plain) {
     }
 }
 
-// The cover Spotify handed the system for `title`, read on the main thread as LyricsArtwork.x reads it,
-// then `then` on sg_queue with it, or with NULL when the info is another song's or has none.
-static void withCover(NSString *title, void (^then)(CGImageRef cover)) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
-        MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
-        UIImage *cover = [info[MPMediaItemPropertyTitle] isEqual:title] && [artwork isKindOfClass:MPMediaItemArtwork.class]
-            ? [artwork imageWithSize:CGSizeMake(600, 600)] : nil;
-        dispatch_async(sg_queue, ^{ then(cover.CGImage); });
-    });
-}
-
 // The picture the track names, so the songs of an album share a clip; the track itself when it names none.
 static NSString *pictureOf(SPTPlayerTrack *track, NSDictionary *metadata) {
     for (NSString *field in @[@"image_xlarge_url", @"image_large_url", @"image_url"]) {
@@ -142,25 +132,29 @@ static NSString *pictureOf(SPTPlayerTrack *track, NSDictionary *metadata) {
     return SGURIString(track.URI);
 }
 
-// The cover's clip is 3:4 (SGLyricsClipSize), so it goes only where the system lists that key.
+// The cover's clip is 3:4 (SGLyricsClipSize), so it goes only where the system lists that key. Asked again each time
+// Spotify hands over another cover; before it has one there is nothing to offer.
 API_AVAILABLE(ios(26.0))
-static void showCover(NSString *picture) {
+static void showCover(void) {
+    NSString *title = sg_title, *mark;
+    UIImage *cover = SGNowPlayingCover(title, &mark);
+    if (!cover || [mark isEqualToString:sg_coverMark]) return;
     if (![MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys containsObject:MPNowPlayingInfoProperty3x4AnimatedArtwork]) return;
-    NSURL *file = SGMotionMadeFile([@"fluid\n" stringByAppendingString:picture]);
-    NSString *title = sg_title;
+    sg_coverMark = mark;
+    NSURL *file = SGMotionMadeFile([NSString stringWithFormat:@"fluid\n%@\n%@", sg_picture, mark]);
     CGSize size = SGLyricsClipSize(SGMotionPixels());
     MPMediaItemAnimatedArtwork *artwork = [[MPMediaItemAnimatedArtwork alloc] initWithArtworkID:file.lastPathComponent
         previewImageRequestHandler:^(CGSize wanted, void (^completion)(UIImage *)) {
-            withCover(title, ^(CGImageRef cover) {
-                CGImageRef frame = SGFluidClipFrame(cover, size);
+            dispatch_async(sg_queue, ^{
+                CGImageRef frame = SGFluidClipFrame(cover.CGImage, size);
                 completion(frame ? filled([UIImage imageWithCGImage:frame], wanted) : nil);
                 CGImageRelease(frame);
             });
         }
         videoAssetFileURLRequestHandler:^(CGSize wanted, void (^completion)(NSURL *)) {
-            withCover(title, ^(CGImageRef cover) {
+            dispatch_async(sg_queue, ^{
                 CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
-                BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:file.path] || SGFluidClipWrite(file, cover, size);
+                BOOL ok = [NSFileManager.defaultManager fileExistsAtPath:file.path] || SGFluidClipWrite(file, cover.CGImage, size);
                 SGLog(@"lock motion: the cover's clip %@ %@ in %.0f ms", file.lastPathComponent, ok ? @"ready" : @"not written",
                       (CFAbsoluteTimeGetCurrent() - start) * 1000);
                 completion(ok ? file : nil);
@@ -180,6 +174,8 @@ static void showCover(NSString *picture) {
             SGNowPlayingSetExtras(@"motion", nil, nil);
             sg_lyricsFile = nil;
             sg_plainShown = NO;
+            sg_coverWanted = NO;
+            sg_coverMark = nil;
             NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : nil;
             sg_title = state.track.trackTitle;
             sg_picture = pictureOf(state.track, metadata);
@@ -194,7 +190,14 @@ static void showCover(NSString *picture) {
                 SGLockMotionShowPlain(sg_plain);
                 SGLog(@"lock motion: %@ for the lyrics of %@", file ? file.lastPathComponent : @"no clip", uri);
             } else if (file) show(file);
-            else if (sg_choice == SGLockArtworkEverySong) showCover(sg_picture);
+            else if (sg_choice == SGLockArtworkEverySong) {
+                sg_coverWanted = YES;
+                showCover();
+            }
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:SGNowPlayingCoverDidChangeNotification object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) {
+            if (sg_coverWanted) showCover();
         }];
         // Heard on the writing thread and handed to main without waiting: a main-queue observer makes every
         // background defaults write wait for main, which deadlocks launch while main waits on Spotify's CoreThread.

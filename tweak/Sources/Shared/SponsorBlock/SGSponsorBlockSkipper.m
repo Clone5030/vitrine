@@ -450,6 +450,7 @@ void SGSponsorBlockSeek(double targetSec) {
     [_emptyEpisodeKeys removeAllObjects];
     [_failedEpisodeTimes removeAllObjects];
     _loadedCategories = @[];
+    _fetchInFlight = NO;   // what is still on its way was asked before, maybe of another server
     [self preferencesDidChange];
 }
 

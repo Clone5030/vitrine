@@ -12,6 +12,9 @@ static const double kMostDB = 12, kQuietDB = -70;
 
 struct SGDSPCompander {
     double rate;
+    // At a low rate the top crossovers do not fit under half of it and are left out: the band under them is then the
+    // top one, and those above it stay empty.
+    int crossovers;
     SGBiquad lows[kCrossovers], highs[kCrossovers], passes[kCrossovers];
     SGBiquadState lowStates[2][kCrossovers][2], highStates[2][kCrossovers][2], passStates[2][15];
     double amount[kBands], fast[kBands], slow[kBands], gain[kBands];
@@ -26,6 +29,8 @@ SGDSPCompander *SGDSPCompanderCreate(double rate, double timeConstant, const dou
     compander->rate = rate;
     for (int k = 0; k < kCrossovers; k++) {
         double crossover = sqrt(frequencies[k] * frequencies[k + 1]);
+        if (crossover >= 0.46 * rate) break;   // as the equalizer's bands
+        compander->crossovers = k + 1;
         compander->lows[k] = SGBiquadLowPass(rate, crossover, M_SQRT1_2);
         compander->highs[k] = SGBiquadHighPass(rate, crossover, M_SQRT1_2);
         compander->passes[k] = SGBiquadAllPass(rate, crossover, M_SQRT1_2);
@@ -43,13 +48,13 @@ void SGDSPCompanderSet(SGDSPCompander *compander, double timeConstant, const dou
     for (int b = 0; b < kBands; b++) compander->amount[b] = 0.6 * gains[b];
 }
 
-// Each channel into seven bands: a Linkwitz-Riley low pass off what is left at each crossover, the rest
+// Each channel into its bands, seven at the usual rates: a Linkwitz-Riley low pass off what is left at each crossover, the rest
 // passing on. A band then goes through the allpasses of the crossovers above it, so the sum is flat.
 static void split(SGDSPCompander *compander, int channel, const float *input, uint32_t frames) {
-    float *rest = compander->bands[kBands - 1][channel];
+    float *rest = compander->bands[compander->crossovers][channel];
     memcpy(rest, input, frames * sizeof(float));
-    int pass = 0;
-    for (int k = 0; k < kCrossovers; k++) {
+    int pass = 0, crossovers = compander->crossovers;
+    for (int k = 0; k < crossovers; k++) {
         float *band = compander->bands[k][channel];
         memcpy(band, rest, frames * sizeof(float));
         for (int twice = 0; twice < 2; twice++) {
@@ -57,8 +62,8 @@ static void split(SGDSPCompander *compander, int channel, const float *input, ui
             SGBiquadRun(&compander->highs[k], &compander->highStates[channel][k][twice], 1, rest, frames);
         }
     }
-    for (int k = 0; k < kCrossovers - 1; k++) {
-        for (int above = k + 1; above < kCrossovers; above++) {
+    for (int k = 0; k < crossovers - 1; k++) {
+        for (int above = k + 1; above < crossovers; above++) {
             SGBiquadRun(&compander->passes[above], &compander->passStates[channel][pass++], 1, compander->bands[k][channel], frames);
         }
     }
@@ -70,7 +75,7 @@ void SGDSPCompanderRun(void *state, float *left, float *right, uint32_t frames) 
     split(compander, 1, right, frames);
     memset(left, 0, frames * sizeof(float));
     memset(right, 0, frames * sizeof(float));
-    for (int b = 0; b < kBands; b++) {
+    for (int b = 0; b <= compander->crossovers; b++) {
         float *l = compander->bands[b][0], *r = compander->bands[b][1];
         for (uint32_t start = 0; start < frames; start += kCompanderStep) {
             uint32_t end = start + kCompanderStep < frames ? start + kCompanderStep : frames;

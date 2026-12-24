@@ -32,5 +32,5 @@ static void peopleGlass(UIViewController *c) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
-    SGRPassSwiftController(@"Campfire_ChatMemberPageImpl", @"ChatMemberViewController", ^(UIViewController *c) { peopleGlass(c); });
+    SGRDressBarPagesWith(SGRSwiftClass(@"Campfire_ChatMemberPageImpl", @"ChatMemberViewController"), YES, ^(UIViewController *c) { peopleGlass(c); });
 }

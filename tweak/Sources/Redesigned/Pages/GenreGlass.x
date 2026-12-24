@@ -1,11 +1,11 @@
 // Browse > Genres has a custom floating heading, not a UINavigationBar title.
-// The page's Share/Back actions stay Spotify's, with glass behind their glyphs.
+// The page's Share and Back are pinned to it as glass circles that fire Spotify's own.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRChips.h"
 #import "Pages.h"
 
-static char kTitleGlass, kShareGlass;
+static char kTitleGlass, kShare;
 
 static void glassGenreTitle(UIView *header, UIView *holder, UILabel *label,
                             UIView *root, UIView *back) {
@@ -44,12 +44,8 @@ static void dress(UIViewController *page) {
     SGRDressBarPageBackOnly(page);
     UIView *content = SGRChildNamed(page.navigationController.navigationBar, @"_UINavigationBarContentView");
     UIView *trailing = SGRBarStackButton(content, NO);
-    UIView *button = SGRChildNamed(trailing, @"_UIModernBarButton");
-    if (button.bounds.size.width > 1) {
-        SGRUnclipUpTo(button, ^BOOL(UIView *v) { return v.superview == page.navigationController.navigationBar; });
-        SGRGlassInside(button, &kShareGlass, 44);
-    }
     UIView *root = page.viewIfLoaded;
+    SGRPinnedTrailing(root, &kShare, trailing, 0, [UIImage systemImageNamed:@"square.and.arrow.up"]);
     UIView *back = SGRPinnedBackIn(root);
     BOOL legacy = SGUseLegacyGlass();
     __block UIView *header = nil, *title = nil;

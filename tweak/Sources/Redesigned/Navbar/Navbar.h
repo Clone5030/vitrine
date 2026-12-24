@@ -140,6 +140,8 @@ BOOL SGRTabIsApart(UIView *item);
 UIView *SGRNavbarLitTab(void);
 // A tap on one of Spotify's tabs: no tab of the mod's own is lit any more.
 void SGRNavbarForgetTab(void);
+// Only the wait for the page of the last tap on a tab of the mod's own: a page already up keeps its tab.
+void SGRNavbarForgetTap(void);
 
 // The glass bar minimizes as a page scrolls down (TabBarMinimize.x): it shrinks to two of its tabs, the
 // now playing card coming down between them. On unless switched off; read as each scroll goes.
@@ -155,6 +157,8 @@ void SGRNavbarForgetTab(void);
 // That setting, on the iOS 26 glass bar, without Reduce Motion and not at an iPad's width.
 BOOL SGRTabBarKeepsMinimized(void);
 BOOL SGRTabBarMinimized(void);
+// Called in the bar's own pass: a bar minimized in a narrow iPad window comes back when the window is widened.
+void SGRExpandInWideWindow(UIView *stockBar);
 // What the last SGRSetTabBarMinimized call asked for, updated immediately even when the animated layout is
 // deferred to the next run loop turn, so TabBarRoom.m treats a pending minimize as a minimized bar.
 BOOL SGRTabBarMinimizedTarget(void);

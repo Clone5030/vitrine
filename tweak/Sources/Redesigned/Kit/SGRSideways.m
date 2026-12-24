@@ -69,11 +69,14 @@ CGRect SGRSidewaysCoverIn(UIView *header) {
 
 void SGRForgetSideways(UIView *header, void (^forget)(void)) {
     static char kWasKey;
-    if (!SGRAppTurns()) return;
-    BOOL sideways = SGRSideways(header), was = objc_getAssociatedObject(header, &kWasKey) != nil;
-    if (sideways == was) return;
-    objc_setAssociatedObject(header, &kWasKey, sideways ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (sideways) return;
+    BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    CGFloat width = header.bounds.size.width;
+    if ((!pad && !SGRAppTurns()) || width < 1) return;
+    BOOL sideways = SGRSideways(header);
+    NSNumber *was = objc_getAssociatedObject(header, &kWasKey), *now = pad ? @(width) : @(sideways);
+    if ([now isEqual:was]) return;
+    objc_setAssociatedObject(header, &kWasKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!was || sideways) return;
     forget();
     __weak UIView *weakHeader = header;
     void (^again)(void) = ^{

@@ -141,6 +141,8 @@ static NSArray<NSString *> *userPresetNames(void) {
     UIContextualAction *delete = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:SGL(@"Delete")
         handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
             SGDSPDeleteUserPreset(name);
+            // Without it the next pick has no way back, so that pick saves one again.
+            if ([name isEqualToString:SGDSPBeforePresets]) self->_kept = NO;
             self->_mine = userPresetNames();
             NSIndexPath *picked = self->_picked;
             if (picked.section == 1 && picked.row == path.row) self->_picked = nil;
@@ -171,6 +173,7 @@ static NSArray<NSString *> *userPresetNames(void) {
         self->_picked = [NSIndexPath indexPathForRow:(NSInteger)[self->_mine indexOfObject:name] inSection:1];
         [self.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0, 2)] withRowAnimation:UITableViewRowAnimationFade];
     }]];
+    SGPresentDark(alert);
     [self presentViewController:alert animated:YES completion:nil];
 }
 

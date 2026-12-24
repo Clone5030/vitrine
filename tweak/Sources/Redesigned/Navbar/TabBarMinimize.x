@@ -123,6 +123,12 @@ static void releaseSquishIfIdle(UIScrollView *scrollView) {
     });
 }
 
+void SGRExpandInWideWindow(UIView *stockBar) {
+    if (!SGRTabBarMinimized() || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassRegular) return;
+    // A large phone on its side is as wide, and minimized there.
+    if (!SGRSideways(stockBar.window)) SGRSetTabBarMinimized(NO, NO);
+}
+
 @interface SGRScrollPanWatcher : NSObject
 @property (nonatomic, weak) UIScrollView *scrollView;
 - (void)panChanged:(UIPanGestureRecognizer *)pan;

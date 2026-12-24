@@ -176,7 +176,7 @@ void SGRContextMenuStoreGlyphs(NSArray<NSArray<SGRSheetRow *> *> *groups) {
     if (changed) [defaults setObject:all forKey:kGlyphStoreKey];
 }
 
-static SGRSheetRow *readRow(UITableView *table, NSIndexPath *path, BOOL readPlay) {
+static UITableViewCell *cellAt(UITableView *table, NSIndexPath *path) {
     UITableViewCell *cell = [table cellForRowAtIndexPath:path];
     if (!cell && [table.dataSource respondsToSelector:@selector(tableView:cellForRowAtIndexPath:)]) {
         cell = [table.dataSource tableView:table cellForRowAtIndexPath:path];
@@ -189,6 +189,11 @@ static SGRSheetRow *readRow(UITableView *table, NSIndexPath *path, BOOL readPlay
         [cell setNeedsLayout];
         [cell layoutIfNeeded];
     }
+    return cell;
+}
+
+static SGRSheetRow *readRow(UITableView *table, NSIndexPath *path, BOOL readPlay) {
+    UITableViewCell *cell = cellAt(table, path);
     NSArray<UILabel *> *labels = SGRContextMenuLabels(cell);
     // Some preview rows are icon-only; their native control has a label
     // but no UILabel, and a table delegate is not their tap target.
@@ -221,6 +226,28 @@ SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path) {
 
 SGRSheetRow *SGRContextMenuReadDJRow(UITableView *table, NSIndexPath *path) {
     return readRow(table, path, YES);
+}
+
+NSIndexPath *SGRContextMenuFindRow(UITableView *table, SGRSheetRow *row) {
+    if (!row.path) return nil;
+    BOOL (^same)(NSIndexPath *) = ^BOOL(NSIndexPath *path) {
+        UITableViewCell *cell = cellAt(table, path);
+        NSString *identifier = identifierIn(cell);
+        return [SGRContextMenuLabels(cell).firstObject.text isEqualToString:row.title]
+            && (identifier == row.identifier || [identifier isEqualToString:row.identifier]);
+    };
+    NSInteger sections = table.numberOfSections;
+    if (row.path.section < sections && row.path.row < [table numberOfRowsInSection:row.path.section] && same(row.path)) return row.path;
+    NSIndexPath *found = nil;
+    for (NSInteger section = 0; section < sections; section++) {
+        for (NSInteger index = 0; index < [table numberOfRowsInSection:section]; index++) {
+            NSIndexPath *path = [NSIndexPath indexPathForRow:index inSection:section];
+            if (!same(path)) continue;
+            if (found) return nil;
+            found = path;
+        }
+    }
+    return found;
 }
 
 static __weak UIView *sg_libraryCreateSource;

@@ -69,7 +69,7 @@ static dispatch_queue_t sg_storeQueue;
                     self->_looked = path || (title.length && duration > 0);
                     // Not looked yet: the next tick looks again, not this one.
                     if (!self->_looked) return;
-                    SGLog(@"lossless: %@ (%.1f s): %@", track, duration, path.lastPathComponent ?: @"no file");
+                    SGLog(@"lossless: %@ (%.1f s): %@", track, duration, path ? [NSString stringWithFormat:@"a .%@ file", path.pathExtension] : @"no file");
                 }
                 [self tick];
             });
@@ -138,16 +138,21 @@ static dispatch_queue_t sg_storeQueue;
                 dispatch_async(sg_storeQueue, ^{
                     SGLosslessStoreRemember(track, path);
                 });
-                SGLog(@"lossless: playing %@ from %.2f s", path.lastPathComponent, [anchored[@"file_seconds"] doubleValue]);
+                SGLog(@"lossless: playing the file from %.2f s", [anchored[@"file_seconds"] doubleValue]);
                 return;
             }
             self->_retryAt = CFAbsoluteTimeGetCurrent() + kRetrySeconds;
+            // A seek or a pause cut the try short: it says nothing about the file.
+            if (SGPlayerSourceEpoch() != epoch) {
+                SGLog(@"lossless: no anchor, the source changed (%@)", error);
+                return;
+            }
             if (++self->_failures >= kTries) {
                 self->_failures = 0;
                 self->_gaveUpEpoch = SGPlayerSourceEpoch();
                 if (!self->_refused) self->_refused = [NSMutableDictionary dictionary];
                 self->_refused[track] = path;
-                SGLog(@"lossless: gave up on %@ until the source changes: %@", path.lastPathComponent, error);
+                SGLog(@"lossless: gave up on the file until the source changes: %@", error);
             } else {
                 SGLog(@"lossless: no anchor (%@)", error);
             }

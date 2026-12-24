@@ -148,13 +148,14 @@ void SGSingRemoveOldModel(void) {
     if (old) SGLog(@"sing: the old voice model (separator.mlmodelc) is deleted, %@ freed; the full model is separator-ane.mlmodelc", size);
     else if (left) SGLog(@"sing: what the old voice model's download left is deleted, %@ freed", size);
     // Which model is in use: a FLEX build's dev copy of the new one comes before the old, and the other models need neither.
-    if (there && !replaced) {
+    // Asked on the main thread, which the store is for: at launch this runs on another.
+    if (there && !replaced) dispatch_async(dispatch_get_main_queue(), ^{
         SGLog(SGSingModelUpdateAvailable()
               ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded, and Karaoke runs on it, on the CPU alone"
               : SGSingChosenModel() != SGSingModelFull
               ? @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; Voice model is another, so it is not in use"
               : @"sing: the old voice model (separator.mlmodelc) is kept until separator-ane.mlmodelc is downloaded; the dev copy is in use");
-    }
+    });
 }
 
 BOOL SGSingModelUpdateAvailable(void) {

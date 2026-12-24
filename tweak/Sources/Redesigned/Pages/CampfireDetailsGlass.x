@@ -30,5 +30,5 @@ static void glassDetails(UIViewController *page) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGBelowiOS26()) return;
-    SGRPassSwiftController(@"Campfire_ChatDetailsPageImpl", @"ChatDetailsViewController", ^(UIViewController *c) { glassDetails(c); });
+    SGRDressBarPagesWith(SGRSwiftClass(@"Campfire_ChatDetailsPageImpl", @"ChatDetailsViewController"), YES, ^(UIViewController *c) { glassDetails(c); });
 }

@@ -11,7 +11,7 @@
 extern BOOL SGStartPagePending;
 // While it is pending, asked by each look's Navbar.x after it placed its tabs.
 void SGStartPageTabsPlaced(void);
-// Run right after the tab was tapped, for a bar that knows the open tab from its own taps only (TabBarLegacy.x).
+// Run right after the tab was tapped, for a bar that has to look at the open tab again then (TabBarLegacy.x).
 extern void (^SGStartPageOpened)(void);
 
 // The name of the tab picked among those the bar shows, Home's when that tab is not there any more, and the page to

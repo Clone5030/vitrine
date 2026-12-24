@@ -80,6 +80,8 @@ static void markMotionFailed(NSURL *file, NSString *artworkID) {
 }
 static NSString *sg_track;     // the track the clips are for
 static UIImage *sg_cover;      // its cover, once Spotify's now playing info has one for it
+static NSString *sg_coverMark; // which picture that is (SGNowPlayingCover)
+static BOOL sg_coverMoved;     // the info has another since
 static NSString *sg_shownID;   // the artwork handed over last, nil for none; read on sg_queue too
 static NSString *sg_aheadID;   // the next artwork queued ahead; read on sg_queue / sg_previewQueue too
 static NSObject *sg_lock;
@@ -349,17 +351,21 @@ static NSTimeInterval update(void) {
             // The designs after Animated are single frames already.
             if (style == SGLyricsClipAnimated) style = SGLyricsClipStill;
         }
-        // Spotify's request block for its cover, read on main and kept once it is this track's.
-        if (!sg_cover) {
-            NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
-            MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
-            if ([info[MPMediaItemPropertyTitle] isEqual:state.track.trackTitle] && [artwork isKindOfClass:MPMediaItemArtwork.class]) {
-                sg_cover = [artwork imageWithSize:CGSizeMake(600, 600)];
+        // Spotify's cover, read once it is this track's and again when Spotify hands over another.
+        if (!sg_cover || sg_coverMoved) {
+            NSString *mark;
+            UIImage *cover = SGNowPlayingCover(state.track.trackTitle, &mark);
+            if (cover) {
+                sg_cover = cover;
+                sg_coverMark = mark;
+                sg_coverMoved = NO;
             }
         }
-        // A t for translations, so switching them re-offers the line showing; an n for no cover yet, so a clip drawn
-        // ahead without it is not handed over once it is in. Lines over moving artwork and Chat never draw the cover.
-        NSString *look = [NSString stringWithFormat:@"%@%@%@", SGLyricsClipLook(motion, style), translated ? @"t" : @"", sg_cover || motion || style == SGLyricsClipChat ? @"" : @"n"];
+        // A t for translations, so switching them re-offers the line showing; the cover's mark, or an n for no cover yet,
+        // so a clip drawn ahead without it or over a placeholder is not handed over once it is in. Lines over moving
+        // artwork and Chat never draw the cover.
+        NSString *look = [NSString stringWithFormat:@"%@%@%@", SGLyricsClipLook(motion, style), translated ? @"t" : @"",
+                          motion || style == SGLyricsClipChat ? @"" : sg_cover ? sg_coverMark : @"n"];
         NSString *artworkID = [NSString stringWithFormat:@"%@-%ld%@-%@", trackID, (long)index, resting ? @"r" : @"", look];
         if ([artworkID isEqualToString:sg_shownID]) return wait;
         if (![sg_shownID hasPrefix:trackID]) SGLog(@"lock lyrics: lines offered for %@", trackID);
@@ -495,6 +501,11 @@ static void tick(void) {
         // Lines kept for the track, or better timed ones in their place, are posted on main.
         [NSNotificationCenter.defaultCenter addObserverForName:SGKaraokeLinesKeptNotification object:nil queue:nil
                                                     usingBlock:^(NSNotification *note) {
+            if (sg_running) tick();
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:SGNowPlayingCoverDidChangeNotification object:nil queue:nil
+                                                    usingBlock:^(NSNotification *note) {
+            sg_coverMoved = YES;
             if (sg_running) tick();
         }];
         // A hot phone puts the lines over the cover, and they go back over the motion once it cools.

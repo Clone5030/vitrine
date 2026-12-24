@@ -5,7 +5,7 @@
 // The lines: as a song begins, "pending" is posted, and once its lines are kept (SGKaraokeLinesKeptNotification) they
 // are written with the lyrics page's look (SGLyricsLookPlist, and the Lyrics page's romanized lines, word sweep and
 // delay) and the song's tag to one file of Spotify's caches, kSGLockLyricsName, which SpringBoard copies where
-// MediaRemoteUI can read it; a song with no timed lines gets "none". A song nobody asked lyrics for, with the app in
+// MediaRemoteUI can read it; a song with no timed lines, or an episode, gets "none". A song nobody asked lyrics for, with the app in
 // the background, has them asked for here. A change of the look, or new lines for the song (a translation), writes the
 // file again.
 //
@@ -167,8 +167,18 @@ static void keepClock(BOOL playing) {
 // A new song: what the add-on draws holds while its lines come, and its clock starts over.
 static void follow(SPTPlayerState *state) {
     NSString *track = SGKaraokePlayingTrack();
+    if (!track.length) {
+        // An episode or an ad: the last song's lines go, and no clock moves them on.
+        keepClock(NO);
+        if (!wanted() || !state.track) return;
+        sg_track = nil;
+        sg_written = nil;
+        sg_generation++;
+        notify_post(kSGRelayLockLyricsNone);
+        return;
+    }
     keepClock(state && !state.isPaused);
-    if (!wanted() || !track.length) return;
+    if (!wanted()) return;
     if (![track isEqualToString:sg_track]) {
         sg_track = track;
         sg_written = nil;

@@ -91,3 +91,7 @@ now waits for a changed physical UID, a confirmed position reset, or a short
 grace period before issuing an extra physical Next into the voice. The fixture
 delays the targeted-skip acknowledgement beyond the first four polls to guard
 against sending a spurious second skip.
+
+Songs that the user queued by hand and dragged among the DJ's rows: Spotify's own queue does not have them. The fixture
+checks that they go back in it, in the user's order, when the DJ's order is given up, that a song removed since does not,
+and that they are saved for the next launch.

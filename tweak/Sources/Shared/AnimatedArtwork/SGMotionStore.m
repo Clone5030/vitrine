@@ -1,6 +1,6 @@
 // Remote videos kept as local files in Caches/Vitrine/Motion, named by a hash of their address, and the
 // videos the mod makes, named by a hash of their key. A video asked for again while it downloads joins the
-// download in flight. The folder keeps the newest kFiles.
+// download in flight. The folder keeps the kFiles used last.
 #import <AVFoundation/AVFoundation.h>
 #import <CommonCrypto/CommonDigest.h>
 #import "Core/SGCore.h"
@@ -26,6 +26,11 @@ static NSURL *localFor(NSString *key) {
     NSMutableString *name = [NSMutableString string];
     for (int i = 0; i < CC_SHA1_DIGEST_LENGTH; i++) [name appendFormat:@"%02x", digest[i]];
     return [folder() URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"mp4"]];
+}
+
+// A file in use counts as new, so trim() never takes it for the oldest; nothing for one that is not there.
+static void used(NSURL *file) {
+    [NSFileManager.defaultManager setAttributes:@{NSFileModificationDate: NSDate.date} ofItemAtPath:file.path error:nil];
 }
 
 static void trim(void) {
@@ -63,8 +68,10 @@ CGFloat SGMotionPixels(void) {
 }
 
 NSURL *SGMotionMadeFile(NSString *key) {
+    NSURL *file = localFor([@"made\n" stringByAppendingString:key]);
+    used(file);
     trim();
-    return localFor([@"made\n" stringByAppendingString:key]);
+    return file;
 }
 
 static NSMutableDictionary<NSURL *, NSMutableArray *> *sg_waiting;
@@ -114,6 +121,7 @@ void SGMotionFile(NSURL *remote, BOOL ahead, void (^done)(NSURL *file)) {
     }
     NSURL *local = localFor(remote.absoluteString);
     if ([NSFileManager.defaultManager fileExistsAtPath:local.path]) {
+        used(local);
         done(local);
         return;
     }

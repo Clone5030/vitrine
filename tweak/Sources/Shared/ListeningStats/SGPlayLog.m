@@ -15,6 +15,11 @@ BOOL SGPlayCounts(double listened, double duration) {
     return listened * 1000 >= SGPlayMinimumMs || (duration > 0 && listened >= duration / 2);
 }
 
+double SGPlayHeard(double elapsed, double duration, double speed) {
+    double most = speed > 0 ? duration / speed : duration;
+    return most > 0 ? MIN(elapsed, most) : elapsed;
+}
+
 // On a row of the mod's own export: the recorder counted this play although it is under SGPlayMinimumMs.
 static NSString *const kCountedKey = @"vitrine_counted";
 
@@ -185,8 +190,13 @@ static NSString *keyOf(SGPlay *play) {
 
 static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     NSMutableArray<SGPlay *> *plays = [NSMutableArray array];
-    NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+    // Line by line: an append cut short inside a letter spoils its own line, not the whole file.
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    const char *at = data.bytes, *end = at + data.length;
+    while (at < end) {
+        const char *stop = memchr(at, '\n', end - at) ?: end;
+        NSString *line = [[NSString alloc] initWithBytes:at length:stop - at encoding:NSUTF8StringEncoding];
+        at = stop + 1;
         NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
         if (f.count < 6) continue;
         SGPlay *play = [SGPlay new];
@@ -237,8 +247,12 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
 // On _queue.
 - (void)appendText:(NSString *)text {
     [NSFileManager.defaultManager createDirectoryAtPath:_path.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    FILE *file = fopen(_path.fileSystemRepresentation, "a");
+    FILE *file = fopen(_path.fileSystemRepresentation, "a+");
     if (!file) return;
+    // After an append cut short, the first new play must not land on its line.
+    BOOL cut = !fseek(file, -1, SEEK_END) && fgetc(file) != '\n';
+    fseek(file, 0, SEEK_END);
+    if (cut) fputc('\n', file);
     fputs(text.UTF8String, file);
     fclose(file);
 }

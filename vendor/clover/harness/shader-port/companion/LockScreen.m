@@ -213,7 +213,7 @@ static void requestMovie(SGHostCardDelivery *job, CardMovieReply done) {
                     dispatch_async(dispatch_get_main_queue(), ^{
                         if (!job.current()) return;
                         selected.clipStatus = @"Card encoding failed";
-                        SGLog(@"shader port: card encoding failed for %@", selected.name);
+                        SGLog(@"shader port: card encoding failed for %@", SGShaderPortLogName(selected));
                     });
                 } else if (ready && job.retryMovieAfter) {
                     job.retryMovieAfter = 0;

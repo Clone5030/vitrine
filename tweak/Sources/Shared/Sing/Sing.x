@@ -362,7 +362,10 @@ static void loaderChanged(void) {
 static const NSTimeInterval kPrepareAfter = 15;
 
 static void prepareAhead(void) {
+    // What did not compile ahead in this launch: not tried again each time Spotify comes to the front. The mic still tries.
+    static NSString *failed;
     NSString *compiled = neuralCompiled();
+    if ([compiled isEqualToString:failed]) return;
     if (!SGEnabled(SGKeySingPrepareAhead) || SGSingRuns() || !sg_active || !neuralWanted() || SGSingModelCurrentState() != SGSingModelReady
         || [[NSUserDefaults.standardUserDefaults stringForKey:kNeuralReadyOn] isEqualToString:compiled]) return;
     if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
@@ -374,6 +377,7 @@ static void prepareAhead(void) {
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
     BOOL started = SGSingLoaderPrepareNeural(SGSingModelURLs(), ^(BOOL loaded) {
         if (loaded) [NSUserDefaults.standardUserDefaults setObject:compiled forKey:kNeuralReadyOn];
+        else failed = compiled;
         SGLog(@"sing: the Neural Engine copy %@ ahead of the mic in %.0f s, and is let go (thermal state now %s)",
               loaded ? @"is prepared" : @"was not prepared", CFAbsoluteTimeGetCurrent() - began, SGSingThermalName());
     });
@@ -728,8 +732,8 @@ static void apply(void) {
         else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, the drums, the bass and the rest at %.2f, %.2f and %.2f, the stage %@, the lines %@)",
                    levelNow(), instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), instrumentNow(SGKeySingOther), stageActs() ? @"in use" : @"not in use", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
     }
-    if (sg_stopped || sg_refused) on = NO;
-    else if (!on) SGSingLoaderRelease();
+    if (!on) SGSingLoaderRelease();
+    else if (sg_stopped || sg_refused) on = NO;
     else if (held) SGSingLoaderPurge(@"the iPhone is too hot (thermal state serious or above)");
     else if (rest) { if (toRest) SGSingLoaderRelease(); }
     else if (sg_active && !standIn()) wantModel();
@@ -772,6 +776,8 @@ static void switched(void) {
     sg_stopped = nil;
     sg_stopKind = SGSingStopNone;
     sg_giveUps = 0;
+    // A failed load too, which stays failed while the other of the two keeps the loader wanted.
+    if (SGSingLoaderCurrentState() == SGSingLoaderFailed) SGSingLoaderRelease();
     // Read only while on: what it was when last on may be gone.
     readRefusal();
     apply();
@@ -830,7 +836,7 @@ BOOL SGStageReadLoudness(float loudness[SGStageParts]) {
 
 float SGSingLevel(void) {
     NSNumber *stored = [NSUserDefaults.standardUserDefaults objectForKey:SGKeySingLevel];
-    return stored ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
+    return [stored isKindOfClass:NSNumber.class] ? fmaxf(0, fminf(stored.floatValue, 2)) : kDefaultLevel;
 }
 
 void SGSetSingLevel(float level) {

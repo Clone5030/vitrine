@@ -212,7 +212,30 @@ static id skipForward(SPTPlayerTrack *t) {
         testState.isPaused = NO;
     }); return @YES;
 }
-''' + function('shownDJTrack') + function('shownDJStateBase') + function('lastOfSegment') + function('finishDJLanding') + function('landAtSegmentEnd') + function('skipRepeatedCurrentIntoOutro')
+''' + function('shownDJTrack') + function('shownDJStateBase') + function('lastOfSegment') + function('finishDJLanding') + function('landAtSegmentEnd') + function('skipRepeatedCurrentIntoOutro') + r'''
+#import <objc/message.h>
+static NSMutableDictionary<NSString *, NSDictionary *> *sMoved;
+static NSMutableArray<NSString *> *sOrder;
+static NSMutableDictionary *sKept;
+static NSMutableSet *sBounced;
+static NSUInteger sOrderVersion;
+static BOOL sOwnQueueCommand;
+static NSArray<NSString *> *sMovedBefore;
+@interface TestWrapper : NSObject @end
+static NSMutableArray<NSString *> *given;
+@implementation TestWrapper
+- (id)queueTrack:(SPTPlayerTrack *)track { assert(sOwnQueueCommand); [given addObject:track.URI]; return @YES; }
+- (id)queueTrackPlayNext:(SPTPlayerTrack *)track { return @YES; }
+@end
+static id queueWrapper(void) { static TestWrapper *w; if (!w) w = [TestWrapper new]; return w; }
+static BOOL queueByHand(NSArray<SPTPlayerTrack *> *songs);
+static SPTPlayerTrack *song(NSString *uid);
+static void moved(NSString *name) {
+    SPTPlayerTrack *src = song([@"q" stringByAppendingString:name]), *row = song([@"mq" stringByAppendingString:name]);
+    src.provider = @"queue"; row.URI = src.URI;
+    sMoved[row.UID] = @{@"row": row, @"src": src};
+}
+''' + '\n'.join(function(n) for n in ['movedBySource','movedToCome','movedURIs','queueByHand','queueMovedNext','forgetOrder']) + '\n'
     tests = tests.replace('    puts("DJ history and spent-track decisions: PASS");', r'''
     float left[8], right[8]; for (int i=0;i<8;i++) left[i]=right[i]=.25;
     AudioBufferList buffers = {2, {{1,sizeof left,left},{1,sizeof right,right}}};
@@ -293,7 +316,38 @@ static id skipForward(SPTPlayerTrack *t) {
         NSLog(@"Unexpected commands before outro acknowledgement: %@", commands);
     assert([commands isEqualToArray:@[@"skip destination"]]);
     skipAcknowledgementDelay = .08;
-    puts("DJ history, duplicate outro and uninterrupted transport bridge: PASS");''')
+    puts("DJ history, duplicate outro and uninterrupted transport bridge: PASS");
+    // Songs queued by hand and moved among the DJ's rows go back to the core when the order is given up: in the user's
+    // order, without one removed since and one that the core was given for its turn.
+    sMoved = [NSMutableDictionary dictionary]; given = [NSMutableArray array];
+    for (NSString *name in @[@"A", @"B", @"C", @"D"]) moved(name);
+    sOrder = [@[@"mqC", @"1", @"mqB", @"mqA", @"mqD"] mutableCopy];
+    sHidden = [NSMutableSet setWithObject:@"mqB"];
+    assert(queueMovedNext(sMoved[@"mqD"][@"src"]));
+    sMovedBefore = @[@"spotify:track:before"];
+    NSArray *kept = @[@"spotify:track:before", @"spotify:track:qC", @"spotify:track:qA"];
+    assert([movedURIs() isEqual:kept]);
+    sMovedBefore = nil;
+    forgetOrder();
+    [sHidden removeAllObjects];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+    NSArray *back = @[@"spotify:track:qC", @"spotify:track:qA"];
+    assert([given isEqual:back] && !sMoved.count && !sOrder.count && !sOwnQueueCommand);
+    forgetOrder();
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+    assert(given.count == 2);
+    puts("Songs moved among the DJ's rows go back to the queue: PASS");''')
     path.write_text(prelude + '\n'.join(function(n) for n in names) + handover + tests)
     subprocess.run(['xcrun','clang','-fobjc-arc','-Werror','-Wno-unused-function','-framework','Foundation',str(path),'-o',str(Path(tmp)/'check')],check=True)
     subprocess.run([str(Path(tmp)/'check')],check=True)
+
+# sHidden says which moved songs the user removed, so the order is given up before it is cleared.
+for name in ('leaveDJ', 'lineUpTheFutureFor'):
+    body = function(name)
+    assert body.index('forgetOrder();') < body.index('[sHidden removeAllObjects];'), name
+assert '@"moved": movedURIs()' in function('saveSession')
+restore = function('restoreSession')
+assert restore.index('queueMovedBefore();') < restore.index('clearSavedSession();')
+# Next falls through to Spotify where the crossing into the outro cannot be muted, as on Spotify Connect.
+assert 'if (outro && canMuteDJLocally()) {' in source
+print('Moved songs over a launch, and Next without local sound: PASS')

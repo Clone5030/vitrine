@@ -232,7 +232,9 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     SGRSetLyricsLook(SGRLyricsLookPreset(i), self);
 }
 
+// The button stays live under the sheet.
 - (void)adjustTapped {
+    if (self.presentedViewController) return;
     presentStyleSheet(self);
 }
 

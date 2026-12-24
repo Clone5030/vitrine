@@ -31,6 +31,7 @@ void SGMusixmatchForget(NSString *trackID) {}
 void SGSpicyLyricsForget(NSString *trackID) {}
 void SGAMLLForget(NSString *trackID) {}
 BOOL SGSpicyLyricsKeySet(void) { return NO; }
+BOOL SGSpicyLyricsRefused(void) { return NO; }
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGSource *> *all,
                                     NSArray<NSString *> *(^order)(void), void (^setOrder)(NSArray<NSString *> *keys)) { return nil; }
 @implementation SGSource
@@ -56,6 +57,7 @@ void SGKaraokeAskSpotifyForTiming(NSString *track) {}
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {}
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 void SGKaraokeAskAgain(NSString *track) {}
+void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {}
 
 // The sources: BiniLyrics stars a word out or does not, NetEase has it and can be held until sg_release runs.
 static NSString *const kStars = @"I keep the gr**n lamp/Walk along the wall", *const kFull = @"I keep the green lamp/Walk along the wall";

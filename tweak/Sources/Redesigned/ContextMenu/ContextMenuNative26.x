@@ -19,7 +19,8 @@
 static const NSTimeInterval kSettle = 1;
 // How often the sheet is asked for its rows until it has them.
 static const NSTimeInterval kRowsPoll = 0.1;
-// How long a pick made before the sheet has its live rows waits for them before the sheet is shown.
+// How long a pick made before the sheet has its live rows waits for them before the sheet is shown, and a menu before it
+// says that they did not load.
 static const NSTimeInterval kQuickWait = 4;
 // How long the player's menu waits for Spotify's sheet once its ⋯ action has been run for it.
 static const NSTimeInterval kRequestWindow = 3;
@@ -59,8 +60,10 @@ static SGR26MenuAnchor *anchorIn(UIView *host);
 static void openFreshMenu(SGR26MenuFront *front);
 // The session whose pick is being fired on its hidden sheet, for a page the row pushes inside the sheet.
 static __weak SGR26MenuSession *sg_firing;
-// The player's menu asking Spotify for its sheet, and when: the next presentation is that sheet.
-static __weak SGR26MenuSession *sg_requesting;
+// The menu asking Spotify for its sheet, and when: the next presentation is that sheet. Held until the sheet comes or
+// kRequestWindow is over: a menu closed before that is let go by its button, with a pick still waiting for the sheet or
+// the sheet still to be dropped as it comes.
+static SGR26MenuSession *sg_requesting;
 static CFTimeInterval sg_requestedAt;
 // The session whose sheet is in the mod's own window, and the presentation the mod is making itself.
 static __weak SGR26MenuSession *sg_hosted;
@@ -99,6 +102,14 @@ static UIViewController *sheetIn(UIViewController *presented) {
         if (sheet) return sheet;
     }
     return nil;
+}
+
+// Whether what is presented is a ⋯ sheet, or Spotify's sheet container still empty: that one gets its sheet only as it
+// appears.
+static BOOL mayHoldSheet(UIViewController *presented) {
+    if (sheetIn(presented)) return YES;
+    Class container = SGRSwiftClass(@"NavigationUI_SheetImpl", @"ContainerViewController");
+    return container && [presented isKindOfClass:container] && !presented.childViewControllers.count;
 }
 
 static UITableView *tableIn(UIView *root, int depth) {
@@ -374,6 +385,8 @@ static void fadeButton(UIView *button, BOOL away) {
         self.menu = [pending menu];
         return [super contextMenuInteraction:interaction configurationForMenuAtLocation:location];
     }
+    // Touched again while Spotify's sheet is on its way: the menu comes with it.
+    if (pending.openWhenRead && !pending.ended) return nil;
     SGR26MenuSession *session = [SGR26MenuSession new];
     session.direct = YES;
     session.opened = YES;
@@ -641,18 +654,22 @@ static void openAnchorMenu(SGR26MenuAnchor *anchor, BOOL (^up)(void)) {
     if (!self.items) SGRPinnedMoreNoteTap(self.spotify);
     _requested = YES;
     _requestedAt = CACurrentMediaTime();
+    // An earlier menu of the same ⋯ closed before its sheet came: that sheet is this menu's. Asked for again, a second one
+    // would come up as Spotify's.
+    SGR26MenuSession *earlier = sg_requesting;
+    BOOL onItsWay = earlier.ended && earlier.spotify == self.spotify && _requestedAt - sg_requestedAt <= kRequestWindow;
     sg_requesting = self;
     sg_requestedAt = _requestedAt;
     // Speed and pitch's sheet test (and Edit info's) counts the ⋯'s touch, which the menu kept from Spotify's ⋯. The
     // player's only: a page's sheet taken for the player's got Edit info for the local file that plays.
     if (self.items) SGPlayerMenuMarkPlayers();
-    NSString *how = fireControl(self.spotify);
+    NSString *how = onItsWay ? @"the menu before it" : fireControl(self.spotify);
     SGLog(@"system menu: Spotify's sheet asked for, %.3f s after the touch down, by %@", _requestedAt - self.touchedAt, how);
     __weak SGR26MenuSession *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRequestWindow * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGR26MenuSession *session = weakSelf;
+        if (session && sg_requesting == session) sg_requesting = nil;
         if (!session || session.presented || session->_groups) return;
-        if (sg_requesting == session) sg_requesting = nil;
         session->_failed = YES;
         SGLog(@"system menu: Spotify's sheet did not come %.0f s after it was asked for", kRequestWindow);
         session->_waiting = NO;
@@ -704,6 +721,11 @@ static void openAnchorMenu(SGR26MenuAnchor *anchor, BOOL (^up)(void)) {
 
 - (void)sheetArrived {
     if (_dropOnArrival && !_waiting) {
+        // Spotify's container came with something else in it.
+        if (!self.sheet) {
+            [self reveal];
+            return;
+        }
         [self.presented.presentingViewController dismissViewControllerAnimated:NO completion:nil];
         return;
     }
@@ -789,7 +811,7 @@ static void openAnchorMenu(SGR26MenuAnchor *anchor, BOOL (^up)(void)) {
         if (button.menu && button.showsMenuAsPrimaryAction) return button.menu;
     }
     if (row.path && row.enabled) {
-        UIMenu *page = [self storedPageMenuFor:row.title image:row.image subtitle:row.subtitle];
+        UIMenu *page = [self storedPageMenuFor:row.title identifier:row.identifier image:row.image subtitle:row.subtitle];
         if (page) return page;
     }
     return [self actionFor:row];
@@ -897,7 +919,7 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
 // presented under the menu while it is up (a presentation took the menu down on the phone). A pick fires the row on
 // the hidden sheet once the menu has gone and picks the same row on the page it opens (pageRead). Nil when none are
 // stored, or for a row never seen to open a page.
-- (UIMenu *)storedPageMenuFor:(NSString *)title image:(UIImage *)image subtitle:(NSString *)subtitle {
+- (UIMenu *)storedPageMenuFor:(NSString *)title identifier:(NSString *)identifier image:(UIImage *)image subtitle:(NSString *)subtitle {
     NSDictionary *page = [self storedPageFor:title];
     if (!page) return nil;
     __weak SGR26MenuSession *weakSelf = self;
@@ -906,7 +928,7 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
         NSString *name = [row isKindOfClass:NSDictionary.class] ? row[@"title"] : nil;
         if (![name isKindOfClass:NSString.class]) continue;
         UIAction *action = [UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *picked) {
-            weakSelf.pick = ^{ [weakSelf firePageTitled:title thenPick:name]; };
+            weakSelf.pick = ^{ [weakSelf firePageTitled:title identifier:identifier thenPick:name]; };
         }];
         NSString *sub = row[@"subtitle"];
         if ([sub isKindOfClass:NSString.class] && sub.length) action.subtitle = sub;
@@ -922,10 +944,10 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
     return menu;
 }
 
-- (void)firePageTitled:(NSString *)title thenPick:(NSString *)pick {
+- (void)firePageTitled:(NSString *)title identifier:(NSString *)identifier thenPick:(NSString *)pick {
     SGLog(@"system menu: %@ picked from %@'s stored rows", pick, title);
     _pagePick = pick;
-    [self fireTitle:title];
+    [self fireTitle:title identifier:identifier];
 }
 
 // A row picked as a tap on it would be, on the hidden sheet.
@@ -936,7 +958,16 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
         return;
     }
     UITableView *table = _table;
-    if (table.window) selectRow(table, row.path);
+    if (!table.window) return;
+    NSIndexPath *path = SGRContextMenuFindRow(table, row);
+    if (path) {
+        selectRow(table, path);
+        return;
+    }
+    SGLog(@"system menu: %@ is no longer in Spotify's sheet, which is shown", row.title);
+    if (sg_firing == self) sg_firing = nil;
+    _firedRow = nil;
+    [self reveal];
 }
 
 - (BOOL)takePage:(UIViewController *)page presented:(BOOL)presented {
@@ -1161,7 +1192,13 @@ static NSString *pageMenuKey(NSString *kind, NSString *title) {
         return;
     }
     if (row.table) {
-        if (row.table.window) selectRow(row.table, row.path);
+        NSIndexPath *path = SGRContextMenuFindRow(row.table, row);
+        if (!path) {
+            SGLog(@"system menu: %@ is no longer on %@'s page, which is shown", row.title, _pageRow.title);
+            [self revealPage];
+            return;
+        }
+        if (row.table.window) selectRow(row.table, path);
         SGLog(@"system menu: %@ picked on %@'s page", row.title, _pageRow.title);
     } else {
         SGLog(@"system menu: %@ picked on %@'s page by %@", row.title, _pageRow.title, fireControl(row.control));
@@ -1313,15 +1350,16 @@ static void rememberPage(NSString *kind) {
         for (NSDictionary *row in group) {
             NSString *title = [row isKindOfClass:NSDictionary.class] ? row[@"title"] : nil;
             if (![title isKindOfClass:NSString.class] || [self hidesPinnedSortRow:title identifier:row[@"identifier"]]) continue;
+            NSString *identifier = [row[@"identifier"] isKindOfClass:NSString.class] ? row[@"identifier"] : nil;
             UIImage *image = SGRContextMenuStoredGlyph(title, row);
             UIAction *action = [UIAction actionWithTitle:title image:image identifier:nil handler:^(UIAction *picked) {
-                weakSelf.pick = ^{ [weakSelf fireTitle:title]; };
+                weakSelf.pick = ^{ [weakSelf fireTitle:title identifier:identifier]; };
             }];
             NSString *subtitle = row[@"subtitle"];
             if ([subtitle isKindOfClass:NSString.class]) action.subtitle = subtitle;
             else subtitle = nil;
             if ([row[@"enabled"] isEqual:@NO]) action.attributes = UIMenuElementAttributesDisabled;
-            UIMenu *page = [row[@"enabled"] isEqual:@NO] ? nil : [self storedPageMenuFor:title image:image subtitle:action.subtitle];
+            UIMenu *page = [row[@"enabled"] isEqual:@NO] ? nil : [self storedPageMenuFor:title identifier:identifier image:image subtitle:action.subtitle];
             [actions addObject:page ?: action];
         }
         if (actions.count) [elements addObject:inlineGroup(actions)];
@@ -1457,9 +1495,18 @@ static void rememberPage(NSString *kind) {
 
 #pragma mark the rows
 
+- (void)rowsFailed {
+    SGLog(@"system menu: Spotify's sheet had no rows %.0f s after it came", kQuickWait);
+    _failed = YES;
+    NSArray<dispatch_block_t> *waiting = _whenRead;
+    _whenRead = [NSMutableArray array];
+    for (dispatch_block_t block in waiting) block();
+}
+
 - (void)pollRows {
     if (_poll) return;
     __weak SGR26MenuSession *weakSelf = self;
+    CFTimeInterval started = CACurrentMediaTime();
     // In the common modes, so a scroll through the menu does not hold the rows back.
     // timer: exact (a 0.1 s poll for the menu's rows, which the user waits to see; it ends when they are read or the menu ends)
     _poll = [NSTimer timerWithTimeInterval:kRowsPoll repeats:YES block:^(NSTimer *timer) {
@@ -1467,6 +1514,11 @@ static void rememberPage(NSString *kind) {
         if (!session || (session.ended && !session->_waiting) || [session readRows]) {
             [timer invalidate];
             if (session) session->_poll = nil;
+        } else if (!session->_waiting && CACurrentMediaTime() - started >= kQuickWait) {
+            // The sheet came with no rows: the menu says so. A pick made after this waits for them again (fireQuick:).
+            [timer invalidate];
+            session->_poll = nil;
+            [session rowsFailed];
         }
     }];
     [NSRunLoop.mainRunLoop addTimer:_poll forMode:NSRunLoopCommonModes];
@@ -1636,14 +1688,15 @@ static void rememberPage(NSString *kind) {
     });
 }
 
-// A stored row picked: the live row of that title is fired once the rows are in.
-- (void)fireTitle:(NSString *)title {
+// A stored row picked: the live row of that title and identifier (nil for a row stored without one) is fired once the
+// rows are in.
+- (void)fireTitle:(NSString *)title identifier:(NSString *)identifier {
     if (!_groups) {
         SGLog(@"system menu: %@ picked from the stored rows, waiting up to %.0f s for Spotify's", title, kQuickWait);
         _waiting = YES;
         __weak SGR26MenuSession *weakSelf = self;
         if (!_whenRead) _whenRead = [NSMutableArray array];
-        [_whenRead addObject:^{ [weakSelf fireTitle:title]; }];
+        [_whenRead addObject:^{ [weakSelf fireTitle:title identifier:identifier]; }];
         [self requestSheet];
         if (self.presented) [self pollRows];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kQuickWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1658,7 +1711,7 @@ static void rememberPage(NSString *kind) {
     _waiting = NO;
     for (NSArray<SGRSheetRow *> *group in _groups) {
         for (SGRSheetRow *row in group) {
-            if ([row.title isEqualToString:title]) {
+            if ([row.title isEqualToString:title] && (!identifier || [row.identifier isEqualToString:identifier])) {
                 [self fire:row];
                 return;
             }
@@ -2061,7 +2114,10 @@ static void openWhenUp(SGR26MenuSession *session, UIViewController *sheet, int t
     UIWindow *in = self.viewIfLoaded.window;
     // The sheet the player's menu asked Spotify for: into the mod's window, unseen.
     SGR26MenuSession *requesting = sg_requesting;
-    if (requesting && in != sg_host && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow && !SGIsAlertController(presented)) {
+    // Once its menu has closed or its ⋯ has left the screen, the user can have opened something else: only a sheet is
+    // taken then.
+    if (requesting && ((!requesting.ended && requesting.anchor.window) || mayHoldSheet(presented)) && in != sg_host
+        && CACurrentMediaTime() - sg_requestedAt <= kRequestWindow && !SGIsAlertController(presented)) {
         sg_requesting = nil;
         [requesting adoptSheet:presented from:self completion:completion];
         return;

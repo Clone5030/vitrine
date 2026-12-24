@@ -14,6 +14,8 @@ It checks that:
 - an extra cleared while the info still carries it (the next track has the same title, or Spotify copied
   it onto its next info) is taken off at once, another owner's extra stays, and nothing is sent when there
   is nothing to take off
+- the cover that comes after Spotify's placeholder is told of and has another mark, and the same picture in a new
+  artwork object keeps its mark
 
 It runs with lock screen lyrics off, with it on (`LSL=1`), and with Artist in the title on too (`LSL=1 TITLE=1`).
 

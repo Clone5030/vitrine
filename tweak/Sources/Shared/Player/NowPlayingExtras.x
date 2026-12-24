@@ -93,10 +93,58 @@ void SGNowPlayingSetRate(double rate) {
     resend(@[], @(rate));
 }
 
+NSNotificationName const SGNowPlayingCoverDidChangeNotification = @"SGNowPlayingCoverDidChange";
+
+// Eight by eight pixels of the picture, as one number.
+static NSString *markOf(CGImageRef image) {
+    uint32_t pixels[64] = {0};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels, 8, 8, 8, 32, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (!context) return @"";
+    CGContextSetInterpolationQuality(context, kCGInterpolationMedium);
+    CGContextDrawImage(context, CGRectMake(0, 0, 8, 8), image);
+    CGContextRelease(context);
+    uint64_t hash = 14695981039346656037ull;
+    for (int i = 0; i < 64; i++) hash = (hash ^ pixels[i]) * 1099511628211ull;
+    return [NSString stringWithFormat:@"%016llx", hash];
+}
+
+UIImage *SGNowPlayingCover(NSString *title, NSString **mark) {
+    static __weak MPMediaItemArtwork *read;
+    static UIImage *cover;
+    static NSString *coverMark;
+    NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
+    MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
+    if (![info[MPMediaItemPropertyTitle] isEqual:title] || ![artwork isKindOfClass:MPMediaItemArtwork.class]) return nil;
+    if (artwork != read) {
+        UIImage *image = [artwork imageWithSize:CGSizeMake(600, 600)];
+        if (!image.CGImage) return nil;
+        read = artwork;
+        cover = image;
+        coverMark = markOf(image.CGImage);
+    }
+    if (mark) *mark = coverMark;
+    return cover;
+}
+
+// Under sg_lock: whether `info` has another artwork or title than the one before it.
+static BOOL coverMoved(NSDictionary *info) {
+    static __weak id last;
+    static NSString *lastTitle;
+    id artwork = info[MPMediaItemPropertyArtwork];
+    NSString *title = info[MPMediaItemPropertyTitle];
+    if (!artwork || (artwork == last && [title isEqual:lastTitle])) return NO;
+    last = artwork;
+    lastTitle = title;
+    return YES;
+}
+
 %hook MPNowPlayingInfoCenter
 - (void)setNowPlayingInfo:(NSDictionary *)info {
     updateCenterClient(self);
     NSMutableDictionary *added = nil;
+    BOOL moved;
     @synchronized (sg_lock) {
         if (info[MPNowPlayingInfoPropertyElapsedPlaybackTime]) {
             sg_elapsed = [info[MPNowPlayingInfoPropertyElapsedPlaybackTime] doubleValue];
@@ -111,14 +159,17 @@ void SGNowPlayingSetRate(double rate) {
             if (!added) added = [NSMutableDictionary dictionary];
             [added addEntriesFromDictionary:sg_extras[owner]];
         }
+        if (added) {
+            NSMutableDictionary *withExtras = [info mutableCopy];
+            [withExtras addEntriesFromDictionary:added];
+            info = withExtras;
+        }
+        moved = coverMoved(info);
     }
-    if (!added) {
-        %orig;
-        return;
-    }
-    NSMutableDictionary *withExtras = [info mutableCopy];
-    [withExtras addEntriesFromDictionary:added];
-    %orig(withExtras);
+    %orig(info);
+    if (moved) dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter postNotificationName:SGNowPlayingCoverDidChangeNotification object:nil];
+    });
 }
 %end
 

@@ -195,7 +195,7 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
         _sampler = [_device newSamplerStateWithDescriptor:sampler];
         if (!_sampler) _problem = @"Could not allocate a sampler.";
     }
-    SGLog(@"shader port: compiled %@, %lu bytes, %lu members, %lu textures", shader.identifier,
+    SGLog(@"shader port: compiled %@, %lu bytes, %lu members, %lu textures", SGShaderPortLogName(shader),
           (unsigned long)_uniforms.length, (unsigned long)_structure.members.count, (unsigned long)_textures.count);
     return self;
 }
@@ -714,6 +714,14 @@ static id<MTLRenderCommandEncoder> beginPass(id<MTLCommandBuffer> command, id<MT
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [encoder endEncoding];
     return YES;
+}
+
+- (NSUInteger)rest {
+    _previous = _state = _nextState = _map = _background = _lyrics = nil;
+    _line = nil;
+    NSUInteger bytes = 0;
+    for (int i = 0; i < 4; i++) bytes += _images[i].allocatedSize;
+    return bytes;
 }
 
 - (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque {

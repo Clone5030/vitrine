@@ -53,6 +53,11 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - saved lyrics asked for under the right names are used whatever the track was listed as;
   - with nothing under the new name, or a request that failed, the lyrics there were stand.
 
+- lyrics found for a track once kept as having none take it off the ones without lyrics;
+- while Spicy Lyrics refuses the key, a walk that asked it saves nothing, and the song is asked for again once the key works;
+- a change of the translation language or of Prefer word-by-word timing drops the kept answers but the user's picks and
+  "no lyrics", starts a walk under way over, and tells the lyrics page of the song playing alone.
+
 - starred words (`LyricsWords.m`), with made-up lines:
   - the lyrics go out as they are, the words come in after them in the lines shown and in the page's text, and
     the other sources are asked in order only until every word is in; the credit and the timing stay;

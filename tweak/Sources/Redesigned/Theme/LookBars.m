@@ -107,12 +107,16 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
     const CGFloat small = 16, gap = 5, aside = 8;
     BOOL stacked = NO;
     CGRect segments[MAX(count, 1u)];
+    // The tabs run from the leading side, the edges below from the left.
+    BOOL rightToLeft = platter.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    NSUInteger leftmost = rightToLeft ? count - 1 : 0, rightmost = rightToLeft ? 0 : count - 1;
     for (NSUInteger i = 0; look.square && i < count; i++) {
-        CGFloat (^edge)(NSUInteger) = ^CGFloat(NSUInteger at) {   // between a tab and the one before it
-            return round((CGRectGetMaxX([theirs[at - 1].superview convertRect:theirs[at - 1].frame toView:platter])
-                          + CGRectGetMinX([theirs[at].superview convertRect:theirs[at].frame toView:platter])) / 2);
+        CGFloat (^edge)(NSUInteger, NSUInteger) = ^CGFloat(NSUInteger a, NSUInteger b) {   // between a tab and the one right of it
+            return round((CGRectGetMaxX([theirs[a].superview convertRect:theirs[a].frame toView:platter])
+                          + CGRectGetMinX([theirs[b].superview convertRect:theirs[b].frame toView:platter])) / 2);
         };
-        CGFloat left = i == 0 ? 3 : edge(i), right = i == count - 1 ? size.width - 3 : edge(i + 1);
+        CGFloat left = i == leftmost ? 3 : edge(rightToLeft ? i + 1 : i - 1, i);
+        CGFloat right = i == rightmost ? size.width - 3 : edge(i, rightToLeft ? i - 1 : i + 1);
         segments[i] = CGRectMake(left, 3, right - left, size.height - 6);
         CGFloat wide = items[i].title.length ? ceil([items[i].title sizeWithAttributes:@{NSFontAttributeName: font}].width) : 0;
         if (small + gap + wide + 2 * aside > right - left) stacked = YES;
@@ -139,7 +143,7 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
         tabs.lines[i].hidden = YES;
         if (look.square) {
             frame = segments[i];
-            tabs.lines[i].hidden = i == 0;
+            tabs.lines[i].hidden = i == leftmost;
             tabs.lines[i].frame = CGRectMake(frame.origin.x - 1, 1, 2, size.height - 2);
             side = small;
             glyph.bounds = CGRectMake(0, 0, side, side);
@@ -166,7 +170,7 @@ void SGRLookDressTabBar(UITabBar *bar, UIView *platter, UITabBarItem *chosen) {
             plate = CGRectMake(glyph.center.x - round / 2, 7, round, round);
         } else if (!circle) {
             // The outer tabs' reaches the plate's end as far as its own rim leaves room.
-            CGFloat left = i == 0 ? 4 : CGRectGetMinX(plate), right = i == count - 1 ? size.width - 4 : CGRectGetMaxX(plate);
+            CGFloat left = i == leftmost ? 4 : CGRectGetMinX(plate), right = i == rightmost ? size.width - 4 : CGRectGetMaxX(plate);
             plate.origin.x = left;
             plate.size.width = right - left;
         }

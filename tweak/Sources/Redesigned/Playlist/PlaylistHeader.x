@@ -230,8 +230,8 @@ static UIImageView *coverImageIn(UIView *cover) {
     return found ?: empty;
 }
 
-// Spotify's cover square on a 402pt page (trees/clean/playlist/01.txt): 243pt, 68pt down, 80pt in from the sides.
-static const CGFloat kSquareTop = 68, kSquareInset = 80;
+// Spotify's cover square on a 402pt page (trees/clean/playlist/01.txt): 243pt (SGRSquareCoverSide), 68pt down.
+static const CGFloat kSquareTop = 68;
 // And how it goes as the page is scrolled (simulator, 9.2.4, 2026-12-21: 250pt at rest, 225 at 60pt with alpha 0.75, 187
 // at 150pt with 0.12): the part of its side lost to each point, and where its fade starts and ends.
 static const CGFloat kSquareShrink = 0.42 / 250, kSquareFadeStart = 24, kSquareFadeEnd = 167;
@@ -249,7 +249,7 @@ static void placeDrawn(SGRPlaylistHero *hero, CGFloat scrolled, CGFloat bar) {
     CGFloat cleared = bar > 0 ? kSquareFindClear * MIN(1, pull / bar) : 0;
     scrolled = MAX(0, MIN(kSquareFadeEnd, scrolled));
     CGFloat alpha = MIN(1, (kSquareFadeEnd - scrolled) / (kSquareFadeEnd - kSquareFadeStart));
-    CGFloat side = (width - 2 * kSquareInset) * (1 - scrolled * kSquareShrink) - cleared;
+    CGFloat side = SGRSquareCoverSide(width) * (1 - scrolled * kSquareShrink) - cleared;
     CGRect frame = hero.square ? CGRectMake((width - side) / 2, kSquareTop + pull + cleared, side, side) : CGRectMake(0, -scrolled, width, hero.restHeight + pull);
     // Sized from the scroll alone: the plane goes from collapsed to full height under a page that opened scrolled, and
     // took the picture with it, down over the songs (iPhone, 9.2.10, 2026-12-22).

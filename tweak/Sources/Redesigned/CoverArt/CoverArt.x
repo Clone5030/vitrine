@@ -88,7 +88,8 @@ static UIColor *greenFilm(void) { return [UIColor colorWithRed:0.215 green:0.949
 static void dressSnakeBar(UIViewController *page) {
     UINavigationBar *bar = page.navigationController.navigationBar;
     UIView *view = page.viewIfLoaded;
-    if (!bar || !view.window) return;
+    // Popped, the game is laid out once more after its bar was given back.
+    if (!bar || !view.window || !SGRPageIsOrHolds(page.navigationController.topViewController, page.class)) return;
     UIView *content = SGRChildNamed(bar, @"_UINavigationBarContentView");
     if (!content) return;
     // The bar is above the page and would take the touches meant for the buttons pinned to it.
@@ -114,6 +115,17 @@ static void dressSnakeBar(UIViewController *page) {
             [pinned feedFrom:close];
         }
     }
+}
+
+// Where the stack stays for another page, the bar takes touches and shows its buttons again. A game presented with a stack
+// of its own is still on top of it, and takes the bar along.
+static void undressSnakeBar(UIViewController *page) {
+    UINavigationController *navigation = page.navigationController;
+    if (!navigation || SGRPageIsOrHolds(navigation.topViewController, page.class)) return;
+    navigation.navigationBar.userInteractionEnabled = YES;
+    UIView *content = SGRChildNamed(navigation.navigationBar, @"_UINavigationBarContentView");
+    SGRReveal(SGRBarStackButton(content, YES));
+    SGRReveal(SGRBarStackButton(content, NO));
 }
 
 static void dressSnake(UIViewController *page) {
@@ -166,6 +178,7 @@ static void dressCoverArt(UIView *page) {
     // Again as Spotify builds the screen: the Try again button only exists once the game is lost, and the bar's
     // buttons are laid out after the controller's own pass.
     SGRPassSwiftController(@"PlaylistCuration_CoverArtSnakeImpl", @"SnakeViewController", ^(UIViewController *c) { dressSnake(c); });
+    SGRPassControllerGoing(SGRSwiftClass(@"PlaylistCuration_CoverArtSnakeImpl", @"SnakeViewController"), ^(UIViewController *c) { undressSnakeBar(c); });
     Class code = SGRSwiftClass(@"Scannables_ScannablesImpl", @"ScannablesImageViewController");
     if (code) {
         SGRPassController(code, ^(UIViewController *c) { dressCode(c); });

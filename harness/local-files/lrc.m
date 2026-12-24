@@ -89,7 +89,10 @@ int main(void) {
     @autoreleasepool {
         NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
         [NSFileManager.defaultManager removeItemAtPath:[documents stringByAppendingPathComponent:@"Vitrine/Lyrics"] error:nil];
-        [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyImportedLRCLinks];
+        // A link from a settings file made by hand, to a file outside the folder, is no link.
+        NSString *crafted = @"spotify:local:A:B:C:1";
+        [NSUserDefaults.standardUserDefaults setObject:@{crafted: @"../outside.lrc"} forKey:SGKeyImportedLRCLinks];
+        CHECK(!SGImportedLRCLinkedTo(crafted) && !SGDeleteImportedLRC(@"..") && !SGDeleteImportedLRC(@"../outside.lrc"));
         sg_order = @[@"lrclib"];
         sg_refetched = [NSMutableArray array];
         [NSNotificationCenter.defaultCenter addObserverForName:SGImportedLRCDidChangeNotification object:nil queue:nil
@@ -143,7 +146,7 @@ int main(void) {
 
         CHECK(delete(plain));
         CHECK(!SGImportedLRCLinkedTo(other) && !SGImportedLRCFor(other, nil, nil));
-        CHECK(![[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyImportedLRCLinks] count]);
+        CHECK([[NSUserDefaults.standardUserDefaults dictionaryForKey:SGKeyImportedLRCLinks].allKeys isEqual:@[crafted]]);
 
         NSString *utf16 = import(fileNamed(@"wide.lrc", [@"[ti:Wide]\n[00:02.00]wide" dataUsingEncoding:NSUTF16StringEncoding]), nil, &error);
         NSString *kept = [NSString stringWithContentsOfFile:[documents stringByAppendingPathComponent:[@"Vitrine/Lyrics" stringByAppendingPathComponent:utf16]]

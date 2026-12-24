@@ -40,6 +40,10 @@ named after it, and `Fonts` with a folder for each family. They can be inside on
 seconds and then says how many shaders it added for each place. A shader it cannot use is counted and the rest are kept.
 Importing the same pack again replaces its shaders. Nothing has to be built into the IPA.
 
+Clover reads the imported files in the background when Spotify starts. With a large pack, a picked shader comes on a
+moment later. A shader that stops with a GPU error is tried once more, and after a second error the picker shows it as
+broken until **Rescan library** or a restart.
+
 While Clover has a Lock Screen pick, it sets Vitrine's own Lock Screen artwork to Off, and puts the old choice back
 when the pick is turned off.
 

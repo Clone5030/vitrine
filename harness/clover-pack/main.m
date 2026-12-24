@@ -4,7 +4,8 @@
 #import "Core/SGCore.h"
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
-NSString *SGString(NSString *key) { return nil; }
+static NSString *picked;
+NSString *SGString(NSString *key) { return picked; }
 void SGPrefsChanged(void) {}
 char *clover_msl(const char *wgsl, char **error) { return NULL; }
 void clover_free(char *p) {}
@@ -16,6 +17,20 @@ static void check(BOOL ok, NSString *what) {
 }
 
 static NSData *zip(NSString *name) { return [NSData dataWithContentsOfFile:[@"build/packs/" stringByAppendingPathComponent:name]]; }
+
+static void waitFor(BOOL (^done)(void)) {
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:60];
+    while (!done() && end.timeIntervalSinceNow > 0)
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+}
+static void reload(void) {
+    __block BOOL read = NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        SGShaderPortReloadLibraryFromWorker();
+        dispatch_async(dispatch_get_main_queue(), ^{ read = YES; });
+    });
+    waitFor(^{ return read; });
+}
 
 static NSUInteger imported(void) {
     NSUInteger n = 0;
@@ -29,12 +44,12 @@ static SGPortShader *find(NSString *identifier) {
 static void empty(void) {
     for (NSString *item in [NSFileManager.defaultManager contentsOfDirectoryAtPath:SGShaderPortImportDir() error:nil])
         [NSFileManager.defaultManager removeItemAtPath:[SGShaderPortImportDir() stringByAppendingPathComponent:item] error:nil];
-    SGShaderPortReloadLibrary();
+    reload();
 }
 static CloverPack *import(NSString *name, NSString **problem) {
     *problem = nil;
     CloverPack *pack = CloverInstallPack(zip(name), problem);
-    SGShaderPortReloadLibrary();
+    reload();
     return pack;
 }
 
@@ -51,7 +66,7 @@ int main(int argc, char **argv) { @autoreleasepool {
         CloverPack *pack = CloverIsPack(data) ? CloverInstallPack(data, &problem) : nil;
         double wrote = -start.timeIntervalSinceNow;
         start = NSDate.date;
-        SGShaderPortReloadLibrary();
+        reload();
         NSUInteger bad = 0;
         for (SGPortShader *s in SGShaderPortLibrary()) bad += s.problem != nil;
         printf("player %lu, lyrics %lu, lock screen %lu, not imported %lu, in the library %lu, with a problem %lu; %.2f s, read again %.2f s\n%s\n",
@@ -60,6 +75,24 @@ int main(int argc, char **argv) { @autoreleasepool {
         [NSFileManager.defaultManager removeItemAtPath:home error:nil];
         return !pack;
     }
+
+    CloverInstallPack(zip(@"whole.zip"), &problem);
+    NSURL *slider = [NSURL fileURLWithPath:[SGShaderPortImportDir() stringByAppendingPathComponent:@"Player/slider.json"]];
+    [NSFileManager.defaultManager createDirectoryAtURL:slider.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"{\"msl\":\"vertex x fragment y\",\"params\":[{\"id\":\"size\",\"type\":\"float\",\"min\":0,\"max\":1,\"default\":0.5}]}"
+        writeToURL:slider atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"spotifyglass.shaderport.param.0.slider.size": @.25}];
+    __block NSUInteger changes = 0;
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) { changes += NSThread.isMainThread && !note.object; }];
+    picked = @"slider";
+    SGShaderPortPreloadLibrary();
+    check(!SGShaderPortPick(SGShaderPortSpotPlayer) && !SGShaderPortLibrary().count, @"at launch the pick waits and main reads no files");
+    waitFor(^{ return (BOOL)(changes > 0); });
+    check(changes == 1 && SGShaderPortPick(SGShaderPortSpotPlayer) && imported() == 6, @"the pick is there when the files were read, once");
+    check(SGShaderPortPick(SGShaderPortSpotPlayer).params.firstObject.value == .25f, @"with the saved value of its slider");
+    [NSNotificationCenter.defaultCenter removeObserver:token];
+    picked = nil;
 
     for (NSString *name in @[@"whole.zip", @"stored.zip"]) {
         empty();

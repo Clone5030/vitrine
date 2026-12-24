@@ -48,13 +48,35 @@ static UIImage *whitened(UIImage *logo) {
     }];
 }
 
+// The picture's pixels, 4 bytes each with the alpha last.
+static NSData *pixelsOf(CGImageRef picture) {
+    size_t width = CGImageGetWidth(picture), height = CGImageGetHeight(picture);
+    NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    CGContextDrawImage(context, CGRectMake(0, 0, width, height), picture);
+    CGContextRelease(context);
+    return pixels;
+}
+
+// Takes the image and not its CGImage, which goes with it.
+static BOOL seeThrough(UIImage *logo) {
+    if (!logo.CGImage) return NO;
+    NSData *pixels = pixelsOf(logo.CGImage);
+    const uint8_t *bytes = pixels.bytes;
+    for (NSUInteger i = 3; i < pixels.length; i += 4) if (bytes[i] <= kAlphaFloor) return YES;
+    return NO;
+}
+
 void SGRLoadLogo(NSString *itemID, void (^done)(UIImage *logo)) {
     NSURL *url = logoURL(itemID);
     BOOL white = isWhite(itemID);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         UIImage *logo = [UIImage imageWithContentsOfFile:url.path];
-        // The white one is drawn just now, so it is decoded already.
-        logo = white && logo ? whitened(logo) : [logo imageByPreparingForDisplay];
+        // The white one is drawn just now, so it is decoded already. A picture with no background taken off has no shape
+        // to draw: it would be a white block.
+        logo = white && seeThrough(logo) ? whitened(logo) : [logo imageByPreparingForDisplay];
         dispatch_async(dispatch_get_main_queue(), ^{ done(logo); });
     });
 }
@@ -91,12 +113,7 @@ static CGImageRef cutOut(CGImageRef picture) {
 // The bounds of what is not transparent; the whole picture when nothing is drawn. `picture` is not retained.
 static CGImageRef cropToDrawn(CGImageRef picture) {
     size_t width = CGImageGetWidth(picture), height = CGImageGetHeight(picture);
-    NSMutableData *pixels = [NSMutableData dataWithLength:width * height * 4];
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGColorSpaceRelease(space);
-    CGContextDrawImage(context, CGRectMake(0, 0, width, height), picture);
-    CGContextRelease(context);
+    NSData *pixels = pixelsOf(picture);
     const uint8_t *bytes = pixels.bytes;
     size_t left = width, right = 0, top = height, bottom = 0;
     for (size_t y = 0; y < height; y++) {
@@ -131,7 +148,7 @@ UIMenu *SGRLogoMenu(NSString *itemID, void (^changed)(void)) {
             changed();
         }];
         whiten.state = white ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [actions addObject:whiten];
+        if (seeThrough([UIImage imageWithContentsOfFile:logoURL(itemID).path])) [actions addObject:whiten];
         UIAction *remove = [UIAction actionWithTitle:@"Remove logo" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(UIAction *action) {
             SGRRemovePhoto(logoURL(itemID));
             setWhite(itemID, NO);

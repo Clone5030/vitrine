@@ -747,9 +747,16 @@ static UIWindow *giveKeyBack(UIWindowScene *scene, UIWindow *from) {
     return nil;
 }
 
+static UIWindowScene *appScene(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class]) return (UIWindowScene *)scene;
+    }
+    return nil;
+}
+
 void SGRPlayerShowLandscape(BOOL show) {
-    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
-    if (![scene isKindOfClass:UIWindowScene.class]) return;
+    UIWindowScene *scene = sg_window ? sg_window.windowScene : appScene();
+    if (!scene) return;
     if (show && !sg_window) {
         answerForOrientations();
         sg_window = [[SGRLandscapeWindow alloc] initWithWindowScene:scene];
@@ -818,8 +825,7 @@ static BOOL onItsSide(void) {
     UIDeviceOrientation orientation = UIDevice.currentDevice.orientation;
     if (UIDeviceOrientationIsLandscape(orientation)) return YES;
     if (!SGRAppTurns() || orientation == UIDeviceOrientationPortrait) return NO;
-    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
-    return [scene isKindOfClass:UIWindowScene.class] && UIInterfaceOrientationIsLandscape(scene.interfaceOrientation);
+    return UIInterfaceOrientationIsLandscape(appScene().interfaceOrientation);
 }
 
 // The screen goes with what it has no place for, and comes on a phone already on its side once the player is open and

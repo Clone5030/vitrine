@@ -12,7 +12,7 @@
 @implementation SGShaderPortFeed
 @end
 
-static NSArray<SGPortShader *> *sg_library;
+static NSArray<SGPortShader *> *sg_library; // main thread only, nil until the files were read
 static atomic_ulong sg_imports;
 NSUInteger SGShaderPortImports(void) { return atomic_load(&sg_imports); }
 NSNotificationName const SGShaderPortDidChangeNotification = @"SGShaderPortDidChange";
@@ -54,7 +54,7 @@ NSString *SGShaderPortImportDir(void) {
     });
     NSError *error = nil;
     if (![NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:&error])
-        SGLog(@"shader port: cannot create import folder: %@", error);
+        SGLog(@"shader port: cannot create import folder: %@ %ld", error.domain, (long)error.code);
     return dir;
 }
 
@@ -237,8 +237,6 @@ SGPortShader *SGShaderPortRead(NSURL *url, SGShaderPortSpot folderSpot) {
     }
     for (SGPortShaderParam *p in shader.params) {
         p.preference = [NSString stringWithFormat:@"spotifyglass.shaderport.param.%ld.%@.%@", (long)shader.spot, shader.identifier, p.identifier];
-        NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:p.preference];
-        if ([saved isKindOfClass:NSNumber.class]) p.value = fminf(p.maximum, fmaxf(p.minimum, saved.floatValue));
     }
 
     // A shader with no entry point is kept but marked, so the picker can say why it will not run.
@@ -286,11 +284,19 @@ static SGPortShader *lyricsCard(void) {
     return card;
 }
 
+NSString *SGShaderPortLogName(SGPortShader *shader) {
+    return [shader.identifier hasPrefix:@"builtin:"] ? shader.identifier : @"an imported shader";
+}
+
+NSString *SGShaderPortLogProblem(NSString *problem) {
+    return [problem hasPrefix:@"Cannot decode "] ? @"one of its images cannot be decoded" : problem;
+}
+
 static NSArray<NSURL *> *contents(NSURL *folder) {
     NSError *error = nil;
     NSArray *items = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil
         options:NSDirectoryEnumerationSkipsHiddenFiles error:&error];
-    if (!items) SGLog(@"shader port: cannot scan %@: %@", folder.lastPathComponent, error);
+    if (!items) SGLog(@"shader port: cannot scan a shader folder: %@ %ld", error.domain, (long)error.code);
     return items;
 }
 
@@ -326,26 +332,36 @@ static NSArray<SGPortShader *> *scan(void) {
                     prism(SGShaderPortSpotLyrics), prism(SGShaderPortSpotLockScreen), lyricsCard()] arrayByAddingObjectsFromArray:library];
 }
 
-void SGShaderPortReloadLibrary(void) {
-    sg_library = scan();
-    atomic_fetch_add(&sg_imports, 1);
-    SGShaderPortChanged();
+// A slider can move while the files are read, so the saved values are taken when the library changes.
+static void takeSavedValues(NSArray<SGPortShader *> *library) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    for (SGPortShader *shader in library) for (SGPortShaderParam *p in shader.params) {
+        NSNumber *saved = [defaults objectForKey:p.preference];
+        if ([saved isKindOfClass:NSNumber.class]) p.value = fminf(p.maximum, fmaxf(p.minimum, saved.floatValue));
+    }
 }
 
 void SGShaderPortReloadLibraryFromWorker(void) {
-    NSArray<SGPortShader *> *library = scan();
-    dispatch_sync(dispatch_get_main_queue(), ^{
-        sg_library = library;
-        atomic_fetch_add(&sg_imports, 1);
-        SGShaderPortChanged();
-    });
+    // One reading at a time, so an older one cannot replace a newer one.
+    static dispatch_queue_t reading;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ reading = dispatch_queue_create("shaders.library", DISPATCH_QUEUE_SERIAL); });
+    dispatch_sync(reading, ^{ @autoreleasepool {
+        NSArray<SGPortShader *> *library = scan();
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            takeSavedValues(library);
+            sg_library = library;
+            atomic_fetch_add(&sg_imports, 1);
+            SGShaderPortChanged();
+        });
+    }});
 }
 
 void SGShaderPortPreloadLibrary(void) {
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSArray<SGPortShader *> *library = scan();
-        dispatch_async(dispatch_get_main_queue(), ^{ if (!sg_library) sg_library = library; });
-    });
+    static BOOL started;
+    if (started || sg_library) return;
+    started = YES;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ SGShaderPortReloadLibraryFromWorker(); });
 }
 
 NSString *SGShaderPortFileName(SGPortShader *shader, NSString *original) {
@@ -361,7 +377,7 @@ NSArray<NSURL *> *SGShaderPortFontFolders(void) {
 }
 
 NSArray<SGPortShader *> *SGShaderPortLibrary(void) {
-    if (!sg_library) sg_library = scan();
+    SGShaderPortPreloadLibrary();
     return sg_library ?: @[];
 }
 
@@ -398,6 +414,7 @@ NSString *SGShaderPortPickName(SGShaderPortSpot spot) {
     if ([picked isEqualToString:@"off"]) return @"Off";
     for (SGPortShader *shader in SGShaderPortLibrary())
         if (shader.spot == spot && [shader.identifier isEqualToString:picked]) return shader.name;
+    if (!sg_library) return @"";
     return [picked stringByAppendingString:@" (missing)"];
 }
 

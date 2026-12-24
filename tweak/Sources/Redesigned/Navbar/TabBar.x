@@ -1852,6 +1852,7 @@ static BOOL sg_itemsLaidOut;
     sg_passBar = outer;
     sg_itemsLaidOut = outerLaidOut;
     SGRHoldHomeForModSettings(bar);
+    SGRExpandInWideWindow(bar);
     syncBar(bar);
     SGRLogTabBarRow(bar);
 }

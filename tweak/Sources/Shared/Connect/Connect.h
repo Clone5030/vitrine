@@ -35,8 +35,6 @@ BOOL SGMDNSIsConnectReply(const uint8_t *packet, size_t length, uint16_t queryID
 void SGConnectSetReceiver(NSString *name, NSArray<NSData *> *addresses);
 // Every receiver's addresses, from any thread.
 NSArray<NSData *> *SGConnectReceiverAddresses(void);
-// The address's IP as text, for the log.
-NSString *SGConnectAddressText(const struct sockaddr *address);
 
 // Starts a relay round for this query sent on `socket` (Spotify's), unless one for the same socket and
 // bytes is running or four are. Returns NO when the socket is not one a round can answer: not UDP,

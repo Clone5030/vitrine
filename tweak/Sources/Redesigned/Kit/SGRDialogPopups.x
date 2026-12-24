@@ -169,6 +169,8 @@ static const NSUInteger kMaxPolls = 25;
 @interface SGRDialogTake : NSObject
 @property (nonatomic, weak) UIWindow *window;
 @property (nonatomic, weak) UIViewController *presenter;
+// The dialog that was answered, or given up and shown as Spotify's: never taken again while it is in the window.
+@property (nonatomic, weak) UIView *over;
 @property (nonatomic, copy) NSString *signature;
 @property (nonatomic) NSUInteger polls;
 @property (nonatomic) BOOL presented, done;
@@ -256,11 +258,10 @@ static UIViewController *appPresenter(UIWindow *except) {
     return top;
 }
 
-// The window shown again and let go.
+// The window shown again.
 static void showWindow(UIWindow *window) {
     window.alpha = 1;
     window.accessibilityElementsHidden = NO;
-    objc_setAssociatedObject(window, &kTakeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static UIView *dialogIn(UIWindow *window);
@@ -278,11 +279,11 @@ static void restoreAfter(SGRDialogTake *take, NSUInteger tries) {
         if (!window || objc_getAssociatedObject(window, &kTakeKey) != take) return;
         if (window.hidden || !dialogIn(window)) {
             showWindow(window);
+            objc_setAssociatedObject(window, &kTakeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         } else if (tries + 1 < kRestoreTries) {
             restoreAfter(take, tries + 1);
         } else {
             SGLog(@"redesign dialogs: Spotify left its dialog up, its window kept unseen");
-            objc_setAssociatedObject(window, &kTakeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     });
 }
@@ -316,6 +317,7 @@ static BOOL presentNotification(SGRDialogTake *take, NSDictionary *read) {
         UIAlertAction *action = [UIAlertAction actionWithTitle:entry[@"title"] style:style handler:^(UIAlertAction *picked) {
             // Spotify's own button, so what Spotify attached to it runs and Spotify takes its own window down.
             UIView *spotify = weakButton;
+            take.over = dialogIn(take.window);
             if (spotify.window) SGRActivate(spotify);
             restoreLater(take);
         }];
@@ -338,6 +340,7 @@ static void giveUp(SGRDialogTake *take) {
     UIWindow *window = take.window;
     take.done = YES;
     if (!window) return;
+    take.over = dialogIn(window);
     showWindow(window);
     SGLog(@"redesign dialogs: a pop-up could not be shown as a notification, left as Spotify's");
     dressWindow(window);
@@ -437,13 +440,9 @@ static BOOL dialogWindow(UIWindow *window) {
     return ![name hasPrefix:@"UI"] && ![name hasPrefix:@"_UI"] && ![name hasPrefix:@"SG"];
 }
 
+// The view hostOf knows, not its host: the host can change as Spotify lays the dialog out.
 static UIView *dialogIn(UIWindow *window) {
-    __block UIView *host = nil;
-    SGFirstView(window, ^BOOL(UIView *view) {
-        if (view.accessibilityIdentifier.length) host = hostOf(view);
-        return host != nil;
-    });
-    return host;
+    return SGFirstView(window, ^BOOL(UIView *view) { return view.accessibilityIdentifier.length && hostOf(view); });
 }
 
 // While a taken dialog is up: once its window is hidden or holds it no more, Spotify took it down.
@@ -462,10 +461,10 @@ static void lookForDialog(UIWindow *window) {
     if (!dialogWindow(window)) return;
     SGRDialogTake *current = objc_getAssociatedObject(window, &kTakeKey);
     if (current && !current.done) return;
-    UIView *host = dialogIn(window);
-    if (!host) return;
+    UIView *dialog = dialogIn(window);
+    if (!dialog || dialog == current.over) return;
     if (takeOver(window)) watchGone(window);
-    else dressLater(host);
+    else dressLater(hostOf(dialog));
 }
 
 // Shown: looked through now and as Spotify fills it in.
@@ -486,7 +485,11 @@ static void lookSoon(UIWindow *window) {
     %orig;
     UIWindow *window = (UIWindow *)self;
     if (!hidden) lookSoon(window);
-    else if (objc_getAssociatedObject(window, &kTakeKey)) abandon(window);
+    else {
+        SGRDialogTake *take = objc_getAssociatedObject(window, &kTakeKey);
+        if (take) abandon(window);
+        take.over = nil;   // shown again, the same dialog asks again
+    }
 }
 
 - (void)makeKeyAndVisible {

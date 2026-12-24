@@ -46,6 +46,7 @@ static State *sg_state;
 static id<SGPlayerStateObserver> sg_observer;
 static uint64_t sg_epoch = 1;
 static BOOL sg_matches;            // whether the file is the song Spotify plays
+static BOOL sg_seeks;              // the user seeks during each try
 static atomic_int sg_anchors;      // tries to anchor
 
 BOOL SGHidden(NSString *key) { return YES; }
@@ -61,6 +62,7 @@ BOOL SGLosslessPlaying(void) { return NO; }
 NSDictionary *SGLosslessAnchor(NSString *path, double hint, NSString **error) {
     atomic_fetch_add(&sg_anchors, 1);
     if (sg_matches) return @{@"file_seconds": @0};
+    if (sg_seeks) sg_epoch++;
     *error = @"no match (0.100)";
     return nil;
 }
@@ -143,6 +145,18 @@ static void checkFiles(NSString *fixtures) {
     sg_epoch++;
     spin(3);
     CHECK(lowersFor(other), "matched after a seek: lowered again");
+
+    // Tries cut short by the user's seeks say nothing about the file.
+    SPTPlayerTrack *seeked = track(@"alac", 12);
+    sg_matches = NO;
+    sg_seeks = YES;
+    atomic_store(&sg_anchors, 0);
+    sg_state.track = seeked;
+    lowersFor(track(@"nothing", 12));
+    for (int i = 0; i < 30 && atomic_load(&sg_anchors) < 3; i++) spin(0.5);
+    spin(0.5);
+    sg_seeks = NO;
+    CHECK(atomic_load(&sg_anchors) >= 3 && lowersFor(seeked), "after %d tries cut short by seeks: the file still counts", atomic_load(&sg_anchors));
 }
 
 int main(int argc, const char *argv[]) {

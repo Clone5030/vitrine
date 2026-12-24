@@ -201,7 +201,8 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
     // Plain text has no line being sung: the note, as for a track with no lyrics.
     if (lines && SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) lines = nil;
     if (lines && SGFlag(SGKeyLiveActivityTranslation, NO)) SGLyricsSyncSavedTranslationOnce(trackID, lines);
-    *none = !lines && [sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID);
+    // What has no track ID, an episode, is never looked up.
+    *none = !lines && (!trackID || ([sg_lookEnded containsObject:trackID] && !SGKaraokeLooking(trackID)));
     NSInteger position = SGKaraokePositionMs();
     BOOL known = position >= 0;
     if (known && !SGPlayerState().isPaused) position += kRenderLeadMs;
@@ -233,7 +234,8 @@ static NSString *lyricsLine(NSString *trackID, NSString **next, NSString **trans
 // before Spotify hands over the new artwork, so it is read only once the now playing title is the
 // track's (as Shared/LockScreenLyrics/LyricsArtwork.x does); until then the last track's stays. Spotify
 // hands over a placeholder first and the cover after it, a new artwork object each time, so a new
-// object for the same track is read again.
+// object for the same track is read again. What has no track ID, an episode, goes by its URI, and shows
+// no cover until its own is in.
 static NSString *sg_artTrack, *sg_tint, *sg_accent;
 static NSData *sg_cover;
 static __weak id sg_artObject;
@@ -283,12 +285,22 @@ static NSString *accentOf(double red, double green, double blue) {
             (int)(blue + (255 - blue) * white)];
 }
 
-static void readArtwork(SPTPlayerState *state, NSString *trackID) {
-    if (!trackID) return;
+// What the cover of the track playing is kept under.
+static NSString *artKey(SPTPlayerState *state) {
+    return SGKaraokePlayingTrack() ?: uriOf(state.track);
+}
+
+static void readArtwork(SPTPlayerState *state) {
+    NSString *key = artKey(state);
+    if (!SGKaraokePlayingTrack() && ![key isEqualToString:sg_artTrack]) {
+        sg_artTrack = sg_tint = sg_accent = nil;
+        sg_cover = nil;
+    }
+    if (!key) return;
     NSDictionary *info = MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo;
     if (![info[MPMediaItemPropertyTitle] isEqual:state.track.trackTitle]) return;
     MPMediaItemArtwork *artwork = info[MPMediaItemPropertyArtwork];
-    if ([trackID isEqualToString:sg_artTrack] && artwork == sg_artObject) return;
+    if ([key isEqualToString:sg_artTrack] && artwork == sg_artObject) return;
     sg_artObject = artwork;
     UIImage *image = [artwork isKindOfClass:MPMediaItemArtwork.class] ? [artwork imageWithSize:CGSizeMake(64, 64)] : nil;
     if (!image.CGImage) return;
@@ -300,12 +312,12 @@ static void readArtwork(SPTPlayerState *state, NSString *trackID) {
     CGContextSetInterpolationQuality(context, kCGInterpolationMedium);
     CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), image.CGImage);
     CGContextRelease(context);
-    sg_artTrack = trackID;
+    sg_artTrack = key;
     sg_tint = tintOf(pixel[0], pixel[1], pixel[2]);
     sg_accent = accentOf(pixel[0], pixel[1], pixel[2]);
     sg_cover = coverJPEG(image.CGImage);
     static int logged;
-    if (logged++ < 6) SGLog(@"live activity: cover of %@, %lu bytes", trackID, (unsigned long)sg_cover.length);
+    if (logged++ < 6) SGLog(@"live activity: cover of %@, %lu bytes", key, (unsigned long)sg_cover.length);
 }
 
 // The repeat mode and the URIs of the tracks up next that the queue and panel views show, as one string; @"" in the
@@ -318,11 +330,11 @@ static NSString *queueMark(SPTPlayerState *state) {
 }
 
 // Whether the cover is still to be read for the track playing: looked for each kLooseTick, for kStartRetry at most a
-// track, so a track whose cover never comes (no artwork, no track ID) does not keep waking the phone.
+// track, so a track whose cover never comes (no artwork, no URI) does not keep waking the phone.
 static BOOL awaitingCover(void) {
     static NSString *track;
     static CFAbsoluteTime since;
-    NSString *playing = SGKaraokePlayingTrack();
+    NSString *playing = artKey([(id<SPTPlayer>)SGKaraokePlayer() state]);
     if (playing == sg_artTrack || [playing isEqualToString:sg_artTrack]) return NO;
     if (!(playing == track || [playing isEqualToString:track])) {
         track = playing;
@@ -404,7 +416,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger textSize = view == SGLiveActivityLyrics ? SGInt(SGKeyLiveActivityTextSize, SGLiveActivityTextMedium) : SGLiveActivityTextMedium;
     NSInteger alignment = SGInt(SGKeyLiveActivityAlignment, SGLiveActivityAlignCenter);
     NSInteger withoutLyrics = SGInt(SGKeyLiveActivityWithoutLyrics, SGLiveActivityWithoutLyricsNote);
-    readArtwork(state, trackID);
+    readArtwork(state);
     NSString *tint = sg_tint;
     // Artwork off: no cover anywhere, the Dynamic Island's note in its place; the color is still the cover's.
     NSData *cover = SGEnabled(SGKeyLiveActivityArtwork) ? sg_cover : nil;

@@ -29,6 +29,9 @@ UIControl *SGRContextMenuPlayControl(UIView *root);
 BOOL SGRContextMenuPlayEnabled(UIControl *control, UIView *root);
 SGRSheetRow *SGRContextMenuReadRow(UITableView *table, NSIndexPath *path);
 SGRSheetRow *SGRContextMenuReadDJRow(UITableView *table, NSIndexPath *path);
+// Where a row read earlier is in its table now, by its title and identifier: Spotify can change the rows while the menu
+// is up. Nil when it is gone, or when several rows elsewhere in the table match.
+NSIndexPath *SGRContextMenuFindRow(UITableView *table, SGRSheetRow *row);
 
 UIImage *SGRContextMenuGlyph(UIView *root, NSString *title);
 

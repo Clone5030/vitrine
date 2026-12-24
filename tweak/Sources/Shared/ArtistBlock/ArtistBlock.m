@@ -26,7 +26,17 @@ BOOL SGSkipRunTakes(SGSkipRun *run, BOOL blocked, CFTimeInterval now) {
 }
 
 static NSArray<NSDictionary *> *listAt(NSString *key) {
-    return SGArray(key) ?: @[];
+    NSArray *list = SGArray(key) ?: @[];
+    // An entry of another shape, from a settings file made by hand, is left out. Asked for each track: the list as it is
+    // when all fit.
+    NSIndexSet *fit = [list indexesOfObjectsPassingTest:^BOOL(id item, NSUInteger i, BOOL *stop) {
+        if (![item isKindOfClass:NSDictionary.class] || ![item[SGArtistURI] isKindOfClass:NSString.class]) return NO;
+        for (NSString *field in @[SGArtistName, SGSongArtist, SGSongISRC]) {
+            if (item[field] && ![item[field] isKindOfClass:NSString.class]) return NO;
+        }
+        return YES;
+    }];
+    return fit.count == list.count ? list : [list objectsAtIndexes:fit];
 }
 
 static BOOL listed(NSString *key, NSString *uri) {

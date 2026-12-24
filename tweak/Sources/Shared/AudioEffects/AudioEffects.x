@@ -30,6 +30,7 @@
 #import <os/lock.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "AudioEffects.h"
 #import "AudioEffectsApply.h"
@@ -321,12 +322,17 @@ static NSString *effectName(NSString *effect) {
     return names[effect] ?: effect;
 }
 
-static void setError(NSString *effect, NSString *message) {
+// `logged` is what the log says instead of a message that names a file of the user's: the log can be shared.
+static void setErrorLogged(NSString *effect, NSString *message, NSString *logged) {
     os_unfair_lock_lock(&sg_errorLock);
     if (!sg_errors) sg_errors = [NSMutableDictionary dictionary];
     sg_errors[effect] = message;
     os_unfair_lock_unlock(&sg_errorLock);
-    if (message) SGLog(@"dsp: %@ did not take: %@", effectName(effect), message);
+    if (message) SGLog(@"dsp: %@ did not take: %@", effectName(effect), logged);
+}
+
+static void setError(NSString *effect, NSString *message) {
+    setErrorLogged(effect, message, message);
 }
 
 NSString *SGDSPError(NSString *switchKey) {
@@ -363,8 +369,8 @@ static NSString *libraryFile(SGDSPFileKind kind, NSString *nameKey, NSString *ef
         return nil;
     }
     NSString *path = [SGDSPLibraryDirectory(kind) stringByAppendingPathComponent:name.lastPathComponent];
-    if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
-        setError(effect, [NSString stringWithFormat:SGL(@"%@ is not in the library any more"), name]);
+    if (!SGIsFileName(name.lastPathComponent) || ![NSFileManager.defaultManager fileExistsAtPath:path]) {
+        setErrorLogged(effect, [NSString stringWithFormat:SGL(@"%@ is not in the library any more"), name], @"its file is not in the library any more");
         return nil;
     }
     return path;
@@ -431,8 +437,8 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         }
         CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
         ok = SGDSPEngineSetConvolver(engine, on, path.fileSystemRepresentation, (int)SGDSPNumber(SGKeyDSPConvolverMode), error, sizeof error);
-        what = [NSString stringWithFormat:@"convolver %@%@%@", onOff(on), on ? @", " : @"", on ? [NSString stringWithFormat:@"%@ (%@) read in %.0f ms",
-                path.lastPathComponent, choice(SGDSPConvolverModeNames(), SGKeyDSPConvolverMode), (CFAbsoluteTimeGetCurrent() - start) * 1000] : @""];
+        what = [NSString stringWithFormat:@"convolver %@%@%@", onOff(on), on ? @", " : @"", on ? [NSString stringWithFormat:@"%@, read in %.0f ms",
+                choice(SGDSPConvolverModeNames(), SGKeyDSPConvolverMode), (CFAbsoluteTimeGetCurrent() - start) * 1000] : @""];
     } else if ([effect isEqualToString:SGKeyDSPDDC]) {
         NSString *path = libraryFile(SGDSPFileDDC, SGKeyDSPDDCFile, effect, on);
         if (on && !path) {
@@ -441,7 +447,7 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         }
         NSData *text = on ? textFile(path) : nil;
         ok = SGDSPEngineSetDDC(engine, on, text.bytes, error, sizeof error);
-        what = [NSString stringWithFormat:@"DDC %@%@%@", onOff(on), on ? @", " : @"", on ? path.lastPathComponent : @""];
+        what = [NSString stringWithFormat:@"DDC %@", onOff(on)];
     } else if ([effect isEqualToString:SGKeyDSPLiveprog]) {
         NSString *path = libraryFile(SGDSPFileLiveprog, SGKeyDSPLiveprogFile, effect, on);
         if (on && !path) {
@@ -451,8 +457,8 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         NSData *script = on ? textFile(path) : nil;
         CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
         ok = SGDSPEngineSetLiveprog(engine, on, script.bytes, error, sizeof error);
-        what = [NSString stringWithFormat:@"Liveprog %@%@%@", onOff(on), on ? @", " : @"", on ? [NSString stringWithFormat:@"%@ compiled in %.0f ms",
-                path.lastPathComponent, (CFAbsoluteTimeGetCurrent() - start) * 1000] : @""];
+        what = [NSString stringWithFormat:@"Liveprog %@%@%@", onOff(on), on ? @", " : @"", on ? [NSString stringWithFormat:@"compiled in %.0f ms",
+                (CFAbsoluteTimeGetCurrent() - start) * 1000] : @""];
     } else if ([effect isEqualToString:SGKeyDSPReverb]) {
         float amount = (float)SGDSPNumber(SGKeyDSPReverbAmount);
         SGDSPEngineSetReverb(engine, on && amount > 0, (int)SGDSPNumber(SGKeyDSPReverbPreset), amount);
@@ -598,6 +604,8 @@ static BOOL applyMaster(void) {
         everything = YES;
     } else if (SGDSPEngineSampleRate(engine) != rate) {
         SGDSPEngineSetSampleRate(engine, rate);
+        // An effect that broke at the old rate gets another try at this one.
+        [sg_broken removeAllObjects];
         SGLog(@"dsp: the engine follows the output to %.0f Hz", rate);
         everything = YES;
     }

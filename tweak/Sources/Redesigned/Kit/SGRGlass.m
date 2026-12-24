@@ -330,7 +330,12 @@ UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void 
 void SGRShowGlass(UIView *shape, BOOL shown) {
     if ([shape isKindOfClass:UIVisualEffectView.class]) {
         UIVisualEffectView *glass = (UIVisualEffectView *)shape;
-        if ((glass.effect != nil) != shown) glass.effect = shown ? SGGlassEffect() : nil;
+        // The pane comes back in the material it had.
+        static char kEffectKey;
+        if (!shown && glass.effect) {
+            objc_setAssociatedObject(glass, &kEffectKey, glass.effect, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            glass.effect = nil;
+        } else if (shown && !glass.effect) glass.effect = objc_getAssociatedObject(glass, &kEffectKey) ?: SGGlassEffect();
         // A blur comes and goes by its effect, which leaves its content on screen: its dimming goes with it, or a dark
         // shape stays where the glass was.
         for (UIView *view in glass.contentView.subviews) {

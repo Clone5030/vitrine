@@ -33,6 +33,8 @@ __attribute__((constructor)) static void underneath(void) {
 
 static NSDictionary *sg_artwork;
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title) { sg_artwork = extras; }
+NSNotificationName const SGNowPlayingCoverDidChangeNotification = @"SGNowPlayingCoverDidChange";
+UIImage *SGNowPlayingCover(NSString *title, NSString **mark) { return nil; }   // no song here has a cover
 
 #pragma mark - the player
 
@@ -165,6 +167,7 @@ void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track) {
 // The sources are sure of "none" for the song named so, and could not say for any other.
 id SGLyricsKeptAnswer(NSString *track) { return [track isEqualToString:@"surely none"] ? NSNull.null : nil; }
 void SGLyricsRestoreKept(NSString *track, id kept) {}
+BOOL SGLyricsFetching(NSString *track) { return NO; }
 void SGLyricsSetCredit(NSString *track, NSString *credit) {}
 void SGLyricsNotesEmptied(void) {}
 BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error) { return error != nil; }
@@ -297,6 +300,28 @@ static void checkUnsure(void) {
     sg_spotifyHasNone = NO;
 }
 
+// A setting changed: the lines kept go, but for the ones picked, and the song playing alone is asked for again.
+static void checkAskAll(void) {
+    play(@"other");
+    sg_answer = song();
+    SGKaraokeRequestLyrics(@"other");
+    SGKaraokeRequestLyrics(@"picked");
+    pass(0.3);
+    play(@"now");
+    sg_answer = song();
+    SGKaraokeRequestLyrics(@"now");
+    pass(0.3);
+    sg_asked = 0;
+    NSArray<SGKaraokeLine *> *before = SGKaraokeLinesForTrack(@"now");
+    sg_answer = song();
+    SGKaraokeAskAllAgain([NSSet setWithObject:@"picked"]);
+    check(before && !SGKaraokeLinesForTrack(@"now") && !SGKaraokeLinesForTrack(@"other") && SGKaraokeLinesForTrack(@"picked"),
+          @"after a change of setting only the picked lines stay");
+    pass(0.3);
+    check(sg_asked == 1 && SGKaraokeLinesForTrack(@"now") && SGKaraokeLinesForTrack(@"now") != before && !SGKaraokeLinesForTrack(@"other"),
+          [NSString stringWithFormat:@"and the song playing alone is asked for again: %ld looks", (long)sg_asked]);
+}
+
 int main(void) {
     @autoreleasepool {
         printf("%s\n", getenv("READER"));
@@ -355,6 +380,7 @@ int main(void) {
         check([SGKaraokeTrackFor(@"headers").trackTitle isEqualToString:@"another name"],
               @"a list's copy of the track playing does not take that name away");
         if (!again) checkUnsure();
+        checkAskAll();
         checkOutputs();
     }
     printf(failures ? "  FAILED: %d\n" : "  all passed\n", failures);

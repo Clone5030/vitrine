@@ -5,6 +5,7 @@
 #import <CoreText/CoreText.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "Core/SGCore.h"
+#import "Core/SGFileName.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
@@ -37,7 +38,7 @@ static void migrate(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSString *file = [store stringForKey:SGKeyAppFontFile];
     if (!file.length) return;
-    NSString *family = familiesIn([fontFolder() URLByAppendingPathComponent:file.lastPathComponent]).firstObject;
+    NSString *family = SGIsFileName(file) ? familiesIn([fontFolder() URLByAppendingPathComponent:file]).firstObject : nil;
     if (family.length) {
         [store setObject:@[file] forKey:SGKeyAppFontFiles];
         [store setObject:family forKey:SGKeyAppFontName];
@@ -49,7 +50,8 @@ static NSArray<NSURL *> *storedFiles(void) {
     migrate();
     NSMutableArray<NSURL *> *urls = [NSMutableArray array];
     for (NSString *file in [NSUserDefaults.standardUserDefaults arrayForKey:SGKeyAppFontFiles]) {
-        NSURL *url = [fontFolder() URLByAppendingPathComponent:file.lastPathComponent];
+        if (!SGIsFileName(file)) continue;
+        NSURL *url = [fontFolder() URLByAppendingPathComponent:file];
         if ([NSFileManager.defaultManager fileExistsAtPath:url.path]) [urls addObject:url];
     }
     return urls;
@@ -66,7 +68,7 @@ static BOOL registerFiles(NSArray<NSURL *> *urls, NSString *family) {
         CFErrorRef error = NULL;
         if (!CTFontManagerRegisterFontsForURL((__bridge CFURLRef)url, kCTFontManagerScopeProcess, &error)) {
             NSError *failure = CFBridgingRelease(error);
-            SGLog(@"fonts: %@ not registered: %@", url.lastPathComponent, failure.localizedDescription);
+            SGLog(@"fonts: a .%@ file not registered: %@ %ld", url.pathExtension, failure.domain, (long)failure.code);
         }
     }
     return family && [UIFont fontNamesForFamilyName:family].count;
@@ -125,7 +127,7 @@ static void import(NSArray<NSURL *> *picked) {
                 target = [fontFolder() URLByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@", NSUUID.UUID.UUIDString, url.lastPathComponent]];
             NSError *error = nil;
             if ([files copyItemAtURL:url toURL:target error:&error]) [copied addObject:target];
-            else SGLog(@"fonts: %@ not copied: %@", url.lastPathComponent, error.localizedDescription);
+            else SGLog(@"fonts: a .%@ file not copied: %@ %ld", url.pathExtension, error.domain, (long)error.code);
         }
     }
     for (NSURL *url in scoped) [url stopAccessingSecurityScopedResource];

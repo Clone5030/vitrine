@@ -32,6 +32,8 @@ What the harness checks:
   at most 90 s apart. So a play the log already holds is not added again, a play present in both export shapes is
   added once, and importing the same files a second time adds nothing.
 - A log written to disk loads as the same plays.
+- A line cut inside a letter costs that line alone, and the play recorded next is kept.
+- The time between two reports of the player counts as at most the track once through at its speed.
 - A play recorded while the log is read, or while an import is merged, is in the log once, both as it is kept in
   memory and in the file. A log erased during a read keeps only the plays recorded after.
 - The log written out as an extended history file (`SGExtendedHistoryJSON`) parses to the same plays, and

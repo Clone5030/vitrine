@@ -8,6 +8,7 @@
 #import "Shared/Sing/Sing.h"
 
 UIColor *SGRAccentColor(void) { return nil; }
+BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b) { return NO; }
 
 NSString *const SGPlayerTransitionNotification = @"spotifyglass.playerTransition";
 NSString *const SGPlayerTransitionEndedNotification = @"spotifyglass.playerTransitionEnded";

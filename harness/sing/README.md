@@ -471,13 +471,16 @@ left alone by the launch's cleanup, switches to the full model and back with no 
 removal and its own each leave the other alone. Before that it sets the key directly, as a settings import would
 (Light must read missing, not its folder unchecked), and stops Light's download mid-weights by switching to the full
 model and removes Light at once (the stop's late resume data must not bring a file of it back); built on the code
-before these fixes (a663fcf8), both fail. Every mode starts on the full model: the defaults outlive the
+before these fixes (a663fcf8), both fail. `drops` needs no network: a server
+in the harness breaks the connection four times, which ends the download, and the next one must carry on from there.
+Every mode starts on the full model: the defaults outlive the
 `CFFIXED_USER_HOME` folder.
 
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download 0.2
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download update
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download dev
     download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download light
+    download/build.sh && CFFIXED_USER_HOME="$(mktemp -d)" build/download drops
 
 2026-10-12, with the choice of model: every mode passes. `light`: Light's size reads 30.8 MB, the full model's 210.4
 MB; the five files come in from Hugging Face and are checked against their pins.

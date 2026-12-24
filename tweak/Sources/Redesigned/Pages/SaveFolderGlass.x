@@ -33,6 +33,8 @@ static void dressFolderRoot(UIView *root) {
             SGRUnclipUpTo(back, ^BOOL(UIView *v) { return v == heading; });
             SGRGlassInside(back, &kBackGlass, 36);
         }
+    } else if (heading.transform.ty == 24) {
+        heading.transform = CGAffineTransformIdentity;
     }
 }
 

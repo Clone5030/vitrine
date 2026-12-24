@@ -51,8 +51,8 @@ static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kPl
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
 static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kFollowKey, kBellKey, kSettingsKey;
 static char kPageURIKey, kDrawnHostKey, kLineRoomKey, kShowAskedKey, kShowCoverKey, kRoomWaitsKey;
-// Local Files' cover, where a playlist's square is on a 402pt page (68pt down, 80pt in), and from its bottom to the title.
-static const CGFloat kDrawnTop = 68, kDrawnInset = 80, kDrawnGap = 24;
+// How far down Local Files' cover is, where a playlist's square is, and from its bottom to the title.
+static const CGFloat kDrawnTop = 68, kDrawnGap = 24;
 // Spotify's column of rows sits this far down its header.
 static const CGFloat kDrawnColumnTop = 8;
 // How a playlist's drawn cover goes as the page is scrolled (Playlist/PlaylistHeader.x keeps its own copy), and over how
@@ -809,7 +809,7 @@ static void *kFadedContext = &kFadedContext;
 - (void)placeSquare {
     CGFloat pull = self.stretch, scrolled = MIN(kDrawnFadeEnd, [self scrolled]);
     CGFloat width = self.bounds.size.width, cleared = _show ? kShowFindClear * MIN(1, pull / kShowFindPull) : kDrawnFindClear * MIN(1, pull / kDrawnFindPull);
-    CGFloat side = (width - 2 * kDrawnInset) * (1 - scrolled * kDrawnShrink) - cleared;
+    CGFloat side = SGRSquareCoverSide(width) * (1 - scrolled * kDrawnShrink) - cleared;
     CGRect frame = CGRectMake((width - side) / 2, kDrawnTop + pull + cleared + scrolled, side, side);
     if (!CGRectEqualToRect(_picture.frame, frame)) _picture.frame = frame;
 }
@@ -966,7 +966,7 @@ static void applyDrawnCover(UIView *header, SGRHeaderInfo *info, CGFloat bottom,
     // row itself is no measure of that, as it moves with every step of the scroll.
     CGFloat width = header.bounds.size.width, inset = aboveHeader(list, page);
     if (inset <= 0) return;   // not on the page yet
-    CGFloat under = kDrawnTop + width - 2 * kDrawnInset + kDrawnGap - inset;
+    CGFloat under = kDrawnTop + SGRSquareCoverSide(width) + kDrawnGap - inset;
     BOOL sideways = SGRSideways(header);
     CGFloat room = sideways ? 0 : show ? showRoom(header, column, info, under) : localFilesRoom(column, title, under);
     NSDirectionalEdgeInsets margins = column.directionalLayoutMargins;

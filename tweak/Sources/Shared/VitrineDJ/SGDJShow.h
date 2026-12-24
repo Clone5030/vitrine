@@ -100,6 +100,8 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 - (void)back;
 // The listener asked for music in words, and what they mean is looked up. A start follows when something was found.
 - (void)hear;
+// The listener started other music: a set that was to play at once does not, unless the player was told to play it. Before -now:left: of that music.
+- (void)drop;
 // At each report of the player's. `position` is where the song before was when it was left.
 - (void)now:(SGDJNow *)now left:(double)position;
 // Where the song is, ten times a second while something is said.

@@ -194,7 +194,12 @@ int main(void) {
         sg_reply = reply(401, @{});
         sg_body = @{@"Body": @{@"error": @"origin_not_allowed"}};
         CHECK(!ask(@"0123456789abcdefghijkD") && sg_sent == 5);
-        CHECK(!ask(@"0123456789abcdefghijkE") && sg_sent == 5 && sg_lost == 1);
+        CHECK(!ask(@"0123456789abcdefghijkE") && sg_sent == 5 && sg_lost == 1 && SGSpicyLyricsRefused());
+        // Every answer kept is forgotten at once, for another translation language.
+        SGSpicyLyricsForget(@"0123456789abcdefghijkB");
+        CHECK(ask(@"0123456789abcdefghijkA") && sg_sent == 5);
+        SGSpicyLyricsForget(nil);
+        CHECK(!ask(@"0123456789abcdefghijkA"));
         puts("spicy lyrics: all checks passed");
     }
     return 0;

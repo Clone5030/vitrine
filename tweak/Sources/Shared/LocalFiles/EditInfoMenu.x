@@ -339,7 +339,7 @@ static NSString *trimmed(NSString *text) {
     [self pickCover:^UIImage *{
         NSData *data = url ? [NSData dataWithContentsOfURL:url] : nil;
         UIImage *image = data ? [UIImage imageWithData:data] : nil;
-        if (!image) SGLog(@"local files: %@ is not an image", url.lastPathComponent);
+        if (!image) SGLog(@"local files: the .%@ file picked is not an image", url.pathExtension);
         return image;
     }];
 }

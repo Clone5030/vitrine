@@ -3,9 +3,11 @@
 #import <sys/utsname.h>
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Shared/AudioEffects/AudioEffectsPresets.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
+#import "ImportShape.h"
 #import "Redesigned/Player/Player.h"
 
 // Every key under the prefix travels, the way the reset sweeps them, so a new switch needs nothing
@@ -22,7 +24,9 @@ static void showAlert(NSString *title, NSString *message, UIAlertAction *confirm
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     if (confirm) [alert addAction:confirm];
     [alert addAction:[UIAlertAction actionWithTitle:SGL(confirm ? @"Cancel" : @"OK") style:UIAlertActionStyleCancel handler:nil]];
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
+    SGPresentDark(alert);
+    // The file picker can still be closing, with nothing to present over.
+    SGPresentAfterMenu(alert);
 }
 
 void SGExportSettings(void) {
@@ -62,9 +66,11 @@ NSURL *SGWriteDiagnosticsFile(void) {
     [text appendString:@"\n== log, this launch\n"];
     NSError *error;
     OSLogStore *store = [OSLogStore storeWithScope:OSLogStoreCurrentProcessIdentifier error:&error];
-    // FLEX builds dump the screen's views into the log, page after page; the report keeps the lines.
+    // FLEX builds dump the screen's views into the log, page after page; the report keeps the lines. The driver's
+    // hold its token and the phone's address.
     NSPredicate *ours = [NSPredicate predicateWithFormat:
-        @"composedMessage BEGINSWITH '[spotifyglass]' AND NOT composedMessage BEGINSWITH '[spotifyglass] screen dump'"];
+        @"composedMessage BEGINSWITH '[spotifyglass]' AND NOT composedMessage BEGINSWITH '[spotifyglass] screen dump'"
+        @" AND NOT composedMessage BEGINSWITH '[spotifyglass] driver:'"];
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     for (OSLogEntry *entry in [store entriesEnumeratorWithOptions:0 position:nil predicate:ours error:&error]) {
         [lines addObject:[NSString stringWithFormat:@"%@ %@", entry.date, [entry.composedMessage substringFromIndex:15]]];
@@ -104,15 +110,6 @@ void SGShareDiagnostics(void (^changed)(void)) {
     });
 }
 
-static Class kindOf(id value) {
-    for (Class kind in @[NSNumber.class, NSString.class, NSArray.class, NSDictionary.class]) {
-        if ([value isKindOfClass:kind]) return kind;
-    }
-    return Nil;
-}
-
-// A key already stored keeps its type: the hooks send boolValue to whatever they find at launch, and
-// an array there would crash Spotify before the reset row could be reached.
 // Settings exported by Chroma (spoti.pw 0.50) under its own names, in ours. Its player background knows only
 // Fluid (0) and Animated (1); its artwork sources call Spotify's clips "spotify". Its menu row cache and
 // one-time notices have no counterpart and are left out.
@@ -132,6 +129,7 @@ static NSDictionary *fromChroma(NSDictionary *settings) {
         id value = settings[key];
         if ([dropped containsObject:key]) continue;
         if ([key isEqualToString:@"spotifyglass.redesign.player.backdrop"]) {
+            if (![value isKindOfClass:NSNumber.class]) continue;
             ours[@"spotifyglass.redesign.player.background"] = @([value integerValue] == 1 ? SGRPlayerBackgroundAnimated : SGRPlayerBackgroundFluid);
         } else if ([key isEqualToString:@"spotifyglass.redesign.player.artworksources"] && [value isKindOfClass:NSArray.class]) {
             NSMutableArray *sources = [NSMutableArray array];
@@ -154,13 +152,14 @@ static void importSettings(NSDictionary *settings) {
     NSUInteger skipped = 0;
     for (NSString *key in settings) {
         id value = settings[key];
-        id current = stored[key];
         BOOL fits = isSetting(key)
             && [NSPropertyListSerialization propertyList:value isValidForFormat:NSPropertyListBinaryFormat_v1_0]
-            && (!current || kindOf(current) == kindOf(value));
+            && SGImportFits(key, value, stored[key]);
         if (fits) [store setObject:value forKey:key];
         else skipped++;
     }
+    // The file's headphone corrections are for its own last output: the next launch counts as a move to this phone's.
+    [store removeObjectForKey:SGKeyDSPOutputLast];
     SGLog(@"import: set %lu keys, skipped %lu", (unsigned long)(settings.count - skipped), (unsigned long)skipped);
     SGRestartSpotify();
 }

@@ -37,7 +37,9 @@ static NSMutableArray<NSString *> *sg_forgotten;
 void SGMusixmatchForget(NSString *trackID) { [sg_forgotten addObject:trackID]; }
 void SGSpicyLyricsForget(NSString *trackID) {}
 void SGAMLLForget(NSString *trackID) {}
-BOOL SGSpicyLyricsKeySet(void) { return NO; }
+static BOOL sg_spicyKey, sg_spicyRefused;
+BOOL SGSpicyLyricsKeySet(void) { return sg_spicyKey; }
+BOOL SGSpicyLyricsRefused(void) { return sg_spicyRefused; }
 UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGSource *> *all,
                                     NSArray<NSString *> *(^order)(void), void (^setOrder)(NSArray<NSString *> *keys)) { return nil; }
 @implementation SGSource
@@ -61,6 +63,10 @@ NSString *SGKaraokePlayingTrack(void) { return sg_playing; }
 void SGKaraokeAskAgain(NSString *track) {
     [sg_askedAgain addObject:track];
     [sg_shown removeObjectForKey:track];
+}
+
+void SGKaraokeAskAllAgain(NSSet<NSString *> *but) {
+    for (NSString *track in sg_shown.allKeys) if (![but containsObject:track]) SGKaraokeAskAgain(track);
 }
 
 // The sources, answered by key: a fresh result each ask, nil for none. One key may be held until release()
@@ -1112,6 +1118,70 @@ int main(int argc, char **argv) {
         plays(@"n5", @"a2", @"b", 200);
         settle();
         CHECK([fetch(@"n5").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
+
+        // Lyrics found later take the track off the ones without lyrics, also once the walk has let go of its "none".
+        order(@[@"musixmatch", @"lrclib"], NO);
+        sg_answers[@"musixmatch"] = sg_answers[@"lrclib"] = nil;
+        CHECK(!fetch(@"m1") && !SGLyricsMayHave(@"m1"));
+        walkOthers(NO);
+        CHECK(!SGLyricsKeptAnswer(@"m1") && fetch(@"m1") && SGLyricsMayHave(@"m1"));
+
+        // While Spicy Lyrics refuses the key nothing is saved, so once it takes it the song is asked for again.
+        order(@[@"spicylyrics", @"musixmatch"], NO);
+        sg_spicyKey = sg_spicyRefused = YES;
+        CHECK([fetch(@"r1").provider isEqualToString:@"Musixmatch"]);
+        walkOthers(NO);
+        sg_spicyRefused = NO;
+        sg_answers[@"spicylyrics"] = saying(@"Spicy", YES, @[@"a"]);
+        CHECK([fetch(@"r1").provider isEqualToString:@"Spicy"]);
+        // Refused but not asked, as it is below the source that answered: the lyrics are saved.
+        order(@[@"musixmatch", @"spicylyrics"], NO);
+        sg_spicyRefused = YES;
+        fetch(@"r2");
+        walkOthers(NO);
+        [sg_asked removeAllObjects];
+        CHECK(fetch(@"r2") && !sg_asked.count);
+        sg_spicyKey = sg_spicyRefused = NO;
+        sg_answers[@"spicylyrics"] = nil;
+
+        // The translation language or the timing asked for changes: what is kept goes, but for "no lyrics" and what the
+        // user picked, and a walk under way starts over, its old answer let go.
+        order(@[@"musixmatch", @"lrclib"], NO);
+        sg_answers[@"lrclib"] = lines(YES);
+        [sg_shown removeAllObjects];
+        play(@"w1");
+        play(@"w2");
+        offers(@"w2");
+        SGLyricsChooseSource(@"w2", @"lrclib");
+        SGLyricsResult *pickedBefore = fetch(@"w2");
+        sg_answers[@"musixmatch"] = sg_answers[@"lrclib"] = nil;
+        fetch(@"w3");
+        sg_answers[@"musixmatch"] = saying(nil, YES, @[@"old"]);
+        sg_held = @"musixmatch";
+        sg_release = nil;
+        __block SGLyricsResult *restarted = nil;
+        SGLyricsFetch(@"w4", ^(SGLyricsResult *result) { restarted = result; });
+        pump(^BOOL { return sg_release != nil; });
+        void (^before)(void) = sg_release;
+        sg_playing = @"w1";
+        __block NSMutableArray<NSString *> *told = [NSMutableArray array];
+        id teller = [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsSourceChosenNotification object:nil queue:nil
+                                                                usingBlock:^(NSNotification *note) { [told addObject:note.object]; }];
+        [sg_askedAgain removeAllObjects];
+        sg_held = nil;
+        sg_answers[@"musixmatch"] = saying(nil, YES, @[@"new"]);
+        SGLyricsTranslationLanguageChanged();
+        CHECK([sg_askedAgain isEqualToArray:@[@"w1"]] && [told isEqualToArray:@[@"w1"]]);
+        CHECK(!SGLyricsKeptAnswer(@"w1") && SGLyricsKeptAnswer(@"w2") == pickedBefore && SGLyricsKeptAnswer(@"w3") == NSNull.null);
+        pump(^BOOL { return restarted != nil; });
+        before();
+        CHECK([shownText(restarted.karaokeLines) isEqualToString:@"new"] && fetch(@"w4") == restarted);
+        play(@"w1");
+        [sg_askedAgain removeAllObjects];
+        SGLyricsWordTimingChanged();
+        CHECK([sg_askedAgain isEqualToArray:@[@"w1"]] && !SGLyricsKeptAnswer(@"w1") && SGLyricsKeptAnswer(@"w2") == pickedBefore);
+        [NSNotificationCenter.defaultCenter removeObserver:teller];
+        sg_playing = nil;
 
         // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.
         for (NSUInteger i = 0; i < 500; i++) {

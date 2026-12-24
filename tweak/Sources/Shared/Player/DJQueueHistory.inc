@@ -11,6 +11,7 @@ static NSUInteger sDJTrackArrivalSerial;
 @implementation SGDJHistory
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (isDJSession(state)) restoreSession(state);
+    else if (state.track.UID.length) queueMovedBefore();
     if (![state.contextURI isEqual:sPlayedContext]) {
         sPlayedContext = state.contextURI;
         sPlayed = [NSMutableArray array];

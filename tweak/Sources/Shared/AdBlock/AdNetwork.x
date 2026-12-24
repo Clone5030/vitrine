@@ -128,7 +128,7 @@ static unsigned kindOf(NSURL *url) {
          | ((premium && (isBootstrap(path) || isCustomize(path)
               || isNebulaAttributes(path) || isRemoteConfiguration(path)))
              || (pixieAttributes && isNebulaAttributes(path)) || (offlineBackup && isRemoteConfiguration(path))
-             || (ads && isFeed(path)) || SGRHomeHidesFeedSections(url) || (upsells && isMessage(path)) ? kPatched : 0);
+             || (ads && isFeed(path)) || SGHomeHidesFeedSections(url) || (upsells && isMessage(path)) ? kPatched : 0);
 }
 
 // The thirty seconds are read at each call, as the task's data and its end arrive.
@@ -486,7 +486,7 @@ static Class checkedDelegate(NSString *name) {
 }
 
 %ctor {
-    SGRHomeCheckSavedFeeds();
+    SGHomeCheckSavedFeeds();
     ads = SGHidden(SGKeyHideAds);
     premium = SGHidden(SGKeyFakePremium);
     upsells = SGHidden(SGKeyHideUpsells);
@@ -506,8 +506,8 @@ static Class checkedDelegate(NSString *name) {
         dlclose(handle);
         break;
     }
-    // The redesigned Home takes sections out of its feed whatever these switches say.
-    if (!ads && !premium && !upsells && !SGRedesignedUI() && !pixieAttributes) return;
+    // Home takes its previews out of the feed whatever these switches say.
+    if (!ads && !premium && !upsells && !SGRedesignedUI() && !SGHomeHidesPreviews() && !pixieAttributes) return;
     started = CFAbsoluteTimeGetCurrent();
     cacheLock = [NSObject new];
     Class dataLoader = modern ? checkedDelegate(@"SPTDataLoaderService") : objc_getClass("SPTDataLoaderService");

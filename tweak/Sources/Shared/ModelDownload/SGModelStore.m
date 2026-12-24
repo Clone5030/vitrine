@@ -82,6 +82,7 @@ static NSString *sha256Of(NSURL *url) {
 - (NSURL *)resumeFile:(int)index of:(const SGModelFiles *)model;
 - (NSUInteger)removalsOf:(NSInteger)model;
 - (void)ended:(SGModelDownload *)download error:(NSString *)error;
+- (void)keepPausedBytes;
 - (void)announce;
 @end
 
@@ -170,7 +171,7 @@ static NSString *sha256Of(NSURL *url) {
         [self finish];
         return;
     }
-    // A stop's resume data is used once: if it fails, the file starts over.
+    // The resume data of a stop or a failure is used once: if it fails, the file starts over.
     NSData *resume = [NSData dataWithContentsOfURL:[self.store resumeFile:self.file of:self.model]];
     [NSFileManager.defaultManager removeItemAtURL:[self.store resumeFile:self.file of:self.model] error:nil];
     [self download:[self fileURL] resumeData:resume];
@@ -188,10 +189,21 @@ static NSString *sha256Of(NSURL *url) {
 }
 
 - (void)endWithError:(NSString *)error {
+    [self endWithError:error resumeData:nil];
+}
+
+// `resume` is what came in of a file given up on, kept for the next download as a stop keeps it.
+- (void)endWithError:(NSString *)error resumeData:(NSData *)resume {
+    NSURL *resumeFile = [self.store resumeFile:self.file of:self.model];
     [_session finishTasksAndInvalidate];
     if (error) SGLog(@"%@: the download of %@ failed: %@", self.store.tag, self.model->folder, error);
     else SGLog(@"%@: %@ is downloaded and checked", self.store.tag, self.model->folder);
     dispatch_async(dispatch_get_main_queue(), ^{
+        // Not once stopped meanwhile: the model may be removed since.
+        if (resume && self.store.running == self) {
+            [resume writeToURL:resumeFile atomically:YES];
+            [self.store keepPausedBytes];
+        }
         [self.store ended:self error:error];
     });
 }
@@ -284,7 +296,7 @@ static NSString *sha256Of(NSURL *url) {
         [self download:[self fileURL] resumeData:resume];
         return;
     }
-    [self endWithError:error.localizedDescription];
+    [self endWithError:error.localizedDescription resumeData:resume];
 }
 
 @end
@@ -525,9 +537,14 @@ static NSString *sha256Of(NSURL *url) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [self download]; });
 }
 
+// How much of the running download is in, for when it carries on.
+- (void)keepPausedBytes {
+    [NSUserDefaults.standardUserDefaults setInteger:(NSInteger)(_progressNow * totalBytes(_running.model)) forKey:_running.model->pausedKey];
+}
+
 - (void)cancel {
     SGModelDownload *download = _running;
-    if (download) [NSUserDefaults.standardUserDefaults setInteger:(NSInteger)(_progressNow * totalBytes(download.model)) forKey:download.model->pausedKey];
+    if (download) [self keepPausedBytes];
     [download cancel];
     _running = nil;
     _generation++;

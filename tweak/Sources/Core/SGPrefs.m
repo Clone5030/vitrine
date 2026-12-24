@@ -40,6 +40,12 @@ static id stored(NSString *key) {
     return value;
 }
 
+// The stored switch or choice. A list or a dictionary there, from a settings file made by hand, counts as unset.
+static id storedScalar(NSString *key) {
+    id value = stored(key);
+    return [value isKindOfClass:NSNumber.class] || [value isKindOfClass:NSString.class] ? value : nil;
+}
+
 void SGPrefsWriteUnmemoized(void (^write)(void)) {
     BOOL was = writingUnmemoized;
     writingUnmemoized = YES;
@@ -48,9 +54,9 @@ void SGPrefsWriteUnmemoized(void (^write)(void)) {
 }
 
 BOOL SGFlag(NSString *key, BOOL fallback) {
-    id value = stored(key);
+    id value = storedScalar(key);
     if (value) return [value boolValue];
-    return fallback && ![stored(SGKeyStock) boolValue];
+    return fallback && ![storedScalar(SGKeyStock) boolValue];
 }
 
 BOOL SGEnabled(NSString *key) {
@@ -62,14 +68,14 @@ BOOL SGHidden(NSString *key) {
 }
 
 void SGSetEnabled(NSString *key, BOOL on) {
-    id current = stored(key);
+    id current = storedScalar(key);
     if (current && [current boolValue] == on) return;
     [NSUserDefaults.standardUserDefaults setBool:on forKey:key];
     SGPrefsChanged();
 }
 
 NSInteger SGInt(NSString *key, NSInteger fallback) {
-    id value = stored(key);
+    id value = storedScalar(key);
     return value ? [value integerValue] : fallback;
 }
 
@@ -85,7 +91,7 @@ NSArray *SGArray(NSString *key) {
 }
 
 void SGSetInt(NSString *key, NSInteger value) {
-    id current = stored(key);
+    id current = storedScalar(key);
     if (current && [current integerValue] == value) return;
     [NSUserDefaults.standardUserDefaults setInteger:value forKey:key];
     SGPrefsChanged();
@@ -119,7 +125,8 @@ void SGKeepFor(NSString *key, NSString *identifier, NSDictionary *entry, NSUInte
 NSString *const SGFlagOverridePrefix = @"spotifyglass.flag.";
 
 id SGFlagOverride(NSString *key) {
-    return [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:[SGFlagOverridePrefix stringByAppendingString:key]];
+    return [value isKindOfClass:NSNumber.class] || [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 void (^SGRestartMayHaveChanged)(void);
@@ -180,7 +187,7 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             // marked and not sent yet.
             @"spotifyglass.sponsorblock.userID", @"spotifyglass.sponsorblock.drafts",
             // Whether the Home feeds Spotify saved here have their previews.
-            @"spotifyglass.redesign.home.savedWithoutPreviews",
+            @"spotifyglass.home.savedWithoutPreviews",
             // What the update check last fetched and told, the signing warning, the tour and the other notes this
             // install has shown. The update check's two choices (its notice and betas) are settings and travel.
             @"spotifyglass.update.checked", @"spotifyglass.update.releases", @"spotifyglass.update.told", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",

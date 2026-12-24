@@ -225,3 +225,28 @@ void SGLyricsFetchAgain(NSString *trackID) {
     SGKaraokeAskAgain(trackID);
     [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:trackID];
 }
+
+static void askUnpickedAgain(void) {
+    NSMutableSet<NSString *> *picked = [NSMutableSet set];
+    SGLyricsEachKept(^(NSString *trackID, SGLyricsResult *result) { if (result.picked) [picked addObject:trackID]; });
+    // A pick whose answer the walk has let go of since: its lines still show.
+    for (NSString *trackID in sg_chosen.allKeys) if (!SGLyricsKeptAnswer(trackID)) [picked addObject:trackID];
+    SGLog(@"lyrics: a setting changed, everything kept but %lu picks forgotten", (unsigned long)picked.count);
+    [sg_automatic removeAllObjects];
+    SGLyricsDropKept(picked);
+    SGKaraokeAskAllAgain(picked);
+    NSString *playing = SGKaraokePlayingTrack();
+    if (playing && ![picked containsObject:playing]) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsSourceChosenNotification object:playing];
+    }
+}
+
+void SGLyricsWordTimingChanged(void) {
+    if (SGLyricsEnabled()) askUnpickedAgain();   // Spotify's own lyrics are the same either way
+}
+
+void SGLyricsTranslationLanguageChanged(void) {
+    [sg_asks removeAllObjects];
+    SGSpicyLyricsForget(nil);
+    askUnpickedAgain();
+}

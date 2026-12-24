@@ -257,6 +257,8 @@ static SGDJShow *sShow;
 static SGDJTalks sTalks;
 static NSString *sAccount;
 static BOOL sPlayFails;
+static double sPlayTakes;                       // seconds from the command to play until the song
+static BOOL sLooks;                             // whether something is said, for which the DJ looks at the song ten times a second
 static NSArray<SGDJSet *> *sKept;               // the sets as they were last given to be kept
 
 static SGDJNow *nowPlaying(void) {
@@ -341,7 +343,7 @@ static SGDJClip *clipOf(double length) {
 }
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL))done {
     BOOL fails = sPlayFails;
-    later(0.3, ^{
+    later(sPlayTakes, ^{
         if (fails) { done(NO); return; }
         done(YES);
         sPlayed++;
@@ -354,7 +356,7 @@ static SGDJClip *clipOf(double length) {
     });
 }
 - (void)foundNothing { sNothing++; }
-- (void)say:(SGDJClip *)clip alone:(BOOL)alone { SGPlayerSpeak(clip.samples, clip.rate, alone); }
+- (void)say:(SGDJClip *)clip alone:(BOOL)alone { sLooks = clip != nil; SGPlayerSpeak(clip.samples, clip.rate, alone); }
 - (void)seek:(double)to { seek(to); }
 - (void)log:(NSString *)line { [sLines addObject:line]; }
 @end
@@ -426,7 +428,7 @@ static void fresh(void) {
     sMade = sUnpicked = sPlayed = sNothing = 0;
     sSettings = @"account"; sTongue = @"en"; sWhy = nil;
     sContext = @"album"; sQueue = [NSMutableArray array];
-    sTalk = nil; sTalks = SGDJTalksAlways; sPlayFails = NO; sAccount = @"me"; sKept = nil;
+    sTalk = nil; sTalks = SGDJTalksAlways; sPlayFails = NO; sPlayTakes = 0.3; sAccount = @"me"; sKept = nil;
     sShow = [[SGDJShow alloc] initWithStudio:[Studio new] sets:nil];
     plays(@"album", 50);
     live(1);
@@ -531,6 +533,18 @@ static void checkShow(void) {
     CHECK(sMade == 2 && sQueue.count == 3, "a report with two songs to come does not fill the queue");
     fresh(); [sShow start:NO]; live(0.2); [sShow start:YES]; live(8);
     CHECK(sPlayed == 1 && sMade == 1, "two starts in a row play once");
+    for (int picked = 0; picked < 2; picked++) {
+        fresh(); sRecords = 10; if (!picked) sPicks = 8;
+        [sShow start:YES]; live(1);
+        sContext = @"album2"; [sShow drop]; plays(@"other", 0); live(30);
+        CHECK(!sPlayed && !sNothing && [sSong isEqualToString:@"other"], "a start is dropped when the listener plays something else while its %s", picked ? "introduction is recorded" : "songs are looked up");
+        plays(@"other2", 0);
+        CHECK(sUnpicked == 1, "and its songs can play later");
+        [sShow start:NO]; live(20);
+        CHECK(sPlayed == 1, "and the DJ can be started again");
+    }
+    fresh(); sPicks = 8; [sShow start:YES]; live(1); sContext = @"radio"; plays(@"other", 0); live(12);
+    CHECK(sPlayed == 1, "it goes on when it is not dropped, as when Spotify's autoplay starts");
     started(); sWhy = @"VoiceOver is on"; from = sNow; [sShow start:NO]; live(5);
     CHECK([heard(from) hasSuffix:@"s2a"] && ![heard(from) containsString:@"voice"] && logged(@"VoiceOver is on"), "nothing is said while the voice is to be silent (%s)", heard(from).UTF8String);
 }
@@ -572,6 +586,10 @@ static void checkLeads(void) {
         leads(); sRecords = never ? -1 : 10; from = sNow; [sShow start:NO]; live(20);
         CHECK([heard(from) isEqualToString:@"voice silence s1a"] && near(spokenSince(from), 3) && silent(from) < 2.2, "a greeting, and the introduction %s: the song starts %.1f s after the tap, and nothing is said later", never ? "never comes" : "takes 10 s", heardAt(@"s1a", from, NULL));
     }
+    leads(); sRecords = -1; sPlayTakes = 8; [sShow start:NO]; live(30);
+    CHECK([sSong isEqualToString:@"s1a"] && !sShow.talks && !sLooks, "a greeting that ends before the first song: the DJ stops looking at the song");
+    leads(); sPicks = 8; from = sNow; [sShow hear]; live(0.2); [sShow start:YES]; live(0.2); sContext = @"album2"; [sShow drop]; plays(@"other", 0); live(20);
+    CHECK([sSong isEqualToString:@"other"] && !sLooks && spokenSince(from) < 0.6, "words for a request end when something else is played (%.1f s)", spokenSince(from));
     leads(); sPicks = 8; from = sNow; [sShow start:NO]; live(20);
     CHECK([heard(from) hasPrefix:@"voice silence album"] && [heard(from) hasSuffix:@"voice s1a"], "songs that take 8 s: what plays comes back until then (%s)", heard(from).UTF8String);
     leads(); sNoSongs = YES; from = sNow; [sShow start:NO]; live(8);

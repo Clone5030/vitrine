@@ -21,6 +21,9 @@
 // A play counts once it has run 30 s, or half of a track shorter than a minute.
 enum { SGPlayMinimumMs = 30000 };
 BOOL SGPlayCounts(double listenedSeconds, double durationSeconds);
+// How much of the seconds between two reports of the player was listened to: at most the track once through at its speed. With
+// another device playing, Spotify can be suspended for hours between the two. A duration of 0 is not known, and caps nothing.
+double SGPlayHeard(double elapsedSeconds, double durationSeconds, double speed);
 
 // The plays in one of the export's JSON files, either shape: StreamingHistory_music_*.json (endTime,
 // artistName, trackName, msPlayed) or the extended Streaming_History_Audio_*.json (ts, ms_played,

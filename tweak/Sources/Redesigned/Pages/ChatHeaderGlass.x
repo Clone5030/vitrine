@@ -5,6 +5,45 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Pages.h"
 
+static char kTitleTap;
+
+static UIView *titleOf(UIViewController *page) {
+    UIView *content = SGRChildNamed(page.navigationController.navigationBar, @"_UINavigationBarContentView");
+    return SGRChildNamed(content, @"_UINavigationBarTitleControl");
+}
+
+// The title's button, which opens Chat details: the widest control in the
+// title, as a face in it can be a control of its own.
+static UIView *titleButton(UIView *title) {
+    if (!title) return nil;
+    __block UIView *button = nil;
+    SGForEachView(title, ^(UIView *v) {
+        if (v != title && [v isKindOfClass:UIControl.class] && v.bounds.size.width > button.bounds.size.width) button = v;
+    });
+    return button;
+}
+
+// The dressed bar takes no touches, so a clear control on the page under the
+// title takes them and fires the title's own button.
+static void pinTitleTap(UIViewController *page) {
+    UIView *root = page.viewIfLoaded, *title = titleOf(page), *back = SGRPinnedBackIn(root);
+    if (!title || !back) return;
+    UIControl *tap = objc_getAssociatedObject(root, &kTitleTap);
+    if (!tap) {
+        tap = [UIControl new];
+        __weak UIViewController *weakPage = page;
+        [tap addAction:[UIAction actionWithHandler:^(UIAction *action) { SGRActivate(titleButton(titleOf(weakPage))); }]
+            forControlEvents:UIControlEventTouchUpInside];
+        objc_setAssociatedObject(root, &kTitleTap, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGRect shown = [title convertRect:title.bounds toView:root];
+    CGRect frame = CGRectInset(shown, -SGRTitlePadding, MIN(0, (shown.size.height - SGRGlassCircleSize) / 2));
+    if (!CGRectEqualToRect(tap.frame, frame)) tap.frame = frame;
+    // Under Back, which is on top of the page.
+    NSArray<UIView *> *views = root.subviews;
+    if (tap.superview != root || [views indexOfObject:tap] + 1 != [views indexOfObject:back]) [root insertSubview:tap belowSubview:back];
+}
+
 static void dressChatHeader(UIViewController *page) {
     UIView *root = page.viewIfLoaded;
     if (!root.window) return;
@@ -30,6 +69,7 @@ static void dressChatHeader(UIViewController *page) {
         // paint an opaque system button underneath the new circle.
         SGRConceal(adapter);
     }
+    pinTitleTap(page);
 }
 
 %ctor {

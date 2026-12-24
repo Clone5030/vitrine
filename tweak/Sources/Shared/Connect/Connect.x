@@ -88,12 +88,10 @@ static NSData *queryAddress(NSData *data) {
 - (void)netServiceDidResolveAddress:(NSNetService *)service {
     if (_services[service.name] != service) return;
     NSMutableArray<NSData *> *addresses = [NSMutableArray array];
-    NSMutableArray<NSString *> *texts = [NSMutableArray array];
     for (NSData *data in service.addresses) {
         NSData *address = queryAddress(data);
         if (!address || [addresses containsObject:address]) continue;
         [addresses addObject:address];
-        [texts addObject:SGConnectAddressText(address.bytes)];
     }
     if (!addresses.count) {
         [self retry:service];
@@ -101,7 +99,7 @@ static NSData *queryAddress(NSData *data) {
     }
     [_retries removeObjectForKey:service.name];
     SGConnectSetReceiver(service.name, addresses);
-    SGLog(@"connect: %@ at %@", service.name, [texts componentsJoinedByString:@", "]);
+    SGLog(@"connect: a receiver resolved, %lu addresses, %lu receivers known", (unsigned long)addresses.count, (unsigned long)_services.count);
 }
 
 - (void)netService:(NSNetService *)service didNotResolve:(NSDictionary<NSString *, NSNumber *> *)error {

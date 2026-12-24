@@ -56,13 +56,20 @@ static NSString *spotSubtitle(SGShaderPortSpot spot) {
     return nil;
 }
 
+// The page can hold a shader that a later reading of the files replaced, so the one in use gets the value too.
+static void setParameter(SGShaderPortSpot spot, SGPortShaderParam *p, float value) {
+    p.value = value;
+    for (SGPortShaderParam *live in SGShaderPortPick(spot).params)
+        if ([live.preference isEqual:p.preference]) live.value = value;
+}
+
 static UIViewController *parameters(SGShaderPortSpot spot) {
     SGPortShader *shader = SGShaderPortPick(spot);
     NSMutableArray *rows = [NSMutableArray array];
     for (SGPortShaderParam *p in shader.params) {
         void (^change)(double) = ^(double value) {
             if (p.value == (float)value) return;
-            p.value = value;
+            setParameter(spot, p, value);
             [NSUserDefaults.standardUserDefaults setDouble:value forKey:p.preference];
         };
         SGModRow *row = nil;
@@ -86,7 +93,7 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
         [rows addObject:SGActionRow(@"Reset to defaults",nil,^{
             for (SGPortShaderParam *p in shader.params) {
                 [NSUserDefaults.standardUserDefaults removeObjectForKey:p.preference];
-                p.value = p.initial;
+                setParameter(spot, p, p.initial);
             }
         })];
     }
@@ -103,14 +110,7 @@ static UIViewController *parameters(SGShaderPortSpot spot) {
 // The spot's picker: Off, then the imported shaders of that kind with a checkmark against the one
 // in use. A file the store marked broken shows grayed out with the reason, whatever its kind, so
 // an import that did not take says why without leaving the app.
-static UIViewController *pickPage(SGShaderPortSpot spot) {
-    // SGModPage's readValues updates value labels, not checked accessories.
-    __block __weak SGModPage *picker;
-    void (^select)(SGPortShader *) = ^(SGPortShader *shader) {
-        SGShaderPortPrepare(spot, SGShaderPortOn() ? shader : nil);
-        SGShaderPortSetPick(spot, shader.identifier);
-        [UIView performWithoutAnimation:^{ [picker.tableView reloadData]; }];
-    };
+static NSArray<SGModSection *> *pickSections(SGShaderPortSpot spot, void (^select)(SGPortShader *)) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
     SGModRow *off = SGActionRow(@"Off", nil, ^{
         select(nil);
@@ -120,7 +120,8 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     };
     [rows addObject:off];
     NSMutableArray<SGModRow *> *designs = [NSMutableArray array];
-    for (SGPortShader *shader in SGShaderPortLibrary()) {
+    NSArray<SGPortShader *> *library = SGShaderPortLibrary();
+    for (SGPortShader *shader in library) {
         BOOL broken = shader.problem.length > 0;
         if (shader.spot != spot) continue;
         SGModRow *row = SGActionRow(shader.name, broken ? shader.problem : shader.lockStyle ? @"Synced Lock Screen card" : nil, ^{
@@ -148,12 +149,24 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
         [rows addObject:row];
     }
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
-    if (spot != SGShaderPortSpotLockScreen)
+    if (spot != SGShaderPortSpotLockScreen && library.count)
         [sections addObject:SGSection(nil,@[SGPageRow(@"Adjust selected shader",^{ return parameters(spot); })])];
     [sections addObject:SGSection(nil, rows)];
     if (designs.count)
         [sections addObject:SGNotedSection(@"Card design", designs,
             @"Native uses Clover’s artwork and typography. Choose Original to use the file’s original design in WebKit. Original can use more battery and needs foreground time to prepare.")];
+    return sections;
+}
+
+static UIViewController *pickPage(SGShaderPortSpot spot) {
+    // SGModPage's readValues updates value labels, not checked accessories.
+    __block __weak SGModPage *picker;
+    void (^select)(SGPortShader *) = ^(SGPortShader *shader) {
+        SGShaderPortPrepare(spot, SGShaderPortOn() ? shader : nil);
+        SGShaderPortSetPick(spot, shader.identifier);
+        [UIView performWithoutAnimation:^{ [picker.tableView reloadData]; }];
+    };
+    NSArray<SGModSection *> *sections = pickSections(spot, select);
     NSString *intro = nil;
 #ifdef SG_SHADER_COMPANION
     SGModPage *page = ShaderHostPage(spotTitle(spot), intro, sections, nil);
@@ -161,6 +174,14 @@ static UIViewController *pickPage(SGShaderPortSpot spot) {
     SGModPage *page = [[SGModPage alloc] initWithTitle:spotTitle(spot) intro:intro sections:sections footer:nil];
 #endif
     picker = page;
+    // The page can be open when the files have been read. The list then shows the new library.
+    __block id token = [NSNotificationCenter.defaultCenter addObserverForName:SGShaderPortDidChangeNotification object:nil queue:nil
+        usingBlock:^(NSNotification *note) {
+            if (!picker) {
+                [NSNotificationCenter.defaultCenter removeObserver:token];
+                token = nil;
+            } else if (!note.object) [picker replaceSettingsSections:pickSections(spot, select)];
+        }];
     return page;
 }
 
@@ -253,11 +274,19 @@ NSArray<SGModSection *> *SGShaderPortSections(void) {
                    @"the sound's bands. Lock Screen shaders use short videos. Synced lyrics are drawn when iOS requests artwork.";
 
     SGModRow *rescan = SGActionRow(@"Rescan library", nil, ^{
-        SGShaderPortReloadLibrary();
+        static BOOL reading;
+        if (reading) return;
+        reading = YES;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            SGShaderPortReloadLibraryFromWorker();
+            dispatch_async(dispatch_get_main_queue(), ^{ reading = NO; });
+        });
     });
     rescan.value = ^NSString *{
         NSUInteger imported = 0, broken = 0;
-        for (SGPortShader *shader in SGShaderPortLibrary()) {
+        NSArray<SGPortShader *> *library = SGShaderPortLibrary();
+        if (!library.count) return @"";
+        for (SGPortShader *shader in library) {
             if (![shader.identifier hasPrefix:@"builtin:"]) imported++;
             if (shader.problem) broken++;
         }

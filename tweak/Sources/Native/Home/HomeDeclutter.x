@@ -1,6 +1,6 @@
 // Home declutter: sections of Home collapsed and the filter pills hidden, one switch each on the Home &
 // Library page. A section is an Element_List cell; a hidden one reports zero height when the list sizes
-// it, so the list closes up around it.
+// it, so the list closes up around it. The preview cards are taken out of the feed first (HomePreviews.m).
 //
 // Trees (trees/home*.txt): every section is a CollectionViewCell whose content view names the page
 // (Home_EvoPageImpl) and whose subtree names the section.

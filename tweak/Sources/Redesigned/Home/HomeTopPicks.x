@@ -62,7 +62,7 @@ static BOOL sg_showHeading;
 static CGFloat targetWidth(void) {
     // On a phone on its side a share of the page is a card taller than the screen.
     if (SGRSidewaysWidth(sg_containerWidth)) return kLargeCard;
-    return MIN(round(sg_containerWidth * kCardShare), kWidestCard);
+    return MAX(kLargeCard, MIN(round(sg_containerWidth * kCardShare), kWidestCard));
 }
 
 // The large shelf's heading goes, and the band it took with it, unless Show Top picks heading keeps both. Its
@@ -569,6 +569,7 @@ CGFloat SGRHomeCardRadius = 16;
 @property (nonatomic, strong) UIView *surface;
 @property (nonatomic, strong) UIImageView *cover;   // the Kit's, edge to edge at the card's top
 @property (nonatomic, strong) UILabel *lead, *second;
+@property (nonatomic, strong) UIColor *tint;   // the shown cover's color, once it is read
 @property (nonatomic, copy) NSArray<UILabel *> *theirs;   // Spotify's labels made transparent, to bring back
 @end
 @implementation SGRLargeCardParts
@@ -646,7 +647,12 @@ static void tintCard(UIView *card, UIImageView *cover) {
     // A cover Spotify is loading again (back on Home) has no image for a moment: the colors stay until it comes,
     // rather than the card and the page going black between.
     if (!image) return;
-    if (objc_getAssociatedObject(card, &kShownKey) == image) return;
+    if (objc_getAssociatedObject(card, &kShownKey) == image) {
+        // The page lost its color as the shelf was made large again (dropLarge), the card kept its own.
+        if (parts.tint && isFirstCard(card)) SGRHomeSetPageTint(parts.tint);
+        return;
+    }
+    parts.tint = nil;
     objc_setAssociatedObject(card, &kShownKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weakCard = card;
     SGRHomeTintForCover(image, ^(UIColor *color) {
@@ -654,6 +660,7 @@ static void tintCard(UIView *card, UIImageView *cover) {
         // A card reused for another cover in the meantime has asked for that one.
         if (!strongCard || objc_getAssociatedObject(strongCard, &kShownKey) != image) return;
         SGRLargeCardParts *now = objc_getAssociatedObject(strongCard, &kPartsKey);
+        now.tint = color;
         if (now) setColor(now, color, YES);
         if (isFirstCard(strongCard)) SGRHomeSetPageTint(color);
     });

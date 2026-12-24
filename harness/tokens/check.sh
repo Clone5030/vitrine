@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and runs the SGRTokens check for the Mac (Mac Catalyst, for UIKit), the way harness/palette builds.
+# Builds and runs the SGRTokens check (fonts, the square cover's side) for the Mac (Mac Catalyst, for UIKit), the way harness/palette builds.
 set -eu
 cd "$(dirname "$0")"
 SRC=../../tweak/Sources

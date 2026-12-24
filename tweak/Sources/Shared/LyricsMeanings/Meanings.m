@@ -242,8 +242,15 @@ void SGLyricsMeaningsFor(NSString *trackID, NSArray<SGKaraokeLine *> *lines,
     SGLyricsMeaningsLevel level = SGLyricsMeaningsShown();
     if (level == SGLyricsMeaningsOff || !trackID.length || !lines.count) return;
     meaningsOf(trackID, ^(NSArray<SGLyricsMeaning *> *meanings) {
-        NSDictionary *byLine = meanings.count ? matched(meanings, lines, level) : @{};
-        if (meanings.count) SGLog(@"meanings: %lu of %lu lines of %@ explained", (unsigned long)byLine.count, (unsigned long)lines.count, trackID);
-        done(byLine);
+        if (!meanings.count) {
+            done(@{});
+            return;
+        }
+        // Every annotation against every line, hundreds of each in a long song.
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSDictionary *byLine = matched(meanings, lines, level);
+            SGLog(@"meanings: %lu of %lu lines of %@ explained", (unsigned long)byLine.count, (unsigned long)lines.count, trackID);
+            dispatch_async(dispatch_get_main_queue(), ^{ done(byLine); });
+        });
     });
 }

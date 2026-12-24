@@ -386,6 +386,8 @@ NSString *SGSpicyLyricsStatus(void) {
     return sg_refused ? refusalReason(sg_refused) : nil;
 }
 
+BOOL SGSpicyLyricsRefused(void) { return sg_refused != nil; }
+
 static NSString *errorCodeIn(id root) {
     NSDictionary *body = [root isKindOfClass:NSDictionary.class] ? root[@"Body"] : nil;
     return stringIn(body, @"error") ?: stringIn(root, @"error");
@@ -399,7 +401,8 @@ static void keepAnswer(NSString *trackID, id answer) {
 }
 
 void SGSpicyLyricsForget(NSString *trackID) {
-    [sg_answers removeObjectForKey:trackID];
+    if (trackID) [sg_answers removeObjectForKey:trackID];
+    else [sg_answers removeAllObjects];
 }
 
 // The ask with the key passed in, which harness/spicy-lyrics/ drives without a Keychain.

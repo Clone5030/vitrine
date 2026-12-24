@@ -425,6 +425,10 @@ UIView *SGRNavbarLitTab(void) {
     return CACurrentMediaTime() - sg_tappedAt < kTabPush ? sg_tappedTab : nil;
 }
 
+void SGRNavbarForgetTap(void) {
+    sg_tappedTab = nil;
+}
+
 void SGRNavbarForgetTab(void) {
     sg_tappedTab = sg_pageTab = nil;
     sg_tabPage = nil;

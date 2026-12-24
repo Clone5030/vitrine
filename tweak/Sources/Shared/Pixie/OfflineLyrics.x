@@ -6,8 +6,9 @@
 //
 // Pixie's Lyrics page (Pixie Download Manager > Lyrics) drives the same queue through SGPixieLyricsBridge: it shows
 // what is saved, turns saving off and on, asks for the lyrics of every song already downloaded and deletes them all.
-// Without Pixie in the IPA nothing here runs: the notifications never come, nothing calls the bridge, and nothing is
-// read or written at launch.
+// Without Pixie in the IPA nothing here runs: the notifications never come, nothing calls the bridge, and
+// launch reads one setting and writes nothing.
+#import <Network/Network.h>
 #import <dlfcn.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -65,7 +66,7 @@ BOOL SGPixieSavedLines(NSString *trackID, void (^done)(NSArray<SGKaraokeLine *> 
 }
 static BOOL savingOn(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:kSavingKey];
-    return value ? [value boolValue] : YES;
+    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : YES;
 }
 // Main queue: the tracks still to ask for, in order, and whether one is being asked for now.
 static NSMutableOrderedSet<NSString *> *sg_pending;
@@ -90,7 +91,8 @@ static BOOL sg_statsLoaded, sg_statsLoading;
 // the new ones, as Eevee does after a provider switch, one at a time with a pause between them (askNext). The old lines
 // stay until the new ones are saved, and stay for good where the new sources have none.
 static NSString *const kSourcesKey = @"spotifyglass.pixieOfflineLyricsSources";
-// Saved songs still to ask the current sources for, kept across launches so a refresh cut short goes on.
+// Songs still to ask the current sources for, kept across launches: saved ones of a refresh cut short, and ones whose
+// request failed or that came while there was no network.
 static NSString *const kRefreshKey = @"spotifyglass.pixieOfflineLyricsRefresh";
 static NSMutableOrderedSet<NSString *> *sg_refresh;
 
@@ -109,6 +111,8 @@ static void setup(void) {
     sg_names = [NSMutableDictionary dictionary];
     sg_batch = [NSMutableSet set];
     sg_refresh = [NSMutableOrderedSet orderedSet];
+    for (id trackID in [NSUserDefaults.standardUserDefaults arrayForKey:kRefreshKey])
+        if ([trackID isKindOfClass:NSString.class]) [sg_refresh addObject:trackID];
 }
 static void askNext(void);
 
@@ -142,7 +146,7 @@ static void saveRefresh(void) {
         SGPrefsWriteUnmemoized(^{ [defaults removeObjectForKey:kRefreshKey]; });
     }
 }
-// Asks the current sources again for these saved songs, shown on the Lyrics page as a batch.
+// Asks the current sources again for these songs, shown on the Lyrics page as a batch.
 static void queueRefresh(NSArray<NSString *> *ids) {
     if (!ids.count) return;
     if (!sg_batch.count) sg_batchTotal = sg_batchDone = sg_batchSaved = sg_batchFailed = sg_batchNotFound = sg_batchSkipped = 0;
@@ -165,11 +169,8 @@ static void checkSources(void) {
     static BOOL resumed;
     if (!resumed) {
         resumed = YES;
-        NSMutableArray<NSString *> *left = [NSMutableArray array];
-        for (id trackID in [defaults arrayForKey:kRefreshKey])
-            if ([trackID isKindOfClass:NSString.class] && [sg_saved containsObject:trackID]) [left addObject:trackID];
-        if (left.count) SGLog(@"offline lyrics: going on with %lu songs to ask the current sources for", (unsigned long)left.count);
-        queueRefresh(left);
+        if (sg_refresh.count) SGLog(@"offline lyrics: going on with %lu songs to ask the current sources for", (unsigned long)sg_refresh.count);
+        queueRefresh([NSArray arrayWithArray:sg_refresh.array]);
     }
     NSString *now = sourcesSignature(), *before = [defaults stringForKey:kSourcesKey];
     if ([now isEqualToString:before]) return;
@@ -222,9 +223,35 @@ static const NSTimeInterval kPause = 1;
 // Main queue: the pause after a song is running.
 static BOOL sg_resting;
 
+// Main queue. With no network nothing is asked for; once it is back, the songs whose request failed are asked for again.
+static BOOL sg_offline;
+static void watchNetwork(void) {
+    static nw_path_monitor_t monitor;
+    if (monitor) return;
+    monitor = nw_path_monitor_create();
+    nw_path_monitor_set_queue(monitor, dispatch_get_main_queue());
+    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+        BOOL offline = nw_path_get_status(path) == nw_path_status_unsatisfied;
+        if (offline == sg_offline) return;
+        sg_offline = offline;
+        SGLog(@"offline lyrics: %@, %lu songs to ask for again", offline ? @"no network" : @"the network is back", (unsigned long)sg_refresh.count);
+        if (offline || !SGLyricsEnabled() || !savingOn()) return;
+        queueRefresh([NSArray arrayWithArray:sg_refresh.array]);
+        askNext();
+    });
+    nw_path_monitor_start(monitor);
+}
+
 // One track at a time, so a playlist does not ask every source for every song at once; the playing song goes first.
 static void askNext(void) {
     if (sg_asking || sg_resting || !sg_pending.count) return;
+    watchNetwork();
+    if (sg_offline) {
+        // Kept, in case Spotify is closed before the network is back.
+        [sg_refresh unionOrderedSet:sg_pending];
+        saveRefresh();
+        return;
+    }
     NSString *playing = SGKaraokePlayingTrack();
     NSString *trackID = playing && [sg_pending containsObject:playing] ? playing : sg_pending.firstObject;
     [sg_pending removeObject:trackID];
@@ -233,8 +260,8 @@ static void askNext(void) {
     // A refresh asks the current sources, not the answer Vitrine kept in memory under the old ones.
     BOOL refreshing = [sg_refresh containsObject:trackID];
     if (refreshing) SGLyricsRestoreKept(trackID, nil);
-    void (^next)(void) = ^{
-        if (refreshing && [sg_refresh containsObject:trackID]) {
+    void (^next)(BOOL) = ^(BOOL answered) {
+        if (refreshing && answered && [sg_refresh containsObject:trackID]) {
             [sg_refresh removeObject:trackID];
             saveRefresh();
         }
@@ -249,10 +276,19 @@ static void askNext(void) {
         // Most sources search by name, and the player names only what it plays.
         SGLyricsNoteTrackNames(trackID, metadata[@"name"], metadata[@"artist_name"]);
         SGLyricsFetchFilled(trackID, ^(SGLyricsResult *result) {
+            // The sources keep an answer for a song that has no lyrics, and none when a request failed.
+            if (!result && !sg_askingRemoved && !SGLyricsKeptAnswer(trackID)) {
+                SGLog(@"offline lyrics: a request failed for %@, asked again at the next launch or once the network is back", trackID);
+                if (savingOn()) [sg_refresh addObject:trackID];   // turned off while it was out
+                saveRefresh();
+                batchNote(trackID, &sg_batchFailed);
+                next(NO);
+                return;
+            }
             if (!result.texts.count || sg_askingRemoved) {
                 if (!sg_askingRemoved) SGLog(@"offline lyrics: no lyrics for %@", trackID);
                 batchNote(trackID, sg_askingRemoved ? NULL : &sg_batchNotFound);
-                next();
+                next(YES);
                 return;
             }
             [SGOfflineLyricsStore save:trackID texts:result.texts starts:result.starts synced:result.synced
@@ -267,7 +303,7 @@ static void askNext(void) {
                         readStatistics();
                     }
                     batchNote(trackID, error ? &sg_batchFailed : &sg_batchSaved);
-                    next();
+                    next(YES);
                 });
             }];
         });
@@ -328,7 +364,10 @@ static void askNext(void) {
 + (void)setDownloadsEnabled:(BOOL)enabled {
     setup();
     [NSUserDefaults.standardUserDefaults setBool:enabled forKey:kSavingKey];
-    if (!enabled) [self cancelDownloads];
+    if (!enabled) {
+        [sg_pending removeAllObjects];
+        [self cancelDownloads];
+    }
     changed();
 }
 + (void)beginLibraryScan {

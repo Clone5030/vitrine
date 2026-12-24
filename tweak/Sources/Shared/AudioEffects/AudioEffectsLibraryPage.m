@@ -248,7 +248,10 @@ static UITableViewCell *tiledCell(UITableView *table, NSString *title, NSString 
     NSURL *url = urls.firstObject;
     if (!url) return;
     if (![SGDSPFileExtensions(_kind) containsObject:url.pathExtension.lowercaseString]) {
-        SGShowNotice(self, SGL(@"Not a file this effect takes"), [NSString stringWithFormat:SGL(@"Pick a %@ file."), extensionList(_kind)]);
+        // Once the picker is gone, as the page presents nothing until then.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGShowNotice(self, SGL(@"Not a file this effect takes"), [NSString stringWithFormat:SGL(@"Pick a %@ file."), extensionList(self->_kind)]);
+        });
         return;
     }
     // An impulse response can be many megabytes, so it is copied in off the main thread.

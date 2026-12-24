@@ -253,10 +253,13 @@ songs have saved lyrics and their size, and deletes them all. It talks to Vitrin
   from Spotify, and a track's title and artist from Spotify's metadata (`SAPFetchOfflineLyricsMetadata`).
 - `tweak/Sources/Shared/Pixie/OfflineLyrics.x` listens for those notifications. It asks Vitrine's lyrics sources for
   one track at a time, in the order set under Lyrics sources in Mod Settings. A track no source has is logged and
-  skipped; it is asked again only when the song is downloaded again or from the Lyrics page. When the sources
+  skipped; it is asked again only when the song is downloaded again or from the Lyrics page. A track whose request
+  failed is not skipped: it is asked again at the next launch, or once the network is back after it was gone. With no
+  network nothing is asked. When the sources
   change (another order, another source, word timing, Spicy Lyrics' key), every song with saved lyrics is asked
   again with the new ones; the old lines stay until new ones are saved, and stay for good where the new sources
-  have none. A refresh cut short goes on at the next launch (`spotifyglass.pixieOfflineLyricsRefresh`).
+  have none. The songs still to ask are kept for the next launch
+  (`spotifyglass.pixieOfflineLyricsRefresh`).
 - Offline, Spotify reads a downloaded song's lyrics from the table and sends no request, so the player's lines (and
   the redesigned player's lyrics button) would never come. In a build with offline lyrics (`SGPixieOfflineLyricsOn`),
   `KaraokeSource.x` asks for the playing track's lines on each track change, and when no source answers it reads back the lines saved for that song

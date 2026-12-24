@@ -89,10 +89,10 @@ static void wizardChrome(UIViewController *page) {
     SGRDressBarPageBackOnly(page);
     UIView *content = SGRChildNamed(page.navigationController.navigationBar, @"_UINavigationBarContentView");
     UIView *trailing = SGRBarStackButton(content, NO);
-    UIView *button = SGRChildNamed(trailing, @"_UIModernBarButton");
-    if (button.bounds.size.width > 1) {
-        SGRUnclipUpTo(button, ^BOOL(UIView *v) { return v.superview == page.navigationController.navigationBar; });
-        SGRGlassInside(button, &kWizardClose, 44);
+    SGRMirrorButton *close = SGRPinnedTrailing(page.viewIfLoaded, &kWizardClose, trailing, 0, [UIImage systemImageNamed:@"xmark"]);
+    if (!close.ownGlyph) {
+        close.ownGlyph = YES;
+        [close feedFrom:trailing];
     }
     // Spotify supplies a separate 91pt black opaque header to every wizard
     // subpage. Only that strip goes; the page's normal black canvas stays.

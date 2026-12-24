@@ -192,6 +192,7 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
         UIAlertAction *save = [UIAlertAction actionWithTitle:SGL(@"Save") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             UITextField *tf = weakAlert.textFields.firstObject;
             SGSetSponsorBlockServerURL(tf.text);
+            SGSponsorBlockReload();
             [weakPage.tableView reloadData];
         }];
         // An address that is not https with a host would be stored as the default without a word, so Save waits
@@ -210,6 +211,7 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
         [alert addAction:save];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Reset to Default") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGSetSponsorBlockServerURL(nil);
+            SGSponsorBlockReload();
             [weakPage.tableView reloadData];
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -251,7 +253,7 @@ static UIViewController *sponsorBlockAdvancedPage(void) {
             SGSetSponsorBlockToastDuration(3.0);
             SGSetSponsorBlockPromptDuration(SGSponsorBlockPromptDurationInfinite);
             SGSetSponsorBlockServerURL(nil);
-            SGSponsorBlockPreferencesDidChange();
+            SGSponsorBlockReload();
             [weakPage.tableView reloadData];
         };
         [sheet addAction:[UIAlertAction actionWithTitle:SGL(@"Settings (toggles + categories + colors)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {

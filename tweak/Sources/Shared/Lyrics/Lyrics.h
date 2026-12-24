@@ -235,6 +235,8 @@ void SGKaraokeAskSpotifyForTiming(NSString *trackID);
 // order walked, then Spotify's own weighed against the answer. While a look for it is out (SGKaraokeLooking),
 // that is done once the look ends, its answer dropped from the sources' kept ones first. Main queue.
 void SGKaraokeAskAgain(NSString *trackID);
+// The same for every track with lines kept but the ones in `but`. Main queue.
+void SGKaraokeAskAllAgain(NSSet<NSString *> *but);
 BOOL SGEeveeSpotifyInjected(void);
 // EeveeSpotify is injected and answers Spotify's lyrics, by its own settings (lyricsSource, and
 // patchType in its Reincarnated fork). Both answering the same request froze Spotify after launch, so

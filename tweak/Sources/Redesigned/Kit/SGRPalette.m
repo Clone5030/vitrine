@@ -387,9 +387,10 @@ static void tintIndicator(UIView *indicator, UIColor *tint) {
 }
 
 void SGRTintPlayingRow(UIView *row, UIColor *field) {
-    UIColor *tint = SGRBrightTint(field), *accent = SGRAccent(), *next = tint ?: accent;
-    CGFloat ar, ag, ab, a;
-    [accent getRed:&ar green:&ag blue:&ab alpha:&a];
+    // Spotify draws the title in the accent the app launched with, which another pick changes only at the next launch.
+    CGFloat ar = 0x1E / 255.0, ag = 0xD7 / 255.0, ab = 0x60 / 255.0;
+    SGRAccentSwap(&ar, &ag, &ab);
+    UIColor *tint = SGRBrightTint(field), *next = tint ?: [UIColor colorWithRed:ar green:ag blue:ab alpha:1];
     SGForEachView(row, ^(UIView *v) {
         if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.PlayIndicator"]) {
             tintIndicator(v, tint);

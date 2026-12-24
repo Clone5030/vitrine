@@ -41,6 +41,9 @@ SGPortFrame SGPortSnapshot(CGSize size, CGFloat scale, BOOL lyrics);
 - (void)takeLyrics:(NSString *)line;
 // Previous, current, next and following. Player word times are absolute seconds.
 - (void)takeLyricRows:(NSArray<NSArray<SGPortWord *> *> *)rows timing:(float)timing;
+// Lets go of the frame-sized textures and the song's own, for a renderer kept until its shader shows again.
+// Returns the bytes of the images it still holds.
+- (NSUInteger)rest;
 // Returns an encoded, uncommitted command buffer. The caller handles presentation/completion.
 - (id<MTLCommandBuffer>)draw:(SGPortFrame)frame into:(id<MTLTexture>)target opaque:(BOOL)opaque;
 @end

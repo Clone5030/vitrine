@@ -5,7 +5,7 @@
 //                      cards stay unless switched off; video and playlist previews and the song suggestions
 //                      stay only when switched on; episode cards and any new kind collapse. The DJ loses its
 //                      heading, and the flags the redesign forces on Home
-//     HomePreviews.m   the preview cards taken out of the feed before Spotify builds them
+//     HomePreviews.m   whether the preview cards are taken out of the feed before Spotify builds them
 //     HomeShelves.m    a shelf's identity from its heading, the shelves seen lately and which are hidden
 //     HomeFeed.swift   every section's shelf identity from Spotify's model of the feed, built or not
 //     HomeSettings.m   the Home page of Mod Settings: Top picks, what stays on Home, one switch per shelf

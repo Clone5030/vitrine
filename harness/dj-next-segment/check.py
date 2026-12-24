@@ -29,6 +29,8 @@ def function(name):
 skip = function('skipToNextDJSegment')
 poll = function('pollNextSegmentSkip')
 assert 'SGDJQueueBeginPick()' in skip and 'SGPlayerSetDJTransitionMuted(YES)' in skip
+# The mute ends by itself after 12 s, and a skip can take 22 s.
+assert 'if (!sNextSegmentRemote) SGPlayerSetDJTransitionMuted(YES);' in poll
 assert 'skipForward(anchor)' in poll and 'skipForward(next)' in poll
 assert 'sNextSegmentPhysicalAdvances >= 2' in poll and 'skipForward(nil)' in poll
 assert 'if (isCoreQueued(next)) return;' in poll

@@ -103,9 +103,9 @@ static NSString *installPack(NSURL *url, NSString **problem) {
         if (!pack && !problem) shader = installFile(url, &problem);
         // The picker hands over a copy (asCopy), which iOS leaves in the app's temporary folder.
         [NSFileManager.defaultManager removeItemAtURL:url error:nil];
+        if (shader) SGShaderPortReloadLibraryFromWorker();
         dispatch_async(dispatch_get_main_queue(), ^{
             self.busy = NO;
-            if (shader) SGShaderPortReloadLibrary();
             NSString *spot = shader.spot == SGShaderPortSpotLyrics ? @"Lyrics" :
                 shader.spot == SGShaderPortSpotLockScreen ? @"Lock Screen" : @"Player";
             NSString *message = pack ?: shader ? [NSString stringWithFormat:@"%@ is in %@ shader.%@",shader.name,spot,

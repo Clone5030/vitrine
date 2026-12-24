@@ -25,6 +25,7 @@ SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
         return count ? @(count).stringValue : @"None";
     };
     SGModRow *words = SGAppliesAtOnce(SGOptionRow(@"Prefer word-by-word timing", @"Asks down the order past lines timed by the line", SGKeyLyricsPreferWordTiming));
+    words.changed = ^(BOOL on) { SGLyricsWordTimingChanged(); };
     SGModRow *starred = SGAppliesAtOnce(SGSwitchRow(@"Fill in censored words", @"Takes starred-out words from another source", SGKeyLyricsFillWords));
     starred.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, starred, imported,
@@ -64,6 +65,9 @@ SGModRow *SGLyricsTranslationLanguageRow(void) {
                        @"which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. "
                        @"It is also the language the lyrics' translate menu translates into, offered only for songs in another one; "
                        @"with Any, the iPhone's own language.";
+    __block NSInteger before = 0;
+    row.willChange = ^{ before = SGInt(SGKeyLyricsTranslationLanguage, 0); };
+    row.chosen = ^(NSInteger index) { if (index != before) SGLyricsTranslationLanguageChanged(); };
     return row;
 }
 

@@ -946,6 +946,17 @@ static void checkCompander(void) {
     for (int i = 0; i < 24; i++) worst = fmax(worst, fabs(stepGain(engine, 30 * pow(600, i / 23.0), 0.25, kRate, NULL)));
     CHECK(worst < 0.02, "every band at 0: flat from 30 Hz to 18 kHz within %.4f dB", worst);
     SGDSPEngineFree(engine);
+    // A hands-free call's rates, where the top crossovers do not fit under half the rate.
+    const double low[] = {8000, 16000};
+    for (int r = 0; r < 2; r++) {
+        engine = SGDSPEngineCreate(low[r]);
+        allOff(engine);
+        SGDSPEngineSetCompander(engine, true, 0.22, kCompanderFrequencies, zeros);
+        worst = 0;
+        for (int i = 0; i < 16; i++) worst = fmax(worst, fabs(stepGain(engine, 60 * pow(0.4 * low[r] / 60, i / 15.0), 0.25, low[r], NULL)));
+        CHECK(worst < 0.02 && SGDSPEngineDropBroken(engine) < 0, "at %.0f Hz it runs, flat within %.4f dB", low[r], worst);
+        SGDSPEngineFree(engine);
+    }
     const double *settings[] = {plus, minus};
     for (int s = 0; s < 2; s++) {
         engine = SGDSPEngineCreate(kRate);

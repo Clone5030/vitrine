@@ -1,6 +1,8 @@
 // Ad sections taken out of the feeds Home, Search and the page under the player are built from
 // (EeveeSpotify's BrowsitaSectionStripper). A feed is one container field of sections, each a
-// field 1 message; a section goes when its bytes name an ad, or a promotion and a surface for it.
+// field 1 message; a section goes when an identifier in it names an ad, or a promotion and a surface for it. Text people
+// read never counts: "Marquee Moon" is an album. Identifiers have no space in them and titles mostly do, so a title of one
+// word ("Marquee") still counts as an identifier, and an ad named only in a sentence stays.
 #import "Core/SGCore.h"
 #import "AdBlock.h"
 #import "Protobuf.h"
@@ -29,21 +31,64 @@ static BOOL containsAny(const char *text, size_t length, const char *const marke
     return NO;
 }
 
+static BOOL isControl(uint8_t byte) { return byte < 0x20 || byte == 0x7f; }
+static BOOL isSpace(uint8_t byte) { return byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r'; }
+
+static void addLowered(NSMutableData *found, const uint8_t *bytes, size_t length) {
+    size_t at = found.length;
+    [found increaseLengthBy:length + 1];
+    char *line = (char *)found.mutableBytes + at;
+    for (size_t i = 0; i < length; i++) line[i] = tolower(bytes[i]);
+    line[length] = '\n';
+}
+
+// Every identifier in a field's payload, lower case, a line each. The wire does not say whether a payload is text or a
+// message, so one that reads as a message is walked into even when it could be text: the length before a long string is
+// itself a printable byte, and an id beside a title would else pass for one sentence.
+static void addIdentifiers(NSMutableData *found, NSData *payload) {
+    const uint8_t *bytes = payload.bytes;
+    size_t length = payload.length;
+    if (!length) return;
+    BOOL spaces = NO, controls = NO;
+    for (size_t i = 0; i < length; i++) {
+        if (isSpace(bytes[i])) spaces = YES;
+        else if (isControl(bytes[i])) controls = YES;
+    }
+    if (!spaces && !controls) {
+        addLowered(found, bytes, length);
+        return;
+    }
+    NSArray<SGPBField *> *fields = SGPBParse(payload);
+    if (fields) {
+        for (SGPBField *field in fields) if (field.wire == 2) addIdentifiers(found, field.payload);
+        return;
+    }
+    if (!controls) return;   // a title or a sentence
+    // Neither: each run of printable bytes with no space in it.
+    for (size_t i = 0; i < length;) {
+        size_t from = i;
+        BOOL space = NO;
+        for (; i < length && !isControl(bytes[i]); i++) if (bytes[i] == ' ') space = YES;
+        if (i > from && !space) addLowered(found, bytes + from, i - from);
+        if (i == from) i++;
+    }
+}
+
 static BOOL adSection(NSData *section) {
-    size_t length = section.length;
-    const uint8_t *bytes = section.bytes;
-    char *text = malloc(length ?: 1);
-    for (size_t i = 0; i < length; i++) text[i] = tolower(bytes[i]);
-    BOOL ad = containsAny(text, length, hardMarkers, COUNT(hardMarkers))
+    // An ad's own address is never read by people, so it counts inside other text too.
+    if (memmem(section.bytes, section.length, "spotify:ad:", strlen("spotify:ad:"))) return YES;
+    NSMutableData *found = [NSMutableData data];
+    @autoreleasepool { addIdentifiers(found, section); }
+    const char *text = found.bytes;
+    size_t length = found.length;
+    return containsAny(text, length, hardMarkers, COUNT(hardMarkers))
         || (!containsAny(text, length, keepMarkers, COUNT(keepMarkers))
             && containsAny(text, length, intentMarkers, COUNT(intentMarkers))
             && containsAny(text, length, surfaceMarkers, COUNT(surfaceMarkers)));
-    free(text);
-    return ad;
 }
 
 NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads) {
-    BOOL home = SGRHomeHidesFeedSections(url);
+    BOOL home = SGHomeHidesFeedSections(url);
     if (!ads && !home) return nil;
     NSMutableArray<SGPBField *> *fields = SGPBParse(body);
     SGPBField *container = fields.firstObject;
@@ -56,7 +101,7 @@ NSData *SGStripFeed(NSURL *url, NSData *body, BOOL ads) {
         if (section.number != 1 || section.wire != 2) return nil;
         seen++;
         if (ads && adSection(section.payload)) stopped++;
-        else if (home && SGRHomeHidesFeedSection(section.payload)) hidden++;
+        else if (home && SGHomeHidesFeedSection(section.payload)) hidden++;
         else [kept addObject:section];
     }
     if (ads) SGAdBlockAddCounts(@"Feed sections", seen, stopped);

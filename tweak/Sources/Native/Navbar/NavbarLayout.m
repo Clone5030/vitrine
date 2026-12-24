@@ -14,15 +14,24 @@ static NSString *const kNavbarLayout = @"spotifyglass.navbar.layout";
 static NSString *const kNavbarStock = @"spotifyglass.navbar.stock";
 static NSString *const kNavbarSplit = @"spotifyglass.navbar.split";
 
-// Only property list types go in, so a corrupt read cannot be anything but an array of dictionaries.
+// A stored list can come from a settings file made by hand, so what it holds is checked here.
 static NSArray *listOfKind(NSString *key, Class kind) {
     NSArray *list = SGArray(key);
     for (id item in list) if (![item isKindOfClass:kind]) return @[];
     return list ?: @[];
 }
 
+// The entries of a list, without those that hold a value of another kind than Navbar.h gives.
+static NSArray<NSDictionary *> *entriesIn(NSString *key) {
+    NSArray<NSString *> *strings = @[SGNavbarID, SGNavbarTitle, SGNavbarURI, SGNavbarIcon, SGNavbarIconSet];
+    return [listOfKind(key, NSDictionary.class) filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *entry, NSDictionary *bindings) {
+        for (NSString *name in strings) if (entry[name] && ![entry[name] isKindOfClass:NSString.class]) return NO;
+        return entry[SGNavbarID] && (!entry[SGNavbarHidden] || [entry[SGNavbarHidden] isKindOfClass:NSNumber.class]);
+    }]];
+}
+
 NSArray<NSDictionary *> *SGNavbarLayout(void) {
-    return listOfKind(kNavbarLayout, NSDictionary.class);
+    return entriesIn(kNavbarLayout);
 }
 
 void SGSetNavbarLayout(NSArray<NSDictionary *> *layout) {

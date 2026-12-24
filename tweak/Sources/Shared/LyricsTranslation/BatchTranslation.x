@@ -4,6 +4,8 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/AlbumQueue/AlbumQueue.h"
+#import "Shared/SpotifyMetadata/SGAlbumTracks.h"
+#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "LyricsTranslation.h"
@@ -133,172 +135,235 @@ static NSArray<NSString *> *textsOfLines(NSArray<SGKaraokeLine *> *lines) {
 
 #pragma mark - Track resolution
 
-static void resolveTracks(NSString *uri, void (^completion)(NSArray<NSString *> *trackIDs, NSString *error)) {
+// `cut`: a page after the first did not load, so the songs are not all there.
+static void resolveTracks(NSString *uri, void (^completion)(NSArray<NSString *> *trackIDs, BOOL cut, NSString *error)) {
     SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
         if (!headers) {
-            completion(nil, @"Spotify is not ready");
+            completion(nil, NO, @"Spotify is not ready");
             return;
         }
         NSMutableArray<NSString *> *collected = [NSMutableArray array];
         NSMutableSet<NSString *> *seen = [NSMutableSet set];
-        __block void (^fetchPage)(NSString *);
-        fetchPage = ^(NSString *address) {
-            NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
+        __block void (^fetchPage)(NSURL *);
+        fetchPage = ^(NSURL *address) {
+            NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:address];
             req.timeoutInterval = 15;
             req.allHTTPHeaderFields = headers;
             [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
             [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *err) {
                 NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
                 id json = (status == 200 && data.length) ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-                if (![json isKindOfClass:NSDictionary.class]) {
-                    fetchPage = nil;
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        completion(nil, @"Could not load songs");
-                    });
-                    return;
-                }
-                id pages = json[@"pages"];
-                NSString *nextURL = nil;
-                if ([pages isKindOfClass:NSArray.class]) {
-                    for (id page in pages) {
-                        if (![page isKindOfClass:NSDictionary.class]) continue;
-                        id next = page[@"next_page_url"];
-                        if ([next isKindOfClass:NSString.class] && [next length]) nextURL = next;
-                        id tracks = page[@"tracks"];
-                        if (![tracks isKindOfClass:NSArray.class]) continue;
-                        for (id entry in tracks) {
-                            if (![entry isKindOfClass:NSDictionary.class]) continue;
-                            NSString *tURI = entry[@"uri"];
-                            if ([tURI hasPrefix:@"spotify:track:"]) {
-                                NSString *tID = [tURI substringFromIndex:@"spotify:track:".length];
-                                if (tID.length == 22 && ![seen containsObject:tID]) {
-                                    [seen addObject:tID];
-                                    [collected addObject:tID];
-                                }
-                            }
+                NSArray<NSDictionary *> *pages = SGContextPagesIn(json);
+                NSString *next = nil;
+                for (NSDictionary *page in pages) {
+                    id address = page[@"next_page_url"];
+                    if ([address isKindOfClass:NSString.class] && [address length]) next = address;
+                    id tracks = page[@"tracks"];
+                    if (![tracks isKindOfClass:NSArray.class]) continue;
+                    for (id entry in tracks) {
+                        if (![entry isKindOfClass:NSDictionary.class]) continue;
+                        NSString *tURI = entry[@"uri"];
+                        if (![tURI isKindOfClass:NSString.class] || ![tURI hasPrefix:@"spotify:track:"]) continue;
+                        NSString *tID = [tURI substringFromIndex:@"spotify:track:".length];
+                        if (tID.length == 22 && ![seen containsObject:tID]) {
+                            [seen addObject:tID];
+                            [collected addObject:tID];
                         }
                     }
                 }
+                NSURL *nextURL = next ? SGContextPageURL(next) : nil;
+                if (next) SGLog(@"batch translation: the next page is at %@://%@", [NSURL URLWithString:next].scheme, [NSURL URLWithString:next].host);
                 if (nextURL) {
                     fetchPage(nextURL);
-                } else {
-                    fetchPage = nil;
-                    dispatch_async(dispatch_get_main_queue(), ^{
-                        completion(collected, nil);
-                    });
+                    return;
                 }
+                BOOL cut = !pages || next;
+                if (cut) SGLog(@"batch translation: a page of songs did not load, status %ld, %lu songs before it", (long)status, (unsigned long)collected.count);
+                fetchPage = nil;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(collected, cut, cut && !collected.count ? @"Could not load songs" : nil);
+                });
             }] resume];
         };
-        fetchPage([@"https://spclient.wg.spotify.com/context-resolve/v1/" stringByAppendingString:uri]);
+        fetchPage([NSURL URLWithString:[@"https://spclient.wg.spotify.com/context-resolve/v1/" stringByAppendingString:uri]]);
     });
 }
 
 #pragma mark - Lyrics fetching for candidates
 
-static void fetchSpotifyColorLyrics(NSString *trackID, NSDictionary<NSString *, NSString *> *headers,
-                                    void (^completion)(NSArray<SGKaraokeLine *> *lines)) {
-    if (!headers) {
-        completion(nil);
-        return;
-    }
-    NSString *address = [NSString stringWithFormat:@"https://spclient.wg.spotify.com/color-lyrics/v2/track/%@?format=json&vocalRemoval=false&market=from_token", trackID];
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
-    req.allHTTPHeaderFields = headers;
-    [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    [NSURLProtocol setProperty:@YES forKey:SGLyricsOwnRequestKey inRequest:req];
-    [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
-        completion(SGKaraokeLinesFromBody(body));
-    }] resume];
+// `failed`: no lines, and the server did not say that the song has none.
+// Main queue. The headers are read for each song: a long playlist outlasts the sign-in in them.
+static void fetchSpotifyColorLyrics(NSString *trackID, void (^completion)(NSArray<SGKaraokeLine *> *lines, BOOL failed)) {
+    SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
+        NSString *address = [NSString stringWithFormat:@"https://spclient.wg.spotify.com/color-lyrics/v2/track/%@?format=json&vocalRemoval=false&market=from_token", trackID];
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
+        req.timeoutInterval = 15;
+        req.allHTTPHeaderFields = headers;
+        [req setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+        [NSURLProtocol setProperty:@YES forKey:SGLyricsOwnRequestKey inRequest:req];
+        [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
+            NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesFromBody(body);
+            NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+            completion(lines, !lines.count && status != 200 && status != 404);
+        }] resume];
+    });
 }
 
-static void fetchLyricsForTrack(NSString *trackID, NSDictionary<NSString *, NSString *> *headers,
-                                void (^completion)(NSArray<SGKaraokeLine *> *lines)) {
+static void fetchLyricsForTrack(NSString *trackID, void (^completion)(NSArray<SGKaraokeLine *> *lines, BOOL failed)) {
     NSArray *cached = SGKaraokeLinesForTrack(trackID);
     if (cached.count) {
-        completion(cached);
+        completion(cached, NO);
         return;
     }
     if (SGLyricsEnabled()) {
         SGLyricsFetchFilled(trackID, ^(SGLyricsResult *result) {
             NSArray<SGKaraokeLine *> *providerLines = result.karaokeLines;
+            // The sources keep "no lyrics" only when each of them was asked and answered.
+            BOOL sourcesFailed = !result && !SGLyricsKeptAnswer(trackID);
             if (providerLines.count && SGKaraokeLinesTiming(providerLines) != SGKaraokeTimingNone) {
                 SGKaraokeKeepLines(trackID, providerLines);
                 if (result.provider) SGLyricsSetCredit(trackID, result.provider);
-                completion(providerLines);
+                completion(providerLines, NO);
                 return;
             }
-            fetchSpotifyColorLyrics(trackID, headers, ^(NSArray<SGKaraokeLine *> *spotifyLines) {
+            fetchSpotifyColorLyrics(trackID, ^(NSArray<SGKaraokeLine *> *spotifyLines, BOOL failed) {
                 if (spotifyLines.count && SGKaraokeLinesTiming(spotifyLines) != SGKaraokeTimingNone) {
                     SGKaraokeKeepLines(trackID, spotifyLines);
-                    completion(spotifyLines);
+                    completion(spotifyLines, NO);
                 } else if (providerLines.count) {
                     SGKaraokeKeepLines(trackID, providerLines);
                     if (result.provider) SGLyricsSetCredit(trackID, result.provider);
-                    completion(providerLines);
+                    completion(providerLines, NO);
                 } else if (spotifyLines.count) {
                     SGKaraokeKeepLines(trackID, spotifyLines);
-                    completion(spotifyLines);
+                    completion(spotifyLines, NO);
                 } else {
-                    completion(nil);
+                    completion(nil, failed || sourcesFailed);
                 }
             });
         });
         return;
     }
-    fetchSpotifyColorLyrics(trackID, headers, ^(NSArray<SGKaraokeLine *> *spotifyLines) {
+    fetchSpotifyColorLyrics(trackID, ^(NSArray<SGKaraokeLine *> *spotifyLines, BOOL failed) {
         if (spotifyLines.count) SGKaraokeKeepLines(trackID, spotifyLines);
-        completion(spotifyLines);
+        completion(spotifyLines, failed);
+    });
+}
+
+// A playlist can hold thousands of songs, and each asks the sources and then Spotify with the account's token.
+static const NSUInteger kLyricsAtOnce = 4;
+// Songs named with one request. With the four still out, under the 64 names LyricsSources.m keeps.
+static const NSUInteger kNamedAtOnce = 48;
+
+// spotify.metadata.Track: its name, its artists, and an artist's name.
+enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
+
+// Most sources search by name, and the player names only what it plays: without this each song waits 1.5 s for a name
+// and then counts as one whose lyrics did not load. Main queue, `done` too, never before this returns.
+static void nameSongs(NSArray<NSString *> *trackIDs, dispatch_block_t done) {
+    if (!SGLyricsEnabled()) {
+        dispatch_async(dispatch_get_main_queue(), done);
+        return;
+    }
+    NSMutableArray<NSString *> *uris = [NSMutableArray arrayWithCapacity:trackIDs.count];
+    for (NSString *trackID in trackIDs) [uris addObject:[@"spotify:track:" stringByAppendingString:trackID]];
+    SGSpotifyMetadata(SGMetadataRequest(uris, @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
+        NSMutableDictionary<NSString *, NSArray<NSString *> *> *names = [NSMutableDictionary dictionary];
+        if (status == 200) SGMetadataEach(data, ^(NSString *uri, uint64_t kind, NSArray<SGPBField *> *track) {
+            NSString *title = SGPBText(SGPBFirst(track, kTrackName));
+            NSString *artist = SGPBText(SGPBFirst(SGPBParse(SGPBFirst(track, kTrackArtist).payload), kArtistName));
+            if (title.length && artist.length) names[uri] = @[title, artist];
+        });
+        if (names.count < uris.count) SGLog(@"batch translation: Spotify named %lu of %lu songs, status %ld", (unsigned long)names.count, (unsigned long)uris.count, (long)status);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            for (NSString *uri in names) SGLyricsNoteTrackNames([uri componentsSeparatedByString:@":"].lastObject, names[uri][0], names[uri][1]);
+            done();
+        });
     });
 }
 
 static void filterCandidateSongs(NSArray<NSString *> *trackIDs, NSString *targetLang,
-                                 void (^completion)(NSArray<SGBatchCandidateSong *> *candidates, NSUInteger savedCount, NSUInteger sameLangCount)) {
+                                 void (^completion)(NSArray<SGBatchCandidateSong *> *candidates, NSUInteger savedCount, NSUInteger sameLangCount, NSUInteger failedCount)) {
     BOOL skipSaved = SGLyricsBatchSkipSaved();
     BOOL translateAny = SGHidden(SGKeyLyricsTranslateEverySong);
-    SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
+    dispatch_async(dispatch_get_main_queue(), ^{
         NSMutableArray<SGBatchCandidateSong *> *candidates = [NSMutableArray array];
         __block NSUInteger savedCount = 0;
         __block NSUInteger sameLangCount = 0;
-        dispatch_group_t group = dispatch_group_create();
+        __block NSUInteger failedCount = 0;
         // Kept lines and a source's come in on main, where a language recognizer over each song's lines would hold it.
         dispatch_queue_t checks = dispatch_queue_create("vitrine.batchtranslation.checks", DISPATCH_QUEUE_SERIAL);
-        for (NSString *trackID in trackIDs) {
-            if (skipSaved && SGLyricsHasSavedTranslation(trackID, targetLang)) {
-                savedCount++;
-                continue;
-            }
-            dispatch_group_enter(group);
-            fetchLyricsForTrack(trackID, headers, ^(NSArray<SGKaraokeLine *> *lines) { dispatch_async(checks, ^{
-                if (lines.count) {
-                    BOOL hasActualWords = NO;
-                    for (SGKaraokeLine *l in lines) {
-                        NSString *t = SGKaraokeLineText(l);
-                        if (t.length && ![t isEqualToString:@"♪"]) { hasActualWords = YES; break; }
-                    }
-                    if (hasActualWords) {
-                        if (translateAny || SGKaraokeInAnotherLanguage(lines, targetLang)) {
-                            SGBatchCandidateSong *song = [SGBatchCandidateSong new];
-                            song.trackID = trackID;
-                            song.trackURI = [@"spotify:track:" stringByAppendingString:trackID];
-                            song.lines = lines;
-                            song.texts = textsOfLines(lines);
-                            [candidates addObject:song];
-                        } else {
-                            sameLangCount++;
+        // The songs up to `named` have been asked their names.
+        __block NSUInteger at = 0, out = 0, named = 0;
+        __block BOOL naming = NO;
+        __block void (^more)(void);   // main queue
+        more = ^{
+            while (!naming && out < kLyricsAtOnce && at < trackIDs.count) {
+                NSString *trackID = trackIDs[at++];
+                if (skipSaved && SGLyricsHasSavedTranslation(trackID, targetLang)) {
+                    savedCount++;
+                    continue;
+                }
+                if (at > named) {
+                    at--;
+                    NSArray<NSString *> *next = [trackIDs subarrayWithRange:NSMakeRange(at, MIN(kNamedAtOnce, trackIDs.count - at))];
+                    named = at + next.count;
+                    naming = YES;
+                    nameSongs(next, ^{
+                        naming = NO;
+                        more();
+                    });
+                    break;
+                }
+                out++;
+                fetchLyricsForTrack(trackID, ^(NSArray<SGKaraokeLine *> *lines, BOOL failed) { dispatch_async(checks, ^{
+                    if (failed) failedCount++;
+                    if (lines.count) {
+                        BOOL hasActualWords = NO;
+                        for (SGKaraokeLine *l in lines) {
+                            NSString *t = SGKaraokeLineText(l);
+                            if (t.length && ![t isEqualToString:@"♪"]) { hasActualWords = YES; break; }
+                        }
+                        if (hasActualWords) {
+                            if (translateAny || SGKaraokeInAnotherLanguage(lines, targetLang)) {
+                                SGBatchCandidateSong *song = [SGBatchCandidateSong new];
+                                song.trackID = trackID;
+                                song.trackURI = [@"spotify:track:" stringByAppendingString:trackID];
+                                song.lines = lines;
+                                song.texts = textsOfLines(lines);
+                                [candidates addObject:song];
+                            } else {
+                                sameLangCount++;
+                            }
                         }
                     }
-                }
-                dispatch_group_leave(group);
-            }); });
-        }
-        dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-            completion(candidates, savedCount, sameLangCount);
-        });
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        out--;
+                        more();
+                    });
+                }); });
+            }
+            if (out || naming) return;
+            completion(candidates, savedCount, sameLangCount, failedCount);
+            more = nil;   // last: it frees this block and what it captured
+        };
+        more();
     });
 }
 
 #pragma mark - Batch translation execution
 
+// What a batch left out, nil for nothing. `why` stands in for the count of songs not translated, which the title has too.
+static NSString *missedText(NSUInteger untranslated, NSString *why, NSUInteger partly, NSUInteger unloaded, BOOL cut) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (untranslated) [parts addObject:why ?: [NSString stringWithFormat:@"%lu not translated", (unsigned long)untranslated]];
+    if (partly) [parts addObject:[NSString stringWithFormat:@"%lu partly translated", (unsigned long)partly]];
+    if (unloaded) [parts addObject:[NSString stringWithFormat:@"lyrics of %lu did not load", (unsigned long)unloaded]];
+    if (cut) [parts addObject:@"some songs did not load"];
+    if (!parts.count) return nil;
+    NSString *text = [parts componentsJoinedByString:@", "];
+    return [[text substringToIndex:1].uppercaseString stringByAppendingString:[text substringFromIndex:1]];
+}
 
 static void showBatchErrorAlert(NSString *error) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -338,17 +403,21 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
 
     [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:@"Resolving songs…" symbol:@"translate" persistent:YES];
 
-    resolveTracks(uri, ^(NSArray<NSString *> *trackIDs, NSString *resolveError) {
+    resolveTracks(uri, ^(NSArray<NSString *> *trackIDs, BOOL cut, NSString *resolveError) {
         if (resolveError || !trackIDs.count) {
             sg_translating = NO;
             [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Could Not Load %@", entityName] detail:resolveError ?: @"No songs found" symbol:@"exclamationmark.circle" persistent:NO];
             return;
         }
         [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:@"Checking lyrics…" symbol:@"translate" persistent:YES];
-        filterCandidateSongs(trackIDs, targetLang, ^(NSArray<SGBatchCandidateSong *> *candidates, NSUInteger savedCount, NSUInteger sameLangCount) {
+        filterCandidateSongs(trackIDs, targetLang, ^(NSArray<SGBatchCandidateSong *> *candidates, NSUInteger savedCount, NSUInteger sameLangCount, NSUInteger unloaded) {
             if (!candidates.count) {
                 sg_translating = NO;
-                if (savedCount > 0 && sameLangCount == 0) {
+                NSString *missed = missedText(0, nil, 0, unloaded, cut);
+                if (missed) {
+                    NSString *title = savedCount || sameLangCount ? @"Nothing New to Translate" : @"Could Not Load Lyrics";
+                    [SGAlbumQueueNotice showIn:window title:title detail:missed symbol:@"exclamationmark.circle" persistent:NO];
+                } else if (savedCount > 0 && sameLangCount == 0) {
                     NSString *detail = savedCount == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)savedCount];
                     [SGAlbumQueueNotice showIn:window title:@"Already Translated" detail:detail symbol:@"checkmark.circle" persistent:NO];
                 } else if (sameLangCount > 0 && savedCount == 0) {
@@ -361,7 +430,22 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 return;
             }
             NSUInteger total = candidates.count;
-            __block NSUInteger completed = 0;
+            __block NSUInteger completed = 0, partly = 0;
+            // `stopped`: why the run ended before its last song; `why`: what the last song not translated said.
+            void (^ended)(NSString *, NSString *) = ^(NSString *stopped, NSString *why) {
+                sg_translating = NO;
+                if (!completed) {
+                    [SGAlbumQueueNotice hideTitled:[NSString stringWithFormat:@"Translating %@", entityName]];
+                    showBatchErrorAlert(stopped ?: why ?: @"Could not translate songs");
+                    return;
+                }
+                NSString *missed = missedText(total - completed, stopped ?: why, partly, unloaded, cut);
+                NSString *title = completed == total && !unloaded && !cut ? [NSString stringWithFormat:@"%@ Translated", entityName]
+                    : [NSString stringWithFormat:@"Translated %lu of %lu", (unsigned long)completed, (unsigned long)(total + unloaded)];
+                NSString *saved = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
+                [SGAlbumQueueNotice showIn:window title:title detail:missed ?: saved symbol:missed ? @"exclamationmark.circle" : @"checkmark.circle" persistent:NO];
+                SGLyricsTranslationsSaved();
+            };
 
             if (engine == SGBatchTranslationEngineAI) {
                 NSUInteger batchSize = SGLyricsBatchSize();
@@ -393,13 +477,13 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                     completed++;
                 };
 
+                __block NSString *lastError = nil;
+                __block BOOL lastEmpty = NO;
                 __block void (^processChunk)(NSUInteger);
                 processChunk = ^(NSUInteger chunkIndex) {
                     if (chunkIndex >= chunks.count) {
-                        sg_translating = NO;
-                        NSString *detail = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
-                        [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"%@ Translated", entityName] detail:detail symbol:@"checkmark.circle" persistent:NO];
-                        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
+                        // One batch's error says how many of that batch's songs came, not of all: it stands only when none did.
+                        ended(nil, completed ? nil : lastError);
                         processChunk = nil;   // last: it frees this block and what it captured
                         return;
                     }
@@ -444,7 +528,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                             NSString *progressDetail = [NSString stringWithFormat:@"%lu of %lu songs…", (unsigned long)MIN(completed + 1, total), (unsigned long)total];
                             [SGAlbumQueueNotice showIn:window title:translatingTitle detail:progressDetail symbol:@"sparkles" persistent:YES];
                         }
-                    }, ^(NSDictionary<NSString *, NSArray<NSString *> *> *results, NSString *error) {
+                    }, ^(NSDictionary<NSString *, NSArray<NSString *> *> *results, NSString *error, BOOL everyBatch) {
                         if (results.count) {
                             for (SGBatchCandidateSong *song in chunk) {
                                 NSArray<NSString *> *trans = results[song.trackURI] ?: results[song.trackID];
@@ -453,18 +537,15 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                                 }
                             }
                         }
-                        if (error || !results.count) {
+                        if (error) lastError = error;
+                        // Some songs missing ends nothing. A batch with none at all can be its own songs' fault (a filter, a length
+                        // limit), so the next one is still asked, but not a third: each is paid for.
+                        if (!results.count && (everyBatch || lastEmpty)) {
+                            ended(error ?: @"Could not read reply", nil);
                             processChunk = nil;
-                            sg_translating = NO;
-                            if (completed > 0) {
-                                NSString *title = [NSString stringWithFormat:@"Translated %lu of %lu", (unsigned long)completed, (unsigned long)total];
-                                [SGAlbumQueueNotice showIn:window title:title detail:error ?: @"Could not read reply" symbol:@"exclamationmark.circle" persistent:NO];
-                                [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
-                            } else {
-                                showBatchErrorAlert(error ?: @"Could not read reply");
-                            }
                             return;
                         }
+                        lastEmpty = !results.count;
                         processChunk(chunkIndex + 1);
                     });
                 };
@@ -477,27 +558,15 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 __block void (^translateNext)(NSUInteger);
                 translateNext = ^(NSUInteger idx) {
                     if (idx >= total) {
-                        sg_translating = NO;
-                        if (completed == total) {
-                            NSString *detail = completed == 1 ? @"1 song saved" : [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
-                            [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"%@ Translated", entityName] detail:detail symbol:@"checkmark.circle" persistent:NO];
-                        } else if (completed > 0) {
-                            NSString *title = [NSString stringWithFormat:@"Translated %lu of %lu", (unsigned long)completed, (unsigned long)total];
-                            NSString *detail = lastError ?: [NSString stringWithFormat:@"%lu songs saved", (unsigned long)completed];
-                            [SGAlbumQueueNotice showIn:window title:title detail:detail symbol:@"exclamationmark.circle" persistent:NO];
-                        } else {
-                            showBatchErrorAlert(lastError ?: @"Could not translate songs");
-                        }
-                        if (completed > 0) {
-                            [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
-                        }
+                        ended(nil, lastError);
                         translateNext = nil;   // last, as processChunk above
                         return;
                     }
                     SGBatchCandidateSong *song = candidates[idx];
                     [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:[NSString stringWithFormat:@"%lu of %lu songs…", (unsigned long)(idx + 1), (unsigned long)total] symbol:symbol persistent:YES];
                     void (^onDone)(NSArray<NSString *> *, NSString *) = ^(NSArray<NSString *> *translations, NSString *err) {
-                        if (!err && translations.count == song.lines.count) {
+                        // Apple Intelligence gives the lines it did translate together with a note on those it left.
+                        if (translations.count == song.lines.count) {
                             for (NSUInteger lIdx = 0; lIdx < song.lines.count; lIdx++) {
                                 NSString *t = translations[lIdx];
                                 if (t.length) {
@@ -507,20 +576,14 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                             }
                             SGLyricsSaveTranslation(song.trackID, targetLang, song.lines, [SGTranslationSource by:by model:nil made:nil]);
                             completed++;
+                            if (err.length) partly++;
                         } else if (err.length) {
                             lastError = err;
                             if ([err hasPrefix:@"Download "] ||
                                 [err containsString:@"needs iOS 26"] ||
                                 [err containsString:@"does not work in this language"]) {
+                                ended(err, nil);
                                 translateNext = nil;
-                                sg_translating = NO;
-                                if (completed > 0) {
-                                    NSString *title = [NSString stringWithFormat:@"Translated %lu of %lu", (unsigned long)completed, (unsigned long)total];
-                                    [SGAlbumQueueNotice showIn:window title:title detail:err symbol:@"exclamationmark.circle" persistent:NO];
-                                    [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
-                                } else {
-                                    showBatchErrorAlert(err);
-                                }
                                 return;
                             }
                         }

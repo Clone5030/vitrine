@@ -17,16 +17,13 @@
 // the header in a right to left language. The pills stay in the stack with no alpha rather than hidden,
 // the way the redesign takes any view out of a stack Spotify arranges (Kit/SGRRestyle.h).
 //
-// The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
-// so it follows the app's language.
+// The title is Spotify's own name for the tab, read off its tab bar item, so it follows the app's language.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Shared/Navigation/BarTabs.h"
 #import "Home.h"
 
-// Tries at finding the tab's name before settling for the English one: a miss walks the window.
-static const NSUInteger kTitleTries = 8;
-
-static char kTitleKey, kTabKey, kPillGlassKey, kPillDimKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
+static char kTitleKey, kPillGlassKey, kPillDimKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
 // The title row's pill: a glass capsule around the filter button and the avatar, 44pt tall, as the reference has
 // it; the menu drives Spotify's own filter chips, hidden in the stack, and offers the device picker when Spotify
 // has one (a now playing bar) and the large shelf's Show all while its heading is gone (HomeTopPicks.x).
@@ -86,21 +83,17 @@ static UIView *childNamed(UIView *host, NSString *marker) {
     return nil;
 }
 
-static NSString *tabName(UIWindow *window) {
-    if (sg_tabName || !window) return sg_tabName ?: @"Home";
-    static NSUInteger tries;
-    if (tries >= kTitleTries) return @"Home";
-    tries++;
-    UIView *item = SGRFindByIdentifier(window, @"TabBar.Item.Home", &kTabKey);
+// "Home" until the bar has its tabs. By the tab's identity: its accessibility identifier is in Spotify's language too.
+static NSString *tabName(void) {
+    if (sg_tabName) return sg_tabName;
+    UIView *item = SGBarTab(@"tab:home");
+    if (!item) return @"Home";
     __block NSString *name = nil;
-    if (item) SGFirstView(item, ^BOOL(UIView *v) {
+    SGFirstView(item, ^BOOL(UIView *v) {
         if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) name = ((UILabel *)v).text;
         return name != nil;
     });
-    if (!name) {
-        if (tries == kTitleTries) SGLog(@"redesign home: the Home tab's name not found, the title stays English");
-        return @"Home";
-    }
+    if (!name) return @"Home";
     sg_tabName = [name copy];
     SGLog(@"redesign home: title \"%@\" from the tab bar", sg_tabName);
     return sg_tabName;
@@ -911,6 +904,7 @@ static void probeLegacyFridayContent(UIView *page) {
 static void layoutTint(UIView *view) {
     BOOL legacy = legacyFridayEvidence();
     __block UIView *page = legacy ? nil : sg_tintView.superview;
+    if (![page isDescendantOfView:view]) page = nil;
     // A Music/Home filter transition can replace HomePageView without laying
     // out the retained Funkis controller again. Never choose the last tint's
     // old superview before resolving the page currently attached to `view`.
@@ -928,9 +922,11 @@ static void layoutTint(UIView *view) {
         tint = [SGRHomeTintView new];
         tint.userInteractionEnabled = NO;
         objc_setAssociatedObject(page, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        if (!legacy) { sg_tintView = tint; paintTint(tint, NO); }
     }
-    if (legacy) sg_tintView = tint;
+    if (sg_tintView != tint) {
+        sg_tintView = tint;
+        if (!legacy) paintTint(tint, NO);
+    }
     if (tint.superview != page) [page insertSubview:tint atIndex:0];
     if (legacy) paintTint(tint, NO);
     CGRect frame = CGRectMake(0, 0, page.bounds.size.width, kTintHeight);
@@ -1410,7 +1406,7 @@ static void layoutHeader(UIViewController *page) {
     }
 
     UILabel *title = titleIn(header);
-    NSString *text = tabName(header.window);
+    NSString *text = tabName();
     if (![title.text isEqualToString:text]) {
         title.text = text;
         title.accessibilityLabel = text;

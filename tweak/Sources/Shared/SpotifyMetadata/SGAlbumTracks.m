@@ -32,3 +32,22 @@ NSArray<NSString *> *SGAlbumTracksIn(id context, NSString *uri, NSString **error
     if (error) *error = nil;
     return tracks;
 }
+
+NSArray<NSDictionary *> *SGContextPagesIn(id context) {
+    if (![context isKindOfClass:NSDictionary.class]) return nil;
+    id pages = context[@"pages"] ?: context[@"tracks"] ? @[context] : nil;
+    if (![pages isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray<NSDictionary *> *found = [NSMutableArray array];
+    for (id page in pages) {
+        if ([page isKindOfClass:NSDictionary.class]) [found addObject:page];
+    }
+    return found;
+}
+
+NSURL *SGContextPageURL(NSString *next) {
+    if ([next hasPrefix:@"hm://"]) next = [@"/" stringByAppendingString:[next substringFromIndex:@"hm://".length]];
+    NSURL *url = [NSURL URLWithString:next relativeToURL:[NSURL URLWithString:@"https://spclient.wg.spotify.com/"]].absoluteURL;
+    BOOL ours = [url.scheme.lowercaseString isEqualToString:@"https"] && [url.host.lowercaseString isEqualToString:@"spclient.wg.spotify.com"]
+        && (!url.port || url.port.integerValue == 443) && !url.user;
+    return ours ? url : nil;
+}

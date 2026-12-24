@@ -154,7 +154,7 @@ static UIImage *exportClip(NSURL *picked, NSURL *still, CGFloat longSide, NSURL 
     [session exportAsynchronouslyWithCompletionHandler:^{ dispatch_semaphore_signal(exported); }];
     if (session) dispatch_semaphore_wait(exported, DISPATCH_TIME_FOREVER);
     if (session.status != AVAssetExportSessionStatusCompleted) {
-        SGLog(@"redesign: video not exported: %@", session ? session.error.localizedDescription : @"no export session for it");
+        SGLog(@"redesign: video not exported: %@", session ? [NSString stringWithFormat:@"%@ %ld", session.error.domain, (long)session.error.code] : @"no export session for it");
         [files removeItemAtURL:movie error:nil];
         *alert = @[@"Video not kept", @"This video could not be converted."];
         return nil;
@@ -208,7 +208,7 @@ static void showAlert(NSString *title, NSString *message) {
     // The file is there only inside the handler, which runs off the main thread, so the export finishes in it.
     [provider loadFileRepresentationForTypeIdentifier:(video ? UTTypeMovie : UTTypeImage).identifier completionHandler:^(NSURL *file, NSError *error) {
         if (!file) {
-            SGLog(@"redesign: photo not read: %@", error.localizedDescription);
+            SGLog(@"redesign: photo not read: %@ %ld", error.domain, (long)error.code);
             return;
         }
         // Scaled, encoded, exported and written before the lock, which covers only the count and the file swap, so a

@@ -74,7 +74,8 @@ void SGExportSettings(void);
 void SGImportSettings(void);
 // A text file for a bug report through the share sheet: the versions and switches, the ad counts, this launch's
 // log lines and the config Spotify's server last sent (Shared/AdBlock/Premium.m). No account details or settings
-// values beyond the switches named; the log can name songs played.
+// values beyond the switches named; the log can name songs played. Lines name no file, headphone, receiver or server
+// of the user's (a new line says a count or a kind instead), and the driver's lines, which hold its token, are left out.
 // `changed` runs on the main thread as SGPreparingDiagnostics turns, for the row that says so.
 void SGShareDiagnostics(void (^changed)(void));
 BOOL SGPreparingDiagnostics(void);
