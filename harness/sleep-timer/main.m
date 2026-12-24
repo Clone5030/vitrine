@@ -3,7 +3,7 @@
 // gives the gain back a second later). Fails
 // with the checks that did not hold.
 //
-//     ./build.sh && build/sleep-timer
+//     ./build.sh
 #import <Foundation/Foundation.h>
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PodcastChapters.h"

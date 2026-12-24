@@ -2,7 +2,7 @@
 // natural gap stays, the cuts do not click, the position it reports is the frame that plays, music is left alone,
 // nothing is allocated in a render, and that off it is the source bit for bit. Exits 1 when a check fails.
 //
-//     ./build.sh && build/trim-silence [recording]
+//     ./build.sh [recording]
 //
 // With a recording it lists the cuts in that instead, and writes what plays to build/trimmed.wav.
 #import <Foundation/Foundation.h>

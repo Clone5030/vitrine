@@ -23,7 +23,7 @@ lines (`SGLog`) go to the unified log.
 
 Every scenario but `timing` and the songs' first checks the top level: the menu is on screen (within 1 s, the simulator's
 first menu of a launch being slow), the mod's ⋯ takes touches, the quick row (Share, Add to Playlist, Add to
-Queue), Speed, Pitch & Reverb, Show Animated Artwork and More are in it and none of Spotify's other rows are;
+Queue), Speed, Pitch & Reverb, Sleep Timer, Customize Player and More are in it and none of Spotify's other rows are;
 then that Spotify's ⋯ action ran once, from code, after the menu was up, that Speed and pitch was told the
 sheet is the player's, and that the sheet is in the mod's window under the app's, unseen, with the menu still up.
 
@@ -82,6 +82,7 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
   the page and opens the menu again; Voice language is then a submenu of the page's stored rows, opened at once, and
   German picked from it fires Voice language on the hidden sheet and German on the page it opens.
 - `sort`: a row of the mod's own in the sheet's header (as the playlist's Sort) is in More and fires.
-- `animated`: Show Animated Artwork switches it on and the sheet goes.
+- `customize`: Customize Player, a row of the mod's own, runs once and the sheet goes. The sheet it opens is
+  `harness/player`'s `customize`.
 - `wrapped`: Spotify presents a controller of its own that puts the sheet in only as it appears
   (NavigationUI_SheetImpl.ContainerViewController on the phone); More and a pick work the same.

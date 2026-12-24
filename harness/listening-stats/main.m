@@ -1,7 +1,7 @@
 // Runs SGPlayLog.m on the Mac against synthetic export files, loose and zipped, and checks what the stats
 // page would read out. Exits non-zero when a check fails.
 //
-//     ./build.sh && build/listening-stats
+//     ./build.sh
 #import <Foundation/Foundation.h>
 #import "Shared/ListeningStats/SGPlayLog.h"
 #import "Shared/ListeningStats/SGStats.h"
@@ -64,7 +64,9 @@ static NSArray<SGPlay *> *playsOf(SGPlayLog *log) {
 
 // Runs the main queue until `done`, `meanwhile` between its turns.
 static void waitFor(BOOL *done, void (^meanwhile)(void)) {
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:60];
     while (!*done) {
+        if (limit.timeIntervalSinceNow < 0) { puts("FAIL: not done in 60 s"); exit(1); }
         if (meanwhile) meanwhile();
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.002, true);
     }
@@ -200,9 +202,10 @@ static void checkPlaces(int64_t now, int64_t day) {
     CHECK([named(back.tracks, @"Ahead").places.lastObject isEqual:@2], "places: a play dated after now counts today");
 }
 
-int main(void) {
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"listening-stats-harness"];
+        // Whole, since zip runs in a folder of its own.
+        NSString *dir = [[[NSURL fileURLWithPath:@(argv[0])].path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"files"];
         NSString *exportDir = [dir stringByAppendingPathComponent:@"export"];
         [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
         [NSFileManager.defaultManager createDirectoryAtPath:[exportDir stringByAppendingPathComponent:@"__MACOSX"] withIntermediateDirectories:YES attributes:nil error:nil];

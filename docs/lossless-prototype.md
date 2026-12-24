@@ -242,9 +242,7 @@ The actual ring implementation also passed wraparound, full-ring drops and a 200
 producer/consumer check on the Mac:
 
 ```sh
-clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -O2 -pthread \
-  harness/lossless/anchor-ring.c -o /tmp/vitrine-anchor-ring
-/tmp/vitrine-anchor-ring
+make check    # runs harness/lossless/anchor-ring.c and anchor.py --selftest
 ```
 
 Layer and whitespace checks pass. No commit, push, phone installation or main-checkout edit was made.

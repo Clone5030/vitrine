@@ -197,6 +197,7 @@ static void checkLoud(double rate) {
     for (int p = 0; p < SGStageParts; p++) SGSingStageSetPlace(stage, p, (SGStageSpot){90, 1});
     SGSingStageSetVenue(stage, SGStageVenueHall, 1);
     Sound out = run(stage, song, rate, 512, NULL);
+    // Without the limiter four parts of 0.25 would reach more than 1.2 here.
     double most = 0;
     int cut = 0;
     for (int i = 0; i < song.frames; i++) {
@@ -205,10 +206,6 @@ static void checkLoud(double rate) {
         cut += x == 1;
     }
     CHECK(most <= 1 && cut < song.frames / 1000, "%.0f Hz, four full parts stacked by one ear in the hall: %.3f at most, %d of %d samples held at 1", rate, most, cut, song.frames);
-    // Past 1 without the limiter, or this shows nothing.
-    float unlimited = 0;
-    for (int p = 0; p < SGStageParts; p++) unlimited += 0.25 * 1.306 * (p ? 1.4 : 1);
-    CHECK(unlimited > 1.2, "(they would reach %.2f)", unlimited);
     SGSingStageFree(stage);
 }
 

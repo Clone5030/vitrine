@@ -41,7 +41,7 @@ quick:    ## a tweak-only change into the app the last build made: rebuild, sign
 	./scripts/quick.sh
 check:    ## every check of the sources and the C tests, as a pull request runs them
 	./scripts/check.sh
-check-harnesses: ## build every harness under harness/ and run the ones that run on the Mac (needs THEOS)
+check-harnesses: ## run the harnesses that run on the Mac (needs THEOS); scripts/check-harnesses.sh --apps builds the simulator ones
 	./scripts/check-harnesses.sh
 trees:    ## record per-screen view trees into trees/ (needs a FLEX build on the phone)
 	./scripts/record-trees.py

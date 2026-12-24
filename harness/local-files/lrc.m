@@ -75,7 +75,7 @@ static BOOL delete(NSString *name) {
 }
 
 static NSURL *fileNamed(NSString *name, NSData *data) {
-    NSURL *url = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:name];
+    NSURL *url = [[NSURL fileURLWithPath:NSHomeDirectory()] URLByAppendingPathComponent:name];   // a home of its own (build.sh)
     [data writeToURL:url atomically:YES];
     return url;
 }

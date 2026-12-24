@@ -2,7 +2,7 @@
 
 `SGTrimSilence.m` run on the Mac, and `SpeedPitch.x`'s clock with it. Nothing plays aloud.
 
-    THEOS=~/theos ./build.sh && build/trim-silence && build/clock
+    THEOS=~/theos ./build.sh
 
 `build/trim-silence` plays three minutes of made-up speech with pauses of 0.25 to 3.5 s through the trimmer, at 44.1 and
 48 kHz, in IO buffers of 1024, 4096, odd and 9001 frames, over digital silence, a studio, a noisy room, hum, and beds of

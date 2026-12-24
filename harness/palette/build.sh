@@ -10,3 +10,4 @@ xcrun clang -fobjc-arc -O0 -g -target arm64-apple-ios17.0-macabi -isysroot "$SDK
     -I"$SRC" check.m "$SRC"/Redesigned/Kit/SGRPalette.m "$SRC"/Redesigned/Kit/SGRTokens.m "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m \
     -framework UIKit -framework CoreImage -framework CoreGraphics -framework QuartzCore -o build/palette-check
 echo "built build/palette-check"
+build/palette-check "$@"

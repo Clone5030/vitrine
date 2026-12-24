@@ -51,14 +51,16 @@ come late, out of order, or not at all.
   lyrics, a smaller cover over the lyric preview, and must take its room back as a centered square the
   Kit also reports. The log ends with `cover checks: n of 5 right -- PASS` or `FAIL`.
   The fifth is large text, where the cover is smaller than its tilt view from its first pass.
-- `immersive` opens the lyrics and waits past the rest: only the bottom stack under the title row
-  (progress bar, buttons, volume row, footer) fades, the lines grow down only, a touch where the buttons
-  were lands on the lines, the thumbnail takes its own, and the lines' tap is off. Then the tap that
-  wakes them (fired in code), a scroll that hides them again and the thumbnail closing the lyrics. Then,
+- `immersive` opens the lyrics and waits past the rest: everything but the lines fades and they grow up and down, or,
+  with `HARNESS_KEEP_TITLE=1` (Hide controls at Keep the title), only the bottom stack under the title row (progress
+  bar, buttons, volume row, footer) fades and they grow down. A touch where the buttons were lands on the lines, the
+  thumbnail takes its own only while it is shown, and a tap seeks only where the lines were with the controls up. Then
+  the tap that wakes them (fired in code), a scroll that hides them again and the thumbnail, which closes the lyrics
+  only once they are awake. Then,
   opened again, a sheet over the player keeps the controls up past the rest and they fade once it has
   gone, Sing's mic stays with the lines and takes its own touch, and a finger held on the player (its
   touch watcher driven in code) keeps the controls up until it lifts. The log ends with
-  `immersive checks: n of 15 right -- PASS` or `FAIL`.
+  `immersive checks: n of 16 right -- PASS` or `FAIL`.
 - `badge` shows the hold's 2× badge on the cover by hand, holds again while it fades out and lets go.
   The log ends with `badge checks: n of 3 right -- PASS` or `FAIL`.
 
@@ -92,12 +94,12 @@ come late, out of order, or not at all.
   each, the Standard player style's card drawn again and the header the same height throughout. The log ends with `settings checks: n of 8 right -- PASS` or
   `FAIL`.
 - `taps` taps five of the Background row's swatches with a finger's touches and follows the green ring on every frame:
-  it stays within 1 pt of its place and on its picture. The log ends with `taps checks: n of 5 right -- PASS` or
+  it stays within 1 pt of its place in the row and on its picture. The log ends with `taps checks: n of 5 right -- PASS` or
   `FAIL`; with the cards placed by their frame it read 0 of 5, the ring 2.3 pt up for half a second after each tap.
 - `preview` opens the Player page with the background Still at launch, so the player looks up no clip, and picks
   Animated on it. The card looks the track's clip up itself: nothing is asked for before the page or while Still
   shows, the card is Fluid while the clip comes (`HARNESS_CANVAS_DELAY`, 2 s), then the clip is in it with its
-  poster and the field held, the player still without one, and the file in the store, where `SGMotionFile` finds
+  poster and the field held, the player behind the page has it too, and the file in the store, where `SGMotionFile` finds
   it without asking the server again. Fluid and then Animated again bring it back at once. The clip's address is
   the run's own, so the store never has it from a run before. The log ends with
   `preview checks: n of 7 right -- PASS` or `FAIL`; on the sources before the fix it read 5 of 7.

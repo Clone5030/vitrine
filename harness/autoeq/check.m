@@ -2,7 +2,7 @@
 // lines written to be awkward, the raw addresses made from them, search, the built-in and saved presets
 // through the real settings, and, with `online`, AutoEq's real index fetched, cached and one headphone applied.
 //
-//     ./build.sh && build/autoeq-check [online]
+//     ./build.sh [online]
 //
 // Every line prints ok or FAIL; the exit status is the number of failures. The settings live in the check's
 // own defaults domain, cleared before and after.

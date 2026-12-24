@@ -33,7 +33,8 @@ void SGSponsorBlockShowContribute(void) {}
 // Theme/PlayerSkin.x: the Standard player style adds no row.
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
 
-// Redesigned/Player/PlayerCustomize.m: the item alone.
+// Redesigned/Player/PlayerCustomize.m: the item alone, counted.
+NSUInteger sg_customized;
 UIAction *SGRPlayerCustomizeItem(UIView *more) {
-    return [UIAction actionWithTitle:@"Customize Player" image:nil identifier:nil handler:^(__unused UIAction *action) { NSLog(@"[harness] customize"); }];
+    return [UIAction actionWithTitle:@"Customize Player" image:nil identifier:nil handler:^(__unused UIAction *action) { sg_customized++; }];
 }

@@ -267,7 +267,7 @@ static void checkGate(void) {
     sent = SGConnectSendmsg(bound, &message, 0);
     CHECK(sent == -1, "sendmsg: no destination stays refused");
     close(bound); close(bound6); close(unbound); close(connected); close(stream);
-    usleep(1300000); // the rounds started above end
+    usleep(3100000); // the rounds started above end, and the relay takes the same question again (kRepeatGap)
 }
 
 #pragma mark - the relay over loopback
@@ -307,6 +307,11 @@ static void checkRelay(int family) {
 
     got = recvfrom(receiver, buffer, sizeof buffer, 0, NULL, NULL);
     snprintf(what, sizeof what, "%s: and only once", label);
+    CHECK(got < 0, what);
+    // A second has passed and the round is over. The same question again so soon starts no other (kRepeatGap).
+    SGConnectSendto(spotify, q.bytes, q.length, 0, to, to->sa_len);
+    got = recvfrom(receiver, buffer, sizeof buffer, 0, NULL, NULL);
+    snprintf(what, sizeof what, "%s: asked again within 3 s, the receiver is left alone", label);
     CHECK(got < 0, what);
 
     struct sockaddr_storage from;

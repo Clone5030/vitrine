@@ -35,7 +35,7 @@
                                 the Makefile builds from), record-trees.py, record-session.py,
                                 dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
                                 Pronouncing Dictionary), check.sh (every check below but Clover's, and the C tests: `make
-                                check`), check-harnesses.sh (builds and runs harness/), check-layers.sh (the one-way imports between layers),
+                                check`), check-harnesses.sh (runs the harnesses that run on the Mac; --apps builds the simulator ones), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
                                 Clover looks up in the tweak is there; --clover builds only), check-settings.py (each list
                                 or dictionary setting has its place in an export), check-languages.py
@@ -2255,7 +2255,7 @@ Accelerate, and translation-language-codes.c checks SGTranslationCodes.h. A pull
 as release.yml builds main, with an empty flag table in place of the one read from Spotify, with the
 lock screen add-on, and runs the Foundation test of SGLRU. A job beside it runs `scripts/check-harnesses.sh --build-only`:
 a harness that no longer compiles or links fails the pull request, and one that builds and then fails is only named, since
-most are arm64 programs and the runner is an Intel Mac. `make check-harnesses` on a Mac fails for both. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
+most are arm64 programs and the runner is an Intel Mac. `make check-harnesses` on a Mac fails for both, and leaves the log of each failure in out/harness-failed/. release.yml, checks.yml and build-ipa.yml check out Theos at one pinned commit, bumped in all three on purpose.
 
 ## Diagnostics
 

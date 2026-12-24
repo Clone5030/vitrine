@@ -10,3 +10,4 @@ xcrun clang -fobjc-arc -O0 -g -Wall -Werror -target arm64-apple-macos13.0 -I shi
     check.m "$FX"/AudioEffectsPresets.m "$FX"/AutoEq.m "$FX"/AudioEffectsSettings.m "$SRC"/Core/SGPrefs.m \
     -framework Foundation -o build/autoeq-check
 echo "built build/autoeq-check"
+build/autoeq-check "$@"

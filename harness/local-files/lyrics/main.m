@@ -67,8 +67,16 @@ static void say(NSString *what) {
     fflush(stdout);
 }
 
+static int failures;
+
 static void check(BOOL ok, NSString *what) {
+    failures += !ok;
     say([NSString stringWithFormat:@"%@ %@", ok ? @"PASS" : @"FAIL", what]);
+}
+
+static void finish(void) {
+    say(failures ? [NSString stringWithFormat:@"%d failed", failures] : @"all passed");
+    exit(failures ? 1 : 0);
 }
 
 static void after(NSTimeInterval seconds, dispatch_block_t block) {
@@ -126,7 +134,7 @@ static NSArray<UILabel *> *labelsIn(UIView *view) {
             [player presentViewController:nav animated:NO completion:nil];
             after(1.5, ^{
                 say(@"SHOT settings");
-                after(1, ^{ exit(0); });
+                after(1, ^{ finish(); });
             });
         });
         return YES;
@@ -159,7 +167,7 @@ static NSArray<UILabel *> *labelsIn(UIView *view) {
                     check(labelsIn(page.view).count == 0, @"a track with no file shows no lines");
                     say(@"SHOT none");
                     [page dismissViewControllerAnimated:NO completion:nil];
-                    after(0.5, ^{ exit(0); });
+                    after(0.5, ^{ finish(); });
                 });
             });
         });

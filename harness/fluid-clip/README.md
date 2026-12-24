@@ -7,6 +7,6 @@ for, H.264, 192 frames, the field moving between the start and the middle, no ju
 round from the last frame to the first, the cover holding still and sharp in the middle, and the preview
 image the same as the first frame. It prints how long the clip took to write.
 
-    ./build.sh && build/fluid-clip [cover.jpg]
+    ./build.sh [cover.jpg]
 
 The clip lands in `build/clips/`, with its first and middle frames as PNGs.

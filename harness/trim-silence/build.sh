@@ -20,3 +20,5 @@ xcrun --sdk macosx clang -target arm64-apple-ios17.0-macabi -fobjc-arc -O1 -g -i
     "$SRC"/Shared/Player/SGTimePitch.m "$SRC"/Shared/Player/SGTrimSilence.m "$SRC"/Shared/Player/SGMixerLimit.m "$SRC"/Core/SGRebind.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGUIMode.m "$SRC"/Core/SGFlagForce.m \
     -framework UIKit -framework AudioToolbox -framework Accelerate -framework QuartzCore -framework Foundation -o build/clock
+build/trim-silence "$@"
+build/clock

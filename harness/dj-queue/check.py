@@ -227,6 +227,7 @@ static NSMutableArray<NSString *> *given;
 - (id)queueTrack:(SPTPlayerTrack *)track { assert(sOwnQueueCommand); [given addObject:track.URI]; return @YES; }
 - (id)queueTrackPlayNext:(SPTPlayerTrack *)track { return @YES; }
 @end
+static __weak id sWrapper;
 static id queueWrapper(void) { static TestWrapper *w; if (!w) w = [TestWrapper new]; return w; }
 static BOOL queueByHand(NSArray<SPTPlayerTrack *> *songs);
 static SPTPlayerTrack *song(NSString *uid);
@@ -351,3 +352,10 @@ assert restore.index('queueMovedBefore();') < restore.index('clearSavedSession()
 # Next falls through to Spotify where the crossing into the outro cannot be muted, as on Spotify Connect.
 assert 'if (outro && canMuteDJLocally()) {' in source
 print('Moved songs over a launch, and Next without local sound: PASS')
+
+# Spotify 9.1.90 shows no snackbar for the rows Edit removes. A hook on every UIControl that looked for its Undo could take
+# another snackbar's tap (PR 227), so none of its parts may come back; Undo stays Spotify's for the queue's own rows.
+for gone in ('isDJRemoveUndo(', 'sEditUndoButton', 'sEditUndoSnackbar', 'findSnackbarButtons(', 'snackbarRootForButton(', 'invokingDJUndo'):
+    assert gone not in source, gone
+assert 'queue-edit-toolbar-remove' in source and 'hideTrack(row, @"removed in Edit")' in source
+print('DJ Edit removal leaves other snackbars alone: PASS')

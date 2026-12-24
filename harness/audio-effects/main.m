@@ -16,7 +16,8 @@
 //   by malloc_logger, so Apple's reverb unit is counted too), a sample rate change, an effect that breaks, a thread changing
 //   settings while another processes, and what each effect costs per 1024-frame block.
 //
-//     ./build.sh && build/audio-effects <song> <out dir>
+//     ./build.sh                                     over sound it makes itself
+//     build/audio-effects <song> <out dir>
 //     ./build.sh thread && build/audio-effects-thread <song> <out dir> stress     (and address)
 #import <Foundation/Foundation.h>
 #import <Accelerate/Accelerate.h>
@@ -112,6 +113,21 @@ static Audio decode(NSString *path, double rate, double seconds) {
     }
     ExtAudioFileDispose(file);
     audio.frames = done;
+    return audio;
+}
+
+// What plays when no song is given: chords that change every second, a beat of noise twice a second, and sides that differ.
+static Audio madeSong(double seconds) {
+    static const double roots[] = {110, 146.83, 98, 164.81};
+    Audio audio = makeAudio((size_t)(kRate * seconds));
+    uint32_t noise = 7;
+    for (size_t i = 0; i < audio.frames; i++) {
+        double t = i / kRate, root = roots[(size_t)t % 4], beat = exp(-18 * fmod(t, 0.5));
+        noise = noise * 1664525u + 1013904223u;
+        double hit = beat * 0.3 * ((int32_t)noise / 2147483648.0);
+        audio.left[i] = (float)(0.22 * sin(2 * M_PI * root * t) + 0.12 * sin(2 * M_PI * root * 5 * t) + 0.05 * sin(2 * M_PI * 6000 * t) + hit);
+        audio.right[i] = (float)(0.22 * sin(2 * M_PI * root * t) + 0.12 * sin(2 * M_PI * root * 3 * t) + 0.05 * sin(2 * M_PI * 9000 * t) - hit);
+    }
     return audio;
 }
 
@@ -1441,17 +1457,17 @@ static void checkStress(Audio song, bool quick) {
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
-        if (argc < 3) {
-            printf("usage: %s <song> <out dir> [stress]\n", argv[0]);
+        if (argc == 2) {
+            printf("usage: %s [<song> <out dir> [stress]]\n", argv[0]);
             return 2;
         }
-        sg_outDir = @(argv[2]);
+        sg_outDir = argc > 2 ? @(argv[2]) : [[@(argv[0]) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"out"];
         bool stressOnly = argc > 3 && !strcmp(argv[3], "stress");
         [NSFileManager.defaultManager createDirectoryAtPath:sg_outDir withIntermediateDirectories:YES attributes:nil error:nil];
 #if SG_COUNTS_ALLOCATIONS
         malloc_logger = countAllocation;
 #endif
-        Audio song = decode(@(argv[1]), kRate, stressOnly ? 12 : 60);
+        Audio song = argc > 2 ? decode(@(argv[1]), kRate, stressOnly ? 12 : 60) : madeSong(21);
         printf("song: %.1f s at %.0f Hz\n", song.frames / kRate, kRate);
         makeRoom();
         if (stressOnly) {

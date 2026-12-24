@@ -102,7 +102,7 @@ second apart over 30 seconds.
     ./build.sh thread && build/sing-thread <separator-ane.mlmodelc> <voice> <out dir> ane     (ThreadSanitizer)
     ./build.sh && build/sing spatial                                        (the lead, its cap, 48 kHz, the stage and falling behind)
 
-    ./build.sh && ./check.sh                                                (the same without a model, side by side: 90 s)
+    ./check.sh                                                              (the same without a model, side by side: a minute)
     ./build.sh && build/sing start                                          (one of them: `build/sing names` lists them)
     ./build.sh && build/sing stems <separator-stems.mlmodelc> <song> <out dir> [ane|cpu]   (a song split into vocals.wav, drums.wav and bass.wav)
     ./build.sh && build/sing both <separator-ane.mlmodelc> <separator-stems.mlmodelc> <folder of stems> [ane|cpu]   (Combined scored beside Instruments)

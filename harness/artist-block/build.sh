@@ -6,8 +6,8 @@ cd "$(dirname "$0")"
 SRC=../../tweak/Sources
 mkdir -p build
 xcrun clang -fobjc-arc -O0 -g -Wall -Werror -target arm64-apple-macos13.0 -I shim -I "$SRC" \
-    check.m "$SRC"/Shared/ArtistBlock/ArtistBlock.m -framework Foundation -o build/check
-build/check
+    check.m "$SRC"/Shared/ArtistBlock/ArtistBlock.m -framework Foundation -o build/artist-block-check
+build/artist-block-check
 cat "$SRC/Shared/ArtistBlock/SheetSong.swift" sheet.swift > build/sheet-check.swift
 xcrun swiftc -module-cache-path build/module-cache build/sheet-check.swift -o build/sheet-check
 build/sheet-check

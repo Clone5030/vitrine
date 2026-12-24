@@ -2,7 +2,7 @@
 // repeats the album's artist, or the album's artist and the guests the title names after a featured-artist
 // marker, and every case that has to keep its line.
 //
-//     ./build.sh && build/album-credits-check
+//     ./build.sh
 //
 // Every line prints ok or FAIL; the exit status is the number of failures.
 #import <Foundation/Foundation.h>

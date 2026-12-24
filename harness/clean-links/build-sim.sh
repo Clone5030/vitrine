@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds CleanLinks.x's hooks with the check in sim/ for the iOS simulator and runs it in the booted one, or in the
-# simulator named by SIM (a UDID): logos.pl's internal generator, so no substrate is needed.
+# Builds CleanLinks.x's hooks with the check in sim/ for the iOS simulator and runs it in the one named by SIM (a UDID,
+# or `booted`): logos.pl's internal generator, so no substrate is needed. With no SIM it builds only.
 set -e
 cd "$(dirname "$0")"
 SRC=../../tweak/Sources
@@ -11,4 +11,4 @@ xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-ar
     -I "$SRC" -I "$SRC/Shared/Privacy" \
     sim/main.m build/gen/CleanLinks.m "$SRC"/Shared/Privacy/CleanLinks.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGLog.m \
     -framework UIKit -framework Foundation -o build/clean-links-sim
-xcrun simctl spawn "${SIM:-booted}" "$PWD/build/clean-links-sim"
+if [ -n "$SIM" ]; then xcrun simctl spawn "$SIM" "$PWD/build/clean-links-sim"; fi

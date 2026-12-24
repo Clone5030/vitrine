@@ -107,7 +107,8 @@ int main(void) {
                 done++;
             }];
         }
-        while (done < 2) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        for (int i = 0; i < 1200 && done < 2; i++) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        if (done < 2) { puts("FAIL: no palette in 60 s"); return 1; }
         printf(fails ? "FAIL\n" : "PASS\n");
         return fails;
     }

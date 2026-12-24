@@ -1,7 +1,7 @@
 // Checks Clean shared links (Shared/Privacy/CleanLinks.m) on the Mac: the links Spotify copies, the tracking
 // taken off them and everything else left as it came.
 //
-//     ./build.sh && build/clean-links-check
+//     ./build.sh
 //
 // Every line prints ok or FAIL; the exit status is the number of failures.
 #import <Foundation/Foundation.h>

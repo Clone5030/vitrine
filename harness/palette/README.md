@@ -1,6 +1,6 @@
 # Palette check
 
-    ./build.sh && build/palette-check
+    ./build.sh
 
 runs `Redesigned/Kit/SGRPalette.m` on the Mac (as Mac Catalyst, for UIKit): a blue cover with a pale border along
 its foot, read once by its bottom edge (the player's field) and once by its main color (a playlist, album or

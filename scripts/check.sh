@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every check that needs neither Theos nor a phone, in one command: `make check`, and the checks job of
 # .github/workflows/checks.yml. The rules they hold are listed in AGENTS.md, "Rules and what enforces them".
-#   scripts/check.sh            the source checks and the C tests under scripts/tests
+#   scripts/check.sh            the source checks and the C tests: scripts/tests, harness/tabbar/*-check.c, harness/lossless/anchor-ring.c
 #   scripts/check.sh sources    the source checks alone, as tweak/Makefile runs them before every build
 # `make check-harnesses` (scripts/check-harnesses.sh) is the other half, for a Mac with Theos.
 cd "$(dirname "$0")/.." || exit 1
@@ -12,11 +12,12 @@ sh scripts/check-traps.sh tweak/Sources || status=1
 python3 scripts/check-settings.py tweak/Sources || status=1
 python3 scripts/check-languages.py tweak/Sources || status=1
 [ "$1" = sources ] && exit $status
+python3 harness/lossless/anchor.py --selftest || status=1
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/vitrine-check.XXXXXX") || exit 1
 trap 'rm -rf "$out"' EXIT
-for test in scripts/tests/*.c; do
-    if cc -std=c11 -O1 -Wall -Werror -I scripts/tests/shim -Wno-deprecated -Wno-unknown-pragmas -o "$out/test" "$test" -lm \
+for test in scripts/tests/*.c harness/tabbar/*-check.c harness/lossless/anchor-ring.c; do
+    if cc -std=gnu11 -O1 -Wall -Werror -I scripts/tests/shim -I tweak/Sources/Redesigned/Navbar -Wno-deprecated -Wno-unknown-pragmas -pthread -o "$out/test" "$test" -lm \
         && "$out/test"; then
         echo "tests: $test passed"
     else

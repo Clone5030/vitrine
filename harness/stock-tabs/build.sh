@@ -25,5 +25,5 @@ fi
 xcrun clang -fobjc-arc -Wall -Werror -I shim -I "$SRC" check.m "$SRC/Shared/Navigation/StockTabs.m" "$SRC/Shared/Navigation/BarTabs.m" \
     "$SRC/Native/Navbar/NavbarLayout.m" "$SRC/Redesigned/Navbar/NavbarLayout.m" \
     "$SRC/Shared/Gestures/TapActionStore.m" "$SRC/Core/SGPrefs.m" \
-    -framework AppKit -framework QuartzCore -o build/check
-build/check
+    -framework AppKit -framework QuartzCore -o build/stock-tabs-check
+build/stock-tabs-check

@@ -1,6 +1,6 @@
 #!/bin/sh
 # build.sh [lyrics|locks|held|steps]: builds main.m against LyricsPiP.m as a Mac Catalyst binary and runs that part, or
-# all. No simulator, window or sound. SRC=<path> takes another checkout's tweak/Sources, to see a check fail before its fix.
+# all, side by side. No simulator, window or sound. SRC=<path> takes another checkout's tweak/Sources, to see a check fail before its fix.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=${SRC:-$(cd "$HERE/../../../tweak/Sources" && pwd)}
@@ -15,4 +15,11 @@ xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -ifr
     -framework UIKit -framework Foundation -framework AVFoundation -framework AVKit -framework CoreMedia -framework CoreVideo -framework CoreImage \
     -framework CoreText -framework CoreGraphics -framework QuartzCore -framework MediaPlayer -framework Accelerate -framework NaturalLanguage \
     -o "$HERE/build/logic"
-"$HERE/build/logic" "$@"
+if [ $# -gt 0 ]; then "$HERE/build/logic" "$@"; exit; fi
+rm -f "$HERE/build"/*.out "$HERE/build/failed"
+for part in lyrics locks held steps; do
+    ("$HERE/build/logic" $part > "$HERE/build/$part.out" 2>&1 || touch "$HERE/build/failed") &
+done
+wait
+cat "$HERE/build"/*.out
+[ ! -e "$HERE/build/failed" ]

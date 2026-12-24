@@ -44,9 +44,14 @@ echo "built $OUT/EditInfoHarness.app"
 UDID=$1
 xcrun simctl install "$UDID" "$OUT/EditInfoHarness.app"
 [ "$2" = large ] && xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large
-xcrun simctl launch --console-pty "$UDID" com.vitrine.editinfoharness $2 2>&1 | tr -ud '\r' | while IFS= read -r line; do
+xcrun simctl launch --console-pty "$UDID" com.vitrine.editinfoharness $2 2>&1 | tr -ud '\r' | {
+done=
+while IFS= read -r line; do
     echo "$line"
+    case "$line" in *"[harness] PASS: 0 failed"*) done=1 ;; esac
     case "$line" in *"[harness] SHOT "*) xcrun simctl io "$UDID" screenshot "$OUT/shots/${line##*SHOT }.png" >/dev/null 2>&1 & ;; esac
 done
+[ -n "$done" ]
+} && code=0 || code=1
 [ "$2" = large ] && xcrun simctl ui "$UDID" content_size large
-exit 0
+exit $code

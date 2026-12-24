@@ -42,10 +42,16 @@ PLIST
 [ -n "$1" ] || { echo "built $APP"; exit 0; }
 codesign -f -s - "$APP" >/dev/null 2>&1
 xcrun simctl install "$1" "$APP"
-xcrun simctl launch --terminate-running-process --console-pty "$1" com.vojta.lyricspipwindow $2 | while IFS= read -r line; do
+xcrun simctl launch --terminate-running-process --console-pty "$1" com.vojta.lyricspipwindow $2 | {
+passed=
+while IFS= read -r line; do
     printf '%s\n' "$line"
     case $line in
+        *"all passed"*) passed=1 ;;
         *"> leave"*) xcrun simctl launch "$1" com.apple.Preferences >/dev/null ;;
         *"> come back"*) xcrun simctl launch "$1" com.vojta.lyricspipwindow >/dev/null ;;
     esac
 done
+# `held` and `stay` say no such line: they stay up for a person to look at.
+case $2 in held|stay) ;; *) [ -n "$passed" ] ;; esac
+}

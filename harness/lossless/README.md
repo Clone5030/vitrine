@@ -16,12 +16,12 @@ In another terminal, with the intended simulator booted:
 xcrun simctl install booted harness/lossless/build/LosslessProbe.app
 SIMCTL_CHILD_LOSSLESS_HTTP_BASE=http://localhost:18764 \
   xcrun simctl launch --console booted dev.vitrine.lossless-probe > /tmp/lossless-probe.log 2>&1
-python3 harness/lossless/check.py /tmp/lossless-probe.log
+python3 harness/lossless/probe-log.py /tmp/lossless-probe.log
 ```
 
 Omit `SIMCTL_CHILD_LOSSLESS_HTTP_BASE` for local tests only. The server binds loopback and serves only
 four generated fixture names, supporting HEAD, byte ranges, 206 and 416. Stop it with Ctrl-C afterward.
-The app exits after its probes, with a 60-second watchdog. Check the log with `check.py`: exiting
+The app exits after its probes, with a 60-second watchdog. Check the log with `probe-log.py`: exiting
 successfully only means the probe finished, not that all APIs supported the media.
 
 ## What is exercised
@@ -80,7 +80,7 @@ xcrun simctl launch --console booted dev.vitrine.lossless-handoff > /tmp/lossles
 ```
 
 Require a final `RESULT failures=0`, not just successful launch. The app has a 30-second watchdog.
-The default decoder probe above and its `check.py` remain separate; they use a different log format.
+The default decoder probe above and its `probe-log.py` remain separate; they use a different log format.
 The handoff checks do not run actual Spotify or Sing's ML/look-ahead engine. The production source
 selector has no automatic registration or settings switch.
 

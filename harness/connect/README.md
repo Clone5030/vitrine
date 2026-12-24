@@ -20,7 +20,7 @@
 The receivers here listen on ephemeral ports rather than 5353, which the Mac's mDNSResponder holds; the
 round answers to whatever port it sent to, which on the phone is always 5353.
 
-    ./build.sh && build/connect        # binds loopback ports, so not inside a sandbox without local binding
+    ./build.sh        # binds loopback ports, so not inside a sandbox without local binding
 
 With the sanitizers, which turn any read past a packet's end into a stop:
 

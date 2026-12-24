@@ -1,4 +1,4 @@
-// SGRMinimizeStep on the Mac: cc -I../../tweak/Sources/Redesigned/Navbar minimize-check.c -o build/minimize-check && build/minimize-check
+// When a page's scroll minimizes the tab bar and brings it back (SGRMinimizeStep). `make check` runs it.
 #include <assert.h>
 #include <stdio.h>
 #include "MinimizeStep.h"

@@ -12,7 +12,8 @@ rm -rf "$OUT"; mkdir -p "$APP"
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 -isysroot "$SDK" ${2:+-DOWN} -Wall -Werror -Wno-deprecated-declarations \
     -I simshim -I "$SRC" -I "$SRC/Shared/ModelDownload" sim.m "$OUT/SGModelBackground.m" "$SRC/Shared/ModelDownload/SGModelStore.m" \
     -framework UIKit -framework Foundation -framework Network -o "$APP/ModelBackgroundSim"
-U=$1   # after the build, which scripts/check-harnesses.sh --build-only wants without a simulator
+U=${1:-}
+[ -n "$U" ] || { echo "built; name a simulator to run it"; exit 0; }   # as scripts/check-harnesses.sh wants it
 cat > "$APP/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

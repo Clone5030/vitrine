@@ -2,7 +2,7 @@
 // TRACK_V4 replies built by hand (a good one, one for another URI, one whose entity is not 200, one cut short,
 // one from a provider that failed, one with no ISRC), Apple's catalog songs matched and each rejection,
 // and the play counts of several tracks (Shared/SpotifyMetadata).
-//     ./build.sh && build/track
+//     ./build.sh
 #import "Shared/Haptics/SGHapticTrack.h"
 #import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
 #import "Shared/SpotifyMetadata/SGPlayCounts.h"

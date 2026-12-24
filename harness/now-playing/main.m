@@ -188,10 +188,12 @@ static void translation(void) {
 // A speed Spotify has no word of: the system's bar runs at it from where it is, and so do the lines.
 static void newRate(BOOL lyrics) {
     MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    CFAbsoluteTime setAt = CFAbsoluteTimeGetCurrent();
     center.nowPlayingInfo = spotifyInfo(@"Song", 56, 1);
     runFor(0.5);
+    double expected = 56 + CFAbsoluteTimeGetCurrent() - setAt;
     SGNowPlayingSetRate(8);
-    check([sg_system[MPNowPlayingInfoPropertyPlaybackRate] doubleValue] == 8 && fabs(systemElapsed() - 56.5) < 0.2,
+    check([sg_system[MPNowPlayingInfoPropertyPlaybackRate] doubleValue] == 8 && fabs(systemElapsed() - expected) < 0.2,
           [NSString stringWithFormat:@"the new rate is sent, from %.2f s", systemElapsed()]);
     if (lyrics) {
         runFor(1);

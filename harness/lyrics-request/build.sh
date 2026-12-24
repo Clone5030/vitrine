@@ -1,6 +1,6 @@
 #!/bin/sh
 # build.sh: builds main.m against KaraokeSource.x and the two lock screen readers of its lines, through Logos as the
-# tweak builds them, as a Mac Catalyst binary, and runs it once for each reader. No simulator, sound or network.
+# tweak builds them, as a Mac Catalyst binary, and runs it for each reader, side by side. No simulator, sound or network.
 # SRC=<path> takes another checkout's tweak/Sources, to see a check fail before its fix.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -23,9 +23,13 @@ xcrun clang -target arm64-apple-ios18.0-macabi -isysroot "$SDK" -iframework "$SD
     -framework CoreText -framework CoreGraphics -framework QuartzCore -framework NaturalLanguage -framework Accelerate \
     -o "$OUT/lyrics-request"
 
-# A home of its own: LyricsArtwork.x empties its folder in the caches.
-status=0
+# A home and a program name each: LyricsArtwork.x empties its folder in the caches, and settings are kept by name.
+# They mostly wait on the clock.
 for reader in line artwork inside; do
-    CFFIXED_USER_HOME="$OUT/home" READER=$reader "$OUT/lyrics-request" 2>"$OUT/$reader.log" || status=1
+    mkdir "$OUT/home/$reader"
+    cp "$OUT/lyrics-request" "$OUT/lyrics-request-$reader"
+    (CFFIXED_USER_HOME="$OUT/home/$reader" READER=$reader "$OUT/lyrics-request-$reader" >"$OUT/$reader.out" 2>"$OUT/$reader.log" || touch "$OUT/failed") &
 done
-exit $status
+wait
+cat "$OUT"/*.out
+[ ! -e "$OUT/failed" ]

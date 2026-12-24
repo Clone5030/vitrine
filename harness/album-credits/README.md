@@ -1,6 +1,6 @@
 # Album credits check
 
-    ./build.sh && build/album-credits-check
+    ./build.sh
 
 runs `Redesigned/Album/AlbumCredits.m` on the Mac: which track artist lines an album page in the redesign drops
 as repeats of the album's artist, and the cases that keep theirs (another guest, another order, another

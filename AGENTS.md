@@ -67,7 +67,8 @@ Rules:
 
 ## Rules and what enforces them
 
-`make check` runs the checks below on any machine, `make check-harnesses` the harnesses on a Mac with Theos. Every build
+`make check` runs the checks below on any machine, `make check-harnesses` the harnesses that run on a Mac with Theos.
+`scripts/check-harnesses.sh <folder>...` runs or builds those that a change touched, simulator apps too. Every build
 runs the source checks first, and every pull request runs both. An error names what to use instead. Don't work around a check.
 
 | Rule | Enforced by |

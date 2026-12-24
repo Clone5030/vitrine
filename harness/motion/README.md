@@ -7,7 +7,7 @@ side, the request for Spotify's Canvas service and its replies (a still then a v
 a GIF, empty and foreign replies), and when a Canvas that turned up late is asked for, for each order of
 the sources.
 
-    ./build.sh && build/motion
+    ./build.sh
 
 The clips land in `build/clips/`. It prints how long the cut took,
 on the Mac this was written on (about 10 s for a 10 s clip); it was not timed on a phone.

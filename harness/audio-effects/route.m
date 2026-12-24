@@ -1,7 +1,7 @@
 // Checks the corrections remembered per output (AutoEq.m) on the Mac, through the real settings: what a route
 // change to each kind of output does to the Graphic EQ, with AVAudioSession's part played by direct calls.
 //
-//     ./build.sh route && build/route-check
+//     ./build.sh route
 //
 // Every line prints ok or FAIL; the exit status is the number of failures. The settings live in the check's
 // own defaults domain, cleared before and after.

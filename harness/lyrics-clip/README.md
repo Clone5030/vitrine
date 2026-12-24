@@ -3,7 +3,8 @@
 This harness writes the lock screen's lyrics clips on the Mac with the tweak's own `SGLyricsClip.m`, and
 checks every file. Run it from `harness/lyrics-clip/`:
 
-    ./build.sh && build/lyrics-clip [cover.jpg]
+    ./build.sh                # both halves: the clips, then `motion` below
+    build/lyrics-clip [cover.jpg]
 
 The video encoder does not run in a sandboxed shell, such as an agent's: every write then fails. Run the
 commands here outside the sandbox.
@@ -47,7 +48,7 @@ another video gives another one. It prints each clip's time a frame against the 
 Animated lyrics clip, the contrast of the words with the brightest of the picture behind them, and the
 memory used.
 
-    ./build.sh && build/lyrics-clip motion [video.mp4 ...]
+    ./build.sh motion [video.mp4 ...]
     build/lyrics-clip motion one video.mp4    # one line's clip alone, for its memory peak
     build/lyrics-clip motion cut video.mp4    # the video cut alone, to compare
 

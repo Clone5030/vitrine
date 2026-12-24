@@ -13,7 +13,7 @@ different sizes teach a threshold under the smallest, which fires on each of the
 four double nods and three nods still teach; three and two of three nods teach nothing; five shakes of different
 widths teach a shake threshold that fires on each.
 
-    ./build.sh && build/head-gestures                 # the synthetic traces
+    ./build.sh                 # the synthetic traces
     build/head-gestures <trace.csv> [nod] [shake]     # a recording, one "time,pitch,yaw" a line
 
 The traces are synthetic. No recording from real AirPods has been run through it yet: one, logged as

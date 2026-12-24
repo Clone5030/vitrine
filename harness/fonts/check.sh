@@ -16,16 +16,16 @@ xcrun clang -fobjc-arc -O0 -g -Wall -Werror -Wno-deprecated-declarations -target
     "$SRC"/Settings/SGPage.m "$SRC"/Settings/SGPageStyle.m "$SRC"/Settings/SGRestartBar.m "$SRC"/Settings/SGModPage.m "$SRC"/Settings/SGPictureCell.m "$SRC"/Settings/SGGlowSwitch.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -framework CoreText -framework UniformTypeIdentifiers \
-    -o build/check
+    -o build/fonts-check
 
 MAC=/System/Library/Fonts/Supplemental
 result=0
-build/check || result=1
+build/fonts-check || result=1
 # launch <family> <regular face> <bold face> <files> [digits]
 set_redesign=
 launch() {
     echo "$1 ($2)${set_redesign:+ in the redesign}"
-    CFFIXED_USER_HOME=$HOME_DIR build/check "$2" "$3" ${set_redesign:+-spotifyglass.redesign YES} -spotifyglass.font 5 -spotifyglass.font.files "$4" -spotifyglass.font.name "$1" ${5:-} 2> build/log || { cat build/log; result=1; }
+    CFFIXED_USER_HOME=$HOME_DIR build/fonts-check "$2" "$3" ${set_redesign:+-spotifyglass.redesign YES} -spotifyglass.font 5 -spotifyglass.font.files "$4" -spotifyglass.font.name "$1" ${5:-} 2> build/log || { cat build/log; result=1; }
 }
 # family <family> <PostScript name before the style>: two files, regular and bold
 family() {
@@ -54,10 +54,10 @@ launch Skia Skia-Regular Skia-Regular_Bold '("Skia.ttf")'
 # No font chosen: the redesign's Default is the system's with rows at Apple's body size, the native look keeps Spotify's own.
 for size in L AccessibilityM; do
     echo "default, redesigned, $size"
-    CFFIXED_USER_HOME=$HOME_DIR build/check default redesigned -spotifyglass.redesign YES -size UICTContentSizeCategory$size 2> build/log || { cat build/log; result=1; }
+    CFFIXED_USER_HOME=$HOME_DIR build/fonts-check default redesigned -spotifyglass.redesign YES -size UICTContentSizeCategory$size 2> build/log || { cat build/log; result=1; }
 done
 echo "default, native"
-CFFIXED_USER_HOME=$HOME_DIR build/check default native -spotifyglass.redesign NO -size UICTContentSizeCategoryL 2> build/log || { cat build/log; result=1; }
+CFFIXED_USER_HOME=$HOME_DIR build/fonts-check default native -spotifyglass.redesign NO -size UICTContentSizeCategoryL 2> build/log || { cat build/log; result=1; }
 # The imported font wins in the redesign too.
 set_redesign=1
 launch "Test Sans" TestSans-Regular TestSans-Bold '("TestSans.ttf", "TestSans-Bold.ttf")'

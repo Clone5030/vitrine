@@ -3,7 +3,7 @@
 // little noise on each. Every trace says what it should fire and the run fails on the first that does
 // not; the negatives (walking, glancing, one nod, a slow turn) are the point as much as the gestures.
 //
-//     ./build.sh && build/head-gestures                 # the synthetic traces
+//     ./build.sh                 # the synthetic traces
 //     build/head-gestures <trace.csv> [nod] [shake]     # a recording, one "time,pitch,yaw" a line
 #import <Foundation/Foundation.h>
 #import "Shared/HeadGestures/SGHeadDetector.h"

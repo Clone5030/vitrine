@@ -3,13 +3,22 @@
 // at the pitch asked for and the source is consumed at the rate asked for, reports the unit's pulls,
 // underruns, delay and cost, and writes a song shifted up and down to listen to.
 //
-//     ./build.sh && build/pitch [song]
+//     ./build.sh [song]
 #import <Foundation/Foundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <mach/mach_time.h>
 #import "Shared/Player/SGTimePitch.h"
 
 static const double kRate = 44100;
+static int sg_failures;
+
+// Prints the line with whether it holds, and counts it for the exit status when it does not.
+#define REPORT(good, ...) do { bool holds = (good); sg_failures += !holds; printf(holds ? "ok   " : "FAIL "); printf(__VA_ARGS__); } while (0)
+
+// Frames for `seconds`, in whole renders of 1024.
+static size_t renderFrames(double seconds) {
+    return ((size_t)(kRate * seconds) + 1023) / 1024 * 1024;
+}
 
 // Frequency by the zero crossings of the steady part.
 static double frequency(const float *samples, size_t count) {
@@ -49,11 +58,11 @@ static void runSine(float semitones, int pattern) {
     SGTimePitchSetSemitones(shifter, semitones);
     SGTimePitchReset(shifter);
     uint64_t start = mach_absolute_time();
-    size_t done = 0, index = 0;
+    size_t done = 0, index = 0, refused = 0;
     while (done < total) {
         UInt32 frames = (UInt32)MIN((size_t)bufferSize(index++, pattern), total - done);
         float *channels[2] = {left + done, right + done};
-        if (!SGTimePitchProcess(shifter, channels, frames)) printf("  process failed at %zu\n", done);
+        refused += !SGTimePitchProcess(shifter, channels, frames);
         done += frames;
     }
     mach_timebase_info_data_t timebase;
@@ -61,10 +70,11 @@ static void runSine(float semitones, int pattern) {
     double seconds = (mach_absolute_time() - start) * (double)timebase.numer / timebase.denom / 1e9;
     double expected = 440 * pow(2, semitones / 12);
     double measured = frequency(left + (size_t)kRate, total - (size_t)kRate);
-    printf("sine %+5.1f st, buffers %-8s: %6.1f Hz (want %6.1f, %+.2f%%), delay %4zu frames (unit %.1f ms), largest pull %u, underruns %u, failures %u, cost %.2f%% of real time\n",
+    REPORT(fabs(measured / expected - 1) < 0.005 && !refused && !SGTimePitchFailures(shifter) && !SGTimePitchUnderruns(shifter),
+           "sine %+5.1f st, buffers %-8s: %6.1f Hz (want %6.1f, %+.2f%%), delay %4zu frames (unit %.1f ms), largest pull %u, underruns %u, failures %u, refused %zu, cost %.2f%% of real time\n",
            semitones, pattern == 0 ? "1024" : pattern == 1 ? "4096" : "mixed", measured, expected, (measured / expected - 1) * 100,
            onset(left, total), SGTimePitchLatency(shifter) * 1000, SGTimePitchLargestPull(shifter),
-           SGTimePitchUnderruns(shifter), SGTimePitchFailures(shifter), seconds / 3 * 100);
+           SGTimePitchUnderruns(shifter), SGTimePitchFailures(shifter), refused, seconds / 3 * 100);
     free(left);
     free(right);
 }
@@ -128,18 +138,19 @@ static void runPull(float rate, float semitones, bool follows) {
     SGTimePitchSetRate(unit, rate);
     SGTimePitchSetSemitones(unit, semitones);
     SGTimePitchReset(unit);
-    size_t total = (size_t)(kRate * 4);
+    size_t total = renderFrames(4), refused = 0;
     float *left = calloc(total, sizeof(float)), *right = calloc(total, sizeof(float));
     for (size_t done = 0; done < total; done += 1024) {
         struct { AudioBufferList list; AudioBuffer second; } buffers = {{2, {{1, 4096, left + done}}}, {1, 4096, right + done}};
-        if (SGTimePitchRender(unit, 1024, &buffers.list) != noErr) printf("  render failed\n");
+        refused += SGTimePitchRender(unit, 1024, &buffers.list) != noErr;
     }
     double measured = frequency(left + (size_t)kRate, total - (size_t)kRate);
     // Following speed, the pitch rises with the rate, the way a record played faster does.
     double expected = follows && (rate != 1 || semitones == 0) ? 440 * rate : 440 * pow(2, semitones / 12);
     double consumedRate = (double)SGTimePitchConsumed(unit) / total;
-    printf("pull %-10s rate %.2f %+3.0f st: %6.1f Hz (want %6.1f, %+.2f%%), consumed %.3fx, largest pull %u, failures %u\n", follows ? "varispeed" : "stretch", rate, semitones,
-           measured, expected, (measured / expected - 1) * 100, consumedRate, SGTimePitchLargestPull(unit), SGTimePitchFailures(unit));
+    REPORT(fabs(measured / expected - 1) < 0.005 && fabs(consumedRate / rate - 1) < 0.005 && !refused && !SGTimePitchFailures(unit),
+           "pull %-10s rate %.2f %+3.0f st: %6.1f Hz (want %6.1f, %+.2f%%), consumed %.3fx, largest pull %u, failures %u, refused %zu\n", follows ? "varispeed" : "stretch", rate, semitones,
+           measured, expected, (measured / expected - 1) * 100, consumedRate, SGTimePitchLargestPull(unit), SGTimePitchFailures(unit), refused);
     free(left);
     free(right);
 }
@@ -158,14 +169,14 @@ static size_t longestGap(const float *samples, size_t count) {
 // `after`, resetting only when SGTimePitchSwitchPending says (SpeedPitch.x's switchIfAsked). A sine has no
 // silence longer than its zero crossings, about 2 frames, so a longer gap is the change heard.
 typedef struct { float rate, semitones; bool follows; } Setting;
-static bool runChange(const char *name, Setting before, Setting after, bool wantSwitch, size_t allowedGap) {
+static void runChange(const char *name, Setting before, Setting after, bool wantSwitch, size_t allowedGap) {
     Sine sine = {0};
     SGTimePitch *unit = SGTimePitchCreate(kRate, 2, sineSource, &sine);
     SGTimePitchSetFollows(unit, before.follows);
     SGTimePitchSetRate(unit, before.rate);
     SGTimePitchSetSemitones(unit, before.semitones);
     SGTimePitchReset(unit);
-    size_t half = (size_t)kRate, total = 2 * half;
+    size_t half = (size_t)kRate, total = renderFrames(2), refused = 0;
     float *left = calloc(total, sizeof(float)), *right = calloc(total, sizeof(float));
     bool switched = false, changed = false;
     for (size_t done = 0; done < total; done += 1024) {
@@ -178,34 +189,31 @@ static bool runChange(const char *name, Setting before, Setting after, bool want
             if (switched) SGTimePitchReset(unit);
         }
         struct { AudioBufferList list; AudioBuffer second; } buffers = {{2, {{1, 4096, left + done}}}, {1, 4096, right + done}};
-        SGTimePitchRender(unit, 1024, &buffers.list);
+        refused += SGTimePitchRender(unit, 1024, &buffers.list) != noErr;
     }
     size_t gap = longestGap(left, total);
     bool resamples = after.follows && (after.rate != 1 || after.semitones == 0);
     double expected = resamples ? 440 * after.rate : 440 * pow(2, after.semitones / 12);
     double measured = frequency(left + half + half / 2, half / 2);
-    bool ok = switched == wantSwitch && gap <= allowedGap && fabs(measured / expected - 1) < 0.005;
-    printf("%s change %-44s: %s units, longest gap %4zu frames (%.1f ms), then %6.1f Hz (want %6.1f)\n", ok ? "ok  " : "FAIL", name,
+    REPORT(switched == wantSwitch && gap <= allowedGap && fabs(measured / expected - 1) < 0.005 && !refused,
+           "change %-44s: %s units, longest gap %4zu frames (%.1f ms), then %6.1f Hz (want %6.1f)\n", name,
            switched ? "switched" : "kept    ", gap, gap * 1000 / kRate, measured, expected);
     free(left);
     free(right);
-    return ok;
 }
 
 // The changes SpeedPitch.x makes while the unit is in, Pitch follows speed being on unless said.
-static bool runChanges(void) {
-    bool ok = true;
+static void runChanges(void) {
     // A hold let go, Speed reset, a drag across 1: Varispeed all along, nothing lost.
-    ok &= runChange("follows, 2x to 1x", (Setting){2, 0, true}, (Setting){1, 0, true}, false, 8);
-    ok &= runChange("follows, 1x to 1.5x", (Setting){1, 0, true}, (Setting){1.5f, 0, true}, false, 8);
+    runChange("follows, 2x to 1x", (Setting){2, 0, true}, (Setting){1, 0, true}, false, 8);
+    runChange("follows, 1x to 1.5x", (Setting){1, 0, true}, (Setting){1.5f, 0, true}, false, 8);
     // Pitch alone at 1x is the stretch's, reset on the way in: its delay once, never sound from before.
-    ok &= runChange("follows, 1x, pitch 0 to +3", (Setting){1, 0, true}, (Setting){1, 3, true}, true, 4200);
-    ok &= runChange("follows, 1.5x +3 to 1x +3", (Setting){1.5f, 3, true}, (Setting){1, 3, true}, true, 4200);
-    ok &= runChange("follows switched off at 1.5x", (Setting){1.5f, 0, true}, (Setting){1.5f, 0, false}, true, 4200);
-    ok &= runChange("follows switched on at 1.5x", (Setting){1.5f, 0, false}, (Setting){1.5f, 0, true}, true, 64);
+    runChange("follows, 1x, pitch 0 to +3", (Setting){1, 0, true}, (Setting){1, 3, true}, true, 4200);
+    runChange("follows, 1.5x +3 to 1x +3", (Setting){1.5f, 3, true}, (Setting){1, 3, true}, true, 4200);
+    runChange("follows switched off at 1.5x", (Setting){1.5f, 0, true}, (Setting){1.5f, 0, false}, true, 4200);
+    runChange("follows switched on at 1.5x", (Setting){1.5f, 0, false}, (Setting){1.5f, 0, true}, true, 64);
     // Without following it stays the stretch.
-    ok &= runChange("stretch, 1.5x to 1x", (Setting){1.5f, 0, false}, (Setting){1, 0, false}, false, 8);
-    return ok;
+    runChange("stretch, 1.5x to 1x", (Setting){1.5f, 0, false}, (Setting){1, 0, false}, false, 8);
 }
 
 int main(int argc, const char **argv) {
@@ -218,15 +226,13 @@ int main(int argc, const char **argv) {
             runPull(rate.floatValue, 3, false);
             runPull(rate.floatValue, 0, true);
         }
-        if (!runChanges()) {
-            printf("a change failed\n");
-            return 1;
-        }
+        runChanges();
         if (argc > 1) {
             NSString *song = @(argv[1]);
             runSong(song, 3, @"build/song+3.wav");
             runSong(song, -4, @"build/song-4.wav");
         }
+        printf(sg_failures ? "%d FAILED\n" : "all passed\n", sg_failures);
     }
-    return 0;
+    return sg_failures ? 1 : 0;
 }

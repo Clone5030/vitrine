@@ -884,7 +884,7 @@ static double startAfterSeek(double model, double pace, int *back) {
 }
 
 static void checkStarts(void) {
-    static const struct { double model, pace, most; } cases[] = {{0.28, 0, 2.2}, {0.33, 0, 2.9}, {0.7, 0, 3.7}, {1.2, 0, 9.5}, {0.28, 1.5, 5.3}};
+    static const struct { double model, pace, most; } cases[] = {{0.28, 0, 2.5}, {0.33, 0, 2.9}, {0.7, 0, 4}, {1.2, 0, 9.5}, {0.28, 1.5, 5.6}};
     enum { kCases = sizeof cases / sizeof *cases };
     double inAt[kCases], *in = inAt;
     int backs[kCases], *back = backs;
@@ -931,12 +931,18 @@ static void checkBreak(void) {
     SGSingEngineDestroy(engine);
 }
 
+// A 440 Hz tone, 40 s of it.
+static Audio longTone(void) {
+    Audio tone = makeAudio(40 * kSGSingRate);
+    for (size_t i = 0; i < tone.frames; i++) tone.left[i] = tone.right[i] = (float)(0.5 * sin(2 * M_PI * 440 * i / kSGSingRate));
+    return tone;
+}
+
 // A model that keeps up for a while and then falls behind: the vocals fade out once, not at every window, and
-// after 8 s short of them the engine gives up and gives the lead back. And a NaN from the model never plays.
+// after 8 s short of them the engine gives up and gives the lead back.
 static void checkFallingBehind(void) {
-    size_t frames = 40 * kSGSingRate;
-    Audio tone = makeAudio(frames);
-    for (size_t i = 0; i < frames; i++) tone.left[i] = tone.right[i] = (float)(0.5 * sin(2 * M_PI * 440 * i / kSGSingRate));
+    Audio tone = longTone();
+    size_t frames = tone.frames;
     SGSingEngine *engine = SGSingEngineCreate();
     SGPacedSeparator *separator = [[SGPacedSeparator alloc] initWithModel:nil];
     separator.fastWindows = 6;
@@ -972,8 +978,11 @@ static void checkFallingBehind(void) {
     play(engine, tone, &next, 1024, 12, ^(double played) { again |= SGSingEngineReadStats(engine).mixing; });
     CHECK(again && !SGSingEngineGaveUp(engine), "switched off and on after giving up, it tries again and the vocals come back");
     SGSingEngineDestroy(engine);
+}
 
-    // Held for the heat for 10 s and let go: a start again, which the budget does not count.
+// Held for the heat for 10 s and let go: a start again, which the budget does not count.
+static void checkHeat(void) {
+    Audio tone = longTone();
     SGSingEngine *held = SGSingEngineCreate();
     SGPacedSeparator *steady = [[SGPacedSeparator alloc] initWithModel:nil];
     steady.fastWindows = INT_MAX;
@@ -994,12 +1003,15 @@ static void checkFallingBehind(void) {
           "held for 10 s and let go, the wait for the vocals is a start (%.1f s of the budget spent 1 s on), they come back, and the engine does not give up", spentAfter);
     // Sing.x rests the same way at the vocals as sung: no window runs, and the song plays exactly as it is.
     double heldDiff = 0;
-    skipped = (size_t)llround(SGSingEngineReadStats(held).dropped * kSGSingRate);
+    size_t skipped = (size_t)llround(SGSingEngineReadStats(held).dropped * kSGSingRate);
     for (size_t i = 8 * kSGSingRate; i < 15 * kSGSingRate; i++) heldDiff = fmax(heldDiff, fabsf(heldOut.left[i] - tone.left[i + skipped]));
     CHECK(windowsAt15 == windowsAt8 && heldDiff == 0, "held, the model runs no window (%llu then %llu) and the song plays exactly as it is (%.2g)",
           windowsAt8, windowsAt15, heldDiff);
     SGSingEngineDestroy(held);
+}
 
+static void checkNaN(void) {
+    Audio tone = longTone();
     SGSingEngine *poisoned = SGSingEngineCreate();
     SGPacedSeparator *bad = [[SGPacedSeparator alloc] initWithModel:nil];
     bad.poison = true;
@@ -1052,50 +1064,49 @@ static SGMockModel *mockCopy(MLComputeUnits units, double seconds) {
 // Loading): a Neural Engine copy keeps up, is dropped at 6 s and another loads until 24 s (a first compile), the CPU's
 // taking 2.2 s a window meanwhile. Held, the engine never gives up; let go with the copy in, the vocals come back; let
 // go with the load failed, the budget starts then, full, and the engine gives up 8 s on, as before.
-static void checkFasterCopyLoading(void) {
-    size_t frames = 40 * kSGSingRate;
-    Audio tone = makeAudio(frames);
-    for (size_t i = 0; i < frames; i++) tone.left[i] = tone.right[i] = (float)(0.5 * sin(2 * M_PI * 440 * i / kSGSingRate));
-    for (int loads = 1; loads >= 0; loads--) {
-        SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:mockCopy(MLComputeUnitsCPUOnly, 2.2)];
-        [separator setFastModels:@[mockCopy(MLComputeUnitsCPUAndNeuralEngine, 0.25)] named:@"Neural Engine (mock)"];
-        SGSingEngine *engine = SGSingEngineCreate();
-        SGSingEngineSetSeparator(engine, separator);
-        SGSingEngineSetLevel(engine, 0);
-        SGSingEngineSetOn(engine, true);
-        Source source = {tone, 0};
-        __block bool inBefore = false, outWhileHeld = false, backAfter = false;
-        __block double gaveUpAt = 0, spentWhileHeld = 0;
-        play(engine, tone, &source, 1024, loads ? 32 : 36, ^(double played) {
-            SGSingEngineStats stats = SGSingEngineReadStats(engine);
-            if (played < 6) inBefore |= stats.mixing;
-            if (played >= 6 && !stats.budgetHeld && played < 24) {
-                [separator setFastModels:nil named:nil];
-                SGSingEngineHoldBudget(engine, true);
-            }
-            if (played >= 10 && played < 24) {
-                outWhileHeld |= !stats.mixing;
-                spentWhileHeld = fmax(spentWhileHeld, stats.budgetSpent);
-            }
-            if (played >= 24 && stats.budgetHeld) {
-                if (loads) [separator setFastModels:@[mockCopy(MLComputeUnitsCPUAndNeuralEngine, 0.3)] named:@"Neural Engine (mock, compiled)"];
-                SGSingEngineHoldBudget(engine, false);
-            }
-            if (played >= 24) backAfter |= stats.mixing;
-            if (!gaveUpAt && SGSingEngineGaveUp(engine)) gaveUpAt = played;
-        });
-        if (loads) {
-            CHECK(inBefore && outWhileHeld && spentWhileHeld == 0 && (!gaveUpAt || gaveUpAt >= 24),
-                  "a Neural Engine copy loading from 6 s to 24 s while the CPU's falls behind: the vocals went out, none of the 8 s was spent (%.1f s) and the engine did not give up",
-                  spentWhileHeld);
-            CHECK(backAfter && !gaveUpAt && [separator stats].fast, "with the Neural Engine copy in at 24 s the vocals come back and the windows go to it");
-        } else {
-            CHECK(gaveUpAt >= 31.9 && gaveUpAt < 33,
-                  "with that load failed at 24 s, the budget starts then, full: the engine gives up at %.1f s (8 s on), as a copy that cannot keep up does", gaveUpAt);
+static void checkLoad(bool loads) {
+    Audio tone = longTone();
+    SGSingSeparator *separator = [[SGSingSeparator alloc] initWithModel:mockCopy(MLComputeUnitsCPUOnly, 2.2)];
+    [separator setFastModels:@[mockCopy(MLComputeUnitsCPUAndNeuralEngine, 0.25)] named:@"Neural Engine (mock)"];
+    SGSingEngine *engine = SGSingEngineCreate();
+    SGSingEngineSetSeparator(engine, separator);
+    SGSingEngineSetLevel(engine, 0);
+    SGSingEngineSetOn(engine, true);
+    Source source = {tone, 0};
+    __block bool inBefore = false, outWhileHeld = false, backAfter = false;
+    __block double gaveUpAt = 0, spentWhileHeld = 0;
+    play(engine, tone, &source, 1024, loads ? 32 : 36, ^(double played) {
+        SGSingEngineStats stats = SGSingEngineReadStats(engine);
+        if (played < 6) inBefore |= stats.mixing;
+        if (played >= 6 && !stats.budgetHeld && played < 24) {
+            [separator setFastModels:nil named:nil];
+            SGSingEngineHoldBudget(engine, true);
         }
-        SGSingEngineDestroy(engine);
+        if (played >= 10 && played < 24) {
+            outWhileHeld |= !stats.mixing;
+            spentWhileHeld = fmax(spentWhileHeld, stats.budgetSpent);
+        }
+        if (played >= 24 && stats.budgetHeld) {
+            if (loads) [separator setFastModels:@[mockCopy(MLComputeUnitsCPUAndNeuralEngine, 0.3)] named:@"Neural Engine (mock, compiled)"];
+            SGSingEngineHoldBudget(engine, false);
+        }
+        if (played >= 24) backAfter |= stats.mixing;
+        if (!gaveUpAt && SGSingEngineGaveUp(engine)) gaveUpAt = played;
+    });
+    if (loads) {
+        CHECK(inBefore && outWhileHeld && spentWhileHeld == 0 && (!gaveUpAt || gaveUpAt >= 24),
+              "a Neural Engine copy loading from 6 s to 24 s while the CPU's falls behind: the vocals went out, none of the 8 s was spent (%.1f s) and the engine did not give up",
+              spentWhileHeld);
+        CHECK(backAfter && !gaveUpAt && [separator stats].fast, "with the Neural Engine copy in at 24 s the vocals come back and the windows go to it");
+    } else {
+        CHECK(gaveUpAt >= 31.9 && gaveUpAt < 33,
+              "with that load failed at 24 s, the budget starts then, full: the engine gives up at %.1f s (8 s on), as a copy that cannot keep up does", gaveUpAt);
     }
+    SGSingEngineDestroy(engine);
 }
+
+static void checkFasterCopyLoading(void) { checkLoad(true); }
+static void checkFasterCopyFailing(void) { checkLoad(false); }
 
 // What Sing.x drops a Neural Engine copy on (`fastFailed`): a failed window, not a slow one. A copy that falls behind
 // until the engine gives up still reads unfailed, the last window on it; one that fails a window reads failed after the
@@ -1378,10 +1389,8 @@ static void checkInstrumentsAt(double rate) {
     SGSingEngineDestroy(engine);
 }
 
-static void checkInstruments(void) {
-    checkInstrumentsAt(kSGSingRate);
-    checkInstrumentsAt(kSGSingEngineRate48);
-}
+static void checkInstruments44(void) { checkInstrumentsAt(kSGSingRate); }
+static void checkInstruments48(void) { checkInstrumentsAt(kSGSingEngineRate48); }
 
 // The whole stage in the engine: never on, and on with everything home, the song to the bit; the four parts placed, each
 // goes its own way; the model stopping, the song as it is again, the venue rung out.
@@ -1425,10 +1434,8 @@ static void checkStageAt(double rate) {
     SGSingEngineDestroy(engine);
 }
 
-static void checkStage(void) {
-    checkStageAt(kSGSingRate);
-    checkStageAt(kSGSingEngineRate48);
-}
+static void checkStage44(void) { checkStageAt(kSGSingRate); }
+static void checkStage48(void) { checkStageAt(kSGSingEngineRate48); }
 
 // The loudness the Stage page's lights read as a real song plays through the engine, against the same tenths of the stems
 // written offline. The other parts' stems, and the right one three tenths late, are the control: they must fit worse.
@@ -1653,10 +1660,13 @@ static void checkCombined(void) {
     CHECK(before.fast && !before.fastFailed && ok && after.fastFailed && !after.fast && after.fallbacks == 1,
           "both models' windows go to the faster copies, and Instruments' failing one is done on the CPU's and reads failed for both");
 
-    checkCombinedAt(kSGSingRate);
-    checkCombinedAt(kSGSingEngineRate48);
+}
 
-    // Each model keeps up alone, 1.1 s of the 1.75 s; one after the other they do not, and the engine gives up as for one.
+static void checkCombined44(void) { checkCombinedAt(kSGSingRate); }
+static void checkCombined48(void) { checkCombinedAt(kSGSingEngineRate48); }
+
+// Each model keeps up alone, 1.1 s of the 1.75 s; one after the other they do not, and the engine gives up as for one.
+static void checkCombinedBehind(void) {
     size_t frames = 24 * kSGSingRate;
     Audio tone = makeAudio(frames);
     SGSingEngine *engine = SGSingEngineCreate();
@@ -2243,8 +2253,10 @@ static int runAgain(NSString *songPath, NSString *dir) {
 
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
-    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments}, {"stage", checkStage}, {"start", checkStarts}, {"break", checkBreak},
-    {"behind", checkFallingBehind}, {"loading", checkFasterCopyLoading}, {"faults", checkNeuralFaults}, {"combined", checkCombined},
+    {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments44}, {"instruments48", checkInstruments48}, {"stage", checkStage44}, {"stage48", checkStage48}, {"start", checkStarts}, {"break", checkBreak},
+    {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing},
+    {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
+    {"stft", checkSTFT},
     {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };

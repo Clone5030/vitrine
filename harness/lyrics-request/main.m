@@ -197,6 +197,11 @@ static void check(BOOL ok, NSString *what) {
 
 static void pass(NSTimeInterval seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
 
+// Runs until `done`, for what comes as soon as it can: 2 s at most, well under the 5 s after which a reader looks again.
+static void until(BOOL (^done)(void)) {
+    for (int i = 0; i < 200 && !done(); i++) pass(0.01);
+}
+
 static NSArray<SGKaraokeLine *> *song(void) {
     NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
     NSMutableArray<NSString *> *texts = [NSMutableArray array];
@@ -259,7 +264,7 @@ static void checkOutputs(void) {
     play(@"output");
     sg_answer = song();
     check(SGKaraokeDelayMs() == 1050, @"one with it has that, and the song's offset on top");
-    pass(2.5);
+    pass(2.3);
     NSString *late = sg_system[MPMediaItemPropertyArtist];
     playOn(@"speaker");
     pass(0.1);
@@ -290,7 +295,7 @@ static void checkUnsure(void) {
     SGKaraokeRequestLyrics(@"surely none");
     check(sg_asked == 0, @"a song that surely has none is not asked for again");
     SGKaraokeRequestLyrics(@"unsure");
-    pass(0.5);
+    until(^{ return shown(); });
     check(sg_asked == 1 && shown(), @"one that a source could not say for is, after 10 s");
     SGKaraokeKeepLines(@"timed", song());   // in once the look below is out, before its answer
     play(@"timed");
@@ -307,18 +312,19 @@ static void checkAskAll(void) {
     sg_answer = song();
     SGKaraokeRequestLyrics(@"other");
     SGKaraokeRequestLyrics(@"picked");
-    pass(0.3);
+    until(^{ return (BOOL)(SGKaraokeLinesForTrack(@"other") && SGKaraokeLinesForTrack(@"picked")); });
     play(@"now");
     sg_answer = song();
     SGKaraokeRequestLyrics(@"now");
-    pass(0.3);
+    until(^{ return (BOOL)(SGKaraokeLinesForTrack(@"now") != nil); });
     sg_asked = 0;
     NSArray<SGKaraokeLine *> *before = SGKaraokeLinesForTrack(@"now");
     sg_answer = song();
     SGKaraokeAskAllAgain([NSSet setWithObject:@"picked"]);
     check(before && !SGKaraokeLinesForTrack(@"now") && !SGKaraokeLinesForTrack(@"other") && SGKaraokeLinesForTrack(@"picked"),
           @"after a change of setting only the picked lines stay");
-    pass(0.3);
+    until(^{ return (BOOL)(SGKaraokeLinesForTrack(@"now") != nil); });
+    pass(0.3);   // no other look follows
     check(sg_asked == 1 && SGKaraokeLinesForTrack(@"now") && SGKaraokeLinesForTrack(@"now") != before && !SGKaraokeLinesForTrack(@"other"),
           [NSString stringWithFormat:@"and the song playing alone is asked for again: %ld looks", (long)sg_asked]);
 }
@@ -351,7 +357,8 @@ int main(void) {
             play(@"back");
             pass(1);
             sg_answer = song();
-            pass(4.5);
+            pass(3);
+            until(^{ return shown(); });
             check(shown(), [NSString stringWithFormat:@"lines the sources have by the next look are shown: %ld looks", (long)sg_asked]);
         }
 
@@ -359,14 +366,14 @@ int main(void) {
         pass(0.5);
         BOOL before = shown();
         SGKaraokeKeepLines(@"late", song());
-        pass(0.1);
+        pass(0.1);   // well under the 5 s of the next look
         check(!before && shown(), @"lines that come in between looks are shown at once");
 
         play(@"headers");
         pass(0.5);
         before = shown();
         spotifyAsks();
-        pass(0.3);
+        until(^{ return shown(); });
         check(!before && shown() && sg_spotifyAsked == 1,
               [NSString stringWithFormat:@"Spotify is asked as soon as it can be, and its lines are shown: %ld requests", (long)sg_spotifyAsked]);
         [sg_playing removeAllObjects];

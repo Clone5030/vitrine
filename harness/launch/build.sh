@@ -14,3 +14,4 @@ xcrun clang -isysroot "$SDK" -iframework "$IOS/System/Library/Frameworks" -isyst
     "$SRC"/Shared/AdBlock/AdBlock.m "$SRC"/Shared/Flags/SGFlagList.m "$SRC"/Redesigned/Kit/SGRedesign.m \
     -framework Foundation -framework UIKit -o build/launch-check
 echo "built build/launch-check"
+build/launch-check "$@"

@@ -10,3 +10,6 @@ xcrun clang -fobjc-arc -O2 -Wno-deprecated-declarations -I ../../tweak/Sources \
     main.m motion.m ../../tweak/Sources/Shared/LockScreenLyrics/SGLyricsClip.m \
     ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionClip.m ../../tweak/Sources/Shared/AdBlock/Protobuf.m \
     -o build/lyrics-clip
+if [ $# -gt 0 ]; then build/lyrics-clip "$@"; exit; fi
+build/lyrics-clip
+build/lyrics-clip motion

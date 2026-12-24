@@ -54,7 +54,7 @@ static BOOL writeBands(NSURL *file, CGSize size, int count, CGAffineTransform tu
     [input markAsFinished];
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
     [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(done); }];
-    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC));
     return writer.status == AVAssetWriterStatusCompleted;
 }
 

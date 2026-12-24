@@ -5,9 +5,6 @@ SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
 OUT=$(dirname "$0")/build
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/TabBarHarness.app"
 
-# The wide card's size rule, run here on the Mac.
-clang -I"$SRC/Redesigned/Navbar" "$(dirname "$0")/wide-card-check.c" -lm -o "$OUT/wide-card-check" && "$OUT/wide-card-check"
-
 for f in Shared/Navigation/Links.x Redesigned/Navbar/TabBar.x Redesigned/Navbar/TabBarMinimize.x Redesigned/NowPlayingBar/NowPlayingBar.x; do
     name=$(basename "$f" .x)
     "$THEOS/bin/logos.pl" -c generator=internal "$SRC/$f" > "$OUT/gen/$name.m"

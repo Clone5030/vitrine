@@ -8,3 +8,4 @@ xcrun clang -fobjc-arc -O2 -I ../../tweak/Sources \
     -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics \
     main.m ../../tweak/Sources/Shared/AnimatedArtwork/SGMotionClip.m ../../tweak/Sources/Shared/AnimatedArtwork/SGAlbumAbout.m ../../tweak/Sources/Core/SGEntities.m ../../tweak/Sources/Shared/AdBlock/Protobuf.m \
     -o build/motion
+build/motion "$@"

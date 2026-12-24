@@ -2,7 +2,7 @@
 // noise handed over in IO buffers of 1024 at an output's rate, the way PlayerVisualiser.x gets them through
 // AudioEffects.x's reader, and each check printed with ok or WRONG.
 //
-//     ./build.sh && build/spectrum
+//     ./build.sh
 #import <Foundation/Foundation.h>
 #import "Redesigned/Player/SGRSpectrum.h"
 

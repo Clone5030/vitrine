@@ -30,11 +30,12 @@ and 471 in turn, 512, and a mix down to single frames), and each check prints a 
   turned off alone while the others play on, a thread changing settings while
   another processes; the cost of each effect per 1024-frame block. WAVs go to the out dir.
 
-    ./build.sh && build/audio-effects <song> <out dir>
+    ./build.sh                                  over sound it makes itself, after the route check below
+    build/audio-effects <song> <out dir>        over a song
     ./build.sh thread && build/audio-effects-thread <song> <out dir>
     ./build.sh address && build/audio-effects-address <song> <out dir>
 
-`./build.sh route && build/route-check` checks the corrections remembered per output (AutoEq.m) through the real
+`./build.sh route` checks the corrections remembered per output (AutoEq.m) through the real
 settings, a route change being a direct call: the speaker, a pair remembered with a pick, another with None, a pick
 made with nothing remembered, a hand-made curve, the effects left off, forgetting and renaming.
 

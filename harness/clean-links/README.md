@@ -2,7 +2,7 @@
 
 Two checks for `Shared/Privacy/`'s Clean shared links.
 
-    ./build.sh && build/clean-links-check
+    ./build.sh
 
 runs `CleanLinks.m` on the Mac: si, nd, pt, context and utm_* taken off open.spotify.com links, t and every
 other parameter kept in order, the intl-xx/ path and the fragment kept, other hosts, spotify.link and spotify:

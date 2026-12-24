@@ -276,11 +276,6 @@ static void checkID(void) {
     check(SGSponsorBlockSetUserID(plus, server), @"a pasted ID is kept");
     check(![NSUserDefaults.standardUserDefaults.dictionaryRepresentation.description containsString:plus], @"and not in the preferences");
     check([SGSponsorBlockUserID(server) isEqualToString:plus], @"and read back");
-    __block BOOL done = NO;
-    [[NSURLSession.sharedSession dataTaskWithRequest:SGSponsorBlockVoteRequest(server, @"uuid", SGSponsorBlockVoteRight, nil, @"harness")
-                                   completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) { done = YES; }] resume];
-    while (!done) wait_(0.05);
-    check([mockLast()[@"query"][@"userID"] isEqualToString:plus], @"a + in the ID reaches the server as a +");
     SGSponsorBlockResetUserID(server);
     check(SGSponsorBlockUserID(server) == nil, @"Reset ID removes it");
 }

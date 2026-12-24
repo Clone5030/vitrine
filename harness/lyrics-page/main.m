@@ -3,7 +3,7 @@
 //
 // Launch arguments (NSUserDefaults' argument domain):
 //   -preset N   stores preset N before the page opens (0 Apple Music, 1 Large, 2 Compact, 3 Calm, 4 Vivid)
-//   -sheet S    opens the sliders' sheet S seconds in, as a tap on its button would
+//   -sheet S    opens the sliders' sheet S seconds in, as a tap on Adjust style would
 //   -check 1    asserts the page's behavior (see runChecks), prints PASS and FAIL lines and quits with the
 //               number of failures
 #import <UIKit/UIKit.h>
@@ -34,6 +34,21 @@ static NSArray *find(UIView *root, Class cls) {
     return found;
 }
 
+// The row Adjust style, the page's first: tapped as a finger's tap reaches it, and the look it names.
+static void openSliders(UIViewController *page) {
+    UITableView *table = ((UITableViewController *)page).tableView;
+    [table.delegate tableView:table didSelectRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+}
+
+static BOOL adjustSays(UIViewController *page, NSString *look) {
+    UITableView *table = ((UITableViewController *)page).tableView;
+    [table layoutIfNeeded];
+    UITableViewCell *cell = [table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:0]];
+    NSMutableSet<NSString *> *texts = [NSMutableSet set];
+    for (UILabel *label in find(cell, UILabel.class)) if (label.text) [texts addObject:label.text];
+    return [texts containsObject:@"Adjust style"] && [texts containsObject:look];
+}
+
 static NSArray<UIButton *> *chipsOf(UIViewController *page) {
     return [page valueForKey:@"chips"];
 }
@@ -48,14 +63,13 @@ static void runChecks(UIViewController *page) {
     expect(chips.count == SGRLyricsLookPresetNames().count && lit(chips[0]), @"with nothing stored Apple Music is lit");
     expect([preview valueForKey:@"tops"] != nil && !preview.hidden, @"the preview plays its lines");
     UIView *header = ((UITableViewController *)page).tableView.tableHeaderView;
-    expect(CGRectGetMaxY([chips[0] convertRect:chips[0].bounds toView:header]) < header.bounds.size.height,
+    expect(CGRectGetMaxY([chips[0] convertRect:chips[0].bounds toView:header]) <= header.bounds.size.height,
            [NSString stringWithFormat:@"the header holds the preview and the presets (%.0f pt tall)", header.bounds.size.height]);
 
     [chips[1] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     expect(lit(chips[1]) && !lit(chips[0]) && [[preview valueForKey:@"fontSize"] doubleValue] == 36,
            @"a tap on Large lights it and sets the preview's lines at 36 pt");
 
-    UIButton *adjust = [page valueForKey:@"adjust"];
     // The fifth preset, past the edge of the strip on a phone, is scrolled into sight when it is picked.
     [chips.lastObject sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
     [page.view layoutIfNeeded];
@@ -64,12 +78,12 @@ static void runChecks(UIViewController *page) {
         CGRect shown = [strip convertRect:chips.lastObject.bounds fromView:chips.lastObject];
         expect(CGRectContainsRect(strip.bounds, shown), @"a preset picked past the edge of the strip is scrolled into sight");
     });
-    [adjust sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+    openSliders(page);
     after(1.2, ^{
         UINavigationController *nav = (UINavigationController *)page.presentedViewController;
         UITableViewController *sheet = (UITableViewController *)nav.topViewController;
         expect([nav isKindOfClass:UINavigationController.class] && [NSStringFromClass(sheet.class) isEqualToString:@"SGRLyricsStyleSheet"],
-               @"the sliders' button opens the sheet");
+               @"Adjust style opens the sheet");
         NSArray<UISlider *> *sliders = find(sheet.tableView, UISlider.class);
         expect(sliders.count == 5, [NSString stringWithFormat:@"the sheet has five sliders (%lu)", (unsigned long)sliders.count]);
         UISlider *spacing = nil;
@@ -78,9 +92,8 @@ static void runChecks(UIViewController *page) {
         }
         spacing.value = 34;
         [spacing sendActionsForControlEvents:UIControlEventValueChanged];
-        expect([[preview valueForKey:@"lineGap"] doubleValue] == 34 && lit(adjust) && [adjust.accessibilityValue isEqualToString:@"Custom"],
-               [NSString stringWithFormat:@"a slider moves the preview's lines apart (%@ pt) and the look reads Custom",
-                [preview valueForKey:@"lineGap"]]);
+        expect([[preview valueForKey:@"lineGap"] doubleValue] == 34 && !lit(chips.lastObject),
+               [NSString stringWithFormat:@"a slider moves the preview's lines apart (%@ pt) and lights no preset", [preview valueForKey:@"lineGap"]]);
         [chips[0] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
         [sheet.tableView layoutIfNeeded];
         UISlider *again = nil;
@@ -88,7 +101,11 @@ static void runChecks(UIViewController *page) {
             if (slider.maximumValue == 40 && slider.minimumValue == 12) again = slider;
         }
         expect(again.value == 25 && lit(chips[0]), [NSString stringWithFormat:@"Apple Music picked over the sheet puts its slider back to 25 (%.0f)", again.value]);
-        after(0.8, ^{
+        again.value = 34;
+        [again sendActionsForControlEvents:UIControlEventValueChanged];
+        [sheet dismissViewControllerAnimated:YES completion:nil];
+        after(1.2, ^{
+            expect(!page.presentedViewController && adjustSays(page, @"Custom"), @"the sheet closed after a slider, the row Adjust style says Custom");
             printf("%d failed\n", sg_failures);
             fflush(stdout);
             exit(sg_failures);
@@ -115,7 +132,7 @@ static void runChecks(UIViewController *page) {
     [self.window makeKeyAndVisible];
     if ([args objectForKey:@"sheet"]) {
         after([args doubleForKey:@"sheet"], ^{
-            [(UIButton *)[page valueForKey:@"adjust"] sendActionsForControlEvents:UIControlEventPrimaryActionTriggered];
+            openSliders(page);
         });
     }
     if ([args boolForKey:@"check"]) after(2.5, ^{ runChecks(page); });   // the preview measures its lines off the main thread

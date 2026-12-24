@@ -8,3 +8,4 @@ xcrun clang -fobjc-arc -O2 -Wall -Werror -I stub -I ../../tweak/Sources -framewo
     main.m ../../tweak/Sources/Shared/Player/SleepTimer.m ../../tweak/Sources/Shared/Player/SpotifySleepTimer.m \
     -o build/sleep-timer
 echo "built build/sleep-timer"
+build/sleep-timer "$@"

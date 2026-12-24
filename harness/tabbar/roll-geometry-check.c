@@ -12,7 +12,6 @@ int main(void) {
                 double x = floor((host-w-apart)/2), cx = 21+h/2, r = (h-8)/2;
                 double shift = SGRTabRollShift(x,h,cx);
                 double local = cx-x-shift;
-                assert(fabs(x+shift+local-cx)<1e-8);
                 assert(local >= h/2-1e-8 && local <= w-h/2+1e-8);
                 assert(local-r>=0 && local+r<=w);
                 // The smaller circle is wholly within the rounded full capsule.

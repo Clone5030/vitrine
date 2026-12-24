@@ -5,7 +5,7 @@ with no UI: `AudioEffectsPresets.m`, `AutoEq.m`, `AudioEffectsSettings.m` and `C
 compiles them, `shim/Core/SGCore.h` keeping SGCore.h's UIKit half out, and `SGDSPApply` counted rather than
 run.
 
-    ./build.sh && build/autoeq-check            # offline
+    ./build.sh                   # offline
     build/autoeq-check online                   # also AutoEq's real index and files
 
 Offline: INDEX.md lines with parentheses in folders, brackets in names, `&` and `$`, and broken lines; the raw

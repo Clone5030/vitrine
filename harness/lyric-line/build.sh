@@ -8,8 +8,8 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 mkdir -p "$HERE/build"
 xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -fobjc-arc -g -Wall \
     -I"$SRC" -I"$SRC/Redesigned/Player" "$HERE/check.m" "$SRC/Redesigned/Player/LyricLineTiming.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" \
-    -framework UIKit -framework CoreGraphics -framework Foundation -o "$HERE/build/check"
-"$HERE/build/check"
+    -framework UIKit -framework CoreGraphics -framework Foundation -o "$HERE/build/lyric-line-check"
+"$HERE/build/lyric-line-check"
 # The row drawn at chosen moments (picture.m takes SGRLyricLine.m in); the picture is build/line.png.
 xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" -fobjc-arc -g -Wall -Wno-deprecated-declarations \
     -I"$SRC" -I"$SRC/Redesigned/Player" "$HERE/picture.m" "$SRC/Redesigned/Player/LyricLineTiming.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" \

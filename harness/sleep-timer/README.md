@@ -22,6 +22,6 @@ reported is not faded again; End of track fades over the track's last seconds, t
 new track's end, and holds the gain down into the next track until the pause; Off, a choice picked while it
 runs, Spotify's own Fade out forced on and the mod's own timer running each leave or bring the gain right.
 
-    ./build.sh && build/sleep-timer
+    ./build.sh
 
 2026-12-22: all held (98 checks). The gain itself is checked on Spotify's audio chain in harness/speed/.

@@ -45,8 +45,12 @@ echo "built $OUT/LocalLyricsHarness.app"
 [ -n "$1" ] || exit 0
 UDID=$1
 xcrun simctl install "$UDID" "$OUT/LocalLyricsHarness.app"
-xcrun simctl launch --console-pty "$UDID" com.vitrine.locallyricsharness ${2:-page} 2>&1 | tr -ud '\r' | while IFS= read -r line; do
+xcrun simctl launch --console-pty "$UDID" com.vitrine.locallyricsharness ${2:-page} 2>&1 | tr -ud '\r' | {
+done=
+while IFS= read -r line; do
     echo "$line"
+    case "$line" in *"[harness] all passed"*) done=1 ;; esac
     case "$line" in *"[harness] SHOT "*) xcrun simctl io "$UDID" screenshot "$OUT/shots/${line##*SHOT }.png" >/dev/null 2>&1 & ;; esac
 done
-exit 0
+[ -n "$done" ]
+}

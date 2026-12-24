@@ -61,8 +61,8 @@ static void waitFor(BOOL (^condition)(void), NSTimeInterval limit, dispatch_bloc
 
 static double sg_speed = 1;
 static float sg_pitch, sg_reverb;
-static BOOL sg_follows = YES, sg_animated;
-static NSInteger sg_background = 2;
+static BOOL sg_follows = YES;
+extern NSUInteger sg_customized;   // stubs.m
 double SGPlayerSpeed(void) { return sg_speed; }
 BOOL SGPlayerSpeedAllowed(void) { return YES; }
 void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
@@ -74,9 +74,6 @@ BOOL SGPlayerPitchFollowsSpeed(void) { return sg_follows; }
 void SGSetPlayerPitchFollowsSpeed(BOOL follows) { sg_follows = follows; }
 float SGPlayerReverb(void) { return sg_reverb; }
 void SGPlayerSetReverb(float amount) { sg_reverb = amount; }
-BOOL SGPlayerMenuOffersAnimatedArtwork(void) { return YES; }
-BOOL SGPlayerMenuAnimatedArtwork(void) { return sg_animated; }
-void SGPlayerMenuSetAnimatedArtwork(BOOL on) { sg_animated = on; NSLog(@"[harness] animated artwork %d", on); }
 static NSUInteger sg_marked;
 void SGPlayerMenuMarkPlayers(void) { sg_marked++; }
 // Lyrics Source (LyricsSources.m, LyricsPick.m): every source off, so the menu offers no Lyrics Source, and the
@@ -99,10 +96,6 @@ NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
 NSDictionary<NSString *, SGLyricsResult *> *SGLyricsOffersSoFar(NSString *trackID, NSArray<NSString *> **asking) { return @{}; }
 void SGLyricsChooseSource(NSString *trackID, NSString *key) {}
 void SGLyricsChooseAutomatic(NSString *trackID) {}
-// The player's background (Redesigned/Player/Player.h's SGRPlayerBackgroundKind): Fluid, so the menu offers
-// Animated and the Visualizer; Show Animated Artwork switches it on.
-NSInteger SGRPlayerBackground(void) { return sg_background; }
-void SGRPlayerMenuSetBackground(NSInteger kind) { sg_background = kind; SGPlayerMenuSetAnimatedArtwork(kind == 3); }
 // An episode playing in the chapter scenarios, whose chapters are asked for as the menu opens; nothing otherwise.
 static NSString *const kEpisode = @"spotify:episode:harness";
 static BOOL chapterRun(void) { return is(@"chapters") || is(@"nochapters"); }
@@ -895,7 +888,7 @@ static NSArray<NSString *> *quickTitles(void) {
         // The simulator's first menu of a launch is slow (UIKit loading its menu classes); `timing` measures the rest.
         check(took >= 0 && took < 1, [NSString stringWithFormat:@"the menu is on screen %.0f ms after the tap", took * 1000]);
         check(self.front.userInteractionEnabled, @"the mod's ⋯ takes touches");
-        check(menuShowsAll(@[@"Speed, Pitch & Reverb", @"Show Animated Artwork", @"More"]), @"the player's own items and More are in it");
+        check(menuShowsAll(@[@"Speed, Pitch & Reverb", @"Sleep Timer", @"Customize Player", @"More"]), @"the player's own items and More are in it");
         check(menuShowsAll(quickTitles()), @"the quick row has Share, Add to Playlist and Add to Queue");
         check(!menuShowsAny(@[@"Go to album", @"Lyrics", @"Sleep timer"]), @"Spotify's other rows are not at the top level");
         // Spotify's sheet is asked for once the menu is up, into the mod's window, under the app's.
@@ -1233,10 +1226,10 @@ static NSArray<NSString *> *quickTitles(void) {
         });
         return;
     }
-    if ([run isEqualToString:@"animated"]) {
-        pick(@"Show Animated Artwork");
-        check(sg_animated, @"Show Animated Artwork switched it on");
-        [self gone:@"picked Show Animated Artwork" selected:nil from:CACurrentMediaTime() finish:finish];
+    if ([run isEqualToString:@"customize"]) {
+        pick(@"Customize Player");
+        check(sg_customized == 1, @"Customize Player ran once");
+        [self gone:@"picked Customize Player" selected:nil from:CACurrentMediaTime() finish:finish];
         return;
     }
     check(NO, [NSString stringWithFormat:@"no scenario %@", run]);

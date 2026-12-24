@@ -108,9 +108,8 @@ largest step 49 pt for the platter (36 with a split tab), 16 for the card (27), 
 turns, no title cut at any point, every check IN STEP. Under Reduce Motion (`defaults write
 com.apple.Accessibility ReduceMotionEnabled` in the simulator) the bar and the card change in the same frame.
 
-`minimize-check.c` runs the scroll's steps (`MinimizeStep.h`) on the Mac:
-
-    cc -I../../tweak/Sources/Redesigned/Navbar minimize-check.c -o build/minimize-check && build/minimize-check
+`make check` runs the C checks here on any machine: the scroll's steps (`minimize-check.c`), the rolling circle
+(`roll-geometry-check.c`), the wide card's size (`wide-card-check.c`) and the ink on a color (`ink-check.c`).
 
 `jam` plays a Jam: a strip under the class name of Spotify's (a SwiftUI hosting view of
 `Jam_AttachmentsImpl.JamHatElement`, 44 pt) over the card, both in a view painted the album color too,
@@ -132,9 +131,7 @@ bar hidden by a page, the player's open and close over the bars, and a regular w
 `color` tints the glass (`Redesigned/Navbar/TabBarColor.m`): none, red, red minimized and expanded again, yellow, another
 tab picked, none again. Each step asks UIKit's platter for the glass it draws with and says ok or FAILED: the tint is there
 after every pass, the bar is in the appearance that draws its tabs in the ink the color needs (light on yellow), and at the end the glass has only the bar's own dark and the tabs are white. `show=<number>` keeps one color for a picture and
-`white` puts a light page under the bars. `ink-check.c` runs the choice of black or white over every color on the Mac:
-
-    cc -O2 -I../../tweak/Sources/Redesigned/Navbar ink-check.c -o build/ink-check && build/ink-check
+`white` puts a light page under the bars. `ink-check.c` runs the choice of black or white over every color.
 
 `feel` counts the light tap of Vibrations > Controls (`Shared/Haptics/TabHaptics.m`, `Redesigned/Navbar/NavbarTap.m`) for each
 thing that can happen on the bar and says ok or FAILED: one as another tab opens, as Home is tapped down its list and for a

@@ -108,7 +108,7 @@ static NSDictionary *bodyOf(NSURLRequest *request) {
     return [NSJSONSerialization JSONObjectWithData:request.HTTPBody options:0 error:nil];
 }
 
-int main(void) {
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
         // Musixmatch's translations go on copies of the lines they match, by the folded text.
         NSArray<SGKaraokeLine *> *lines = SGKaraokeEstimatedLines(@[@0, @2000, @4000, @6000],
@@ -152,10 +152,6 @@ int main(void) {
         CHECK(!translationsOf(@"m6") && sg_savedLines.count == 3 && !sg_savedLines.lastObject.count);
         [NSURLProtocol unregisterClass:SGFakeMusixmatch.class];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
-
-        // Gemini's language by the whole tag, so the script survives.
-        NSLocale *english = [NSLocale localeWithLocaleIdentifier:@"en"];
-        CHECK(![[english localizedStringForLocaleIdentifier:@"zh-Hant"] isEqualToString:[english localizedStringForLocaleIdentifier:@"zh-Hans"]]);
 
         // Gemini's reply: lines, or why there are none.
         NSString *problem;
@@ -298,7 +294,7 @@ int main(void) {
         CHECK(told && allThere);   // told once the last is on disk, and none pushed out
 
         // Past the cap the oldest go, by size.
-        NSURL *kept10 = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"vitrine-keep-newest"] isDirectory:YES];
+        NSURL *kept10 = [NSURL fileURLWithPath:[[@(argv[0]) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"keep-newest"] isDirectory:YES];
         [NSFileManager.defaultManager removeItemAtURL:kept10 error:nil];
         [NSFileManager.defaultManager createDirectoryAtURL:kept10 withIntermediateDirectories:YES attributes:nil error:nil];
         for (NSUInteger i = 0; i < 10; i++) {

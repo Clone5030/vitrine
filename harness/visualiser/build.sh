@@ -6,3 +6,4 @@ mkdir -p build
 xcrun clang -fobjc-arc -O2 -Wall -Werror -I ../../tweak/Sources -framework Foundation -framework Accelerate \
     main.m ../../tweak/Sources/Redesigned/Player/SGRSpectrum.m -o build/spectrum
 echo "built build/spectrum"
+build/spectrum "$@"

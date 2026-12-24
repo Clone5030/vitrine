@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
             runUntil(^BOOL { return first >= 0 || !store().downloading; }, 20);
             CHECK(first >= number, @"its first progress is %.0f%%, not less than the %.0f%% it was left at", first * 100, number * 100);
             runUntil(^BOOL { return !store().downloading; }, 90);
-            CHECK(store().url && !store().error, @"and it comes in, checked (%@)", store().error ?: @"no error");
+            CHECK(store().url && !store().error, @"and it comes in, checked (%@, model %ld chosen)", store().error ?: @"no error", (long)store().chosen);
             CHECK(!exists(@"downloading.plist"), @"with nothing left to pick up");
             CHECK(!store().overCellular, @"and the leave to use cellular, given in another launch, over with it");
         } else if ([mode isEqualToString:@"events"]) {
