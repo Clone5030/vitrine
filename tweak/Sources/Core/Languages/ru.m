@@ -2531,5 +2531,11 @@ const char *const SGLanguage_ru[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Приветствую, {name}, я Vitrine, твой диджей. Рад, что ты здесь.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Здравствуй, {name}, говорит Vitrine, твой диджей. Приятно, что ты заглядываешь.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine на связи, твой диджей. Здорово, что ты со мной, {name}.",
+    "More songs close to what you asked for.", "Ещё треки, близкие к тому, что ты просишь.",
+    "These go well with what you asked for.", "Эти хорошо подходят к твоей просьбе.",
+    "Staying close to {request}.", "Держимся рядом с этим: {request}.",
+    "Here's more that goes with {request}.", "Вот ещё в том же духе: {request}.",
+    "Close to {request}", "Близко к запросу: {request}",
+    "Close to what you asked for", "Близко к вашей просьбе",
     0,
 };

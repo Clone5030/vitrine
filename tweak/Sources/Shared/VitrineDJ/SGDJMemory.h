@@ -36,6 +36,16 @@ enum { SGDJKeptSets = 10 };
 NSArray<NSDictionary *> *SGDJKeptOf(NSArray<SGDJSet *> *sets);
 NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept);
 
+#pragma mark - A request
+
+enum { SGDJRequestHolds = 6 * 60 * 60 };   // seconds after its last set began
+// A request that is in force, for when Spotify is closed: its songs but the `given` ones, or one of the DJ's own `kind`s. Nil for neither.
+NSDictionary *SGDJRequestKept(SGDJSource *request, NSSet<NSString *> *given, NSNumber *kind, NSString *without, NSString *account, double now);
+// Whether it still holds for `account`.
+BOOL SGDJRequestStands(NSDictionary *kept, NSString *account, double now);
+// The request in it, nil for a kind. The kind is under `kind`, and the artist to leave out under `without`.
+SGDJSource *SGDJRequestIn(NSDictionary *kept);
+
 #pragma mark - Not me tonight
 
 // `nights` with one that begins now and ends in the morning, at 6:00. The morning is that of the clock on the wall: in another

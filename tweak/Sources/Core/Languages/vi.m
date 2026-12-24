@@ -2530,5 +2530,11 @@ const char *const SGLanguage_vi[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Chào {name}, tôi là Vitrine, DJ của bạn. Rất vui vì bạn đã đến.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Xin chào {name}, đây là Vitrine, DJ của bạn. Cảm ơn bạn đã ghé qua.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine đây, DJ của bạn. Thật tuyệt khi có bạn cùng nghe, {name}.",
+    "More songs close to what you asked for.", "Thêm những bài tương tự điều bạn đã yêu cầu.",
+    "These go well with what you asked for.", "Những bài này hợp với điều bạn đã yêu cầu.",
+    "Staying close to {request}.", "Mình tiếp tục với nhạc giống {request} nhé.",
+    "Here's more that goes with {request}.", "Đây là thêm nhạc hợp với {request}.",
+    "Close to {request}", "Tương tự {request}",
+    "Close to what you asked for", "Tương tự điều bạn đã yêu cầu",
     0,
 };

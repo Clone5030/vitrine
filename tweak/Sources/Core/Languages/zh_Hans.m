@@ -2530,5 +2530,11 @@ const char *const SGLanguage_zh_Hans[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "你好，{name}，我是 Vitrine，你的 DJ。你来了真好。",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "{name}，你好，这里是你的 DJ Vitrine。谢谢你来听。",
     "Vitrine here, your DJ. Great to have you along, {name}.", "这里是 Vitrine，你的 DJ。有你一起听真好，{name}。",
+    "More songs close to what you asked for.", "再来几首和你点的相近的歌。",
+    "These go well with what you asked for.", "这几首和你点的很搭。",
+    "Staying close to {request}.", "我们继续放和{request}相近的歌。",
+    "Here's more that goes with {request}.", "再来一些和{request}很搭的歌。",
+    "Close to {request}", "与{request}相近",
+    "Close to what you asked for", "与你点的相近",
     0,
 };

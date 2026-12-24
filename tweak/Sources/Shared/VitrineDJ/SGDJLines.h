@@ -28,6 +28,7 @@ typedef NS_OPTIONS(NSUInteger, SGDJFacts) {
     SGDJFactBest = 1 << 20,        // the best songs of a year in a genre
     SGDJFactSaved = 1 << 21,       // the listener's Liked Songs
     SGDJFactMoment = 1 << 22,      // its list goes with the hour, the day or the car
+    SGDJFactNear = 1 << 23,        // of one that goes on: songs close to what was asked for, whose own songs have played
     SGDJFactGoesOn = 1 << 14,      // another set of what the listener asked for: of a request (SGDJFactAsked when its words are known), or of a kind
 };
 

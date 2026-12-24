@@ -2530,5 +2530,11 @@ const char *const SGLanguage_it[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Ciao {name}, io sono Vitrine, il tuo DJ. Felice che tu sia qui.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Ciao {name}, qui Vitrine, il tuo DJ. Grazie di essere passato di qui.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Qui Vitrine, il tuo DJ. Che bello averti con me, {name}.",
+    "More songs close to what you asked for.", "Altri brani simili a quello che hai chiesto.",
+    "These go well with what you asked for.", "Questi stanno bene con quello che hai chiesto.",
+    "Staying close to {request}.", "Restiamo sullo stesso genere: {request}.",
+    "Here's more that goes with {request}.", "Ecco altri brani che vanno bene con {request}.",
+    "Close to {request}", "In stile {request}",
+    "Close to what you asked for", "Simile a quello che hai chiesto",
     0,
 };

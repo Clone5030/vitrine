@@ -298,6 +298,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     [self go];
 }
 
+- (SGDJSet *)next { return _next; }
+
 - (SGDJSet *)before {
     SGDJSet *now = self.playing ?: _set;
     NSUInteger at = now ? [_sets indexOfObjectIdenticalTo:now] : _sets.count;

@@ -1785,7 +1785,7 @@ while Learn from what I play is off, or on a night that was not the listener's.
 ### Requests
 
 A request is typed on the sheet of the DJ button. A banner says "Finding songs" at once, with the first 28 characters of the request and moving bars, and stays until the songs start. Then it says what was understood ("Playing songs like Radiohead") with a check mark. When the listener plays something else meanwhile, the request is dropped and the banner goes away. Spotify's autoplay, which starts by itself when an album has ended, does not drop it. For a set without a request the banner shows, without words, when no set was made ahead and it takes longer than half a second. When nothing is found, a banner says so and the current song goes
-on. Later sets use the songs left over from the request, and after them the kinds take turns again. An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
+on. Later sets use the songs left over from the request, and then what is close to it (see "A request lasts" below). An album plays in its order, 12 songs at a time, and the DJ says nothing between them. It is split because a queue with
 more of the DJ's songs in front of the listener's was not tried in Spotify. When the listener skips two songs
 of a request in a row, something else that fits the same words plays, such as another playlist; after two more skips a banner asks for other words. The songs of a
 request change no source's score. The words are never logged.
@@ -1813,6 +1813,13 @@ request change no source's score. The words are never logged.
   - The filler, and words such as "without", are known in English only. In other languages all the words go to the search.
 - **An AI service** gets the words of the request and nothing about the listener. It names 15 songs, and Spotify's search finds
   them; a song that does not exist is left out. When the service does not answer, a banner says why and nothing changes.
+
+**A request lasts** until the listener asks for something else, taps the DJ button for other songs, or plays other music (`SGDJFollowing` in `SGDJRequest.m`, `follow` in `VitrineDJ.x`). When its songs have played, the
+DJ goes on in this order: for a mood or genre, other playlists that the same search found for the words; for an artist or an album, its radio; then the radios of the request's first three songs. Each has some 50 songs. Only after all of them do the kinds take turns again.
+The line and the reason then say that the songs are close to the request ("Close to {request}"), and not that they were asked for. One of the DJ's own kinds, such as "something new", still ends when its lists have no songs left.
+The request is in the DJ's memory with up to 100 of its songs, the name shown for it, the addresses it goes on with and an artist left out. So a session that Spotify brings back after it was closed goes on with it, for 6 hours after the request's last set began and for the same account.
+It is replaced or erased when the next set begins, and "Forget everything" on the page of what the DJ learned erases it. While that request still plays, it is written again with its next set. "More upbeat" needs the words, which are not kept, so after a relaunch it is a request of its own.
+Two skips in a row while such a radio plays, or when nothing else fits the words, bring the next of the list at once, and at its end the DJ's own sets. One that does not load is tried again after the others; when none loads, the DJ's own sets come.
 
 In a test of 101 requests (2026-12-22), a language model judged that on average 4.0 of the five songs Automatic picked fit the request.
 

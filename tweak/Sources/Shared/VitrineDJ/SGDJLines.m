@@ -103,6 +103,10 @@ static const Line kSet[] = {
     {SGDJFactGoesOn, @"And on we go with a few more."},
     {SGDJFactGoesOn | SGDJFactAsked, @"Still going with {request}."},
     {SGDJFactGoesOn | SGDJFactAsked, @"Sticking with {request}."},
+    {SGDJFactGoesOn | SGDJFactNear, @"More songs close to what you asked for."},
+    {SGDJFactGoesOn | SGDJFactNear, @"These go well with what you asked for."},
+    {SGDJFactGoesOn | SGDJFactNear | SGDJFactAsked, @"Staying close to {request}."},
+    {SGDJFactGoesOn | SGDJFactNear | SGDJFactAsked, @"Here's more that goes with {request}."},
     {SGDJFactGoesOn | SGDJFactNew, @"A few more new ones."},
     {SGDJFactGoesOn | SGDJFactNew, @"Here are some more you may not know."},
     {SGDJFactGoesOn | SGDJFactKnown, @"A few more you know."},
@@ -153,7 +157,7 @@ NSArray<NSString *> *SGDJIntroduction(SGDJFacts facts, NSArray<NSString *> *said
     for (NSUInteger i = 0; i < kSetCount; i++) {
         SGDJFacts needs = kSet[i].needs;
         if (!needs) [any addObject:kSet[i].text];
-        if ((facts ^ needs) & SGDJFactGoesOn) continue;
+        if ((facts ^ needs) & (SGDJFactGoesOn | SGDJFactNear)) continue;
         if (facts & SGDJFactGoesOn ? (needs & facts) == needs : facts & SGDJFactAsked ? needs == SGDJFactAsked : needs ? (needs & facts) != 0 : !facts) [able addObject:kSet[i].text];
     }
     NSString *set = lineAfter(nil, able, said, random);
@@ -286,7 +290,7 @@ SGDJFacts SGDJFactsOf(SGDJSource *source, BOOL asked, NSString *song, NSSet<NSSt
 SGDJFacts SGDJFactsOfMore(SGDJSource *source, BOOL request, NSMutableDictionary<NSString *, NSString *> *names) {
     if (request) {
         names[@"request"] = source.name;
-        return SGDJFactGoesOn | (source.name ? SGDJFactAsked : 0);
+        return SGDJFactGoesOn | (source.near ? SGDJFactNear : 0) | (source.name ? SGDJFactAsked : 0);
     }
     return SGDJFactGoesOn | (source.kind == SGDJKindNew ? SGDJFactNew : source.kind == SGDJKindFamiliar ? SGDJFactKnown : source.kind == SGDJKindPopular ? SGDJFactPopular : 0);
 }
@@ -295,6 +299,7 @@ NSString *SGDJReason(SGDJSource *source, BOOL asked, NSMutableDictionary<NSStrin
     names[@"seed"] = source.seedName;
     if ([source.uri isEqualToString:SGDJRequested]) {
         names[@"request"] = source.name;
+        if (source.near) return source.name ? @"Close to {request}" : @"Close to what you asked for";
         return source.seedName ? @"You asked for more like {seed}" : source.name ? @"You asked for {request}" : @"What you asked for";
     }
     if (asked && source.kind == SGDJKindNew) return @"You asked for something new";

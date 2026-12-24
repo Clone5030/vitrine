@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, SGDJHeard) { SGDJHeardPlaylists, SGDJHeardArtist, SGD
 @property (nonatomic, copy) NSDictionary<NSString *, NSString *> *lists;   // the names of Spotify's own playlists among them, by source
 @property (nonatomic, copy) NSString *first;                // the song asked for, played first
 @property (nonatomic) BOOL loose;                           // goes with a part of the words only
+@property (nonatomic, copy) NSArray<NSString *> *more;      // other playlists for the same words
 @end
 // The words that say which music, with "mix" after them: Spotify's search answers them with the playlists it makes for
 // this listener, "Work Mix" for "music for work".
@@ -59,6 +60,11 @@ NSString *SGDJMixWords(NSString *words);
 // What fits best but for the sources in `tried`: what the words themselves name, else what the model heard. Nil when
 // nothing is left.
 SGDJChoice *SGDJBest(SGDJHearing *hearing, NSSet<NSString *> *tried);
+// The same, with `more` for playlists.
+SGDJChoice *SGDJBestAndMore(SGDJHearing *hearing, NSSet<NSString *> *tried);
+// What a request goes on with once its songs have played, the closest first: more playlists for the words, then the radios of the
+// artists or the album it named, and those of the first songs of `set`, its first one. `choice` is nil for songs that an AI named.
+NSArray<NSString *> *SGDJFollowing(SGDJChoice *choice, NSArray<NSString *> *set);
 // The first of `names` that is in the listener's own words, as the model adds names of its own, and is no genre or mood.
 NSString *SGDJNameSaid(NSArray<NSString *> *names, NSString *said);
 // `found`, but of several songs called `title` the first by an artist that the listener `plays` is in the place of the first one.

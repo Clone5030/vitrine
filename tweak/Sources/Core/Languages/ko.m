@@ -2530,5 +2530,11 @@ const char *const SGLanguage_ko[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "반가워요, {name}님. 저는 당신의 DJ, Vitrine이에요. 함께해서 기뻐요.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "어서 오세요, {name}님. 당신의 DJ, Vitrine이에요. 들러 주셔서 고마워요.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "당신의 DJ, Vitrine이에요. 함께해서 정말 좋아요, {name}님.",
+    "More songs close to what you asked for.", "요청하신 음악과 비슷한 곡을 더 들려드릴게요.",
+    "These go well with what you asked for.", "요청하신 음악과 잘 어울리는 곡들이에요.",
+    "Staying close to {request}.", "계속 비슷한 느낌으로 갈게요: {request}.",
+    "Here's more that goes with {request}.", "함께 듣기 좋은 곡을 더 준비했어요: {request}.",
+    "Close to {request}", "비슷한 음악: {request}",
+    "Close to what you asked for", "요청하신 것과 비슷한 음악",
     0,
 };

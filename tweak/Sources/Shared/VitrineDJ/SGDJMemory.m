@@ -110,6 +110,46 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
     return sets;
 }
 
+#pragma mark - A request
+
+NSDictionary *SGDJRequestKept(SGDJSource *request, NSSet<NSString *> *given, NSNumber *kind, NSString *without, NSString *account, double now) {
+    if (!account || !(request || kind)) return nil;
+    enum { kKeptSongs = 100 };   // the closest: an evening has fewer, and Liked Songs can have thousands
+    NSMutableDictionary *kept = [@{@"account": account, @"at": @(now)} mutableCopy];
+    kept[@"without"] = without;
+    if (!request) {
+        kept[@"kind"] = kind;
+        return kept;
+    }
+    NSArray *left = [request.tracks ?: @[] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *song, NSDictionary *bindings) { return ![given containsObject:song]; }]];
+    kept[@"songs"] = [left subarrayWithRange:NSMakeRange(0, MIN(left.count, (NSUInteger)kKeptSongs))];
+    kept[@"name"] = request.name;
+    kept[@"seed"] = request.seed;
+    kept[@"seedName"] = request.seedName;
+    kept[@"following"] = request.following;
+    if (request.ordered) kept[@"ordered"] = @YES;
+    if (request.near) kept[@"near"] = @YES;
+    return kept;
+}
+
+BOOL SGDJRequestStands(NSDictionary *kept, NSString *account, double now) {
+    double at = [kept[@"at"] doubleValue];
+    return kept && [kept[@"account"] isEqualToString:account] && at <= now && now - at < SGDJRequestHolds;
+}
+
+SGDJSource *SGDJRequestIn(NSDictionary *kept) {
+    if (!kept[@"songs"]) return nil;
+    SGDJSource *request = [SGDJSource source:SGDJRequested kind:SGDJKindNow];
+    request.tracks = kept[@"songs"];
+    request.name = kept[@"name"];
+    request.seed = kept[@"seed"];
+    request.seedName = kept[@"seedName"];
+    request.following = kept[@"following"];
+    request.ordered = [kept[@"ordered"] boolValue];
+    request.near = [kept[@"near"] boolValue];
+    return request;
+}
+
 #pragma mark - Not me tonight
 
 // {from, the seconds of its time zone from GMT, the day whose morning ends it, and to once it is over}

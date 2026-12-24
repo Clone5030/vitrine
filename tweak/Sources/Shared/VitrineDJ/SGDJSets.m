@@ -208,6 +208,18 @@ NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *rec
     return [songs.array subarrayWithRange:NSMakeRange(0, MIN(songs.count, most))];
 }
 
+SGDJSource *SGDJFollow(SGDJSource *request, NSArray<NSString *> *songs) {
+    SGDJSource *source = [SGDJSource source:request.uri kind:request.kind];
+    source.tracks = songs ?: @[];   // not nil, which would have the request itself looked up as a list
+    source.name = request.name;
+    source.seed = request.seed;
+    source.seedName = request.seedName;
+    source.near = [request.following.firstObject hasPrefix:@"spotify:station:"];
+    NSArray<NSString *> *others = [request.following subarrayWithRange:NSMakeRange(1, request.following.count - 1)];
+    source.following = songs ? others : [others arrayByAddingObject:request.following[0]];
+    return source;
+}
+
 NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void)) {
     double target = (asked ? 30 + 10 * random() : 14 + 6 * random()) * 60, sum = 0, nearest = INFINITY;
     NSUInteger least = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedLeast : SGDJSetLeast)), most = MIN(songs.count, (NSUInteger)(asked ? SGDJAskedMost : SGDJSetMost)), count = least;

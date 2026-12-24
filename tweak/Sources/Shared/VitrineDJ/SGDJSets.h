@@ -62,6 +62,8 @@ typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCaus
 @property (nonatomic) BOOL fits;   // its name goes with the hour, the day or the car (SGDJMoment.h)
 @property (nonatomic) NSInteger leaning;   // or more: 0 for one that is not meant, and else the higher the better it fits
 @property (nonatomic) SGDJCause cause;
+@property (nonatomic, copy) NSArray<NSString *> *following;   // of a request: what goes with it once its songs have played, the closest first
+@property (nonatomic) BOOL near;   // of a request: a radio that goes with it, and not songs that were asked for
 @end
 
 // The source of set number `set` (from 0): the kinds take turns, but for SGDJKindHoliday and SGDJKindYear, which come by chance, a kind with no source left is passed over, and the
@@ -95,6 +97,9 @@ NSArray<NSString *> *SGDJLeaned(NSArray<NSString *> *songs, BOOL stays, NSUInteg
 // brought. Songs played lately fit the words as well as they did then, so a request made again plays them, those of longest ago
 // first, where fewer than SGDJAskedLeast others are left. Empty when nothing is, for a request that brought songs already.
 NSArray<NSString *> *SGDJPickAsked(SGDJSource *request, NSArray<NSString *> *recent, NSSet<NSString *> *given, NSUInteger most);
+// Where a request goes on: at the first of its `following`, whose songs are `songs`. Nil when they did not load: that one is
+// tried again after the others, and the request has no songs until then.
+SGDJSource *SGDJFollow(SGDJSource *request, NSArray<NSString *> *songs);
 // As many of the picked `songs`, from the front, as come nearest to a length that chance draws: 14 to 20 minutes, or 30 to 40 for a set that the
 // listener `asked` for, within the numbers of songs above. `lengths` has the seconds of those that are known, and the others count as 3.5 minutes.
 NSArray<NSString *> *SGDJSetOf(NSArray<NSString *> *songs, NSDictionary<NSString *, NSNumber *> *lengths, BOOL asked, double (^random)(void));

@@ -97,6 +97,7 @@ static NSUInteger sSkips, sMisses;                    // songs skipped in a row,
 static NSString *sWithout;                            // the artist the user does not want, until they ask for music again
 static NSUInteger sSet, sStart, sPicks;               // sets picked since launch, starts asked for, and times a set was to be picked
 static NSSet<NSString *> *sNamed;                     // the songs that the listener asked for by name, or by their album or artist
+static SGDJChoice *sChoice;                           // what the request was understood as, nil for songs that an AI named
 static BOOL sGoesOn;                                  // a set of what was asked for was picked
 static NSMutableSet<NSString *> *sGiven;              // the songs of its sets
 static NSString *sTitle, *sDetail;                    // what was understood of a request, for the banner when it plays
@@ -608,6 +609,54 @@ static void judgeMix(SGDJSource *mix, void (^done)(void)) {
     });
 }
 
+static void askSongs(NSString *source, void (^answer)(NSArray<NSString *> *songs));
+
+// The songs of a request have all played: it goes on with what is close to it.
+static void follow(NSUInteger failures, SetDone done) {
+    SGDJSource *before = sRequest;
+    NSString *next = before.following.firstObject;
+    NSMutableSet<NSString *> *tried = sTried;   // a newer request has its own
+    askSongs(next, unlessAnewWith(^(NSArray<NSString *> *songs) {
+        if (!songs) {
+            // When none of them loads, a set of the DJ's own is better than silence.
+            BOOL more = failures + 1 < MIN(before.following.count, (NSUInteger)kGiveUpAfter);
+            sRequest = more ? SGDJFollow(before, nil) : nil;
+            if (more) nextSet(failures + 1, done);
+            else newSet(done);
+            return;
+        }
+        SGDJMatch(songs, YES, unlessAnewWith(^(NSArray<NSString *> *nearest) {
+            sRequest = SGDJFollow(before, shown(nearest ? [NSOrderedSet orderedSetWithArray:[nearest arrayByAddingObjectsFromArray:songs]].array : songs));
+            [tried addObject:next];   // two skips do not bring it again
+            SGLog(@"vitrine dj: a request goes on with %@, %lu songs", sRequest.near ? @"a radio" : @"another playlist", (unsigned long)songs.count);
+            nextSet(failures, done);
+        }));
+    }));
+}
+
+// For when Spotify is closed. The songs of `ahead` are in no queue, and still to come.
+static NSDictionary *requestNow(SGDJSet *ahead) {
+    NSMutableDictionary *kept = [SGDJRequestKept(sRequest, sGiven, sKind, sWithout, SGDJAccount(), unixNow()) mutableCopy];
+    if (ahead && ahead.source == sRequest) kept[@"songs"] = [ahead.songs arrayByAddingObjectsFromArray:kept[@"songs"]];
+    return kept;
+}
+
+// Spotify came back with a session of a request, and nobody asked for anything since.
+static void resumeRequest(void) {
+    static BOOL looked;
+    if (looked || sStart || !SGDJAccount()) return;
+    looked = YES;
+    NSDictionary *kept = SGDJKept()[@"request"];
+    if (!SGDJRequestStands(kept, SGDJAccount(), unixNow())) return;
+    sRequest = SGDJRequestIn(kept);
+    sKind = kept[@"kind"];
+    sWithout = kept[@"without"];
+    sGoesOn = YES;
+    sGiven = [NSMutableSet set];
+    for (SGDJSet *set in sShow.sets) if ([set.source.uri isEqualToString:kRequest]) [sGiven addObjectsFromArray:set.songs];
+    SGLog(@"vitrine dj: a request goes on after a relaunch");
+}
+
 // A set from `source`, or from the next one when it has too few songs left or did not load.
 static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
     if (!source.tracks) {
@@ -646,6 +695,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         source.spent = YES;
         if (source == sGrows) sGrows = nil;
         if (source == sRequest) {
+            if (sGoesOn && source.following.count) { follow(failures, done); return; }
             sRequest = nil;
             // Its songs have all played. When none did, as with an album by blocked artists, another set would pass for what was asked for.
             if (sGoesOn) newSet(done);
@@ -676,6 +726,7 @@ static void setFrom(SGDJSource *source, NSUInteger failures, SetDone done) {
         NSArray *taken = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF IN %@", spare ?: @[]]];
         remember([SGDJKept()[@"recent"] ?: @[] arrayByAddingObjectsFromArray:taken]);
         if (source == sRequest) [sGiven addObjectsFromArray:taken];
+        if (source == sRequest && !sGoesOn) source.following = SGDJFollowing(sChoice, set);
         for (NSString *song in set) sFrom[song] = asked ? kRequest : source.uri;
         sLast = source.uri;
         sSet++;
@@ -836,6 +887,7 @@ static void findYear(void) {
 }
 
 static void newSet(SetDone done) {
+    resumeRequest();
     // The songs of a request are known, and wait for no list.
     if (sRequest) { nextSet(0, done); return; }
     findSources(unlessAnew(^{
@@ -932,6 +984,7 @@ static void playRequest(NSUInteger start, NSArray<NSString *> *songs, SGDJChoice
     }
     sRequest.first = choice.first;
     sRequest.ordered = choice.heard == SGDJHeardAlbum;
+    sChoice = choice;
     // Of a song's own request only that song: the rest is its artist's radio.
     BOOL all = choice.heard == SGDJHeardArtist || choice.heard == SGDJHeardAlbum;
     sNamed = [NSSet setWithArray:all ? songs : choice.first ? @[choice.first] : @[]];
@@ -1091,7 +1144,7 @@ static void answer(SGDJRequest *request, NSString *said, NSUInteger start) {
     void (^stopReading)(void) = [SGDJReading of:said done:^(SGDJReading *read) { reading = read; dispatch_group_leave(group); }];
     dispatch_group_enter(group);
     hear(request, ^(SGDJHearing *hearing) {
-        SGDJChoice *best = hearing ? SGDJBest(hearing, sTried) : nil;
+        SGDJChoice *best = hearing ? SGDJBestAndMore(hearing, sTried) : nil;
         if (start == sStart && hearing && (!best || best.loose)) {
             open = hearing;
         } else {
@@ -1102,7 +1155,7 @@ static void answer(SGDJRequest *request, NSString *said, NSUInteger start) {
         dispatch_group_leave(group);
     });
     dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-        if (start == sStart && open) look(reading, open, said, start, ^{ if (start == sStart) playChoice(SGDJBest(open, sTried), said, start); });
+        if (start == sStart && open) look(reading, open, said, start, ^{ if (start == sStart) playChoice(SGDJBestAndMore(open, sTried), said, start); });
     });
 }
 
@@ -1152,7 +1205,7 @@ static void start(SGDJRequest *request, NSString *said, NSUInteger number) {
     NSString *together = [NSString stringWithFormat:@"%@, %@", before, said];
     hear(both, ^(SGDJHearing *hearing) {
         if (number != sStart) return;
-        SGDJChoice *choice = hearing ? SGDJBest(hearing, sTried) : nil;
+        SGDJChoice *choice = hearing ? SGDJBestAndMore(hearing, sTried) : nil;
         if (choice && !choice.loose) {
             sAsked = both.words;
             sNext = ^{ answer(both, together, number); };
@@ -1167,6 +1220,7 @@ static NSString *sContext;   // what played when a start was asked for, or since
 
 // A start that the listener asked for.
 static NSUInteger newStart(void) {
+    resumeRequest();
     sContext = SGURIString(SGPlayerState().contextURI) ?: @"";
     sTried = [NSMutableSet set];
     sNext = nil;
@@ -1684,8 +1738,19 @@ static void saved(SGDJSave *save) {
 static void judge(SPTPlayerState *left, double position) {
     if (![sFrom[SGURIString(left.track.URI) ?: @""] isEqualToString:kRequest]) return;
     sSkips = SGPlayCounts(position, left.duration) ? 0 : sSkips + 1;
-    if (sSkips < 2 || !sNext) return;
+    if (sSkips < 2 || !(sNext || sRequest)) return;
     sSkips = 0;
+    // A radio that goes with the request is not wanted, or nothing more fits its words: on to what follows, or to the DJ's own sets.
+    SGDJSource *source = sShow.playing.source;
+    if (sRequest && sGoesOn && (source.near || !sNext)) {
+        SGLog(@"vitrine dj: two songs skipped, the request goes on with something else");
+        // The set that is ready can be of what follows already. One of before a relaunch has no songs beside its own.
+        BOOL same = source == sRequest || !source.tracks;
+        if (same) sRequest.tracks = @[];
+        play(sStart, same, nil, nil);
+        return;
+    }
+    if (!sNext) return;
     SGLog(@"vitrine dj: two songs of a request skipped");
     if (++sMisses < 2) sNext();
     else nothingElse(sSaid);
@@ -1822,7 +1887,7 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
         if (set.source == sGrows) sGrows = nil;
         SGDJKeep(@{@"said": SGDJSaidOfSet(SGDJKept()[@"said"], set.lines)});
     }
-    SGDJKeep(@{@"sets": SGDJKeptOf(sets)});
+    SGDJKeep(@{@"sets": SGDJKeptOf(sets), @"request": requestNow(again ? sShow.next : nil) ?: NSNull.null});
 }
 - (void)kept:(NSString *)song { grow(song, SGPlayerState().track.trackTitle, SGDJCauseNone); }
 // Its songs were not heard, and can play later.
@@ -1835,7 +1900,10 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 - (void)add:(SGDJSet *)set to:(NSString *)context replacing:(BOOL)replacing done:(void (^)(BOOL))done {
     NSArray<SPTPlayerTrack *> *tracks = tracksFor(set.songs, context);
     for (SPTPlayerTrack *track in tracks) track.provider = @"context";
-    [SGDJQueueKeeper() add:tracks to:context replacing:replacing done:done];
+    [SGDJQueueKeeper() add:tracks to:context replacing:replacing done:^(BOOL added) {
+        if (added && set.asked) SGDJKeep(@{@"request": requestNow(nil) ?: NSNull.null});   // its songs are in the queue, which Spotify keeps
+        done(added);
+    }];
 }
 - (void)play:(SGDJSet *)set done:(void (^)(BOOL))done { begin(set.songs, done); }
 

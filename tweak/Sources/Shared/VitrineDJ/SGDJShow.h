@@ -99,6 +99,7 @@ typedef NS_ENUM(NSInteger, SGDJTalks) {
 // The listener asked for a set. `fresh`: what was picked before is not what they want now, as after a request.
 - (void)start:(BOOL)fresh;
 @property (nonatomic, readonly) BOOL ready;   // a set is ready for that
+@property (nonatomic, readonly) SGDJSet *next;   // the one that was picked and has not begun
 // What a set is picked by has changed: the one that is ready is picked anew when it no longer fits.
 - (void)look;
 // The listener skips one song after the other (SGDJSearches): the DJ says nothing and plays songs that are unlike each other, until one is heard

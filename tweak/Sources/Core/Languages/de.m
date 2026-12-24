@@ -2530,5 +2530,11 @@ const char *const SGLanguage_de[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Hi {name}, ich bin Vitrine, dein DJ. Freut mich, dass du da bist.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Hallo {name}, hier spricht Vitrine, dein DJ. Nett, dass du vorbeischaust.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine hier, dein DJ. Schön, dass du dabei bist, {name}.",
+    "More songs close to what you asked for.", "Noch mehr Songs, die zu deinem Wunsch passen.",
+    "These go well with what you asked for.", "Die hier gehen in dieselbe Richtung wie dein Wunsch.",
+    "Staying close to {request}.", "Es geht ähnlich weiter: {request}.",
+    "Here's more that goes with {request}.", "Hier kommt mehr, das zu {request} passt.",
+    "Close to {request}", "Ähnlich wie: {request}",
+    "Close to what you asked for", "Passend zu deinem Wunsch",
     0,
 };

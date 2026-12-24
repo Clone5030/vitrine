@@ -2530,5 +2530,11 @@ const char *const SGLanguage_nl[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "Hoi {name}, ik ben Vitrine, je DJ. Leuk dat je er bent.",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "Hallo {name}, dit is Vitrine, je DJ. Leuk dat je langskomt.",
     "Vitrine here, your DJ. Great to have you along, {name}.", "Vitrine hier, je DJ. Fijn dat je erbij bent, {name}.",
+    "More songs close to what you asked for.", "Meer nummers die lijken op wat je vroeg.",
+    "These go well with what you asked for.", "Deze passen goed bij wat je vroeg.",
+    "Staying close to {request}.", "We gaan door in dezelfde stijl: {request}.",
+    "Here's more that goes with {request}.", "Hier is meer dat past bij {request}.",
+    "Close to {request}", "In de stijl van {request}",
+    "Close to what you asked for", "Lijkt op wat je vroeg",
     0,
 };

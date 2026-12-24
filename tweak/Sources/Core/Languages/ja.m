@@ -2530,5 +2530,11 @@ const char *const SGLanguage_ja[] = {
     "Hi {name}, I'm Vitrine, your DJ. Glad you're here.", "どうも、{name}さん。DJのVitrineです。会えてうれしいです。",
     "Hello {name}, this is Vitrine, your DJ. Nice of you to stop by.", "こんにちは、{name}さん。こちらはあなたのDJ、Vitrineです。来てくれてありがとう。",
     "Vitrine here, your DJ. Great to have you along, {name}.", "あなたのDJ、Vitrineです。{name}さん、一緒に楽しみましょう。",
+    "More songs close to what you asked for.", "リクエストに近い曲をもう少し。",
+    "These go well with what you asked for.", "リクエストによく合う曲です。",
+    "Staying close to {request}.", "{request}に近い曲を続けます。",
+    "Here's more that goes with {request}.", "{request}に合う曲をもっとどうぞ。",
+    "Close to {request}", "{request}に近い曲",
+    "Close to what you asked for", "リクエストに近い曲",
     0,
 };
