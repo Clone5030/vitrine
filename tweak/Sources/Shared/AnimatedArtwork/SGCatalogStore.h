@@ -1,7 +1,7 @@
 // What Apple Music's catalog said, kept in Caches/Vitrine/Catalog so that a page opened before has it at once after a
 // relaunch and offline: an artist's logo, what is said of an album, or that there is none. A property list an answer,
-// named by a hash of its key, 20 MB in all. SGMotionCatalog.m decides what is saved. Foundation only, for the harness
-// (harness/catalog).
+// named by a hash of its key, 20 MB in all. SGMotionCatalog.m decides what is saved. A podcast episode's SponsorBlock
+// segments are kept here too (SGSponsorBlockAPI.m). Foundation only, for the harness (harness/catalog).
 #import <Foundation/Foundation.h>
 
 // NSData or a property list's NSDictionary; nil for "there is none", which must be the catalog's own answer.

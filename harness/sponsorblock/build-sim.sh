@@ -25,7 +25,7 @@ keychain=()
 if [ -f "$SRC/Core/SGKeychain.m" ]; then keychain=("$SRC/Core/SGKeychain.m"); fi
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -Wall -Wno-deprecated-declarations -Wno-incomplete-implementation \
     -I"$SRC" -DSG_VERSION=\"harness\" sim.m ../scene.m \
-    "$SRC"/Shared/SponsorBlock/{SGSponsorBlockEditor,SGSponsorBlockContribute,SGSponsorBlockAPI}.m ${keychain[@]+"${keychain[@]}"} \
+    "$SRC"/Shared/SponsorBlock/{SGSponsorBlockEditor,SGSponsorBlockContribute,SGSponsorBlockAPI}.m "$SRC/Shared/AnimatedArtwork/SGCatalogStore.m" "$SRC/Core/SGFolderLimit.m" ${keychain[@]+"${keychain[@]}"} \
     -framework UIKit -framework Security -framework CoreGraphics -framework Foundation -Wl,-sectcreate,__TEXT,__entitlements,build/entitlements.plist \
     -o "$APP/SponsorBlockHarness"
 cat > "$APP/Info.plist" <<'PLIST'

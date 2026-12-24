@@ -615,6 +615,8 @@ void SGLyricsOpenCreditLinks(NSArray<SGLyricsLink *> *links, UIView *from) {
 @property (nonatomic, strong) NSMutableArray<NSString *> *passedOver;
 // The source picked for the track when the walk started, asked first.
 @property (nonatomic, copy) NSString *picked;
+// The pick was saved under other names than the walk asks by, so nothing from it now may be for want of the right ones.
+@property (nonatomic) BOOL pickRenamed;
 // The picked source answered with lines, which are the walk's answer however they are timed.
 @property (nonatomic) BOOL pickedAnswered;
 // The order the walk's answer is saved under (LyricsCache.m), nil when it is not one to save: the walk has a
@@ -665,6 +667,8 @@ static void finish(SGLyricsWalk *walk) {
         SGLog(@"lyrics: %@ keeps its saved lyrics, the sources asked again had nothing sure", trackID);
         lyrics = walk.expired;
         noteCredit(lyrics);
+        // The pick's own saved lyrics are the pick's answer while it is one, and else only stand in.
+        walk.pickedAnswered = lyrics.picked = lyrics.picked && walk.picked && [walk.picked isEqualToString:SGLyricsChosenSource(trackID)];
     }
     id picked = SGLyricsChosenSource(trackID) ? sg_kept[trackID] : nil;
     if (walk.pickedAnswered) {
@@ -814,6 +818,18 @@ static BOOL stands(SGLyricsWalk *walk) {
 static void takeLate(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     NSString *trackID = walk.query.trackID;
     SGLyricsResult *kept = [walk.kept isKindOfClass:SGLyricsResult.class] ? walk.kept : nil, *fresh = ask.result;
+    if (kept.picked && !SGLyricsChosenSource(trackID)) {
+        // The pick's saved lyrics stood until its source said that it has none: the order's answer goes in their place, or
+        // they stay as any saved ones do.
+        kept.picked = NO;
+        merge(walk);
+        if (!walk.merged.karaokeLines.count) return;
+        walk.expired = nil;
+        finish(walk);
+        SGLyricsResult *lyrics = [walk.kept isKindOfClass:SGLyricsResult.class] ? walk.kept : nil;
+        if (lyrics != kept) SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
+        return;
+    }
     if (kept.picked && ![ask.provider.key isEqualToString:walk.picked]) return;
     merge(walk);
     // A source below one that ends the walk does not count in the merge, however finely it is timed.
@@ -845,6 +861,17 @@ static void takeLate(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     SGKaraokeKeepLines(trackID, lyrics.karaokeLines);
 }
 
+// A pick that times words but has no page text gets the page lines made from its own.
+static void addPageLines(SGLyricsResult *result) {
+    if (result.texts.count || !result.karaokeLines.count) return;
+    NSArray<NSNumber *> *starts;
+    NSArray<NSString *> *texts;
+    SGLyricsPageLines(result.karaokeLines, &starts, &texts);
+    result.starts = starts;
+    result.texts = texts;
+    result.synced = SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingNone;
+}
+
 static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
     SGLyricsQuery *query = walk.query;
     NSString *key = provider.key;
@@ -866,8 +893,20 @@ static void askSource(SGLyricsWalk *walk, SGLyricsProvider *provider) {
         if (lyrics && [key isEqualToString:SGImportedLRCKey]) walk.saveAs = nil;
         if (fresh.instrumental) SGLog(@"lyrics: %@ is instrumental, by %@", query.trackID, key);
         // Instrumental counts as no lines here; a failed request does not, as the server may only be busy.
-        if ([key isEqualToString:walk.picked] && !fresh.karaokeLines.count && !ask.failed) {
-            SGLyricsDropChoice(query.trackID, walk.picked);
+        if ([key isEqualToString:walk.picked] && [key isEqualToString:SGLyricsChosenSource(query.trackID)]) {
+            if (fresh.karaokeLines.count) {
+                if (!fresh.provider) fresh.provider = provider.name;
+                addPageLines(fresh);
+                SGLyricsResult *names = [SGLyricsResult new];
+                names.title = walk.asked.title;
+                names.artist = walk.asked.artist;
+                names.seconds = walk.asked.seconds;
+                SGLyricsCacheSavePick(query.trackID, key, fresh, names);
+            } else if (!ask.failed) {
+                SGLyricsDropChoice(query.trackID, key);
+                BOOL keyless = [key isEqualToString:SGSpicyLyricsKey] && (SGSpicyLyricsRefused() || !SGSpicyLyricsKeySet());
+                if (!ask.refused && !keyless && !walk.pickRenamed) SGLyricsCachePickMissed(query.trackID, key);
+            }
         }
         if (walk.over) takeLate(walk, ask);
         else proceed(walk);
@@ -954,11 +993,41 @@ static NSString *cacheOrder(void) {
             SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @""];
 }
 
+static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, SGLyricsResult *saved, BOOL savedExpired, BOOL missing);
+
 // `again`: how many walks the track had before this one for being renamed, and `old` the lyrics it had under its other
 // name, which stand as saved ones past their time do.
 static void startWalk(NSString *trackID, SGLyricsQuery *query, NSUInteger again, SGLyricsResult *old) {
+    SGLyricsWalk *walk = [SGLyricsWalk new];
+    walk.query = query;
+    walk.asks = [NSMutableArray array];
+    walk.passedOver = [NSMutableArray array];
+    walk.answers = [NSMutableDictionary dictionary];
+    SGLyricsAsked *asked = walk.asked = [SGLyricsAsked new];
+    asked.title = query.title;
+    asked.artist = query.artist;
+    asked.seconds = query.seconds;
+    asked.again = again;
+    asked.walk = walk;
+    sg_askedAs[trackID] = asked;
+    SGLyricsCacheReadPick(trackID, ^(NSString *source, SGLyricsResult *saved, BOOL expired, BOOL missing) {
+        if (!walk.over) runWalk(walk, old, source, saved, expired, missing);
+    });
+}
+
+// `source` is the pick on disk and `saved` its lyrics; `missing` when it was asked and had nothing lately.
+static void runWalk(SGLyricsWalk *walk, SGLyricsResult *old, NSString *source, SGLyricsResult *saved, BOOL savedExpired, BOOL missing) {
+    SGLyricsQuery *query = walk.query;
+    SGLyricsAsked *asked = walk.asked;
+    NSString *trackID = query.trackID;
+    NSUInteger again = asked.again;
     NSMutableArray<NSString *> *order = [SGLyricsOrder() mutableCopy];
     NSString *chosen = SGLyricsChosenSource(trackID);
+    // Under a new name the source may have the song after all.
+    if (!chosen && source && (!missing || again) && [order containsObject:source]) {
+        SGLyricsTakeChoice(trackID, source);
+        chosen = source;
+    }
     if (chosen && [order containsObject:chosen]) {
         [order removeObject:chosen];
         [order insertObject:chosen atIndex:0];
@@ -971,20 +1040,8 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query, NSUInteger again,
         [order removeObject:SGImportedLRCKey];
         [order insertObject:SGImportedLRCKey atIndex:chosen ? 1 : 0];
     }
-    SGLyricsWalk *walk = [SGLyricsWalk new];
     walk.order = order;
     walk.picked = chosen;
-    walk.query = query;
-    walk.asks = [NSMutableArray array];
-    walk.passedOver = [NSMutableArray array];
-    walk.answers = [NSMutableDictionary dictionary];
-    SGLyricsAsked *asked = walk.asked = [SGLyricsAsked new];
-    asked.title = query.title;
-    asked.artist = query.artist;
-    asked.seconds = query.seconds;
-    asked.again = again;
-    asked.walk = walk;
-    sg_askedAs[trackID] = asked;
     void (^ask)(void) = ^{
         SGLog(@"lyrics: asking %@ for %@ as \"%@\" by \"%@\", album \"%@\", %lds",
               [order componentsJoinedByString:@", "], trackID, query.title, query.artist, query.album, (long)query.seconds);
@@ -1003,8 +1060,29 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query, NSUInteger again,
         });
         proceed(walk);
     };
-    // A pick is asked whatever is saved, and its answer is the pick's, not the order's.
+    void (^use)(SGLyricsResult *) = ^(SGLyricsResult *lyrics) {
+        BOOL none = !lyrics.karaokeLines.count && !lyrics.texts.count;
+        SGLog(@"lyrics: %@ %@", trackID, none ? @"is saved as having no lyrics, no source asked"
+              : lyrics.picked ? @"read from the pick's saved lyrics" : @"read from the saved lyrics");
+        noteCredit(lyrics);
+        walk.merged = lyrics;
+        walk.pickedAnswered = lyrics.picked;
+        walk.saveAs = nil;
+        asked.title = lyrics.title;
+        asked.artist = lyrics.artist;
+        asked.seconds = lyrics.seconds;
+        finish(walk);
+    };
+    // The pick's own lyrics stand over the order's, and its answer is the pick's, not one to save as the order's.
     if (chosen) {
+        if (![chosen isEqualToString:source]) saved = nil;
+        BOOL renamed = saved && otherNames(saved.title, saved.artist, saved.seconds, query);
+        if (saved && !savedExpired && !(again && renamed)) {
+            use(saved);
+            return;
+        }
+        walk.pickRenamed = renamed && !again;   // asked again under the names it plays under, its answer counts
+        walk.expired = saved ?: old;
         ask();
         return;
     }
@@ -1024,25 +1102,15 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query, NSUInteger again,
             ask();
             return;
         }
-        void (^use)(void) = ^{
-            SGLog(@"lyrics: %@ %@", trackID, none ? @"is saved as having no lyrics, no source asked" : @"read from the saved lyrics");
-            noteCredit(saved);
-            walk.merged = saved;
-            walk.saveAs = nil;
-            asked.title = saved.title;
-            asked.artist = saved.artist;
-            asked.seconds = saved.seconds;
-            finish(walk);
-        };
         // The user's own file stands over saved lyrics, and may have been imported since they were saved.
         if (![order containsObject:SGImportedLRCKey]) {
-            use();
+            use(saved);
             return;
         }
         SGLyricsProviderFor(SGImportedLRCKey).ask(query, ^(SGLyricsResult *own) {
             if (walk.over) return;
             if (own.karaokeLines.count || own.texts.count) ask();
-            else use();
+            else use(saved);
         });
     });
 }
@@ -1095,7 +1163,7 @@ static void askUnderOwnNames(NSString *trackID, SGLyricsQuery *query) {
     SGLyricsAsked *asked = sg_askedAs[trackID];
     id kept = sg_kept[trackID];
     NSMutableArray *waiting = sg_waiting[trackID];
-    if (!asked || asked.again >= kAskedAgainMost || !(kept || waiting) || SGLyricsChosenSource(trackID)
+    if (!asked || asked.again >= kAskedAgainMost || !(kept || waiting)
         || !otherNames(asked.title, asked.artist, asked.seconds, query)) return;
     SGLog(@"lyrics: %@ plays as \"%@\", %lds, and was asked for as \"%@\", %lds; asking again", trackID,
           query.title, (long)query.seconds, asked.title, (long)asked.seconds);
@@ -1107,7 +1175,7 @@ static void askUnderOwnNames(NSString *trackID, SGLyricsQuery *query) {
             if (lyrics == kept || !lyrics.karaokeLines.count) return;
             // Spotify's own lines stand when they are timed finer. The other version's go however they are timed.
             NSString *old = [kept isKindOfClass:SGLyricsResult.class] ? [(SGLyricsResult *)kept provider] : nil;
-            if (shown.count && ![SGLyricsCreditFor(trackID) isEqualToString:old]
+            if (!lyrics.picked && shown.count && ![SGLyricsCreditFor(trackID) isEqualToString:old]
                 && SGKaraokeLinesTiming(shown) < SGKaraokeLinesTiming(lyrics.karaokeLines)) return;
             SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
         }];
@@ -1297,17 +1365,10 @@ UIViewController *SGLyricsSourcesPage(void) {
 #pragma mark - a source picked for a track (LyricsPick.m)
 
 // The picked answer stands in for the walk's, so a later request for the track, Spotify's own page's included,
-// gets the same lines. A source that times words but has no page text gets the page lines made from its own.
+// gets the same lines.
 void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result) {
     setUp();
-    if (!result.texts.count && result.karaokeLines.count) {
-        NSArray<NSNumber *> *starts;
-        NSArray<NSString *> *texts;
-        SGLyricsPageLines(result.karaokeLines, &starts, &texts);
-        result.starts = starts;
-        result.texts = texts;
-        result.synced = SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingNone;
-    }
+    addPageLines(result);
     noteCredit(result);
     result.picked = YES;
     if (sg_kept.count >= kKeptTracks) emptyKeepingPlaying(sg_kept);

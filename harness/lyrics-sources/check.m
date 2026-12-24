@@ -53,6 +53,9 @@ void SGLyricsGetJSONReply(NSURL *url, NSDictionary *headers, void (^done)(id roo
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(root, reply); });
 }
 NSString *SGLyricsTranslationLanguage(void) { return nil; }
+// lyrics-translation has the saved ones.
+void SGLyricsCacheReadTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired)) { done(nil, NO); }
+void SGLyricsCacheSaveTranslations(NSString *trackID, NSString *language, NSDictionary<NSString *, NSString *> *byLine) {}
 
 static SGLyricsResult *amllAnswer(NSString *trackID, NSInteger seconds) {
     SGLyricsQuery *query = [SGLyricsQuery new];

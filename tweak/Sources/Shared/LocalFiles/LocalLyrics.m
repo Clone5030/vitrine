@@ -708,7 +708,7 @@ NSString *SGImportLRC(NSURL *url, NSString *uri, NSError **error) {
     SGLog(@"lrc: imported a .%@ file%@", name.pathExtension, key ? [@" for " stringByAppendingString:key] : @"");
     // A file linked to the song now stands over a source picked for it before.
     NSString *spotify = spotifyID(key);
-    if (spotify) SGLyricsDropChoice(spotify, SGLyricsChosenSource(spotify));
+    if (spotify) SGLyricsForgetChoice(spotify);
     changed(key ? @[key] : @[]);
     return name;
 }

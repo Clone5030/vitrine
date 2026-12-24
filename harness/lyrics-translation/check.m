@@ -46,6 +46,46 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     return v ? [v boolValue] : fallback;
 }
 
+// Musixmatch's saved translations: what is on disk by track, how old, and what was saved.
+static NSDictionary *sg_onDisk;
+static BOOL sg_expired;
+static NSMutableArray<NSDictionary *> *sg_savedLines;
+void SGLyricsCacheReadTranslations(NSString *track, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired)) { done(sg_onDisk, sg_expired); }
+void SGLyricsCacheSaveTranslations(NSString *track, NSString *language, NSDictionary<NSString *, NSString *> *byLine) { [sg_savedLines addObject:byLine]; }
+
+// Musixmatch without the network: every request but the translations' is answered as it wants, and those with sg_status.
+static NSInteger sg_status;
+static NSUInteger sg_requests;
+@interface SGFakeMusixmatch : NSURLProtocol
+@end
+@implementation SGFakeMusixmatch
++ (BOOL)canInitWithRequest:(NSURLRequest *)request { return YES; }
++ (NSURLRequest *)canonicalRequestForRequest:(NSURLRequest *)request { return request; }
+- (void)stopLoading {}
+- (void)startLoading {
+    sg_requests++;
+    NSString *method = self.request.URL.lastPathComponent;
+    BOOL lines = [method isEqualToString:@"crowd.track.translations.get"];
+    id body = lines ? @{@"translations_list": sg_status == 200 ? @[@{@"translation": @{@"snippet": @"Rien", @"description": @"None"}}] : @[]}
+        : [method isEqualToString:@"token.get"] ? @{@"user_token": @"t"} : @{@"track": @{@"commontrack_id": @7}};
+    id reply = @{@"message": @{@"header": @{@"status_code": @(lines ? sg_status : 200)}, @"body": body}};
+    [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200 HTTPVersion:nil headerFields:nil]
+          cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+    [self.client URLProtocol:self didLoadData:[NSJSONSerialization dataWithJSONObject:reply options:0 error:nil]];
+    [self.client URLProtocolDidFinishLoading:self];
+}
+@end
+
+static NSDictionary *translationsOf(NSString *track) {
+    __block NSDictionary *got = nil;
+    __block BOOL answered = NO;
+    sg_requests = 0;
+    SGMusixmatchTranslations(track, @"en", ^(NSDictionary *byLine) { got = byLine; answered = YES; });
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+    return got;
+}
+
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
 static NSArray<NSString *> *readReply(NSString *json, NSInteger status, NSUInteger count, NSString **problem) {
@@ -81,6 +121,33 @@ int main(void) {
         CHECK(translated[1] == lines[1] && !translated[1].translation);  // no match: the same line
         CHECK([translated[2].translation isEqualToString:@"Nothing"]);   // a translation of its own stays
         CHECK(!SGMusixmatchTranslatedLines(lines, @{@"nothing here": @"x"}));
+
+        // The saved ones are used with no request; asked for otherwise, and saved when the answer is about the track.
+        [NSURLProtocol registerClass:SGFakeMusixmatch.class];
+        sg_savedLines = [NSMutableArray array];
+        sg_status = 200;
+        CHECK([translationsOf(@"m1") isEqualToDictionary:@{@"rien": @"None"}] && sg_requests && [sg_savedLines isEqualToArray:@[@{@"rien": @"None"}]]);
+        sg_onDisk = @{@"rien": @"Saved"};
+        CHECK([translationsOf(@"m2") isEqualToDictionary:sg_onDisk] && !sg_requests && sg_savedLines.count == 1);
+        sg_onDisk = @{};
+        CHECK(!translationsOf(@"m3") && !sg_requests);
+        // Old ones are asked for anew, and stand when there is no answer.
+        sg_onDisk = @{@"rien": @"Saved"};
+        sg_expired = YES;
+        CHECK([translationsOf(@"m4") isEqualToDictionary:@{@"rien": @"None"}] && sg_savedLines.count == 2);
+        for (NSNumber *status in @[@503, @403]) {
+            sg_status = status.integerValue;
+            CHECK([translationsOf([@"m" stringByAppendingString:status.stringValue]) isEqualToDictionary:sg_onDisk] && sg_requests && sg_savedLines.count == 2);
+            if (sg_status != 403) continue;
+            CHECK([translationsOf(@"m403") isEqualToDictionary:sg_onDisk] && !sg_requests);   // kept for this launch
+        }
+        // "None" is saved; a refusal is not one.
+        sg_onDisk = nil;
+        CHECK(!translationsOf(@"m5") && sg_savedLines.count == 2);
+        sg_status = 404;
+        CHECK(!translationsOf(@"m6") && sg_savedLines.count == 3 && !sg_savedLines.lastObject.count);
+        [NSURLProtocol unregisterClass:SGFakeMusixmatch.class];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.musixmatch.token"];
 
         // Gemini's language by the whole tag, so the script survives.
         NSLocale *english = [NSLocale localeWithLocaleIdentifier:@"en"];

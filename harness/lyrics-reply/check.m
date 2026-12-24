@@ -40,6 +40,10 @@ UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGS
 void SGLyricsCacheRead(NSString *track, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired)) { done(nil, NO); }
 void SGLyricsCacheSave(NSString *track, NSString *order, SGLyricsResult *result) {}
 void SGLyricsCacheDelete(NSString *track) {}
+void SGLyricsCacheReadPick(NSString *track, void (^done)(NSString *source, SGLyricsResult *result, BOOL expired, BOOL missing)) { done(nil, nil, NO, NO); }
+void SGLyricsCacheSavePick(NSString *track, NSString *source, SGLyricsResult *result, SGLyricsResult *asked) {}
+void SGLyricsCachePickMissed(NSString *track, NSString *source) {}
+void SGLyricsCacheDropPick(NSString *track) {}
 void SGLyricsCacheDropNone(NSString *track) {}
 void SGLyricsCacheSaveNone(NSString *track, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify) {}
 static NSString *sg_saved;   // the page's text of the words saved last

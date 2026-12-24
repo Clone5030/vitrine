@@ -330,6 +330,7 @@ SGLyricsAsk SGMusixmatchAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
 void SGMusixmatchForget(NSString *trackID) {
     [sg_kept removeObjectForKey:trackID];
     [sg_commontracks removeObjectForKey:trackID];
+    [sg_translations removeObjectForKey:[NSString stringWithFormat:@"%@|%@", trackID, SGLyricsTranslationLanguage()]];
 }
 
 #pragma mark - translations
@@ -401,19 +402,20 @@ static void translationsIn(NSString *token, NSString *commontrack, NSArray<NSStr
     });
 }
 
-// done gets what was found, and whether it is Musixmatch's whole answer rather than one cut short.
+// done gets what was found, whether it is an answer rather than one cut short, and whether that is Musixmatch's word on
+// the track, which stands past this launch, and not a refusal.
 static void askTranslations(NSString *trackID, NSString *language, BOOL renewToken,
-                            void (^done)(NSDictionary<NSString *, NSString *> *found, BOOL answered)) {
+                            void (^done)(NSDictionary<NSString *, NSString *> *found, BOOL answered, BOOL said)) {
     // A local file is matched by the names it goes by, its key's edit over its tags, as its lyrics were.
     NSDictionary *local = SGLocalFileInfo(trackID);
     NSDictionary<NSString *, NSString *> *match = matchFor(trackID, local[@"title"], local[@"artist"], local[@"album"], [local[@"seconds"] integerValue]);
     if (!match) {
-        done(nil, YES);
+        done(nil, YES, NO);
         return;
     }
     withToken(^(NSString *token) {
         if (!token) {
-            done(nil, NO);
+            done(nil, NO, NO);
             return;
         }
         // As ask() does: a token Musixmatch no longer takes is dropped and a new one asked for, once.
@@ -424,7 +426,7 @@ static void askTranslations(NSString *trackID, NSString *language, BOOL renewTok
                 askTranslations(trackID, language, NO, done);
                 return;
             }
-            done(found, !lostStatus(status) && status != 401);
+            done(found, !lostStatus(status) && status != 401, status == 200 || status == 404);
         };
         void (^translate)(NSString *) = ^(NSString *commontrack) {
             NSMutableDictionary<NSString *, NSString *> *found = [NSMutableDictionary dictionary];
@@ -466,16 +468,29 @@ void SGMusixmatchTranslations(NSString *trackID, NSString *language, void (^done
         return;
     }
     sg_translationsWaiting[memo] = [NSMutableArray arrayWithObject:[done copy]];
-    askTranslations(trackID, language, YES, ^(NSDictionary<NSString *, NSString *> *found, BOOL answered) {
-        // Only a whole answer is kept: a page lost on the way leaves the track to be asked again.
-        if (answered) {
-            [sg_translations setObject:[found copy] ?: @{} forKey:memo];
-        }
-        SGLog(@"musixmatch: %lu translated lines in %@ for %@%@", (unsigned long)found.count, language, trackID,
-              answered ? @"" : @", cut short; not kept, so the next lines ask again");
+    void (^answer)(NSDictionary *) = ^(NSDictionary<NSString *, NSString *> *byLine) {
         NSArray *waiters = sg_translationsWaiting[memo];
         [sg_translationsWaiting removeObjectForKey:memo];
-        for (void (^waiter)(NSDictionary *) in waiters) waiter(found.count ? found : nil);
+        for (void (^waiter)(NSDictionary *) in waiters) waiter(byLine.count ? byLine : nil);
+    };
+    SGLyricsCacheReadTranslations(trackID, language, ^(NSDictionary<NSString *, NSString *> *saved, BOOL expired) {
+        if (saved && !expired) {
+            SGLog(@"musixmatch: %lu translated lines in %@ for %@ read from the saved ones", (unsigned long)saved.count, language, trackID);
+            [sg_translations setObject:saved forKey:memo];
+            answer(saved);
+            return;
+        }
+        askTranslations(trackID, language, YES, ^(NSDictionary<NSString *, NSString *> *found, BOOL answered, BOOL said) {
+            // Only a whole answer is kept: a page lost on the way leaves the track to be asked again.
+            if (answered) {
+                NSDictionary *kept = [found copy] ?: @{};
+                [sg_translations setObject:said || !saved ? kept : saved forKey:memo];
+                if (said) SGLyricsCacheSaveTranslations(trackID, language, kept);
+            }
+            SGLog(@"musixmatch: %lu translated lines in %@ for %@%@", (unsigned long)found.count, language, trackID,
+                  answered ? @"" : @", cut short; not kept, so the next lines ask again");
+            answer(said || !saved.count ? found : saved);
+        });
     });
 }
 

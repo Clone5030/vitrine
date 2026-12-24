@@ -2196,7 +2196,7 @@ const char *const SGLanguage_ja[] = {
     "A language brings Musixmatch's community translations to lyrics that have none, which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. It is also the language the lyrics' translate menu translates into, offered only for songs in another one; with Any, the iPhone's own language.", "言語を選ぶと、翻訳のない歌詞にMusixmatchのコミュニティ翻訳が付きます。その際、各曲のIDがMusixmatchに送られます。「任意」では歌詞に付属する最初の翻訳を表示します。歌詞の翻訳メニューもこの言語に翻訳し、別の言語の曲にだけ表示されます。「任意」の場合はiPhoneの言語です。",
     "Explanations from Genius. Tap the bubble after a line, or hold the line.", "Geniusの解説です。行の後の吹き出しをタップするか、行を長押しします。",
     "Delete saved lyrics?", "保存した歌詞を削除しますか？",
-    "Songs played before ask the sources for their lyrics again.", "再生済みの曲は、もう一度ソースに歌詞を問い合わせます。",
+    "Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.", "再生済みの曲は、もう一度ソースに歌詞を問い合わせます。曲ごとに選んだソースも忘れます。",
     "Apple Music word timing", "Apple Musicの単語同期",
     "Spotify's licensed catalog", "Spotifyの公式ライセンスカタログ",
     "Hand-timed, few tracks", "手作業の同期、曲数は少なめ",

@@ -2196,7 +2196,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "A language brings Musixmatch's community translations to lyrics that have none, which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. It is also the language the lyrics' translate menu translates into, offered only for songs in another one; with Any, the iPhone's own language.", "选择语言后，没有翻译的歌词会使用 Musixmatch 的社区翻译，并会把每首歌的 ID 发送给 Musixmatch。“任意”显示歌词自带的第一个翻译。歌词的翻译菜单也会译成此语言，且仅对其他语言的歌曲提供；选择“任意”时使用 iPhone 的语言。",
     "Explanations from Genius. Tap the bubble after a line, or hold the line.", "来自 Genius 的解释。轻点某行后的气泡，或按住该行。",
     "Delete saved lyrics?", "删除已保存的歌词？",
-    "Songs played before ask the sources for their lyrics again.", "播放过的歌曲会重新向来源查询歌词。",
+    "Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.", "播放过的歌曲会重新向来源查询歌词，你为歌曲选择的来源也会被清除。",
     "Apple Music word timing", "Apple Music 逐词歌词",
     "Spotify's licensed catalog", "Spotify 的授权曲库",
     "Hand-timed, few tracks", "手工对时，歌曲较少",

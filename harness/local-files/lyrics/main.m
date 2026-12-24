@@ -57,8 +57,7 @@ NSNotificationName const SGLyricsSourceChosenNotification = @"harness.sourceChos
 NSString *SGKaraokePlayingTrack(void) { return nil; }
 id SGLyricsKeptAnswer(NSString *trackID) { return nil; }
 SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) { return [SGLyricsQuery new]; }
-NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
-void SGLyricsDropChoice(NSString *trackID, NSString *key) {}
+void SGLyricsForgetChoice(NSString *trackID) {}
 NSInteger SGKaraokeDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
 
 #pragma mark - the run

@@ -2196,7 +2196,7 @@ const char *const SGLanguage_nl[] = {
     "A language brings Musixmatch's community translations to lyrics that have none, which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. It is also the language the lyrics' translate menu translates into, offered only for songs in another one; with Any, the iPhone's own language.", "Een taal voegt communityvertalingen van Musixmatch toe aan songteksten zonder vertaling, waarbij Musixmatch de ID van elk nummer krijgt. Alle toont de eerste vertaling die bij de songtekst zit. Het is ook de taal waarin het vertaalmenu van de songtekst vertaalt, alleen aangeboden voor nummers in een andere taal; met Alle is dat de taal van de iPhone.",
     "Explanations from Genius. Tap the bubble after a line, or hold the line.", "Uitleg van Genius. Tik op de ballon na een regel, of houd de regel vast.",
     "Delete saved lyrics?", "Bewaarde songteksten verwijderen?",
-    "Songs played before ask the sources for their lyrics again.", "Eerder afgespeelde nummers vragen de bronnen opnieuw om hun songtekst.",
+    "Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.", "Eerder afgespeelde nummers vragen de bronnen opnieuw om hun songtekst, en de bronnen die je voor nummers hebt gekozen, worden vergeten.",
     "Apple Music word timing", "Woordtiming van Apple Music",
     "Spotify's licensed catalog", "De gelicentieerde catalogus van Spotify",
     "Hand-timed, few tracks", "Met de hand getimed, weinig nummers",

@@ -2196,7 +2196,7 @@ const char *const SGLanguage_vi[] = {
     "A language brings Musixmatch's community translations to lyrics that have none, which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. It is also the language the lyrics' translate menu translates into, offered only for songs in another one; with Any, the iPhone's own language.", "Chọn một ngôn ngữ sẽ thêm bản dịch của cộng đồng Musixmatch cho lời chưa có bản dịch, khi đó ID của từng bài được gửi đến Musixmatch. Bất kỳ hiện bản dịch đầu tiên đi kèm lời. Đây cũng là ngôn ngữ mà menu dịch lời dịch sang, chỉ có với bài hát bằng ngôn ngữ khác; với Bất kỳ, đó là ngôn ngữ của iPhone.",
     "Explanations from Genius. Tap the bubble after a line, or hold the line.", "Giải thích từ Genius. Chạm bong bóng sau một câu, hoặc giữ câu đó.",
     "Delete saved lyrics?", "Xóa lời đã lưu?",
-    "Songs played before ask the sources for their lyrics again.", "Các bài đã phát trước đây sẽ hỏi lại nguồn để lấy lời.",
+    "Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.", "Các bài đã phát trước đây sẽ hỏi lại nguồn để lấy lời, và các nguồn bạn đã chọn cho từng bài sẽ bị quên.",
     "Apple Music word timing", "Đồng bộ từng từ của Apple Music",
     "Spotify's licensed catalog", "Danh mục được cấp phép của Spotify",
     "Hand-timed, few tracks", "Đồng bộ thủ công, ít bài hát",

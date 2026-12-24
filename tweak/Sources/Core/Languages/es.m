@@ -2196,7 +2196,7 @@ const char *const SGLanguage_es[] = {
     "A language brings Musixmatch's community translations to lyrics that have none, which sends Musixmatch each song's ID. Any shows the first translation the lyrics come with. It is also the language the lyrics' translate menu translates into, offered only for songs in another one; with Any, the iPhone's own language.", "Un idioma trae las traducciones de la comunidad de Musixmatch a las letras que no tienen, lo que envía a Musixmatch el ID de cada canción. Cualquiera muestra la primera traducción que traiga la letra. También es el idioma al que traduce el menú de traducción de la letra, que solo aparece en canciones en otro idioma; con Cualquiera, el del iPhone.",
     "Explanations from Genius. Tap the bubble after a line, or hold the line.", "Explicaciones de Genius. Toca el globo tras una línea o mantén pulsada la línea.",
     "Delete saved lyrics?", "¿Eliminar las letras guardadas?",
-    "Songs played before ask the sources for their lyrics again.", "Las canciones ya reproducidas vuelven a pedir su letra a las fuentes.",
+    "Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.", "Las canciones ya reproducidas vuelven a pedir su letra a las fuentes, y se olvidan las fuentes que elegiste para canciones.",
     "Apple Music word timing", "Palabra por palabra de Apple Music",
     "Spotify's licensed catalog", "El catálogo con licencia de Spotify",
     "Hand-timed, few tracks", "Sincronizada a mano, pocas canciones",

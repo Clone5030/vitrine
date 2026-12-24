@@ -9,6 +9,11 @@
 //
 // A song that no source has lyrics for has a small file in the folder None, so that it is not asked for at every
 // launch and never takes the place of saved lyrics. It counts for a week, in the version of the mod that wrote it.
+//
+// The folder Picked says which source the user picked for a song, with that source's lyrics in it, so they show at once
+// and offline too. A source that no longer has the song is asked once more a week later before its pick goes.
+//
+// The folder Translations has Musixmatch's community translations of a song's lines, in the last language asked for.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -46,6 +51,9 @@ static NSURL *fileIn(NSURL *folder, NSString *trackID) {
 
 static NSURL *fileFor(NSString *trackID) { return fileIn(folder(), trackID); }
 
+static NSURL *pickedFolder(void) { return [folder() URLByAppendingPathComponent:@"Picked" isDirectory:YES]; }
+static NSURL *translationsFolder(void) { return [folder() URLByAppendingPathComponent:@"Translations" isDirectory:YES]; }
+
 // The plists alone: the lock screen's lyric clips were once written here too, and are not saved lyrics to count or prune.
 static NSArray<NSURL *> *files(NSURL *folder) {
     NSArray<NSURL *> *all = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:@[NSURLContentAccessDateKey, NSURLFileSizeKey]
@@ -74,15 +82,26 @@ static void changed(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ sg_counted = NO; });
 }
 
+// What is known of the starred words, as it stands in a file.
+static NSDictionary *wordsOf(SGLyricsResult *result) {
+    NSMutableDictionary *words = [NSMutableDictionary dictionary];
+    words[@"starsAskAgain"] = result.starsAskAgain;
+    if (result.fullLines) words[@"fullLines"] = SGKaraokeLinesPlist(result.fullLines);
+    if (result.fullTexts) words[@"fullTexts"] = result.fullTexts;
+    return words;
+}
+
 static NSDictionary *plistOf(SGLyricsResult *result, NSString *trackID, NSString *order) {
-    NSMutableDictionary *plist = [@{@"track": trackID, @"order": order, @"language": SGLyricsTranslationLanguage() ?: @"", @"lines": SGKaraokeLinesPlist(result.karaokeLines),
+    NSMutableDictionary *plist = [@{@"track": trackID, @"order": order, @"language": SGLyricsTranslationLanguage() ?: @"", @"lines": SGKaraokeLinesPlist(result.givenLines ?: result.karaokeLines),
                                     @"synced": @(result.synced), @"wordTimed": @(result.wordTimed),
                                     @"creditRequired": @(result.creditRequired), @"seconds": @(result.seconds)} mutableCopy];
     for (NSString *key in kTexts) plist[key] = [result valueForKey:key];
-    if (result.starts.count == result.texts.count && result.texts.count) {
+    NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
+    if (result.starts.count == texts.count && texts.count) {
         plist[@"starts"] = result.starts;
-        plist[@"texts"] = result.texts;
+        plist[@"texts"] = texts;
     }
+    [plist addEntriesFromDictionary:wordsOf(result)];
     NSMutableArray *links = [NSMutableArray array];
     for (SGLyricsLink *link in result.creditLinks) {
         if (link.title && link.url) [links addObject:@[link.title, link.url.absoluteString]];
@@ -144,6 +163,16 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
     return result;
 }
 
+// Whether lyrics read from the file are due to be asked for again.
+static BOOL expiredIn(NSURL *file, NSDictionary *plist, SGLyricsResult *result, NSString *language) {
+    // The lines carry the translation of the language they were fetched in. Expired rather than unread on another, so they
+    // still show offline; a file that names none is taken as it is.
+    if (plist[@"language"] && ![language isEqual:plist[@"language"]]) return YES;
+    NSDate *fetched;
+    [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
+    return SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingWords && -fetched.timeIntervalSinceNow > kFresh;
+}
+
 static id plistIn(NSURL *file) {
     NSData *data = [NSData dataWithContentsOfURL:file];
     return data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
@@ -153,6 +182,15 @@ static BOOL writePlist(NSDictionary *plist, NSURL *file) {
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:plist format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     [NSFileManager.defaultManager createDirectoryAtURL:file.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
     return [data writeToURL:file atomically:YES];
+}
+
+// A file written again with more in it: when its lyrics were fetched stays.
+static void rewritePlist(NSDictionary *plist, NSURL *file) {
+    NSDate *fetched;
+    [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
+    if (!writePlist(plist, file)) return;
+    [file setResourceValue:fetched forKey:NSURLContentModificationDateKey error:nil];
+    changed();
 }
 
 // The names the song was asked for under, when its file says that no source has it and still counts.
@@ -200,12 +238,7 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
         SGLyricsResult *result = resultFrom(plist, trackID, order);
         BOOL expired = NO;
         if (result) {
-            NSDate *fetched;
-            [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
-            expired = SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingWords && -fetched.timeIntervalSinceNow > kFresh;
-            // The lines carry the translation of the language they were fetched in. Expired rather than unread on
-            // another, so they still show offline; a file that names none is taken as it is.
-            if (plist[@"language"] && ![language isEqual:plist[@"language"]]) expired = YES;
+            expired = expiredIn(file, plist, result, language);
             [file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil];
         } else {
             result = noneIn(fileIn(noneFolder(), trackID), trackID, order);
@@ -245,6 +278,106 @@ void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *a
     }));
 }
 
+// Counts the picks taken off the disk, so a read that was under way does not bring one back.
+static _Atomic NSUInteger sg_picksDropped;
+
+void SGLyricsCacheReadPick(NSString *trackID, void (^done)(NSString *source, SGLyricsResult *result, BOOL expired, BOOL missing)) {
+    NSURL *file = fileIn(pickedFolder(), trackID);
+    if (!file) {
+        done(nil, nil, NO, NO);
+        return;
+    }
+    NSString *language = SGLyricsTranslationLanguage() ?: @"";
+    NSUInteger dropped = sg_picksDropped;
+    dispatch_async(queue(), ^{
+        NSDictionary *plist = plistIn(file);
+        NSString *source = [plist isKindOfClass:NSDictionary.class] && [trackID isEqual:plist[@"track"]] ? plist[@"order"] : nil;
+        if (![source isKindOfClass:NSString.class]) source = nil;
+        SGLyricsResult *result = source ? resultFrom(plist, trackID, source) : nil;
+        result.picked = YES;
+        BOOL expired = result && expiredIn(file, plist, result, language);
+        NSDate *missed = source ? plist[@"missed"] : nil;
+        BOOL missing = [missed isKindOfClass:NSDate.class] && fabs(missed.timeIntervalSinceNow) < kFreshNone;
+        if (source) [file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (dropped != sg_picksDropped) {
+                SGLyricsCacheReadPick(trackID, done);
+                return;
+            }
+            if (result.fullLines || result.fullTexts) SGLyricsUseWords(trackID, result);
+            done(source, result, expired, missing);
+        });
+    });
+}
+
+void SGLyricsCacheSavePick(NSString *trackID, NSString *source, SGLyricsResult *result, SGLyricsResult *asked) {
+    NSURL *file = fileIn(pickedFolder(), trackID);
+    if (!file) return;
+    // The user's own file is on the phone already, and is read again as it is then.
+    NSMutableDictionary *plist = result.own ? [@{@"track": trackID, @"order": source} mutableCopy] : [plistOf(result, trackID, source) mutableCopy];
+    plist[@"title"] = asked.title;
+    plist[@"artist"] = asked.artist;
+    plist[@"seconds"] = @(asked.seconds);
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        writePlist(plist, file);
+        trim(pickedFolder(), kKept);
+        changed();
+    }));
+}
+
+void SGLyricsCachePickMissed(NSString *trackID, NSString *source) {
+    NSURL *file = fileIn(pickedFolder(), trackID);
+    if (!file) return;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        NSDictionary *plist = plistIn(file);
+        if (![plist isKindOfClass:NSDictionary.class] || ![source isEqual:plist[@"order"]]) return;
+        NSDate *missed = plist[@"missed"];
+        if (![missed isKindOfClass:NSDate.class]) {
+            NSMutableDictionary *noted = [plist mutableCopy];
+            noted[@"missed"] = [NSDate date];
+            rewritePlist(noted, file);
+        } else if (fabs(missed.timeIntervalSinceNow) >= kFreshNone) {
+            [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+            changed();
+        }
+    }));
+}
+
+void SGLyricsCacheDropPick(NSString *trackID) {
+    NSURL *file = fileIn(pickedFolder(), trackID);
+    sg_picksDropped++;
+    if (file) dispatch_async(queue(), ^{ if ([NSFileManager.defaultManager removeItemAtURL:file error:nil]) changed(); });
+}
+
+void SGLyricsCacheReadTranslations(NSString *trackID, NSString *language, void (^done)(NSDictionary<NSString *, NSString *> *byLine, BOOL expired)) {
+    NSURL *file = fileIn(translationsFolder(), trackID);
+    if (!file) {
+        done(nil, NO);
+        return;
+    }
+    dispatch_async(queue(), ^{
+        NSDictionary *plist = plistIn(file), *byLine = nil;
+        if ([plist isKindOfClass:NSDictionary.class] && [trackID isEqual:plist[@"track"]] && [language isEqual:plist[@"language"]]
+            && [plist[@"byLine"] isKindOfClass:NSDictionary.class] && arrayOf([plist[@"byLine"] allValues], NSString.class)) byLine = plist[@"byLine"];
+        NSDate *asked;
+        [file getResourceValue:&asked forKey:NSURLContentModificationDateKey error:nil];
+        BOOL expired = byLine && fabs(asked.timeIntervalSinceNow) > (byLine.count ? kFresh : kFreshNone);
+        if (byLine) [file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{ done(byLine, expired); });
+    });
+}
+
+void SGLyricsCacheSaveTranslations(NSString *trackID, NSString *language, NSDictionary<NSString *, NSString *> *byLine) {
+    NSURL *file = fileIn(translationsFolder(), trackID);
+    if (!file) return;
+    NSDictionary *plist = @{@"track": trackID, @"language": language, @"byLine": byLine};
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        writePlist(plist, file);
+        trim(translationsFolder(), kKept);
+        changed();
+    }));
+}
+
 static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:lines.count];
     for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line)];
@@ -252,34 +385,32 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
 }
 
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
-    NSURL *file = fileFor(trackID);
-    if (!file) return;
+    if (!fileFor(trackID)) return;
+    NSURL *file = fileFor(trackID), *picked = fileIn(pickedFolder(), trackID);
     NSArray<NSString *> *given = textsOf(result.givenLines ?: result.karaokeLines);
-    NSMutableDictionary *words = [NSMutableDictionary dictionaryWithObject:result.starsAskAgain forKey:@"starsAskAgain"];
-    if (result.fullLines) words[@"fullLines"] = SGKaraokeLinesPlist(result.fullLines);
-    if (result.fullTexts) words[@"fullTexts"] = result.fullTexts;
+    NSDictionary *words = wordsOf(result);
     dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
-        NSDictionary *saved = plistIn(file);
-        // No file for lyrics that are not saved (a pick, an answer found while a request failed), and another's for a
-        // pick made over saved ones.
-        if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) return;
-        NSMutableDictionary *plist = [saved mutableCopy];
-        [plist addEntriesFromDictionary:words];
-        NSDate *fetched;
-        [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
-        NSData *data = [NSPropertyListSerialization dataWithPropertyList:plist format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
-        if (![data writeToURL:file atomically:YES]) return;
-        [file setResourceValue:fetched forKey:NSURLContentModificationDateKey error:nil];
-        changed();
+        for (NSURL *each in @[file, picked]) {
+            NSDictionary *saved = plistIn(each);
+            // No file for lyrics that are not saved (an answer found while a request failed), and other lyrics in the
+            // order's file than in the pick's.
+            if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
+            NSMutableDictionary *plist = [saved mutableCopy];
+            [plist addEntriesFromDictionary:words];
+            rewritePlist(plist, each);
+        }
     }));
 }
 
 void SGLyricsCacheDelete(NSString *trackID) {
     NSURL *url = trackID ? fileFor(trackID) : folder();
     if (!url) return;
+    sg_picksDropped++;
     dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
         [NSFileManager.defaultManager removeItemAtURL:url error:nil];
-        if (trackID) [NSFileManager.defaultManager removeItemAtURL:fileIn(noneFolder(), trackID) error:nil];
+        for (NSURL *each in trackID ? @[noneFolder(), pickedFolder(), translationsFolder()] : @[]) {
+            [NSFileManager.defaultManager removeItemAtURL:fileIn(each, trackID) error:nil];
+        }
         changed();
     }));
 }
@@ -291,15 +422,17 @@ void SGLyricsCacheDropNone(NSString *trackID) {
 
 // The songs with lyrics are counted; the size is of every file the row deletes.
 static NSString *count(void) {
-    NSArray<NSURL *> *all = files(folder()), *none = files(noneFolder());
-    if (!all.count && !none.count) return @"None";
+    NSArray<NSURL *> *lyrics = [files(folder()) arrayByAddingObjectsFromArray:files(pickedFolder())];
+    NSArray<NSURL *> *all = [[lyrics arrayByAddingObjectsFromArray:files(noneFolder())] arrayByAddingObjectsFromArray:files(translationsFolder())];
+    if (!all.count) return @"None";
+    NSSet<NSString *> *songs = [NSSet setWithArray:[lyrics valueForKey:@"lastPathComponent"]];
     long long bytes = 0;
-    for (NSURL *file in [all arrayByAddingObjectsFromArray:none]) {
+    for (NSURL *file in all) {
         NSNumber *size;
         [file getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
         bytes += size.longLongValue;
     }
-    return [NSString stringWithFormat:@"%lu · %@", (unsigned long)all.count,
+    return [NSString stringWithFormat:@"%lu · %@", (unsigned long)songs.count,
             [NSByteCountFormatter stringFromByteCount:bytes countStyle:NSByteCountFormatterCountStyleFile]];
 }
 
@@ -319,10 +452,11 @@ SGModRow *SGSavedLyricsRow(void) {
                            ^NSString *{ return summary(); }, ^{
         if ([summary() isEqualToString:@"None"]) return;
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Delete saved lyrics?")
-            message:SGL(@"Songs played before ask the sources for their lyrics again.") preferredStyle:UIAlertControllerStyleAlert];
+            message:SGL(@"Songs played before ask the sources for their lyrics again, and the sources you picked for songs are forgotten.") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
             SGLyricsCacheDelete(nil);
             SGLyricsDropNone();
+            SGLyricsForgetChoices();
             SGLog(@"lyrics: saved lyrics deleted");
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:SGL(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];

@@ -3,10 +3,13 @@
 // the track playing, lists the ones with lines, and keeps the one picked as the track's lyrics.
 //
 // A pick keeps the source's answer as the track's, marked picked, and records what the track showed before it.
-// A later walk asks the pick first: lines keep it, nothing drops it, a failed request leaves it and keeps the
-// walk's answer unmarked. A pick made while a walk runs stands, and the walk's answer is recorded as the
+// A later walk uses the pick's saved lyrics, or asks it first: lines keep it, nothing drops it, a failed request leaves
+// it and keeps the walk's answer unmarked. A pick made while a walk runs stands, and the walk's answer is recorded as the
 // order's only when the walk ran the order as it is. Automatic puts the record back, or with the record gone
 // has the lyrics asked for again as on a first play.
+//
+// Picks are kept on disk with their lyrics (LyricsCache.m), and a walk reads its track's from there. Only the user takes
+// one back: a source switched off, or without the song for now, leaves the track on Automatic and the file where it is.
 #import "Core/SGCore.h"
 #import "LyricsSources.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -49,6 +52,22 @@ static SGLRU<NSString *, SGLyricsAutomatic *> *sg_automatic;   // the last track
 
 NSString *SGLyricsChosenSource(NSString *trackID) {
     return trackID ? sg_chosen[trackID] : nil;
+}
+
+void SGLyricsTakeChoice(NSString *trackID, NSString *key) {
+    if (!sg_chosen) {
+        sg_chosen = [[SGLRU alloc] initWithLimit:kChosenTracks];
+        sg_automatic = [[SGLRU alloc] initWithLimit:kAutomaticTracks];
+        sg_chosen.evicted = ^(NSString *track, NSString *key) { [sg_automatic removeObjectForKey:track]; };
+    }
+    sg_chosen[trackID] = key;
+}
+
+// The user takes the pick back, or puts something else in its place.
+void SGLyricsForgetChoice(NSString *trackID) {
+    [sg_chosen removeObjectForKey:trackID];
+    [sg_automatic removeObjectForKey:trackID];
+    SGLyricsCacheDropPick(trackID);
 }
 
 static NSDictionary<NSString *, SGLyricsResult *> *offersIn(SGLyricsOfferAsk *ask) {
@@ -155,23 +174,25 @@ void SGLyricsChooseSource(NSString *trackID, NSString *key) {
     id result = sg_asks[trackID].answers[key];
     if (![result isKindOfClass:SGLyricsResult.class]) return;
     SGLyricsResult *lyrics = result;
-    if (!sg_chosen) {
-        sg_chosen = [[SGLRU alloc] initWithLimit:kChosenTracks];
-        sg_automatic = [[SGLRU alloc] initWithLimit:kAutomaticTracks];
-        sg_chosen.evicted = ^(NSString *track, NSString *key) { [sg_automatic removeObjectForKey:track]; };
-    }
-    if (!sg_chosen[trackID]) {
+    BOOL first = !sg_chosen[trackID];
+    SGLyricsTakeChoice(trackID, key);
+    if (first) {
         SGLyricsAutomatic *automatic = [SGLyricsAutomatic new];
         automatic.kept = SGLyricsKeptAnswer(trackID);
         automatic.credit = SGLyricsCreditFor(trackID);
         automatic.lines = SGKaraokeLinesForTrack(trackID);
         sg_automatic[trackID] = automatic;
     }
-    sg_chosen[trackID] = key;
     SGLog(@"lyrics: %@ picked for %@, %lu lines", key, trackID, (unsigned long)lyrics.karaokeLines.count);
     SGLyricsKeepChosen(trackID, lyrics);
     SGLyricsShow(trackID, lyrics.provider, lyrics.karaokeLines);
-    SGLyricsFillWords(trackID, lyrics, SGLyricsQueryFor(trackID), nil);
+    SGLyricsQuery *query = SGLyricsQueryFor(trackID);
+    SGLyricsResult *asked = [SGLyricsResult new];
+    asked.title = query.title;
+    asked.artist = query.artist;
+    asked.seconds = query.seconds;
+    SGLyricsCacheSavePick(trackID, key, lyrics, asked);
+    SGLyricsFillWords(trackID, lyrics, query, nil);
 }
 
 void SGLyricsNoteOrderChoice(NSString *trackID, SGLyricsResult *lyrics) {
@@ -190,10 +211,11 @@ void SGLyricsDropChoice(NSString *trackID, NSString *key) {
 }
 
 void SGLyricsChooseAutomatic(NSString *trackID) {
-    if (!trackID || !sg_chosen[trackID]) return;
+    if (!trackID) return;
+    BOOL picked = sg_chosen[trackID] != nil;
     SGLyricsAutomatic *automatic = sg_automatic[trackID];
-    [sg_chosen removeObjectForKey:trackID];
-    [sg_automatic removeObjectForKey:trackID];
+    SGLyricsForgetChoice(trackID);   // one that rests too, its source off or without the song
+    if (!picked) return;
     // The order's answer when it was learned, else nothing, so the next request walks the order again.
     SGLyricsRestoreKept(trackID, automatic.kept);
     if (!automatic.lines) {
@@ -211,11 +233,14 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
     SGLyricsFillWords(trackID, automatic.kept, SGLyricsQueryFor(trackID), nil);
 }
 
+void SGLyricsForgetChoices(void) {
+    for (NSString *trackID in sg_chosen.allKeys) SGLyricsChooseAutomatic(trackID);
+}
+
 void SGLyricsFetchAgain(NSString *trackID) {
     if (!trackID.length) return;
     SGLog(@"lyrics: %@ fetched again, everything kept for it forgotten", trackID);
-    [sg_chosen removeObjectForKey:trackID];
-    [sg_automatic removeObjectForKey:trackID];
+    SGLyricsForgetChoice(trackID);
     [sg_asks removeObjectForKey:trackID];
     SGLyricsCacheDelete(trackID);
     SGLyricsRestoreKept(trackID, nil);

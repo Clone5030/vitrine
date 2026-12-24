@@ -288,8 +288,10 @@ int main(int argc, char **argv) {
         CHECK([got.provider isEqualToString:@"LRCLIB"] && got.picked && [SGLyricsChosenSource(@"t1") isEqualToString:@"lrclib"]);
         CHECK(sg_shown[@"t1"] == got.karaokeLines && [SGLyricsCreditFor(@"t1") isEqualToString:@"LRCLIB"]);
 
-        // A later walk asks the pick first, and its lines are the walk's answer, as the pick's.
+        // A later walk asks the pick first, and its lines are the walk's answer, as the pick's. Without the pick's saved
+        // lyrics, as a local file's: with them no source is asked (below).
         walkOthers(NO);
+        SGLyricsCacheDropPick(@"t1");
         [sg_asked removeAllObjects];
         got = fetch(@"t1");
         CHECK([sg_asked isEqualToArray:@[@"lrclib:t1"]]);
@@ -298,6 +300,7 @@ int main(int argc, char **argv) {
         // The pick's request fails: the pick stands, the walk goes on, and its answer is kept as the order's
         // rather than as the pick's, so Spotify's own lines weigh against it. The next walk asks the pick again.
         walkOthers(NO);
+        SGLyricsCacheDropPick(@"t1");
         sg_answers[@"lrclib"] = failing();
         [sg_asked removeAllObjects];
         got = fetch(@"t1");
@@ -311,6 +314,7 @@ int main(int argc, char **argv) {
 
         // The pick has nothing: dropped, and the walk's answer is the order's.
         walkOthers(NO);
+        SGLyricsCacheDropPick(@"t1");
         sg_answers[@"lrclib"] = nil;
         got = fetch(@"t1");
         CHECK([got.provider isEqualToString:@"Musixmatch"] && !got.picked && !SGLyricsChosenSource(@"t1"));
@@ -325,6 +329,7 @@ int main(int argc, char **argv) {
         SGLyricsChooseSource(@"t2", @"lrclib");
         CHECK(![sg_shown[@"t2"] isEqualToArray:spotify]);
         walkOthers(NO);
+        SGLyricsCacheDropPick(@"t2");
         sg_held = @"lrclib";
         __block SGLyricsResult *late = nil;
         SGLyricsFetch(@"t2", ^(SGLyricsResult *result) { late = result; });
@@ -549,7 +554,7 @@ int main(int argc, char **argv) {
         [sg_asked removeAllObjects];
         CHECK(fetch(@"c1") && [sg_asked isEqualToArray:@[@"musixmatch:c1"]]);
 
-        // A pick is not saved, and is asked whatever is saved; a file saved under another order is not read.
+        // A pick is not saved as the order's answer; a file saved under another order is not read.
         walkOthers(NO);
         offers(@"c1");
         SGLyricsChooseSource(@"c1", @"lrclib");
@@ -956,6 +961,7 @@ int main(int argc, char **argv) {
             sg_answers[@"binilyrics"] = sg_answers[@"lrclib"] = lines(YES);
             offers(track);
             SGLyricsChooseSource(track, @"lrclib");
+            SGLyricsCacheDropPick(track);   // so its source is asked, as for a local file
             walkOthers(NO);
             [sg_asked removeAllObjects];
             [sg_hung addObject:@"lrclib"];
@@ -1109,6 +1115,7 @@ int main(int argc, char **argv) {
         sg_answers[@"lrclib"] = lines(YES);
         offers(at);
         SGLyricsChooseSource(at, @"lrclib");
+        SGLyricsCacheDropPick(at);
         walkOthers(NO);
         [sg_answers removeAllObjects];
         [sg_asked removeAllObjects];
@@ -1228,14 +1235,14 @@ int main(int argc, char **argv) {
         pump(^BOOL { return page != nil; });
         CHECK(page != listed && page == fetch(@"n8"));
 
-        // A source picked for the track stands.
+        // A source picked for the track stands, asked under the track's own names.
         offers(@"n5");
         fetch(@"n5");
         SGLyricsChooseSource(@"n5", @"lrclib");
         [sg_asked removeAllObjects];
         plays(@"n5", @"a2", @"b", 200);
         settle();
-        CHECK([fetch(@"n5").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
+        CHECK([fetch(@"n5").provider isEqualToString:@"LRCLIB"] && fetch(@"n5").picked && [sg_asked isEqualToArray:@[@"lrclib:n5"]]);
 
         // Lyrics found later take the track off the ones without lyrics, also once the walk has let go of its "none".
         order(@[@"musixmatch", @"lrclib"], NO);
@@ -1302,6 +1309,207 @@ int main(int argc, char **argv) {
         [NSNotificationCenter.defaultCenter removeObserver:teller];
         sg_playing = nil;
 
+        // A pick is on disk with its lyrics. After a relaunch, which here is the pick let go in memory and the walk's
+        // answers forgotten, it is the track's again, with no source asked.
+        order(@[@"musixmatch", @"lrclib"], NO);
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"p", @"q"]);
+        void (^relaunched)(NSString *) = ^(NSString *track) {
+            SGLyricsDropChoice(track, SGLyricsChosenSource(track));
+            walkOthers(NO);
+            drain();
+            [sg_asked removeAllObjects];
+        };
+        NSURL *(^pickOf)(NSString *) = ^NSURL *(NSString *track) { return [saved URLByAppendingPathComponent:[NSString stringWithFormat:@"Picked/%@.plist", track]]; };
+        BOOL (^onDisk)(NSString *) = ^BOOL(NSString *track) { drain(); return [NSFileManager.defaultManager fileExistsAtPath:pickOf(track).path]; };
+        void (^pick)(NSString *) = ^(NSString *track) {
+            sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"p", @"q"]);
+            fetch(track);
+            offers(track);
+            SGLyricsChooseSource(track, @"lrclib");
+            relaunched(track);
+        };
+        BOOL (^isPick)(NSString *) = ^BOOL(NSString *track) {
+            SGLyricsResult *result = fetch(track);
+            return result.picked && [shownText(result.karaokeLines) isEqualToString:@"p/q"] && [SGLyricsChosenSource(track) isEqualToString:@"lrclib"];
+        };
+        // The dates a file carries once it is this many days old. The access date goes last: the others set it.
+        void (^daysOld)(NSURL *, NSString *, double) = ^(NSURL *file, NSString *key, double days) {
+            drain();
+            NSDate *then = [NSDate dateWithTimeIntervalSinceNow:-days * 24 * 3600];
+            NSMutableDictionary *plist = [NSMutableDictionary dictionaryWithContentsOfURL:file];
+            CHECK(plist);
+            if (key) plist[key] = then;
+            CHECK([plist writeToURL:file atomically:YES]);
+            if (!key) CHECK([file setResourceValue:then forKey:NSURLContentModificationDateKey error:nil]);
+            CHECK([file setResourceValue:[NSDate date] forKey:NSURLContentAccessDateKey error:nil]);
+        };
+        pick(@"p1");
+        CHECK(isPick(@"p1") && !sg_asked.count);
+        // Its source is switched off: the order's answer, and the pick waits for it to be on again.
+        order(@[@"musixmatch"], NO);
+        relaunched(@"p1");
+        CHECK([fetch(@"p1").provider isEqualToString:@"Musixmatch"] && !fetch(@"p1").picked && !SGLyricsChosenSource(@"p1"));
+        order(@[@"musixmatch", @"lrclib"], NO);
+        relaunched(@"p1");
+        CHECK(isPick(@"p1") && !sg_asked.count);
+        // A month old, it is asked for again; with no answer its lyrics stand, as the pick's.
+        relaunched(@"p1");
+        daysOld(pickOf(@"p1"), nil, 31);
+        sg_answers[@"lrclib"] = failing();
+        CHECK(isPick(@"p1") && [sg_asked containsObject:@"lrclib:p1"] && onDisk(@"p1"));
+        // The source no longer has the song: the order's answer for a week, the pick asked for again after it, and gone
+        // when it has nothing then either.
+        relaunched(@"p1");
+        sg_answers[@"lrclib"] = nil;
+        CHECK([fetch(@"p1").provider isEqualToString:@"Musixmatch"] && !fetch(@"p1").picked && !SGLyricsChosenSource(@"p1") && onDisk(@"p1"));
+        relaunched(@"p1");
+        CHECK(!fetch(@"p1").picked && ![sg_asked containsObject:@"lrclib:p1"] && onDisk(@"p1"));
+        relaunched(@"p1");
+        daysOld(pickOf(@"p1"), @"missed", 8);
+        daysOld(pickOf(@"p1"), nil, 31);
+        CHECK(!fetch(@"p1").picked && [sg_asked containsObject:@"lrclib:p1"] && !onDisk(@"p1"));
+        // Or it has the song again by then, and the pick is as good as new.
+        pick(@"p2");
+        daysOld(pickOf(@"p2"), @"missed", 8);
+        daysOld(pickOf(@"p2"), nil, 31);
+        CHECK(isPick(@"p2") && [sg_asked isEqualToArray:@[@"lrclib:p2"]]);
+        relaunched(@"p2");
+        CHECK(isPick(@"p2") && !sg_asked.count);
+        // A refusal is no answer, so the pick is asked again the next time.
+        relaunched(@"p2");
+        daysOld(pickOf(@"p2"), nil, 31);
+        sg_answers[@"lrclib"] = ^SGLyricsResult *{ SGLyricsNoteRefusal(@"lrclib"); return nil; };
+        fetch(@"p2");
+        relaunched(@"p2");
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"p", @"q"]);
+        CHECK(isPick(@"p2"));
+        // Automatic takes it off the disk, also while its source is off; so do Fetch Lyrics Again and the row's Delete.
+        SGLyricsChooseAutomatic(@"p2");
+        CHECK(!onDisk(@"p2"));
+        pick(@"p3");
+        SGLyricsChooseAutomatic(@"p3");
+        CHECK(!onDisk(@"p3") && !fetch(@"p3").picked);
+        pick(@"p4");
+        CHECK(isPick(@"p4"));
+        SGLyricsFetchAgain(@"p4");
+        CHECK(!onDisk(@"p4") && !fetch(@"p4").picked);
+        // Spotify renames the song as it plays: the source is asked under the new names, and the pick stays.
+        pick(@"p5");
+        CHECK(isPick(@"p5"));
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"r", @"s"]);
+        plays(@"p5", @"a (Live)", @"b", 200);
+        settle();
+        CHECK([shownText(fetch(@"p5").karaokeLines) isEqualToString:@"r/s"] && fetch(@"p5").picked && [sg_asked isEqualToArray:@[@"lrclib:p5"]]);
+        CHECK([shownText(sg_shown[@"p5"]) isEqualToString:@"r/s"]);
+        // Saved under the names it plays under, so it is not asked for again when it is listed under others first.
+        relaunched(@"p5");
+        CHECK([shownText(fetch(@"p5").karaokeLines) isEqualToString:@"r/s"]);
+        plays(@"p5", @"a (Live)", @"b", 200);
+        settle();
+        CHECK(fetch(@"p5").picked && !sg_asked.count);
+        SGLyricsPlaying(@"p0", nil);
+        settle();
+        // Asked under a name it is not known by, the source has nothing; under its own it is asked again at once.
+        pick(@"p6");
+        daysOld(pickOf(@"p6"), nil, 31);
+        sg_answers[@"lrclib"] = nil;
+        CHECK(!fetch(@"p6").picked);
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"r", @"s"]);
+        plays(@"p6", @"a (Live)", @"b", 200);
+        settle();
+        CHECK(fetch(@"p6").picked && [SGLyricsChosenSource(@"p6") isEqualToString:@"lrclib"]);
+        SGLyricsPlaying(@"p0", nil);
+        settle();
+        // Listed under another name and never played: that the source has nothing for it does not count against the pick.
+        pick(@"p10");
+        NSMutableDictionary *named = [NSMutableDictionary dictionaryWithContentsOfURL:pickOf(@"p10")];
+        named[@"title"] = @"another";
+        [named writeToURL:pickOf(@"p10") atomically:YES];
+        daysOld(pickOf(@"p10"), nil, 31);
+        sg_answers[@"lrclib"] = nil;
+        CHECK(!fetch(@"p10").picked);
+        drain();
+        CHECK([NSDictionary dictionaryWithContentsOfURL:pickOf(@"p10")] && ![NSDictionary dictionaryWithContentsOfURL:pickOf(@"p10")][@"missed"]);
+        // The pick's old lyrics stand while its source is out, and go when it says at last that it has none.
+        pick(@"p11");
+        daysOld(pickOf(@"p11"), nil, 31);
+        [sg_hung addObject:@"lrclib"];
+        CHECK(isPick(@"p11"));
+        sg_answers[@"lrclib"] = nil;
+        sg_out[@"lrclib"]();
+        [sg_hung removeAllObjects];
+        CHECK([fetch(@"p11").provider isEqualToString:@"Musixmatch"] && !fetch(@"p11").picked && !SGLyricsChosenSource(@"p11"));
+        CHECK([sg_shown[@"p11"] isEqualToArray:fetch(@"p11").karaokeLines]);
+        // A pick taken back while the walk reads it does not come back.
+        pick(@"p12");
+        __block SGLyricsResult *raced = nil;
+        SGLyricsCacheReadPick(@"p12", ^(NSString *source, SGLyricsResult *result, BOOL expired, BOOL missing) { CHECK(!source); });
+        SGLyricsFetch(@"p12", ^(SGLyricsResult *result) { raced = result; });
+        SGLyricsChooseAutomatic(@"p12");
+        pump(^BOOL { return raced != nil; });
+        CHECK(!raced.picked && !onDisk(@"p12"));
+        // A damaged file is no pick. The words filled into a pick's lyrics are saved with them.
+        pick(@"p7");
+        [[@"bplist" dataUsingEncoding:NSUTF8StringEncoding] writeToURL:pickOf(@"p7") atomically:YES];
+        CHECK(!fetch(@"p7").picked && !SGLyricsChosenSource(@"p7"));
+        order(@[@"netease", @"lrclib"], YES);
+        sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, @[@"I keep the gr**n lamp", @"Walk along the wall"]);
+        sg_answers[@"netease"] = saying(@"NetEase", YES, @[@"I keep the green lamp", @"Walk along the wall"]);
+        play(@"p8");
+        offers(@"p8");
+        SGLyricsChooseSource(@"p8", @"lrclib");
+        play(@"p8");
+        CHECK([shownText(fetch(@"p8").karaokeLines) isEqualToString:@"I keep the green lamp/Walk along the wall"]);
+        relaunched(@"p8");
+        [sg_asked removeAllObjects];
+        CHECK([play(@"p8") isEqualToString:@"I keep the green lamp/Walk along the wall"] && fetch(@"p8").picked && !sg_asked.count);
+        // The user's own file as the pick is read anew, never saved.
+        order(@[@"musixmatch", @"importedLRC"], NO);
+        sg_answers[@"importedLRC"] = ^SGLyricsResult *{ SGLyricsResult *own = lines(NO)(); own.own = YES; return own; };
+        fetch(@"p9");
+        offers(@"p9");
+        SGLyricsChooseSource(@"p9", @"importedLRC");
+        relaunched(@"p9");
+        CHECK(![NSDictionary dictionaryWithContentsOfURL:pickOf(@"p9")][@"lines"]);
+        CHECK(fetch(@"p9").picked && [sg_asked containsObject:@"importedLRC:p9"]);
+        sg_answers[@"importedLRC"] = nil;
+        // Musixmatch's translations are saved for the language they were asked in, "none" for a week and others for a month.
+        __block NSDictionary *byLine = nil;
+        __block BOOL old30 = NO;
+        void (^readIn)(NSString *, NSString *) = ^(NSString *track, NSString *language) {
+            __block BOOL read = NO;
+            SGLyricsCacheReadTranslations(track, language, ^(NSDictionary *found, BOOL expired) { byLine = found; old30 = expired; read = YES; });
+            pump(^BOOL { return read; });
+        };
+        SGLyricsCacheSaveTranslations(@"p5", @"de", @{@"hello": @"hallo"});
+        SGLyricsCacheSaveTranslations(@"p7", @"de", @{});
+        readIn(@"p5", @"de");
+        CHECK([byLine isEqualToDictionary:@{@"hello": @"hallo"}] && !old30);
+        readIn(@"p5", @"fr");
+        CHECK(!byLine);
+        readIn(@"p7", @"de");
+        CHECK(byLine && !byLine.count && !old30);
+        NSURL *(^translationsOf)(NSString *) = ^NSURL *(NSString *track) { return [saved URLByAppendingPathComponent:[NSString stringWithFormat:@"Translations/%@.plist", track]]; };
+        daysOld(translationsOf(@"p5"), nil, 8);
+        daysOld(translationsOf(@"p7"), nil, 8);
+        readIn(@"p7", @"de");
+        CHECK(byLine && old30);
+        readIn(@"p5", @"de");
+        CHECK(byLine.count && !old30);
+        daysOld(translationsOf(@"p5"), nil, 31);
+        readIn(@"p5", @"de");
+        CHECK(byLine.count && old30);
+        [@{@"track": @"p7", @"language": @"de", @"byLine": @{@"hello": @3}} writeToURL:translationsOf(@"p7") atomically:YES];
+        readIn(@"p7", @"de");
+        CHECK(!byLine);
+        SGLyricsFetchAgain(@"p5");
+        readIn(@"p5", @"de");
+        CHECK(!byLine);
+        // Every pick goes back to Automatic when the saved lyrics are deleted.
+        SGLyricsCacheDelete(nil);
+        SGLyricsForgetChoices();
+        CHECK(!SGLyricsChosenSource(@"p5") && !SGLyricsChosenSource(@"p9") && !onDisk(@"p5"));
+
         // The 500 read last stay: of 501 saved one after another, the first goes unless it was read since.
         for (NSUInteger i = 0; i < 500; i++) {
             SGLyricsCacheSave([NSString stringWithFormat:@"fill%lu", (unsigned long)i], @"x", lines(YES)());
@@ -1309,7 +1517,7 @@ int main(int argc, char **argv) {
         CHECK(readSaved(@"fill0"));
         SGLyricsCacheSave(@"fill500", @"x", lines(YES)());
         CHECK(readSaved(@"fill500"));
-        [NSFileManager.defaultManager removeItemAtURL:[saved URLByAppendingPathComponent:@"None"] error:nil];
+        for (NSString *apart in @[@"None", @"Picked", @"Translations"]) [NSFileManager.defaultManager removeItemAtURL:[saved URLByAppendingPathComponent:apart] error:nil];
         NSArray<NSString *> *kept = [NSFileManager.defaultManager contentsOfDirectoryAtPath:saved.path error:nil];
         CHECK(kept.count == 500 && [kept containsObject:@"fill0.plist"] && ![kept containsObject:@"fill1.plist"] && ![kept containsObject:@"c1.plist"]);
         // A local file's lyrics are not saved, nor anything that could name a path.

@@ -2,6 +2,7 @@
 // Ported from EeveeSpotify Reincarnated (GPL-3.0) and Spot-SponsorBlock-Extension.
 #import "SGSponsorBlockAPI.h"
 #import "Core/SGCore.h"
+#import "Shared/AnimatedArtwork/SGCatalogStore.h"
 #import <CommonCrypto/CommonDigest.h>
 
 @implementation SGSponsorBlockSegment
@@ -206,6 +207,53 @@ static NSString *jsonList(NSArray<NSString *> *strings) {
     return [NSString stringWithFormat:@"[\"%@\"]", [strings componentsJoinedByString:@"\",\""]];
 }
 
+// Segments are voted on and sent in all the time, but an old one is most often still right. The server is asked in
+// each launch that plays the episode, so this only bounds how long one not played online keeps them.
+static const NSTimeInterval kSavedLife = 30 * 24 * 3600;
+
+static NSString *keyFor(NSString *episodeID, NSArray<NSString *> *categories, NSArray<NSString *> *actionTypes) {
+    return [NSString stringWithFormat:@"%@|%@|%@|%@", SGSponsorBlockServerURL(), episodeID, [categories componentsJoinedByString:@","],
+            [actionTypes componentsJoinedByString:@","] ?: @""];
+}
+
+static NSString *savedKeyFor(NSString *episodeID, NSArray<NSString *> *categories) {
+    return [@"sponsorblock|" stringByAppendingString:keyFor(episodeID, categories, nil)];
+}
+
+static id plistOf(NSArray<SGSponsorBlockSegment *> *segments) {
+    NSMutableArray *plist = [NSMutableArray array];
+    for (SGSponsorBlockSegment *segment in segments) {
+        [plist addObject:@[@(segment.start), @(segment.end), segment.category, segment.actionType, segment.uuid]];
+    }
+    return plist;
+}
+
+// nil for a file that holds anything else.
+static NSArray<SGSponsorBlockSegment *> *segmentsIn(id plist) {
+    if (![plist isKindOfClass:NSArray.class]) return nil;
+    NSMutableArray<SGSponsorBlockSegment *> *segments = [NSMutableArray array];
+    for (NSArray *each in plist) {
+        if (![each isKindOfClass:NSArray.class] || each.count != 5) return nil;
+        for (NSUInteger i = 0; i < 5; i++) if (![each[i] isKindOfClass:i < 2 ? NSNumber.class : NSString.class]) return nil;
+        SGSponsorBlockSegment *segment = [SGSponsorBlockSegment new];
+        segment.start = [each[0] doubleValue];
+        segment.end = [each[1] doubleValue];
+        segment.category = each[2];
+        segment.actionType = each[3];
+        segment.uuid = each[4];
+        if (!isfinite(segment.start) || !isfinite(segment.end) || segment.start < 0 || segment.end <= segment.start) return nil;
+        [segments addObject:segment];
+    }
+    return segments;
+}
+
++ (void)savedSegmentsForEpisode:(NSString *)episodeID
+                     categories:(NSArray<NSString *> *)categories
+                     completion:(void (^)(NSArray<SGSponsorBlockSegment *> *segments))completion {
+    SGCatalogRead(savedKeyFor(episodeID, categories), kSavedLife, ^id(id value) { return segmentsIn(value); },
+                  ^(NSArray<SGSponsorBlockSegment *> *segments, BOOL found) { completion(segments ?: @[]); });
+}
+
 + (void)forgetCachedSegments {
     [segmentCache() removeAllObjects];
 }
@@ -220,8 +268,7 @@ static NSString *jsonList(NSArray<NSString *> *strings) {
     }
 
     NSString *server = SGSponsorBlockServerURL();
-    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%@|%@", server, episodeID, [categories componentsJoinedByString:@","],
-                          [actionTypes componentsJoinedByString:@","] ?: @""];
+    NSString *cacheKey = keyFor(episodeID, categories, actionTypes), *savedKey = actionTypes ? nil : savedKeyFor(episodeID, categories);
     NSArray<SGSponsorBlockSegment *> *cached = [segmentCache() objectForKey:cacheKey];
     if (cached) {
         if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(cached, nil); });
@@ -269,6 +316,7 @@ static NSString *jsonList(NSArray<NSString *> *strings) {
         NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
         if (http.statusCode == 404) {
             [segmentCache() setObject:@[] forKey:cacheKey];
+            if (savedKey) SGCatalogSave(savedKey, nil);
             if (completion) dispatch_async(dispatch_get_main_queue(), ^{ completion(@[], nil); });
             return;
         }
@@ -336,6 +384,7 @@ static NSString *jsonList(NSArray<NSString *> *strings) {
 
         NSArray<SGSponsorBlockSegment *> *immutable = [segments copy];
         [segmentCache() setObject:immutable forKey:cacheKey];
+        if (savedKey) SGCatalogSave(savedKey, immutable.count ? plistOf(immutable) : nil);
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 completion(immutable, nil);
