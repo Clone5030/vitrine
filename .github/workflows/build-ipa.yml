@@ -33,7 +33,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v5
 
@@ -53,8 +53,12 @@ jobs:
 
       - name: Install tools
         run: |
-          brew install make dpkg ldid
-          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          brew install make
+          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git@740d3716dcd98c20c000f12cdb88f1f0b2a533a4
+          # cyan brings an ldid for each kind of Mac. Homebrew's is compiled on an Intel one, OpenSSL with it, for half an hour.
+          ln -s "$(python3 -c 'import cyan; print(cyan.__path__[0])')/tools/Darwin/$(uname -m)/ldid" /usr/local/bin/ldid
+          command -v ldid
+          command -v lzma
 
       # Inputs reach the shell through the environment, never pasted into the script, so a link cannot run code.
       - name: Download IPA

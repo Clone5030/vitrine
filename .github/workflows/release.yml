@@ -32,7 +32,7 @@ jobs:
 
   build:
     if: github.repository == 'My-Name-Is-Jeff/vitrine'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     permissions:
       contents: read
     # Only the newest main is worth a Mac: they are scarce, and a job that waits too long for one fails.
@@ -57,7 +57,13 @@ jobs:
           submodules: recursive
 
       - name: Install tools
-        run: brew install make dpkg ldid
+        run: |
+          brew install make
+          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git@740d3716dcd98c20c000f12cdb88f1f0b2a533a4
+          # cyan brings an ldid for each kind of Mac. Homebrew's is compiled on an Intel one, OpenSSL with it, for half an hour.
+          ln -s "$(python3 -c 'import cyan; print(cyan.__path__[0])')/tools/Darwin/$(uname -m)/ldid" /usr/local/bin/ldid
+          command -v ldid
+          command -v lzma
 
       # The flag table is read out of Spotify's binary (make flags), so it comes from a secret
       # instead of an IPA: gzip -9c tweak/Sources/Shared/Flags/SGFlagList.m | base64 | gh secret set SG_FLAG_LIST
