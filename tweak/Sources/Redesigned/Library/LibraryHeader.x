@@ -58,10 +58,9 @@
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
-// Spotify's own inset for the header's controls: a 48pt button flush against the header's trailing edge has its
-// 24pt glyph 20pt from the screen, and the 32pt avatar inside its own 48pt box 16pt from it, which is the
-// margin Home gives the avatar.
-static const CGFloat kRowInset = 8;
+// From the header's trailing edge to the last control's 48pt box. The glass around the controls stops 2pt inside the box
+// (kGroupPad), so it ends at the page's margin of 16, as Home's does.
+static const CGFloat kRowInset = 14;
 static char kTitleKey, kRowWatchedKey, kGroupGlassKey, kFolderGroupKey;
 static char kRecentsKey, kSearchKey, kDownloadsKey, kPlusKey, kHeaderTitleKey;
 static char kRoundGlassKey;

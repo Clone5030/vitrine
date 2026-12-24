@@ -143,6 +143,16 @@ BOOL SGRHoldContent(UICollectionViewCell *cell, CGRect frame);
 BOOL SGRContentHeld(UICollectionViewCell *cell);
 void SGRReleaseContent(UICollectionViewCell *cell);
 
+// Encore's row in a cell, remembered on it. By class: a loading row, and one of the older kind, has no Encore.ListRow
+// identifier.
+UIView *SGRListRowIn(UIView *cell);
+// The room above and below what that row holds, 8 as Spotify makes it and as it stays at the accessibility text sizes. A
+// row is at least 48 of content, its buttons' height, so this is what gives a row its height; Spotify measures the rest
+// of it. YES when it changed: a cell already measured is to be measured again then.
+BOOL SGRSetRowPadding(UIView *row, CGFloat padding);
+// Whether SGRSetRowPadding set this row's.
+BOOL SGRRowPadded(UIView *row);
+
 // Fires one of Spotify's own buttons the way a tap on it would: the first control under `source`, through
 // SGRFire, and through -accessibilityActivate when that control answers its touches some other way. For a
 // control the redesign conceals and draws itself (the action row's buttons, a header's creator line).

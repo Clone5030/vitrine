@@ -12,7 +12,7 @@
 #define SGKeyAppFontFamily @"spotifyglass.font.family"
 
 typedef NS_ENUM(NSInteger, SGAppFont) {
-    SGAppFontSpotify,   // Spotify's own, untouched
+    SGAppFontSpotify,   // the default: Spotify's own, untouched, and San Francisco in the redesign
     SGAppFontSystem,    // San Francisco
     SGAppFontRounded,   // SF Rounded
     SGAppFontSerif,     // New York

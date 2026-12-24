@@ -11,14 +11,16 @@
 // The row's paint is cleared here rather than left to the Kit's repaint hook, which only hears about a
 // color when Spotify sets it and not when a reused cell already carries one.
 //
-// Spotify's type and its spacing are left alone: the row is 56pt for a title of 13pt, and a larger font of
-// the Kit's would be cut off by the box the element framework measured for it.
+// The row's text is San Francisco at 17 and 13 from where Spotify makes its fonts (Shared/Fonts/Fonts.x), so the element
+// framework measures its boxes for it. **The height** is Spotify's own measure too, with other room above and below
+// what the row holds (its buttons are 48, which is the least): 52 for a title alone, 61 with a line under it, more as
+// the text grows. At the accessibility sizes, where the text is what fills the row, the room is Spotify's.
 //
 // **The artist line, where it only repeats the album's.** The Music app shows a track's title alone on a
 // standard album, so the line goes where AlbumCredits.m finds it says nothing the header does not. It goes by
 // alpha on the Subtitle wrapper: Encore sets its inner label's alpha again later, `hidden` inside its stacks
 // crashes, and the row keeps the height Spotify measured for it. The title is moved down to the middle of the
-// row by a translation. The explicit badge is a sibling of the line, not inside it, so it is drawn again as a
+// row by a translation, and the playing song's dots before it with it. The explicit badge is a sibling of the line, not inside it, so it is drawn again as a
 // picture after the title's text, 4pt on, and the badge itself goes by alpha. After a title too long for that the
 // badge stays on the second line, and the title where it is. Right to left, all of it the other way round.
 // The row's own accessibility label still names the artists and says explicit; the picture is not an element.
@@ -44,12 +46,16 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Album.h"
 
+// Above and below what the row holds: for a title alone, with a line under it, and as in a playlist (Local Files).
+static const CGFloat kLonePadding = 2, kLinePadding = 6.5, kCoverPadding = 4;
 // Between the end of the title's text and the badge drawn after it.
 static const CGFloat kBadgeGap = 4;
+// From the end of a hairline to the page's edge, the Music app's; Local Files' end where a playlist's do.
+static const CGFloat kHairlineEnd = 20;
 // Between the number's column and the text.
 static const CGFloat kNumberGap = 12;
 
-static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
+static char kPlayingKey, kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
 static char kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
 
 static void clearSurface(UIView *view) {
@@ -57,19 +63,19 @@ static void clearSurface(UIView *view) {
     if (color && SGIsBaseSurface(color.CGColor)) view.backgroundColor = UIColor.clearColor;
 }
 
-// Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears
-// the page margin. As long as the cell is wide: the row in it takes a new width only after this pass. `inset` is the room the track number takes at the leading edge, 0 without one.
-static void applyHairline(UIView *row, UIView *cell, CGFloat inset) {
+// Under the text rather than the whole row, as the Music app draws it, one pixel thick; `end` is the room after it. As
+// long as the cell is wide: the row in it takes a new width only after this pass. `inset` is the room the track number
+// takes at the leading edge, 0 without one.
+static void applyHairline(UIView *row, UIView *cell, CGFloat inset, CGFloat end) {
     BOOL rtl = row.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
-    SGRLayoutHairline(row, &kLineKey, rtl ? SGRSideMargin : SGRSideMargin + inset,
-                      MAX(0, cell.bounds.size.width - 2 * SGRSideMargin - inset));
+    SGRLayoutHairline(row, &kLineKey, rtl ? end : SGRSideMargin + inset, MAX(0, cell.bounds.size.width - SGRSideMargin - end - inset));
 }
 
 #pragma mark - the artist line
 
 // What a row's credit change touched, and what each was before, to be put back.
 @interface SGRCreditChange : NSObject
-@property (nonatomic, weak) UIView *subtitle, *badge, *count;
+@property (nonatomic, weak) UIView *subtitle, *badge, *count, *playing;
 @property (nonatomic, weak) UILabel *title;
 @property (nonatomic) CGFloat subtitleAlpha, badgeAlpha;
 @property (nonatomic) CGAffineTransform shift;
@@ -120,6 +126,7 @@ static BOOL restoreCredit(UIView *cell) {
     // Each only where it is still this change's: a pass of Spotify's since may have put its own there.
     UILabel *title = change.title;
     if (title && CGAffineTransformEqualToTransform(title.transform, change.shift)) title.transform = CGAffineTransformIdentity;
+    if (change.playing && CGAffineTransformEqualToTransform(change.playing.transform, change.shift)) change.playing.transform = CGAffineTransformIdentity;
     if (change.subtitle.alpha == 0) change.subtitle.alpha = change.subtitleAlpha;
     if (change.badge.alpha == 0) change.badge.alpha = change.badgeAlpha;
     return YES;
@@ -184,6 +191,9 @@ static void liftTitle(SGRCreditChange *change, UIView *row, UILabel *title, BOOL
     change.title = title;
     change.shift = CGAffineTransformMakeTranslation(0, dy);
     title.transform = change.shift;
+    // The dots of the playing song stand before the title, and are there, hidden, in every row.
+    change.playing = SGRFindByIdentifier(row, @"Components.UI.PlayIndicator", &kPlayingKey);
+    change.playing.transform = change.shift;
 
     if (badge) {
         UIImageView *drawn = [[UIImageView alloc] initWithImage:pictureOf(badge)];
@@ -264,6 +274,20 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page, CGFloat inset) 
     } else if (!coming) {   // the line kept for a count to come, or the title would move twice
         liftTitle(change, row, title, own, inset);
     }
+}
+
+// Sets the room above and below what the row holds, for one line or two. YES when it changed.
+static BOOL padRow(UIView *cell, UIView *row, UIView *page) {
+    UIView *list = SGRListRowIn(cell);
+    if (!list) return NO;
+    if (SGRAlbumIsLocalFiles(page)) return SGRSetRowPadding(list, kCoverPadding);
+    // A loading row takes the height most of the page's songs will have, so the list stands still when they come.
+    if ([row.accessibilityIdentifier hasSuffix:@"RetrievalRowLoadingElementUI"]) return SGRSetRowPadding(list, hidesCredits() ? kLonePadding : kLinePadding);
+    BOOL own, coming;
+    UILabel *title = onlyLabel(titleViewOf(row, &own)), *artist = onlyLabel(subtitleViewOf(row, own));
+    BOOL lone = !SGRAlbumCountOf(page, row, &coming) && !coming && artist
+        && SGRCreditRepeatsAlbum(hidesCredits() ? objc_getAssociatedObject(page, &kArtistKey) : nil, artist.text, title.text);
+    return SGRSetRowPadding(list, lone ? kLonePadding : kLinePadding);
 }
 
 #pragma mark - the track number
@@ -399,14 +423,17 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
         mask.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
         text.layer.mask = mask;
     }
-    CGFloat width = text.bounds.size.width, cut = (width - inset) / width, fade = kNumberGap / width;
-    if (CGRectEqualToRect(mask.frame, text.bounds) && mask.startPoint.x == (rtl ? 1 : 0)) return inset;
+    // The fade stands in the empty room before the ⋯, so a line that just fits is whole.
+    CGFloat width = text.bounds.size.width, whole = (width - inset) / width, fade = kNumberGap / width;
+    // Over and under the text too: a second line's letters reach past its box (SGRLabelRoom.x).
+    CGRect shown = CGRectInset(text.bounds, 0, -SGRGrid);
+    if (CGRectEqualToRect(mask.frame, shown) && mask.startPoint.x == (rtl ? 1 : 0)) return inset;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    mask.frame = text.bounds;
+    mask.frame = shown;
     mask.startPoint = CGPointMake(rtl ? 1 : 0, 0.5);
     mask.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
-    mask.locations = @[@0, @(MAX(0, cut - fade)), @(cut)];
+    mask.locations = @[@0, @(MAX(0, whole)), @(MAX(0, whole + fade))];
     [CATransaction commit];
     return inset;
 }
@@ -443,6 +470,9 @@ static void applyRow(UIView *cell, UIView *page) {
         return;
     }
 
+    // Measured before the page knew its artist, or before a count came.
+    if (padRow(cell, row, page)) [cell invalidateIntrinsicContentSize];
+
     BOOL own;
     UIView *title = titleViewOf(row, &own);
     UIView *subtitle = subtitleViewOf(row, own);
@@ -460,7 +490,7 @@ static void applyRow(UIView *cell, UIView *page) {
         [((UICollectionViewCell *)cell).contentView layoutIfNeeded];
         inset = SGRAlbumPlaceLocalRow(row, title, subtitle);
     }
-    applyHairline(row, cell, inset);
+    applyHairline(row, cell, inset, SGRAlbumIsLocalFiles(page) ? SGRSideMargin : kHairlineEnd);
     applyCredit(cell, row, page, inset);
     noteSize(row);
 }
@@ -498,6 +528,15 @@ static BOOL isTrackContent(UIView *content) {
     return SGClassNamed(object_getClass(content), @"RetrievalListStructuredData");
 }
 
+// A row says it is 56 tall at the least, and Spotify's cell takes that over a lower measure.
+%hook _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
+- (CGSize)intrinsicContentSize {
+    CGSize size = %orig;
+    if (SGRRowPadded((UIView *)self)) size.height = UIViewNoIntrinsicMetric;
+    return size;
+}
+%end
+
 %hook _TtC12Element_List18CollectionViewCell
 - (void)layoutSubviews {
     restoreCredit((UIView *)self);
@@ -506,6 +545,17 @@ static BOOL isTrackContent(UIView *content) {
     if (!isTrackContent(cell.contentView.subviews.firstObject)) return;
     UIView *page = SGRAlbumPageOf(cell);
     if (page) applyRow(cell, page);
+}
+
+- (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    if (isTrackContent(cell.contentView.subviews.firstObject)) {
+        UIView *page = SGRAlbumPageOf(cell);
+        UIView *row = page && !SGRAlbumIsShow(page) ? SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey) : nil;
+        if (row) padRow(cell, row, page);
+        else if (page && SGRAlbumIsLocalFiles(page) && SGRListRowIn(cell)) SGRSetRowPadding(SGRListRowIn(cell), kCoverPadding);   // Import
+    }
+    return %orig;
 }
 
 - (void)prepareForReuse {
@@ -524,7 +574,7 @@ static BOOL isTrackContent(UIView *content) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
-    SGRequireClasses(@[@"_TtC12Element_List18CollectionViewCell"]);
+    SGRequireClasses(@[@"_TtC12Element_List18CollectionViewCell", @"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"]);
     SGRPassView(NSClassFromString(@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"), ^(UIView *v) { rowResized(v); });
     SGRPassView(NSClassFromString(@"_TtCC36CreativeWorkPlatform_RetrievalRowKit21RetrievalRowElementUI12SubtitleView"), ^(UIView *v) { subtitleLaidOut(v); });
 }

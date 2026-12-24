@@ -195,7 +195,8 @@ static UIFont *previewFont(NSString *nameOrFamily, BOOL family, CGFloat size) {
 }
 
 static UIFont *builtInFont(SGAppFont choice, CGFloat size) {
-    if (choice == SGAppFontSpotify) return previewFont(@"SpotifyMixUI-Regular", NO, size);
+    // The redesign's default is the system's (Fonts.x).
+    if (choice == SGAppFontSpotify && !SGRedesignedUI()) return previewFont(@"SpotifyMixUI-Regular", NO, size);
     UIFontDescriptor *system = ((__bridge_transfer UIFont *)CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, size, NULL)).fontDescriptor;
     UIFontDescriptorSystemDesign design = choice == SGAppFontRounded ? UIFontDescriptorSystemDesignRounded
         : choice == SGAppFontSerif ? UIFontDescriptorSystemDesignSerif

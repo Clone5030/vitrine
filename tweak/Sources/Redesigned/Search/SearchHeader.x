@@ -87,6 +87,17 @@ static void glassCancel(UIView *container, UIView *fill) {
     });
 }
 
+// Spotify puts Cancel's text on the field's baseline, and its smaller font takes the capsule 1 or 2pt below the field's
+// (9.1.90, 9.2.10). The two capsules share a middle here. A field of more lines keeps Cancel on its first.
+static void centerCancel(UIView *container) {
+    static char kCancelKey;
+    UIView *cancel = SGRFindByIdentifier(container, @"SearchBarSearch.CancelButton", &kCancelKey);
+    if (!cancel) return;
+    CGFloat off = CGRectGetMidY(container.bounds) - [cancel.superview convertPoint:cancel.center toView:container].y;
+    CGAffineTransform moved = fabs(off) < 4 ? CGAffineTransformMakeTranslation(0, off) : CGAffineTransformIdentity;
+    if (!CGAffineTransformEqualToTransform(cancel.transform, moved)) cancel.transform = moved;
+}
+
 // The field and Cancel of the header the container is in: glass capsules, Spotify's grey gone. Cheap to call on every pass.
 static UIView *dressField(UIView *container) {
     if (!SGBelowiOS26() || !container || container.bounds.size.width < 1) return nil;
@@ -1473,7 +1484,10 @@ static void recordInputSlotWrite(SGRLegacySearchDock *dock, UITextView *text, CG
 %ctor {
     if (!SGRedesignedUI()) return;
     if (!SGHidden(SGRKeyBottomSearch)) {
-        if (!SGBelowiOS26()) return;
+        if (!SGBelowiOS26()) {
+            SGRPassView(NSClassFromString(@"_TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer"), ^(UIView *v) { centerCancel(v); });
+            return;
+        }
         // Spotify builds the field's content again once the page is up; the passes after it dress what it built.
         SGRPassControllersNamed(@[@"_TtC18Search_FeatureImpl20HeaderViewController"], ^(UIViewController *c) { dressDefaultHeader(c.viewIfLoaded); });
         Class container = NSClassFromString(@"_TtC13Search_ECMKitP33_4AAD529A9116A2BD7185A1FC1B0C084527MultilineSearchBarContainer");

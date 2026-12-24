@@ -1428,7 +1428,8 @@ Redesigned:
                   there and the row carries the Kit's stand-ins, which draw their glyph and fire them. Each track's number
                   stands at its leading edge in a column as wide as "88" (the row's place in its section, the cell's index
                   path, as Spotify's element model is Swift, counted from the last "Disc N" heading above it; a switch on the Albums page), its row's text and hairline
-                  after it. The playing row's title and play indicator take the cover's colour in place of the
+                  after it. A row with a title alone is 52 high, about 61 with an artist under it, and a playlist's 56 with its
+                  48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
                   accent (SGRTintPlayingRow, the playlist page's rows too). With the Albums page's CD cover switch on (off until
                   switched on) the cover is the square one whatever Full bleed covers says, and a disc drawn by the mod with
                   the same picture on it (Kit/SGRDiscView.h) slides out once from behind it, the two centered together;
@@ -2399,11 +2400,11 @@ Glass, Regular or Clear (`spotifyglass.redesign.glassStyle`, 0 Regular, 1 Clear)
 accent color) and Glass reacts to touch (`spotifyglass.redesign.glassTouch`, sets `UIGlassEffect.interactive`, which reacts only where the glass view itself takes touches: the SponsorBlock toast, the capsule that confirms an album added to the queue (`SGAlbumQueueNotice`) and the three tiles at the top of Spotify's settings (`SettingsTiles.x`); every other pane has `userInteractionEnabled` off); all default off or Regular.
 `Redesigned/Kit/SGRGlassLook.x` reads them once at launch, so a change shows after a restart, and passes them to
 `SGGlassSetLook` (`Core/SGGlass.h`), which `SGGlassEffect()` applies. Glass made outside `SGGlassEffect()` ignores them (the Search category cards, one pane of the welcome tour), and so does the tab bar, whose glass UIKit draws and whose color is set on the Tab bar page. Then comes the Font, under either look and on any
-iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's), San Francisco, SF
+iOS, below 26 too, a page of its own with each choice drawn in itself: Default (Spotify's, and in the redesign San Francisco, the font of its own text), San Francisco, SF
 Rounded, New York and SF Mono; More fonts, the families iOS carries of a fixed few (Avenir Next to American
 Typewriter), each weight taken as the family's nearest face; and Your fonts, the files of one family (.ttf, .otf, .ttc or .otc, picked
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font,
-each weight taken as the nearest face in those files, Spotify's font coming back when the files are gone. The faces are made
+each weight taken as the nearest face in those files, the default coming back when the files are gone. In the redesign the text of a row, 16 in Spotify's font, comes at Apple's 17 under any choice, and a one-line label that Spotify squeezes to the height of the badge beside it draws past its box (`Kit/SGRLabelRoom.x`). The faces are made
 from the files and never by name, since a file can carry a name of Spotify's (its old Circular), a name iOS has, or none.
 A file with a name of Spotify's is not registered with iOS: Spotify registers its own later and ends the app when the name is taken.
 `harness/fonts/check.sh` runs the hooks on such files. Swiping the row deletes the family. An import from before families (one file under

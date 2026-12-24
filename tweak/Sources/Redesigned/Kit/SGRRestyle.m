@@ -563,6 +563,42 @@ void SGRReleaseContent(UICollectionViewCell *cell) {
     cell.contentView.frame = cell.bounds;
 }
 
+// The row pins its one content view to its edges with four constraints of its own (9.1.90 and 9.2.10, read off a row in
+// the simulator).
+static char kEdgesKey;
+static const CGFloat kSpotifyRowPadding = 8;
+
+UIView *SGRListRowIn(UIView *cell) {
+    static char kListRowKey;
+    return SGFindRemembered(cell, &kListRowKey, ^BOOL(UIView *v) { return SGClassEndsWith(v.class, @"Encore7ListRow"); });
+}
+
+BOOL SGRRowPadded(UIView *row) {
+    return objc_getAssociatedObject(row, &kEdgesKey) != nil;
+}
+
+BOOL SGRSetRowPadding(UIView *row, CGFloat padding) {
+    if (UIContentSizeCategoryIsAccessibilityCategory(row.traitCollection.preferredContentSizeCategory)) padding = kSpotifyRowPadding;
+    NSArray<NSLayoutConstraint *> *edges = objc_getAssociatedObject(row, &kEdgesKey);
+    if (edges.count != 2 || !edges[0].active || !edges[1].active) {
+        edges = [row.constraints filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSLayoutConstraint *c, NSDictionary *bindings) {
+            return c.firstAttribute == c.secondAttribute && c.relation == NSLayoutRelationEqual && c.constant != 0 && (c.firstItem == row || c.secondItem == row)
+                && (c.firstAttribute == NSLayoutAttributeTop || c.firstAttribute == NSLayoutAttributeBottom);
+        }]];
+        if (edges.count != 2) return NO;
+        objc_setAssociatedObject(row, &kEdgesKey, edges, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [row invalidateIntrinsicContentSize];
+    }
+    BOOL changed = NO;
+    for (NSLayoutConstraint *edge in edges) {
+        CGFloat constant = copysign(padding, edge.constant);
+        if (edge.constant == constant) continue;
+        edge.constant = constant;
+        changed = YES;
+    }
+    return changed;
+}
+
 // The way a tap on Spotify's own button would fire it: the first control under it, through the actions
 // it registered, and through accessibility for an Encore control that reads its touches from a gesture
 // recognizer instead -- which is every one of Spotify's own Swift controls. A plain view with a tap on it (the artist's

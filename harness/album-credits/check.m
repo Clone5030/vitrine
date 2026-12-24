@@ -22,6 +22,7 @@ int main(void) {
         check(SGRCreditRepeatsAlbum(@"The Weeknd", @"The Weeknd", @"Cry For Me"), YES, @"the album's artist again");
         check(SGRCreditRepeatsAlbum(@"The Weeknd", @"the  weeknd ", @"Cry For Me"), YES, @"case and white space");
         NSString *composed = @"Beyoncé", *decomposed = @"Beyoncé";
+        check(SGRCreditRepeatsAlbum(@"The Weeknd", @"\u2068The Weeknd\u2069", @"Cry For Me"), YES, @"right to left, each name between direction marks");
         check(SGRCreditRepeatsAlbum(composed, decomposed, @"Halo"), YES, @"composed and decomposed é");
         check(SGRCreditRepeatsAlbum(@"Beyoncé", @"Beyonce", @"Halo"), NO, @"accents are not stripped");
         check(SGRCreditRepeatsAlbum(@"A • B • C", @"A, B, C", @"Song"), YES, @"three co-artists, • against ,");

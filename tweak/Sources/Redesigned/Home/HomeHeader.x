@@ -1402,6 +1402,8 @@ static void layoutHeader(UIViewController *page) {
     // clock. Its own margin is kept, and put back when the device opens upright.
     static char kMarginKey;
     CGFloat side = SGRSideways(header) ? 0 : SGRSideInsets(header).right;
+    // The pill reaches past the avatar in it, and it is the pill that ends at the page's margin.
+    if (face && SGRHomeLook()) side += kPillPad;
     NSNumber *own = objc_getAssociatedObject(stack, &kMarginKey);
     if (side > 0 && !own) {
         own = @(stack.directionalLayoutMargins.leading);

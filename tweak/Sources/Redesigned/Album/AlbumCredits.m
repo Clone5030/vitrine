@@ -9,8 +9,12 @@
 
 // Canonical composition, lower case, and any run of white space as one space: what two spellings of the same
 // credit can differ by. Accents stay, and names are never split at "&", "/" or " x ".
+// Spotify puts each name of a row between marks that isolate its direction when the app runs right to left.
 static NSString *normalised(NSString *text) {
-    NSString *folded = text.precomposedStringWithCanonicalMapping.lowercaseString;
+    static NSCharacterSet *marks;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ marks = [NSCharacterSet characterSetWithCharactersInString:@"\u200e\u200f\u2066\u2067\u2068\u2069"]; });
+    NSString *folded = [[text componentsSeparatedByCharactersInSet:marks] componentsJoinedByString:@""].precomposedStringWithCanonicalMapping.lowercaseString;
     NSMutableArray<NSString *> *words = [NSMutableArray array];
     for (NSString *word in [folded componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
         if (word.length) [words addObject:word];

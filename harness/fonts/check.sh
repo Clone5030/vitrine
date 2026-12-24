@@ -22,9 +22,10 @@ MAC=/System/Library/Fonts/Supplemental
 result=0
 build/check || result=1
 # launch <family> <regular face> <bold face> <files> [digits]
+set_redesign=
 launch() {
-    echo "$1 ($2)"
-    CFFIXED_USER_HOME=$HOME_DIR build/check "$2" "$3" -spotifyglass.font 5 -spotifyglass.font.files "$4" -spotifyglass.font.name "$1" ${5:-} 2> build/log || { cat build/log; result=1; }
+    echo "$1 ($2)${set_redesign:+ in the redesign}"
+    CFFIXED_USER_HOME=$HOME_DIR build/check "$2" "$3" ${set_redesign:+-spotifyglass.redesign YES} -spotifyglass.font 5 -spotifyglass.font.files "$4" -spotifyglass.font.name "$1" ${5:-} 2> build/log || { cat build/log; result=1; }
 }
 # family <family> <PostScript name before the style>: two files, regular and bold
 family() {
@@ -50,4 +51,14 @@ launch nameless any any '("nameless.ttf")'
 # The Mac's own Skia: one variable file.
 cp "$MAC/Skia.ttf" "$FONTS/"
 launch Skia Skia-Regular Skia-Regular_Bold '("Skia.ttf")'
+# No font chosen: the redesign's Default is the system's with rows at Apple's body size, the native look keeps Spotify's own.
+for size in L AccessibilityM; do
+    echo "default, redesigned, $size"
+    CFFIXED_USER_HOME=$HOME_DIR build/check default redesigned -spotifyglass.redesign YES -size UICTContentSizeCategory$size 2> build/log || { cat build/log; result=1; }
+done
+echo "default, native"
+CFFIXED_USER_HOME=$HOME_DIR build/check default native -spotifyglass.redesign NO -size UICTContentSizeCategoryL 2> build/log || { cat build/log; result=1; }
+# The imported font wins in the redesign too.
+set_redesign=1
+launch "Test Sans" TestSans-Regular TestSans-Bold '("TestSans.ttf", "TestSans-Bold.ttf")'
 exit $result

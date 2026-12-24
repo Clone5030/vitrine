@@ -7,8 +7,9 @@
 // is cleared here rather than left to the Kit's repaint hook, which only hears about a color when Spotify
 // sets it and not when a reused cell already carries one.
 //
-// Spotify's type and its spacing are left alone: the row is 64pt for a title of 18pt, and a larger font of
-// the Kit's would be cut off by the box the element framework measured for it.
+// The row's text is San Francisco at 17 and 13 from where Spotify makes its fonts (Shared/Fonts/Fonts.x), so the element
+// framework measures its boxes for it. The room around the 48pt cover is 4 above and below in place of 8, set before
+// Spotify measures the cell: a row of 56.
 //
 // The playlist action row keeps its measured height below iOS 26 so its glass chips can draw and respond
 // to taps. On iOS 26 and later it collapses, with the actions available from the playlist's ⋯ menu, unless Glass
@@ -27,6 +28,8 @@
 // Under the text rather than the whole row, as the Music app draws it, one pixel thick; the trailing end clears the
 // page margin.
 static const CGFloat kHairlineGap = 12;
+
+static const CGFloat kRowPadding = 4;
 
 static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kSubtitleKey, kLineKey;
 // Whether the action row closes up, as of launch.
@@ -121,6 +124,8 @@ static BOOL applyRow(UIView *cell) {
 }
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
+    UIView *row = SGRListRowIn((UIView *)self);
+    if (row) SGRSetRowPadding(row, kRowPadding);
     UICollectionViewLayoutAttributes *result = %orig;
     // A track row, remembered on its cell, is not searched for the action row.
     if (!sCollapsesActions || rowIn((UIView *)self) || !SGRPlaylistCurationIn((UIView *)self)) return result;

@@ -1,7 +1,9 @@
 // check <regular face> <bold face> and the launch's settings: asks for Spotify's font and the system's with the hooks of Fonts.x in, and
-// exits 1 when one does not come back from the imported files ("any": whatever the face is called). Without arguments: which face of a family stands for a weight.
+// exits 1 when one does not come back from the imported files ("any": whatever the face is called). "default <native|redesigned>": the font no
+// one chose. Without arguments: which face of a family stands for a weight.
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import "Shared/Fonts/Fonts.h"
 
 static int failed;
@@ -11,6 +13,26 @@ static void expect(NSString *what, UIFont *font, NSString *face, CGFloat size) {
     BOOL ok = ([face isEqualToString:@"any"] || [font.fontName isEqualToString:face]) && [file.path containsString:@"/Vitrine/Font/"] && (!size || fabs(font.pointSize - size) < 0.01);
     if (!ok) failed = 1;
     printf("  %s %s: %s %.1f from %s\n", ok ? "ok    " : "FAILED", what.UTF8String, font.fontName.UTF8String, font.pointSize, file.lastPathComponent.UTF8String);
+}
+
+// The text size a launch has, which the row sizes are read by; a command line has no application of its own.
+@interface SGCheckApp : NSObject
+@end
+@implementation SGCheckApp
+- (UIContentSizeCategory)preferredContentSizeCategory { return [NSUserDefaults.standardUserDefaults stringForKey:@"size"]; }
+@end
+
+static id checkApp(id self, SEL _cmd) {
+    static SGCheckApp *app;
+    return app ?: (app = [SGCheckApp new]);
+}
+
+static void sized(NSString *what, CGFloat asked, UIFontWeight weight, CGFloat size) {
+    UIFont *font = [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithFontAttributes:@{UIFontDescriptorNameAttribute: @"SpotifyMixUI-Regular",
+        UIFontDescriptorTraitsAttribute: @{UIFontWeightTrait: @(weight)}}] size:asked];
+    BOOL ok = [font.familyName isEqualToString:[UIFont systemFontOfSize:12].familyName] && fabs(font.pointSize - size) < 0.01;
+    if (!ok) failed = 1;
+    printf("  %s %s: %s %.1f\n", ok ? "ok    " : "FAILED", what.UTF8String, font.fontName.UTF8String, font.pointSize);
 }
 
 static void nearest(NSString *family, NSArray<NSString *> *only, UIFontWeight weight, NSString *face) {
@@ -36,6 +58,21 @@ int main(void) {
             return failed;
         }
         NSString *regular = args[1], *bold = args[2];
+        if ([regular isEqualToString:@"default"]) {
+            method_setImplementation(class_getClassMethod(UIApplication.class, @selector(sharedApplication)), (IMP)checkApp);
+            if ([bold isEqualToString:@"native"]) {
+                UIFont *font = [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithName:@"SpotifyMixUI-Regular" size:16] size:16];
+                BOOL ok = ![font.familyName isEqualToString:[UIFont systemFontOfSize:12].familyName] && font.pointSize == 16;
+                if (!ok) failed = 1;
+                printf("  %s left to Spotify: %s %.1f\n", ok ? "ok    " : "FAILED", font.fontName.UTF8String, font.pointSize);
+                return failed;
+            }
+            BOOL big = [[UIApplication.sharedApplication preferredContentSizeCategory] isEqualToString:UIContentSizeCategoryAccessibilityMedium];
+            sized(@"a row's title", big ? 26 : 16, UIFontWeightRegular, big ? 28 : 17);
+            sized(@"a row's second line", big ? 23 : 13, UIFontWeightRegular, big ? 23 : 13);
+            sized(@"a heading of the row's size", big ? 26 : 16, UIFontWeightBold, big ? 26 : 16);
+            return failed;
+        }
         // As Spotify's code asks: by the font's name, and by the family's with a weight.
         expect(@"by name", [UIFont fontWithName:@"SpotifyMixUI-Regular" size:17], regular, 0);
         expect(@"by name, bold", [UIFont fontWithName:@"SpotifyMixUI-Bold" size:17], bold, 0);

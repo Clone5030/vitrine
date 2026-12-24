@@ -27,7 +27,7 @@ BOOL SGRFullBleedCovers(void) {
 }
 
 // The text kSide in from the edges; Play kPlayWidth wide, the Music app's, where the row has the room; the gaps between.
-static const CGFloat kSide = 20, kPlayWidth = 160, kArtistSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
+static const CGFloat kSide = 20, kPlayWidth = 160, kArtistSpacing = 24, kRowAbove = 16, kAboutAbove = 14;
 // The songs under the header are in a column this wide in the middle of an iPad's page (upright and sideways, 9.2.10).
 const CGFloat SGRHeaderColumn = 672;
 // From the page's own view under the row to the description, and how far that view reaches into the margin under the
@@ -37,7 +37,7 @@ static CGFloat sideOf(CGFloat width) {
     return kSide + MAX(0, round((width - SGRHeaderColumn) / 2));
 }
 // The artist row's round play, and the size of the symbols in it and in the "i".
-static const CGFloat kRoundPlay = 56, kRoundPlayGlyph = 24, kInfoGlyph = 20;
+static const CGFloat kRoundPlay = 72, kRoundPlayGlyph = 30, kInfoGlyph = 20;
 
 // Its font and color come from -sgr_applyTextStyle.
 static UILabel *infoLabel(UIView *parent, NSInteger lines, NSTextAlignment alignment) {
