@@ -1352,7 +1352,11 @@ Redesigned:
                   chips are glass as the Library's are (LibraryHeader.x takes both rows). The search in the Library, the podcast
                   "Find in this show" page and "Find on this page" have their field and Cancel on glass the same way.
                   From iOS 26 the filter chips get the glass in place of Spotify's flat blur (SearchFilterGlass.x).
-                  There Cancel's glass also ends at the page's margin and in the middle of the field (SearchHeader.x). The results'
+                  There Cancel's glass also ends at the page's margin and in the middle of the field (SearchHeader.x). With the
+                  search field in the tab bar, a dock takes Spotify's field and Cancel in and draws the only glass: it clears
+                  the field's own (on 9.2.10 the field is a glass view, on 9.1.90 it holds a pane) and hides Cancel through
+                  alpha, since glass under a layer brought back from opacity 0 is not drawn again. The Library's and the
+                  playlist's dock (Kit/SGRSearchDock.m) hides the field's glass the same way. The results'
                   section headings have the 22 pt of the other pages, and "More releases" the page's margin (SearchResults.x).
                   The results page takes the color of its top result (SearchResultColor.x): a wash 480pt tall, the color the
                   first row's cover gives on Home's palette call, fading to clear at the top of the results list, crossfading

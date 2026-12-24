@@ -96,6 +96,8 @@ static void reconcileLocalDock(void) {
     UIColor *_nativeClearTint;
     CGAffineTransform _nativeClearTransform;
     UITextFieldViewMode _originLeftMode, _originClearMode;
+    __weak UIView *_nativeGlass;
+    CGFloat _nativeGlassAlpha;
 }
 
 + (instancetype)showField:(UITextField *)field close:(void (^)(void))close {
@@ -134,6 +136,15 @@ static void reconcileLocalDock(void) {
         field.leftView = icon;
         field.leftViewMode = UITextFieldViewModeAlways;
         dock->_addedMagnifier = YES;
+    }
+    // From iOS 26 the Library's field holds a glass pane of Spotify's (LiquidGlass.SearchBarView), which showed as a
+    // second, smaller capsule on the dock's.
+    for (UIView *child in field.subviews) {
+        if (![child isKindOfClass:UIVisualEffectView.class]) continue;
+        dock->_nativeGlass = child;
+        dock->_nativeGlassAlpha = child.alpha;
+        [UIView performWithoutAnimation:^{ child.alpha = 0; }];
+        break;
     }
     NSMutableArray *constraints = [NSMutableArray new];
     for (UIView *ancestor = parent; ancestor; ancestor = ancestor.superview) {
@@ -510,6 +521,7 @@ static void stylePane(UIView *host, const void *paneKey, const void *dimKey) {
         [_capsule addSubview:fieldSnapshot];
     }
     field.alpha = _originAlpha;
+    _nativeGlass.alpha = _nativeGlassAlpha;
     [self restoreNativeClear];
     [field removeTarget:self action:@selector(searchTextChanged:) forControlEvents:UIControlEventEditingChanged];
     _field = nil;

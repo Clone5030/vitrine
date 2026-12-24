@@ -162,8 +162,8 @@ static const CGFloat kDockHeight = 48, kDockGap = 8, kDockMargin = 8;
 @property(nonatomic) BOOL keyboardParked;
 @property(nonatomic) CGRect parkedSlot;
 @property(nonatomic) BOOL tabSuspended;
-@property(nonatomic, weak) UIView *parkedNativeCancel;
-@property(nonatomic) float parkedNativeCancelOpacity;
+@property(nonatomic, weak) UIView *hiddenCancel;
+@property(nonatomic) CGFloat hiddenCancelAlpha;
 @property(nonatomic, weak) UIView *filterRow;
 @property(nonatomic) CGAffineTransform filterTransform;
 @property(nonatomic, weak) UIScrollView *list;
@@ -851,7 +851,9 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     UIView *row = self.nativeRow;
-    if (!row || self.layingOut) return;
+    // After undockSearch has given Spotify its Cancel and glass back, a late
+    // pass must not hide them again.
+    if (!row || self.layingOut || sg_dock != self) return;
     if (row.superview != self) {
         __weak SGRLegacySearchDock *weakDock = self;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -902,10 +904,13 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
     }
     sgr_searchFieldFill = fill;
     fill.backgroundColor = UIColor.clearColor;
-    // On iOS 26 Spotify puts a glass field inside a glass container.
-    // Keep both content views and use the traveling capsule for the material.
+    // From iOS 26 the field has glass of Spotify's: 9.2.10 makes it a glass
+    // view inside a glass container, 9.1.90 puts a pane in it.
+    // Keep the views and use the traveling capsule for the material.
     if (!SGBelowiOS26()) {
-        for (UIView *part = fill; part && part != row; part = part.superview) {
+        NSMutableArray<UIView *> *parts = [fill.subviews mutableCopy];
+        for (UIView *part = fill; part && part != row; part = part.superview) [parts addObject:part];
+        for (UIView *part in parts) {
             if (![part isKindOfClass:UIVisualEffectView.class]) continue;
             UIVisualEffectView *pane = (UIVisualEffectView *)part;
             if (!pane.effect) continue;
@@ -949,22 +954,16 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
     if (!SGRLegacySearchTransitionOwnsPill(self.fieldBacking))
         dockMaterial(self.fieldBacking, &kDockFieldKey, &kDockFieldDim, &kDockFieldFilm);
     dockMaterial(self.cancelBacking, &kDockCancelKey, &kDockCancelDim, &kDockCancelFilm);
-    if (self.parkedNativeCancel != cancel && self.parkedNativeCancel) {
-        self.parkedNativeCancel.layer.opacity = self.parkedNativeCancelOpacity;
-        self.parkedNativeCancel = nil;
+    // Leave the actual Cancel control and its target/action alive. The X
+    // replaces all it draws: its label, and from iOS 26 a glass capsule
+    // wider than the X. Through alpha: glass that was under a layer at
+    // opacity 0 is not drawn again when the layer's opacity comes back.
+    if (self.hiddenCancel != cancel) {
+        self.hiddenCancel.alpha = self.hiddenCancelAlpha;
+        self.hiddenCancel = cancel;
+        self.hiddenCancelAlpha = cancel.alpha;
     }
-    if (self.keyboardParked && !self.parkedNativeCancel) {
-        self.parkedNativeCancel = cancel;
-        self.parkedNativeCancelOpacity = cancel.layer.opacity;
-    }
-    if (self.keyboardParked) cancel.layer.opacity = 0;
-    else if (self.parkedNativeCancel) {
-        cancel.layer.opacity = self.parkedNativeCancelOpacity;
-        self.parkedNativeCancel = nil;
-    }
-    // Leave the actual Cancel control and its target/action alive. Only its
-    // label is replaced visually with the X.
-    SGForEachView(cancel, ^(UIView *v) { if ([v isKindOfClass:UILabel.class]) v.alpha = 0; });
+    if (cancel.alpha != 0) [UIView performWithoutAnimation:^{ cancel.alpha = 0; }];
     UIControl *clear = (UIControl *)namedIn(row, @"SearchBarSearch.ClearButton");
     if (self.nativeClear != clear) {
         for (UIView *part in self.nativeClear.subviews) part.layer.opacity = 1;
@@ -1082,7 +1081,7 @@ static void undockSearch(UIViewController *header, BOOL animate) {
     for (UIVisualEffectView *pane in dock.nativeEffects.keyEnumerator) {
         if (!pane.effect) pane.effect = [dock.nativeEffects objectForKey:pane];
     }
-    if (dock.parkedNativeCancel) dock.parkedNativeCancel.layer.opacity = dock.parkedNativeCancelOpacity;
+    dock.hiddenCancel.alpha = dock.hiddenCancelAlpha;
     UIView *row = dock.nativeRow;
     row.alpha = dock.originalAlpha;
     if (SGRLegacySearchTransitionOwnsPill(dock.fieldBacking)) restoreBrowsePill(animate);
@@ -1108,7 +1107,6 @@ static void undockSearch(UIViewController *header, BOOL animate) {
         UIView *fill = fieldFill(row), *cancel = namedIn(row, @"SearchBarSearch.CancelButton");
         if (fill) ((UIView *)objc_getAssociatedObject(fill, &kFieldGlassKey)).hidden = NO;
         if (cancel) ((UIView *)objc_getAssociatedObject(cancel, &kCancelGlassKey)).hidden = NO;
-        if (cancel) SGForEachView(cancel, ^(UIView *v) { if ([v isKindOfClass:UILabel.class]) v.alpha = 1; });
         [parent setNeedsLayout];
     }
     [dock removeFromSuperview];
