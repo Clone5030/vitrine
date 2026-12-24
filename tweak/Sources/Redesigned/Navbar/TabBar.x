@@ -29,12 +29,14 @@
 #import "Shared/Navigation/StockTabs.h"
 #import <objc/message.h>
 
+static __weak UIView *sg_stockBar;
+
 static inline BOOL SGRIsNavbarCompact(void) {
     return SGHidden(SGRKeyNavbarCompact);
 }
 
 static inline BOOL SGRIsMinimizedCircleCompact(void) {
-    return SGRIsNavbarCompact() || SGHidden(SGRKeyBarCompact);
+    return SGRIsNavbarCompact() || SGRIsBarCompact(sg_stockBar.window);
 }
 
 static inline BOOL SGRIsBarAutoSplit(void) {
@@ -44,7 +46,6 @@ static inline BOOL SGRIsBarAutoSplit(void) {
 static char kBarKey, kApartBarKey, kHostKey, kFadeKey, kSearchPillKey, kTabNameKey, kPlatterSubKey, kPlatterTouchedKey;
 // On a UITabBarItem: the names of the Encore icons its image and selectedImage were drawn from (see fillBar).
 static char kGlyphNamesKey, kAppleIconsKey, kOwnIconKey, kModeTagKey, kActiveTintKey;
-static __weak UIView *sg_stockBar;
 // The glass row and inline slot in the window as the now playing card was last told of them (syncBar), CGRectNull for none.
 static CGRect sg_glassRow = {{INFINITY, INFINITY}, {0, 0}};
 static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};

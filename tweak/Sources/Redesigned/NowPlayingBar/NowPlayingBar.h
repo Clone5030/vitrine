@@ -1,5 +1,5 @@
-// The redesign's now playing bar: the glass card it becomes (NowPlayingBar.x), Spotify's device button
-// on that card hidden on request (BarConnect.x), glass behind the bar's and the tab bar's stand-ins while
+// The redesign's now playing bar: the glass card it becomes (NowPlayingBar.x), Spotify's device and
+// Like buttons on that card hidden as their switches say (BarConnect.x), glass behind the bar's and the tab bar's stand-ins while
 // the player opens and closes (BarTransition.x), and the bar's rows in Mod Settings
 // (NowPlayingBarSettings.m). The redesign keeps its own copy of the hide switch and its own key; the
 // native look's lives in Native/NowPlayingBar/.
@@ -12,15 +12,31 @@
 // default the row has the cover, the title and play alone, as the Music app's. Read each time the card goes
 // into the row, so a change shows the next time the bar minimizes.
 #define SGRKeyBarInlineConnect @"spotifyglass.redesign.nowPlayingBar.inlineConnect"
-// 48 pt card height with 32 pt rounded-square artwork, matching the compact proportions of the Music app.
+// Whether the bar has the Music app's proportions unless told otherwise: slim, with a rounded square cover, and Next in
+// place of the Like button. On an iPhone, and on an iPhone Duo while it is closed; an iPad and an open Duo have room for
+// the larger bar, and so does Reset all settings. `window` is the one the bar is in; nil gives the last answer.
+BOOL SGRBarSlim(UIWindow *window);
+// 48 pt card height with 32 pt artwork; on by default where the bar is slim, but not at the accessibility text sizes,
+// where Spotify's card grows and this one would not.
 #define SGRKeyBarCompact @"spotifyglass.redesign.nowPlayingBar.compact"
+BOOL SGRBarCompactByDefault(UIWindow *window);
+BOOL SGRIsBarCompact(UIWindow *window);
 // Playback progress line along the bottom edge of the mini player (on by default, SGEnabled).
 #define SGRKeyBarProgress @"spotifyglass.redesign.nowPlayingBar.progress"
 BOOL SGRIsBarProgressEnabled(void);
-// Next track button on the mini player next to play/pause (off by default, SGHidden).
+// Next track button on the mini player next to play/pause (on by default where the bar is slim).
 #define SGRKeyBarNextButton @"spotifyglass.redesign.nowPlayingBar.nextButton"
-BOOL SGRIsBarNextButtonEnabled(void);
-// The artwork shape on the now playing card: rounded square (Apple Music) or circle (upstream).
+// Spotify's Like button on the full card (hidden by default where the bar is slim). Its own flag, which the native
+// look's row forces off, takes the button away in both looks.
+#define SGRHideBarLike @"spotifyglass.redesign.nowPlayingBar.hideLike"
+#define SGRBarLikeFlag @"ios-feature-nowplayingbar.add_button"
+// BarConnect.x: hides the device button and, on the tab bar's own card, the Like button as the switches say, and shows again what it hid.
+void SGRBarHideButtons(UIView *bar);
+BOOL SGRBarHidesButton(UIView *item);   // whether it hid `item`, a view in the buttons' row
+// `row`, the bar's buttons, is looked at again on each layout: Spotify adds the Like button after the bar's last pass.
+void SGRBarWatchButtons(UIStackView *row, UIView *bar);
+// The artwork shape on the now playing card: rounded square, as the Music app's and the default where the bar is
+// slim, or circle.
 typedef NS_ENUM(NSInteger, SGRBarArtworkShape) {
     SGRBarArtworkShapeRoundedSquare = 0,
     SGRBarArtworkShapeCircle = 1,
@@ -48,7 +64,7 @@ CGRect SGRNowPlayingRowIn(UIView *host);
 UIView *SGRNowPlayingBarGlassPane(void);
 // Whether the player now opens from, or closes into, the minimized glass bar as it stands (SGRTabBarKeepsMinimized).
 BOOL SGRPlayerMeetsMinimizedBar(void);
-// The round artwork on that card in `host`'s coordinates; CGRectNull when none was found.
+// The artwork on that card in `host`'s coordinates; CGRectNull when none was found.
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host);
 // That artwork's own view, which cuts what is in it to the cover's shape; nil when none was found.
 UIView *SGRNowPlayingArtworkView(void);

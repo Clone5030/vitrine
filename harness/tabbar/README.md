@@ -115,8 +115,8 @@ com.apple.Accessibility ReduceMotionEnabled` in the simulator) the bar and the c
 `jam` plays a Jam: a strip under the class name of Spotify's (a SwiftUI hosting view of
 `Jam_AttachmentsImpl.JamHatElement`, 44 pt) over the card, both in a view painted the album color too,
 the bar 44 pt taller, and the strip gone again at 3.5 s. The log then lists the bar's glass panes. The
-card's glass should be the track card's (386x56), the strip's pane 36 pt above it with a 4 pt gap, and
-once the Jam is over the card's glass should still be 386x56 and the strip's pane should have no effect.
+card's glass should be the track card's (386x56, or 48 pt high with the compact bar, a phone's default), the strip's
+pane 36 pt above it with a 4 pt gap, and once the Jam is over the card's glass should still be as high and the strip's pane should have no effect.
 Before the fix the card's glass was the painted view around both, cut to 80 pt, over the strip and
 the top 36 pt of the track. How Spotify really nests the strip is not known; this is one way the spec's description
 allows.

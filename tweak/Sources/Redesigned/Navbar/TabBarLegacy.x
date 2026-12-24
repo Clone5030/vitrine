@@ -53,13 +53,14 @@ static const CGFloat kNavCircleSide = 48;   // fallback size for an apart circle
 static const CGFloat kBottomSearchSide = 48, kBottomSearchMargin = 20;
 static const CGFloat kNavCompactCircleSide = 62; // native compact platter: 54pt rest / 70pt pressed
 
+static __weak UIView *sg_stockBar;
+
 static inline BOOL SGRIsMinimizedCircleCompact(void) {
-    return SGHidden(SGRKeyNavbarCompact) || SGHidden(SGRKeyBarCompact);
+    return SGHidden(SGRKeyNavbarCompact) || SGRIsBarCompact(sg_stockBar.window);
 }
 static const CGFloat kNavItemWidth = 90;    // fixed, so the capsule hugs its items instead of stretching them
 static const CGFloat kSelPillInset = 4;     // a slightly taller bubble with more tab title headroom
 static const CGFloat kLensOverhang = 4;     // the held bubble stands a little taller above and below the capsule
-static __weak UIView *sg_stockBar;
 static NSUInteger sg_searchTabCount;
 // See "compact". The circles' frames in the host's coordinates, the trailing one empty when no tab is set apart.
 static BOOL sg_minimized, sg_searchMode;

@@ -362,3 +362,7 @@ BOOL SGRPlayerSkinFits(void) { return YES; }
 void SGRPlayerSkinFollowStyle(void) {}
 
 UIFont *SGRLookFont(UIFont *font) { return font; }
+
+// NowPlayingBar.x: what the mini player's rows say until they are set, as on an iPhone.
+BOOL SGRBarSlim(UIWindow *window) { return YES; }
+BOOL SGRBarCompactByDefault(UIWindow *window) { return YES; }

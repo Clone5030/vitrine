@@ -17,7 +17,9 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         SGRRefreshTabBar();
         SGRNowPlayingBarFollowTabBar();
     };
-    SGModRow *nextButton = SGOptionRow(@"Next button", @"Skip forward button next to play", SGRKeyBarNextButton);
+    // What the switches say until they are set, which is what the bar does.
+    BOOL slim = SGRBarSlim(nil);
+    SGModRow *nextButton = (slim ? SGSwitchRow : SGOptionRow)(@"Next button", @"Skip forward button next to play", SGRKeyBarNextButton);
     SGRWithLooks(nextButton, SGRMiniatureBar, SGRMiniatureBarNext);
     nextButton.changed = ^(BOOL on) {
         SGRRefreshNowPlayingBar();
@@ -27,7 +29,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     progressBar.changed = ^(BOOL on) {
         SGRRefreshNowPlayingBar();
     };
-    SGModRow *compactBar = SGOptionRow(@"Compact mini player", @"A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", SGRKeyBarCompact);
+    SGModRow *compactBar = (SGRBarCompactByDefault(nil) ? SGSwitchRow : SGOptionRow)(@"Compact mini player", @"A slimmer bar with smaller artwork. Also makes the minimized tab bar smaller", SGRKeyBarCompact);
     SGRWithLooks(compactBar, SGRMiniatureBar, SGRMiniatureBarCompact);
     compactBar.changed = ^(BOOL on) {
         SGRRefreshTabBar();
@@ -36,7 +38,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     SGModRow *artworkShape = SGPickRow(@"Artwork shape", @"Cover art shape on the mini player",
                                          SGRKeyBarArtworkShape,
                                          @[@"Rounded square", @"Circle"],
-                                         SGRBarArtworkShapeCircle);
+                                         slim ? SGRBarArtworkShapeRoundedSquare : SGRBarArtworkShapeCircle);
     artworkShape.choiceNotes = @[
         @"Continuous rounded square matching Apple Music.",
         @"Circular cover art matching the classic Vitrine look.",
@@ -63,6 +65,17 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
     connect.changed = ^(BOOL on) {
         SGRRefreshNowPlayingBar();
     };
+    // Turned off under the native look, or here before the button had a key of its own, it is Spotify's flag that is off.
+    id likeFlag = SGFlagOverride(SGRBarLikeFlag);
+    BOOL likeHidden = slim || (likeFlag && ![likeFlag boolValue]);
+    SGModRow *like = (likeHidden ? SGHiddenAtFirstRow : SGShownRow)(@"Like button", @"On the full mini player", SGRHideBarLike);
+    like.searchTerms = [like.searchTerms arrayByAddingObjectsFromArray:@[@"Add button", @"Save button"]];
+    like = SGFormerly(like, @"Hide the like button");
+    like.changed = ^(BOOL on) {
+        // Turned off under the native look, or here before the button had a switch of its own.
+        if (on && SGFlagOverride(SGRBarLikeFlag)) SGSetFlagOverride(SGRBarLikeFlag, nil);
+        SGRRefreshNowPlayingBar();
+    };
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObject:minimize];
     if (expandOnUp) [rows addObject:expandOnUp];
     if (scrollSquish) [rows addObject:scrollSquish];
@@ -74,8 +87,7 @@ NSArray<SGModRow *> *SGRNowPlayingBarRows(void) {
         artworkShape,
         connect,
         inlineConnect,
-        // Spotify's own flag for the bar's save button, forced off: Spotify leaves the button out.
-        SGFormerly(SGShownFlagRow(@"Like button", @"ios-feature-nowplayingbar.add_button"), @"Hide the like button"),
+        like,
     ]];
     return rows;
 }

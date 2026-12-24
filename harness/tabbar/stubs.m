@@ -140,3 +140,7 @@ void SGPlayFeedback(SGFeedback feedback) { if (feedback == SGFeedbackTab) sgHarn
 @end
 @implementation SGRTabItemView
 @end
+
+// NowPlayingBar/BarConnect.x: the mock card has no device or Like button to hide.
+void SGRBarHideButtons(UIView *bar) {}
+BOOL SGRBarHidesButton(UIView *item) { return NO; }
