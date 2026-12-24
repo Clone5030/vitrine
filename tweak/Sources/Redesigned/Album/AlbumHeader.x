@@ -1260,6 +1260,8 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page, SGRWidePane *pane,
         __weak UIView *notePage = page;
         info.aboutAction = about.note ? ^{ SGRAlbumShowNote(notePage); } : nil;
     }
+    NSString *uri = pageURI(page);
+    if ([uri hasPrefix:@"spotify:album:"]) SGRAlbumOfferContinue(info, uri);
     // Local Files and a podcast have their own margins on the column, and no note.
     if (!pane && !show && !SGRAlbumIsLocalFiles(page) && header.bounds.size.width >= 1) applyNoteRoom(header, info);
     // The line as it reads, without the accessibility label to fall back on: no line, no row loses its artist.

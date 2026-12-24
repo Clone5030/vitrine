@@ -25,7 +25,7 @@ xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-ar
     "$SRC"/Redesigned/Kit/SGRGlass.m "$SRC"/Redesigned/Kit/SGRGlyph.m "$SRC"/Redesigned/Kit/SGRRestyle.m \
     "$SRC"/Redesigned/Kit/SGRPass.m "$SRC"/Redesigned/Kit/SGRStretchHero.m "$SRC"/Redesigned/Kit/SGRDiscView.m \
     "$SRC"/Redesigned/Kit/SGRActionRow.m "$SRC"/Redesigned/Kit/SGRDownload.m "$SRC"/Redesigned/Kit/SGRHeaderInfo.m "$SRC"/Redesigned/Kit/SGRBarTitle.m "$SRC"/Redesigned/Kit/SGRSideways.m "$SRC"/Redesigned/Kit/SGRWide.m \
-    "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Album/AlbumCredits.m "$OUT"/gen/AlbumNote.o "$SRC"/Shared/AnimatedArtwork/SGAlbumAbout.m "$SRC"/Core/SGEntities.m \
+    "$SRC"/Redesigned/Kit/SGRedesign.m "$SRC"/Redesigned/Album/AlbumCredits.m "$SRC"/Redesigned/Album/AlbumContinue.m "$SRC"/Shared/Player/SGPlace.m "$OUT"/gen/AlbumNote.o "$SRC"/Shared/AnimatedArtwork/SGAlbumAbout.m "$SRC"/Core/SGEntities.m \
     -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation -framework Symbols -framework AVFoundation -framework CoreMedia -framework CoreText \
     -o "$OUT/AlbumHarness.app/AlbumHarness"
 

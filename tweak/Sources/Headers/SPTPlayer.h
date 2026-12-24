@@ -20,6 +20,7 @@
 @property (nonatomic, readonly) BOOL shufflingContext;
 @property (nonatomic, readonly) BOOL repeatingContext;
 @property (nonatomic, readonly) BOOL repeatingTrack;
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSString *> *modes;   // "jam" is "off" outside one
 @end
 
 // Spotify's own sleep timer as the player core reports it: es_sleep_timer.proto's oneof, which the state
@@ -30,7 +31,13 @@
 @property (nonatomic, readonly) NSDate *timestamp;
 @end
 
+// Which page a play command came from.
+@interface SPTPlayOrigin : NSObject
+@property (nonatomic, readonly, copy) NSString *featureIdentifier;
+@end
+
 @interface SPTPlayerState : NSObject
+@property (nonatomic, readonly) SPTPlayOrigin *playOrigin;
 @property (nonatomic, readonly) SPTPlayerTrack *track;
 // Nil while the core reports none.
 @property (nonatomic, readonly) SPTSleepTimer *sleepTimer;

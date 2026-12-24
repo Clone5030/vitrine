@@ -170,6 +170,8 @@ static NSTimeInterval stayOf(NSString *detail, NSString *symbol) { return detail
     BOOL _leaving;
     BOOL _persistent;
     uint64_t _generation;
+    void (^_action)(void);
+    NSString *_spoken;
 }
 static __weak SGAlbumQueueNotice *sg_notice;
 
@@ -178,11 +180,33 @@ static __weak SGAlbumQueueNotice *sg_notice;
 }
 
 + (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent {
+    [self showIn:window title:title detail:detail symbol:symbol persistent:persistent spoken:nil action:nil];
+}
+
++ (void)showTitle:(NSString *)title detail:(NSString *)detail spoken:(NSString *)spoken symbol:(NSString *)symbol action:(void (^)(void))action {
+    [self showIn:nil title:title detail:detail symbol:symbol persistent:NO spoken:spoken action:action];
+}
+
++ (BOOL)shows:(NSString *)title {
+    SGAlbumQueueNotice *notice = sg_notice;
+    return notice.superview && !notice->_leaving && [notice->_top.text isEqualToString:title];
+}
+
++ (BOOL)showsWork {
+    SGAlbumQueueNotice *notice = sg_notice;
+    return notice.superview && !notice->_leaving && notice->_persistent;
+}
+
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent
+        spoken:(NSString *)spoken action:(void (^)(void))action {
     window = activeWindow(window);
     if (!window) return;
 
     SGAlbumQueueNotice *existing = sg_notice;
     if (existing && !existing->_leaving && existing.superview) {
+        // The next word of progress comes after the few seconds in which this one can be tapped.
+        if (existing->_action && persistent) return;
+        [existing take:action spoken:spoken];
         [existing updateTitle:title detail:detail symbol:symbol persistent:persistent];
         return;
     }
@@ -190,24 +214,71 @@ static __weak SGAlbumQueueNotice *sg_notice;
     [sg_notice leave:0];
     SGAlbumQueueNotice *notice = [[self alloc] initWithFrame:CGRectZero];
     notice.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [notice take:action spoken:spoken];
     [notice buildIn:window title:title detail:detail symbol:symbol persistent:persistent];
     sg_notice = notice;
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, notice.accessibilityLabel);
 
     if (!persistent) {
-        uint64_t gen = notice->_generation;
-        NSTimeInterval stay = stayOf(detail, symbol);
-        __weak SGAlbumQueueNotice *weakNotice = notice;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(stay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            SGAlbumQueueNotice *strongNotice = weakNotice;
-            if (strongNotice && strongNotice->_generation == gen) [strongNotice leave:0];
-        });
+        [notice leaveAfter:[notice stay]];
     }
 }
 
 + (void)hideTitled:(NSString *)title {
     SGAlbumQueueNotice *notice = sg_notice;
     if (notice && [notice->_top.text isEqualToString:title]) [notice leave:0];
+}
+
+- (void)take:(void (^)(void))action spoken:(NSString *)spoken {
+    _action = [action copy];
+    _spoken = [spoken copy];
+}
+
+- (NSTimeInterval)stay {
+    if (!_action) return stayOf(_bottom.text, _symbol);
+    return UIAccessibilityIsVoiceOverRunning() || UIAccessibilityIsSwitchControlRunning() ? 20 : 6;
+}
+
+- (void)leaveAfter:(NSTimeInterval)seconds {
+    uint64_t generation = _generation;
+    __weak SGAlbumQueueNotice *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGAlbumQueueNotice *notice = weakSelf;
+        if (!notice || notice->_generation != generation) return;
+        if (notice->_action && notice.accessibilityElementIsFocused) [notice leaveAfter:5];
+        else [notice leave:0];
+    });
+}
+
+- (void)speak {
+    NSString *detail = _spoken ?: _bottom.text;
+    self.accessibilityLabel = detail ? [NSString stringWithFormat:@"%@, %@", _top.text, detail] : _top.text;
+    self.accessibilityTraits = _action ? UIAccessibilityTraitButton : UIAccessibilityTraitNone;
+    self.accessibilityHint = _action ? SGL(@"Plays from where you stopped.") : @"Double-tap to dismiss.";
+}
+
+// Hugs its words, up to a width that keeps a line short enough to read at a glance. Places what is in it and returns its frame.
+- (CGRect)layIn:(UIWindow *)window {
+    BOOL large = UIContentSizeCategoryIsAccessibilityCategory(window.traitCollection.preferredContentSizeCategory);
+    // One line each beside the buttons at the top corners; larger text goes under them and wraps.
+    _top.numberOfLines = _bottom.numberOfLines = !_action ? 0 : large ? 2 : 1;
+    _top.adjustsFontSizeToFitWidth = _action && !large;
+    _top.minimumScaleFactor = 0.8;
+    _bottom.lineBreakMode = _action ? NSLineBreakByTruncatingMiddle : NSLineBreakByTruncatingTail;   // the time at its end stays
+    CGFloat maxWidth = MIN(window.bounds.size.width - (_action && !large ? 136 : 32), 380), iconSide = 28, pad = 18, gap = 10;
+    CGFloat textMax = maxWidth - pad * 2 - iconSide - gap;
+    CGSize topSize = [_top sizeThatFits:CGSizeMake(textMax, CGFLOAT_MAX)];
+    CGSize bottomSize = _bottom.text ? [_bottom sizeThatFits:CGSizeMake(textMax, CGFLOAT_MAX)] : CGSizeZero;
+    CGFloat textWidth = MIN(textMax, MAX(topSize.width, bottomSize.width));
+    CGFloat textHeight = topSize.height + bottomSize.height;
+    CGFloat height = MAX(50, textHeight + 24), width = pad * 2 + iconSide + gap + textWidth;
+    _restY = window.safeAreaInsets.top + (_action && large ? 56 : 6);
+    SGShapeGlass(_glass, 22, textHeight < 40);
+    _icon.frame = CGRectMake(pad, (height - iconSide) / 2, iconSide, iconSide);
+    CGFloat y = (height - textHeight) / 2;
+    _top.frame = CGRectMake(pad + iconSide + gap, y, textWidth, topSize.height);
+    _bottom.frame = CGRectMake(pad + iconSide + gap, y + topSize.height, textWidth, bottomSize.height);
+    return CGRectMake((window.bounds.size.width - width) / 2, _restY, width, height);
 }
 
 - (void)updateTitle:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol persistent:(BOOL)persistent {
@@ -220,42 +291,21 @@ static __weak SGAlbumQueueNotice *sg_notice;
     _bottom.font = footnoteTabularFont();
     applySymbolToIcon(_icon, symbol, _symbol, persistent, previousPersistent);
     _symbol = [symbol copy];
-    self.accessibilityLabel = detail ? [NSString stringWithFormat:@"%@, %@", title, detail] : title;
+    [self speak];
     if (titleChanged || !persistent) {
         UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, self.accessibilityLabel);
     }
 
     UIWindow *window = self.window ?: activeWindow(nil);
     if (window) {
-        CGFloat maxWidth = MIN(window.bounds.size.width - 32, 380), iconSide = 28, pad = 18, gap = 10;
-        CGFloat textMax = maxWidth - pad * 2 - iconSide - gap;
-        CGSize topSize = [_top sizeThatFits:CGSizeMake(textMax, CGFLOAT_MAX)];
-        CGSize bottomSize = detail ? [_bottom sizeThatFits:CGSizeMake(textMax, CGFLOAT_MAX)] : CGSizeZero;
-        CGFloat textWidth = MIN(textMax, MAX(topSize.width, bottomSize.width));
-        CGFloat textHeight = topSize.height + bottomSize.height;
-        CGFloat height = MAX(50, textHeight + 24), width = pad * 2 + iconSide + gap + textWidth;
-        _restY = window.safeAreaInsets.top + 6;
-        CGRect targetFrame = CGRectMake((window.bounds.size.width - width) / 2, _restY, width, height);
-
         [UIView animateWithDuration:0.3 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState animations:^{
-            self.frame = targetFrame;
+            self.frame = [self layIn:window];
             self->_glass.frame = self.bounds;
-            SGShapeGlass(self->_glass, 22, textHeight < 40);
-            self->_icon.frame = CGRectMake(pad, (height - iconSide) / 2, iconSide, iconSide);
-            CGFloat y = (height - textHeight) / 2;
-            self->_top.frame = CGRectMake(pad + iconSide + gap, y, textWidth, topSize.height);
-            self->_bottom.frame = CGRectMake(pad + iconSide + gap, y + topSize.height, textWidth, bottomSize.height);
         } completion:nil];
     }
 
     if (!persistent) {
-        uint64_t gen = _generation;
-        NSTimeInterval stay = stayOf(detail, symbol);
-        __weak SGAlbumQueueNotice *weakNotice = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(stay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            SGAlbumQueueNotice *strongNotice = weakNotice;
-            if (strongNotice && strongNotice->_generation == gen) [strongNotice leave:0];
-        });
+        [self leaveAfter:[self stay]];
     }
 }
 
@@ -282,32 +332,16 @@ static __weak SGAlbumQueueNotice *sg_notice;
     // secondaryLabelColor reads under 3:1 on the tinted glass; this reads about 5.7:1.
     _bottom.textColor = [UIColor colorWithWhite:1 alpha:0.78];
 
-    // Hugs its words, up to a width that keeps a line short enough to read at a glance.
-    CGFloat maxWidth = MIN(window.bounds.size.width - 32, 380), iconSide = 28, pad = 18, gap = 10;
-    CGFloat textMax = maxWidth - pad * 2 - iconSide - gap;
-    CGSize topSize = [_top sizeThatFits:CGSizeMake(textMax, CGFLOAT_MAX)];
-    CGSize bottomSize = detail ? [_bottom sizeThatFits:CGSizeMake(textMax, CGFLOAT_MAX)] : CGSizeZero;
-    CGFloat textWidth = MIN(textMax, MAX(topSize.width, bottomSize.width));
-    CGFloat textHeight = topSize.height + bottomSize.height;
-    CGFloat height = MAX(50, textHeight + 24), width = pad * 2 + iconSide + gap + textWidth;
-    _restY = window.safeAreaInsets.top + 6;
-    self.frame = CGRectMake((window.bounds.size.width - width) / 2, _restY, width, height);
-    self.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-
     _glass = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _glass.frame = self.bounds;
     _glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self addSubview:_glass];
-    SGShapeGlass(_glass, 22, textHeight < 40);
-    _icon.frame = CGRectMake(pad, (height - iconSide) / 2, iconSide, iconSide);
-    CGFloat y = (height - textHeight) / 2;
-    _top.frame = CGRectMake(pad + iconSide + gap, y, textWidth, topSize.height);
-    _bottom.frame = CGRectMake(pad + iconSide + gap, y + topSize.height, textWidth, bottomSize.height);
+    self.frame = [self layIn:window];
+    _glass.frame = self.bounds;
+    self.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
     for (UIView *v in @[_icon, _top, _bottom]) [_glass.contentView addSubview:v];
 
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = detail ? [NSString stringWithFormat:@"%@, %@", title, detail] : title;
-    self.accessibilityHint = @"Double-tap to dismiss.";
+    [self speak];
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)]];
     [self addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragged:)]];
     [window addSubview:self];
@@ -315,7 +349,7 @@ static __weak SGAlbumQueueNotice *sg_notice;
     // Reduce Motion keeps the fade and drops the travel.
     BOOL still = UIAccessibilityIsReduceMotionEnabled();
     self.alpha = 0;
-    self.transform = still ? CGAffineTransformIdentity : CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -height), 0.9, 0.9);
+    self.transform = still ? CGAffineTransformIdentity : CGAffineTransformScale(CGAffineTransformMakeTranslation(0, -self.bounds.size.height), 0.9, 0.9);
     // Glass turns light over a light cover; the tint keeps it dark enough for white words.
     UIVisualEffect *effect = SGGlassEffect();
     if ([effect respondsToSelector:@selector(setTintColor:)]) [(id)effect setTintColor:[UIColor colorWithWhite:0 alpha:0.55]];
@@ -327,11 +361,17 @@ static __weak SGAlbumQueueNotice *sg_notice;
 }
 
 - (void)tapped {
+    void (^action)(void) = _leaving ? nil : _action;
+    _action = nil;
     [self leave:0];
+    if (!action) return;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    action();
 }
 
 // Follows the finger up, resists going down, and leaves on a flick or a short lift.
 - (void)dragged:(UIPanGestureRecognizer *)pan {
+    if (pan.state == UIGestureRecognizerStateBegan && _action) _generation++;   // held, it waits
     CGFloat dy = [pan translationInView:self.superview].y;
     if (pan.state == UIGestureRecognizerStateChanged) {
         self.transform = CGAffineTransformMakeTranslation(0, dy < 0 ? dy : dy / (1 + dy / 30));
@@ -340,11 +380,22 @@ static __weak SGAlbumQueueNotice *sg_notice;
         if (dy < -16 || velocity < -300) {
             [self leave:velocity];
         } else {
+            if (_action) [self leaveAfter:[self stay]];
             [UIView animateWithDuration:0.4 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
                 self.transform = CGAffineTransformIdentity;
             } completion:nil];
         }
     }
+}
+
+- (BOOL)accessibilityActivate {
+    [self tapped];
+    return YES;
+}
+
+- (BOOL)accessibilityPerformEscape {
+    [self leave:0];
+    return YES;
 }
 
 - (void)leave:(CGFloat)velocity {

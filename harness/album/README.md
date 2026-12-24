@@ -50,6 +50,7 @@ header's bottom and the first song are; the note has to end over the first song.
 - `wrap`: a name that is one line in Spotify's header and two in the redesign's.
 - `past`: the page is scrolled to its songs before the note comes, and the first song has to stay where it is on the screen.
 - `fling`: with `past`, the list is still moving as the note comes. The header must not grow before the list is at rest.
+- `continue`: the album was left part way, so the line that goes on with it is under the buttons, over the note with `note`.
 - `sideways`: the page as wide as a small phone on its side. A note too tall for the space beside the cover is left out.
 
 The disc slides out once as the page opens and ends beside the cover. The log has a `[harness] disc at` line at 0.4 s,

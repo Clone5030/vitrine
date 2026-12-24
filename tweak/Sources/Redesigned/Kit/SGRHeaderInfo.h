@@ -44,6 +44,9 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 // What a tap on the description does, for one that is the start of a longer text: "More" stands at its end. nil, the
 // default, leaves it as text and its touches to the page.
 @property (nonatomic, copy) void (^aboutAction)(void);
+// A view of the page's own between the row of buttons and the description, as high as its sizeThatFits:; nil, the default,
+// for none. Its height counts as the description's in the two below.
+@property (nonatomic, strong) UIView *underRow;
 // The most lines the description takes, 2 until set; 0 is all of it, or none beside a cover (leading) it is too tall for.
 @property (nonatomic) NSInteger aboutLines;
 // What the description adds to the content's height at `width`, the gap over it included; 0 without one.

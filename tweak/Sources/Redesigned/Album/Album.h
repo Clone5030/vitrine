@@ -18,6 +18,7 @@
 //     AlbumCounts.m    how often each track was played, on its second line
 //     AlbumLocalRows.m the rows of a Local Files on this template, placed as a playlist's are
 //     AlbumNote.m      Apple Music's note about the album, under the header's buttons, and its genre
+//     AlbumContinue.m  the line that goes on with an album left part way
 //     ShowPage.x       a podcast's page, on the same template: its tabs and its episodes' rows
 //     AlbumSections.x  everything under the tracks dropped but the album's own line and its copyright: no
 //                      more by the artist, no videos, no concerts, no merch, no you might also like, each
@@ -45,6 +46,10 @@ NSString *SGRAlbumGenre(UIView *page);
 SGAlbumAbout *SGRAlbumAboutOf(UIView *page);
 // The whole note in a sheet; nothing without one.
 void SGRAlbumShowNote(UIView *page);
+
+// AlbumContinue.m. Puts the line that goes on with an album left part way under the buttons, once for each album `info` shows.
+@class SGRHeaderInfo;
+void SGRAlbumOfferContinue(SGRHeaderInfo *info, NSString *albumURI);
 
 // AlbumSections.x. The sections under the tracks, one switch each, all dropped until switched on (the key
 // stores the hiding, SGHiddenAtFirstRow); the last is every section none of the others names.

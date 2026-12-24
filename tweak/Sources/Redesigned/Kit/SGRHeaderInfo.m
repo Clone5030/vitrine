@@ -30,6 +30,9 @@ BOOL SGRFullBleedCovers(void) {
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
 // The songs under the header are in a column this wide in the middle of an iPad's page (upright and sideways, 9.2.10).
 const CGFloat SGRHeaderColumn = 672;
+// From the page's own view under the row to the description, and how far that view reaches into the margin under the
+// content without one: its text is in its middle, so it needs less there.
+static const CGFloat kUnderRowGap = 2, kUnderRowSinks = 8;
 static CGFloat sideOf(CGFloat width) {
     return kSide + MAX(0, round((width - SGRHeaderColumn) / 2));
 }
@@ -307,6 +310,19 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (had || _about.hidden || !self.window) return;
     _about.alpha = 0;
     SGRAnimate(SGRMotionFade, ^{ self->_about.alpha = 1; }, nil);
+}
+
+- (void)setUnderRow:(UIView *)view {
+    if (_underRow == view) return;
+    [_underRow removeFromSuperview];
+    _underRow = view;
+    if (view) [self addSubview:view];
+    _measuredWidth = -1;
+    [self setNeedsLayout];
+}
+
+- (CGFloat)sgr_underRowIn:(CGFloat)text {
+    return _underRow ? [_underRow sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height : 0;
 }
 
 - (NSInteger)aboutLines {
@@ -760,6 +776,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (previous) height += kRowAbove;
     height += _roundPlay ? kRoundPlay : SGRActionHeight;
     _measuredAbout = !_aboutText.length ? 0 : kAboutAbove + ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height);
+    if (_underRow) _measuredAbout += [self sgr_underRowIn:text] + (_aboutText.length ? kUnderRowGap - kAboutAbove : -kUnderRowSinks);
     height += _measuredAbout;
     _measuredWidth = width;
     _measuredHeight = height;
@@ -771,7 +788,11 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     CGFloat width = self.bounds.size.width, edge = [self sgr_sideIn:width], text = MAX(0, width - 2 * edge);
     CGFloat content = [self contentHeightForWidth:width], needed = content - _measuredAbout;
     _about.hidden = !_aboutText.length || (_leading && !_about.numberOfLines && content + SGRHeaderInfoBottom > self.bounds.size.height);
-    if (_about.hidden) content = needed;
+    CGFloat under = [self sgr_underRowIn:text];
+    if (_about.hidden) content = needed + (_underRow ? under - kUnderRowSinks : 0);
+    // Beside a cover the header has a height of its own, and the row comes first.
+    if (_underRow) _underRow.hidden = _leading && content + SGRHeaderInfoBottom > self.bounds.size.height;
+    if (_underRow.hidden) content = needed;
     // Pinned or not, the rest of the content stays where it is as the description's room comes.
     CGFloat top = self.pinnedTop, height = self.bounds.size.height - (top > 0 ? _aboutRoom : 0);
     CGFloat y = round(height - SGRHeaderInfoBottom - (top > 0 ? needed : content));
@@ -849,6 +870,10 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     y += side;
     }
 
+    if (_underRow && !_underRow.hidden) {
+        _underRow.frame = CGRectMake(edge, y, text, under);
+        y += under + kUnderRowGap - kAboutAbove;
+    }
     if (!_about.hidden) {
         y += kAboutAbove;
         _about.frame = CGRectMake(edge, y, text, ceil([_about sizeThatFits:CGSizeMake(text, CGFLOAT_MAX)].height));

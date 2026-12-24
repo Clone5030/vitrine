@@ -103,3 +103,16 @@ void SGRHarnessAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbu
     if (!argument(@"past")) { done(about); return; }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(about); });
 }
+
+// The place kept of an album left part way, for `continue`. A tap on the line answers in the log.
+#import "Shared/Player/SGAlbumPlaces.h"
+#import "Shared/Player/PlayerState.h"
+SGPlace *SGAlbumPlace(NSString *album) {
+    return argument(@"continue") ? [SGPlace placeInContext:album track:@"spotify:track:1" title:@"I Can't Help It" seconds:134] : nil;
+}
+NSString *SGPlaceLine(SGPlace *place) { return [place.title stringByAppendingString:@", 2:14"]; }
+NSString *SGPlaceSpoken(SGPlace *place) { return [place.title stringByAppendingString:@", 2 minutes, 14 seconds"]; }
+void SGContinueAlbum(SGPlace *place) { NSLog(@"[harness] continue tapped"); }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
+id SGPlayer(void) { return nil; }
+NSString *SGURIString(id uri) { return [uri description]; }
