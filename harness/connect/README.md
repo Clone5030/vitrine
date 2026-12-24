@@ -17,6 +17,9 @@
   only the right one, from the receiver's address (`::ffff:127.0.0.1` for the IPv6 socket), through a
   `MSG_PEEK` and again after it. Other loopback traffic keeps its source.
 
+- The rests: with no receiver known nothing is sent and the first one found is asked at once, and in the
+  background the same question goes out once a minute.
+
 The receivers here listen on ephemeral ports rather than 5353, which the Mac's mDNSResponder holds; the
 round answers to whatever port it sent to, which on the phone is always 5353.
 

@@ -978,7 +978,10 @@ Shared:
                   unicast to each receiver's port 5353 instead, and each answer is passed to Spotify's socket over
                   loopback with recvfrom reporting the receiver as its source. Spotify asks the same question from four
                   sockets, two for each address family, every two seconds or so; it is relayed once every 3 s for each
-                  family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. No setting. Tested on the Mac against
+                  family (on a busy Wi-Fi with 21 receivers, 124 rounds a minute became 31), and a new question goes at once. In the
+                  background it is relayed once a minute, and never with no receiver known; a failed Bonjour browse, which is
+                  what a denied Local Network permission gives, is tried again five times in a minute and a half and then when
+                  Spotify next comes to the front. No setting. Tested on the Mac against
                   harness/connect/
     AppIcon/      the home screen icon, picked on the Appearance page from the alternate icons the IPA carries
                   (Vitrine's, which pipeline.sh adds from icons/, EeveeSpotify's with

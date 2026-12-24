@@ -690,23 +690,29 @@ static void handOver(void) {
     }
 }
 
-// Looked at again whenever the player comes to a track, plays or pauses; while nothing of the segment is left, the time to
-// the track's end is watched (a seek tells the state's observers nothing).
+// Watches for the end of the track while the session plays. Every report of the player asks again (DJQueueHistory.inc),
+// so a seek brings the look forward and playing on after a pause starts it. The speed slider tells nobody, so
+// the wait allows for twice the speed. Near the end it looks every quarter second: future and order reports may arrive late.
 static void scheduleHandOver(void) {
-    if (!sDJActive || !isDJSession(SGPlayerState())) {
+    SPTPlayerState *state = SGPlayerState();
+    if (!sDJActive || !isDJSession(state) || state.isPaused) {
         [sHandOverTimer invalidate]; sHandOverTimer = nil;
         return;
     }
-    if (sHandOverTimer.isValid) return;
-    // Future/order reports may arrive after the track callback. Keep watching the
-    // session, rather than disabling the only clock check on a transient snapshot.
-    sHandOverTimer = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
+    double fastest = 2 * MAX(state.playbackSpeed, 1);
+    double left = state.duration > 0 ? (state.duration - state.position) / fastest - kHandOverLead : 0;
+    // With the tolerance, a fifth, still short of that moment.
+    NSTimeInterval wait = MAX(left * 0.8, 0.25);
+    // Reports close together never put the look off.
+    if (sHandOverTimer.isValid && sHandOverTimer.fireDate.timeIntervalSinceNow <= wait) return;
+    [sHandOverTimer invalidate];
+    sHandOverTimer = [NSTimer scheduledTimerWithTimeInterval:wait repeats:NO block:^(NSTimer *timer) {
+        sHandOverTimer = nil;
         SPTPlayerState *now = SGPlayerState();
-        if (!sDJActive || !isDJSession(now)) { [timer invalidate]; if (sHandOverTimer == timer) sHandOverTimer = nil; return; }
-        if (sPickingSegment || sHandingOver || now.isPaused || now.duration <= 0) return;
         double speed = now.playbackSpeed > 0 ? now.playbackSpeed : 1;
-        if ((now.duration - now.position) / speed > kHandOverLead) return;
-        if (needsHandOver(now)) handOver();
+        if (sDJActive && isDJSession(now) && !sPickingSegment && !sHandingOver && !now.isPaused && now.duration > 0 &&
+            (now.duration - now.position) / speed <= kHandOverLead && needsHandOver(now)) handOver();
+        scheduleHandOver();
     }];
-    sHandOverTimer.tolerance = 0.05;
+    sHandOverTimer.tolerance = wait / 5;
 }

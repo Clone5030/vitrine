@@ -36,8 +36,11 @@ void SGConnectSetReceiver(NSString *name, NSArray<NSData *> *addresses);
 // Every receiver's addresses, from any thread.
 NSArray<NSData *> *SGConnectReceiverAddresses(void);
 
+// Whether Spotify is in the background, where the same question is relayed once a minute only.
+void SGConnectSetBehind(BOOL behind);
+
 // Starts a relay round for this query sent on `socket` (Spotify's), unless one for the same socket and
-// bytes is running or four are. Returns NO when the socket is not one a round can answer: not UDP,
+// bytes is running, four are, or no receiver is known. Returns NO when the socket is not one a round can answer: not UDP,
 // connected, or with no local port.
 BOOL SGConnectRelayQuery(int socket, const void *query, size_t length);
 

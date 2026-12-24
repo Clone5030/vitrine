@@ -24,17 +24,20 @@ ssize_t (*SGConnectRealSendto)(int, const void *, size_t, int, const struct sock
 ssize_t (*SGConnectRealSendmsg)(int, const struct msghdr *, int);
 ssize_t (*SGConnectRealRecvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
 
-// A round ends after kRoundLength, after kQuietRoundLength having sent nothing, after kQuietRoundLength
-// once nothing has been sent for kSendGap, or after kMaxReplies answers. Answers handed over are kept for
-// recvfrom kRecordLife at most, kMaxRecords of them.
-static const uint64_t kMillisecond = NSEC_PER_MSEC;
-static const uint64_t kRoundLength = 1200 * kMillisecond, kQuietRoundLength = 700 * kMillisecond, kSendGap = 450 * kMillisecond;
+// A round ends after kRoundLength, or after kMaxReplies answers. Answers handed over are kept for recvfrom
+// kRecordLife at most, kMaxRecords of them.
+static const uint64_t kRoundLength = 700 * NSEC_PER_MSEC;
 static const uint64_t kRecordLife = 15 * NSEC_PER_SEC;
 // The same question is relayed for an address family at most once in this long. Spotify asks it from four sockets
 // every two seconds or so while it plays, and on a busy Wi-Fi each round brings dozens of answers: with no limit
 // the relay passed about fifty a second, keeping the radio awake for a list that changes rarely. A different
 // question (a device's own record) is never held back.
 static const uint64_t kRepeatGap = 3 * NSEC_PER_SEC;
+// Spotify asks on while it plays behind another app or on a locked phone, where nobody sees its list of devices. The
+// first question after Spotify comes to the front goes at once.
+static const uint64_t kBehindGap = 60 * NSEC_PER_SEC;
+static _Atomic bool sg_behind;
+void SGConnectSetBehind(BOOL behind) { atomic_store(&sg_behind, behind); }
 enum { kMaxRounds = 4, kMaxAddresses = 64, kMaxReplies = 32, kMaxRecords = 64 };
 
 static uint64_t now(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW); }
@@ -224,29 +227,26 @@ static void runRound(int spotify, int family, in_port_t port, NSData *query) {
     uint16_t queryID = (uint16_t)(bytes[0] << 8 | bytes[1]);
     struct sockaddr_storage sent[kMaxAddresses];
     int sentCount = 0, replies = 0;
-    uint64_t start = now(), lastSend = 0;
     uint8_t buffer[SGMDNSMaxLength + 1];
 
-    while (sender >= 0) {
-        // Receivers resolved while the round runs are sent to as well.
-        for (NSData *address in SGConnectReceiverAddresses()) {
-            if (sentCount == kMaxAddresses) break;
-            const struct sockaddr *to = address.bytes;
-            if (address.length < lengthOf(to->sa_family)) continue;
-            int s = sockets[to->sa_family == AF_INET6];
-            BOOL known = NO;
-            for (int i = 0; i < sentCount && !known; i++) known = sameAddress((const struct sockaddr *)&sent[i], to);
-            if (s < 0 || known) continue;
-            memcpy(&sent[sentCount++], to, lengthOf(to->sa_family));
-            if (sendto(s, bytes, query.length, 0, to, lengthOf(to->sa_family)) >= 0) lastSend = now();
-        }
+    for (NSData *address in sender >= 0 ? SGConnectReceiverAddresses() : @[]) {
+        if (sentCount == kMaxAddresses) break;
+        const struct sockaddr *to = address.bytes;
+        if (address.length < lengthOf(to->sa_family)) continue;
+        int s = sockets[to->sa_family == AF_INET6];
+        BOOL known = NO;
+        for (int i = 0; i < sentCount && !known; i++) known = sameAddress((const struct sockaddr *)&sent[i], to);
+        if (s < 0 || known) continue;
+        if (sendto(s, bytes, query.length, 0, to, lengthOf(to->sa_family)) >= 0) memcpy(&sent[sentCount++], to, lengthOf(to->sa_family));
+    }
 
-        uint64_t time = now(), elapsed = time - start;
-        if (elapsed >= kRoundLength || replies >= kMaxReplies) break;
-        if (elapsed >= kQuietRoundLength && (!lastSend || time - lastSend >= kSendGap)) break;
-
+    // Asleep until an answer comes or the round is over.
+    uint64_t end = now() + kRoundLength;
+    while (sentCount && replies < kMaxReplies) {
+        uint64_t time = now();
+        if (time >= end) break;
         struct pollfd ready[2] = {{sockets[0], POLLIN, 0}, {sockets[1], POLLIN, 0}};
-        if (poll(ready, 2, 50) <= 0) continue;
+        if (poll(ready, 2, (int)((end - time) / NSEC_PER_MSEC) + 1) <= 0) continue;
         for (int k = 0; k < 2; k++) {
             if (!(ready[k].revents & POLLIN)) continue;
             while (replies < kMaxReplies) {
@@ -283,6 +283,8 @@ BOOL SGConnectRelayQuery(int socket, const void *query, size_t length) {
     else if (address.ss_family == AF_INET6) port = ((struct sockaddr_in6 *)&address)->sin6_port;
     else return NO;
     if (!port) return NO;
+    // Nobody to ask: no Connect device on this Wi-Fi, or Local Network is denied.
+    if (!SGConnectReceiverAddresses().count) return YES;
 
     NSData *bytes = [NSData dataWithBytes:query length:length];
     NSMutableData *key = [NSMutableData dataWithBytes:&socket length:sizeof socket];
@@ -306,7 +308,7 @@ BOOL SGConnectRelayQuery(int socket, const void *query, size_t length) {
     NSMutableData *question = [NSMutableData dataWithBytes:&family length:sizeof family];
     if (length > 2) [question appendBytes:(const uint8_t *)query + 2 length:length - 2];
     uint64_t was = [lastRun[question] unsignedLongLongValue];
-    BOOL allowed = !was || time - was >= kRepeatGap;
+    BOOL allowed = !was || time - was >= (atomic_load(&sg_behind) ? kBehindGap : kRepeatGap);
     if (allowed) {
         lastRun[question] = @(time);
         ran++;

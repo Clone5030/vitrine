@@ -359,3 +359,55 @@ for gone in ('isDJRemoveUndo(', 'sEditUndoButton', 'sEditUndoSnackbar', 'findSna
     assert gone not in source, gone
 assert 'queue-edit-toolbar-remove' in source and 'hideTrack(row, @"removed in Edit")' in source
 print('DJ Edit removal leaves other snackbars alone: PASS')
+
+# When the end of a track is looked at: few looks, one on time, none while paused, and a seek moves it.
+looks = r'''
+#import <Foundation/Foundation.h>
+#include <assert.h>
+@interface SPTPlayerState : NSObject
+@property BOOL isPaused;
+@property double at, duration, playbackSpeed;
+@property (readonly) double position;
+@property NSDate *since;
+@end
+static int reads;
+@implementation SPTPlayerState
+- (double)position { reads++; return self.at + (self.isPaused ? 0 : -self.since.timeIntervalSinceNow * self.playbackSpeed); }
+@end
+static SPTPlayerState *playing;
+static SPTPlayerState *SGPlayerState(void) { return playing; }
+static BOOL sDJActive = YES, sPickingSegment, sHandingOver;
+static BOOL isDJSession(SPTPlayerState *state) { return state != nil; }
+static BOOL needsHandOver(SPTPlayerState *state) { return !sHandingOver; }
+static double handedAt;
+static void handOver(void) { sHandingOver = YES; handedAt = playing.position; }
+static NSTimer *sHandOverTimer;
+static const NSTimeInterval kHandOverLead = 0.7;
+''' + function('scheduleHandOver') + r'''
+static void report(double at, double duration, double speed, BOOL paused) {
+    playing = [SPTPlayerState new];
+    playing.at = at; playing.duration = duration; playing.playbackSpeed = speed; playing.isPaused = paused; playing.since = [NSDate date];
+    sHandingOver = NO; handedAt = 0; reads = 0;
+    scheduleHandOver();
+}
+static void run(double seconds) { [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; }
+int main(void) { @autoreleasepool {
+    report(0, 4, 1, NO); run(4);
+    assert(handedAt >= 3.3 && handedAt < 3.8 && reads < 30);
+    report(0, 200, 1, NO); run(1); assert(!handedAt && reads <= 3);
+    report(198, 200, 1, NO); run(2); assert(handedAt >= 199.3 && handedAt < 199.8);   // a seek
+    report(0, 8, 2, NO); run(4); assert(handedAt >= 6.6 && handedAt < 7.6);           // twice the speed
+    report(0, 8, 1, NO); run(.1); playing.at = playing.position; playing.since = [NSDate date]; playing.playbackSpeed = 2;
+    run(4); assert(handedAt >= 6.6 && handedAt < 7.6);                                // made twice as fast, with no report
+    report(197, 200, 1, NO);
+    for (int i = 0; i < 30; i++) { run(.1); scheduleHandOver(); }                     // reports every 0.1 s
+    assert(handedAt >= 199.3 && handedAt < 199.8);
+    report(199.5, 200, 1, YES); run(1); assert(!handedAt && !sHandOverTimer);
+    sDJActive = NO; report(199.5, 200, 1, NO); assert(!sHandOverTimer);
+    puts("The look at a DJ track's end: PASS");
+} }
+'''
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / 'looks.m'; path.write_text(looks)
+    subprocess.run(['xcrun','clang','-fobjc-arc','-Werror','-Wno-unused-function','-framework','Foundation',str(path),'-o',str(Path(tmp)/'looks')],check=True)
+    subprocess.run([str(Path(tmp)/'looks')],check=True)

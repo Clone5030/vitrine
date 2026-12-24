@@ -9,6 +9,9 @@ static NSUInteger sDJTrackArrivalSerial;
 @end
 
 @implementation SGDJHistory
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    if (sDJActive) scheduleHandOver();
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (isDJSession(state)) restoreSession(state);
     else if (state.track.UID.length) queueMovedBefore();
