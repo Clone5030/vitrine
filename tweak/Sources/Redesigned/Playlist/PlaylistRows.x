@@ -31,6 +31,7 @@
 static const CGFloat kHairlineGap = 12;
 
 static const CGFloat kRowPadding = 4;
+static const CGFloat kRowHeight = 56;   // a track row with that padding
 
 static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleKey, kLineKey;
 // Whether the action row closes up, as of launch.
@@ -42,6 +43,18 @@ static BOOL sCollapsesActions;
 
 @implementation SGRRowArtHolder
 @end
+
+// What a cell's row measured, kept on the cell.
+@interface SGRMeasuredRow : NSObject
+@property (nonatomic, weak) UIView *row;
+@property (nonatomic) CGFloat width;
+@property (nonatomic, copy) UIContentSizeCategory textSize;
+@end
+
+@implementation SGRMeasuredRow
+@end
+
+static char kMeasuredKey;
 
 static UIView *identified(UIView *root, NSString *identifier, const void *cacheKey) {
     return SGRFindByIdentifier(root, identifier, cacheKey);
@@ -123,6 +136,12 @@ static BOOL applyRow(UIView *cell) {
 }
 
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell
+// The cell takes another row, which is measured afresh.
+- (void)prepareForReuse {
+    objc_setAssociatedObject(self, &kMeasuredKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    %orig;
+}
+
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
@@ -136,8 +155,24 @@ static BOOL applyRow(UIView *cell) {
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
     UIView *row = SGRListRowIn((UIView *)self);
-    if (row) SGRSetRowPadding(row, kRowPadding);
+    BOOL padded = row && SGRSetRowPadding(row, kRowPadding);
+    // Each time Spotify applies its track list again, which it does over and over while a long one scrolls, every row on
+    // screen is asked for its height. One that has said kRowHeight at this width and text size says so without a layout
+    // pass.
+    UIContentSizeCategory textSize = ((UIView *)self).traitCollection.preferredContentSizeCategory;
+    BOOL offered = !padded && fabs(attributes.size.height - kRowHeight) < 0.5 && !UIContentSizeCategoryIsAccessibilityCategory(textSize);
+    SGRMeasuredRow *measured = objc_getAssociatedObject(self, &kMeasuredKey);
+    if (offered && row && measured.row == row && fabs(measured.width - attributes.size.width) < 0.5
+        && [measured.textSize isEqualToString:textSize]) return attributes;
     UICollectionViewLayoutAttributes *result = %orig;
+    SGRMeasuredRow *now = nil;
+    if (row && rowIn((UIView *)self) && fabs(result.size.height - kRowHeight) < 0.5) {
+        now = [SGRMeasuredRow new];
+        now.row = row;
+        now.width = result.size.width;
+        now.textSize = textSize;
+    }
+    objc_setAssociatedObject(self, &kMeasuredKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // A track row, remembered on its cell, is not searched for the action row.
     if (!sCollapsesActions || rowIn((UIView *)self) || !SGRPlaylistCurationIn((UIView *)self)) return result;
     result.size = CGSizeMake(result.size.width, 0);
@@ -164,8 +199,42 @@ static BOOL applyRow(UIView *cell) {
 }
 %end
 
+// The list estimates a row at Spotify's 64 while ours measures 56, and each row that comes in then has the whole list's
+// rows measured again. So the estimate is 56 too, asked for only while a ListLayout resolves its sections.
+static const CGFloat kSpotifyRowEstimate = 64;
+static NSInteger sResolvingList;
+
+%group SGRListEstimate
+%hook _TtC24ListUXPlatform_LayoutKit10ListLayout
+- (void)prepareLayout {
+    UIView *list = ((UICollectionViewLayout *)self).collectionView;
+    BOOL playlist = list && SGRPlaylistHeaderOf(list);
+    sResolvingList += playlist;
+    %orig;
+    sResolvingList -= playlist;
+}
+- (void)invalidateLayoutWithContext:(UICollectionViewLayoutInvalidationContext *)context {
+    UIView *list = ((UICollectionViewLayout *)self).collectionView;
+    BOOL playlist = list && SGRPlaylistHeaderOf(list);
+    sResolvingList += playlist;
+    %orig;
+    sResolvingList -= playlist;
+}
+%end
+
+%hook NSCollectionLayoutDimension
++ (instancetype)estimatedDimension:(CGFloat)dimension {
+    // At the accessibility text sizes the rows keep Spotify's padding.
+    if (sResolvingList && NSThread.isMainThread && dimension == kSpotifyRowEstimate
+        && !UIContentSizeCategoryIsAccessibilityCategory(UIApplication.sharedApplication.preferredContentSizeCategory)) return %orig(kRowHeight);
+    return %orig;
+}
+%end
+%end
+
 %ctor {
     if (!SGRedesignedUI()) return;
+    if (NSClassFromString(@"_TtC24ListUXPlatform_LayoutKit10ListLayout")) %init(SGRListEstimate);
     sCollapsesActions = !SGBelowiOS26() && !SGHidden(SGRKeyPlaylistGlassChips);
     %init;
     SGRequireClasses(@[@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell", @"SPTEncoreSwipeableTableViewCell"]);
