@@ -1454,13 +1454,13 @@ static void applyPage(UIView *page) {
         UIView *owner = SGRAlbumPageOf(view);
         if (owner) applyHeader(view, owner);
     });
-    // A turn lays the page out before the header in it, and once Spotify observes the header its own pass goes unheard: the
-    // page gets one more.
-    static char kAskedKey;
-    BOOL behind = SGRSideways(header) != SGRSideways(page);
-    if (behind == (objc_getAssociatedObject(page, &kAskedKey) != nil)) return;
-    objc_setAssociatedObject(page, &kAskedKey, behind ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (!behind) return;
+    // A new width (a turn, an iPhone Duo opened) lays the page out before the header in it, and once Spotify observes the
+    // header its own pass goes unheard: the page gets one more.
+    static char kWidthKey;
+    NSNumber *was = objc_getAssociatedObject(page, &kWidthKey), *now = @(page.bounds.size.width);
+    if ([now isEqual:was]) return;
+    objc_setAssociatedObject(page, &kWidthKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (!was && header.bounds.size.width == page.bounds.size.width) return;
     __weak UIView *weakPage = page;
     dispatch_async(dispatch_get_main_queue(), ^{ [weakPage setNeedsLayout]; });
 }
