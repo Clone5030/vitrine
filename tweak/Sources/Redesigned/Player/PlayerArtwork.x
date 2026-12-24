@@ -28,10 +28,10 @@ static NSHashTable<UIView *> *sg_tilts;
 // size, leaving bounds that no longer match the tilt view's, so the cover is not looked for by size again.
 static NSMapTable<UIView *, UIView *> *sg_covers;
 
+// The size picked on the Player page or in Customize Player, and the paused shrink of it.
 static CGFloat currentScale(void) {
-    SPTPlayerState *state = SGPlayerState();
-    if (!state.isPaused) return 1;
-    return SGRReduceMotion() ? 1 : kPausedScale;
+    CGFloat size = SGRPlayerCoverSize() / 100.0;
+    return SGPlayerState().isPaused && !SGRReduceMotion() ? size * kPausedScale : size;
 }
 
 static UIView *coverIn(UIView *tilt) {
@@ -53,6 +53,17 @@ static BOOL inCoverCell(UIView *tilt) {
         if ([v isKindOfClass:cell]) return YES;
     }
     return NO;
+}
+
+// Spotify's picture has corners of about 4 pt in its own pixels, which a square cover crops away.
+static const CGFloat kSquareCrop = 1.01;
+
+static void roundCover(UIView *cover, SGRShadowPlate *plate) {
+    CGFloat radius = SGRPlayerCoverRadius();
+    if (cover.layer.cornerRadius != radius) cover.layer.cornerRadius = radius;
+    if (plate.cornerRadius != radius) plate.cornerRadius = radius;
+    CATransform3D crop = radius == 0 ? CATransform3DMakeScale(kSquareCrop, kSquareCrop, 1) : CATransform3DIdentity;
+    if (!CATransform3DEqualToTransform(cover.layer.sublayerTransform, crop)) cover.layer.sublayerTransform = crop;
 }
 
 static void scaleCover(UIView *tilt, CGFloat scale) {
@@ -113,6 +124,14 @@ UIImage *SGRPlayerCoverPicture(void) {
     }];
 }
 
+NSInteger SGRPlayerCoverSize(void) {
+    return MAX(SGRPlayerCoverSizeLeast, MIN(100, SGInt(SGRKeyPlayerCoverSize, 100)));
+}
+
+CGFloat SGRPlayerCoverRadius(void) {
+    return SGInt(SGRKeyPlayerCoverShape, 0) == 1 ? 0 : SGRRadiusArtwork;
+}
+
 CGFloat SGRPlayerCoverScale(void) {
     return currentScale();
 }
@@ -165,6 +184,14 @@ static void scaleEveryCover(BOOL animated) {
     };
     if (animated) SGRAnimate(SGRReduceMotion() ? SGRMotionRespond : SGRMotionLayout, apply, nil);
     else apply();
+}
+
+void SGRPlayerCoverLookChanged(void) {
+    for (UIView *tilt in sg_tilts) {
+        UIView *cover = coverIn(tilt);
+        if (cover) roundCover(cover, SGRShadowPlateIn(tilt, &kPlateKey));
+    }
+    scaleEveryCover(YES);
 }
 
 #pragma mark - hold to play faster
@@ -291,17 +318,17 @@ static void watchHold(UIView *tilt) {
         if (!CGRectEqualToRect(image.frame, cover.bounds)) image.bounds = image.bounds, image.center = image.center;
     }
 
-    cover.layer.cornerRadius = SGRRadiusArtwork;
     cover.layer.cornerCurve = kCACornerCurveContinuous;
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
+    roundCover(cover, plate);
     plate.bounds = cover.bounds;
     plate.center = cover.center;
     // The same value an animation in flight is heading to, so a layout pass never cuts one short.
     scaleCover(tilt, currentScale());
 
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRRadiusArtwork, currentScale()); });
+    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRPlayerCoverRadius(), currentScale()); });
 }
 %end
 

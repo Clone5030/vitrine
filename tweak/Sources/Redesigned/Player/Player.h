@@ -27,8 +27,9 @@
 //     PlayerLandscape.x  the player turned sideways with the phone, on a screen of its own, with PlayerLandscapeCover.m
 //                        (the cover fading into the background) and PlayerScrubber.m (its progress bar)
 //     PlayerMenu.m       the more button's system menu: Share, Add to playlist and Add to queue on top, then
-//                        speed, pitch and reverb, the backgrounds it can switch to, and Spotify's other rows
+//                        speed, pitch and reverb, Customize Player, and Spotify's other rows
 //                        under More (Redesigned/ContextMenu)
+//     PlayerCustomize.m  Customize Player: the player's look in a sheet under the cover, changed as it is picked
 //     PlayerSettings.m   the Player page in Mod Settings, led by a showcase of the player
 //     PlayerFree.x       a Spotify Free account given the player mode these units belong to
 //
@@ -55,7 +56,7 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundBlack,      // plain black, nothing moving; last, so stored choices keep their meaning
     SGRPlayerBackgroundPhoto,      // a picture of the user's over black, nothing moving (PlayerPhoto.m)
 };
-// The player's ⋯ menu switches between backgrounds without a restart.
+// Applies at once (SGRPlayerMenuSetBackground).
 SGRPlayerBackgroundKind SGRPlayerBackground(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
@@ -97,9 +98,17 @@ CGRect SGRPlayerCoverFrameIn(UIView *host);
 // The cover on screen as a picture of what Spotify draws there, for when no artwork has been read; nil when no cover
 // has laid out.
 UIImage *SGRPlayerCoverPicture(void);
-// The scale the cover is drawn at: 1 while playing, its shrink while paused, so a stand-in can draw its
+// The scale the cover is drawn at: its size while playing, the shrink of that while paused, so a stand-in can draw its
 // corners the size the cover's are.
 CGFloat SGRPlayerCoverScale(void);
+// The cover's look: rounded (0) or square (1) corners, and its size in percent of the room the player gives it. Both
+// apply at once with SGRPlayerCoverLookChanged. The corner radius is the unscaled cover's.
+#define SGRKeyPlayerCoverShape @"spotifyglass.redesign.player.coverShape"
+#define SGRKeyPlayerCoverSize @"spotifyglass.redesign.player.coverSize"
+static const NSInteger SGRPlayerCoverSizeLeast = 70;
+NSInteger SGRPlayerCoverSize(void);
+CGFloat SGRPlayerCoverRadius(void);
+void SGRPlayerCoverLookChanged(void);
 // The band that cover sits in -- the room the player gives its artwork, between the header row and the
 // title -- in `host`'s coordinates; CGRectNull when no cover has laid out.
 CGRect SGRPlayerArtworkAreaIn(UIView *host);
@@ -281,8 +290,15 @@ BOOL SGRPlayerVisualiserShowing(void);
 void SGRPlayerVisualiserUpdate(void);
 // A view of its own drawing the same hills, for the Player page's showcase. It moves only in a window.
 UIView *SGRPlayerVisualiserPreview(void);
-// Switches the background to `kind` from the ⋯ menu or Player settings.
+// Switches the background to `kind`, from Customize Player or the Player page.
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind);
+
+#pragma mark - Customize Player (PlayerCustomize.m)
+
+// The item of the player's ⋯ (`more`, the one the menu opened from) that opens it.
+UIAction *SGRPlayerCustomizeItem(UIView *more);
+// Shape and size of the cover, for the Player page and the sheet; `changed` runs once a new one is in effect.
+NSArray<SGModRow *> *SGRPlayerCoverRows(void (^changed)(void));
 
 #pragma mark - Mod Settings (PlayerSettings.m)
 

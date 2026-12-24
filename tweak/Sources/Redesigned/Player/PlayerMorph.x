@@ -784,9 +784,9 @@ static CGRect coverTarget(UIView *overlay) {
                     : CGRectMake(coverSheetRect.origin.x + flying.origin.x / coverSX,
                                  coverSheetRect.origin.y + flying.origin.y / coverSY,
                                  flying.size.width / coverSX, flying.size.height / coverSY);
-                // Interpolate from the bar artwork's shape to the active player target (8pt lyrics thumbnail vs 12pt scaled cover).
+                // Interpolate from the bar artwork's shape to the active player target (8pt lyrics thumbnail vs the scaled cover).
                 CGFloat barRadius = SGRNowPlayingArtworkCornerRadius(from.size.width);
-                CGFloat targetRadius = (lyricsOpen ? SGRRadiusCover : SGRRadiusArtwork * SGRPlayerCoverScale()) * scale;
+                CGFloat targetRadius = (lyricsOpen ? SGRRadiusCover : SGRPlayerCoverRadius() * SGRPlayerCoverScale()) * scale;
                 self->_cover.layer.cornerRadius = lerp(barRadius, targetRadius, t) / coverAvgScale;
                 // When lyrics are open, the 72pt thumbnail stays visible even over animated artwork unless controls auto-hid it.
                 BOOL hidesAtTop = lyricsOpen ? !SGRPlayerLyricsThumbShown() : SGRPlayerMotionShowing();

@@ -46,6 +46,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 @interface SGRPlayerShowcase : UIView <SGPlayerStateObserver>
 - (void)reloadTrack;
 - (void)reloadBackgroundAnimated:(BOOL)animated;
+- (void)reloadCover;
 @end
 
 @implementation SGRPlayerShowcase {
@@ -77,7 +78,6 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = 8;
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     _cover.tintColor = SGRTertiary();
     _cover.backgroundColor = SGRSolidGlassFill();
@@ -109,7 +109,15 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
     [self reloadTrack];
     [self reloadBackgroundAnimated:NO];
+    [self reloadCover];
     return self;
+}
+
+// The shape and size the player's cover has, on the card's.
+- (void)reloadCover {
+    _cover.layer.cornerRadius = SGRPlayerCoverRadius() > 0 ? 8 : 0;
+    CGFloat scale = SGRPlayerCoverSize() / 100.0;
+    _cover.transform = CGAffineTransformMakeScale(scale, scale);
 }
 
 - (void)dealloc {
@@ -215,10 +223,12 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     _motion.frame = bounds;
     _visualiser.frame = bounds;
 
-    _cover.frame = CGRectMake(kCardPadding, h - kCardPadding - kCoverSide, kCoverSide, kCoverSide);
-    CGFloat x = CGRectGetMaxX(_cover.frame) + 12, width = w - kCardPadding - x;
+    CGRect cover = CGRectMake(kCardPadding, h - kCardPadding - kCoverSide, kCoverSide, kCoverSide);
+    _cover.bounds = (CGRect){CGPointZero, cover.size};   // not its frame: it is scaled
+    _cover.center = CGPointMake(CGRectGetMidX(cover), CGRectGetMidY(cover));
+    CGFloat x = CGRectGetMaxX(cover) + 12, width = w - kCardPadding - x;
     CGFloat line = 4, titleHeight = ceil(_title.font.lineHeight), artistHeight = ceil(_artist.font.lineHeight);
-    CGFloat bottom = CGRectGetMaxY(_cover.frame);
+    CGFloat bottom = CGRectGetMaxY(cover);
     _progress.frame = CGRectMake(x, bottom - line - 2, width, line);
     _progress.layer.cornerRadius = line / 2;
     _progressFill.frame = CGRectMake(0, 0, round(width * _position), line);
@@ -254,9 +264,10 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    // The player's ⋯ menu can switch Animated and Fluid while the page is away.
+    // Customize Player can change all of it while the page is away.
     [self.showcase reloadTrack];
     [self.showcase reloadBackgroundAnimated:NO];
+    [self.showcase reloadCover];
 }
 
 - (void)backgroundPicked {
@@ -325,11 +336,14 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGModRow *covered = SGStatRow(@"Covered by the player style", nil);
     covered.subtitle = @"The background shows on the lyrics page and wherever the Standard player appears";
     covered.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) != SGRPlayerStyleStandard; };
+    NSArray<SGModRow *> *cover = SGRPlayerCoverRows(^{ [[(SGRPlayerPage *)weakPage showcase] reloadCover]; });
+    for (SGModRow *row in cover) row.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) == SGRPlayerStyleStandard; };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, choosePhoto, sources, lowData]),
         SGNotedSection(@"Fluid", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
         SGSection(nil, @[SGRPlayerStyleRow()]),
+        SGSection(nil, cover),
         SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]),
         SGNotedSection(@"Controls", @[choruses, SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
                                       SGNeedsRestart(SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover)),

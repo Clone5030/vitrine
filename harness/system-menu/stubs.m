@@ -1,5 +1,5 @@
 // What the menu's real sources call that this harness does not exercise: the playlist's Sort, the player's
-// background photo, Pixie downloads, lyrics refetch and the glass repaint hooks all do nothing.
+// Pixie downloads, lyrics refetch and the glass repaint hooks all do nothing.
 #import <UIKit/UIKit.h>
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRRepaint.h"
@@ -31,3 +31,8 @@ BOOL SGSponsorBlockContributeAvailable(void) { return NO; }
 void SGSponsorBlockShowContribute(void) {}
 // Theme/PlayerSkin.x: the Standard player style adds no row.
 UIAction *SGRPlayerSkinDeviceItem(void) { return nil; }
+
+// Redesigned/Player/PlayerCustomize.m: the item alone.
+UIAction *SGRPlayerCustomizeItem(UIView *more) {
+    return [UIAction actionWithTitle:@"Customize Player" image:nil identifier:nil handler:^(__unused UIAction *action) { NSLog(@"[harness] customize"); }];
+}

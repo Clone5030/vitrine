@@ -103,6 +103,10 @@ come late, out of order, or not at all.
 - `styled` opens and closes the lyrics as if a player style (`Theme/PlayerSkin.x`, a stub here) were on, and looks 60
   times a second: the thumbnail and the lines fade at one size and the title is never between its two places. The log
   ends with `styled checks: n of 2 right -- PASS` or `FAIL`; `HARNESS_STYLED=0` is the Standard player, which fails both.
+- `customize` opens Customize Player as the ⋯ menu does. The sheet starts under the cover's room; its rows are the ones
+  that change what is up (the cover, a style, the lyrics), as each comes and goes under it; Square and 80 % are on the
+  cover at once and still there after the lyrics; Photo with none picked changes the background only once one is. The log
+  ends with `customize checks: n of 11 right -- PASS` or `FAIL`.
 - `card` plays nothing and opens the Player page at 1 s, then logs the card's title, artist and cover size: with
   no track ever played, Not Playing over the accent's gradient; with `HARNESS_LAST=1`, a last track played with a
   long title (gliding), its cover from the picture server and a Canvas of the run's own (`HARNESS_CANVAS_FILE`).

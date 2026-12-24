@@ -35,6 +35,7 @@
 //              and the ⋯ menu's switch to Fluid and back; the log ends with visualizer checks n of m right
 //              -- PASS or FAIL
 // HARNESS_VOLUME=0 leaves out the volume row the phone has (trees/clean/player/01.txt has none).
+#import "Settings/SGModPage.h"
 #import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -52,6 +53,7 @@
 
 void SGRHarnessPlayFrom(NSInteger ms);
 extern BOOL sgr_harnessStyled;   // stubs.m
+extern void (^sgr_harnessPhotoPicked)(void);
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);
@@ -657,6 +659,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     else if ([scenario() isEqualToString:@"cover"]) [self runCoverChecks];
     else if ([scenario() isEqualToString:@"immersive"]) [self runImmersiveChecks];
     else if ([scenario() isEqualToString:@"settings"]) [self runSettingsChecks];
+    else if ([scenario() isEqualToString:@"customize"]) [self runCustomizeChecks];
     else if ([scenario() isEqualToString:@"taps"]) [self runTapChecks];
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
@@ -1665,6 +1668,79 @@ static CGFloat hillHeight(UIView *view, NSString *ivar) {
     });
 }
 
+#pragma mark - Customize Player
+
+// The sheet opened as the ⋯ menu does, over a player whose lyrics and style (a stub's) come and go under it.
+- (void)runCustomizeChecks {
+    __block UINavigationController *nav;
+    UITableView *(^table)(void) = ^{ return ((UITableViewController *)nav.topViewController).tableView; };
+    // The rows of each section: the lyrics' look, the style, the background, the cover.
+    void (^rows)(NSString *, NSArray<NSNumber *> *) = ^(NSString *step, NSArray<NSNumber *> *wanted) {
+        NSMutableArray<NSNumber *> *shown = [NSMutableArray array];
+        for (NSInteger i = 0; i < table().numberOfSections; i++) [shown addObject:@([table() numberOfRowsInSection:i])];
+        [self expect:[shown isEqualToArray:wanted] step:step detail:[NSString stringWithFormat:@"rows %@", [shown componentsJoinedByString:@" "]]];
+    };
+    void (^cover)(NSString *, CGFloat, CGFloat) = ^(NSString *step, CGFloat radius, CGFloat scale) {
+        CALayer *layer = self->_cover.superview.layer;   // the Encore.ImageView, which the picture fills
+        CGFloat drawn = [[layer valueForKeyPath:@"transform.scale.x"] doubleValue];
+        [self expect:fabs(layer.cornerRadius - radius) < 0.01 && fabs(drawn - scale) < 0.001 step:step
+              detail:[NSString stringWithFormat:@"corners %.1f, scale %.3f", layer.cornerRadius, drawn]];
+    };
+    after(1.5, ^{
+        cover(@"the cover as it comes", 12, 1);
+        [SGRPlayerCustomizeItem(self->_host) performWithSender:nil target:nil];
+    });
+    after(3, ^{
+        nav = (UINavigationController *)self.window.rootViewController.presentedViewController;
+        CGRect sheet = [nav.view convertRect:nav.view.bounds toView:nil], area = SGRPlayerArtworkAreaIn(self.window);
+        [self expect:nav && CGRectGetMinY(sheet) >= CGRectGetMaxY(area) - 1 && sheet.size.height >= 250 step:@"the sheet is under the cover"
+              detail:[NSString stringWithFormat:@"sheet %@, the cover's room %@", NSStringFromCGRect(sheet), NSStringFromCGRect(area)]];
+        rows(@"the cover up", @[@0, @1, @1, @2]);
+        NSLog(@"[harness] customize: screenshot the sheet now");
+    });
+    after(4, ^{
+        NSArray<SGModRow *> *look = SGRPlayerCoverRows(nil);
+        look[0].setSegmentIndex(1);
+        look[1].setNumber(80);
+    });
+    after(5, ^{
+        cover(@"square and at 80 %", 0, 0.8);
+        NSIndexPath *backgrounds = [NSIndexPath indexPathForRow:0 inSection:2];
+        [table() scrollToRowAtIndexPath:backgrounds atScrollPosition:UITableViewScrollPositionTop animated:NO];
+        [table() layoutIfNeeded];
+        for (UIControl *card in firstOfClass([table() cellForRowAtIndexPath:backgrounds], @"SGPictureStrip").subviews) {
+            if ([card isKindOfClass:UIControl.class] && card.tag == SGRPlayerBackgroundPhoto) [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+        }
+        [self expect:SGRPlayerBackground() == SGRPlayerBackgroundFluid step:@"Photo with none picked waits for the picker"
+              detail:SGRPlayerBackgroundNames()[(NSUInteger)SGRPlayerBackground()]];
+        if (sgr_harnessPhotoPicked) sgr_harnessPhotoPicked();
+    });
+    after(6, ^{
+        [self expect:SGRPlayerBackground() == SGRPlayerBackgroundPhoto step:@"and is on once one is picked"
+              detail:SGRPlayerBackgroundNames()[(NSUInteger)SGRPlayerBackground()]];
+        rows(@"Photo", @[@0, @1, @2, @2]);
+        sgr_harnessStyled = YES;
+    });
+    after(8, ^{
+        rows(@"under a style", @[@0, @2, @0, @0]);
+        SGRPlayerToggleLyrics();
+    });
+    after(10, ^{
+        rows(@"the lyrics up", @[@1, @0, @2, @0]);
+        NSLog(@"[harness] customize: screenshot the lyrics' rows now");
+    });
+    after(12, ^{
+        sgr_harnessStyled = NO;
+        SGRPlayerToggleLyrics();
+    });
+    after(14, ^{
+        rows(@"the cover back", @[@0, @1, @2, @2]);
+        cover(@"as it was left", 0, 0.8);
+        [nav dismissViewControllerAnimated:NO completion:nil];
+        NSLog(@"[harness] customize checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
 #pragma mark - the lines on their own
 
 static UIView *lyricsOverlay(UIView *host) {
@@ -1987,6 +2063,12 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
 __attribute__((constructor(101))) static void sgr_harnessDefaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
     if ([scenario() isEqualToString:@"visualiser"]) [NSUserDefaults.standardUserDefaults setInteger:4 forKey:@"spotifyglass.redesign.player.background"];
+    if ([scenario() isEqualToString:@"customize"]) {
+        for (NSString *key in @[@"player.coverShape", @"player.coverSize", @"player.style"]) {
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"spotifyglass.redesign." stringByAppendingString:key]];
+        }
+        [NSUserDefaults.standardUserDefaults setInteger:2 forKey:@"spotifyglass.redesign.player.background"];
+    }
     // Still at launch, so the player looks up no clip; an address of this run's own, so the store has none of it yet.
     if ([scenario() isEqualToString:@"preview"]) {
         [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"spotifyglass.redesign.player.background"];

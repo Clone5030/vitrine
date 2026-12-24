@@ -1048,8 +1048,12 @@ Redesigned:
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's
-                  glass, PlayerPanelGlass.m), and the backgrounds it can switch
-                  to (PlayerMenu.m), and a hold on either side of the
+                  glass, PlayerPanelGlass.m). Customize Player in the ⋯ (PlayerCustomize.m) opens the player's look in a glass
+                  sheet that ends under the cover, so each pick is seen on the player above: Player style, Background, Cover
+                  shape and Cover size; while a style covers the player only the style, and while the lyrics are open their
+                  presets and the background. Its rows are the Player page's own and store where those do, and only what
+                  applies at once is in it. A tap on the player closes it. On a phone on its side and on an iPad it is a
+                  popover without the style. A hold on either side of the
                   cover plays at 2x until the finger lifts (PlayerArtwork.x), an octave higher while Pitch follows
                   speed is on. For a podcast episode the footer's lyrics button opens the episode's transcript:
                   Spotify's Read Along page (Transcript_ReadAlongImpl.ReadAlongViewController) at
@@ -1111,7 +1115,7 @@ Redesigned:
                   (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
                   whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
                   against harness/player/ (`landscape`)
-    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page and read at launch: Print, Record,
+    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page or in Customize Player, at once: Print, Record,
                   Handheld and Deep water. Each is one opaque view in the player's list, over Spotify's own controls, which
                   stay laid out under it and are fired from the style's buttons. It shows for songs and local files on an
                   upright iPhone; podcasts, ads, the AI DJ, a music video, iPad and the open lyrics keep the
@@ -1119,8 +1123,8 @@ Redesigned:
                   in points of a 440 wide screen. Every drawing is made in code, once, off the main thread
                   (SkinTextures.m). What moves is Core Animation at 15 to 30 frames a second, and stops when the song is paused,
                   the player hidden, opening or closing, the phone hot, or with Low Power Mode or Reduce Motion. While a style shows, the
-                  field, the clip and the visualizer under it stop, the cover does not fly between the bar and the player, and the lyrics page fades in and out in place (PlayerLyrics.x). With
-                  Standard no hook of PlayerSkin.x is installed
+                  field, the clip and the visualizer under it stop, the cover does not fly between the bar and the player, and the lyrics page fades in and out in place (PlayerLyrics.x). Until
+                  another style than Standard is in effect no hook of PlayerSkin.x is installed
                   App looks (AppLook.h lists their files), picked on the Appearance page and read at launch: Home, Library, the
                   tab bar and the now playing bar drawn as something else, with every other screen as it is. A look is one SGRLook
                   in AppLook.m, which holds its colors, type and shapes. It draws under or over Spotify's own views, which keep
@@ -2208,7 +2212,7 @@ PlayerSettings.m): the background chosen edge to edge, and over its foot the cov
 for Animated while the player has no clip, the card looks the playing track's up itself while it is on screen
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
-under it the Background row (Redesigned/Player/BackgroundPictures.m): a drawn swatch for each of the seven, which scroll sideways so that a name is whole in every language, a note under them on what the one picked does, and, while a player style other than Standard is picked, a row saying where the background still shows; the Standard card of the Player style row is drawn over the background picked (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
+under it the Background row (Redesigned/Player/BackgroundPictures.m): a drawn swatch for each of the seven, which scroll sideways so that a name is whole in every language, a note under them on what the one picked does, and, while a player style other than Standard is picked, a row saying where the background still shows; the Standard card of the Player style row is drawn over the background picked, and with Standard two rows for the cover, its shape (Rounded or Square) and its size (70 to 100 % of the room the player gives it) (spotifyglass.redesign.player.coverShape, .coverSize, at once). The backgrounds (Still, Colors, Fluid, Animated, Visualizer, Black, Photo, changing the card at once; Black is plain #000000 with no color read from the cover, no backdrop and no display link, in the player and in the landscape one, SGRArtworkField's solidBlack; Photo is a picture picked from the photo library through the system picker with the Choose photo row, scaled down to what aspect-fills the screen in pixels (at most twice the screen's longer side, so a panorama stays small), stored as Application Support/Vitrine/Player/Photo.jpg (a new pick replaces the file, and of two quick picks the newer wins) and drawn with nothing moving, aspect-fill over the screen's part of the field under a 50 % black veil over black, read from its file off the main thread when the player first opens, the `photo` property of SGRArtworkField in Redesigned/Kit/SGRField.h; the player and the card are plain black while no picture is stored or the file cannot be read; like Still, Colors and Black, choosing Photo changes the player at the next launch of Spotify)
 with Artwork sources and Download in Low Data Mode while Animated is chosen,
 while Fluid, Animated or Visualizer is chosen (the last two show Fluid, with the same values) its five sliders, without Speed for Visualizer, which holds Fluid still, and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how

@@ -331,9 +331,11 @@ void SGRSetTabBarScrollSquish(CGFloat progress, BOOL animated) {}
 void SGRNowPlayingBarFollowTabBar(void) {}
 void SGRRefreshNowPlayingBar(void) {}
 
-// PlayerPhoto.m: no photo picked.
+// PlayerPhoto.m: no photo picked, and what the picker would run once one is.
 UIImage *SGRPlayerPhoto(void) { return nil; }
-void SGRPlayerPickPhoto(void (^done)(void)) {}
+BOOL SGRPlayerHasPhoto(void) { return NO; }
+void (^sgr_harnessPhotoPicked)(void);
+void SGRPlayerPickPhoto(void (^done)(void)) { sgr_harnessPhotoPicked = done; }
 // PlayerMenu.m: no system menu over the header in the harness.
 void SGRDJPlayerMenuWatch(UIView *button) {}
 // Shared/LyricsPiP.
@@ -355,3 +357,5 @@ void SGRAppPlaceUnderPlayer(void) {}
 BOOL sgr_harnessStyled;
 BOOL SGRPlayerSkinShowing(void) { return sgr_harnessStyled && !SGRPlayerLyricsOpen(); }
 void SGRPlayerSkinUpdate(void) {}
+BOOL SGRPlayerSkinFits(void) { return YES; }
+void SGRPlayerSkinFollowStyle(void) {}

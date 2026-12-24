@@ -752,7 +752,7 @@ static BOOL beginTrack(NSString *track) {
 #pragma mark - the ⋯ menu's switch (Shared/Player/SpeedPitch.h)
 
 // Fluid, Animated, the Visualizer and Black share the field, so the Speed & Pitch switch and the
-// Player Background submenu move between them without a restart when the player launched on one of them.
+// Customize Player move between them without a restart when the player launched on one of them.
 // The other backgrounds are a field of another kind, chosen on the Player page (PlayerSettings.m).
 BOOL SGPlayerMenuOffersAnimatedArtwork(void) {
     SGRPlayerBackgroundKind kind = SGRPlayerBackground();

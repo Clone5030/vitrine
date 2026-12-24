@@ -490,8 +490,7 @@ static CGFloat quickHeight(NSUInteger count) {
 // Under a submenu's header the groups close up, but for the submenus whose
 // groups are choices of different kinds.
 static BOOL submenuSkipsSectionGaps(UIMenu *menu) {
-    return ![menu.identifier isEqualToString:@"com.vitrine.player.background"] &&
-           ![menu.identifier isEqualToString:@"spotifyglass.sleepTimer"];
+    return ![menu.identifier isEqualToString:@"spotifyglass.sleepTimer"];
 }
 
 static CGFloat gapBeforeGroup(NSArray<NSArray<SGRDropdownItem *> *> *groups, NSUInteger index, BOOL suppressGaps) {

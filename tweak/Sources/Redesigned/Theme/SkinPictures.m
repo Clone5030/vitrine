@@ -150,9 +150,12 @@ UIImage *SGRPlayerStylePicture(SGRPlayerStyle style, CGSize size) {
 SGModRow *SGRPlayerStyleRow(void) {
     SGModRow *row = SGPictureRow(@"Player style", @[@"Standard", @"Print", @"Record", @"Handheld", @"Deep water"],
                                  ^NSInteger { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard); },
-                                 ^(NSInteger index) { SGSetInt(SGRKeyPlayerStyle, index); },
+                                 ^(NSInteger index) {
+                                     SGSetInt(SGRKeyPlayerStyle, index);
+                                     SGRPlayerSkinFollowStyle();
+                                 },
                                  ^UIImage *(NSInteger index, CGSize size) { return SGRPlayerStylePicture((SGRPlayerStyle)index, size); });
     row.subtitle = @"For songs on an upright iPhone. The lyrics page and everything else keep the Standard player";
     row.pictureState = ^NSString * { return @(SGRPlayerBackground()).stringValue; };
-    return SGNeedsRestart(row);
+    return row;
 }

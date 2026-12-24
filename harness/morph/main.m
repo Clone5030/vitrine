@@ -28,6 +28,7 @@ CGRect SGRPlayerCoverFrameIn(UIView *host) {
 void SGRPlayerSetCoverHidden(BOOL hidden) { sg_cover.alpha = hidden ? 0 : 1; }
 // A playing cover at full size, and no animated artwork over it (PlayerMotion.x).
 CGFloat SGRPlayerCoverScale(void) { return 1; }
+CGFloat SGRPlayerCoverRadius(void) { return 12; }   // SGRRadiusArtwork
 BOOL SGRPlayerMotionShowing(void) { return NO; }
 id SGRPlayerField(void) { return nil; }
 UIImage *SGRNowPlayingArtwork(NSString **uri, NSString **identity) { return sg_art; }

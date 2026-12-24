@@ -16,7 +16,8 @@
 // AI DJ, a music video and wide screens keep the Standard player, and so do the open lyrics, which the style fades
 // away for.
 //
-// Read at launch. With Standard no hook of PlayerSkin.x is installed and nothing here runs. Main thread only.
+// A pick applies at once (SGRPlayerSkinFollowStyle). Until one other than Standard is in effect no hook of PlayerSkin.x
+// is installed and nothing here runs. Main thread only.
 #import <UIKit/UIKit.h>
 
 #define SGRKeyPlayerStyle @"spotifyglass.redesign.player.style"
@@ -35,6 +36,10 @@ UIImage *SGRPlayerStylePicture(SGRPlayerStyle style, CGSize size);
 
 // Whether a style covers the player now. Both of these return at once with Standard.
 BOOL SGRPlayerSkinShowing(void);
+// Whether the player open now is one a style can cover, were the lyrics and a music video not up.
+BOOL SGRPlayerSkinFits(void);
+// The style stored was changed: the open player crosses over to it.
+void SGRPlayerSkinFollowStyle(void);
 // The lyrics opened, closed or came in (PlayerFooter.x), or Spotify's music video came or went (PlayerMotion.x).
 void SGRPlayerSkinUpdate(void);
 // "Devices" for the player's ⋯ menu (Player/PlayerMenu.m) while a style with no device button covers it, else nil.
