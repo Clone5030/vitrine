@@ -74,6 +74,9 @@ Class SGRSwiftClass(NSString *module, NSString *name) {
 NSString *SGURIString(id uri) { return nil; }
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
 SPTPlayerState *SGPlayerState(void) { return nil; }
+// The cover that moves on the bar (BarMotion.m) needs a song.
+void SGRBarMotionStart(void) {}
+void SGRBarMotionBarStyled(void) {}
 id SGPlayer(void) { return nil; }
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
 BOOL SGPlayerIsOpen(void) { return NO; }

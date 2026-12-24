@@ -65,6 +65,11 @@ typedef NS_ENUM(NSInteger, SGMotionShape) {
 void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, CGFloat pixels, BOOL ahead,
                         void (^done)(NSURL *file));
 
+// The same small, for a cover the size of a card's or less: square, in the catalog's smallest stream (360 pixels wide,
+// 0.3 to 1 MB for the 10 looked at on 2026-12-24). `answered` is NO when the catalog could not be asked, so whether the
+// album has one is not known. Main queue.
+void SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *file, BOOL answered));
+
 // The album's genre and Apple Music's note about it (SGAlbumAbout.h), or nil. Asked in one
 // pass with SGMotionAlbumCover, the two share one search. Kept for a week. `done` runs on the main queue.
 @class SGAlbumAbout;

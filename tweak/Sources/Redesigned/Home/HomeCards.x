@@ -71,6 +71,7 @@ static void style(UIView *button) {
         settle(button);
         SGRHomeUnstyleTile(button);
         if (!SGRHomeStyleLargeCard(button)) roundCover(button);
+        SGRHomeNoteMovingCard(button, NO);
         return;
     }
     static Class dj;
@@ -89,6 +90,11 @@ static void style(UIView *button) {
     CFTimeInterval began = SGRHomeProbeBegin();
     style((UIView *)self);
     SGRHomeProbeEnd(SGRHomeProbeCards, began);
+}
+- (void)didMoveToWindow {
+    %orig;
+    UIView *button = (UIView *)self;
+    if (button.window && SGFlag(SGRKeyHomeMotion, NO) && [button.accessibilityIdentifier isEqualToString:@"Components.UI.HomeCard"]) SGRHomeNoteMovingCard(button, YES);
 }
 %end
 

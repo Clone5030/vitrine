@@ -537,6 +537,19 @@ void SGMotionAlbumCover(NSString *artist, NSString *album, SGMotionShape shape, 
     });
 }
 
+void SGMotionSmallCover(NSString *artist, NSString *album, void (^done)(NSURL *file, BOOL answered)) {
+    setUp();
+    NSString *key = editionKey(artist, album);
+    // A tall cover may be a square one, so an album known to have no tall one has none at all.
+    if (albumAnswer([NSString stringWithFormat:@"album\n%ld\n%@", (long)SGMotionTall, key]) == NSNull.null) {
+        done(nil, YES);
+        return;
+    }
+    SGMotionAlbumCover(artist, album, SGMotionSquare, 1, NO, ^(NSURL *file) {
+        done(file, file || albumAnswer([NSString stringWithFormat:@"album\n%ld\n%@", (long)SGMotionSquare, key]));
+    });
+}
+
 void SGMotionSetAlbumEdition(NSString *artist, NSString *album, NSString *edition) {
     setUp();
     NSString *key = editionKey(artist, album);

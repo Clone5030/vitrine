@@ -27,6 +27,11 @@ typedef NS_ENUM(NSInteger, SGRBarArtworkShape) {
 };
 #define SGRKeyBarArtworkShape @"spotifyglass.redesign.nowPlayingBar.artworkShape"
 
+// The cover moves once as another album starts (BarMotion.m), on until switched off.
+#define SGRKeyBarMotion @"spotifyglass.redesign.nowPlayingBar.motion"
+void SGRBarMotionStart(void);
+void SGRBarMotionBarStyled(void);   // the bar goes into the minimized tab bar's row, or comes back
+
 // The bar's rows, the Mini player section of the Player page (Redesigned/Player/PlayerSettings.m):
 // Apple Music style (Redesigned/Navbar/Navbar.h), the device button in that
 // row, and the device button hidden on the full card.
@@ -45,6 +50,8 @@ UIView *SGRNowPlayingBarGlassPane(void);
 BOOL SGRPlayerMeetsMinimizedBar(void);
 // The round artwork on that card in `host`'s coordinates; CGRectNull when none was found.
 CGRect SGRNowPlayingArtworkFrameIn(UIView *host);
+// That artwork's own view, which cuts what is in it to the cover's shape; nil when none was found.
+UIView *SGRNowPlayingArtworkView(void);
 // Corner radius for card artwork of `width`, matching the mini player's selected artwork shape.
 CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width);
 void SGRNowPlayingBarSetScrollSquish(CGFloat progress);

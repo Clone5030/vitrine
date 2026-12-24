@@ -26,6 +26,7 @@
 //     SGRAccent.h    the redesign's accent color; its AMOLED black is SGRAmoled.x, always on
 //     SGRDrawnText.h the text and the white of a SwiftUI card put on glass (the toasts, the tooltips)
 //     SGRDrawnCover.h covers drawn here for Liked Songs and Local Files
+//     SGRMovingCover.h  Apple Music's animated cover over a small still one, once through (the mini player, Home)
 //     SGRDiscView.h  a CD with a picture printed on it, the album page's CD cover
 //     Settings/SGMarquee.h  a title that glides when it is too long, every layer's, imported here for the screens
 //

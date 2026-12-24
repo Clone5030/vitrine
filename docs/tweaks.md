@@ -1102,6 +1102,9 @@ Redesigned:
                   In a wide window (an iPad on its side, where it stands beside the tab bar, and an iPhone Duo open on its side)
                   the card is up to 530 pt wide and has previous, next and the queue (SGRWideCardWidth, checked by
                   harness/tabbar/wide-card-check.c); upright it is Spotify's width with today's buttons
+                  As another album starts to play, its cover moves once where Apple Music has an animated one
+                  (BarMotion.m, on until switched off, on the Albums page with the album page's own), in the catalog's smallest
+                  stream (SGMotionSmallCover). The next song of the same album, the minimized row and the open player leave it still
     ContextMenu/  the player's ⋯ and the pinned ⋯ on entity pages. On iOS 26 and later, UIKit presents the menus.
                   Earlier versions use the redesign's own dropdown for button-triggered menus, including an
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
@@ -1288,7 +1291,12 @@ Redesigned:
                   switched on, read at launch, needs the Home look, makes them clear Liquid Glass with no cover color); in FLEX builds a meter
                   of each scroll's frames and the hooks' time (Home.h lists its files). Playing song's color (off until
                   switched on, read at launch, needs the Home look) puts the playing cover's tint (Kit/SGRPlayingColour.h,
-                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes
+                  read once per artwork) in that page color in place of the first card's, fading in as the cover changes.
+                  Animated covers on Home (HomeMovingCovers.m, off until switched on, its row on the Albums page) moves the
+                  albums' covers, one at a time and once through, when Home has been still for a second: at most two a rest, the
+                  largest first, none again before the app has been in the background, looked up over Wi-Fi only. What album a
+                  card shows is read from Spotify's model of it (HomeCardAlbum.swift). Search has none: a list of results is
+                  gone before a clip would come, and one that moves draws the eye from the best match
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's

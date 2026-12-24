@@ -133,6 +133,10 @@ CGRect SGRNowPlayingArtworkFrameIn(UIView *host) {
     return [host convertRect:artwork.bounds fromView:artwork];
 }
 
+UIView *SGRNowPlayingArtworkView(void) {
+    return sg_cardArtwork;
+}
+
 CGFloat SGRNowPlayingArtworkCornerRadius(CGFloat width) {
     return SGInt(SGRKeyBarArtworkShape, SGRBarArtworkShapeCircle) == SGRBarArtworkShapeCircle
         ? width / 2.0
@@ -1639,6 +1643,7 @@ static void placeInline(UIViewController *container) {
 static void styleNowPlayingBar(UIViewController *container);
 
 void SGRNowPlayingBarFollowTabBar(void) {
+    SGRBarMotionBarStyled();
     UIViewController *container = sg_container;
     if (!container.isViewLoaded) return;
     if (SGRIsEffectiveCompact()) {
@@ -2057,6 +2062,7 @@ static void restyleAfterPlayer(void) {
     SGPlayerBarDrop = ^CGFloat { return SGRNowPlayingBarInlineShift(); };
     sg_barPlayWatcher = [SGRBarPlayWatcher new];
     SGAddPlayerStateObserver(sg_barPlayWatcher);
+    SGRBarMotionStart();
     // Below iOS 26 only: the redesign's iOS 26 bar stays as it is on main.
     if (SGBelowiOS26()) {
         Class duration = NSClassFromString(@"NowPlaying_BarImpl.DurationViewController");
