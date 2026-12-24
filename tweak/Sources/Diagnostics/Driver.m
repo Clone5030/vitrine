@@ -914,12 +914,17 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
             },
             @"player.close" : ^NSDictionary *(NSDictionary *p) {
                 NSDictionary *where = onMain(^id {
+                    // The redesign's grabber; under a player style, and in Spotify's look, the arrow's corner.
+                    UIView *grabber = pick(@{@"id" : @"vitrine-player-grabber-touch"}, nil);
+                    if (grabber && [grabber.window hitTest:[grabber convertPoint:CGPointMake(CGRectGetMidX(grabber.bounds), CGRectGetMidY(grabber.bounds)) toView:nil] withEvent:nil] == grabber) {
+                        return @{@"point" : [NSValue valueWithCGPoint:screenCenter(grabber)], @"target" : describe(grabber)};
+                    }
                     for (NSString *identifier in @[@"now-playing-minimize-button", @"mobile-nowplaying-close-button"]) {
-                        UIView *button = pick(@{@"id" : identifier}, nil);
+                        UIView *button = grabber ? findAll(@{@"id" : identifier}, nil).firstObject : pick(@{@"id" : identifier}, nil);
                         if (button) return @{@"point" : [NSValue valueWithCGPoint:screenCenter(button)], @"target" : describe(button)};
                     }
                     if (!playerShown()) return @{};
-                    fail(@"the player is open but its down arrow is not found");
+                    fail(@"the player is open but neither its grabber nor its down arrow is found");
                 });
                 if (!where.count) return @{@"note" : @"the player was not open"};
                 return touchAt(where, 0.08);
@@ -928,8 +933,14 @@ static NSDictionary<NSString *, SGCommand> *commands(void) {
                 NSDictionary *where = onMain(^id {
                     Class player = NSClassFromString(kPlayerClass);
                     UIView *more = nil;
+                    // The redesign's ⋯ in the title row; under a player style, and in Spotify's look, the corner's.
+                    for (UIView *view in findAll(@{@"id" : @"vitrine-player-more"}, nil)) {
+                        CGPoint middle = [view convertPoint:CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMidY(view.bounds)) toView:nil];
+                        if (isShown(view) && [[view.window hitTest:middle withEvent:nil] isDescendantOfView:view]) return @{@"point" : [NSValue valueWithCGPoint:screenCenter(view)], @"target" : describe(view)};
+                    }
+                    BOOL redesigned = findAll(@{@"id" : @"vitrine-player-more"}, nil).count > 0;
                     for (UIView *view in findAll(@{@"id" : @"Context menu"}, nil)) {
-                        if (isShown(view) && insideController(view, player)) more = view;
+                        if ((redesigned || isShown(view)) && insideController(view, player)) more = view;
                     }
                     if (!more) fail(@"%@", playerShown() ? @"the player's ⋯ (id=Context menu) is not shown" : @"the player is not open (player.open)");
                     return @{@"point" : [NSValue valueWithCGPoint:screenCenter(more)], @"target" : describe(more)};

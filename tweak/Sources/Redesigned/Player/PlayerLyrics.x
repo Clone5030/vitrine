@@ -265,6 +265,7 @@ static CGFloat trailingEdgeIn(UIView *info) {
     if (!title || !row) return CGFLOAT_MAX;
     CGFloat titleLeft = CGRectGetMinX(untransformed(title, info));
     CGFloat limit = CGRectGetMaxX(SGFrameIn(row, info));
+    if (((UIStackView *)row).layoutMarginsRelativeArrangement) limit -= row.layoutMargins.right;   // the ⋯ is there (PlayerHeader.x)
     for (UIView *view in row.subviews) {
         if (view == title || view.hidden || view.alpha < 0.01 || view.bounds.size.width < 1) continue;
         CGFloat x = CGRectGetMinX(SGFrameIn(view, info));
@@ -969,6 +970,7 @@ static void informationUnitLaidOut(UIViewController *unit) {
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"redesign player: the title rides on %@ %@", NSStringFromClass(element.class), NSStringFromCGRect(element.frame)); });
     }
+    SGRPlayerTitleRowLaidOut(unit);
     replace();
 }
 
@@ -991,7 +993,7 @@ static void durationUnitLaidOut(UIViewController *unit) {
 }
 %end
 
-// The header row (the down arrow, Playing from, the ⋯; PlayerHeader.x has its tree), which fades with the
+// The header row (the grabber and Playing from; PlayerHeader.x has its tree), which fades with the
 // controls while the lines are alone.
 %hook _TtC20NowPlaying_ModesImpl18HeaderElementsUnit
 - (void)viewDidLayoutSubviews {

@@ -1135,6 +1135,11 @@ Redesigned:
                   Spotify is in front, the player is not opening or closing and Low Power Mode is off, and stops once
                   a paused song's hills have settled. The spectrum is checked on the Mac against harness/visualiser/,
                   the view in the simulator against harness/player/ (`visualiser`).
+                  The top of the player and its title row are the Music app's (PlayerHeader.x): a grabber in place of the down
+                  arrow, closing the player on a tap, and the ⋯ after the add button. Spotify's arrow and ⋯ stay in
+                  their stacks at alpha 0 and do the work, so the styles, the landscape player and the menu still find
+                  them. The room for the ⋯ is a margin in the title row's stack. The styles and the landscape player
+                  keep buttons of their own. Checked against harness/player/ (`header`).
                   The player turns sideways with the phone onto a screen of its own (PlayerLandscape.x). That screen
                   is a separate window above Spotify's, and only it allows landscape, so Spotify's own windows stay
                   upright (unless Landscape app is on; see Kit/ above). The cover or its clip is on the leading side from edge to edge and fades into the field

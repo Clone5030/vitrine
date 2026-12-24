@@ -56,7 +56,6 @@ extern BOOL sgr_harnessStyled;   // stubs.m
 extern void (^sgr_harnessPhotoPicked)(void);
 void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
-extern void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
 
 static NSString *scenario(void) {
@@ -452,7 +451,7 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
 
 @implementation SGRHarnessDelegate {
     NSArray<UIViewController *> *_units;
-    NSUInteger _headerDowns;
+    NSUInteger _closes, _mores;
     UIImageView *_cover, *_barCover;
     UIViewController *_bar;
     UICollectionView *_covers;
@@ -549,17 +548,27 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
 
     UIView *infoView = box(bottom, UIView.class, CGRectMake(0, 0, W, 64), nil);
     UIView *infoRow = box(infoView, UIStackView.class, CGRectMake(12, 8, W - 24, 48), nil);
-    UIView *infoInner = box(infoRow, UIStackView.class, infoRow.bounds, nil);
-    box(infoInner, UIView.class, CGRectMake(0, 24, 0, 0), nil);          // Spotify's own mini cover, unused
-    box(infoInner, UIView.class, CGRectMake(0, 24, 12, 0), nil);         // the spacer after it
+    // Spotify's row: arranged, so a margin at its end moves the add button and narrows the title.
+    UIStackView *infoInner = (UIStackView *)box(infoRow, UIStackView.class, infoRow.bounds, nil);
+    infoInner.alignment = UIStackViewAlignmentCenter;
     CGFloat titleWidth = infoInner.bounds.size.width - 12 - 60;
+    UIView *miniCover = box(infoInner, UIView.class, CGRectZero, nil);   // Spotify's own mini cover, unused
+    UIView *spacer = box(infoInner, UIView.class, CGRectZero, nil);
     UIView *titleElement = box(infoInner, UIView.class, CGRectMake(12, 2.33, titleWidth, 43.33), nil);
     UIView *titleContainer = box(titleElement, UIView.class, titleElement.bounds, nil);
+    titleContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     marquee(titleContainer, CGRectMake(0, 0, titleWidth, 25.33), @"We Are The People - southstar Remix (Extended)", 21,
             UIColor.whiteColor, @"now-playing-title-label");
     marquee(titleContainer, CGRectMake(0, 25.33, titleWidth, 18), @"Canon", 13,
             [UIColor colorWithWhite:1 alpha:0.7], @"now-playing-subtitle-label");
-    glyphButton(infoInner, CGRectMake(infoInner.bounds.size.width - 48, 0, 48, 48), @"star", @"Components.UI.AddToButton");
+    for (UIView *clip in titleContainer.subviews) clip.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    UIView *add = glyphButton(infoInner, CGRectMake(0, 0, 48, 48), @"star", @"Components.UI.AddToButton");
+    NSArray<NSArray *> *sizes = @[@[miniCover, @0, @0], @[spacer, @12, @0], @[titleElement, @-1, @43.33], @[add, @48, @48]];
+    for (NSArray *size in sizes) {
+        [infoInner addArrangedSubview:size[0]];
+        if ([size[1] doubleValue] >= 0) [[size[0] widthAnchor] constraintEqualToConstant:[size[1] doubleValue]].active = YES;
+        [[size[0] heightAnchor] constraintEqualToConstant:[size[2] doubleValue]].active = YES;
+    }
 
     UIView *durationView = box(bottom, UIView.class, CGRectMake(0, 64, W, 40), nil);
     UIView *track = box(durationView, UIView.class, CGRectMake(24, 8, W - 48, 6), nil);
@@ -1964,11 +1973,10 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
     });
 }
 
-// The header's glass circles press in under a finger (PlayerHeader.x): held on the down arrow and then on the
-// ⋯, each circle is smaller while the finger is down and whole again once it lifts.
-- (void)headerDown:(UIControl *)control {
-    _headerDowns++;
-}
+// The grabber and the ⋯ of the title row (PlayerHeader.x), by a finger's touches: what each reaches and which of Spotify's
+// buttons, both at alpha 0, it fires.
+- (void)spotifyCloses { _closes++; }
+- (void)spotifyMenus { _mores++; }
 
 - (void)runHeaderChecks {
     __block NSUInteger right = 0, checks = 0;
@@ -1977,37 +1985,79 @@ static BOOL linesSeek(SGRKaraokeView *lyrics) {
         if (ok) right++;
         NSLog(@"[harness] header %@: %@ -- %@", step, detail, ok ? @"ok" : @"WRONG");
     };
-    UIView *header = _units.firstObject.view;
-    NSMutableArray<UIView *> *buttons = [NSMutableArray array];
-    for (UIView *view in header.subviews) if ([view isKindOfClass:MockEncoreButton.class]) [buttons addObject:view];
-    check(@"buttons", buttons.count == 2, [NSString stringWithFormat:@"%lu Encore buttons in the header", (unsigned long)buttons.count]);
-    __block NSUInteger i = 0;
-    __block void (^next)(void);
-    next = ^{
-        if (i == buttons.count) {
-            NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks ? @"PASS" : @"FAIL");
-            next = nil;
-            return;
-        }
-        UIView *button = buttons[i++];
-        NSString *name = button.accessibilityIdentifier;
-        UIView *circle = button.subviews.firstObject;
-        check(name, [circle isKindOfClass:UIVisualEffectView.class] && circle.bounds.size.width == 44, [NSString stringWithFormat:@"a 44pt glass circle first in it (%@)", NSStringFromClass(circle.class)]);
-        CGPoint middle = [button convertPoint:CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds)) toView:nil];
-        check(name, [self.window hitTest:middle withEvent:nil] == button, @"a touch at its middle lands on the button");
-        [(UIControl *)button addTarget:self action:@selector(headerDown:) forControlEvents:UIControlEventTouchDown];
-        SGHarnessHold(self.window, middle, 0.5);
-        after(0.4, ^{
-            CGFloat scale = circle.transform.a;
-            check(name, scale < 0.95, [NSString stringWithFormat:@"its circle pressed in while the finger is down (scale %.2f, touch down events %lu, tracking %d)", scale, (unsigned long)self->_headerDowns, ((UIControl *)button).tracking]);
-        });
-        after(1.2, ^{
-            CGFloat scale = [[circle.layer.presentationLayer valueForKeyPath:@"transform.scale.x"] doubleValue];
-            check(name, fabs(scale - 1) < 0.01 && CGAffineTransformIsIdentity(circle.transform), [NSString stringWithFormat:@"and whole again once it lifts (scale %.2f)", scale]);
-            next();
-        });
-    };
-    after(2, next);
+    UIWindow *window = self.window;
+    UIView *(^find)(NSString *) = ^UIView *(NSString *name) { return SGFirstView(window, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:name]; }); };
+    CGRect (^onScreen)(UIView *) = ^CGRect(UIView *view) { return [view convertRect:view.bounds toView:nil]; };
+    CGPoint (^middle)(UIView *) = ^CGPoint(UIView *view) { CGRect f = onScreen(view); return CGPointMake(CGRectGetMidX(f), CGRectGetMidY(f)); };
+    UIControl *arrow = (UIControl *)find(@"now-playing-minimize-button"), *menu = (UIControl *)find(@"Context menu");
+    [arrow addTarget:self action:@selector(spotifyCloses) forControlEvents:UIControlEventTouchUpInside];
+    [menu addTarget:self action:@selector(spotifyMenus) forControlEvents:UIControlEventTouchUpInside];
+    UIView *header = _units.firstObject.view, *add = find(@"Components.UI.AddToButton"), *title = find(@"now-playing-title-label");
+
+    after(2, ^{
+        UIView *bar = find(@"vitrine-player-grabber"), *more = find(@"vitrine-player-more");
+        check(@"spotify's", arrow.alpha == 0 && !arrow.hidden && menu.alpha == 0 && !menu.hidden, @"the arrow and the corner's ⋯ at alpha 0, neither hidden");
+        CGRect at = onScreen(bar);
+        check(@"grabber", at.size.width == 60 && at.size.height == 4 && fabs(CGRectGetMidX(at) - window.bounds.size.width / 2) < 1, NSStringFromCGRect(at));
+        UIView *touch = [window hitTest:middle(bar) withEvent:nil];
+        check(@"grabber", touch.bounds.size.height >= 44 && touch.bounds.size.width >= 44 && ![touch isKindOfClass:UIControl.class],
+              [NSString stringWithFormat:@"a touch on it lands on a %@ %.0fx%.0f, no control", touch.class, touch.bounds.size.width, touch.bounds.size.height]);
+        CGPoint name = CGPointMake(CGRectGetMidX(at), CGRectGetMinY(onScreen(header)) + 30);
+        check(@"name", [window hitTest:name withEvent:nil] != touch, @"a touch on the name under it is not the grabber's");
+        SGHarnessTap(window, middle(bar));
+
+        CGRect row = onScreen(add.superview), a = onScreen(add), m = onScreen(more), t = onScreen(title);
+        check(@"row", CGRectGetMaxX(t) <= CGRectGetMinX(a) && CGRectGetMaxX(a) <= CGRectGetMinX(m) && CGRectGetMidX(m) < CGRectGetMaxX(row),
+              [NSString stringWithFormat:@"the title ends at %.1f, add is %.1f to %.1f, the ⋯ %.1f to %.1f", CGRectGetMaxX(t), CGRectGetMinX(a), CGRectGetMaxX(a), CGRectGetMinX(m), CGRectGetMaxX(m)]);
+        check(@"row", m.size.width >= 44 && m.size.height >= 44 && fabs(CGRectGetMidY(m) - CGRectGetMidY(a)) < 1, @"the ⋯ takes 44 pt, level with add");
+    });
+    after(2.6, ^{
+        check(@"grabber", self->_closes == 1, [NSString stringWithFormat:@"a tap on it pressed the arrow %lu times", (unsigned long)self->_closes]);
+        SGHarnessTap(window, middle(find(@"vitrine-player-more")));
+    });
+    after(3.2, ^{
+        check(@"more", self->_mores == 1, [NSString stringWithFormat:@"a tap on it pressed Spotify's ⋯ %lu times", (unsigned long)self->_mores]);
+        [self->_units.lastObject accessibilityPerformEscape];
+        check(@"escape", self->_closes == 2, @"VoiceOver's escape pressed the arrow");
+        UIView *touch = [window hitTest:middle(find(@"vitrine-player-grabber")) withEvent:nil];
+        header.alpha = 0;
+        check(@"faded", [window hitTest:middle(find(@"vitrine-player-grabber")) withEvent:nil] != touch, @"with the header faded the grabber takes no touch");
+        header.alpha = 1;
+        SGRPlayerToggleLyrics();
+    });
+    after(5, ^{
+        UIView *more = find(@"vitrine-player-more");
+        UIView *element = title.superview.superview;
+        CGFloat end = CGRectGetMinX(onScreen(element)) + (element.layer.mask ? CGRectGetMaxX(element.layer.mask.frame) : element.bounds.size.width);
+        check(@"lyrics", SGRPlayerLyricsOpen(), @"the lyrics are open");
+        check(@"lyrics", [window hitTest:middle(more) withEvent:nil] == more && [window hitTest:middle(add) withEvent:nil] == add, @"over the lyrics add and the ⋯ still take their touches");
+        check(@"lyrics", end <= CGRectGetMinX(onScreen(add)), [NSString stringWithFormat:@"the title fades out at %.1f, before add at %.1f", end, CGRectGetMinX(onScreen(add))]);
+        add.hidden = YES;   // an ad, an episode with nothing to add
+        [self->_units[1].view setNeedsLayout];
+        [self->_units[1].view layoutIfNeeded];
+    });
+    after(5.6, ^{
+        UIView *more = find(@"vitrine-player-more"), *element = title.superview.superview;
+        CGFloat end = CGRectGetMinX(onScreen(element)) + (element.layer.mask ? CGRectGetMaxX(element.layer.mask.frame) : element.bounds.size.width);
+        check(@"no add", end <= CGRectGetMinX(onScreen(more)), [NSString stringWithFormat:@"with no add button the title fades out at %.1f, before the ⋯ at %.1f", end, CGRectGetMinX(onScreen(more))]);
+        add.hidden = NO;
+        SGRPlayerToggleLyrics();
+        // Spotify takes the header's row out and puts it back on top; a wider player lays the title row out anew.
+        UIView *player = header.superview;
+        [header removeFromSuperview];
+        [player addSubview:header];
+        [self->_units.firstObject viewDidLayoutSubviews];
+        check(@"put back", [NSStringFromClass([window hitTest:middle(find(@"vitrine-player-grabber")) withEvent:nil].class) isEqualToString:@"SGRPlayerGrabberTouch"], @"the grabber takes its touch over a header put back on top");
+        UIView *info = self->_units[1].view, *outer = info.subviews.firstObject;
+        outer.frame = CGRectInset(outer.frame, 20, 0);
+        [outer addConstraint:[outer.subviews.firstObject.widthAnchor constraintEqualToAnchor:outer.widthAnchor]];
+        outer.subviews.firstObject.translatesAutoresizingMaskIntoConstraints = NO;
+        [self->_units[1] viewDidLayoutSubviews];
+        UIView *row = add.superview;
+        CGFloat inset = CGRectGetMaxX(onScreen(row)) - CGRectGetMidX(onScreen(more));
+        check(@"narrower", fabs(inset - 21) < 0.5, [NSString stringWithFormat:@"after one pass the ⋯ is %.1f from the end of the row, %.0f wide", inset, row.bounds.size.width]);
+        NSLog(@"[harness] header checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 16 ? @"PASS" : @"FAIL");
+    });
 }
 
 - (void)runLook {

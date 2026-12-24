@@ -12,7 +12,7 @@ fold, as on the phone. On the iOS 16 simulator the redesign runs as untested (`s
 
 The header row is shaped like Spotify's (`trees/clean/player/01.txt`: a 402x48 row, the down arrow 48x48 at x 12
 and the ⋯ 48x48 at the trailing edge), each button with a 44pt glass circle first among its subviews taking no
-touches, as `PlayerHeader.x` leaves them. The player's ⋯ is the mod's own pull-down button over Spotify's ⋯, and
+touches, as `PlayerHeader.x` left them until the ⋯ moved to the title row (`harness/player`'s `header`). The player's ⋯ is the mod's own pull-down button over Spotify's ⋯, and
 a tap on it is a finger's touch (`../tabbar/touch.m`), down and up at its middle: UIKit opens the button's menu
 on the touch down. (Until 2026-10-06 the harness tapped with `-performPrimaryAction`, which opens a button's menu
 whether or not the button holds one yet, and so missed that a finger's touch on the mod's button, holding none
@@ -30,7 +30,7 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `arrow`: the mod's ⋯ sits exactly over Spotify's in the window, above its glass circle and glyph, with the ⋯'s
   label for VoiceOver; a finger on the down arrow runs Spotify's arrow action, reaches nothing of the mod's and
   opens no menu; a finger on the ⋯ then sends the mod's button its touch down and opens the menu, and the press
-  (what `PlayerHeader.x`'s circle listens to) holds while the menu is up and is let go as it ends.
+  (what `PlayerHeader.x`'s glyph dims by) holds while the menu is up and is let go as it ends.
 - `timing`: ten taps, each closed again; logs the time from the touch down to the menu view in the hierarchy
   (UIKit presents it inside the touch's delivery, so 2 to 4 ms warm), and the median, best and worst of the last
   nine (the first pays for UIKit's menu classes loading).

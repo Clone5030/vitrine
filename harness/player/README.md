@@ -14,8 +14,8 @@ too. `SRC=<another checkout>/tweak/Sources OUT=<dir> ./build.sh` builds it again
 sources, for example an older commit, to see a bug before its fix.
 
 `build.sh` runs `logos.pl -c generator=internal` over `PlayerLyrics.x`, `PlayerArtwork.x`,
-`PlayerControls.x`, `PlayerFooter.x`, `PlayerScroll.x`, `PlayerField.x`, `PlayerHeader.x` (the glass circles of
-the down arrow and the ⋯, in a mocked `HeaderElementsUnit`, and their press) and the Kit's `SGRBridges.x`, and links them with
+`PlayerControls.x`, `PlayerFooter.x`, `PlayerScroll.x`, `PlayerField.x`, `PlayerHeader.x` (the grabber
+and the ⋯ of the title row, over a mocked `HeaderElementsUnit`) and the Kit's `SGRBridges.x`, and links them with
 the real `Core/`, `Redesigned/Kit/`, `SGRKaraokeView`, `Settings/`, the Player page and the Visualizer (`PlayerVisualiser.m`, `SGRSpectrum.m`). `stubs.m` stands in for the hooks the harness
 does not compile (the Kit's accent and repaint, the rest of the player, the lyrics store, the haptics,
 Sing's mic) and plays a mock player: `SGRHarnessSetTrack` reports a track, with the image ids Spotify's
@@ -118,12 +118,13 @@ come late, out of order, or not at all.
   30, settle and stop with the reader off on a pause, come back on play, and go and come back through the ⋯
   menu's switch to Fluid and back. The log ends with `visualizer checks: n of 7 right -- PASS` or `FAIL`.
 
-- `header` is the glass circles' press (`PlayerHeader.x`): a finger (`../tabbar/touch.m`) held half a second on
-  the down arrow and then on the ⋯, each a `UIControl` under Spotify's identifier. It checks each has a 44pt glass
-  circle first among its subviews, that a touch at its middle lands on the button, that the circle is pressed
-  in (scale 0.92) while the finger is down and whole again once it lifts. The log ends with
-  `header checks: n of 9 right -- PASS` or `FAIL`. The ⋯'s press on the phone comes through the mod's button
-  over it, which this harness does not build; `harness/system-menu`'s `arrow` run covers that button's events.
+- `header` is the grabber and the ⋯ of the title row (`PlayerHeader.x`), by a finger's taps (`../tabbar/touch.m`). It
+  checks that Spotify's arrow and ⋯ are at alpha 0 and not hidden, that the grabber takes a touch 44 pt high on a view
+  that is no control and leaves the name under it alone, that its tap and VoiceOver's escape press the arrow and the ⋯
+  presses Spotify's, that title, add and ⋯ stand clear of each other, closed, with the lyrics open and without an add
+  button, that a faded header takes no touch, and that both keep their places when Spotify puts the header back on top
+  and lays the title row out at another width. The log ends with `header checks: n of 16 right -- PASS` or `FAIL`.
+  The menu's own button over the ⋯ is `harness/system-menu`'s.
 
 - `seek` is the tap around the progress bar (`PlayerControls.x`): a mock slider with Spotify's identifier and
   the two times beside it. It checks that a tap counts below the bar and up to 12 pt past its ends, not on the

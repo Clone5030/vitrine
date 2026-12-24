@@ -505,7 +505,7 @@ static void pick(NSString *title) {
     self.view.backgroundColor = [UIColor colorWithRed:0.25 green:0.1 blue:0.2 alpha:1];
     // Spotify's header row (trees/clean/player/01.txt: HeaderElementsUnit's view is a 402x48 row holding the
     // down arrow, 48x48 at x 12, and the ⋯, 48x48 at the trailing edge), each button with the redesign's 44pt
-    // glass circle first among its subviews, taking no touches (PlayerHeader.x, SGRGlassInside).
+    // glass circle first among its subviews, taking no touches (SGRGlassInside).
     self.header = [[UIView alloc] initWithFrame:CGRectMake(0, 70, 402, 48)];
     [self.view addSubview:self.header];
     self.arrow = [self headerButton:@"chevron.down" at:12 identifier:@"now-playing-minimize-button" label:@"Minimize"];
@@ -513,14 +513,14 @@ static void pick(NSString *title) {
     self.more = [self headerButton:@"ellipsis" at:342 identifier:@"Context menu" label:@"More options"];
     [self.more addTarget:self action:@selector(moreTapped) forControlEvents:UIControlEventTouchUpInside];
     SGRPlayerMenuWatch(self.more);
-    // The press PlayerHeader.x's circle listens to: down, and up or drag out (not the cancel UIKit sends as the
+    // The press PlayerHeader.x's glyph dims by: down, and up or drag out (not the cancel UIKit sends as the
     // menu comes up, which the mod's button turns into a touch up outside once the menu ends).
     [self.front addTarget:self action:@selector(frontDown) forControlEvents:UIControlEventTouchDown];
     [self.front addTarget:self action:@selector(frontUp) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchDragExit];
     [self.front addTarget:self action:@selector(frontCancel) forControlEvents:UIControlEventTouchCancel];
 }
 
-// As PlayerHeader.x does on every layout of Spotify's header unit.
+// As PlayerHeader.x does on every layout.
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGRPlayerMenuWatch(self.more);
