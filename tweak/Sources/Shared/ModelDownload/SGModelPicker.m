@@ -107,8 +107,7 @@ static UIView *separator(void) {
     [card setCustomSpacing:4 afterView:_othersLine];
     UIView *back = [UIView new];
     back.backgroundColor = SGCardBackground();
-    // The radius of the page's other cards.
-    back.layer.cornerRadius = 26;
+    back.layer.cornerRadius = SGCardRadius;
     back.layer.cornerCurve = kCACornerCurveContinuous;
     back.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [card insertSubview:back atIndex:0];

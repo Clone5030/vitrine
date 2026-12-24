@@ -13,6 +13,8 @@ UIColor *SGAccentFill(void); // a switch's or slider's track: the accent, lighte
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
+extern const CGFloat SGCardRadius;   // of a card a page draws itself, that of the table's own
+void SGDressTable(UITableView *table);   // inset grouped cards on black, the way Settings draws them, a hairline between the rows of a card
 UIFont *SGTitleFont(void);      // a row's title and value, 13pt
 UIFont *SGBoldTitleFont(void);  // the same size in bold, for buttons and for names inside a drawing
 UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt
@@ -42,6 +44,8 @@ UIImage *SGTileImage(NSString *symbol);
 UIImageView *SGChevronView(void);
 // The arrow of a row that leaves Spotify, in the same gray.
 UIImageView *SGOutsideArrow(void);
+// The gray value at the end of a row, sized to its text.
+UILabel *SGValueLabel(NSString *value);
 // The gray value of a row that opens something, before that chevron.
 UIView *SGValueAndChevron(NSString *value);
 UIView *SGLabelAndChevron(UILabel *label);   // the same for a label written already

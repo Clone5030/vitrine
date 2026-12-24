@@ -125,6 +125,7 @@
     "UI/PixieManagerActions.m",
     "UI/PixieManagerSettings.m",
     "UI/PixiePageController.m",
+    "UI/VitrineLook.m",
     "Diagnostics/EncodedAudio.m",
     "Catalog/AlbumMetadata.m",
     "Catalog/ArtistMetadata.m",

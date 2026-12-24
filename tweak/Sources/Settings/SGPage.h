@@ -4,6 +4,14 @@
 @interface SGPage : UITableViewController
 @end
 
+// What an SGPage does as it loads, appears and goes, for a page that another library makes and that cannot be one: Pixie's
+// settings pages find these by name (vendor/vitrine-pixie, src/UI/VitrineLook.h). From the first call on the page counts as
+// one of the mod's: SGIsPage is YES for it.
+void SGPageLoads(UITableViewController *page);
+void SGPageAppears(UITableViewController *page);
+void SGPageGoes(UITableViewController *page);
+BOOL SGIsPage(id object);
+
 // Registers SGPage as one of Spotify's pages; called once, from the settings hook's %ctor.
 void SGRegisterPages(void);
 // Pushes the page if it can go on Spotify's stack, presents it otherwise.

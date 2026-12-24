@@ -28,6 +28,7 @@ Paths below are relative to `src/`.
 | Concern | Implementation / entry point |
 | --- | --- |
 | Settings entry, manager screens, offline-device table | `UI/PixieManagerSettings.m` |
+| The look of the manager and Downloaded tracks pages, taken from Vitrine by name | `UI/VitrineLook.h`, `UI/VitrineLook.m` |
 | Manager button actions and diagnostic reports | `UI/PixieManagerActions.m`; API: `Public/AudioProbeUI.h` |
 | Artist release list and selection | `UI/ArtistDownloadsUI.m`, `UI/ArtistDownloadComponents.m` |
 | Existing-playlist picker | `UI/PlaylistPickerController.m` |

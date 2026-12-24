@@ -30,6 +30,7 @@
 | Задача | Реализация / точка входа |
 | --- | --- |
 | Пункт настроек, экраны менеджера, таблица офлайн-устройств | `UI/PixieManagerSettings.m` |
+| Вид страниц менеджера и загруженных треков, взятый у Vitrine по именам | `UI/VitrineLook.h`, `UI/VitrineLook.m` |
 | Действия кнопок менеджера и диагностические отчёты | `UI/PixieManagerActions.m`; API: `Public/AudioProbeUI.h` |
 | Список релизов артиста и их выбор | `UI/ArtistDownloadsUI.m`, `UI/ArtistDownloadComponents.m` |
 | Выбор существующего плейлиста | `UI/PlaylistPickerController.m` |

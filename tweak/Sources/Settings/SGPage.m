@@ -13,15 +13,31 @@
 // rather than pushed, so a rename in some later Spotify costs the push, not the app.
 static BOOL sg_pagesConform;
 
+static char kPageKey;   // on a page of another library's
+
+BOOL SGIsPage(id object) {
+    return [object isKindOfClass:SGPage.class] || objc_getAssociatedObject(object, &kPageKey) != nil;
+}
+
+void SGPageLoads(UITableViewController *page) {
+    if (![page isKindOfClass:SGPage.class]) objc_setAssociatedObject(page, &kPageKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    page.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGDressTable(page.tableView);
+}
+
+void SGPageAppears(UITableViewController *page) { SGShowRestartBar(page, YES); }
+
+void SGPageGoes(UITableViewController *page) {
+    // Still on top, it is its tab that goes: Spotify may empty the stack of a hidden tab, which calls no page.
+    UIViewController *next = page.navigationController.topViewController;
+    if (next == page || !SGIsPage(next)) SGShowRestartBar(page, NO);
+}
+
 @implementation SGPage
 
-// Inset grouped cards on black, the way Settings draws them, a hairline between the rows of a card.
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = SGPageBackground();
-    self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
-    self.tableView.sectionHeaderTopPadding = 0;
+    SGPageLoads(self);
 }
 
 // Every pushed settings page shares the same navigation chrome, not only
@@ -30,7 +46,7 @@ static BOOL sg_pagesConform;
     [super viewWillAppear:animated];
     if (SGOnGlassSheet(self)) self.tableView.backgroundColor = UIColor.clearColor;
     SGDressPageBar(self);
-    SGShowRestartBar(self, YES);
+    SGPageAppears(self);
 }
 
 - (void)viewWillLayoutSubviews {
@@ -51,9 +67,7 @@ static BOOL sg_pagesConform;
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     SGUndressPageBar(self);
-    // Still on top, it is its tab that goes: Spotify may empty the stack of a hidden tab, which calls no page.
-    UIViewController *next = self.navigationController.topViewController;
-    if (next == self || ![next isKindOfClass:SGPage.class]) SGShowRestartBar(self, NO);
+    SGPageGoes(self);
 }
 
 // The cards let the sheet's glass through.

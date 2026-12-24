@@ -19,6 +19,7 @@
 #import "OfflineBackup.h"
 #import "PixieFeedback.h"
 #import "TrackDownload.h"
+#import "VitrineLook.h"
 #include <math.h>
 
 static NSString *const SAPUIChanged=@"SAPDownloadSettingsChanged";
@@ -33,7 +34,7 @@ NSDictionary *SAPDownloadSettingsInstallReport(void) {
     return @{@"installed":@(settingsInstalled),@"status":settingsInstallStatus};
 }
 
-// Turning Offline access off asks the way Spotify's own switch does: a short glass bottom sheet in Spotify's fonts
+// Without Vitrine, turning Offline access off asks the way Spotify's own switch does: a short glass bottom sheet in Spotify's fonts
 // with a green Turn off pill and Cancel, plus the explicit warning that every download is removed.
 static UIFont *SAPSpotifyFont(NSString *name,NSString *cyrillic,CGFloat size,UIFontWeight fallback) {
     UIFont *font=[UIFont fontWithName:name size:size];
@@ -151,6 +152,11 @@ static CGFloat SAPBottomInset(UIScrollView *scroll,SAPBottomChrome *chrome,CGFlo
     return MAX(base,[chrome coveredBottomOfScroll:scroll]+12-automatic);
 }
 
+static UIImage *SAPGitHubLogo(void) {
+    static UIImage *logo;static dispatch_once_t once;
+    dispatch_once(&once,^{logo=[UIImage imageWithData:[NSData dataWithBytesNoCopy:(void *)SAPGitHubIconPNG length:sizeof(SAPGitHubIconPNG) freeWhenDone:NO]];});
+    return logo;
+}
 static UIImage *SAPSettingsIcon(NSString *symbol,UIColor *color,UITraitCollection *traits) {
     static NSCache *cache;static dispatch_once_t once;
     dispatch_once(&once,^{cache=[NSCache new];cache.countLimit=64;});
@@ -163,9 +169,7 @@ static UIImage *SAPSettingsIcon(NSString *symbol,UIColor *color,UITraitCollectio
         UIBezierPath *shape=[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0,0,30,30) cornerRadius:8];
         if([symbol isEqual:@"pixie.github"]) {
             [UIColor.whiteColor setFill];[shape fill];
-            static UIImage *logo;static dispatch_once_t logoOnce;
-            dispatch_once(&logoOnce,^{logo=[UIImage imageWithData:[NSData dataWithBytesNoCopy:(void *)SAPGitHubIconPNG length:sizeof(SAPGitHubIconPNG) freeWhenDone:NO]];});
-            [logo drawInRect:CGRectMake(3,3,24,24)];return;
+            [SAPGitHubLogo() drawInRect:CGRectMake(3,3,24,24)];return;
         }
         CGContextSaveGState(context.CGContext);[shape addClip];
         NSArray *colors=@[(id)[resolved colorWithAlphaComponent:0.85].CGColor,(id)resolved.CGColor];
@@ -178,7 +182,37 @@ static UIImage *SAPSettingsIcon(NSString *symbol,UIColor *color,UITraitCollectio
     }];
     [cache setObject:result forKey:key];return result;
 }
-static UITableViewCell *SAPSettingsCell(UITableView *table,NSString *title,NSString *subtitle,NSString *symbol,UIColor *color,BOOL chevron) {
+// What a tap on a row does. It says how the row ends, and on Vitrine's pages the color of its title.
+typedef NS_ENUM(NSInteger,SAPRowTap) {SAPRowStays,SAPRowOpensPage,SAPRowLeaves,SAPRowActs,SAPRowErases};
+// Vitrine's square with the row's symbol, or with GitHub's logo, which is no symbol.
+static UIImage *SAPVitrineTile(const SAPVitrine *look,NSString *symbol,UIColor *color) {
+    if(![symbol isEqual:@"pixie.github"])return look->SGTileImageTinted(symbol,color);
+    UIImage *square=look->SGTileImageTinted(@"",color);CGRect box={CGPointZero,square.size};
+    UIImage *tile=[[[UIGraphicsImageRenderer alloc]initWithSize:box.size]imageWithActions:^(UIGraphicsImageRendererContext *context){
+        [square drawInRect:box];[SAPGitHubLogo() drawInRect:CGRectInset(box,3,3)];
+    }];
+    return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+static UITableViewCell *SAPVitrineCell(const SAPVitrine *look,UITableView *table,NSString *title,NSString *subtitle,NSString *symbol,UIColor *color,SAPRowTap tap) {
+    UITableViewCell *cell=look->SGDequeueCell(table,@"SAPVitrineRow");
+    UIColor *ink=tap==SAPRowErases?look->SGRed():tap==SAPRowActs||tap==SAPRowLeaves?look->SGAccentMark():nil;
+    look->SGFillCell(cell,title,subtitle,ink,symbol);
+    if(symbol) {
+        UIListContentConfiguration *content=(id)cell.contentConfiguration;
+        content.image=SAPVitrineTile(look,symbol,color);cell.contentConfiguration=content;
+        look->SGSeparatorFrom(cell,*look->SGTileRowInset);
+    }
+    if(tap==SAPRowOpensPage)cell.accessoryView=look->SGChevronView();
+    if(tap==SAPRowLeaves)cell.accessoryView=look->SGOutsideArrow();
+    cell.userInteractionEnabled=YES;cell.selectionStyle=tap==SAPRowStays?UITableViewCellSelectionStyleNone:UITableViewCellSelectionStyleDefault;
+    cell.accessibilityLabel=title;cell.accessibilityValue=nil;
+    cell.accessibilityTraits=tap==SAPRowStays?UIAccessibilityTraitNone:UIAccessibilityTraitButton;
+    return cell;
+}
+// `symbol` nil: a row with no square, on Vitrine's pages only.
+static UITableViewCell *SAPSettingsCell(UITableView *table,NSString *title,NSString *subtitle,NSString *symbol,UIColor *color,SAPRowTap tap) {
+    const SAPVitrine *look=SAPVitrineLook();if(look)return SAPVitrineCell(look,table,title,subtitle,symbol,color,tap);
+    BOOL chevron=tap==SAPRowOpensPage||tap==SAPRowLeaves;
     UITableViewCell *cell=[table dequeueReusableCellWithIdentifier:@"SAPSettingsRow"];
     if(!cell){cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"SAPSettingsRow"];
         [cell.contentView.heightAnchor constraintGreaterThanOrEqualToConstant:64].active=YES;}
@@ -197,6 +231,22 @@ static UITableViewCell *SAPSettingsCell(UITableView *table,NSString *title,NSStr
     cell.backgroundColor=UIColor.secondarySystemGroupedBackgroundColor;cell.accessibilityLabel=title;
     return cell;
 }
+// A gray value at the end of a row. On Vitrine's pages it goes under the title when it needs more than half of the row, and at
+// the accessibility text sizes.
+static void SAPEndWithValue(UITableView *table,UITableViewCell *cell,NSString *value) {
+    const SAPVitrine *look=SAPVitrineLook();
+    if(!look) {
+        UILabel *label=[UILabel new];label.text=value;label.textColor=UIColor.secondaryLabelColor;
+        label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];[label sizeToFit];cell.accessoryView=label;return;
+    }
+    cell.accessibilityValue=value;
+    UILabel *label=look->SGValueLabel(value);
+    CGFloat row=table.bounds.size.width-table.layoutMargins.left-table.layoutMargins.right;
+    if(!look->SGAccessibilityTextSize() && label.bounds.size.width<=row/2){cell.accessoryView=label;return;}
+    UIListContentConfiguration *content=(id)cell.contentConfiguration;
+    content.secondaryText=content.secondaryText.length?[NSString stringWithFormat:@"%@\n%@",value,content.secondaryText]:value;
+    cell.contentConfiguration=content;
+}
 
 @interface SAPSettingsTable : SAPPixiePageController
 @property(nonatomic,strong) NSDictionary *snapshot;
@@ -208,18 +258,25 @@ static UITableViewCell *SAPSettingsCell(UITableView *table,NSString *title,NSStr
 @implementation SAPSettingsTable
 - (instancetype)init {return [super initWithStyle:UITableViewStyleInsetGrouped];}
 - (void)viewDidLoad {
-    [super viewDidLoad];self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor=UIColor.blackColor;self.tableView.rowHeight=UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight=70;self.tableView.separatorInset=UIEdgeInsetsMake(0,64,0,20);
+    [super viewDidLoad];
+    const SAPVitrine *look=SAPVitrineLook();
+    if(look)look->SGPageLoads(self);
+    else {
+        self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
+        self.tableView.backgroundColor=UIColor.blackColor;self.tableView.rowHeight=UITableViewAutomaticDimension;
+        self.tableView.estimatedRowHeight=70;self.tableView.separatorInset=UIEdgeInsetsMake(0,64,0,20);
+    }
     self.bottomChrome=[SAPBottomChrome new];
     self.baseBottom=self.appliedBottom=self.tableView.contentInset.bottom;
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithImage:[UIImage systemImageNamed:@"arrow.clockwise"] style:UIBarButtonItemStylePlain target:self action:@selector(refresh)];
 }
+- (void)viewWillLayoutSubviews {[super viewWillLayoutSubviews];const SAPVitrine *look=SAPVitrineLook();if(look)look->SGFitPageColumn(self);}
 - (void)viewDidLayoutSubviews {[super viewDidLayoutSubviews];[self updateBottomInset];}
 - (void)viewDidAppear:(BOOL)animated {[super viewDidAppear:animated];SAP_TRACE("ui","pixie_page_appeared",0,@{@"title":self.title?:@"",@"controller":NSStringFromClass(self.class)});}
 - (void)viewSafeAreaInsetsDidChange {[super viewSafeAreaInsetsDidChange];[self updateBottomInset];}
 - (void)updateBottomInset {
     if(!self.tableView.window)return;
+    const SAPVitrine *look=SAPVitrineLook();if(look){look->SGInsetForBars(self.tableView);return;}
     UIEdgeInsets inset=self.tableView.contentInset;
     if(fabs(inset.bottom-self.appliedBottom)>0.5)self.baseBottom=inset.bottom;
     self.appliedBottom=SAPBottomInset(self.tableView,self.bottomChrome,self.baseBottom);
@@ -231,14 +288,39 @@ static UITableViewCell *SAPSettingsCell(UITableView *table,NSString *title,NSStr
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];[self refresh];
+    const SAPVitrine *look=SAPVitrineLook();if(look)look->SGPageAppears(self);
     __weak typeof(self) weak=self;
     self.changeObserver=[NSNotificationCenter.defaultCenter addObserverForName:SAPUIChanged object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){[weak refresh];}];
 }
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];if(self.changeObserver)[NSNotificationCenter.defaultCenter removeObserver:self.changeObserver];self.changeObserver=nil;
+    const SAPVitrine *look=SAPVitrineLook();if(look)look->SGPageGoes(self);
+}
+// Vitrine's fonts are read as a row is made.
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if(SAPVitrineLook() && ![previous.preferredContentSizeCategory isEqual:self.traitCollection.preferredContentSizeCategory])[self.tableView reloadData];
 }
 - (void)dealloc {if(_changeObserver)[NSNotificationCenter.defaultCenter removeObserver:_changeObserver];}
 - (void)refresh {self.snapshot=[SAPSettingsActions snapshot];[self.tableView reloadData];}
+// Vitrine's headings and notes. Without it these return what a table without the methods does.
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    const SAPVitrine *look=SAPVitrineLook();NSString *title=look?[self tableView:table titleForHeaderInSection:section]:nil;
+    return title.length?look->SGSectionHeaderAsIs(table,title):nil;
+}
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    const SAPVitrine *look=SAPVitrineLook();if(!look)return UITableViewAutomaticDimension;
+    return [self tableView:table titleForHeaderInSection:section].length?look->SGSectionHeaderHeight():*look->SGSectionGap;
+}
+- (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
+    const SAPVitrine *look=SAPVitrineLook();NSString *note=look?[self tableView:table titleForFooterInSection:section]:nil;
+    return note.length?look->SGSectionFooter(table,note):nil;
+}
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
+    const SAPVitrine *look=SAPVitrineLook();if(!look)return UITableViewAutomaticDimension;
+    NSString *note=[self tableView:table titleForFooterInSection:section];
+    return note.length?look->SGSectionFooterHeight(table,note):CGFLOAT_MIN;
+}
 - (void)tableView:(UITableView *)table willDisplayHeaderView:(UIView *)view forSection:(NSInteger)section {
     if([view isKindOfClass:UITableViewHeaderFooterView.class]) {
         UITableViewHeaderFooterView *header=(id)view;
@@ -253,7 +335,8 @@ static NSString *SAPObservedValue(id value) {
     if([value isKindOfClass:NSNumber.class])return [value stringValue];
     return [value isKindOfClass:NSString.class]&&[value length]?SAPT(value):SAPT(@"Unavailable");
 }
-static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
+static UITableViewCell *SAPPlainSettingsCell(UITableView *table,NSString *label,NSString *value) {
+    if(SAPVitrineLook()){UITableViewCell *row=SAPSettingsCell(table,label,nil,nil,nil,SAPRowStays);SAPEndWithValue(table,row,value);return row;}
     UITableViewCell *cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.textLabel.text=label;cell.textLabel.numberOfLines=0;
     cell.textLabel.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -285,10 +368,10 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
     if(index.section==1 && index.row==6) {
-        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Refresh quotas and licenses"),self.checkingCompatibility?SAPT(@"Checking Spotify…"):SAPT(@"Read current native quotas and device license status"),@"arrow.clockwise.circle.fill",UIColor.systemOrangeColor,NO);
+        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Refresh quotas and licenses"),self.checkingCompatibility?SAPT(@"Checking Spotify…"):SAPT(@"Read current native quotas and device license status"),@"arrow.clockwise.circle.fill",UIColor.systemOrangeColor,self.checkingCompatibility?SAPRowStays:SAPRowActs);
         cell.userInteractionEnabled=!self.checkingCompatibility;return cell;
     }
-    if(index.section==1 && index.row==5)return SAPSettingsCell(table,SAPT(@"Check current track"),SAPT(@"Read this track's native offline status"),@"checkmark.circle.fill",UIColor.systemGreenColor,NO);
+    if(index.section==1 && index.row==5)return SAPSettingsCell(table,SAPT(@"Check current track"),SAPT(@"Read this track's native offline status"),@"checkmark.circle.fill",UIColor.systemGreenColor,SAPRowActs);
     NSDictionary *report=self.snapshot[@"report"]?:@{};NSString *label,*value;
     if(index.section==0) {
         NSArray *labels=@[SAPT(@"Downloaded"),SAPT(@"Downloading"),SAPT(@"Waiting"),SAPT(@"Paused"),SAPT(@"Errors"),SAPT(@"Limit reached"),SAPT(@"Not downloaded"),SAPT(@"Expired")];
@@ -307,7 +390,7 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
         else if(index.row==3)value=sources[@"native"][@"current_tracks"]&&sources[@"native"][@"music_limit"]?[NSString stringWithFormat:@"%@ / %@",sources[@"native"][@"current_tracks"],sources[@"native"][@"music_limit"]]:SAPObservedValue(sources[@"native"][@"read_status"]);
         else value=SAPObservedValue(sources[@"local_device"][@"read_status"]);
     }
-    return SAPPlainSettingsCell(label,value);
+    return SAPPlainSettingsCell(table,label,value);
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)index {
     [table deselectRowAtIndexPath:index animated:YES];
@@ -321,7 +404,7 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
             if(!page.viewIfLoaded.window || page.presentedViewController)return;
             UIAlertController *status=[UIAlertController alertControllerWithTitle:SAPT(@"Quota and license check") message:SAPDownloadCompatibilityText(result) preferredStyle:UIAlertControllerStyleAlert];
             [status addAction:[UIAlertAction actionWithTitle:SAPT(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-            [page presentViewController:status animated:YES completion:nil];
+            SAPPresentAlert(page,status);
         }];
     }
 }
@@ -381,17 +464,17 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
     if(index.section==2) {
         NSString *value=index.row==0?SAPObservedValue(self.plan[@"native_read_status"]):index.row==1?SAPObservedValue(self.plan[@"direct_read_status"]):self.plan[@"free_licenses"]?[NSString stringWithFormat:@"%@ / %@",self.plan[@"free_licenses"],self.plan[@"max_licenses"]]:SAPT(@"Unavailable");
-        return SAPPlainSettingsCell(@[SAPT(@"Native source"),SAPT(@"Direct source"),[NSString stringWithFormat:SAPT(@"Free / maximum slots (%@)"),self.plan[@"quota_source"]?:@"unavailable"]][index.row],value);
+        return SAPPlainSettingsCell(table,@[SAPT(@"Native source"),SAPT(@"Direct source"),[NSString stringWithFormat:SAPT(@"Free / maximum slots (%@)"),self.plan[@"quota_source"]?:@"unavailable"]][index.row],value);
     }
     if(index.section==1) {
         BOOL enable=self.actionsAllowed&&self.currentDevice&&![self.currentDevice[@"offline_enabled"]boolValue];
         NSString *title=self.actionsAllowed&&[self.currentDevice[@"offline_enabled"]boolValue]?SAPT(@"Offline enabled on this device"):SAPT(@"Enable offline on this device");
-        UITableViewCell *cell=SAPSettingsCell(table,title,self.busy?SAPT(@"Checking…"):self.actionsAllowed&&[self.currentDevice[@"offline_enabled"]boolValue]?SAPT(@"Offline enabled"):enable?SAPT(@"Uses one available slot"):SAPT(@"Refresh to confirm the current registration"),@"iphone.badge.play",UIColor.systemBlueColor,NO);
+        UITableViewCell *cell=SAPSettingsCell(table,title,self.busy?SAPT(@"Checking…"):self.actionsAllowed&&[self.currentDevice[@"offline_enabled"]boolValue]?SAPT(@"Offline enabled"):enable?SAPT(@"Uses one available slot"):SAPT(@"Refresh to confirm the current registration"),@"iphone.badge.play",UIColor.systemBlueColor,enable?SAPRowActs:SAPRowStays);
         cell.userInteractionEnabled=enable;cell.selectionStyle=enable?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;return cell;
     }
     if(!self.devices.count) {
         BOOL unavailable=!self.plan||self.readError;
-        return SAPPlainSettingsCell(self.busy?SAPT(@"Offline devices"):unavailable?SAPT(@"Device list unavailable"):SAPT(@"No offline-enabled devices"),
+        return SAPPlainSettingsCell(table,self.busy?SAPT(@"Offline devices"):unavailable?SAPT(@"Device list unavailable"):SAPT(@"No offline-enabled devices"),
             self.busy?SAPT(@"Loading…"):unavailable?SAPT(@"Refresh to read the current list"):SAPT(@"No active offline registrations in this snapshot"));
     }
     NSDictionary *device=self.devices[index.row];NSString *cache=device[@"cache_id"]?:@"";
@@ -408,6 +491,7 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
     }
     if(matchingNames>1)subtitle=[NSString stringWithFormat:SAPT(@"%@ · Device %@"),subtitle,deviceSuffix];
     if(matchingIdentifiers>1)subtitle=[NSString stringWithFormat:SAPT(@"%@ · Cache %@"),subtitle,suffix];
+    if(SAPVitrineLook())return SAPSettingsCell(table,[device[@"is_current_device"]boolValue]?[name stringByAppendingString:SAPT(@" (current)")]:name,subtitle,nil,nil,SAPRowStays);
     UITableViewCell *cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     UIListContentConfiguration *content=[UIListContentConfiguration subtitleCellConfiguration];
     content.text=[device[@"is_current_device"]boolValue]?[name stringByAppendingString:SAPT(@" (current)")]:name;content.secondaryText=subtitle;
@@ -421,7 +505,7 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
 - (void)showResult:(NSString *)title message:(NSString *)message {
     if(!self.view.window)return;
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SAPT(@"OK") style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:alert animated:YES completion:nil];
+    [alert addAction:[UIAlertAction actionWithTitle:SAPT(@"OK") style:UIAlertActionStyleCancel handler:nil]];SAPPresentAlert(self,alert);
 }
 - (void)enableCurrent {
     if(!self.actionsAllowed||!self.currentDevice||[self.currentDevice[@"offline_enabled"]boolValue])return;
@@ -441,7 +525,7 @@ static UITableViewCell *SAPPlainSettingsCell(NSString *label,NSString *value) {
         SAPDisableOfflineDevice(self.plan[@"id"],device[@"selection_token"],^(NSDictionary *result,NSString *error){
             self.busy=NO;[self refresh];[self showResult:error?SAPT(@"Disable not confirmed"):SAPT(@"Offline access disabled") message:error?:[NSString stringWithFormat:SAPT(@"Free device slots: %@ / %@."),result[@"free_licenses"],result[@"max_licenses"]]];
         });
-    }]];[self presentViewController:confirm animated:YES completion:nil];
+    }]];SAPPresentAlert(self,confirm);
 }
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)table trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)index {
     if(index.section!=0||(NSUInteger)index.row>=self.devices.count||!self.actionsAllowed)return nil;
@@ -511,20 +595,21 @@ static id SAPLyricsCatalogObserver;
     BOOL continuing=self.tableView.tableHeaderView==self.progressHeader && self.displayedScan==self.scanning && self.displayedRefresh==refresh;
     if(!self.progressHeader) {
         self.progressHeader=UIView.new;self.progressHeader.autoresizingMask=UIViewAutoresizingFlexibleWidth;
-        self.progressPanel=UIView.new;self.progressPanel.backgroundColor=[UIColor colorWithWhite:1 alpha:0.1008];self.progressPanel.translatesAutoresizingMaskIntoConstraints=NO;
-        self.progressPanel.layer.cornerRadius=24;self.progressPanel.layer.cornerCurve=kCACornerCurveContinuous;
-        self.progressTitle=UILabel.new;self.progressTitle.font=[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];self.progressTitle.textColor=UIColor.labelColor;self.progressTitle.adjustsFontForContentSizeCategory=YES;
+        const SAPVitrine *look=SAPVitrineLook();
+        self.progressPanel=UIView.new;self.progressPanel.backgroundColor=look?look->SGCardBackground():[UIColor colorWithWhite:1 alpha:0.1008];self.progressPanel.translatesAutoresizingMaskIntoConstraints=NO;
+        self.progressPanel.layer.cornerRadius=look?*look->SGCardRadius:24;self.progressPanel.layer.cornerCurve=kCACornerCurveContinuous;
+        self.progressTitle=UILabel.new;self.progressTitle.font=SAPTitleFont(UIFontTextStyleFootnote);self.progressTitle.textColor=UIColor.labelColor;self.progressTitle.adjustsFontForContentSizeCategory=YES;
         self.progressTitle.numberOfLines=1;self.progressTitle.lineBreakMode=NSLineBreakByTruncatingTail;
-        self.progressDetail=UILabel.new;self.progressDetail.font=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];self.progressDetail.textColor=UIColor.secondaryLabelColor;self.progressDetail.adjustsFontForContentSizeCategory=YES;
+        self.progressDetail=UILabel.new;self.progressDetail.font=SAPSubtitleFont(UIFontTextStyleCaption1);self.progressDetail.textColor=SAPSubtitleColor();self.progressDetail.adjustsFontForContentSizeCategory=YES;
         self.progressDetail.numberOfLines=2;self.progressDetail.lineBreakMode=NSLineBreakByTruncatingTail;
         for(UILabel *label in @[self.progressTitle,self.progressDetail]) {
             label.translatesAutoresizingMaskIntoConstraints=NO;[label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
         }
-        self.progressBar=[[UIProgressView alloc]initWithProgressViewStyle:UIProgressViewStyleDefault];self.progressBar.progressTintColor=UIColor.systemGreenColor;self.progressBar.translatesAutoresizingMaskIntoConstraints=NO;
+        self.progressBar=[[UIProgressView alloc]initWithProgressViewStyle:UIProgressViewStyleDefault];self.progressBar.progressTintColor=SAPAccentColor();self.progressBar.translatesAutoresizingMaskIntoConstraints=NO;
         self.progressAction=[UIButton buttonWithType:UIButtonTypeSystem];self.progressAction.translatesAutoresizingMaskIntoConstraints=NO;
         UIButtonConfiguration *button=[UIButtonConfiguration filledButtonConfiguration];button.buttonSize=UIButtonConfigurationSizeSmall;button.baseForegroundColor=UIColor.whiteColor;button.baseBackgroundColor=UIColor.systemGray4Color;button.cornerStyle=UIButtonConfigurationCornerStyleCapsule;
         button.contentInsets=NSDirectionalEdgeInsetsMake(5,10,5,10);button.titleLineBreakMode=NSLineBreakByTruncatingTail;
-        button.titleTextAttributesTransformer=^NSDictionary *(NSDictionary *attributes){NSMutableDictionary *result=[attributes mutableCopy];result[NSFontAttributeName]=[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];return result;};
+        button.titleTextAttributesTransformer=^NSDictionary *(NSDictionary *attributes){NSMutableDictionary *result=[attributes mutableCopy];result[NSFontAttributeName]=SAPSubtitleFont(UIFontTextStyleCaption1);return result;};
         self.progressAction.configuration=button;[self.progressAction setTitle:SAPT(@"Cancel") forState:UIControlStateNormal];
         [self.progressAction addTarget:self action:@selector(cancelDownload) forControlEvents:UIControlEventTouchUpInside];
         self.progressAction.titleLabel.numberOfLines=1;self.progressAction.titleLabel.adjustsFontSizeToFitWidth=YES;self.progressAction.titleLabel.minimumScaleFactor=0.6;
@@ -573,7 +658,7 @@ static id SAPLyricsCatalogObserver;
     UIEdgeInsets margins=self.tableView.layoutMargins;
     UIEdgeInsets headerMargins=UIEdgeInsetsMake(0,MAX(16,margins.left),0,MAX(16,margins.right));
     if(!UIEdgeInsetsEqualToEdgeInsets(headerMargins,self.progressHeader.layoutMargins))self.progressHeader.layoutMargins=headerMargins;
-    CGFloat actionHeight=ceil(MAX(30,MAX(self.progressTitle.font.lineHeight,[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1].lineHeight+10)));
+    CGFloat actionHeight=ceil(MAX(30,MAX(self.progressTitle.font.lineHeight,SAPSubtitleFont(UIFontTextStyleCaption1).lineHeight+10)));
     if(fabs(self.progressActionHeight.constant-actionHeight)>.5)self.progressActionHeight.constant=actionHeight;
     CGFloat detailWidth=MAX(1,width-headerMargins.left-headerMargins.right-32);
     if(fabs(self.progressDetail.preferredMaxLayoutWidth-detailWidth)>.5)self.progressDetail.preferredMaxLayoutWidth=detailWidth;
@@ -607,18 +692,17 @@ static id SAPLyricsCatalogObserver;
             NSString *title=[NSString stringWithFormat:format,(unsigned long)count];
             NSUInteger genius=[self.lyrics[@"genius_tracks"]unsignedIntegerValue];
             NSString *detail=genius?[NSString stringWithFormat:SAPT(@"From Genius: %lu"),(unsigned long)genius]:nil;
-            UITableViewCell *cell=SAPSettingsCell(table,title,detail,@"music.note.list",UIColor.systemPurpleColor,NO);
-            UILabel *size=[UILabel new];size.text=[NSByteCountFormatter stringFromByteCount:[self.lyrics[@"bytes"]longLongValue] countStyle:NSByteCountFormatterCountStyleFile];
-            size.textColor=UIColor.secondaryLabelColor;size.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];[size sizeToFit];
-            cell.accessoryView=size;cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
+            UITableViewCell *cell=SAPSettingsCell(table,title,detail,@"music.note.list",UIColor.systemPurpleColor,SAPRowStays);
+            SAPEndWithValue(table,cell,[NSByteCountFormatter stringFromByteCount:[self.lyrics[@"bytes"]longLongValue] countStyle:NSByteCountFormatterCountStyleFile]);
+            cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
         }
-        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Delete saved lyrics"),nil,@"trash.fill",UIColor.systemRedColor,NO);
+        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Delete saved lyrics"),nil,@"trash.fill",UIColor.systemRedColor,SAPRowErases);
         cell.userInteractionEnabled=!self.clearing;return cell;
     }
     if(index.row==0) {
         NSString *title=SAPT(@"Download lyrics");
-        UITableViewCell *cell=SAPSettingsCell(table,title,nil,@"text.quote",UIColor.systemPurpleColor,NO);
-        UISwitch *toggle=[UISwitch new];toggle.on=[self.lyrics[@"enabled"]boolValue];toggle.enabled=SAPLyricsBridge()!=Nil && !self.clearing;toggle.accessibilityLabel=title;
+        UITableViewCell *cell=SAPSettingsCell(table,title,nil,@"text.quote",UIColor.systemPurpleColor,SAPRowStays);
+        UISwitch *toggle=SAPNewSwitch();toggle.on=[self.lyrics[@"enabled"]boolValue];toggle.enabled=SAPLyricsBridge()!=Nil && !self.clearing;toggle.accessibilityLabel=title;
         [toggle addTarget:self action:@selector(enabledChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
     }
     NSString *detail=nil;
@@ -634,8 +718,9 @@ static id SAPLyricsCatalogObserver;
         detail=[NSString stringWithFormat:SAPT(@"Missing lyrics for %@ songs"),self.lyrics[@"library_missing"]?:@0];
     NSString *title=recheck?SAPT(@"Re-check lyrics from Genius"):allSaved?([self.lyrics[@"library_total"]unsignedIntegerValue]?SAPT(@"All lyrics are downloaded"):SAPT(@"No downloaded songs")):SAPT(@"Download missing lyrics");
     NSString *icon=recheck?@"arrow.clockwise.circle.fill":allSaved?@"checkmark.circle.fill":@"arrow.down.circle.fill";
-    UITableViewCell *cell=SAPSettingsCell(table,title,detail,icon,UIColor.systemGreenColor,NO);
-    cell.userInteractionEnabled=[self.lyrics[@"enabled"]boolValue]&&[self.lyrics[@"available"]boolValue]&&![self busy]&&!self.clearing&&(!allSaved||recheck)&&!checking;
+    BOOL acts=[self.lyrics[@"enabled"]boolValue]&&[self.lyrics[@"available"]boolValue]&&![self busy]&&!self.clearing&&(!allSaved||recheck)&&!checking;
+    UITableViewCell *cell=SAPSettingsCell(table,title,detail,icon,UIColor.systemGreenColor,acts?SAPRowActs:SAPRowStays);
+    cell.userInteractionEnabled=acts;
     if(!cell.userInteractionEnabled)cell.selectionStyle=UITableViewCellSelectionStyleNone;
     return cell;
 }
@@ -647,7 +732,7 @@ static id SAPLyricsCatalogObserver;
 }
 - (void)showError:(NSString *)error {
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:SAPT(@"Lyrics") message:SAPT(error) preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:SAPT(@"OK") style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:alert animated:YES completion:nil];
+    [alert addAction:[UIAlertAction actionWithTitle:SAPT(@"OK") style:UIAlertActionStyleCancel handler:nil]];SAPPresentAlert(self,alert);
 }
 - (void)downloadExisting {
     if([self busy] || self.clearing || ([self.lyrics[@"all_saved"]boolValue] && ![self.lyrics[@"genius_tracks"]unsignedIntegerValue]))return;
@@ -681,7 +766,7 @@ static id SAPLyricsCatalogObserver;
         self.clearing=YES;[self refresh];Class cls=SAPLyricsBridge();SEL selector=NSSelectorFromString(@"deleteSavedLyricsWithCompletion:");
         if([cls respondsToSelector:selector])((void(*)(id,SEL,id))objc_msgSend)(cls,selector,^(NSString *error){self.clearing=NO;[self refresh];if(error)[self showError:error];});
         else {self.clearing=NO;[self refresh];}
-    }]];[self presentViewController:alert animated:YES completion:nil];
+    }]];SAPPresentAlert(self,alert);
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)index {
     [table deselectRowAtIndexPath:index animated:YES];
@@ -711,16 +796,16 @@ static id SAPLyricsCatalogObserver;
         NSString *title=@[SAPT(@"Diagnostics"),SAPT(@"Audio diagnostics"),SAPT(@"Send log"),SAPT(@"Reset log")][index.row];
         NSString *symbol=@[@"slider.horizontal.3",@"waveform.path.ecg",@"square.and.arrow.up",@"trash.fill"][index.row];
         UITableViewCell *cell=SAPSettingsCell(table,title,index.row==3?SAPT(@"Delete the saved log and start a new one"):nil,symbol,
-            index.row==3?UIColor.systemGrayColor:UIColor.systemTealColor,index.row==1);
+            index.row==3?UIColor.systemGrayColor:UIColor.systemTealColor,(SAPRowTap[]){SAPRowStays,SAPRowOpensPage,SAPRowActs,SAPRowErases}[index.row]);
         if(index.row==0) {
-            UISwitch *toggle=[UISwitch new];toggle.on=SAPDiagnosticsEnabled();
+            UISwitch *toggle=SAPNewSwitch();toggle.on=SAPDiagnosticsEnabled();
             toggle.accessibilityLabel=SAPT(@"Diagnostics");toggle.accessibilityIdentifier=@"SpotifyDiagnosticsSwitch";
             [toggle addTarget:self action:@selector(diagnosticsChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
         }
         return cell;
     }
-    if(index.row==1)return SAPSettingsCell(table,SAPT(@"Offline devices"),SAPT(@"See which devices keep offline music"),@"externaldrive.badge.person.crop",UIColor.systemOrangeColor,YES);
-    return SAPSettingsCell(table,SAPT(@"Refresh quotas and licenses"),self.checkingCompatibility?SAPT(@"Checking…"):SAPT(@"Only reads. Nothing is reset or downloaded."),@"arrow.clockwise",UIColor.systemBlueColor,NO);
+    if(index.row==1)return SAPSettingsCell(table,SAPT(@"Offline devices"),SAPT(@"See which devices keep offline music"),@"externaldrive.badge.person.crop",UIColor.systemOrangeColor,SAPRowOpensPage);
+    return SAPSettingsCell(table,SAPT(@"Refresh quotas and licenses"),self.checkingCompatibility?SAPT(@"Checking…"):SAPT(@"Only reads. Nothing is reset or downloaded."),@"arrow.clockwise",UIColor.systemBlueColor,self.checkingCompatibility?SAPRowStays:SAPRowActs);
 }
 - (void)applyDiagnostics:(BOOL)enabled {
     BOOL before=SAPDiagnosticsEnabled();SAPDiagnosticsSetEnabled(enabled);
@@ -732,7 +817,7 @@ static id SAPLyricsCatalogObserver;
     UIAlertController *confirm=[UIAlertController alertControllerWithTitle:SAPT(@"Turn On Detailed Logging?") message:SAPT(@"Pixie records each download step so you can send a log with a bug report. Leave it off otherwise.") preferredStyle:UIAlertControllerStyleAlert];
     [confirm addAction:[UIAlertAction actionWithTitle:SAPT(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [confirm addAction:[UIAlertAction actionWithTitle:SAPT(@"Turn On") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){[self applyDiagnostics:YES];}]];
-    [self presentViewController:confirm animated:YES completion:nil];
+    SAPPresentAlert(self,confirm);
 }
 - (void)diagnosticsChanged:(UISwitch *)toggle {
     BOOL requested=toggle.on;[toggle setOn:SAPDiagnosticsEnabled() animated:YES];[self requestDiagnostics:requested];
@@ -800,15 +885,21 @@ static id SAPLyricsCatalogObserver;
         if(accepted||page.presentedViewController)return;
         UIAlertController *alert=[UIAlertController alertControllerWithTitle:SAPT(@"Downloads") message:[NSString stringWithFormat:SAPT(@"Spotify did not change Offline access. %@"),error?:@""] preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:SAPT(@"OK") style:UIAlertActionStyleCancel handler:nil]];
-        [page presentViewController:alert animated:YES completion:nil];
+        SAPPresentAlert(page,alert);
     });
 }
 - (void)backupChanged:(UISwitch *)toggle {
     BOOL requested=toggle.on;[toggle setOn:SAPOfflineAccessLastState()==1 animated:YES];
     if(requested){[self setBackup:YES];return;}
-    // Turning Offline access off removes every download, so it is confirmed first, in Spotify's own sheet style.
+    // Turning Offline access off removes every download, so it is confirmed first: as Vitrine asks before it erases something,
+    // or without Vitrine in Spotify's own sheet style.
     __weak typeof(self) weak=self;
     dispatch_block_t confirmed=^{[weak setBackup:NO];};
+    const SAPVitrine *look=SAPVitrineLook();
+    if(look) {
+        look->SGAskToErase(SAPT(@"Turn off offline access?"),SAPT(@"You won't be able to play content when you're offline on this device. All your downloads will be removed."),SAPT(@"Turn off"),confirmed);
+        return;
+    }
     if(@available(iOS 16.0,*)) {
         SAPOfflineAccessOffSheet *sheet=[SAPOfflineAccessOffSheet new];sheet.confirmed=confirmed;
         sheet.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;sheet.modalPresentationStyle=UIModalPresentationPageSheet;
@@ -824,7 +915,7 @@ static id SAPLyricsCatalogObserver;
     UIAlertController *confirm=[UIAlertController alertControllerWithTitle:SAPT(@"Turn off offline access?") message:SAPT(@"You won't be able to play content when you're offline on this device. All your downloads will be removed.") preferredStyle:UIAlertControllerStyleAlert];
     [confirm addAction:[UIAlertAction actionWithTitle:SAPT(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
     [confirm addAction:[UIAlertAction actionWithTitle:SAPT(@"Turn off") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action){confirmed();}]];
-    [self presentViewController:confirm animated:YES completion:nil];
+    SAPPresentAlert(self,confirm);
 }
 // The download-quality offer is a real first section with one row in the same style as every other menu row.
 // It is shown only while Spotify's download quality is Normal and has never been High; a tap hides it for good.
@@ -893,35 +984,35 @@ static id SAPLyricsCatalogObserver;
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
     if(self.qualityOffer) {
-        if(index.section==0)return SAPSettingsCell(table,SAPT(@"Download quality is Normal"),SAPT(@"Tap to switch to High in Spotify settings"),@"arrow.up.circle.fill",UIColor.systemGreenColor,YES);
+        if(index.section==0)return SAPSettingsCell(table,SAPT(@"Download quality is Normal"),SAPT(@"Tap to switch to High in Spotify settings"),@"arrow.up.circle.fill",UIColor.systemGreenColor,SAPRowOpensPage);
         index=[NSIndexPath indexPathForRow:index.row inSection:index.section-1];
     }
     index=[NSIndexPath indexPathForRow:index.row inSection:[self topic:index.section]];
-    NSString *title,*subtitle=nil,*symbol;UIColor *color;BOOL chevron=NO;
+    NSString *title,*subtitle=nil,*symbol;UIColor *color;
     if(index.section==0) {
         NSInteger state=SAPOfflineAccessLastState();
-        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Downloads"),[self backupDetail],@"clock.arrow.circlepath",UIColor.systemIndigoColor,NO);
-        UISwitch *toggle=[UISwitch new];toggle.on=state==1;toggle.enabled=state>=0&&!self.changingBackup;toggle.accessibilityLabel=SAPT(@"Downloads");
+        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Downloads"),[self backupDetail],@"clock.arrow.circlepath",UIColor.systemIndigoColor,SAPRowStays);
+        UISwitch *toggle=SAPNewSwitch();toggle.on=state==1;toggle.enabled=state>=0&&!self.changingBackup;toggle.accessibilityLabel=SAPT(@"Downloads");
         [toggle addTarget:self action:@selector(backupChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
         cell.selectionStyle=state==1?UITableViewCellSelectionStyleDefault:UITableViewCellSelectionStyleNone;
         return cell;
     }
     if(index.section==2) {
-        if(index.row==1)return SAPSettingsCell(table,SAPT(@"Downloaded tracks"),SAPT(@"Browse Spotify offline music"),@"music.note.list",UIColor.systemGreenColor,YES);
-        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Use Ogg format"),nil,@"waveform",UIColor.systemBlueColor,NO);
-        UISwitch *toggle=[UISwitch new];toggle.on=[SAPAudioExportFormat()isEqual:@"ogg"];toggle.accessibilityLabel=SAPT(@"Use Ogg format");
+        if(index.row==1)return SAPSettingsCell(table,SAPT(@"Downloaded tracks"),SAPT(@"Browse Spotify offline music"),@"music.note.list",UIColor.systemGreenColor,SAPRowOpensPage);
+        UITableViewCell *cell=SAPSettingsCell(table,SAPT(@"Use Ogg format"),nil,@"waveform",UIColor.systemBlueColor,SAPRowStays);
+        UISwitch *toggle=SAPNewSwitch();toggle.on=[SAPAudioExportFormat()isEqual:@"ogg"];toggle.accessibilityLabel=SAPT(@"Use Ogg format");
         [toggle addTarget:self action:@selector(oggFormatChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
         cell.selectionStyle=UITableViewCellSelectionStyleNone;return cell;
     }else if(index.section==3) {
-        return SAPSettingsCell(table,SAPT(@"Lyrics downloads"),nil,@"arrow.down.circle.fill",UIColor.systemPurpleColor,YES);
+        return SAPSettingsCell(table,SAPT(@"Lyrics downloads"),nil,@"arrow.down.circle.fill",UIColor.systemPurpleColor,SAPRowOpensPage);
     }else if(index.section==4) {
         title=SAPT(@"Troubleshooting");subtitle=SAPT(@"Quotas, offline devices and logs");
-        symbol=@"wrench.and.screwdriver.fill";color=UIColor.systemGrayColor;chevron=YES;
+        symbol=@"wrench.and.screwdriver.fill";color=UIColor.systemGrayColor;
     }else {
         return SAPSettingsCell(table,index.row==0?@"GitHub":SAPT(@"Telegram channel"),index.row==0?@"Glongq/Vitrine-Pixie":@"@glongqforks",
-            index.row==0?@"pixie.github":@"paperplane.fill",index.row==0?UIColor.whiteColor:UIColor.systemBlueColor,YES);
+            index.row==0?@"pixie.github":@"paperplane.fill",index.row==0?UIColor.whiteColor:UIColor.systemBlueColor,SAPRowLeaves);
     }
-    UITableViewCell *cell=SAPSettingsCell(table,title,subtitle,symbol,color,chevron);
+    UITableViewCell *cell=SAPSettingsCell(table,title,subtitle,symbol,color,SAPRowOpensPage);
     return cell;
 }
 - (void)oggFormatChanged:(UISwitch *)toggle {
@@ -983,7 +1074,7 @@ static id SAPLyricsCatalogObserver;
     }
 }
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)index {
-    return SAPSettingsCell(table,SAPT(@"Manage downloads"),SAPT(@"Current track, mode and download status"),@"arrow.down.circle.fill",UIColor.systemGreenColor,YES);
+    return SAPSettingsCell(table,SAPT(@"Manage downloads"),SAPT(@"Current track, mode and download status"),@"arrow.down.circle.fill",UIColor.systemGreenColor,SAPRowOpensPage);
 }
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)index {
     [table deselectRowAtIndexPath:index animated:YES];

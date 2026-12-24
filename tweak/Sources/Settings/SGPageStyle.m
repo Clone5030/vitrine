@@ -257,6 +257,14 @@ UIColor *SGRed(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 25
 UIColor *SGPageBackground(void) { return UIColor.blackColor; }
 UIColor *SGCardBackground(void) { return [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0 blue:0x1E / 255.0 alpha:1]; }
 
+const CGFloat SGCardRadius = 26;
+
+void SGDressTable(UITableView *table) {
+    table.backgroundColor = SGPageBackground();
+    table.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
+    table.sectionHeaderTopPadding = 0;
+}
+
 // 29pt with a 7pt continuous corner and the glyph at 16pt, the size Settings draws its own; a row's title
 // starts 13pt after it, as before the tiles grew, so the pages' own separator insets still line up.
 const CGFloat SGTileRowInset = 16 + 29 + 13;
@@ -298,13 +306,16 @@ UIImageView *SGOutsideArrow(void) {
 
 static const CGFloat kValueMaxWidth = 170;
 
-UIView *SGValueAndChevron(NSString *text) {
+UILabel *SGValueLabel(NSString *value) {
     UILabel *label = [UILabel new];
     label.font = SGTitleFont();
     label.textColor = SGGrey();
-    label.text = text;
-    return SGLabelAndChevron(label);
+    label.text = value;
+    [label sizeToFit];
+    return label;
 }
+
+UIView *SGValueAndChevron(NSString *text) { return SGLabelAndChevron(SGValueLabel(text)); }
 
 UIView *SGLabelAndChevron(UILabel *label) {
     label.lineBreakMode = NSLineBreakByTruncatingTail;

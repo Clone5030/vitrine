@@ -35,6 +35,11 @@ repository root. Mod Settings and the native and redesigned looks are described 
 - **Banners.** The result of every Pixie action shows in a glass banner at the top of the screen,
   with a vibration (`src/UI/PixieFeedback.m`, `SAPShowBanner`). The vibration follows Vitrine's
   Vibrations > Controls switch. Questions and confirmations use alerts.
+- **Look.** Pixie's settings pages and Downloaded tracks look like Mod Settings' own pages, in the native and the
+  redesigned look. Vitrine's functions draw them (`tweak/Sources/Settings/SGPageStyle.h`, `SGPage.h`): the colors, fonts,
+  cards, squares, switches, headings, notes and the question before something is erased. `src/UI/VitrineLook.{h,m}` finds
+  them with `dlsym`, so a change to Mod Settings shows in Pixie too. If one of them is missing, or Pixie runs without
+  Vitrine, the pages keep a plain system look. `harness/pixie-settings` shows every page without Spotify.
 - **Languages.** Pixie's text goes through `SAPT()` (`src/UI/Localization.m`). It looks up Vitrine's
   translation function `SGL` with `dlsym`, so Pixie follows the app language chosen in Mod Settings.
   Pixie's translations are lines in Vitrine's language tables (`tweak/Sources/Core/Languages/`), and
@@ -140,6 +145,10 @@ that list from `targets/spotify-9.1.90.json`. A new source file goes in the list
 
 Pixie builds with `-fvisibility=hidden`, so a Pixie function that Vitrine finds with `dlsym` must be
 declared with `__attribute__((visibility("default")))`.
+
+The other way round, Pixie finds Vitrine's functions by name. `scripts/check-pixie.py` reads those names from Pixie's
+source and stops a `--pixie` build when the tweak no longer has one. A new function for the look goes in the list in
+`src/UI/VitrineLook.h`.
 
 With a discovered profile, three diagnostic features stay off until someone checks their layouts on
 that build: the queue flag readout, the audio source graph, and a provider lookup used only by tests.

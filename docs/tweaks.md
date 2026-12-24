@@ -34,10 +34,11 @@
                                 Spotify's extensions), install.sh (sign + install), find-ipa.sh (the IPA
                                 the Makefile builds from), record-trees.py, record-session.py,
                                 dump-log.sh, extract-flags.py, make-rhymes.py (Highlight rhymes' table, from the CMU
-                                Pronouncing Dictionary), check.sh (every check below but Clover's, and the C tests: `make
+                                Pronouncing Dictionary), check.sh (every check below but Clover's and Pixie's, and the C tests: `make
                                 check`), check-harnesses.sh (runs the harnesses that run on the Mac; --apps builds the simulator ones), check-layers.sh (the one-way imports between layers),
                                 check-traps.sh (the known traps of AGENTS.md a script can see), check-clover.py (what
-                                Clover looks up in the tweak is there; --clover builds only), check-settings.py (each list
+                                Clover looks up in the tweak is there; --clover builds only), check-pixie.py (the same for
+                                Pixie; --pixie builds only), check-settings.py (each list
                                 or dictionary setting has its place in an export), check-mistakes.py and check-change.py (mistakes made more than once), check-languages.py
                                 (checks that the translation tables hold the same English lines), phone.py (the
                                 phone driver's client, see Diagnostics); tests/, C tests of plain C code that build
@@ -62,6 +63,7 @@ padding within branch range. It stops if a required match is missing or ambiguou
 successful build do not establish that Spotify's behavior works on that version; test it on device.
 For discovered targets, queue-flag diagnostics, audio source-graph diagnostics and the test-only
 provider lookup remain unavailable until their layouts are independently verified.
+Pixie finds the tweak's functions by name, and `scripts/check-pixie.py` stops such a build when one is gone.
 See [Pixie integration and version updates](pixie.md) for the build flow, runtime paths,
 device checks and instructions for adapting a new Spotify build.
 

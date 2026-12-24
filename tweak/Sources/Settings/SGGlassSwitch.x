@@ -1,6 +1,6 @@
 // The switches on the mod's own pages (Mod Settings and every page under it) take iOS 26's switch below iOS 26 with the
 // legacy glass: a wider track, and a white thumb that turns into glass under a finger (Core/SGGlassThumb.h). A switch counts
-// when a controller of the mod's (SGPage, or any class of the SG prefix, the redesign's SGR ones too) holds it, and when the
+// when a controller of the mod's (SGIsPage, or any class of the SG prefix, the redesign's SGR ones too) holds it, and when the
 // look in use says it is one of Spotify's it draws the same way (SGGlassSwitchTakesSpotify). Spotify's other switches are left
 // as Spotify draws them. With the legacy glass off none of this runs, and every switch is UIKit's.
 // Every slider under such a controller takes iOS 26's thumb the same way, the one Speed, Pitch & Reverb's have
@@ -14,7 +14,7 @@
 static BOOL onModPage(UIView *view) {
     for (UIResponder *r = view.nextResponder; r; r = r.nextResponder) {
         if (![r isKindOfClass:UIViewController.class]) continue;
-        if ([r isKindOfClass:SGPage.class] || SGClassStartsWith(r.class, @"SG")) return YES;
+        if (SGIsPage(r) || SGClassStartsWith(r.class, @"SG")) return YES;
     }
     return NO;
 }

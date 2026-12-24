@@ -17,7 +17,7 @@ static void styleTopEdge(UIScrollView *scrollView) {
         UIScrollEdgeEffect *top = scrollView.topEdgeEffect;
         if (top.style == objc_getAssociatedObject(scrollView, &setKey)) return;
         // The mod's own pages have a title with no glass under it, which rows would show through.
-        BOOL hard = objc_getAssociatedObject(scrollView, &hardKey) || [scrollView.delegate isKindOfClass:SGPage.class];
+        BOOL hard = objc_getAssociatedObject(scrollView, &hardKey) || SGIsPage(scrollView.delegate);
         top.style = hard ? UIScrollEdgeEffectStyle.hardStyle : UIScrollEdgeEffectStyle.softStyle;
         objc_setAssociatedObject(scrollView, &setKey, top.style, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;

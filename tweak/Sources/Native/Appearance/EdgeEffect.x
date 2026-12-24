@@ -13,7 +13,7 @@ static void soften(UIScrollView *scrollView) {
         UIScrollEdgeEffect *top = scrollView.topEdgeEffect;
         if (top.style == objc_getAssociatedObject(scrollView, &setKey)) return;
         // The mod's own pages have a title with no glass under it, which rows would show through.
-        top.style = [scrollView.delegate isKindOfClass:SGPage.class] ? UIScrollEdgeEffectStyle.hardStyle : UIScrollEdgeEffectStyle.softStyle;
+        top.style = SGIsPage(scrollView.delegate) ? UIScrollEdgeEffectStyle.hardStyle : UIScrollEdgeEffectStyle.softStyle;
         objc_setAssociatedObject(scrollView, &setKey, top.style, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"soft top edge: first scroll view %@", NSStringFromClass(scrollView.class)); });

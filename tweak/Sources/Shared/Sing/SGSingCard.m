@@ -172,7 +172,7 @@ static CGFloat height(float rms) {
     if (!(self = [super initWithFrame:frame])) return nil;
     _card = [UIView new];
     _card.backgroundColor = SGCardBackground();
-    _card.layer.cornerRadius = 26;
+    _card.layer.cornerRadius = SGCardRadius;
     _card.layer.cornerCurve = kCACornerCurveContinuous;
     _card.clipsToBounds = YES;
     [self addSubview:_card];
