@@ -34,6 +34,7 @@
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
+#import "PlayerChorus.h"
 #import "PlayerQuality.h"
 #import "Redesigned/Theme/PlayerSkin.h"
 
@@ -313,6 +314,9 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGModRow *remember = SGSwitchRow(@"Remember Speed & Pitch", @"Restore the last slider values when Spotify is relaunched", SGKeyRememberSpeedPitch);
     remember.changed = ^(BOOL on) { SGPlayerRememberSpeedPitchChanged(on); };
     remember.forceTile = YES;
+    SGModRow *choruses = SGSwitchRow(@"Show choruses", nil, SGRKeyPlayerChoruses);
+    choruses.info = @"Marks each chorus on the progress bar and adds a button that goes to the next one, only for songs whose lyrics name the chorus.";
+    choruses.changed = ^(BOOL on) { SGRChorusRead(); };
     SGModRow *litDevice = SGSwitchRow(@"Color the device button", @"On headphones, a speaker or another device", SGRKeyPlayerLitDevice);
     litDevice.changed = ^(BOOL on) {
         (void)on;
@@ -327,7 +331,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
         SGSection(nil, @[SGRPlayerStyleRow()]),
         SGSection(nil, @[SGWithTile(remember, @"speedometer", UIColor.systemOrangeColor)]),
-        SGNotedSection(@"Controls", @[SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
+        SGNotedSection(@"Controls", @[choruses, SGNeedsRestart(SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume)),
                                       SGNeedsRestart(SGOptionRow(@"Follow the cover", nil, SGRKeyPlayerFollowsCover)),
                                       litDevice,
                                       SGOptionRow(@"Streaming quality", @"Between the times under the progress bar", SGRKeyPlayerQuality),

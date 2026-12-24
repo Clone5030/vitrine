@@ -3,6 +3,7 @@
 // plays for it.
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Haptics/Haptics.h"
+#import "PlayerChorus.h"
 #import "PlayerLandscape.h"
 
 static const CGFloat kTrackRest = 7, kTrackHeld = 12, kStretch = 5;
@@ -21,6 +22,7 @@ NSString *SGRPlayerTimeText(double seconds) {
 
 @implementation SGRPlayerScrubber {
     UIView *_track, *_fill;
+    SGRChorusMarks *_marks;
     UILabel *_played, *_left;
     double _seconds, _duration;
     double _grabbedAt;        // the position as the finger landed
@@ -40,6 +42,8 @@ NSString *SGRPlayerTimeText(double seconds) {
     _fill.backgroundColor = UIColor.whiteColor;
     [_track addSubview:_fill];
     [self addSubview:_track];
+    _marks = [SGRChorusMarks new];
+    [_track insertSubview:_marks belowSubview:_fill];
     _played = [UILabel new];
     _left = [UILabel new];
     _left.textAlignment = NSTextAlignmentRight;
@@ -70,6 +74,7 @@ NSString *SGRPlayerTimeText(double seconds) {
     CGFloat width = self.bounds.size.width, height = _held ? kTrackHeld : kTrackRest, out = _held ? kStretch : 0;
     _track.frame = CGRectMake(-out, kTrackMiddle - height / 2, width + 2 * out, height);
     _track.layer.cornerRadius = height / 2;
+    [_marks placeOn:_track.bounds];
     CGFloat line = ceil(_played.font.lineHeight);
     _played.frame = CGRectMake(0, kTimesTop, width / 2, line);
     _left.frame = CGRectMake(width / 2, kTimesTop, width / 2, line);

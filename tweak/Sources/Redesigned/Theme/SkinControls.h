@@ -24,6 +24,10 @@
 @property (nonatomic) CGFloat lineWidth;
 @property (nonatomic, copy) CAShapeLayerLineCap cap;
 @property (nonatomic, readonly) CALayer *knob;
+// What a chorus still ahead is marked in on the line (PlayerChorus.h), and whether its two ends are hard instead of soft.
+@property (nonatomic, strong) UIColor *markColor;
+@property (nonatomic) CGFloat markAlpha, markContrastAlpha;   // the second with Increase Contrast
+@property (nonatomic) BOOL markHard;
 @property (nonatomic) CGFloat share;             // not moved while a finger holds it
 @property (nonatomic, readonly) CGFloat heldShare;
 @property (nonatomic, copy) void (^scrubbed)(CGFloat share);

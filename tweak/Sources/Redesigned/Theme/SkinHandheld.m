@@ -87,6 +87,9 @@ static UIView *panel(void) {
         CGFloat angle = (129.5 + 281 * share) * M_PI / 180, radius = bounds.size.width / 2;
         return CGPointMake(CGRectGetMidX(bounds) + cos(angle) * radius, CGRectGetMidY(bounds) + sin(angle) * radius);
     };
+    progress.markColor = UIColor.blackColor;
+    progress.markAlpha = 0.3;
+    progress.markContrastAlpha = 0.5;
     CALayer *knob = progress.knob;
     knob.backgroundColor = UIColor.whiteColor.CGColor;
     knob.shadowOpacity = 0.4;
@@ -128,6 +131,7 @@ static UIView *panel(void) {
     UIFont *times = mono(15 * unit, 1.3, UIFontWeightSemibold);
     [self line:self.elapsed font:times x:43 y:483 - less w:90];
     [self line:self.remaining font:times x:397 y:483 - less w:-90];
+    [self chorusAt:483 - less above:22 below:20];
 
     [self titleFont:mono(27 * unit, 1.1, UIFontWeightBold) kern:-0.02 x:29 bottom:570 - less w:312 most:48];
     [self line:self.artist font:mono(17 * unit, 1.2, UIFontWeightMedium) x:29 y:586 - less w:312];

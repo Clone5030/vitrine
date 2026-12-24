@@ -783,7 +783,7 @@ Shared:
                   model as both copies with `ane`, as the CPU's alone with `cpu`), the download against its download/
                   (`update` for the old model kept until it, `dev` for the dev folder), the pages in the simulator against harness/stage-page/
     Haptics/      Vibrations (Haptics.h lists its files): a tap of UIKit's feedback generators for the player's and the now
-                  playing bar's controls, the scrubber's tenths and ends, the ends of the redesigned player's volume slider
+                  playing bar's controls, the scrubber's tenths, chorus starts and ends, the ends of the redesigned player's volume slider
                   (Redesigned/Player/PlayerVolume.m), the redesign's landscape player's play, previous, next and progress bar,
                   which carry no identifier of Spotify's and play their own (PlayerLandscape.x, PlayerScrubber.m), cover swipes, gestures and the lyrics page's tap to
                   seek, at the strength set for them (ControlHaptics.x, SGFeedback.m); and Music Haptics, Core Haptics
@@ -2180,6 +2180,7 @@ light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increa
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
 Streaming quality (off by default, PlayerQuality.x: Low, Normal, High, Very High or Lossless between the two times, from `-[SPTPlaybackQuality bitrateLevelToString:]` of the player state; nothing for other values, on the AI DJ's player, or while Lossless files is on; harness/player-quality/),
+Show choruses (on by default, PlayerChorus.h lists its files: each chorus still ahead as a soft lighter stretch in the progress bar, and "Chorus" with two chevrons between the times, which goes to the next one and is gone once the last has begun; portrait, landscape, the AI DJ's player and the player styles; only for a song whose loaded lyrics name their parts, as Apple Music's TTML does (SGLyricsChoruses in Shared/Lyrics/LyricsChorus.m, kept with the lines as `c`), so nothing is asked for or guessed, and lyrics saved before this have none until they are fetched again; a light tap as the scrubber passes a chorus's start; the native look has none of it),
 and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
 like button hidden (Spotify's own flag ios-feature-nowplayingbar.add_button forced off),

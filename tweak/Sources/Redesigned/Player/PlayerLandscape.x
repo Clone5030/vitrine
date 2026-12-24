@@ -34,6 +34,7 @@
 #import "Shared/Sing/Sing.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Player.h"
+#import "PlayerChorus.h"
 #import "PlayerLandscape.h"
 
 // The trailing column, as shares of the screen's width, and the rows on it, as shares of its height. A screen taller
@@ -103,6 +104,7 @@ static id<SPTPlayer> player(void) {
     SGRGlyphButton *_add, *_more;
     UIView *_controls;               // everything the lyrics take the place of
     SGRPlayerScrubber *_scrubber;
+    SGRChorusButton *_chorus;
     SGRGlyphButton *_shuffle, *_previous, *_play, *_next, *_repeat;
     UIControl *_volume;              // nil when the volume row is switched off
     SGRGlyphButton *_lyricsButton, *_route, *_queue;
@@ -194,6 +196,8 @@ static id<SPTPlayer> player(void) {
     _scrubber = [SGRPlayerScrubber new];
     _scrubber.seeked = ^(double seconds) { SGKaraokeSeek(lround(seconds * 1000)); };
     [_controls addSubview:_scrubber];
+    _chorus = [SGRChorusButton new];
+    [_controls addSubview:_chorus];
     _shuffle = [self button:@"shuffle" size:kModeSize label:@"Shuffle" in:_controls tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(shuffleControl());
     }];
@@ -293,6 +297,9 @@ static id<SPTPlayer> player(void) {
     _artist.frame = CGRectMake(left, textTop + titleHeight, textWidth, artistHeight);
 
     _scrubber.frame = CGRectMake(left, row(kBarRow) - kBarTouch / 4, column, kBarTouch);
+    [_scrubber layoutIfNeeded];
+    CGRect played = [_scrubber convertRect:_scrubber.played.frame toView:_controls];
+    [_chorus placeAt:CGPointMake(CGRectGetMidX(_scrubber.frame), CGRectGetMidY(played)) like:_scrubber.played];
     CGFloat play = row(_volume ? kPlayRow : kPlayRowAlone);
     put(_shuffle, left + kModeSize / 2, play);
     put(_previous, left + column * 0.25, play);

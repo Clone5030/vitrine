@@ -37,6 +37,7 @@ static NSString *ordinaryKanji(NSString *text) {
     copy.translation = self.translation;
     copy.translationMade = _translationMade;
     copy.givenText = _givenText;
+    copy.chorus = _chorus;
     return copy;
 }
 @end
@@ -124,6 +125,7 @@ static id lineInPlist(SGKaraokeLine *line) {
     if (line.translation) plist[@"tr"] = line.translation;
     if (line.translationMade) plist[@"tm"] = @YES;
     if (line.givenText) plist[@"g"] = line.givenText;
+    if (line.chorus) plist[@"c"] = @(line.chorus);
     return plist;
 }
 
@@ -161,6 +163,7 @@ static SGKaraokeLine *lineFromPlist(id plist, int depth) {
     if ([plist[@"tr"] isKindOfClass:NSString.class]) line.translation = plist[@"tr"];
     line.translationMade = numberIn(plist[@"tm"]).boolValue;
     if ([plist[@"g"] isKindOfClass:NSString.class]) line.givenText = plist[@"g"];
+    line.chorus = numberIn(plist[@"c"]).integerValue;
     return line;
 }
 

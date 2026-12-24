@@ -1,6 +1,7 @@
 // What every player style shares. A style subclasses it, makes its look in -build, places it in -place and draws the
 // cover its own way in -showCover:. Main thread only.
 #import <UIKit/UIKit.h>
+#import "Redesigned/Player/PlayerChorus.h"
 #import "SkinControls.h"
 #import "PlayerSkin.h"
 
@@ -14,6 +15,7 @@ static const CGFloat SGRSkinPage = 440;
 
 @property (nonatomic, readonly) UILabel *title, *artist, *elapsed, *remaining;
 @property (nonatomic, readonly) SGRSkinProgress *progress;
+@property (nonatomic, readonly) SGRChorusButton *chorus;   // between the times, in their look
 @property (nonatomic, readonly) SGRSkinButton *close, *more, *like, *previous, *play, *next, *lyrics, *device, *queue;
 // The lines sung before, now and next; hidden for a song with none that are timed.
 @property (nonatomic, readonly) NSArray<UILabel *> *lines;
@@ -37,6 +39,8 @@ static const CGFloat SGRSkinPage = 440;
 - (void)put:(UIView *)view x:(CGFloat)x y:(CGFloat)y w:(CGFloat)w h:(CGFloat)h;   // x and y are its middle
 - (CGRect)x:(CGFloat)x y:(CGFloat)y w:(CGFloat)w h:(CGFloat)h;
 - (void)line:(UILabel *)label font:(UIFont *)font x:(CGFloat)x y:(CGFloat)y w:(CGFloat)w;
+// The button to the next chorus, in the middle of the page with its text at `y`, touched from `above` it to `below`.
+- (void)chorusAt:(CGFloat)y above:(CGFloat)above below:(CGFloat)below;
 // The lyrics lines one under another, all of them in the one size at which the longest fits, down to 0.6 of `font`.
 - (void)lines:(NSArray<UILabel *> *)labels font:(UIFont *)font x:(CGFloat)x y:(CGFloat)y step:(CGFloat)step w:(CGFloat)w;
 - (void)titleFont:(UIFont *)font kern:(CGFloat)kern x:(CGFloat)x bottom:(CGFloat)bottom w:(CGFloat)w most:(CGFloat)most;

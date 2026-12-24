@@ -1,6 +1,7 @@
 #import "SkinControls.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Player/PlayerChorus.h"
 #import "Shared/Haptics/Haptics.h"
 
 static const CGFloat kLeastTouch = 44;
@@ -112,9 +113,13 @@ enum { kSteps = 200 };
 // How far off the line a finger still takes it, and how much of the song one move may cross: a ring's two ends lie
 // close together, and a finger passing from one to the other must not throw the song from end to start.
 static const CGFloat kReach = 24, kFarthestMove = 0.3;
+// A mark's soft ends are the same stretch drawn this many times, each a little shorter than the last.
+enum { kMarkLayers = 5 };
 
 @implementation SGRSkinProgress {
     CAShapeLayer *_track, *_fill;
+    NSMutableArray<CAShapeLayer *> *_marks;
+    float _markedAt;
     CGPoint _points[kSteps + 1];
     CGFloat _lengths[kSteps + 1];
     CGSize _drawn;
@@ -130,12 +135,17 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     _track = [CAShapeLayer layer];
     _fill = [CAShapeLayer layer];
     _knob = [CALayer layer];
-    for (CAShapeLayer *line in @[_track, _fill]) {
+    _marks = [NSMutableArray array];
+    for (int i = 0; i < kMarkLayers; i++) [_marks addObject:[CAShapeLayer layer]];
+    // The marks lie over the empty line and under the played one.
+    for (CAShapeLayer *line in [[@[_track] arrayByAddingObjectsFromArray:_marks] arrayByAddingObject:_fill]) {
         line.fillColor = nil;
         line.lineJoin = kCALineJoinRound;
         [self.layer addSublayer:line];
     }
     [self.layer addSublayer:_knob];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(drawMarks) name:SGRChorusDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(drawMarks) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
     self.isAccessibilityElement = YES;
     self.accessibilityLabel = SGL(@"Track position");
     self.accessibilityTraits = UIAccessibilityTraitAdjustable | UIAccessibilityTraitUpdatesFrequently;
@@ -183,7 +193,44 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
         _track.path = _fill.path = path.CGPath;
     }
     [CATransaction commit];
+    [self drawMarks];
     [self show:self.tracking ? _heldShare : _share];
+}
+
+// The point `length` along the line, `after` the step it lies in.
+- (CGPoint)pointAt:(CGFloat)length step:(int *)after {
+    int i = 0;
+    while (i < kSteps - 1 && _lengths[i + 1] < length) i++;
+    CGFloat step = _lengths[i + 1] - _lengths[i], part = step > 0 ? (length - _lengths[i]) / step : 0;
+    if (after) *after = i;
+    return CGPointMake(_points[i].x + (_points[i + 1].x - _points[i].x) * part, _points[i].y + (_points[i + 1].y - _points[i].y) * part);
+}
+
+- (void)drawMarks {
+    NSArray<NSValue *> *stretches = _drawn.width > 0 ? SGRChorusStretches(_lengths[kSteps]) : nil;
+    CGFloat alpha = UIAccessibilityDarkerSystemColorsEnabled() ? _markContrastAlpha : _markAlpha;
+    int layers = _markHard ? 1 : kMarkLayers;
+    // All of them over each other come to the mark's own strength.
+    UIColor *color = [_markColor colorWithAlphaComponent:1 - pow(1 - alpha, 1.0 / layers)];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (int n = 0; n < kMarkLayers; n++) {
+        UIBezierPath *path = stretches.count && n < layers ? [UIBezierPath bezierPath] : nil;
+        CGFloat in = _markHard ? 0 : SGRChorusSoftEdge * (n + 0.5) / layers;
+        for (NSValue *stretch in path ? stretches : nil) {
+            int first, last;
+            CGPoint start = [self pointAt:stretch.CGPointValue.x + in step:&first], end = [self pointAt:stretch.CGPointValue.y - in step:&last];
+            [path moveToPoint:start];
+            for (int i = first + 1; i <= last; i++) [path addLineToPoint:_points[i]];
+            [path addLineToPoint:end];
+        }
+        CAShapeLayer *mark = _marks[n];
+        mark.frame = self.bounds;
+        mark.lineWidth = _lineWidth;
+        mark.strokeColor = color.CGColor;
+        mark.path = path.CGPath;
+    }
+    [CATransaction commit];
 }
 
 - (void)setTrackColor:(UIColor *)color { _trackColor = color; [self setNeedsLayout]; }
@@ -191,14 +238,10 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
 
 - (void)show:(CGFloat)share {
     if (_drawn.width <= 0) return;
-    CGFloat length = share * _lengths[kSteps];
-    int i = 0;
-    while (i < kSteps - 1 && _lengths[i + 1] < length) i++;
-    CGFloat step = _lengths[i + 1] - _lengths[i], part = step > 0 ? (length - _lengths[i]) / step : 0;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _fill.strokeEnd = share;
-    _knob.position = CGPointMake(_points[i].x + (_points[i + 1].x - _points[i].x) * part, _points[i].y + (_points[i + 1].y - _points[i].y) * part);
+    _knob.position = [self pointAt:share * _lengths[kSteps] step:NULL];
     [CATransaction commit];
 }
 
@@ -236,6 +279,7 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     _grab = byKnob ? _share - share : 0;
     _heldShare = share + _grab;
     _tenth = (NSInteger)(_heldShare * 10);
+    _markedAt = _heldShare;
     // The pull that closes the player may run beside this.
     _held = [NSMutableArray array];
     for (UIView *view = self.superview; view; view = view.superview) {
@@ -261,7 +305,9 @@ static const CGFloat kReach = 24, kFarthestMove = 0.3;
     _heldShare = MIN(1, MAX(0, [self shareNear:at around:was - _grab window:kFarthestMove distance:NULL] + _grab));
     if (_heldShare == was) return;
     NSInteger tenth = (NSInteger)(_heldShare * 10);
+    BOOL marked = SGScrubPassedMark(&_markedAt, _heldShare);
     if (_heldShare <= 0 || _heldShare >= 1) SGPlayFeedback(SGFeedbackEdge);
+    else if (marked) SGPlayFeedback(SGFeedbackMark);
     else if (tenth != _tenth) SGPlayFeedback(SGFeedbackDetent);
     _tenth = tenth;
     [self move];

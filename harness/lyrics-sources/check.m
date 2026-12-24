@@ -258,8 +258,61 @@ static void checkLive(NSString *path) {
     CHECK(result.synced && result.karaokeLines.count);
 }
 
+// The sheet of a fixture, its parts named or not.
+static NSArray<SGKaraokeLine *> *sheet(NSString *name) {
+    NSArray<SGKaraokeLine *> *lines = SGTTMLLines([NSString stringWithContentsOfFile:[@FIXTURES stringByAppendingString:name] encoding:NSUTF8StringEncoding error:nil]);
+    CHECK(lines.count);
+    return lines;
+}
+
+static void checkChoruses(void) {
+    // Two that follow each other with a breath between, or overlap, are one.
+    NSDictionary<NSString *, NSArray<NSArray<NSNumber *> *> *> *expected = @{
+        @"both.ttml": @[@[@42178, @77300], @[@109017, @127242], @[@142378, @177416]],
+        @"duet.ttml": @[@[@34430, @53094], @[@80116, @98766], @[@118971, @139510]],
+        @"romanised.ttml": @[@[@85291, @107133], @[@167479, @187695], @[@217838, @239706]],
+        @"translated.ttml": @[@[@83544, @119437], @[@202457, @224510]],
+    };
+    for (NSString *name in expected) {
+        NSArray<SGKaraokeLine *> *lines = sheet(name);
+        NSArray<NSValue *> *choruses = SGLyricsChoruses(lines);
+        CHECK(choruses.count == expected[name].count);
+        // lrc.red's copies, which are what BiniLyrics sends, name the parts under their own prefix.
+        NSString *xml = [NSString stringWithContentsOfFile:[@FIXTURES stringByAppendingString:name] encoding:NSUTF8StringEncoding error:nil];
+        xml = [[xml stringByReplacingOccurrencesOfString:@"itunes:songPart" withString:@"lrc:songPart"]
+            stringByReplacingOccurrencesOfString:@"<tt " withString:@"<tt xmlns:lrc=\"http://lrc.red/lyric-ttml-internal\" "];
+        CHECK([SGLyricsChoruses(SGTTMLLines(xml)) isEqualToArray:choruses]);
+        for (NSUInteger i = 0; i < choruses.count; i++) {
+            NSRange range = choruses[i].rangeValue;
+            CHECK(labs((long)range.location - expected[name][i][0].longValue) <= 1);
+            CHECK(labs((long)NSMaxRange(range) - expected[name][i][1].longValue) <= 1);
+        }
+        // Kept with the lyrics and read back; a line's copy keeps it too.
+        NSArray<NSDictionary *> *plist = SGKaraokeLinesPlist(lines);
+        CHECK([SGLyricsChoruses(SGKaraokeLinesFromPlist(plist)) isEqualToArray:choruses]);
+        CHECK([SGLyricsChoruses([[NSArray alloc] initWithArray:lines copyItems:YES]) isEqualToArray:choruses]);
+        // Lyrics kept before the parts were read: no parts, and nothing else lost.
+        NSMutableArray<NSDictionary *> *before = [NSMutableArray array];
+        for (NSDictionary *line in plist) {
+            NSMutableDictionary *old = [line mutableCopy];
+            [old removeObjectForKey:@"c"];
+            [before addObject:old];
+        }
+        NSArray<SGKaraokeLine *> *old = SGKaraokeLinesFromPlist(before);
+        CHECK(old.count == lines.count && !SGLyricsChoruses(old));
+        // The next one; none once the last is a second away.
+        NSInteger first = (NSInteger)choruses[0].rangeValue.location, last = (NSInteger)choruses.lastObject.rangeValue.location;
+        CHECK(SGLyricsNextChorus(choruses, 0) == first && SGLyricsNextChorus(choruses, first - 1001) == first);
+        CHECK(SGLyricsNextChorus(choruses, first - 1000) == (NSInteger)choruses[1].rangeValue.location);
+        CHECK(SGLyricsNextChorus(choruses, last) == NSNotFound);
+    }
+    CHECK(!SGLyricsChoruses(sheet(@"linetimed.ttml")));
+    CHECK(!SGLyricsChoruses(nil) && !SGLyricsChoruses(SGKaraokeStaticLines(@[@"a"])) && SGLyricsNextChorus(nil, 0) == NSNotFound);
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        checkChoruses();
         // Thai, Lao, Khmer and Burmese, long lines with no space, and Thai among Latin and brackets.
         checkSplit(@"ฉันรักเธอมากกว่าสิ่งใดในโลกนี้และจะอยู่เคียงข้างเธอตลอดไป", YES);
         checkSplit(@"วันนี้อากาศดีมากเราไปเดินเล่นที่สวนสาธารณะด้วยกันไหมนะที่รัก", YES);

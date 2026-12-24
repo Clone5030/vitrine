@@ -10,6 +10,7 @@
 //     PlayerHeader.x     glass behind the close and more buttons
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
 //     PlayerQuality.x    the streaming quality between the times, off until switched on
+//     PlayerChorus.h     a mark over the progress bar for each chorus, and the button to the next one between the times
 //     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
 //     PlayerVolume.m     the volume slider between the controls and the footer: this iPhone's, or the Connect device's
 //     DJPlayer.x         the AI DJ's player (its own units): skip glyphs, a four glyph footer row, over the shared
@@ -325,6 +326,8 @@ UIColor *SGRPlayerImageInk(UIImage *image);
 // over the thumb's travel (NAN while the slider has no width).
 BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point);
 CGFloat SGRSeekShareAt(UISlider *slider, CGPoint point);
+// Another seek has the say from here: a tap on the bar just before it does not check, and repeat, its own.
+void SGRSeekTapForget(void);
 
 // The more button's menu opens as the system menu with the player's own items (PlayerMenu.m). Called from
 // PlayerHeader.x with Spotify's more button on every pass; watching it again changes nothing.

@@ -49,6 +49,9 @@ static UIFont *plain(CGFloat size) { return [UIFont systemFontOfSize:SGRSkinText
         CGFloat angle = (129.2 - 78.4 * share) * M_PI / 180, radius = bounds.size.width / 2;
         return CGPointMake(CGRectGetMidX(bounds) + cos(angle) * radius, CGRectGetMidY(bounds) + sin(angle) * radius);
     };
+    progress.markColor = UIColor.blackColor;
+    progress.markAlpha = 0.3;
+    progress.markContrastAlpha = 0.5;
     progress.knob.backgroundColor = kBlack.CGColor;
 }
 
@@ -71,6 +74,8 @@ static UIFont *plain(CGFloat size) { return [UIFont systemFontOfSize:SGRSkinText
     UIFont *times = [UIFont monospacedDigitSystemFontOfSize:SGRSkinTextSize(15 * unit, 1.3) weight:UIFontWeightSemibold];
     [self line:self.elapsed font:times x:27 y:512 - less w:90];
     [self line:self.remaining font:times x:415 y:512 - less w:-90];
+    // Under the arc, whose foot reaches down between the times.
+    [self chorusAt:middle + arc / 2 + 26 above:16 below:24];
 
     [self titleFont:wideFont(50 * unit) kern:-0.02 x:22 bottom:702 - less w:396 most:158];
     [self line:self.artist font:plain(18 * unit) x:23 y:731 - less w:330];

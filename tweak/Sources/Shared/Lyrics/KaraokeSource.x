@@ -533,6 +533,10 @@ NSString *SGKaraokePlayingTrack(void) {
     return idOf(playerState().track);
 }
 
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) {
+    return idOf(state.track);
+}
+
 NSInteger SGKaraokePositionMs(void) {
     SPTPlayerState *state = playerState();
     if (!state) return -1;

@@ -18,6 +18,9 @@
 // <iTunesMetadata><translations><translation xml:lang="en-US"><text for="L1">I'm so drunk …
 // <transliterations><transliteration xml:lang="ja-Latn"><text for="L1"><span begin=…>zenbu</span> …
 //
+// Apple Music's <div> names the part of the song its lines are: itunes:songPart="Verse", "Chorus", "PreChorus" and so on
+// (lrc:songPart in lrc.red's copies).
+//
 // Files made with AMLL's TTML tool carry the same two inside the line instead, as untimed spans after its
 // words, and name the song in the head:
 //
@@ -147,6 +150,8 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     NSString *_asideLanguage;
     NSMutableString *_asideText;
     SGTTMLAside *_aside;
+    NSInteger _choruses;                         // the choruses begun so far
+    BOOL _inChorus;                              // the <div> open is one
 }
 
 - (instancetype)init {
@@ -187,6 +192,11 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
         _lineEnd = msOfClock(attributes[@"end"]);
         _voice = attributes[@"ttm:agent"] ?: attributes[@"agent"];
         _key = attributes[@"itunes:key"] ?: attributes[@"lrc:key"] ?: attributes[@"key"];
+        return;
+    }
+    if ([element isEqualToString:@"div"]) {
+        _inChorus = [@"Chorus" caseInsensitiveCompare:attributes[@"itunes:songPart"] ?: attributes[@"lrc:songPart"] ?: @""] == NSOrderedSame;
+        if (_inChorus) _choruses++;
         return;
     }
     if ([element isEqualToString:@"meta"] || [element hasSuffix:@":meta"]) {
@@ -324,6 +334,7 @@ typedef NS_ENUM(NSInteger, SGTTMLPart) {
     if (_lineStart >= 0) line.start = _lineStart;
     if (_lineEnd > line.start) line.end = _lineEnd;
     line.voice = _voice;
+    line.chorus = _inChorus ? _choruses : 0;
     line.backing = [self lineFrom:_backing.words];
     [_lines addObject:line];
     [_keys addObject:_key ?: (id)NSNull.null];

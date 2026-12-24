@@ -25,6 +25,7 @@
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
 #import "Player.h"
+#import "PlayerChorus.h"
 
 static const CGFloat kSkipGlyphSize = 32, kPlayGlyphSize = 44;
 // A spinner that is still up this long after a state change is buffering, not a track starting.
@@ -406,6 +407,7 @@ BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
     if (!slider.window || !slider.enabled || ![slider isDescendantOfView:unit] || !SGShownUnder(slider, unit) || !CGRectContainsPoint(unit.bounds, point)) return NO;
     CGRect bar = [unit convertRect:slider.bounds fromView:slider];
     if (point.x < CGRectGetMinX(bar) - kSeekReach || point.x > CGRectGetMaxX(bar) + kSeekReach) return NO;
+    if (SGRChorusTakes(unit, point)) return NO;
     CGRect bounds = slider.bounds;
     CGRect thumb = [slider thumbRectForBounds:bounds trackRect:[slider trackRectForBounds:bounds] value:slider.value];
     if (CGRectContainsPoint(CGRectInset([unit convertRect:thumb fromView:slider], -kThumbSlop, -kThumbSlop), point)) return NO;
@@ -414,6 +416,11 @@ BOOL SGRSeekTapLands(UIView *unit, UISlider *slider, CGPoint point) {
         if ([time isKindOfClass:UIView.class] && !time.hidden && CGRectContainsPoint([unit convertRect:time.bounds fromView:time], point)) return NO;
     }
     return YES;
+}
+
+void SGRSeekTapForget(void) {
+    sg_seekTarget = -1;
+    sg_seekHeldUntil = 0;
 }
 
 static BOOL seekHeld(void) {
@@ -544,10 +551,7 @@ static void watchSlider(UIView *host) {
 
 // A finger on the bar after a tap: its own seek has the say, so the tap's check lets go.
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
-    if ((UISlider *)self == sg_seekSlider) {
-        sg_seekTarget = -1;
-        sg_seekHeldUntil = 0;
-    }
+    if ((UISlider *)self == sg_seekSlider) SGRSeekTapForget();
     return %orig;
 }
 

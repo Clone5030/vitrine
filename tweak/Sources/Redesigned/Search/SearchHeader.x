@@ -1193,7 +1193,7 @@ static BOOL dockSearch(UIViewController *header, UIView *row) {
         // The header still reserves its old slot. Its empty area passes through
         // to results while the native filter chips remain interactive.
         __weak SGRLegacySearchDock *weakHitDock = dock;
-        if (!SGRFilterHitTest(root, ^UIView *(UIView *hit) {
+        if (!SGRFilterHitTest(root, ^UIView *(UIView *hit, CGPoint point) {
             UIView *filters = weakHitDock.filterRow;
             return filters && hit && (hit == filters || [hit isDescendantOfView:filters]) ? hit : nil;
         })) {

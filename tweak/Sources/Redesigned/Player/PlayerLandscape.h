@@ -14,6 +14,7 @@
 // position given is left aside.
 - (void)showPosition:(double)position duration:(double)duration;
 @property (nonatomic, copy) void (^seeked)(double seconds);
+@property (nonatomic, readonly) UILabel *played;   // the time on the left
 @end
 
 // "3:07", "1:02:03".

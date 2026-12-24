@@ -8,9 +8,10 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Lossless/SGLossless.h"
 #import "Shared/Player/PlayerState.h"
+#import "PlayerChorus.h"
 #import "PlayerQuality.h"
 
-static char kTakenKey, kRemainingKey, kLabelKey, kPinKey;
+static char kTakenKey, kRemainingKey, kLabelKey, kPinKey, kMiddleKey;
 static __weak UIView *sg_host;
 
 static NSString *qualityName(void) {
@@ -35,6 +36,7 @@ static void showQuality(void) {
     UILabel *remaining = (UILabel *)SGRFindByIdentifier(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     if (!name || ![taken isKindOfClass:UILabel.class] || ![remaining isKindOfClass:UILabel.class]) {
         label.hidden = YES;
+        if (label && taken && remaining) SGRChorusPlaceBetween(host, taken, remaining, 0);
         return;
     }
     if (!label) {
@@ -43,7 +45,9 @@ static void showQuality(void) {
         objc_setAssociatedObject(host, &kLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         label.translatesAutoresizingMaskIntoConstraints = NO;
         [host addSubview:label];
-        [label.centerXAnchor constraintEqualToAnchor:host.centerXAnchor].active = YES;
+        NSLayoutConstraint *middle = [label.centerXAnchor constraintEqualToAnchor:host.centerXAnchor];
+        middle.active = YES;
+        objc_setAssociatedObject(host, &kMiddleKey, middle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // Pinned to the times, not placed: Spotify's stack puts them there after the unit has laid out.
     NSLayoutConstraint *pin = objc_getAssociatedObject(label, &kPinKey);
@@ -61,6 +65,9 @@ static void showQuality(void) {
     // not final here either; the row is 24 points in from both edges (the tree).
     CGFloat side = (CGRectGetWidth(host.bounds) - label.intrinsicContentSize.width) / 2 - 24 - 8;
     label.hidden = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width) > side;
+    // The button to the next chorus stands beside it, the two centered together.
+    NSLayoutConstraint *middle = objc_getAssociatedObject(host, &kMiddleKey);
+    middle.constant = SGRChorusPlaceBetween(host, taken, remaining, label.hidden ? 0 : label.intrinsicContentSize.width);
 }
 
 @interface SGRPlayerQualityWatcher : NSObject <SGPlayerStateObserver>
@@ -95,5 +102,6 @@ static SGRPlayerQualityWatcher *sg_watcher;
     %init;
     sg_watcher = [SGRPlayerQualityWatcher new];
     SGAddPlayerStateObserver(sg_watcher);
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRChorusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { showQuality(); }];
     SGRequireClasses(@[@"_TtC20NowPlaying_ModesImpl19DurationElementUnit"]);
 }

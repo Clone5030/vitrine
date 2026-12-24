@@ -105,6 +105,9 @@ static NSInteger sg_position;
 static CFTimeInterval sg_started;
 
 NSString *SGKaraokePlayingTrack(void) { return sg_track; }
+NSString *SGKaraokeTrackIn(SPTPlayerState *state) { return sg_track; }
+NSInteger SGLyricsDelayMs(void) { return [NSUserDefaults.standardUserDefaults integerForKey:SGKeyLyricsDelay]; }
+NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_lines; }
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
@@ -343,6 +346,7 @@ NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }
 // ControlHaptics.x.
 void SGScrubBegan(float position) {}
 void SGScrubMoved(float position) {}
+void SGScrubSetMarks(NSArray<NSNumber *> *marks) {}
 // AppLandscape.x: the harness' own window doesn't turn with the player.
 BOOL SGRAppTurns(void) { return NO; }
 void SGRAppPlaceUnderPlayer(void) {}

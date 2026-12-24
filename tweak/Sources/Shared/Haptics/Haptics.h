@@ -62,6 +62,7 @@ typedef NS_ENUM(NSInteger, SGFeedback) {
     SGFeedbackDetent,    // the scrubber passing a tenth of the song, a cover swipe passing halfway
     SGFeedbackEdge,      // the scrubber reaching the start or the end
     SGFeedbackRelease,   // the scrubber let go
+    SGFeedbackMark,      // the scrubber passing a mark on its bar (a chorus)
 };
 
 // Plays `feedback` while Controls is on.
@@ -94,6 +95,11 @@ void SGMusicHapticsSettingsChanged(void);
 // end (ControlHaptics.x). Main thread.
 void SGScrubBegan(float position);
 void SGScrubMoved(float position);
+// The places marked on the bar of the song playing, 0 to 1, nil for none: a tap as the scrubber passes one.
+void SGScrubSetMarks(NSArray<NSNumber *> *marks);
+// Whether the move to `to` has passed a mark since `at`, for a bar that plays its own taps: `at` is where the last such
+// question left the finger, and follows it but for a finger resting on a mark.
+BOOL SGScrubPassedMark(float *at, float to);
 
 // The relay went quiet or came back (SGHapticRelayQuiet): whether Spotify's output is listened to is decided again.
 void SGMusicHapticsRelayQuietChanged(void);

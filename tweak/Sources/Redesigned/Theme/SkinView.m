@@ -58,6 +58,8 @@ static UILabel *label(UIView *host) {
     };
     _progress = [SGRSkinProgress new];
     [self addSubview:_progress];
+    _chorus = [SGRChorusButton new];
+    [self addSubview:_chorus];
     _close = button(@"chevron.down", @"Close", ^(SGRSkinView *skin) { [skin fire:@"now-playing-minimize-button"]; });
     // Its touches go to the mod's button over Spotify's ⋯ (PlayerSkin.x), which lies in the same corner; VoiceOver's
     // tap comes here.
@@ -142,6 +144,13 @@ static UILabel *label(UIView *host) {
     label.textAlignment = w < 0 ? NSTextAlignmentRight : NSTextAlignmentLeft;
     CGFloat height = ceil(font.lineHeight) / self.unit;
     label.frame = [self x:w < 0 ? x + w : x y:y - height / 2 w:fabs(w) h:height];
+}
+
+- (void)chorusAt:(CGFloat)y above:(CGFloat)above below:(CGFloat)below {
+    CGFloat unit = self.unit;
+    [_chorus placeAt:CGPointMake(SGRSkinPage / 2 * unit, y * unit) like:_elapsed];
+    CGFloat half = _chorus.bounds.size.height / 2;
+    _chorus.reach = UIEdgeInsetsMake(MAX(0, above * unit - half), 12, MAX(0, below * unit - half), 12);
 }
 
 - (void)lines:(NSArray<UILabel *> *)labels font:(UIFont *)font x:(CGFloat)x y:(CGFloat)y step:(CGFloat)step w:(CGFloat)w {

@@ -76,6 +76,9 @@ static UIFont *rounded(CGFloat size, CGFloat most, UIFontWeight weight) {
         CGFloat high = kWaveHeight * bounds.size.width / 391;
         return CGPointMake(share * bounds.size.width, CGRectGetMidY(bounds) - high * sin(share * kWaves * 2 * M_PI));
     };
+    progress.markColor = UIColor.whiteColor;
+    progress.markAlpha = 0.37;
+    progress.markContrastAlpha = 0.6;
     progress.knob.backgroundColor = UIColor.whiteColor.CGColor;
 }
 
@@ -106,6 +109,7 @@ static UIFont *rounded(CGFloat size, CGFloat most, UIFontWeight weight) {
     UIFont *times = [UIFont monospacedDigitSystemFontOfSize:SGRSkinTextSize(14 * unit, 1.3) weight:UIFontWeightSemibold];
     [self line:self.elapsed font:times x:27 y:711 - less w:90];
     [self line:self.remaining font:times x:415 y:711 - less w:-90];
+    [self chorusAt:711 - less above:15 below:18];
 
     [self put:self.play x:220 y:792 - less w:94 h:94];
     [self put:self.previous x:108 y:792 - less w:66 h:66];

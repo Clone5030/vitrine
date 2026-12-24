@@ -1,0 +1,151 @@
+// The choruses on Spotify's own progress bar and between its two times (PlayerChorus.h), in the ordinary player's
+// duration unit and the AI DJ's.
+//
+// Tree (trees/clean/player/01.txt): DurationElementUnit's view holds the slider and the two time labels PlayerControls.x
+// names. The row of controls below it starts 10 points before it ends, over the lower half of the times and the button.
+// The marks lie in the slider, over the track UIKit draws, 7 points high at rest and 12 while held.
+#import <objc/runtime.h>
+#import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Player.h"
+#import "PlayerChorus.h"
+
+static const CGFloat kLeastHeight = 5;
+static const CGFloat kRowInset = 24, kBeside = 16, kFree = 12;
+static char kMarksKey, kButtonKey, kMiddleKey, kPinKey, kBesideKey, kTakenKey, kRemainingKey;
+
+#pragma mark - between the times
+
+// The empty top of the unit that lies over this one leaves the button its touches; a control there keeps its own.
+static void reachButton(UIView *unit, SGRChorusButton *button) {
+    UIView *stack = unit.superview;
+    if (!stack || button.under == stack) return;
+    button.under = stack;
+    __weak UIView *weakStack = stack, *weakUnit = unit;
+    __weak SGRChorusButton *weakButton = button;
+    SGRFilterHitTest(stack, ^UIView *(UIView *hit, CGPoint point) {
+        UIView *over = weakStack, *under = weakUnit;
+        if (hit != over && hit.superview != over) return hit;
+        return under && SGRChorusTakes(under, [over convertPoint:point toView:under]) ? weakButton : hit;
+    });
+}
+
+CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside) {
+    objc_setAssociatedObject(unit, &kBesideKey, @(beside), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRChorusButton *button = objc_getAssociatedObject(unit, &kButtonKey);
+    if (!button && !SGRChorusAhead()) return 0;
+    NSLayoutConstraint *middle = objc_getAssociatedObject(unit, &kMiddleKey), *pin = objc_getAssociatedObject(unit, &kPinKey);
+    if (!button) {
+        button = [SGRChorusButton new];
+        button.translatesAutoresizingMaskIntoConstraints = NO;
+        [unit addSubview:button];
+        middle = [button.centerXAnchor constraintEqualToAnchor:unit.centerXAnchor];
+        middle.active = YES;
+        objc_setAssociatedObject(unit, &kButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(unit, &kMiddleKey, middle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    reachButton(unit, button);
+    // Pinned to the times, not placed: Spotify's stack puts them there after the unit has laid out.
+    if (!pin.active || pin.secondItem != taken.superview) {
+        pin.active = NO;
+        pin = [button.centerYAnchor constraintEqualToAnchor:taken.superview.centerYAnchor];
+        pin.active = YES;
+        objc_setAssociatedObject(unit, &kPinKey, pin, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [button takeLook:taken];
+    CGFloat own = button.intrinsicContentSize.width, both = beside > 0 ? beside + kBeside + own : own;
+    CGFloat time = MAX(taken.intrinsicContentSize.width, remaining.intrinsicContentSize.width);
+    button.fits = both <= unit.bounds.size.width - 2 * (kRowInset + time + kFree);
+    BOOL shares = beside > 0 && button.fits && SGRChorusAhead();
+    // Left where it was as it fades: only the text beside it goes back to the middle.
+    if (shares || beside <= 0) middle.constant = shares ? (both - own) / 2 : 0;
+    return shares ? (beside - both) / 2 : 0;
+}
+
+BOOL SGRChorusTakes(UIView *unit, CGPoint point) {
+    SGRChorusButton *button = objc_getAssociatedObject(unit, &kButtonKey);
+    return button && !button.hidden && [button pointInside:[unit convertPoint:point toView:button] withEvent:nil];
+}
+
+static NSHashTable<UIView *> *sg_units;
+
+static void placeIn(UIView *unit) {
+    UILabel *taken = (UILabel *)SGRFindByIdentifier(unit, @"now-playing-time-take-label-internal", &kTakenKey);
+    UILabel *remaining = (UILabel *)SGRFindByIdentifier(unit, @"now-playing-time-remaning-label-internal", &kRemainingKey);
+    if (![taken isKindOfClass:UILabel.class] || ![remaining isKindOfClass:UILabel.class]) return;
+    SGRChorusPlaceBetween(unit, taken, remaining, [objc_getAssociatedObject(unit, &kBesideKey) doubleValue]);
+}
+
+static void laidOut(UIViewController *unit) {
+    UIView *view = unit.viewIfLoaded;
+    if (!view) return;
+    [sg_units addObject:view];
+    placeIn(view);
+}
+
+%hook _TtC20NowPlaying_ModesImpl19DurationElementUnit
+- (void)viewDidLayoutSubviews {
+    %orig;
+    laidOut((UIViewController *)self);
+}
+%end
+
+%group SGRChorusDJHooks
+%hook SGRChorusDJUnit
+- (void)viewDidLayoutSubviews {
+    %orig;
+    laidOut((UIViewController *)self);
+}
+%end
+%end
+
+#pragma mark - in the bar
+
+// The track as UIKit draws it, in two clipped halves: Spotify's trackRectForBounds: is a point or two off it, above all
+// while it is held. Null for the thin line of the now playing bar, too low to mark.
+static CGRect drawnTrack(UISlider *slider, CGRect track) {
+    for (UIView *drawn in slider.subviews) {
+        if (!SGClassIs(drawn.class, @"_UISlideriOSVisualElement")) continue;
+        for (UIView *half in drawn.subviews) {
+            if (!half.clipsToBounds || half.bounds.size.height < kLeastHeight) continue;
+            CGRect frame = [slider convertRect:half.frame fromView:drawn];
+            return CGRectMake(CGRectGetMinX(track), CGRectGetMinY(frame), track.size.width, frame.size.height);
+        }
+    }
+    return CGRectNull;
+}
+
+static void placeMarks(UISlider *slider) {
+    CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds], drawn = drawnTrack(slider, track);
+    if (CGRectIsNull(drawn)) return;
+    SGRChorusMarks *marks = objc_getAssociatedObject(slider, &kMarksKey);
+    if (!marks) {
+        marks = [SGRChorusMarks new];
+        objc_setAssociatedObject(slider, &kMarksKey, marks, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [slider addSubview:marks];
+    }
+    // UIKit runs a slider from the right where text does; the thumb says which way this one goes.
+    CGFloat first = CGRectGetMinX([slider thumbRectForBounds:bounds trackRect:track value:slider.minimumValue]);
+    CGFloat last = CGRectGetMinX([slider thumbRectForBounds:bounds trackRect:track value:slider.maximumValue]);
+    marks.transform = last < first ? CGAffineTransformMakeScale(-1, 1) : CGAffineTransformIdentity;
+    [marks placeOn:drawn];
+}
+
+%hook _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
+- (void)layoutSubviews {
+    %orig;
+    placeMarks((UISlider *)self);
+}
+%end
+
+%ctor {
+    if (!SGRedesignedUI()) return;
+    %init;
+    Class dj = SGRDJClass(@"DJMDurationElementsUnit");
+    if (dj) { %init(SGRChorusDJHooks, SGRChorusDJUnit = dj); }
+    sg_units = [NSHashTable weakObjectsHashTable];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRChorusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        for (UIView *unit in sg_units.allObjects) placeIn(unit);
+    }];
+    SGRChorusStart();
+}

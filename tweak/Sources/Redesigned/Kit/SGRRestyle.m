@@ -103,7 +103,7 @@ static void logWatch(UIView *view, SEL selector, BOOL kept, BOOL onClass) {
 
 #pragma mark - views
 
-BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit)) {
+BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit, CGPoint point)) {
     if (!view) return NO;
     if (filter && !objc_getAssociatedObject(view, &kHitTestFilterKey)) {
         BOOL kept = adopt(view, "SGRHitTest_", ^(Class subclass, Class original) {
@@ -111,8 +111,8 @@ BOOL SGRFilterHitTest(UIView *view, UIView *(^filter)(UIView *hit)) {
             IMP replaced = class_getMethodImplementation(original, selector);
             addOverride(subclass, original, selector, ^UIView *(UIView *self, CGPoint point, UIEvent *event) {
                 UIView *hit = ((UIView *(*)(id, SEL, CGPoint, UIEvent *))replaced)(self, selector, point, event);
-                UIView *(^apply)(UIView *) = objc_getAssociatedObject(self, &kHitTestFilterKey);
-                return apply ? apply(hit) : hit;
+                UIView *(^apply)(UIView *, CGPoint) = objc_getAssociatedObject(self, &kHitTestFilterKey);
+                return apply ? apply(hit, point) : hit;
             });
         });
         if (!kept) return NO;
