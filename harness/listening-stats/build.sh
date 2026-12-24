@@ -3,4 +3,4 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p build
 xcrun clang -fobjc-arc -O2 -Wall -Werror -I ../../tweak/Sources -framework Foundation \
-    main.m ../../tweak/Sources/Shared/ListeningStats/SGPlayLog.m -o build/listening-stats
+    main.m ../../tweak/Sources/Shared/ListeningStats/SGPlayLog.m ../../tweak/Sources/Shared/ListeningStats/SGStats.m -o build/listening-stats

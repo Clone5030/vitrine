@@ -21,3 +21,5 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
 NSString *SGURIString(id uri) {
     return [uri isKindOfClass:NSString.class] ? uri : nil;
 }
+
+NSString *SGLanguageInUse(void) { return @"en"; }

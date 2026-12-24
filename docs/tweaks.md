@@ -858,8 +858,15 @@ Shared:
                   it plays through PlayerState's observer and written to a text log in Application Support once it ran 30 s
                   or half the track (ListeningStats.x; the time between two reports of the player counts as at most the track
                   once through, as Spotify can be suspended while another device plays), Spotify's data export read in, either shape, loose or zipped, plays
-                  already there skipped (SGPlayLog.m), and a page of the top tracks, artists and albums of a week, a month,
-                  a year and all time (ListeningStatsPage.m). The plays are not in the settings backup, so the page's Export
+                  already there skipped one for one, so quick repeats of a song stay (SGPlayLog.m; merge's comment in SGPlayLog.h
+                  says what makes two plays the same), and a page of the top tracks, artists and albums of a week, a month,
+                  a year and all time (ListeningStatsPage.m). Over the tops of a period a chart shows which place its first five
+                  tracks, artists or albums had on the days before (SGPlacesChart.m), and a line of a top list has an arrow with
+                  the places gained or lost since the chart's first day, or New. A day's place is the one the page would have shown
+                  that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
+                  thread (100,000 plays in 0.1 to 0.2 s on a Mac), and the page keeps the result until a play comes in or ten minutes
+                  passed. With too little history to compare, a row says the day the chart starts. All time has no arrows.
+                  The plays are not in the settings backup, so the page's Export
                   listening history shares them as a Streaming_History_Audio file of Spotify's extended streaming history
                   shape, oldest first (SGExtendedHistoryJSON, built off the main thread; a play the recorder counted
                   under 30 s is marked vitrine_counted, or the import would drop it as a skip), which the import reads back and

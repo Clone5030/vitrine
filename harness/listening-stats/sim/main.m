@@ -5,7 +5,8 @@
 //     THEOS=$HOME/theos ./build-sim.sh && xcrun simctl install <udid> build/sim/ListeningStatsHarness.app
 //     xcrun simctl launch <udid> com.vitrine.listeningstatsharness [action...]
 //
-// Actions: erase (the log emptied), seed (a week, a month and a year of plays merged in), record (a track played
+// Actions: erase (the log emptied), seed (a week, a month and a year of plays merged in), history (three years of plays whose
+// tops change, for the chart), young (three days of plays, too few for it), record (a track played
 // 31 s, one played 5 s, one paused after 10 s for 10 s and played 25 s more, then playback stopped: takes 82 s, so put it
 // last), pick (an extended export and a zip of a basic one handed to the picker's delegate as if picked),
 // select=<section>.<row> (a tap on a row of the page on top), pop, bottom, dump (the rows each section shows).
@@ -70,13 +71,13 @@ static UIDocumentPickerViewController *SGHarnessPicker;
     self.window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     NSArray<NSString *> *actions = [args subarrayWithRange:NSMakeRange(1, args.count - 1)];
     // erase and seed go before the page is built, so it opens on them.
-    for (NSString *action in actions) if ([@[@"erase", @"seed"] containsObject:action]) [self run:action];
+    for (NSString *action in actions) if ([@[@"erase", @"seed", @"history", @"young"] containsObject:action]) [self run:action];
     self.nav = [[UINavigationController alloc] initWithRootViewController:SGListeningStatsPage()];
     self.window.rootViewController = self.nav;
     [self.window makeKeyAndVisible];
     __block NSUInteger i = 0;
     for (NSString *action in actions) {
-        if ([@[@"erase", @"seed"] containsObject:action]) continue;
+        if ([@[@"erase", @"seed", @"history", @"young"] containsObject:action]) continue;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1 + 0.7 * i++) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             NSLog(@"[harness] %@", action);
             [self run:action];
@@ -184,7 +185,24 @@ static UIDocumentPickerViewController *SGHarnessPicker;
         for (int i = 0; i < 9; i++) [plays addObject:play(now - 20 * day - i * 400, 240000, @"Angel", @"Massive Attack", @"Mezzanine")];
         for (int i = 0; i < 30; i++) [plays addObject:play(now - 200 * day - i * 400, 200000, @"Xtal", @"Aphex Twin", @"Selected Ambient Works 85-92")];
         [plays addObject:play(now - 500 * day, 3600000, @"A Very Long Title That Will Not Fit On One Line Of The Row", @"Someone With A Long Name", @"")];
-        [SGListeningLog() merge:plays then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
+        [SGListeningLog() merge:@[plays] then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
+    } else if ([verb isEqualToString:@"history"] || [verb isEqualToString:@"young"]) {
+        // Each song is played most around a time of its own, so the places change over every period.
+        NSArray<NSArray<NSString *> *> *songs = @[@[@"Midnight City", @"M83", @"Hurry Up, We're Dreaming"], @[@"Windowlicker", @"Aphex Twin", @"Windowlicker"],
+            @[@"Teardrop", @"Massive Attack", @"Mezzanine"], @[@"Angel", @"Massive Attack", @"Mezzanine"], @[@"Xtal", @"Aphex Twin", @"Selected Ambient Works 85-92"],
+            @[@"A Very Long Title That Will Not Fit On One Line Of The Row", @"Someone With A Long Name", @"An Album"], @[@"Roygbiv", @"Boards of Canada", @"Music Has the Right to Children"],
+            @[@"Avril 14th", @"Aphex Twin", @"Drukqs"], @[@"Glory Box", @"Portishead", @"Dummy"], @[@"Roads", @"Portishead", @"Dummy"], @[@"Open Eye Signal", @"Jon Hopkins", @"Immunity"],
+            @[@"Idioteque", @"Radiohead", @"Kid A"], @[@"Archangel", @"Burial", @"Untrue"], @[@"Halcyon", @"Orbital", @"Orbital 2"]];
+        int64_t now = time(NULL), days = [verb isEqualToString:@"young"] ? 3 : 1100;
+        NSMutableArray *plays = [NSMutableArray array];
+        srand(3);
+        for (int64_t day = 0; day < days; day++) for (int i = 0; i < 24; i++) {
+            NSUInteger song = (NSUInteger)rand() % songs.count;
+            double swing = sin(day / (4.0 + song * song) + song * 2) + 0.4 * sin(day / 90.0 + song);
+            if (rand() / (double)RAND_MAX * 2.4 - 1.2 > swing) continue;
+            [plays addObject:play(now - day * 86400 - i * 3000, 180000 + rand() % 90000, songs[song][0], songs[song][1], songs[song][2])];
+        }
+        [SGListeningLog() merge:@[plays] then:^(NSUInteger added) { NSLog(@"[harness] seeded %lu", (unsigned long)added); }];
     } else if ([verb isEqualToString:@"record"]) {
         [self record];
     } else if ([verb isEqualToString:@"pick"]) {

@@ -1,10 +1,11 @@
-// The plays Listening stats counts, kept on the phone: recorded as they happen, merged in from Spotify's own
-// data export, and added up into tops for a period. Foundation only, so the Mac harness
+// The plays Listening stats counts, kept on the phone: recorded as they happen and merged in from Spotify's
+// own data export (SGStats.h adds them up). Foundation only, so the Mac harness
 // (harness/listening-stats) builds it as the tweak does.
 //
 // The log is a text file of one play per line, appended to as plays end, so recording costs one write:
-//     end <tab> ms <tab> uri <tab> title <tab> artist <tab> album
-// `end` is when the play stopped, in Unix seconds, which is what both of Spotify's export shapes record.
+//     end <tab> ms <tab> uri <tab> title <tab> artist <tab> album [<tab> spotify]
+// `end` is when the play stopped, in Unix seconds, which is what both of Spotify's export shapes record. The last field is
+// only on plays read from a file of Spotify's; logs from before it have none.
 //
 // Threading: the plays belong to the log's own serial queue, which reads the file, writes it and changes the plays
 // kept from it. An SGPlayLog is told from one thread (the main one in the tweak), which waits for none of that but
@@ -16,6 +17,7 @@
 @property (nonatomic) int64_t end;   // Unix seconds, when the play stopped
 @property (nonatomic) int64_t ms;    // how long it was listened to
 @property (nonatomic, copy) NSString *uri, *title, *artist, *album;   // uri and album may be empty, never nil
+@property (nonatomic) BOOL fromSpotify;   // read from a file of Spotify's own, not of the mod's export
 @end
 
 // A play counts once it has run 30 s, or half of a track shorter than a minute.
@@ -51,28 +53,15 @@ NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 - (void)record:(SGPlay *)play;
 // Waits for everything asked so far: the app is about to exit.
 - (void)flush;
-// Adds the plays the log does not have yet, and answers how many that was: a play it has is the same
-// track and artist ending within 90 s of it, which covers the basic export's whole minutes and a
-// clock's drift, so importing a file twice, or both shapes of one export, adds nothing. `done` runs on the main queue.
-- (void)merge:(NSArray<SGPlay *> *)plays then:(void (^)(NSUInteger added))done;
+// Adds the plays of `files` (what SGPlaysFromExport read from each) that the log does not have yet, and answers how many
+// that was. A play is the same song, by URI or by title (the artist can be the album's in one place and the track's in the other), and:
+//   - in one shape of Spotify's files, now or in an import before: the same end and the same time listened to;
+//   - otherwise, as the basic shape cuts the end to its minute and the recorder's clock and pauses are its own: ends within
+//     90 s of each other, the closest first.
+// Each play stands for one play only, so a song heard again within the 90 s stays, and a file imported again, two exports
+// that overlap or one that overlaps the recorder's plays add nothing twice. `done` runs on the main queue.
+- (void)merge:(NSArray<NSArray<SGPlay *> *> *)files then:(void (^)(NSUInteger added))done;
 - (void)erase;
 // Lets go of the plays read from the file; the next ask reads it again. The file is untouched.
 - (void)forget;
 @end
-
-// One line of a top list: a track (detail is its artist), an artist (no detail) or an album (its artist).
-@interface SGStatEntry : NSObject
-@property (nonatomic, copy) NSString *name, *detail;
-@property (nonatomic) NSUInteger plays;
-@property (nonatomic) int64_t ms;
-@end
-
-@interface SGStats : NSObject
-@property (nonatomic) NSUInteger plays;
-@property (nonatomic) int64_t ms;
-// Most played first, then most listened to; at most `top` of each.
-@property (nonatomic, copy) NSArray<SGStatEntry *> *tracks, *artists, *albums;
-@end
-
-// The plays that ended at or after `since` (Unix seconds; 0 for all of them), added up.
-SGStats *SGStatsSince(NSArray<SGPlay *> *plays, int64_t since, NSUInteger top);

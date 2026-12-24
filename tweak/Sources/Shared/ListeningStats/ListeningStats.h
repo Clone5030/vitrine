@@ -2,8 +2,10 @@
 // happen, Spotify's own data export merged in, and the top tracks, artists and albums of a week, a month,
 // a year and all time.
 //
-//     SGPlayLog.m            the log, the export's parsers and the adding up; the Mac harness runs it
+//     SGPlayLog.m            the log and the export's parsers; the Mac harness runs it
+//     SGStats.m              the plays of a period added up, and the places on the days before; run there too
 //     ListeningStats.x       the player watched, a play written down once it counts
+//     SGPlacesChart.m        the chart of those places
 //     ListeningStatsPage.m   the page, and the export picked and imported
 //
 // Nothing leaves the phone: the log is a file in Application Support, out of the settings backup.

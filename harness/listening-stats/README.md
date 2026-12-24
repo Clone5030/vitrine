@@ -3,9 +3,9 @@
 Listening stats keeps a log of plays on the phone and shows the top songs, artists and albums from it. The tweak
 appends each play as it ends. The Listening stats page (Mod Settings → Listening stats) can also merge in the
 history files from Spotify's data export, and write the log out as a file the import reads back.
-The log, the import, the export and the top lists are all `tweak/Sources/Shared/ListeningStats/SGPlayLog.m`, which
-needs only Foundation, so this harness (`main.m`) builds that file on a Mac and runs it without a phone. It does
-not build on Linux. Run it from the repository's root after a change to `SGPlayLog.m`:
+The log, the import and the export are `tweak/Sources/Shared/ListeningStats/SGPlayLog.m` and the top lists `SGStats.m`
+beside it. Both need only Foundation, so this harness (`main.m`) builds them on a Mac and runs them without a phone. It
+does not build on Linux. Run it from the repository's root after a change to either:
 
     cd harness/listening-stats && ./build.sh && build/listening-stats
 
@@ -28,9 +28,11 @@ What the harness checks:
 - Podcast episodes, rows without a timestamp, and plays shorter than 30 s do not reach the log. The one exception
   is a row the mod's export marks `vitrine_counted`: the recorder counts a play under 30 s when it is at least
   half of the track, which a track under a minute allows, and such a play is read back.
-- Two plays are the same play when the title and artist match, whatever the letter case, and the end times are
-  at most 90 s apart. So a play the log already holds is not added again, a play present in both export shapes is
-  added once, and importing the same files a second time adds nothing.
+- Two plays are the same play when the song matches (its title whatever the letter case, or its URI) and so does the
+  time: the same end and time listened to in two files of one shape, and otherwise ends at most 90 s apart. Each play stands for
+  one play only. So a 40 s song heard four times in a row is four plays, whichever of the files say so, and the same
+  files again, two exports that overlap, both shapes at once and the mod's own export add nothing twice. Two equal rows
+  of the basic export in two files count as one play: nothing in them tells a short repeat from an overlap.
 - A log written to disk loads as the same plays.
 - A line cut inside a letter costs that line alone, and the play recorded next is kept.
 - The time between two reports of the player counts as at most the track once through at its speed.
@@ -40,6 +42,11 @@ What the harness checks:
   importing that file adds nothing.
 - The top songs, artists and albums for the week, month and year before a fixed test date (`now` in `main.m`),
   and for all time, match what the test files hold, and a top list is cut to the number of entries asked for.
+- The place of each line of a top list on each day of the page's chart, and its plays, are the ones the list had when it
+  is asked for that day with only the plays there were by then, over two years of random plays and all four periods.
+  A song has no place before its first play, today's place is the one in the list, and a play dated after now counts today.
+- With too little history there are no days, and the day named as the first with a chart is the first with one. After a
+  year without plays the days begin again with the first new play.
 
 The timings line gives, in milliseconds, how long 100,000 rows of extended history take in each stage: parsing
 the JSON, merging the plays into the log (and merging them again, when all are duplicates), loading the log from
@@ -56,6 +63,7 @@ picker is a remote service), so `pick` hands its delegate a JSON file and a zip 
     THEOS=$HOME/theos ./build-sim.sh
     xcrun simctl install <udid> build/sim/ListeningStatsHarness.app
     xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase seed select=1.0 dump
+    xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase history select=1.1
     xcrun simctl spawn <udid> log show --last 2m --predicate 'eventMessage CONTAINS "[harness]"' --style compact
 
 2026-10-05, iPhone 17 Pro on iOS 27.0: the page with seeded plays (week 1 h 36 min, month 2 h 12 min, as the seed
@@ -64,5 +72,9 @@ adds up), the Past week and All time pages (a long title wraps), an import of an
 Importing… until the merge, a second tap on it ignored meanwhile), and `record`: a
 31 s play and one of 35 s around a 10 s pause written down (32.5 s and 36.8 s, `dispatch_after` running late), a
 5 s skip left out.
+
+`history` and `young` seed plays for the ranking chart; its page was checked in Spotify itself (9.1.90, 2026-12-23) with a
+log of three years of plays: a tap, a drag either way, the page scrolled from the chart, the swipe back from the edge, and the
+largest text size.
 
 What it does not cover: Spotify's real player reporting, and a real export from Spotify.
