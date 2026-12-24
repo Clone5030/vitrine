@@ -2,6 +2,7 @@
 #import "SGRKit.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/TabBarColor.h"
 
 static const CGFloat kHeight = 48, kGap = 8, kMargin = 8;
 static char kFieldPane, kClosePane, kFieldDim, kCloseDim;
@@ -258,6 +259,7 @@ void SGRLayoutSearchPullHint(UIView *hint, UIImageView *glyph, UILabel *label, C
 
 static void stylePane(UIView *host, const void *paneKey, const void *dimKey) {
     UIView *glass = SGGlassFor(host, paneKey);
+    SGRTintBarGlass(glass);
     glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = host.bounds;
     CGFloat radius = CGRectGetHeight(host.bounds) / 2;

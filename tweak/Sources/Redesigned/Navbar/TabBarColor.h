@@ -7,7 +7,7 @@
 #define SGRKeyTabBarColor @"spotifyglass.redesign.tabbar.color"   // as SGRGlassColorRow stores it, none until picked
 #define SGRKeyTabBarColorCustom @"spotifyglass.redesign.tabbar.color.custom"
 
-// The color, nil for the system's own glass. An app look draws a plate of its own over the bar, so with one there is none.
+// The color, nil for none picked. An app look draws a plate of its own over the bar, so with one there is none.
 UIColor *SGRTabBarColor(void);
 // Black or white on that color, nil without one.
 UIColor *SGRTabBarInk(void);
@@ -17,6 +17,14 @@ UIColor *SGRTabBarInk(void);
 UIUserInterfaceStyle SGRTabBarStyle(void);
 // Gives the bar's tabs that ink, else the accent for the open one and UIKit's own color for the rest.
 void SGRInkTabBar(UITabBar *bar);
+// The dark in the glass of what floats at the foot of the screen (the now playing bar, its Jam strip, the search fields
+// and circles beside the tab bar), over the tint every glass of the redesign may carry. System glass over a white cover is a light gray, on
+// which a white name does not read. Nil below iOS 26, where SGRDarkenGlass does it, and under an app look's own plate.
+UIColor *SGRBarTint(void);
+// Puts it in a pane of SGGlassFor's, once. The pane must be showing its glass.
+void SGRTintBarGlass(UIView *pane);
+// What the tab bar's glass is tinted with: the color picked for it, else the same dark. Tint glass leaves it alone.
+UIColor *SGRTabBarGlassTint(void);
 // The view of UIKit's that holds a bar's glass and its tabs.
 UIView *SGRTabBarPlatter(UIView *bar);
 // Tints the glass of a platter, or takes the tint off again. Cheap when nothing changed: it runs on the bar's layout passes.

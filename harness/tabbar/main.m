@@ -528,7 +528,7 @@ static void report(SGHarnessChrome *chrome, NSString *moment) {
 }
 
 // The tint of the glass under each bar that shows, and the color its tabs were given: `rgb` and black or white, or with
-// -1 neither. The glass is asked for the way UIKit draws it, so a tint UIKit dropped on its own pass is seen.
+// -1 the bar's own dark and white. The glass is asked for the way UIKit draws it, so a tint UIKit dropped on its own pass is seen.
 static void checkColor(SGHarnessChrome *chrome, NSInteger rgb, NSString *moment) {
     for (UITabBar *bar in systemBarsIn(chrome.tabs.bar)) {
         if (bar.hidden) continue;
@@ -540,9 +540,10 @@ static void checkColor(SGHarnessChrome *chrome, NSInteger rgb, NSString *moment)
         // The appearance the bar is in decides what the tabs that are not open are drawn in, whatever their labels' own
         // textColor says; pictures (`show=`) prove that UIKit draws them so.
         UIUserInterfaceStyle style = bar.traitCollection.userInterfaceStyle;
+        BOOL tinted = rgb < 0 ? [tint isEqual:SGRTabBarGlassTint()] : got == rgb;
         BOOL ink = rgb < 0 ? style == UIUserInterfaceStyleDark
             : [bar.tintColor isEqual:SGRTabBarInk()] && style == (SGRTabBarInk() == UIColor.blackColor ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark);
-        NSLog(@"[harness] %@ %@: glass %@, tabs %@", got == rgb && ink ? @"  ok  " : @"FAILED", moment,
+        NSLog(@"[harness] %@ %@: glass %@, tabs %@", tinted && ink ? @"  ok  " : @"FAILED", moment,
               tint ? [NSString stringWithFormat:@"#%06lX", (long)got] : @"untinted", style == UIUserInterfaceStyleLight ? @"black" : @"white");
     }
 }

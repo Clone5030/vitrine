@@ -1,9 +1,11 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGGlass.h"
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Redesigned/Kit/SGRAccentSwatches.h"
+#import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Theme/AppLook.h"
 #import "TabBarColor.h"
@@ -43,6 +45,35 @@ void SGRInkTabBar(UITabBar *bar) {
     if (bar.overrideUserInterfaceStyle != style) bar.overrideUserInterfaceStyle = style;
 }
 
+UIColor *SGRBarTint(void) {
+    static UIColor *tint;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        if (SGBelowiOS26() || SGRLookNow()) return;
+        CGFloat r = 0, g = 0, b = 0, a = 0;
+        [(UIColor *)[SGGlassEffect() valueForKey:@"tintColor"] getRed:&r green:&g blue:&b alpha:&a];
+        CGFloat under = a * (1 - SGRBarDim), alpha = SGRBarDim + under;
+        tint = [UIColor colorWithRed:r * under / alpha green:g * under / alpha blue:b * under / alpha alpha:alpha];
+    });
+    return tint;
+}
+
+void SGRTintBarGlass(UIView *pane) {
+    static char kTintedKey;
+    if (!SGRBarTint() || objc_getAssociatedObject(pane, &kTintedKey)) return;
+    objc_setAssociatedObject(pane, &kTintedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIVisualEffect *effect = SGGlassEffect();
+    [effect setValue:SGRBarTint() forKey:@"tintColor"];
+    ((UIVisualEffectView *)pane).effect = effect;
+}
+
+UIColor *SGRTabBarGlassTint(void) {
+    static UIColor *dark;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ if (SGRBarTint()) dark = [UIColor colorWithWhite:0 alpha:SGRBarDim]; });
+    return SGRTabBarColor() ?: dark;
+}
+
 UIView *SGRTabBarPlatter(UIView *bar) {
     if (!bar) return nil;
     return SGFirstView(bar, ^BOOL(UIView *v) {
@@ -52,7 +83,7 @@ UIView *SGRTabBarPlatter(UIView *bar) {
 
 void SGRTintTabBarPlatter(UIView *platter) {
     static char kTintKey;
-    UIColor *color = SGRTabBarColor();
+    UIColor *color = SGRTabBarGlassTint();
     if (!platter || (!color && !objc_getAssociatedObject(platter, &kTintKey))) return;
     // -[UIView _background] is the _UIViewGlass UIKit draws the platter with (UIKitCore, iOS 27.0).
     SEL get = NSSelectorFromString(@"_background"), set = NSSelectorFromString(@"_setBackground:");

@@ -15,6 +15,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Diagnostics/Diagnostics.h"
 #import "Navbar.h"
+#import "TabBarColor.h"
 #import "Shared/Navigation/TabItems.h"
 
 // Spotify's glyph view, resolved at runtime; declared on UIView so the call and the hook below
@@ -347,6 +348,7 @@ static char kSearchPillGlassKey, kSearchPillDimKey, kSearchPillFilmKey;
     [super layoutSubviews];
     // Match the card's material rather than the generic prominent button film.
     _glass = SGGlassFor(self, &kSearchPillGlassKey);
+    SGRTintBarGlass(_glass);
     _glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _glass.frame = self.bounds;
     CGFloat radius = MIN(CGRectGetWidth(self.bounds), CGRectGetHeight(self.bounds)) / 2;

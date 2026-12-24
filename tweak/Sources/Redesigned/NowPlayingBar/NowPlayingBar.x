@@ -34,7 +34,9 @@
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerState.h"
 #import "NowPlayingBar.h"
+#import "Redesigned/Kit/SGRGlassLook.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/TabBarColor.h"
 #import "Redesigned/Navbar/TabBarGeometry.h"
 #import "Redesigned/Pages/Pages.h"
 #import "Redesigned/Player/Player.h"
@@ -641,8 +643,8 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     BOOL made = pane != nil;
     pane = SGGlassFor(host, &kStripGlassKey);
     if (!made) {
-        if ([pane isKindOfClass:UIVisualEffectView.class]) ((UIVisualEffectView *)pane).effect = nil;
-        else pane.alpha = 0;
+        SGRTintBarGlass(pane);
+        SGRShowGlass(pane, NO);
         pane.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     }
     CGFloat height = strip.bounds.size.height;
@@ -1264,6 +1266,20 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     });
 }
 
+// Brighter than SGRSecondary: what is behind the bar's glass can be a white cover (SGRBarTint), and Clear glass shows more
+// of it.
+static UIColor *artistsInk(void) {
+    static UIColor *normal, *bright;
+    static BOOL clear;   // as the glass has it, from launch on
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        normal = [UIColor colorWithWhite:1 alpha:0.82];
+        bright = [UIColor colorWithWhite:1 alpha:0.90];
+        clear = SGRGlassStyle() == 1;
+    });
+    return SGRLookNow().barDim ?: SGRIncreaseContrast() || clear ? bright : normal;
+}
+
 // The Music app's two lines, the title over the artists, in place of Spotify's "title • artists" and the
 // device line under it; the title over the artists in the minimized row too. Each swipe page holds its own track's labels,
 // so the text is read from them and drawn over them page by page. The page reads its own VoiceOver label.
@@ -1281,7 +1297,7 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     _title.textColor = SGRPrimary();
     _title.font = SGRLookFont(SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge));
     _artists = [SGMarqueeLabel new];
-    _artists.textColor = SGRSecondary();
+    _artists.textColor = artistsInk();
     _artists.font = SGRLookFont(SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge));
     [self addSubview:_title];
     [self addSubview:_artists];
@@ -1292,7 +1308,7 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
     [super layoutSubviews];
     if (!SGRIsEffectiveCompact()) {
         CGSize size = self.bounds.size;
-        UIColor *primary = SGRLookNow().barInk ?: SGRPrimary(), *secondary = SGRLookNow().barDim ?: SGRSecondary();
+        UIColor *primary = SGRLookNow().barInk ?: SGRPrimary(), *secondary = artistsInk();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
         if (![_artists.textColor isEqual:secondary]) _artists.textColor = secondary;
         UIFont *titleFont = SGRLookFont(SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge));
@@ -1313,18 +1329,16 @@ static void tuckExtras(UIView *bar, BOOL tuck) {
         return;
     }
     static UIFont *compactTitleFont, *compactArtistsFont;
-    static UIColor *artistGray;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         compactTitleFont = SGRLookFont([UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold]);
         compactArtistsFont = SGRLookFont([UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular]);
-        artistGray = [UIColor colorWithWhite:0xB3 / 255.0 alpha:1.0];
     });
     [UIView performWithoutAnimation:^{
         CGSize size = self.bounds.size;
         UIColor *primary = SGRLookNow().barInk ?: SGRPrimary();
         if (![_title.textColor isEqual:primary]) _title.textColor = primary;
-        UIColor *artistColor = SGRLookNow().barDim ?: !SGRIncreaseContrast() ? artistGray : SGRSecondary();
+        UIColor *artistColor = artistsInk();
         if (![_artists.textColor isEqual:artistColor]) _artists.textColor = artistColor;
         if (_title.font != compactTitleFont && ![_title.font isEqual:compactTitleFont]) _title.font = compactTitleFont;
         if (_artists.font != compactArtistsFont && ![_artists.font isEqual:compactArtistsFont]) _artists.font = compactArtistsFont;
@@ -1858,6 +1872,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     // Dark whatever the system is set to: the bar is outside the navigation stacks Spotify makes dark, and
     // took the system's light glass on a phone in light mode (TabBar.x).
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGRTintBarGlass(glass);
     sg_cardGlass = glass;
     glass.frame = frame;
     SGShapeGlass(glass, radius, compactGlass);

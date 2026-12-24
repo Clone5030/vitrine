@@ -29,6 +29,7 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/TabBarColor.h"
 
 @interface SPTBarOverlayPresentationTransition : NSObject
 - (UIView *)bottomBarView;
@@ -55,10 +56,12 @@ static void collectPanes(UIView *view, NSMutableArray<UIView *> *panes) {
 
 static UIVisualEffectView *copyPane(UIView *pane) {
     BOOL platter = ![pane isKindOfClass:UIVisualEffectView.class];
-    // UIKit draws the tab bar's platters with the system's plain glass, never the look SGGlassEffect() carries.
+    // UIKit draws the tab bar's platters with the system's plain glass, tinted by the mod (TabBarColor.m), never the look
+    // SGGlassEffect() carries.
     Class plain = NSClassFromString(@"UIGlassEffect");
     UIVisualEffect *effect = !platter ? ((UIVisualEffectView *)pane).effect
         : [plain respondsToSelector:@selector(effectWithStyle:)] ? [plain effectWithStyle:0] : SGGlassEffect();
+    if (platter && SGRTabBarGlassTint()) [effect setValue:SGRTabBarGlassTint() forKey:@"tintColor"];
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     // The effect does not carry the appearance the pane was drawn in, dark for both bars, and the stand-in

@@ -55,5 +55,6 @@ void SGTapPerform(NSString *place, SGTapKind kind) {}
 
 // The glass color row (Kit/SGRAccentSwatches.m, Navbar/TabBarColor.m): the accent's value, and the Standard app look.
 NSInteger SGRAccentRGB(void) { return 0x1ED760; }
+const CGFloat SGRBarDim = 0.45;   // Kit/SGRGlass.m
 @class SGRLook;
 SGRLook *SGRLookNow(void) { return nil; }

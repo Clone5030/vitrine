@@ -29,6 +29,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
 #import "Redesigned/Navbar/Navbar.h"
+#import "Redesigned/Navbar/TabBarColor.h"
 
 static char kContainerKey, kFiltersKey, kFieldGlassKey, kCancelGlassKey;
 
@@ -584,6 +585,7 @@ void SGRLegacyBeginSearchInputTransition(UIView *source) {
 
 static void dockMaterial(UIView *backing, const void *glassKey, const void *dimKey, const void *filmKey) {
     UIView *glass = SGGlassFor(backing, glassKey);
+    SGRTintBarGlass(glass);
     glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = backing.bounds;
     SGShapeGlass(glass, kDockHeight / 2, YES);
