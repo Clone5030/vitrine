@@ -1,6 +1,17 @@
 // Simplified Chinese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_zh_Hans[] = {
+    "Queue in the player", "播放器中的队列",
+    "The queue button shows it in place of the cover", "队列按钮会在封面的位置显示队列",
+    "Nothing plays after this", "之后没有要播放的内容",
+    "Autoplay", "自动播放",
+    "Continue playing", "继续播放",
+    "From %@", "来自：%@",
+    "Move up", "上移",
+    "Move down", "下移",
+    "Clear queue", "清空队列",
+    "Clear queue?", "清空队列？",
+    "The songs you queued are removed. The album or playlist plays on.", "你添加到队列的歌曲会被移除。专辑或歌单会继续播放。",
     " (current)", "（当前）",
     "%@ tracks · open in Spotify", "%@ 首曲目 · 在 Spotify 中打开",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · 设备 %@ · 缓存 %@\n\n此设备上缓存的曲目可能无法再离线播放。命令完成后会检查注册和空余名额。",

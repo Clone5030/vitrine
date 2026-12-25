@@ -2,6 +2,17 @@
 // Russian: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // scripts/check-languages.py reads this file.
 const char *const SGLanguage_ru[] = {
+    "Queue in the player", "Очередь в плеере",
+    "The queue button shows it in place of the cover", "Кнопка очереди показывает её вместо обложки",
+    "Nothing plays after this", "Дальше ничего нет",
+    "Autoplay", "Автовоспроизведение",
+    "Continue playing", "Далее",
+    "From %@", "Из: %@",
+    "Move up", "Переместить вверх",
+    "Move down", "Переместить вниз",
+    "Clear queue", "Очистить очередь",
+    "Clear queue?", "Очистить очередь?",
+    "The songs you queued are removed. The album or playlist plays on.", "Треки, которые вы добавили в очередь, будут удалены. Альбом или плейлист продолжит играть.",
     " (current)", " (текущее)",
     "%@ tracks · open in Spotify", "Треков: %@ · открыть в Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Устройство %@ · Кэш %@\n\nСохранённые треки на этом устройстве могут стать недоступны офлайн. После команды Pixie проверит регистрацию и свободный слот.",

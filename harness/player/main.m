@@ -72,6 +72,8 @@ extern NSUInteger SGRHarnessDJMenus(void);
 NSUInteger SGRHarnessDJRefused(void);
 void SGRHarnessDJAsked(BOOL asked);
 
+void SGRHarnessRunQueue(UIWindow *window);   // queue.m
+
 static NSString *scenario(void) {
     const char *value = getenv("HARNESS_SCENARIO");
     return value ? @(value) : @"lyrics";
@@ -860,6 +862,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"device"]) [self runDeviceChecks];
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
+    else if ([scenario() isEqualToString:@"queue"]) SGRHarnessRunQueue(self.window);
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
     // Opened, closed and opened again, so a screenshot can be taken of each state and of the move itself.
     else for (NSNumber *at in @[@2, @6, @10]) {

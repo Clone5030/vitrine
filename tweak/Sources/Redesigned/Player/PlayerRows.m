@@ -85,7 +85,7 @@ static void closeChips(UIStackView *stack, UIView *chips) {
             if (!player.window || SGRPlayerIsTransitioning()) return;
             SGRAnimateLayout(player, ^{
                 [player layoutIfNeeded];
-                if (!SGRPlayerLyricsOpen()) return;
+                if (!SGRPlayerStageOpen()) return;
                 // The title beside the lyrics' cover is placed from where its row was before this pass.
                 [player setNeedsLayout];
                 [player layoutIfNeeded];

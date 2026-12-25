@@ -23,5 +23,8 @@ SGShownTrack *SGShownTrackNow(void);
 // The track's cover, fetched (from the URL cache when it is there) and decoded off the main thread, then `done`
 // on it with the image, or nil when there is none or it did not come. The last one is kept for the next ask.
 void SGShownTrackArtwork(SGShownTrack *track, void (^done)(UIImage *image));
+// The cover a track's metadata names, at its largest or for a row: a local file's cover on the phone, or Spotify's picture on
+// i.scdn.co. nil when it names none.
+NSURL *SGTrackPicture(NSDictionary *metadata, BOOL small);
 // The artwork of no track: a calm gradient of `tint`, a faint note in its middle.
 UIImage *SGPlaceholderArtwork(UIColor *tint);

@@ -5,16 +5,15 @@
 #import "SGAccount.h"
 #import "SGLastTrack.h"
 
-// The cover a track's metadata names, largest first: a local file's cover on the phone, or Spotify's picture on
-// i.scdn.co.
-static NSString *artworkIn(NSDictionary *metadata) {
-    for (NSString *field in @[@"image_xlarge_url", @"image_large_url", @"image_url"]) {
+NSURL *SGTrackPicture(NSDictionary *metadata, BOOL small) {
+    if (![metadata isKindOfClass:NSDictionary.class]) return nil;
+    for (NSString *field in small ? @[@"image_url", @"image_large_url", @"image_xlarge_url"] : @[@"image_xlarge_url", @"image_large_url", @"image_url"]) {
         id value = metadata[field];
         if (![value isKindOfClass:NSString.class] || ![value length]) continue;
         NSString *local = SGLocalFileCoverInURL(value);
-        if (local) return [NSURL fileURLWithPath:local].absoluteString;
-        if ([value hasPrefix:@"https://"]) return value;
-        if ([value hasPrefix:@"spotify:image:"]) return [@"https://i.scdn.co/image/" stringByAppendingString:[value substringFromIndex:14]];
+        if (local) return [NSURL fileURLWithPath:local];
+        if ([value hasPrefix:@"https://"]) return [NSURL URLWithString:value];
+        if ([value hasPrefix:@"spotify:image:"]) return [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:[value substringFromIndex:14]]];
     }
     return nil;
 }
@@ -28,7 +27,7 @@ static NSDictionary<NSString *, NSString *> *describe(SPTPlayerTrack *track) {
     described[@"title"] = track.trackTitle.length ? track.trackTitle : nil;
     described[@"artist"] = [track.artistName isKindOfClass:NSString.class] ? track.artistName : nil;
     described[@"album"] = [metadata[@"album_title"] isKindOfClass:NSString.class] ? metadata[@"album_title"] : nil;
-    described[@"artwork"] = artworkIn(metadata);
+    described[@"artwork"] = SGTrackPicture(metadata, NO).absoluteString;
     described[@"canvas"] = SGMotionCanvasIn(metadata).absoluteString;
     return described;
 }

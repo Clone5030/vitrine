@@ -1302,7 +1302,15 @@ Redesigned:
                   (PlayerDeviceName.m, off by default) writes the name of the headphones, speaker or other device under the
                   footer's device button, and under that of the Handheld and Deep water styles; the phone's own speaker has none,
                   and the landscape player always shows it. While a hidden one is on, a small disc
-                  on the footer's queue button and its VoiceOver value say so (PlayerFooter.x). A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
+                  on the footer's queue button and its VoiceOver value say so (PlayerFooter.x).
+                  The queue button shows the queue in the
+                  lyrics' place (PlayerQueue.m, on until switched off, spotifyglass.redesign.player.queue): what played, out of sight
+                  above, then what the listener queued, the rest of the album or playlist and autoplay's. A tap plays a song, the handle
+                  moves it inside its part, a swipe removes it, and Clear queue empties the listener's part. VoiceOver has Move up, Move down
+                  and Remove. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
+                  and writes nothing when that no longer begins with the songs shown (harness/queue-edit). The view is made as it opens and
+                  let go as it closes. With Spotify's DJ or Vitrine DJ, in a Jam and in landscape the button opens Spotify's page.
+                  A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of
                   the hooks reach, declines while the redesign runs, so the track falls to Spotify's other Free mode,
                   built from the units the redesign styles (PlayerFree.x, read from the binary, not yet seen on a Free
                   account). Animated artwork (PlayerMotion.x)

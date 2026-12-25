@@ -20,6 +20,8 @@
 //     PlayerScroll.x     the list held at its top, so the player is one screen and cannot be scrolled up,
 //                        and its pull held off while the progress bar is scrubbed
 //     PlayerLyrics.x     the lyrics in the player: the cover as a thumbnail, the title up beside it
+//     PlayerQueue.m      the queue where the lyrics go: what played, was queued and comes, moved, removed and cleared through
+//                        Shared/Player/SGQueueEdit.h
 //     PlayerLyricLine.x  the line being sung over the progress bar (SGRLyricLine.h), and the room it stands in
 //     PlayerGestures.x   the gestures' hookup
 //     PlayerMorph.x      the open and close grown out of the now playing bar's card, the cover flown
@@ -139,6 +141,14 @@ BOOL SGRPlayerLyricsAvailable(void);
 // None yet, but they are being looked for: the button works, and the page says so until they are here.
 BOOL SGRPlayerLyricsComing(void);
 BOOL SGRPlayerLyricsOpen(void);
+// The queue in the lyrics' place (PlayerQueue.h): on until switched off.
+#define SGRKeyPlayerQueue @"spotifyglass.redesign.player.queue"
+BOOL SGRPlayerQueueOpen(void);
+// Whether the cover is the thumbnail, with the lyrics or the queue under it.
+BOOL SGRPlayerStageOpen(void);
+// Opens the queue in the player, in the lyrics' place when they are up, or puts the cover back. NO when Spotify's own page is
+// to open instead.
+BOOL SGRPlayerToggleQueue(void);
 // The listener touched the player: lyrics that the DJ's words put away do not come back with the song.
 void SGRPlayerLyricsStayAway(void);
 // Opens the transcript of the podcast episode playing, which stands in for lyrics. NO for anything else.

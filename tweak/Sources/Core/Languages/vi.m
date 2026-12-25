@@ -1,6 +1,17 @@
 // Vietnamese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_vi[] = {
+    "Queue in the player", "Hàng đợi trong trình phát",
+    "The queue button shows it in place of the cover", "Nút hàng đợi hiện hàng đợi thay cho ảnh bìa",
+    "Nothing plays after this", "Không còn bài nào phát tiếp theo",
+    "Autoplay", "Tự động phát",
+    "Continue playing", "Phát tiếp",
+    "From %@", "Từ: %@",
+    "Move up", "Chuyển lên",
+    "Move down", "Chuyển xuống",
+    "Clear queue", "Xóa hàng đợi",
+    "Clear queue?", "Xóa hàng đợi?",
+    "The songs you queued are removed. The album or playlist plays on.", "Các bài bạn đã thêm vào hàng đợi sẽ bị xóa. Album hoặc playlist vẫn phát tiếp.",
     " (current)", " (hiện tại)",
     "%@ tracks · open in Spotify", "%@ bài · mở trong Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Thiết bị %@ · Bộ nhớ đệm %@\n\nCác bài đã lưu trên thiết bị này có thể không còn phát ngoại tuyến được. Đăng ký và chỗ trống sẽ được kiểm tra sau lệnh.",

@@ -86,7 +86,7 @@ static UIView *arranged(UIView *view, UIStackView *stack) {
 }
 
 static void hold(void) {
-    BOOL away = SGRPlayerLyricsOpen() || !sg_stands;
+    BOOL away = SGRPlayerStageOpen() || !sg_stands;
     sg_line.held = away || !SGPlayerIsOpen() || SGRPlayerSkinShowing();
     CGFloat alpha = away ? 0 : 1;
     if (sg_line.alpha == alpha) return;

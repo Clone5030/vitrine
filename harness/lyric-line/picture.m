@@ -14,6 +14,7 @@ BOOL SGRIncreaseContrast(void) { return NO; }
 BOOL SGRCoveredByWindow(UIView *view) { return NO; }
 void SGRPlayerToggleLyrics(void) {}
 BOOL SGRPlayerLyricsOpen(void) { return NO; }
+BOOL SGRPlayerStageOpen(void) { return NO; }
 UIFont *SGRFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) { return [UIFont systemFontOfSize:16 weight:weight]; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqualToString:SGKeyLyricsSimulateWords] && sg_simulated; }
 NSInteger SGInt(NSString *key, NSInteger fallback) { return fallback; }

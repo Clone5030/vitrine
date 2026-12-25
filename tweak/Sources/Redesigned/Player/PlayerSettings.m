@@ -368,6 +368,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     [sections addObjectsFromArray:beforeControls];
     [sections addObjectsFromArray:@[
         SGNotedSection(@"Controls", @[choruses,
+                                      SGSwitchRow(@"Queue in the player", @"The queue button shows it in place of the cover", SGRKeyPlayerQueue),
                                       SGOptionRow(@"Streaming quality under the progress bar", nil, SGRKeyPlayerQuality),
                                       SGNeedsRestart(SGSwitchRow(@"Lyrics line", @"The words as they are sung, over the progress bar", SGRKeyPlayerLyricLine)),
                                       SGNeedsRestart(SGFormerly(SGSwitchRow(@"Volume slider", @"Under the controls, for the device that is playing", SGRKeyPlayerVolume), @"Volume")),

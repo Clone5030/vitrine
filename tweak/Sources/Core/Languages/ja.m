@@ -1,6 +1,17 @@
 // Japanese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_ja[] = {
+    "Queue in the player", "プレーヤーにキューを表示",
+    "The queue button shows it in place of the cover", "キューボタンで、カバーの代わりに表示します",
+    "Nothing plays after this", "この後に再生する曲はありません",
+    "Autoplay", "自動再生",
+    "Continue playing", "続けて再生",
+    "From %@", "再生元: %@",
+    "Move up", "上へ移動",
+    "Move down", "下へ移動",
+    "Clear queue", "キューを消去",
+    "Clear queue?", "キューを消去しますか？",
+    "The songs you queued are removed. The album or playlist plays on.", "自分でキューに追加した曲を削除します。アルバムやプレイリストの再生は続きます。",
     " (current)", " (現在)",
     "%@ tracks · open in Spotify", "%@曲 · Spotifyで開く",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · デバイス %@ · キャッシュ %@\n\nこのコピーにキャッシュされた曲は、オフラインで利用できなくなる場合があります。登録と空き枠は、この操作のあとで確認されます。",

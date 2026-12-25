@@ -1,6 +1,17 @@
 // Spanish: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_es[] = {
+    "Queue in the player", "Cola en el reproductor",
+    "The queue button shows it in place of the cover", "El botón de la cola la muestra en lugar de la carátula",
+    "Nothing plays after this", "No hay nada más después",
+    "Autoplay", "Reproducción automática",
+    "Continue playing", "Seguir reproduciendo",
+    "From %@", "De: %@",
+    "Move up", "Subir",
+    "Move down", "Bajar",
+    "Clear queue", "Vaciar cola",
+    "Clear queue?", "¿Vaciar la cola?",
+    "The songs you queued are removed. The album or playlist plays on.", "Se quitan las canciones que añadiste a la cola. El álbum o la playlist sigue sonando.",
     " (current)", " (actual)",
     "%@ tracks · open in Spotify", "%@ canciones · abrir en Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Dispositivo %@ · Caché %@\n\nLas canciones guardadas en este dispositivo pueden dejar de estar disponibles sin conexión. El registro y el espacio libre se comprobarán después.",

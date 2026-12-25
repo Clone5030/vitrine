@@ -171,6 +171,8 @@ static void lyricsTapped(void) {
     if (SGRPlayerLyricsOpen() || !SGRPlayerOpenTranscript()) SGRPlayerToggleLyrics();
 }
 
+static void followQueue(BOOL animated);
+
 void SGRPlayerLyricsChanged(void) {
     SGRPlayerMotionLyricsChanged();
     SGRPlayerVisualiserUpdate();
@@ -178,6 +180,7 @@ void SGRPlayerLyricsChanged(void) {
     SGRPlayerLyricLineUpdate();
     SGRPlayerLandscapeLyricsChanged();
     SGRPlayerLyricsButtonFollow(sg_lyricsGlyph);
+    followQueue(YES);
 }
 
 void SGRPlayerLyricsButtonFollow(SGRGlyphButton *glyph) {
@@ -658,6 +661,70 @@ static void coverQueue(UIView *queue, UIView *glyph, UIView *arranged) {
         takeTouchesIn(view, &kQueueHitKey, touchSquare(glyph, view));
 }
 
+// Over Spotify's queue button, for the queue in the player (PlayerQueue.h). No control, so that SGRActivate and the
+// landscape player still find Spotify's own, which opens Spotify's page.
+@interface SGRQueueFront : UIView
+@property (nonatomic, weak) UIView *queue;
+@property (nonatomic, readonly) UIView *disc;   // behind the glyph while the queue is open
+@end
+@implementation SGRQueueFront
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _disc = [UIView new];
+    _disc.backgroundColor = [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 1 : 0.62];
+    _disc.userInteractionEnabled = NO;
+    _disc.alpha = 0;
+    [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(sgr_tapped)]];
+    return self;
+}
+- (void)sgr_tapped {
+    if (!SGRPlayerToggleQueue()) SGRActivate(self.queue);
+}
+@end
+
+static __weak SGRQueueFront *sg_queueFront;
+
+static void followQueue(BOOL animated) {
+    SGRQueueFront *front = sg_queueFront;
+    UIView *queue = front.queue;
+    if (!queue) return;
+    BOOL open = SGRPlayerQueueOpen();
+    if ((front.disc.alpha > 0) == open) return;
+    queue.accessibilityTraits = (queue.accessibilityTraits & ~UIAccessibilityTraitSelected) | (open ? UIAccessibilityTraitSelected : 0);
+    SGRGlyphView *glyph = objc_getAssociatedObject(SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey), &kStandInKey);
+    void (^mark)(void) = ^{
+        front.disc.alpha = open ? 1 : 0;
+        glyph.tintColor = open ? [UIColor colorWithWhite:0 alpha:0.8] : SGRSecondary();
+    };
+    if (animated && queue.window && !SGRPlayerIsTransitioning()) SGRAnimate(SGRMotionRespond, mark, nil);
+    else mark();
+}
+
+static void placeQueueFront(UIView *queue, UIView *glyph) {
+    static char kFrontKey;
+    SGRQueueFront *front = objc_getAssociatedObject(queue, &kFrontKey);
+    if (!queue || !SGEnabled(SGRKeyPlayerQueue)) {
+        [front.disc removeFromSuperview];
+        [front removeFromSuperview];
+        return;
+    }
+    if (!front) {
+        front = [SGRQueueFront new];
+        front.queue = queue;
+        objc_setAssociatedObject(queue, &kFrontKey, front, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    sg_queueFront = front;
+    if (front.disc.superview != queue) [queue insertSubview:front.disc atIndex:0];
+    if (front.superview != queue || queue.subviews.lastObject != front) [queue addSubview:front];
+    front.frame = touchSquare(glyph, queue);
+    // As high as the button, which clips.
+    CGFloat side = MIN(36, queue.bounds.size.height);
+    front.disc.bounds = CGRectMake(0, 0, side, side);
+    front.disc.layer.cornerRadius = side / 2;
+    front.disc.center = CGPointMake(front.center.x, CGRectGetMidY(queue.bounds));
+    followQueue(NO);
+}
+
 static __weak UIView *sg_connect;
 
 // The device's name on Connect: a MarqueeLabel on the phone's speaker and a plain Encore label on AirPods.
@@ -960,7 +1027,9 @@ static SGRQueueBadgeWatcher *sg_badgeWatcher;
     SGRPlayerPlaceDeviceName(host, glyph, width * (kMiddle - kLeading));
     SGRPlayerLowerRow(host);
     SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
-    coverQueue(queue, CGRectIsEmpty(queueIcon.bounds) ? queue : queueIcon, arrangedAround(queue, host));
+    UIView *queueDrawn = CGRectIsEmpty(queueIcon.bounds) ? queue : queueIcon;
+    coverQueue(queue, queueDrawn, arrangedAround(queue, host));
+    placeQueueFront(queue, queueDrawn);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

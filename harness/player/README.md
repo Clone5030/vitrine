@@ -43,6 +43,11 @@ come late, out of order, or not at all.
   the one logged after `want`. At 21.5 s the lyrics close. Then the progress bar is dragged, which must seek
   once, to where it was let go, and at 22.5 s VoiceOver's escape must take the window away and make the player's
   window the key window again. Each check logs `ok` or `WRONG`; there is no summary line.
+- `queue` is the queue in the player (`queue.m`), over a made-up player with made-up songs. The queue button must open it
+  in the cover's place, with what was queued first at the top and what played above; a song moved, removed, cleared,
+  tapped and played on must leave the player's list as it should be, and the lyrics button must swap the two. The log ends with
+  `queue checks: n of m right -- PASS` or `FAIL`, and the queue stays open for a picture. `HARNESS_QUEUE=empty` has
+  nothing to come, launched with `-NSForceRightToLeftWritingDirection YES -AppleTextDirection YES` it is laid out right to left.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of
   the progress bar's slider in code (issue #172): the list's pan off while it tracks, back at its end, at a
   cancel and when the slider leaves the window, and a pan that was off already left off. The log ends

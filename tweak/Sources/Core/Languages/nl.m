@@ -1,6 +1,17 @@
 // Dutch: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_nl[] = {
+    "Queue in the player", "Wachtrij in de speler",
+    "The queue button shows it in place of the cover", "De wachtrijknop toont de wachtrij in plaats van de hoes",
+    "Nothing plays after this", "Hierna komt niets meer",
+    "Autoplay", "Autoplay",
+    "Continue playing", "Verder afspelen",
+    "From %@", "Uit: %@",
+    "Move up", "Omhoog",
+    "Move down", "Omlaag",
+    "Clear queue", "Wachtrij wissen",
+    "Clear queue?", "Wachtrij wissen?",
+    "The songs you queued are removed. The album or playlist plays on.", "De nummers die je in de wachtrij hebt gezet, worden verwijderd. Het album of de playlist speelt verder.",
     " (current)", " (huidig)",
     "%@ tracks · open in Spotify", "%@ nummers · openen in Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Apparaat %@ · Cache %@\n\nGecachete nummers op dit apparaat kunnen offline onbeschikbaar worden. De registratie en vrije plek worden daarna gecontroleerd.",

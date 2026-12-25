@@ -1,6 +1,17 @@
 // French: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_fr[] = {
+    "Queue in the player", "File d'attente dans le lecteur",
+    "The queue button shows it in place of the cover", "Le bouton de la file d'attente l'affiche à la place de la pochette",
+    "Nothing plays after this", "Rien n'est prévu ensuite",
+    "Autoplay", "Lecture automatique",
+    "Continue playing", "Suite de la lecture",
+    "From %@", "De : %@",
+    "Move up", "Monter",
+    "Move down", "Descendre",
+    "Clear queue", "Vider la file",
+    "Clear queue?", "Vider la file d'attente ?",
+    "The songs you queued are removed. The album or playlist plays on.", "Les titres que tu as ajoutés à la file sont retirés. L'album ou la playlist continue.",
     " (current)", " (actuel)",
     "%@ tracks · open in Spotify", "%@ titres · ouvrir dans Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Appareil %@ · Cache %@\n\nLes titres en cache sur cet appareil peuvent ne plus être disponibles hors ligne. L'enregistrement et l'emplacement libre seront vérifiés ensuite.",

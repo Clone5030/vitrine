@@ -1,6 +1,17 @@
 // Italian: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_it[] = {
+    "Queue in the player", "Coda nel player",
+    "The queue button shows it in place of the cover", "Il pulsante della coda la mostra al posto della copertina",
+    "Nothing plays after this", "Dopo non c'è altro",
+    "Autoplay", "Riproduzione automatica",
+    "Continue playing", "Continua la riproduzione",
+    "From %@", "Da: %@",
+    "Move up", "Sposta su",
+    "Move down", "Sposta giù",
+    "Clear queue", "Svuota coda",
+    "Clear queue?", "Svuotare la coda?",
+    "The songs you queued are removed. The album or playlist plays on.", "I brani che hai messo in coda vengono rimossi. L'album o la playlist continua.",
     " (current)", " (attuale)",
     "%@ tracks · open in Spotify", "%@ brani · apri in Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Dispositivo %@ · Cache %@\n\nI brani in cache su questo dispositivo potrebbero non essere più disponibili offline. La registrazione e lo slot libero verranno verificati dopo.",

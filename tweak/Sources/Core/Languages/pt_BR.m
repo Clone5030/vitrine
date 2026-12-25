@@ -1,6 +1,17 @@
 // Brazilian Portuguese: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_pt_BR[] = {
+    "Queue in the player", "Fila no player",
+    "The queue button shows it in place of the cover", "O botão da fila mostra a fila no lugar da capa",
+    "Nothing plays after this", "Nada toca depois desta",
+    "Autoplay", "Reprodução automática",
+    "Continue playing", "Continuar reproduzindo",
+    "From %@", "De: %@",
+    "Move up", "Mover para cima",
+    "Move down", "Mover para baixo",
+    "Clear queue", "Limpar fila",
+    "Clear queue?", "Limpar a fila?",
+    "The songs you queued are removed. The album or playlist plays on.", "As músicas que você colocou na fila são removidas. O álbum ou a playlist continua.",
     " (current)", " (atual)",
     "%@ tracks · open in Spotify", "%@ faixas · abrir no Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Dispositivo %@ · Cache %@\n\nAs faixas em cache neste dispositivo podem ficar indisponíveis offline. O registro e a vaga livre serão verificados depois.",

@@ -96,6 +96,13 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused) {
     sg_state = state;
     for (id<SGPlayerStateObserver> observer in sg_observers.allObjects) [observer playerStateDidChange:state];
 }
+// The state as it is now, as the player reports one with another context.
+void SGReportPlayerStateAgain(void) {
+    for (id<SGPlayerStateObserver> observer in sg_observers.allObjects) {
+        if ([observer respondsToSelector:@selector(playerStateDidReport:)]) [observer playerStateDidReport:sg_state];
+        [observer playerStateDidChange:sg_state];
+    }
+}
 
 #pragma mark - Shared/Haptics
 

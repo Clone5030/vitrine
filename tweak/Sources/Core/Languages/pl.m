@@ -1,6 +1,17 @@
 // Polish: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_pl[] = {
+    "Queue in the player", "Kolejka w odtwarzaczu",
+    "The queue button shows it in place of the cover", "Przycisk kolejki pokazuje ją zamiast okładki",
+    "Nothing plays after this", "Potem nic już nie zagra",
+    "Autoplay", "Autoodtwarzanie",
+    "Continue playing", "Dalsze odtwarzanie",
+    "From %@", "Z: %@",
+    "Move up", "Przesuń w górę",
+    "Move down", "Przesuń w dół",
+    "Clear queue", "Wyczyść kolejkę",
+    "Clear queue?", "Wyczyścić kolejkę?",
+    "The songs you queued are removed. The album or playlist plays on.", "Utwory dodane przez Ciebie do kolejki zostaną usunięte. Album lub playlista gra dalej.",
     " (current)", " (bieżące)",
     "%@ tracks · open in Spotify", "Utwory: %@ · otwórz w Spotify",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · Urządzenie %@ · Pamięć podręczna %@\n\nUtwory zapisane w tej kopii mogą przestać działać offline. Rejestracja i wolne miejsce zostaną sprawdzone po wykonaniu polecenia.",

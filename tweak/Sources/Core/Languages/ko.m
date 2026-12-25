@@ -1,6 +1,17 @@
 // Korean: the English text of a settings page and its translation, one pair to a line (Core/SGLanguage.h).
 // Machine translated and not yet checked by a speaker. scripts/check-languages.py reads this file.
 const char *const SGLanguage_ko[] = {
+    "Queue in the player", "플레이어에 재생 대기열 표시",
+    "The queue button shows it in place of the cover", "대기열 버튼을 누르면 커버 대신 표시됩니다",
+    "Nothing plays after this", "다음에 재생할 곡이 없습니다",
+    "Autoplay", "자동 재생",
+    "Continue playing", "이어서 재생",
+    "From %@", "출처: %@",
+    "Move up", "위로 이동",
+    "Move down", "아래로 이동",
+    "Clear queue", "대기열 비우기",
+    "Clear queue?", "대기열을 비울까요?",
+    "The songs you queued are removed. The album or playlist plays on.", "직접 추가한 곡이 대기열에서 삭제됩니다. 앨범이나 플레이리스트는 계속 재생됩니다.",
     " (current)", " (현재)",
     "%@ tracks · open in Spotify", "트랙 %@개 · Spotify에서 열기",
     "%@ · Device %@ · Cache %@\n\nCached tracks on this copy may become unavailable offline. The registration and free slot will be verified after the command.", "%@ · 기기 %@ · 캐시 %@\n\n이 기기에 저장된 트랙을 오프라인에서 사용할 수 없게 될 수 있습니다. 등록과 빈 슬롯은 명령 후에 확인합니다.",
