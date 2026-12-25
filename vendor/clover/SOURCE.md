@@ -29,13 +29,15 @@ In `harness/shader-port/companion/`, to fit Vitrine:
 
 To import a whole shader pack from one ZIP. Upstream takes one shader at a time and reads fonts only from the IPA:
 
-- `Pack.h`, `Pack.m` (new, not upstream's): unpack every shader of a pack with its images and fonts.
+- `Pack.h`, `Pack.m` (new, not upstream's): unpack every shader of a pack with its images and fonts, and import the pack
+  that the IPA was built with, one time.
 - `Draft.m`, `Draft.h`: the ZIP reader is `CloverZipEntries`, which a pack uses too.
 - `Host.m`: with Clover on, the imported shaders are read at launch, off the main thread.
 - `SGPortImport.m`: tells a pack from one shader, reports what was imported, and deletes the file picker's copy.
 - `SGShaderPortStore.m`, `SGShaderPort.h`: the library can be read off the main thread, a shader's images are looked for
   beside it before `Player`, `SGShaderPortFileName` holds the
   naming `SGPortImport.m` had, and `SGShaderPortFontFolders` lists the imported fonts before the IPA's.
+- `SGShaderPortStore.m`: asks for that import before it reads the files (`CloverInstallBundledPack`).
 - `SGPortLine.m`: a font that came with a later import is looked for again without a restart (`SGShaderPortImports`).
 - `SGPortLine.m`, `SGPortCards.m`, `SGPortNativeCard.m`, `SGPortCardDrawing.m`, `SGPortCardDrawing.h`: use those folders.
 - `SGShaderPortSettings.m`: the texts of the import row and of Enable Clover's info button.

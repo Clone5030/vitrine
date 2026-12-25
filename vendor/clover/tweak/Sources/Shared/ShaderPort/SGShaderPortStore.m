@@ -4,6 +4,9 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
+#ifdef SG_SHADER_COMPANION
+#import "Pack.h"
+#endif
 
 @implementation SGPortShaderParam
 @end
@@ -347,6 +350,9 @@ void SGShaderPortReloadLibraryFromWorker(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ reading = dispatch_queue_create("shaders.library", DISPATCH_QUEUE_SERIAL); });
     dispatch_sync(reading, ^{ @autoreleasepool {
+#ifdef SG_SHADER_COMPANION
+        CloverInstallBundledPack();
+#endif
         NSArray<SGPortShader *> *library = scan();
         dispatch_sync(dispatch_get_main_queue(), ^{
             takeSavedValues(library);

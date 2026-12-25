@@ -2,6 +2,8 @@
 # The import of a whole shader pack into Clover (vendor/clover, Pack.m and the ZIP reader in Draft.m), on packs made here.
 #
 #   harness/clover-pack/build.sh [pack.zip]     # with a ZIP: imports that one instead and prints what it brought
+#
+# scripts/pipeline.sh --shaders tries a pack with the second before it builds.
 set -eu
 [ $# = 0 ] || set -- "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd "$(dirname "$0")"

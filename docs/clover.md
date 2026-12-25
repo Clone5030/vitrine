@@ -26,6 +26,29 @@ the tweak's headers (`vendor/clover/build.sh`, `host-types.m`), and `scripts/che
 for every function, class, method, ivar and string Clover finds by name. After a rename in the player or the lyrics,
 change the name in `vendor/clover/` too and list it in `SOURCE.md`.
 
+### A pack in the IPA
+
+You can build your own shader pack into the IPA. Its shaders are then in Clover without an import in the app.
+
+- **With GitHub Actions**, tick **Build in Clover** and give the direct link to the pack's ZIP. The link is hidden in the
+  log. A link without Clover ticked stops the run.
+- **On a Mac**, `make release CLOVER=1 SHADERS=pack.zip`, or `scripts/pipeline.sh <ipa> --clover --shaders pack.zip`.
+
+The ZIP is laid out as **Use** says, with the same limits. The build first tries the app's own import on it, and stops
+with the reason when no shader of it can be used. A pack must be your own or one you may use: Vitrine comes with none.
+Anyone signed in to GitHub can download what a public fork built, the pack included. With filebin.net as the upload,
+anyone who has the link can.
+
+The pack is copied to Clover's folder in the background, the first time Clover's page is opened or Spotify starts with
+Clover on. This happens once for each pack. A shader you delete afterwards stays deleted, and importing the same ZIP by
+hand brings nothing twice. The same shaders zipped again count as a new pack, so deleted ones come back with it.
+An update with another pack adds that one, and replaces the shaders both have. The ZIP stays in the app, so a pack takes
+its space there too.
+
+The shaders you already imported count towards the 64 MB limit below. If the pack stops there, only a part of it comes
+in, and the log says why. Delete some shaders and import the same ZIP by hand to get the rest. A pack that the iPhone
+has no room for is not copied, and Clover tries again at a later start.
+
 ## Use
 
 Mod Settings > Clover, the last row under More.
@@ -38,7 +61,7 @@ Mod Settings > Clover, the last row under More.
 A pack's ZIP has the folders `Player`, `Lyrics` and `LockScreen` with the packages, each package's images in a folder
 named after it, and `Fonts` with a folder for each family. They can be inside one outer folder. The import takes a few
 seconds and then says how many shaders it added for each place. A shader it cannot use is counted and the rest are kept.
-Importing the same pack again replaces its shaders. Nothing has to be built into the IPA.
+Importing the same pack again replaces its shaders.
 
 Clover reads the imported files in the background when Spotify starts. With a large pack, a picked shader comes on a
 moment later. A shader that stops with a GPU error is tried once more, and after a second error the picker shows it as

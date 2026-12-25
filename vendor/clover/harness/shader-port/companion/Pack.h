@@ -12,3 +12,6 @@ BOOL CloverIsPack(NSData *zip);
 // and not compiled: a pack has hundreds, and the player compiles the one that is picked. nil and a problem when nothing
 // was imported.
 CloverPack *CloverInstallPack(NSData *zip, NSString **problem);
+// Imports the pack the IPA was built with (scripts/pipeline.sh --shaders), CloverPack/<digest>.zip in the app, once for
+// each pack: what is deleted afterwards stays deleted. Never on main. Nothing when the IPA has none.
+void CloverInstallBundledPack(void);

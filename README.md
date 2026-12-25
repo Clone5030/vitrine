@@ -63,6 +63,9 @@ masked in the log and the result stays in your fork.
 To build in [Pixie](docs/pixie.md), the download manager, tick **Build in Pixie** before you press
 **Run workflow**. The workflow runs on one of GitHub's macOS machines, so you still need no Mac.
 For [Clover](docs/clover.md), shader effects behind the player and the lyrics, tick **Build in Clover**.
+To have a shader pack in it from the start, also give the direct link to its ZIP
+([a pack in the IPA](docs/clover.md#a-pack-in-the-ipa)). Use your own pack or one you may use: anyone signed in to
+GitHub can download what a public fork built, and anyone with the link what went to filebin.net.
 For 32 more [app icons](docs/eevee-icons.md), EeveeSpotify's, tick **Add EeveeSpotify's app icons**.
 To open Spotify links from Safari in the app, tick **Open Spotify links from Safari in the app**
 ([Safari links](docs/safari-links.md)); it takes one more App ID when you sign.
@@ -81,8 +84,9 @@ Put the decrypted `.ipa` in `ipa/`, then:
     make install    # the same, signed with your certificate and installed over USB or Wi-Fi
 
 Add `PIXIE=1` to either one to build in Pixie: `make release PIXIE=1`. Add `CLOVER=1` to build in Clover, which also
-needs [Rust](https://rustup.rs) and `rustup target add aarch64-apple-ios`. Add `EEVEE_ICONS=1` for
-EeveeSpotify's app icons and `SAFARI_LINKS=1` for [Safari links](docs/safari-links.md). All four work together.
+needs [Rust](https://rustup.rs) and `rustup target add aarch64-apple-ios`; `CLOVER=1 SHADERS=pack.zip` also builds a
+shader pack of yours in. Add `EEVEE_ICONS=1` for EeveeSpotify's app icons and
+`SAFARI_LINKS=1` for [Safari links](docs/safari-links.md). All four work together.
 
 `scripts/pipeline.sh <ipa> --no-flex --keep-watch` keeps Spotify's Apple Watch app (**untested**). Only its
 arm64 build survives decryption on an iPhone, so it can run only on an Apple Watch Series 9, Ultra 2 or newer, and

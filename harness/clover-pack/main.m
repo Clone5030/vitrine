@@ -2,11 +2,23 @@
 #import "Draft.h"
 #import "Shared/ShaderPort/SGShaderPort.h"
 #import "Core/SGCore.h"
+#import <objc/runtime.h>
 
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 static NSString *picked;
 NSString *SGString(NSString *key) { return picked; }
 void SGPrefsChanged(void) {}
+static NSMutableString *logged;
+void SGTestLog(NSString *line) { @synchronized (NSURL.class) { [logged appendFormat:@"%@\n", line]; } }
+
+// The free space the import is told, when it is set.
+static NSNumber *room;
+static BOOL (*realValue)(NSURL *, SEL, id *, NSURLResourceKey, NSError **);
+static BOOL testValue(NSURL *url, SEL cmd, id *value, NSURLResourceKey key, NSError **error) {
+    if (!room || ![key isEqual:NSURLVolumeAvailableCapacityForImportantUsageKey]) return realValue(url, cmd, value, key, error);
+    *value = room;
+    return YES;
+}
 char *clover_msl(const char *wgsl, char **error) { return NULL; }
 void clover_free(char *p) {}
 
@@ -63,7 +75,10 @@ int main(int argc, char **argv) { @autoreleasepool {
     if (argc > 1) {
         NSData *data = [NSData dataWithContentsOfFile:@(argv[1]) options:NSDataReadingMappedAlways error:nil];
         NSDate *start = NSDate.date;
-        CloverPack *pack = CloverIsPack(data) ? CloverInstallPack(data, &problem) : nil;
+        CloverPack *pack = nil;
+        if (CloverIsPack(data)) pack = CloverInstallPack(data, &problem);
+        else problem = CloverZipEntries(data, ^(NSString *name, NSUInteger size, NSData *(^read)(void)) {}) ?
+            @"This ZIP is no shader pack: it has no Workshop packages (.json), or it is one WGSL draft." : @"The ZIP is damaged. Download it again.";
         double wrote = -start.timeIntervalSinceNow;
         start = NSDate.date;
         reload();
@@ -195,6 +210,63 @@ int main(int argc, char **argv) { @autoreleasepool {
     empty();
     pack = import(@"many.zip", &problem);
     check(pack.player == 300 && imported() == 300, @"300 shaders");
+
+    // The pack an IPA was built with. A command line program's resources are the files beside it.
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSURL *bundled = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"CloverPack" isDirectory:YES];
+    void (^bundle)(NSString *, NSString *) = ^(NSString *name, NSString *digest) {
+        [NSFileManager.defaultManager removeItemAtURL:bundled error:nil];
+        if (!name) return;
+        [NSFileManager.defaultManager createDirectoryAtURL:bundled withIntermediateDirectories:YES attributes:nil error:nil];
+        [zip(name) writeToURL:[bundled URLByAppendingPathComponent:[digest stringByAppendingPathExtension:@"zip"]] atomically:YES];
+    };
+    empty();
+    check(!imported() && ![defaults stringForKey:@"clover.bundledPack"], @"an IPA without a pack brings and stores nothing");
+    bundle(@"whole.zip", @"one");
+    reload();
+    check(imported() == 5, @"the IPA's own pack is in the library at the first reading");
+    import(@"whole.zip", &problem);
+    check(imported() == 5, @"and not twice when it is imported by hand too");
+    NSURL *aurora = [[NSURL fileURLWithPath:SGShaderPortImportDir()] URLByAppendingPathComponent:
+        [@"CloverPackages" stringByAppendingPathComponent:SGShaderPortFileName(find(@"workshop:id-a"), @"a.json")]];
+    [NSFileManager.defaultManager removeItemAtURL:aurora error:nil];
+    reload();
+    check(imported() == 4 && !find(@"workshop:id-a"), @"a deleted shader of it stays deleted");
+    empty();
+    check(!imported(), @"and so does the whole pack");
+    bundle(@"flat.zip", @"two");
+    reload();
+    check(imported() == 3 && [find(@"workshop:id-a").name isEqual:@"Aurora 2"], @"an update with another pack brings that one");
+    empty();
+    import(@"whole.zip", &problem);
+    bundle(@"flat.zip", @"three");
+    reload();
+    check(imported() == 7 && [find(@"workshop:id-a").name isEqual:@"Aurora 2"], @"beside what was there, and replaces a shader both have");
+    empty();
+    bundle(@"cut.zip", @"four");
+    reload();
+    check(!imported() && [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"four"], @"a damaged one is tried once");
+    logged = [NSMutableString string];
+    Method method = class_getInstanceMethod(NSURL.class, @selector(getResourceValue:forKey:error:));
+    realValue = (void *)method_setImplementation(method, (IMP)testValue);
+    room = @100;
+    bundle(@"whole.zip", @"five");
+    reload();
+    check(!imported() && ![[NSFileManager.defaultManager contentsOfDirectoryAtPath:SGShaderPortImportDir() error:nil] count] &&
+          [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"four"] && [logged containsString:@"no space left"],
+          @"without room for it nothing is written, the log says so and it is not marked as done");
+    room = nil;
+    reload();
+    check(imported() == 5 && [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"five"], @"with room again it comes in");
+    empty();
+    import(@"half-a.zip", &problem);
+    [logged setString:@""];
+    bundle(@"half-b.zip", @"six");
+    reload();
+    check(imported() == 9 && [logged containsString:@"larger than 64 MB"] && [[defaults stringForKey:@"clover.bundledPack"] isEqual:@"six"],
+          @"one that stops at the limit says why in the log and is not tried at each start");
+    bundle(nil, nil);
+    [defaults removeObjectForKey:@"clover.bundledPack"];
 
     NSUInteger read = 0;
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:@"build/packs" error:nil]) @autoreleasepool {

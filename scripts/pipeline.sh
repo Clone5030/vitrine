@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the spotifyglass tweak and injects it (plus FLEX) into a decrypted Spotify IPA.
 #
-#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa] [--no-flex] [--install] [--name N] [--icon P.png] [--keep-watch] [--pixie] [--clover] [--eevee-icons] [--safari-links]
+#   scripts/pipeline.sh <decrypted.ipa> [-o out.ipa] [--no-flex] [--install] [--name N] [--icon P.png] [--keep-watch] [--pixie] [--clover [--shaders pack.zip]] [--eevee-icons] [--safari-links]
 #   (or: make build / make install)
 #
 # --keep-watch keeps Spotify's Apple Watch app, untested. Only its arm64 build is decrypted in an IPA dumped on an
@@ -11,6 +11,7 @@
 # the Watch.
 #
 # Every icons/NAME.png becomes an alternate icon (icons/README.md). --eevee-icons adds EeveeSpotify's (docs/eevee-icons.md).
+# --shaders puts a shader pack of yours in the app, for Clover to import at its first start (docs/clover.md).
 # --safari-links adds the Safari extension that opens Spotify links in the app (docs/safari-links.md).
 #
 # --install hands the result to install.sh (sign with your certificate, push to the plugged-in iPhone).
@@ -34,7 +35,7 @@ FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
 BUNDLE_ID="${BUNDLE_ID:-}"
 mkdir -p "$ROOT/out"
 
-IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE=0 CLOVER=0 EEVEE_ICONS="" SAFARI_LINKS=0
+IN="" OUT="" WITH_FLEX=1 INSTALL=0 NAME="" ICON="" KEEP_WATCH="" PIXIE=0 CLOVER=0 SHADERS="" EEVEE_ICONS="" SAFARI_LINKS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
@@ -44,10 +45,11 @@ while [ $# -gt 0 ]; do
     --install) INSTALL=1; shift ;;
     --pixie) PIXIE=1; shift ;;
     --clover) CLOVER=1; shift ;;
+    --shaders) SHADERS="$2"; shift 2 ;;
     --eevee-icons) EEVEE_ICONS="$ROOT/out/.eevee-icons"; shift ;;
     --safari-links) SAFARI_LINKS=1; shift ;;
     --keep-watch) KEEP_WATCH=1; shift ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) IN="$1"; shift ;;
   esac
 done
@@ -67,6 +69,23 @@ if [ -n "$ICON" ]; then
   [ -f "$ICON" ] || { echo "no such icon: $ICON" >&2; exit 1; }
   "$(dirname "$(readlink -f "$(command -v cyan)")")/python" -c 'import PIL' 2>/dev/null \
     || { echo "cyan has no Pillow for --icon -> uv tool install --force --with pillow 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'" >&2; exit 1; }
+fi
+
+if [ -n "$SHADERS" ]; then
+  # A line that starts with ::error:: is shown on the page of a GitHub run.
+  pack_error() { echo "${GITHUB_ACTIONS:+::error::}shader pack: $1" >&2; exit 1; }
+  [ "$CLOVER" = 1 ] || pack_error "it needs Clover. Add CLOVER=1 (--clover), or leave the pack out."
+  [ -f "$SHADERS" ] || pack_error "no such file: $SHADERS"
+  # The app never writes outside its import folder. A pack that asks for it is not one to build in.
+  PACK_STATUS=0
+  PACK_NAMES="$(unzip -Z1 "$SHADERS" 2>/dev/null)" || PACK_STATUS=$?
+  [ "$PACK_STATUS" -le 1 ] && [ -n "$PACK_NAMES" ] || pack_error "not a ZIP, or an empty one"
+  ! grep -qE '^[/\\]|^[A-Za-z]:|(^|[/\\])\.\.([/\\]|$)' <<<"$PACK_NAMES" || pack_error "a file in it has a path that leaves its folder"
+  # The import the app does, with its limits, run here on the Mac in a temporary folder.
+  echo "==> trying the import of the shader pack"
+  # It can name a file of the pack, and GitHub's runner takes "::" and "##[" in a line for a command.
+  PACK_REPORT="$("$ROOT/harness/clover-pack/build.sh" "$SHADERS" 2>&1 | LC_ALL=C tr -d '\r' | LC_ALL=C sed 's/:::*/:/g; s/##\[/[/g')" || pack_error "$(tail -1 <<<"$PACK_REPORT")"
+  LC_ALL=C sed 's/^/    /' <<<"$PACK_REPORT"
 fi
 
 APP_DIR="$(unzip -Z1 "$IN" | grep -oE '^Payload/[^/]+\.app/' | sort -u | head -1 || true)"
@@ -259,8 +278,13 @@ ADDON_DEB="$(ls -t "$ROOT"/addons/haptics/packages/*.deb | head -1)"
 PATCH="$(mktemp -d)"
 mkdir -p "$PATCH/$APP_DIR"
 cp "$ADDON_DEB" "$PATCH/${APP_DIR}VitrineAddon.deb"
+if [ -n "$SHADERS" ]; then
+  # Clover imports a pack once, and knows it by this name (CloverInstallBundledPack).
+  mkdir "$PATCH/${APP_DIR}CloverPack"
+  cp "$SHADERS" "$PATCH/${APP_DIR}CloverPack/$(shasum -a 256 "$SHADERS" | cut -c1-32).zip"
+fi
 OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
-(cd "$PATCH" && zip -q "$OUT_ABS" "${APP_DIR}VitrineAddon.deb")
+(cd "$PATCH" && zip -q -r "$OUT_ABS" "$APP_DIR")
 rm -rf "$PATCH"
 echo "    $ADDON_DEB"
 
