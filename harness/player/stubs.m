@@ -36,6 +36,11 @@ NSString *SGURIString(id uri) {
 // A player that plays what the harness tells it to, reporting on the main thread the way
 // Shared/Player/PlayerState.x moves Spotify's reports onto it.
 @implementation SPTPlayerTrack
+- (id)copyWithZone:(NSZone *)zone {
+    SPTPlayerTrack *copy = [SPTPlayerTrack new];
+    for (NSString *key in @[@"URI", @"metadata", @"artistName"]) [copy setValue:[self valueForKey:key] forKey:key];
+    return copy;
+}
 @end
 @implementation SPTPlayerOptions
 @end
@@ -43,6 +48,11 @@ static NSString *sg_named;   // see SGRHarnessNames
 NSInteger SGKaraokePositionMs(void);
 @implementation SPTPlayerState
 // The harness' own clock, which in `next` is still the song before's.
+- (id)copyWithZone:(NSZone *)zone {
+    SPTPlayerState *copy = [SPTPlayerState new];
+    for (NSString *key in @[@"track", @"isPaused", @"isPlaying", @"playbackSpeed", @"duration"]) [copy setValue:[self valueForKey:key] forKey:key];
+    return copy;
+}
 - (double)position { return sg_named ? 0 : SGKaraokePositionMs() / 1000.0; }
 @end
 

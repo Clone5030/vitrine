@@ -192,6 +192,13 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (BOOL)ready { return _next && !_prepares; }
 - (BOOL)starts { return _start != nil; }
 - (BOOL)talks { return _talk || _lead; }
+- (BOOL)speaks {
+    double said = _studio.said;
+    // The first word waits for the first sound of the song, which can begin with seconds of silence.
+    if (_talk) return _talk.alone && !_jumps && !_studio.elsewhere;
+    // What played before is heard again when the DJ's song takes longer than the silence after a lead.
+    return _lead && !_hush && !_over && !_now.paused && said >= 0 && said < _lead.length + kHolds;
+}
 - (NSArray<SGDJSet *> *)sets { return [_sets copy]; }
 // The last one of this account's that has the song.
 - (SGDJSet *)known {
@@ -821,12 +828,14 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 - (void)endTalk:(NSString *)outcome {
     if (!_talk) return;
     if (_now.position < _leftOut - kLate) _leftOut = 0;   // it was not moved
-    [_studio say:nil alone:NO];
-    if (_jumps) [_studio log:[NSString stringWithFormat:@"%@, at %.1f s%@", _returns ? @"a song goes on where it was left" : @"a song starts near the singing", _now.position, outcome ? [@", " stringByAppendingString:outcome] : @""]];
-    else if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];
-    else if (_talk.alone) [_studio log:[NSString stringWithFormat:@"the song starts at %.1f s after the introduction", _now.position]];
+    SGDJTalk *talk = _talk;
+    BOOL jumps = _jumps;
     _talk = nil;
     _jumps = NO;
+    [_studio say:nil alone:NO];
+    if (jumps) [_studio log:[NSString stringWithFormat:@"%@, at %.1f s%@", _returns ? @"a song goes on where it was left" : @"a song starts near the singing", _now.position, outcome ? [@", " stringByAppendingString:outcome] : @""]];
+    else if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];
+    else if (talk.alone) [_studio log:[NSString stringWithFormat:@"the song starts at %.1f s after the introduction", _now.position]];
 }
 
 @end

@@ -56,6 +56,9 @@ come late, out of order, or not at all.
 - `video` is the player of a music video: no large cover, a small one before the title. Opening the lyrics must hide the
   video's band and the small cover, with the 72 pt thumbnail and the title where a song's stand, and closing them must
   bring both back. The log ends with `video checks: n of 4 right -- PASS` or `FAIL`.
+- `voice` shows the DJ in the song's place and then the song again (`PlayerVoice.h`). Open lyrics must go for the DJ and come back with the song,
+  also after two sentences and in landscape, and must stay closed after a touch on the player, after the player was closed, and under a sheet.
+  The log ends with `voice checks: n of 8 right -- PASS` or `FAIL`.
 - `immersive` opens the lyrics and waits past the rest: everything but the lines fades and they grow up and down, or,
   with `HARNESS_KEEP_TITLE=1` (Hide controls at Keep the title), only the bottom stack under the title row (progress
   bar, buttons, volume row, footer) fades and they grow down. A touch where the buttons were lands on the lines, the

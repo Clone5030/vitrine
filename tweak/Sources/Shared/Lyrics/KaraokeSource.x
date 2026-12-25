@@ -14,6 +14,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Headers/SPTPlayer.h"
 #import <mach-o/dyld.h>
 #import <objc/runtime.h>
@@ -570,12 +571,13 @@ static SPTPlayerState *playerState(void) {
     return [player respondsToSelector:@selector(state)] ? [(id<SPTPlayer>)player state] : nil;
 }
 
+// Neither names a song while the DJ speaks in its place (PlayerVoice.h).
 NSString *SGKaraokePlayingTrack(void) {
-    return idOf(playerState().track);
+    return SGPlayerVoice() ? nil : idOf(playerState().track);
 }
 
 NSString *SGKaraokeTrackIn(SPTPlayerState *state) {
-    return idOf(state.track);
+    return SGPlayerVoice() ? nil : idOf(state.track);
 }
 
 NSInteger SGKaraokePositionMs(void) {

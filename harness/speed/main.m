@@ -68,18 +68,25 @@ typedef struct {
 @property (nonatomic) double positionAsOfTimestamp;
 @property (nonatomic, strong) NSDate *timestamp;
 @property (nonatomic, strong) id track;   // nil but in the check of a song change
+@property (nonatomic) double playbackSpeed, duration;
 @end
 
 @implementation SPTPlayerState
+- (instancetype)init {
+    if ((self = [super init])) { _playbackSpeed = 1; _duration = 200; }
+    return self;
+}
+- (id)copyWithZone:(NSZone *)zone {
+    SPTPlayerState *copy = [SPTPlayerState new];
+    copy.positionAsOfTimestamp = _positionAsOfTimestamp; copy.timestamp = _timestamp; copy.track = _track;
+    return copy;
+}
 // The hooked -position (SpeedPitch.x) also reads whether paused: playing.
 - (BOOL)isPaused {
     return NO;
 }
 - (BOOL)isPlaying {
     return YES;
-}
-- (double)playbackSpeed {
-    return 1;
 }
 - (double)position {
     return MAX(0, self.positionAsOfTimestamp - self.timestamp.timeIntervalSinceNow * [self playbackSpeed]);
@@ -88,13 +95,21 @@ typedef struct {
 
 @interface HarnessTrack : NSObject
 @property (nonatomic, strong) NSURL *URI;
+@property (nonatomic, copy) NSDictionary *metadata;
 @end
 @implementation HarnessTrack
+- (id)copyWithZone:(NSZone *)zone {
+    HarnessTrack *copy = [HarnessTrack new];
+    copy.URI = _URI; copy.metadata = _metadata;
+    return copy;
+}
 @end
 
 // Shared/Player/PlayerState.x: no player state for SGSetPlayerSpeed to start the mod's clock from but in the check of a
 // song change, so the speed checks see the units alone.
 static SPTPlayerState *sg_playing;
+void SGPlayerSetVoice(BOOL speaks);   // PlayerVoice.m
+SPTPlayerState *SGPlayerVoiceShown(SPTPlayerState *state);
 SPTPlayerState *SGPlayerState(void) { return sg_playing; }
 void SGReportPlayerStateAgain(void) {}
 void SGNowPlayingSetRate(double rate) {}
@@ -342,7 +357,17 @@ static void expect(NSString *what, double wantA, double wantB) {
         double before = now.position, raw = old.position, after = now.position;
         BOOL pass = before > 3.7 && fabs(after - before) < 0.05;
         NSLog(@"[harness] %@ the new song is at %.2f s after 3 s at 1.5x, and at %.2f s once the old one's state was read (%.2f s)", pass ? @"PASS" : @"FAIL", before, after, raw);
-        exit(!pass);
+        // The DJ in the new song's place, which a screen reads: its 0 s is no news of the song.
+        SGPlayerSetVoice(YES);
+        now = state(@"spotify:track:new", 4.5);
+        double shown = SGPlayerVoiceShown(now).position;
+        SGPlayerSetVoice(NO);
+        [self after:1 do:^{
+            double later = now.position;
+            BOOL kept = shown == 0 && fabs(later - before - 1.5) < 0.2;
+            NSLog(@"[harness] %@ with the DJ shown in its place at %.2f s, the song is at %.2f s a second later", kept ? @"PASS" : @"FAIL", shown, later);
+            exit(!pass || !kept);
+        }];
     }];
 }
 

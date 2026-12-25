@@ -23,6 +23,7 @@ The program in this directory checks, on the Mac and without Spotify:
 - the reason shown for a set, that no line comes twice within 10 sets, "More like this" and "Less like this", and when "Not me tonight" ends, also after a relaunch and in another time zone (`SGDJMemory.m`, checked by `memory.m`)
 - what the DJ writes down and learns: that a file cut short or too long is read, what a skip says by its time, that the skips of a search lower nothing, that few songs decide little, that what the listener says goes first,
   that a refused song says more than a skip and less than leaving its artist out, is not picked again, still plays when asked for by name, and leaves nothing behind when it is taken back; and that two accounts on one phone share nothing of it (`SGDJNotebook.m`, `SGDJTaste.m`, `SGDJLearning.m`, checked by `learn.m`); and which of Spotify's calls are a like, a hidden song or a playlist's change (`SGDJMessages.m`)
+- when the player shows the DJ in place of a song that is silent under its words (`SGDJShow.m`, checked by `talk.m`)
 - that three quick skips start a search, what ends it, and that a set can take the place of the songs to come without losing the listener's own (`talk.m`, `queue.m`)
 - how many songs a set gets, by their lengths
 - when the DJ makes its next set, when that plays, and when its introduction is said or left out (`SGDJShow.m`, checked by `talk.m`; see below)

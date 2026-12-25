@@ -23,6 +23,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Player.h"
 #import "SGRLyricLine.h"
 
@@ -189,7 +190,7 @@ static void ask(void) {
     }
     // The song just reported: the player itself still names the one before as a song begins.
     NSString *uri = SGURIString(SGPlayerState().track.URI), *track = SGKaraokeTrackIn(SGPlayerState());
-    if ([uri hasPrefix:@"spotify:media:"]) return;
+    if ([uri hasPrefix:@"spotify:media:"] || SGPlayerVoice()) return;
     if (uri != sg_uri && ![uri isEqualToString:sg_uri]) {
         sg_uri = uri;
         waitThenAsk();

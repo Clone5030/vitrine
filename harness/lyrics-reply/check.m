@@ -364,6 +364,14 @@ int main(void) {
         turn(0.2);
         CHECK(service.ended && [service.page isEqualToString:kStars] && !sg_asks);
 
+        // The DJ in a song's place (PlayerVoice.h) has the song's address, and says nothing of the song's lyrics.
+        SPTPlayerTrack *song = [SPTPlayerTrack new];
+        [song setValue:[NSURL URLWithString:@"spotify:track:0VjIjW4GlUZAMYd2vXMi3c"] forKey:@"URI"];
+        [song setValue:@{@"is_narration": @"true", @"title": @"DJ"} forKey:@"metadata"];
+        CHECK([song.metadata[@"title"] isEqualToString:@"DJ"] && SGLyricsSpotifyHas(@"0VjIjW4GlUZAMYd2vXMi3c") == -1);
+        [song setValue:@{@"title": @"a song"} forKey:@"metadata"];
+        CHECK(song.metadata && SGLyricsSpotifyHas(@"0VjIjW4GlUZAMYd2vXMi3c") == 0);
+
         printf("lyrics-reply: all checks passed\n");
     }
     return 0;

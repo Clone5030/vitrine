@@ -653,7 +653,8 @@ static void completed(id delegate, NSURLSession *session, NSURLSessionTask *task
         note = [SGTrackNote new];
         note->metadata = metadata;
         note->epoch = epoch;
-        note->track = trackOf(self);
+        // The DJ in the song's place (PlayerVoice.h) has the song's address, and its missing lyrics are no news of the song.
+        note->track = [@"true" isEqual:metadata[@"is_narration"]] ? nil : trackOf(self);
         note->has = [@"true" isEqual:metadata[@"has_lyrics"]];
         if (note->track) {
             SGLyricsNoteSpotifyHas(note->track, note->has);

@@ -37,6 +37,7 @@
 #import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
@@ -141,6 +142,7 @@ static id<SPTPlayer> player(void) {
     SGRPlayerSides _sides;           // for the size it has now
     BOOL _touching, _episode;
     NSString *_uri;                  // the track _artist is of
+    BOOL _voice;                     // or the DJ's words before it
     NSTimer *_rest, *_progress;
     UITapGestureRecognizer *_wake;
 }
@@ -513,10 +515,13 @@ static id<SPTPlayer> player(void) {
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     if (!state) return;
+    state = SGPlayerVoiceShown(state);
+    BOOL voice = SGPlayerVoice();
     NSString *uri = SGURIString(state.track.URI);
     _title.text = state.track.trackTitle;
-    if (![uri isEqualToString:_uri]) {
+    if (![uri isEqualToString:_uri] || voice != _voice) {
         _uri = uri;
+        _voice = voice;
         // Every artist, as Spotify's own line has them. An episode has none, and its show is its album.
         NSArray<NSString *> *artists = [SGArtistsOfTrack(state.track) valueForKey:SGArtistName];
         _artist.text = artists.count ? [artists componentsJoinedByString:@", "] : state.track.artistName.length ? state.track.artistName : state.track.metadata[@"album_title"];
@@ -619,7 +624,7 @@ static id<SPTPlayer> player(void) {
 
 - (void)showProgress {
     if ([self linesOverControls]) return;
-    SPTPlayerState *state = SGPlayerState();
+    SPTPlayerState *state = SGPlayerVoiceShown(SGPlayerState());
     [_scrubber showPosition:state.isPaused ? state.positionAsOfTimestamp : state.position duration:state.duration];
 }
 
@@ -791,6 +796,7 @@ static id<SPTPlayer> player(void) {
 - (void)touching:(BOOL)touching {
     if (touching == _touching) return;
     _touching = touching;
+    if (touching) SGRPlayerLyricsStayAway();
     if (!_alone) [self restartRest];
 }
 

@@ -15,6 +15,7 @@
 #import "Core/SGCore.h"
 #import "Shared/VitrineDJ/VitrineDJ.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -392,7 +393,7 @@ static void endWhenEmpty(void) API_AVAILABLE(ios(17.0)) {
 static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger changeMs = -1;
     id<SPTPlayer> player = SGKaraokePlayer();
-    SPTPlayerState *state = player.state;
+    SPTPlayerState *state = SGPlayerVoiceShown(player.state);
     SPTPlayerTrack *track = state.track;
     // Not without a state, or with a track whose title is still to come: neither says that nothing plays.
     if (state && !track) {

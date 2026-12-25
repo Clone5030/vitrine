@@ -558,7 +558,8 @@ Shared:
     Player/       the player's open and close announced (PlayerEvents.x; in a wide window, an iPad's, the player is part
                   of the page and stays in it closed, below the screen: whenever the page and not the
                   player itself brings it up, its place says whether it is open), what the player is doing read through
-                  one hook for every feature that wants it (PlayerState.x), the last track played for the settings
+                  one hook for every feature that wants it (PlayerState.x), the DJ shown in the song's place while it speaks before one
+                  (PlayerVoice.m, PlayerVoiceViews.x), the last track played for the settings
                   pages' previews to show when nothing plays (SGLastTrack.m, not after another account signed in), Spotify's own now playing bar asked for as soon
                   as the main screen is up and the player has a song, which Spotify does some 2 s later at launch
                   (BarAtLaunch.x: nothing is stored or drawn, and it asks once), the lock screen widget's flags, and in the
@@ -2092,7 +2093,16 @@ First up, {song} by {artist}." The other songs are not introduced. DJ voice is a
 - **Over the song or before it:** when the sentence ends before the singing starts, by the times in Spotify's lyrics, it is said over the first bars, with
   the music 13 dB lower. Else it is said before the song: Spotify plays the song without sound, and when the sentence is over the mod moves the song back to
   its start, or near its singing (below), and gives it its sound. Many songs need this: of 39 with timed lyrics, 17 sang within 5 s. Without timed lyrics, only a sentence under 5 s is
-  said over the song. While the song has no sound, its position on the lock screen and in the lyrics runs on, then goes back to 0.
+  said over the song. Meanwhile the player shows the DJ in place of the song.
+- **The DJ in the song's place** (`PlayerVoice.h`): Spotify's DJ has an item of its own in the queue for each sentence, marked `is_narration`, and its player draws the circle for it. The mod cannot make such an item: Spotify 9.2.10's core drops that mark
+  from songs that a play command names, and stops at the item on Next. So only what the player is told changes. While a sentence is said before a song, or a few words are said first with what plays silent, `PlayerState.x` gives Spotify's player the song with that mark, the
+  title "DJ", the DJ's cover and no length. The player then shows the circle, no time and no Add button, and the mini player, the lock screen and the Live Activity show "DJ". The song and its cover come back when it has its sound. The core, the queue, the statistics and what the DJ learns still have the song as it is.
+  - The song keeps its address, since Spotify's screens ask the server about each address that they do not know. The player looks up the title and artist by that address, and the now playing bar and the Lock Screen their cover, so `PlayerVoiceViews.x` writes over the two labels and shows the circle as those covers. It does so on the player's cover too: 9.1.90 kept the song's there.
+  - Lyrics that are open close, upright and on its side, and open again when the song is heard. They stay closed when the listener touched the player meanwhile, closed it or opened something over it (`bringBack` in `PlayerLyrics.x`).
+    Lyrics on the lock screen, in the Live Activity and in Picture in Picture pause. The ⋯ menu is still the song's.
+  - It stays until the first word of a song that begins with silence, and goes at once on a pause, also in the words that are said first.
+  - What only the screens are told is no news of the song: the mod's own clock for speed (`SpeedPitch.x`) and its note of which songs have lyrics (`LyricsHook.x`) leave it out.
+  - It does not come for a sentence over the music, for the short silence before a song starts near its singing, or when another device plays the song.
 - **Waiting for the sentence:** mostly it was recorded with the set, ahead of time. Only the first set of a session, a request, and a second press of the DJ button within 10 s have to wait for it: what plays goes on for 2 s
   at most after the songs were picked. Then the set starts without a sentence, and none is said later. A set that follows by itself can still get its sentence in the first 3 s of its song.
 - **What is said first:** a few words recorded before, so that the voice comes at once and not after the songs are found. While they are said, the songs are picked and the first one loads without sound. The introduction follows them. If it is
@@ -2187,6 +2197,7 @@ Not run, or only in part:
 - **The shortcuts and the control** (2026-12-24): what they send Spotify started a set after 1.6 to 1.8 s, and one for a request after 2.5 s, in the simulator. Siri, Control Center and a start while Spotify is
   closed were not tried.
 - **Playing a playlist from its top for a mood or genre request:** in `harness/vitrine-dj` only.
+- **The DJ in the song's place** (2026-12-24): in the simulator with a silent local file and the display switched on by hand, in both looks on Spotify 9.2.10 and 9.1.90, also with lyrics open, in landscape, and in the Record player style (9.1.90). When it comes and goes is checked in `harness/vitrine-dj` only, and when lyrics come back also in `harness/player`. Not tried: a real set with the voice, the Live Activity, and a locked phone.
 - **The voice** is meant to stay silent with VoiceOver and in the sleep timer's fade, and to stop at a phone call. None of these was tried. Nor was a set that
   plays on another device, where the voice stays silent; only the harness has that case.
 - **The length of sets, and queues with 8 to 12 songs of the DJ** (2026-12-23): in `harness/vitrine-dj` only.

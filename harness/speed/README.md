@@ -34,7 +34,8 @@ the 48 kHz mixer drained 1.92x with both chains started (both outputs pulled it)
 
     xcrun simctl launch --console-pty <udid> com.vojta.speedharness two
 
-`change` reads the old song's state after the new one's at 1.5x and prints PASS when the new song's position goes on.
+`change` reads the old song's state after the new one's at 1.5x and prints PASS when the new song's position goes on. Then a screen reads
+the state with the DJ in the song's place (`PlayerVoice.h`), and a second PASS says that the song's position goes on after that too.
 
     xcrun simctl launch --console-pty <udid> com.vojta.speedharness change
 

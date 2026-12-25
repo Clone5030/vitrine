@@ -40,6 +40,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SGVideoSurface.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -745,7 +746,7 @@ static BOOL beginTrack(NSString *track) {
     sg_track = track;
     sg_begun++;
     // Read on every track, since the ⋯ menu switches it.
-    BOOL wanted = SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing() && motionAllowed();
+    BOOL wanted = SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing() && !SGPlayerVoice() && motionAllowed();
     if (wanted && [track isEqualToString:sg_shown]) return YES;
     if (!wanted || !seen(sg_motion)) {
         clear(YES);
@@ -845,5 +846,8 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
         if (file) show(uri, file);
         else clear(YES);
     }];
+    // The DJ speaks before the song: its clip waits.
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerVoiceDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) { [sg_follower restart]; }];
     %init(SGRVideoSurfaces);
 }

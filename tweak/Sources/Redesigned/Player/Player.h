@@ -137,6 +137,8 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 
 BOOL SGRPlayerLyricsAvailable(void);
 BOOL SGRPlayerLyricsOpen(void);
+// The listener touched the player: lyrics that the DJ's words put away do not come back with the song.
+void SGRPlayerLyricsStayAway(void);
 // Opens the transcript of the podcast episode playing, which stands in for lyrics. NO for anything else.
 BOOL SGRPlayerOpenTranscript(void);
 // The thumbnail on screen while the lyrics are open, in `host`'s coordinates; CGRectNull when lyrics are closed

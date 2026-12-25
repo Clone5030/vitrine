@@ -43,6 +43,7 @@
 #import "Core/SGViewTree.h"
 #import "Core/SGUIMode.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Shared/Player/PlayerVoice.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/PlayerLandscape.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -813,6 +814,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
+    else if ([scenario() isEqualToString:@"voice"]) [self runVoiceChecks:player];
     else if ([scenario() isEqualToString:@"refuse"]) [self runRefuseChecks];
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
@@ -2508,6 +2510,50 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
 }
 
 // The DJ's name in the header (DJLabels.x, moved by PlayerHeader.x), with HARNESS_DJ=1 and a HARNESS_REASON too long for a line.
+// The DJ speaks before a song (PlayerVoice.h) with the lyrics open: they go, and come back with the song, unless the listener
+// did something with the player meanwhile.
+- (void)runVoiceChecks:(UIViewController *)player {
+    __block NSUInteger songs = 0;
+    void (^voice)(BOOL) = ^(BOOL speaks) {
+        SGPlayerSetVoice(speaks);
+        if (speaks) songs++;
+        SGRHarnessSetTrack([NSString stringWithFormat:@"spotify:track:voice%lu", (unsigned long)songs], nil, NO);
+    };
+    __block double at = 2;
+    void (^talk)(NSString *, BOOL, BOOL, dispatch_block_t, dispatch_block_t) = ^(NSString *step, BOOL open, BOOL back, dispatch_block_t during, dispatch_block_t afterwards) {
+        after(at, ^{ if (SGRPlayerLyricsOpen() != open) SGRPlayerToggleLyrics(); });
+        after(at + 1, ^{
+            voice(YES);
+            BOOL gone = !SGRPlayerLyricsOpen();
+            if (during) during();
+            after(1, ^{
+                BOOL away = gone && !SGRPlayerLyricsOpen();
+                voice(NO);
+                after(1, ^{
+                    [self expect:away && SGRPlayerLyricsOpen() == back step:step detail:[NSString stringWithFormat:@"%@ for the voice, %@ with the song", away ? @"away" : @"open", SGRPlayerLyricsOpen() ? @"open" : @"closed"]];
+                    if (afterwards) afterwards();
+                });
+            });
+        });
+        at += 4.5;
+    };
+    talk(@"open lyrics", YES, YES, nil, nil);
+    talk(@"closed lyrics", NO, NO, nil, nil);
+    talk(@"a touch on the player", YES, NO, ^{ SGHarnessTap(self.window, CGPointMake(CGRectGetMidX(self.window.bounds), CGRectGetMaxY(self.window.bounds) - 20)); }, nil);
+    talk(@"the player closed", YES, NO, ^{ [player viewWillDisappear:NO]; }, ^{ [player viewDidAppear:NO]; });
+    talk(@"a sheet over the player", YES, NO, ^{ [self.window.rootViewController presentViewController:[UIViewController new] animated:NO completion:nil]; },
+         ^{ [self.window.rootViewController dismissViewControllerAnimated:NO completion:nil]; });
+    talk(@"two sentences", YES, YES, ^{ voice(NO); voice(YES); }, nil);
+    // On its side the screen has the lines or the controls as the player says.
+    talk(@"on its side", YES, YES, nil, ^{
+        UIViewController *screen = landscapeScreen();
+        [self expect:[[screen valueForKey:@"lines"] boolValue] step:@"the screen on its side" detail:screen ? @"it has the lines" : @"there is none"];
+        SGRPlayerShowLandscape(NO);
+        NSLog(@"[harness] voice checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures || self->_checks != 8 ? @"FAIL" : @"PASS");
+    });
+    after(at - 4.3, ^{ SGRPlayerShowLandscape(YES); });
+}
+
 - (void)runDJChecks {
     __block NSUInteger right = 0, checks = 0;
     void (^check)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL ok, NSString *detail) {

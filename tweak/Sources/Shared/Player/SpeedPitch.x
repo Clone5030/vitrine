@@ -73,6 +73,7 @@
 #import "Headers/SPTPlayer.h"
 #import "NowPlayingExtras.h"
 #import "PlayerState.h"
+#import "PlayerVoice.h"
 #import "SpeedPitch.h"
 #import "SGMixerLimit.h"
 #import "SGTimePitch.h"
@@ -1757,7 +1758,7 @@ BOOL SGPlayerWatchMusicOutput(SGPlayerOutputWatcher watcher) {
 }
 
 - (double)position {
-    if (sg_correcting) return %orig;
+    if (sg_correcting || SGPlayerVoiceMade(self)) return %orig;
     sg_correcting = YES;
     double position = %orig;
     sg_correcting = NO;

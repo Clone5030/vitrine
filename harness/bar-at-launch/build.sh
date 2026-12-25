@@ -11,7 +11,7 @@ for f in PlayerState BarAtLaunch; do
 done
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 xcrun clang -target arm64-apple-ios18.0-macabi -isysroot "$SDK" -iframework "$SDK/System/iOSSupport/System/Library/Frameworks" \
-    -fobjc-arc -g -O0 -Wall -I"$SRC" -I"$SRC/Shared/Player" "$(dirname "$0")/main.m" "$OUT/gen/PlayerState.m" "$OUT/gen/BarAtLaunch.m" \
+    -fobjc-arc -g -O0 -Wall -I"$SRC" -I"$SRC/Shared/Player" "$(dirname "$0")/main.m" "$OUT/gen/PlayerState.m" "$SRC/Shared/Player/PlayerVoice.m" "$OUT/gen/BarAtLaunch.m" \
     -framework UIKit -framework QuartzCore -o "$OUT/bar-at-launch"
 failed=0
 for launch in song-first screen-first details-late nothing-played spotify-first already-shown later; do
