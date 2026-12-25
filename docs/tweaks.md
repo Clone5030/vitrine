@@ -284,7 +284,16 @@ Shared:
                   wrong are let go, Spotify's go up, and the sources are asked again; the file stays until others take its place.
                   Two answers that agree outweigh Spotify's own (saved as `agreed`; Musixmatch has no say, whose words Spotify's
                   most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
-                  queue (SGLyricsPrepareWords). KuGou's, QQ Music's and NetEase's
+                  queue (SGLyricsPrepareWords). A track that Spotify does not mark explicit
+                  (`is_explicit` in the player's metadata, logged as each walk starts) gets Spotify's word where a source has a strong
+                  one (the list in LyricsWordMatch.m) between the same words, on the source's timing: one for one, or up to three for
+                  up to three that share the time (SGLyricsCleanLines). Nothing else of the source changes, and a word that Spotify's
+                  text leaves out stays. The source is turned down only when that cannot be done: a strong word in a run of more than
+                  three words, or in one over a line's end where the two have not as many words, under 0.4 of the runs of three words shared (the share by which two songs are
+                  one), or lines more than 1 s from Spotify's. One strong or starred word in Spotify's text turns all of this off for the song, as
+                  its mark is then taken as wrong. The source's own result keeps its words beside the swapped ones (`clean`), for a
+                  pick. The order's file gets the swapped ones, so they are there offline; Fetch Lyrics Again asks the source anew.
+                  On such a track stars are filled from Spotify's words alone. KuGou's, QQ Music's and NetEase's
                   answers lose the lines nobody sings (LyricsCredits.m): "Title - Artist", roles ("作词：…", "Produced by: …") and a rights
                   notice at the start, roles at the end, as an unbroken run only. "和声：…" can name who sings the line, so it counts only
                   beside another credit. Files saved before are cut the first time they are read (SGLyricsCacheCutLines).

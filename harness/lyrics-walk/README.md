@@ -80,7 +80,10 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - page text from another source than the lines gets the same words;
   - a pick and Automatic each have their own words, and a pick made while words are looked for ends the look;
 - a source with another song's words: turned down when Spotify's are known, also after they were shown or saved, never
-  when picked, and by two agreeing sources where Spotify has none. Two that agree also outweigh Spotify's words.
+  when picked, and by two agreeing sources where Spotify has none. Two that agree also outweigh Spotify's words;
+- the explicit version's words for a track that is not explicit: swapped for Spotify's in the lines, the page's text and the saved
+  file, also after they were shown or saved, with no source asked; turned down when they cannot be. An explicit track, one with an
+  unknown or wrong mark and a pick keep the source's words, and no star is filled with a strong word.
 
 `./build.sh` prints `lyrics-walk: all checks passed`, or `FAILED line N` with the check that failed. Run it
 outside the Claude Code sandbox: the sandbox blocks the atomic file writes the saved lyrics use, and the

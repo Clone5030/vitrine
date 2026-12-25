@@ -2221,6 +2221,7 @@ const char *const SGLanguage_nl[] = {
     "Word timing, censored", "Woordtiming, gecensureerd",
     "Mostly line timing, some word timing or untimed", "Meestal regeltiming, soms woordtiming of zonder timing",
     "Another song's words", "Tekst van een ander nummer",
+    "Explicit version's words", "Tekst van de expliciete versie",
     "Word, line or no timing, your own key", "Woordtiming, regeltiming of geen timing, je eigen sleutel",
     "Line timing, Chinese catalog", "Regeltiming, Chinese catalogus",
     "Word timing, Chinese catalog", "Woordtiming, Chinese catalogus",

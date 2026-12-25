@@ -132,6 +132,11 @@ int main(int argc, const char *argv[]) {
         CHECK(translated[1] == lines[1] && !translated[1].translation);  // no match: the same line
         CHECK([translated[2].translation isEqualToString:@"Nothing"]);   // a translation of its own stays
         CHECK(!SGMusixmatchTranslatedLines(lines, @{@"nothing here": @"x"}));
+        // A line that had a word changed is found by the text its source gave.
+        SGKaraokeLine *changed = SGKaraokeEstimatedLines(@[@0, @2000], @[@"Où est le chat ?", @"Yeah"])[0];
+        CHECK(!SGMusixmatchTranslatedLines(@[changed], byLine));
+        changed.givenText = @"Où est l'amour ?";
+        CHECK([SGMusixmatchTranslatedLines(@[changed], byLine)[0].translation isEqualToString:@"Where is love?"]);
 
         // The saved ones are used with no request; asked for otherwise, and saved when the answer is about the track.
         [NSURLProtocol registerClass:SGFakeMusixmatch.class];

@@ -443,6 +443,34 @@ void SGLyricsCacheCutLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, N
     }));
 }
 
+void SGLyricsCacheSaveClean(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result) {
+    NSURL *file = fileFor(trackID);
+    if (!file) return;
+    NSArray<NSString *> *given = textsOf(lines), *texts = result.texts;
+    NSArray<SGKaraokeLine *> *clean = result.karaokeLines;
+    NSArray<NSNumber *> *starts = result.starts;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        NSDictionary *saved = plistIn(file);
+        if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) return;
+        NSMutableDictionary *plist = [saved mutableCopy];
+        // The file's own translations, which the lines read can have been shown without.
+        NSMutableArray<NSDictionary *> *into = [NSMutableArray array];
+        [SGKaraokeLinesPlist(clean) enumerateObjectsUsingBlock:^(NSDictionary *line, NSUInteger i, BOOL *stop) {
+            NSMutableDictionary *kept = [line mutableCopy];
+            kept[@"tr"] = saved[@"lines"][i][@"tr"];
+            kept[@"tm"] = saved[@"lines"][i][@"tm"];
+            [into addObject:kept];
+        }];
+        plist[@"lines"] = into;
+        if (starts.count && starts.count == texts.count) {
+            plist[@"starts"] = starts;
+            plist[@"texts"] = texts;
+        }
+        [plist removeObjectsForKeys:@[@"fullLines", @"fullTexts", @"starsAskAgain", @"starsMatcher"]];
+        rewritePlist(plist, file);
+    }));
+}
+
 void SGLyricsCacheDelete(NSString *trackID) {
     NSURL *url = trackID ? fileFor(trackID) : folder();
     if (!url) return;

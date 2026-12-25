@@ -215,15 +215,19 @@ static SGWordSheet *sheetOfTexts(NSArray<NSString *> *texts, NSArray<NSNumber *>
     return sheet;
 }
 
-static SGWordSheet *sheetOf(NSArray<SGKaraokeLine *> *lines, BOOL single, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
-    NSMutableArray<NSString *> *texts = [NSMutableArray array];
-    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+static void rowsOf(NSArray<SGKaraokeLine *> *lines, NSMutableArray<NSString *> *texts, NSMutableArray<NSNumber *> *starts) {
     for (SGKaraokeLine *line in lines) {
         for (SGKaraokeLine *row in line.backing ? @[line, line.backing] : @[line]) {
             [texts addObject:SGKaraokeLineText(row)];
             [starts addObject:line.timing != SGKaraokeTimingNone ? @(row.start) : @-1];
         }
     }
+}
+
+static SGWordSheet *sheetOf(NSArray<SGKaraokeLine *> *lines, BOOL single, NSMutableDictionary<NSString *, NSNumber *> *numbers) {
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    rowsOf(lines, texts, starts);
     return sheetOfTexts(texts, starts, single, numbers);
 }
 
@@ -506,6 +510,9 @@ static const double kOneSong = 0.4;
 static const NSUInteger kLeastRuns = 40, kLeastShared = 12;
 static const double kSameLanguage = 0.15;
 
+// Of the shorter song's words, the part that has to be the same in the other. Below it the two are not one text.
+static const double kLeastSame = 0.5;
+
 typedef NS_ENUM(NSInteger, SGScript) { SGScriptWords, SGScriptCyrillic, SGScriptHan, SGScriptKana, SGScriptHangul, SGScriptOther, SGScriptCount };
 
 static SGScript scriptOf(unichar c) {
@@ -595,8 +602,33 @@ static NSSet<NSString *> *consonantsIn(NSArray<NSString *> *texts) {
     return runs;
 }
 
+// Strong words a clean version replaces, as a word stands folded: whole words, and beginnings no other word has. English only.
+// "shit" is no beginning, as romanised Japanese has words that start with it.
+static BOOL isStrong(NSString *word) {
+    static NSSet<NSString *> *whole;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        whole = [NSSet setWithArray:[@"ass asses asshole assholes badass badasses dumbass dumbasses jackass bullshit shit shits shitty shitting shittin shithead "
+                                     @"shitload dick dicks cock cocks pussy pussies cunt cunts hoe hoes whore whores slut sluts weed cocaine goddamn fck fckin fcking "
+                                     @"mf mfs mofo mofos muthafucka muthafuckas muthafuckin mothafucka mothafuckas mothafuckin muhfucka muhfuckas" componentsSeparatedByString:@" "]];
+    });
+    if ([whole containsObject:word]) return YES;
+    for (NSString *beginning in @[@"fuck", @"motherfuck", @"bitch", @"nigga", @"nigger"]) if ([word hasPrefix:beginning]) return YES;
+    return NO;
+}
+
+// f--k. It is none of the forms the filling knows, but says that the words are censored.
+static BOOL dashesInWord(NSArray<NSString *> *texts) {
+    for (NSString *text in texts) {
+        if ([text rangeOfString:@"\\b[a-z][-\u2013\u2014]{2,}[a-z]" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+    }
+    return NO;
+}
+
 @implementation SGLyricsWordSets {
     @package
+    NSArray<NSString *> *_texts;
+    BOOL _strong;
     NSMutableSet<NSString *> *_words, *_runs;
     NSSet<NSString *> *_consonants;
     NSString *_language;
@@ -608,12 +640,21 @@ static NSSet<NSString *> *consonantsIn(NSArray<NSString *> *texts) {
     sets->_words = [NSMutableSet set];
     sets->_runs = [NSMutableSet set];
     sets->_script = wordsIn(texts, sets->_words, sets->_runs);
+    for (NSString *word in sets->_words) sets->_strong |= isStrong(word);
+    sets->_strong |= SGLyricsMaskedWords(texts) > 0 || dashesInWord(texts);
+    sets->_texts = [texts copy];
     if (sets->_script == SGScriptWords) sets->_consonants = consonantsIn(texts);
     NSString *language = [NLLanguageRecognizer dominantLanguageForString:[texts componentsJoinedByString:@"\n"]];
     sets->_language = [language hasPrefix:@"zh"] ? @"zh" : language;
     return sets;
 }
 @end
+
+NSUInteger SGLyricsStrongWords(NSArray<NSString *> *texts) {
+    NSUInteger strong = 0;
+    for (NSArray<NSString *> *letters in sheetOfTexts(texts, nil, NO, [NSMutableDictionary dictionary]).letters) strong += isStrong([letters componentsJoinedByString:@""]);
+    return strong;
+}
 
 BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b) {
     if (!a || !b || a->_script != b->_script || !a->_language || ![a->_language isEqualToString:b->_language]) return NO;
@@ -635,8 +676,6 @@ BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b) {
 // Measured on 2026-12-25 for Musixmatch's words on NetEase's times. A run of up to three words that differ, as many in both,
 // between two words that are the same, takes the other source's; longer runs and runs of another length did more harm.
 static const NSUInteger kLongestRun = 3;
-// Of the shorter song's words, the part that has to be the same in the other. Below it the two are not one text.
-static const double kLeastSame = 0.5;
 
 // `theirs` in the case our line would write it in: capitals in a line of capitals, and a line's first word as ours was. Their
 // capital at the start of a line that is not one here goes, but for I and I'm.
@@ -651,21 +690,11 @@ static NSString *cased(NSString *theirs, BOOL theyLead, BOOL theyShout, NSString
     return [theirs stringByReplacingCharactersInRange:first withString:capital ? letters.firstObject.uppercaseString : letters.firstObject.lowercaseString];
 }
 
-NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words) {
-    if (SGKaraokeLinesTiming(timed) != SGKaraokeTimingWords) return nil;
-    NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
-    SGWordSheet *a = sheetOf(timed, YES, numbers), *b = sheetOf(words, YES, numbers);
-    NSData *found = opposites(a, b);
-    if (!found) return nil;
-    const int32_t *opposite = found.bytes;
+// Hands on each run of words of `a` that differs from the run of `b` at its place, between two words that are the same in both or an
+// end of the song. `b`'s can be empty. The number of words that are the same.
+static NSUInteger eachOtherRun(SGWordSheet *a, SGWordSheet *b, const int32_t *opposite, void (NS_NOESCAPE ^run)(NSRange ours, NSRange theirs)) {
     const SGToken *of = a.words, *from = b.words;
     NSUInteger n = a.count, m = b.count, same = 0;
-    // The other source can write Chinese in traditional letters where ours is simplified.
-    NSString *(^simplified)(NSString *) = ^(NSString *text) { return [text stringByApplyingTransform:@"Hant-Hans" reverse:NO] ?: text; };
-    NSString *whole = [a.rows componentsJoinedByString:@"\n"];
-    BOOL kana = [whole rangeOfString:@"[\u3040-\u30FF]" options:NSRegularExpressionSearch].location != NSNotFound;
-    BOOL simplify = !kana && [simplified(whole) isEqualToString:whole];
-    NSMutableDictionary<NSNumber *, NSMutableDictionary<NSNumber *, NSString *> *> *letters = [NSMutableDictionary dictionary];
     NSUInteger i = 0, j = 0;   // where the run that is open begins in each
     for (NSUInteger x = 0; x <= n; x++) {
         NSUInteger y = m;
@@ -675,12 +704,35 @@ NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, N
             if (of[x].word != from[y].word || of[x].masked || from[y].masked) continue;
             same++;
         }
-        BOOL takes = x > i && x - i == y - j && x - i <= kLongestRun && of[i].row == of[x - 1].row;
-        for (NSUInteger k = 0; takes && k < x - i; k++) takes = !of[i + k].masked && !from[j + k].masked;
-        for (NSUInteger k = 0; takes && k < x - i; k++) {
+        if (x > i) run(NSMakeRange(i, x - i), NSMakeRange(j, y - j));
+        i = x + 1;
+        j = y + 1;
+    }
+    return same;
+}
+
+NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words) {
+    if (SGKaraokeLinesTiming(timed) != SGKaraokeTimingWords) return nil;
+    NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
+    SGWordSheet *a = sheetOf(timed, YES, numbers), *b = sheetOf(words, YES, numbers);
+    NSData *found = opposites(a, b);
+    if (!found) return nil;
+    const int32_t *opposite = found.bytes;
+    const SGToken *of = a.words, *from = b.words;
+    // The other source can write Chinese in traditional letters where ours is simplified.
+    NSString *(^simplified)(NSString *) = ^(NSString *text) { return [text stringByApplyingTransform:@"Hant-Hans" reverse:NO] ?: text; };
+    NSString *whole = [a.rows componentsJoinedByString:@"\n"];
+    BOOL kana = [whole rangeOfString:@"[\u3040-\u30FF]" options:NSRegularExpressionSearch].location != NSNotFound;
+    BOOL simplify = !kana && [simplified(whole) isEqualToString:whole];
+    NSMutableDictionary<NSNumber *, NSMutableDictionary<NSNumber *, NSString *> *> *letters = [NSMutableDictionary dictionary];
+    NSUInteger same = eachOtherRun(a, b, opposite, ^(NSRange run, NSRange other) {
+        NSUInteger i = run.location, j = other.location, count = run.length;
+        BOOL takes = count == other.length && count <= kLongestRun && of[i].row == of[i + count - 1].row;
+        for (NSUInteger k = 0; takes && k < count; k++) takes = !of[i + k].masked && !from[j + k].masked;
+        for (NSUInteger k = 0; takes && k < count; k++) {
             SGToken ours = of[i + k], theirs = from[j + k];
-            NSString *mine = a.rows[ours.row], *other = b.rows[theirs.row];
-            NSString *said = cased([other substringWithRange:theirs.range], theirs.leads, shouts(other), [mine substringWithRange:ours.range], ours.leads, shouts(mine));
+            NSString *mine = a.rows[ours.row], *row = b.rows[theirs.row];
+            NSString *said = cased([row substringWithRange:theirs.range], theirs.leads, shouts(row), [mine substringWithRange:ours.range], ours.leads, shouts(mine));
             if (simplify) said = simplified(said);
             // Shared out along our word's letters, so each timed piece of it keeps a part, and written over the row as the
             // letters of a starred word are.
@@ -693,10 +745,8 @@ NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, N
                 into[@(ours.range.location + at)] = [[spelled subarrayWithRange:NSMakeRange(first, last - first)] componentsJoinedByString:@""];
             }
         }
-        i = x + 1;
-        j = y + 1;
-    }
-    if (same < kLeastSame * MIN(n, m)) return nil;
+    });
+    if (same < kLeastSame * MIN(a.count, b.count)) return nil;
     NSMutableArray<SGKaraokeLine *> *joined = [NSMutableArray arrayWithCapacity:timed.count];
     NSUInteger row = 0;   // a line's backing vocals have the row after its own, and stay as they are
     for (SGKaraokeLine *line in timed) {
@@ -707,4 +757,253 @@ NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, N
         [joined addObject:full];
     }
     return joined;
+}
+
+#pragma mark - Spotify's words for strong ones
+
+// Spotify's words for some of a row.
+@interface SGWordSwap : NSObject
+@property (nonatomic) NSRange range;   // in the row's text
+@property (nonatomic, copy) NSArray<NSString *> *words;
+@end
+
+@implementation SGWordSwap
+@end
+
+// A longer run that differs is another verse, and says nothing of the version. One in between cannot be swapped.
+static const NSUInteger kLongestReplaced = 4;
+// The lines of an explicit version cut otherwise than the clean one start this far from Spotify's.
+static const NSInteger kOffMs = 1000;
+static const NSUInteger kLeastLines = 6;
+
+// Whether the lines that begin with the same word in both are away from Spotify's, in the first, the middle or the last third of them:
+// all along, from a cut on, or more and more.
+static BOOL isOff(SGWordSheet *a, NSArray<NSNumber *> *starts, SGWordSheet *b, NSArray<NSNumber *> *spotify, const int32_t *opposite) {
+    if (!spotify.count) return NO;
+    const SGToken *of = a.words, *from = b.words;
+    NSMutableArray<NSNumber *> *away = [NSMutableArray array];
+    for (NSUInteger x = 0; x < a.count; x++) {
+        if (!of[x].leads || opposite[x] < 0) continue;
+        SGToken theirs = from[opposite[x]];
+        if (!theirs.leads || theirs.word != of[x].word || starts[of[x].row].integerValue < 0) continue;
+        [away addObject:@(starts[of[x].row].integerValue - spotify[theirs.row].integerValue)];
+    }
+    if (away.count < kLeastLines) return NO;
+    for (NSUInteger third = 0; third < 3; third++) {
+        NSUInteger first = third * away.count / 3, end = (third + 1) * away.count / 3;
+        NSArray<NSNumber *> *part = [[away subarrayWithRange:NSMakeRange(first, end - first)] sortedArrayUsingSelector:@selector(compare:)];
+        if (labs((long)part[part.count / 2].integerValue) > kOffMs) return YES;
+    }
+    return NO;
+}
+
+// The swaps for the rows of `a`, by the row's number, in order. A run with a strong word takes Spotify's, up to three words on either
+// side, when the words around it are the same and one more close by is, as for a starred word (samePlace). What Spotify leaves out
+// stays. A starred word that Spotify's fits is left to the filling (LyricsWords.m), any other counts as strong but turns nothing
+// down. As many words for as many can go over a line's end, each into its own row, but for the rows with no strong one.
+//
+// `backed`: the rows of `a` whose line has a backing vocal, which `a` leaves out; nil when the rows are backing vocals too, and a run
+// then stays in its row. `doubt`: a strong word has no place, or more words end a row of `backed`, which can be its backing vocal.
+// `laid`: opposites(), when the two are one text. Without `of` the two need not be. `unfit`: it is the explicit version, and a strong word has no such place, the two have too little in common, or `starts`, the
+// rows' when they are timed, are not Spotify's.
+static NSDictionary<NSNumber *, NSArray<SGWordSwap *> *> *swapsFor(SGWordSheet *a, NSArray<NSNumber *> *starts, SGWordSheet *b, SGLyricsWordSets *of,
+                                                                  SGLyricsWordSets *spotify, NSIndexSet *backed, BOOL *unfit, BOOL *doubt, NSData **laid) {
+    NSData *found = opposites(a, b);
+    if (!found) return nil;
+    const int32_t *opposite = found.bytes;
+    const SGToken *ours = a.words, *theirs = b.words;
+    NSInteger n = (NSInteger)a.count, m = (NSInteger)b.count;
+    BOOL (^agree)(NSInteger, NSInteger) = ^BOOL(NSInteger x, NSInteger y) {
+        return x >= 0 && x < n && y >= 0 && y < m && opposite[x] == y && ours[x].word == theirs[y].word;
+    };
+    NSMutableDictionary<NSNumber *, NSMutableArray<SGWordSwap *> *> *rows = [NSMutableDictionary dictionary];
+    __block BOOL explicit = NO, placeless = NO, grows = NO;
+    NSUInteger same = eachOtherRun(a, b, opposite, ^(NSRange run, NSRange other) {
+        BOOL strong = NO, starred = NO;
+        NSMutableString *mine = [NSMutableString string], *said = [NSMutableString string];
+        for (NSUInteger k = run.location; k < NSMaxRange(run); k++) {
+            NSString *word = [a.letters[k] componentsJoinedByString:@""];
+            [mine appendString:word];
+            strong |= !ours[k].masked && isStrong(word);
+            starred |= ours[k].masked && opposite[k] < 0;
+        }
+        for (NSUInteger k = other.location; k < NSMaxRange(other); k++) [said appendString:[b.letters[k] componentsJoinedByString:@""]];
+        // One word written as two is the same.
+        if (!(strong || starred) || !other.length || [mine isEqualToString:said]) return;
+        NSInteger i = (NSInteger)run.location, j = (NSInteger)other.location, x = (NSInteger)NSMaxRange(run), y = (NSInteger)NSMaxRange(other);
+        BOOL place = (agree(i - 2, j - 2) || agree(i - 3, j - 3) || agree(x + 1, y + 1) || agree(x + 2, y + 2))
+            && run.length <= kLongestReplaced && other.length <= kLongestReplaced;
+        explicit |= strong && place;
+        SGToken first = ours[i], last = ours[x - 1];
+        BOOL each = run.length == other.length, across = first.row != last.row;
+        if (!place || run.length > kLongestRun || other.length > kLongestRun || (across && !(each && backed))) {
+            placeless |= strong;
+            return;
+        }
+        grows |= other.length > run.length && [backed containsIndex:first.row] && (x == n || ours[x].row != first.row);
+        NSMutableIndexSet *wanting = [NSMutableIndexSet indexSet];
+        for (NSUInteger k = run.location; k < NSMaxRange(run); k++) {
+            if (ours[k].masked ? opposite[k] < 0 : isStrong([a.letters[k] componentsJoinedByString:@""])) [wanting addIndex:ours[k].row];
+        }
+        NSMutableArray<NSString *> *words = [NSMutableArray array];
+        for (NSUInteger k = 0; k < other.length; k++) {
+            SGToken their = theirs[(NSUInteger)j + k], our = each ? ours[(NSUInteger)i + k] : first;
+            NSString *row = a.rows[our.row], *theirRow = b.rows[their.row], *was = [row substringWithRange:our.range];
+            if (isStar([was substringToIndex:1])) was = @"A";   // nothing to tell its case by but its place
+            [words addObject:cased([theirRow substringWithRange:their.range], their.leads, shouts(theirRow), was, our.leads && (each || !k), shouts(row))];
+        }
+        for (NSUInteger k = 0; k < (each ? run.length : 1); k++) {
+            NSNumber *row = @(ours[(NSUInteger)i + k].row);
+            if (![wanting containsIndex:row.unsignedIntegerValue]) continue;
+            NSMutableArray<SGWordSwap *> *swaps = rows[row] ?: (rows[row] = [NSMutableArray array]);
+            SGWordSwap *swap = [SGWordSwap new];
+            swap.range = each ? ours[(NSUInteger)i + k].range : NSMakeRange(first.range.location, NSMaxRange(last.range) - first.range.location);
+            swap.words = each ? @[words[k]] : words;
+            [swaps addObject:swap];
+        }
+    });
+    if (!of) return rows;
+    if (same < kLeastSame * MIN(n, m)) return nil;
+    if (laid) *laid = found;
+    if (doubt) *doubt = placeless || grows;
+    BOOL apart = sharedBy(of->_runs, spotify->_runs) < kOneSong * MIN(of->_runs.count, spotify->_runs.count);
+    *unfit = explicit && (placeless || apart || isOff(a, starts, b, spotify.starts, opposite));
+    return *unfit || !rows.count ? nil : rows;
+}
+
+// The line with the swaps made: one word for one takes its time, and others share the time of those they replace by their letters.
+// The rest of the line, and its start and end, stay. nil when a timed word holds a part of what goes and a word that stays.
+static SGKaraokeLine *swappedLine(SGKaraokeLine *line, NSArray<SGWordSwap *> *swaps) {
+    NSMutableArray<SGKaraokeWord *> *words = [line.words mutableCopy];
+    NSMutableArray<NSNumber *> *at = [NSMutableArray arrayWithCapacity:words.count];   // each word's place in the line's text
+    NSUInteger offset = 0;
+    for (SGKaraokeWord *word in words) {
+        if (offset && !word.joined) offset++;
+        [at addObject:@(offset)];
+        offset += word.text.length;
+    }
+    // From the last one, so the places before it hold.
+    for (SGWordSwap *swap in swaps.reverseObjectEnumerator) {
+        NSUInteger first = NSNotFound, last = 0, end = NSMaxRange(swap.range);
+        for (NSUInteger w = 0; w < words.count; w++) {
+            NSUInteger start = at[w].unsignedIntegerValue;
+            if (start >= end || start + words[w].text.length <= swap.range.location) continue;
+            first = MIN(first, w);
+            last = w;
+        }
+        if (first == NSNotFound) return nil;
+        SGKaraokeWord *from = words[first], *to = words[last];
+        NSString *before = [from.text substringToIndex:swap.range.location - at[first].unsignedIntegerValue];
+        NSString *after = [to.text substringFromIndex:end - at[last].unsignedIntegerValue];
+        if (swap.words.count > 1 && [[before stringByAppendingString:after] rangeOfCharacterFromSet:lettersAndDigits()].location != NSNotFound) return nil;
+        NSUInteger letters = 0, sung = 0;
+        for (NSString *word in swap.words) letters += word.length;
+        NSMutableArray<SGKaraokeWord *> *into = [NSMutableArray array];
+        NSMutableArray<NSNumber *> *places = [NSMutableArray array];
+        for (NSString *text in swap.words) {
+            SGKaraokeWord *word = [SGKaraokeWord new];
+            BOOL leads = !into.count, ends = into.count + 1 == swap.words.count;
+            word.text = [NSString stringWithFormat:@"%@%@%@", leads ? before : @"", text, ends ? after : @""];
+            word.joined = leads && from.joined;
+            word.start = from.start + (to.end - from.start) * (NSInteger)sung / (NSInteger)letters;
+            sung += text.length;
+            word.end = from.start + (to.end - from.start) * (NSInteger)sung / (NSInteger)letters;
+            [into addObject:word];
+            [places addObject:leads ? at[first] : @(swap.range.location)];
+        }
+        [words replaceObjectsInRange:NSMakeRange(first, last - first + 1) withObjectsFromArray:into];
+        [at replaceObjectsInRange:NSMakeRange(first, last - first + 1) withObjectsFromArray:places];
+    }
+    SGKaraokeLine *copy = [line copy];
+    copy.words = words;
+    copy.givenText = line.givenText ?: SGKaraokeLineText(line);
+    return copy;
+}
+
+NSArray<SGKaraokeLine *> *SGLyricsCleanLines(NSArray<SGKaraokeLine *> *lines, SGLyricsWordSets *of, SGLyricsWordSets *spotify, BOOL *unfit) {
+    *unfit = NO;
+    // The lines are laid first and the backing vocals beside what is left of Spotify's words, which can leave them out. Else one that
+    // sings a line's end again could take its place.
+    NSMutableArray<NSString *> *texts = [NSMutableArray array], *backing = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    NSMutableIndexSet *backed = [NSMutableIndexSet indexSet];
+    for (SGKaraokeLine *line in lines) {
+        if (line.backing) {
+            [backed addIndex:texts.count];
+            [backing addObject:SGKaraokeLineText(line.backing)];
+        }
+        [texts addObject:SGKaraokeLineText(line)];
+        [starts addObject:line.timing != SGKaraokeTimingNone ? @(line.start) : @-1];
+    }
+    // Laid out without the times, which are what is to be told: a chorus that lands on another turn is off by it.
+    NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
+    SGWordSheet *theirs = sheetOfTexts(spotify.texts, nil, NO, numbers);
+    BOOL doubt = NO;
+    NSData *laid = nil;
+    NSDictionary<NSNumber *, NSArray<SGWordSwap *> *> *swaps = swapsFor(sheetOfTexts(texts, nil, NO, numbers), starts, theirs, of, spotify, backed, unfit, &doubt, &laid), *behind = nil;
+    if (backing.count && doubt) {
+        // Spotify can have the backing vocals in the line: they are laid where they are sung.
+        NSMutableArray<NSString *> *sung = [NSMutableArray array];
+        NSMutableArray<NSNumber *> *from = [NSMutableArray array];
+        rowsOf(lines, sung, from);
+        BOOL not = NO;
+        NSDictionary<NSNumber *, NSArray<SGWordSwap *> *> *inside = swapsFor(sheetOfTexts(sung, nil, NO, numbers), from, theirs, of, spotify, nil, &not, NULL, NULL);
+        if (inside && !not) {
+            NSMutableDictionary<NSNumber *, NSArray<SGWordSwap *> *> *own = [NSMutableDictionary dictionary], *others = [NSMutableDictionary dictionary];
+            NSUInteger row = 0, back = 0;
+            for (NSUInteger i = 0; i < lines.count; i++) {
+                own[@(i)] = inside[@(row++)];
+                if (lines[i].backing) others[@(back++)] = inside[@(row++)];
+            }
+            *unfit = NO;
+            swaps = own;
+            behind = others;
+        }
+    }
+    if (*unfit) return nil;
+    if (backing.count && laid && !behind) {
+        NSMutableIndexSet *taken = [NSMutableIndexSet indexSet];
+        const int32_t *opposite = laid.bytes;
+        for (NSUInteger x = 0; x < laid.length / sizeof(int32_t); x++) if (opposite[x] >= 0) [taken addIndex:(NSUInteger)opposite[x]];
+        SGWordSheet *left = [SGWordSheet new];
+        [left.rows addObjectsFromArray:theirs.rows];
+        for (NSUInteger y = 0; y < theirs.count; y++) {
+            if ([taken containsIndex:y]) continue;
+            [left.tokens appendBytes:&theirs.words[y] length:sizeof(SGToken)];
+            [left.letters addObject:theirs.letters[y]];
+        }
+        BOOL not = NO;   // no backing vocal turns the lines down
+        behind = swapsFor(sheetOfTexts(backing, nil, NO, numbers), nil, left, nil, spotify, nil, &not, NULL, NULL);
+    }
+    if (!swaps.count && !behind.count) return nil;
+    NSMutableArray<SGKaraokeLine *> *clean = [NSMutableArray arrayWithCapacity:lines.count];
+    NSUInteger row = 0, back = 0;
+    for (SGKaraokeLine *line in lines) {
+        NSArray<SGWordSwap *> *own = swaps[@(row++)], *others = line.backing ? behind[@(back++)] : nil;
+        SGKaraokeLine *copy = own ? swappedLine(line, own) : others ? [line copy] : line;
+        if (copy && others) copy.backing = swappedLine(line.backing, others);
+        if (!copy || (others && !copy.backing)) {
+            *unfit = YES;
+            return nil;
+        }
+        [clean addObject:copy];
+    }
+    return clean;
+}
+
+NSArray<NSString *> *SGLyricsCleanTexts(NSArray<NSString *> *texts, SGLyricsWordSets *of, SGLyricsWordSets *spotify, BOOL *unfit) {
+    *unfit = NO;
+    NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
+    SGWordSheet *ours = sheetOfTexts(texts, nil, NO, numbers), *theirs = sheetOfTexts(spotify.texts, nil, NO, numbers);
+    NSMutableArray<NSNumber *> *untimed = [NSMutableArray array];
+    for (NSUInteger i = 0; i < texts.count; i++) [untimed addObject:@-1];
+    NSDictionary<NSNumber *, NSArray<SGWordSwap *> *> *swaps = swapsFor(ours, untimed, theirs, of, spotify, NSIndexSet.indexSet, unfit, NULL, NULL);
+    if (!swaps) return nil;
+    NSMutableArray<NSString *> *clean = [texts mutableCopy];
+    [swaps enumerateKeysAndObjectsUsingBlock:^(NSNumber *row, NSArray<SGWordSwap *> *own, BOOL *stop) {
+        NSMutableString *text = [texts[row.unsignedIntegerValue] mutableCopy];
+        for (SGWordSwap *swap in own.reverseObjectEnumerator) [text replaceCharactersInRange:swap.range withString:[swap.words componentsJoinedByString:@" "]];
+        clean[row.unsignedIntegerValue] = text;
+    }];
+    return clean;
 }

@@ -540,6 +540,136 @@ static void checkJoined(void) {
     CHECK([textsOf(SGLyricsJoinedLines(wordTimed(SGMadeUpSong()), timed(SGMadeUpSong()))) isEqualToArray:SGMadeUpSong()]);
 }
 
+// The strong words of an explicit version swapped for Spotify's, and what is not swapped.
+static void checkExplicit(void) {
+    SGLyricsWordSets *(^sets)(NSArray<NSString *> *) = ^(NSArray<NSString *> *texts) {
+        SGLyricsWordSets *made = [SGLyricsWordSets setsOf:texts];
+        NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+        for (NSUInteger i = 0; i < texts.count; i++) [starts addObject:@(wordTimed(texts)[i].start)];
+        made.starts = starts;
+        return made;
+    };
+    __block BOOL unfit = NO;
+    NSArray<SGKaraokeLine *> *(^swapped)(NSArray<SGKaraokeLine *> *, NSArray<NSString *> *) = ^(NSArray<SGKaraokeLine *> *lines, NSArray<NSString *> *spotify) {
+        return SGLyricsCleanLines(lines, [SGLyricsWordSets setsOf:textsOf(lines)], sets(spotify), &unfit);
+    };
+    NSArray<NSString *> *song = SGMadeUpSong(), *explicit = SGMadeUpExplicitSong();
+    NSArray<NSString *> *(^with)(NSArray<NSString *> *, NSUInteger, NSString *) = ^(NSArray<NSString *> *of, NSUInteger row, NSString *line) {
+        NSMutableArray<NSString *> *other = [of mutableCopy];
+        other[row] = line;
+        return other;
+    };
+
+    // Every place gets Spotify's words; the one word that Spotify leaves out stays.
+    NSArray<SGKaraokeLine *> *own = wordTimed(explicit), *clean = swapped(own, song);
+    CHECK(!unfit && [textsOf(clean) isEqualToArray:with(song, 7, explicit[7])]);
+    CHECK([textsOf(own) isEqualToArray:explicit]);
+    for (NSUInteger i = 0; i < own.count; i++) {
+        CHECK(clean[i].start == own[i].start && clean[i].end == own[i].end && clean[i].timing == SGKaraokeTimingWords);
+        CHECK((clean[i] == own[i]) == [explicit[i] isEqualToString:clean[i].givenText ? @"" : explicit[i]]);
+        if (clean[i] != own[i]) CHECK([clean[i].givenText isEqualToString:explicit[i]]);
+    }
+    // One for one takes the time of the word, and every other word keeps its own: the end of a line, its start.
+    for (NSNumber *row in @[@1, @3, @6]) {
+        NSArray<SGKaraokeWord *> *now = clean[row.unsignedIntegerValue].words, *was = own[row.unsignedIntegerValue].words;
+        CHECK(now.count == was.count);
+        for (NSUInteger w = 0; w < now.count; w++) CHECK(now[w].start == was[w].start && now[w].end == was[w].end);
+    }
+    // Two for one ("this shit"), one for two ("bitch"): the time of what goes, by the letters, and the others' as they were.
+    NSArray<SGKaraokeWord *> *now = clean[4].words, *was = own[4].words;
+    CHECK(now.count + 1 == was.count && [now[2].text isEqualToString:@"me"] && now[2].start == was[2].start && now[2].end == was[3].end);
+    for (NSUInteger w = 3; w < now.count; w++) CHECK(now[w].start == was[w + 1].start && now[w].end == was[w + 1].end);
+    now = clean[8].words;
+    was = own[8].words;
+    NSInteger length = was[1].end - was[1].start;
+    CHECK(now.count == was.count + 1 && now[1].start == was[1].start && now[1].end == was[1].start + length * 6 / 13 && now[2].start == now[1].end && now[2].end == was[1].end);
+    for (NSUInteger w = 3; w < now.count; w++) CHECK(now[w].start == was[w - 1].start && now[w].end == was[w - 1].end);
+
+    // A page's text the same way.
+    CHECK([SGLyricsCleanTexts(explicit, sets(explicit), sets(song), &unfit) isEqualToArray:with(song, 7, explicit[7])] && !unfit);
+    // Nothing to swap: the same words, a word that only looks strong, and one in Japanese.
+    CHECK(!swapped(wordTimed(song), song) && !unfit);
+    CHECK(!swapped(wordTimed(with(song, 6, @"I know the baker has a shita he only rings for you")), song) && !unfit);
+    CHECK(!swapped(wordTimed(with(song, 6, @"I know the baker has a cocktail he only rings for you")), song) && !unfit);
+    // The punctuation, a translation, a pronunciation and the backing vocals stay; those have their words swapped too.
+    own = wordTimed(with(song, 6, @"I know the baker has a weed, he only rings for you"));
+    own[6].translation = @"t";
+    own[6].pronunciation = own[0];
+    own[5].backing = wordTimed(@[@"the shit in the lamp"])[0];
+    NSArray<NSString *> *spotify = with(song, 5, @"There is a ladder in the shed that no one talks about the ship in the lamp");
+    clean = swapped(own, spotify);
+    CHECK([SGKaraokeLineText(clean[6]) isEqualToString:@"I know the baker has a bell, he only rings for you"]);
+    CHECK([clean[6].translation isEqualToString:@"t"] && clean[6].pronunciation == own[0]);
+    CHECK([SGKaraokeLineText(clean[5].backing) isEqualToString:@"the ship in the lamp"] && [SGKaraokeLineText(own[5].backing) isEqualToString:@"the shit in the lamp"] && clean[5].words == own[5].words);
+    // Sung twice, both are swapped.
+    NSArray<NSString *> *twice = [explicit arrayByAddingObject:explicit[6]];
+    clean = swapped(wordTimed(twice), [song arrayByAddingObject:song[6]]);
+    CHECK([SGKaraokeLineText(clean[6]) isEqualToString:song[6]] && [SGKaraokeLineText(clean[10]) isEqualToString:song[6]]);
+    // A word in timed pieces is one; a compound timed as one keeps its other half. A part of it for two words cannot be done.
+    own = wordTimed(explicit);
+    NSMutableArray<SGKaraokeWord *> *pieces = [own[6].words mutableCopy];
+    SGKaraokeWord *we = [SGKaraokeWord new], *ed = [SGKaraokeWord new];
+    we.text = @"we", ed.text = @"ed", ed.joined = YES;
+    we.start = pieces[6].start, we.end = ed.start = pieces[6].start + 10, ed.end = pieces[6].end;
+    [pieces replaceObjectsInRange:NSMakeRange(6, 1) withObjectsFromArray:@[we, ed]];
+    own[6].words = pieces;
+    now = swapped(own, song)[6].words;
+    CHECK([now[6].text isEqualToString:@"bell"] && now[6].start == we.start && now[6].end == ed.end && now.count + 1 == pieces.count);
+    CHECK([SGKaraokeLineText(swapped(wordTimed(with(song, 6, @"I know the baker has-weed he only rings for you")), with(song, 6, @"I know the baker has-bell he only rings for you"))[6]) isEqualToString:@"I know the baker has-bell he only rings for you"]);
+    CHECK(!swapped(wordTimed(with(song, 6, @"I know the baker has-weed he only rings for you")), with(song, 6, @"I know the baker has a bell he only rings for you")) && unfit);
+    // A starred word that Spotify's cannot be is swapped; one that it can be is left to the filling, and neither turns lines down.
+    CHECK([SGKaraokeLineText(swapped(wordTimed(with(song, 6, @"I know the baker has a s******t he only rings for you")), song)[6]) isEqualToString:song[6]]);
+    CHECK(!swapped(wordTimed(with(song, 6, @"I know the baker has a b**l he only rings for you")), song) && !unfit);
+
+    // Over the end of a line as many words for as many go each into its own row, and one in a row without a strong word stays.
+    CHECK([textsOf(swapped(wordTimed(with(explicit, 2, @"Bitch if the rain is coming in then let it find the bed")), song)) isEqualToArray:with(song, 7, explicit[7])] && !unfit);
+    clean = swapped(wordTimed(with(explicit, 2, @"But if the rain is coming in then let it find the bed")), song);
+    CHECK(!unfit && [SGKaraokeLineText(clean[1]) isEqualToString:song[1]] && [SGKaraokeLineText(clean[2]) hasPrefix:@"But if"]);
+    CHECK(!swapped(wordTimed(with(explicit, 2, @"Bitch please if the rain is coming in then let it find the bed")), song) && unfit);
+    // A backing vocal that Spotify leaves out stays and is in no one's way, also one that sings the line's end again.
+    for (NSString *backing in @[@"oh yeah", @"along the kitchen shit"]) {
+        own = wordTimed(explicit);
+        own[1].backing = wordTimed(@[backing])[0];
+        clean = swapped(own, song);
+        CHECK(!unfit && [textsOf(clean) isEqualToArray:with(song, 7, explicit[7])] && [SGKaraokeLineText(clean[1].backing) isEqualToString:backing]);
+    }
+    // Spotify has it in the line: both have their words, and the line none of the backing vocal's.
+    own = wordTimed(explicit);
+    own[1].backing = wordTimed(@[@"yeah shit"])[0];
+    clean = swapped(own, with(song, 1, [song[1] stringByAppendingString:@" yeah floor"]));
+    CHECK(!unfit && [SGKaraokeLineText(clean[1]) isEqualToString:song[1]] && [SGKaraokeLineText(clean[1].backing) isEqualToString:@"yeah floor"]);
+    // Not to be done: Spotify has too many words there, or most of the song is another text. The lines are not the clean version's.
+    NSArray<NSString *> *longer = with(song, 6, @"I know the baker has a very old brass bell he only rings for you");
+    CHECK(!swapped(wordTimed(explicit), longer) && unfit);
+    // Times off Spotify's by more than a second: all along, from a cut on, or more and more; half a second is no matter.
+    NSArray<SGKaraokeLine *> *(^late)(NSInteger (^)(NSUInteger)) = ^(NSInteger (^by)(NSUInteger)) {
+        NSArray<SGKaraokeLine *> *lines = wordTimed(explicit);
+        for (NSUInteger i = 0; i < lines.count; i++) lines[i].start += by(i);
+        return lines;
+    };
+    CHECK(!swapped(late(^NSInteger(NSUInteger i) { return 1500; }), song) && unfit);
+    CHECK(!swapped(late(^NSInteger(NSUInteger i) { return i < 6 ? 0 : -4000; }), song) && unfit);
+    CHECK(!swapped(late(^NSInteger(NSUInteger i) { return (NSInteger)i * 200; }), song) && unfit);
+    CHECK(swapped(late(^NSInteger(NSUInteger i) { return 500; }), song) && !unfit);
+    CHECK(swapped(SGKaraokeStaticLines(explicit), song) && !unfit);
+    // The words on both sides alone are too little.
+    CHECK(!swapped(wordTimed(with(song, 7, @"Nobody ever told me the shit was always painted blue")), with(song, 7, @"Every single evening brings the window was never quite green")) && !unfit);
+    // Every third word of the rest is another one, so few runs of three are the same: another text, though most words are.
+    NSMutableArray<NSString *> *rewritten = [NSMutableArray array];
+    for (NSString *line in song) {
+        NSMutableArray<NSString *> *words = [[line componentsSeparatedByString:@" "] mutableCopy];
+        for (NSUInteger w = 2; w < words.count; w += 3) words[w] = @"zebra";
+        [rewritten addObject:[words componentsJoinedByString:@" "]];
+    }
+    rewritten[6] = explicit[6];
+    CHECK(!swapped(wordTimed(rewritten), song) && unfit);
+    // Another song or another verse is no explicit version.
+    CHECK(!swapped(wordTimed([SGMadeUpOtherSong() arrayByAddingObject:@"the shit and the weed"]), song) && !unfit);
+    CHECK(!swapped(wordTimed(with(song, 7, @"So nobody ever told me what the shit was all about in town too")), song) && !unfit);
+    // Spotify's words with a strong or a censored word are not clean.
+    CHECK(!sets(song).strong && sets(explicit).strong && sets(with(song, 6, @"I know the b****r")).strong && sets(with(song, 6, @"the f--k he rings")).strong);
+}
+
 int main(void) {
     @autoreleasepool {
         checkMasks();
@@ -551,6 +681,7 @@ int main(void) {
         checkLetters();
         checkRandomWords();
         checkOtherSongs();
+        checkExplicit();
         checkJoined();
         printf("lyrics-words: all checks passed\n");
     }

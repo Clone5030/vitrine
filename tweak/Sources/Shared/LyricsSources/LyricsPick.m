@@ -107,7 +107,7 @@ static void askMissing(SGLyricsOfferAsk *ask) {
             [ask.asking removeObject:key];
             dispatch_async(dispatch_get_main_queue(), ^{
                 // The list tells an answer with another song's words.
-                SGLyricsPrepareWords(result, ^{ [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsOffersDidChangeNotification object:trackID]; });
+                SGLyricsPrepareWords(trackID, result, ^{ [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsOffersDidChangeNotification object:trackID]; });
             });
             if (ask.asking.count) return;
             NSArray *waiting = [ask.waiting copy];

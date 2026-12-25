@@ -513,7 +513,8 @@ NSArray<SGKaraokeLine *> *SGMusixmatchTranslatedLines(NSArray<SGKaraokeLine *> *
     NSMutableArray<SGKaraokeLine *> *translated = nil;
     for (NSUInteger i = 0; i < lines.count; i++) {
         SGKaraokeLine *line = lines[i];
-        NSString *text = byLine[SGMusixmatchLineKey(SGKaraokeLineText(line))];
+        // Also by the text the source gave, where a word was changed since.
+        NSString *text = byLine[SGMusixmatchLineKey(SGKaraokeLineText(line))] ?: (line.givenText ? byLine[SGMusixmatchLineKey(line.givenText)] : nil);
         if (!text.length || line.translation.length) continue;
         if (!translated) translated = [lines mutableCopy];
         SGKaraokeLine *copy = [line copy];
