@@ -11,7 +11,7 @@ CC="xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -isys
 
 "${THEOS:-$HOME/theos}/bin/logos.pl" -c generator=internal "$SRC/Settings/SGGlassSwitch.x" > "$OUT/SGGlassSwitch.m"
 # Its dlsym goes through the harness, which can say that Vitrine has none of the names (main.m, "alone").
-sh "$HERE/objects.sh" "$OUT/o" -Ddlsym=HarnessSymbol
+sh "$HERE/objects" "$OUT/o" -Ddlsym=HarnessSymbol
 
 $CC -I"$SRC" -I"$SRC/Settings" -I"$PIXIE/src/UI" -Wall -Werror -Wno-deprecated-declarations \
     "$HERE/main.m" "$HERE/../app-stubs.m" "$HERE/../scene.m" "$OUT"/o/*.o "$OUT/SGGlassSwitch.m" \

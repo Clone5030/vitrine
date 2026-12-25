@@ -22,7 +22,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 CLOVER="$HERE/../../vendor/clover"
 DYLIB="xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -isysroot $SDK -fobjc-arc -g -O0 -dynamiclib -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation"
 mkdir -p "$OUT/pixie"
-sh "$HERE/../pixie-settings/objects.sh" "$OUT/pixie"
+sh "$HERE/../pixie-settings/objects" "$OUT/pixie"
 $DYLIB "$OUT"/pixie/*.o -o "$OUT/ModSettingsHarness.app/pixie.dylib"
 $DYLIB -Wall -Werror -DSG_SHADER_COMPANION=1 -I"$CLOVER/tweak/Sources" -I"$SRC" -I"$CLOVER/harness/shader-port/companion" \
     "$CLOVER/harness/shader-port/companion/Host.m" "$HERE/clover-stubs.m" -o "$OUT/ModSettingsHarness.app/clover.dylib"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# objects.sh <folder> [flags for VitrineLook.m]: compiles Pixie's settings pages with pixie-stubs.m, for this harness and mod-settings.
+# objects <folder> [flags for VitrineLook.m]: compiles Pixie's settings pages with pixie-stubs.m, for this harness and mod-settings. No .sh in its name: scripts/check-harnesses.sh runs each of those as a harness.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIXIE=$(cd "$HERE/../../vendor/vitrine-pixie/NativeDownloads" && pwd)
