@@ -17,6 +17,9 @@ static const CGFloat SGRSkinPage = 440;
 @property (nonatomic, readonly) SGRSkinProgress *progress;
 @property (nonatomic, readonly) SGRChorusButton *chorus;   // between the times, in their look
 @property (nonatomic, readonly) SGRSkinButton *close, *more, *like, *previous, *play, *next, *lyrics, *device, *queue;
+// The device's name under `device`, centered on `x` and from `top` down, for a style that has that button. Whether it shows;
+// the style is laid out again when that changes.
+- (BOOL)nameDevice:(UIFont *)font color:(UIColor *)color x:(CGFloat)x top:(CGFloat)top w:(CGFloat)w;
 // The lines sung before, now and next; hidden for a song with none that are timed.
 @property (nonatomic, readonly) NSArray<UILabel *> *lines;
 @property (nonatomic, readonly) BOOL showsLines;

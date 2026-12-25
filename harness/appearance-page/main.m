@@ -101,6 +101,23 @@ static NSInteger hex(NSString *text) {
     NSCAssert(!SGFontSingleFamily(@[@"Inter", @""]), @"a face without a family");
     NSCAssert(!SGFontSingleFamily(@[]), @"no faces");
     NSLog(@"[harness] family grouping ok");
+    // Save button took over the key of the Plain checkmark switch, whose stored on and off are its first two looks.
+    id kept = [store objectForKey:SGRKeySaveLook];
+    NSArray *stored = @[@YES, @NO, @0, @1, @2, @3, @-1, @""];
+    NSArray<NSNumber *> *looks = @[@(SGRSaveLookPlain), @(SGRSaveLookCircle), @(SGRSaveLookCircle), @(SGRSaveLookPlain), @(SGRSaveLookStar),
+                                   @(SGRSaveLookCircle), @(SGRSaveLookCircle), @(SGRSaveLookCircle)];
+    for (NSUInteger i = 0; i < stored.count; i++) {
+        if ([stored[i] isEqual:@""]) [store removeObjectForKey:SGRKeySaveLook];   // never touched
+        else [store setObject:stored[i] forKey:SGRKeySaveLook];
+        SGPrefsChanged();
+        BOOL right = SGRSaveLookPicked() == looks[i].integerValue;
+        NSLog(@"[harness] save button stored as %@ reads %ld -- %@", stored[i], (long)SGRSaveLookPicked(), right ? @"ok" : @"WRONG");
+        // Read by a version that still has the switch, both looks without circles are on.
+        if (SGHidden(SGRKeySaveLook) != (looks[i].integerValue != SGRSaveLookCircle) && i < 5) NSLog(@"[harness] save button %@ as a switch -- WRONG", stored[i]);
+    }
+    if (kept) [store setObject:kept forKey:SGRKeySaveLook];
+    else [store removeObjectForKey:SGRKeySaveLook];
+    SGPrefsChanged();
     if (![args containsObject:@"keep"]) {
         for (NSString *key in store.dictionaryRepresentation.allKeys) {
             if ([key hasPrefix:@"spotifyglass.accent"] || [key hasPrefix:@"spotifyglass.redesign.accent"] || [key hasPrefix:@"spotifyglass.font"] ||

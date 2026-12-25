@@ -1,5 +1,5 @@
-// Plain checkmark (Appearance): Spotify's circled plus and tick on a song swapped for a plus and a checkmark without
-// their circles, the checkmark in the accent.
+// Save button (Appearance), Plain and Star: Spotify's circled plus and tick on a song swapped for a plus and a checkmark
+// without their circles, or for a star, outlined and then filled, the saved song's in the accent.
 //
 // The Add button (id=Components.UI.AddToButton, a UIButton) draws its state with a Lottie animation in a
 // StateMicroInteractionView<AddToButtonState>: a circled plus when the song is not saved, an accent circle with a tick
@@ -24,6 +24,8 @@
 
 // Symbol point sizes. A bold checkmark draws about 0.9 of its own: 14, 20 and 22 pt.
 static const CGFloat kRowSize = 16, kCardSize = 22, kPlayerSize = 24;
+// A star is wider than a checkmark of its point size and closes up when bold.
+static const CGFloat kStarScale = 0.92;
 static NSString *const kAddId = @"Components.UI.AddToButton", *const kRowTickId = @"Components.UI.CurateUndoButton",
                 *const kPlaylistTickId = @"Components.UI.CurationButton",
                 *const kBanId = @"feedback_headunit_right_ban_button_accessibility_identifier";
@@ -36,11 +38,18 @@ static char kGlyphKey, kAnimationKey, kIconKey, kSavedKey, kSymbolKey, kSizeKey,
 // How long after a touch a change to saved is taken for the answer to it.
 static const CFTimeInterval kAnswerTime = 2;
 
-BOOL SGRPlainCheckOn(void) {
-    static BOOL on;
+static SGRSaveLook launchLook(void) {
+    static SGRSaveLook look;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ on = SGHidden(SGRKeyPlainCheck); });
-    return on;
+    dispatch_once(&once, ^{ look = SGRSaveLookPicked(); });
+    return look;
+}
+
+BOOL SGRPlainCheckOn(void) { return launchLook() != SGRSaveLookCircle; }
+
+NSString *SGRSaveSymbol(BOOL saved) {
+    if (launchLook() == SGRSaveLookStar) return saved ? @"star.fill" : @"star";
+    return saved ? @"checkmark" : @"plus";
 }
 
 static UIView *animationIn(UIView *button) {
@@ -70,7 +79,9 @@ static UIImageView *glyphOver(UIView *button, NSString *symbol, CGFloat size) {
         objc_setAssociatedObject(button, &kGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (objc_getAssociatedObject(glyph, &kSymbolKey) != symbol || [objc_getAssociatedObject(glyph, &kSizeKey) doubleValue] != size) {
-        UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithPointSize:size weight:UIImageSymbolWeightBold];
+        BOOL star = [symbol hasPrefix:@"star"];
+        UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithPointSize:star ? size * kStarScale : size
+                                                                                                   weight:star ? UIImageSymbolWeightSemibold : UIImageSymbolWeightBold];
         glyph.image = [UIImage systemImageNamed:symbol withConfiguration:configuration];
         objc_setAssociatedObject(glyph, &kSymbolKey, symbol, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(glyph, &kSizeKey, @(size), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -105,7 +116,7 @@ static void noteTouches(UIView *button) {
 
 // Colors only when the state changes: Follow the cover paints a saved song's checkmark after this, told by the identifier.
 static void showCheck(UIView *button, BOOL saved, CGFloat size) {
-    UIImageView *check = glyphOver(button, saved ? @"checkmark" : @"plus", size);
+    UIImageView *check = glyphOver(button, SGRSaveSymbol(saved), size);
     NSNumber *shown = objc_getAssociatedObject(button, &kSavedKey);
     if (shown && shown.boolValue == saved) {
         // A plus laid out small first and then at its own size is as bright as that one.

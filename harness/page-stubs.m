@@ -15,6 +15,11 @@ void SGRSetSheetPaintRoot(UIView *root) {}
 @implementation SGPage
 @end
 
-// Kit/SGRPlainCheck.x: Plain checkmark is off, as it is by default.
-BOOL SGRPlainCheckOn(void) { return NO; }
+// Kit/SGRPlainCheck.x: Save button is Circle, as it is by default. HARNESS_SAVE=plain or star is another look.
+static NSString *saveLook(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_SAVE"]; }
+BOOL SGRPlainCheckOn(void) { return saveLook() != nil; }
+NSString *SGRSaveSymbol(BOOL saved) {
+    if ([saveLook() isEqualToString:@"star"]) return saved ? @"star.fill" : @"star";
+    return saved ? @"checkmark" : @"plus";
+}
 void SGRBounceCheck(UIImageView *check) {}

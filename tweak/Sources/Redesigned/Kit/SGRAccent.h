@@ -22,12 +22,16 @@ UIColor *SGRInkOnAccent(UIColor *accent);
 // swapped. NO, and the components untouched, for any other color.
 BOOL SGRAccentSwap(CGFloat *r, CGFloat *g, CGFloat *b);
 
-// Plain checkmark (SGRPlainCheck.x): Spotify's circled plus and tick as a plus and a checkmark without their circles, the
-// checkmark in the accent. Off until switched on, read at launch.
-#define SGRKeyPlainCheck @"spotifyglass.redesign.plainCheck"
-BOOL SGRPlainCheckOn(void);
+// Save button (SGRPlainCheck.x): what adds a song, an album or a playlist, and says that it is saved. Spotify's circled
+// plus and tick, a plus and a checkmark without circles, or a star, outlined and then filled; the saved one in the accent.
+// Read at launch. The key was a switch, Plain checkmark, whose stored on and off read as the first two looks.
+#define SGRKeySaveLook @"spotifyglass.redesign.plainCheck"
+typedef NS_ENUM(NSInteger, SGRSaveLook) { SGRSaveLookCircle, SGRSaveLookPlain, SGRSaveLookStar };
+SGRSaveLook SGRSaveLookPicked(void);       // as stored now (SGRAppearanceSettings.m)
+BOOL SGRPlainCheckOn(void);                // since launch, a look without Spotify's circles: Plain or Star
+NSString *SGRSaveSymbol(BOOL saved);       // without a circle: the star's in its look, else plus and checkmark
 void SGRBounceCheck(UIImageView *check);   // a song or album just saved; nothing with Reduce Motion
-// A saved song's plain checkmark, a template image: Follow the cover (Player/PlayerCoverAccent.x) sets its tint.
+// A saved song's checkmark or star, a template image: Follow the cover (Player/PlayerCoverAccent.x) sets its tint.
 #define SGRPlainCheckIdentifier @"spotifyglass.plainCheck"
 
 @class SGModRow;

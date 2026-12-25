@@ -219,7 +219,7 @@ static id<SPTPlayer> player(void) {
     _artist.partner = _title;
     [view addSubview:_title];
     [view addSubview:_artist];
-    _add = [self button:SGRPlainCheckOn() ? @"plus" : @"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {
+    _add = [self button:SGRPlainCheckOn() ? SGRSaveSymbol(NO) : @"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(addControl());
         [screen readButtonsLater];
     }];
@@ -599,8 +599,8 @@ static id<SPTPlayer> player(void) {
         [self.view setNeedsLayout];
     }
     if (!add) return;
-    BOOL saved = add.selected, plain = SGRPlainCheckOn();
-    [_add.glyph setSymbol:saved ? (plain ? @"checkmark" : @"checkmark.circle.fill") : plain ? @"plus" : @"plus.circle" animated:YES];
+    BOOL saved = add.selected;
+    [_add.glyph setSymbol:SGRPlainCheckOn() ? SGRSaveSymbol(saved) : saved ? @"checkmark.circle.fill" : @"plus.circle" animated:YES];
     _add.glyph.tintColor = saved ? SGRPlayerLitColor() : SGRPrimary();
     if (add.accessibilityLabel.length) _add.accessibilityLabel = add.accessibilityLabel;
 }

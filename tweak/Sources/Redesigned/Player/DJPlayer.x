@@ -211,6 +211,7 @@ static void styleFooter(UIViewController *unit) {
         if (!SGRPlayerSpotifyIcons()) waveformOver(host, djHolder);
     }
 
+    SGRPlayerPlaceDeviceName(host, glyph, width * (kSlots[1] - kSlots[0]));
     SGRPlayerLowerRow(host);
 
     static dispatch_once_t once;

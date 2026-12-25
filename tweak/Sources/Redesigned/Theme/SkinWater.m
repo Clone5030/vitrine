@@ -117,6 +117,7 @@ static UIFont *rounded(CGFloat size, CGFloat most, UIFontWeight weight) {
     [self put:self.lyrics x:67 y:897 - less w:52 h:48];
     [self put:self.device x:220 y:897 - less w:52 h:48];
     [self put:self.queue x:373 y:897 - less w:52 h:48];
+    [self nameDevice:rounded(12 * unit, 1.2, UIFontWeightSemibold) color:UIColor.whiteColor x:220 top:914 - less w:240];
 
     if (CGSizeEqualToSize(_drawn, self.bounds.size)) return;
     _drawn = self.bounds.size;

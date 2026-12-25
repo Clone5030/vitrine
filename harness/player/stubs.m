@@ -371,7 +371,12 @@ void SGRDJPlayerMenuWatch(UIView *button) {}
 // Shared/LyricsPiP.
 void SGLyricsPiPWatch(UIView *lyrics) { NSLog(@"harness: the Picture in Picture window is told of the lyrics in %@", lyrics.window.class); }
 // SGRPlainCheck.x.
-BOOL SGRPlainCheckOn(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_PLAIN"] != nil; }
+static BOOL starLook(void) { return NSProcessInfo.processInfo.environment[@"HARNESS_STAR"] != nil; }
+BOOL SGRPlainCheckOn(void) { return starLook() || NSProcessInfo.processInfo.environment[@"HARNESS_PLAIN"] != nil; }
+NSString *SGRSaveSymbol(BOOL saved) {
+    if (starLook()) return saved ? @"star.fill" : @"star";
+    return saved ? @"checkmark" : @"plus";
+}
 // ArtistBlock.m: the mock tracks have one artist each, which the landscape player reads from the track itself.
 NSString *const SGArtistName = @"name";
 NSArray<NSDictionary *> *SGArtistsOfTrack(id track) { return @[]; }

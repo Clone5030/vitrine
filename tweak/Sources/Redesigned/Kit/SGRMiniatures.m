@@ -106,18 +106,21 @@ static void artists(CGSize page, BOOL badge) {
     }
 }
 
-static void ticks(CGSize page, BOOL circled) {
+static void ticks(CGSize page, BOOL circled, BOOL star) {
     for (int i = 0; i < 4; i++) {
         CGFloat y = 12 + i * 22;
         bar(part(page, 10, y, i % 2 ? 38 : 50, 5), 0.7);
         bar(part(page, 10, y + 8, i % 2 ? 28 : 24, 3.5), 0.25);
-        if (i == 1) continue;   // one song that is not saved
         CGPoint center = CGPointMake(page.width * 0.81, page.height * (y + 5.5) / 100);
         CGFloat side = page.width * 0.2;
+        if (i == 1) {   // one song that is not saved
+            symbol(circled ? @"plus.circle" : star ? @"star" : @"plus", center, side * 0.8, white(0.6));
+            continue;
+        }
         if (circled) {
             oval(CGRectMake(center.x - side / 2, center.y - side / 2, side, side), SGAccentMark());
         }
-        symbol(@"checkmark", center, side * (circled ? 0.52 : 0.8), circled ? UIColor.blackColor : SGAccentMark());
+        symbol(star ? @"star.fill" : @"checkmark", center, side * (circled ? 0.52 : 0.8), circled ? UIColor.blackColor : SGAccentMark());
     }
 }
 
@@ -262,7 +265,8 @@ static void draw(SGRMiniature kind, CGSize page) {
         case SGRMiniatureArtists:
         case SGRMiniatureAIBadge: artists(page, kind == SGRMiniatureAIBadge); break;
         case SGRMiniatureCircledTick:
-        case SGRMiniaturePlainTick: ticks(page, kind == SGRMiniatureCircledTick); break;
+        case SGRMiniaturePlainTick:
+        case SGRMiniatureStarTick: ticks(page, kind == SGRMiniatureCircledTick, kind == SGRMiniatureStarTick); break;
         case SGRMiniatureLibrary:
         case SGRMiniatureLibraryColor: library(page, kind == SGRMiniatureLibraryColor); break;
         case SGRMiniatureBar:

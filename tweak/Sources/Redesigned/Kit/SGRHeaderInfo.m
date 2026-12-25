@@ -3,6 +3,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGLanguage.h"
 #import "SGRHeaderInfo.h"
+#import "SGRAccent.h"
 #import "SGRActionRow.h"
 #import "SGRRestyle.h"
 #import "SGRTokens.h"
@@ -584,7 +585,7 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play add:(UIView *)add
            download:(UIControl *)download playColor:(UIColor *)playColor {
     // Spotify's own is off where the account cannot download. By itself it is shown all the same, as Spotify shows it.
-    [self sgr_showShuffle:shuffle play:play trailing:add trailingFallback:[UIImage systemImageNamed:@"plus"]
+    [self sgr_showShuffle:shuffle play:play trailing:add trailingFallback:[UIImage systemImageNamed:SGRSaveSymbol(NO)]
                  download:download.enabled || !add ? download : nil playColor:playColor];
 }
 

@@ -26,6 +26,7 @@ static const CFTimeInterval kTapTrust = 1;
     NSInteger _line;
     NSArray<UILabel *> *_placedLines;
     UIFont *_lineFont;
+    SGRDeviceName *_deviceName;
     BOOL _moves;
 }
 
@@ -146,6 +147,17 @@ static UILabel *label(UIView *host) {
     label.textAlignment = w < 0 ? NSTextAlignmentRight : NSTextAlignmentLeft;
     CGFloat height = ceil(font.lineHeight) / self.unit;
     label.frame = [self x:w < 0 ? x + w : x y:y - height / 2 w:fabs(w) h:height];
+}
+
+- (BOOL)nameDevice:(UIFont *)font color:(UIColor *)color x:(CGFloat)x top:(CGFloat)top w:(CGFloat)w {
+    if (!_deviceName) {
+        _deviceName = [SGRDeviceName new];
+        [self addSubview:_deviceName];
+    }
+    _deviceName.font = font;
+    _deviceName.textColor = color;
+    _deviceName.frame = [self x:x - w / 2 y:top w:w h:ceil(font.lineHeight) / self.unit];
+    return !_deviceName.hidden;
 }
 
 - (void)chorusAt:(CGFloat)y above:(CGFloat)above below:(CGFloat)below {

@@ -41,6 +41,7 @@
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import "Core/SGViewTree.h"
+#import "Core/SGPrefs.h"
 #import "Core/SGUIMode.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerVoice.h"
@@ -560,6 +561,32 @@ static void checkScrubber(SGRPlayerScrubber *bar) {
     NSLog(@"[harness] landscape progress bar: %d seek to %.1f, held at %.1f, then %.1f -- want 1, 70, 70, 71: %@", seeks, sought, held, followed, ok ? @"ok" : @"WRONG");
 }
 
+// What the sound goes to, as the audio session says it: HARNESS_ROUTE is the name of Bluetooth headphones, in every
+// scenario, and nil the phone's speaker.
+static NSString *sg_route;
+@interface SGRHarnessPort : NSObject
+@end
+@implementation SGRHarnessPort
+- (NSString *)portType { return sg_route ? AVAudioSessionPortBluetoothA2DP : AVAudioSessionPortBuiltInSpeaker; }
+- (NSString *)portName { return sg_route ?: @"Speaker"; }
+- (NSString *)UID { return self.portName; }
+@end
+@interface SGRHarnessRoute : NSObject
+@end
+@implementation SGRHarnessRoute
+- (NSArray *)outputs { return @[[SGRHarnessPort new]]; }
+@end
+
+static void routeTo(NSString *name) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        method_setImplementation(class_getInstanceMethod(AVAudioSession.class, @selector(currentRoute)),
+                                 imp_implementationWithBlock(^id(id session) { return [SGRHarnessRoute new]; }));
+    });
+    sg_route = [name copy];
+    [NSNotificationCenter.defaultCenter postNotificationName:AVAudioSessionRouteChangeNotification object:AVAudioSession.sharedInstance];
+}
+
 @interface SGRHarnessDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
@@ -579,7 +606,7 @@ static UIViewController *playerPage(void) {
     UIView *_plane, *_host;
     UIViewController *_background;
     UIView *_tilt;
-    NSUInteger _failures, _checks;
+    NSUInteger _failures, _checks, _connectTaps;
     float _dimAlone;   // the motion scenario's dim before the lyrics
 }
 
@@ -794,6 +821,16 @@ static UIViewController *playerPage(void) {
         NSLog(@"[harness] hit on the title: %@", NSStringFromClass([self.window hitTest:onTitle withEvent:nil].class));
         NSLog(@"[harness] hit on the lines: %@", NSStringFromClass([self.window hitTest:onLines withEvent:nil].class));
     });
+    if (env[@"HARNESS_ROUTE"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        SGSetEnabled(SGRKeyPlayerDeviceName, YES);
+        SGRPlayerDeviceNameChanged();
+        routeTo(env[@"HARNESS_ROUTE"]);
+    });
+    if (env[@"HARNESS_STYLE"]) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        SGRSkinView *skin = [[NSClassFromString(env[@"HARNESS_STYLE"]) alloc] initWithFrame:self.window.bounds];
+        [self.window addSubview:skin];
+        skin.showing = YES;
+    });
     if ([scenario() isEqualToString:@"artwork"]) [self runArtworkChecks];
     else if ([scenario() isEqualToString:@"look"]) [self runLook];
     else if ([scenario() isEqualToString:@"title"]) [self runTitleChecks];
@@ -820,6 +857,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"dj"]) [self runDJChecks];
     else if ([scenario() isEqualToString:@"voice"]) [self runVoiceChecks:player];
     else if ([scenario() isEqualToString:@"refuse"]) [self runRefuseChecks];
+    else if ([scenario() isEqualToString:@"device"]) [self runDeviceChecks];
     else if ([scenario() isEqualToString:@"video"]) [self runVideoChecksWithCover:miniCover title:titleElement];
     else if ([scenario() isEqualToString:@"height"]) [self runHeightChecks];
     else if ([scenario() isEqualToString:@"still"]) { chip.hidden = YES; }   // for a picture of the player as it is
@@ -2976,6 +3014,80 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
     check(@"badge", fabs(at(title)) < 0.1, [NSString stringWithFormat:@"beside the lyrics' cover a song without one has its title at %.1f, at the row's edge", at(title)]);
     [info removeFromSuperview];
 }
+
+// Device name under the footer's device button (PlayerDeviceName.m): off, on, the phone's speaker, a name too long for its
+// room, and its touches, which lie under the row's own bounds.
+- (void)runDeviceChecks {
+    UIWindow *window = self.window;
+    UIView *(^named)(NSString *) = ^(NSString *name) { return withIdentifier(window, name); };
+    CGRect (^onScreen)(UIView *) = ^(UIView *view) { return [view convertRect:view.bounds toView:window]; };
+    UIView *connect = named(@"Components.ConnectButtonOutputSwitcher"), *queue = named(@"QueueButtonNowPlaying");
+    UIView *(^name)(void) = ^{ return named(@"vitrine-player-device-name"); };
+    CGRect (^glyph)(void) = ^{ return onScreen(SGFirstView(connect, ^BOOL(UIView *v) { return [v isKindOfClass:UIImageView.class]; })); };
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(connectTapped)];
+    [connect addGestureRecognizer:tap];
+    void (^expect)(NSString *, BOOL, NSString *) = ^(NSString *step, BOOL right, NSString *detail) { [self expect:right step:step detail:detail]; };
+    NSString *airpods = @"Michael\u2019s AirPods Pro";
+    __block CGRect connectWas, queueWas;
+    after(1.5, ^{
+        SGSetEnabled(SGRKeyPlayerDeviceName, NO);
+        routeTo(airpods);
+    });
+    after(2, ^{
+        [self layOut];
+        connectWas = glyph();
+        queueWas = onScreen(queue);
+        expect(@"off", !name(), @"no name is made");
+        SGSetEnabled(SGRKeyPlayerDeviceName, YES);
+        SGRPlayerDeviceNameChanged();
+        [self layOut];
+    });
+    after(2.5, ^{
+        [window layoutIfNeeded];
+        UIView *shown = name();
+        UILabel *label = (UILabel *)shown.subviews.firstObject;
+        CGRect at = onScreen(label), device = glyph();
+        expect(@"on", shown && !shown.hidden && [label.text isEqualToString:airpods] && label.intrinsicContentSize.width <= label.bounds.size.width, label.text);
+        expect(@"place", fabs(CGRectGetMidX(at) - CGRectGetMidX(device)) < 1.1 && CGRectGetMinY(at) >= CGRectGetMaxY(device) && CGRectGetMaxY(at) <= window.bounds.size.height - (window.safeAreaInsets.bottom > 0 ? 14 : 0),
+               [NSString stringWithFormat:@"the glyph %@, the name %@ in a window %.0f high", NSStringFromCGRect(device), NSStringFromCGRect(at), window.bounds.size.height]);
+        expect(@"still", CGRectEqualToRect(device, connectWas) && CGRectEqualToRect(onScreen(queue), queueWas), @"the row's glyphs stay where they were");
+        for (NSNumber *share in @[@0.1, @0.9]) {
+            CGPoint point = CGPointMake(CGRectGetMidX(at), CGRectGetMinY(at) + at.size.height * share.doubleValue);
+            expect(@"touch", [window hitTest:point withEvent:nil] == shown || [[window hitTest:point withEvent:nil] isDescendantOfView:connect], NSStringFromClass([window hitTest:point withEvent:nil].class));
+        }
+        CGPoint under = CGPointMake(CGRectGetMidX(queueWas), CGRectGetMidY(queueWas) + 20);
+        expect(@"beside", [[window hitTest:under withEvent:nil] isDescendantOfView:queue], @"the queue button keeps its touches");
+        expect(@"voiceover", shown.accessibilityElementsHidden, @"the button says it already");
+        SGHarnessTap(window, CGPointMake(CGRectGetMidX(at), CGRectGetMidY(at)));
+    });
+    after(3, ^{
+        expect(@"tap", self->_connectTaps == 1, [NSString stringWithFormat:@"the device picker asked for %lu times", (unsigned long)self->_connectTaps]);
+        routeTo(@"Living room speaker of the family on the second floor");
+    });
+    after(3.5, ^{
+        [window layoutIfNeeded];
+        UILabel *label = (UILabel *)name().subviews.firstObject;
+        expect(@"long", [label.text hasPrefix:@"Living room"] && CGRectGetMaxX(onScreen(label)) < CGRectGetMidX(queueWas) - 10 && label.numberOfLines == 1 && label.layer.animationKeys.count == 0,
+               [NSString stringWithFormat:@"%.0f pt of text in %.0f", label.intrinsicContentSize.width, label.bounds.size.width]);
+        routeTo(nil);
+    });
+    after(4, ^{
+        expect(@"phone", name().hidden, @"no name for the phone's own speaker");
+        routeTo(airpods);
+    });
+    after(4.5, ^{
+        expect(@"back", !name().hidden, @"headphones again");
+        SGSetEnabled(SGRKeyPlayerDeviceName, NO);
+        SGRPlayerDeviceNameChanged();
+        expect(@"off again", name().hidden, @"gone at once");
+        SGSetEnabled(SGRKeyPlayerDeviceName, YES);
+        SGRPlayerDeviceNameChanged();
+        NSLog(@"[harness] device checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks,
+              self->_failures || self->_checks != 13 ? @"FAIL" : @"PASS");
+    });
+}
+
+- (void)connectTapped { _connectTaps++; }
 
 - (void)runLook {
     UIImage *second = secondArtwork();

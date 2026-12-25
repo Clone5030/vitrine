@@ -291,6 +291,7 @@ static __weak id sg_connectAggregator;
 static NSString *sg_appleRouteSymbol;
 static NSUInteger sg_appleRouteRequest;
 static NSString *sg_routeUID;   // the first output's, to tell another device from the same one with a new category
+static NSString *sg_routePortName;
 
 // A symbol by name, drawn in `config`. A public one loads as it always did here; any other (the system loads a route's glyph
 // with _systemImageNamed:, so some are private) goes through the tabs' lookup, with `config` on top, since the Kit's own
@@ -375,7 +376,9 @@ static NSString *routeSymbolForPort(NSString *type) {
 }
 
 static void refreshRouteSymbol(void) {
-    NSString *pt = AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portType;
+    AVAudioSessionPortDescription *port = AVAudioSession.sharedInstance.currentRoute.outputs.firstObject;
+    NSString *pt = port.portType;
+    sg_routePortName = [port.portName copy];
     sg_routeIsLocalAccessory = pt && ![pt isEqualToString:AVAudioSessionPortBuiltInSpeaker] && ![pt isEqualToString:AVAudioSessionPortBuiltInReceiver];
     // The system's own name for the glyph outranks the port's; the phone's own speaker keeps AirPlay's glyph.
     sg_routeSymbol = sg_appleRouteSymbol.length && sg_routeIsLocalAccessory ? sg_appleRouteSymbol : routeSymbolForPort(pt);
@@ -710,7 +713,7 @@ void SGRPlayerShowRoute(SGRGlyphView *glyph) {
 NSString *SGRPlayerRouteName(void) {
     if (!isRemoteConnectTarget()) {
         ensureRouteObserver();
-        return sg_routeIsLocalAccessory ? AVAudioSession.sharedInstance.currentRoute.outputs.firstObject.portName : nil;
+        return sg_routeIsLocalAccessory ? sg_routePortName : nil;
     }
     // Spotify's button spells the device out, its label vanished by the portrait footer but kept up to date.
     return connectName(sg_connect);
@@ -734,6 +737,9 @@ void SGRPlayerOpenConnect(void) {
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     UIView *row = self.row;
     if (!row.window || row.alpha < 0.01 || row.hidden) return nil;
+    UIView *name = SGRPlayerDeviceNameIn(row);   // outside the row's own bounds
+    UIView *named = [name hitTest:[name convertPoint:point fromView:self] withEvent:event];
+    if (named) return named;
     UIView *hit = [row hitTest:[row convertPoint:point fromView:self] withEvent:event];
     return hit == row ? nil : hit;
 }
@@ -824,7 +830,8 @@ void SGRPlayerLowerRow(UIView *row) {
     NSArray<UIView *> *views = player.subviews;
     if (reach.superview != player || [views indexOfObjectIdenticalTo:reach] < [views indexOfObjectIdenticalTo:stack]) [player addSubview:reach];
     CGRect stackFrame = [stack convertRect:stack.bounds toView:player];
-    CGRect drawn = [row convertRect:row.bounds toView:player];
+    UIView *name = SGRPlayerDeviceNameIn(row);
+    CGRect drawn = [row convertRect:name ? CGRectUnion(row.bounds, name.frame) : row.bounds toView:player];
     CGFloat from = CGRectGetMaxY(stackFrame);
     CGRect band = CGRectMake(CGRectGetMinX(drawn), from, drawn.size.width, MAX(0, CGRectGetMaxY(drawn) - from));
     if (!CGRectEqualToRect(reach.frame, band)) reach.frame = band;
@@ -950,6 +957,7 @@ static SGRQueueBadgeWatcher *sg_badgeWatcher;
     sg_badgedQueue = queue;
     keepQueueBadge(SGPlayerState());
 
+    SGRPlayerPlaceDeviceName(host, glyph, width * (kMiddle - kLeading));
     SGRPlayerLowerRow(host);
     SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
     coverQueue(queue, CGRectIsEmpty(queueIcon.bounds) ? queue : queueIcon, arrangedAround(queue, host));

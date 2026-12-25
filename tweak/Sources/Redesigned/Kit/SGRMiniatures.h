@@ -17,8 +17,9 @@ typedef NS_ENUM(NSInteger, SGRMiniature) {
     SGRMiniatureArtistLogo,    // and with the artist's logo
     SGRMiniatureArtists,       // a list of artists
     SGRMiniatureAIBadge,       // and one of them with an AI badge
-    SGRMiniatureCircledTick,   // a track list, the saved ones with a tick in a circle
-    SGRMiniaturePlainTick,     // and with the tick alone
+    SGRMiniatureCircledTick,   // a track list, the saved ones with a tick in a circle and one to add with a circled plus
+    SGRMiniaturePlainTick,     // with the tick and the plus alone
+    SGRMiniatureStarTick,      // and with a star, filled and outlined
     SGRMiniatureLibrary,       // Your Library over a playing song
     SGRMiniatureLibraryColor,  // and in the song's color
     SGRMiniatureBar,           // the foot of a page, the mini player over the tab bar

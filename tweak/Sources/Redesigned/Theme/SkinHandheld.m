@@ -143,6 +143,9 @@ static UIView *panel(void) {
     [self put:self.lyrics x:86 y:894 - less w:124 h:50];
     [self put:self.device x:220 y:894 - less w:124 h:50];
     [self put:self.queue x:354 y:894 - less w:124 h:50];
+    // The name stands between the key and the plate's edge, so the plate is a little longer with one.
+    if ([self nameDevice:mono(11 * unit, 1.1, UIFontWeightRegular) color:[self.elapsed.textColor colorWithAlphaComponent:0.65] x:220 top:922 - less w:300])
+        _lower.frame = [self x:9 y:513 - less w:422 h:428];
 
     if (!CGSizeEqualToSize(_drawn, _screen.bounds.size)) {
         _drawn = _screen.bounds.size;

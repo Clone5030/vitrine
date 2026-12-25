@@ -380,9 +380,10 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
 // Draws `offSymbol`, or `onSymbol` in the accent color, switching between them in place.
 - (void)sgr_showOn:(BOOL)on off:(NSString *)offSymbol on:(NSString *)onSymbol source:(UIView *)source {
     if (_stateShown != on) {
-        // Plain checkmark's are bold, as in the rows, and bounce on a save.
-        BOOL plain = SGRPlainCheckOn() && [onSymbol isEqualToString:@"checkmark"];
-        UIImage *image = plain ? [UIImage systemImageNamed:on ? onSymbol : offSymbol withConfiguration:[UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightBold]]
+        // The Save button's without circles are as heavy as in the rows, and bounce on a save.
+        BOOL plain = SGRPlainCheckOn() && [onSymbol isEqualToString:SGRSaveSymbol(YES)];
+        UIImageSymbolWeight weight = [onSymbol hasPrefix:@"star"] ? UIImageSymbolWeightSemibold : UIImageSymbolWeightBold;
+        UIImage *image = plain ? [UIImage systemImageNamed:on ? onSymbol : offSymbol withConfiguration:[UIImageSymbolConfiguration configurationWithWeight:weight]]
                                : [UIImage systemImageNamed:on ? onSymbol : offSymbol];
         BOOL animated = _stateShown >= 0 && self.window && !SGRReduceMotion();
         BOOL first = _stateShown < 0;
@@ -416,7 +417,7 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
         _stateShown = -1;
         return NO;
     }
-    [self sgr_showOn:added off:@"plus" on:@"checkmark" source:source];
+    [self sgr_showOn:added off:SGRSaveSymbol(NO) on:SGRSaveSymbol(YES) source:source];
     return YES;
 }
 
