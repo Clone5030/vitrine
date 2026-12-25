@@ -7,6 +7,8 @@
 //             that was off already left off, and a sideways list between them left alone
 //     steps   the same bar given the song's position 20 times a second (Shared/Player/ProgressBarSteps.x): it moves
 //             once a pixel, once a second in a long episode, and at once for a seek, a new song and a finger
+//     ticks   the display link behind that bar: Spotify's handler runs once a pixel and at each new second of the time
+//             played and the time left, and at once for a new state, a seek and a finger
 //     cover   Spotify's layout for a track with lyrics, a smaller cover over the preview (issue #77):
 //             untouched with Lyrics preview shown, the cover a centered square of its room with it hidden,
 //             and a small cover and a tilt view outside the cover cell untouched
@@ -14,6 +16,7 @@
 //             the unit's view lays out before the row under it has given its buttons a width
 #import <UIKit/UIKit.h>
 #import "Native/Player/NowPlaying.h"
+#import "Shared/Player/PlayerState.h"
 #import "Shared/SponsorBlock/SGSponsorBlockOverlay.h"
 
 // PlayerScrub.x hands the slider to SponsorBlock's segment bar, which is not under test here.
@@ -54,6 +57,30 @@ static BOOL sg_tracking;
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {}
 - (void)cancelTrackingWithEvent:(UIEvent *)event {}
 - (BOOL)isTracking { return sg_tracking; }
+@end
+
+// The now playing platform ProgressBarSteps.x asks for the position.
+@interface HarnessPlayer : NSObject <SGNowPlayingPlayer>
+@property (nonatomic) SPTPlayerState *playerState;
+@property (nonatomic) double position, duration;
+@end
+@implementation HarnessPlayer
+@end
+static HarnessPlayer *sg_player;
+id<SGNowPlayingPlayer> SGNowPlayingPlayer(void) { return sg_player; }
+
+// The display link's target: shows the position on the bar and as the two times.
+static UISlider *sg_linkBar;
+static NSUInteger sg_shown;
+static double sg_shownSecond, sg_shownLeft;
+@interface _TtC23NowPlaying_ElementsImplP33_DF1AB6997AA3B81D0CB076B1262C83C211WeakWrapper : NSObject @end
+@implementation _TtC23NowPlaying_ElementsImplP33_DF1AB6997AA3B81D0CB076B1262C83C211WeakWrapper
+- (void)displayLinkFired:(CADisplayLink *)link {
+    sg_shown++;
+    sg_linkBar.value = sg_player.position;
+    sg_shownSecond = floor(sg_player.position);
+    sg_shownLeft = floor(sg_player.duration - sg_player.position);
+}
 @end
 
 #pragma mark - checks
@@ -136,6 +163,57 @@ static void runStepChecks(UIWindow *window) {
     check(@"steps, a long episode's bar is never more than a second behind", episode >= 8 && episode <= 10 && bar.value >= 9,
           [NSString stringWithFormat:@"%lu moves in 10 s, at %.2f", (unsigned long)episode, bar.value]);
     [bar removeFromSuperview];
+}
+
+static void runTickChecks(UIWindow *window) {
+    UISlider *bar = sg_linkBar = [[_TtCO17NowPlaying_ECMKit11ProgressBar6Slider alloc] initWithFrame:CGRectMake(24, 20, 300, 20)];
+    [window addSubview:bar];
+    [window layoutIfNeeded];
+    sg_player = [HarnessPlayer new];
+    sg_player.duration = bar.maximumValue = 200.4;
+    sg_player.playerState = (SPTPlayerState *)[NSObject new];
+    id target = [_TtC23NowPlaying_ElementsImplP33_DF1AB6997AA3B81D0CB076B1262C83C211WeakWrapper new];
+    __block CADisplayLink *link = [CADisplayLink displayLinkWithTarget:target selector:@selector(displayLinkFired:)];
+    void (^tick)(double) = ^(double position) {
+        sg_player.position = position;
+        [target displayLinkFired:link];
+    };
+    double pixel = 200.4 / (300 * bar.traitCollection.displayScale);
+    BOOL times = YES, near = YES;
+    for (int i = 0; i <= 200; i++) {
+        double at = 30.02 + i * 0.05;
+        tick(at);
+        times &= sg_shownSecond == floor(at) && sg_shownLeft == floor(200.4 - at);
+        near &= fabs(bar.value - at) < pixel + 0.001;
+    }
+    NSUInteger most = ceil(10 / pixel) + 22;
+    check(@"ticks, both times are right at every tick", times, nil);
+    check(@"ticks, the bar is never a pixel behind", near, nil);
+    check(@"ticks, those that show nothing new are left out", sg_shown >= 20 && sg_shown <= most,
+          [NSString stringWithFormat:@"%lu of 201 shown, at most %lu wanted", (unsigned long)sg_shown, (unsigned long)most]);
+    BOOL (^shows)(double) = ^BOOL(double position) {
+        NSUInteger before = sg_shown;
+        tick(position);
+        return sg_shown > before;
+    };
+    tick(50.5);
+    check(@"ticks, the same place again is left out", !shows(50.5), nil);
+    sg_player.playerState = (SPTPlayerState *)[NSObject new];
+    check(@"ticks, a new state shows at once", shows(50.5) && !shows(50.5), nil);
+    check(@"ticks, a seek shows at once", shows(120.5) && bar.value == 120.5f, nil);
+    sg_tracking = YES;
+    check(@"ticks, all of them under a finger", shows(120.5) && shows(120.5), nil);
+    sg_tracking = NO;
+    [bar removeFromSuperview];
+    bar.frame = CGRectZero;
+    BOOL same = shows(120.55), next = shows(121.01), after = shows(121.06);
+    check(@"ticks, a bar with no window and no width gets each second", !same && next && !after && fabsf(bar.value - 121.01f) < 0.001f,
+          [NSString stringWithFormat:@"shown %d %d %d, width %.0f, at %.2f", same, next, after, bar.bounds.size.width, bar.value]);
+    sg_linkBar = nil;
+    link = [CADisplayLink displayLinkWithTarget:target selector:@selector(displayLinkFired:)];
+    check(@"ticks, a link that moves no bar gets each second", shows(120.5) && !shows(120.55) && shows(121.01), nil);
+    sg_player = nil;
+    check(@"ticks, all of them before the player has reported", shows(120.5) && shows(120.5), nil);
 }
 
 // CoverArtCellImpl > a plain view (the room) > the tilt view and the preview under it, the tilt view
@@ -277,6 +355,7 @@ static void runFooterChecks(UIWindow *window) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         runScrubChecks(self.window);
         runStepChecks(self.window);
+        runTickChecks(self.window);
         runCoverChecks(self.window);
         runFooterChecks(self.window);
         NSLog(@"[harness] native player checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_checks,

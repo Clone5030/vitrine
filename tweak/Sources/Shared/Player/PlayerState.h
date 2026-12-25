@@ -36,6 +36,13 @@ SPTPlayerState *SGPlayerState(void);
 void SGReportPlayerStateAgain(void);
 // The SPTEsperantoPlayer the mod observes, nil until the app has added its first observer.
 id SGPlayer(void);
+// Spotify's now playing platform (StatefulPlayerImplementation, an SPTStatefulPlayer): what its bar and player page ask
+// for the position. Nil until it has been told a state. Main thread.
+@protocol SGNowPlayingPlayer <NSObject>
+@property (nonatomic, readonly) SPTPlayerState *playerState;
+@property (nonatomic, readonly) double position, duration;
+@end
+id<SGNowPlayingPlayer> SGNowPlayingPlayer(void);
 // What Spotify's now playing platform is told of each state, in place of the state itself: one lens (the DJ queue's
 // order, Shared/Player/DJQueue.x), after which the DJ can take the song's place (PlayerVoice.h). It runs on the thread the state comes on and returns the state when it has nothing
 // to change. The mod's own observers still hear the state as the core reported it.
