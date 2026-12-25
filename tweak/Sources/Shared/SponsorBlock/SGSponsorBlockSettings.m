@@ -176,9 +176,9 @@ static SGModRow *categorySegmentRow(const SGCategorySpec *spec) {
     return row;
 }
 
-// "3 s", "0.5 s", in the region's decimals.
+// "3 s", "0.5 s", in the region's decimals and the language's unit.
 static NSString *secondsText(double value) {
-    return [[NSString localizedStringWithFormat:lround(value * 10) % 10 ? @"%.1f" : @"%.0f", value] stringByAppendingString:@" s"];
+    return [NSString stringWithFormat:SGL(@"%@ s"), [NSString localizedStringWithFormat:lround(value * 10) % 10 ? @"%.1f" : @"%.0f", value]];
 }
 
 static UIViewController *sponsorBlockAdvancedPage(void) {
@@ -383,7 +383,7 @@ UIViewController *SGSponsorBlockSettingsPage(void) {
     }), @"number");
 
     SGModRow *timeRow = SGWithSymbol(SGStatRow(@"Time saved", ^NSString *{
-        return SGSponsorBlockFormattedTimeSaved();
+        return SGLTimeSaved(SGSponsorBlockTimeSaved());
     }), @"clock");
 
     SGModRow *resetStatsRow = SGWithSymbol(SGEraseRow(@"Reset statistics", nil, ^{

@@ -101,6 +101,36 @@ NSString *SGLanguageInUse(void) {
     return code && indexOf(code) >= 0 ? code : @"en";
 }
 
+NSLocale *SGLanguageLocale(void) {
+    static NSLocale *locale;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableDictionary *parts = [[NSLocale componentsFromLocaleIdentifier:SGLanguageInUse()] mutableCopy];
+        if (!parts[NSLocaleCountryCode]) parts[NSLocaleCountryCode] = NSLocale.currentLocale.countryCode;
+        locale = [NSLocale localeWithLocaleIdentifier:[NSLocale localeIdentifierFromComponents:parts]];
+    });
+    return locale;
+}
+
+NSString *SGLDuration(NSTimeInterval seconds, NSCalendarUnit units) {
+    NSDateComponentsFormatter *formatter = [NSDateComponentsFormatter new];
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.locale = SGLanguageLocale();
+    formatter.calendar = calendar;
+    formatter.unitsStyle = NSDateComponentsFormatterUnitsStyleAbbreviated;
+    formatter.allowedUnits = units;
+    formatter.zeroFormattingBehavior = NSDateComponentsFormatterZeroFormattingBehaviorDropAll;
+    return [formatter stringFromTimeInterval:round(MAX(0, seconds))];
+}
+
+NSString *SGLTimeSaved(NSTimeInterval seconds) {
+    seconds = round(seconds);
+    NSCalendarUnit units = seconds < 60 ? NSCalendarUnitSecond
+        : seconds < 3600 ? NSCalendarUnitMinute | NSCalendarUnitSecond
+        : seconds < 86400 ? NSCalendarUnitHour | NSCalendarUnitMinute : NSCalendarUnitDay | NSCalendarUnitHour;
+    return SGLDuration(seconds, units);
+}
+
 static NSDictionary<NSString *, NSString *> *table(void) {
     static NSDictionary *lines;
     static dispatch_once_t once;

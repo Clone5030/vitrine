@@ -22,7 +22,23 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
 
 static const CGFloat kControlWidth = 144;
 
-@implementation SGFlagCell
+@implementation SGFlagCell {
+    CGFloat _besideWidth;   // the control's, where it stands beside the name
+}
+
+// kControlWidth in three equal parts holds "Auto", "Off" and "On", and cuts "Desactivado" even in the smallest type
+// SGFitSegments takes. Where a word does not fit its part, the parts are as wide as their words.
+- (CGFloat)fitBeside {
+    _control.apportionsSegmentWidthsByContent = NO;
+    SGFitSegments(_control, kControlWidth);
+    UIFont *font = [_control titleTextAttributesForState:UIControlStateNormal][NSFontAttributeName];
+    for (NSUInteger i = 0; i < _control.numberOfSegments; i++) {
+        if ([[_control titleForSegmentAtIndex:i] sizeWithAttributes:@{NSFontAttributeName: font}].width <= kControlWidth / 3 - 4) continue;
+        _control.apportionsSegmentWidthsByContent = YES;
+        return MAX(kControlWidth, ceil(_control.intrinsicContentSize.width));
+    }
+    return kControlWidth;
+}
 
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
     if (!(self = [super initWithStyle:style reuseIdentifier:identifier])) return nil;
@@ -36,8 +52,13 @@ static const CGFloat kControlWidth = 144;
     if (!shows) return;
     UIListContentConfiguration *content = (UIListContentConfiguration *)self.contentConfiguration;
     NSDirectionalEdgeInsets margins = content.directionalLayoutMargins;
-    if (SGAccessibilityTextSize()) margins.bottom += SGFitSegments(_control, self.contentView.bounds.size.width - 32) + 9;
-    else margins.trailing += kControlWidth + 12;
+    if (SGAccessibilityTextSize()) {
+        _control.apportionsSegmentWidthsByContent = NO;
+        margins.bottom += SGFitSegments(_control, self.contentView.bounds.size.width - 32) + 9;
+    } else {
+        _besideWidth = [self fitBeside];
+        margins.trailing += _besideWidth + 12;
+    }
     content.directionalLayoutMargins = margins;
     self.contentConfiguration = content;
     // The first configuration puts a content view of its own in place of the cell's.
@@ -48,8 +69,10 @@ static const CGFloat kControlWidth = 144;
     [super layoutSubviews];
     if (_control.hidden) return;
     CGSize size = self.contentView.bounds.size;
-    CGFloat width = SGAccessibilityTextSize() ? size.width - 32 : kControlWidth, height = SGFitSegments(_control, width);
-    CGFloat y = SGAccessibilityTextSize() ? size.height - 11 - height : (size.height - height) / 2;
+    BOOL below = SGAccessibilityTextSize();
+    // The width the font was chosen for, or a wider control would take another font and give up its parts.
+    CGFloat height = SGFitSegments(_control, below ? size.width - 32 : kControlWidth), width = below ? size.width - 32 : _besideWidth;
+    CGFloat y = below ? size.height - 11 - height : (size.height - height) / 2;
     BOOL mirrored = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _control.frame = CGRectMake(mirrored ? 16 : size.width - 16 - width, y, width, height);
 }

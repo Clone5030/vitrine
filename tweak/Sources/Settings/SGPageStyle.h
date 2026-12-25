@@ -24,6 +24,8 @@ UIFont *SGPageFont(CGFloat size, BOOL bold);   // another size of the same typef
 // drawing of fixed size, caps its copy so the title keeps its room.
 UIFont *SGCappedFont(UIFont *font, CGFloat largest);
 BOOL SGAccessibilityTextSize(void);   // an accessibility size, where a row's value goes under its title
+// Wider than the end of a row holds, which is less beside an ⓘ: a page's or a menu's value then goes under its title too.
+BOOL SGValueTooWide(NSString *value, BOOL besideInfo);
 // A slider row's text, laid out by hand: the title with its value at the trailing edge, or at the accessibility
 // sizes the title wrapped across the row with the value under it, then the subtitle when it has one. The
 // layout returns the y under the text; the height is the same text measured at the same width.
@@ -54,7 +56,7 @@ void SGEndWithValue(UITableViewCell *cell, NSString *value);
 // A value picked in place: the value in gray before the up and down arrows, the menu opening on the first touch and anchored
 // to the button. `title` is the row's, for VoiceOver. At the accessibility sizes the button is the arrows alone, and
 // SGEndWithMenu puts the value under the title; `end` is that button, or a view that holds it.
-UIButton *SGMenuButton(NSString *title, NSString *value, NSArray<UIMenuElement *> *items);
+UIButton *SGMenuButton(NSString *title, NSString *value, BOOL besideInfo, NSArray<UIMenuElement *> *items);
 void SGEndWithMenu(UITableViewCell *cell, UIView *end, NSString *value);
 // `end` with an ⓘ to its left, in a subtitle's gray, its touch target reaching up to `end`; and that end again.
 UIView *SGWithInfo(UIView *end, void (^tapped)(void));

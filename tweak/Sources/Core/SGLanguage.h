@@ -12,6 +12,13 @@
 NSString *SGL(NSString *english);
 // The code of the language SGL answers in.
 NSString *SGLanguageInUse(void);
+// That language with the phone's region, for dates, numbers and lengths of time.
+NSLocale *SGLanguageLocale(void);
+// A length of time in the app language ("30s", "5m 3s", "1h 52m"), in as many of `units` as it has: a unit at zero
+// is left out.
+NSString *SGLDuration(NSTimeInterval seconds, NSCalendarUnit units);
+// The time skipping or trimming has saved, in its two largest units.
+NSString *SGLTimeSaved(NSTimeInterval seconds);
 
 // The languages there are tables for, in the order the Settings language page lists them.
 NSArray<NSString *> *SGLanguageCodes(void);

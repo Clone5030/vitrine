@@ -28,7 +28,7 @@ SGModSection *SGTrimSilenceSection(void) {
     SGModRow *trim = SGWithSymbol(SGAppliesAtOnce(SGOptionRow(@"Trim silence", @"Shorten long pauses in podcasts and audiobooks", SGKeyTrimSilence)), @"waveform");
     trim.changed = ^(BOOL on) { SGTrimSilenceChanged(); };
     SGModRow *saved = SGWithSymbol(SGStatRow(@"Time saved", ^NSString *{
-        return SGFormattedTimeSaved([NSUserDefaults.standardUserDefaults doubleForKey:SGKeyTrimSilenceSaved]);
+        return SGLTimeSaved([NSUserDefaults.standardUserDefaults doubleForKey:SGKeyTrimSilenceSaved]);
     }), @"clock");
     saved.waitsOn = SGKeyTrimSilence;
     return SGNotedSection(nil, @[trim, saved], @"A short pause always stays. Does nothing for music, while Karaoke or Stage is on, or on another device.");

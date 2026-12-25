@@ -64,32 +64,6 @@ NSTimeInterval SGSponsorBlockTimeSaved(void) {
     }
 }
 
-NSString *SGSponsorBlockFormattedTimeSaved(void) {
-    return SGFormattedTimeSaved(SGSponsorBlockTimeSaved());
-}
-
-NSString *SGFormattedTimeSaved(NSTimeInterval saved) {
-    NSInteger seconds = (NSInteger)llround(saved);
-    if (seconds <= 0) return @"0 s";
-    if (seconds < 60) return [NSString stringWithFormat:@"%ld s", (long)seconds];
-    NSInteger mins = seconds / 60;
-    NSInteger secs = seconds % 60;
-    if (mins < 60) {
-        return secs > 0 ? [NSString stringWithFormat:@"%ldm %02lds", (long)mins, (long)secs]
-                        : [NSString stringWithFormat:@"%ldm", (long)mins];
-    }
-    NSInteger hours = mins / 60;
-    mins %= 60;
-    if (hours < 24) {
-        return mins > 0 ? [NSString stringWithFormat:@"%ldh %02ldm", (long)hours, (long)mins]
-                        : [NSString stringWithFormat:@"%ldh", (long)hours];
-    }
-    NSInteger days = hours / 24;
-    hours %= 24;
-    return hours > 0 ? [NSString stringWithFormat:@"%ldd %ldh", (long)days, (long)hours]
-                     : [NSString stringWithFormat:@"%ldd", (long)days];
-}
-
 void SGRecordSponsorBlockSkip(NSTimeInterval duration) {
     ensureStatsLoaded();
     @synchronized (kStatsLock) {

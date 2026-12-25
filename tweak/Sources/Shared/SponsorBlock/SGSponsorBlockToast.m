@@ -175,20 +175,7 @@ static UIView *targetToastParent(void) {
 }
 
 static NSString *formatSegmentDuration(NSTimeInterval duration) {
-    if (duration < 1.0) return nil;
-    NSInteger seconds = (NSInteger)llround(duration);
-    NSInteger mins = seconds / 60;
-    NSInteger secs = seconds % 60;
-    if (mins >= 60) {
-        NSInteger hours = mins / 60;
-        mins %= 60;
-        if (mins == 0 && secs == 0) return [NSString stringWithFormat:@"%ldh", (long)hours];
-        if (secs == 0) return [NSString stringWithFormat:@"%ldh %ldm", (long)hours, (long)mins];
-        return [NSString stringWithFormat:@"%ldh %ldm %lds", (long)hours, (long)mins, (long)secs];
-    }
-    if (mins == 0) return [NSString stringWithFormat:@"%lds", (long)secs];
-    if (secs == 0) return [NSString stringWithFormat:@"%ldm", (long)mins];
-    return [NSString stringWithFormat:@"%ldm %lds", (long)mins, (long)secs];
+    return duration < 1.0 ? nil : SGLDuration(duration, NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond);
 }
 
 @implementation SGSponsorBlockToast

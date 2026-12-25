@@ -33,7 +33,55 @@ void SGPageGoes(UITableViewController *page) {
     if (next == page || !SGIsPage(next)) SGShowRestartBar(page, NO);
 }
 
+// A page's name in the bar, its type shrunk to fit: UIKit's own title cuts a long one ("Заблокированные исполнители и
+// треки", or many at the large text sizes). A title view gets the room the bar's buttons leave.
+@interface SGPageTitle : UILabel
+- (void)shrinkToFit;
+@end
+
+@implementation SGPageTitle
+
+// As far as 11 pt: at the largest text sizes the bar's type is over twice its usual one.
+- (void)shrinkToFit {
+    [super setAdjustsFontSizeToFitWidth:YES];
+    [super setMinimumScaleFactor:MIN(1, 11 / self.font.pointSize)];
+}
+
+// UIKit turns both off as the bar takes the label for its title.
+- (void)setAdjustsFontSizeToFitWidth:(BOOL)adjusts { [self shrinkToFit]; }
+- (void)setMinimumScaleFactor:(CGFloat)factor { [self shrinkToFit]; }
+
+@end
+
 @implementation SGPage
+
+- (void)fitTitle {
+    // Below iOS 26 the redesign puts its capsule on UIKit's own title (Redesigned/Pages/ModPageBar.x).
+    if (SGRedesignedUI() && SGBelowiOS26()) return;
+    UINavigationItem *item = self.navigationItem;
+    UINavigationBar *bar = self.navigationController.navigationBar;
+    // A page with a title view of its own keeps it.
+    if (!bar || (item.titleView && ![item.titleView isKindOfClass:SGPageTitle.class])) return;
+    SGPageTitle *label = (SGPageTitle *)item.titleView;
+    if (!label) {
+        if (!self.title.length) return;
+        label = [SGPageTitle new];
+        label.textAlignment = NSTextAlignmentCenter;
+        label.accessibilityTraits = UIAccessibilityTraitHeader;
+    }
+    NSDictionary *look = (item.standardAppearance ?: bar.standardAppearance).titleTextAttributes;
+    label.font = look[NSFontAttributeName] ?: [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+    label.textColor = look[NSForegroundColorAttributeName] ?: UIColor.whiteColor;
+    [label shrinkToFit];
+    label.text = self.title;
+    [label sizeToFit];
+    item.titleView = label;
+}
+
+- (void)setTitle:(NSString *)title {
+    [super setTitle:title];
+    [self fitTitle];
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -46,6 +94,7 @@ void SGPageGoes(UITableViewController *page) {
     [super viewWillAppear:animated];
     if (SGOnGlassSheet(self)) self.tableView.backgroundColor = UIColor.clearColor;
     SGDressPageBar(self);
+    [self fitTitle];
     SGPageAppears(self);
 }
 
@@ -94,8 +143,10 @@ void SGPageGoes(UITableViewController *page) {
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    if (![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory])
+    if (![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory]) {
         [self.tableView reloadData];
+        [self fitTitle];
+    }
 }
 
 - (NSString *)spt_pageIdentifier {

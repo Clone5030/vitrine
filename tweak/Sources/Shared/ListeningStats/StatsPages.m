@@ -4,15 +4,7 @@
 NSString *const SGStatsNoTime = @"–";
 NSString *const SGStatsLoading = @"Loading…";
 
-NSLocale *SGStatsLocale(void) {
-    static NSLocale *locale;
-    if (!locale) {
-        NSMutableDictionary *parts = [[NSLocale componentsFromLocaleIdentifier:SGLanguageInUse()] mutableCopy];
-        if (!parts[NSLocaleCountryCode]) parts[NSLocaleCountryCode] = NSLocale.currentLocale.countryCode;
-        locale = [NSLocale localeWithLocaleIdentifier:[NSLocale localeIdentifierFromComponents:parts]];
-    }
-    return locale;
-}
+NSLocale *SGStatsLocale(void) { return SGLanguageLocale(); }
 
 static NSString *durationIn(int64_t ms, NSDateComponentsFormatterUnitsStyle style) {
     static NSDateComponentsFormatter *formatter;

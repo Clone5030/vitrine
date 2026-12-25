@@ -96,7 +96,7 @@ static NSString *songsNote(void) {
         return action;
     };
     NSString *value = SGL(featured ? @"Main or featured" : @"The main artist");
-    UIButton *menu = SGMenuButton(SGL(@"Skip when the artist is"), value, @[
+    UIButton *menu = SGMenuButton(SGL(@"Skip when the artist is"), value, NO, @[
         item(@"The main artist", @"The first name on the track", NO), item(@"Main or featured", @"Any credit on the track", YES)]);
     menu.userInteractionEnabled = on;
     if (!on) menu.accessibilityTraits |= UIAccessibilityTraitNotEnabled;

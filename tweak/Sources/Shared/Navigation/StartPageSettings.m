@@ -34,7 +34,7 @@ void SGEndWithStartPageMenu(UITableViewCell *cell, NSArray<NSDictionary *> *show
         }
         [items addObject:item];
     }
-    UIButton *menu = SGMenuButton(SGL(@"Start page"), name, items);
+    UIButton *menu = SGMenuButton(SGL(@"Start page"), name, YES, items);
     SGEndWithMenu(cell, SGWithInfo(menu, ^{
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"Start page")
             message:SGL(@"The tab Spotify opens on the next time it starts. A link, a notification, a widget or a shortcut still opens its own page. If you hide or remove the tab, Spotify starts on Home.")
