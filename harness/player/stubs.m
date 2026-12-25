@@ -136,7 +136,9 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
-BOOL SGKaraokeLooking(NSString *trackID) { return NO; }
+static BOOL sg_looking;   // the `late` scenario: the lines are still being looked for
+void SGRHarnessLooking(BOOL looking) { sg_looking = looking; }
+BOOL SGKaraokeLooking(NSString *trackID) { return sg_looking; }
 id SGKaraokePlayer(void) { return nil; }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {}

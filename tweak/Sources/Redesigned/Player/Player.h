@@ -136,6 +136,8 @@ void SGRPlayerSetCoverHidden(BOOL hidden);
 #pragma mark - the lyrics in the player (PlayerLyrics.x)
 
 BOOL SGRPlayerLyricsAvailable(void);
+// None yet, but they are being looked for: the button works, and the page says so until they are here.
+BOOL SGRPlayerLyricsComing(void);
 BOOL SGRPlayerLyricsOpen(void);
 // The listener touched the player: lyrics that the DJ's words put away do not come back with the song.
 void SGRPlayerLyricsStayAway(void);

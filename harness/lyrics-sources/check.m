@@ -44,15 +44,22 @@ SGLyricsQuery *SGLyricsQueryFor(NSString *trackID) { return nil; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
 static id (^sg_answer)(NSURL *url, id body);
+static NSTimeInterval (^sg_takes)(NSURL *url);   // how long the reply is on its way, nil for at once
+static BOOL sg_preferWords;
+BOOL SGFlag(NSString *key, BOOL fallback) { return [key isEqualToString:SGKeyLyricsPreferWordTiming] ? sg_preferWords : fallback; }
 void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) { done(sg_answer(url, nil)); }
 // `parse` is what runs in the network's callback, off the main queue. Words read anywhere else on the main queue are counted.
 static BOOL sg_parsing;
 static NSUInteger sg_readOnMain;
 void SGLyricsGetJSONThen(NSURL *url, NSDictionary *headers, id (^parse)(id root), void (^done)(id parsed)) {
-    sg_parsing = YES;
-    id parsed = parse(sg_answer(url, nil));
-    sg_parsing = NO;
-    done(parsed);
+    void (^reply)(void) = ^{
+        sg_parsing = YES;
+        id parsed = parse(sg_answer(url, nil));
+        sg_parsing = NO;
+        done(parsed);
+    };
+    if (!sg_takes) reply();
+    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sg_takes(url) * NSEC_PER_SEC)), dispatch_get_main_queue(), reply);
 }
 void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed)) { done(parse(sg_answer(url, nil))); }
 void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) { done(nil); }
@@ -353,6 +360,7 @@ static SGLyricsResult *lrclibAnswerOf(SGLyricsAsk ask, SGLyricsQuery *query) {
     return got;
 }
 
+static NSString *param(NSURL *url, NSString *name);
 static SGLyricsResult *lrclibAnswer(SGLyricsQuery *query) {
     return lrclibAnswerOf(SGLrcLibAsk, query);
 }
@@ -654,6 +662,135 @@ static void checkCredits(void) {
     CHECK(result.karaokeLines.count == 2 && ([result.texts isEqualToArray:@[@"other", @"rows"]]) && result.starts.count == 2);
 }
 
+// A copy of the song at LRCLIB, which holds many: `words` for one timed by word.
+static NSDictionary *lrclibCopy(NSInteger number, NSInteger seconds, NSString *text, BOOL words) {
+    NSMutableString *lrc = [NSMutableString string], *file = [NSMutableString stringWithString:@"version: '1.0'\nlines:\n"];
+    NSInteger ms = 1000;
+    for (NSString *row in [text componentsSeparatedByString:@"\n"]) {
+        [lrc appendFormat:@"[00:%02ld.00]%@\n", (long)ms / 1000, row];
+        [file appendFormat:@"- text: %@\n  start_ms: %ld\n  end_ms: %ld\n  words:\n", row, (long)ms, (long)ms + 1000];
+        NSArray<NSString *> *each = [row componentsSeparatedByString:@" "];
+        for (NSUInteger i = 0; i < each.count; i++) {
+            [file appendFormat:@"  - text: '%@%@'\n    start_ms: %ld\n    end_ms: %ld\n", each[i], i + 1 < each.count ? @" " : @"", (long)(ms + 100 * i), (long)(ms + 100 * i + 100)];
+        }
+        ms += 1000;
+    }
+    NSMutableDictionary *copy = [@{@"id": @(number), @"trackName": @"a", @"artistName": @"b", @"duration": @(seconds), @"plainLyrics": text, @"syncedLyrics": lrc} mutableCopy];
+    if (words) [copy addEntriesFromDictionary:@{@"hasWordSync": @YES, @"lyricsfile": file}];
+    return copy;
+}
+
+// Which copy of many LRCLIB answers with, and with how many requests.
+static void checkLrcLibCopies(void) {
+    SGLyricsQuery *query = [SGLyricsQuery new];
+    query.trackID = @"4uLU6hMCjMI75M1A2tKUQC";
+    query.title = @"a";
+    query.artist = @"b";
+    query.album = @"c";
+    query.seconds = 200;
+    __block NSDictionary *exact = nil;
+    __block NSArray *all = nil, *named = nil;   // what a search by everything and one by the names alone find
+    NSMutableArray<NSString *> *asked = [NSMutableArray array];
+    sg_answer = ^id(NSURL *url, id body) {
+        NSString *kind = [url.path hasSuffix:@"/get"] ? @"get" : param(url, @"q") ? @"all" : param(url, @"album_name") ? @"album" : @"names";
+        [asked addObject:kind];
+        return [kind isEqualToString:@"get"] ? exact : [kind isEqualToString:@"names"] ? named : all;
+    };
+    __block NSMutableArray<SGLyricsResult *> *early = [NSMutableArray array];
+    query.soFar = ^(SGLyricsResult *result) { [early addObject:result]; };
+    SGLyricsResult *(^answer)(NSString *) = ^SGLyricsResult *(NSString *requests) {
+        [asked removeAllObjects];
+        [early removeAllObjects];
+        SGLyricsResult *got = lrclibAnswer(query);
+        NSString *made = [asked componentsJoinedByString:@" "];
+        if (![made isEqualToString:requests]) printf("asked %s, not %s\n", made.UTF8String, requests.UTF8String);
+        CHECK([made isEqualToString:requests]);
+        return got;
+    };
+    NSString *(^first)(SGLyricsResult *) = ^NSString *(SGLyricsResult *result) { return SGKaraokeLineText(result.karaokeLines.firstObject); };
+
+    NSString *text = @"we lit the lamp\nby the old door";
+    NSDictionary *line = lrclibCopy(1, 200, text, NO), *word = lrclibCopy(2, 201, text, YES);
+    // Without the preference the exact copy is the answer, however it is timed.
+    exact = line;
+    all = named = @[word];
+    CHECK(!answer(@"get").wordTimed && !early.count);
+    // With it one timed by line goes out as it is and a search looks for one timed by word.
+    sg_preferWords = YES;
+    CHECK(answer(@"get all").wordTimed && early.count == 1 && early[0].synced && !early[0].wordTimed);
+    // Copies filed under another album come with the second search.
+    all = @[line];
+    CHECK(answer(@"get all names").wordTimed);
+    named = @[];
+    SGLyricsResult *got = answer(@"get all names");
+    CHECK(got.synced && !got.wordTimed);
+    all = nil;   // both searches lost
+    named = nil;
+    CHECK(answer(@"get all names").synced);
+    // An exact copy timed by word needs no search, nor does an instrumental.
+    exact = word;
+    CHECK(answer(@"get").wordTimed && !early.count);
+    exact = @{@"id": @1, @"duration": @200, @"instrumental": @YES};
+    CHECK(answer(@"get").instrumental);
+    exact = nil;
+    all = @[line, word];
+    CHECK(answer(@"get all").wordTimed);
+    // Without an album one search is all there is.
+    query.album = nil;
+    exact = line;
+    all = nil;
+    named = @[word];
+    CHECK(answer(@"get names").wordTimed);
+    query.album = @"c";
+
+    // Among copies timed alike and as near, the text most share, letters alone compared; a longer one of its own is no better.
+    sg_preferWords = NO;
+    exact = nil;
+    NSString *longer = @"we lit the big green lamp\nby the old brown door";
+    all = @[lrclibCopy(3, 200, longer, NO), lrclibCopy(4, 200, text, NO), lrclibCopy(5, 200, @"We lit the lamp,\nby the old door!", NO)];
+    CHECK([first(answer(@"get album")).lowercaseString hasPrefix:@"we lit the lamp"]);
+    // Nearer in length still comes first, and with nothing shared the longest text.
+    all = @[lrclibCopy(3, 200, longer, NO), lrclibCopy(4, 202, text, NO), lrclibCopy(5, 202, text, NO)];
+    CHECK([first(answer(@"get album")) hasPrefix:@"we lit the big"]);
+    all = @[lrclibCopy(4, 200, text, NO), lrclibCopy(3, 200, longer, NO)];
+    CHECK([first(answer(@"get album")) hasPrefix:@"we lit the big"]);
+    // A copy with a word starred out loses to one without, though it is nearer and shared.
+    all = @[lrclibCopy(6, 200, @"we l** the lamp\nby the old door", NO), lrclibCopy(7, 200, @"we l** the lamp\nby the old door", NO), lrclibCopy(4, 202, text, NO)];
+    CHECK([first(answer(@"get album")) isEqualToString:@"we lit the lamp"]);
+
+    // A copy timed by word with a few words of its own keeps its place against the lines most copies share. One with another
+    // song's words does not.
+    NSString *song = @"the lamp is on the table and the night is long and cold\nyou walk along the river with a letter in your hand\nand all the windows of the town are dark until the dawn\n"
+        "the bells are ringing for the boats that never left the shore\nI hear the rain is falling on the roofs above the square\nand you are counting every light that you have ever seen";
+    NSString *near = [song stringByReplacingOccurrencesOfString:@"the town" withString:@"this place"];
+    NSString *other = @"and you can have the summer in a bottle of the sea\nthe drums are on the mountain and the wolves are all in love\nyou said the train is never on the track that I have made\n"
+        "the garden has a secret and the garden has a gate\nI know that all your brothers are in trouble with the king\nand on the other side of it the gold is in the well";
+    sg_preferWords = YES;
+    exact = lrclibCopy(8, 200, song, NO);
+    all = @[exact, lrclibCopy(9, 200, song, NO), lrclibCopy(10, 200, near, YES)];
+    got = answer(@"get all");
+    CHECK(got.wordTimed && [SGKaraokeLineText(got.karaokeLines[2]) containsString:@"this place"]);
+    all = @[exact, lrclibCopy(9, 200, song, NO), lrclibCopy(11, 200, other, YES)];
+    named = @[];
+    got = answer(@"get all names");
+    CHECK(!got.wordTimed && [first(got) hasPrefix:@"the lamp is on"]);
+    // Nor when it is the only copy the searches find: the exact one stands.
+    all = named = @[lrclibCopy(11, 200, other, YES)];
+    got = answer(@"get all names");
+    CHECK(!got.wordTimed && [first(got) hasPrefix:@"the lamp is on"]);
+
+    // A lookup that hangs holds the search back for its head start and no longer; its late answer changes nothing.
+    exact = word;
+    all = @[word];
+    sg_takes = ^NSTimeInterval(NSURL *url) { return [url.path hasSuffix:@"/get"] ? 3.5 : 0.1; };
+    NSDate *from = NSDate.date;
+    CHECK(answer(@"all").wordTimed && -from.timeIntervalSinceNow > 1.9 && -from.timeIntervalSinceNow < 2.6);
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:2]];
+    CHECK([asked.lastObject isEqualToString:@"get"] && !early.count);
+    sg_takes = nil;
+    sg_preferWords = NO;
+}
+
 // A local file's lyrics are asked for by its names, and the log, which Share diagnostics hands on, has none of them. A
 // song of Spotify's is named there as before.
 static void checkLoggedNames(void) {
@@ -692,6 +829,7 @@ int main(int argc, char **argv) {
         }), "@@:");
         checkUntimed();
         checkBackingOnly();
+        checkLrcLibCopies();
         checkScripts();
     checkCredits();
         checkChoruses();

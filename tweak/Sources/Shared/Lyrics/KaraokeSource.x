@@ -715,11 +715,36 @@ void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {
     remember(track, trackID);
 }
 
+// The song up next is asked for once the one playing has played for this long and its own search is over, so skipping through
+// songs asks for none of their followers.
+static const NSTimeInterval kNextWait = 3;
+
+static void prefetchNext(NSString *playing) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        static NSUInteger newest;
+        NSUInteger number = ++newest;
+        void (^ask)(SGLyricsResult *) = ^(SGLyricsResult *result) {
+            if (number != newest || NSProcessInfo.processInfo.lowPowerModeEnabled) return;
+            SPTPlayerState *state = playerState();
+            SPTPlayerTrack *next = [idOf(state.track) isEqualToString:playing] ? upNextIn(state) : nil;
+            NSString *nextID = idOf(next);
+            if (!nextID || [nextID isEqualToString:playing]) return;
+            remember(next, nextID);
+            SGLyricsPrefetchNext(nextID);
+        };
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kNextWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (number != newest) return;
+            if (SGLyricsFetching(playing)) SGLyricsFetch(playing, ask);
+            else ask(nil);
+        });
+    });
+}
+
 // With a source of the mod's on, the walk for a track starts the moment the player moves to it and,
-// for the track after it, while this one still plays: Spotify asks for a track's lyrics within a
+// for the track after it, while this one still plays (prefetchNext): Spotify asks for a track's lyrics within a
 // beat of starting it and gives its card list about a second to load, so an answer that is already
 // in is what puts the card there. The track is named here, so no walk waits for a name.
-static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *state) {
+static void prefetch(SPTPlayerTrack *track, NSString *trackID) {
     // Spotify never asks for a local file's lyrics, so they are asked for and kept here, a source of the
     // mod's on or not (SGKaraokeRequestLyrics). The state is read on any thread, and the kept lines are
     // the main queue's.
@@ -734,11 +759,7 @@ static void prefetch(SPTPlayerTrack *track, NSString *trackID, SPTPlayerState *s
         // offline lyrics: without them there are no saved lines to show, and nothing changes.
         if (SGPixieOfflineLyricsOn()) dispatch_async(dispatch_get_main_queue(), ^{ askForPlaying(); });
     }
-    SPTPlayerTrack *next = upNextIn(state);
-    NSString *nextID = idOf(next);
-    if (!nextID || [nextID isEqualToString:trackID]) return;
-    remember(next, nextID);
-    SGLyricsPrefetch(nextID);
+    prefetchNext(trackID);
 }
 
 // A music video is a track of its own, often one that no source has lyrics for. The song it was switched to from, or
@@ -790,7 +811,7 @@ static void seen(SPTPlayerState *state) {
     }
     remember(track, trackID);
     noteVideo(track, trackID);
-    if (!renamed) prefetch(track, trackID, state);
+    if (!renamed) prefetch(track, trackID);
     else if (sg_ownSources && !SGLocalFileIs(trackID)) SGLyricsPlaying(trackID, track);
 }
 

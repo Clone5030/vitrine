@@ -10,7 +10,7 @@ Anthropic refusals and length stops, a line count that does not match, the key, 
 translation files with their source and from before sources were kept (`SGSavedTranslationLines`), one
 for a local file whose address is too long for a file name, and one that cannot be written, which is
 told to whoever saved it and takes no translation off the lines. Against a stand-in for Musixmatch it also checks its
-limit: the token is kept, nothing is asked during the pause, the pause grows and ends, and only a refused token is
+limit: the token is kept, nothing is asked during the pause, the pause grows and ends, a 403 pauses it as a 429 does, and only a refused token is
 replaced. It runs on the Mac as a Mac Catalyst binary, with no
 simulator and no network.
 

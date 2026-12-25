@@ -56,6 +56,9 @@ come late, out of order, or not at all.
 - `video` is the player of a music video: no large cover, a small one before the title. Opening the lyrics must hide the
   video's band and the small cover, with the 72 pt thumbnail and the title where a song's stand, and closing them must
   bring both back. The log ends with `video checks: n of 4 right -- PASS` or `FAIL`.
+- `late` opens the lyrics page while a song's lines are still being looked for: the button works, the page says so after a
+  moment and keeps its controls, the lines take the words' place when they come, and the page closes when there are none.
+  The log ends with `late checks: n of 10 right -- PASS` or `FAIL`.
 - `voice` shows the DJ in the song's place and then the song again (`PlayerVoice.h`). Open lyrics must go for the DJ and come back with the song,
   also after two sentences and in landscape, and must stay closed after a touch on the player, after the player was closed, and under a sheet.
   The log ends with `voice checks: n of 8 right -- PASS` or `FAIL`.
@@ -127,7 +130,7 @@ come late, out of order, or not at all.
 - `customize` opens Customize Player as the ⋯ menu does. The sheet starts under the cover's room; its rows are the ones
   that change what is up (the cover, a style, the lyrics), as each comes and goes under it; Square and 80 % are on the
   cover at once and still there after the lyrics; Photo with none picked changes the background only once one is. The log
-  ends with `customize checks: n of 11 right -- PASS` or `FAIL`.
+  ends with `customize checks: n of 10 right -- PASS` or `FAIL`.
 - `card` plays nothing and opens the Player page at 1 s, then logs the card's title, artist and cover size: with
   no track ever played, Not Playing over the accent's gradient; with `HARNESS_LAST=1`, a last track played with a
   long title (gliding), its cover from the picture server and a Canvas of the run's own (`HARNESS_CANVAS_FILE`).

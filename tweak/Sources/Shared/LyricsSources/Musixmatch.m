@@ -106,10 +106,11 @@ static void goQuiet(void) {
 }
 
 // Whether the answer says that too much was asked. With the hint "captcha" a 401 is about the requests and not the
-// token, which stays good; a token that is no longer taken comes with another hint.
+// token, which stays good; a token that is no longer taken comes with another hint. A 403 is a network it answers no more,
+// seen on 2026-12-25 without a message.
 static BOOL saysLimit(NSDictionary *message) {
     NSInteger status = intOf(dig(message, @"header/status_code"));
-    return status == 402 || status == 429 || (status == 401 && [@"captcha" isEqual:dig(message, @"header/hint")]);
+    return status == 402 || status == 403 || status == 429 || (status == 401 && [@"captcha" isEqual:dig(message, @"header/hint")]);
 }
 
 // `done` gets nil for a request lost on the way, and an empty message for an answer that has none (a captcha, a server's error).
@@ -120,12 +121,13 @@ static void callThen(NSString *method, NSDictionary<NSString *, NSString *> *que
         id message = dig(jsonOf(data), @"message");
         // Not the error itself, whose description holds the request's URL and with it the token.
         if (error || !message) SGLog(@"musixmatch: %@ failed: status %ld, error %@", method, (long)[(NSHTTPURLResponse *)response statusCode], SGErrorCode(error));
-        BOOL busy = [(NSHTTPURLResponse *)response statusCode] == 429;
+        NSInteger answered = [(NSHTTPURLResponse *)response statusCode];
+        BOOL busy = answered == 403 || answered == 429;
         NSDictionary *said = [message isKindOfClass:NSDictionary.class] ? message : error ? nil : @{};
         id parsed = parse(said);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (busy || saysLimit(said)) {
-                SGLog(@"musixmatch: %@ says the limit is reached (status %@, hint %@)", method, dig(said, @"header/status_code"), dig(said, @"header/hint"));
+                SGLog(@"musixmatch: %@ says the limit is reached (status %@, hint %@)", method, dig(said, @"header/status_code") ?: @(answered), dig(said, @"header/hint"));
                 goQuiet();
             } else if (!SGMusixmatchQuiet() && ![method isEqualToString:@"token.get"] && intOf(dig(said, @"header/status_code")) == 200) {
                 sg_quiets = 0;
@@ -421,7 +423,7 @@ static NSArray<NSString *> *codesFor(NSString *language) {
 
 // What a page's status says about the answer: lost on the way or to a busy server is asked again later.
 static BOOL lostStatus(NSInteger status) {
-    return status == 0 || status == 402 || status == 429 || status >= 500;
+    return status == 0 || status == 402 || status == 403 || status == 429 || status >= 500;
 }
 
 NSString *SGMusixmatchLineKey(NSString *text) {

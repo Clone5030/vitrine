@@ -18,6 +18,8 @@ With the sources having nothing and no request of Spotify's seen yet, it checks 
 - a music video that nothing has lyrics for has its song's, with their times only when the two are as long;
 - a song without lyrics is asked for again as everything is (`SGKaraokeAskAllAgain`) only once the sources let their
   "no lyrics" go;
+- the song up next is asked for ahead once the song playing has played for 3 s and its own search is over, once, and
+  not on Low Power Mode or after a skip;
 - another name that the player gives the track playing is passed on to the sources, once, and stays when a list
   holds the track under the first name.
 

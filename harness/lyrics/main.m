@@ -444,6 +444,70 @@ static void checkBrowse(SGRKaraokeView *karaoke, UIView *host, dispatch_block_t 
     });
 }
 
+#pragma mark better lines
+
+// Every two lines as one, timed by the line or, with `words`, by the word: what another source has of the song.
+static NSArray<SGKaraokeLine *> *joinedInTwos(NSArray<SGKaraokeLine *> *lines, BOOL words) {
+    NSMutableArray<SGKaraokeLine *> *twos = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    for (NSUInteger i = 0; i < lines.count; i += 2) {
+        SGKaraokeLine *one = [lines[i] copy], *next = i + 1 < lines.count ? lines[i + 1] : nil;
+        if (next) one.words = [one.words arrayByAddingObjectsFromArray:next.words];
+        one.end = MAX(one.end, next.end);
+        [twos addObject:one];
+        [starts addObject:@(one.start)];
+        [texts addObject:SGKaraokeLineText(one)];
+    }
+    return words ? twos : SGKaraokeEstimatedLines(starts, texts);
+}
+
+// The song starts with the first lines there were. Better ones take their place where the song is, not under a finger, and
+// once more when the page has gone back to the song.
+static void checkBetter(SGRKaraokeView *karaoke, dispatch_block_t then) {
+    NSArray<SGKaraokeLine *> *words = SGKaraokeLinesForTrack(@"harness"), *first = joinedInTwos(words, NO), *twos = joinedInTwos(words, YES);
+    SGKaraokeKeepLines(@"harness", first);
+    ((void (*)(id, SEL))objc_msgSend)(karaoke, NSSelectorFromString(@"dropLines"));
+    after(1, ^{
+        expect([karaoke valueForKey:@"lines"] == first && anchorMiss(karaoke) < 2, @"the first lines are up, timed by the line");
+        SGKaraokeKeepLines(@"harness", words);
+        after(0.4, ^{
+            BOOL moving = NO;
+            for (UIView *view in [[karaoke valueForKey:@"shown"] allValues]) moving |= [view.layer animationForKey:@"position"] != nil;
+            expect([karaoke valueForKey:@"lines"] == words && shownLines(karaoke).count && !moving && anchorMiss(karaoke) < 2,
+                   [NSString stringWithFormat:@"better ones take their place, the sung line at the anchor (off by %.1f), nothing moving", anchorMiss(karaoke)]);
+            // A finger on the list: the next ones wait, and come once it is back at the song.
+            UIScrollView *scroll = [karaoke valueForKey:@"scroll"];
+            [(id<UIScrollViewDelegate>)karaoke scrollViewWillBeginDragging:scroll];
+            scroll.contentOffset = CGPointMake(0, -120);
+            SGKaraokeKeepLines(@"harness", twos);
+            after(0.6, ^{
+                expect([karaoke valueForKey:@"lines"] == words && scroll.contentOffset.y == -120, @"scrolled by hand, the lines stay and so does the page");
+                ((void (*)(id, SEL))objc_msgSend)(karaoke, NSSelectorFromString(@"followSong"));
+                after(1.8, ^{
+                    expect([karaoke valueForKey:@"lines"] == twos && anchorMiss(karaoke) < 2, @"back at the song, the better ones are up");
+                    // A line just tapped holds the clock at it, and the lines with it.
+                    ((void (*)(id, SEL, NSInteger))objc_msgSend)(karaoke, NSSelectorFromString(@"glideTo:"), SGKaraokePositionMs() + 60000);
+                    SGKaraokeKeepLines(@"harness", words);
+                    after(0.5, ^{
+                        expect([karaoke valueForKey:@"lines"] == twos, @"a line just tapped is not taken from under the tap");
+                        after(2, ^{
+                            expect([karaoke valueForKey:@"lines"] == words && anchorMiss(karaoke) < 2, @"they come once the tap is over");
+                            // Lines timed more coarsely, or the same from someone else, change nothing.
+                            SGKaraokeKeepLines(@"harness", first);
+                            after(0.4, ^{
+                                expect([karaoke valueForKey:@"lines"] == words, @"lines timed by the line do not replace ones timed by the word");
+                                SGKaraokeKeepLines(@"harness", words);
+                                then();
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
 #pragma mark a player let go of
 
 // The controller PlayerEvents.x hears the player from, by its name in Spotify. Clear, over the page: UIKit tells it of
@@ -747,9 +811,11 @@ static void runChecks(SGRKaraokeView *karaoke, UIView *host) {
                                                         checkBrowse(karaoke, host, ^{
                                                             checkGlide(karaoke, ^{
                                                                 checkDelay(karaoke, ^{
-                                                                    printf("%d failed\n", sg_failures);
-                                                                    fflush(stdout);
-                                                                    exit(sg_failures);
+                                                                    checkBetter(karaoke, ^{
+                                                                        printf("%d failed\n", sg_failures);
+                                                                        fflush(stdout);
+                                                                        exit(sg_failures);
+                                                                    });
                                                                 });
                                                             });
                                                         });

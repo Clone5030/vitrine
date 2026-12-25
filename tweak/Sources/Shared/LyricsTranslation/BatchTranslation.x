@@ -213,7 +213,8 @@ static void fetchSpotifyColorLyrics(NSString *trackID, void (^completion)(NSArra
 // Musixmatch asked for its translations as well, one to six requests, and push the lines of songs played out.
 static void fetchLyricsForTrack(NSString *trackID, void (^completion)(NSArray<SGKaraokeLine *> *lines, BOOL failed)) {
     NSArray *cached = SGKaraokeLinesForTrack(trackID);
-    if (cached.count) {
+    // While the sources are asked the kept ones can be the first that came, and others take their place.
+    if (cached.count && !SGLyricsFetching(trackID)) {
         completion(cached, NO);
         return;
     }

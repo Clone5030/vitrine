@@ -12,6 +12,8 @@
   word and line ends;
 - the QQ Music and KuGou asks against made-up search replies: titles, singers and lengths that do not
   fit are passed over, the closest KuGou lengths are tried first and at most three, and QQ's LRC is read.
+- which of LRCLIB's copies is taken (`LrcLib.m`), against a made-up server: a word timed one past the exact line timed one, in at
+  most three requests, and none with another song's words;
 - titles (`SongMatch.m`) against made-up NetEase, BiniLyrics and Unison records: the artist's other song as long as
   the track is passed over, one song under two ways of writing its title (guests, versions, accents, punctuation,
   traditional characters, a censored letter, a translated name) is taken, and another part of it is not;

@@ -50,4 +50,4 @@ A screen recording catches the motion: `simctl io <udid> recordVideo -f run.mp4`
 `ffmpeg -i run.mp4 -vf "fps=10,crop=1206:520:0:560,scale=233:-1,tile=12x1" -frames:v 1 strip.png`.
 
 What it does not cover: Spotify's pages around the view (the player's stage is only its size, `-player 1`),
-the lyrics arriving late or changing track, and the device's frame pacing.
+changing track, and the device's frame pacing.

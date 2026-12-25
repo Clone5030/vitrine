@@ -65,6 +65,7 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 void SGRHarnessNames(NSString *track, NSDictionary<NSString *, NSArray<SGKaraokeLine *> *> *linesOf);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
+void SGRHarnessLooking(BOOL looking);
 extern NSUInteger SGRHarnessDJMenus(void);
 NSUInteger SGRHarnessDJRefused(void);
 void SGRHarnessDJAsked(BOOL asked);
@@ -811,6 +812,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
     else if ([scenario() isEqualToString:@"styled"]) [self runStyledChecks];
     else if ([scenario() isEqualToString:@"next"]) [self runNextChecks];
+    else if ([scenario() isEqualToString:@"late"]) [self runLateChecks];
     else if ([scenario() isEqualToString:@"switch"]) [self runSwitchChecks:(UIStackView *)bottom chips:floatingView progress:track];
     else if ([scenario() isEqualToString:@"visualiser"]) [self runVisualiserChecks];
     else if ([scenario() isEqualToString:@"header"]) [self runHeaderChecks];
@@ -1666,6 +1668,61 @@ static UIView *withIdentifier(UIView *root, NSString *identifier) {
         play(@"none", @"two", @"", NO);
         play(@"one", @"none", @"|one|one more", YES);
         NSLog(@"[harness] next checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
+// The page opened before there are lines: it says that they are looked for until they come, and closes when none do.
+- (void)runLateChecks {
+    NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(@"harness");
+    void (^tell)(void) = ^{ [NSNotificationCenter.defaultCenter postNotificationName:SGKaraokeLinesKeptNotification object:SGKaraokePlayingTrack()]; };
+    // The words on the page, as they are seen: the label's alpha times its box's.
+    CGFloat (^seen)(void) = ^CGFloat {
+        SGRKaraokeView *view = (SGRKaraokeView *)firstOfClass(self.window, @"SGRKaraokeView");
+        for (UIView *box in view.superview.subviews) {
+            UILabel *label = box == view ? nil : box.subviews.firstObject;
+            if ([label isKindOfClass:UILabel.class]) return (label.layer.presentationLayer ?: label.layer).opacity * box.alpha;
+        }
+        return 0;
+    };
+    SGKaraokeKeepLines(@"harness", nil);
+    after(1, ^{
+        SGRHarnessSetTrack(@"spotify:track:one", nil, NO);
+        [self expect:!SGRPlayerLyricsGlyph().enabled step:@"no lines and no look for any" detail:@"the button is off"];
+        SGRPlayerToggleLyrics();
+        [self expect:!SGRPlayerLyricsOpen() step:@"no lines and no look for any" detail:@"the page stays closed"];
+        SGRHarnessLooking(YES);
+        SGRHarnessSetTrack(@"spotify:track:two", nil, NO);
+        after(0.1, ^{
+            [self expect:SGRPlayerLyricsGlyph().enabled step:@"a look begun" detail:@"the button works"];
+            SGRPlayerToggleLyrics();
+            [self expect:SGRPlayerLyricsOpen() step:@"a look begun" detail:@"the page opens"];
+        });
+        after(0.3, ^{ [self expect:seen() < 0.05 step:@"at first" detail:[NSString stringWithFormat:@"nothing is said yet (%.2f)", seen()]]; });
+        after(1.5, ^{ [self expect:seen() > 0.95 step:@"a moment later" detail:[NSString stringWithFormat:@"the page says that it looks (%.2f)", seen()]]; });
+        after(6.5, ^{
+            [self expect:SGRPlayerLyricsOpen() && ![[firstOfClass(self.window, @"SGRKaraokeView") valueForKey:@"extrasHidden"] boolValue] step:@"past the rest" detail:@"the page waits with its controls"];
+            SGRHarnessLooking(NO);
+            SGRHarnessPlayFrom(5000);
+            SGKaraokeKeepLines(@"harness", lines);
+            tell();
+        });
+        after(7.5, ^{
+            SGRKaraokeView *view = (SGRKaraokeView *)firstOfClass(self.window, @"SGRKaraokeView");
+            [self expect:seen() < 0.05 && !view.hidden && [[view valueForKey:@"shown"] count] step:@"the lines came"
+                  detail:[NSString stringWithFormat:@"they are up, the words gone (%.2f)", seen()]];
+            SGRHarnessNames(@"three", @{});
+            SGRHarnessLooking(YES);
+            SGRHarnessSetTrack(@"spotify:track:three", nil, NO);
+        });
+        after(12, ^{
+            [self expect:SGRPlayerLyricsOpen() && seen() > 0.95 step:@"a next song without lines yet" detail:[NSString stringWithFormat:@"the page says so again (%.2f)", seen()]];
+            SGRHarnessLooking(NO);
+            tell();
+        });
+        after(13, ^{
+            [self expect:!SGRPlayerLyricsOpen() && !SGRPlayerLyricsGlyph().enabled step:@"none found" detail:@"the page is closed, the button off"];
+            NSLog(@"[harness] late checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+        });
     });
 }
 

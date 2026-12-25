@@ -63,9 +63,18 @@ static NSString *text(NSArray<SGKaraokeLine *> *lines) {
     for (SGKaraokeLine *line in lines) [texts addObject:SGKaraokeLineText(line)];
     return [texts componentsJoinedByString:@"/"];
 }
-void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) { sg_view = text(lines); }
+static NSMutableDictionary<NSString *, NSArray<SGKaraokeLine *> *> *sg_kept;
+static CFTimeInterval sg_began;
+static NSMutableArray<NSString *> *sg_changes;   // what the view was given in a replay, and when
+void SGKaraokeKeepLines(NSString *track, NSArray<SGKaraokeLine *> *lines) {
+    sg_view = text(lines);
+    if (!sg_kept) sg_kept = [NSMutableDictionary dictionary];
+    sg_kept[track] = lines;
+    [sg_changes addObject:[NSString stringWithFormat:@"%.1f %@ %@", CACurrentMediaTime() - sg_began, SGLyricsCreditFor(track),
+                           SGKaraokeLinesTiming(lines) == SGKaraokeTimingWords ? @"words" : @"lines"]];
+}
 NSString *SGKaraokeLinesTrack(NSString *track) { return track; }
-NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) { return nil; }
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *track) { return sg_kept[track]; }
 void SGKaraokeTakeWords(NSString *track, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) { sg_view = text(to); }
 void SGKaraokeAskSpotifyForTiming(NSString *track) {}
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {}
@@ -93,10 +102,46 @@ static SGLyricsResult *result(NSString *said) {
     result.karaokeLines = SGKaraokeEstimatedLines(result.starts, result.texts);
     return result;
 }
-#define NONE(name) SGLyricsAsk name = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { done(nil); };
-NONE(SGAMLLAsk) NONE(SGMusixmatchAsk) NONE(SGUnisonAsk) NONE(SGLrcLibAsk) NONE(SGLrcLibCopiesAsk) NONE(SGSpicyLyricsAsk) NONE(SGQQMusicAsk)
-NONE(SGKuGouAsk) NONE(SGPetitLyricsAsk) NONE(SGImportedLRCAsk) NONE(SGGeniusAsk)
+// A replay: what each source has, "lines", "words" or nothing, and how long it takes.
+static NSDictionary<NSString *, NSArray *> *sg_replay;
+static void replayed(NSString *key, void (^done)(SGLyricsResult *result)) {
+    NSArray *with = sg_replay[key];
+    if (![with.firstObject doubleValue]) {
+        done(nil);
+        return;
+    }
+    SGLyricsResult *said = with.count > 1 ? result(kFull) : nil;
+    if ([with.lastObject isEqual:@"words"]) {
+        NSMutableArray<SGKaraokeLine *> *lines = [NSMutableArray array];
+        for (NSUInteger i = 0; i < said.texts.count; i++) {
+            NSMutableArray<SGKaraokePiece *> *pieces = [NSMutableArray array];
+            NSInteger at = 1000 * (i + 1);
+            for (NSString *word in [said.texts[i] componentsSeparatedByString:@" "]) {
+                SGKaraokePiece *piece = [SGKaraokePiece new];
+                piece.text = word;
+                piece.start = at;
+                piece.end = at += 100;
+                [pieces addObject:piece];
+                [pieces addObject:[SGKaraokePiece new]];
+                pieces.lastObject.text = @"";
+                pieces.lastObject.start = at;
+            }
+            [lines addObject:SGKaraokePieceLine(pieces, 1000 * (i + 1), 1000 * (i + 1) + 900)];
+        }
+        said.karaokeLines = lines;
+        said.wordTimed = YES;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)([with.firstObject doubleValue] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(said); });
+}
+#define NONE(name, key) SGLyricsAsk name = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) { replayed(key, done); };
+NONE(SGAMLLAsk, @"amll") NONE(SGMusixmatchAsk, @"musixmatch") NONE(SGUnisonAsk, @"unison") NONE(SGLrcLibAsk, @"lrclib") NONE(SGLrcLibCopiesAsk, @"")
+NONE(SGSpicyLyricsAsk, @"spicylyrics") NONE(SGQQMusicAsk, @"qqmusic") NONE(SGKuGouAsk, @"kugou") NONE(SGPetitLyricsAsk, @"petitlyrics")
+NONE(SGImportedLRCAsk, @"importedLRC") NONE(SGGeniusAsk, @"genius")
 SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
+    if (sg_replay) {
+        replayed(@"binilyrics", done);
+        return;
+    }
     SGLyricsResult *said = result(sg_wrong ? [SGMadeUpOtherSong() componentsJoinedByString:@"/"] : sg_starred ? kStars : kFull);
     if (sg_plain) {
         said.synced = NO;
@@ -108,6 +153,10 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
 };
 SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     sg_asks++;
+    if (sg_replay) {
+        replayed(@"netease", done);
+        return;
+    }
     if (sg_wrong) {
         SGLyricsResult *song = result([SGMadeUpSong() componentsJoinedByString:@"/"]);
         if (sg_hold) sg_release = ^{ done(song); };
@@ -204,9 +253,47 @@ static void play(BOOL starred, BOOL hold) {
     sg_asks = 0;
 }
 
-int main(void) {
+// A song with Prefer word-by-word timing on, Spotify's reply `spotify` seconds in and each source as slow as it was on a phone.
+// What the view was given, and the seconds until Spotify's page had its text.
+static NSString *replay(NSString *track, NSTimeInterval spotify, NSTimeInterval lasts, NSDictionary<NSString *, NSArray *> *sources) {
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{SGKeyLyricsPreferWordTiming: @YES} forName:NSArgumentDomain];
+    SGPrefsChanged();
+    play(NO, NO);
+    sg_replay = sources;
+    sg_changes = [NSMutableArray array];
+    sg_began = CACurrentMediaTime();
+    SGLyricsPrefetch(track);
+    turn(spotify);
+    SPTDataLoaderService *service = [SPTDataLoaderService new];
+    serve(service, task(track), 200);
+    NSTimeInterval page = 0;
+    while (CACurrentMediaTime() - sg_began < lasts) {
+        turn(0.05);
+        if (!page && service.ended) page = CACurrentMediaTime() - sg_began;
+    }
+    NSString *seen = [sg_changes componentsJoinedByString:@", "];
+    printf("%s: the view gets %s; Spotify's page its text at %.1f s\n", track.UTF8String, seen.UTF8String, page);
+    sg_replay = nil;
+    sg_changes = nil;
+    [NSUserDefaults.standardUserDefaults setVolatileDomain:@{} forName:NSArgumentDomain];
+    SGPrefsChanged();
+    return seen;
+}
+
+int main(int argc, char **argv) {
     @autoreleasepool {
         sg_session = NSURLSession.sharedSession;
+
+        // Two songs as a phone logged them. A: three sources have lines, a later one has words. B: two servers that never answer,
+        // and words from a slow one at the end. The view has lines as Spotify's reply comes and changes once, to the words.
+        NSDictionary *a = @{@"spicylyrics": @[@0.36, @"lines"], @"binilyrics": @[@0.24, @"lines"], @"amll": @[@0.41, @"lines"],
+                            @"musixmatch": @[@2.0], @"unison": @[@0.5], @"netease": @[@1.1, @"words"]};
+        NSDictionary *b = @{@"spicylyrics": @[@6], @"binilyrics": @[@6], @"amll": @[@0.3], @"musixmatch": @[@5], @"unison": @[@0.5],
+                            @"netease": @[@0.5], @"lrclib": @[@7, @"words"]};
+        NSString *seenA = replay(@"songA", 0.3, 7, a), *seenB = replay(@"songB", 0.1, 16, b);
+        if (argc > 1) return 0;   // the numbers alone, to compare with another version
+        CHECK([seenA hasPrefix:@"0.3 Spotify lines, "] && [seenA hasSuffix:@"NetEase words"] && [seenA componentsSeparatedByString:@", "].count == 2);
+        CHECK([seenB hasPrefix:@"0.1 Spotify lines, "] && [seenB hasSuffix:@"LRCLIB words"] && [seenB componentsSeparatedByString:@", "].count == 2);
 
         // Nothing starred out: the page is answered as soon as the sources have, and nothing more is asked.
         play(NO, YES);
@@ -253,21 +340,24 @@ int main(void) {
         service = [SPTDataLoaderService new];
         serve(service, task(@"b1"), 200);
         turn(2.1);
-        CHECK(!service.ended && !sg_view);
+        CHECK(!service.ended && [sg_view isEqualToString:@"Spotify's own"]);
         turn(0.4);
         CHECK(service.ended && [service.page isEqualToString:kStars] && sg_release);
         sg_walk = 0;
 
-        // The sources take longer than Spotify's timed lines wait for them: its page and the view get those as they are,
-        // once, and what the sources find after all is kept for the view.
+        // The sources take long: the view gets Spotify's timed lines as they come, its page the same after 3 s, and what the
+        // sources find after all is kept for the view.
         play(NO, YES);
         sg_walk = 4;
         service = [SPTDataLoaderService new];
         serve(service, task(@"c1"), 200);
-        turn(2.7);
-        CHECK(!service.ended && !sg_view);
+        turn(0.1);
+        CHECK(!service.ended && [sg_view isEqualToString:@"Spotify's own"] && [SGLyricsCreditFor(@"c1") isEqualToString:@"Spotify"]);
+        sg_view = nil;
+        turn(2.6);
+        CHECK(!service.ended);
         turn(0.6);
-        CHECK(service.ended && !service.error && [service.page isEqualToString:@"Spotify's own"] && [sg_view isEqualToString:@"Spotify's own"]);
+        CHECK(service.ended && !service.error && [service.page isEqualToString:@"Spotify's own"] && !sg_view);   // not a second time
         CHECK([SGLyricsCreditFor(@"c1") isEqualToString:@"Spotify"]);
         length = service.body.length;
         turn(1.2);
@@ -291,7 +381,7 @@ int main(void) {
         service = [SPTDataLoaderService new];
         serve(service, task(@"c3"), 200);
         turn(3.3);
-        CHECK(!service.ended);
+        CHECK(!service.ended && !sg_view);
         turn(1);
         CHECK(service.ended && [service.page isEqualToString:kFull]);
         sg_spotifyPlain = NO;

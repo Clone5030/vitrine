@@ -197,8 +197,11 @@ static BOOL decide(NSString *track, SGLyricsResult *chain, NSData *spotifyBody, 
         viewLines = spotifyLines;
         credit = @"Spotify";
     }
-    if (viewLines) SGKaraokeKeepLines(track, viewLines);
+    // Handed on already as Spotify's reply came (showAtOnce); they can have their translations since.
+    BOOL shown = viewLines && viewLines == spotifyLines && [SGLyricsCreditFor(track) isEqualToString:@"Spotify"]
+        && SGKaraokeLinesForTrack(track).count == viewLines.count;
     SGLyricsSetCredit(track, credit);
+    if (viewLines && !shown) SGKaraokeKeepLines(track, viewLines);
     // Spotify's JSON may have the song timed where its page does not.
     if (!donor && spotifyBody.length && SGKaraokeLinesTiming(viewLines) == SGKaraokeTimingNone) SGKaraokeAskSpotifyForTiming(track);
 
@@ -207,6 +210,18 @@ static BOOL decide(NSString *track, SGLyricsResult *chain, NSData *spotifyBody, 
     NSString *viewGets = viewLines ? [NSString stringWithFormat:@"%@'s lines, %@", viewLines == spotifyLines ? @"Spotify" : provider, timingName(viewLines)] : @"nothing";
     SGLog(@"lyrics: page of %@ gets %@; the lyrics view gets %@", track, pageGets, viewGets);
     return replace;
+}
+
+// Main queue. The mod's own views get Spotify's timed lines as its reply comes and not once the sources have said: they can
+// change lines at any time, where Spotify's page reads its text once and is held for it. What the sources have takes their
+// place (decide).
+static void showAtOnce(NSString *track, NSArray<SGKaraokeLine *> *spotifyLines) {
+    // With a source picked for the track, its lines are the ones to show.
+    if (SGKaraokeLinesTiming(spotifyLines) == SGKaraokeTimingNone || SGLyricsKeptAnswer(track) || SGLyricsChosenSource(track)
+        || SGKaraokeLinesTiming(SGKaraokeLinesForTrack(track)) != SGKaraokeTimingNone) return;
+    SGLyricsSetCredit(track, @"Spotify");
+    SGKaraokeKeepLines(track, spotifyLines);
+    SGLog(@"lyrics: the lyrics view gets Spotify's own %@ lines of %@ at once", timingName(spotifyLines), track);
 }
 
 // Runs `answer` once the page's text of `chain` has its starred words, or kWordsWait is over; at once when it has none.
@@ -496,6 +511,7 @@ static void finishSpotify(id delegate, NSURLSession *session, NSURLSessionDataTa
         forward(nil);
         return;
     }
+    showAtOnce(state.track, own);
     // Before the sources' answer is asked for, which is held against these.
     SGLyricsNoteSpotifyLines(state.track, own, ^{
         __block BOOL answered = NO;

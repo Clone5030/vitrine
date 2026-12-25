@@ -258,7 +258,9 @@ Shared:
                   TTML tool, the x-translation and x-roman spans inside a line as its translation and pronunciation,
                   never its sung text, and the <amll:meta> that name the song (SGTTMLLinesWithMeta); Musixmatch.m, matched by
                   Spotify's track id with an anonymous token, word timed where it has richsync; NetEase.m, word timing from yrc for what the others only line time; LrcLib.m, open and
-                  keyless and timed by the line, by the word where a record carries a Lyricsfile (Lyricsfile.m reads its YAML), the floor under the rest; its search answers with whole songs, so only a record that is the track (SongMatch.m) can win. SpicyLyrics.m, Spicy Lyrics' Developer Platform
+                  keyless and timed by the line, by the word where a record carries a Lyricsfile (Lyricsfile.m reads its YAML), the floor under the rest; its search answers with whole songs, so only a record that is the track (SongMatch.m) can win. With Prefer word-by-word timing on,
+                  a line timed exact copy is followed by a search for a word timed one, by title, artist and album together and then by
+                  the names without the album; near copies are ranked by timing, no starred words, length and the words most copies share. SpicyLyrics.m, Spicy Lyrics' Developer Platform
                   by track id on the user's own publishable key (Keychain), syllable timed where it has a sync, with
                   its pronunciations and translations; its credit, which its terms require, shows whatever Show source
                   says and opens the uploader's and maker's pages from a tap (both looks), its answers and misses are
@@ -340,7 +342,7 @@ Shared:
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
                   lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
                   for (500 songs, asked for again after a month, or a week when Musixmatch had none), so a song played again has them
-                  with no request; a refusal is not saved. When Musixmatch says that it is asked too often (hint "captcha", 402 or 429)
+                  with no request; a refusal is not saved. When Musixmatch says that it is asked too often (hint "captcha", 402, 403 or 429)
                   its token is kept and nothing is asked of it for 5 minutes, twice as long each time in a row up to an hour; the songs
                   asked for meanwhile count as lost, not as having no lyrics. The walk asks one source at a time and stops at the first timed answer. A source
                   still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
@@ -348,11 +350,15 @@ Shared:
                   that is still out, or until 4 s after the walk began when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed
                   request, so its walk is not saved and its "nothing" is not kept as no lyrics; lyrics it
                   has later replace the walk's, in the mod's views too, only when they are timed finer, there were none, or
-                  it is the pick, and not when a source was picked or a newer walk began since (takeLate()). Spotify's own timed lines wait for the walk at most 3 s after the server's reply
-                  (kSourcesWait in LyricsHook.x) and then go to its page and the lyrics view as they are; as fine or finer
-                  lines found later are kept for the mod's own surfaces. The lock screen, the Live Activity and Picture in
-                  Picture take them at once, the redesign's lyrics page takes them when they are the same lines timed finer
-                  and else keeps the timed lines it shows until the song is opened again, and Spotify's page has them the next time it asks. With
+                  it is the pick, and not when a source was picked or a newer walk began since (takeLate()). The mod's own surfaces get the first
+                  timed lines there are at once: Spotify's own as its server answers (showAtOnce() in LyricsHook.x), or a source's while the
+                  walk goes on for better ones (offerEarly()). The walk's answer then replaces them, so the lines change at most
+                  twice in a song, once more for a finer late one. The redesign's lyrics page measures the new lines first and
+                  crossfades to them with the sung line at its place, and not while the list is scrolled by hand or a tapped line is
+                  being sought (isHeld in SGRKaraokeView.m). Its button works, and the page opens, while the lines are still looked for
+                  (SGRPlayerLyricsComing). Only Spotify's own page and card, whose text is read once, wait for the walk, at most 3 s after the
+                  server's reply (kSourcesWait in LyricsHook.x). The song up next is searched ahead 3 s after a song starts, when its own search is
+                  over and not on Low Power Mode, up to but not including Musixmatch (SGLyricsPrefetchNext). With
                   Prefer word-by-word timing (off by default, read by every walk) it asks on to the first source with
                   words timed and else keeps the finest it saw, the highest among equals (merge()); a timed imported
                   file above every source as finely timed ends it too (#111), and the user's own file for the track

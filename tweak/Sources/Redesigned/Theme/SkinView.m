@@ -448,7 +448,7 @@ static NSString *songTrack(void) {
 - (void)refresh {
     [self refreshState];
     [self followLines];
-    _lyrics.enabled = SGRPlayerLyricsAvailable();
+    _lyrics.enabled = SGRPlayerLyricsAvailable() || SGRPlayerLyricsComing();
     [self updateMotion];
 }
 

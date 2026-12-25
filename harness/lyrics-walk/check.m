@@ -39,7 +39,8 @@ SGModRow *SGFormerly(SGModRow *row, NSString *name) { return row; }
 SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { return row; }
 void SGLyricsCacheUseFolder(NSURL *folder);
 static NSMutableArray<NSString *> *sg_forgotten;
-BOOL SGMusixmatchQuiet(void) { return NO; }
+static BOOL sg_quiet;
+BOOL SGMusixmatchQuiet(void) { return sg_quiet; }
 void SGMusixmatchForget(NSString *trackID) { [sg_forgotten addObject:trackID]; }
 void SGSpicyLyricsForget(NSString *trackID) {}
 void SGAMLLForget(NSString *trackID) {}
@@ -91,8 +92,12 @@ static NSMutableDictionary<NSString *, void (^)(void)> *sg_out;
 static NSTimeInterval sg_takes;
 static NSUInteger sg_nowOut, sg_mostOut;
 
+// By key, what a source has while it asks on for a finer answer.
+static NSMutableDictionary<NSString *, SGAnswer> *sg_soFar;
+
 static void answer(NSString *key, SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     [sg_asked addObject:[NSString stringWithFormat:@"%@:%@", key, query.trackID]];
+    if (sg_soFar[key] && query.soFar) query.soFar(sg_soFar[key]());
     void (^now)(void) = ^{
         SGAnswer answer = sg_answers[key];
         done(answer ? answer() : nil);
@@ -1037,6 +1042,155 @@ static void phoneSpeaks(NSArray<NSString *> *languages) {
     dispatch_once(&once, ^{
         method_setImplementation(class_getClassMethod(NSLocale.class, @selector(preferredLanguages)), imp_implementationWithBlock(^(id locale) { return sg_phoneSpeaks; }));
     });
+}
+
+// Within the head start of a source that is out.
+static void soon(void) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.04]]; }
+
+static BOOL shows(NSString *track, NSString *provider, NSArray<NSString *> *said) {
+    soon();
+    return [shownText(SGKaraokeLinesForTrack(track)) isEqualToString:[said componentsJoinedByString:@"/"]] && [SGLyricsCreditFor(track) isEqualToString:provider];
+}
+
+// The first timed answer shows while the search for words timed goes on, once it can be judged, and what the search ends with
+// takes its place.
+static void checkFirst(void) {
+    NSArray<NSString *> *song = SGMadeUpSong(), *other = SGMadeUpOtherSong();
+    NSMutableArray<NSString *> *near = [song mutableCopy];
+    near[2] = @"And if the rain is coming in we let it find the bed";
+    [sg_hung removeAllObjects];
+    joining(@[@"binilyrics", @"lrclib", @"netease"], NO, YES);
+    void (^start)(NSString *) = ^(NSString *track) {
+        [sg_asked removeAllObjects];
+        [sg_hung setSet:[NSSet setWithObject:@"netease"]];
+        sg_answers[@"binilyrics"] = saying(@"BiniLyrics", YES, near);
+        sg_answers[@"lrclib"] = nil;
+        sg_answers[@"netease"] = timingWords(@"NetEase", song);
+        SGLyricsPrefetch(track);   // nobody waits for the end but what the first answer left
+        soon();
+    };
+    // Spotify has none: nothing to judge by, and it shows at once.
+    SGLyricsNoteSpotifyHas(@"f1", NO);
+    start(@"f1");
+    CHECK(shows(@"f1", @"BiniLyrics", near) && SGLyricsFetching(@"f1"));
+    sg_out[@"netease"]();
+    CHECK(shows(@"f1", @"NetEase", song) && SGKaraokeLinesTiming(sg_shown[@"f1"]) == SGKaraokeTimingWords && !SGLyricsFetching(@"f1"));
+    // Whether Spotify has some is not known, or its reply is not in: it waits. Spotify's untimed words then judge it.
+    start(@"f2");
+    CHECK(!sg_shown[@"f2"]);
+    spotifySays(@"f2", song);
+    CHECK(shows(@"f2", @"BiniLyrics", near));
+    sg_answers[@"netease"] = nil;   // nothing finer: it stays, and the walk's end does not keep it a second time
+    id before = sg_shown[@"f2"];
+    sg_out[@"netease"]();
+    soon();
+    CHECK(sg_shown[@"f2"] == before && [SGLyricsKeptAnswer(@"f2") karaokeLines] == before);
+    // Another song's words do not show, and those of the next source do.
+    [sg_asked removeAllObjects];
+    sg_answers[@"binilyrics"] = saying(@"BiniLyrics", YES, other);
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, near);
+    SGLyricsPrefetch(@"f3");
+    soon();
+    CHECK(!sg_shown[@"f3"]);
+    spotifySays(@"f3", song);
+    CHECK(shows(@"f3", @"LRCLIB", near));
+    sg_answers[@"netease"] = timingWords(@"NetEase", song);
+    sg_out[@"netease"]();
+    CHECK(shows(@"f3", @"NetEase", song));
+    // Spotify's own timed lines are the first to show (LyricsHook.x), so no source's come before the end.
+    start(@"f4");
+    SGLyricsNoteSpotifyLines(@"f4", saying(@"Spotify", YES, song)().karaokeLines, nil);
+    soon();
+    CHECK(!sg_shown[@"f4"] && SGLyricsFetching(@"f4"));
+    sg_out[@"netease"]();
+    soon();
+    // Untimed lines are no first answer.
+    SGLyricsNoteSpotifyHas(@"f5", NO);
+    [sg_asked removeAllObjects];
+    sg_answers[@"binilyrics"] = saying(@"BiniLyrics", NO, near);
+    sg_answers[@"lrclib"] = nil;
+    SGLyricsPrefetch(@"f5");
+    soon();
+    CHECK(!sg_shown[@"f5"] && SGLyricsFetching(@"f5"));
+    sg_out[@"netease"]();
+    soon();
+    // One source that asks on for finer lines shows those it has, and its own end takes their place.
+    SGLyricsNoteSpotifyHas(@"f6", NO);
+    [sg_hung setSet:[NSSet setWithObject:@"lrclib"]];
+    sg_answers[@"binilyrics"] = nil;
+    sg_answers[@"lrclib"] = timingWords(@"LRCLIB", song);
+    sg_soFar = [@{@"lrclib": saying(@"LRCLIB", YES, near)} mutableCopy];
+    SGLyricsPrefetch(@"f6");
+    soon();
+    CHECK(shows(@"f6", @"LRCLIB", near) && SGLyricsFetching(@"f6"));
+    sg_out[@"lrclib"]();
+    CHECK(shows(@"f6", @"LRCLIB", song) && SGKaraokeLinesTiming(sg_shown[@"f6"]) == SGKaraokeTimingWords);
+    sg_soFar = nil;
+    [sg_hung removeAllObjects];
+}
+
+// The song up next: every source above Musixmatch is asked, and the rest once it plays. Nothing of it shows before that.
+static void checkNext(void) {
+    NSArray<NSString *> *song = SGMadeUpSong();
+    joining(@[@"binilyrics", @"musixmatch", @"lrclib"], NO, YES);
+    sg_answers[@"binilyrics"] = saying(@"BiniLyrics", YES, song);
+    sg_answers[@"musixmatch"] = nil;
+    sg_answers[@"lrclib"] = timingWords(@"LRCLIB", song);
+    SGLyricsNoteSpotifyHas(@"g1", NO);
+    [sg_asked removeAllObjects];
+    SGLyricsPrefetchNext(@"g1");
+    [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:21 * SGLyricsSecond]];   // past the walk's limit
+    CHECK([sg_asked isEqualToArray:@[@"binilyrics:g1"]] && !sg_shown[@"g1"] && SGLyricsFetching(@"g1"));
+    SGLyricsPlaying(@"g1", nil);
+    settle();
+    CHECK([sg_asked isEqualToArray:(@[@"binilyrics:g1", @"musixmatch:g1", @"lrclib:g1"])]);
+    CHECK([[SGLyricsKeptAnswer(@"g1") provider] isEqualToString:@"LRCLIB"] && !SGLyricsFetching(@"g1"));
+    // Another song is up next instead: the first one's search is let go of, and begins anew when it does play.
+    [sg_asked removeAllObjects];
+    SGLyricsPrefetchNext(@"g2");
+    settle();
+    SGLyricsPrefetchNext(@"g3");
+    settle();
+    CHECK(!SGLyricsFetching(@"g2") && SGLyricsFetching(@"g3") && [sg_asked isEqualToArray:(@[@"binilyrics:g2", @"binilyrics:g3"])]);
+    CHECK([fetch(@"g2").provider isEqualToString:@"LRCLIB"] && [fetch(@"g3").provider isEqualToString:@"LRCLIB"]);
+    // Asked for already, or saved, it makes no request.
+    [sg_asked removeAllObjects];
+    SGLyricsPrefetchNext(@"g2");
+    drain();
+    SGLyricsRestoreKept(@"g3", nil);
+    SGLyricsPrefetchNext(@"g3");
+    settle();
+    CHECK(!sg_asked.count && [SGLyricsKeptAnswer(@"g3") karaokeLines].count);
+    // A pair to join waits for Musixmatch with its partner. While Musixmatch is paused it is sent nothing, so nothing waits.
+    joining(@[@"binilyrics", @"netease", @"musixmatch"], YES, YES);
+    sg_answers[@"netease"] = timingWords(@"NetEase", song);
+    [sg_asked removeAllObjects];
+    SGLyricsPrefetchNext(@"g4");
+    settle();
+    CHECK([sg_asked isEqualToArray:@[@"binilyrics:g4"]] && SGLyricsFetching(@"g4"));
+    sg_quiet = YES;
+    SGLyricsPrefetchNext(@"g5");
+    settle();
+    CHECK([sg_asked containsObject:@"netease:g5"] && !SGLyricsFetching(@"g5"));
+    sg_quiet = NO;
+    // Musixmatch first in the order: nothing is asked ahead, and it is asked as soon as the song plays.
+    joining(@[@"musixmatch", @"lrclib"], NO, YES);
+    [sg_asked removeAllObjects];
+    SGLyricsPrefetchNext(@"g6");
+    settle();
+    CHECK(!sg_asked.count && SGLyricsFetching(@"g6"));
+    SGLyricsPlaying(@"g6", nil);
+    settle();
+    CHECK([sg_asked isEqualToArray:(@[@"musixmatch:g6", @"lrclib:g6"])] && [[SGLyricsKeptAnswer(@"g6") provider] isEqualToString:@"LRCLIB"]);
+    // What answers before the names it plays under have settled is not shown early: it can be another recording's.
+    joining(@[@"binilyrics", @"netease"], NO, YES);
+    [sg_hung setSet:[NSSet setWithObject:@"netease"]];
+    SGLyricsNoteSpotifyHas(@"g7", NO);
+    NSDate *from = NSDate.date;
+    SGLyricsPlaying(@"g7", nil);
+    while (!sg_shown[@"g7"] && -from.timeIntervalSinceNow < 1) [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+    CHECK(-from.timeIntervalSinceNow >= 0.45 * SGLyricsSecond && shows(@"g7", @"BiniLyrics", song));
+    sg_out[@"netease"]();
 }
 
 int main(int argc, char **argv) {
@@ -2492,6 +2646,8 @@ int main(int argc, char **argv) {
         checkExplicit();
         checkLostSpaces();
         checkJoined();
+        checkFirst();
+        checkNext();
         SGLyricsCacheDelete(nil);
         drain();
 

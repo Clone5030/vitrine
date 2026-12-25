@@ -99,6 +99,9 @@
 @property (nonatomic) BOOL video;   // a music video
 @property (nonatomic) BOOL clean;   // the player has the track's metadata, and it does not mark the track explicit
 @property (nonatomic, copy) NSString *mark;   // what it says of that, for the log; nil without metadata
+// Takes a timed answer a source has while it asks on for a finer one. Main queue. Read as the source is asked: it is the next
+// source's after that, and nil outside a walk.
+@property (nonatomic, copy) void (^soFar)(SGLyricsResult *result);
 @end
 
 // The song a query is for as the log may name it.
@@ -152,6 +155,9 @@ uint64_t SGLyricsMissingEpoch(void);
 // Starts the walk for a track before anyone has asked, so the answer is in when Spotify's request
 // comes; a walk already run or running is left alone. Safe from any thread.
 void SGLyricsPrefetch(NSString *trackID);
+// The same for the track up next, which may never play: Musixmatch, which counts requests, is not asked for it. The walk stands
+// still where Musixmatch has its turn, until the track plays or someone else asks for its lyrics. Main thread.
+void SGLyricsPrefetchNext(NSString *trackID);
 // The same for the track playing, each time the player reports it under a new name or length. Spotify can list a track
 // under another version's until it plays; lyrics asked for under those are asked for again. Safe from any thread.
 void SGLyricsPlaying(NSString *trackID, SPTPlayerTrack *track);

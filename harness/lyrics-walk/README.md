@@ -22,6 +22,10 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
 - Automatic for a track whose record is gone (40 picks later) asks for the track again as on a first play,
   and never drops the lines shown for none.
 
+- the first timed answer goes out while the walk asks on for words timed, once, and the walk's own answer replaces it: not
+  lines that are not judged yet, plain text, or a picked source's;
+- the song up next is asked for one source at a time and stands still before Musixmatch until it plays; a saved one asks nothing.
+
 - a slow connection, with the walk's waits a tenth as long (`SGLyricsSecond`, set by `build.sh`):
   - with every source answering, one is asked at a time, in the order, and none after the first timed answer;
   - with the first or the first two hanging, the next is asked after its head start and its answer goes out, unsaved;

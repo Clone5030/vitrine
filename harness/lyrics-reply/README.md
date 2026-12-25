@@ -13,6 +13,8 @@ every source itself, with made-up lines:
   the saved lyrics and the view when it comes;
 - nothing more is waited for when the sources took that long themselves, when only the lines have a star and the page's
   text none, when the words are in already, or with Fill in censored words off;
+- the view has Spotify's own timed lines as soon as its server has answered, and two songs of a slow evening are replayed in
+  real time with the delays of a device log (made-up lines): when the view and the page get which lines is printed;
 - with the sources slower than 3 s, Spotify's own timed lines go to its page and to the view as they are, and finer
   or equal ones the sources find later go to the view alone; Spotify's plain text waits for the sources, and a source
   picked meanwhile is the answer;

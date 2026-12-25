@@ -403,9 +403,14 @@ static NSInteger songMs(void) {
         run = [[SGRLyricRun alloc] initWithLine:line text:text font:[SGRLyricLineView font] size:self.bounds.size
                                        leftward:self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft];
         [self addSubview:run];
-        fadeIn(run);
     }
     _run = run;
+    // Better lines of the song came, and the one sung says the same in them: nothing to see but its timing.
+    if (old && run && [_lines indexOfObjectIdenticalTo:old.line] == NSNotFound && [SGKaraokeLineText(old.line) isEqualToString:SGKaraokeLineText(line)]) {
+        [old removeFromSuperview];
+        return;
+    }
+    if (run) fadeIn(run);
     if (old) fadeOut(old);
 }
 

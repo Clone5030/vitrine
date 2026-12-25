@@ -67,6 +67,7 @@ static NSInteger sg_status;
 static NSUInteger sg_requests;
 static BOOL sg_offline;   // the requests are lost on the way
 static BOOL sg_captcha;   // the requests are answered with a page
+static NSInteger sg_http = 200;   // the status of the reply itself
 static NSDictionary *sg_header;      // what every request but the token's says instead, when set
 static NSDictionary *sg_tokenHeader; // the same for the token's, which then has none
 static NSString *sg_oldToken;        // refused as no longer good
@@ -104,7 +105,7 @@ static NSUInteger sg_tokens;         // the tokens asked for
         body = @[];
     }
     id reply = @{@"message": @{@"header": header, @"body": body}};
-    [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200 HTTPVersion:nil headerFields:nil]
+    [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:sg_http HTTPVersion:nil headerFields:nil]
           cacheStoragePolicy:NSURLCacheStorageNotAllowed];
     [self.client URLProtocol:self didLoadData:sg_captcha ? [@"<html>" dataUsingEncoding:NSUTF8StringEncoding] : [NSJSONSerialization dataWithJSONObject:reply options:0 error:nil]];
     [self.client URLProtocolDidFinishLoading:self];
@@ -200,11 +201,14 @@ int main(int argc, const char *argv[]) {
             sg_status = status.integerValue;
             CHECK([translationsOf([@"m" stringByAppendingString:status.stringValue]) isEqualToDictionary:sg_onDisk] && sg_requests && sg_savedLines.count == 2);
             if (sg_status != 403) continue;
-            CHECK([translationsOf(@"m403") isEqualToDictionary:sg_onDisk] && !sg_requests);   // kept for this launch
+            // A network it answers no more: nothing is asked for a while.
+            CHECK(SGMusixmatchQuiet() && [translationsOf(@"m403") isEqualToDictionary:sg_onDisk] && !sg_requests);
+            [NSThread sleepForTimeInterval:0.6];
         }
         // "None" is saved; a refusal is not one.
         sg_onDisk = nil;
         CHECK(!translationsOf(@"m5") && sg_savedLines.count == 2);
+        [NSThread sleepForTimeInterval:1.1];   // the second 403 in a row pauses for twice as long
         sg_status = 404;
         CHECK(!translationsOf(@"m6") && sg_savedLines.count == 3 && !sg_savedLines.lastObject.count);
         // A token request answered with a captcha is a refusal: the next song asks for none.
@@ -225,7 +229,7 @@ int main(int argc, const char *argv[]) {
             return word;
         }), "@@:");
         CHECK(linesOf(@"s0") && sg_requests == 1 && !sg_readOnMain);
-        for (NSDictionary *limit in @[captcha, @{@"status_code": @402}, @{@"status_code": @429}]) {
+        for (NSDictionary *limit in @[captcha, @{@"status_code": @402}, @{@"status_code": @403}, @{@"status_code": @429}]) {
             NSString *track = [NSString stringWithFormat:@"s%@", limit[@"status_code"]];
             sg_header = limit;
             CHECK(!linesOf(track) && sg_requests == 1 && !sg_tokens && [storedToken() isEqualToString:@"good"]);
@@ -236,6 +240,16 @@ int main(int argc, const char *argv[]) {
             [NSThread sleepForTimeInterval:0.6];
             CHECK(!SGMusixmatchQuiet() && linesOf(track) && sg_requests == 1 && [storedToken() isEqualToString:@"good"]);
         }
+        // A 403 with no message at all, as this comes from a network it has shut out.
+        sg_http = 403;
+        sg_captcha = YES;
+        CHECK(!linesOf(@"n403") && sg_requests == 1 && !sg_tokens && SGMusixmatchQuiet() && [storedToken() isEqualToString:@"good"]);
+        CHECK(sg_lost && !sg_refusals);
+        sg_captcha = NO;
+        sg_http = 200;
+        CHECK(!linesOf(@"n404") && !sg_requests && sg_lost);
+        [NSThread sleepForTimeInterval:0.6];
+        CHECK(linesOf(@"n403") && sg_requests == 1);
         // The same for the translations.
         sg_status = 200;
         sg_header = captcha;

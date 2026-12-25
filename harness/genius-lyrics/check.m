@@ -7,6 +7,8 @@
 #import <UIKit/UIKit.h>
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Settings/SGModPage.h"
+
+BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }   // LrcLib.m: no preference for words timed
 NSString *SGLyricsRomanised(NSString *text, BOOL japanese) { return nil; }   // SongMatch.m's, for titles in another script
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
