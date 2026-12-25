@@ -72,10 +72,25 @@ Class SGRSwiftClass(NSString *module, NSString *name) {
     NSString *mangled = [NSString stringWithFormat:@"_TtC%lu%@%lu%@", (unsigned long)module.length, module, (unsigned long)name.length, name];
     return NSClassFromString(mangled) ?: NSClassFromString([NSString stringWithFormat:@"%@.%@", module, name]);
 }
-// Player state (PlayerState.x, PlayerEvents.x): nothing plays and the player is shut.
+// Player state (PlayerState.x, PlayerEvents.x): the player is shut, and nothing plays but in `marquee`, which plays and pauses.
+@interface SGHarnessState : NSObject
+@property (nonatomic) BOOL isPaused;
+@end
+@implementation SGHarnessState
+@end
+static SGHarnessState *sgHarnessState;
+static NSHashTable *sgHarnessObservers;
+void SGHarnessSetPaused(BOOL paused) {
+    sgHarnessState = [SGHarnessState new];
+    sgHarnessState.isPaused = paused;
+    for (id<SGPlayerStateObserver> observer in sgHarnessObservers.allObjects) [observer playerStateDidChange:(id)sgHarnessState];
+}
 NSString *SGURIString(id uri) { return nil; }
-void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {}
-SPTPlayerState *SGPlayerState(void) { return nil; }
+void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
+    if (!sgHarnessObservers) sgHarnessObservers = [NSHashTable weakObjectsHashTable];
+    [sgHarnessObservers addObject:observer];
+}
+SPTPlayerState *SGPlayerState(void) { return (id)sgHarnessState; }
 // The cover that moves on the bar (BarMotion.m) needs a song.
 void SGRBarMotionStart(void) {}
 void SGRBarMotionBarStyled(void) {}

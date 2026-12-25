@@ -11,4 +11,8 @@
 @property (nonatomic, copy) NSAttributedString *attributedText;
 @property (nonatomic, strong) UIFont *font;
 @property (nonatomic, strong) UIColor *textColor;
+// While YES no new turn begins; one under way runs to its end. NO by default.
+@property (nonatomic) BOOL held;
+// A line shown with this one, set on both: they start over together, and neither leaves its start while the other moves.
+@property (nonatomic, weak) SGMarqueeLabel *partner;
 @end

@@ -30,6 +30,7 @@ static BOOL readsRightToLeft(NSString *text) {
     CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
     BOOL _rightToLeft;        // read along with it
     NSAttributedString *_given;
+    CFTimeInterval _begins, _ends;   // the turn that was given last, in CACurrentMediaTime
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -66,10 +67,28 @@ static BOOL readsRightToLeft(NSString *text) {
 - (UIFont *)font { return _label.font; }
 - (UIColor *)textColor { return _label.textColor; }
 
+// Back to its start, with a whole rest before it moves.
+- (void)rewind {
+    _scrolled = -1;
+    _begins = _ends = 0;
+    [self setNeedsLayout];
+}
+
 // Measures again, and starts over from its start.
 - (void)startOver {
     _measuredWidth = -1;
-    _scrolled = -1;
+    [self rewind];
+    [self.partner rewind];
+}
+
+- (void)setHeld:(BOOL)held {
+    if (held == _held) return;
+    _held = held;
+    if (held && _begins > CACurrentMediaTime()) {   // a turn that has not begun is a new one
+        [_strip.layer removeAnimationForKey:kScroll];
+        [_fade removeAnimationForKey:kScroll];
+        _begins = _ends = 0;
+    }
     [self setNeedsLayout];
 }
 
@@ -104,8 +123,7 @@ static BOOL readsRightToLeft(NSString *text) {
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     // A view out of its window loses its animations; back in one, it scrolls again.
-    _scrolled = -1;
-    [self setNeedsLayout];
+    [self rewind];
 }
 
 - (void)layoutSubviews {
@@ -135,16 +153,18 @@ static BOOL readsRightToLeft(NSString *text) {
     if (scrolls && !CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
 
     CGFloat travel = scrolls ? (_rightToLeft ? -turn : turn) : 0;
-    if (travel == _scrolled && (!scrolls || [_strip.layer animationForKey:kScroll])) return;
+    if (travel == _scrolled && (!scrolls || _held || [_strip.layer animationForKey:kScroll])) return;
     _scrolled = travel;
     [_strip.layer removeAnimationForKey:kScroll];
     [_fade removeAnimationForKey:kScroll];
+    _begins = _ends = 0;
     if (!scrolls) return;
     CGFloat edge = MIN(kFade / size.width, 0.2);
     // At rest only the edge the text runs past fades, and its start stays crisp; moving, both do.
     NSArray<NSNumber *> *away = @[@0, @(edge), @(1 - edge), @1];
     NSArray<NSNumber *> *atStart = _rightToLeft ? @[@0, @(edge), @1, @1] : @[@0, @0, @(1 - edge), @1];
     _fade.locations = atStart;
+    if (_held) return;
     CFTimeInterval glide = turn / kSpeed;
     // One way round: the copy arrives where the text began, so the jump back shows nothing.
     CABasicAnimation *scroll = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];
@@ -160,7 +180,13 @@ static BOOL readsRightToLeft(NSString *text) {
     [CATransaction setCompletionBlock:^{
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) [weakSelf setNeedsLayout];
     }];
-    CFTimeInterval begin = [self.layer convertTime:CACurrentMediaTime() fromLayer:nil] + kRest;
+    // The rest begins once the partner is back at its start too, so nothing is drawn until both leave again. One faded out counts for nothing.
+    CFTimeInterval now = CACurrentMediaTime();
+    SGMarqueeLabel *partner = self.partner;
+    CFTimeInterval partnerRests = partner.alpha > 0 ? (partner->_begins > now ? partner->_begins - kRest : partner->_ends) : 0;
+    _begins = MAX(now, partnerRests) + kRest;
+    _ends = _begins + glide;
+    CFTimeInterval begin = [self.layer convertTime:_begins fromLayer:nil];
     for (CAAnimation *animation in @[scroll, start]) {
         animation.beginTime = begin;
         animation.duration = glide;

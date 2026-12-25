@@ -137,6 +137,10 @@ tab picked, none again. Each step asks UIKit's platter for the glass it draws wi
 after every pass, the bar is in the appearance that draws its tabs in the ink the color needs (light on yellow), and at the end the glass has only the bar's own dark and the tabs are white. `show=<number>` keeps one color for a picture and
 `white` puts a light page under the bars. `ink-check.c` runs the choice of black or white over every color.
 
+`marquee` puts a title and artists that are too long into the card, plays and pauses, and says ok or FAILED: both lines leave
+their start together, neither leaves while the song is paused, one on its way goes on to its end, and the shorter one waits for
+the longer. It takes about 45 s.
+
 `feel` counts the light tap of Vibrations > Controls (`Shared/Haptics/TabHaptics.m`, `Redesigned/Navbar/NavbarTap.m`) for each
 thing that can happen on the bar and says ok or FAILED: one as another tab opens, as Home is tapped down its list and for a
 tab of the mod's own, none for the same tab at its top, Create's menu, a tab the app opens or the switch off.

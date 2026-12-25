@@ -50,6 +50,32 @@
 @implementation _TtGC7SwiftUI14_UIHostingViewV19Jam_AttachmentsImpl13JamHatElement_
 @end
 
+// The label Spotify writes a line of the bar in, which NowPlayingBar.x reads the text from (`marquee`).
+@interface _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel : UIView
+@end
+@implementation _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel
+@end
+
+// A swipe page of the bar with a title and artists too long for it, under Spotify's identifiers.
+static UIView *longPage(CGRect frame) {
+    UIView *page = [[UIView alloc] initWithFrame:frame], *unit = [[UIView alloc] initWithFrame:page.bounds];
+    page.accessibilityIdentifier = @"now-playing-bar-page";
+    page.clipsToBounds = YES;
+    unit.accessibilityIdentifier = @"Components.UI.PageInformationUnitNowPlayingBar";
+    [page addSubview:unit];
+    CGFloat y = 0;
+    for (NSString *text in @[@"A made up title that is too long", @"A first made up artist, a second one, a third one"]) {
+        UIView *line = [[_TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel alloc] initWithFrame:CGRectMake(0, y, frame.size.width, 20)];
+        line.accessibilityIdentifier = @"Encore.MarqueeLabel";
+        UILabel *label = [[UILabel alloc] initWithFrame:line.bounds];
+        label.text = text;
+        [line addSubview:label];
+        [unit addSubview:line];
+        y += 20;
+    }
+    return page;
+}
+
 static BOOL sgJam;
 static __weak UIView *sgJamStrip;
 
@@ -123,7 +149,7 @@ static __weak UIView *sgJamStrip;
     UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
     lines.axis = UILayoutConstraintAxisVertical;
     lines.frame = CGRectMake(56, 8, 200, 40);
-    [card addSubview:lines];
+    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
     UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
     play.tintColor = UIColor.whiteColor;
     play.frame = CGRectMake(330, 12, 32, 32);
@@ -750,6 +776,36 @@ static NSString *const kWatched[4] = {@"platter", @"glyph", @"split platter", @"
 }
 @end
 
+#pragma mark - long lines in the bar
+
+extern void SGHarnessSetPaused(BOOL paused);
+
+// The turn each of the bar's two lines was given, title first: NSNull for a line that has none.
+static NSArray *turnsIn(UIView *root) {
+    NSMutableArray *turns = [NSMutableArray array];
+    if ([NSStringFromClass(root.class) isEqualToString:@"SGMarqueeLabel"]) {
+        return @[[root.subviews.firstObject.layer animationForKey:@"sg.marquee"] ?: NSNull.null];
+    }
+    for (UIView *sub in root.subviews) [turns addObjectsFromArray:turnsIn(sub)];
+    return turns;
+}
+
+static void checkTurns(SGHarnessChrome *chrome, NSString *moment, BOOL (^right)(NSArray *turns, CFTimeInterval now)) {
+    NSArray *turns = turnsIn(chrome.npb);
+    CFTimeInterval now = CACurrentMediaTime();
+    NSMutableString *seen = [NSMutableString string];
+    for (id turn in turns) {
+        if (turn == NSNull.null) [seen appendString:@" [no turn]"];
+        else [seen appendFormat:@" [from %+.2f s to %+.2f s]", [turn beginTime] - now, [turn beginTime] + [turn duration] - now];
+    }
+    NSLog(@"[harness] marquee: %@ %@:%@", turns.count == 2 && right(turns, now) ? @"  ok  " : @"FAILED", moment, seen);
+}
+
+static BOOL still(NSArray *turns) { return turns[0] == NSNull.null && turns[1] == NSNull.null; }
+static BOOL together(NSArray *turns) {
+    return turns[0] != NSNull.null && turns[1] != NSNull.null && fabs([turns[0] beginTime] - [turns[1] beginTime]) < 0.1;
+}
+
 #pragma mark - the app
 
 // Before every %ctor, so the redesign's gate reads on.
@@ -1003,6 +1059,40 @@ static void after(double seconds, dispatch_block_t block) {
             SGSetEnabled(SGKeyTabHaptics, NO);
             feel(@"Search opened with Switching tabs off", 0, ^{ pick(chrome, @"Search"); });
             SGSetEnabled(SGKeyTabHaptics, YES);
+        });
+    }
+    // `marquee`: a title and artists that scroll. No turn may begin while the song is paused, one under way runs to its end,
+    // and the shorter line waits for the longer one, so that both rest at the same time.
+    if ([mode isEqualToString:@"marquee"]) {
+        SGHarnessSetPaused(NO);
+        after(1.5, ^{
+            checkTurns(chrome, @"playing, both lines leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; });
+            SGHarnessSetPaused(YES);
+        });
+        after(6, ^{
+            checkTurns(chrome, @"paused in the rest, neither line leaves", ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); });
+            SGHarnessSetPaused(NO);
+        });
+        after(10.5, ^{
+            __block CFTimeInterval first = 0, last = 0;
+            checkTurns(chrome, @"played again, both lines move", ^BOOL(NSArray *turns, CFTimeInterval now) {
+                if (!together(turns)) return NO;
+                first = [turns[0] beginTime] + [turns[0] duration] - now;
+                last = [turns[1] beginTime] + [turns[1] duration] - now;
+                return [turns[0] beginTime] < now && last > first + 1;
+            });
+            if (!last) return;
+            after(first + 0.3, ^{
+                checkTurns(chrome, @"the title is back, and waits for the artists", ^BOOL(NSArray *turns, CFTimeInterval now) {
+                    return !still(turns) && turns[0] != NSNull.null && turns[1] != NSNull.null && [turns[0] beginTime] >= [turns[1] beginTime] + [turns[1] duration] + 2.9;
+                });
+            });
+            after(last + 1, ^{ checkTurns(chrome, @"both are back, and leave together again", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; }); });
+            after(last + 4.5, ^{
+                SGHarnessSetPaused(YES);
+                checkTurns(chrome, @"paused on the way, both lines go on", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] < now; });
+            });
+            after(last * 2 + 8, ^{ checkTurns(chrome, @"both are back, and stay", ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); }); });
         });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.

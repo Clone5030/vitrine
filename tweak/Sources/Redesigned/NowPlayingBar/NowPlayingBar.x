@@ -817,12 +817,15 @@ static void refreshBarPlayGlyph(BOOL animated) {
     [glyph setSymbol:(state.isPaused ? @"play.fill" : @"pause.fill") animated:animated];
 }
 
+static void barTextsFollowPlayer(void);
+
 @interface SGRBarPlayWatcher : NSObject <SGPlayerStateObserver>
 @end
 
 @implementation SGRBarPlayWatcher
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     refreshBarPlayGlyph(YES);
+    barTextsFollowPlayer();
     [sg_barNextButton updateAvailability:YES];
 }
 - (void)barPlayTapped {
@@ -1332,6 +1335,7 @@ static UIColor *artistsInk(void) {
 @interface SGRBarText : UIView
 @property (nonatomic, readonly) SGMarqueeLabel *title, *artists;
 @property (nonatomic) BOOL inRow;
+- (void)followPlayer;
 @end
 
 @implementation SGRBarText
@@ -1345,9 +1349,18 @@ static UIColor *artistsInk(void) {
     _artists = [SGMarqueeLabel new];
     _artists.textColor = artistsInk();
     _artists.font = SGRLookFont(SGRFont(UIFontTextStyleFootnote, UIFontWeightRegular, UIContentSizeCategoryLarge));
+    _title.partner = _artists;
+    _artists.partner = _title;
+    [self followPlayer];
     [self addSubview:_title];
     [self addSubview:_artists];
     return self;
+}
+
+// A line that scrolls keeps the screen drawing, so long ones stand still while the song does.
+- (void)followPlayer {
+    SPTPlayerState *state = SGPlayerState();
+    _title.held = _artists.held = !state || state.isPaused;
 }
 
 - (void)layoutSubviews {
@@ -1426,6 +1439,10 @@ static BOOL sg_placingText;
 
 // The pages' texts, one of them in the middle of the bar at rest.
 static NSHashTable<SGRBarText *> *sg_texts;
+
+static void barTextsFollowPlayer(void) {
+    for (SGRBarText *text in sg_texts) [text followPlayer];
+}
 
 // The glass is dimmed for what is behind the lines in sight: as high as they are, and as wide as the pages' window, so a
 // swipe to the next page changes nothing. The list keeps other pages beside that window, or hidden in it.
