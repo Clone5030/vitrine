@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.28](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.27...v1.0.0-beta.28) (2026-12-25)
+
+
+### Features
+
+* **lyrics:** another song's words, credits and unreadable translations are left out ([#662](https://github.com/My-Name-Is-Jeff/vitrine/issues/662)) ([51a23bd](https://github.com/My-Name-Is-Jeff/vitrine/commit/51a23bd2be1fa9406b5d960105ae2f97dde75c8e))
+* **lyrics:** Musixmatch's words on NetEase's timing ([#663](https://github.com/My-Name-Is-Jeff/vitrine/issues/663)) ([12733b2](https://github.com/My-Name-Is-Jeff/vitrine/commit/12733b28bd6747cc1ea622f6cddec6f03da69269))
+* **player:** the DJ is on the screen while it speaks before a song ([#656](https://github.com/My-Name-Is-Jeff/vitrine/issues/656)) ([d842a6d](https://github.com/My-Name-Is-Jeff/vitrine/commit/d842a6d2be8543365e5b727bb993f2390222b5ac))
+* **privacy:** Jam auto-invite can be kept off ([#665](https://github.com/My-Name-Is-Jeff/vitrine/issues/665)) ([11a89ac](https://github.com/My-Name-Is-Jeff/vitrine/commit/11a89aca0cf2acd0da0589424110f74f70560db0)), closes [#652](https://github.com/My-Name-Is-Jeff/vitrine/issues/652)
+
+
+### Fixes
+
+* **languages:** settings text is no longer cut, and stays in the chosen language ([#660](https://github.com/My-Name-Is-Jeff/vitrine/issues/660)) ([283540f](https://github.com/My-Name-Is-Jeff/vitrine/commit/283540f0dbfa90fa8a5131298daf998032d68741))
+* **player:** Spotify's DJ circle moves with Vitrine DJ's voice ([#661](https://github.com/My-Name-Is-Jeff/vitrine/issues/661)) ([445dc73](https://github.com/My-Name-Is-Jeff/vitrine/commit/445dc73ce24ac094dd0d468f7fff752b1955696f))
+* **redesign:** Spotify no longer hangs at start with Legacy Liquid Glass ([#666](https://github.com/My-Name-Is-Jeff/vitrine/issues/666)) ([ddfee50](https://github.com/My-Name-Is-Jeff/vitrine/commit/ddfee5086f6bdf000ba3c50e33f2a9ae619501c0))
+* **redesign:** the find field on podcast and Local Files pages is glass on iOS 26 ([#659](https://github.com/My-Name-Is-Jeff/vitrine/issues/659)) ([26f76b1](https://github.com/My-Name-Is-Jeff/vitrine/commit/26f76b1a5e9b58ca43779dc913cdce91171d680a))
+
 ## [1.0.0-beta.27](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.26...v1.0.0-beta.27) (2026-12-25)
 
 
