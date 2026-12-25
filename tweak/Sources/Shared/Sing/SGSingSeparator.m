@@ -56,9 +56,6 @@ static MLMultiArray *inputOver(float *spectrum, const Format *format, NSError **
 }
 // This many windows on each copy are logged with their time.
 static const unsigned long long kLoggedWindows = 5;
-// With two models, their times are logged this often, in seconds, over at most this many windows.
-static const double kTimesEvery = 60;
-enum { kMostTimes = 128 };
 
 const char *SGSingThermalName(void) {
     switch (NSProcessInfo.processInfo.thermalState) {
@@ -279,7 +276,7 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
 
 - (void)setFastModel:(MLModel *)model named:(NSString *)name {
     os_unfair_lock_lock(&_lock);
-    _fast = models[0];
+    _fast = model;
     _fastName = name;
     _stats.fastFailed = false;
     _stats.windows[1] = 0;
@@ -345,31 +342,8 @@ static BOOL predict(MLModel *model, const Format *format, MLDictionaryFeaturePro
     _stats.averageMS[copy] = n == 1 ? ms : _stats.averageMS[copy] * 0.8 + ms * 0.2;
     _stats.fast = copy == 1;
     os_unfair_lock_unlock(&_lock);
-    if (_timed < kMostTimes) _times[_timed++] = ms, _timedFast += copy;
-    if (_owner) name = [_owner stringByAppendingString:name];
-    if (n <= kLoggedWindows) SGLog(@"sing: window %llu on the %@ copy took %.0f ms (1750 ms keeps up), thermal state %s", n, name, ms, SGSingThermalName());
+    if (n <= kLoggedWindows) SGLog(@"sing: window %llu on the %@ copy took %.0f ms (1500 ms keeps up), thermal state %s", n, name, ms, SGSingThermalName());
     if (n == kLoggedWindows) SGLog(@"sing: memory after %llu windows on the %@ copy: %@", n, name, SGSingMemoryText());
-}
-
-// "median 240 ms, slowest 310 ms" of `count` times, which it sorts.
-static NSString *timesText(double *times, int count) {
-    if (!count) return @"none";
-    vDSP_vsortD(times, count, 1);
-    return [NSString stringWithFormat:@"median %.0f ms, slowest %.0f ms", (times[(count - 1) / 2] + times[count / 2]) / 2, times[count - 1]];
-}
-
-// With two models, the last minute's times of each and of both, for a phone's log.
-- (void)logTimesSince:(CFAbsoluteTime)began {
-    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    int count = _next->_timed;
-    if (count) _both[count - 1] = (now - began) * 1000;
-    if (!_timesSince) _timesSince = now;
-    if (now - _timesSince < kTimesEvery) return;
-    SGLog(@"sing: Combined over %.0f s, %d windows (1750 ms keeps up): the voice model %@ (%d of them on the Neural Engine), Instruments %@ (%d), both with the work around them %@; "
-          @"%@, thermal state %s", now - _timesSince, count, timesText(_times, _timed), _timedFast, timesText(_next->_times, count), _next->_timedFast,
-          timesText(_both, count), SGSingMemoryText(), SGSingThermalName());
-    _timed = _timedFast = _next->_timed = _next->_timedFast = 0;
-    _timesSince = now;
 }
 
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft

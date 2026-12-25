@@ -4,8 +4,9 @@ Three parts: the separator and the engine on the Mac, Sing end to end in the sim
 
 ## The separator and the engine on the Mac (`main.m`)
 
-Karaoke, called Sing in the code, turns a song's vocals down as it plays. A Core ML model finds them in windows of two
-seconds, a new window every 1.75 s, a few seconds ahead of what is heard.
+Karaoke, called Sing in the code, turns a song's vocals down as it plays. Each Core ML model sets the window length in
+its input shape (2-4 s for the current models); the engine starts a new window every 1.75 s, a few seconds ahead of
+what is heard.
 
 Sing's loader, separator and engine (`tweak/Sources/Shared/Sing/SGSingLoader.m`, `SGSingSeparator.m`,
 `SGSingEngine.m`) as the tweak compiles them, their log lines printed through `shim/Core/SGLog.h`, on the Mac, over the voice model as the app downloads it (the `separator-ane.mlmodelc` folder of
@@ -135,7 +136,7 @@ taken off before running on, it started at 5.39 s, 2.61 s early. The simulator h
 
 2026-12-13, 48 kHz: on an iPhone, Spotify 9.2.4 and later hand the music's output to Sing at 48 kHz, the audio
 session's rate (read from Spotify 9.2.6's code, which sets its converter and mixer to the session's rate; not yet
-seen in a phone's log, and Sing at 48 kHz has not run on a phone). Sing.x tells the engine that rate (SGSingEngineSetRate; other rates play as they are, without Sing). At 48 kHz the engine's worker converts each 2 s window to
+seen in a phone's log, and Sing at 48 kHz has not run on a phone). Sing.x tells the engine that rate (SGSingEngineSetRate; other rates play as they are, without Sing). At 48 kHz the engine's worker converts each model-sized window to
 44.1 kHz for the model, which was trained at 44.1, and converts the vocals back; the lead and every other time the engine reports
 in seconds count frames at the rate it is told. The model was scored three ways on the 50 test tracks of MUSDB18's 7 s previews
 (MUSDB18-7-STEMS.zip, zenodo.org/records/3270814). Each track was decoded to 44.1 and 48 kHz with ffmpeg's swr
@@ -294,8 +295,9 @@ over`, with the median and slowest time of each model, the memory and the therma
 
 ### How often a window starts
 
-The model takes 2 s of sound at a time, and a new window starts every 1.75 s (`kSGSingEngineHop`). The 0.25 s that two
-windows share is crossfaded. A longer step runs the model less often, for less heat; a shorter one uses less of the ends
+Each model's input shape sets its window length (2-4 s in the current catalog); a new window starts every 1.75 s
+(`kSGSingEngineHop`). The overlapping portion is crossfaded. A longer step runs the model less often, for less heat; a
+shorter one uses less of the ends
 of a window, where the model hears less of what is around. 1.75 s was chosen as it loses too little to matter. Measured
 2026-12-22 on an M5 Pro, on 3 s of each of the 50 test tracks, joined as the engine joins them at every place the
 windows can fall on a 0.25 s grid. Signal to error in dB, higher is better, median over the tracks (Instruments at two
@@ -330,7 +332,7 @@ connection. 2026-12-22:
 ## Who sings when (`parts/`)
 
 Karaoke (Sing in the code) lowers a song's vocals, or takes them out, so the user can sing them. A voice model splits
-the vocals from the music, 2 s of sound (a window) at a time, ahead of what plays. Three settings on the Karaoke page,
+the vocals from the music in its model-sized windows, ahead of what plays. Three settings on the Karaoke page,
 all off at first, follow the song's timed lyrics: Your part (the user is the first or the second singer of a duet, in
 the order they are heard), Keep backing vocals and Rest in long breaks. `tweak/Sources/Shared/Sing/SingParts.m` turns
 the start and end times of the lyric lines into the times when each setting acts. Vocals that are left in play as loud
