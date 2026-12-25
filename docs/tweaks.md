@@ -1087,6 +1087,8 @@ Shared:
                   what a denied Local Network permission gives, is tried again five times in a minute and a half and then when
                   Spotify next comes to the front. No setting. Tested on the Mac against
                   harness/connect/
+                  Google's Cast SDK (seen on 9.1.90; it was not running when 9.2.10 was tried) asked every Cast device again every two seconds in the
+                  background; its scan is left out there unless there is a Cast session (CastScan.x). harness/cast/
     AppIcon/      the home screen icon, picked on the Appearance page from the alternate icons the IPA carries
                   (Vitrine's, which pipeline.sh adds from icons/, EeveeSpotify's with
                   --eevee-icons, and any other mod's), each with its picture; iOS keeps the choice, so the row reads it back from iOS rather than from the settings
