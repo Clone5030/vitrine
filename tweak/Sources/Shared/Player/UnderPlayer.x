@@ -1,5 +1,5 @@
 // What turns without end on the page under the open player stands still there: the playing indicator of a list, the
-// rainbow of Mod Settings, the ring of a waiting download. Spotify's player lies over the whole page and keeps it in the
+// ring of a waiting download. Spotify's player lies over the whole page and keeps it in the
 // window, so nothing told these that nobody sees them, and each frame of theirs had the player over them drawn again as
 // well: with the backdrop's own frames in between, it was over half of what the open player cost.
 //

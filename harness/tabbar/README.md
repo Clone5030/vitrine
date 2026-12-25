@@ -140,6 +140,8 @@ after every pass, the bar is in the appearance that draws its tabs in the ink th
 `marquee` puts a title and artists that are too long into the card, plays and pauses, and says ok or FAILED: both lines leave
 their start together, neither leaves while the song is paused, one on its way goes on to its end, and the shorter one waits for
 the longer. It takes about 45 s. `under` opens the player over the bar while the song plays: neither line leaves until it is gone.
+`turns` waits for the two turns a line gets, then checks that a layout pass starts no other, and that a new song and the app
+coming to the front do. It takes 70 s.
 
 `feel` counts the light tap of Vibrations > Controls (`Shared/Haptics/TabHaptics.m`, `Redesigned/Navbar/NavbarTap.m`) for each
 thing that can happen on the bar and says ok or FAILED: one as another tab opens, as Home is tapped down its list and for a

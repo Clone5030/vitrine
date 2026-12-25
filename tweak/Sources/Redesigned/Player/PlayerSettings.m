@@ -91,6 +91,8 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
     _artist = [SGMarqueeLabel new];
     _artist.textColor = SGRSecondary();
     _artist.isAccessibilityElement = NO;
+    _title.partner = _artist;
+    _artist.partner = _title;
     [self addSubview:_artist];
 
     // The player's slider as it is drawn at rest: a track, and in it a fill up to where the song is.

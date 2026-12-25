@@ -52,6 +52,7 @@
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Theme/SkinView.h"
 #import "Redesigned/Player/SGRLyricLine.h"
@@ -2807,7 +2808,21 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
     after(6, ^{
         check(@"back", CGAffineTransformIsIdentity(title.transform) && CGAffineTransformIsIdentity(artist.transform) && CGAffineTransformIsIdentity(badges.transform)
               && fabs(CGRectGetMidY(CGRectUnion(onScreen(title), onScreen(artist))) - middle) < 0.5, @"full size again, where it was");
-        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 18 ? @"PASS" : @"FAIL");
+        // A line that has had its two turns rests, until the player opens again.
+        title.text = @"A made up title that is much too long for the width a phone has for it";
+        [title.superview setNeedsLayout];
+        [title.superview layoutIfNeeded];
+        UIView *line = firstOfClass(title, @"SGMarqueeLabel");
+        [line setValue:@NO forKey:@"held"];
+        [line layoutIfNeeded];
+        BOOL (^turning)(void) = ^BOOL { [line setNeedsLayout]; [line layoutIfNeeded]; return [line.subviews.firstObject.layer animationForKey:@"sg.marquee"] != nil; };
+        BOOL first = turning();
+        [line.subviews.firstObject.layer removeAnimationForKey:@"sg.marquee"];
+        [line setValue:@2 forKey:@"_turns"];
+        check(@"turns", first && !turning(), @"a long title turns, and rests after its second turn");
+        [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
+        check(@"turns", turning(), @"it turns again as the player opens");
+        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 20 ? @"PASS" : @"FAIL");
     });
 }
 

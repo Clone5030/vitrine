@@ -183,6 +183,8 @@ static CGFloat height(float rms) {
     _artist = [SGMarqueeLabel new];
     _artist.font = SGPageFont(15, NO);
     _artist.textColor = SGGrey();
+    _title.partner = _artist;
+    _artist.partner = _title;
     _state = [UILabel new];
     _state.font = SGTitleFont();
     // The song element reads them out.

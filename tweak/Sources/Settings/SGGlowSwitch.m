@@ -6,6 +6,8 @@ static const CGFloat kWidth = 56, kHeight = 32, kKnobInset = 3, kKnobStretch = 5
 static const CGFloat kRimWidth = 2, kGlowWidth = 5, kGlowRadius = 6, kGlowBleed = 14;
 static const CFTimeInterval kTurn = 4;   // seconds for the rainbow to go round once
 static NSString *const kTurnKey = @"turn";
+// The last turn asked for. A page puts a new switch in the place of the old one as it reloads, and the new one goes on with it.
+static CFTimeInterval sg_turnBegan = -kTurn;
 
 @interface CAFilter : NSObject
 + (instancetype)filterWithType:(NSString *)type;
@@ -57,6 +59,11 @@ static CAFilter *newBlur(CGFloat radius) {
     CAShapeLayer *_rimMask, *_glowMask, *_washMask;
     CAGradientLayer *_rimColors, *_glowColors, *_washColors;
     CGRect _lastBounds;
+}
+
++ (void)turnOnce {
+    if (CACurrentMediaTime() < sg_turnBegan + kTurn) return;   // the one under way is this one, or the colors would jump
+    sg_turnBegan = CACurrentMediaTime();
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -166,19 +173,21 @@ static CAFilter *newBlur(CGFloat radius) {
 }
 
 - (void)updateMotion {
-    BOOL moving = self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
+    CFTimeInterval left = sg_turnBegan + kTurn - CACurrentMediaTime();
+    BOOL moving = left > 0 && self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
     for (CAGradientLayer *colors in @[_rimColors, _glowColors, _washColors]) {
-        if (!moving) {
-            [colors removeAnimationForKey:kTurnKey];
-            continue;
-        }
-        if ([colors animationForKey:kTurnKey]) continue;
+        CAAnimation *running = [colors animationForKey:kTurnKey];
+        CFTimeInterval began = [colors convertTime:sg_turnBegan fromLayer:nil];
+        if (moving && running && fabs(running.beginTime - began) < 0.01) continue;
+        [colors removeAnimationForKey:kTurnKey];
+        if (!moving) continue;
+        // It ends where it began, so the colors rest as they were.
         CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
         turn.fromValue = @0;
         turn.toValue = @(M_PI * 2);
+        turn.beginTime = began;
         turn.duration = kTurn;
-        turn.repeatCount = HUGE_VALF;
-        turn.removedOnCompletion = NO;
+        turn.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
         // A turn this slow needs no more than the display's base rate (SGMarquee does the same): each frame of it
         // is the blur and three masks drawn again.
         turn.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
@@ -186,8 +195,7 @@ static CAFilter *newBlur(CGFloat radius) {
     }
 }
 
-// The app going to the background drops layer animations; they start again on the way back, in the colors for a Reduce
-// Transparency changed meanwhile.
+// Painted on the way back to the app, for a Reduce Transparency changed meanwhile.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -287,7 +295,7 @@ static CAFilter *newBlur(CGFloat radius) {
     }
 }
 
-// Colors for the state. Off is meant to tempt: the rainbow already circles the rim, softer, with a
+// Colors for the state. Off is meant to tempt: the rainbow is on the rim already, softer, with a
 // fainter glow. On it comes in full, glow and all.
 - (void)paint {
     BOOL on = self.on;
@@ -356,6 +364,7 @@ static CAFilter *newBlur(CGFloat radius) {
 }
 
 - (void)flip {
+    if (!self.on) [SGGlowRing turnOnce];
     [self setOn:!self.on animated:YES];
     [_haptic impactOccurred];
     [self sendActionsForControlEvents:UIControlEventValueChanged];

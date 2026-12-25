@@ -5,6 +5,8 @@
 // follows it, and the rest at its start before each turn.
 static const CGFloat kSpeed = 30, kFade = 16, kGap = 40;
 static const CFTimeInterval kRest = 3;
+// A line that moves keeps the screen drawing, so it goes round this often and then rests at its start.
+static const int kTurns = 2;
 // How long the start's fade takes to come as the text leaves and to go as it returns: under half of the shortest turn.
 static const CFTimeInterval kStartFade = 0.25;
 static NSString *const kScroll = @"sg.marquee";
@@ -30,6 +32,7 @@ static BOOL readsRightToLeft(NSString *text) {
     CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
     BOOL _rightToLeft;        // read along with it
     NSAttributedString *_given;
+    int _turns;               // given since it last started again
     CFTimeInterval _begins, _ends;   // the turn that was given last, in CACurrentMediaTime
 }
 
@@ -50,18 +53,18 @@ static BOOL readsRightToLeft(NSString *text) {
     _fade.startPoint = CGPointMake(0, 0.5);
     _fade.endPoint = CGPointMake(1, 0.5);
     _measuredWidth = -1;
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgain)
                                                name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     // The app going to the background drops layer animations; a layout pass starts them again.
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgain)
                                                name:UIApplicationWillEnterForegroundNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(layOutSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgainSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     return self;
 }
 
 // The power state is reported off the main thread.
-- (void)layOutSoon {
-    dispatch_async(dispatch_get_main_queue(), ^{ [self setNeedsLayout]; });
+- (void)scrollAgainSoon {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self scrollAgain]; });
 }
 
 - (void)dealloc {
@@ -77,7 +80,13 @@ static BOOL readsRightToLeft(NSString *text) {
 - (void)rewind {
     _scrolled = -1;
     _begins = _ends = 0;
+    _turns = 0;
     [self setNeedsLayout];
+}
+
+- (void)scrollAgain {
+    [self rewind];
+    [self.partner rewind];
 }
 
 // Measures again, and starts over from its start.
@@ -94,6 +103,7 @@ static BOOL readsRightToLeft(NSString *text) {
         [_strip.layer removeAnimationForKey:kScroll];
         [_fade removeAnimationForKey:kScroll];
         _begins = _ends = 0;
+        _turns--;
     }
     [self setNeedsLayout];
 }
@@ -159,8 +169,9 @@ static BOOL readsRightToLeft(NSString *text) {
     if (scrolls && !CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
 
     CGFloat travel = scrolls ? (_rightToLeft ? -turn : turn) : 0;
-    if (travel == _scrolled && (!scrolls || _held || [_strip.layer animationForKey:kScroll])) return;
+    if (travel == _scrolled && (!scrolls || _held || _turns >= kTurns || [_strip.layer animationForKey:kScroll])) return;
     _scrolled = travel;
+    if (_begins > CACurrentMediaTime()) _turns--;   // never seen
     [_strip.layer removeAnimationForKey:kScroll];
     [_fade removeAnimationForKey:kScroll];
     _begins = _ends = 0;
@@ -170,7 +181,8 @@ static BOOL readsRightToLeft(NSString *text) {
     NSArray<NSNumber *> *away = @[@0, @(edge), @(1 - edge), @1];
     NSArray<NSNumber *> *atStart = _rightToLeft ? @[@0, @(edge), @1, @1] : @[@0, @0, @(1 - edge), @1];
     _fade.locations = atStart;
-    if (_held) return;
+    if (_held || _turns >= kTurns) return;
+    _turns++;
     CFTimeInterval glide = turn / kSpeed;
     // One way round: the copy arrives where the text began, so the jump back shows nothing.
     CABasicAnimation *scroll = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];

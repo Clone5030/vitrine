@@ -215,6 +215,8 @@ static id<SPTPlayer> player(void) {
     _title = [SGMarqueeLabel new];
     _title.textColor = UIColor.whiteColor;
     _artist = [SGMarqueeLabel new];
+    _title.partner = _artist;
+    _artist.partner = _title;
     [view addSubview:_title];
     [view addSubview:_artist];
     _add = [self button:SGRPlainCheckOn() ? @"plus" : @"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {

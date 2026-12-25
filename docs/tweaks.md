@@ -15,8 +15,8 @@
                                 drawings of Spotify, with the setting off and with it on, a tap on one choosing it
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
-                                (and SGGlowRing, its rainbow, for other views),
-                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer; "…" in Low Power Mode)
+                                (and SGGlowRing, its rainbow, for other views; it goes round once as its page opens and as it is switched on),
+                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer: two turns, then it rests at its start; "…" in Low Power Mode)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
@@ -753,8 +753,8 @@ Shared:
                   Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
                   pixel, or a second, in place of 20 times a second, and the times beside it are written out again only then
                   or when one of them shows another second (ProgressBarSteps.x).
-                  What turns for ever on the page under the open player (a list's playing indicator, the rainbow of Mod
-                  Settings, the ring of a waiting download) stands still until the player starts to close: each frame of
+                  What turns for ever on the page under the open player (a list's playing indicator, the ring of a waiting
+                  download) stands still until the player starts to close: each frame of
                   it had the whole player drawn again. Hiding it is not enough, a hidden Lottie animation still asks for
                   frames (UnderPlayer.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
@@ -1339,7 +1339,7 @@ Redesigned:
                   the artist in a light tint of the player's color, and 17 over 15 beside the lyrics' cover. The type goes
                   onto the label inside each of Spotify's marquees right after Spotify writes it and before it measures it,
                   so its height follows. Spotify's label then stays at alpha 0, its fade mask off, and an SGMarqueeLabel draws the line
-                  in the marquee's place, since Spotify's glides to the end and back, and stands still while the song is paused; beside the lyrics' cover it is given the room
+                  in the marquee's place, since Spotify's glides to the end and back, stands still while the song is paused and starts again as the player opens; beside the lyrics' cover it is given the room
                   the row has there (SGRPlayerTitleRoom). The styles keep their own type.
                   An explicit song's badge stands after the title in the artist's tint, and the title's window ends before it;
                   Spotify's own badge goes to alpha 0. Beside a Jam or a speed badge it stays Spotify's, before the artist.

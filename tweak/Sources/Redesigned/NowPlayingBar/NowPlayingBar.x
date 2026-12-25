@@ -819,14 +819,21 @@ static void refreshBarPlayGlyph(BOOL animated) {
 }
 
 static void barTextsFollowPlayer(void);
+static void barTextsScrollAgain(void);
 
 @interface SGRBarPlayWatcher : NSObject <SGPlayerStateObserver>
 @end
 
-@implementation SGRBarPlayWatcher
+@implementation SGRBarPlayWatcher {
+    NSString *_uri;
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     refreshBarPlayGlyph(YES);
     barTextsFollowPlayer();
+    // The next song's page may have been laid out long before, beside the bar's window, and had its turns there.
+    NSString *uri = SGURIString(state.track.URI);
+    if (uri && ![uri isEqualToString:_uri]) barTextsScrollAgain();
+    _uri = uri ?: _uri;
     [sg_barNextButton updateAvailability:YES];
 }
 - (void)barPlayTapped {
@@ -1337,6 +1344,7 @@ static UIColor *artistsInk(void) {
 @property (nonatomic, readonly) SGMarqueeLabel *title, *artists;
 @property (nonatomic) BOOL inRow;
 - (void)followPlayer;
+- (void)scrollAgain;
 @end
 
 @implementation SGRBarText
@@ -1364,6 +1372,10 @@ static UIColor *artistsInk(void) {
     _title.held = _artists.held = !state || state.isPaused || SGPlayerCovers(self.window);
 }
 
+- (void)scrollAgain {
+    [_title scrollAgain];   // and the artists with it
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (!SGRIsEffectiveCompact()) {
@@ -1385,7 +1397,11 @@ static UIColor *artistsInk(void) {
         if (!CGRectEqualToRect(_title.frame, titleFrame)) _title.frame = titleFrame;
         if (!CGRectEqualToRect(_artists.frame, artistsFrame)) _artists.frame = artistsFrame;
         CGFloat artistsAlpha = two ? 1 : 0;
-        if (_artists.alpha != artistsAlpha) _artists.alpha = artistsAlpha;
+        if (_artists.alpha != artistsAlpha) {
+            _artists.alpha = artistsAlpha;
+            // It had its turns unseen in the tab bar's row.
+            if (two) [self scrollAgain];
+        }
         return;
     }
     static UIFont *compactTitleFont, *compactArtistsFont;
@@ -1443,6 +1459,10 @@ static NSHashTable<SGRBarText *> *sg_texts;
 
 static void barTextsFollowPlayer(void) {
     for (SGRBarText *text in sg_texts) [text followPlayer];
+}
+
+static void barTextsScrollAgain(void) {
+    for (SGRBarText *text in sg_texts) [text scrollAgain];
 }
 
 // The glass is dimmed for what is behind the lines in sight: as high as they are, and as wide as the pages' window, so a

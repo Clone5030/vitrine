@@ -266,6 +266,44 @@ static void addBars(UIWindow *window) {
           NSStringFromCGRect(field.frame), card.affineTransform.ty, self.table.contentInset.bottom);
 }
 
+// The rainbow of Redesigned UI's switch goes round once as the page opens and once as it is switched on.
+- (void)runRainbow {
+    UIControl *(^glow)(void) = ^UIControl *{
+        NSMutableArray *found = [NSMutableArray array];
+        findViews(self.table, NSClassFromString(@"SGGlowSwitch"), found);
+        return found.firstObject;
+    };
+    CALayer *(^colors)(void) = ^CALayer *{ return [[glow() valueForKey:@"_ring"] valueForKey:@"_rimColors"]; };
+    // The angle the colors are drawn at, and the turn they have.
+    void (^check)(NSString *, BOOL) = ^(NSString *moment, BOOL turns) {
+        CABasicAnimation *turn = (CABasicAnimation *)[colors() animationForKey:@"turn"];
+        CGFloat angle = [[(colors().presentationLayer ?: colors()) valueForKeyPath:@"transform.rotation.z"] doubleValue];
+        // Core Animation may take an ended turn away late.
+        if (turn && CACurrentMediaTime() > [colors() convertTime:turn.beginTime + turn.duration toLayer:nil]) turn = nil;
+        BOOL right = colors() && (turns ? turn && turn.repeatCount <= 1 && fabs([turn.toValue doubleValue] - 2 * M_PI) < 1e-6 : !turn && fabs(angle) < 1e-3);
+        NSLog(@"[harness] rainbow %@: %@, at %.3f -- %@", moment, turn ? @"turns once" : @"rests", angle, right ? @"ok" : @"WRONG");
+    };
+    void (^at)(NSTimeInterval, dispatch_block_t) = ^(NSTimeInterval seconds, dispatch_block_t block) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+    };
+    check(@"as the page opens", YES);
+    at(5, ^{
+        check(@"after its turn, where it began", NO);
+        [self.table reloadData];
+    });
+    at(6, ^{
+        check(@"after a reload", NO);
+        [glow() accessibilityActivate];
+    });
+    at(6.3, ^{ check(@"switched on", YES); });
+    at(7.5, ^{ check(@"switched on, in the page's new switch", YES); });
+    at(11, ^{
+        check(@"after that turn, where it began", NO);
+        [glow() accessibilityActivate];
+    });
+    at(12.5, ^{ check(@"switched off", NO); });
+}
+
 - (void)run:(NSString *)action {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
@@ -357,6 +395,8 @@ static void addBars(UIWindow *window) {
         [table.delegate tableView:table didSelectRowAtIndexPath:path];
         UIAlertController *alert = (UIAlertController *)self.nav.presentedViewController;
         if ([alert isKindOfClass:UIAlertController.class]) NSLog(@"[harness] alert \"%@\": %@", alert.title, alert.message);
+    } else if ([verb isEqualToString:@"rainbow"]) {
+        [self runRainbow];
     } else if ([verb isEqualToString:@"top"]) {
         [table setContentOffset:CGPointMake(0, -table.adjustedContentInset.top) animated:NO];
     } else if ([verb isEqualToString:@"later"]) {
