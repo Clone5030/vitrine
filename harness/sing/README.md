@@ -102,7 +102,8 @@ and no model: what a user of Spatial voice finds once the stage has taken it ove
 nothing on the stage changes the song (settings.m). Then the Stage page's drawing and the head with the engine running
 on a stand-in for the voice model (page.m): the page open keeps the parts told apart; a pause, a closed page and a
 locked phone stop the lights' timer and the drawing's listener; and Head tracking alone runs the model only while a
-head is heard. It takes about half a minute.
+head is heard. Both check when the player's ⋯ menu has Karaoke: with a voice model, for a song, not for an episode or an
+ad. It takes about half a minute.
 
 The voice is macOS's own speech, `say -o speech.aiff "..."` (any file ExtAudioFile reads will do), repeated a
 second apart over 30 seconds.

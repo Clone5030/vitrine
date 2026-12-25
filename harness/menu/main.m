@@ -4,7 +4,7 @@
 // neither may get the block.
 //
 //     THEOS=$HOME/theos ./build.sh && xcrun simctl install <udid> build/MenuHarness.app
-//     xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [pip] [sleep] [notap] [minute]
+//     xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [karaoke] [pip] [sleep] [notap] [minute]
 //
 // The plain run opens the menu at 1 s, opens the block at 3 s, moves the sliders at 5 s, checks what the
 // block says at 6 s (PASS or FAIL lines), closes the block at 7 s and checks its row at 8 s. `loading` builds the sheet the way Spotify's is (the ivars of ContextMenuViewController in
@@ -14,7 +14,8 @@
 // menu, closes it, and brings up a second one with the block open, as it stays for the session. Every frame of the first second the block is on screen
 // is checked for a color of the system tint on anything it draws, and what the sheet shows is reported.
 // `animated` offers the redesign's Animated artwork switch: it is flipped, then the block opened and
-// closed, and where the switch's row sits is reported each time.
+// closed, and where the switch's row sits is reported each time. `karaoke` does the same with Karaoke's switch, and
+// with both, Karaoke's row is the upper one.
 #import <UIKit/UIKit.h>
 #import "Shared/Player/SpeedPitch.h"
 
@@ -53,6 +54,11 @@ UIAction *SGLyricsPiPAction(void) {
     if (![NSProcessInfo.processInfo.arguments containsObject:@"pip"]) return nil;
     return [UIAction actionWithTitle:@"Lyrics in Picture in Picture" image:nil identifier:nil handler:^(UIAction *action) { NSLog(@"[harness] picture in picture"); }];
 }
+// Shared/Sing: `karaoke` has Karaoke able to run, so the row is there.
+static BOOL sg_singOn;
+BOOL SGSingMenuOffered(void) { return [NSProcessInfo.processInfo.arguments containsObject:@"karaoke"]; }
+BOOL SGSingOn(void) { return sg_singOn; }
+void SGSetSingOn(BOOL on) { sg_singOn = on; NSLog(@"[harness] karaoke %d", on); }
 // The redesign's system menu, which never takes this sheet over here (harness/system-menu has it).
 BOOL SGPlayerMenuReplaced(UIViewController *menu) { return NO; }
 // Shared/SponsorBlock: no episode here, so no row.
@@ -451,20 +457,27 @@ static void tapRow(UIViewController *menu) {
         });
         return;
     }
-    if (argument(@"animated")) {
+    if (argument(@"animated") || argument(@"karaoke")) {
+        BOOL karaoke = argument(@"karaoke");
+        NSString *name = karaoke ? @"Karaoke" : @"Animated artwork";
         void (^where)(NSString *) = ^(NSString *when) {
             UIView *block = findBlock(menu.view);
-            UISwitch *toggle = nil;
+            UISwitch *toggle = nil, *artwork = nil;
             for (UIView *row in block.subviews) {
                 for (UIView *view in row.subviews) {
-                    if ([view isKindOfClass:UISwitch.class] && [view.accessibilityLabel isEqualToString:@"Animated artwork"]) toggle = (UISwitch *)view;
+                    if (![view isKindOfClass:UISwitch.class]) continue;
+                    if ([view.accessibilityLabel isEqualToString:name]) toggle = (UISwitch *)view;
+                    if ([view.accessibilityLabel isEqualToString:@"Animated artwork"]) artwork = (UISwitch *)view;
                 }
             }
             CGRect row = [toggle.superview convertRect:toggle.superview.bounds toView:block];
             BOOL inside = CGRectContainsRect(block.bounds, row) && row.size.height > 0;
-            NSLog(@"[harness] %@: block %.0f tall, the Animated artwork row at %.0f (%@), switch %@ -- %@", when,
-                  block.bounds.size.height, row.origin.y, inside ? @"inside the block" : @"cut off", toggle.on ? @"on" : @"off",
-                  toggle && inside && toggle.on == sg_animated ? @"PASS" : @"FAIL");
+            NSLog(@"[harness] %@: block %.0f tall, the %@ row at %.0f (%@), switch %@ -- %@", when,
+                  block.bounds.size.height, name, row.origin.y, inside ? @"inside the block" : @"cut off", toggle.on ? @"on" : @"off",
+                  toggle && inside && toggle.on == (karaoke ? sg_singOn : sg_animated) ? @"PASS" : @"FAIL");
+            if (karaoke && argument(@"animated")) {
+                check(artwork && fabs(CGRectGetMinY(artwork.superview.frame) - CGRectGetMaxY(row)) < 0.5, @"Animated artwork's row is right under Karaoke's");
+            }
             if (toggle && ![when isEqualToString:@"closed"]) {
                 toggle.on = !toggle.on;
                 [toggle sendActionsForControlEvents:UIControlEventValueChanged];

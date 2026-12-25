@@ -18,6 +18,7 @@
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
+#import "Shared/Sing/Sing.h"
 
 // The album footer is exercised by harness/album-queue and the Spotify simulator test. These
 // player-menu fixtures do not provide an album page or the shared album footer.
@@ -64,6 +65,8 @@ static double sg_speed = 1;
 static float sg_pitch, sg_reverb;
 static BOOL sg_follows = YES;
 extern NSUInteger sg_customized;   // stubs.m
+extern BOOL sg_singOn;             // stubs.m, and Karaoke's state
+extern SGSingState sg_singState;
 double SGPlayerSpeed(void) { return sg_speed; }
 BOOL SGPlayerSpeedAllowed(void) { return YES; }
 void SGSetPlayerSpeed(double speed) { sg_speed = speed; NSLog(@"[harness] speed %.2f", speed); }
@@ -953,6 +956,7 @@ static NSArray<NSString *> *quickTitles(void) {
             waitFor(^BOOL { return menuShows(@"Go to album"); }, 3, ^{
                 check(menuShowsAll(@[@"Go to album", @"Lyrics", @"Sleep timer"]), @"More holds the rest of Spotify's rows, Sleep timer below the sheet's fold too");
                 check(!menuShowsAny(@[@"Add to playlist", @"Add to queue"]), @"More leaves out the rows the quick row has");
+                check(!sg_elements[@"Karaoke"], @"no Karaoke where it cannot run");
                 check(!sg_elements[@"Lyrics Line"] || !menuShows(@"Lyrics Line"), @"a sheet with no switch for lyrics has no Lyrics Line");
                 if ([run isEqualToString:@"sort"]) check(menuShows(@"Sort"), @"the mod's row in the sheet's header is in More");
                 after(0.3, ^{
@@ -993,6 +997,34 @@ static NSArray<NSString *> *quickTitles(void) {
                 });
             });
         });
+        return;
+    }
+    if ([run isEqualToString:@"karaoke"]) {
+        // The mod's own switch: a pick turns it, and the next menu says so.
+        check(menuShows(@"Karaoke") && [((UIAction *)sg_elements[@"Karaoke"]).subtitle isEqualToString:@"Off"], @"Karaoke is in the menu, Off");
+        pick(@"Karaoke");
+        [self gone:@"picked Karaoke" selected:nil from:CACurrentMediaTime() finish:^{
+            check(sg_singOn, @"the pick turned Karaoke on");
+            after(1, ^{
+                [self tap:^(CFTimeInterval took) {
+                    check(menuShows(@"Karaoke") && [((UIAction *)sg_elements[@"Karaoke"]).subtitle isEqualToString:@"On"], @"the next menu says On");
+                    after(1, ^{
+                        pick(@"Karaoke");
+                        [self gone:@"picked Karaoke again" selected:nil from:CACurrentMediaTime() finish:^{
+                            check(!sg_singOn, @"the second pick turned it off");
+                            sg_singOn = YES;
+                            sg_singState = SGSingStateBehind;
+                            after(1, ^{
+                                [self tap:^(CFTimeInterval again) {
+                                    check(menuShows(@"Too slow"), @"on, but slower than the song: the page's words, not On");
+                                    finish();
+                                }];
+                            });
+                        }];
+                    });
+                }];
+            });
+        }];
         return;
     }
     if ([run isEqualToString:@"loading"]) {

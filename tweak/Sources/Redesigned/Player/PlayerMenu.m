@@ -4,6 +4,7 @@
 //
 //     Speed, Pitch & Reverb   opens the sliders in a popover from the ⋯ (SGPlayerShowSpeedPitchPanel): speed,
 //                             pitch, reverb and Pitch follows speed, as on Spotify's sheet (issue #14)
+//     Karaoke                 on and off (issue #601), shown only while it can run on what plays (SGSingMenuOffered)
 //     Sleep Timer             the mod's sleep timer submenu (5m–1h, End of Chapter on episodes with chapters,
 //                             End of Episode/Track, End of Show/Album or Playlist)
 //     Customize Player        the player's look in a sheet under the cover (PlayerCustomize.m)
@@ -29,6 +30,7 @@
 #import "Shared/LyricsPiP/LyricsPiP.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Pixie/PixieDownloads.h"
+#import "Shared/Sing/Sing.h"
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
@@ -620,8 +622,20 @@ static UIAction *lyricsSwitchItem(void) {
     return item;
 }
 
+static UIAction *karaokeItem(void) {
+    if (!SGSingMenuOffered()) return nil;
+    BOOL on = SGSingOn();
+    UIAction *item = [UIAction actionWithTitle:SGL(@"Karaoke") image:symbol(on ? @"mic.fill" : @"mic") identifier:nil
+                                       handler:^(__unused UIAction *action) { SGSetSingOn(!on); }];
+    // On, but the song plays as it is (too slow, too hot, stopped): the settings page's words say why.
+    item.subtitle = !on ? SGL(@"Off") : SGSingCurrentState() >= SGSingStateBehind ? SGSingStatusText() : SGL(@"On");
+    return item;
+}
+
 static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
+    UIAction *karaoke = karaokeItem();
+    if (karaoke) [items addObject:karaoke];
     [items addObject:sleepTimerMenu()];
     [items addObject:SGRPlayerCustomizeItem(more)];
     UIAction *line = lyricsSwitchItem();

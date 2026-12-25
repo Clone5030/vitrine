@@ -39,6 +39,8 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `lyrics`: the sheet has Spotify's switch for lyrics (item 29 on, 28 off): Lyrics Line comes into the open menu with the rows, More
   leaves the row out, the next menu has Lyrics Line from the start, and picking it taps Spotify's row, once for
   each state.
+- `karaoke`: Karaoke (stubbed as able to run) is in the menu, Off; a pick turns it on, the next menu says On and a pick
+  turns it off. `rows` checks that the menu has no Karaoke where it cannot run.
 - `chapters`, `nochapters`: the first menu of an episode, its Sleep Timer submenu opened before Spotify has said
   whether it has chapters: the submenu is up at once, End of Chapter comes into it with the answer (3 s) and sets the
   timer, or, the answer failing, no row and no loading row is left.

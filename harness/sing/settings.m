@@ -29,6 +29,8 @@ int main(void) {
         SGSetEnabled(SGKeyStage, YES);
         SAY(SGSingRuns() && !stageActs() && onlyTheVocals(), @"switched on, the engine is wanted, nothing changes the song and the model may rest");
 
+        SAY(!SGSingMenuOffered(), @"with no voice model the player's menu has no Karaoke");
+
         start(@{SGKeyStage: @YES, SGKeySing: @YES});
         SAY(SGStageOn() && sounds(1.5, 25, 110, SGStageVenueVoice, YES), @"Spatial voice on with Karaoke, nothing else stored: on, with the sound it had by default");
         start(@{SGKeyStage: @YES, SGKeySing: @YES, SGKeyStageVoiceDistance: @4, SGKeyStageRoom: @80, SGKeyStageWidth: @60, SGKeyStageFront: @20});

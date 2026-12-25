@@ -60,6 +60,8 @@ __attribute__((weak)) void SGAddPlayerStateObserver(id observer) {
 __attribute__((weak)) id SGPlayerState(void) {
     return sg_reported;
 }
+// Shared/Player/EpisodeOffer.x's: the song plays on another device.
+__attribute__((weak)) BOOL SGPlaysElsewhere(void) { return NO; }
 // A song has no speed of its own here, so neither is called.
 void SGReportPlayerStateAgain(void) {}
 void SGNowPlayingSetRate(double rate) {}

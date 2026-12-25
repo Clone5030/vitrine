@@ -20,6 +20,8 @@
 // The block is drawn from its own measures and type (below), not from the redesign's Kit, so it sits on
 // Spotify's sheet under either look.
 //
+// Under both, while Karaoke can run on what plays (SGSingMenuOffered), a row right under the block switches it.
+//
 // Under the redesign, with the player's background Fluid or Animated, a row under the block switches
 // Animated artwork (SpeedPitch.h), which the redesign's PlayerMotion.x defines.
 //
@@ -36,6 +38,7 @@
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/LyricsPiP/LyricsPiP.h"
+#import "Shared/Sing/Sing.h"
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
 #import "SpeedPitch.h"
 
@@ -138,10 +141,8 @@ static char kBlockKey, kDecidedKey, kWatchedKey, kShownAtKey, kRowsInKey;
     UISlider *_speed, *_pitch, *_reverb;
     UILabel *_followsName, *_keepsName;
     UISwitch *_follows, *_keeps;
-    UIView *_animatedRow;
-    UIImageView *_animatedIcon;
-    UILabel *_animatedName;
-    UISwitch *_animated;
+    UIView *_karaokeRow, *_animatedRow;
+    UISwitch *_karaoke, *_animated;
     UIControl *_pipRow;
     UIImageView *_pipIcon;
     UILabel *_pipName;
@@ -225,6 +226,19 @@ static void placeTick(UISlider *slider) {
     [slider sendSubviewToBack:tick];
 }
 
+// A row under the block: its glyph, its name and its switch, in that order (placeSwitchRow).
+- (UIView *)switchRow:(UISwitch *)toggle named:(NSString *)name symbol:(NSString *)glyph {
+    UIView *row = [UIView new];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:paintedSymbol(glyph, 18, UIImageSymbolWeightRegular, secondary())];
+    icon.contentMode = UIViewContentModeCenter;
+    UILabel *label = makeLabel(font(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryExtraLarge), primary());
+    label.text = name;
+    toggle.accessibilityLabel = name;
+    for (UIView *view in @[icon, label, toggle]) [row addSubview:view];
+    [self addSubview:row];
+    return row;
+}
+
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.clipsToBounds = YES;
@@ -289,17 +303,16 @@ static void placeTick(UISlider *slider) {
                            _followsName, _follows, _keepsName, _keeps]) [_panel addSubview:view];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(songChanged) name:SGPlayerSongSpeedDidChangeNotification object:nil];
 
+    if (SGSingMenuOffered()) {
+        _karaoke = [UISwitch new];
+        [_karaoke addTarget:self action:@selector(karaokeChanged) forControlEvents:UIControlEventValueChanged];
+        _karaokeRow = [self switchRow:_karaoke named:SGL(@"Karaoke") symbol:@"mic"];
+    }
+
     if (SGPlayerMenuOffersAnimatedArtwork()) {
-        _animatedRow = [UIView new];
-        _animatedIcon = [[UIImageView alloc] initWithImage:paintedSymbol(@"play.rectangle.on.rectangle", 18, UIImageSymbolWeightRegular, secondary())];
-        _animatedIcon.contentMode = UIViewContentModeCenter;
-        _animatedName = makeLabel(font(UIFontTextStyleBody, UIFontWeightRegular, UIContentSizeCategoryExtraLarge), primary());
-        _animatedName.text = SGL(@"Animated artwork");
         _animated = [UISwitch new];
-        _animated.accessibilityLabel = _animatedName.text;
         [_animated addTarget:self action:@selector(animatedChanged) forControlEvents:UIControlEventValueChanged];
-        for (UIView *view in @[_animatedIcon, _animatedName, _animated]) [_animatedRow addSubview:view];
-        [self addSubview:_animatedRow];
+        _animatedRow = [self switchRow:_animated named:SGL(@"Animated artwork") symbol:@"play.rectangle.on.rectangle"];
     }
 
     if (sg_offersPiP) {
@@ -341,7 +354,7 @@ static void placeTick(UISlider *slider) {
 // By the rows it was made with: a song that starts while the sheet is up can take what offered one away.
 - (CGFloat)heightOpen:(BOOL)open {
     return kRowHeight + (open ? panelHeight() : 0)
-         + (_animatedRow ? kRowHeight : 0) + (_sponsorBlock ? kRowHeight : 0) + (_pipRow ? kRowHeight : 0);
+         + (_karaokeRow ? kRowHeight : 0) + (_animatedRow ? kRowHeight : 0) + (_sponsorBlock ? kRowHeight : 0) + (_pipRow ? kRowHeight : 0);
 }
 
 // Set after init, which drew the values for the sheet's closed block: drawn again open.
@@ -354,6 +367,16 @@ static void placeTick(UISlider *slider) {
 // What is in `row`, laid out from the left, for a language that is read from the right.
 static void mirrorRow(UIView *row, CGFloat width) {
     for (UIView *view in row.subviews) view.center = CGPointMake(width - view.center.x, view.center.y);
+}
+
+static void placeSwitchRow(UIView *row, CGFloat y, CGFloat width) {
+    UIView *icon = row.subviews[0], *name = row.subviews[1], *toggle = row.subviews[2];
+    row.frame = CGRectMake(0, y, width, kRowHeight);
+    icon.frame = CGRectMake(kSideMargin, (kRowHeight - 24) / 2, 24, 24);
+    CGSize size = [toggle sizeThatFits:CGSizeZero];
+    toggle.frame = CGRectMake(width - kSideMargin - size.width, (kRowHeight - size.height) / 2, size.width, size.height);
+    CGFloat x = CGRectGetMaxX(icon.frame) + kSideMargin;
+    name.frame = CGRectMake(x, 0, MAX(0, CGRectGetMinX(toggle.frame) - kGrid - x), kRowHeight);
 }
 
 - (void)layoutSubviews {
@@ -369,7 +392,7 @@ static void mirrorRow(UIView *row, CGFloat width) {
     _summary.frame = CGRectMake(summaryX, 0, MAX(0, CGRectGetMinX(_chevron.frame) - kGrid - summaryX), kRowHeight);
 
     _row.hidden = self.panelOnly;
-    _animatedRow.hidden = _pipRow.hidden = self.panelOnly;
+    _karaokeRow.hidden = _animatedRow.hidden = _pipRow.hidden = self.panelOnly;
     _sponsorBlock.hidden = self.panelOnly;
     _panel.frame = CGRectMake(0, self.panelOnly ? panelTop() : kRowHeight, width, panelHeight());
     CGFloat y = 0;
@@ -392,12 +415,15 @@ static void mirrorRow(UIView *row, CGFloat width) {
     }
 
     CGFloat below = sg_open ? CGRectGetMaxY(_panel.frame) : kRowHeight;
-    _animatedRow.frame = CGRectMake(0, below, width, kRowHeight);
-    _pipRow.frame = CGRectMake(0, below + (_animatedRow ? kRowHeight : 0), width, kRowHeight);
-    _animatedIcon.frame = _icon.frame;
-    toggle = [_animated sizeThatFits:CGSizeZero];
-    _animated.frame = CGRectMake(width - side - toggle.width, (kRowHeight - toggle.height) / 2, toggle.width, toggle.height);
-    _animatedName.frame = CGRectMake(titleX, 0, MAX(0, CGRectGetMinX(_animated.frame) - kGrid - titleX), kRowHeight);
+    if (_karaokeRow) {
+        placeSwitchRow(_karaokeRow, below, width);
+        below += kRowHeight;
+    }
+    if (_animatedRow) {
+        placeSwitchRow(_animatedRow, below, width);
+        below += kRowHeight;
+    }
+    _pipRow.frame = CGRectMake(0, below, width, kRowHeight);
     _pipIcon.frame = _icon.frame;
     _pipName.frame = CGRectMake(titleX, 0, MAX(0, width - side - titleX), kRowHeight);
     _sponsorBlock.frame = CGRectMake(0, self.bounds.size.height - kRowHeight, width, kRowHeight);
@@ -406,6 +432,7 @@ static void mirrorRow(UIView *row, CGFloat width) {
     _summary.textAlignment = mirrored ? NSTextAlignmentLeft : NSTextAlignmentRight;
     if (!mirrored) return;
     for (UIView *row in @[_row, _panel]) mirrorRow(row, width);
+    mirrorRow(_karaokeRow, width);
     mirrorRow(_animatedRow, width);
     mirrorRow(_pipRow, width);
 }
@@ -470,6 +497,7 @@ static NSString *pitchText(float pitch) {
     _keeps.on = canKeep && SGPlayerSongKeepsSpeed();
     _keeps.enabled = canKeep;
     _keeps.alpha = _keepsName.alpha = canKeep ? 1 : 0.4;
+    _karaoke.on = SGSingOn();
     _animated.on = SGPlayerMenuAnimatedArtwork();
     [self showValues];
 }
@@ -617,6 +645,11 @@ static NSString *pitchText(float pitch) {
     SGPlayerSetReverb(0);
     [_reverb setValue:0 animated:YES];
     [self showValues];
+}
+
+- (void)karaokeChanged {
+    SGSetSingOn(_karaoke.on);
+    SGPlayFeedback(SGFeedbackDetent);
 }
 
 - (void)animatedChanged {
