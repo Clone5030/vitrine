@@ -94,6 +94,8 @@ come late, out of order, or not at all.
   the edition of that same name before the standard album, then a 429 and the next album finding nothing at once
   with nothing asked. The log ends with `catalog checks: n of 5 right -- PASS` or `FAIL`.
 
+- `styles` stores no player style and then Record, and counts the Player page's rows. Run it on an iPhone and on an iPad:
+  the iPad has no style row, and a style stored there does not take the cover's rows away.
 - `settings` opens the redesign's Player page (`PlayerSettings.m`, with the real `Settings/` framework) over the
   player at 3 s, with the clip of `motion` in. It checks the card leads the page with a
   swatch for each background in the row under it, every name whole, the Mini player section's rows are on the

@@ -42,6 +42,7 @@ cat > "$OUT/PlayerHarness.app/Info.plist" <<'PLIST'
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
 <key>UILaunchScreen</key><dict/>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UIApplicationSceneManifest</key><dict>
   <key>UIApplicationSupportsMultipleScenes</key><false/>
   <key>UISceneConfigurations</key><dict>

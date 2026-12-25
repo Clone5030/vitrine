@@ -805,6 +805,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"immersive"]) [self runImmersiveChecks];
     else if ([scenario() isEqualToString:@"settings"]) [self runSettingsChecks];
     else if ([scenario() isEqualToString:@"customize"]) [self runCustomizeChecks];
+    else if ([scenario() isEqualToString:@"styles"]) [self runStyleRowChecks];
     else if ([scenario() isEqualToString:@"taps"]) [self runTapChecks];
     else if ([scenario() isEqualToString:@"preview"]) [self runPreviewChecks];
     else if ([scenario() isEqualToString:@"seek"]) [self runSeekChecks];
@@ -1481,6 +1482,27 @@ static void pickBackground(UITableView *table, NSInteger index) {
 }
 
 // The Player page over the player, its card checked for each background the Background row picks.
+// A player style stored (Record), as settings imported from an iPhone leave it on an iPad, which has no styles. There the
+// Player page has no style row and no word on a style, and the cover's own rows stay.
+- (void)runStyleRowChecks {
+    NSString *key = @"spotifyglass.redesign.player.style";
+    BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    after(3, ^{
+        [NSUserDefaults.standardUserDefaults setInteger:0 forKey:@"spotifyglass.redesign.player.background"];
+        for (NSNumber *stored in @[@0, @2]) {
+            [NSUserDefaults.standardUserDefaults setInteger:stored.integerValue forKey:key];
+            UITableView *table = ((UITableViewController *)playerPage()).tableView;
+            BOOL styled = !pad && stored.integerValue;
+            NSInteger background = [table numberOfRowsInSection:0], style = [table numberOfRowsInSection:2], cover = [table numberOfRowsInSection:3];
+            [self expect:background == (styled ? 2 : 1) && style == (pad ? 1 : 2) && cover == (styled ? 0 : 2)
+                    step:[NSString stringWithFormat:@"style %@ stored on an %@", stored, pad ? @"iPad" : @"iPhone"]
+                  detail:[NSString stringWithFormat:@"%ld rows with the background, %ld with the style, %ld for the cover", (long)background, (long)style, (long)cover]];
+        }
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+        NSLog(@"[harness] styles checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
+    });
+}
+
 - (void)runSettingsChecks {
     __block UINavigationController *nav;
     __block CGFloat headerHeight = 0;
@@ -2886,26 +2908,22 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
 - (void)runLook {
     UIImage *second = secondArtwork();
     // Issue #54: the footer row moved down past the bottom stack's bounds must still take its touches,
-    // at the bottom edge of each glyph as well as the middle.
+    // at the bottom edge of each glyph as well as the middle. Both take a square 44 pt high, though Spotify's queue
+    // control is 32: a touch 20 pt over or under the middle is the control's own.
     void (^touchFooter)(void) = ^{
         CGFloat bottom = 0;
-        for (NSString *symbol in @[@"list.bullet", @"airpods.pro"]) {
-            __block UIView *found = nil;
-            NSMutableArray *queue = [NSMutableArray arrayWithObject:self.window];
-            while (queue.count && !found) {
-                UIView *v = queue.firstObject;
-                [queue removeObjectAtIndex:0];
-                if ([v isKindOfClass:UIImageView.class] && [((UIImageView *)v).image isEqual:[UIImage systemImageNamed:symbol]]) found = v;
-                [queue addObjectsFromArray:v.subviews];
-            }
+        for (NSString *control in @[@"QueueButtonNowPlaying", @"Components.ConnectButtonOutputSwitcher"]) {
+            UIView *holder = SGFirstView(self.window, ^BOOL(UIView *v) { return [v.accessibilityIdentifier isEqualToString:control]; });
+            UIView *found = SGFirstView(holder, ^BOOL(UIView *v) { return [v isKindOfClass:UIImageView.class]; });
             CGRect drawn = [found convertRect:found.bounds toView:self.window];
             bottom = CGRectGetMaxY(drawn);
-            for (NSNumber *dy in @[@0, @8]) {
+            for (NSNumber *dy in @[@0, @8, @-20, @20]) {
                 CGPoint at = CGPointMake(CGRectGetMidX(drawn), CGRectGetMidY(drawn) + dy.doubleValue);
                 UIView *hit = [self.window hitTest:at withEvent:nil];
                 BOOL inRow = NO;
-                for (UIView *v = hit; v; v = v.superview) inRow = inRow || [NSStringFromClass(unitOf(v).class) containsString:@"FooterElementsUnit"] || [v.accessibilityIdentifier isEqualToString:@"QueueButtonNowPlaying"];
-                NSLog(@"[harness] touch on %@ at y %.0f (+%.0f): %@ -- %@", symbol, at.y, dy.doubleValue, NSStringFromClass(hit.class), inRow ? @"the footer's" : @"MISSED");
+                BOOL isQueue = [control isEqualToString:@"QueueButtonNowPlaying"];
+                for (UIView *v = hit; v; v = v.superview) inRow = inRow || (isQueue ? [v.accessibilityIdentifier isEqualToString:@"QueueButtonNowPlaying"] : [NSStringFromClass(unitOf(v).class) containsString:@"FooterElementsUnit"]);
+                NSLog(@"[harness] touch on %@ at y %.0f (%+.0f): %@ -- %@", control, at.y, dy.doubleValue, NSStringFromClass(hit.class), inRow ? @"the footer's" : @"MISSED");
             }
         }
         NSLog(@"[harness] footer glyphs end at %.0f of %.0f", bottom, self.window.bounds.size.height);

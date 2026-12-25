@@ -35,8 +35,7 @@ static UIView *spotifyControl(UIView *list, NSString *identifier) {
 static BOOL fits(UIView *list) {
     NSString *playing = SGURIString(SGPlayerState().track.URI);
     CGSize size = list.bounds.size;
-    // A narrow window on an iPad is upright too, and has none of an iPhone's proportions.
-    return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone
+    return SGRPlayerStylesFitDevice()
         && ([playing hasPrefix:@"spotify:track:"] || [playing hasPrefix:@"spotify:local:"])
         && size.width > 0 && size.width < kWidest && size.width < size.height
         && spotifyControl(list, @"QueueButtonNowPlaying");   // the AI DJ's player has none
@@ -221,8 +220,7 @@ static void install(void) {
 }
 
 static void readStyle(void) {
-    NSInteger style = SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard);
-    sg_style = style > SGRPlayerStyleStandard && style <= SGRPlayerStyleWater ? style : SGRPlayerStyleStandard;
+    sg_style = SGRPlayerStylePicked();
     if (sg_style != SGRPlayerStyleStandard) install();
 }
 

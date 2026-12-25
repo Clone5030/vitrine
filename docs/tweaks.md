@@ -1341,7 +1341,7 @@ Redesigned:
                   (`spotifyglass.redesign.lyrics.landscape`, on by default) was Landscape lyrics and kept its key, so
                   whoever had that off has no player that turns. The layout is michaelmelita1's (PR 199). Checked
                   against harness/player/ (`landscape`)
-    Theme/        player styles (PlayerSkin.h lists its files), picked on the Player page or in Customize Player, at once: Print, Record,
+    Theme/        player styles (PlayerSkin.h lists its files), iPhone only, picked on the Player page or in Customize Player, at once: Print, Record,
                   Handheld and Deep water. Each is one opaque view in the player's list, over Spotify's own controls, which
                   stay laid out under it and are fired from the style's buttons. It shows for songs and local files on an
                   upright iPhone; podcasts, ads, the AI DJ, a music video, iPad and the open lyrics keep the

@@ -6,7 +6,8 @@
 // tint, the Jam avatars) and are only moved, by a translation of the arranged view that holds each: a
 // transform survives the stack view laying them out again, and moving the holder keeps its touches
 // inside its own bounds. The device name goes transparent, since the glyph alone sits in the middle, and
-// Connect's holder takes touches only in a square over the glyph (SGRPlayerCoverConnect).
+// Connect's holder takes touches only in a square over the glyph (SGRPlayerCoverConnect). The queue's control is
+// 32pt high, so it takes them in a square of the same size as well (coverQueue).
 // Both draw the Music app's glyphs, AirPlay audio and a bulleted list (issue #109): a stand-in inside each of
 // Spotify's glyph views, so it is hidden, faded and pulsed with Spotify's own, while Spotify's drawing goes
 // clear at its source. Connect's glyph is an image Spotify draws the color into: each new one is read once for
@@ -616,43 +617,42 @@ static UIView *connectGlyphIn(UIView *holder) {
 // hardly before it. So the row's view that holds it takes touches only in a square over the glyph, the size
 // of the row's other two; Spotify's own views inside still handle them. The square is kept on that view, and
 // its class answers from it, as it does for every other view of the class.
-static char kConnectHitKey;
-typedef struct { Class cls; IMP orig; } SGConnectHook;
-static SGConnectHook sg_connectHooks[8];
-static NSUInteger sg_connectHookCount;
+static char kConnectHitKey, kQueueHitKey, kHitHookKey;
 
-static IMP origPointInsideFor(Class cls) {
-    for (NSUInteger i = 0; i < sg_connectHookCount; i++) {
-        if (sg_connectHooks[i].cls == cls) return sg_connectHooks[i].orig;
+static void takeTouchesIn(UIView *view, const void *key, CGRect square) {
+    // The ordinary footer and the DJ's can hand over views of different classes; each class is hooked once, with an
+    // original of its own, so a class and its superclass can both be hooked.
+    Class cls = view.class;
+    if (!objc_getAssociatedObject(cls, &kHitHookKey)) {
+        __block IMP orig = NULL;
+        IMP hook = imp_implementationWithBlock(^BOOL(UIView *hit, CGPoint point, UIEvent *event) {
+            NSValue *only = objc_getAssociatedObject(hit, &kConnectHitKey);
+            if (only) return CGRectContainsPoint(only.CGRectValue, point);
+            NSValue *also = objc_getAssociatedObject(hit, &kQueueHitKey);
+            if (also && CGRectContainsPoint(also.CGRectValue, point)) return YES;
+            return ((BOOL (*)(UIView *, SEL, CGPoint, UIEvent *))orig)(hit, @selector(pointInside:withEvent:), point, event);
+        });
+        MSHookMessageEx(cls, @selector(pointInside:withEvent:), hook, &orig);
+        objc_setAssociatedObject(cls, &kHitHookKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    return NULL;
+    objc_setAssociatedObject(view, key, [NSValue valueWithCGRect:square], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static BOOL connectPointInside(UIView *self, SEL _cmd, CGPoint point, UIEvent *event) {
-    NSValue *square = objc_getAssociatedObject(self, &kConnectHitKey);
-    if (square) return CGRectContainsPoint(square.CGRectValue, point);
-    // The nearest hooked class up the chain holds the original this view would have run.
-    for (Class cls = self.class; cls; cls = class_getSuperclass(cls)) {
-        IMP orig = origPointInsideFor(cls);
-        // A subclass hooked after its parent got the parent's hook as its original; that one is skipped.
-        if (orig && orig != (IMP)connectPointInside)
-            return ((BOOL (*)(UIView *, SEL, CGPoint, UIEvent *))orig)(self, _cmd, point, event);
-    }
-    return NO;
+static CGRect touchSquare(UIView *glyph, UIView *view) {
+    CGRect drawn = [glyph convertRect:glyph.bounds toView:view];
+    return CGRectMake(CGRectGetMidX(drawn) - 22, CGRectGetMidY(drawn) - 22, 44, 44);
 }
 
 void SGRPlayerCoverConnect(UIView *arranged, UIView *glyph) {
-    if (!arranged || !glyph) return;
-    // The ordinary footer and the DJ's can hand over views of different classes; each class is hooked once.
-    Class cls = arranged.class;
-    if (!origPointInsideFor(cls) && sg_connectHookCount < sizeof(sg_connectHooks) / sizeof(sg_connectHooks[0])) {
-        IMP orig = NULL;
-        MSHookMessageEx(cls, @selector(pointInside:withEvent:), (IMP)connectPointInside, &orig);
-        sg_connectHooks[sg_connectHookCount++] = (SGConnectHook){cls, orig};
-    }
-    CGRect drawn = [glyph convertRect:glyph.bounds toView:arranged];
-    CGRect square = CGRectMake(CGRectGetMidX(drawn) - 22, CGRectGetMidY(drawn) - 22, 44, 44);
-    objc_setAssociatedObject(arranged, &kConnectHitKey, [NSValue valueWithCGRect:square], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (arranged && glyph) takeTouchesIn(arranged, &kConnectHitKey, touchSquare(glyph, arranged));
+}
+
+// Spotify's queue control is only 32pt high, and the row's view that holds it can be as low: a touch just over or under
+// the glyph went to nothing. Both take the square over the glyph too, on top of what they took.
+static void coverQueue(UIView *queue, UIView *glyph, UIView *arranged) {
+    if (!arranged) return;
+    for (UIView *view = queue; view; view = view == arranged ? nil : view.superview)
+        takeTouchesIn(view, &kQueueHitKey, touchSquare(glyph, view));
 }
 
 static __weak UIView *sg_connect;
@@ -934,7 +934,8 @@ static SGRQueueBadgeWatcher *sg_badgeWatcher;
     CGFloat connectFrom = glyph ? SGRPlayerTranslateArranged(arrangedAround(connect, host), glyph, CGPointMake(CGRectGetMidX(glyph.bounds), CGRectGetMidY(glyph.bounds)), host, round(width * kMiddle)) : -1;
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
-    standInForQueue((SPTEncoreIconView *)SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey));
+    UIView *queueIcon = SGRFindByIdentifier(queue, @"Encore.IconView", &kQueueIconKey);
+    standInForQueue((SPTEncoreIconView *)queueIcon);
     CGFloat queueFrom = SGRPlayerTranslateArranged(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 
     // Lyrics on the line of Spotify's own glyphs, not the unit's middle: with Spotify's AI prompt bar on the player
@@ -951,6 +952,7 @@ static SGRQueueBadgeWatcher *sg_badgeWatcher;
 
     SGRPlayerLowerRow(host);
     SGRPlayerCoverConnect(arrangedAround(connect, host), glyph);
+    coverQueue(queue, CGRectIsEmpty(queueIcon.bounds) ? queue : queueIcon, arrangedAround(queue, host));
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{

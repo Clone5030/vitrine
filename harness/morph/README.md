@@ -16,8 +16,13 @@ Held at one progress, for a screenshot (the positions are logged as `MORPH` line
     SIMCTL_CHILD_MORPH_T=0.3 xcrun simctl launch --console-pty booted com.vojta.morphharness
     xcrun simctl io booted screenshot shot.png
 
+A drag on Spotify 9.1.90's transition, down to the bar and held there; it logs how far the morph's sheet is from the
+bar's card and ends with PASS or FAIL (`MORPH drag` lines):
+
+    SIMCTL_CHILD_MORPH_DRAG=1 xcrun simctl launch --console-pty booted com.vojta.morphharness
+
 A recording shows the move: `xcrun simctl io booted recordVideo -f run.mp4`, then
 `ffmpeg -ss T -t 0.5 -i run.mp4 -vf "fps=24,scale=160:-1,tile=8x1" -frames:v 1 strip.png`.
 
 What it does not cover: Spotify's real player and list, the tab bar's stand-in, the bar's glass on the
-closing stand-in (`BarTransition.x`), a drag, and the field's color (the sheet is black here).
+closing stand-in (`BarTransition.x`), a finger's own touches, and the field's color (the sheet is black here).

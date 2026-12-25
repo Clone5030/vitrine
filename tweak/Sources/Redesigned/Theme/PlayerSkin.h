@@ -29,8 +29,13 @@ typedef NS_ENUM(NSInteger, SGRPlayerStyle) {
     SGRPlayerStyleWater,      // the cover sinking into deep water
 };
 
+// The style picked, Standard on an iPad: no style is made for one, and one stored there (settings imported from an iPhone)
+// is kept but does nothing.
+SGRPlayerStyle SGRPlayerStylePicked(void);
+BOOL SGRPlayerStylesFitDevice(void);
+
 @class SGModRow;
-// The Player page's row (Player/PlayerSettings.m).
+// The Player page's row (Player/PlayerSettings.m), not shown on an iPad.
 SGModRow *SGRPlayerStyleRow(void);
 UIImage *SGRPlayerStylePicture(SGRPlayerStyle style, CGSize size);
 

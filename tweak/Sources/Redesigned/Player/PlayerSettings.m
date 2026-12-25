@@ -352,9 +352,9 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     };
     SGModRow *covered = SGStatRow(@"Covered by the player style", nil);
     covered.subtitle = @"The background shows on the lyrics page and wherever the Standard player appears";
-    covered.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) != SGRPlayerStyleStandard; };
+    covered.visible = ^BOOL { return SGRPlayerStylePicked() != SGRPlayerStyleStandard; };
     NSArray<SGModRow *> *cover = SGRPlayerCoverRows(^{ [[(SGRPlayerPage *)weakPage showcase] reloadCover]; });
-    for (SGModRow *row in cover) row.visible = ^BOOL { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) == SGRPlayerStyleStandard; };
+    for (SGModRow *row in cover) row.visible = ^BOOL { return SGRPlayerStylePicked() == SGRPlayerStyleStandard; };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
         SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, choosePhoto, sources, lowData]),
         SGNotedSection(@"Adjust background", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "

@@ -147,15 +147,26 @@ UIImage *SGRPlayerStylePicture(SGRPlayerStyle style, CGSize size) {
     }];
 }
 
+// A narrow window on an iPad is upright too, and has none of an iPhone's proportions.
+BOOL SGRPlayerStylesFitDevice(void) {
+    return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+}
+
+SGRPlayerStyle SGRPlayerStylePicked(void) {
+    NSInteger style = SGRPlayerStylesFitDevice() ? SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard) : SGRPlayerStyleStandard;
+    return style > SGRPlayerStyleStandard && style <= SGRPlayerStyleWater ? style : SGRPlayerStyleStandard;
+}
+
 SGModRow *SGRPlayerStyleRow(void) {
     SGModRow *row = SGPictureRow(@"Player style", @[@"Standard", @"Print", @"Record", @"Handheld", @"Deep water"],
-                                 ^NSInteger { return SGInt(SGRKeyPlayerStyle, SGRPlayerStyleStandard); },
+                                 ^NSInteger { return SGRPlayerStylePicked(); },
                                  ^(NSInteger index) {
                                      SGSetInt(SGRKeyPlayerStyle, index);
                                      SGRPlayerSkinFollowStyle();
                                  },
                                  ^UIImage *(NSInteger index, CGSize size) { return SGRPlayerStylePicture((SGRPlayerStyle)index, size); });
     row.subtitle = @"For songs on an upright iPhone. The lyrics page and everything else keep the Standard player";
+    row.visible = ^BOOL { return SGRPlayerStylesFitDevice(); };
     row.pictureState = ^NSString * { return @(SGRPlayerBackground()).stringValue; };
     return row;
 }
