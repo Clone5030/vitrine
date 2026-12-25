@@ -377,9 +377,7 @@ static void showCover(void) {
         // The choice is compared there first, against its own copy as main owns sg_choice, so other writes stay there.
         static _Atomic int seen;
         seen = (int)sg_choice;
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
-            SGPrefsChanged();
+        SGObservePrefs(^{
             int now = (int)SGLockScreenArtwork();
             if (atomic_exchange(&seen, now) == now) return;
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -389,7 +387,7 @@ static void showCover(void) {
                 sg_choice = choice;
                 [sg_follower restart];
             });
-        }];
+        });
         SGLog(@"lock motion: %@, the lock screen takes %@", motionOn(sg_choice) ? (sg_choice == SGLockArtworkEverySong ? @"on for every song" : @"on") : @"off",
               MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys);
     }

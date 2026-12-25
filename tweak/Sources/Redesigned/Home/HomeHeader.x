@@ -1705,7 +1705,7 @@ static void feedLaidOut(UIViewController *page) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
-    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
+    if (SGFindClass(@"_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
     if (objc_getClass("_TtC11RiveRuntime13RiveViewModel")) %init(HomeMovingChips);
     if (SGRHomeLook()) watchFridayAway();
     sg_followsPlayer = SGRHomeLook() && SGHidden(SGRKeyHomePlayingColour);

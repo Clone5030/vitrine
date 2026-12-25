@@ -320,15 +320,15 @@ static void lookNow(void) {
     // compared on the writing thread and handed to main without waiting only when it moved (AGENTS.md).
     static NSInteger delay;
     delay = SGKaraokeDelayMs();
-    void (^compare)(NSNotification *) = ^(NSNotification *note) {
-        SGPrefsChanged();
+    void (^compare)(void) = ^{
         NSInteger now = SGKaraokeDelayMs();
         if (now == delay) return;
         delay = now;
         dispatch_async(dispatch_get_main_queue(), ^{ lookNow(); });
     };
-    for (NSNotificationName name in @[NSUserDefaultsDidChangeNotification, SGLyricsDelayDidChangeNotification])
-        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:compare];
+    SGObservePrefs(compare);
+    [NSNotificationCenter.defaultCenter addObserverForName:SGLyricsDelayDidChangeNotification object:nil queue:nil
+                                                usingBlock:^(NSNotification *note) { compare(); }];
     // The large cover's lyrics coming or going: the artist back at once, or the line.
     static int areaToken;
     notify_register_dispatch(kSGRelayLockGestureArea, &areaToken, dispatch_get_main_queue(), ^(int t) {

@@ -171,6 +171,9 @@ static SGLockArtwork sg_artwork = SGLockArtworkMotion;
 SGLockArtwork SGLockScreenArtwork(void) { return sg_artwork; }
 BOOL SGFlag(NSString *key, BOOL fallback) { return fallback; }
 void SGPrefsChanged(void) {}
+void SGObservePrefs(void (^changed)(void)) {
+    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) { changed(); }];
+}
 BOOL SGIsLiveContainer(void) { return NO; }
 NSBundle *SGHostBundle(void) { return NSBundle.mainBundle; }
 static NSURL *sg_lyricsMotion;

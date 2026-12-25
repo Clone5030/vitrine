@@ -551,7 +551,7 @@ void SGRLogTabBarRow(UIView *tabBar) {
 %ctor {
     if (!SGRedesignedUI()) return;
     SGRMigrateNavbarSplit();
-    %init;
+    %init(_TtC28NavigationUI_TabBarItemsImpl29TabBarItemsNavigationListImpl = SGFindClass(@"_TtC28NavigationUI_TabBarItemsImpl29TabBarItemsNavigationListImpl"));   // not in 9.2
     SGRequireClasses(@[
         @"SPNavigationController",
         @"SPTEncoreIcon",

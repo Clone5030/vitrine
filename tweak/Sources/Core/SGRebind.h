@@ -23,6 +23,10 @@ BOOL SGHookFunctionInline(void *function, void *replacement, void **original);
 // Whether the hooker found is the jailbreak's, not one the app brought inside its bundle: a jailbroken phone, whatever
 // way Vitrine came onto it.
 BOOL SGJailbroken(void);
+// Runs `then` on main, a moment after launch, on a jailbroken phone only. The first answer loads the hooker from four
+// places, 4 to 7 ms where none has it, so it is found off main. It is not looked for before the constructors are done:
+// they can run inside a dlopen (LiveContainer), whose lock the other thread would wait for while main waited for it.
+void SGIfJailbroken(void (^then)(void));
 // Whether `returnAddress` (__builtin_return_address(0) of a hooked function) is in the code of Spotify's binary, the
 // one SGRebindImport rebinds.
 BOOL SGCalledFromMainExecutable(void *returnAddress);

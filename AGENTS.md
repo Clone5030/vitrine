@@ -153,8 +153,8 @@ line. The other rules have no exception. When a mistake happens a second time, a
   returns for every other list. The `CALayer -setBackgroundColor:` hook in `Redesigned/Kit/SGRRepaint.x` undoes
   Spotify's paint on areas the redesign made transparent, and walks the superviews to learn whether the layer is in
   one. A fully clear color needs no undoing, so the hook returns for it before the walk.
-- A block that observes `NSUserDefaultsDidChangeNotification` runs on every settings write in the app. Register it
-  with `queue:nil` (see Known traps), read the feature's setting on the posting thread, and dispatch to the main
+- A block that follows a setting runs on every settings write in the app. Register it with `SGObservePrefs`
+  (`Core/SGPrefs.h`), read the feature's setting on the posting thread, and dispatch to the main
   thread only when that setting has a new value, as in `Shared/AnimatedArtwork/LockScreenStar.x`.
 - Write a setting only when the new value differs from the stored one. Every write posts
   `NSUserDefaultsDidChangeNotification` and empties the memo in `Core/SGPrefs.m` through which the mod's settings

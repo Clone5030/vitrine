@@ -512,7 +512,7 @@ double SGHeadGesturesLearnFrom(NSArray<NSData *> *motions, SGHeadAxis axis) {
 @end
 
 %ctor {
-    %init;
+    %init(_TtC23Collection_PlatformImpl27CollectionPlatformMigration = SGFindClass(@"_TtC23Collection_PlatformImpl27CollectionPlatformMigration"));   // not in 9.2
     SGRequireClasses(@[@"SPTCollectionPlatformImplementation", @"_TtC23Collection_PlatformImpl22CollectionPlatformImpl"]);
     static SGHeadGesturesObserver *observer;
     observer = [SGHeadGesturesObserver new];

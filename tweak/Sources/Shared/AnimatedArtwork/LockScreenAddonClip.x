@@ -62,10 +62,7 @@ static void offer(NSURL *file, NSUInteger walk) {
     });
 }
 
-%ctor {
-    if (@available(iOS 26.0, *)) return;
-    // Only a jailbroken phone can have the add-on that draws it.
-    if (!SGJailbroken()) return;
+static void start(void) {
     sg_queue = dispatch_queue_create("spotifyglass.lockscreen.addon-clip", DISPATCH_QUEUE_SERIAL);
     sg_follower = [[SGMotionFollower alloc] initWithBegin:^BOOL(NSString *uri, SPTPlayerState *state) {
         sg_walk++;
@@ -79,13 +76,20 @@ static void offer(NSURL *file, NSUInteger walk) {
     // (AGENTS.md): the switch turned on looks the track up, turned off it does nothing more.
     static _Atomic bool was;
     was = wanted();
-    [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        SGPrefsChanged();
+    SGObservePrefs(^{
         bool now = wanted();
         if (atomic_exchange(&was, now) == now || !now) return;
         // Read again on main, so a switch turned off before this ran looks nothing up.
         dispatch_async(dispatch_get_main_queue(), ^{
             if (wanted()) [sg_follower restart];
         });
-    }];
+    });
+    // Spotify may have told its first state by now.
+    [sg_follower restart];
+}
+
+%ctor {
+    if (@available(iOS 26.0, *)) return;
+    // Only a jailbroken phone can have the add-on that draws it.
+    SGIfJailbroken(^{ start(); });
 }

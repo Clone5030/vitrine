@@ -948,7 +948,7 @@ static BOOL canMoveRow(id self, SEL _cmd, UITableView *table, NSIndexPath *path)
 
 %ctor {
     if (!SGEnabled(SGKeyDJQueue)) return;
-    %init;
+    %init(_TtC14Queue_ViewImpl20QueuedTracksObserver = SGFindClass(@"_TtC14Queue_ViewImpl20QueuedTracksObserver"));   // not in 9.2
     {
         Class source = NSClassFromString(@"_TtC14Queue_ViewImpl38QueueTableViewDataSourceImplementation");
         if (source) class_replaceMethod(source, @selector(tableView:canMoveRowAtIndexPath:), (IMP)canMoveRow, "c@:@@");

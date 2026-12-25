@@ -204,6 +204,14 @@ BOOL SGJailbroken(void) {
     return jailbroken;
 }
 
+void SGIfJailbroken(void (^then)(void)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            if (SGJailbroken()) dispatch_async(dispatch_get_main_queue(), then);
+        });
+    });
+}
+
 BOOL SGHookFunctionInline(void *function, void *replacement, void **original) {
     if (!SGJailbroken()) return NO;
     // Finds Spotify's code now, not on the first hooked call, which can come on an audio thread.

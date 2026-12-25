@@ -123,7 +123,7 @@ void SGRPlaylistWideMargins(UIScrollView *list) {
     if (!SGRedesignedUI()) return;
     %init;
     // Its name before 9.2 is the second (PlaylistField.x).
-    Class list = NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView")
+    Class list = SGFindClass(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl25FTPPlaylistCollectionView")
         ?: NSClassFromString(@"_TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView");
     if (list) %init(SGRPlaylistWideList, SGRPlaylistList = list);
 }

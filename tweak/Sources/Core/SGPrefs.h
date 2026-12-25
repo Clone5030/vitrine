@@ -25,9 +25,13 @@ NSString *SGString(NSString *key);
 // What -arrayForKey: answers (an array as it is, else nil), kept like the switches; same rule for its writers.
 NSArray *SGArray(NSString *key);
 
-// The accessors keep what they read until the defaults change. An observer of NSUserDefaultsDidChangeNotification
-// that reads them calls this first, as observers are not called in a set order.
+// The accessors keep what they read until the defaults change. This drops it.
 void SGPrefsChanged(void);
+// Runs `changed` after every defaults write, on the thread that wrote. What the accessors kept is dropped before (not
+// for SGPrefsWriteUnmemoized), once for all who ask here; an NSUserDefaultsDidChangeNotification observer of one's own
+// would have to drop it again, as those are not called in a set order. Compare there, and hand to main without waiting
+// only what moved (AGENTS.md).
+void SGObservePrefs(void (^changed)(void));
 // Runs `write`, whose defaults writes go to keys the accessors never read (a counter, the last track), without
 // dropping what they keep: the change notification such a write posts, on this thread before it returns, is
 // passed over, as is any SGPrefsChanged() made inside. Nothing in `write` may change a key the accessors read.

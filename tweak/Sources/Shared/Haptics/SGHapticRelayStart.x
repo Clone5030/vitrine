@@ -5,6 +5,5 @@
 #import "SGHapticRelay.h"
 
 %ctor {
-    if (!SGJailbroken()) return;
-    dispatch_async(dispatch_get_main_queue(), ^{ SGHapticRelayAsk(); });
+    SGIfJailbroken(^{ SGHapticRelayAsk(); });
 }

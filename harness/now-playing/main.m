@@ -39,6 +39,7 @@ BOOL SGFlag(NSString *key, BOOL fallback) {
     return getenv("LSL") != NULL;
 }
 void SGPrefsChanged(void) {}
+void SGObservePrefs(void (^changed)(void)) {}
 BOOL SGIsLiveContainer(void) { return NO; }
 NSBundle *SGHostBundle(void) { return NSBundle.mainBundle; }
 // The Vitrine Addon's large cover is not there.

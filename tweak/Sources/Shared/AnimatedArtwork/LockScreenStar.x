@@ -127,13 +127,11 @@ static void arm(void) {
         // state moved (AGENTS.md).
         static _Atomic int seen;
         seen = starState();
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
-            SGPrefsChanged();
+        SGObservePrefs(^{
             int now = starState();
             if (atomic_exchange(&seen, now) == now) return;
             dispatch_async(dispatch_get_main_queue(), ^{ arm(); });
-        }];
+        });
         SGLog(@"lock star: %@", atLaunch ? @"on, Spotify's like and dislike buttons forced off" : @"off");
     }
 }

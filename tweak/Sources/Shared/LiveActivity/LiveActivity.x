@@ -31,6 +31,7 @@ API_AVAILABLE(ios(17.0))
 @property (class, nonatomic, readonly) BOOL isShowing;
 @property (class, nonatomic, readonly) NSString *showingID;
 + (NSDate *)startedAtFor:(NSString *)id;
+@property (class, nonatomic, readonly) BOOL mayBeLeft;
 @property (class, nonatomic, readonly) BOOL canStart;
 + (BOOL)showWithView:(NSInteger)view paused:(BOOL)paused line:(NSString *)line nextLine:(NSString *)nextLine
               titles:(NSArray<NSString *> *)titles artists:(NSArray<NSString *> *)artists uris:(NSArray<NSString *> *)uris
@@ -803,7 +804,7 @@ void SGSetLiveActivityEnabled(BOOL on) {
         // CarPlay or the lock screen) keeps it, since no new one can start there, and the first tick updates it.
         // Off, it is ended only if one shows, so nothing is queued for the many who never turned it on.
         dispatch_async(dispatch_get_main_queue(), ^{
-            if ((!on && SGLiveActivityBridge.isShowing) || (on && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground))
+            if ((!on && SGLiveActivityBridge.mayBeLeft && SGLiveActivityBridge.isShowing) || (on && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground))
                 [SGLiveActivityBridge end];
             if (on) SGSetLiveActivityEnabled(YES);
         });

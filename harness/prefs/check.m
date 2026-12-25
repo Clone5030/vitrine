@@ -116,6 +116,32 @@ int main(void) {
         SGPrefsChanged();
         CHECK([SGArray(text) isEqualToArray:@[@"b"]]);
 
+        // SGObservePrefs: told of every write with the new value readable, on the writing thread, and what is kept is
+        // dropped once however many ask; one that writes nothing the accessors read keeps it.
+        __block int told = 0, first = 0;
+        __block NSThread *where = nil;
+        __block NSString *seen = nil;
+        SGObservePrefs(^{ first++; });
+        SGObservePrefs(^{ told++; where = NSThread.currentThread; seen = SGString(text); });
+        [store setObject:@"Large" forKey:text];
+        CHECK(told == 1 && first == 1 && where == NSThread.currentThread && [seen isEqualToString:@"Large"]);
+        asked = 0;
+        static SGPrefsAnswer kept;
+        SGPrefsAnswered(&kept, anyOn);
+        SGPrefsWriteUnmemoized(^{ [store setInteger:1 forKey:@"spotifyglass.test.counter"]; });
+        SGPrefsAnswered(&kept, anyOn);
+        CHECK(told == 2 && asked == 1);
+        __block NSThread *setter = nil;
+        dispatch_semaphore_t wrote = dispatch_semaphore_create(0);
+        [NSThread detachNewThreadWithBlock:^{
+            setter = NSThread.currentThread;
+            [store setObject:@"Small" forKey:text];
+            dispatch_semaphore_signal(wrote);
+        }];
+        dispatch_semaphore_wait(wrote, DISPATCH_TIME_FOREVER);
+        CHECK(told == 3 && where == setter && [seen isEqualToString:@"Small"]);
+        [store removeObjectForKey:@"spotifyglass.test.counter"];
+
         // The restart count: settings that read otherwise than they did before their first write, one put back no longer.
         CHECK(SGRestartCount() == 0);
         [store removeObjectForKey:text];

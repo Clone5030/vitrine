@@ -20,14 +20,33 @@ void SGPrefsChanged(void) {
     os_unfair_lock_unlock(&memoLock);
 }
 
-static id stored(NSString *key) {
+static NSArray<void (^)(void)> *observers;   // guarded by the lock
+
+static void watchDefaults(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         memo = [NSMutableDictionary dictionary];
         // Posted on the writing thread, which a main-queue observer would leave waiting on main.
         [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) { SGPrefsChanged(); }];
+                                                    usingBlock:^(NSNotification *note) {
+            SGPrefsChanged();
+            os_unfair_lock_lock(&memoLock);
+            NSArray<void (^)(void)> *told = observers;
+            os_unfair_lock_unlock(&memoLock);
+            for (void (^changed)(void) in told) changed();
+        }];
     });
+}
+
+void SGObservePrefs(void (^changed)(void)) {
+    watchDefaults();
+    os_unfair_lock_lock(&memoLock);
+    observers = [observers ?: @[] arrayByAddingObject:[changed copy]];
+    os_unfair_lock_unlock(&memoLock);
+}
+
+static id stored(NSString *key) {
+    watchDefaults();
     os_unfair_lock_lock(&memoLock);
     id value = memo[key];
     NSUInteger generation = memoGeneration;

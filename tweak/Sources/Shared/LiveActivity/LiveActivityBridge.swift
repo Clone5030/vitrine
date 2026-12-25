@@ -72,6 +72,17 @@ public final class SGLiveActivityBridge: NSObject {
         return stored["at"] as? Date
     }
 
+    // Whether a card from an earlier launch can still be there, without asking ActivityKit, which holds main for about
+    // 10 ms. iOS ends one after 8 hours and takes it off the lock screen within 4 more. With no time kept (a build older
+    // than that key, or never a card) the time is taken to be now, so ActivityKit is asked for 12 hours and then no more.
+    @objc public static var mayBeLeft: Bool {
+        guard let at = UserDefaults.standard.dictionary(forKey: startedKey)?["at"] as? Date else {
+            UserDefaults.standard.set(["id": "", "at": Date()], forKey: startedKey)
+            return true
+        }
+        return Date().timeIntervalSince(at) < 12 * 60 * 60
+    }
+
     @objc public static var canStart: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
     // show() and end() are called on main (LiveActivity.x), so the sender never waits for it.

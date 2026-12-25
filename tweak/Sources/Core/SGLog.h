@@ -45,5 +45,9 @@ static inline NSString *SGErrorCode(NSError *error) {
 
 // Long dumps, split into numbered parts under the unified log's size cap.
 void SGLogLong(NSString *tag, NSString *text);
-// Logs every class of the list that this Spotify does not have; a feature calls it from its %ctor.
+// NSClassFromString that asks once for a name Spotify does not have: Swift looks through every type for one, about 2 ms
+// each time. Used for a class that only some versions have and that is looked up more than once at launch, by two
+// features or by a feature's %init and its SGRequireClasses: %init(TheClass = SGFindClass(@"TheClass")). Main thread.
+Class SGFindClass(NSString *name);
+// Logs every class of the list that this Spotify does not have; a feature calls it from its %ctor. Main thread.
 void SGRequireClasses(NSArray<NSString *> *names);

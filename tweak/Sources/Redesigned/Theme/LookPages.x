@@ -650,5 +650,5 @@ static void dressLibraryCell(UIView *cell) {
     sg_pages = [NSHashTable weakObjectsHashTable];
     if (SGRLookNow().square) SGRHomeTileRadius = SGRHomeCardRadius = 0;
     %init(Look);
-    if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(LookHomeIA);
+    if (SGFindClass(@"_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(LookHomeIA);
 }

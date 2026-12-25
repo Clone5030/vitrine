@@ -36,15 +36,13 @@ static void followSwitch(UIView *page) {
     if (!pages) {
         pages = [NSHashTable weakObjectsHashTable];
         atomic_store(&seen, SGFlag(SGRKeyAlbumPlayCounts, NO));
-        [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:nil
-                                                    usingBlock:^(NSNotification *note) {
-            SGPrefsChanged();
+        SGObservePrefs(^{
             bool now = SGFlag(SGRKeyAlbumPlayCounts, NO);
             if (atomic_exchange(&seen, now) == now) return;
             dispatch_async(dispatch_get_main_queue(), ^{
                 for (UIView *open in pages) [open setNeedsLayout];
             });
-        }];
+        });
     }
     [pages addObject:page];
 }
