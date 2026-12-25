@@ -96,6 +96,11 @@ static void take(SGWordFill *fill, id answer) {
                 end(fill);
                 return;
             }
+            // Their lost spaces were put back meanwhile.
+            if (result.karaokeLines != lines) {
+                take(fill, answer);
+                return;
+            }
             if (fullLines != lines || fullTexts != texts) {
                 if (!result.givenLines && !result.givenTexts) {
                     result.givenLines = lines;

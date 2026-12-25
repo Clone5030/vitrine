@@ -87,6 +87,8 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
     SGKaraokeAlignTrailing,
 };
 
+@class SGKaraokePiece;
+
 // Times in milliseconds from the start of the track.
 @interface SGKaraokeWord : NSObject
 @property (nonatomic, copy) NSString *text;
@@ -94,6 +96,8 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 // Set when nothing separates the word from the one before it, as between Japanese, Chinese or Korean
 // syllables: the line lays it flush instead of leaving a space for a word break that is not there.
 @property (nonatomic) BOOL joined;
+// The source's timed pieces run together into the word (SGKaraokePieceLine), nil for a word that came whole. Not saved.
+@property (nonatomic, copy) NSArray<SGKaraokePiece *> *pieces;
 @end
 
 // A copy shares the words, the backing and the pronunciation, which nothing changes once a line is
@@ -119,7 +123,7 @@ typedef NS_ENUM(NSUInteger, SGKaraokeAlign) {
 @property (copy) NSString *translation;
 // The translation came from a translator of the lyrics' menu (LyricsTranslation), not from the lyrics' source.
 @property (nonatomic) BOOL translationMade;
-// The line as its source gave it, where a starred word was filled in (LyricsWords.m); nil for every other line. A
+// The line as its source gave it, where a starred word was filled in (LyricsWords.m) or a lost space put back; nil for every other. A
 // translation saved for either text is the line's.
 @property (nonatomic, copy) NSString *givenText;
 // The chorus the line is part of, counted from 1 as the source names the song's parts; 0 for any other line, and for
@@ -201,6 +205,10 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesFromBody(NSData *body);
 // an unspaced script is a word of its own, joined to the one before. The line ends at `end`, or at its
 // last word when that is later. nil when no piece has text.
 SGKaraokeLine *SGKaraokePieceLine(NSArray<SGKaraokePiece *> *pieces, NSInteger start, NSInteger end);
+// The lines with the spaces that their source left out between two words, where one of `texts` has the same letters and a space there;
+// nil when none is missing. A word is parted where one of its pieces ends, and keeps their times. `whole`: the pieces are not known, as
+// in saved lyrics, so a word that came whole is parted too and its time shared by the letters. Scripts written without spaces stay.
+NSArray<SGKaraokeLine *> *SGKaraokeSpacedLines(NSArray<SGKaraokeLine *> *lines, NSArray<NSString *> *texts, BOOL whole);
 // Lines timed only by their starts, the words inside them estimated; a ♪ or empty text is a break.
 NSArray<SGKaraokeLine *> *SGKaraokeEstimatedLines(NSArray<NSNumber *> *starts, NSArray<NSString *> *texts);
 // Lines with no time at all, for lyrics that come as plain text; a ♪ or empty text is dropped.

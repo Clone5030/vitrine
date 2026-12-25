@@ -52,6 +52,7 @@ void SGLyricsCacheSaveNone(NSString *track, NSString *order, SGLyricsResult *ask
 static NSString *sg_saved;   // the page's text of the words saved last
 void SGLyricsCacheCutLines(NSString *track, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result) {}
 void SGLyricsCacheSaveWords(NSString *track, SGLyricsResult *result) { sg_saved = [result.texts componentsJoinedByString:@"/"]; }
+void SGLyricsCacheSaveSpaces(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result) {}
 void SGLyricsCacheSaveClean(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result) {}
 
 // The mod's own lyrics view: the lines it was given, as one text.

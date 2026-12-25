@@ -710,8 +710,53 @@ static NSArray<SGKaraokeLine *> *backingOf(NSArray<SGKaraokeLine *> *lines) {
     return backing;
 }
 
+// Puts back the spaces NetEase's lines have lost and its own plain text could not give, from Spotify's words once they are known; for
+// saved lyrics also from the page's text, which can be another source's.
+static void mendSpaces(NSString *trackID, SGLyricsResult *result) {
+    SGLyricsWordSets *spotify = trackID ? sg_spotifyWords[trackID] : nil;
+    if (![result.provider hasSuffix:@"NetEase"] || (spotify ? result.spacedBy == spotify : !result.unspaced)) return;
+    NSArray<SGKaraokeLine *> *shown = result.karaokeLines, *given = result.givenLines ?: shown;
+    NSArray<SGKaraokeLine *> *lines = given, *full = result.fullLines;
+    BOOL whole = result.unspaced;
+    for (NSArray<NSString *> *texts in @[whole ? result.texts ?: @[] : @[], spotify.texts ?: @[]]) {
+        if (!texts.count) continue;
+        lines = SGKaraokeSpacedLines(lines, texts, whole) ?: lines;
+        if (full) full = SGKaraokeSpacedLines(full, texts, whole) ?: full;
+    }
+    result.spacedBy = spotify;
+    if (spotify) result.unspaced = NO;
+    if (lines == given && full == result.fullLines) return;
+    // The page's text is mostly made from the lines.
+    NSMutableDictionary<NSString *, NSString *> *spaced = [NSMutableDictionary dictionary];
+    void (^note)(NSArray<SGKaraokeLine *> *, NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *was, NSArray<SGKaraokeLine *> *is) {
+        for (NSUInteger i = 0; i < was.count; i++) if (was[i] != is[i]) spaced[SGKaraokeLineText(was[i])] = SGKaraokeLineText(is[i]);
+    };
+    note(given, lines);
+    note(result.fullLines, full);
+    NSArray<NSString *> *(^page)(NSArray<NSString *> *) = ^NSArray<NSString *> *(NSArray<NSString *> *texts) {
+        NSMutableArray<NSString *> *all = [NSMutableArray array];
+        for (NSString *text in texts) [all addObject:spaced[text] ?: text];
+        return texts ? all : nil;
+    };
+    BOOL filled = shown == result.fullLines;
+    if (result.givenLines) result.givenLines = lines;
+    if (full) result.fullLines = full;
+    result.karaokeLines = filled ? full : lines;
+    result.texts = page(result.texts);
+    result.givenTexts = page(result.givenTexts);
+    result.fullTexts = page(result.fullTexts);
+    // They were worked out from the lines as they were.
+    result.wordSets = result.cleanedBy = result.comparedWith = nil;
+    result.clean = nil;
+    result.explicitVersion = result.anotherSong = NO;
+    SGLog(@"lyrics: put back the spaces %@ lost in %@", result.provider, trackID);
+    SGLyricsCacheSaveSpaces(trackID, given, result);
+    SGKaraokeTakeWords(trackID, shown, result.karaokeLines);
+}
+
 void SGLyricsPrepareWords(NSString *trackID, SGLyricsResult *result, void (^then)(void)) {
     setUp();
+    mendSpaces(trackID, result);
     SGLyricsWordSets *sets = result.wordSets, *spotify = trackID ? sg_spotifyWords[trackID] : nil;
     BOOL users = result.own || result.linked;
     NSArray<NSString *> *said = sets || users ? nil : textsOf(result);
@@ -1155,9 +1200,10 @@ static BOOL join(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     // Copies, as the lines shown can be given their translations meanwhile.
     timed = [[NSArray alloc] initWithArray:timed copyItems:YES];
     words = [[NSArray alloc] initWithArray:words copyItems:YES];
+    BOOL clean = SGLyricsQueryFor(walk.query.trackID).clean;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         SGLyricsResult *result = [SGLyricsResult new];
-        result.karaokeLines = SGLyricsJoinedLines(timed, words);
+        result.karaokeLines = SGLyricsJoinedLines(timed, words, clean);
         result.provider = provider;
         result.wordTimed = YES;
         addPageLines(result);
@@ -1202,7 +1248,6 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
         // Instrumental counts as no lines here; a failed request does not, as the server may only be busy.
         if ([key isEqualToString:walk.picked] && [key isEqualToString:SGLyricsChosenSource(query.trackID)]) {
             if (fresh.karaokeLines.count) {
-                if (!fresh.provider) fresh.provider = provider.name;
                 addPageLines(fresh);
                 SGLyricsResult *names = [SGLyricsResult new];
                 names.title = walk.asked.title;
@@ -1229,6 +1274,7 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     };
     provider.ask(query, ^(SGLyricsResult *fresh) {
         BOOL failed = SGLyricsFailures(key) != failures, refused = SGLyricsRefusals(key) != refusals;
+        if (fresh.karaokeLines.count && !fresh.provider) fresh.provider = provider.name;
         SGLyricsPrepareWords(query.trackID, fresh, ^{ take(fresh, failed, refused); });
     });
     if (ask.answered) return;
@@ -1353,6 +1399,7 @@ static SGLyricsResult *savedClean(SGLyricsResult *saved, SGLyricsQuery *query) {
     NSRange kept;
     SGLyricsResult *clean = SGLyricsWithoutCredits(saved, query.title, query.artist, &kept);
     if (clean && kept.length != lines.count) SGLyricsCacheCutLines(query.trackID, lines, kept, clean);
+    mendSpaces(query.trackID, clean);
     return clean;
 }
 
@@ -1767,7 +1814,8 @@ static void layAndLook(NSString *trackID, NSArray<SGKaraokeLine *> *lines, void 
     SGLyricsWordSets *spotify = sg_spotifyWords[trackID];
     NSMutableArray<SGLyricsResult *> *answers = [NSMutableArray array];
     SGLyricsResult *kept = [sg_kept[trackID] isKindOfClass:SGLyricsResult.class] ? sg_kept[trackID] : nil;
-    if (kept && !kept.picked) [answers addObject:kept];
+    if (kept.picked) mendSpaces(trackID, kept);
+    else if (kept) [answers addObject:kept];
     SGLyricsWalk *walk = sg_waiting[trackID] ? sg_askedAs[trackID].walk : nil;
     for (SGLyricsWalkAsk *ask in walk.asks) if (ask.result) [answers addObject:ask.result];
     // The saved ones past their time, which the walk can fall back on.

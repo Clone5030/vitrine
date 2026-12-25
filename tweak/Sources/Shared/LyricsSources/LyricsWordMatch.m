@@ -617,6 +617,15 @@ static BOOL isStrong(NSString *word) {
     return NO;
 }
 
+// A strong word, or one made up from it ("dicktionary"), which a source that does not know it writes as the tame word it sounds like.
+// Names and other words that only begin alike are none, and "ass", "cock", "hoe", "weed" and "shit" begin too many to go by.
+static BOOL isMadeOfStrong(NSString *word) {
+    if (isStrong(word)) return YES;
+    for (NSString *other in @[@"dicken", @"dickin", @"dickson", @"dicker", @"dickie", @"dickey"]) if ([word hasPrefix:other]) return NO;
+    for (NSString *beginning in @[@"dick", @"pussy", @"cunt", @"slut", @"whore"]) if ([word hasPrefix:beginning]) return YES;
+    return NO;
+}
+
 // f--k. It is none of the forms the filling knows, but says that the words are censored.
 static BOOL dashesInWord(NSArray<NSString *> *texts) {
     for (NSString *text in texts) {
@@ -711,7 +720,7 @@ static NSUInteger eachOtherRun(SGWordSheet *a, SGWordSheet *b, const int32_t *op
     return same;
 }
 
-NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words) {
+NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words, BOOL clean) {
     if (SGKaraokeLinesTiming(timed) != SGKaraokeTimingWords) return nil;
     NSMutableDictionary<NSString *, NSNumber *> *numbers = [NSMutableDictionary dictionary];
     SGWordSheet *a = sheetOf(timed, YES, numbers), *b = sheetOf(words, YES, numbers);
@@ -730,6 +739,7 @@ NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, N
         BOOL takes = count == other.length && count <= kLongestRun && of[i].row == of[i + count - 1].row;
         for (NSUInteger k = 0; takes && k < count; k++) takes = !of[i + k].masked && !from[j + k].masked;
         for (NSUInteger k = 0; takes && k < count; k++) {
+            if (!clean && isMadeOfStrong([a.letters[i + k] componentsJoinedByString:@""]) && !isMadeOfStrong([b.letters[j + k] componentsJoinedByString:@""])) continue;
             SGToken ours = of[i + k], theirs = from[j + k];
             NSString *mine = a.rows[ours.row], *row = b.rows[theirs.row];
             NSString *said = cased([row substringWithRange:theirs.range], theirs.leads, shouts(row), [mine substringWithRange:ours.range], ours.leads, shouts(mine));

@@ -738,6 +738,31 @@ int main(int argc, char **argv) {
         lines = SGLyricsPieceLines(@"[1000,500](1000,800,0)ab(1200,100,0)cd ", NO);
         CHECK(lines.count == 1 && lines[0].words.count == 1 && lines[0].words[0].end == 1800 && lines[0].end == 1800);
 
+        // The yrc of some songs lacks the space between two words, which the lrc of the same reply has: they are parted where a
+        // piece ends, with the pieces' times. "wan" "ted" stays one, and so do a hyphenated word, a short form, another line's
+        // words, a word with no piece to part it at, and Chinese.
+        NSString *yrc = @"[1000,3000](1000,200,0)lamp(1300,300,0)is (1600,100,0)wan(1700,200,0)ted\n"
+            "[5000,2000](5000,100,0)A(5100,100,0)red(5200,100,0)kite, (5300,100,0)I(5400,100,0)'m (5500,100,0)half(5600,100,0)-way (5700,200,0)outside\n"
+            "[8000,1000](8000,100,0)no(8100,100,0)row\n[9000,1000](9000,100,0)你(9100,100,0)好\n[9500,500](9500,100,0)lamp(9600,100,0)is wanted";
+        NSString *plainText = @"{\"t\":0}\n[00:01.00]Lamp is wanted\n[00:05.00][00:15.00]a red kite, I 'm half way out side\n[00:08.00]no other row\n[00:09.00]你 好\n[00:09.50]lampis wanted";
+        lines = SGNetEaseLines(yrc, plainText);
+        CHECK(lines.count == 5 && [SGKaraokeLineText(lines[0]) isEqualToString:@"lamp is wanted"] && lines[0].words.count == 3);
+        CHECK(lines[0].words[0].start == 1000 && lines[0].words[0].end == 1200 && lines[0].words[1].start == 1300 && lines[0].words[1].end == 1600);
+        CHECK(lines[0].words[2].start == 1600 && lines[0].words[2].end == 1900 && lines[0].start == 1000 && lines[0].end == 4000);
+        CHECK([SGKaraokeLineText(lines[1]) isEqualToString:@"A red kite, I'm half-way outside"] && lines[1].words[1].start == 5100 && lines[1].words[2].start == 5200);
+        CHECK([SGKaraokeLineText(lines[2]) isEqualToString:@"norow"] && [SGKaraokeLineText(lines[3]) isEqualToString:@"你好"] && lines[3].words[1].joined);
+        // A line sung twice goes with the text's own turn of it.
+        CHECK([SGKaraokeLineText(lines[4]) isEqualToString:@"lampis wanted"]);
+        // Without an lrc they stay as they are.
+        CHECK([SGKaraokeLineText(SGNetEaseLines(yrc, nil)[0]) isEqualToString:@"lampis wanted"] && !SGNetEaseLines(@"", plainText));
+        // Where the pieces are not known the word's time goes by its letters, and a word that came whole is parted too.
+        NSArray<SGKaraokeLine *> *kept = SGKaraokeLinesFromPlist(SGKaraokeLinesPlist(SGLyricsPieceLines(yrc, NO)));
+        CHECK(!SGKaraokeSpacedLines(kept, (@[@"lamp is wanted"]), NO));
+        lines = SGKaraokeSpacedLines(kept, @[@"lamp is wanted", @"a red kite, I 'm half way out side", @"你 好"], YES);
+        CHECK([SGKaraokeLineText(lines[0]) isEqualToString:@"lamp is wanted"] && lines[0].words[0].end == 1400 && lines[0].words[1].start == 1400 && lines[0].words[1].end == 1600);
+        CHECK([SGKaraokeLineText(lines[1]) isEqualToString:@"A red kite, I'm half-way out side"] && [lines[1].givenText isEqualToString:@"Aredkite, I'm half-way outside"]);
+        CHECK([SGKaraokeLineText(lines[3]) isEqualToString:@"你好"] && !SGKaraokeSpacedLines(lines, (@[@"lamp is wanted"]), YES));
+
         // Musixmatch's richsync: an entry's offset is from its line's start, and only an entry of spaces
         // ends a word, so "Mil" "ion" is one word and "ab" " cd" another. A word is sung until the next
         // word starts, the last until a space after it or the line's end; a syllable of an unspaced

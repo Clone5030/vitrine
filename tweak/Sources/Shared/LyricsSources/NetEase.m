@@ -77,6 +77,15 @@ NSArray<SGKaraokeLine *> *SGLyricsPieceLines(NSString *body, BOOL krc) {
     return lines.count ? lines : nil;
 }
 
+NSArray<SGKaraokeLine *> *SGNetEaseLines(NSString *yrc, NSString *lrc) {
+    NSArray<SGKaraokeLine *> *lines = SGLyricsPieceLines(yrc, NO);
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    for (NSString *row in [lrc componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+        [texts addObject:[row stringByReplacingOccurrencesOfString:@"^(\\[[^\\]]*\\])+" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, row.length)]];
+    }
+    return SGKaraokeSpacedLines(lines, texts, NO) ?: lines;
+}
+
 static NSString *stringIn(id value) {
     if ([value isKindOfClass:NSString.class]) return value;
     if ([value isKindOfClass:NSNumber.class]) return [value stringValue];
@@ -90,7 +99,8 @@ static void tryLyrics(NSArray<NSString *> *songs, NSUInteger index, void (^done)
     }
     get(@"song/lyric/v1", @{@"id": songs[index], @"lv": @"1", @"yv": @"1", @"tv": @"-1"}, ^(NSDictionary *root) {
         id yrc = [root[@"yrc"] isKindOfClass:NSDictionary.class] ? root[@"yrc"][@"lyric"] : nil;
-        NSArray<SGKaraokeLine *> *lines = [yrc isKindOfClass:NSString.class] ? SGLyricsPieceLines(yrc, NO) : nil;
+        id lrc = [root[@"lrc"] isKindOfClass:NSDictionary.class] ? root[@"lrc"][@"lyric"] : nil;
+        NSArray<SGKaraokeLine *> *lines = [yrc isKindOfClass:NSString.class] ? SGNetEaseLines(yrc, [lrc isKindOfClass:NSString.class] ? lrc : nil) : nil;
         if (lines) {
             SGLog(@"netease: song %@ has %lu word timed lines", songs[index], (unsigned long)lines.count);
             done(lines);

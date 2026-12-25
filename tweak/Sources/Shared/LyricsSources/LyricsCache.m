@@ -99,6 +99,7 @@ static NSDictionary *plistOf(SGLyricsResult *result, NSString *trackID, NSString
     for (NSString *key in kTexts) plist[key] = [result valueForKey:key];
     NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
     if (result.agreed) plist[@"agreed"] = @YES;
+    if (!result.unspaced) plist[@"spaced"] = @YES;
     plist[@"askAgain"] = result.askAgain;
     if (result.starts.count == texts.count && texts.count) {
         plist[@"starts"] = result.starts;
@@ -140,6 +141,7 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
     for (NSString *key in @[@"synced", @"wordTimed", @"creditRequired", @"seconds", @"agreed"]) {
         if ([plist[key] isKindOfClass:NSNumber.class]) [result setValue:plist[key] forKey:key];
     }
+    result.unspaced = [result.provider hasSuffix:@"NetEase"] && !plist[@"spaced"];
     NSMutableArray<SGLyricsLink *> *links = [NSMutableArray array];
     for (NSArray *pair in arrayOf(plist[@"links"], NSArray.class)) {
         NSArray<NSString *> *fields = arrayOf(pair, NSString.class);
@@ -401,6 +403,18 @@ static NSArray<NSString *> *textsOf(NSArray<SGKaraokeLine *> *lines) {
     return texts;
 }
 
+// The lines with the translations the file's own have, which the lines read can have been shown without.
+static NSArray<NSDictionary *> *keepingTranslations(NSArray<SGKaraokeLine *> *lines, NSArray<NSDictionary *> *saved) {
+    NSMutableArray<NSDictionary *> *into = [NSMutableArray array];
+    [SGKaraokeLinesPlist(lines) enumerateObjectsUsingBlock:^(NSDictionary *line, NSUInteger i, BOOL *stop) {
+        NSMutableDictionary *kept = [line mutableCopy];
+        kept[@"tr"] = saved[i][@"tr"];
+        kept[@"tm"] = saved[i][@"tm"];
+        [into addObject:kept];
+    }];
+    return into;
+}
+
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
     if (!fileFor(trackID)) return;
     NSURL *file = fileFor(trackID), *picked = fileIn(pickedFolder(), trackID);
@@ -414,6 +428,31 @@ void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
             if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
             NSMutableDictionary *plist = [saved mutableCopy];
             [plist addEntriesFromDictionary:words];
+            rewritePlist(plist, each);
+        }
+    }));
+}
+
+void SGLyricsCacheSaveSpaces(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result) {
+    if (!fileFor(trackID)) return;
+    NSURL *file = fileFor(trackID), *picked = fileIn(pickedFolder(), trackID);
+    NSArray<NSString *> *given = textsOf(lines), *texts = result.givenTexts ?: result.texts, *fullTexts = result.fullTexts;
+    NSArray<SGKaraokeLine *> *spaced = result.givenLines ?: result.karaokeLines, *full = result.fullLines;
+    NSArray<NSNumber *> *starts = result.starts;
+    BOOL done = !result.unspaced;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        for (NSURL *each in @[file, picked]) {
+            NSDictionary *saved = plistIn(each);
+            if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
+            NSMutableDictionary *plist = [saved mutableCopy];
+            plist[@"lines"] = keepingTranslations(spaced, saved[@"lines"]);
+            if (full && [arrayOf(saved[@"fullLines"], NSDictionary.class) count] == full.count) plist[@"fullLines"] = keepingTranslations(full, saved[@"fullLines"]);
+            if (starts.count && starts.count == texts.count) {
+                plist[@"starts"] = starts;
+                plist[@"texts"] = texts;
+            }
+            if (saved[@"fullTexts"] && fullTexts) plist[@"fullTexts"] = fullTexts;
+            if (done) plist[@"spaced"] = @YES;
             rewritePlist(plist, each);
         }
     }));
@@ -453,15 +492,7 @@ void SGLyricsCacheSaveClean(NSString *trackID, NSArray<SGKaraokeLine *> *lines, 
         NSDictionary *saved = plistIn(file);
         if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) return;
         NSMutableDictionary *plist = [saved mutableCopy];
-        // The file's own translations, which the lines read can have been shown without.
-        NSMutableArray<NSDictionary *> *into = [NSMutableArray array];
-        [SGKaraokeLinesPlist(clean) enumerateObjectsUsingBlock:^(NSDictionary *line, NSUInteger i, BOOL *stop) {
-            NSMutableDictionary *kept = [line mutableCopy];
-            kept[@"tr"] = saved[@"lines"][i][@"tr"];
-            kept[@"tm"] = saved[@"lines"][i][@"tm"];
-            [into addObject:kept];
-        }];
-        plist[@"lines"] = into;
+        plist[@"lines"] = keepingTranslations(clean, saved[@"lines"]);
         if (starts.count && starts.count == texts.count) {
             plist[@"starts"] = starts;
             plist[@"texts"] = texts;
