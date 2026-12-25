@@ -21,8 +21,18 @@ static inline double SGBiquadTick(const SGBiquad *q, SGBiquadState *s, double x)
     return y;
 }
 
-// A lane through `count` sections in turn, in place.
-void SGBiquadRun(const SGBiquad *sections, SGBiquadState *states, int count, float *lane, uint32_t frames);
+// Both channels through `count` sections in turn, in place.
+void SGBiquadRun(const SGBiquad *sections, SGBiquadState *left, SGBiquadState *right, int count, float *leftLane, float *rightLane, uint32_t frames);
+
+typedef struct {
+    const SGBiquad *sections;
+    SGBiquadState *left, *right;
+    int count;
+    float *lanes[2];
+} SGBiquadLanes;
+
+// Two of those at once, on lanes of their own: faster than one after the other. None of the sections is a flat one.
+void SGBiquadRunTwo(const SGBiquadLanes *a, const SGBiquadLanes *b, uint32_t frames);
 
 SGBiquad SGBiquadPeak(double rate, double frequency, double q, double gainDB);
 SGBiquad SGBiquadLowShelf(double rate, double frequency, double q, double gainDB);

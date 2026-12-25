@@ -16,7 +16,7 @@ static BOOL readVarint(const uint8_t *bytes, NSUInteger length, NSUInteger *at, 
     return NO;
 }
 
-static void appendVarint(NSMutableData *data, uint64_t value) {
+void SGPBAppendVarint(NSMutableData *data, uint64_t value) {
     uint8_t buf[10];
     NSUInteger n = 0;
     while (value >= 0x80) {
@@ -27,37 +27,42 @@ static void appendVarint(NSMutableData *data, uint64_t value) {
     [data appendBytes:buf length:n];
 }
 
+BOOL SGPBNext(const uint8_t *bytes, NSUInteger length, NSUInteger *at, SGPBSpan *field) {
+    uint64_t key, value;
+    if (!readVarint(bytes, length, at, &key) || !(key >> 3)) return NO;
+    *field = (SGPBSpan){.number = (uint32_t)(key >> 3), .wire = key & 7};
+    switch (field->wire) {
+        case 0:
+            return readVarint(bytes, length, at, &field->varint);
+        case 1: case 5:
+            value = field->wire == 1 ? 8 : 4;
+            break;
+        case 2:
+            if (!readVarint(bytes, length, at, &value)) return NO;
+            break;
+        default:
+            return NO;
+    }
+    // Against what is left rather than added to `at`: a length near 2^64 wraps the sum.
+    if (value > length - *at) return NO;
+    field->bytes = bytes + *at;
+    field->length = (NSUInteger)value;
+    *at += field->length;
+    return YES;
+}
+
 NSMutableArray<SGPBField *> *SGPBParse(NSData *data) {
     const uint8_t *bytes = data.bytes;
     NSUInteger length = data.length, at = 0;
     NSMutableArray<SGPBField *> *fields = [NSMutableArray array];
     while (at < length) {
-        uint64_t key, value;
-        if (!readVarint(bytes, length, &at, &key) || !(key >> 3)) return nil;
+        SGPBSpan span;
+        if (!SGPBNext(bytes, length, &at, &span)) return nil;
         SGPBField *field = [SGPBField new];
-        field.number = (uint32_t)(key >> 3);
-        field.wire = key & 7;
-        NSUInteger size;
-        switch (field.wire) {
-            case 0:
-                if (!readVarint(bytes, length, &at, &value)) return nil;
-                field.varint = value;
-                break;
-            case 1: case 5:
-                size = field.wire == 1 ? 8 : 4;
-                if (at + size > length) return nil;
-                field.payload = [NSData dataWithBytes:bytes + at length:size];
-                at += size;
-                break;
-            case 2:
-                // Against what is left rather than added to `at`: a length near 2^64 wraps the sum.
-                if (!readVarint(bytes, length, &at, &value) || value > length - at) return nil;
-                field.payload = [NSData dataWithBytes:bytes + at length:(NSUInteger)value];
-                at += value;
-                break;
-            default:
-                return nil;
-        }
+        field.number = span.number;
+        field.wire = span.wire;
+        if (span.wire == 0) field.varint = span.varint;
+        else field.payload = [NSData dataWithBytes:span.bytes length:span.length];
         [fields addObject:field];
     }
     return fields;
@@ -66,12 +71,12 @@ NSMutableArray<SGPBField *> *SGPBParse(NSData *data) {
 NSData *SGPBSerialize(NSArray<SGPBField *> *fields) {
     NSMutableData *data = [NSMutableData data];
     for (SGPBField *field in fields) {
-        appendVarint(data, ((uint64_t)field.number << 3) | field.wire);
+        SGPBAppendVarint(data, ((uint64_t)field.number << 3) | field.wire);
         if (field.wire == 0) {
-            appendVarint(data, field.varint);
+            SGPBAppendVarint(data, field.varint);
             continue;
         }
-        if (field.wire == 2) appendVarint(data, field.payload.length);
+        if (field.wire == 2) SGPBAppendVarint(data, field.payload.length);
         [data appendData:field.payload];
     }
     return data;

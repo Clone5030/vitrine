@@ -1,3 +1,4 @@
+#import <Accelerate/Accelerate.h>
 #import <AVFoundation/AVFoundation.h>
 #import <os/lock.h>
 #import <pthread.h>
@@ -291,8 +292,9 @@ OSStatus SGSingEngineRender(SGSingEngine *engine, UInt32 frames, float *left, fl
     float *in[SGStageParts][2];
     for (int p = 0; p < SGStageParts; p++) in[p][0] = SGSingStageInput(engine->stage, p, 0), in[p][1] = SGSingStageInput(engine->stage, p, 1);
     uint64_t dry = 0;
-    for (UInt32 i = 0; i < frames; i++) {
-        uint64_t position = played + i, index = position % kRing;
+    uint64_t index = played % kRing;
+    for (UInt32 i = 0; i < frames; i++, index = index + 1 == kRing ? 0 : index + 1) {
+        uint64_t position = played + i;
         float x = engine->left[index], y = engine->right[index];
         engine->vocalsGain += vocalsStep;
         engine->otherGain += otherStep;
@@ -389,21 +391,23 @@ static void updateTarget(SGSingEngine *engine, double modelSeconds, unsigned rat
 static void measureLevels(SGSingEngine *engine, int stems, uint64_t start, uint64_t ready) {
     engine->nextLevel = MAX(engine->nextLevel, (start + kLevelBlock - 1) / kLevelBlock);
     for (; (engine->nextLevel + 1) * kLevelBlock <= ready; engine->nextLevel++) {
-        double vocals = 0, instruments[kInstruments] = {0};
-        for (uint64_t p = engine->nextLevel * kLevelBlock; p < (engine->nextLevel + 1) * kLevelBlock; p++) {
-            uint64_t i = p - start;
-            float v = engine->stems[0][0][i], w = engine->stems[0][1][i], x = engine->window[0][i] - v, y = engine->window[1][i] - w;
-            vocals += v * v + w * w;
+        uint64_t at = engine->nextLevel * kLevelBlock - start;
+        float vocals = 0, instruments[kInstruments] = {0}, power, rest[kLevelBlock];
+        for (int c = 0; c < 2; c++) {
+            vDSP_svesq(engine->stems[0][c] + at, 1, &power, kLevelBlock);
+            vocals += power;
+            vDSP_vsub(engine->stems[0][c] + at, 1, engine->window[c] + at, 1, rest, 1, kLevelBlock);
             for (int s = 1; s < stems; s++) {
-                v = engine->stems[s][0][i], w = engine->stems[s][1][i];
-                instruments[s - 1] += v * v + w * w;
-                x -= v, y -= w;
+                vDSP_svesq(engine->stems[s][c] + at, 1, &power, kLevelBlock);
+                instruments[s - 1] += power;
+                vDSP_vsub(engine->stems[s][c] + at, 1, rest, 1, rest, 1, kLevelBlock);
             }
-            instruments[kOther] += x * x + y * y;
+            vDSP_svesq(rest, 1, &power, kLevelBlock);
+            instruments[kOther] += power;
         }
         __typeof__(engine->levels[0]) *slot = &engine->levels[engine->nextLevel % kLevelSlots];
-        storeFloat(&slot->vocals, (float)sqrt(vocals / (2 * kLevelBlock)));
-        for (int k = 0; k < kInstruments; k++) storeFloat(&slot->instruments[k], (float)sqrt(instruments[k] / (2 * kLevelBlock)));
+        storeFloat(&slot->vocals, sqrtf(vocals / (2 * kLevelBlock)));
+        for (int k = 0; k < kInstruments; k++) storeFloat(&slot->instruments[k], sqrtf(instruments[k] / (2 * kLevelBlock)));
         atomic_store_explicit(&slot->block, engine->nextLevel + 1, memory_order_release);   // + 1: 0 is never written
     }
 }
@@ -487,10 +491,18 @@ static bool inBreak(SGSingEngine *engine, unsigned generation, uint64_t start, u
 // A stem of the window at `start`, `span` frames, into its ring, crossfaded with the last window's up to `previousEnd`;
 // silence for a NULL `stem`. The rings past `ready` are the worker's: the render thread reads only below it.
 static void writeRing(float *ring, const float *stem, uint64_t start, uint64_t span, uint64_t previousEnd) {
-    for (uint64_t i = 0; i < span; i++) {
-        uint64_t position = start + i, index = position % kRing;
-        float a = position < previousEnd ? (float)(position - start) / (float)(previousEnd - start) : 1;
+    uint64_t shared = MIN(span, previousEnd > start ? previousEnd - start : 0), index = start % kRing;
+    for (uint64_t i = 0; i < shared; i++) {
+        float a = (float)i / (float)(previousEnd - start);
         ring[index] = ring[index] * (1 - a) + (stem ? stem[i] : 0) * a;
+        if (++index == kRing) index = 0;
+    }
+    for (uint64_t i = shared; i < span;) {
+        uint64_t run = MIN(span - i, kRing - index);
+        if (stem) memcpy(ring + index, stem + i, run * sizeof(float));
+        else memset(ring + index, 0, run * sizeof(float));
+        i += run;
+        index = 0;
     }
 }
 
@@ -624,7 +636,9 @@ static void *work(void *argument) {
         // A value the model got wrong is silence, not a click or a channel gone quiet.
         for (int s = 0; s < stems; s++) {
             for (int c = 0; c < 2; c++) {
-                float *stem = engine->stems[s][c];
+                float *stem = engine->stems[s][c], power;
+                vDSP_svesq(stem, 1, &power, covers);
+                if (isfinite(power)) continue;
                 for (uint64_t i = 0; i < covers; i++) {
                     if (!isfinite(stem[i])) stem[i] = 0, keep = false;
                 }

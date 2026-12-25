@@ -12,6 +12,7 @@
 //   errors with the file's lines, memory without allocation, endless ones stopped;
 // - reverb tails by preset, stereo widening, crossfeed keeping mono mono, the tube's harmonics and aliases,
 //   the compander flat at zero and evening out or widening dynamics;
+// - the equalizer's and compander's filters, run on both channels and several at once, against one at a time;
 // - crossfades without clicks, everything on (finite, under the ceiling, no allocation on the render thread,
 //   by malloc_logger, so Apple's reverb unit is counted too), a sample rate change, an effect that breaks, a thread changing
 //   settings while another processes, and what each effect costs per 1024-frame block.
@@ -997,6 +998,157 @@ static void checkCompander(void) {
     }
 }
 
+#pragma mark - two channels and many sections at once, against one after the other
+
+static uint32_t roll(void) {
+    static uint32_t state = 2463534242u;
+    state ^= state << 13, state ^= state >> 17, state ^= state << 5;
+    return state;
+}
+
+static double between(double low, double high) { return low + (high - low) * (roll() / 4294967296.0); }
+
+// The plain way: a section after the other, a channel after the other, a sample after the other.
+static void plainSections(const SGBiquad *sections, SGBiquadState *states, int count, float *lane, uint32_t frames) {
+    for (int s = 0; s < count; s++) {
+        const SGBiquad *q = &sections[s];
+        if (q->b0 == 1 && q->b1 == q->a1 && q->b2 == q->a2 && fabs(states[s].s1) + fabs(states[s].s2) < 1e-9) {
+            states[s] = (SGBiquadState){0};
+            continue;
+        }
+        for (uint32_t i = 0; i < frames; i++) lane[i] = (float)SGBiquadTick(q, &states[s], lane[i]);
+    }
+}
+
+typedef struct {
+    int crossovers;
+    SGBiquad lows[6], highs[6], passes[6];
+    SGBiquadState low[2][6][2], high[2][6][2], pass[2][15];
+    double fast[7], slow[7], gain[7];
+    bool primed;
+} PlainCompander;
+
+static void plainCompander(PlainCompander *c, double rate, double timeConstant, const double gains[7], float *left, float *right, uint32_t frames) {
+    static float bands[7][2][kSGDSPEffectMaxFrames];
+    double attack = 1 - exp(-1 / (0.1 * timeConstant * rate)), release = 1 - exp(-1 / (timeConstant * rate)), settle = 1 - exp(-1 / (10 * timeConstant * rate));
+    for (int side = 0; side < 2; side++) {
+        float *rest = bands[c->crossovers][side];
+        memcpy(rest, side ? right : left, frames * sizeof(float));
+        int pass = 0;
+        for (int k = 0; k < c->crossovers; k++) {
+            memcpy(bands[k][side], rest, frames * sizeof(float));
+            for (int twice = 0; twice < 2; twice++) {
+                plainSections(&c->lows[k], &c->low[side][k][twice], 1, bands[k][side], frames);
+                plainSections(&c->highs[k], &c->high[side][k][twice], 1, rest, frames);
+            }
+        }
+        for (int k = 0; k < c->crossovers - 1; k++) {
+            for (int above = k + 1; above < c->crossovers; above++) plainSections(&c->passes[above], &c->pass[side][pass++], 1, bands[k][side], frames);
+        }
+    }
+    memset(left, 0, frames * sizeof(float));
+    memset(right, 0, frames * sizeof(float));
+    for (int b = 0; b <= c->crossovers; b++) {
+        const float *l = bands[b][0], *r = bands[b][1];
+        for (uint32_t start = 0; start < frames; start += 16) {
+            uint32_t end = start + 16 < frames ? start + 16 : frames;
+            for (uint32_t i = start; i < end; i++) {
+                double power = 0.5 * ((double)l[i] * l[i] + (double)r[i] * r[i]);
+                c->fast[b] += (power - c->fast[b]) * (power > c->fast[b] ? attack : release);
+                c->slow[b] += (power - c->slow[b]) * settle;
+            }
+            if (!c->primed) c->slow[b] = c->fast[b];
+            double fastDB = 10 * log10(c->fast[b] + 1e-12), slowDB = 10 * log10(c->slow[b] + 1e-12);
+            double gainDB = fmax(-12, fmin(12, -0.6 * gains[b] * (fastDB - slowDB)));
+            if (fastDB < -70 && gainDB > 0) gainDB = 0;
+            double from = c->gain[b], to = pow(10, gainDB / 20), step = (to - from) / (end - start);
+            for (uint32_t i = start; i < end; i++) {
+                float g = (float)(from + step * (i - start + 1));
+                left[i] += l[i] * g;
+                right[i] += r[i] * g;
+            }
+            c->gain[b] = to;
+        }
+    }
+    c->primed = true;
+}
+
+static void checkPairs(Audio song) {
+    printf("\ntwo channels and many sections at once\n");
+    enum { kMost = 17, kFrames = 1024 };
+    static float lanes[2][2][kFrames], plain[2][2][kFrames];
+    int trials = 0, apart = 0;
+    for (int trial = 0; trial < 4000; trial++) {
+        // One chain of 0 to 17, or two at once of the lengths the compander has. A fifth of the sections are flat, half of
+        // those still ringing on one side.
+        bool two = trial % 2;
+        int counts[2] = {two ? (int)(roll() % 4) + 1 : (int)(roll() % (kMost + 1)), 0};
+        if (two) counts[1] = (int)(roll() % (uint32_t)(5 - counts[0])) + 1;
+        SGBiquad sections[2][kMost];
+        SGBiquadState states[2][2][kMost], plainStates[2][2][kMost];
+        for (int chain = 0; chain < 2; chain++) {
+            for (int s = 0; s < kMost; s++) {
+                bool flat = !two && roll() % 5 == 0;
+                sections[chain][s] = SGBiquadPeak(kRate, between(20, 20000), between(0.3, 4), flat ? 0 : between(-12, 12));
+                for (int side = 0; side < 2; side++) {
+                    bool rings = !flat || roll() % 4 == 0;
+                    states[chain][side][s] = rings ? (SGBiquadState){between(-1, 1), between(-1, 1)} : (SGBiquadState){0};
+                }
+            }
+            for (int side = 0; side < 2; side++) {
+                for (int i = 0; i < kFrames; i++) lanes[chain][side][i] = (float)between(-1, 1);
+            }
+        }
+        memcpy(plainStates, states, sizeof states);
+        memcpy(plain, lanes, sizeof lanes);
+        // Slices of a frame, a few, and a whole block.
+        for (uint32_t at = 0; at < kFrames;) {
+            uint32_t frames = trial % 3 == 0 ? 1 + roll() % 7 : trial % 3 == 1 ? 32 : kFrames;
+            if (frames > kFrames - at) frames = kFrames - at;
+            if (two) {
+                SGBiquadRunTwo(&(SGBiquadLanes){sections[0], states[0][0], states[0][1], counts[0], {lanes[0][0] + at, lanes[0][1] + at}},
+                               &(SGBiquadLanes){sections[1], states[1][0], states[1][1], counts[1], {lanes[1][0] + at, lanes[1][1] + at}}, frames);
+            } else {
+                SGBiquadRun(sections[0], states[0][0], states[0][1], counts[0], lanes[0][0] + at, lanes[0][1] + at, frames);
+            }
+            for (int chain = 0; chain < 2; chain++) {
+                for (int side = 0; side < 2; side++) plainSections(sections[chain], plainStates[chain][side], counts[chain], plain[chain][side] + at, frames);
+            }
+            at += frames;
+        }
+        trials++;
+        if (memcmp(lanes, plain, sizeof lanes) || memcmp(states, plainStates, sizeof states)) apart++;
+    }
+    CHECK(apart == 0, "%d random chains, slices of 1 to 1024 frames: %d differ from a section at a time by a bit", trials, apart);
+
+    static const double gains[7] = {1, -0.6, 0.3, 0, -0.3, 0.6, -1};
+    static const double rates[] = {8000, 16000, 44100, 48000};
+    double worst = 0;
+    for (int r = 0; r < 4; r++) {
+        void *compander = SGDSPCompanderCreate(rates[r], 0.22, kCompanderFrequencies, gains);
+        PlainCompander reference = {0};
+        for (int b = 0; b < 7; b++) reference.gain[b] = 1;
+        for (int k = 0; k < 6; k++) {
+            double crossover = sqrt(kCompanderFrequencies[k] * kCompanderFrequencies[k + 1]);
+            if (crossover >= 0.46 * rates[r]) break;
+            reference.crossovers = k + 1;
+            reference.lows[k] = SGBiquadLowPass(rates[r], crossover, M_SQRT1_2);
+            reference.highs[k] = SGBiquadHighPass(rates[r], crossover, M_SQRT1_2);
+            reference.passes[k] = SGBiquadAllPass(rates[r], crossover, M_SQRT1_2);
+        }
+        Audio a = copyAudio(song), b = copyAudio(song);
+        for (size_t i = 0; i + kSGDSPEngineBlock <= a.frames; i += kSGDSPEngineBlock) {
+            SGDSPCompanderRun(compander, a.left + i, a.right + i, kSGDSPEngineBlock);
+            plainCompander(&reference, rates[r], 0.22, gains, b.left + i, b.right + i, kSGDSPEngineBlock);
+        }
+        for (size_t i = 0; i < a.frames; i++) worst = fmax(worst, fmax(fabs(a.left[i] - b.left[i]), fabs(a.right[i] - b.right[i])));
+        freeAudio(a);
+        freeAudio(b);
+        free(compander);
+    }
+    CHECK(worst < 1e-6, "the compander, seven bands and fewer: at most %.2g from a band at a time", worst);
+}
+
 // The loudness of ITU-R BS.1770 at 48 kHz, without its gate.
 static double loudness(Audio audio) {
     static const SGBiquad shelf = {1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585};
@@ -1534,6 +1686,7 @@ int main(int argc, const char *argv[]) {
             checkCrossfeed();
             checkTube();
             checkCompander();
+            checkPairs(song);
             checkAmbient();
             checkCrossfades();
             checkAllOn(song);

@@ -48,25 +48,26 @@ BOOL SGLyricsSameArtist(NSString *credited, NSString *artist) {
 }
 
 NSString *SGLyricsFoldedText(NSString *text) {
-    static NSCharacterSet *kept;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ kept = NSCharacterSet.alphanumericCharacterSet; });
+    CFCharacterSetRef kept = CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric);
     NSString *plain = [text stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch
                                                 locale:nil];
-    NSMutableString *out = [NSMutableString stringWithCapacity:plain.length];
+    NSUInteger length = plain.length, end = 0;
+    NSMutableData *written = [NSMutableData dataWithLength:2 * length * sizeof(unichar)];
+    unichar *of = written.mutableBytes, *out = of + length;
+    [plain getCharacters:of range:NSMakeRange(0, length)];
     BOOL space = NO;
-    for (NSUInteger i = 0; i < plain.length; i++) {
-        unichar c = [plain characterAtIndex:i];
+    for (NSUInteger i = 0; i < length; i++) {
+        unichar c = of[i];
         if (c == '\'' || c == 0x2019 || c == 0x2018 || c == '`') continue;
-        if ([kept characterIsMember:c]) {
-            if (space && out.length) [out appendString:@" "];
+        if (CFCharacterSetIsCharacterMember(kept, c)) {
+            if (space && end) out[end++] = ' ';
             space = NO;
-            [out appendFormat:@"%C", c];
+            out[end++] = c;
         } else {
             space = YES;
         }
     }
-    return out;
+    return [NSString stringWithCharacters:out length:end];
 }
 
 NSString *SGLyricsBareTitle(NSString *title) {
@@ -180,7 +181,20 @@ static BOOL isForeign(NSString *text) {
     return !isAscii(folded) && !hasLatin(folded);
 }
 
-static SGTitle *titleOf(NSString *title) {
+// What `make` gives for the text, kept: a search's records are each compared with the one track.
+static id keptFor(NSCache *kept, NSString *text, id (NS_NOESCAPE ^make)(void)) {
+    id had = [kept objectForKey:text];
+    if (!had) [kept setObject:had = make() forKey:text];
+    return had;
+}
+
+static NSCache *cacheOf(NSUInteger most) {
+    NSCache *cache = [NSCache new];
+    cache.countLimit = most;
+    return cache;
+}
+
+static SGTitle *readTitle(NSString *title) {
     static NSRegularExpression *guests, *part, *tag, *bracket, *language;
     static NSArray<NSString *> *numbers, *romans;
     static dispatch_once_t once;
@@ -232,6 +246,13 @@ static SGTitle *titleOf(NSString *title) {
         if (![tag firstMatchInString:each options:0 range:NSMakeRange(0, each.length)]) [read.others addObject:each];
     }
     return read;
+}
+
+static SGTitle *titleOf(NSString *title) {
+    static NSCache<NSString *, SGTitle *> *kept;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ kept = cacheOf(16); });
+    return keptFor(kept, title, ^{ return readTitle(title); });
 }
 
 // The letters and digits alone, simplified, without accents, a censored letter as *.

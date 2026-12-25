@@ -54,8 +54,7 @@ void SGDSPBassRun(void *state, float *left, float *right, uint32_t frames) {
             bass->shelfGain = bass->gain;
             bass->shelf = SGBiquadLowShelf(bass->rate, kShelfFrequency, M_SQRT1_2, bass->shelfGain);
         }
-        SGBiquadRun(&bass->shelf, &bass->shelfState[0], 1, left + start, end - start);
-        SGBiquadRun(&bass->shelf, &bass->shelfState[1], 1, right + start, end - start);
+        SGBiquadRun(&bass->shelf, &bass->shelfState[0], &bass->shelfState[1], 1, left + start, right + start, end - start);
     }
 }
 
@@ -78,8 +77,7 @@ void SGDSPEqualizerSet(SGDSPEqualizer *equalizer, const SGBiquad bands[15]) {
 
 void SGDSPEqualizerRun(void *state, float *left, float *right, uint32_t frames) {
     SGDSPEqualizer *equalizer = state;
-    SGBiquadRun(equalizer->bands, equalizer->states[0], 15, left, frames);
-    SGBiquadRun(equalizer->bands, equalizer->states[1], 15, right, frames);
+    SGBiquadRun(equalizer->bands, equalizer->states[0], equalizer->states[1], 15, left, right, frames);
 }
 
 #pragma mark - ViPER DDC
@@ -109,8 +107,7 @@ SGDSPCascade *SGDSPCascadeCreate(SGBiquad *sections, int count) {
 
 void SGDSPCascadeRun(void *state, float *left, float *right, uint32_t frames) {
     SGDSPCascade *cascade = state;
-    SGBiquadRun(cascade->sections, cascade->states[0], cascade->count, left, frames);
-    SGBiquadRun(cascade->sections, cascade->states[1], cascade->count, right, frames);
+    SGBiquadRun(cascade->sections, cascade->states[0], cascade->states[1], cascade->count, left, right, frames);
 }
 
 void SGDSPCascadeFree(void *state) {

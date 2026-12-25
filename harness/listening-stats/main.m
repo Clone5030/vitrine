@@ -668,6 +668,16 @@ int main(int argc, const char *argv[]) {
         CHECK(left.count == 2 && [left[0].title isEqualToString:@"Before"] && [left[1].title isEqualToString:@"After"],
               "a line cut inside a letter is left out, and the plays before and after it stay: %lu", (unsigned long)left.count);
 
+        // Bytes that are no text in the two numbers.
+        NSString *brokenPath = [dir stringByAppendingPathComponent:@"broken.tsv"];
+        const char broken[] = "\xff\xfe\t60000\t\tNo end\tArtist\tAlbum\n1790000000\t\xff\t\tNo time\tArtist\tAlbum\n"
+                              "17900\xff" "00000\t60000\t\tCut end\tArtist\tAlbum\n1790000000\t60\xff" "000\t\tCut time\tArtist\tAlbum\n"
+                              "1790000000\t60000\t\tWhole\tArtist\tAlbum\n";
+        [[NSData dataWithBytes:broken length:sizeof broken - 1] writeToFile:brokenPath atomically:YES];
+        NSArray<SGPlay *> *read = playsOf([[SGPlayLog alloc] initWithPath:brokenPath]);
+        CHECK(read.count == 1 && [read[0].title isEqualToString:@"Whole"] && read[0].end == 1790000000 && read[0].ms == 60000,
+              "a line with broken bytes in its numbers is left out: %lu", (unsigned long)read.count);
+
         checkOthers();
 
         printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);

@@ -27,6 +27,8 @@
 // <p begin=… end=…><span …>Hello</span> <span ttm:role="x-translation" xml:lang="zh-CN">你好</span>
 //   <span ttm:role="x-roman">…</span></p>
 // <amll:meta key="musicName" value="FENCES"/> <amll:meta key="artists" value="Oblé Reed"/>
+#import <stdlib.h>
+#import <xlocale.h>
 #import "LyricsSources.h"
 #import "Shared/LyricsTranslation/SGTranslationCodes.h"
 
@@ -58,26 +60,26 @@ static NSString *spacedOut(NSString *text) {
 static NSInteger msOfClock(NSString *clock) {
     NSString *text = [clock stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (!text.length) return -1;
-    double scale = 1000;
-    if ([text hasSuffix:@"ms"]) {
+    char written[64];
+    if (![text getCString:written maxLength:sizeof written encoding:NSASCIIStringEncoding]) return -1;
+    size_t length = strlen(written);
+    double scale = 1000, total = 0;
+    if (length > 1 && !strcmp(written + length - 2, "ms")) {
         scale = 1;
-        text = [text substringToIndex:text.length - 2];
-    } else if ([text hasSuffix:@"s"]) {
-        text = [text substringToIndex:text.length - 1];
+        written[length - 2] = 0;
+    } else if (written[length - 1] == 's') {
+        written[length - 1] = 0;
     }
-    double total = 0;
-    NSArray<NSString *> *parts = [text componentsSeparatedByString:@":"];
-    if (parts.count > 3) return -1;
-    static NSCharacterSet *nonClock;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        nonClock = [NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet;
-    });
-    for (NSString *part in parts) {
-        if (!part.length || [part rangeOfCharacterFromSet:nonClock].location != NSNotFound) return -1;
-        total = total * 60 + part.doubleValue;
+    int parts = 0;
+    for (char *part = written;; part++) {
+        size_t digits = strspn(part, "0123456789.");
+        char after = part[digits];
+        if (!digits || (after && after != ':') || ++parts > 3) return -1;
+        total = total * 60 + strtod_l(part, NULL, NULL);
+        part += digits;
+        if (!after) break;
     }
-    return (NSInteger)llround(total * (parts.count > 1 ? 1000 : scale));
+    return (NSInteger)llround(total * (parts > 1 ? 1000 : scale));
 }
 
 // The words of one container: a <p>, or the x-bg span inside it.

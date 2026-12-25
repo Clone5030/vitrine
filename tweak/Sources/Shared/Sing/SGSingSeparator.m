@@ -8,6 +8,7 @@
 static NSString *const kInput = @"spectrum";
 enum {
     kMostFFT = 4096,
+    kTogether = 8,                        // frames whose bins go to or from the model's layout in one pass: a bin's frames lie side by side there
     kMostPadded = 87 * 1024 + kMostFFT,   // the samples the Instruments model's frames cover, with half an FFT on each side
 };
 
@@ -86,7 +87,8 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     float _window[kMostFFT], _frame[kMostFFT];
     float _envelope[kSGSingWindowFrames];   // 1 / the squared window's overlap-add, per output frame
     float _padded[kMostPadded], _sum[kMostPadded];
-    float _real[kMostFFT / 2], _imag[kMostFFT / 2], _outReal[kMostFFT / 2], _outImag[kMostFFT / 2];
+    float _real[kMostFFT / 2], _imag[kMostFFT / 2];
+    float _reals[kTogether][kMostFFT / 2], _imags[kTogether][kMostFFT / 2];   // a pass's bins
     float *_spectrum, *_answer;     // the window's spectrum, and the stems' one after the other
     // With two models: the one that takes what this one leaves, what that is, and whose copies the log names.
     SGSingSeparator *_next;
@@ -156,21 +158,27 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     }
     DSPSplitComplex split = {_real, _imag};
     float scale = 0.5f * _format->scale / _level;
-    for (int t = 0; t < _format->frames; t++) {
-        vDSP_vmul(_padded + t * _format->hop, 1, _window, 1, _frame, 1, _format->fft);
-        vDSP_ctoz((const DSPComplex *)_frame, 2, &split, 1, _half);
-        vDSP_DFT_Execute(_forward, _real, _imag, _outReal, _outImag);
+    for (int first = 0; first < _format->frames; first += kTogether) {
+        int count = MIN(kTogether, _format->frames - first);
+        for (int j = 0; j < count; j++) {
+            vDSP_vmul(_padded + (first + j) * _format->hop, 1, _window, 1, _frame, 1, _format->fft);
+            vDSP_ctoz((const DSPComplex *)_frame, 2, &split, 1, _half);
+            vDSP_DFT_Execute(_forward, _real, _imag, _reals[j], _imags[j]);
+        }
         // vDSP's real transform comes out twice the DFT, with the Nyquist bin's real part where the DC
         // bin's imaginary part would be.
-        float *dc = spectrum + at(_format, 0, channel, t), *nyquist = spectrum + at(_format, _half, channel, t);
-        dc[0] = _outReal[0] * scale;
-        dc[1] = 0;
-        nyquist[0] = _outImag[0] * scale;
-        nyquist[1] = 0;
+        float *dc = spectrum + at(_format, 0, channel, first), *nyquist = spectrum + at(_format, _half, channel, first);
+        for (int j = 0; j < count; j++) {
+            dc[2 * j] = _reals[j][0] * scale;
+            nyquist[2 * j] = _imags[j][0] * scale;
+            dc[2 * j + 1] = nyquist[2 * j + 1] = 0;
+        }
         for (int k = 1; k < _half; k++) {
-            float *bin = spectrum + at(_format, k, channel, t);
-            bin[0] = _outReal[k] * scale;
-            bin[1] = _outImag[k] * scale;
+            float *bin = spectrum + at(_format, k, channel, first);
+            for (int j = 0; j < count; j++) {
+                bin[2 * j] = _reals[j][k] * scale;
+                bin[2 * j + 1] = _imags[j][k] * scale;
+            }
         }
     }
 }
@@ -191,22 +199,25 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 
 - (void)synthesizeChannel:(int)channel from:(const float *)spectrum into:(float *)samples {
     memset(_sum, 0, sizeof _sum);
-    DSPSplitComplex split = {_outReal, _outImag};
+    DSPSplitComplex split = {_real, _imag};
     // The inverse of a true DFT comes out N times the signal, so 1/N with the window applied again.
     int fft = _format->fft;
     float scale = _level / (_format->scale * fft);
-    for (int t = 0; t < _format->frames; t++) {
-        _real[0] = spectrum[at(_format, 0, channel, t)];
-        _imag[0] = spectrum[at(_format, _half, channel, t)];
+    for (int first = 0; first < _format->frames; first += kTogether) {
+        int count = MIN(kTogether, _format->frames - first);
+        const float *dc = spectrum + at(_format, 0, channel, first), *nyquist = spectrum + at(_format, _half, channel, first);
+        for (int j = 0; j < count; j++) _reals[j][0] = dc[2 * j], _imags[j][0] = nyquist[2 * j];
         for (int k = 1; k < _half; k++) {
-            const float *bin = spectrum + at(_format, k, channel, t);
-            _real[k] = bin[0];
-            _imag[k] = bin[1];
+            const float *bin = spectrum + at(_format, k, channel, first);
+            for (int j = 0; j < count; j++) _reals[j][k] = bin[2 * j], _imags[j][k] = bin[2 * j + 1];
         }
-        vDSP_DFT_Execute(_inverse, _real, _imag, _outReal, _outImag);
-        vDSP_ztoc(&split, 1, (DSPComplex *)_frame, 2, _half);
-        vDSP_vmul(_frame, 1, _window, 1, _frame, 1, fft);
-        vDSP_vsma(_frame, 1, &scale, _sum + t * _format->hop, 1, _sum + t * _format->hop, 1, fft);
+        for (int j = 0; j < count; j++) {
+            float *into = _sum + (first + j) * _format->hop;
+            vDSP_DFT_Execute(_inverse, _reals[j], _imags[j], _real, _imag);
+            vDSP_ztoc(&split, 1, (DSPComplex *)_frame, 2, _half);
+            vDSP_vmul(_frame, 1, _window, 1, _frame, 1, fft);
+            vDSP_vsma(_frame, 1, &scale, into, 1, into, 1, fft);
+        }
     }
     vDSP_vmul(_sum + _half, 1, _envelope, 1, samples, 1, kSGSingWindowFrames);
 }

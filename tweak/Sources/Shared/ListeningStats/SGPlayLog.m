@@ -22,17 +22,24 @@ static NSString *stringIn(id value) {
     return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
 }
 
-// Both shapes are UTC. sscanf and timegm rather than NSDateFormatter: an extended export runs to 100k
-// rows and more, and the formatter costs microseconds a row.
+// Days from 1970 to the first of the month, `month` from 0 and past 11 for a later year.
+static int64_t daysTo(int64_t year, int64_t month) {
+    year += month / 12;
+    month %= 12;
+    // Counted in years that begin in March, so that a leap day is a year's last.
+    int64_t from = month < 2 ? year - 1 : year, era = (from >= 0 ? from : from - 399) / 400, of = from - era * 400;
+    return era * 146097 + of * 365 + of / 4 - of / 100 + (153 * ((month + 10) % 12) + 2) / 5 - 719468;
+}
+
+// Both shapes are UTC. sscanf and a sum rather than NSDateFormatter or timegm: an extended export runs to 100k
+// rows and more. The formatter costs microseconds a row, and timegm was half of reading a file.
 static int64_t timeIn(NSString *text, BOOL seconds) {
     struct tm tm = {0};
     const char *c = text.UTF8String;
     int n = seconds ? sscanf(c, "%d-%d-%dT%d:%d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec)
                     : sscanf(c, "%d-%d-%d %d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min);
-    if (n < (seconds ? 6 : 5)) return 0;
-    tm.tm_year -= 1900;
-    tm.tm_mon -= 1;
-    return (int64_t)timegm(&tm);
+    if (n < (seconds ? 6 : 5) || tm.tm_mon < 1) return 0;
+    return ((daysTo(tm.tm_year, tm.tm_mon - 1) + tm.tm_mday - 1) * 24 + tm.tm_hour) * 3600 + tm.tm_min * 60 + tm.tm_sec;
 }
 
 // ponytail: the export has no track lengths, so an imported play counts from 30 s only; a full play of
@@ -172,17 +179,20 @@ NSString *SGLogField(NSString *text) {
     static NSCharacterSet *tabsAndLines;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ tabsAndLines = [NSCharacterSet characterSetWithCharactersInString:@"\t\r\n"]; });
+    if ([text rangeOfCharacterFromSet:tabsAndLines].location == NSNotFound) return text;
     NSArray *parts = [text componentsSeparatedByCharactersInSet:tabsAndLines];
     return [parts componentsJoinedByString:@" "];
 }
 
-static NSString *lineOf(SGPlay *play) {
-    return [NSString stringWithFormat:@"%lld\t%lld\t%@\t%@\t%@\t%@%@\n", play.end, play.ms, SGLogField(play.uri), SGLogField(play.title),
-            SGLogField(play.artist), SGLogField(play.album), play.fromSpotify ? @"\tspotify" : @""];
-}
-
-static NSString *keyOf(SGPlay *play) {
-    return [NSString stringWithFormat:@"%@\x1f%@", play.title.lowercaseString, play.artist.lowercaseString];
+static void appendLine(NSMutableString *lines, SGPlay *play) {
+    char numbers[48];
+    snprintf(numbers, sizeof numbers, "%lld\t%lld", play.end, play.ms);
+    [lines appendString:@(numbers)];
+    for (NSString *field in @[play.uri ?: @"", play.title ?: @"", play.artist ?: @"", play.album ?: @""]) {
+        [lines appendString:@"\t"];
+        [lines appendString:SGLogField(field)];
+    }
+    [lines appendString:play.fromSpotify ? @"\tspotify\n" : @"\n"];
 }
 
 #pragma mark - which plays are the same
@@ -357,15 +367,36 @@ static Candidate *candidatesOf(NSArray<SGPlay *> *plays) {
 - (NSString *)songOf:(SGPlay *)play { return [self rootOf:play.title.lowercaseString]; }
 @end
 
+// A play as a row of an export: equal to another with the same end, time listened to, title and artist, in any case. The names are
+// read only for two that share the numbers.
+@interface SGPlayRow : NSObject
+@end
+
+@implementation SGPlayRow {
+    SGPlay *_play;
+}
++ (instancetype)of:(SGPlay *)play {
+    SGPlayRow *row = [self new];
+    row->_play = play;
+    return row;
+}
+- (NSUInteger)hash { return (NSUInteger)(_play.end * 1000003 + _play.ms); }
+- (BOOL)isEqual:(SGPlayRow *)other {
+    SGPlay *a = _play, *b = other->_play;
+    return a == b || (a.end == b.end && a.ms == b.ms && [a.title.lowercaseString isEqualToString:b.title.lowercaseString]
+        && [a.artist.lowercaseString isEqualToString:b.artist.lowercaseString]);
+}
+@end
+
 // The rows of files of one shape, each play once: exports can overlap, and a play in two of them is the same row. Two equal
 // rows of one file are two plays when their end is a whole minute, as a short song's are, and one written twice when not.
 static NSArray<SGPlay *> *playsOnce(NSArray<NSArray<SGPlay *> *> *files) {
     NSMutableArray<SGPlay *> *plays = [NSMutableArray array];
-    NSCountedSet<NSString *> *kept = [NSCountedSet set];
+    NSCountedSet<SGPlayRow *> *kept = [NSCountedSet set];
     for (NSArray<SGPlay *> *file in files) {
-        NSCountedSet<NSString *> *here = [NSCountedSet set];
+        NSCountedSet<SGPlayRow *> *here = [NSCountedSet set];
         for (SGPlay *play in file) {
-            NSString *row = [NSString stringWithFormat:@"%lld\x1f%lld\x1f%@", play.end, play.ms, keyOf(play)];
+            SGPlayRow *row = [SGPlayRow of:play];
             if (play.uri.length && [here containsObject:row]) continue;
             [here addObject:row];
             if ([here countForObject:row] <= [kept countForObject:row]) continue;
@@ -376,6 +407,16 @@ static NSArray<SGPlay *> *playsOnce(NSArray<NSArray<SGPlay *> *> *files) {
     return plays;
 }
 
+// The number that is all of the field, -1 when it is none, as with a broken byte in it.
+static int64_t numberIn(const char *at, const char *end) {
+    int64_t number = 0;
+    for (; at < end; at++) {
+        if (*at < '0' || *at > '9') return -1;
+        number = number * 10 + (*at - '0');
+    }
+    return number;
+}
+
 static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     NSMutableArray<SGPlay *> *plays = [NSMutableArray array];
     // Line by line: an append cut short inside a letter spoils its own line, not the whole file.
@@ -383,18 +424,31 @@ static NSMutableArray<SGPlay *> *playsAt(NSString *path) {
     const char *at = data.bytes, *end = at + data.length;
     while (at < end) {
         const char *stop = memchr(at, '\n', end - at) ?: end;
-        NSString *line = [[NSString alloc] initWithBytes:at length:stop - at encoding:NSUTF8StringEncoding];
+        // End, time listened to, URI, title, artist and album, and what comes after them.
+        const char *from[7], *to[7];
+        int fields = 0;
+        for (const char *next = at; next && fields < 7;) {
+            const char *tab = fields < 6 ? memchr(next, '\t', stop - next) : NULL;
+            from[fields] = next;
+            to[fields++] = tab ?: stop;
+            next = tab ? tab + 1 : NULL;
+        }
         at = stop + 1;
-        NSArray<NSString *> *f = [line componentsSeparatedByString:@"\t"];
-        if (f.count < 6) continue;
+        if (fields < 6) continue;
+        int64_t ended = numberIn(from[0], to[0]), listened = numberIn(from[1], to[1]);
+        if (ended <= 0 || listened < 0) continue;
+        NSString *text[7] = {nil};
+        BOOL whole = YES;
+        for (int i = 2; i < fields; i++) whole = whole && (text[i] = [[NSString alloc] initWithBytes:from[i] length:to[i] - from[i] encoding:NSUTF8StringEncoding]);
+        if (!whole) continue;
         SGPlay *play = [SGPlay new];
-        play.end = f[0].longLongValue;
-        play.ms = f[1].longLongValue;
-        play.uri = f[2];
-        play.title = f[3];
-        play.artist = f[4];
-        play.album = f[5];
-        play.fromSpotify = f.count > 6;
+        play.end = ended;
+        play.ms = listened;
+        play.uri = text[2];
+        play.title = text[3];
+        play.artist = text[4];
+        play.album = text[5];
+        play.fromSpotify = fields > 6;
         [plays addObject:play];
     }
     return plays;
@@ -461,7 +515,9 @@ void SGAppendText(NSString *text, NSString *path) {
     dispatch_async(_queue, ^{
         [self->_plays addObject:play];
         self->_extra = nil;
-        SGAppendText(lineOf(play), self->_path);
+        NSMutableString *line = [NSMutableString string];
+        appendLine(line, play);
+        SGAppendText(line, self->_path);
     });
 }
 
@@ -520,7 +576,7 @@ void SGAppendText(NSString *text, NSString *path) {
         }
     }
     NSMutableString *text = [NSMutableString string];
-    for (NSUInteger i = before; i < plays.count; i++) [text appendString:lineOf(plays[i])];
+    for (NSUInteger i = before; i < plays.count; i++) appendLine(text, plays[i]);
     if (text.length) SGAppendText(text, _path);
     return plays.count - before;
 }

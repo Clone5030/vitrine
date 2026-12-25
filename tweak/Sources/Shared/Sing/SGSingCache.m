@@ -19,6 +19,7 @@ enum {
     kDecoded = 4,                        // records kept unpacked: a window of two seconds spans three at most
     kWriteRecords = 24,                  // about 40 s of the song in one write
     kMostFileBytes = 64 * 1024 * 1024,
+    kPacking = 4,                        // zlib's level: 6 took four times as long for 2 to 6% less
 };
 static const double kFramesPerSecond = 44100.0 / kSGSingMaskHop;
 // How far two readings of Spotify's position may be apart, in seconds.
@@ -334,7 +335,7 @@ static BOOL grow(Segment *segment, int frames) {
     uLong plain = count * self.frameBytes;
     uLongf length = compressBound(plain);
     NSMutableData *packed = [NSMutableData dataWithLength:length];
-    if (compress2(packed.mutableBytes, &length, masks, plain, 6) != Z_OK) return;
+    if (compress2(packed.mutableBytes, &length, masks, plain, kPacking) != Z_OK) return;
     packed.length = length;
     RecordHeader header = {kRecordMagic, (uint16_t)segment, (uint16_t)count, first, (float)_segments[segment].start, (uint32_t)length, 0};
     NSMutableData *body = [NSMutableData dataWithBytes:prints length:(size_t)count * kSGSingPrintBytes];

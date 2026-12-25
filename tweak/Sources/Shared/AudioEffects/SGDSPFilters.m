@@ -7,18 +7,115 @@
 
 #pragma mark - biquads
 
-void SGBiquadRun(const SGBiquad *sections, SGBiquadState *states, int count, float *lane, uint32_t frames) {
+// A flat design (a band at 0 dB) hands each sample on as it is once what an earlier design left in its state
+// has died away, so from then on it is not run. Dropping the state at once would click.
+static bool rests(const SGBiquad *q, const SGBiquadState *state) {
+    return q->b0 == 1 && q->b1 == q->a1 && q->b2 == q->a2 && fabs(state->s1) + fabs(state->s2) < 1e-9;
+}
+
+static void runLane(const SGBiquad *sections, SGBiquadState *states, int count, float *lane, uint32_t frames) {
     for (int s = 0; s < count; s++) {
         SGBiquad q = sections[s];
         SGBiquadState state = states[s];
-        // A flat design (a band at 0 dB) hands each sample on as it is once what an earlier design left in its state
-        // has died away, so from then on it is not run. Dropping the state at once would click.
-        if (q.b0 == 1 && q.b1 == q.a1 && q.b2 == q.a2 && fabs(state.s1) + fabs(state.s2) < 1e-9) {
+        if (rests(&q, &state)) {
             states[s] = (SGBiquadState){0};
             continue;
         }
         for (uint32_t i = 0; i < frames; i++) lane[i] = (float)SGBiquadTick(&q, &state, lane[i]);
         states[s] = state;
+    }
+}
+
+// A section waits for its own last sample, about ten cycles, so one section on one channel leaves the processor idle most
+// of the time. Here both channels go through up to kTogether sections at once, each section a sample behind the one before
+// it, so none waits for another. The arithmetic is SGBiquadTick's on the same numbers, with the same rounding to float
+// between sections: the sound is the same bit for bit (harness/audio-effects, `pairs`).
+typedef double Both __attribute__((vector_size(16)));
+enum { kTogether = 5 };
+
+typedef struct {
+    const SGBiquad *section;
+    SGBiquadState *states[2];
+} Stage;
+
+// `count` stages: the first `split` in turn over the lanes `a`, the rest in turn over the lanes `b`. Inlined with constants.
+static inline __attribute__((always_inline)) void inStep(const Stage *stages, const int count, const int split, float *const a[2], float *const b[2], uint32_t frames) {
+    Both b0[kTogether], b1[kTogether], b2[kTogether], a1[kTogether], a2[kTogether], s1[kTogether], s2[kTogether], out[kTogether] = {{0}};
+    for (int k = 0; k < count; k++) {
+        const SGBiquad *q = stages[k].section;
+        const SGBiquadState *left = stages[k].states[0], *right = stages[k].states[1];
+        b0[k] = (Both){q->b0, q->b0}, b1[k] = (Both){q->b1, q->b1}, b2[k] = (Both){q->b2, q->b2};
+        a1[k] = (Both){q->a1, q->a1}, a2[k] = (Both){q->a2, q->a2};
+        s1[k] = (Both){left->s1, right->s1}, s2[k] = (Both){left->s2, right->s2};
+    }
+    float *const a0 = a[0], *const a1st = a[1], *const b0th = b[0], *const b1st = b[1];
+    const int behind = (split > count - split ? split : count - split) - 1;   // samples the last stage is behind the first
+    const int64_t end = (int64_t)frames + behind;
+    // At each step stage k takes what the stage before it made at the step before; `all` while every stage has a sample.
+#define STEP(all) \
+    _Pragma("clang loop unroll(full)") \
+    for (int k = count - 1; k >= 0; k--) { \
+        const bool second = k >= split; \
+        const int place = second ? k - split : k; \
+        const int64_t i = t - place; \
+        if (!(all) && (i < 0 || i >= frames)) continue; \
+        float *const left = second ? b0th : a0, *const right = second ? b1st : a1st; \
+        Both x = place ? out[k - 1] : (Both){left[i], right[i]}; \
+        Both y = b0[k] * x + s1[k]; \
+        s1[k] = b1[k] * x - a1[k] * y + s2[k]; \
+        s2[k] = b2[k] * x - a2[k] * y; \
+        typedef float Halves __attribute__((vector_size(8))); \
+        Halves rounded = __builtin_convertvector(y, Halves); \
+        if (k == count - 1 || k == split - 1) left[i] = rounded[0], right[i] = rounded[1]; \
+        else out[k] = __builtin_convertvector(rounded, Both); \
+    }
+    int64_t t = 0;
+    for (; t < behind && t < end; t++) { STEP(false) }
+    for (; t < (int64_t)frames; t++) { STEP(true) }
+    for (; t < end; t++) { STEP(false) }
+#undef STEP
+    for (int k = 0; k < count; k++) {
+        *stages[k].states[0] = (SGBiquadState){s1[k][0], s2[k][0]};
+        *stages[k].states[1] = (SGBiquadState){s1[k][1], s2[k][1]};
+    }
+}
+
+void SGBiquadRun(const SGBiquad *sections, SGBiquadState *left, SGBiquadState *right, int count, float *leftLane, float *rightLane, uint32_t frames) {
+    // A side of a flat design may still ring while the other is done: each by itself until both are.
+    for (int s = 0; s < count; s++) {
+        if (rests(&sections[s], &left[s]) == rests(&sections[s], &right[s])) continue;
+        runLane(sections, left, count, leftLane, frames);
+        runLane(sections, right, count, rightLane, frames);
+        return;
+    }
+    float *const lanes[2] = {leftLane, rightLane};
+    Stage stages[kTogether];
+    int held = 0;
+    for (int s = 0; s < count; s++) {
+        if (rests(&sections[s], &left[s])) left[s] = right[s] = (SGBiquadState){0};
+        else stages[held++] = (Stage){&sections[s], {&left[s], &right[s]}};
+        if (held < kTogether && s < count - 1) continue;
+        switch (held) {
+            case 5: inStep(stages, 5, 5, lanes, lanes, frames); break;
+            case 4: inStep(stages, 4, 4, lanes, lanes, frames); break;
+            case 3: inStep(stages, 3, 3, lanes, lanes, frames); break;
+            case 2: inStep(stages, 2, 2, lanes, lanes, frames); break;
+            case 1: inStep(stages, 1, 1, lanes, lanes, frames); break;
+        }
+        held = 0;
+    }
+}
+
+void SGBiquadRunTwo(const SGBiquadLanes *a, const SGBiquadLanes *b, uint32_t frames) {
+    Stage stages[kTogether];
+    for (int s = 0; s < a->count; s++) stages[s] = (Stage){&a->sections[s], {&a->left[s], &a->right[s]}};
+    for (int s = 0; s < b->count; s++) stages[a->count + s] = (Stage){&b->sections[s], {&b->left[s], &b->right[s]}};
+    if (a->count == 2 && b->count == 2) inStep(stages, 4, 2, a->lanes, b->lanes, frames);
+    else if (a->count == 3 && b->count == 2) inStep(stages, 5, 3, a->lanes, b->lanes, frames);
+    else if (a->count == 4 && b->count == 1) inStep(stages, 5, 4, a->lanes, b->lanes, frames);
+    else {
+        SGBiquadRun(a->sections, a->left, a->right, a->count, a->lanes[0], a->lanes[1], frames);
+        SGBiquadRun(b->sections, b->left, b->right, b->count, b->lanes[0], b->lanes[1], frames);
     }
 }
 

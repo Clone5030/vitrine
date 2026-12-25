@@ -383,7 +383,7 @@ static const SGRule rules[] = {
     {"ios-feature-nowplaying", "floating_music_videos_unit_enabled", SGRuleForce, YES, NULL},
     {"ios-musicvideos-relatedvideopage-impl", "npv_music_video_enabled", SGRuleForce, YES, NULL},
 };
-static const size_t ruleCount = sizeof(rules) / sizeof(rules[0]);
+enum { ruleCount = sizeof(rules) / sizeof(rules[0]) };
 // The rules indexed by (scope, name), name-only, and scope-only for O(1) lookup per config entry.
 static NSMutableDictionary<NSString *, NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *> *rulesByScopeAndName;
 static NSMutableDictionary<NSString *, NSMutableArray<NSNumber *> *> *rulesByNameOnly;
@@ -397,6 +397,21 @@ static void addIndexedRule(NSMutableDictionary<NSString *, NSMutableArray<NSNumb
     [list addObject:@(index)];
 }
 
+// The names the rules have, and the scopes of those without one, in order.
+static const char *ruleTexts[ruleCount];
+
+static int byText(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
+
+// Whether a rule can be about an entry with this name or scope. Nearly none is.
+static BOOL inRules(SGPBSpan text) {
+    char wanted[128];
+    if (text.wire != 2 || text.length >= sizeof wanted) return NO;
+    memcpy(wanted, text.bytes, text.length);
+    wanted[text.length] = 0;
+    const char *key = wanted;
+    return bsearch(&key, ruleTexts, ruleCount, sizeof *ruleTexts, byText) != NULL;
+}
+
 static void boxRules(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -405,6 +420,8 @@ static void boxRules(void) {
         rulesByScopeOnly = [NSMutableDictionary dictionary];
         forceKeysByScope = [NSMutableDictionary dictionary];
         forceRuleIndices = [NSMutableArray array];
+        for (size_t i = 0; i < ruleCount; i++) ruleTexts[i] = rules[i].name ?: rules[i].scope;
+        qsort(ruleTexts, ruleCount, sizeof *ruleTexts, byText);
         for (size_t i = 0; i < ruleCount; i++) {
             NSString *scope = rules[i].scope ? @(rules[i].scope) : nil;
             NSString *name = rules[i].name ? @(rules[i].name) : nil;
@@ -439,45 +456,107 @@ static void setValue(NSMutableArray<SGPBField *> *value, SGPBField *replacement)
     [value addObject:replacement];
 }
 
+// The first of each field numbered below `most` in a message, number 0 for one that is not there. NO when it is no message.
+static BOOL firstFields(SGPBSpan message, SGPBSpan *first, uint32_t most) {
+    memset(first, 0, most * sizeof *first);
+    for (NSUInteger at = 0; at < message.length;) {
+        SGPBSpan field;
+        if (!SGPBNext(message.bytes, message.length, &at, &field)) return NO;
+        if (field.number < most && !first[field.number].number) first[field.number] = field;
+    }
+    return YES;
+}
+
+static BOOL firstIn(SGPBSpan message, uint32_t number, SGPBSpan *found) {
+    SGPBSpan first[4];
+    if (!firstFields(message, first, 4) || !first[number].number) return NO;
+    *found = first[number];
+    return YES;
+}
+
+static NSString *textIn(SGPBSpan field) {
+    return field.wire == 2 ? [[NSString alloc] initWithBytes:field.bytes length:field.length encoding:NSUTF8StringEncoding] : nil;
+}
+
+static void append(NSMutableData *out, uint32_t number, const void *bytes, NSUInteger length) {
+    SGPBAppendVarint(out, (uint64_t)number << 3 | 2);
+    SGPBAppendVarint(out, length);
+    [out appendBytes:bytes length:length];
+}
+
 // The configuration as the server sent it, one "scope.name = value" a line, in Caches/Vitrine/live-config.txt: what a
 // Free account in this country is told, to set beside a Premium one when ads still play. Names and values only;
 // replaced by each fetch.
-static NSString *liveValueShown(NSArray<SGPBField *> *value) {
-    if (SGPBFirst(value, 3)) return SGPBFirst(SGPBParse(SGPBFirst(value, 3).payload), 1).varint ? @"true" : @"false";
-    if (SGPBFirst(value, 4)) return @(SGPBFirst(SGPBParse(SGPBFirst(value, 4).payload), 1).varint).stringValue;
-    if (SGPBFirst(value, 5)) return SGPBText(SGPBFirst(SGPBParse(SGPBFirst(value, 5).payload), 1)) ?: @"";
-    return @"?";
+static void showText(NSMutableData *shown, SGPBSpan field) {
+    if (field.wire != 2) return;
+    NSUInteger plain = 0;
+    while (plain < field.length && field.bytes[plain] < 0x80) plain++;
+    if (plain == field.length || textIn(field)) [shown appendBytes:field.bytes length:field.length];
 }
 
-static void writeLiveConfiguration(NSString *text) {
+static void showLiveValue(NSMutableData *shown, const SGPBSpan first[6]) {
+    SGPBSpan value = {0};
+    char text[24] = "?";
+    if (first[3].number) {
+        strcpy(text, firstIn(first[3], 1, &value) && value.varint ? "true" : "false");
+    } else if (first[4].number) {
+        snprintf(text, sizeof text, "%llu", firstIn(first[4], 1, &value) ? value.varint : 0);
+    } else if (first[5].number) {
+        if (firstIn(first[5], 1, &value)) showText(shown, value);
+        return;
+    }
+    [shown appendBytes:text length:strlen(text)];
+}
+
+static void writeLiveConfiguration(NSData *text) {
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL *folder = [caches URLByAppendingPathComponent:@"Vitrine" isDirectory:YES];
     [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
-    [text writeToURL:[folder URLByAppendingPathComponent:@"live-config.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [text writeToURL:[folder URLByAppendingPathComponent:@"live-config.txt"] atomically:YES];
+}
+
+static NSMutableArray<SGPBField *> *entryOf(SGPBSpan field) {
+    return SGPBParse([NSData dataWithBytes:field.bytes length:field.length]);
 }
 
 static NSData *patchConfiguration(NSData *configuration) {
-    NSMutableArray<SGPBField *> *fields = SGPBParse(configuration);
-    if (!fields) return nil;
     boxRules();
     static BOOL loggedCrossfadeFlag;
     NSString *crossfadeFlag = nil;
-    NSMutableString *liveText = [NSMutableString stringWithCapacity:fields.count * 48];
-    NSMutableArray<SGPBField *> *out = [NSMutableArray arrayWithCapacity:fields.count + forceRuleIndices.count];
+    const uint8_t *bytes = configuration.bytes;
+    NSUInteger length = configuration.length;
+    // A thousand entries and more, of which a few dozen change: the others are copied as they stand.
+    NSMutableData *out = [NSMutableData dataWithCapacity:length + 8192], *liveText = [NSMutableData dataWithCapacity:length + 8192];
     NSMutableSet<NSString *> *present = [NSMutableSet set];
-    for (SGPBField *field in fields) {
-        NSMutableArray<SGPBField *> *value = field.number == 3 && field.wire == 2 ? SGPBParse(field.payload) : nil;
-        SGPBField *identifier = SGPBFirst(value, 1);
-        NSArray<SGPBField *> *parts = identifier ? SGPBParse(identifier.payload) : nil;
-        if (!parts) {
-            [out addObject:field];
+    for (NSUInteger at = 0; at < length;) {
+        SGPBSpan field, first[6], parts[3];
+        if (!SGPBNext(bytes, length, &at, &field)) return nil;
+        BOOL entry = field.number == 3 && field.wire == 2 && firstFields(field, first, 6) && first[1].number && firstFields(first[1], parts, 3);
+        if (!entry) {
+            SGPBAppendVarint(out, (uint64_t)field.number << 3 | field.wire);
+            if (field.wire == 0) SGPBAppendVarint(out, field.varint);
+            if (field.wire == 2) SGPBAppendVarint(out, field.length);
+            [out appendBytes:field.bytes length:field.length];
             continue;
         }
-        NSString *scope = SGPBText(SGPBFirst(parts, 1)) ?: @"", *name = SGPBText(SGPBFirst(parts, 2)) ?: @"";
-        NSString *shown = liveValueShown(value);
-        if (!loggedCrossfadeFlag && [scope isEqualToString:@"playback-settings"] && [name isEqualToString:@"use_playback_settings_crossfade"]) crossfadeFlag = shown;
-        [liveText appendFormat:@"%@.%@ = %@\n", scope, name, shown];
+        showText(liveText, parts[1]);
+        [liveText appendBytes:"." length:1];
+        showText(liveText, parts[2]);
+        [liveText appendBytes:" = " length:3];
+        NSUInteger shownAt = liveText.length;
+        showLiveValue(liveText, first);
+        NSRange shown = NSMakeRange(shownAt, liveText.length - shownAt);
+        [liveText appendBytes:"\n" length:1];
+        if (!inRules(parts[2]) && !inRules(parts[1])) {
+            append(out, 3, field.bytes, field.length);
+            continue;
+        }
+        NSString *scope = textIn(parts[1]) ?: @"", *name = textIn(parts[2]) ?: @"";
+        if (!loggedCrossfadeFlag && [scope isEqualToString:@"playback-settings"] && [name isEqualToString:@"use_playback_settings_crossfade"]) {
+            crossfadeFlag = [[NSString alloc] initWithData:[liveText subdataWithRange:shown] encoding:NSUTF8StringEncoding];
+        }
 
+        NSMutableArray<SGPBField *> *value = nil;   // the entry taken apart, for a rule that changes it
         NSArray<NSNumber *> *a = rulesByScopeAndName[scope][name];
         NSArray<NSNumber *> *b = rulesByNameOnly[name];
         NSArray<NSNumber *> *c = rulesByScopeOnly[scope];
@@ -498,16 +577,19 @@ static NSData *patchConfiguration(NSData *configuration) {
                 case SGRuleSet:
                     // Set changes a boolean that is there; a value of another kind (a count of seconds, say)
                     // under the same name is left as the server sent it rather than turned into a false.
+                    value = value ?: entryOf(field);
                     if (SGPBFirst(value, 3)) {
                         setValue(value, SGPBBytes(3, boolValue(rules[next].on)));
                         modified = YES;
                     }
                     break;
                 case SGRuleForce:
+                    value = value ?: entryOf(field);
                     setValue(value, SGPBBytes(3, boolValue(rules[next].on)));
                     modified = YES;
                     break;
                 case SGRuleEnum:
+                    value = value ?: entryOf(field);
                     setValue(value, SGPBBytes(5, SGPBSerialize(@[SGPBString(1, @(rules[next].text))])));
                     modified = YES;
                     break;
@@ -517,8 +599,8 @@ static NSData *patchConfiguration(NSData *configuration) {
         if ([forceKeysByScope[scope] containsObject:name]) {
             [present addObject:[NSString stringWithFormat:@"%@.%@", scope, name]];
         }
-        if (modified) field.payload = SGPBSerialize(value);
-        [out addObject:field];
+        NSData *payload = modified ? SGPBSerialize(value) : nil;
+        append(out, 3, modified ? payload.bytes : field.bytes, modified ? payload.length : field.length);
     }
     if (crossfadeFlag) {
         loggedCrossfadeFlag = YES;
@@ -529,9 +611,10 @@ static NSData *patchConfiguration(NSData *configuration) {
         size_t i = index.unsignedIntegerValue;
         if ([present containsObject:[NSString stringWithFormat:@"%s.%s", rules[i].scope, rules[i].name]]) continue;
         NSData *identifier = SGPBSerialize(@[SGPBString(1, @(rules[i].scope)), SGPBString(2, @(rules[i].name))]);
-        [out addObject:SGPBBytes(3, SGPBSerialize(@[SGPBBytes(1, identifier), SGPBBytes(3, boolValue(rules[i].on))]))];
+        NSData *entry = SGPBSerialize(@[SGPBBytes(1, identifier), SGPBBytes(3, boolValue(rules[i].on))]);
+        append(out, 3, entry.bytes, entry.length);
     }
-    return SGPBSerialize(out);
+    return out;
 }
 
 #pragma mark - the response
