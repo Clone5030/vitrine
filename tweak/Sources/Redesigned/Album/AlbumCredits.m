@@ -10,16 +10,26 @@
 // Canonical composition, lower case, and any run of white space as one space: what two spellings of the same
 // credit can differ by. Accents stay, and names are never split at "&", "/" or " x ".
 // Spotify puts each name of a row between marks that isolate its direction when the app runs right to left.
+// Kept, as every row asks for the album's artist and its own on each of its passes.
 static NSString *normalised(NSString *text) {
     static NSCharacterSet *marks;
+    static NSCache<NSString *, NSString *> *kept;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ marks = [NSCharacterSet characterSetWithCharactersInString:@"\u200e\u200f\u2066\u2067\u2068\u2069"]; });
+    dispatch_once(&once, ^{
+        marks = [NSCharacterSet characterSetWithCharactersInString:@"\u200e\u200f\u2066\u2067\u2068\u2069"];
+        kept = [NSCache new];
+        kept.countLimit = 200;
+    });
+    NSString *known = [kept objectForKey:text];
+    if (known) return known;
     NSString *folded = [[text componentsSeparatedByCharactersInSet:marks] componentsJoinedByString:@""].precomposedStringWithCanonicalMapping.lowercaseString;
     NSMutableArray<NSString *> *words = [NSMutableArray array];
     for (NSString *word in [folded componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
         if (word.length) [words addObject:word];
     }
-    return [words componentsJoinedByString:@" "];
+    known = [words componentsJoinedByString:@" "];
+    [kept setObject:known forKey:text];
+    return known;
 }
 
 // The guests a title names at its very end: "(feat. A)", "[ft B]", "- with C", and featuring the same way.

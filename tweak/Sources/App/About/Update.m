@@ -25,6 +25,12 @@ static BOOL sg_running;
 @end
 
 @implementation SGUpdateRelease
+@synthesize changes = _changes;
+
+- (NSArray<SGUpdateChange *> *)changes {
+    if (!_changes) _changes = SGUpdateChangesIn(self.notes);
+    return _changes;
+}
 @end
 
 // Semantic versions: the numbers position by position, a missing one counting zero, then a release
@@ -173,7 +179,7 @@ NSArray<SGUpdateRelease *> *SGUpdateReleases(void) {
         release.prerelease = prerelease;
         release.date = stringOr(entry[@"date"], @"");
         release.url = stringOr(entry[@"url"], nil);
-        release.changes = SGUpdateChangesIn(stringOr(entry[@"notes"], @""));
+        release.notes = stringOr(entry[@"notes"], @"");
         [releases addObject:release];
     }
     cachedStored = stored;

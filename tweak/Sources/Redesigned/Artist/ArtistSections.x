@@ -70,9 +70,9 @@ static __unsafe_unretained NSString *const dropped[] = {nil, nil, nil, @"the vid
 
 static SGRArtistCell kindOf(UIView *content, CGFloat height) {
     __block SGRArtistCell kind = SGRArtistCellOther;
-    SGForEachView(content, ^(UIView *v) {
+    SGFirstView(content, ^BOOL(UIView *v) {
         NSString *identifier = v.accessibilityIdentifier;
-        if (kind != SGRArtistCellOther || !identifier.length) return;
+        if (!identifier.length) return NO;
         if ([identifier isEqualToString:@"Components.UI.MusicVideoShelfHeader"] ||
             [identifier isEqualToString:@"Music-Videos.Video-Card-Carousel"] ||
             [identifier isEqualToString:@"WatchFeedCarouselEntryPointElement"]) kind = SGRArtistCellVideos;
@@ -80,11 +80,11 @@ static SGRArtistCell kindOf(UIView *content, CGFloat height) {
         else if ([identifier isEqualToString:@"Components.UI.UpcomingReleaseRow"]) kind = SGRArtistCellCountdown;
         else if ([identifier hasPrefix:@"Components.UI.CreatorBiographyCard"]) kind = SGRArtistCellAbout;
         else if ([identifier isEqualToString:@"Components.UI.SectionHeadingHome"]) kind = SGRArtistCellHeading;
+        return kind != SGRArtistCellOther;
     });
     if (kind == SGRArtistCellOther && height <= 16.5 && content.subviews.count <= 1) {
-        __block BOOL empty = YES;
-        SGForEachView(content, ^(UIView *v) { if (v.accessibilityIdentifier.length) empty = NO; });
-        if (empty) kind = SGRArtistCellSpacer;
+        UIView *named = SGFirstView(content, ^BOOL(UIView *v) { return v.accessibilityIdentifier.length > 0; });
+        if (!named) kind = SGRArtistCellSpacer;
     }
     return kind;
 }

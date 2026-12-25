@@ -352,7 +352,8 @@ UINavigationController *SGRNavigationOf(UIView *view) {
 
 Class SGRSwiftClass(NSString *module, NSString *name) {
     NSString *mangled = [NSString stringWithFormat:@"_TtC%lu%@%lu%@", (unsigned long)module.length, module, (unsigned long)name.length, name];
-    return NSClassFromString(mangled) ?: NSClassFromString([NSString stringWithFormat:@"%@.%@", module, name]);
+    // Once: for a class that is not there the Swift runtime goes through every type of the app, 2 to 3 ms.
+    return NSClassFromString(mangled);
 }
 
 Class SGRPrivateSwiftClass(NSString *module, NSString *suffix) {

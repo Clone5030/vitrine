@@ -1279,9 +1279,14 @@ static void applyToolbar(UIView *headerRoot, UIViewController *headerVC) {
     SGRPinnedBack(page, headerRoot);
     // A playlist's field and its Sort button share Components.Header.UI.Toolbar.Content. Your Episodes has the
     // field alone, straight in the header.
-    UIView *toolbar = SGRFindByIdentifier(headerRoot, @"Components.Header.UI.Toolbar.Content", &kToolbarKey);
-    UIView *field = SGRFindByIdentifier(toolbar ?: headerRoot, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey);
-    UIView *sort = SGRFindByIdentifier(toolbar ?: headerRoot, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey);
+    // A header with none of the three is searched once for all of them.
+    const void *const keys[] = {&kToolbarKey, &kFieldKey, &kSortBoxKey};
+    UIView *found[3];
+    SGRFindByIdentifiers(headerRoot, @[@"Components.Header.UI.Toolbar.Content", @"Components.Header.UI.Toolbar.SearchField",
+                                       @"Components.Header.UI.Toolbar.ButtonContainer"], keys, found);
+    UIView *toolbar = found[0];
+    UIView *field = toolbar ? SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey) : found[1];
+    UIView *sort = toolbar ? SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey) : found[2];
     BOOL pullInstalled = NO;
     if (SGHidden(SGRKeyBottomSearch)) {
         static char kFallbackFieldKey, kAccessoryKey;

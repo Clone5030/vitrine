@@ -1640,12 +1640,26 @@ static void clearOfMore(UIView *page, UIView *row, CGFloat gap) {
     if (!CGAffineTransformEqualToTransform(row.transform, level)) row.transform = level;
 }
 
+// The page's find toolbar and find row in one walk. Most albums have neither, so the walk leaves out the lists' cells,
+// which hold most of the page's views and never one of these two.
+static void findBars(UIView *view, UIView **toolbar, UIView **row) {
+    NSString *identifier = view.accessibilityIdentifier;
+    if (!*toolbar && [identifier isEqualToString:@"Components.Header.UI.Toolbar.Content"]) *toolbar = view;
+    if (!*row && [identifier isEqualToString:@"CreativeWorkPlatform.Components.UI.FindRow"]) *row = view;
+    if ([view isKindOfClass:UICollectionViewCell.class]) return;
+    for (UIView *sub in view.subviews) {
+        if (*toolbar && *row) return;
+        findBars(sub, toolbar, row);
+    }
+}
+
 // Find on this page sits above the cover the way it does on a playlist (PlaylistHeader.x), and the
 // template is shared with a podcast episode and Your Episodes (AlbumField.x).
 static void glassAlbumToolbar(UIView *page) {
-    static char kToolbarKey, kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey, kRowKey, kRowFieldKey, kRowGlassKey;
+    static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey, kRowFieldKey, kRowGlassKey;
     SGRMirrorButton *back = SGRPinnedBack(page, page);
-    UIView *toolbar = SGRFindByIdentifier(page, @"Components.Header.UI.Toolbar.Content", &kToolbarKey);
+    UIView *toolbar = nil, *row = nil;
+    findBars(page, &toolbar, &row);
     if (toolbar) {
         SGRGlassFlatBox(SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey), &kFieldGlassKey, NO);
         SGRGlassFlatBox(SGRFindByIdentifier(toolbar, @"Components.Header.UI.Toolbar.ButtonContainer", &kSortBoxKey), &kSortGlassKey, NO);
@@ -1655,7 +1669,6 @@ static void glassAlbumToolbar(UIView *page) {
     // from the safe area's top) reached 3pt over it. Its box is glass like a playlist's, and the row is moved down to
     // clear the circles by the gap a playlist's field has under them. A transform and not a frame: Spotify's
     // constraints put the frame back at every pass.
-    UIView *row = SGRFindByIdentifier(page, @"CreativeWorkPlatform.Components.UI.FindRow", &kRowKey);
     if (!row) return;
     UIView *field = SGRFindByIdentifier(row, @"Components.Header.UI.Toolbar.SearchField", &kRowFieldKey);
     // SGRGlassFlatBox is a box's glass below iOS 26 only. From 26 on it is the system's, as in a playlist's (PlaylistHeader.x).

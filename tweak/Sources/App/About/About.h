@@ -22,7 +22,8 @@ extern NSString *const SGUpdateCheckedNotification;   // on the main thread, aft
 @property (nonatomic, copy) NSString *version;   // without the tag's v
 @property (nonatomic, copy) NSString *date;      // ISO 8601, as GitHub publishes it
 @property (nonatomic, copy) NSString *url;       // the release page, where the .deb is
-@property (nonatomic, copy) NSArray<SGUpdateChange *> *changes;
+@property (nonatomic, copy) NSString *notes;     // the release's body, in GitHub's markdown
+@property (nonatomic, readonly) NSArray<SGUpdateChange *> *changes;   // read out of the notes the first time it is asked for
 @property (nonatomic) BOOL prerelease;   // a beta, by GitHub's mark or the "-" in its version
 @end
 

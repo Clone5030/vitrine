@@ -91,8 +91,7 @@ UIView *SGRChildNamed(UIView *host, NSString *name);
 // The navigation controller `view` is shown in, by its responders; nil outside one.
 UINavigationController *SGRNavigationOf(UIView *view);
 
-// A Swift class by module and name, under the mangled spelling or the dotted one the trees print; nil when the
-// app has neither.
+// A Swift class by module and name; nil when the app does not have it.
 Class SGRSwiftClass(NSString *module, NSString *name);
 
 // A class of `module` whose mangled name carries a private discriminator (P33_...), found by the ending the trees

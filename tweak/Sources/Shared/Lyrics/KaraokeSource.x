@@ -300,12 +300,18 @@ static void askAgainLater(NSString *trackID, NSTimeInterval most) {
 }
 
 // Whether a loaded image has this file name; EeveeSpotify's Reincarnated fork also loads EeveeSwiftProtobuf.
-static BOOL imageLoaded(NSString *wanted) {
+static BOOL imageLoaded(const char *wanted) {
     for (uint32_t i = 0; i < _dyld_image_count(); i++) {
         const char *image = _dyld_get_image_name(i);
-        if (image && [@(image).lastPathComponent caseInsensitiveCompare:wanted] == NSOrderedSame) return YES;
+        const char *name = image ? strrchr(image, '/') : NULL;
+        if (name && strcasecmp(name + 1, wanted) == 0) return YES;
     }
     return NO;
+}
+
+// A jailbreak keeps its tweaks in /usr/lib/TweakInject.
+static BOOL fromApple(const char *image) {
+    return strstr(image, "/System/Library/") || (strstr(image, "/usr/lib/") && !strstr(image, "/TweakInject/"));
 }
 
 // Only loaded code counts, never a file's name: an IPA can keep EeveeSpotify's icons
@@ -319,7 +325,16 @@ BOOL SGEeveeSpotifyInjected(void) {
     uint32_t images = _dyld_image_count();
     if (found || images == looked) return found;
     looked = images;
-    if (imageLoaded(@"EeveeSpotify.dylib") || objc_getClass("_TtC12EeveeSpotify27EeveeSettingsViewController")) {
+    // Apple's libraries go on loading all through a launch, and asking for a class that is not there takes 2 to 3 ms.
+    static uint32_t lookedOthers;
+    uint32_t others = 0;
+    for (uint32_t i = 0; i < images; i++) {
+        const char *image = _dyld_get_image_name(i);
+        if (image && !fromApple(image)) others++;
+    }
+    if (others == lookedOthers) return NO;
+    lookedOthers = others;
+    if (imageLoaded("EeveeSpotify.dylib") || objc_getClass("_TtC12EeveeSpotify27EeveeSettingsViewController")) {
         found = YES;
         SGLog(@"lyrics: EeveeSpotify is injected");
     }
@@ -337,7 +352,7 @@ static BOOL eeveeLyricsOn(void) {
         id source = [defaults objectForKey:@"lyricsSource"];      // 4 is "Do not replace lyrics"
         id patch = [defaults objectForKey:@"patchType"];          // Reincarnated: 0 not set, 1 off, 2 on
         BOOL sourceOff = [source isKindOfClass:NSNumber.class] && [source integerValue] == 4;
-        BOOL unpatched = imageLoaded(@"EeveeSwiftProtobuf") && [patch isKindOfClass:NSNumber.class]
+        BOOL unpatched = imageLoaded("EeveeSwiftProtobuf") && [patch isKindOfClass:NSNumber.class]
                       && ([patch integerValue] == 0 || [patch integerValue] == 1);
         on = !(getenv("EEVEE_DISABLE_ALL") || sourceOff || unpatched);
         SGLog(@"lyrics: EeveeSpotify's lyrics are %@ (lyricsSource %@, patchType %@)", on ? @"on" : @"off", source, patch);
