@@ -35,6 +35,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Kit/SGRSearchDock.h"
 #import "Playlist.h"
+#import "Redesigned/Kit/SGRDrawnCover.h"
 #import <objc/message.h>
 
 // How much of the cover's height the dissolve into the field covers, and the scrim over the top of it that
@@ -49,7 +50,7 @@ static char kFindPullKey, kFindActionKey;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
 static char kShuffleKey, kAddKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey, kLiftKey;
-static char kAccessoryKey, kListKey, kListHeroKey, kListSquareKey, kListBarKey, kSquareFitKey, kWideFindKey;
+static char kAccessoryKey, kListKey, kListHeroKey, kListBarKey, kSquareFitKey, kWideFindKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey, kTitleKey;
 
 #pragma mark - finding things
@@ -124,10 +125,32 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
 @property (nonatomic) CGFloat restHeight;
 // Full bleed covers off: the picture as the centered square a playlist has then, rather than across the page.
 @property (nonatomic) BOOL square;
-// The CD cover (SGRKeyAlbumDisc): the disc beside the square, nil unless that is picked. With one the hero draws the
-// square in place of Spotify's, in the header's block, so the two scroll away with the title as an album's do, neither
-// shrinking nor fading.
+// The CD cover (SGRKeyAlbumDisc): the disc beside the square, nil unless that is picked.
 @property (nonatomic, strong) SGRDiscView *disc;
+// The shadow under the upright square, a view of its own as the hero clips; nil until there is such a square. With Full
+// bleed covers off the hero draws the square in place of Spotify's picture, in the header's block, so it scrolls away with
+// the title as an album's does, neither shrinking nor fading.
+@property (nonatomic, strong) UIView *shade;
+// How far down the header a drawn page's block starts with the list at rest, 0 before it is seen there.
+@property (nonatomic) CGFloat restBlockTop;
+@end
+
+@interface SGRPlaylistShade : UIView
+@end
+@implementation SGRPlaylistShade
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    SGRSquareCoverShadow(self.layer);
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:SGRRadiusHeaderCover].CGPath;
+}
+
 @end
 
 @implementation SGRPlaylistHero {
@@ -181,6 +204,7 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     self.coverPixels = image.size.width;
     _picture.image = image;
     _disc.artwork = image;
+    _shade.alpha = 1;   // no shadow of a square with nothing in it
     [_disc slideOutFrom:CGRectGetMidX(self.frame)];   // once placed: it waited for the cover
 }
 
@@ -240,16 +264,10 @@ static UIImageView *coverImageIn(UIView *cover) {
     return found ?: empty;
 }
 
-// And how it goes as the page is scrolled (simulator, 9.2.4, 2026-12-21: 250pt at rest, 225 at 60pt with alpha 0.75, 187
-// at 150pt with 0.12): the part of its side lost to each point, and where its fade starts and ends.
-static const CGFloat kSquareShrink = 0.42 / 250, kDrawnFadeStart = 24, kDrawnFadeEnd = 167;
-// A square, which the title rises over, is gone sooner than that.
-static const CGFloat kSquareFadeEnd = 90;
 // Between a cover that rides in the block and the block, as Spotify has it under its square.
 static const CGFloat kRideGap = 16;
-// Pulled down, a playlist's square goes down with its title. These pages go down by the find bar's 72pt where a playlist
-// goes 134, which would leave the square 18pt under the field: it gives up this much of its side to clear it.
-static const CGFloat kSquareFindClear = 28;
+// The bar over a header, under the safe area.
+static const CGFloat kNavBar = 44;
 
 // Full bleed covers is off with the CD picked, from the launch after.
 static BOOL discPicked(void) {
@@ -262,28 +280,22 @@ CGFloat SGRPlaylistSquareSide(CGFloat width, UIWindow *window) {
     return SGRDiscCoverSide(width, (window ?: SGTopController().view.window).safeAreaInsets.top);
 }
 
-// A drawn cover by how far the list is scrolled: fainter, and the square smaller as the block rises over it, or the full
-// bleed picture up with the block. That one is a white heart or a green folder, which the title and the
-// buttons could not be read on if it stayed where it was. Below 0 `scrolled` is a pull, which the square follows down
-// and the picture grows by;
-// `bar` is the height of the find bar it uncovers, 0 where there is none.
-static void placeDrawn(SGRPlaylistHero *hero, CGFloat scrolled, CGFloat bar) {
-    CGRect across = SGRCoverAcross(hero.superview), room = SGRHeaderRoom(hero.superview);
-    CGFloat width = room.size.width, pull = MAX(0, -scrolled);
-    CGFloat top = SGRSquareCoverTop(width), start = hero.square ? 0 : kDrawnFadeStart, end = hero.square ? kSquareFadeEnd : kDrawnFadeEnd;
-    // One that starts lower is clear of the field already.
-    CGFloat cleared = bar > 0 ? MAX(0, kSquareFindClear - (top - 68)) * MIN(1, pull / bar) : 0;
-    scrolled = MAX(0, MIN(end, scrolled));
-    CGFloat alpha = MIN(1, (end - scrolled) / (end - start));
-    CGFloat side = SGRPlaylistSquareSide(width, hero.window) * (1 - scrolled * kSquareShrink) - cleared;
-    CGRect frame = hero.square ? CGRectMake(CGRectGetMidX(room) - side / 2, top + pull + cleared, side, side)
-                                : CGRectMake(CGRectGetMinX(across), -scrolled, across.size.width, hero.restHeight + pull);
+// A drawn full bleed cover by how far the list is scrolled: up with the list and fading as an album's picture does, which
+// Spotify fades with its header, over the picture's height less the bar's. Below 0 `scrolled` is a pull, which the picture
+// grows by. An upright square is not placed here: it rides in the block (applyHero).
+static void placeDrawn(SGRPlaylistHero *hero, CGFloat scrolled) {
+    CGRect across = SGRCoverAcross(hero.superview);
+    CGFloat pull = MAX(0, -scrolled);
+    scrolled = MAX(0, scrolled);
+    CGFloat end = MAX(1, hero.restHeight - hero.window.safeAreaInsets.top - kNavBar);
+    CGFloat alpha = MAX(0, MIN(1, 1 - scrolled / end));
+    CGRect frame = CGRectMake(CGRectGetMinX(across), -scrolled, across.size.width, hero.restHeight + pull);
     // Sized from the scroll alone: the plane goes from collapsed to full height under a page that opened scrolled, and
     // took the picture with it, down over the songs (iPhone, 9.2.10, 2026-12-22).
     if (hero.autoresizingMask != UIViewAutoresizingNone) hero.autoresizingMask = UIViewAutoresizingNone;
     if (hero.alpha != alpha) hero.alpha = alpha;
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
-    SGRFadeUnderPlayer(hero.picture, hero.square ? nil : hero.superview);
+    SGRFadeUnderPlayer(hero.picture, hero.superview);
 }
 
 // How far `list` is scrolled from its rest, where a find bar `bar` tall is still above the screen.
@@ -291,31 +303,22 @@ static CGFloat scrolledFrom(UIScrollView *list, CGFloat bar) {
     return list ? list.contentOffset.y + list.adjustedContentInset.top - bar : 0;
 }
 
-// Spotify's own square, from the list's pass: Spotify fades it over a longer way, so its parts, whose alpha Spotify does not
-// write, are gone by the end of ours.
+// The list's own pass: the disc's reflections turn with the scroll. The square itself rides in the header, which moves it.
 void SGRPlaylistSquareScrolled(UIScrollView *list) {
     SGRPlaylistHero *hero = (SGRPlaylistHero *)((SGRWeakView *)objc_getAssociatedObject(list, &kListHeroKey)).view;
     [hero.disc turnForScroll:scrolledFrom(list, [objc_getAssociatedObject(list, &kListBarKey) doubleValue])];
-    UIView *square = ((SGRWeakView *)objc_getAssociatedObject(list, &kListSquareKey)).view;
-    if (!square) return;
-    CGFloat bar = [objc_getAssociatedObject(list, &kListBarKey) doubleValue];
-    CGFloat alpha = SGRSideways(list) ? 1 : MAX(0, MIN(1, 1 - scrolledFrom(list, bar) / kSquareFadeEnd));
-    for (UIView *part in square.subviews) {
-        if (part.alpha != alpha) part.alpha = alpha;
-    }
 }
 
 // The header's pass can run a step behind the scroll, and an artist's liked songs do not lay theirs out on every step, so
-// a drawn cover follows the list's own pass.
+// a drawn full bleed cover follows the list's own pass.
 void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar) {
     SGRPlaylistHero *hero = (SGRPlaylistHero *)((SGRWeakView *)objc_getAssociatedObject(list, &kListHeroKey)).view;
     if (!hero) return;
-    // Beside a disc the cover rides in the header, which moves it: only the reflections are left to turn.
-    if (hero.disc) {
+    if (!SGRFullBleedCovers()) {
         [hero.disc turnForScroll:scrolledFrom(list, bar)];
         return;
     }
-    if (hero.restHeight > 0 && !SGRSideways(list) && ![hero.superview isKindOfClass:SGRWidePane.class]) placeDrawn(hero, scrolledFrom(list, bar), bar);
+    if (hero.restHeight > 0 && !SGRSideways(list) && ![hero.superview isKindOfClass:SGRWidePane.class]) placeDrawn(hero, scrolledFrom(list, bar));
 }
 
 // The hero sits in the plane Spotify's color wash is drawn on, which slides away as the header collapses, so
@@ -324,7 +327,9 @@ void SGRPlaylistCoverScrolled(UIScrollView *list, CGFloat bar) {
 // `cover` is Spotify's view of the picture, or nil where it has none and `art` is drawn instead; `scrolled`, how far the
 // list is from its rest, and `bar`, its find bar's height, are asked for `art` only.
 static CGFloat textOverBlock(UIView *layout);
+static CGFloat overBlock(UIView *headerRoot, CGFloat blockHeight);
 
+static id headerControllerOf(UIViewController *headerVC);
 static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane, UIView *block, CGFloat reach, CGFloat stretch, CGFloat scrolled, CGFloat bar) {
     if (!plane || !block) return;
     SGRPlaylistHero *hero = objc_getAssociatedObject(plane, &kHeroKey);
@@ -332,21 +337,23 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         hero = [[SGRPlaylistHero alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(plane, &kHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         // Full bleed covers is off with the CD picked, from the launch after.
-        if (discPicked()) hero.disc = [SGRDiscView new];
+        // Your Episodes is no music and keeps the square alone.
+        if (discPicked() && !SGRPlaylistIsYourEpisodes(headerControllerOf(SGRPlaylistHeaderOf(layout)))) hero.disc = [SGRDiscView new];
     }
     SGRWidePane *pane = [SGRWidePane on:SGRPlaylistPageOf(layout)];
     // On its side: the cover beside the text, still a square, and in the text's view, which moves and fades with the header.
     // The plane is no use for it: it keeps the height it has upright, folded away.
     BOOL sideways = SGRSideways(layout);
-    // Beside a disc the square is the hero's, whether Spotify has an artwork square or the cover is drawn; a mix's full
-    // bleed picture stays.
-    BOOL riding = hero.disc && !sideways && !pane && (!cover || [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"]);
+    // Full bleed covers off, the square is the hero's: Spotify's artwork square, a mix's full bleed picture cut square, or
+    // a drawn cover.
+    BOOL riding = !SGRFullBleedCovers() && !sideways && !pane;
     UIView *host = pane ?: sideways ? objc_getAssociatedObject(SGRPlaylistHeaderOf(layout).view, &kInfoKey) : riding ? block : plane;
     if (hero.superview != host) [host insertSubview:hero atIndex:0];
-    else if (host.subviews.firstObject != hero && host.subviews.firstObject != hero.disc) [host sendSubviewToBack:hero];
+    else if (host.subviews.firstObject != hero && host.subviews.firstObject != hero.disc && host.subviews.firstObject != hero.shade) [host sendSubviewToBack:hero];
     if (sideways || pane) {
         // As on an album's page, no disc beside a cover there.
         hero.disc.covered = YES;
+        hero.shade.hidden = YES;
         hero.autoresizingMask = UIViewAutoresizingNone;
         hero.square = YES;
         hero.hidden = NO;
@@ -367,21 +374,40 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         // Spotify's first passes are over a block with no size, and a slide begun from there set out beside the square.
         if (block.bounds.size.width < 1) return;
         CGRect room = [block convertRect:SGRHeaderRoom(layout) fromView:layout];
-        CGFloat side = SGRPlaylistSquareSide(CGRectGetWidth(room), layout.window);
-        // Over the block by Spotify's gap, where its own square ends, and over our text where that is the taller.
-        CGFloat over = cover ? textOverBlock(layout) : 0;
+        CGFloat side = hero.disc ? SGRPlaylistSquareSide(CGRectGetWidth(room), layout.window) : SGRSquareCoverSide(CGRectGetWidth(room));
+        // Over the block by Spotify's gap, where its own square ends, and over our text where that is the taller. A header
+        // with Spotify's picture was made taller for that text (fitSquare); a drawn one has the room it has, so there the
+        // square gives up side rather than go up over the pinned buttons.
+        CGFloat over;
+        if (cover) {
+            over = textOverBlock(layout);
+        } else {
+            over = overBlock(SGRPlaylistHeaderOf(layout).view, MAX(block.bounds.size.height, [objc_getAssociatedObject(block, &kBlockHeightKey) doubleValue]));
+            if (stretch < 0.5 && scrolled < 0.5) hero.restBlockTop = CGRectGetMinY([block convertRect:block.bounds toView:layout]);
+            CGFloat most = hero.restBlockTop - over - kRideGap - SGRSquareCoverTop(CGRectGetWidth(room));
+            if (hero.restBlockTop > 0 && most < side) side = MAX(kMinHero, most);
+        }
         CGRect square = CGRectMake(CGRectGetMidX(room) - side / 2, -kRideGap - over - side, side, side);
-        CGRect disc = SGRDiscBeside(&square, CGRectGetWidth(room));
+        CGRect disc = hero.disc ? SGRDiscBeside(&square, CGRectGetWidth(room)) : CGRectZero;
         hero.autoresizingMask = UIViewAutoresizingNone;
         hero.square = YES;
         hero.hidden = NO;
         hero.alpha = 1;
         if (!CGRectEqualToRect(hero.frame, square)) hero.frame = square;
-        if (hero.disc.superview != block) [block insertSubview:hero.disc belowSubview:hero];
-        // By bounds and center: the slide holds a transform.
-        hero.disc.bounds = (CGRect){CGPointZero, disc.size};
-        hero.disc.center = CGPointMake(CGRectGetMidX(disc), CGRectGetMidY(disc));
-        hero.disc.covered = NO;
+        if (hero.disc) {
+            if (hero.disc.superview != block) [block insertSubview:hero.disc belowSubview:hero];
+            // By bounds and center: the slide holds a transform.
+            hero.disc.bounds = (CGRect){CGPointZero, disc.size};
+            hero.disc.center = CGPointMake(CGRectGetMidX(disc), CGRectGetMidY(disc));
+            hero.disc.covered = NO;
+        }
+        if (!hero.shade) {
+            hero.shade = [SGRPlaylistShade new];
+            hero.shade.alpha = hero.picture.image ? 1 : 0;
+        }
+        if (block.subviews.firstObject != hero.shade) [block insertSubview:hero.shade atIndex:0];
+        hero.shade.hidden = NO;
+        if (!CGRectEqualToRect(hero.shade.frame, square)) hero.shade.frame = square;
         SGRFadeUnderPlayer(hero.picture, nil);
         if (cover) [hero followCover:coverImageIn(cover)];
         else [hero takeImage:art];
@@ -389,7 +415,7 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
         conceal(cover);
         return;
     }
-    if (cover) hero.square = NO;
+    hero.square = NO;
 
     // Grow-only: a header still loading puts the block higher than it ends up. One given its room here can put it lower
     // too (an artist's liked songs: 367pt, then 338), so there it is the block's place whenever the list is at rest.
@@ -408,9 +434,8 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     // Keep main's artwork expansion even during the independent find preview.
     CGFloat bottom = MAX(kMinHero, round(height + reach)) + stretch;
     if (!cover) {
-        hero.square = !SGRFullBleedCovers();
         hero.restHeight = bottom - stretch;
-        placeDrawn(hero, scrolled, bar);
+        placeDrawn(hero, scrolled);
         [hero takeImage:art];
         return;
     }
@@ -420,14 +445,6 @@ static void applyHero(UIView *layout, UIView *cover, UIImage *art, UIView *plane
     if (!CGRectEqualToRect(hero.frame, frame)) hero.frame = frame;
     SGRFadeUnderPlayer(hero.picture, plane);
     [hero followCover:coverImageIn(cover)];
-    // Full bleed covers off: Spotify's own square stays above the block, shrinking as the header collapses, and the
-    // hero only reads the picture for the field. A mix's picture is full bleed in Spotify's own layout, so it stays.
-    if (!SGRFullBleedCovers() && [cover.accessibilityIdentifier isEqualToString:@"Components.Header.UI.ArtworkImage"]) {
-        hero.hidden = YES;
-        // Concealed while the page was on its side or in two columns.
-        if (cover.layer.hidden) SGRReveal(cover);
-        return;
-    }
     conceal(cover);
 }
 
@@ -461,9 +478,23 @@ static CGFloat textOverBlock(UIView *layout) {
 // number becomes ours, and the header as much taller: its full height, its guide's and the ones Spotify fixes inside it.
 // Spotify counts them anew on every -update, so it is done on every one. The header is never made lower than Spotify has it:
 // Spotify takes that for a collapsed one and closes the gap under the cover (iPad, 9.2.10, 2026-12-24).
+static UIView *layoutIn(UIView *root);
+static UIView *fullbleedIn(UIView *layout);
+static UIView *blockIn(UIView *layout, UIView *cover, UIView *fullbleed);
+static const CGFloat kSpotifyTop = 68, kSpotifyGap = 16;   // over the square, and from it to the block
+
+// The header `more` taller: its full height, its guide's and the ones Spotify fixes inside it, in `layout` and above, where
+// `height` is its content under a find bar of `bar`.
+static void makeRoom(UIViewController<SGPlaylistHeaderHeights> *header, UIView *layout, CGFloat height, CGFloat bar, CGFloat more) {
+    SGRPlaylistRaiseFixed(layout, height, bar, more);
+    header.fullHeaderHeight += more;
+    header.layoutGuideHeightConstraint.constant += more;
+    UIScrollView *list = header.parentScrollView;
+    if (list) objc_setAssociatedObject(list, &kListBarKey, @(bar), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
     static char kCoverKey, kOwnKey, kMostKey;
-    static const CGFloat kSpotifyTop = 68, kSpotifyGap = 16;   // over the square, and from it to the block
     UIView *view = header.viewIfLoaded;
     UIView *cover = view ? SGRFindByIdentifier(view, @"Components.Header.UI.ArtworkImage", &kCoverKey) : nil;
     NSLayoutConstraint *cap = nil, *pin = nil;
@@ -474,6 +505,10 @@ static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
         if (c.firstAttribute == NSLayoutAttributeTop && c.relation == NSLayoutRelationGreaterThanOrEqual) pin = c;
         if (c.firstAttribute == NSLayoutAttributeBottom && c.secondAttribute == NSLayoutAttributeTop) under = c.secondItem;
     }
+    // A mix has no artwork square, only the full bleed picture, and its block where a playlist's is under a 182pt one.
+    UIView *layout = view && !cover && !SGRFullBleedCovers() ? layoutIn(view) : nil;
+    UIView *mix = layout ? fullbleedIn(layout) : nil;
+    if (mix) under = blockIn(layout, mix, mix);
     // Kept whatever comes of it, as squareMisfits asks for another -update by it: Spotify's first ones come before the cover
     // has its constraints.
     SGRSquareFit *last = objc_getAssociatedObject(header, &kSquareFitKey), *fit = SGRFullBleedCovers() ? nil : [SGRSquareFit new];
@@ -482,6 +517,16 @@ static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
     fit.blockHeight = MAX(last && fabs(last.width - fit.width) < 0.5 ? last.blockHeight : 0, [objc_getAssociatedObject(fit.block, &kBlockHeightKey) doubleValue]);
     fit.over = overBlock(view, fit.blockHeight);
     objc_setAssociatedObject(header, &kSquareFitKey, fit, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (mix) {
+        // Before the block is laid out there is nothing to measure; squareMisfits asks for another -update once it is.
+        if (!fit || fit.blockHeight <= 0 || SGRSideways(view) || SGRIsWide(SGRPlaylistPageOf(view))) return;
+        CGFloat bar = header.topAccessoryViewHeight, height = header.fullHeaderHeight - bar;
+        CGFloat side = SGRPlaylistSquareSide(fit.width, view.window);
+        CGFloat more = MAX(0, SGRSquareCoverTop(fit.width) + side + kSpotifyGap + fit.over - (height - fit.blockHeight));
+        makeRoom(header, mix.superview, height, bar, more);
+        SGLog(@"redesign playlist: square cover %.0f for a full bleed picture, header %.0fpt taller", side, more);
+        return;
+    }
     if (!cap || !under) return;
     // Spotify's square stands on the block, and goes up by what our text has over that. By a transform, as Spotify itself
     // writes the constraint between the two (9.1.90, 2026-12-24). The place where the square stops on a scroll and starts to
@@ -514,20 +559,11 @@ static void fitSquare(UIViewController<SGPlaylistHeaderHeights> *header) {
     CGFloat blockTop = fit.blockHeight > 0 ? height - fit.blockHeight - fit.over : kSpotifyTop + fit.width + own.doubleValue + kSpotifyGap;
     CGFloat side = SGRPlaylistSquareSide(fit.width, view.window);
     CGFloat more = MAX(0, SGRSquareCoverTop(fit.width) + side + kSpotifyGap - blockTop);
-    SGRPlaylistRaiseFixed(cover.superview, height, bar, more);
-    header.fullHeaderHeight += more;
-    header.layoutGuideHeightConstraint.constant += more;
+    makeRoom(header, cover.superview, height, bar, more);
     UIView *art = cover.subviews.lastObject;
     art.layer.cornerRadius = SGRRadiusHeaderCover;
     art.layer.cornerCurve = kCACornerCurveContinuous;
     art.clipsToBounds = YES;
-    UIScrollView *list = header.parentScrollView;
-    if (list) objc_setAssociatedObject(list, &kListBarKey, @(bar), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (list && ((SGRWeakView *)objc_getAssociatedObject(list, &kListSquareKey)).view != cover) {
-        SGRWeakView *box = [SGRWeakView new];
-        box.view = cover;
-        objc_setAssociatedObject(list, &kListSquareKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
     SGLog(@"redesign playlist: square cover %.0f, header %.0fpt taller", side, more);
 }
 
@@ -546,10 +582,14 @@ static BOOL squareMisfits(UIViewController<SGPlaylistHeaderHeights> *header) {
 // playlist, Liked Songs and a shared playlist alike (device, 2026-09-18). Its getters are plain ObjC --
 // playlistName and playlistDescription @, isOwnedBySelf B, formatListType @ (Spotify 9.1.78) -- and each is
 // checked before it is called, so a Spotify without one shows Spotify's text for it rather than crashing.
+static id headerControllerOf(UIViewController *headerVC) {
+    SEL sel = NSSelectorFromString(@"headerController");
+    return [headerVC respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(headerVC, sel) : nil;
+}
+
 static id viewModelOf(UIViewController *headerVC) {
-    SEL controllerSel = NSSelectorFromString(@"headerController"), modelSel = NSSelectorFromString(@"defaultHeaderViewModel");
-    if (![headerVC respondsToSelector:controllerSel]) return nil;
-    id controller = ((id (*)(id, SEL))objc_msgSend)(headerVC, controllerSel);
+    SEL modelSel = NSSelectorFromString(@"defaultHeaderViewModel");
+    id controller = headerControllerOf(headerVC);
     if (![controller respondsToSelector:modelSel]) return nil;
     return ((id (*)(id, SEL))objc_msgSend)(controller, modelSel);
 }
@@ -739,7 +779,8 @@ static SGRHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIViewControl
     else if (host.subviews.lastObject != info) [host bringSubviewToFront:info];
     for (UIView *sub in block.subviews) {
         // The cover and its disc ride here too (applyHero).
-        if (sub != info && ![sub isKindOfClass:SGRPlaylistHero.class] && ![sub isKindOfClass:SGRDiscView.class]) conceal(sub);
+        if (sub != info && ![sub isKindOfClass:SGRPlaylistHero.class] && ![sub isKindOfClass:SGRDiscView.class]
+            && ![sub isKindOfClass:SGRPlaylistShade.class]) conceal(sub);
     }
     // The page's width, centered on the screen: Spotify's block is 16pt narrower than the page (386 of 402).
     CGFloat x = -[block convertPoint:CGPointZero toView:headerRoot].x;
@@ -1447,7 +1488,8 @@ static void applyHeader(UIView *layout) {
 
     id model = viewModelOf(headerVC);
     BOOL artistPage = isCollectionArtist(headerRoot);
-    BOOL drawn = !cover && (artistPage || SGRPlaylistModelHasDrawnCover(model));
+    BOOL episodes = SGRPlaylistIsYourEpisodes(headerControllerOf(headerVC));
+    BOOL drawn = !cover && (artistPage || episodes || SGRPlaylistModelHasDrawnCover(model));
     UIScrollView *list = nil;
     CGFloat scrolled = 0, findBar = 0;
     if (drawn && artistPage) {
@@ -1488,7 +1530,7 @@ static void applyHeader(UIView *layout) {
     } else if (drawn) {
         // Spotify has no cover for these pages; one is drawn here (PlaylistLiked.x). An artist's photo still being
         // fetched lays the header out again when it is in, and the page waits for it as a playlist's does for its cover.
-        UIImage *art = artistPage ? SGRPlaylistArtistPhoto(headerRoot, layout) : SGRPlaylistDrawnCover(model, layout);
+        UIImage *art = artistPage ? SGRPlaylistArtistPhoto(headerRoot, layout) : episodes ? SGRYourEpisodesCover() : SGRPlaylistDrawnCover(model, layout);
         if (art) applyHero(layout, nil, art, plane, block, reach, stretch, scrolled, findBar);
         else if (!artistPage) SGRPlaylistShowPage(layout);
         UIView *hero = objc_getAssociatedObject(plane, &kHeroKey);

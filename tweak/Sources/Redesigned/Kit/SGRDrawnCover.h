@@ -1,5 +1,5 @@
-// Covers drawn here for the pages Spotify has none for: Liked Songs until its picture is in (Playlist/PlaylistLiked.x) and
-// Local Files, which is a playlist page on some accounts and an album's on others (Playlist/, Album/AlbumHeader.x).
+// Covers drawn here for the pages Spotify has none for: Liked Songs until its picture is in (Playlist/PlaylistLiked.x),
+// Your Episodes (Playlist/PlaylistHeader.x) and Local Files, which is a playlist page on some accounts and an album's on others (Playlist/, Album/AlbumHeader.x).
 //
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
@@ -14,3 +14,5 @@ UIImage *SGRCoverGlyph(NSString *name, NSString *symbol, UIColor *color, CGFloat
 UIImage *SGRGlyphCover(UIImage *glyph, void (^ground)(CGContextRef context));
 // Local Files' cover, kept once drawn; nil when its folder drew nothing.
 UIImage *SGRLocalFilesCover(void);
+// Your Episodes' cover, kept once drawn; nil when its bookmark drew nothing.
+UIImage *SGRYourEpisodesCover(void);

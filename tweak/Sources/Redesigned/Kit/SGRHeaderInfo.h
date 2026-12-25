@@ -42,6 +42,8 @@ UIControl *SGRHeaderDownloadControl(UIView *header);
 @property (nonatomic) BOOL leading;
 // With `leading`: the row of buttons is as wide as the text, Play taking what the others leave.
 @property (nonatomic) BOOL fillsRow;
+// The page never has a shuffle: the centered row keeps no place for one, so what it does have stands in the middle.
+@property (nonatomic) BOOL unshuffled;
 // There the page's bar shows the name while the lines are still under it, so each line goes as it reaches the middle of the
 // bar. Called as the page scrolls; nil brings every line back.
 - (void)fadeUnderBarOf:(UIView *)page;

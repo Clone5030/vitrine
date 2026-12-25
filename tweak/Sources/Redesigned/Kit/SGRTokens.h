@@ -32,6 +32,9 @@ CGFloat SGRSquareCoverSide(CGFloat width);
 CGFloat SGRSquareCoverTop(CGFloat width);
 // The side of Spotify's own square, 68pt down: a podcast's, and the room a drawn cover has when it goes across the page.
 CGFloat SGRSpotifyCoverSide(CGFloat width);
+// The shadow of a square cover drawn here (Liked Songs, Local Files, a podcast), as under an album's. The path is the
+// caller's to set, and a new one when the square's size changes.
+void SGRSquareCoverShadow(CALayer *layer);
 extern const NSTimeInterval SGRCrossfade;   // 0.35, a new image or field color fading in
 
 UIColor *SGRPrimary(void);      // white

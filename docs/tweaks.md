@@ -1511,6 +1511,7 @@ Redesigned:
                   Spotify 9.2.10 gives some accounts a Local Files on the album page's template instead (imports, a find row and
                   no cover): Album/AlbumHeader.x gives that one the same drawn cover (Kit/SGRDrawnCover.h),
                   and Album/AlbumLocalRows.m places its rows as a playlist's, the badges first on the second line.
+                  Your Episodes has no cover in Spotify's header either and gets a drawn one too, a bookmark.
                   Liked Songs has no cover in Spotify's header: its header is given the height a cover takes
                   (`-headerHeight` of its own header controller class) and Spotify's Liked Songs picture, downloaded once from
                   misc.scdn.co and cached, is drawn as a playlist's cover is. Liked Songs colors (the Library page,
@@ -1536,8 +1537,9 @@ Redesigned:
                   across, and lighter while shuffle is on or the item is added (`SGRKeepFlatCircle`). With Album and
                   playlist covers on Square the cover is 68pt in from each side, 304pt at most, with corners of 10
                   (`SGRSquareCoverSide`), and starts under the pinned buttons on a phone (`SGRSquareCoverTop`), for which
-                  Spotify's header is made taller. Where a large text size would put a playlist's Play behind the now playing
-                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). The cover fades over the first 90pt of the scroll on a playlist. This
+                  Spotify's header is made taller. A square cover the mod draws (Liked Songs, Local Files, Your Episodes) has the
+                  same shadow as the others, and the title stands 16pt under it. Where a large text size would put a playlist's Play behind the now playing
+                  bar, the text and the buttons stand that much higher on the picture (liftOverBar). A square cover scrolls away with the page on every one of these pages, album, playlist, Liked Songs, Local Files and podcast show alike, without shrinking or fading. This
                   multi-control row is derived from [Vitrine-Pixie](https://github.com/Glongq/Vitrine-Pixie);
                   each control fires Spotify's own action. Both pages use `SGRHeaderDownloadControl` in
                   `Kit/SGRHeaderInfo.m` to recognize the granular and plain button identifiers.
@@ -1555,7 +1557,8 @@ Redesigned:
                   48 cover: SGRSetRowPadding sets the room Encore's ListRow keeps above and below. The playing row's title and play indicator take the cover's colour in place of the
                   accent (SGRTintPlayingRow, the playlist page's rows too). With CD cover or Vinyl picked under Album and
                   playlist covers on Appearance the cover is the square one on albums, playlists, Liked Songs and Local Files, and a disc
-                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together: a bare silver CD, or a
+                  drawn by the mod (Kit/SGRDiscView.h) slides out once from behind it, the two centered together (editorial mix playlists follow the picker too: with Full width off they show the mix's picture
+                  cut square, like any playlist): a bare silver CD, or a
                   record with the cover on its label. The reflections and the label turn with the scroll, the light with the phone's tilt
                   too; with Reduce Motion the disc is there at once and still. Both scroll away with the title. On its side and in two
                   columns there is no disc. An animated cover covers square and disc alike; a record has an own picture on its label. A long press of the
@@ -1604,9 +1607,11 @@ Redesigned:
                   gives it no Play, Shuffle or Add to library button. The row of buttons under its title is, in
                   order, a gear that opens Spotify's settings page for the show, a Follow capsule that reads Follow
                   or Following (Spotify's own text), and a bell for new-episode notifications, drawn filled while
-                  they are on. Its cover is always the square the Library's Local Files has, whatever Appearance's Cover
-                  choice says, because podcast artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
-                  most (SGRSpotifyCoverSide), so on an iPad the title and Follow stay on the first screen. The page rests with
+                  they are on. Its cover, and an audiobook's, is always a square, whatever Appearance's cover
+                  picker says, because the artwork carries the name up to its edges. The square is 80pt in from each side and 287pt at
+                  most (SGRSpotifyCoverSide), 68pt down with the title 24pt under it, so the title and Follow stay on the first
+                  screen of an iPad, and it has an album's shadow. A pull makes it smaller to clear the find field. There is no disc
+                  beside it, nor on an episode's page or Your Episodes, which follow the picker otherwise. The page rests with
                   Spotify's find row hidden over it, and on an iPhone Duo open flat or closed with it in view (aboveHeader). A Duo turned
                   ends on the new rest if the page was at the old one (AlbumHeader.x, on Spotify's PCFFTabLayoutViewController). The line under
                   the title is put together from Spotify's labels, which it breaks over lines at the accessibility text

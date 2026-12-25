@@ -107,6 +107,8 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list);
 BOOL SGRPlaylistModelIsLiked(id model);
 BOOL SGRPlaylistModelHasDrawnCover(id model);
 UIImage *SGRPlaylistDrawnCover(id model, UIView *layout);
+// Whether the header's controller is Your Episodes', which is given SGRYourEpisodesCover (SGRDrawnCover.h).
+BOOL SGRPlaylistIsYourEpisodes(id controller);
 // The colors of Liked Songs' cover: 0, the default, is Spotify's picture; 1 to 5 are gradients of the mod's and 6 one
 // from the accent color, each drawn here with no download.
 #define SGRKeyLikedColors @"spotifyglass.redesign.liked.colors"

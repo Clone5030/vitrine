@@ -16,6 +16,12 @@ const CGFloat SGRTitlePadding = 18;
 CGFloat SGRSquareCoverSide(CGFloat width) { return MIN(width - 136, 304); }
 CGFloat SGRSquareCoverTop(CGFloat width) { return (width - SGRSquareCoverSide(width)) / 2 > 112 ? 68 : 114; }
 CGFloat SGRSpotifyCoverSide(CGFloat width) { return MIN(width - 160, 287); }
+void SGRSquareCoverShadow(CALayer *layer) {
+    layer.shadowColor = UIColor.blackColor.CGColor;
+    layer.shadowOpacity = 0.45;
+    layer.shadowRadius = 10;
+    layer.shadowOffset = CGSizeMake(0, 4);
+}
 const CGFloat SGRActionHeight = 48;
 const CGFloat SGRActionSpacing = 12;
 const CGFloat SGRGlassSpacing = 16;

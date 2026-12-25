@@ -52,3 +52,19 @@ UIImage *SGRLocalFilesCover(void) {
     if (!art && tries == 1) SGLog(@"redesign playlist: the Local Files folder drew nothing");
     return art;
 }
+
+// A green bookmark, Spotify's mark for a saved episode, on a dark green.
+UIImage *SGRYourEpisodesCover(void) {
+    static UIImage *art;
+    static NSUInteger tries;
+    if (art || tries >= 5) return art;
+    tries++;
+    UIColor *green = [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1];
+    UIImage *bookmark = SGRCoverGlyph(@"bookmarkActive", @"bookmark.fill", green, 66.0 / 192);
+    if (bookmark) art = SGRGlyphCover(bookmark, ^(CGContextRef context) {
+        CGContextSetFillColorWithColor(context, [UIColor colorWithRed:0x05 / 255.0 green:0x3B / 255.0 blue:0x2C / 255.0 alpha:1].CGColor);
+        CGContextFillRect(context, CGRectMake(0, 0, SGRGlyphCoverSide, SGRGlyphCoverSide));
+    });
+    if (!art && tries == 1) SGLog(@"redesign playlist: the Your Episodes bookmark drew nothing");
+    return art;
+}
