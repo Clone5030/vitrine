@@ -1592,7 +1592,16 @@ static void glassAlbumToolbar(UIView *page) {
     // constraints put the frame back at every pass.
     UIView *row = SGRFindByIdentifier(page, @"CreativeWorkPlatform.Components.UI.FindRow", &kRowKey);
     if (!row) return;
-    SGRGlassFlatBox(SGRFindByIdentifier(row, @"Components.Header.UI.Toolbar.SearchField", &kRowFieldKey), &kRowGlassKey, NO);
+    UIView *field = SGRFindByIdentifier(row, @"Components.Header.UI.Toolbar.SearchField", &kRowFieldKey);
+    // SGRGlassFlatBox is a box's glass below iOS 26 only. From 26 on it is the system's, as in a playlist's (PlaylistHeader.x).
+    CGSize size = field.bounds.size;
+    if (SGBelowiOS26()) {
+        SGRGlassFlatBox(field, &kRowGlassKey, NO);
+    } else if (size.width >= 1 && size.height >= 1) {
+        if (field.backgroundColor != UIColor.clearColor) field.backgroundColor = UIColor.clearColor;
+        if (field.layer.cornerRadius != size.height / 2) field.layer.cornerRadius = size.height / 2;
+        SGRGlassCapsuleInside(field, &kRowGlassKey, size, NO);
+    }
     static const CGFloat kRowGap = 8;
     clearOfMore(page, row, kRowGap);
     if (!back || back.hidden) return;
