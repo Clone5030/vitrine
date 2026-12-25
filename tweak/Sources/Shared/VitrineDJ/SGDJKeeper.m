@@ -45,6 +45,9 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     BOOL _replacing;           // _added comes in the place of the session's songs to come
     NSSet<NSString *> *_stay;  // addresses, of the only ones of the session's songs to come that stay
     void (^_addedDone)(BOOL);
+    NSString *_brings, *_over;   // the address of a song that is to play again, and the uid of the one that plays until then
+    NSArray<id<SGDJQueued>> *_brought;   // both, as they go in the queue
+    void (^_broughtDone)(NSString *);
     NSUInteger _tries;
     BOOL _asking, _again, _due;
     NSUInteger _changes;
@@ -96,6 +99,7 @@ static NSSet<NSString *> *keys(NSArray<id<SGDJQueued>> *songs) {
     if (_lastAccount && ![_lastAccount isEqualToString:account]) _last = nil;
     _edited = NO;
     [self addEnds:NO];
+    [self bringEnds:nil];
     return YES;
 }
 
@@ -283,7 +287,11 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
 
 // A second later, kTries times. After that the next change of the player's state starts over.
 - (void)retry {
-    if (!_tries) { [self addEnds:NO]; return; }
+    if (!_tries) {
+        [self addEnds:NO];
+        [self bringEnds:nil];
+        return;
+    }
     if (_due) return;
     _tries--;
     _due = YES;
@@ -299,6 +307,14 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     _stay = nil;
     _addedDone = nil;
     if (done) done(added);
+}
+
+- (void)bringEnds:(NSString *)uid {
+    void (^done)(NSString *) = _broughtDone;
+    _brings = _over = nil;
+    _brought = nil;
+    _broughtDone = nil;
+    if (done) done(uid);
 }
 
 // Spotify refuses when the queue changed since it was read.
@@ -329,6 +345,7 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         _waiting = nil;
         _edited = NO;
         [self addEnds:NO];
+        [self bringEnds:nil];
         [self changed];
         _new = YES;
         [_player after:kNew do:^{
@@ -479,7 +496,8 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
         for (NSArray *song in _songs) [all addObject:song[1]];
         _waiting = started ? all : SGDJWaiting(whole, _mark, now.played);
     }
-    if (_settled && !_added) return;
+    if (_brings && ![now.current.UID isEqualToString:_over]) [self bringEnds:nil];
+    if (_settled && !_added && !_brings) return;
     if (_added && _replacing) {
         NSSet<NSString *> *new = [NSSet setWithArray:[_added valueForKey:@"UID"]];   // there already when the queue is read again after the write
         [whole filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id<SGDJQueued> song, NSDictionary *bindings) {
@@ -488,20 +506,35 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     }
     if (_stay) {
         BOOL (^goes)(id<SGDJQueued>) = ^BOOL(id<SGDJQueued> song) { return [song.UID hasPrefix:now.context] && ![self->_stay containsObject:address(song)]; };
-        if (goes(now.current)) { [self addEnds:NO]; return; }
+        if (goes(now.current)) {
+            [self addEnds:NO];
+            if (_brings) [self look];
+            return;
+        }
         [whole filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id<SGDJQueued> song, NSDictionary *bindings) { return !goes(song); }]];
+    }
+
+    if (_brings) {
+        NSString *(^uid)(NSString *) = ^(NSString *start) { return [start stringByAppendingString:NSUUID.UUID.UUIDString]; };
+        NSString *ours = [now.context stringByAppendingString:@":"];
+        if (!_brought) _brought = @[[_player song:_brings uid:uid(ours)], [_player song:address(now.current) uid:uid([_over hasPrefix:_mark] ? ours : kPut)]];
+        NSSet<NSString *> *there = keys(whole);   // when the queue is read again after the write
+        NSUInteger at = 0;
+        for (id<SGDJQueued> song in _brought) if (![there containsObject:key(address(song), song.UID)]) [whole insertObject:song atIndex:at++];
     }
 
     NSArray *sorted = SGDJQueue(whole, _added, _mark, now.context, _waiting, now.played);
     void (^settle)(void) = ^{
         self->_settled = YES;
         [self addEnds:YES];
+        [self bringEnds:self->_brought.firstObject.UID];
     };
     if ([sorted isEqualToArray:next]) { settle(); return; }
     void (^done)(BOOL) = _addedDone;
+    void (^broughtDone)(NSString *) = _broughtDone;
     [self write:sorted in:now then:^(BOOL written) {
         if (![now.context isEqualToString:self->_context]) return;
-        if (written && self->_addedDone != done) [self look];   // asked for meanwhile, and not in what was written
+        if (written && (self->_addedDone != done || self->_broughtDone != broughtDone)) [self look];   // asked for meanwhile, and not in what was written
         else if (written) settle();
         else [self retry];
     }];
@@ -646,6 +679,16 @@ static BOOL arrived(NSArray *song, NSCountedSet<NSString *> *queued) {
     _stay = songs;
     _replacing = NO;
     _addedDone = done;
+    _tries = kTries;
+    [self look];
+}
+
+- (void)bringBack:(NSString *)song over:(NSString *)uid in:(NSString *)context done:(void (^)(NSString *))done {
+    if (!_account || ![self owns:context] || ![context isEqualToString:_context]) { done(nil); return; }
+    [self bringEnds:nil];
+    _brings = song;
+    _over = uid;
+    _broughtDone = done;
     _tries = kTries;
     [self look];
 }

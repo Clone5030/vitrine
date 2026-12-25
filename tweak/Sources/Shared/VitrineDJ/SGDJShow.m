@@ -111,6 +111,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     NSUInteger _waits;            // the last wait for a song to be kept
     double _jump;                 // where the song is to start, 0 at its beginning or once it did
     BOOL _jumps;                  // _talk is only the silence of a jump
+    BOOL _returns;                // the song was refused, and that was undone: it goes on where it was left
     BOOL _stays;                  // what comes after it can be in the queue still
     BOOL _taking;                 // what comes after the last set is being taken out of the queue
     double _leftOut;              // the seconds of the song's intro that were passed over
@@ -331,7 +332,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
 #pragma mark - A search
 
 - (void)left:(NSString *)song at:(double)position {
-    if (_unheard || _now.refused) return;
+    if (_unheard || _now.refused || _now.undone) return;
     NSArray<NSString *> *songs = _set.songs;
     BOOL back = [songs containsObject:_now.song] && [songs indexOfObject:_now.song] < [songs indexOfObject:song];
     if (back || _ends || !_now.mine || _set.asked || position >= SGDJQuick || ![songs containsObject:song]) { [_quick removeAllObjects]; return; }
@@ -581,8 +582,9 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         if ([now.context isEqualToString:before.context]) [self left:before.song at:position];
         if ([_set.songs containsObject:before.song]) {
             if (SGPlayCounts(position, before.duration)) [_skipped removeObject:before.song];
-            else if (!_unheard) [_skipped addObject:before.song];
+            else if (!_unheard && !now.undone) [_skipped addObject:before.song];
         }
+        if (now.undone) [_skipped removeObject:now.song];
     }
     // The listener chose another song while the DJ was to take over from Autoplay's first one.
     if (!now.mine && _start.over && ![now.song isEqualToString:_start.over]) {
@@ -611,7 +613,9 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
         _set = _due = nil;
     }
     if (!changed && !_talk && !_lead && now.position < _leftOut - kLate) _leftOut = 0;   // the listener went back to its intro
-    if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
+    if (changed) _returns = now.undone;
+    if (changed && now.undone) _jump = now.from >= kShortJump ? now.from : 0;
+    else if (changed && now.mine && _studio.startsLate) _jump = [self startOf:now.song];
     [self keeps];
     [self speak];
     if (changed && _ends && _stays) [self end:YES];   // Spotify refused before, or it was not known which set plays
@@ -720,10 +724,10 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (!_jump || _talk || _lead || !_now.plays || _now.paused) return;
     double to = _jump;
     _jump = 0;
-    if (!_studio.startsLate) return;
+    if (!_studio.startsLate && !_returns) return;
     NSString *why = _studio.taken;
     if (why || _now.position > kAtStart) {
-        [_studio log:[@"a long intro is played, " stringByAppendingString:why ?: @"as the song began a while ago"]];
+        [_studio log:[_returns ? @"a song that is back plays from its start, " : @"a long intro is played, " stringByAppendingString:why ?: @"as the song began a while ago"]];
         return;
     }
     SGDJClip *silence = [self silence:kSilence];
@@ -818,7 +822,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     if (!_talk) return;
     if (_now.position < _leftOut - kLate) _leftOut = 0;   // it was not moved
     [_studio say:nil alone:NO];
-    if (_jumps) [_studio log:[NSString stringWithFormat:@"a song starts near the singing, at %.1f s%@", _now.position, outcome ? [@", " stringByAppendingString:outcome] : @""]];
+    if (_jumps) [_studio log:[NSString stringWithFormat:@"%@, at %.1f s%@", _returns ? @"a song goes on where it was left" : @"a song starts near the singing", _now.position, outcome ? [@", " stringByAppendingString:outcome] : @""]];
     else if (outcome) [_studio log:[NSString stringWithFormat:@"the introduction ends after %.1f s, %@", _studio.said, outcome]];
     else if (_talk.alone) [_studio log:[NSString stringWithFormat:@"the song starts at %.1f s after the introduction", _now.position]];
     _talk = nil;

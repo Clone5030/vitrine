@@ -55,6 +55,8 @@ NSData *SGDJResampled(NSData *samples, double from, double to);
 @property (nonatomic) BOOL queued;                // the song is not one of the session's: the listener queued it
 @property (nonatomic) BOOL plays, paused;         // a paused song plays too
 @property (nonatomic) BOOL refused;               // the X was tapped on the song before: that it was left is no skip
+@property (nonatomic) BOOL undone;                // and then the X was taken back: this is that song again, and that the one between was left is no skip either
+@property (nonatomic) double from;                // where the listener had left it, in seconds
 @property (nonatomic) BOOL loads;                 // it is to play and has no sound yet, or no more
 @property (nonatomic) double position, duration;  // seconds
 @property (nonatomic) double reported;            // when the player reported the position

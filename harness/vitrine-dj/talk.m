@@ -270,9 +270,11 @@ static BOOL sOver;                              // with the session at its end
 static int sTold;                               // how often the listener was told
 static double loadsAt(double at) { return sStuck ? INFINITY : at; }
 static BOOL sRefuses;   // each song is left with the X
+static double sUndone = -1;   // where the song that begins was left, when the X on it was taken back
 static SGDJNow *nowPlaying(void) {
     SGDJNow *now = [SGDJNow new];
     now.refused = sRefuses;
+    now.undone = sUndone >= 0; now.from = sUndone;
     now.song = sSong; now.context = sContext; now.mine = [sContext hasPrefix:@"dj"];
     now.queued = sByHand; now.plays = sPlays; now.paused = sPlays && sPaused; now.position = sPosition; now.duration = 200; now.reported = sReported;
     now.loads = sLoading = sPlays && !sPaused && sNow < sLoads;
@@ -833,6 +835,23 @@ static void checkSearch(void) {
 
     started(); sRefuses = YES; skips(4, 3); sRefuses = NO;
     CHECK(!sShow.searching && sPlayed == 1, "four songs refused with the X are none, and the set goes on");
+    for (int from = 3; from <= 42; from += 39) {
+        started(); skips(2, 3);   // two quick skips, one short of a search
+        song = sSong; plays(song, from); live(1);
+        sRefuses = YES; skip(); sRefuses = NO; live(2);
+        NSString *next = sSong;
+        [sQueue insertObject:next atIndex:0]; [sQueue insertObject:song atIndex:0];
+        sUndone = from; skip(); sUndone = -1; live(3);
+        CHECK(!sShow.searching && sPlayed == 1 && [sSong isEqualToString:song], "a refused song that is brought back makes no search of the song between");
+        CHECK([[sShow valueForKey:@"_quick"] count] == 2, "nor is it forgotten what was skipped before");
+        CHECK(![[sShow valueForKey:@"_skipped"] containsObject:next] && ![[sShow valueForKey:@"_skipped"] containsObject:song], "neither of the two counts as skipped");
+        CHECK(from < 5 ? sPosition < 4 : sPosition > 42 && sPosition < 46, "left at %d s it goes on at %.1f s", from, sPosition);
+        CHECK(sShow.playing && [sQueue.firstObject isEqualToString:next], "and its set goes on with the next song");
+    }
+    started(); sNear = NO; sUndone = 42; plays(sQueue[0], 0); sUndone = -1; live(3); sNear = YES;
+    CHECK(sPosition > 42, "it goes on where it was left with late starts off too");
+    started(); sWhy = @"Karaoke is on"; sUndone = 42; plays(sQueue[0], 0); sUndone = -1; live(3); sWhy = nil;
+    CHECK(sPosition < 4, "and plays from its start when it cannot be silent for a moment");
     started(); skips(2, 12); skips(1, 3);
     CHECK(!sShow.searching, "three skips in half a minute are none");
     started(); live(16); skips(3, 16);

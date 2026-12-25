@@ -60,4 +60,7 @@
 // Of the session's songs to come only these addresses stay in the queue. Answers once: whether the others are out. They stay when one of them plays
 // by then.
 - (void)leave:(NSSet<NSString *> *)songs in:(NSString *)context done:(void (^)(BOOL out))done;
+// Makes `song` the next one, and behind it comes the song that plays, the one with `uid`, once more: after a skip the queue goes on as it does now.
+// Answers once: the uid that `song` has there, or nil when another song plays by then or Spotify refuses.
+- (void)bringBack:(NSString *)song over:(NSString *)uid in:(NSString *)context done:(void (^)(NSString *uid))done;
 @end

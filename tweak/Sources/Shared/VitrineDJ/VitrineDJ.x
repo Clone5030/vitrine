@@ -34,6 +34,7 @@
 #import "SGDJMatches.h"
 #import "SGDJMessages.h"
 #import "SGDJMoment.h"
+#import "SGDJRefusal.h"
 #import "SGDJRequest.h"
 #import "SGDJLearning.h"
 #import "SGDJLines.h"
@@ -1841,9 +1842,10 @@ static void grow(NSString *song, NSString *title, SGDJCause cause) {
 }
 
 static NSString *sRefused;   // the song the X was tapped on, until it is left: that is no skip as well
+static SGDJRefusal *sRefusal;   // the same, until that is undone
 static NSMutableSet<NSString *> *sPassed;   // the uids of the session's songs that were left
 static BOOL sameContext(SPTPlayerState *left, SPTPlayerState *now) { return [SGURIString(left.contextURI) isEqualToString:SGURIString(now.contextURI)]; }
-static BOOL goesBack(SPTPlayerState *left, SPTPlayerState *now) { return now.track.UID && sameContext(left, now) && [sPassed containsObject:now.track.UID]; }
+static BOOL goesBack(SPTPlayerState *left, SPTPlayerState *now) { return now.track.UID && sameContext(left, now) && ([sPassed containsObject:now.track.UID] || [sRefusal isBack:now.track.UID]); }
 
 // The player went on from one song to another, whoever chose them.
 static void learn(SPTPlayerState *left, double position, double heardOf, SPTPlayerState *now) {
@@ -1979,7 +1981,7 @@ BOOL SGVitrineDJCanRefuse(void) { return canRefuse(SGPlayerState()); }
 void SGVitrineDJRefuse(void) {
     SPTPlayerState *state = SGPlayerState();
     NSString *song = SGURIString(state.track.URI), *account = SGDJAccount();
-    if (!canRefuse(state) || [song isEqualToString:sRefused]) return;   // a second tap came before the next song
+    if (!canRefuse(state) || ([song isEqualToString:sRefused] && !sRefusal.undone)) return;   // a second tap came before the next song
     SGPlayFeedback(SGFeedbackSkip);
     BOOL teaches = SGDJLearnsNow();
     SGDJSave *save = [SGDJSave new];
@@ -1987,14 +1989,17 @@ void SGVitrineDJRefuse(void) {
     save.songs = @[song];
     saved(save);
     sRefused = song;
+    SGDJRefusal *refusal = sRefusal = [[SGDJRefusal alloc] initWithSong:song position:state.position];
     [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
-    if (!teaches) return;
-    NSString *title = SGL(@"Not picked again"), *undo = SGL(@"Tap to undo");
+    NSString *title = teaches ? SGL(@"Not picked again") : [NSString stringWithFormat:SGL(@"Skipped %@"), state.track.trackTitle], *undo = SGL(@"Tap to undo");
     [SGAlbumQueueNotice showTitle:title detail:undo label:[NSString stringWithFormat:@"%@, %@", title, undo] symbol:@"arrow.uturn.backward" action:^{
-        inTurn(^{
+        if (teaches) inTurn(^{
             if ([SGDJAccount() isEqualToString:account]) SGDJTakeBack(song, ^{ [sShow look]; });
             nextSave();
         });
+        [refusal undo:SGDJQueueKeeper() skip:^(NSString *uid) {
+            if ([SGPlayerState().track.UID isEqualToString:uid]) [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
+        }];
     }];
 }
 
@@ -2092,6 +2097,8 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
     SGDJNow *now = nowOf(state);
     BOOL left = ![SGURIString(on.track.URI) ?: song isEqualToString:song];
     now.refused = left && [SGURIString(on.track.URI) isEqualToString:sRefused];
+    now.undone = left && [sRefusal isBack:state.track.UID];
+    now.from = sRefusal.position;
     [sShow now:now left:position];
     prepare(state);
     // A set of before Spotify was closed, and songs of the listener's own, were not looked up.
@@ -2100,6 +2107,8 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
         if (sPlaying && before && !now.refused) judge(before, position, state);
         learn(on, position, heard, state);
         sRefused = nil;
+        if (now.undone) sRefusal = nil;
+        [sRefusal left:SGURIString(on.track.URI) for:state.track.UID in:now.context];
     }
 }
 
