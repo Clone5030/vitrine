@@ -510,7 +510,9 @@ static void ensureRouteObserver(void) {
 }
 
 // Spotify's new Connect glyph: its color kept on the view so SGRKeyPlayerLitDevice can toggle at once and
-// connectTargetSymbol picks a remote device glyph, and a clear image of the same size in its place so nothing moves.
+// connectTargetSymbol picks a remote device glyph, and a clear image of the same size and alignment insets in its place so
+// nothing moves. A button sets its own image back on each layout pass, and with other insets the swap asks for one more
+// pass every time, without end (issue #658).
 static BOOL takeConnectImage(UIImageView *drawn) {
     UIImage *image = drawn.image;
     UIImage *clear = objc_getAssociatedObject(drawn, &kClearKey);
@@ -521,10 +523,12 @@ static BOOL takeConnectImage(UIImageView *drawn) {
     objc_setAssociatedObject(drawn, &kConnectLitKey, @(lit), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(drawn, &kConnectInkKey, ink, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     applyConnectSymbol(drawn, glyph, lit, ink, NO, YES);
-    if (!clear || !CGSizeEqualToSize(clear.size, image.size) || clear.scale != image.scale) {
+    if (!clear || !CGSizeEqualToSize(clear.size, image.size) || clear.scale != image.scale
+        || !UIEdgeInsetsEqualToEdgeInsets(clear.alignmentRectInsets, image.alignmentRectInsets)) {
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
         format.scale = image.scale;
         clear = [[[UIGraphicsImageRenderer alloc] initWithSize:image.size format:format] imageWithActions:^(UIGraphicsImageRendererContext *context) {}];
+        clear = [clear imageWithAlignmentRectInsets:image.alignmentRectInsets];
         objc_setAssociatedObject(drawn, &kClearKey, clear, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     drawn.image = clear;
@@ -605,15 +609,6 @@ static UIView *connectGlyphIn(UIView *holder) {
         return [view isKindOfClass:UIImageView.class] && ![view isKindOfClass:SGRGlyphView.class] &&
                view.bounds.size.width > 0 && view.bounds.size.width <= kGlyphMaxWidth;
     });
-}
-
-void SGRPlayerAppleMiniConnectIn(UIView *bar) {
-    if (!bar || !SGBelowiOS26() || !SGUseLegacyGlass() || SGRPlayerSpotifyIcons()) return;
-    static char kMiniConnectKey;
-    UIView *connect = SGRFindByIdentifier(bar, @"Components.ConnectButtonOutputSwitcher", &kMiniConnectKey);
-    if (!connect) return;
-    UIImageView *image = (UIImageView *)connectGlyphIn(connect);
-    if ([image isKindOfClass:UIImageView.class]) standInForConnect(image, nil);
 }
 
 // Connect is Spotify's control as wide as the device's name, with the glyph near its leading edge. With the

@@ -98,8 +98,8 @@ static void updateNative(UIButton *button) {
     }
     if (button.isContextMenuInteractionEnabled) button.contextMenuInteractionEnabled = NO;
     if (overlay.superview != button) [button addSubview:overlay];
-    else [button bringSubviewToFront:overlay];
-    overlay.frame = button.bounds;
+    else if (button.subviews.lastObject != overlay) [button bringSubviewToFront:overlay];
+    if (!CGRectEqualToRect(overlay.frame, button.bounds)) overlay.frame = button.bounds;
     button.isAccessibilityElement = NO;
     overlay.accessibilityLabel = button.accessibilityLabel ?: @"Menu";
     overlay.accessibilityValue = button.accessibilityValue;

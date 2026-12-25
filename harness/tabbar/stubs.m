@@ -90,7 +90,6 @@ BOOL SGPlayerIsOpen(void) { return NO; }
 @end
 BOOL SGRIsSearchTab(UIView *source) { return NO; }
 void SGRChatComposerFollowTabBar(void) {}
-void SGRPlayerAppleMiniConnectIn(UIView *bar) {}
 void SGRSetSheetPaintRoot(UIView *root) {}
 void SGRHoldClear(UIView *view) {}
 BOOL SGRSetTemporaryAlphaGuard(UIView *view, BOOL (^guard)(void)) { return NO; }

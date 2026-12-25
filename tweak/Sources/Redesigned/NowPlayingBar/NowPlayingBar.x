@@ -1903,7 +1903,6 @@ static void styleNowPlayingBar(UIViewController *container) {
     // frame stands for it, as before, since that box is padded.
     sg_trackFrame = card || strip ? trackFrame(bar, card, strip, stripFrame, container.view, &stripAbove) : CGRectNull;
     placeInline(container);
-    SGRPlayerAppleMiniConnectIn(bar);
 
     if (compact) {
         // Flush any constraint changes from setEdges / tuckExtras so card, artwork, text and buttons have settled frames.
