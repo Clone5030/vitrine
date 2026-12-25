@@ -144,6 +144,13 @@ static void placeMarks(UISlider *slider) {
     placeMarks((UISlider *)self);
 }
 
+// A held bar is thicker. UIKit lays its track out after the bar's own pass, and the next pass is a pixel of the song away
+// (Shared/Player/ProgressBarSteps.x).
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    dispatch_async(dispatch_get_main_queue(), ^{ placeMarks((UISlider *)self); });
+}
+
 - (void)didMoveToWindow {
     %orig;
     if (!((UIView *)self).window) return;

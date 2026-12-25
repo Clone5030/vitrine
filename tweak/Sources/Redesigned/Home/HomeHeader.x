@@ -22,6 +22,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/StockTabs.h"
+#import "Shared/Player/PlayerEvents.h"
 #import "Home.h"
 
 static char kTitleKey, kPillGlassKey, kPillDimKey, kGlassKey, kButtonsKey, kConnectKey, kTintKey, kWatchKey;
@@ -312,10 +313,22 @@ static SGRHomePillButtons *buttonsIn(UIView *header) {
     return buttons;
 }
 
+static void repaintFridayRing(void);
+
+// The pill's glass holder, which tells the Friday ring that Home is back in front.
+@interface SGRHomePillHolder : UIView
+@end
+@implementation SGRHomePillHolder
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) repaintFridayRing();
+}
+@end
+
 static UIView *glassIn(UIView *header) {
     UIView *glass = objc_getAssociatedObject(header, &kGlassKey);
     if (!glass) {
-        glass = [UIView new];
+        glass = [SGRHomePillHolder new];
         glass.userInteractionEnabled = NO;
         objc_setAssociatedObject(header, &kGlassKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -349,11 +362,14 @@ static void place(UIView *view, CGRect frame) {
 // New Music Friday: the Friday ring requires a confirmed NMF banner or Home card, not merely a colored Music chip.
 // A layer of the pill's glass holder, cut to a capsule's outline. It goes and comes back with the
 // pill's material as the title row scrolls away (riseGlass). Legacy follows feed evidence across midnight;
-// native keeps the weekday gate. Reduce Motion stops the turn. A turn of 6 s needs no more
-// than 30 frames a second.
+// native keeps the weekday gate. It turns once as a greeting (greetWithRing) and rests after that: a frame that turns
+// it while a song plays also moves the progress line at the bottom of the screen, and the system then draws all between
+// the two again, so a ring that never stopped was most of what Home cost to draw.
 static char kFridayKey;
 static const CGFloat kFridayRing = 1.5;
-static const CFTimeInterval kFridayTurn = 6;
+static const CFTimeInterval kFridayTurn = 3, kFridayTurnDelay = 0.4;
+static const NSTimeInterval kFridayAway = 30 * 60;   // out of the app this long, the ring greets again
+static BOOL sg_fridayTurnDue = YES;
 
 static BOOL sg_glassShown = YES;
 static UIColor *sg_pageTint;
@@ -407,23 +423,26 @@ static BOOL refreshFridayAccentDay(void) {
     return day != nil;
 }
 
-// The ring's turn, on only while it can be seen: a ring faded out with the material keeps no endless animation going
-// under a page scrolled down, nor under Reduce Motion or in Low Power Mode, where it stands still.
-static void turnRing(CALayer *ring, BOOL on) {
+static void stopRing(CALayer *ring) {
+    [ring.sublayers.firstObject removeAnimationForKey:@"turn"];
+}
+
+// One turn as Home first shows in a launch, and again after kFridayAway in the background. A turn that comes due with the
+// title row scrolled away, under Reduce Motion or in Low Power Mode is let go. It waits for Home while another tab or the
+// player, which leaves Home in the window under it, is in front.
+static void greetWithRing(CALayer *ring, UIView *holder) {
+    if (!sg_fridayTurnDue || !holder.window || SGPlayerIsOpen()
+        || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
+    sg_fridayTurnDue = NO;
+    if (ring.opacity <= 0.01f || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) return;
     CALayer *colors = ring.sublayers.firstObject;
-    if (!colors) return;
-    if (!on || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
-        [colors removeAnimationForKey:@"turn"];
-        return;
-    }
-    if ([colors animationForKey:@"turn"]) return;
     CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
     turn.fromValue = @0;
     turn.toValue = @(2 * M_PI);
     turn.duration = kFridayTurn;
-    turn.repeatCount = HUGE_VALF;
-    turn.removedOnCompletion = NO;
-    turn.preferredFrameRateRange = CAFrameRateRangeMake(10, 30, 30);
+    turn.beginTime = [colors convertTime:CACurrentMediaTime() fromLayer:nil] + kFridayTurnDelay;
+    turn.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.3 :0 :0.2 :1];
+    turn.preferredFrameRateRange = CAFrameRateRangeMake(15, 30, 30);
     [colors addAnimation:turn forKey:@"turn"];
 }
 
@@ -448,7 +467,7 @@ static void layoutFriday(UIView *holder, CGSize size) {
     CALayer *ring = objc_getAssociatedObject(holder, &kFridayKey);
     BOOL friday = showFridayRing() && size.width > 1;
     if (!friday) {
-        [ring.sublayers.firstObject removeAnimationForKey:@"turn"];
+        stopRing(ring);
         ring.hidden = YES;
         return;
     }
@@ -520,7 +539,7 @@ static void layoutFriday(UIView *holder, CGSize size) {
         outline.path = [UIBezierPath bezierPathWithRoundedRect:line cornerRadius:line.size.height / 2].CGPath;
         [CATransaction commit];
     }
-    turnRing(ring, ring.opacity > 0.01f);
+    greetWithRing(ring, holder);
 }
 
 static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
@@ -643,6 +662,18 @@ static BOOL musicFilterSelected(void) {
 static void repaintFridayRing(void) {
     UIView *glass = sg_header ? objc_getAssociatedObject(sg_header, &kGlassKey) : nil;
     if (glass && glass.bounds.size.width > 1) layoutFriday(glass, glass.bounds.size);
+}
+
+static void watchFridayAway(void) {
+    static NSDate *left;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) { left = NSDate.date; }];
+    [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (left && -left.timeIntervalSinceNow >= kFridayAway) sg_fridayTurnDue = YES;
+        left = nil;
+        repaintFridayRing();
+    }];
+    [center addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) { repaintFridayRing(); }];
 }
 
 // The cover sampling path is already asynchronous and cached. Prioritize the
@@ -1096,7 +1127,7 @@ static void followScroll(UIScrollView *scroll) {
     CALayer *ring = objc_getAssociatedObject(glass, &kFridayKey);
     if (ring && !ring.hidden && !showFridayRingWhileScrolling()) {
         ring.hidden = YES;
-        turnRing(ring, NO);
+        stopRing(ring);
     }
     if (ring && !ring.hidden) {
         // Same exact scroll alpha as the Home title and the filter/avatar
@@ -1108,7 +1139,7 @@ static void followScroll(UIScrollView *scroll) {
             ring.opacity = alpha;
             [CATransaction commit];
         }
-        turnRing(ring, alpha > 0.01f);
+        if (alpha <= 0.01f) stopRing(ring);
     }
     rise(buttons, up, alpha);
     if (!menuOpen && [sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
@@ -1676,6 +1707,7 @@ static void feedLaidOut(UIViewController *page) {
     %init;
     if (objc_getClass("_TtC16Home_EvoPageImpl39HomeIAEvoLoadableResourceViewController")) %init(HomeIA);
     if (objc_getClass("_TtC11RiveRuntime13RiveViewModel")) %init(HomeMovingChips);
+    if (SGRHomeLook()) watchFridayAway();
     sg_followsPlayer = SGRHomeLook() && SGHidden(SGRKeyHomePlayingColour);
     if (sg_followsPlayer) {
         [NSNotificationCenter.defaultCenter addObserverForName:SGRPlayingColourDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {

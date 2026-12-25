@@ -734,6 +734,8 @@ Shared:
                   What is left out moves the position with no report, so SpeedPitch.x's own clock runs at 1x too while it
                   is on, reports go to the mod's observers again (SGReportPlayerStateAgain) and the lock screen is sent its
                   elapsed time once it is 2 s behind. Tested on the Mac against harness/trim-silence/.
+                  Spotify's progress bar, in the now playing bar and the player, is drawn again only once the song has moved it a
+                  pixel, or a second, in place of 20 times a second (ProgressBarSteps.x).
                   Rewind after a pause (EpisodeStep.m, spotifyglass.episodeStep, on until switched off; its row is under Trim
                   silence): an episode (audiobook chapters too) starts 5 s earlier after 5 minutes, 10 s after an hour and
                   15 s after six. The last episode that stopped, its second and the time are stored
@@ -1442,7 +1444,8 @@ Redesigned:
                   continuous corners on the covers, and, under the Home look switch (the Home page's first row; off, none of
                   its hooks install and Home is as before it): at the trailing edge a glass pill of the filter (a menu that
                   drives Spotify's own chips, with the device picker and the top shelf's Show all) and the avatar, on a Friday
-                  a thin ring of pinks and purples turning round that pill (at 30 frames a second, still under Reduce Motion,
+                  a thin ring of pinks and purples round that pill (one turn of 3 s as Home first shows in a launch or after half an
+                  hour out of the app, then at rest; no turn under Reduce Motion or in Low Power Mode;
                   going and coming back with the pill as the title row scrolls), Top picks
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading

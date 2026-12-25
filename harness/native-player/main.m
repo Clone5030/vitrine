@@ -5,6 +5,8 @@
 //     scrub   a mock of the progress bar's slider tracked in code (issue #172): the player list's pan off
 //             while it tracks, back at its end, at a cancel and when the slider leaves the window, a pan
 //             that was off already left off, and a sideways list between them left alone
+//     steps   the same bar given the song's position 20 times a second (Shared/Player/ProgressBarSteps.x): it moves
+//             once a pixel, once a second in a long episode, and at once for a seek, a new song and a finger
 //     cover   Spotify's layout for a track with lyrics, a smaller cover over the preview (issue #77):
 //             untouched with Lyrics preview shown, the cover a centered square of its room with it hidden,
 //             and a small cover and a tilt view outside the cover cell untouched
@@ -43,12 +45,15 @@
 - (CGSize)sizeThatFits:(CGSize)size { return CGSizeMake(size.width, 64); }
 @end
 
+static BOOL sg_tracking;
+
 // The progress bar's slider, tracking without a touch so it can be scrubbed in code.
 @interface _TtCO17NowPlaying_ECMKit11ProgressBar6Slider : UISlider @end
 @implementation _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event { return YES; }
 - (void)endTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {}
 - (void)cancelTrackingWithEvent:(UIEvent *)event {}
+- (BOOL)isTracking { return sg_tracking; }
 @end
 
 #pragma mark - checks
@@ -96,6 +101,41 @@ static void runScrubChecks(UIWindow *window) {
     [slider endTrackingWithTouch:none withEvent:nil];
     check(@"scrub, a pan off already left off", !pan.enabled, nil);
     [list removeFromSuperview];
+}
+
+// How often the bar moves in 10 s of a song told 20 times a second.
+static NSUInteger moves(UISlider *bar, float from) {
+    NSUInteger count = 0;
+    for (int i = 1; i <= 200; i++) {
+        float before = bar.value;
+        bar.value = from + i * 0.05f;
+        if (bar.value != before) count++;
+    }
+    return count;
+}
+
+static void runStepChecks(UIWindow *window) {
+    UISlider *bar = [[_TtCO17NowPlaying_ECMKit11ProgressBar6Slider alloc] initWithFrame:CGRectMake(24, 20, 300, 20)];
+    [window addSubview:bar];
+    [window layoutIfNeeded];
+    CGFloat pixels = 300 * bar.traitCollection.displayScale;
+    bar.maximumValue = 200;
+    NSUInteger song = moves(bar, 0), expected = round(10 * pixels / 200);
+    check(@"steps, a song moves the bar a pixel at a time", song > 0 && song <= expected + 1 && fabsf(bar.value - 10) <= 200 / pixels,
+          [NSString stringWithFormat:@"%lu moves in 10 s, %lu pixels, at %.2f", (unsigned long)song, (unsigned long)expected, bar.value]);
+    bar.value = 100;
+    check(@"steps, a seek shows at once", bar.value == 100, nil);
+    sg_tracking = YES;
+    bar.value = 100.01f;
+    sg_tracking = NO;
+    check(@"steps, a finger moves it by less", bar.value == 100.01f, nil);
+    bar.value = 0;
+    check(@"steps, a new song starts at once", bar.value == 0, nil);
+    bar.maximumValue = 4 * 3600;
+    NSUInteger episode = moves(bar, 0);
+    check(@"steps, a long episode's bar is never more than a second behind", episode >= 8 && episode <= 10 && bar.value >= 9,
+          [NSString stringWithFormat:@"%lu moves in 10 s, at %.2f", (unsigned long)episode, bar.value]);
+    [bar removeFromSuperview];
 }
 
 // CoverArtCellImpl > a plain view (the room) > the tilt view and the preview under it, the tilt view
@@ -236,6 +276,7 @@ static void runFooterChecks(UIWindow *window) {
     [self.window makeKeyAndVisible];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         runScrubChecks(self.window);
+        runStepChecks(self.window);
         runCoverChecks(self.window);
         runFooterChecks(self.window);
         NSLog(@"[harness] native player checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_checks,

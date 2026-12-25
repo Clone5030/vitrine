@@ -5,7 +5,7 @@ SRC=${SRC:-$(cd "$(dirname "$0")/../../tweak/Sources" && pwd)}
 OUT=${OUT:-$(dirname "$0")/build}
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/NativePlayerHarness.app"
 
-for f in Native/Player/PlayerScrub.x Native/Player/PlayerDeclutter.x; do
+for f in Native/Player/PlayerScrub.x Native/Player/PlayerDeclutter.x Shared/Player/ProgressBarSteps.x; do
     [ -f "$SRC/$f" ] || continue
     name=$(basename "$f" .x)
     "$THEOS/bin/logos.pl" -c generator=internal "$SRC/$f" > "$OUT/gen/$name.m"

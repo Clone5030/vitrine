@@ -1,7 +1,7 @@
 # Native player harness
 
 The native look's player fixes on the simulator, without the phone: `Native/Player/PlayerScrub.x` and
-`PlayerDeclutter.x` run through `logos.pl -c generator=internal` over mocks under Spotify's class names,
+`PlayerDeclutter.x`, and `Shared/Player/ProgressBarSteps.x`, run through `logos.pl -c generator=internal` over mocks under Spotify's class names,
 linked with the real `Core/`.
 
     THEOS=$HOME/theos ./build.sh
@@ -17,6 +17,8 @@ It checks, a line each with `ok` or `WRONG`:
 - the scrub (issue #172): the player list's pan off while a mock of the progress bar's slider tracks, back
   at its end, at a cancel and when the slider leaves the window, a pan off already left off, and a sideways
   list between the slider and the player's list left alone.
+- the progress bar's steps: told the position 20 times a second it moves once a pixel, once a second in a long
+  episode, and at once for a seek, a new song and a finger.
 - the cover's room (issue #77): with Lyrics preview shown nothing moves; with it hidden the preview takes
   no room and the cover is the centered square of the view it sits in, again after a later pass of
   Spotify's; a small cover and a tilt view outside the player's cover cell are left alone.
@@ -24,7 +26,7 @@ It checks, a line each with `ok` or `WRONG`:
   its row has given the buttons a width. Each comes back, and goes again, at the next opening of the player
   after its switch was turned, which lays nothing out.
 
-The log ends with `native player checks: n of 17 right -- PASS` or `FAIL`.
+The log ends with `native player checks: n of 22 right -- PASS` or `FAIL`.
 
 What it does not cover: Spotify's real Auto Layout in the cover cell, its open and close transition, and
 a real touch on the slider.

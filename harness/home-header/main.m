@@ -15,6 +15,7 @@ const NSTimeInterval SGRCrossfade = 0;
 // The hooks install nothing here.
 BOOL SGRedesignedUI(void) { return NO; }
 BOOL SGUseLegacyGlass(void) { return YES; }   // no room of the mod's between the header and the cards
+NSString *const SGPlayerTransitionEndedNotification = @"SGPlayerTransitionEnded";
 void SGRHoldClear(UIView *view) {}
 void SGRHoldClearClass(Class cls) {}
 
