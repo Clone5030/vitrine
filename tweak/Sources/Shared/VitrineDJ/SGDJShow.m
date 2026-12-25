@@ -197,7 +197,7 @@ NSData *SGDJResampled(NSData *samples, double from, double to) {
     // The first word waits for the first sound of the song, which can begin with seconds of silence.
     if (_talk) return _talk.alone && !_jumps && !_studio.elsewhere;
     // What played before is heard again when the DJ's song takes longer than the silence after a lead.
-    return _lead && !_hush && !_over && !_now.paused && said >= 0 && said < _lead.length + kHolds;
+    return _lead && !_hush && !_over && !_now.paused && !_studio.elsewhere && said >= 0 && said < _lead.length + kHolds;
 }
 - (NSArray<SGDJSet *> *)sets { return [_sets copy]; }
 // The last one of this account's that has the song.
