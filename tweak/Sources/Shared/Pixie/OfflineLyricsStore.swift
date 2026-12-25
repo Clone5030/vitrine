@@ -22,19 +22,23 @@ public final class SGOfflineLyricsStore: NSObject {
     }
 
     /// Saves the lines (page lines, starts in milliseconds) as the track's row. `done` gets nil when written, else
-    /// why not, on the store's queue.
+    /// why not, on the store's queue, and whether a later try can do better: the table could not be written (Spotify held
+    /// its lock, the disk is full), and not that Spotify's types do not take these lines.
     @objc public static func save(_ trackID: String, texts: [String], starts: [NSNumber], synced: Bool,
-                                  provider: String, done: @escaping (String?) -> Void) {
+                                  provider: String, done: @escaping (String?, Bool) -> Void) {
         queue.async {
+            let entity: Data
             do {
                 // Kept only once built: Spotify's types may not be loadable yet on the first try.
                 let built = try codec ?? Codec()
                 codec = built
-                let entity = try built.encode(uri: "spotify:track:" + trackID, texts: texts,
-                                                    starts: starts.map(\.int64Value), synced: synced, provider: provider)
+                entity = try built.encode(uri: "spotify:track:" + trackID, texts: texts,
+                                         starts: starts.map(\.int64Value), synced: synced, provider: provider)
+            } catch { done(String(describing: error), false); return }
+            do {
                 try openDatabase().save("spotify:track:" + trackID, entity)
-                done(nil)
-            } catch { done(String(describing: error)) }
+                done(nil, false)
+            } catch { done(String(describing: error), true) }
         }
     }
 
@@ -49,10 +53,10 @@ public final class SGOfflineLyricsStore: NSObject {
     }
 
     /// What the store holds for Pixie's Lyrics page: the track ids with rows of ours and those rows' bytes. `done`
-    /// gets them on the store's queue, empty when the table cannot be read yet.
-    @objc public static func statistics(_ done: @escaping ([String], Int64) -> Void) {
+    /// gets them on the store's queue, nil when the table could not be read.
+    @objc public static func statistics(_ done: @escaping ([String]?, Int64) -> Void) {
         queue.async {
-            guard let stats = try? openDatabase().statistics() else { done([], 0); return }
+            guard let stats = try? openDatabase().statistics() else { done(nil, 0); return }
             done(stats.uris.map { $0.hasPrefix("spotify:track:") ? String($0.dropFirst(14)) : $0 }, stats.bytes)
         }
     }

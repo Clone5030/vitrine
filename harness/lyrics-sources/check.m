@@ -157,6 +157,8 @@ static void checkTitles(void) {
     // The artist's other song, as long as the track within 3 s, beside the track's own at another length.
     CHECK([netEaseTakes(@"Lantern", @"Paper Boats, Tin & Tom", (@[@[@"Lantern", @"Paper Boats", @219], @[@"Shut the Door", @"Paper Boats", @202]])) isEqualToString:@""]);
     CHECK([netEaseTakes(@"Lantern", @"Paper Boats", (@[@[@"Shut the Door", @"Paper Boats", @200], @[@"Lantern", @"Paper Boats", @203]])) isEqualToString:@"Lantern"]);
+    // The artist's own cover of a song, though NetEase is asked with the artist in small letters.
+    CHECK([netEaseTakes(@"Lantern", @"Paper Boats", @[@[@"Lantern (Tin Cover)", @"Paper Boats", @200]]) isEqualToString:@"Lantern (Tin Cover)"]);
     // One song under two ways of writing its title.
     NSArray<NSArray<NSString *> *> *same = @[
         @[@"Lantern (feat. Tin & Tom)", @"Lantern"], @[@"Lantern", @"Lantern (feat. Tin & Tom)"], @[@"Lantern", @"Lantern ft. Tin"],

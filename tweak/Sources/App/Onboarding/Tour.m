@@ -683,6 +683,9 @@ static BOOL adFree(void) {
 }
 
 - (void)picked:(SGLookCard *)card {
+    // A stack counts each `hidden` its rows are given in an animation, the same one again too, so after a few taps on the
+    // picked card the other's did not show its note.
+    if (card.selected) return;
     _redesigned.selected = card == _redesigned;
     _legacy.selected = card == _legacy;
     [self.view layoutIfNeeded];

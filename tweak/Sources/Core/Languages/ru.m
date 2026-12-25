@@ -2197,6 +2197,8 @@ const char *const SGLanguage_ru[] = {
     "These files are more than one family. Pick the files of one family together.", "Эти файлы относятся к нескольким семействам. Выберите вместе файлы одного семейства.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS не может прочитать этот файл как шрифт. Возможно, он повреждён или это не шрифт. Выберите другой файл .ttf, .otf, .ttc или .otc.",
     "The font could not be saved. Free some space on this device and add it again.", "Не удалось сохранить шрифт. Освободите место на этом устройстве и добавьте шрифт снова.",
+    "The cover could not be saved", "Не удалось сохранить обложку",
+    "Free some space on this device and try again.", "Освободите место на этом устройстве и повторите попытку.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "Свой шрифт — это файл .ttf или .otf из приложения «Файлы». У этого только одно начертание, поэтому жирный текст выглядит обычным. Чтобы сохранить жирное, выберите вместе все файлы семейства.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "Свой шрифт берётся из приложения «Файлы»: один файл .ttf или .otf либо все файлы семейства вместе, чтобы сохранить жирное и курсивное начертания.",
     "Add font", "Добавить шрифт",

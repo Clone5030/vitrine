@@ -212,6 +212,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",
             @"spotifyglass.liveActivity.startedAt", @"spotifyglass.audioOutputLast", @"spotifyglass.settingsSearch.visited",
+            // What the lyrics saved for Pixie's downloads on this phone were made under, and the songs still to ask for.
+            @"spotifyglass.pixieOfflineLyricsSources", @"spotifyglass.pixieOfflineLyricsRefresh",
             // The icons learned from Spotify's own menus, as archived images, which no export can hold.
             @"spotifyglass.redesign.player.menuRows.glyphs",
             // Sing's models on this iPhone: where the Neural Engine copy last loaded from, and a paused download.

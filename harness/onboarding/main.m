@@ -3,6 +3,7 @@
 //
 //   tour        the tour, as on a first launch (the default)
 //   old         the tour as below iOS 26: the redesign card untested, Spotify's look picked
+//   again       taps the picked look's card three times, then the other's, and exits 1 when what comes with that look is not shown
 //   whatsnew    the What's new sheet
 //   pick        taps the other look's card three seconds in, to see the note change
 //   environment loads a stand-in EeveeSpotify.dylib and runs the install check (the harness's own
@@ -87,6 +88,23 @@ BOOL SGMusicHapticsListedByInstall(void) { return [[NSBundle.mainBundle objectFo
         if (whatsNew) SGShowWhatsNew();
         else SGShowOnboarding();
     });
+    if ([arguments containsObject:@"again"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIViewController *tour = home.presentedViewController;
+            UIControl *redesigned = [tour valueForKey:@"_redesigned"], *legacy = [tour valueForKey:@"_legacy"];
+            UIControl *picked = sg_old ? legacy : redesigned, *other = sg_old ? redesigned : legacy;
+            for (UIControl *card in @[picked, picked, picked, other]) [card sendActionsForControlEvents:UIControlEventTouchUpInside];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                BOOL ok = YES;
+                for (NSString *name in sg_old ? @[@"_note", @"_report", @"_legacyGlassRow"] : @[@"_note"]) {
+                    UIView *row = [tour valueForKey:name];
+                    printf("%s %s: hidden %d, height %.0f\n", !row.hidden && row.bounds.size.height > 0 ? "ok  " : "FAIL", name.UTF8String, row.hidden, row.bounds.size.height);
+                    ok = ok && !row.hidden && row.bounds.size.height > 0;
+                }
+                exit(!ok);
+            });
+        });
+    }
     if ([arguments containsObject:@"pick"]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             UIViewController *tour = home.presentedViewController;

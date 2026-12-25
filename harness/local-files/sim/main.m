@@ -6,6 +6,8 @@
 #import <UIKit/UIKit.h>
 #import "Shared/LocalFiles/LocalFiles.h"
 
+NSString *SGL(NSString *english) { return english; }
+
 static NSString *const kURI = @"spotify:local:Daft+Punk:Discovery:One+More+Time:320";
 static int sg_failures;
 

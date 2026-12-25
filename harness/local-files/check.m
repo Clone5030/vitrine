@@ -78,6 +78,16 @@ int main(void) {
         SGLocalFileSaveEdit(uri, @{@"title": @"One More Time: Remix"}, nil, YES);
         CHECK([SGLocalFileLyricsKey(uri) isEqualToString:uri] && SGLocalFileEditFor(uri)[@"cover"]);
 
+        // A cover that cannot be written changes nothing: not the names given with it, and the old cover stays.
+        NSString *covers = SGLocalFileCoversDirectory(), *aside = [covers stringByAppendingString:@" aside"];
+        NSDictionary *before = SGLocalFileEditFor(uri);
+        [NSFileManager.defaultManager moveItemAtPath:covers toPath:aside error:nil];
+        [@"a file in its place" writeToFile:covers atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        BOOL saved = SGLocalFileSaveEdit(uri, @{@"title": @"Another"}, SGLocalFileCoverData(square()), YES);
+        [NSFileManager.defaultManager removeItemAtPath:covers error:nil];
+        [NSFileManager.defaultManager moveItemAtPath:aside toPath:covers error:nil];
+        CHECK(!saved && [SGLocalFileEditFor(uri) isEqualToDictionary:before] && [NSFileManager.defaultManager fileExistsAtPath:cover]);
+
         // Nothing left over: the edit and its cover go.
         SGLocalFileSaveEdit(uri, @{}, nil, NO);
         CHECK(!SGLocalFileEditFor(uri) && ![NSFileManager.defaultManager fileExistsAtPath:cover]);

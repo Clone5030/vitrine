@@ -2196,6 +2196,8 @@ const char *const SGLanguage_ko[] = {
     "These files are more than one family. Pick the files of one family together.", "파일이 여러 글꼴 모음에 속해 있어요. 한 모음의 파일을 함께 선택하세요.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS가 이 파일을 글꼴로 읽을 수 없어요. 파일이 손상되었거나 글꼴이 아닐 수 있어요. 다른 .ttf, .otf, .ttc 또는 .otc 파일을 선택하세요.",
     "The font could not be saved. Free some space on this device and add it again.", "글꼴을 저장할 수 없어요. 이 기기의 저장 공간을 확보한 후 다시 추가하세요.",
+    "The cover could not be saved", "커버를 저장할 수 없어요",
+    "Free some space on this device and try again.", "이 기기의 저장 공간을 확보한 후 다시 시도하세요.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "내 글꼴은 파일 앱의 .ttf 또는 .otf 파일이에요. 이 글꼴은 스타일이 하나라 굵은 텍스트도 보통으로 보여요. 굵은 글씨를 유지하려면 한 모음의 파일을 모두 함께 선택하세요.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "내 글꼴은 파일 앱에서 가져와요. .ttf 또는 .otf 파일 하나, 또는 한 모음의 파일을 모두 함께 선택하면 굵은체와 기울임체가 유지돼요.",
     "Add font", "글꼴 추가",

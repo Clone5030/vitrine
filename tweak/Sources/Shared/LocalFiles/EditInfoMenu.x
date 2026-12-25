@@ -281,7 +281,10 @@ static NSString *trimmed(NSString *text) {
 
 - (void)save {
     [self.view endEditing:YES];
-    SGLocalFileSaveEdit(_uri, self.names, _coverData, _coverChange != SGCoverRemoved);
+    if (!SGLocalFileSaveEdit(_uri, self.names, _coverData, _coverChange != SGCoverRemoved)) {
+        SGShowNotice(self, SGL(@"The cover could not be saved"), SGL(@"Free some space on this device and try again."));
+        return;
+    }
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 

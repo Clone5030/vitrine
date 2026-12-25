@@ -18,7 +18,7 @@
 
 @interface SGOfflineLyricsStore : NSObject
 + (void)save:(NSString *)trackID texts:(NSArray<NSString *> *)texts starts:(NSArray<NSNumber *> *)starts synced:(BOOL)synced
-    provider:(NSString *)provider done:(void (^)(NSString *error))done;
+    provider:(NSString *)provider done:(void (^)(NSString *error, BOOL later))done;
 + (void)remove:(NSArray<NSString *> *)trackIDs done:(void (^)(NSString *error))done;
 + (void)lines:(NSString *)trackID done:(void (^)(NSArray<NSString *> *texts, NSArray<NSNumber *> *starts, BOOL synced,
                                                   NSString *provider))done;
@@ -87,14 +87,14 @@ static NSArray<NSString *> *sg_library;
 // What the store holds, read when the page asks and after each change.
 static NSSet<NSString *> *sg_saved;
 static int64_t sg_savedBytes;
-static BOOL sg_statsLoaded, sg_statsLoading;
+static BOOL sg_statsLoaded, sg_statsLoading, sg_statsFailed;
 // The sources the saved lyrics were made under. When they change (another source picked, the order or word timing
 // changed, Spicy Lyrics got its key, an imported LRC file added or deleted), every saved song is asked for again with
 // the new ones, as Eevee does after a provider switch, one at a time with a pause between them (askNext). The old lines
 // stay until the new ones are saved, and stay for good where the new sources have none.
 static NSString *const kSourcesKey = @"spotifyglass.pixieOfflineLyricsSources";
 // Songs still to ask the current sources for, kept across launches: saved ones of a refresh cut short, and ones whose
-// request failed or that came while there was no network.
+// request failed, whose lines could not be written or that came while there was no network.
 static NSString *const kRefreshKey = @"spotifyglass.pixieOfflineLyricsRefresh";
 static NSMutableOrderedSet<NSString *> *sg_refresh;
 
@@ -193,22 +193,30 @@ static void readStatistics(void) {
     sg_statsLoading = YES;
     [SGOfflineLyricsStore statistics:^(NSArray<NSString *> *ids, int64_t bytes) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            sg_saved = [NSSet setWithArray:ids];
-            sg_savedBytes = bytes;
-            sg_statsLoaded = YES;
             sg_statsLoading = NO;
-            changed();
-            checkSources();
+            sg_statsFailed = !ids;
+            if (ids) {
+                sg_saved = [NSSet setWithArray:ids];
+                sg_savedBytes = bytes;
+                sg_statsLoaded = YES;
+                changed();
+                checkSources();
+            } else {
+                // Not told to the page, which would read again at once.
+                SGLog(@"offline lyrics: what is saved could not be read");
+            }
             if (sg_statsAgain) { sg_statsAgain = NO; readStatistics(); }
         });
     }];
 }
 
-// Saving can be switched on at any time, which is a change of the defaults too: until then nothing is read.
+// Saving can be switched on at any time, which is a change of the defaults too: until then nothing is read. After a read that
+// failed the next is the page's, a saved song's or the next launch's, as Spotify writes its defaults all the time; changed
+// sources wait for it.
 static void sourcesMayHaveChanged(void) {
     if (!savingOn()) return;
     if (sg_statsLoaded) checkSources();
-    else readStatistics();
+    else if (!sg_statsFailed) readStatistics();
 }
 
 static NSArray<NSString *> *trackIDs(NSArray *uris) {
@@ -302,7 +310,7 @@ static void askNext(void) {
                 return;
             }
             [SGOfflineLyricsStore save:trackID texts:result.texts starts:result.starts synced:result.synced
-                              provider:result.provider ?: @"Vitrine" done:^(NSString *error) {
+                              provider:result.provider ?: @"Vitrine" done:^(NSString *error, BOOL later) {
                 if (error) SGLog(@"offline lyrics: %@ not saved: %@", trackID, error);
                 else SGLog(@"offline lyrics: %@ saved, %lu lines from %@", trackID, (unsigned long)result.texts.count, result.provider);
                 dispatch_async(dispatch_get_main_queue(), ^{
@@ -312,8 +320,14 @@ static void askNext(void) {
                         // one is out is made once when it is back.
                         readStatistics();
                     }
+                    // Turned off, cancelled or removed while it was written: not asked for again.
+                    BOOL again = later && savingOn() && !sg_askingCancelled && !sg_askingRemoved;
+                    if (again) {
+                        [sg_refresh addObject:trackID];
+                        saveRefresh();
+                    }
                     batchNote(trackID, error ? &sg_batchFailed : &sg_batchSaved);
-                    next(YES);
+                    next(!again);
                 });
             }];
         });

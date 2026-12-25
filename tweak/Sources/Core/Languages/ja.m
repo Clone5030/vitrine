@@ -2196,6 +2196,8 @@ const char *const SGLanguage_ja[] = {
     "These files are more than one family. Pick the files of one family together.", "複数のファミリーのファイルが含まれています。1つのファミリーのファイルをまとめて選んでください。",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOSはこのファイルをフォントとして読み込めません。壊れているか、フォントではない可能性があります。別の.ttf、.otf、.ttc、.otcファイルを選んでください。",
     "The font could not be saved. Free some space on this device and add it again.", "フォントを保存できませんでした。このデバイスの空き容量を増やしてから、もう一度追加してください。",
+    "The cover could not be saved", "ジャケットを保存できませんでした",
+    "Free some space on this device and try again.", "このデバイスの空き容量を増やしてから、もう一度お試しください。",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "自分のフォントには「ファイル」の.ttfか.otfを使います。このフォントはスタイルが1つだけなので、太字も標準で表示されます。太字を保つには、ファミリーのファイルをまとめて選んでください。",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "自分のフォントは「ファイル」から追加します。.ttfか.otfを1つ、または太字と斜体を保つためにファミリーのファイルをまとめて選びます。",
     "Add font", "フォントを追加",

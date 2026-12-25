@@ -13,6 +13,11 @@ xcrun clang -target arm64-apple-ios17.0-macabi -isysroot "$SDK" -iframework "$SD
     -fobjc-arc -g -O1 -Wall -Werror -DSG_DRIVER=1 -Wl,-export_dynamic \
     -Dnw_path_monitor_set_update_handler=SGHarnessNetwork -Dnw_path_get_status=SGHarnessStatus -I"$SRC" -I"$SRC/Shared/Pixie" "$HERE/main.m" "$HERE/build/OfflineLyrics.m" \
     -framework UIKit -framework Network -framework Foundation -o "$HERE/build/pixie-lyrics-check"
-for what in cancel fail download refresh offline; do
+for what in cancel fail download refresh offline write unread; do
     CFFIXED_USER_HOME="$HERE/build/home" "$HERE/build/pixie-lyrics-check" $what
 done
+# The table itself, in a home of its own.
+xcrun swiftc -target arm64-apple-ios17.0-macabi -sdk "$SDK" -Fsystem "$SDK/System/iOSSupport/System/Library/Frameworks" -swift-version 5 \
+    -module-name OfflineStoreCheck "$HERE/store/main.swift" "$SRC/Shared/Pixie/OfflineLyricsStore.swift" -o "$HERE/build/store-check"
+mkdir "$HERE/build/store-home"
+CFFIXED_USER_HOME="$HERE/build/store-home" "$HERE/build/store-check"

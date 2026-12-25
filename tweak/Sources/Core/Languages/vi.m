@@ -2196,6 +2196,8 @@ const char *const SGLanguage_vi[] = {
     "These files are more than one family. Pick the files of one family together.", "Các tệp này thuộc nhiều bộ phông. Hãy chọn cùng lúc các tệp của một bộ.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS không đọc được tệp này dưới dạng phông chữ. Tệp có thể bị hỏng hoặc không phải là phông chữ. Hãy chọn tệp .ttf, .otf, .ttc hoặc .otc khác.",
     "The font could not be saved. Free some space on this device and add it again.", "Không thể lưu phông chữ. Hãy giải phóng dung lượng trên thiết bị này rồi thêm lại.",
+    "The cover could not be saved", "Không thể lưu ảnh bìa",
+    "Free some space on this device and try again.", "Hãy giải phóng dung lượng trên thiết bị này rồi thử lại.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "Phông chữ của bạn là tệp .ttf hoặc .otf từ ứng dụng Tệp. Phông này chỉ có một kiểu nên chữ đậm hiện như thường. Hãy chọn cùng lúc mọi tệp của một bộ để giữ chữ đậm.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "Phông chữ của bạn lấy từ ứng dụng Tệp: một tệp .ttf hoặc .otf, hoặc mọi tệp của một bộ được chọn cùng lúc để giữ chữ đậm và nghiêng.",
     "Add font", "Thêm phông chữ",

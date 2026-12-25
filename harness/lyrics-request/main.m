@@ -400,6 +400,33 @@ static void checkVideo(void) {
     sg_spotifyHasNone = NO;
 }
 
+// "In place of original" on: the artwork's lines are in Latin letters, the one showing at once.
+static void checkLatin(void) {
+    static NSString *line, *next;
+    Class shownLine = NSClassFromString(@"SGLockLine");
+    for (NSString *name in @[@"setLine:", @"setNext:"]) {
+        Method method = class_getInstanceMethod(shownLine, NSSelectorFromString(name));
+        void (*original)(id, SEL, NSString *) = (void *)method_getImplementation(method);
+        BOOL first = [name isEqualToString:@"setLine:"];
+        method_setImplementation(method, imp_implementationWithBlock(^(id self, NSString *text) {
+            if (first) line = text;
+            else next = text;
+            original(self, NSSelectorFromString(name), text);
+        }));
+    }
+    BOOL (^latin)(NSString *) = ^BOOL(NSString *text) { return text.length && [text canBeConvertedToEncoding:NSISOLatin1StringEncoding]; };
+    play(@"kana");
+    sg_answer = SGKaraokeEstimatedLines(@[@0, @60000, @120000], @[@"よるの ふね", @"うみの そら", @"まちの ひ"]);
+    until(^{ return (BOOL)(line != nil); });
+    check(line && !latin(line) && !latin(next), @"a Japanese song's artwork has its own script");
+    line = next = nil;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyLyricsRomanised];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGKeyLyricsRomanisedReplace];
+    until(^{ return latin(line); });
+    check(latin(line) && latin(next), @"and Latin letters at once with In place of original on");
+    for (NSString *key in @[SGKeyLyricsRomanised, SGKeyLyricsRomanisedReplace]) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+}
+
 int main(void) {
     @autoreleasepool {
         printf("%s\n", getenv("READER"));
@@ -462,6 +489,7 @@ int main(void) {
         if (!again) checkVideo();
         checkAskAll();
         checkOutputs();
+        if (reader(@"artwork")) checkLatin();
     }
     printf(failures ? "  FAILED: %d\n" : "  all passed\n", failures);
     return failures ? 1 : 0;

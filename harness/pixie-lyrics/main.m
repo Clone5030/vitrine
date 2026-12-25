@@ -45,16 +45,22 @@ void SGLyricsFetchFilled(NSString *trackID, void (^done)(SGLyricsResult *result)
     sg_out = done;
 }
 
+static NSString *sg_writeError;   // why nothing can be written now, and whether it can be later
+static BOOL sg_later, sg_unreadable;
+static NSInteger sg_reads;
 @interface SGOfflineLyricsStore : NSObject
 @end
 @implementation SGOfflineLyricsStore
-+ (void)save:(NSString *)trackID texts:(NSArray *)texts starts:(NSArray *)starts synced:(BOOL)synced provider:(NSString *)provider done:(void (^)(NSString *))done {
-    [sg_kept addObject:trackID];
-    done(nil);
++ (void)save:(NSString *)trackID texts:(NSArray *)texts starts:(NSArray *)starts synced:(BOOL)synced provider:(NSString *)provider done:(void (^)(NSString *, BOOL))done {
+    if (!sg_writeError) [sg_kept addObject:trackID];
+    done(sg_writeError, sg_later);
 }
 + (void)remove:(NSArray *)trackIDs done:(void (^)(NSString *))done { done(nil); }
 + (void)lines:(NSString *)trackID done:(void (^)(NSArray *, NSArray *, BOOL, NSString *))done { done(nil, nil, NO, nil); }
-+ (void)statistics:(void (^)(NSArray<NSString *> *, int64_t))done { done(sg_kept, 0); }
++ (void)statistics:(void (^)(NSArray<NSString *> *, int64_t))done {
+    sg_reads++;
+    done(sg_unreadable ? nil : sg_kept, 0);
+}
 @end
 
 NSString *const SGImportedLRCKey = @"lrc";
@@ -79,6 +85,7 @@ void SGLogRemember(NSString *line) {}
 @interface SGPixieLyricsBridge : NSObject
 + (void)downloadForTracks:(NSArray<NSDictionary *> *)tracks;
 + (void)cancelDownloads;
++ (NSDictionary *)settingsSnapshot;
 @end
 
 static NSArray *again(void) { return sg_store[@"spotifyglass.pixieOfflineLyricsRefresh"]; }
@@ -89,7 +96,8 @@ int main(int argc, char **argv) {
         NSString *what = @(argv[1]);
         sg_asked = [NSMutableArray array];
         sg_kept = [NSMutableArray array];
-        if ([what isEqualToString:@"refresh"]) [sg_kept addObjectsFromArray:@[@"three", @"four"]];
+        if ([@[@"refresh", @"unread"] containsObject:what]) [sg_kept addObjectsFromArray:@[@"three", @"four"]];
+        sg_unreadable = [what isEqualToString:@"unread"];
         run(0.2);
         NSArray *page = @[@{@"uri": @"spotify:track:one", @"name": @"One"}, @{@"uri": @"spotify:track:two", @"name": @"Two"}];
         if ([what isEqualToString:@"refresh"]) {
@@ -99,6 +107,20 @@ int main(int argc, char **argv) {
             sg_out(nil);
             run(1.3);
             CHECK(!again() && sg_asked.count == 1, "and Cancel ends that too, after a download was begun beside it");
+            return 0;
+        }
+        if ([what isEqualToString:@"unread"]) {
+            CHECK(sg_reads == 1 && !sg_asked.count && !sg_store[@"spotifyglass.pixieOfflineLyricsSources"], "with what is saved unread, the changed sources are not taken as dealt with");
+            for (int i = 0; i < 3; i++) {
+                [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
+                run(0.05);
+            }
+            CHECK(sg_reads == 1, "and Spotify's own settings do not have it read again and again");
+            sg_unreadable = NO;
+            NSDictionary *shown = [SGPixieLyricsBridge settingsSnapshot];
+            CHECK(![shown[@"library_known"] boolValue], "the page does not count songs as missing meanwhile");
+            run(0.1);
+            CHECK(sg_asked.count == 1 && again().count == 2, "once read, for the page, the saved songs are asked about again");
             return 0;
         }
         if ([what isEqualToString:@"offline"]) {
@@ -127,6 +149,28 @@ int main(int argc, char **argv) {
         }
         [SGPixieLyricsBridge downloadForTracks:page];
         CHECK([sg_asked isEqual:@[@"one"]], "one song at a time is asked about");
+        if ([what isEqualToString:@"write"]) {
+            SGLyricsResult *result = [SGLyricsResult new];
+            result.texts = @[@"a line"];
+            sg_writeError = @"database is locked";
+            sg_later = YES;
+            sg_out(result);
+            run(1.3);
+            CHECK([again() isEqual:@[@"one"]] && sg_asked.count == 2, "a song whose lyrics could not be written is kept for later, not asked about at once");
+            sg_later = NO;
+            sg_out(result);
+            run(0.1);
+            CHECK([again() isEqual:@[@"one"]], "one whose lyrics Spotify does not take is not");
+            sg_writeError = nil;
+            network(nw_path_status_unsatisfied);
+            network(nw_path_status_satisfied);
+            run(1.3);
+            CHECK([sg_asked.lastObject isEqual:@"one"], "it is asked about again");
+            sg_out(result);
+            run(0.1);
+            CHECK([sg_kept isEqual:@[@"one"]] && !again(), "and once written no more");
+            return 0;
+        }
         if ([what isEqualToString:@"fail"]) {
             sg_out(nil);
             CHECK([again() isEqual:@[@"one"]], "a song whose request failed is kept for later");

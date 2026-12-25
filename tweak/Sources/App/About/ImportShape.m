@@ -26,7 +26,6 @@ static NSDictionary<NSString *, id> *shapes(void) {
             @"spotifyglass.lyricsOutputDelays": @[@{@"id": kText, @"name": kText, @"ms": kNumber}],
             @"spotifyglass.lyricsTrackOffsets": @{@"*": kNumber},
             @"spotifyglass.lyricsTrackOffsetOrder": @[kText],
-            @"spotifyglass.pixieOfflineLyricsRefresh": @[kText],
             @"spotifyglass.lyrics.gemini.polled_ids": @[kText],
             @"spotifyglass.lyrics.gemini.polled_names": @[kText],
             @"spotifyglass.motion.editions": @{@"*": kText},

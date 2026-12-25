@@ -2177,6 +2177,8 @@ const char *const SGLanguage_pl[] = {
     "These files are more than one family. Pick the files of one family together.", "Te pliki należą do więcej niż jednej rodziny. Wybierz razem pliki jednej rodziny.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS nie może odczytać tego pliku jako czcionki. Plik może być uszkodzony albo nie być czcionką. Wybierz inny plik .ttf, .otf, .ttc lub .otc.",
     "The font could not be saved. Free some space on this device and add it again.", "Nie udało się zapisać czcionki. Zwolnij miejsce na tym urządzeniu i dodaj ją ponownie.",
+    "The cover could not be saved", "Nie udało się zapisać okładki",
+    "Free some space on this device and try again.", "Zwolnij miejsce na tym urządzeniu i spróbuj ponownie.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "Własna czcionka to plik .ttf lub .otf z aplikacji Pliki. Ta ma tylko jeden styl, więc pogrubiony tekst wygląda zwyczajnie. Aby zachować pogrubienie, wybierz razem wszystkie pliki rodziny.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "Własna czcionka pochodzi z aplikacji Pliki: jeden plik .ttf lub .otf albo wszystkie pliki rodziny wybrane razem, aby zachować pogrubienie i kursywę.",
     "Add font", "Dodaj czcionkę",

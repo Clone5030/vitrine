@@ -2196,6 +2196,8 @@ const char *const SGLanguage_nl[] = {
     "These files are more than one family. Pick the files of one family together.", "Deze bestanden horen bij meer dan één familie. Kies de bestanden van één familie samen.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS kan dit bestand niet als lettertype lezen. Het is misschien beschadigd of helemaal geen lettertype. Kies een ander .ttf-, .otf-, .ttc- of .otc-bestand.",
     "The font could not be saved. Free some space on this device and add it again.", "Het lettertype kon niet worden bewaard. Maak ruimte vrij op dit apparaat en voeg het opnieuw toe.",
+    "The cover could not be saved", "De hoes kon niet worden bewaard",
+    "Free some space on this device and try again.", "Maak ruimte vrij op dit apparaat en probeer het opnieuw.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "Een eigen lettertype is een .ttf- of .otf-bestand uit Bestanden. Dit heeft maar één stijl, dus vette tekst wordt normaal. Kies alle bestanden van een familie samen om vet te behouden.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "Een eigen lettertype komt uit Bestanden: een .ttf- of .otf-bestand, of alle bestanden van een familie samen, zodat vet en cursief blijven.",
     "Add font", "Lettertype erbij",

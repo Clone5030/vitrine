@@ -183,8 +183,10 @@ static void changed(NSString *uri) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGLocalFileEditsDidChangeNotification object:uri];
 }
 
-void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *names, NSData *cover, BOOL keepCover) {
-    if (!SGLocalFileIs(uri)) return;
+BOOL SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *names, NSData *cover, BOOL keepCover) {
+    if (!SGLocalFileIs(uri)) return YES;
+    NSString *newCover = cover ? writeCover(cover) : nil;
+    if (cover && !newCover) return NO;
     NSDictionary *tags = SGLocalFileTags(uri), *old = SGLocalFileEditFor(uri);
     NSMutableDictionary<NSString *, id> *edit = [NSMutableDictionary dictionary];
     for (NSString *field in @[@"title", @"artist", @"album"]) {
@@ -192,7 +194,6 @@ void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *na
         if (name.length && ![name isEqualToString:tags[field]]) edit[field] = name;
     }
     NSString *oldCover = SGLocalFileCoverPath(old);
-    NSString *newCover = cover ? writeCover(cover) : nil;
     if (newCover) edit[@"cover"] = newCover;
     else if (keepCover && oldCover) edit[@"cover"] = old[@"cover"];
     if (oldCover && ![edit[@"cover"] isEqual:old[@"cover"]]) [NSFileManager.defaultManager removeItemAtPath:oldCover error:nil];
@@ -216,4 +217,5 @@ void SGLocalFileSaveEdit(NSString *uri, NSDictionary<NSString *, NSString *> *na
     storeEdits(edits);
     SGLog(@"local files: a track %@", edit.count ? named ? @"has names of the user's" : @"has a cover of the user's" : @"back to its own tags");
     changed(uri);
+    return YES;
 }

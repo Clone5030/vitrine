@@ -2196,6 +2196,8 @@ const char *const SGLanguage_fr[] = {
     "These files are more than one family. Pick the files of one family together.", "Ces fichiers appartiennent à plusieurs familles. Choisissez ensemble les fichiers d'une seule famille.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS ne peut pas lire ce fichier comme une police. Il est peut-être endommagé, ou ce n'est pas une police. Choisissez un autre fichier .ttf, .otf, .ttc ou .otc.",
     "The font could not be saved. Free some space on this device and add it again.", "La police n'a pas pu être enregistrée. Libérez de l'espace sur cet appareil et ajoutez-la à nouveau.",
+    "The cover could not be saved", "La pochette n'a pas pu être enregistrée",
+    "Free some space on this device and try again.", "Libérez de l'espace sur cet appareil et réessayez.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "Une police à vous est un fichier .ttf ou .otf de Fichiers. Celle-ci n'a qu'un style, le gras s'affiche donc en normal. Choisissez ensemble tous les fichiers d'une famille pour garder le gras.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "Une police à vous vient de Fichiers : un fichier .ttf ou .otf, ou tous ceux d'une famille choisis ensemble, pour garder le gras et l'italique.",
     "Add font", "Ajouter une police",

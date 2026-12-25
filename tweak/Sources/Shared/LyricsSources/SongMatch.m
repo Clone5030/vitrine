@@ -358,7 +358,11 @@ static BOOL isCover(NSArray<NSString *> *names) {
 SGLyricsFit SGLyricsRecordFit(NSArray<NSString *> *titles, NSArray<NSString *> *artists, NSString *title, NSString *artist) {
     // The artist's own record of somebody's song is no cover of it by somebody else.
     BOOL own = NO;
-    for (NSString *name in artists) own |= artist.length && [name isKindOfClass:NSString.class] && [@[artist, SGLyricsLeadArtist(artist)] containsObject:name];
+    for (NSString *name in artists) {
+        if (!artist.length || ![name isKindOfClass:NSString.class]) continue;
+        // In any case: NetEase.m asks with the artist in small letters.
+        own |= [name caseInsensitiveCompare:artist] == NSOrderedSame || [name caseInsensitiveCompare:SGLyricsLeadArtist(artist)] == NSOrderedSame;
+    }
     if (!own && title.length && artist.length && isCover([titles arrayByAddingObjectsFromArray:artists]) && !isCover(@[title, artist])) return SGLyricsFitNone;
     SGLyricsFit best = titles.count && title.length ? SGLyricsFitNone : SGLyricsFitUnread;
     for (NSString *each in title.length ? titles : @[]) best = MAX(best, SGLyricsTitleFit(each, title));

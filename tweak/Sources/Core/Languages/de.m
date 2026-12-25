@@ -2196,6 +2196,8 @@ const char *const SGLanguage_de[] = {
     "These files are more than one family. Pick the files of one family together.", "Diese Dateien gehören zu mehr als einer Schriftfamilie. Wähle die Dateien einer Familie zusammen aus.",
     "iOS cannot read this file as a font. It may be damaged, or not a font at all. Choose another .ttf, .otf, .ttc or .otc file.", "iOS kann diese Datei nicht als Schrift lesen. Sie ist vielleicht beschädigt oder gar keine Schrift. Wähle eine andere .ttf-, .otf-, .ttc- oder .otc-Datei.",
     "The font could not be saved. Free some space on this device and add it again.", "Die Schrift konnte nicht gespeichert werden. Gib Speicherplatz auf diesem Gerät frei und füge sie noch einmal hinzu.",
+    "The cover could not be saved", "Das Cover konnte nicht gespeichert werden",
+    "Free some space on this device and try again.", "Gib Speicherplatz auf diesem Gerät frei und versuche es noch einmal.",
     "A font of your own is a .ttf or .otf file from Files. This one has a single style, so bold text comes out regular. Pick all the files of a family together to keep bold.", "Eine eigene Schrift ist eine .ttf- oder .otf-Datei aus Dateien. Diese hat nur einen Schnitt, daher erscheint fetter Text normal. Wähle alle Dateien einer Familie zusammen aus, um Fett zu behalten.",
     "A font of your own comes from Files: a .ttf or .otf file, or all the files of one family picked together, so bold and italic stay.", "Eine eigene Schrift kommt aus Dateien: eine .ttf- oder .otf-Datei oder alle Dateien einer Familie zusammen, damit Fett und Kursiv erhalten bleiben.",
     "Add font", "Schrift hinzufügen",
