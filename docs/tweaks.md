@@ -187,7 +187,12 @@ Shared:
                   currently rejected rather than queueing part of an album. Checked by harness/album-queue/;
                   Spotify 9.1.90 simulator evidence and the remaining device checks are in its README.
     Privacy/      telemetry blocking and its counters, and the tracking taken off shared open.spotify.com links
-                  (CleanLinks.x over the cleaner in CleanLinks.m)
+                  (CleanLinks.x over the cleaner in CleanLinks.m). Keep Jam auto-invite off (JamInvites.x over
+                  JamInvites.m, off by default): the server pushes each device's auto-invite state on
+                  social-connect/v2/broadcast_status_update, and the app's Bluetooth and local network invitations
+                  follow it. The push is changed from on to off, without its tokens, before Spotify parses it.
+                  Nothing is written to the account, and a speaker that invites by itself is not covered
+                  (harness/jam-invites)
     ArtistBlock/  blocked songs and tracks by blocked artists skipped as they start (ArtistSkip.x), at most 10 in a row, then
                   one plays; Block This Song in a song's menu (SongBlockMenu.x; the song is read off the menu's own rows,
                   SheetSong.swift), kept by URI and by ISRC (SGSpotifyISRC in Haptics/SystemMusicHaptics.x), so the
@@ -2688,7 +2693,7 @@ their parts; and Library, its flags. The DJ button and its badge are on the DJ p
 silence and the time it saved, and Rewind after a pause. Then Premium, ads & privacy
 (EeveeSpotify's Hide ads and its Hide upsells, here Hide Premium offers, in the native look hiding the video carousel in Search, and
 an Ad and offer flags page under them, every switch there but Reduce interventions forcing a flag Spotify ships on to off;
-Spoof Premium; Block telemetry; Clean shared links; then Blocked so far, a page of what the ad
+Spoof Premium; Block telemetry; Clean shared links; Keep Jam auto-invite off; then Blocked so far, a page of what the ad
 blocking and the telemetry blocking have stopped) and Labs (features Spotify built and did not ship,
 AI Chat (Martini) first). Last, All flags, Spotify's remote-config flags with a search field and an
 Auto / Off / On control per flag (a text field for the number and text ones), and About: Updates

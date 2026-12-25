@@ -7,6 +7,7 @@ SGModSection *SGPrivacySection(void) {
     return SGSection(@"Privacy", @[
         SGWithSymbol(SGSwitchRow(@"Block telemetry", @"Spotify's own events still go out, since Recents is built from them", SGKeyBlockTelemetry), @"antenna.radiowaves.left.and.right.slash"),
         SGAppliesAtOnce(SGWithSymbol(SGSwitchRow(@"Clean shared links", @"Takes the tracking (si, utm) off the links you copy or share", SGKeyCleanLinks), @"link")),
+        SGWithSymbol(SGOptionRow(@"Keep Jam auto-invite off", @"This device doesn't invite people nearby, even when Spotify turns that on. You can still start a Jam and share its link", SGKeyJamInvitesOff), @"person.2.slash"),
     ]);
 }
 
