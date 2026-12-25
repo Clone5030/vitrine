@@ -2049,9 +2049,11 @@ static SGDJNow *nowOf(SPTPlayerState *state) {
 // The player shows the DJ in the song's place until the song is heard.
 static void showVoice(void) {
     BOOL speaks = sShow.speaks;
-    if (speaks == SGPlayerVoice()) return;
-    SGPlayerSetVoice(speaks);
-    SGRetellPlayerState();
+    if (speaks != SGPlayerVoice()) {
+        SGPlayerSetVoice(speaks);
+        SGRetellPlayerState();
+    }
+    SGPlayerVoiceFollow();
 }
 
 @implementation SGVitrineDJ {

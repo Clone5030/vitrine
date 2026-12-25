@@ -635,6 +635,8 @@ static atomic_bool sg_voiceEnding;
 static float sg_duckNow = 1;
 static double sg_duckSlew = kDuckSlew;           // the last voice's
 static uint32_t sg_voiceNumber;                  // main queue
+static NSData *sg_spoken;                        // main queue: the last voice asked for, and its rate
+static double sg_spokenRate;
 static atomic_uint_fast64_t sg_voiceSaid;        // the number of a voice, and the milliseconds said of it
 
 // `sounds` is whether the music has sound in this buffer. Spotify does not flag one that has none (9.2.10).
@@ -695,11 +697,19 @@ static void mixVoice(Format *hardware, AudioUnitRenderActionFlags *flags, UInt32
 void SGPlayerSpeak(NSData *samples, double rate, BOOL alone) {
     free(atomic_exchange(&sg_voiceDone, NULL));
     atomic_store(&sg_voiceEnding, !samples.length);
+    sg_spoken = samples.length ? samples : nil;
+    sg_spokenRate = rate;
     if (!samples.length) return;
     Voice *voice = malloc(sizeof(Voice) + samples.length);
     *voice = (Voice){.rate = rate, .asked = mach_continuous_time(), .number = ++sg_voiceNumber, .alone = alone, .level = 1, .count = samples.length / sizeof(float)};
     memcpy(voice->samples, samples.bytes, samples.length);
     free(atomic_exchange(&sg_voice, voice));
+}
+
+uint32_t SGPlayerSpoken(NSData **samples, double *rate) {
+    *samples = sg_spoken;
+    *rate = sg_spokenRate;
+    return sg_spoken ? sg_voiceNumber : 0;
 }
 
 double SGPlayerSaid(void) {

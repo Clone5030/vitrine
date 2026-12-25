@@ -12,6 +12,12 @@ BOOL SGPlayerVoice(void);
 // Posts the notification below. Who sets it tells Spotify too, with SGRetellPlayerState. Main thread.
 void SGPlayerSetVoice(BOOL speaks);
 extern NSNotificationName const SGPlayerVoiceDidChangeNotification;
+// Call often while the DJ is shown: at the first word it gives the circle the voice to move with (PlayerVoiceCircle.x). Main thread.
+void SGPlayerVoiceFollow(void);
+// Posted at that first word.
+extern NSNotificationName const SGPlayerVoiceDidBeginNotification;
+// The voice's loudness (SGVoiceLevels) while the DJ is shown and speaks, else nil. Main thread.
+NSData *SGPlayerVoiceLevels(void);
 // The state as a screen is to show it: a copy with the DJ in the song's place, or `state` itself while the DJ is silent. Any thread.
 SPTPlayerState *SGPlayerVoiceShown(SPTPlayerState *state);
 // Whether `state` is such a copy, or a copy of one. Its position is no news of the song's (SpeedPitch.x).

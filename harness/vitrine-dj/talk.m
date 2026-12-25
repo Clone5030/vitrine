@@ -4,6 +4,8 @@
 #import <Foundation/Foundation.h>
 #import <mach/mach_time.h>
 #import <stdatomic.h>
+#import "Shared/AdBlock/Protobuf.h"
+#import "Shared/Player/VoiceLevels.h"
 #import "Shared/VitrineDJ/SGDJShow.h"
 #import "Shared/VitrineDJ/SGDJTalk.h"
 #import "talk.h"
@@ -117,7 +119,49 @@ static BOOL loud(void) {
     return back && !sTalk && sSpoken - spoken < 0.2 && sg_duckNow == 1;
 }
 
+// The circle's loudness against what mixVoice puts out: at each moment the value for SGPlayerSaid is that of the voice then heard.
+static void checkCircle(void) {
+    begin(4, 0, YES);
+    NSMutableData *samples = [NSMutableData dataWithLength:4 * 24000 * sizeof(float)];
+    for (int i = 0; i < 4 * 24000; i++) {   // half a second each: quiet, none, loud, none, and so on
+        int part = i / 12000 % 4;
+        ((float *)samples.mutableBytes)[i] = part % 2 ? 0 : part ? -0.6f : -0.1f;
+    }
+    SGPlayerSpeak(samples, 24000, YES);
+    NSData *spoken;
+    double rate;
+    CHECK(SGPlayerSpoken(&spoken, &rate) == sg_voiceNumber && SGPlayerSaid() < 0, "a voice asked for has its samples, and is not heard yet");
+    NSData *levels = SGVoiceLevels(spoken, rate);
+    int same = 0, others = 0, rests = 0, loudest = 0;
+    for (int i = 0; i < 190; i++) {
+        step();
+        double said = SGPlayerSaid() - 0.01;   // the middle of the buffer just heard
+        if (said < 0 || said > 3.9 || fmod(said, 0.5) < 0.04 || fmod(said, 0.5) > 0.46) continue;   // not where the loudness changes
+        int level = ((const uint8_t *)levels.bytes)[(int)(said / kSGVoiceLevelLength)], heard = (int)lrintf(-sOut * 255);
+        if (abs(level - heard) <= 1) same++; else others++;
+        rests += heard == 0 && level == 0;
+        loudest = MAX(loudest, level);
+    }
+    CHECK(same > 120 && !others && rests > 50 && loudest == 153, "the circle's loudness is the voice's at the moment it is heard, and 0 between words (%d the same, %d not, %d at rest)", same, others, rests);
+    CHECK(SGVoiceLevels(NSData.data, 24000).length == 0 && levels.length == 100, "a value for each 0.04 s, and none without a voice");
+    NSArray<SGPBField *> *fields = SGPBParse(SGVoiceLoudnessResponse(levels, @"abc"));
+    const uint8_t *packed = SGPBFirst(fields, 1).payload.bytes;
+    NSUInteger at = 0, values = 0;
+    BOOL right = YES;
+    for (NSUInteger size = SGPBFirst(fields, 1).payload.length; at < size; values++) {
+        int value = packed[at] & 0x7F;
+        if (packed[at++] & 0x80) value |= packed[at++] << 7;
+        right &= values < levels.length && value == ((const uint8_t *)levels.bytes)[values];
+    }
+    CHECK(right && values == levels.length && [SGPBText(SGPBFirst(fields, 2)) isEqualToString:@"abc"], "Spotify's message holds every value and the playback id");
+    SGPlayerSpeak(nil, 0, NO);
+    CHECK(!SGPlayerSpoken(&spoken, &rate) && !spoken, "a voice that was ended has no samples");
+    sTalk = nil;
+    run(1);
+}
+
 static void checkTalks(void) {
+    checkCircle();
     CHECK(SGDJFitsIntro(5.2, 0.1, 9, 1) && SGDJFitsIntro(4.9, 0, -1, 1), "a sentence goes over an intro that is long enough");
     CHECK(!SGDJFitsIntro(7, 0, 8, 1.5) && SGDJFitsIntro(7, 0, 5, 0.5), "a song that plays faster reaches the singing sooner");
     CHECK(SGDJFitsIntro(4.9, 0, -1, 1.5) && !SGDJFitsIntro(5.2, 0, -1, 0.5), "where nothing tells the singing the sentence is as long as it is said");

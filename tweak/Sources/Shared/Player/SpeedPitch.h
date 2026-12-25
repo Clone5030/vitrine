@@ -73,6 +73,8 @@ void SGPlayerSpeak(NSData *samples, double rate, BOOL alone);
 // Seconds since the last voice asked for began, as far as the output played: it goes on past its last word while the music
 // is silent after it, and stands still when the output stops. -1 before its first word. Main queue.
 double SGPlayerSaid(void);
+// The number of the last voice asked for, with its samples. 0 when none was, or it was ended. Main queue.
+uint32_t SGPlayerSpoken(NSData **samples, double *rate);
 // Whether that gain is asked to be between nothing and the whole, as in the sleep timer's fade. Any thread.
 BOOL SGPlayerFades(void);
 // Independent, immediate gate for the DJ's inaudible context-anchor transitions. Any thread.
