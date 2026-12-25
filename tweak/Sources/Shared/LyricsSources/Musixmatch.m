@@ -13,8 +13,13 @@ static NSString *const kAPI = @"https://apic-appmobile.musixmatch.com/ws/1.1/";
 static NSString *const kAppID = @"mac-ios-v2.0";
 static NSString *const kTokenKey = @"spotifyglass.musixmatch.token";
 static const NSTimeInterval kTimeout = 5;
-// After Musixmatch refused a token, typically with a captcha, it is not asked again for this long.
-static const NSTimeInterval kTokenPause = 600;
+// harness/lyrics-translation makes the pauses' minute shorter.
+#ifndef SGMusixmatchMinute
+#define SGMusixmatchMinute 60.0
+#endif
+// After Musixmatch answered that it is asked too often, or gave no usable token, nothing is asked of it for this long,
+// twice as long each time it says so again, up to the most.
+static const NSTimeInterval kQuiet = 5 * SGMusixmatchMinute, kQuietMost = 60 * SGMusixmatchMinute;
 // A pause this long between two richsync lines gets a ♪ line, so Spotify's page does not hold the last one.
 static const NSInteger kBreakMs = 3000;
 static const NSUInteger kKeptTracks = 40;
@@ -24,7 +29,8 @@ static const NSUInteger kKeptTracks = 40;
 static SGLRU<NSString *, id> *sg_kept;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_waiting;
 static NSMutableArray<void (^)(NSString *)> *sg_tokenWaiting;
-static NSDate *sg_tokenRefused;
+static NSDate *sg_quietUntil;
+static NSUInteger sg_quiets;   // pauses in a row, with no real answer since
 // Musixmatch's own id of a track, by Spotify's, as the lyrics call matched it; translations go by it.
 static SGLRU<NSString *, NSString *> *sg_commontracks;
 // The community translations, by track and language: those answered, and those still being asked for.
@@ -86,6 +92,26 @@ static NSURLRequest *requestFor(NSString *method, NSDictionary<NSString *, NSStr
     return request;
 }
 
+#pragma mark - its limit
+
+BOOL SGMusixmatchQuiet(void) {
+    return sg_quietUntil.timeIntervalSinceNow > 0;
+}
+
+static void goQuiet(void) {
+    if (SGMusixmatchQuiet()) return;   // another answer to requests sent together
+    NSTimeInterval pause = MIN(kQuiet * pow(2, sg_quiets++), kQuietMost);
+    sg_quietUntil = [NSDate dateWithTimeIntervalSinceNow:pause];
+    SGLog(@"musixmatch: not asked for %.0f min", pause / SGMusixmatchMinute);
+}
+
+// Whether the answer says that too much was asked. With the hint "captcha" a 401 is about the requests and not the
+// token, which stays good; a token that is no longer taken comes with another hint.
+static BOOL saysLimit(NSDictionary *message) {
+    NSInteger status = intOf(dig(message, @"header/status_code"));
+    return status == 402 || status == 429 || (status == 401 && [@"captcha" isEqual:dig(message, @"header/hint")]);
+}
+
 // `done` gets nil for a request lost on the way, and an empty message for an answer that has none (a captcha, a server's error).
 static void call(NSString *method, NSDictionary<NSString *, NSString *> *query, void (^done)(NSDictionary *message)) {
     [[NSURLSession.sharedSession dataTaskWithRequest:requestFor(method, query) completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
@@ -93,18 +119,29 @@ static void call(NSString *method, NSDictionary<NSString *, NSString *> *query, 
         id message = dig(jsonOf(data), @"message");
         // Not the error itself, whose description holds the request's URL and with it the token.
         if (error || !message) SGLog(@"musixmatch: %@ failed: status %ld, error %@", method, (long)[(NSHTTPURLResponse *)response statusCode], SGErrorCode(error));
-        dispatch_async(dispatch_get_main_queue(), ^{ done([message isKindOfClass:NSDictionary.class] ? message : error ? nil : @{}); });
+        BOOL busy = [(NSHTTPURLResponse *)response statusCode] == 429;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSDictionary *said = [message isKindOfClass:NSDictionary.class] ? message : error ? nil : @{};
+            if (busy || saysLimit(said)) {
+                SGLog(@"musixmatch: %@ says the limit is reached (status %@, hint %@)", method, dig(said, @"header/status_code"), dig(said, @"header/hint"));
+                goQuiet();
+            } else if (!SGMusixmatchQuiet() && ![method isEqualToString:@"token.get"] && intOf(dig(said, @"header/status_code")) == 200) {
+                sg_quiets = 0;
+            }
+            done(said);
+        });
     }] resume];
 }
 
+// `use` gets nil while Musixmatch is not to be asked, whether there is a token or not.
 static void withToken(void (^use)(NSString *token)) {
+    if (SGMusixmatchQuiet()) {
+        use(nil);
+        return;
+    }
     NSString *token = [NSUserDefaults.standardUserDefaults stringForKey:kTokenKey];
     if (token.length) {
         use(token);
-        return;
-    }
-    if (sg_tokenRefused && -sg_tokenRefused.timeIntervalSinceNow < kTokenPause) {
-        use(nil);
         return;
     }
     [sg_tokenWaiting addObject:use];
@@ -114,11 +151,22 @@ static void withToken(void (^use)(NSString *token)) {
         BOOL usable = [fresh isKindOfClass:NSString.class] && [fresh length] && ![fresh isEqualToString:@"UpgradeRequired"];
         SGLog(@"musixmatch: token %@ (status %@, hint %@)", usable ? @"received" : message ? @"refused" : @"not answered", dig(message, @"header/status_code"), dig(message, @"header/hint"));
         if (usable) [NSUserDefaults.standardUserDefaults setObject:fresh forKey:kTokenKey];
-        else if (message) sg_tokenRefused = NSDate.date;   // a request lost on the way is asked again with the next song
+        else if (message) goQuiet();   // a request lost on the way is asked again with the next song
         NSArray<void (^)(NSString *)> *waiting = [sg_tokenWaiting copy];
         [sg_tokenWaiting removeAllObjects];
         for (void (^waiter)(NSString *) in waiting) waiter(usable ? fresh : nil);
     });
+}
+
+// Whether to ask once more, with a new token: only a refusal of the token itself drops it, and only the one that was
+// sent, as another request may have brought a new one since. A new one refused too is not replaced at once.
+static BOOL tokenRefused(NSInteger status, NSString *token, BOOL renewToken) {
+    if (status != 401 || SGMusixmatchQuiet()) return NO;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if ([token isEqualToString:[defaults stringForKey:kTokenKey]]) [defaults removeObjectForKey:kTokenKey];
+    SGLog(@"musixmatch: token no longer accepted%@", renewToken ? @", asking for a new one" : @", nor is the new one");
+    if (!renewToken) goQuiet();
+    return renewToken;
 }
 
 #pragma mark - the three shapes Musixmatch has lyrics in
@@ -233,6 +281,9 @@ static NSString *noteCommontrack(NSString *trackID, id commontrack) {
 static void finish(NSString *trackID, SGLyricsResult *lyrics, BOOL answered) {
     if (answered) {
         [sg_kept setObject:lyrics ?: NSNull.null forKey:trackID];
+    } else if (SGMusixmatchQuiet()) {
+        // Lost, as by a server too busy to answer, rather than refused: what the walk ends with is not saved.
+        SGLyricsNoteReply(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCannotConnectToHost userInfo:@{NSURLErrorFailingURLErrorKey: [NSURL URLWithString:kAPI]}]);
     } else {
         SGLyricsNoteRefusal(@"musixmatch");
     }
@@ -283,9 +334,7 @@ static void ask(NSString *trackID, NSDictionary<NSString *, NSString *> *match, 
         [query addEntriesFromDictionary:match];
         call(@"macro.subtitles.get", query, ^(NSDictionary *message) {
             NSInteger status = intOf(dig(message, @"header/status_code"));
-            if (status == 401 && renewToken) {
-                SGLog(@"musixmatch: token no longer accepted (hint %@), asking for a new one", dig(message, @"header/hint"));
-                [NSUserDefaults.standardUserDefaults removeObjectForKey:kTokenKey];
+            if (tokenRefused(status, token, renewToken)) {
                 ask(trackID, match, NO);
                 return;
             }
@@ -296,7 +345,7 @@ static void ask(NSString *trackID, NSDictionary<NSString *, NSString *> *match, 
             }
             noteCommontrack(trackID, dig(calls, @"matcher.track.get/message/body/track/commontrack_id"));
             SGLyricsResult *lyrics = fromCalls(calls);
-            SGLog(@"musixmatch: %@ has %@", trackID, !lyrics ? @"no lyrics it may show"
+            SGLog(@"musixmatch: %@ has %@", trackID, !lyrics ? [NSString stringWithFormat:@"no lyrics it may show (matcher status %@)", dig(calls, @"matcher.track.get/message/header/status_code")]
                   : lyrics.wordTimed ? [NSString stringWithFormat:@"%lu word timed lines", (unsigned long)lyrics.karaokeLines.count]
                   : lyrics.synced ? [NSString stringWithFormat:@"%lu line timed lines", (unsigned long)lyrics.karaokeLines.count]
                   : [NSString stringWithFormat:@"%lu untimed lines", (unsigned long)lyrics.texts.count]);
@@ -365,7 +414,7 @@ static NSArray<NSString *> *codesFor(NSString *language) {
 
 // What a page's status says about the answer: lost on the way or to a busy server is asked again later.
 static BOOL lostStatus(NSInteger status) {
-    return status == 0 || status == 429 || status >= 500;
+    return status == 0 || status == 402 || status == 429 || status >= 500;
 }
 
 NSString *SGMusixmatchLineKey(NSString *text) {
@@ -433,11 +482,8 @@ static void askTranslations(NSString *trackID, NSString *language, BOOL renewTok
             done(nil, NO, NO);
             return;
         }
-        // As ask() does: a token Musixmatch no longer takes is dropped and a new one asked for, once.
         void (^ended)(NSInteger, NSDictionary *) = ^(NSInteger status, NSDictionary *found) {
-            if (status == 401 && renewToken) {
-                SGLog(@"musixmatch: token no longer accepted for translations, asking for a new one");
-                [NSUserDefaults.standardUserDefaults removeObjectForKey:kTokenKey];
+            if (tokenRefused(status, token, renewToken)) {
                 askTranslations(trackID, language, NO, done);
                 return;
             }

@@ -426,6 +426,7 @@ void SGSpicyLyricsAskWith(NSString *key, SGLyricsQuery *query, void (^done)(SGLy
     }
     NSTimeInterval now = uptime();
     if (sg_refused && now < sg_refusedUntil) {
+        SGLyricsNoteRefusal(SGSpicyLyricsKey);
         done(nil);
         return;
     }

@@ -2221,6 +2221,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Word timing, censored", "逐词歌词，有删减",
     "Mostly line timing, some word timing or untimed", "多为逐行歌词，部分逐词或无计时",
     "Another song's words", "另一首歌的歌词",
+    "Not answering right now", "目前没有响应",
     "Explicit version's words", "含露骨内容版本的歌词",
     "Word, line or no timing, your own key", "逐词、逐行或无计时，使用你自己的密钥",
     "Line timing, Chinese catalog", "逐行歌词，中文曲库",

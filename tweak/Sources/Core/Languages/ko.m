@@ -2221,6 +2221,7 @@ const char *const SGLanguage_ko[] = {
     "Word timing, censored", "단어 싱크, 검열됨",
     "Mostly line timing, some word timing or untimed", "대부분 줄 싱크, 일부는 단어 싱크 또는 싱크 없음",
     "Another song's words", "다른 곡의 가사",
+    "Not answering right now", "지금은 응답하지 않아요",
     "Explicit version's words", "노골적인 버전의 가사",
     "Word, line or no timing, your own key", "단어 싱크, 줄 싱크 또는 싱크 없음, 내 키 사용",
     "Line timing, Chinese catalog", "줄 싱크, 중국 카탈로그",

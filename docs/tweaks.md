@@ -336,7 +336,9 @@ Shared:
                   source won, Spotify's own included: matched by the line's folded text, as copies kept in place of the
                   lines (KaraokeSource.x), which the view picks up. They are saved in Lyrics/Translations for the last language asked
                   for (500 songs, asked for again after a month, or a week when Musixmatch had none), so a song played again has them
-                  with no request; a refusal is not saved. The walk asks one source at a time and stops at the first timed answer. A source
+                  with no request; a refusal is not saved. When Musixmatch says that it is asked too often (hint "captcha", 402 or 429)
+                  its token is kept and nothing is asked of it for 5 minutes, twice as long each time in a row up to an hour; the songs
+                  asked for meanwhile count as lost, not as having no lyrics. The walk asks one source at a time and stops at the first timed answer. A source
                   still out after 2 s no longer holds the next one, which is asked beside it. The order stays the
                   priority: the answers are merged in the order asked, and one from below waits 0.5 s for a source above it
                   that is still out, or until 4 s after the walk began when that is the source picked for the track. After 20 s the walk ends with the best it has. A source still out counts as a failed
@@ -352,7 +354,9 @@ Shared:
                   file above every source as finely timed ends it too (#111), and the user's own file for the track
                   (LocalFiles/ below) ends it whatever its timing. The redesigned
                   player's ⋯ has Lyrics Source (LyricsPick.m): every source asked at once for the song playing, a pick
-                  shown at once and kept for the song, and Automatic putting back what the order chose. A pick is on disk with
+                  shown at once and kept for the song, and Automatic putting back what the order chose. A
+                  source that could not say (lost, refused, or on a pause) is listed with the reason, cannot be chosen, and is asked
+                  again as the list next opens; one without the song has no row. A pick is on disk with
                   its lyrics in Lyrics/Picked (the 500 songs used last), so it shows at once after a relaunch and offline, and is
                   asked for again as saved lyrics are. With its source off the song has the order's lyrics, and the pick is back when
                   the source is. When the source answers that it has no lyrics for the song, the order's show, it is asked once more

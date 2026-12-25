@@ -2221,6 +2221,7 @@ const char *const SGLanguage_de[] = {
     "Word timing, censored", "Wortgenau, zensiert",
     "Mostly line timing, some word timing or untimed", "Meist zeilengenau, teils wortgenau oder ohne Timing",
     "Another song's words", "Text eines anderen Liedes",
+    "Not answering right now", "Antwortet gerade nicht",
     "Explicit version's words", "Text der expliziten Version",
     "Word, line or no timing, your own key", "Wortgenau, zeilengenau oder ohne Timing, mit eigenem Schlüssel",
     "Line timing, Chinese catalog", "Zeilengenau, chinesischer Katalog",

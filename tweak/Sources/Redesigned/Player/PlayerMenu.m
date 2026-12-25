@@ -87,7 +87,8 @@ static NSString *timingText(NSArray<SGKaraokeLine *> *lines) {
     }
 }
 
-// A row of the panel: a source to pick (nil key: Automatic), or one still asked, or the note that none has lines,
+// A row of the panel: a source to pick (nil key: Automatic), or one still asked, or a note: a source that could not say,
+// or that none has lines,
 // and last the row that fetches the track's lyrics again.
 @interface SGRSourceRow : NSObject
 @property (nonatomic, copy) NSString *key, *title, *subtitle;
@@ -100,6 +101,7 @@ static NSString *timingText(NSArray<SGKaraokeLine *> *lines) {
 static NSArray<SGRSourceRow *> *sourceRows(NSString *track) {
     NSArray<NSString *> *asking = nil;
     NSDictionary<NSString *, SGLyricsResult *> *offers = SGLyricsOffersSoFar(track, &asking);
+    NSDictionary<NSString *, NSString *> *unanswered = SGLyricsOffersUnanswered(track);
     NSString *current = SGLyricsChosenSource(track);
     SGRSourceRow *automatic = [SGRSourceRow new];
     automatic.title = @"Automatic";
@@ -109,13 +111,14 @@ static NSArray<SGRSourceRow *> *sourceRows(NSString *track) {
     for (NSString *key in SGLyricsOrder()) {
         SGLyricsResult *offer = offers[key];
         BOOL out = [asking containsObject:key];
-        if (!offer && !out) continue;
+        if (!offer && !out && !unanswered[key]) continue;
         SGRSourceRow *row = [SGRSourceRow new];
         row.key = key;
         row.title = SGLyricsProviderFor(key).name;
-        row.subtitle = !offer ? @"Asking…" : SGLyricsIsAnotherSong(track, offer) ? offer.explicitVersion ? SGL(@"Explicit version's words") : SGL(@"Another song's words") : timingText(offer.karaokeLines);
-        row.asking = !offer;
-        row.picked = offer && [key isEqualToString:current];
+        row.subtitle = !offer ? out ? @"Asking…" : unanswered[key] : SGLyricsIsAnotherSong(track, offer) ? offer.explicitVersion ? SGL(@"Explicit version's words") : SGL(@"Another song's words") : timingText(offer.karaokeLines);
+        row.asking = out;
+        row.note = !offer && !out;
+        row.picked = !out && [key isEqualToString:current];
         [rows addObject:row];
     }
     if (rows.count == 1) {
@@ -244,7 +247,8 @@ static const CGFloat kSourcePanelWidth = 300, kSourcePanelMaxHeight = 440;
 }
 
 // Automatic, checked while nothing is picked and naming what the order chose, then the sources in the order:
-// those with lines for the track, the one picked checked, and those still asked with a spinner.
+// those with lines for the track, the one picked checked, those still asked with a spinner, and those that could not say
+// with the reason. A source without the song has no row.
 - (void)rebuild {
     if (_track.length) {
         _rows = sourceRows(_track);

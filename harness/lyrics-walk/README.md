@@ -14,6 +14,7 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   what the track showed before any pick and the next request walks the order again;
 - with Prefer word-by-word timing, a timed imported LRC first in the order ends the walk (#111), and one below
   a source timed as finely does not;
+- in Lyrics Source, a source whose request was lost or refused is told from one without the song, and is asked again;
 - with Musixmatch's words on NetEase's timing, the two are asked together and joined at the place of the first in the order:
   a source above them wins, one of them off, silent, slow, failing, turned down or unlike the other leaves the walk as without
   the switch, a late one takes the shown lines' place only when it is timed finer, and a pick, an imported file and lyrics saved

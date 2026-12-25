@@ -2202,6 +2202,7 @@ const char *const SGLanguage_pl[] = {
     "Word timing, censored", "Synchronizacja słów, ocenzurowana",
     "Mostly line timing, some word timing or untimed", "Głównie synchronizacja wersów, czasem słów lub bez synchronizacji",
     "Another song's words", "Tekst innej piosenki",
+    "Not answering right now", "Obecnie nie odpowiada",
     "Explicit version's words", "Tekst wersji wulgarnej",
     "Word, line or no timing, your own key", "Synchronizacja słów, wersów lub bez niej, Twój własny klucz",
     "Line timing, Chinese catalog", "Synchronizacja wersów, chiński katalog",

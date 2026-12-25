@@ -2221,6 +2221,7 @@ const char *const SGLanguage_it[] = {
     "Word timing, censored", "Parola per parola, censurato",
     "Mostly line timing, some word timing or untimed", "Per lo più riga per riga, a volte parola per parola o senza tempi",
     "Another song's words", "Testo di un'altra canzone",
+    "Not answering right now", "Al momento non risponde",
     "Explicit version's words", "Testo della versione esplicita",
     "Word, line or no timing, your own key", "Per parola, per riga o senza tempi, con la tua chiave",
     "Line timing, Chinese catalog", "Riga per riga, catalogo cinese",

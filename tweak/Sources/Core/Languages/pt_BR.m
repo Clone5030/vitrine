@@ -2221,6 +2221,7 @@ const char *const SGLanguage_pt_BR[] = {
     "Word timing, censored", "Palavra por palavra, censurada",
     "Mostly line timing, some word timing or untimed", "Quase sempre verso por verso, às vezes por palavra ou sem sincronia",
     "Another song's words", "Letra de outra música",
+    "Not answering right now", "Não está respondendo no momento",
     "Explicit version's words", "Letra da versão explícita",
     "Word, line or no timing, your own key", "Por palavra, por verso ou sem sincronia, com sua própria chave",
     "Line timing, Chinese catalog", "Verso por verso, catálogo chinês",

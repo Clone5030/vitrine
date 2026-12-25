@@ -20,6 +20,7 @@ NSString *const SGSpicyLyricsKey = @"spicylyrics";
 NSString *const SGImportedLRCKey = @"importedLRC";
 NSString *SGImportedLyricsLinkFor(NSString *track) { return nil; }
 NSString *SGSpicyLyricsStatus(void) { return nil; }
+NSString *SGL(NSString *english) { return english; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return @{@"title": @"a", @"artist": @"b", @"seconds": @200}; }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
@@ -29,6 +30,7 @@ UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) { return nil; }
 void SGMusixmatchForget(NSString *trackID) {}
+BOOL SGMusixmatchQuiet(void) { return NO; }
 void SGSpicyLyricsForget(NSString *trackID) {}
 void SGAMLLForget(NSString *trackID) {}
 BOOL SGSpicyLyricsKeySet(void) { return NO; }

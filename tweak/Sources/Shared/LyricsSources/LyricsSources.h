@@ -243,6 +243,8 @@ extern SGLyricsAsk SGAMLLAsk;
 // AMLL.m. Forgets that the track was not there.
 void SGAMLLForget(NSString *trackID);
 extern SGLyricsAsk SGMusixmatchAsk;
+// Whether Musixmatch is left alone for a while, as it said that it is asked too often. Main queue.
+BOOL SGMusixmatchQuiet(void);
 // Musixmatch's community translations of a track into `language`, by SGMusixmatchLineKey of each original
 // line, or nil when there are none. Main queue, and at once when the answer is in. Read from the saved
 // ones first, and asked once per track and language a launch, again only after an answer cut short.
@@ -426,6 +428,9 @@ void SGLyricsOffers(NSString *trackID, NSTimeInterval wait, void (^done)(NSDicti
 void SGLyricsAskOffers(NSString *trackID);
 // What they have answered, asking nothing: the sources with lines so far, and in `asking` the keys still out.
 NSDictionary<NSString *, SGLyricsResult *> *SGLyricsOffersSoFar(NSString *trackID, NSArray<NSString *> **asking);
+// The sources that could not say when they were last asked for the track, by key, with a short reason to show. They
+// have neither lines nor "no lyrics", and SGLyricsAskOffers asks them again.
+NSDictionary<NSString *, NSString *> *SGLyricsOffersUnanswered(NSString *trackID);
 // Posted on the main queue (object the track's id) each time one of those sources answers.
 extern NSNotificationName const SGLyricsOffersDidChangeNotification;
 // Makes the offer of `key` the track's lyrics now, everywhere they show, and posts
@@ -452,6 +457,8 @@ SGLyricsQuery *SGLyricsQueryFor(NSString *trackID);
 void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist);
 // How many requests of the source with this key have failed since launch, with those no source is known for; any thread.
 NSUInteger SGLyricsFailures(NSString *source);
+// The same for its refusals (SGLyricsNoteRefusal).
+NSUInteger SGLyricsRefusals(NSString *source);
 void SGLyricsKeepChosen(NSString *trackID, SGLyricsResult *result);
 // Shows a pick's lines everywhere under `credit`, and posts SGLyricsSourceChosenNotification once they are kept.
 void SGLyricsShow(NSString *trackID, NSString *credit, NSArray<SGKaraokeLine *> *lines);

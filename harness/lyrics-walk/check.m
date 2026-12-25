@@ -39,6 +39,7 @@ SGModRow *SGFormerly(SGModRow *row, NSString *name) { return row; }
 SGModRow *SGWithStyle(SGModRow *row, SGActionStyle style) { return row; }
 void SGLyricsCacheUseFolder(NSURL *folder);
 static NSMutableArray<NSString *> *sg_forgotten;
+BOOL SGMusixmatchQuiet(void) { return NO; }
 void SGMusixmatchForget(NSString *trackID) { [sg_forgotten addObject:trackID]; }
 void SGSpicyLyricsForget(NSString *trackID) {}
 void SGAMLLForget(NSString *trackID) {}
@@ -293,6 +294,30 @@ static NSString *savedFrom(NSString *track) {
     });
     pump(^BOOL { return read; });
     return provider;
+}
+
+// In Lyrics Source a source that could not say is told from one without the song, and is asked again as the list opens.
+static void checkUnanswered(void) {
+    order(@[@"musixmatch", @"lrclib", @"netease", @"genius"], NO);
+    sg_answers[@"lrclib"] = lines(YES);
+    sg_answers[@"netease"] = sg_answers[@"genius"] = nil;
+    NSString *(^why)(NSString *) = ^(NSString *track) { return [[SGLyricsOffersUnanswered(track).allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","]; };
+    NSUInteger number = 0;
+    NSArray<SGAnswer> *unsure = @[
+        ^SGLyricsResult *{ SGLyricsNoteReply(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut userInfo:@{NSURLErrorFailingURLErrorKey: [NSURL URLWithString:@"https://apic-appmobile.musixmatch.com/"]}]); return nil; },
+        ^SGLyricsResult *{ SGLyricsNoteRefusal(@"musixmatch"); return nil; },
+    ];
+    for (SGAnswer each in unsure) {
+        NSString *track = [NSString stringWithFormat:@"u%lu", (unsigned long)number++];
+        sg_answers[@"musixmatch"] = each;
+        CHECK([offers(track).allKeys isEqualToArray:@[@"lrclib"]] && [why(track) isEqualToString:@"musixmatch"]);
+        CHECK(SGLyricsOffersUnanswered(track)[@"musixmatch"].length);
+        [sg_asked removeAllObjects];
+        sg_answers[@"musixmatch"] = lines(YES);
+        CHECK(offers(track)[@"musixmatch"] && !why(track).length);
+        CHECK([sg_asked isEqualToArray:@[[@"musixmatch:" stringByAppendingString:track]]]);   // the others have said
+    }
+    settle();
 }
 
 // A source that sends another song's words for the track (SGLyricsIsAnotherSong).
@@ -2315,6 +2340,7 @@ int main(int argc, char **argv) {
         CHECK(!SGLyricsKeptAnswer(@"p1") && !SGLyricsKeptAnswer(@"p5") && !sg_shown.count);
         CHECK(!SGLyricsChosenSource(@"p5") && !SGLyricsChosenSource(@"p9") && !onDisk(@"p5"));
 
+        checkUnanswered();
         checkAnotherSong();
         checkExplicit();
         checkJoined();

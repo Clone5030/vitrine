@@ -95,6 +95,7 @@ NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
 void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {}
 BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result) { return NO; }
 void SGLyricsAskOffers(NSString *trackID) {}
+NSDictionary<NSString *, NSString *> *SGLyricsOffersUnanswered(NSString *trackID) { return @{}; }
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"SGLyricsOffersDidChangeNotification";
 void SGPresentPopover(UIViewController *panel, UIView *from) { NSLog(@"[harness] popover %@", NSStringFromClass(panel.class)); }
 NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }

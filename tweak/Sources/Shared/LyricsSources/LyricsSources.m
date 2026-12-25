@@ -119,7 +119,7 @@ void SGLyricsNoteRefusal(NSString *source) {
     @synchronized (refusals()) { [refusals() addObject:source]; }
 }
 
-static NSUInteger refusalsOf(NSString *source) {
+NSUInteger SGLyricsRefusals(NSString *source) {
     @synchronized (refusals()) { return [refusals() countForObject:source] + [refusals() countForObject:@""]; }
 }
 
@@ -1185,7 +1185,7 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
     SGLyricsQuery *query = walk.query;
     SGLyricsProvider *provider = ask.provider;
     NSString *key = provider.key;
-    NSUInteger failures = SGLyricsFailures(key), refusals = refusalsOf(key);
+    NSUInteger failures = SGLyricsFailures(key), refusals = SGLyricsRefusals(key);
     void (^take)(SGLyricsResult *, BOOL, BOOL) = ^(SGLyricsResult *fresh, BOOL failed, BOOL refused) {
         if (walk.over && !stands(walk)) return;
         ask.answered = YES;
@@ -1228,7 +1228,7 @@ static void sendAsk(SGLyricsWalk *walk, SGLyricsWalkAsk *ask) {
         }
     };
     provider.ask(query, ^(SGLyricsResult *fresh) {
-        BOOL failed = SGLyricsFailures(key) != failures, refused = refusalsOf(key) != refusals;
+        BOOL failed = SGLyricsFailures(key) != failures, refused = SGLyricsRefusals(key) != refusals;
         SGLyricsPrepareWords(query.trackID, fresh, ^{ take(fresh, failed, refused); });
     });
     if (ask.answered) return;
@@ -1728,6 +1728,7 @@ UIViewController *SGLyricsSourcesPage(void) {
     for (SGLyricsProvider *provider in SGLyricsAllProviders()) {
         // The page is made on every open, so a key refused since the last one says so here.
         NSString *detail = [provider.key isEqualToString:SGSpicyLyricsKey] ? SGSpicyLyricsStatus() ?: provider.detail : provider.detail;
+        if ([provider.key isEqualToString:@"musixmatch"] && SGMusixmatchQuiet()) detail = @"Not answering right now";
         [all addObject:[SGSource sourceWithKey:provider.key name:provider.name detail:detail]];
     }
     NSString *note = SGFlag(SGKeyLyricsPreferWordTiming, NO)

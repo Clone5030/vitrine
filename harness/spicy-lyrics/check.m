@@ -205,10 +205,11 @@ int main(void) {
         CHECK(!ask(@"0123456789abcdefghijkC") && sg_sent == 4);
 
         // A refused key: the reason for the row, and no request for ten minutes.
+        int unclear = sg_unclear;
         sg_reply = reply(401, @{});
         sg_body = @{@"Body": @{@"error": @"origin_not_allowed"}};
         CHECK(!ask(@"0123456789abcdefghijkD") && sg_sent == 5);
-        CHECK(!ask(@"0123456789abcdefghijkE") && sg_sent == 5 && sg_lost == 1 && SGSpicyLyricsRefused());
+        CHECK(!ask(@"0123456789abcdefghijkE") && sg_sent == 5 && sg_lost == 1 && SGSpicyLyricsRefused() && sg_unclear > unclear);   // not "no lyrics"
         // Every answer kept is forgotten at once, for another translation language.
         SGSpicyLyricsForget(@"0123456789abcdefghijkB");
         CHECK(ask(@"0123456789abcdefghijkA") && sg_sent == 5);
