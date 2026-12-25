@@ -364,7 +364,9 @@ Shared:
                   player gives the lyrics card 5 s). The mod's own lyrics view never waits. Words that come later are on
                   Spotify's page from the next time it asks for the song's lyrics. The saved file holds both versions, so the switch works both ways without asking
                   a source, and a date before which no source is asked about the song's stars again: 30 days, or one day when
-                  a request failed. Imported files are never changed. Checked on the Mac by harness/lyrics-words/,
+                  a request failed. The date counts only with the matcher's number beside it (SGLyricsMatcherForms, raised when
+                  the matcher learns a form), so an older build's date does not keep a saved song from being asked about
+                  once more. Imported files are never changed. Checked on the Mac by harness/lyrics-words/,
                   harness/lyrics-walk/ and harness/lyrics-reply/ (the wait).
     LyricsTranslation/ a song's lines translated from the lyrics' corner menu, for the lines no source translated, three
                   ways, each its own item: on the iPhone by Apple's Translate (iOS 26, the song's language told by

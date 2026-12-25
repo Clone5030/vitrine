@@ -722,6 +722,49 @@ int main(int argc, char **argv) {
         sg_answers[@"lrclib copies"] = nil;
         order(keys, YES);
 
+        // A date to ask again after from a build whose matcher knew fewer forms (no number beside it, or a lower one) does
+        // not hold a saved song back: the order's answer or a pick, past its time or not. It is asked about once.
+        for (int kind = 0; kind < 8; kind++) {
+            BOOL pick = kind & 1, expired = kind & 2, numbered = kind & 4;
+            NSString *track = [NSString stringWithFormat:@"o%d", kind], *dashes = @"I keep the –, lamp/Walk along the wall";
+            order(@[@"lrclib"], NO);
+            sources();
+            sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, [dashes componentsSeparatedByString:@"/"]);
+            if (pick) {
+                offers(track);
+                SGLyricsChooseSource(track, @"lrclib");
+            } else play(track);
+            drain();
+            NSURL *url = [pick ? [saved URLByAppendingPathComponent:@"Picked"] : saved URLByAppendingPathComponent:[track stringByAppendingString:@".plist"]];
+            NSMutableDictionary *before = [[NSDictionary dictionaryWithContentsOfURL:url] mutableCopy];
+            before[@"starsAskAgain"] = [NSDate dateWithTimeIntervalSinceNow:20 * 24 * 3600];
+            if (numbered) before[@"starsMatcher"] = @(SGLyricsMatcherForms - 1);
+            CHECK([before writeToURL:url error:nil]);
+            sources();
+            if (expired) CHECK([url setResourceValue:[NSDate dateWithTimeIntervalSinceNow:-31 * 24 * 3600.0] forKey:NSURLContentModificationDateKey error:nil]);
+            sg_answers[@"lrclib"] = failing();
+            order(@[@"lrclib"], YES);
+            CHECK([play(track) isEqualToString:dashes]);   // the saved lyrics, not thrown away
+            NSString *copies = [@"lrclib copies:" stringByAppendingString:track];
+            CHECK([sg_asked.lastObject isEqualToString:copies] && sg_asked.count == (expired ? 2 : 1) && [shownText(sg_shown[track]) isEqualToString:dashes]);
+            drain();
+            CHECK([[NSDictionary dictionaryWithContentsOfURL:url][@"starsMatcher"] isEqual:@(SGLyricsMatcherForms)]);
+            walkOthers(YES);
+            sources();
+            sg_answers[@"lrclib copies"] = clear;
+            play(track);
+            CHECK(![sg_asked containsObject:copies] && (!pick || fetch(track).picked));
+            // With a word to be had, the first of those plays fills it.
+            drain();
+            CHECK([before writeToURL:url error:nil]);
+            walkOthers(NO);
+            [sg_asked removeAllObjects];
+            play(track);
+            CHECK([sg_asked isEqualToArray:@[copies]] && [shownText(sg_shown[track]) isEqualToString:@"I keep the green, lamp/Walk along the wall"]);
+            sg_answers[@"lrclib copies"] = nil;
+        }
+        order(keys, YES);
+
         // No source has the word: every one is asked once, and none on the next play, after a relaunch too.
         sources();
         sg_answers[@"netease"] = saying(@"NetEase", YES, @[@"I keep the brown lamp", @"Walk along the wall"]);

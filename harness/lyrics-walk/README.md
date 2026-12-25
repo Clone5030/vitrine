@@ -70,6 +70,8 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
   - a word no source has is asked about once, also after a relaunch, and again a day later when a request failed;
   - dashes that pause ask nothing, one that stands for a word asks as a star does, LRCLIB as the only source is asked for
     another of its copies, and a song saved before dashes were looked at is filled when it next plays;
+  - a date to ask again after that an older matcher left does not hold back saved lyrics or a pick, expired or not: they
+    are asked about once more, and kept when no source has the word;
   - an imported file is left as it is;
   - page text from another source than the lines gets the same words;
   - a pick and Automatic each have their own words, and a pick made while words are looked for ends the look.

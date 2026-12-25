@@ -257,6 +257,9 @@ SGLyricsResult *SGLyricsPlainResult(NSArray<NSString *> *rows);
 // How many such words the texts have. The lines, and Spotify's page text with its starts, with the words `from` has
 // for them: copies in a new array, everything but the starred letters as it was; nil when it has none. Any thread.
 NSUInteger SGLyricsMaskedWords(NSArray<NSString *> *texts);
+// Raise this by one whenever LyricsWordMatch.m learns to find or fill a form it did not (2: dashes). Nothing else is needed:
+// a saved song that was asked about under a lower number, or under none, is asked about once more when it next plays.
+static const NSInteger SGLyricsMatcherForms = 2;
 NSArray<SGKaraokeLine *> *SGLyricsFilledLines(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from);
 NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSNumber *> *starts, NSArray<SGKaraokeLine *> *from);
 // LyricsWords.m. Looks for the starred words of `result`, the track's kept answer, in the other sources, and puts

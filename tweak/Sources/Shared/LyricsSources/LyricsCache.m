@@ -86,6 +86,7 @@ static void changed(void) {
 static NSDictionary *wordsOf(SGLyricsResult *result) {
     NSMutableDictionary *words = [NSMutableDictionary dictionary];
     words[@"starsAskAgain"] = result.starsAskAgain;
+    if (result.starsAskAgain) words[@"starsMatcher"] = @(SGLyricsMatcherForms);
     if (result.fullLines) words[@"fullLines"] = SGKaraokeLinesPlist(result.fullLines);
     if (result.fullTexts) words[@"fullTexts"] = result.fullTexts;
     return words;
@@ -159,7 +160,10 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
         result.fullLines = fullLines;
         result.fullTexts = fullTexts;
     }
-    if ((!filled || fitting) && [plist[@"starsAskAgain"] isKindOfClass:NSDate.class]) result.starsAskAgain = plist[@"starsAskAgain"];
+    // Nor does a date from a matcher that knew fewer forms.
+    NSNumber *matcher = plist[@"starsMatcher"];
+    BOOL current = [matcher isKindOfClass:NSNumber.class] && matcher.integerValue >= SGLyricsMatcherForms;
+    if ((!filled || fitting) && current && [plist[@"starsAskAgain"] isKindOfClass:NSDate.class]) result.starsAskAgain = plist[@"starsAskAgain"];
     return result;
 }
 
