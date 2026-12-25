@@ -483,7 +483,9 @@ Shared:
                   with one clip share one artwork under one ID, as Apple asks for a new ID only when the still or the
                   video changes, and an album's songs under Every song keep the cover's clip, so neither goes through
                   the still cover. A clip that is not ready leaves the still cover up until it is, never the last
-                  song's. A skip to another song stops the cut, and whatever the lock screen asks for goes before it. Each hand-over logs how long after the change it
+                  song's. Spotify writes the last song's info afresh some 20 ms after a skip and the new song's half a
+                  second later, so the last song's clip stays on its own info until then (sg_left in
+                  NowPlayingExtras.x); without it the lock screen showed the last song's still cover in between. A skip to another song stops the cut, and whatever the lock screen asks for goes before it. Each hand-over logs how long after the change it
                   came ("lock motion: … handed over … ms after the song changed"). Checked by harness/lock-motion/. The
                   lock screen takes a clip under a key the system lists, cut to that key's
                   shape when it is not, with its still filled to the size asked (SGMotionClip.m), and a change of the

@@ -8,7 +8,8 @@
 #import <UIKit/UIKit.h>
 
 // `extras` nil or empty clears the owner's. Set for the next song while the info is still the last one's, they wait for
-// Spotify's next info, and the last song's keeps what it has until then. Main thread.
+// Spotify's next info, and the last song's keeps what it has until then, however often Spotify writes it. So it does when
+// the next song has none: nil with its `title`. nil with no title takes them off at once. Main thread.
 void SGNowPlayingSetExtras(NSString *owner, NSDictionary *extras, NSString *title);
 // Sends the info again with this elapsed time, when the position moved with no word from Spotify. Main thread.
 void SGNowPlayingSetElapsed(double seconds);

@@ -243,6 +243,19 @@ static void sameTitle(void) {
     SGNowPlayingSetExtras(@"lyrics", nil, nil);
     check(!sg_system[key] && [sg_system[@"other"] isEqual:@"kept"], @"another owner's extra stays on");
     SGNowPlayingSetExtras(@"haptics", nil, nil);
+
+    // The next song's extras, or its having none, set while the info is still the last one's.
+    for (int i = 0; i < 2; i++) {
+        center.nowPlayingInfo = spotifyInfo(@"Intro", 0, 0);
+        SGNowPlayingSetExtras(@"lyrics", @{key: @"fifth"}, @"Intro");
+        SGNowPlayingSetExtras(@"lyrics", i ? nil : @{key: @"sixth"}, @"Outro");
+        center.nowPlayingInfo = spotifyInfo(@"Intro", 0, 0);
+        check([sg_system[key] isEqual:@"fifth"], @"the last song's info written afresh has its extra back");
+        SGNowPlayingSetExtras(@"lyrics", nil, nil);
+        check(!sg_system[key], @"cleared for no song, it goes at once");
+        center.nowPlayingInfo = spotifyInfo(@"Intro", 0, 0);
+        check(!sg_system[key], @"and does not come back");
+    }
 }
 
 static MPMediaItemArtwork *artworkOf(UIColor *color) {

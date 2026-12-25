@@ -411,6 +411,63 @@ static void copied(void) {
     check(shows(@"Neither", @"still"), @"and does not pass it on");
 }
 
+// As on the phone: some 20 ms after the player tells of the next song Spotify writes the last one's info again, afresh, and
+// the next one's half a second later.
+static void writtenAgain(void) {
+    printf("-- Spotify writes the last song's info again after a skip\n");
+    SPTPlayerTrack *a = song(@"wa-a", @"A", @"waA"), *ready = song(@"wa-b", @"B", @"waB"), *refused = song(@"wa-c", @"C", @"waC"),
+                   *none = song(@"wa-d", @"D", nil);
+    [sg_refused addObject:refused->_uri];
+    for (SPTPlayerTrack *next in @[ready, refused, none]) {
+        NSString *what = next == ready ? @"made ready" : next == refused ? @"not kept ahead" : @"with no clip";
+        skip(a, next, NO);
+        run();
+        id artwork = motion();
+        [sg_given removeAllObjects];
+        tellState(next, nil);
+        tellInfo(a);
+        run();
+        tellInfo(a);
+        check(!gave(@"A still") && motion() == artwork, [NSString stringWithFormat:@"a next song %@: the last one's info keeps its clip (%@)", what, given()]);
+        tellInfo(next);
+        check(shows(next->_title, next == ready ? @"waB" : next == refused ? @"waC" : @"still"), @"and the next one's has its own, or none");
+        tellInfo(a);
+        check(shows(@"A", @"still"), @"after which the last one's clip is gone");
+    }
+    printf("-- and skips again before the next info\n");
+    skip(a, ready, NO);
+    run();
+    [sg_given removeAllObjects];
+    tellState(ready, none);
+    tellInfo(a);
+    tellState(none, nil);
+    tellInfo(a);
+    check(!gave(@"A still"), [NSString stringWithFormat:@"the info on show keeps its clip through both (%@)", given()]);
+    tellInfo(none);
+    check(shows(@"D", @"still"), @"and the last skip's song has none");
+    skip(a, ready, NO);
+    run();
+    tellState(ready, a);
+    tellInfo(a);
+    run();
+    [sg_given removeAllObjects];
+    tellState(a, ready);
+    tellInfo(a);
+    run();
+    check(shows(@"A", @"waA") && !gave(@"A still") && !gave(@"A waB"), [NSString stringWithFormat:@"back on the song still on show, its clip stays (%@)", given()]);
+    printf("-- and the choice goes Off before the next info\n");
+    tellState(ready, nil);
+    sg_artwork = SGLockArtworkOff;
+    [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
+    run();
+    tellInfo(a);
+    tellInfo(ready);
+    check(shows(@"B", @"still"), @"the next song has no clip");
+    sg_artwork = SGLockArtworkMotion;
+    [NSNotificationCenter.defaultCenter postNotificationName:NSUserDefaultsDidChangeNotification object:nil];
+    run();
+}
+
 static MPMediaItemArtwork *coverOf(UIColor *color) {
     UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(64, 64)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [color setFill];
@@ -496,6 +553,7 @@ int main(void) {
         walkLate();
         oneTitle();
         copied();
+        writtenAgain();
         everySong();
         withLyrics();
         atRest();

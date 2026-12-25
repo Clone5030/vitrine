@@ -6,9 +6,10 @@ a Mac Catalyst tool, over a made-up player, store and list of clips. No video is
 
 Every info the system gets is checked: a song's info never carries another song's clip. The cases are a next song made
 ready, one that was not, two songs with one clip, two quick skips with the first answer late, a next song that changed
-after it was made ready, the lock screen asking for a video while the next one is cut, going back, a song or ad with no clip, two songs with one title, an album's cover clip
-under Every song, Moving artwork with lyrics, Low Power Mode and a hot phone. Skips are made in both orders: Spotify's info
-before the player's state, and after it.
+after it was made ready, the lock screen asking for a video while the next one is cut, going back, a song or ad with
+no clip, two songs with one title, Spotify writing the last song's info afresh after a skip, an album's cover clip
+under Every song, Moving artwork with lyrics, Low Power Mode and a hot phone. Skips are made in both orders: Spotify's
+info before the player's state, and after it.
 
     THEOS=$HOME/theos ./build.sh
 

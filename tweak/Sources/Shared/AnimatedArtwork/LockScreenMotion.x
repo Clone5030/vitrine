@@ -12,7 +12,7 @@
 // The next track's clip, once fetched ahead, is made ready to hand over: its still, and the cut where its shape needs one.
 // On the skip it goes out in the turn the player tells of the new song. Two songs with one clip share one artwork, under
 // one ID: Apple asks for a new ID only when the still or the video is another, and with the same one nothing has to be
-// asked for again. A clip that is not ready leaves the still cover up until it is, never the last song's.
+// asked for again. A clip that is not ready leaves the song's still cover up until it is, never the last song's clip.
 //
 // The choice is read on every track, and a change applies at once: Off takes the clip away, Moving artwork
 // and Every song look the playing track up. Lyrics is LyricsArtwork.x's, which reads it the same way, so the
@@ -170,10 +170,12 @@ static void setShown(SGLockClip *clip) {
     sg_shownTitle = clip ? sg_title : nil;
 }
 
+// At once from the playing song's info. The last song's keeps its clip until Spotify sends the playing one's: without it
+// the lock screen goes to the still cover, half a second before it shows the new song.
 static void clear(void) {
     if (!sg_shown) return;
     setShown(nil);
-    SGNowPlayingSetExtras(@"motion", nil, nil);
+    SGNowPlayingSetExtras(@"motion", nil, sg_title);
 }
 
 // Hands `clip` over for the playing track, in place of the last one's.
@@ -321,7 +323,7 @@ static void showCover(void) {
         sg_queue = dispatch_queue_create("spotifyglass.lockscreen.motion", DISPATCH_QUEUE_SERIAL);
         sg_asked = [NSMutableArray array];
         // The last song's clip is taken off by what the walk says before its turn ends: found, or waiting. The lyrics fill the
-        // same key (LyricsArtwork.x), so with them it goes at once.
+        // same key (LyricsArtwork.x), so with them it goes here.
         sg_follower = [[SGMotionFollower alloc] initWithBegin:^BOOL(NSString *uri, SPTPlayerState *state) {
             sg_walk++;
             if (![uri isEqualToString:sg_uri]) {
