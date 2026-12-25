@@ -15,6 +15,12 @@ Make a simulator of your own (`xcrun simctl create`) and address it by UDID. `ma
 (`redesign`, `warning`, `keep`, `bars`, `rtl`, `legacy`) and the actions: `toggle=<section>.<row>` flips a switch the way a tap does,
 `cancel` closes the alert it brings up, `bottom` scrolls to the end, and `dump` logs the rows of every section.
 
+`pixie` and `clover` load that extra as a dylib, in the order they are named: Pixie's settings pages as
+`harness/pixie-settings` builds them, and Clover's `Host.m`, which adds its row. `more=<titles>` logs `more ok` when the last
+section is More with exactly these rows:
+
+    xcrun simctl launch --console-pty <udid> com.vitrine.modsettingsharness redesign clover pixie more="Listening stats,About,Pixie Download Manager,Clover"
+
 `sampler` pushes a page with one of every kind of row under a pinned preview, `scroll=<points>` scrolls it, `search`
 opens the settings search (the real `App/ModSearchPage.m`) and `type=<text>` types into it. `bars` adds stand-ins for the
 tab bar and the now playing bar:

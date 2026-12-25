@@ -13,7 +13,7 @@ repository root. Mod Settings and the native and redesigned looks are described 
 
 ## Where people find it
 
-- **Mod Settings.** Its last row, Pixie Download Manager, opens Pixie's page (Pixie 1.5). Its sections are
+- **Mod Settings.** The row Pixie Download Manager, under More beside About and Clover, opens Pixie's page (Pixie 1.5). Its sections are
   Download and Offline Backup (the Downloads row: Spotify's Offline access switch, with the backup's track
   count; the section is hidden when the build has no Offline Backup), Export (the export format and Downloaded tracks; hidden while Offline access is off), Lyrics (when
   the build has offline lyrics), Troubleshooting and About. Troubleshooting holds quotas and licenses, offline devices and

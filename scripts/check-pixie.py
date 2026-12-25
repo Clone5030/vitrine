@@ -11,6 +11,8 @@ import re, subprocess, sys
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent / 'vendor/vitrine-pixie/NativeDownloads/src'
+# The page and the row Pixie's own row is added beside (PixieManagerSettings.m, SAPVitrinePageInit).
+STRINGS = {'Vitrine', 'info.circle'}
 
 
 def main():
@@ -25,7 +27,10 @@ def main():
     missing = (look | others) - {line.split()[-1][1:] for line in symbols.splitlines() if line}
     if missing:
         sys.exit('\n  '.join(['Pixie needs these, and the tweak does not have them:', *sorted(missing)]))
-    print(f'    Pixie: {len(look | others)} functions and numbers found in the tweak')
+    strings = subprocess.run(['strings', '-a', '-n', '4', sys.argv[1]], check=True, capture_output=True, text=True).stdout
+    if gone := STRINGS - set(strings.splitlines()):
+        sys.exit('\n  '.join(['Pixie looks for these texts to place its row in Mod Settings, and the tweak does not have them:', *sorted(gone)]))
+    print(f'    Pixie: {len(look | others)} functions and numbers and {len(STRINGS)} strings found in the tweak')
 
 
 if __name__ == '__main__':

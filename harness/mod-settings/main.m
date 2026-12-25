@@ -8,7 +8,7 @@
 //
 // Setup: redesign (Redesigned UI stored on), bars (stand-ins for the tab bar and the now playing bar), rtl (right to
 // left), legacy (Legacy Liquid Glass on), warning (a red environment row at the top), keep (the stored
-// look stays; otherwise it is cleared first).
+// look stays; otherwise it is cleared first), pixie and clover (that extra is in the build; the order is the one they load in).
 // Actions: sampler (a page with one of every kind of row under a pinned preview), scroll=<points from the top>, search
 // (the settings search opened as VoiceOver's action does), type=<text> (into its field), close (its close
 // button), back (the page popped), toggle=<section>.<row> (that row's switch flipped the way a tap does), cancel (the alert that
@@ -20,9 +20,11 @@
 // 26), styles (the same section from iOS 26, with Lyrics chosen), tap=<section>.<row> (that row selected, and the alert it brings up logged), rows (the row the mod adds to
 // Spotify's settings list and drawer, after each list is emptied of its subviews, counted to the log), ticks (how often
 // the values on screen are read in the next 2.5 s: 0 on a page whose values stand still), minimize and expand (with
-// bars: the player into the minimized tab bar's row and back, where the search field is on the way logged), field (where it is now).
+// bars: the player into the minimized tab bar's row and back, where the search field is on the way logged), field (where it is now),
+// more=<title>,<title>... (whether the last section is More with exactly these rows, to the log).
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <dlfcn.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
@@ -50,6 +52,14 @@ __attribute__((constructor(101))) static void harnessClasses(void) {
     if (![NSProcessInfo.processInfo.arguments containsObject:@"rows"]) return;
     objc_registerClassPair(objc_allocateClassPair(UICollectionView.class, kDrawerClass, 0));
     objc_registerClassPair(objc_allocateClassPair(UIViewController.class, kSettingsClass, 0));
+}
+
+// Each hooks the page on the main queue, as Clover does in the app: the one named first is first.
+static void loadExtra(NSString *name) {
+    void *image = dlopen([NSBundle.mainBundle.bundlePath stringByAppendingFormat:@"/%@.dylib", name].fileSystemRepresentation, RTLD_NOW);
+    if (!image) NSLog(@"[harness] %@ did not load: %s", name, dlerror());
+    void (*install)(void) = image ? dlsym(image, "SAPInstallDownloadSettings") : NULL;
+    if (install) dispatch_async(dispatch_get_main_queue(), ^{ install(); });
 }
 
 static BOOL sg_later;
@@ -210,6 +220,7 @@ static void addBars(UIWindow *window) {
         if ([arg isEqualToString:@"redesign"]) SGSetEnabled(SGKeyRedesign, YES);
         else if ([arg isEqualToString:@"warning"]) SGHarnessWarning = YES;
         else if ([arg isEqualToString:@"bars"]) bars = YES;
+        else if ([arg isEqualToString:@"pixie"] || [arg isEqualToString:@"clover"]) loadExtra(arg);
         else if ([arg isEqualToString:@"rtl"]) rtl = YES;
         else if ([arg isEqualToString:@"legacy"]) SGSetEnabled(SGKeyLegacyGlass, YES);
         else if (![arg isEqualToString:@"keep"]) [actions addObject:arg];
@@ -362,6 +373,11 @@ static void addBars(UIWindow *window) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             NSLog(@"[harness] ticks: %lu values read in 2.5 s", (unsigned long)(SGHarnessReads - before));
         });
+    } else if ([verb isEqualToString:@"more"]) {
+        SGModSection *last = ((SGModPage *)self.nav.topViewController).settingsSections.lastObject;
+        NSString *rows = [[last.rows valueForKey:@"title"] componentsJoinedByString:@","];
+        BOOL right = [last.title isEqualToString:@"More"] && [rows isEqualToString:value];
+        NSLog(@"[harness] more %@: the last section is %@ with %@", right ? @"ok" : @"FAILED", last.title, rows);
     } else if ([verb isEqualToString:@"dump"]) {
         NSLog(@"[harness] Redesigned UI stored %d", SGRedesignedUIStored());
         for (NSInteger section = 0; section < table.numberOfSections; section++) {

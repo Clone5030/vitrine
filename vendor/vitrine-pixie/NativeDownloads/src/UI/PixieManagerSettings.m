@@ -1176,18 +1176,35 @@ static void SAPSettingsLayout(id self,SEL selector) {originalSettingsLayout(self
 __attribute__((visibility("default"))) UIViewController *SAPCreateDownloadsSettings(void) {return [SAPDownloadsSettings new];}
 // The lyrics page, also created directly by the UI fixtures.
 __attribute__((visibility("default"))) UIViewController *SAPCreateLyricsSettings(void) {return [SAPLyricsSettings new];}
+// Vitrine's settings rows and sections (tweak/Sources/Settings/SGModPage.h), as far as Pixie uses them.
+@protocol SAPVitrineRow <NSObject>
+@property(nonatomic,copy) NSString *symbol;
+@property(nonatomic,copy) UIViewController *(^page)(void);
+@property(nonatomic,copy) NSString *(^value)(void);
+@end
+@protocol SAPVitrineSection <NSObject>
+@property(nonatomic,copy) NSArray<id<SAPVitrineRow>> *rows;
+@end
+// The section with Vitrine's About row, More, found by that row's symbol as Clover finds it (vendor/clover, Host.m), so
+// the two stand beside each other.
+static id<SAPVitrineSection> SAPVitrineMore(NSArray<id<SAPVitrineSection>> *sections) {
+    for(id<SAPVitrineSection> section in sections)for(id<SAPVitrineRow> row in section.rows)
+        if([row.symbol isEqualToString:@"info.circle"] && row.page && row.value)return section;
+    return nil;
+}
 static id SAPVitrinePageInit(id self,SEL selector,NSString *title,NSString *intro,NSArray *sections,NSString *footer) {
     if([title isEqualToString:@"Vitrine"]) {
         id (*pageRow)(NSString *,UIViewController *(^)(void))=dlsym(RTLD_DEFAULT,"SGPageRow");
         id (*withTile)(id,NSString *,UIColor *)=dlsym(RTLD_DEFAULT,"SGWithTile");
-        id (*section)(NSString *,NSArray *)=dlsym(RTLD_DEFAULT,"SGSection");
-        if(pageRow && withTile && section) {
-            id row=pageRow(SAPT(@"Pixie Download Manager"),^UIViewController *{return [SAPDownloadsSettings new];});
+        id<SAPVitrineSection> more=SAPVitrineMore(sections);
+        if(pageRow && withTile && more) {
+            id<SAPVitrineRow> row=pageRow(SAPT(@"Pixie Download Manager"),^UIViewController *{return [SAPDownloadsSettings new];});
             row=withTile(row,@"arrow.down.circle.fill",UIColor.systemGreenColor);
-            id group=section(nil,@[row]);
-            if(group){sections=[sections arrayByAddingObject:group];SAP_TRACE("ui","pixie_rows_added_to_vitrine",0,@{@"added_rows":@1,@"root_title":title});}
+            row.value=^NSString *{return @"1.5";}; // The version at the foot of Pixie's page.
+            more.rows=[more.rows arrayByAddingObject:row];
+            SAP_TRACE("ui","pixie_rows_added_to_vitrine",0,@{@"added_rows":@1,@"root_title":title});
         }else {
-            settingsInstallStatus=@"vitrine_row_factories_unavailable";
+            settingsInstallStatus=more?@"vitrine_row_factories_unavailable":@"vitrine_more_section_unavailable";
         }
     }
     return originalVitrinePageInit(self,selector,title,intro,sections,footer);
