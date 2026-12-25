@@ -61,11 +61,11 @@ come late, out of order, or not at all.
   bar, buttons, volume row, footer) fades and they grow down. A touch where the buttons were lands on the lines, the
   thumbnail takes its own only while it is shown, and a tap seeks only where the lines were with the controls up. Then
   the tap that wakes them (fired in code), a scroll that hides them again and the thumbnail, which closes the lyrics
-  only once they are awake. Then,
+  only once they are awake and leaves the footer's lyrics button the only one. Then,
   opened again, a sheet over the player keeps the controls up past the rest and they fade once it has
   gone, Sing's mic stays with the lines and takes its own touch, and a finger held on the player (its
   touch watcher driven in code) keeps the controls up until it lifts. The log ends with
-  `immersive checks: n of 16 right -- PASS` or `FAIL`.
+  `immersive checks: n of 17 right -- PASS` or `FAIL`.
 - `badge` shows the hold's 2× badge on the cover by hand, holds again while it fades out and lets go.
   The log ends with `badge checks: n of 3 right -- PASS` or `FAIL`.
 

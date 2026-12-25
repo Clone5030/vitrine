@@ -171,6 +171,8 @@ void SGRPlayerLandscapeLyricLineChanged(void);
 // (PlayerFooter.x) and the AI DJ's (DJPlayer.x) share it. Only the one asked for last is followed by
 // SGRPlayerLyricsChanged, which is the footer on screen: each layout of a footer asks again.
 SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host);
+// The one that is followed now, or nil. Makes nothing.
+SGRGlyphButton *SGRPlayerLyricsGlyph(void);
 // An Endless_DJMusicImpl class of the AI DJ's player by its Swift name, under the mangled spelling or the
 // dotted one the trees print; nil when the app has neither.
 static inline Class SGRDJClass(NSString *name) {

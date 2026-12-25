@@ -179,7 +179,7 @@ static BOOL keepsLyricsOnMinimize(void) {
     if (!SGRPlayerLyricsOpen() || sg_moving || sg_alone) return;
     SGRPlayerToggleLyrics();
     // VoiceOver was on the thumbnail, which goes.
-    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, SGRPlayerLyricsGlyphIn(self.superview));
+    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, SGRPlayerLyricsGlyph());
 }
 
 - (UIView *)thumb { return _thumb; }

@@ -2283,6 +2283,12 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
         [lyricsOverlay(host) sgr_thumbTapped];
         check(@"woken, it closes the lyrics", !SGRPlayerLyricsOpen() && lowerShown() && !wake.enabled,
               [NSString stringWithFormat:@"lyrics %@, controls %.0f", SGRPlayerLyricsOpen() ? @"up" : @"down", duration.alpha]);
+        // Closing them once made a second lyrics button in the player's corner, and the footer's was no longer followed.
+        NSUInteger strays = 0;
+        for (UIView *view in lyricsOverlay(host).superview.subviews) strays += [view isKindOfClass:SGRGlyphButton.class];
+        BOOL footers = [SGRPlayerLyricsGlyph() isDescendantOfView:footer];
+        check(@"the footer's lyrics button stays the only one", lyricsOverlay(host).superview && !strays && footers,
+              [NSString stringWithFormat:@"%lu beside the overlay, the followed one %@ the footer", (unsigned long)strays, footers ? @"in" : @"outside"]);
     });
     // A sheet over the player keeps the controls up past the rest, and the clock runs again behind it, so
     // they fade within a rest of the sheet going.

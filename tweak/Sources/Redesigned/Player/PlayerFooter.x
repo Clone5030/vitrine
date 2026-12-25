@@ -232,6 +232,8 @@ SGRGlyphButton *SGRPlayerLyricsGlyphIn(UIView *host) {
     return glyph;
 }
 
+SGRGlyphButton *SGRPlayerLyricsGlyph(void) { return sg_lyricsGlyph; }
+
 #pragma mark - the Music app's glyphs
 
 static char kStandInKey, kClearKey, kQueueActiveColorKey, kConnectLitKey, kConnectShownLitKey, kConnectInkKey, kConnectNameKey;
