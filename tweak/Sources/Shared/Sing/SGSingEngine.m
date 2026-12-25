@@ -42,6 +42,10 @@ _Static_assert((long long)kMostWindow * kSGSingRate >= (long long)kSGSingWindowF
 // A window looked up in what is kept can be this short, in seconds, while less than that is separated ahead; and it has to
 // give this much to be used. Without a separator the worker looks again this long after nothing was found.
 static const double kLeastKept = 1, kWorthKept = 0.5, kLookAgain = 0.25;
+// What the playing that was kept rested through was never separated, and its windows began elsewhere, by a position a little
+// off this one's. So without a separator what is not kept this near a break rests too, this much at a time, until what is kept
+// goes on; and of what leads up to the break less than kWorthKept will do.
+static const double kEdgeStep = 0.5, kWorthEdge = 0.1;
 // What the song less its vocals is split into, where the model gives the drums and the bass: they and the rest.
 enum { kDrums, kBass, kOther, kInstruments };
 
@@ -445,13 +449,24 @@ static int songsAt(SGSingEngine *engine, unsigned generation, uint64_t start, un
     return count;
 }
 
+// Whether the `span` frames at `start` are all in a break: no vocals to take out, so the model does not run.
+// `edge` more frames before and after it count as the break.
+static bool inBreak(SGSingEngine *engine, unsigned generation, uint64_t start, uint64_t span, uint64_t edge) {
+    os_unfair_lock_lock(&engine->lock);
+    bool in = engine->rest.generation == generation && engine->rest.to && start + edge >= engine->rest.from && start + span <= engine->rest.to + edge;
+    os_unfair_lock_unlock(&engine->lock);
+    return in;
+}
+
 // The window's stems from what is kept of `places`, into the worker's buffers. The frames from its start that are, 0 for
-// too few to be worth it. `at` is its start at 44.1 kHz.
-static uint64_t recall(SGSingEngine *engine, const SGSingPlace *places, int count, int64_t at, uint64_t length, unsigned rate, int *stems) {
+// too few to be worth it. `start` is its first frame, `at` the same at 44.1 kHz.
+static uint64_t recall(SGSingEngine *engine, unsigned generation, bool separates, uint64_t start, const SGSingPlace *places, int count, int64_t at, uint64_t length, unsigned rate, int *stems) {
     bool convert = rate != kSGSingRate;
     float *const *from = heard(engine, convert);
     int covered = SGSingMasksTake(engine->masks, from[0], from[1], (int)(length * kSGSingRate / rate), at, places, count);
-    if (covered < (int)(kWorthKept * kSGSingRate) + kSGSingWindowFrames - kSGSingEngineHop) return 0;
+    uint64_t covers = (uint64_t)covered * rate / kSGSingRate;
+    if (covered < (int)(kWorthKept * kSGSingRate) + kSGSingWindowFrames - kSGSingEngineHop
+        && (separates || covered < (int)(kWorthEdge * kSGSingRate) || !inBreak(engine, generation, start + covers, 0, (uint64_t)(kSGSingEngineRestEdge * rate)))) return 0;
     *stems = 1;
     for (int i = 0; i < count; i++) *stems = MAX(*stems, places[i].song.stems);
     for (int s = 0; s < *stems; s++) {
@@ -459,7 +474,7 @@ static uint64_t recall(SGSingEngine *engine, const SGSingPlace *places, int coun
         for (int c = 0; c < 2; c++) memcpy(to[c], SGSingMasksPart(engine->masks, s, c), kSGSingWindowFrames * sizeof(float));
         if (convert && !convertWindow(engine->fromModel, engine->modelStem, engine->songStems[s], NULL)) return 0;
     }
-    return (uint64_t)covered * rate / kSGSingRate;
+    return covers;
 }
 
 // The window's stems into the worker's buffers, and what is kept of them with `keep`; a `silent` window's are silence,
@@ -478,14 +493,6 @@ static BOOL separate(SGSingEngine *engine, SGSingSeparator *separator, bool conv
         if (convert && !convertWindow(engine->fromModel, engine->modelStem, engine->songStems[s], error)) return NO;
     }
     return YES;
-}
-
-// Whether the `span` frames at `start` are all in a break: no vocals to take out, so the model does not run.
-static bool inBreak(SGSingEngine *engine, unsigned generation, uint64_t start, uint64_t span) {
-    os_unfair_lock_lock(&engine->lock);
-    bool in = engine->rest.generation == generation && start >= engine->rest.from && start + span <= engine->rest.to;
-    os_unfair_lock_unlock(&engine->lock);
-    return in;
 }
 
 // A stem of the window at `start`, `span` frames, into its ring, crossfaded with the last window's up to `previousEnd`;
@@ -579,17 +586,18 @@ static void *work(void *argument) {
         NSError *error;
         BOOL separated = YES;
         int stems = separator ? separator.stems : 1;
-        bool rests = inBreak(engine, generation, start, length), keep = false, convert = rate != kSGSingRate;
+        bool rests = inBreak(engine, generation, start, length, 0), keep = false, convert = rate != kSGSingRate;
         bool silent = false;
-        uint64_t recalled = 0;
+        uint64_t recalled = 0, step = (uint64_t)(kEdgeStep * rate) / 160 * 160;
         SGSingPlace places[kSGSingMostPlaces];
         int count = rests ? 0 : songsAt(engine, generation, start, rate, places);
+        bool edge = count > 0 && !separator && inBreak(engine, generation, start, step, (uint64_t)(kSGSingEngineRestEdge * rate));
         if (rests) {
             for (int c = 0; c < 2 * stems; c++) memset(engine->stems[c / 2][c % 2], 0, length * sizeof(float));
         } else @autoreleasepool {
             int64_t at = (int64_t)((start - base) * kSGSingRate / rate);
             if (convert) separated = convertWindow(engine->toModel, engine->song, engine->model, &error);
-            if (separated && count > 0) recalled = recall(engine, places, count, at, length, rate, &stems);
+            if (separated && count > 0) recalled = recall(engine, generation, separator != nil, start, places, count, at, length, rate, &stems);
             // Silence needs no model. With one loaded it is kept as any window is, or the song would have a gap there that the
             // model is loaded for the next time: also where a few frames of a stretch are all that gave the window (recalled).
             silent = separated && count > 0 && (length == span || (separator && recalled)) && SGSingMasksHeard(engine->masks) == kSGSingHeardNothing;
@@ -598,11 +606,16 @@ static void *work(void *argument) {
                 stems = 1;
                 recalled = length;
             }
-            if (separated && (!recalled || (silent && separator))) {
+            if (separated && !recalled && edge && length == span) {
+                rests = true;
+                length = step;
+                for (int c = 0; c < 2; c++) memset(engine->stems[0][c], 0, length * sizeof(float));
+                stems = 1;
+            } else if (separated && (!recalled || (silent && separator))) {
                 if (!silent && (length < span || !separator)) {
                     // Not kept: it is the model's, once all of the window is in.
                     missedAt = start;
-                    lookAgain = start + (uint64_t)(kLookAgain * rate);
+                    lookAgain = edge ? 0 : start + (uint64_t)(kLookAgain * rate);
                     atomic_store(&engine->lastKept, false);
                     // No reason to load one: a second alone may tell too little, as may a quiet start of a song that is kept, just
                     // after a seek the songs are not told yet, and what is kept of one may be on its way from disk.
@@ -623,7 +636,7 @@ static void *work(void *argument) {
             }
         }
         // A window kept from before may end early, where what is kept does.
-        uint64_t covers = recalled && !silent ? recalled : length, next = covers - (span - hop);
+        uint64_t covers = recalled && !silent ? recalled : length, next = covers - MIN(span - hop, covers / 2);
         double took = CFAbsoluteTimeGetCurrent() - began;
         if (!separated) {
             atomic_fetch_add(&engine->failures, 1);

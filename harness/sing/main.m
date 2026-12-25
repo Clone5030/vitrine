@@ -2162,6 +2162,55 @@ static void checkKept(void) {
     checkKeptOf(3);
 }
 
+// A song with a break in it, rested through as it is separated, then sung again without the model: from another place, so that the
+// windows fall elsewhere, and with the position told a little wrong. SING_BREAK="0.4 -0.2 48000" is one such
+// playing of one's own, at a rate.
+static void checkKeptBreak(void) {
+    cacheFolder(@"break", 1LL << 40);
+    const double from = 5, to = 12;
+    double plays[2][2] = {{0.7, -0.3}, {0.9, 0.2}};
+    const char *own = getenv("SING_BREAK");
+    double rate = kSGSingRate;
+    int count = own && sscanf(own, "%lf %lf %lf", &plays[0][0], &plays[0][1], &rate) >= 2 ? 1 : 2;
+    double scale = rate / kSGSingRate;   // `sing` counts its frames at 44.1 kHz
+    Audio song = melody(24, rate, 31);
+    size_t (^frame)(double) = ^(double seconds) { return (size_t)(seconds * rate); };
+    void (^tell)(SGSingEngine *, Source *, double) = ^(SGSingEngine *engine, Source *source, double off) {
+        double heard = (double)source->pulled / rate - SGSingEngineLead(engine) + off;
+        SGSingEngineSetBreak(engine, from - heard, to - heard);
+    };
+    @autoreleasepool {
+        SGSingSong *kept = openSong(@"a", 1);
+        SGSingEngineStats stats;
+        double in;
+        Audio first = sing(song, 0, 17 * scale, bandSeparator(false), rate, (Part[]){{kept, 0, 0}}, 1, &stats, &in, ^(SGSingEngine *engine, Source *source, double at) { tell(engine, source, 0); });
+        double gap = [kept gapAfter:0];
+        CHECK(stats.rested >= 3 && gap > from && gap < from + 2, "a break of %.0f s: %llu windows rested, %llu separated, and what is kept ends at %.1f s", to - from, stats.rested, stats.windows, gap);
+        for (int i = 0; i < count; i++) {
+            double offset = plays[i][0], off = plays[i][1];
+            __block bool wanted = false;
+            Audio again = sing(song, offset, (16 - offset) * scale, nil, rate, (Part[]){{kept, 0, off}}, 1, &stats, &in, ^(SGSingEngine *engine, Source *source, double at) {
+                tell(engine, source, off);
+                wanted |= SGSingEngineWantsModel(engine);
+            });
+            Audio same = later(first, frame(offset));
+            double before = snr(same, again, frame(fmax(3 - offset, 1.5)), frame(from - 0.1 - offset)), within = snr(later(song, frame(offset)), again, frame(8 - offset), frame(9.5 - offset));
+            double after = snr(same, again, frame(to + 0.6 - offset), frame(15.9 - offset));
+            CHECK(!wanted && !stats.windows && stats.rested >= 3, "again from %.1f s, told %+.1f s wrong, without the model: it is not asked for, and %llu windows rest", offset, off, stats.rested);
+            CHECK(before > 22 && after > 22 && within > 60, "what plays is what played the first time before the break (%.1f dB) and after it (%.1f dB), and the song in it (%.0f dB)", before, after, within);
+        }
+        __block bool wanted = false;
+        sing(song, 1, 9 * scale, nil, rate, (Part[]){{kept, 0, 0}}, 1, &stats, &in, ^(SGSingEngine *engine, Source *source, double at) {
+            if (at < 4) tell(engine, source, 0);
+            else SGSingEngineSetBreak(engine, 0, 0);
+            wanted |= SGSingEngineWantsModel(engine);
+        });
+        CHECK(wanted, "the break taken back while it nears: the model is asked for");
+    }
+    SGSingCacheDelete();
+    SGSingCacheWait();
+}
+
 // Seeks on and back, and a part begun in the middle that another meets.
 static void checkKeptSeek(void) {
     cacheFolder(@"seek", 1LL << 40);
@@ -2600,7 +2649,7 @@ static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing}, {"turns", checkLoadsInTurn}, {"compile", checkWaitsForCompile},
     {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
     {"stft", checkSTFT},
-    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence}, {"failing", checkFailing}, {"buffers", checkNoBuffers},
+    {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-break", checkKeptBreak}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence}, {"failing", checkFailing}, {"buffers", checkNoBuffers},
 };
 enum { kModelless = sizeof sg_modelless / sizeof *sg_modelless };
 

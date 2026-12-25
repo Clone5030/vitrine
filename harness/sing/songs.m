@@ -43,6 +43,28 @@ static int sg_wrong;
 static SongState *sg_state;
 id SGPlayerState(void) { return sg_state; }
 
+// The lyrics of the song named here: sung to 58 s and from 77 s on, by one singer.
+@implementation SGKaraokeLine
+- (id)copyWithZone:(NSZone *)zone { return self; }
+@end
+static NSString *sg_lyricsOf;
+static NSInteger sg_lyricsOffset;
+static SGKaraokeLine *line(NSInteger start, NSInteger end) {
+    SGKaraokeLine *line = [SGKaraokeLine new];
+    line.start = start, line.end = end, line.timing = SGKaraokeTimingLine;
+    return line;
+}
+NSString *SGKaraokePlayingTrack(void) { return [sg_state.track.URI substringFromIndex:@"spotify:track:".length]; }
+NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) {
+    static NSArray<SGKaraokeLine *> *lines;
+    if (!lines) lines = @[line(150, 57750), line(77150, 170000)];
+    return [trackID isEqualToString:sg_lyricsOf] ? lines : nil;
+}
+BOOL SGKaraokeRuns(void) { return YES; }
+NSInteger SGKaraokePositionMs(void) { return (NSInteger)(sg_state.positionAsOfTimestamp * 1000); }
+NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return sg_lyricsOffset; }
+SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines) { return SGKaraokeTimingLine; }
+
 static SPTPlayerTrack *trackNamed(NSString *name) {
     SPTPlayerTrack *track = [SPTPlayerTrack new];
     track.URI = name;
@@ -168,6 +190,42 @@ int main(void) {
         needs();
         SAY(sg_playing.serial == next && sg_before.serial == was, @"the same track again on repeat follows itself");
         SAY(!modelNeeded() && sg_songs.count == 1, @"with no model, and the songs no longer near are let go (%lu held)", (unsigned long)sg_songs.count);
+
+        // Kept but for 60.5 to 75 s, about where the model rests between the lines: from 60 to 76 s (SingParts.m).
+        keep(@"spotify:track:rested", 0, 60.5);
+        keep(@"spotify:track:rested", 75, 179);
+        BOOL (^wanted)(void) = ^BOOL {
+            updateSongs();
+            updatePart();
+            return needs();
+        };
+        SGSetEnabled(SGKeySingBreaks, YES);
+        plays(@"spotify:track:rested", 50, nil);
+        SAY(wanted(), @"a gap in a song with no lyrics yet: wanted");
+        sg_lyricsOf = @"rested";
+        SAY(!wanted(), @"a gap the model rests through as it did before, and all else kept: not wanted");
+        SGSetEnabled(SGKeySingBreaks, NO);
+        SAY(wanted(), @"no rest in long breaks any more: wanted");
+        SGSetEnabled(SGKeySingBreaks, YES);
+        SAY(!wanted(), @"and again: not");
+        sg_linesReadAt = CFAbsoluteTimeGetCurrent();
+        SAY(wanted(), @"the Karaoke page shows, so nothing rests: wanted at once");
+        sg_linesReadAt = 0;
+        SAY(!wanted(), @"and gone again: not");
+        SGSetEnabled(SGKeyStage, YES);
+        SAY(wanted(), @"with the stage on, which a turned head can start: wanted");
+        SGSetEnabled(SGKeyStage, NO);
+        sg_lyricsOffset = -1500;
+        SAY(wanted(), @"lyrics moved 1.5 s back, so the rest ends before the gap does: wanted");
+        sg_lyricsOffset = 1500;
+        SAY(wanted(), @"1.5 s on, so it begins after the gap does: wanted");
+        sg_lyricsOffset = 300;
+        SAY(!wanted(), @"0.3 s on: not");
+        sg_lyricsOffset = 0;
+        SGSetEnabled(SGKeySingBreaks, NO);
+        sg_lyricsOf = nil;
+        plays(@"spotify:track:whole", 20, nil);
+        needs();
 
         BOOL before = modelNeeded();
         atomic_store(&sg_commandAt, CFAbsoluteTimeGetCurrent());

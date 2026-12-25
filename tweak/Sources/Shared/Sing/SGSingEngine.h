@@ -99,7 +99,9 @@ void SGSingEngineSetPaused(SGSingEngine *engine, bool paused);
 void SGSingEngineSetLeadCap(SGSingEngine *engine, double seconds);
 // A stretch with no vocals to take out (nothing sung, or only another singer's part), in seconds ahead of what plays now
 // (`from` may be behind it): windows all inside it go by without the model, their vocals silence. One at a time, the last
-// one set; none with `to` not after `from`, and a flush ends it. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+// one set; none with `to` not after `from`, and a flush ends it. Without a separator what is
+// not kept rests too from kSGSingEngineRestEdge seconds before it until what is kept goes on. Not for a level or a place given to anything but the vocals, which the model alone can tell.
+#define kSGSingEngineRestEdge 0.5
 void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // The songs that play, in order, at most kSGSingMostPlaces, each with the second of it that is heard now (`seconds`, below
 // 0 for one still to come), at its own speed and pitch: what is kept of them is used, and what the model separates is

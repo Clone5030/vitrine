@@ -639,6 +639,12 @@ static float levelNow(void) {
     return sg_stays ? fmaxf(level, 1) : level;
 }
 
+// Where the model may rest in the track with the URI `sg_idleTrack`, in ms of its lyrics, which are `sg_idleOffset` ms behind
+// its sound. No track while the vocals do not follow the lyrics. Main thread.
+static NSIndexSet *sg_idle;
+static NSString *sg_idleTrack;
+static NSInteger sg_idleOffset;
+
 static void setPart(SGSingEngine *engine, BOOL stays) {
     if (stays == sg_stays) return;
     sg_stays = stays;
@@ -655,7 +661,7 @@ static void updatePart(void) {
     static NSArray<SGKaraokeLine *> *lines;
     static SGSingPart part;
     static BOOL keep, breaks;
-    static NSIndexSet *others, *idle;
+    static NSIndexSet *others;
     static const CFTimeInterval kAskAgain = 10;
     static NSString *asked;
     static CFAbsoluteTime askedAt;
@@ -664,6 +670,7 @@ static void updatePart(void) {
     BOOL follows = engine && SGKaraokeRuns() && SGSingFollowsLyrics() && SGSingOn() && SGSingLevel() < 1;
     if (!follows && !followed) return;
     followed = follows;
+    sg_idleTrack = nil;
     unsigned thisTurn = ++turn;
     NSString *track = follows ? SGKaraokePlayingTrack() : nil;
     NSArray<SGKaraokeLine *> *now = track ? SGKaraokeLinesForTrack(track) : nil;
@@ -690,17 +697,19 @@ static void updatePart(void) {
         SGSingWhoSings(lines, part, keep, &mine, &theirs);
         others = theirs;
         // Through another part the vocals are in whether the model runs or not, so it rests there without being asked to.
-        idle = breaks ? SGSingOutside(mine) : others;
+        sg_idle = breaks ? SGSingOutside(mine) : others;
     }
     // The song's own offset moves its lyrics onto its sound; the Lyrics page's Delay is for headphones that play late,
     // which this sound has yet to reach.
-    ms -= SGLyricsTrackOffsetMs(track);
+    sg_idleTrack = SGURIString(SGPlayerState().track.URI);
+    sg_idleOffset = SGLyricsTrackOffsetMs(track);
+    ms -= sg_idleOffset;
     setPart(engine, ms >= 0 && [others containsIndex:(NSUInteger)ms]);
 
     SPTPlayerState *state = SGPlayerState();
     BOOL plays = state.isPlaying && !state.isPaused;
-    // A seek on its way: the position is not yet the sound's.
-    NSRange gap = plays && !atomic_load(&sg_commandAt) && onlyTheVocals() ? SGSingBreak(idle, ms, (NSInteger)(state.duration * 1000)) : NSMakeRange(0, 0);
+    // A seek on its way: the position is not yet the sound's. Paused, the break stays, as the engine may still work ahead.
+    NSRange gap = !atomic_load(&sg_commandAt) && onlyTheVocals() ? SGSingBreak(sg_idle, ms, (NSInteger)(state.duration * 1000)) : NSMakeRange(0, 0);
     SGSingEngineSetBreak(engine, ((double)gap.location - ms) / 1000, gap.length ? ((double)NSMaxRange(gap) - ms) / 1000 : 0);
 
     NSInteger next = plays ? SGSingNextTurn(others, ms) : -1;
@@ -1389,6 +1398,9 @@ static void checkLanding(SPTPlayerState *state) {
 static const double kLoadAhead = 25, kLetGo = 60;
 // A song whose last seconds are not kept is one that was sung to its end.
 static const double kTail = 3;
+// What is kept has to go on by the end of a break, or the engine wants the model there: looked up this much before it, which is
+// how much later than asked it may begin for the cache (its kSlack).
+static const double kRestEnd = 0.7;
 // The position moved by more than this against what played, with no seek of ours: another place of the song.
 static const double kJump = 1.5;
 
@@ -1498,7 +1510,17 @@ static void updateSongs(void) {
     }
 }
 
-// Seconds of what plays from now on that are kept without a gap; INFINITY for all of it to the queue's end.
+// Where the break ends in which the playing song's `seconds`, not kept, are, as the model rested there when the rest was kept
+// and will again; 0 for none. With the stage on it counts for nothing: a turned head can want the model with no time to load it.
+static double restedTo(double seconds, double duration) {
+    if (!sg_idleTrack || ![sg_idleTrack isEqualToString:sg_playing.track] || SGStageOn() || !onlyTheVocals()) return 0;
+    NSInteger ms = (NSInteger)(seconds * 1000) - sg_idleOffset;
+    NSRange rest = SGSingBreak(sg_idle, ms, (NSInteger)(duration * 1000));
+    return rest.length && ms + (NSInteger)(kSGSingEngineRestEdge * 1000) >= (NSInteger)rest.location ? ((NSInteger)NSMaxRange(rest) + sg_idleOffset) / 1000.0 : 0;
+}
+
+// Seconds of what plays from now on that need no model without a gap, kept or rested through; INFINITY for all of it to the
+// queue's end.
 static double keptAhead(void) {
     SPTPlayerState *state = SGPlayerState();
     double heard = heardOf(state), duration = state.duration;
@@ -1506,6 +1528,10 @@ static double keptAhead(void) {
     // Being opened, which is quicker than a model.
     if ([sg_opening containsObject:sg_playing.track]) return INFINITY;
     double at = fmax(0, heard), gap = [sg_songs[sg_playing.track] gapAfter:at];
+    for (double to; gap < duration - kTail && (to = restedTo(gap, duration)) > gap;) {
+        gap = fmax(to, [sg_songs[sg_playing.track] gapAfter:to - kRestEnd]);
+        if (gap == to) break;
+    }
     if (gap < duration - kTail) return fmax(0, gap - at);
     NSString *next = nextTrack(state);
     if (!next) return state.options.repeatingContext ? duration - at : INFINITY;
