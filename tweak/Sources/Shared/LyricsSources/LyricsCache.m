@@ -99,6 +99,7 @@ static NSDictionary *plistOf(SGLyricsResult *result, NSString *trackID, NSString
     for (NSString *key in kTexts) plist[key] = [result valueForKey:key];
     NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
     if (result.agreed) plist[@"agreed"] = @YES;
+    plist[@"askAgain"] = result.askAgain;
     if (result.starts.count == texts.count && texts.count) {
         plist[@"starts"] = result.starts;
         plist[@"texts"] = texts;
@@ -179,6 +180,9 @@ static BOOL expiredIn(NSURL *file, NSDictionary *plist, SGLyricsResult *result, 
     // The lines carry the translation of the language they were fetched in. Expired rather than unread on another, so they
     // still show offline; a file that names none is taken as it is.
     if (plist[@"language"] && ![language isEqual:plist[@"language"]]) return YES;
+    // One of two sources that are joined was missing.
+    NSDate *askAgain = plist[@"askAgain"];
+    if ([askAgain isKindOfClass:NSDate.class] && askAgain.timeIntervalSinceNow < 0) return YES;
     NSDate *fetched;
     [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
     return SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingWords && -fetched.timeIntervalSinceNow > kFresh;

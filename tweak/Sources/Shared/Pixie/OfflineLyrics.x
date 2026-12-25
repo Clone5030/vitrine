@@ -128,7 +128,7 @@ static NSString *importedFiles(void) {
 }
 
 // As Vitrine's own lyrics cache names what its files were made under (LyricsSources.m, cacheOrder): the order, the
-// timing asked for and whether Spicy Lyrics has its key; and, while the imported files are a source, which files
+// timing asked for, whether two sources are joined and whether Spicy Lyrics has its key; and, while the imported files are a source, which files
 // there are. Read on the main queue at each settings change, so nothing here touches the disk or the Keychain
 // more than once.
 static NSString *sourcesSignature(void) {
@@ -136,8 +136,8 @@ static NSString *sourcesSignature(void) {
     BOOL imported = [order containsObject:SGImportedLRCKey];
     [order removeObject:SGImportedLRCKey];
     NSString *files = imported && importedFiles().length ? [@"+lrc:" stringByAppendingString:importedFiles()] : @"";
-    return [NSString stringWithFormat:@"%@%@%@%@", [order componentsJoinedByString:@","],
-            SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @"", files];
+    return [NSString stringWithFormat:@"%@%@%@%@%@", [order componentsJoinedByString:@","],
+            SGFlag(SGKeyLyricsPreferWordTiming, NO) ? @"+words" : @"", SGLyricsJoinsPair() ? @"+pair" : @"", SGSpicyLyricsKeySet() ? @"+spicy" : @"", files];
 }
 static void saveRefresh(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;

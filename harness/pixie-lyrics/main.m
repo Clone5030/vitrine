@@ -64,6 +64,7 @@ NSArray<NSString *> *SGLyricsOrder(void) { return @[@"source"]; }
 SGLyricsProvider *SGLyricsProviderFor(NSString *key) { return nil; }
 BOOL SGLyricsEnabled(void) { return YES; }
 BOOL SGSpicyLyricsKeySet(void) { return NO; }
+BOOL SGLyricsJoinsPair(void) { return NO; }
 void SGLyricsNoteTrackNames(NSString *trackID, NSString *title, NSString *artist) {}
 id SGLyricsKeptAnswer(NSString *trackID) { return nil; }
 void SGLyricsRestoreKept(NSString *trackID, id kept) {}

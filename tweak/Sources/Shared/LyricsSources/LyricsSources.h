@@ -16,6 +16,8 @@
 #define SGKeyLyricsAllTracks @"spotifyglass.lyricsAllTracks"
 // The walk goes on past a line-timed answer to the first source with words timed; read by every walk.
 #define SGKeyLyricsPreferWordTiming @"spotifyglass.lyricsPreferWordTiming"
+// Musixmatch's words on NetEase's word timing, at the place of whichever of the two is first in the order. Off by default.
+#define SGKeyLyricsJoinPair @"spotifyglass.lyricsMusixmatchOnNetEase"
 // Words the source stars out are taken from another source that has them (LyricsWords.m). On unless switched off.
 #define SGKeyLyricsFillWords @"spotifyglass.lyricsFillWords"
 // Names the source the shown lines came from, on the full screen page.
@@ -71,6 +73,8 @@
 @property (nonatomic, strong) NSDate *starsAskAgain;
 // The words as they are compared (SGLyricsPrepareWords), Spotify's that they were last held against, and what came of it.
 @property (nonatomic, strong) SGLyricsWordSets *wordSets, *comparedWith;
+// When saved lyrics are due to be asked for again, however they are timed; nil for the usual time (LyricsCache.m).
+@property (nonatomic, strong) NSDate *askAgain;
 @property (nonatomic) BOOL anotherSong;
 // Another source agrees with these where Spotify's own differ, so Spotify's are the wrong ones. Saved with the lines.
 @property (nonatomic) BOOL agreed;
@@ -327,6 +331,12 @@ NSInteger SGLyricsSongRank(NSString *title, NSString *artist, NSString *songTitl
 BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b);
 // Whether they are surely one song.
 BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b);
+// The lines of `timed` with the words `words` has in their places (LyricsWordMatch.m). A run of up to three words that differ,
+// as many in both, between two that are the same, takes the other's; no line, time or number of words changes, and a run with
+// a starred word stays. nil when `timed` has no word timing or the two have too little in common. Any queue.
+NSArray<SGKaraokeLine *> *SGLyricsJoinedLines(NSArray<SGKaraokeLine *> *timed, NSArray<SGKaraokeLine *> *words);
+// Whether SGKeyLyricsJoinPair is on and so are both sources. Lyrics saved without it do not count with it, and the other way.
+BOOL SGLyricsJoinsPair(void);
 // Whether a source's answer for the track is another song's by Spotify's own words for it. Main queue.
 BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result);
 // Reads the answer's words for the comparing, off the main queue, then runs `then` on it; at once when there is nothing to do.
@@ -429,7 +439,7 @@ void SGLyricsStartOver(NSString *trackID);
 // Forgets everything kept for the track, its pick, its saved lyrics and the sources' own answers, and asks for
 // its lyrics as on a first play, for the "Fetch Lyrics Again" of the player's ⋯. Main queue.
 void SGLyricsFetchAgain(NSString *trackID);
-// Prefer word-by-word timing or the translation language has changed: the lyrics kept in memory go, but for the ones
+// Prefer word-by-word timing, the join of two sources or the translation language has changed: the lyrics kept in memory go, but for the ones
 // the user picked, and the song playing is asked for again. Main queue.
 void SGLyricsWordTimingChanged(void);
 void SGLyricsTranslationLanguageChanged(void);

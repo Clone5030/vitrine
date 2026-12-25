@@ -349,8 +349,8 @@ Shared:
                   with no source asked. Not saved there: a source picked from Lyrics Source; not at all: the lines of an imported
                   .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics,
                   and lyrics found while a request failed or Spicy Lyrics refused the key, since a better source may only have been busy. Each
-                  file records the sources order it was made under, the Prefer word-by-word timing switch and
-                  whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
+                  file records the sources order it was made under, the Prefer word-by-word timing switch, whether
+                  Musixmatch and NetEase were joined and whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
                   overwrites it. Lyrics that are not timed word by word (line timed or untimed) are
                   asked for again 30 days after they were fetched, and lyrics saved under another
                   translation language at once; the saved ones show until the sources answer. The 500 files read most recently are kept: each read sets the file's access date.
@@ -361,11 +361,25 @@ Shared:
                   (SGLyricsNoteRefusal), and the song's length was known. It holds for the same order and for the mod's version. Spotify is still asked for its
                   own lyrics, and once it has them, an answer for which a source was left out in favor of Spotify's does not hold without them.
                   Fetch lyrics again and the row's Delete forget it.
-                  A change of the translation language or of Prefer word-by-word timing applies at once: the lyrics kept
+                  A change of the translation language, of Prefer word-by-word timing or of the join below applies at once: the lyrics kept
                   in memory go, but for the ones the user picked, the song playing is asked for again, and any other
                   when it plays next. With EeveeSpotify answering the lyrics, the lines there are stay. The last
                   row of Lyrics Source, Fetch Lyrics Again, deletes the song's saved files, its pick with them, drops
                   what is kept in memory for it, and asks every source.
+                  Musixmatch's words on NetEase's timing (SGKeyLyricsJoinPair, off): when the walk comes to the first of the two, it asks
+                  the other beside it (askSource()), and the two make one answer at that place, credited to both. SGLyricsJoinedLines
+                  (LyricsWordMatch.m) keeps NetEase's lines and times and lays the two texts side by side; a run of up to three words
+                  that differ, as many in both and inside one line, takes Musixmatch's when the words around it are the same.
+                  A run with a starred word is left to the filling below. Chinese and Japanese go by the letter. No join without word timing
+                  at NetEase, with either turned down as another song's words, or with less than half of the shorter text in common; then
+                  the walk's answer is what it was. The first one's answer waits the usual 0.5 s for the other, and joined lines that come
+                  later replace it as any late source's do; timed no finer than the shown ones, they are only saved, for when the song is
+                  next read from the saved lyrics. When the other is out or its request failed, the first one's lyrics are saved for a
+                  day (askAgain in the file). NetEase needs the song's length: when it is not known, it is asked once Musixmatch's
+                  answer has brought it, or else at its own turn (askBeside()). With Prefer word-by-word timing on, a line timed source above does not end
+                  the walk, so more songs come to the two; joined lines have words timed, so they end it. A pick is never joined. Both
+                  switches are part of what a saved file is made under. The rule comes from a trial in December 2026: in the 31
+                  of 60 songs where both could be judged it put 122 words right and made 22 wrong.
                   Fill in censored words (SGKeyLyricsFillWords, on): sources star out words (BiniLyrics, Unison, NetEase,
                   QQ Music, KuGou and PetitLyrics did in songs checked in December 2026; Musixmatch and LRCLIB did not), and some
                   LRCLIB copies have a dash (– or -) for the word, alone or with its ending (–ed, –s). A dash counts only when

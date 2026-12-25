@@ -26,9 +26,15 @@ SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     };
     SGModRow *words = SGAppliesAtOnce(SGOptionRow(@"Prefer word-by-word timing", @"Tries every source for it before settling for whole lines", SGKeyLyricsPreferWordTiming));
     words.changed = ^(BOOL on) { SGLyricsWordTimingChanged(); };
+    SGModRow *joined = SGAppliesAtOnce(SGOptionRow(@"Musixmatch's words on NetEase's timing", @"Corrects misheard words in NetEase's lyrics", SGKeyLyricsJoinPair));
+    joined.info = @"Where one of these two sources would be used, both are asked, and NetEase's lyrics show with Musixmatch's words "
+                  @"where a word differs. It only helps with songs NetEase has word timing for; others stay as they are. Both have "
+                  @"to be on in Lyrics sources, and sources above them still come first. Starred-out "
+                  @"words are left to Fill in censored words.";
+    joined.changed = ^(BOOL on) { SGLyricsWordTimingChanged(); };
     SGModRow *starred = SGAppliesAtOnce(SGSwitchRow(@"Fill in censored words", @"Takes starred-out words from another source", SGKeyLyricsFillWords));
     starred.changed = ^(BOOL on) { SGLyricsFillWordsChanged(); };
-    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, starred, imported,
+    NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, words, joined, starred, imported,
         SGNeedsRestart(SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", SGKeyLyricsAllTracks)),
         SGSavedLyricsRow(), nil];
     // Spicy Lyrics' terms ask for its credit wherever its lines show (Shared/LyricsSources/SpicyLyrics.m), so the switch

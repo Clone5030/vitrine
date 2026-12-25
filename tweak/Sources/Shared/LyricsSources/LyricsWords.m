@@ -153,7 +153,8 @@ void SGLyricsFillWords(NSString *trackID, SGLyricsResult *result, SGLyricsQuery 
     fill.order = [SGLyricsOrder() mutableCopy];
     // The source of the lines has the same stars again, but for another copy of the song.
     for (SGLyricsProvider *provider in SGLyricsAllProviders()) {
-        if (![provider.name isEqualToString:result.provider]) continue;
+        // Of two joined, the one that timed the lines, named last (join() in LyricsSources.m): its starred words are still in them.
+        if (![provider.name isEqualToString:result.provider] && ![result.provider hasSuffix:[@" + " stringByAppendingString:provider.name]]) continue;
         if (provider.askCopies) fill.own = provider.key;
         else [fill.order removeObject:provider.key];
     }

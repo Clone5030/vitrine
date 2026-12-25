@@ -426,6 +426,120 @@ static void checkOtherSongs(void) {
     CHECK(SGLyricsAreOneSong(mine, [SGLyricsWordSets setsOf:[song.reverseObjectEnumerator.allObjects arrayByAddingObject:@"One more line"]]) && !SGLyricsAreOneSong(mine, [SGLyricsWordSets setsOf:other]));
 }
 
+// Lines with every word timed, 3 s apart and 200 ms a word. A | cuts a word into joined pieces.
+static NSArray<SGKaraokeLine *> *wordTimed(NSArray<NSString *> *texts) {
+    NSMutableArray<SGKaraokeLine *> *lines = [NSMutableArray array];
+    [texts enumerateObjectsUsingBlock:^(NSString *text, NSUInteger n, BOOL *stop) {
+        NSMutableArray<SGKaraokeWord *> *words = [NSMutableArray array];
+        NSInteger at = 1000 + 3000 * (NSInteger)n;
+        for (NSString *each in [text componentsSeparatedByString:@" "]) {
+            BOOL joined = NO;
+            for (NSString *piece in [each componentsSeparatedByString:@"|"]) {
+                [words addObject:word(piece, at, at + 180, joined)];
+                at += 200;
+                joined = YES;
+            }
+        }
+        SGKaraokeLine *line = [SGKaraokeLine new];
+        line.words = words;
+        line.start = words.firstObject.start;
+        line.end = words.lastObject.end;
+        line.timing = SGKaraokeTimingWords;
+        [lines addObject:line];
+    }];
+    return lines;
+}
+
+// Each word with its time, to see that none moved.
+static NSString *timesOf(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableString *times = [NSMutableString string];
+    for (SGKaraokeLine *line in lines) {
+        [times appendFormat:@"[%ld %ld", (long)line.start, (long)line.end];
+        for (SGKaraokeWord *word in line.words) [times appendFormat:@" %ld-%ld%@", (long)word.start, (long)word.end, word.joined ? @"j" : @""];
+        [times appendString:@"]"];
+    }
+    return times;
+}
+
+// The first line joined with another source's, both between two lines that agree; "" when nothing is joined.
+static NSString *joined(NSString *mine, NSString *theirs) {
+    NSArray<SGKaraokeLine *> *ours = wordTimed(@[mine, @"the kettle sings beside the window", @"and every spoon is counted twice"]);
+    NSArray<SGKaraokeLine *> *lines = SGLyricsJoinedLines(ours, timed(@[theirs, @"the kettle sings beside the window", @"and every spoon is counted twice"]));
+    if (!lines) return @"";
+    CHECK([timesOf(lines) isEqualToString:timesOf(ours)]);
+    return SGKaraokeLineText(lines[0]);
+}
+#define JOINS(mine, theirs, to) CHECK([joined(mine, theirs) isEqualToString:to])
+
+static void checkJoined(void) {
+    // One, two and three words that differ between words that agree take the other's, at the song's start too.
+    JOINS(@"I painted the garden date green today", @"I painted the garden gate green today", @"I painted the garden gate green today");
+    JOINS(@"I pointed a garden gate green today", @"I painted the garden gate green today", @"I painted the garden gate green today");
+    JOINS(@"I pointed a garter gate green today", @"I painted the garden gate green today", @"I painted the garden gate green today");
+    JOINS(@"We painted the garden gate green today", @"I painted the garden gate green today", @"I painted the garden gate green today");
+    // Four are left, and so is another number of words: none is added, dropped or moved.
+    JOINS(@"I pointed a garter date green today", @"I painted the garden gate green today", @"I pointed a garter date green today");
+    JOINS(@"I painted the car den gate green today", @"I painted the garden gate green today", @"I painted the car den gate green today");
+    JOINS(@"I painted the gate green today", @"I painted the garden gate green today", @"I painted the gate green today");
+    JOINS(@"I painted the old garden gate green today", @"I painted the garden gate green today", @"I painted the old garden gate green today");
+    JOINS(@"I painted the carden gate green today", @"I painted the car den gate green today", @"I painted the carden gate green today");
+    // A starred word stays, with the run it is in. It is the filling's to do.
+    JOINS(@"I painted the g****n gate green today", @"I painted the garden gate green today", @"I painted the g****n gate green today");
+    JOINS(@"I painted a g****n gate green today", @"I painted the garden gate green today", @"I painted a g****n gate green today");
+    JOINS(@"I painted the garden gate green today", @"I painted the g****n gate green today", @"I painted the garden gate green today");
+    // The same word written another way is ours. What stands around a word stays, and so does our line's case.
+    JOINS(@"Dont paint the garden gate, green today", @"Don't paint the garden gate green today", @"Dont paint the garden gate, green today");
+    JOINS(@"I painted the garden (date), green today", @"I painted the garden gate green today", @"I painted the garden (gate), green today");
+    JOINS(@"I PAINTED THE GARDEN DATE GREEN", @"I painted the garden gate green", @"I PAINTED THE GARDEN GATE GREEN");
+    JOINS(@"I painted the garden date green", @"I PAINTED THE GARDEN GATE GREEN", @"I painted the garden gate green");
+    JOINS(@"Pointed the garden gate green", @"painted the garden gate green", @"Painted the garden gate green");
+    JOINS(@"pointed the garden gate green", @"Painted the garden gate green", @"painted the garden gate green");
+    JOINS(@"Your painting the garden gate", @"I'm painting the garden gate", @"I'm painting the garden gate");
+    // A word sung in pieces keeps each piece and its time. With fewer letters than pieces the one before is held.
+    NSArray<SGKaraokeLine *> *pieces = wordTimed(@[@"I painted the gar|ter gate green", @"the kettle sings beside the win|d|ow"]);
+    NSArray<SGKaraokeLine *> *one = SGLyricsJoinedLines(pieces, timed(@[@"I painted the garden gate green", @"the kettle sings beside the window"]));
+    CHECK([textsOf(one)[0] isEqualToString:@"I painted the garden gate green"] && [timesOf(one) isEqualToString:timesOf(pieces)]);
+    CHECK([one[0].words[3].text isEqualToString:@"gar"] && [one[0].words[4].text isEqualToString:@"den"] && one[0].words[4].joined);
+    one = SGLyricsJoinedLines(wordTimed(@[@"I painted a|n|y gate green"]), timed(@[@"I painted my gate green"]));
+    CHECK([textsOf(one)[0] isEqualToString:@"I painted my gate green"] && one[0].words.count == 6 && one[0].words[3].end == 1980);
+
+    // A run that crosses from one of our lines into the next is left; one inside a line that the other source breaks is not.
+    NSArray *crossing = @[@"we carried the ladder over", @"their hill before the rain came"];
+    CHECK([textsOf(SGLyricsJoinedLines(wordTimed(crossing), timed(@[@"we carried the ladder up", @"the hill before the rain came"]))) isEqualToArray:crossing]);
+    NSArray *broken = SGLyricsJoinedLines(wordTimed(@[@"we carried the ladder over a hill before the rain came"]), timed(@[@"we carried the ladder", @"Up the hill before the rain came"]));
+    CHECK([textsOf(broken) isEqualToArray:@[@"we carried the ladder up the hill before the rain came"]]);
+
+    // Backing vocals, the translation and the romanised line stay ours.
+    NSArray<SGKaraokeLine *> *own = wordTimed(@[@"I painted the garden date green", @"the kettle sings beside the window"]);
+    own[0].backing = wordTimed(@[@"painted it grin"])[0];
+    SGKaraokeLine *roman = timed(@[@"romanised"])[0];
+    own[0].translation = @"t";
+    own[0].pronunciation = roman;
+    NSArray<SGKaraokeLine *> *theirs = wordTimed(@[@"I painted the garden gate green", @"the kettle sings beside the window"]);
+    theirs[0].backing = wordTimed(@[@"painted it green"])[0];
+    theirs[0].translation = @"u";
+    one = SGLyricsJoinedLines(own, theirs);
+    CHECK([textsOf(one)[0] isEqualToString:@"I painted the garden gate green"] && [SGKaraokeLineText(one[0].backing) isEqualToString:@"painted it grin"]);
+    CHECK([one[0].translation isEqualToString:@"t"] && one[0].pronunciation == roman);
+    // A translation saved for the misheard line is not the corrected one's: only words filled in keep the given text.
+    CHECK(!one[0].givenText);
+    CHECK([textsOf(own)[0] isEqualToString:@"I painted the garden date green"] && one[1] == own[1]);
+
+    // Chinese goes by the letter, whichever of its two scripts the other source writes, and keeps ours.
+    one = SGLyricsJoinedLines(wordTimed(@[@"我把花园的们漆成绿色", @"水壶在窗边唱歌"]), timed(@[@"我把花園的門漆成綠色", @"水壺在窗邊唱歌"]));
+    CHECK([textsOf(one) isEqualToArray:(@[@"我把花园的门漆成绿色", @"水壶在窗边唱歌"])]);
+
+    NSArray *unlike = @[@"我把花园的木头门漆成绿色", @"水壶在窗边唱歌"];
+    CHECK([textsOf(SGLyricsJoinedLines(wordTimed(unlike), timed(@[@"我把花园的水泥墙面漆成绿色", @"水壶在窗边唱歌"]))) isEqualToArray:unlike]);
+
+    // Not joined: no word timing, too little in common, another song. The same words are joined, though nothing changes.
+    CHECK(!SGLyricsJoinedLines(timed(@[@"I painted the garden date green"]), timed(@[@"I painted the garden gate green"])));
+    CHECK(!SGLyricsJoinedLines(wordTimed(@[@"I painted the garden gate green"]), timed(@[@"you carried a ladder and the rain"])));
+    CHECK(!SGLyricsJoinedLines(wordTimed(@[@"I painted the garden gate green"]), @[]) && !SGLyricsJoinedLines(@[], timed(@[@"I painted"])));
+    CHECK(!SGLyricsJoinedLines(wordTimed(SGMadeUpSong()), timed(SGMadeUpOtherSong())));
+    CHECK([textsOf(SGLyricsJoinedLines(wordTimed(SGMadeUpSong()), timed(SGMadeUpSong()))) isEqualToArray:SGMadeUpSong()]);
+}
+
 int main(void) {
     @autoreleasepool {
         checkMasks();
@@ -437,6 +551,7 @@ int main(void) {
         checkLetters();
         checkRandomWords();
         checkOtherSongs();
+        checkJoined();
         printf("lyrics-words: all checks passed\n");
     }
     return 0;
