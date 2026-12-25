@@ -97,6 +97,15 @@ void SGRBarMotionBarStyled(void) {}
 id SGPlayer(void) { return nil; }
 CFTimeInterval SGPlayerTransitionEnds(void) { return 0; }
 BOOL SGPlayerIsOpen(void) { return NO; }
+// The open player over the page, in `under`.
+static BOOL sgHarnessCovered;
+static void (^sgHarnessTransitionEnded)(id owner);
+BOOL SGPlayerCovers(UIWindow *window) { return sgHarnessCovered; }
+void SGRObservePlayerTransition(id owner, void (^began)(id owner), void (^ended)(id owner)) { sgHarnessTransitionEnded = ended; }
+void SGHarnessSetCovered(BOOL covered) {
+    sgHarnessCovered = covered;
+    if (sgHarnessTransitionEnded) sgHarnessTransitionEnded(nil);
+}
 // Search, the chat composer and the mini player's Connect button, which the harness does not mock.
 @implementation SGRBrowseSearchPill
 - (void)updateSource:(UIView *)source frame:(CGRect)frame from:(CGRect)collapsed {}

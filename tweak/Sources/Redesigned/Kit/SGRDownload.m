@@ -204,7 +204,19 @@ static UIColor *tintFor(SGRDownloadState state) {
     _stop = [CAShapeLayer layer];
     [_ring.layer addSublayer:_stop];
     [self sgr_paint];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_powerChanged) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     return self;
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+// The power state is reported off the main thread.
+- (void)sgr_powerChanged {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.window && self->_showsState && self->_state == SGRDownloadWaiting) [self sgr_setProgress:-1 animated:NO];
+    });
 }
 
 - (void)sgr_paint {
@@ -249,14 +261,16 @@ static UIColor *tintFor(SGRDownloadState state) {
     if (self.window && _showsState && _state == SGRDownloadWaiting) [self sgr_setProgress:-1 animated:NO];
 }
 
-// The ring: a known fraction fills it from the top; none turns a short arc round and round.
+// The ring: a known fraction fills it from the top; none turns a short arc round and round, which stands still in Low Power
+// Mode.
 - (void)sgr_setProgress:(CGFloat)progress animated:(BOOL)animated {
     BOOL turning = progress < 0;
     [CATransaction begin];
     if (turning) {
         [CATransaction setDisableActions:YES];
         _arc.strokeEnd = 0.28;
-        if (![_arc animationForKey:@"sgr.spin"]) {
+        if (NSProcessInfo.processInfo.lowPowerModeEnabled) [_arc removeAnimationForKey:@"sgr.spin"];
+        else if (![_arc animationForKey:@"sgr.spin"]) {
             CABasicAnimation *spin = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
             spin.fromValue = @0;
             spin.toValue = @(2 * M_PI);

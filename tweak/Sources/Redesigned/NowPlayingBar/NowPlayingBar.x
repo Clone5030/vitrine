@@ -23,6 +23,7 @@
 // its width, on its own pane.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRBackdropLuma.h"
+#import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -1357,10 +1358,10 @@ static UIColor *artistsInk(void) {
     return self;
 }
 
-// A line that scrolls keeps the screen drawing, so long ones stand still while the song does.
+// A line that scrolls keeps the screen drawing, so long ones stand still while the song does, and under the open player.
 - (void)followPlayer {
     SPTPlayerState *state = SGPlayerState();
-    _title.held = _artists.held = !state || state.isPaused;
+    _title.held = _artists.held = !state || state.isPaused || SGPlayerCovers(self.window);
 }
 
 - (void)layoutSubviews {
@@ -2166,6 +2167,7 @@ static void chromeLaidOut(void) {
     SGPlayerBarDrop = ^CGFloat { return SGRNowPlayingBarInlineShift(); };
     sg_barPlayWatcher = [SGRBarPlayWatcher new];
     SGAddPlayerStateObserver(sg_barPlayWatcher);
+    SGRObservePlayerTransition(sg_barPlayWatcher, nil, ^(id watcher) { barTextsFollowPlayer(); });
     SGRBarMotionStart();
     // Below iOS 26 only: the redesign's iOS 26 bar stays as it is on main.
     if (SGBelowiOS26()) {

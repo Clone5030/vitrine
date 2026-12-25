@@ -149,7 +149,7 @@ static __weak UIView *sgJamStrip;
     UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
     lines.axis = UILayoutConstraintAxisVertical;
     lines.frame = CGRectMake(56, 8, 200, 40);
-    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
+    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] || [NSProcessInfo.processInfo.arguments containsObject:@"under"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
     UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
     play.tintColor = UIColor.whiteColor;
     play.frame = CGRectMake(330, 12, 32, 32);
@@ -779,6 +779,7 @@ static NSString *const kWatched[4] = {@"platter", @"glyph", @"split platter", @"
 #pragma mark - long lines in the bar
 
 extern void SGHarnessSetPaused(BOOL paused);
+extern void SGHarnessSetCovered(BOOL covered);
 
 // The turn each of the bar's two lines was given, title first: NSNull for a line that has none.
 static NSArray *turnsIn(UIView *root) {
@@ -1094,6 +1095,19 @@ static void after(double seconds, dispatch_block_t block) {
             });
             after(last * 2 + 8, ^{ checkTurns(chrome, @"both are back, and stay", ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); }); });
         });
+    }
+    // `under`: the same lines while the song plays under the open player.
+    if ([mode isEqualToString:@"under"]) {
+        SGHarnessSetPaused(NO);
+        after(1.5, ^{
+            checkTurns(chrome, @"playing, both lines leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; });
+            SGHarnessSetCovered(YES);
+        });
+        after(6, ^{
+            checkTurns(chrome, @"under the player, neither line leaves", ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); });
+            SGHarnessSetCovered(NO);
+        });
+        after(7, ^{ checkTurns(chrome, @"the player is gone, both leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; }); });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.
     for (NSString *word in args) if ([word hasPrefix:@"show="]) setColor(chrome, [word substringFromIndex:5].integerValue);

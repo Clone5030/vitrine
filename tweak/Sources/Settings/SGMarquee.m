@@ -55,7 +55,13 @@ static BOOL readsRightToLeft(NSString *text) {
     // The app going to the background drops layer animations; a layout pass starts them again.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(setNeedsLayout)
                                                name:UIApplicationWillEnterForegroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(layOutSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
     return self;
+}
+
+// The power state is reported off the main thread.
+- (void)layOutSoon {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self setNeedsLayout]; });
 }
 
 - (void)dealloc {
@@ -135,7 +141,7 @@ static BOOL readsRightToLeft(NSString *text) {
     }
     CGFloat textWidth = _measuredWidth;
     CGFloat overflow = textWidth - size.width;
-    BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window;
+    BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled && self.window;
     NSLineBreakMode breaks = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     if (_label.lineBreakMode != breaks) _label.lineBreakMode = _copy.lineBreakMode = breaks;
     CGFloat width = scrolls ? textWidth : size.width;

@@ -166,7 +166,7 @@ static CAFilter *newBlur(CGFloat radius) {
 }
 
 - (void)updateMotion {
-    BOOL moving = self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled();
+    BOOL moving = self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
     for (CAGradientLayer *colors in @[_rimColors, _glowColors, _washColors]) {
         if (!moving) {
             [colors removeAnimationForKey:kTurnKey];
@@ -190,9 +190,18 @@ static CAFilter *newBlur(CGFloat radius) {
 // Transparency changed meanwhile.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    [NSNotificationCenter.defaultCenter removeObserver:self name:UIApplicationWillEnterForegroundNotification object:nil];
-    if (self.window) [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(paint) name:UIApplicationWillEnterForegroundNotification object:nil];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (NSNotificationName name in @[UIApplicationWillEnterForegroundNotification, NSProcessInfoPowerStateDidChangeNotification]) [center removeObserver:self name:name object:nil];
+    if (self.window) {
+        [center addObserver:self selector:@selector(paint) name:UIApplicationWillEnterForegroundNotification object:nil];
+        [center addObserver:self selector:@selector(updateMotionSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    }
     [self updateMotion];
+}
+
+// The power state is reported off the main thread.
+- (void)updateMotionSoon {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self updateMotion]; });
 }
 
 - (void)dealloc {

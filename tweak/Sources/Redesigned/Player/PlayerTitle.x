@@ -26,6 +26,7 @@ static const CGFloat kBadgeShare = 0.65, kBadgeGap = 6;   // its size, as a shar
 static char kBadgeKey, kLeadingKey, kScrollKey, kRoomKey;
 
 static NSHashTable<UIView *> *sg_artists;   // the artist's marquees: the AI DJ's player has its own
+static NSHashTable<SGMarqueeLabel *> *sg_scrolling;   // the lines drawn over them, of every such player
 
 UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) {
     return SGRLookFont(SGRFont(UIFontTextStyleTitle3, UIFontWeightSemibold, largest));
@@ -95,6 +96,8 @@ static void scrollAsOurs(UIView *marquee, UILabel *label) {
         ours.isAccessibilityElement = NO;
         objc_setAssociatedObject(marquee, &kScrollKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [marquee addSubview:ours];
+        ours.held = SGPlayerState().isPaused;
+        [sg_scrolling addObject:ours];
     }
     CGRect frame = marquee.bounds;
     NSNumber *room = objc_getAssociatedObject(marquee.superview, &kRoomKey);
@@ -268,6 +271,15 @@ void SGRPlayerTitleRoom(UIView *title, CGFloat width) {
     }
 }
 
+// A line that scrolls keeps the screen drawing, so long ones stand still while the song does.
+@interface SGRPlayerTitleWatcher : NSObject <SGPlayerStateObserver>
+@end
+@implementation SGRPlayerTitleWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    for (SGMarqueeLabel *line in sg_scrolling) line.held = state.isPaused;
+}
+@end
+
 %hook _TtCE14Encore_TextKitO16EncoreFoundation6Encore12MarqueeLabel
 - (CGSize)intrinsicContentSize {
     CGSize size = %orig;
@@ -301,6 +313,10 @@ void SGRPlayerTitleRoom(UIView *title, CGFloat width) {
     if (!SGRedesignedUI()) return;
     %init;
     sg_artists = [NSHashTable weakObjectsHashTable];
+    sg_scrolling = [NSHashTable weakObjectsHashTable];
+    static SGRPlayerTitleWatcher *watcher;
+    watcher = [SGRPlayerTitleWatcher new];
+    SGAddPlayerStateObserver(watcher);
     // A new cover's color, which comes after the song's name.
     [NSNotificationCenter.defaultCenter addObserverForName:SGRFieldColorChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (note.object != SGRPlayerField()) return;
