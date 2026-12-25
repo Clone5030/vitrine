@@ -872,6 +872,25 @@ static void checkJoined(void) {
     aDayLater(@"l2");
     [sg_asked removeAllObjects];
     CHECK(gives(fetch(@"l2"), @"Musixmatch", right) && !sg_asked.count);
+    // The joined lines, timed no finer than the shown ones, are saved with a source above them that could not say too, for a day.
+    joining(@[@"lrclib", @"netease", @"musixmatch"], YES, NO);
+    [sg_hung removeAllObjects];
+    [sg_hung addObject:@"musixmatch"];
+    sg_answers[@"lrclib"] = failing();
+    sg_answers[@"netease"] = timingWords(@"NetEase", wrong);
+    play(@"l7");
+    sg_out[@"musixmatch"]();
+    settle();
+    drain();
+    SGLyricsRestoreKept(@"l7", nil);
+    [sg_asked removeAllObjects];
+    CHECK(gives(fetch(@"l7"), both, right) && !sg_asked.count);
+    aDayLater(@"l7");
+    [sg_hung removeAllObjects];
+    sg_answers[@"lrclib"] = saying(@"LRCLIB", YES, lrclib);
+    CHECK(gives(fetch(@"l7"), @"LRCLIB", lrclib));
+    [sg_hung addObject:@"netease"];
+    joining(@[@"musixmatch", @"lrclib", @"netease"], YES, NO);
     sg_answers[@"netease"] = timingWords(@"NetEase", wrong);
     // Switched off just as the late answer is being joined: it is not shown.
     play(@"l6");
@@ -1301,6 +1320,42 @@ int main(int argc, char **argv) {
         walkOthers(NO);
         [sg_asked removeAllObjects];
         CHECK(fetch(@"c3").synced && [sg_asked isEqualToArray:@[@"musixmatch:c3"]]);
+        // Timed lines are, for a day, and for another while the source above still cannot say. Then it has its turn.
+        sg_answers[@"musixmatch"] = failing();
+        sg_answers[@"lrclib"] = lines(YES);
+        order(@[@"musixmatch", @"lrclib", @"netease"], NO);
+        SGAnswer netease = sg_answers[@"netease"];
+        sg_answers[@"netease"] = lines(YES);
+        CHECK([fetch(@"c3d").provider isEqualToString:@"LRCLIB"]);
+        for (NSUInteger day = 0; day < 2; day++) {
+            drain();
+            SGLyricsRestoreKept(@"c3d", nil);
+            [sg_asked removeAllObjects];
+            CHECK([fetch(@"c3d").provider isEqualToString:@"LRCLIB"] && !sg_asked.count);
+            aDayLater(@"c3d");
+            CHECK([fetch(@"c3d").provider isEqualToString:@"LRCLIB"] && [sg_asked isEqualToArray:(@[@"musixmatch:c3d", @"lrclib:c3d"])]);
+        }
+        // With their own source failing too they stand, though one below has the song; else what the walk found takes their place.
+        aDayLater(@"c3d");
+        sg_answers[@"lrclib"] = failing();
+        CHECK([fetch(@"c3d").provider isEqualToString:@"LRCLIB"]);
+        aDayLater(@"c3d");
+        sg_answers[@"lrclib"] = nil;
+        CHECK([fetch(@"c3d").provider isEqualToString:@"NetEase"]);
+        // Line timed for a month by then, the day still holds.
+        drain();
+        SGLyricsRestoreKept(@"c3d", nil);
+        CHECK([[saved URLByAppendingPathComponent:@"c3d.plist"] setResourceValue:[NSDate dateWithTimeIntervalSinceNow:-31 * 24 * 3600.0] forKey:NSURLContentModificationDateKey error:nil]);
+        [sg_asked removeAllObjects];
+        CHECK([fetch(@"c3d").provider isEqualToString:@"NetEase"] && !sg_asked.count);
+        aDayLater(@"c3d");
+        sg_answers[@"lrclib"] = lines(YES);
+        sg_answers[@"musixmatch"] = lines(YES);
+        CHECK([fetch(@"c3d").provider isEqualToString:@"Musixmatch"]);
+        drain();
+        CHECK(![NSDictionary dictionaryWithContentsOfURL:[saved URLByAppendingPathComponent:@"c3d.plist"]][@"askAgain"]);
+        sg_answers[@"netease"] = netease;
+        order(@[@"musixmatch", @"lrclib"], NO);
 
         // Saved while "Any" took the first translation: one the iPhone's languages do not have goes as the file is read, with no request.
         // One the listener had made stays.

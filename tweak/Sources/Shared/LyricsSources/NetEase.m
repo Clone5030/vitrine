@@ -17,7 +17,8 @@ static NSInteger lengthOf(NSDictionary *song) {
     return [duration respondsToSelector:@selector(integerValue)] ? [duration integerValue] / 1000 : 0;
 }
 
-static void get(NSString *path, NSDictionary<NSString *, NSString *> *query, void (^done)(NSDictionary *root)) {
+// `parse` reads the reply on the session's queue, nil for one that is no dictionary; `done` gets what it returns, on the main queue.
+static void get(NSString *path, NSDictionary<NSString *, NSString *> *query, id (^parse)(NSDictionary *root), void (^done)(id parsed)) {
     NSURLComponents *url = [NSURLComponents componentsWithString:[@"https://music.163.com/api/" stringByAppendingString:path]];
     NSMutableArray<NSURLQueryItem *> *items = [NSMutableArray array];
     [query enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
@@ -35,7 +36,8 @@ static void get(NSString *path, NSDictionary<NSString *, NSString *> *query, voi
         if (error || !root) SGLog(@"netease: %@ failed: status %ld, error %@", path, (long)[(NSHTTPURLResponse *)response statusCode], SGErrorCode(error));
         id code = [root isKindOfClass:NSDictionary.class] ? root[@"code"] : nil;
         if (!root || ([code isKindOfClass:NSNumber.class] && [code integerValue] != 200)) SGLyricsNoteRefusal(@"netease");
-        dispatch_async(dispatch_get_main_queue(), ^{ done([root isKindOfClass:NSDictionary.class] ? root : nil); });
+        id parsed = parse([root isKindOfClass:NSDictionary.class] ? root : nil);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(parsed); });
     }] resume];
 }
 
@@ -97,10 +99,11 @@ static void tryLyrics(NSArray<NSString *> *songs, NSUInteger index, void (^done)
         done(nil);
         return;
     }
-    get(@"song/lyric/v1", @{@"id": songs[index], @"lv": @"1", @"yv": @"1", @"tv": @"-1"}, ^(NSDictionary *root) {
+    get(@"song/lyric/v1", @{@"id": songs[index], @"lv": @"1", @"yv": @"1", @"tv": @"-1"}, ^id(NSDictionary *root) {
         id yrc = [root[@"yrc"] isKindOfClass:NSDictionary.class] ? root[@"yrc"][@"lyric"] : nil;
         id lrc = [root[@"lrc"] isKindOfClass:NSDictionary.class] ? root[@"lrc"][@"lyric"] : nil;
-        NSArray<SGKaraokeLine *> *lines = [yrc isKindOfClass:NSString.class] ? SGNetEaseLines(yrc, [lrc isKindOfClass:NSString.class] ? lrc : nil) : nil;
+        return [yrc isKindOfClass:NSString.class] ? SGNetEaseLines(yrc, [lrc isKindOfClass:NSString.class] ? lrc : nil) : nil;
+    }, ^(NSArray<SGKaraokeLine *> *lines) {
         if (lines) {
             SGLog(@"netease: song %@ has %lu word timed lines", songs[index], (unsigned long)lines.count);
             done(lines);
@@ -147,7 +150,7 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
         answer(nil);
         return;
     }
-    get(@"search/get", @{@"s": [NSString stringWithFormat:@"%@ %@", title, lead], @"type": @"1", @"limit": @"10"}, ^(NSDictionary *root) {
+    get(@"search/get", @{@"s": [NSString stringWithFormat:@"%@ %@", title, lead], @"type": @"1", @"limit": @"10"}, ^id(NSDictionary *root) { return root; }, ^(NSDictionary *root) {
         id songs = [root[@"result"] isKindOfClass:NSDictionary.class] ? root[@"result"][@"songs"] : nil;
         // The search also answers with the artist's other songs, some as long as the track to the second, so the title
         // counts as well.

@@ -60,8 +60,9 @@ static void tryLyrics(NSArray<NSDictionary *> *candidates, NSUInteger index, voi
     NSDictionary *candidate = candidates[index];
     NSURL *url = SGLyricsURL(kDownload, @{@"ver": @"1", @"client": @"pc", @"id": stringIn(candidate[@"id"]),
                                           @"accesskey": stringIn(candidate[@"accesskey"]), @"fmt": @"krc", @"charset": @"utf8"});
-    SGLyricsGetJSON(url, headers(), ^(id root) {
-        NSArray<SGKaraokeLine *> *lines = wentThrough(root) ? SGKuGouLines(root[@"content"]) : nil;
+    SGLyricsGetJSONThen(url, headers(), ^id(id root) {
+        return wentThrough(root) ? SGKuGouLines(root[@"content"]) : nil;
+    }, ^(NSArray<SGKaraokeLine *> *lines) {
         if (lines) {
             SGLog(@"kugou: lyrics %@ have %lu word timed lines", stringIn(candidate[@"id"]), (unsigned long)lines.count);
             done(lines);

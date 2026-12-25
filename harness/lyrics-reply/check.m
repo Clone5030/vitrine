@@ -42,6 +42,7 @@ UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGS
 @end
 void SGLyricsCacheRead(NSString *track, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired)) { done(nil, NO); }
 void SGLyricsCacheSave(NSString *track, NSString *order, SGLyricsResult *result) {}
+void SGLyricsCacheAskLater(NSString *trackID, NSString *order, NSDate *date) {}
 void SGLyricsCacheDelete(NSString *track) {}
 void SGLyricsCacheReadPick(NSString *track, void (^done)(NSString *source, SGLyricsResult *result, BOOL expired, BOOL missing)) { done(nil, nil, NO, NO); }
 void SGLyricsCacheSavePick(NSString *track, NSString *source, SGLyricsResult *result, SGLyricsResult *asked) {}

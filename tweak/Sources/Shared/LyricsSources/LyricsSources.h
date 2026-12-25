@@ -499,6 +499,8 @@ void SGLyricsDropNone(void);
 // the song when it was asked for, under the names it carries.
 void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired));
 void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *result);
+// Puts off when saved lyrics that stand for a day only are asked for again.
+void SGLyricsCacheAskLater(NSString *trackID, NSString *order, NSDate *date);
 // That no source has the song `asked` names. `leftToSpotify`: not every source was asked, as Spotify has its lyrics, so it is
 // an answer only while Spotify does.
 void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify);

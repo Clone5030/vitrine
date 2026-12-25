@@ -288,6 +288,24 @@ BOOL SGKaraokeWrapsBetweenPieces(NSString *text) {
 
 // The text's letters and digits, folded, as two spellings of a line are compared, and where each is in the text.
 static NSString *lettersAt(NSString *text, NSMutableArray<NSValue *> *places) {
+    // Characters that are each a letter of their own and folded are only lowercased, if at all: ASCII, dashes, quotes and Chinese.
+    NSUInteger length = text.length, count = 0;
+    unichar some[256];
+    if (length <= sizeof(some) / sizeof(*some)) {
+        [text getCharacters:some range:NSMakeRange(0, length)];
+        NSUInteger i = 0;
+        for (; i < length; i++) {
+            unichar c = some[i];
+            BOOL plain = c < 0x80, han = c >= 0x4E00 && c <= 0x9FA5;
+            if (!plain && !han && !(c >= 0x2010 && c <= 0x2027)) break;
+            if (plain && c >= 'A' && c <= 'Z') c += 'a' - 'A';
+            else if (!han && !(plain && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')))) continue;
+            if (places) [places addObject:[NSValue valueWithRange:NSMakeRange(i, 1)]];
+            some[count++] = c;
+        }
+        if (i == length) return [NSString stringWithCharacters:some length:count];
+        [places removeAllObjects];
+    }
     NSMutableString *letters = [NSMutableString string];
     NSCharacterSet *kept = NSCharacterSet.alphanumericCharacterSet;
     [text enumerateSubstringsInRange:NSMakeRange(0, text.length) options:NSStringEnumerationByComposedCharacterSequences
@@ -360,6 +378,7 @@ static NSArray<SGKaraokeWord *> *parted(SGKaraokeWord *word, NSArray<NSNumber *>
 
 // The line with the spaces of `text`, which has the same letters; nil when it has them all.
 static SGKaraokeLine *spacedLine(SGKaraokeLine *line, NSString *text, BOOL whole) {
+    if ([SGKaraokeLineText(line) isEqualToString:text]) return nil;   // mostly none is missing
     NSMutableArray<NSValue *> *theirs = [NSMutableArray array];
     lettersAt(text, theirs);
     NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;

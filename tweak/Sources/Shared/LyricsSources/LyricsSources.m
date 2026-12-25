@@ -908,9 +908,10 @@ static BOOL spicyRefused(SGLyricsWalk *walk) {
     return NO;
 }
 
-static const NSTimeInterval kAskPartnerAgain = 24 * 3600;
+static const NSTimeInterval kAskAgain = 24 * 3600;
 
-// Saves lyrics every source had its say in. Without the partner's they stand for a day.
+// Saves the walk's lyrics. They stand for a day when the partner's are missing or a source above them could not say: a better
+// one may only have been busy, but the song is not to be asked for at every play while it is.
 static void saveLyrics(SGLyricsWalk *walk, SGLyricsResult *lyrics) {
     if (!walk.saveAs || spicyRefused(walk)) return;
     // The merged answer names its source and no more; the credit's links and whether it must show are
@@ -922,8 +923,22 @@ static void saveLyrics(SGLyricsWalk *walk, SGLyricsResult *lyrics) {
     lyrics.title = walk.asked.title;
     lyrics.artist = walk.asked.artist;
     lyrics.seconds = walk.asked.seconds;
-    lyrics.askAgain = walk.partnerOut || walk.partnerFailed ? [NSDate dateWithTimeIntervalSinceNow:kAskPartnerAgain] : nil;
+    lyrics.askAgain = walk.partnerOut || walk.partnerFailed || walk.failed ? [NSDate dateWithTimeIntervalSinceNow:kAskAgain] : nil;
     SGLyricsCacheSave(walk.query.trackID, walk.saveAs, lyrics);
+}
+
+// Untimed text found while a source could not say is not worth a day.
+static BOOL timed(SGLyricsResult *lyrics) {
+    return lyrics.karaokeLines.count && SGKaraokeLinesTiming(lyrics.karaokeLines) != SGKaraokeTimingNone;
+}
+
+// Whether saved lyrics that stand for a day only are still the best known: their own source could not say this time. Else the
+// walk's answer has been held against it, or comes from one above it.
+static BOOL standsUnsure(SGLyricsWalk *walk, SGLyricsResult *saved) {
+    for (SGLyricsWalkAsk *ask in walk.asks) {
+        if ((ask.failed || ask.refused) && [saved.provider containsString:ask.provider.name]) return YES;
+    }
+    return NO;
 }
 
 // Musixmatch's community translations are not waited for here: the lines take them as they are kept
@@ -943,14 +958,18 @@ static void finish(SGLyricsWalk *walk) {
     BOOL everyoneAsked = !walk.passedOver.count;
     BOOL failed = walk.failed || walk.open;
     // An answer every source had its say in. One found while a request failed or a source went unasked may
-    // be the lesser one: it neither replaces saved lyrics nor is saved, to stand on disk until it expired.
+    // be the lesser one: it does not replace saved lyrics, and is saved for a day (saveLyrics) or not at all.
     BOOL sure = lyrics && everyoneAsked && !failed;
     if (!walk.expired.picked && SGLyricsIsAnotherSong(trackID, walk.expired)) walk.expired = nil;
+    if (walk.expired.askAgain && !walk.expired.picked && everyoneAsked && !walk.open && timed(lyrics) && !standsUnsure(walk, walk.expired)) walk.expired = nil;
     // A pick's answer, or the user's own file for the track, is what the walk was for: saved lyrics never stand over it.
     if (walk.expired && !sure && !walk.pickedAnswered) {
         SGLog(@"lyrics: %@ keeps its saved lyrics, the sources asked again had nothing sure", trackID);
         lyrics = walk.expired;
         noteCredit(lyrics);
+        if (everyoneAsked && !walk.open && walk.saveAs && !spicyRefused(walk)) {
+            SGLyricsCacheAskLater(trackID, walk.saveAs, [NSDate dateWithTimeIntervalSinceNow:kAskAgain]);
+        }
         // The pick's own saved lyrics are the pick's answer while it is one, and else only stand in.
         walk.pickedAnswered = lyrics.picked = lyrics.picked && walk.picked && [walk.picked isEqualToString:SGLyricsChosenSource(trackID)];
     }
@@ -971,7 +990,7 @@ static void finish(SGLyricsWalk *walk) {
         sg_kept[trackID] = lyrics ?: NSNull.null;
         if (lyrics) removeMissing(trackID);
         else addMissing(trackID);
-        if (sure) {
+        if (sure || (lyrics != walk.expired && everyoneAsked && !walk.open && timed(lyrics))) {
             saveLyrics(walk, lyrics);
         } else if (!lyrics && everyoneAsked && !failed && !walk.refused && !walk.turnedDown && walk.saveAs && walk.asked.seconds > 0 && !spicyRefused(walk)) {
             // Without the song's length NetEase cannot be asked, and the others may pass over a song that is it. A source can
@@ -1172,7 +1191,7 @@ static void saveLate(SGLyricsWalk *walk, SGLyricsResult *joined) {
     merge(walk);
     walk.joined.result = nil;
     SGLyricsResult *lyrics = joined && walk.merged.karaokeLines == linesOf(joined) ? walk.merged : kept;
-    if (!lyrics || kept.picked || lyrics == walk.expired || walk.passedOver.count || walk.open || walk.failed) return;
+    if (!lyrics || kept.picked || lyrics == walk.expired || walk.passedOver.count || walk.open || (walk.failed && !timed(lyrics))) return;
     saveLyrics(walk, lyrics);
 }
 

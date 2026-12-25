@@ -4,6 +4,7 @@
 // this checkout's Musixmatch.m, LyricsTranslation.m, SavedTranslations.m and KaraokeTiming.m. Exits non-zero on the first
 // wrong answer.
 #import <UIKit/UIKit.h>
+#import <objc/runtime.h>
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Settings/SGModPage.h"
@@ -120,6 +121,7 @@ static NSDictionary *translationsOf(NSString *track) {
     return got;
 }
 
+static NSUInteger sg_readOnMain;   // words read on the main queue
 static NSUInteger linesOf(NSString *track) {
     __block NSUInteger got = 0;
     __block BOOL answered = NO;
@@ -217,7 +219,12 @@ int main(int argc, const char *argv[]) {
         [NSThread sleepForTimeInterval:0.6];
         NSDictionary *captcha = @{@"status_code": @401, @"hint": @"captcha"};
         storeToken(@"good");
-        CHECK(linesOf(@"s0") && sg_requests == 1);
+        // The lyrics are read in the network's callback.
+        class_addMethod(SGKaraokeWord.class, @selector(init), imp_implementationWithBlock(^id(SGKaraokeWord *word) {
+            if (NSThread.isMainThread) sg_readOnMain++;
+            return word;
+        }), "@@:");
+        CHECK(linesOf(@"s0") && sg_requests == 1 && !sg_readOnMain);
         for (NSDictionary *limit in @[captcha, @{@"status_code": @402}, @{@"status_code": @429}]) {
             NSString *track = [NSString stringWithFormat:@"s%@", limit[@"status_code"]];
             sg_header = limit;

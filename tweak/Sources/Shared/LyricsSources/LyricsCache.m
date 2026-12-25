@@ -141,6 +141,7 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
     for (NSString *key in @[@"synced", @"wordTimed", @"creditRequired", @"seconds", @"agreed"]) {
         if ([plist[key] isKindOfClass:NSNumber.class]) [result setValue:plist[key] forKey:key];
     }
+    if ([plist[@"askAgain"] isKindOfClass:NSDate.class]) result.askAgain = plist[@"askAgain"];
     result.unspaced = [result.provider hasSuffix:@"NetEase"] && !plist[@"spaced"];
     NSMutableArray<SGLyricsLink *> *links = [NSMutableArray array];
     for (NSArray *pair in arrayOf(plist[@"links"], NSArray.class)) {
@@ -182,9 +183,9 @@ static BOOL expiredIn(NSURL *file, NSDictionary *plist, SGLyricsResult *result, 
     // The lines carry the translation of the language they were fetched in. Expired rather than unread on another, so they
     // still show offline; a file that names none is taken as it is.
     if (plist[@"language"] && ![language isEqual:plist[@"language"]]) return YES;
-    // One of two sources that are joined was missing.
+    // One of two sources that are joined was missing, or one above the lyrics' could not say.
     NSDate *askAgain = plist[@"askAgain"];
-    if ([askAgain isKindOfClass:NSDate.class] && askAgain.timeIntervalSinceNow < 0) return YES;
+    if ([askAgain isKindOfClass:NSDate.class]) return askAgain.timeIntervalSinceNow < 0;
     NSDate *fetched;
     [file getResourceValue:&fetched forKey:NSURLContentModificationDateKey error:nil];
     return SGKaraokeLinesTiming(result.karaokeLines) != SGKaraokeTimingWords && -fetched.timeIntervalSinceNow > kFresh;
@@ -279,6 +280,18 @@ void SGLyricsCacheSave(NSString *trackID, NSString *order, SGLyricsResult *resul
         [NSFileManager.defaultManager removeItemAtURL:fileIn(noneFolder(), trackID) error:nil];
         trim(folder(), kKept);
         changed();
+    }));
+}
+
+void SGLyricsCacheAskLater(NSString *trackID, NSString *order, NSDate *date) {
+    NSURL *file = fileFor(trackID);
+    if (!file) return;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        NSDictionary *saved = plistIn(file);
+        if (![saved isKindOfClass:NSDictionary.class] || ![trackID isEqual:saved[@"track"]] || ![order isEqual:saved[@"order"]] || !saved[@"askAgain"]) return;
+        NSMutableDictionary *plist = [saved mutableCopy];
+        plist[@"askAgain"] = date;
+        rewritePlist(plist, file);
     }));
 }
 
@@ -423,7 +436,7 @@ void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
     dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
         for (NSURL *each in @[file, picked]) {
             NSDictionary *saved = plistIn(each);
-            // No file for lyrics that are not saved (an answer found while a request failed), and other lyrics in the
+            // No file for lyrics that are not saved (untimed text found while a request failed), and other lyrics in the
             // order's file than in the pick's.
             if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
             NSMutableDictionary *plist = [saved mutableCopy];

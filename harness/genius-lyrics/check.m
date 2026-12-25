@@ -48,6 +48,7 @@ void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) {
     NSData *body = fetched(url);
     done(body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil);
 }
+void SGLyricsGetJSONThen(NSURL *url, NSDictionary *headers, id (^parse)(id root), void (^done)(id parsed)) { SGLyricsGetJSON(url, headers, ^(id root) { done(parse(root)); }); }
 void SGLyricsPostJSON(NSURL *url, NSDictionary *headers, id body, void (^done)(id root)) { done(nil); }
 void SGLyricsGetText(NSURL *url, void (^done)(NSString *text)) {
     NSData *body = fetched(url);

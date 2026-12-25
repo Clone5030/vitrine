@@ -370,7 +370,11 @@ Shared:
                   Caches/Vitrine/Lyrics, one plist a track, so the song shows them after a relaunch and offline
                   with no source asked. Not saved there: a source picked from Lyrics Source; not at all: the lines of an imported
                   .lrc or .ttml file (which is asked first and wins over a saved file), a local file's lyrics,
-                  and lyrics found while a request failed or Spicy Lyrics refused the key, since a better source may only have been busy. Each
+                  untimed text found while a request failed, and anything found while Spicy Lyrics refused the key or a source was still
+                  out. Timed lyrics found while a source above them failed, or Musixmatch was on a pause, are saved for a day and then
+                  asked for again, as that source may only have been busy; if it fails again, the walk's lyrics take their place, or the
+                  saved ones stand for another day when their own source could not say either. A source that has not answered by the
+                  walk's end is still out, however its request ends. Each
                   file records the sources order it was made under, the Prefer word-by-word timing switch, whether
                   Musixmatch and NetEase were joined and whether Spicy Lyrics had its key. When any of these differs the file is ignored and the sources are asked, until a new answer
                   overwrites it. Lyrics that are not timed word by word (line timed or untimed) are

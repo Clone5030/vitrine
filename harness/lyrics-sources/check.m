@@ -45,7 +45,15 @@ BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return nil; }
 static id (^sg_answer)(NSURL *url, id body);
 void SGLyricsGetJSON(NSURL *url, NSDictionary *headers, void (^done)(id root)) { done(sg_answer(url, nil)); }
-void SGLyricsGetJSONThen(NSURL *url, NSDictionary *headers, id (^parse)(id root), void (^done)(id parsed)) { done(parse(sg_answer(url, nil))); }
+// `parse` is what runs in the network's callback, off the main queue. Words read anywhere else on the main queue are counted.
+static BOOL sg_parsing;
+static NSUInteger sg_readOnMain;
+void SGLyricsGetJSONThen(NSURL *url, NSDictionary *headers, id (^parse)(id root), void (^done)(id parsed)) {
+    sg_parsing = YES;
+    id parsed = parse(sg_answer(url, nil));
+    sg_parsing = NO;
+    done(parsed);
+}
 void SGLyricsGetTextThen(NSURL *url, id (^parse)(NSString *text), void (^done)(id parsed)) { done(parse(sg_answer(url, nil))); }
 void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) { done(nil); }
 void SGLyricsPostJSON(NSURL *url, NSDictionary *headers, id body, void (^done)(id root)) { done(sg_answer(url, body)); }
@@ -100,10 +108,11 @@ static NSString *netEaseTakes(NSString *title, NSString *artist, NSArray<NSArray
     query.seconds = 200;
     __block BOOL answered = NO;
     __block SGLyricsResult *got = nil;
+    sg_readOnMain = 0;
     SGNetEaseAsk(query, ^(SGLyricsResult *result) { got = result; answered = YES; });
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
     while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
-    CHECK(answered && (got != nil) == (taken.length > 0));
+    CHECK(answered && (got != nil) == (taken.length > 0) && !sg_readOnMain);
     return taken;
 }
 
@@ -329,9 +338,8 @@ static SGLyricsResult *petitAnswer(SGLyricsQuery *query) {
     return got;
 }
 
-// LRCLIB reads a Lyricsfile off the main queue and answers back on it, so this runs the main queue
-// until the answer comes. answeredAtOnce says whether it came before the ask returned.
-static SGLyricsResult *lrclibAnswerOf(SGLyricsAsk ask, SGLyricsQuery *query, BOOL *answeredAtOnce) {
+// Runs the main queue until the answer comes, which was not read on it.
+static SGLyricsResult *lrclibAnswerOf(SGLyricsAsk ask, SGLyricsQuery *query) {
     __block SGLyricsResult *got = nil;
     __block BOOL answered = NO;
     ask(query, ^(SGLyricsResult *result) {
@@ -339,15 +347,14 @@ static SGLyricsResult *lrclibAnswerOf(SGLyricsAsk ask, SGLyricsQuery *query, BOO
         got = result;
         answered = YES;
     });
-    if (answeredAtOnce) *answeredAtOnce = answered;
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
     while (!answered && deadline.timeIntervalSinceNow > 0) [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
     CHECK(answered);
     return got;
 }
 
-static SGLyricsResult *lrclibAnswer(SGLyricsQuery *query, BOOL *answeredAtOnce) {
-    return lrclibAnswerOf(SGLrcLibAsk, query, answeredAtOnce);
+static SGLyricsResult *lrclibAnswer(SGLyricsQuery *query) {
+    return lrclibAnswerOf(SGLrcLibAsk, query);
 }
 
 static NSString *param(NSURL *url, NSString *name) {
@@ -679,6 +686,10 @@ static void checkLoggedNames(void) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         phoneSpeaks(kSpoken);
+        class_addMethod(SGKaraokeWord.class, @selector(init), imp_implementationWithBlock(^id(SGKaraokeWord *word) {
+            if (NSThread.isMainThread && !sg_parsing) sg_readOnMain++;
+            return word;
+        }), "@@:");
         checkUntimed();
         checkBackingOnly();
         checkScripts();
@@ -984,24 +995,24 @@ int main(int argc, char **argv) {
         query.title = @"a";
         query.artist = @"b";
         query.seconds = 200;
-        // A Lyricsfile is read off the main queue, so its answer comes later; one without words at once.
-        BOOL atOnce = YES;
-        got = lrclibAnswer(query, &atOnce);
-        CHECK(got.wordTimed && got.synced && got.karaokeLines.count == 1 && got.texts.count && !atOnce);
+        // Neither a Lyricsfile nor an LRC is read on the main queue.
+        sg_readOnMain = 0;
+        got = lrclibAnswer(query);
+        CHECK(got.wordTimed && got.synced && got.karaokeLines.count == 1 && got.texts.count);
         record = @{@"id": @1, @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": @"version: '9'"};
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(!got.wordTimed && got.synced && got.karaokeLines.count == 2);
         record = @{@"id": @1, @"duration": @200, @"hasWordSync": @NO, @"syncedLyrics": twoLines, @"lyricsfile": wordFile};
-        got = lrclibAnswer(query, &atOnce);
-        CHECK(!got.wordTimed && got.synced && got.karaokeLines.count == 2 && atOnce);
+        got = lrclibAnswer(query);
+        CHECK(!got.wordTimed && got.synced && got.karaokeLines.count == 2 && !sg_readOnMain);
         // An instrumental is answered as one, its Lyricsfile not read.
         record = @{@"id": @1, @"duration": @200, @"instrumental": @YES, @"hasWordSync": @YES, @"lyricsfile": wordFile};
-        got = lrclibAnswer(query, &atOnce);
-        CHECK(got.instrumental && atOnce);
+        got = lrclibAnswer(query);
+        CHECK(got.instrumental);
         record = nil;
         found = @[@{@"id": @2, @"trackName": @"a", @"artistName": @"b", @"duration": @200, @"syncedLyrics": twoLines},
                   @{@"id": @3, @"trackName": @"a", @"artistName": @"b", @"duration": @202, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got.wordTimed && got.karaokeLines.count == 1);
         // Only a record that is the track can win, however it is timed: not another song of the artist's, nor
         // the song by someone whose name only begins with the artist's. A record that names the artist first of
@@ -1009,33 +1020,33 @@ int main(int argc, char **argv) {
         NSDictionary *otherSong = @{@"id": @6, @"trackName": @"c", @"artistName": @"b", @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile};
         NSDictionary *otherArtist = @{@"id": @7, @"trackName": @"a", @"artistName": @"b key", @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile};
         found = @[otherSong, otherArtist, found[0]];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got.synced && !got.wordTimed && got.karaokeLines.count == 2);
         found = @[otherSong, otherArtist];
-        CHECK(!lrclibAnswer(query, nil));
+        CHECK(!lrclibAnswer(query));
         found = @[@{@"id": @8, @"trackName": @"a - Live", @"artistName": @"b, x", @"duration": @200, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got.wordTimed && got.karaokeLines.count == 1);
         // The artists joined by a word or by punctuation, in either order, as LRCLIB's records write them.
         for (NSString *joined in @[@"b and x", @"B And X", @"x; b", @"B/X/B/X", @"b x x", @"x • b", @"b vs. x"]) {
             found = @[@{@"id": @12, @"trackName": @"a", @"artistName": joined, @"duration": @200, @"syncedLyrics": twoLines}];
-            got = lrclibAnswer(query, nil);
+            got = lrclibAnswer(query);
             CHECK(got.synced && got.karaokeLines.count == 2);
         }
         // A record's words count once its Lyricsfile reads: one whose file cannot be read is weighed on its LRC,
         // so the words of a record further off win, and with no file that reads the closer LRC does.
         NSDictionary *unreadable = @{@"id": @9, @"trackName": @"a", @"artistName": @"b", @"duration": @202, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": @"version: '9'"};
         found = @[unreadable, @{@"id": @10, @"trackName": @"a", @"artistName": @"b", @"duration": @204, @"hasWordSync": @YES, @"syncedLyrics": twoLines, @"lyricsfile": wordFile}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got.wordTimed && got.karaokeLines.count == 1);
         found = @[unreadable, @{@"id": @11, @"trackName": @"a", @"artistName": @"b", @"duration": @200, @"syncedLyrics": @"[00:01.00]a\n[00:02.00]b\n[00:03.00]c\n"}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(!got.wordTimed && got.synced && got.karaokeLines.count == 3);
         // With no length to go on, a record whose LRC is null against one whose LRC is empty: the plain text wins.
         query.seconds = 0;
         found = @[@{@"id": @4, @"trackName": @"a", @"artistName": @"b", @"syncedLyrics": NSNull.null, @"plainLyrics": @"x"},
                   @{@"id": @5, @"trackName": @"a", @"artistName": @"b", @"syncedLyrics": @"", @"plainLyrics": @"y\nz"}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got && !got.synced);
         // Null instrumental and null duration: a word-synced record with null instrumental still reads its
         // Lyricsfile, a known duration within slack beats a null duration, and when both have null duration
@@ -1043,11 +1054,11 @@ int main(int argc, char **argv) {
         query.seconds = 200;
         found = @[@{@"id": @13, @"trackName": @"a", @"artistName": @"b", @"duration": NSNull.null, @"instrumental": NSNull.null, @"syncedLyrics": twoLines},
                   @{@"id": @14, @"trackName": @"a", @"artistName": @"b", @"duration": @203, @"instrumental": NSNull.null, @"syncedLyrics": @"[00:01.00]a\n"}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got.synced && got.karaokeLines.count == 1);
         found = @[@{@"id": @13, @"trackName": @"a", @"artistName": @"b", @"duration": NSNull.null, @"instrumental": NSNull.null, @"syncedLyrics": @"[00:01.00]a\n"},
                   @{@"id": @14, @"trackName": @"a", @"artistName": @"b", @"duration": NSNull.null, @"instrumental": NSNull.null, @"syncedLyrics": twoLines}];
-        got = lrclibAnswer(query, nil);
+        got = lrclibAnswer(query);
         CHECK(got.synced && got.karaokeLines.count == 2);
 
         // Another copy of the song, for the words this one has dashed out: whatever its album, of the song and its length,
@@ -1064,10 +1075,10 @@ int main(int argc, char **argv) {
             return found;
         };
         found = @[copy(200, @"we –ed the lamp\nby the – door"), copy(260, @"we lit the lamp\nby the old door"), copy(202, @"we painted the lamp\nby the green door")];
-        got = lrclibAnswerOf(SGLrcLibCopiesAsk, query, nil);
+        got = lrclibAnswerOf(SGLrcLibCopiesAsk, query);
         CHECK(got.karaokeLines.count == 2 && [SGKaraokeLineText(got.karaokeLines[0]) isEqualToString:@"we painted the lamp"] && searches == 1);
         found = @[found[0], found[1]];
-        CHECK(!lrclibAnswerOf(SGLrcLibCopiesAsk, query, nil));
+        CHECK(!lrclibAnswerOf(SGLrcLibCopiesAsk, query));
         query.album = nil;
 
         // PetitLyrics' timing sheet. The first three values of a real sheet (id 0xCC80, swapped, so key 0xF200) read as
