@@ -549,15 +549,21 @@ static BOOL stageActs(void) {
     return NO;
 }
 
-float SGSingInstrument(NSString *key) {
-    return SGSingModelHasInstruments() ? storedNumber(key, 1, 0, 1) : 1;
-}
-
-static void applyInstruments(SGSingEngine *engine) {
-    if (engine) SGSingEngineSetInstruments(engine, SGSingInstrument(SGKeySingDrums), SGSingInstrument(SGKeySingBass), SGSingInstrument(SGKeySingOther));
-}
-
 static void updateRest(void);
+
+// The stage as stored, or everything home while it is off.
+static void applyStage(SGSingEngine *engine) {
+    if (!engine) return;
+    SGSingStage *stage = SGSingEngineStage(engine);
+    BOOL on = SGStageOn(), apart = SGStagePartsApart();
+    for (int part = 0; part < SGStageParts; part++) {
+        SGStagePlace place = apart || part != SGStageOther ? (SGStagePlace)part : SGStageBand;
+        BOOL given = apart || place == SGStageVoice || place == SGStageBand;
+        SGSingStageSetPlace(stage, place, on && given ? SGStageSpotOf(place) : SGStageHome(place));
+    }
+    SGSingStageSetWidth(stage, on ? (float)SGStageNumber(SGKeyStageWidth) / 100 : 1);
+    SGSingStageSetVenue(stage, on ? SGStageVenueNow() : SGStageVenueOff, (float)SGStageNumber(SGKeyStageRoom) / 100);
+}
 
 float SGSingInstrument(NSString *key) {
     return SGStagePartsApart() ? storedNumber(key, 1, 0, 1) : 1;
@@ -637,9 +643,84 @@ static BOOL onlyTheVocals(void) {
 
 static BOOL restful(void) {
     BOOL held = sg_hot && !SGHidden(SGKeySingIgnoreHeat) && !standIn();
-    return SGSingOn() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && fabsf(SGSingLevel() - 1) <= 0.001f && !SGSingSpatial()
-           && SGSingInstrument(SGKeySingDrums) == 1 && SGSingInstrument(SGKeySingBass) == 1 && SGSingInstrument(SGKeySingOther) == 1
-           && CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter;
+    return SGSingRuns() && !SGSingMissing() && !held && !sg_stopped && !sg_refused && (!SGSingOn() || fabsf(SGSingLevel() - 1) <= 0.001f) && onlyTheVocals();
+}
+
+#pragma mark - the parts the lyrics name
+
+static BOOL sg_stays;
+
+static float levelNow(void) {
+    if (!SGSingOn()) return 1;
+    float level = SGSingLevel();
+    return sg_stays ? fmaxf(level, 1) : level;
+}
+
+static void setPart(SGSingEngine *engine, BOOL stays) {
+    if (stays == sg_stays) return;
+    sg_stays = stays;
+    SGLog(@"sing: the vocals %@ (%.2f s into the song)", stays ? @"stay in: another part is sung" : @"go: the user's part is next", SGKaraokePositionMs() / 1000.0);
+    SGSingEngineSetLevel(engine, levelNow());
+}
+
+static void updatePart(void) {
+    static unsigned turn;
+    static BOOL followed;
+    static NSArray<SGKaraokeLine *> *lines;
+    static SGSingPart part;
+    static BOOL keep, breaks;
+    static NSIndexSet *others, *idle;
+    static const CFTimeInterval kAskAgain = 10;
+    static NSString *asked;
+    static CFAbsoluteTime askedAt;
+    SGSingEngine *engine = atomic_load(&sg_engine);
+    BOOL follows = engine && SGKaraokeRuns() && SGSingFollowsLyrics() && SGSingOn() && SGSingLevel() < 1;
+    if (!follows && !followed) return;
+    followed = follows;
+    unsigned thisTurn = ++turn;
+    NSString *track = follows ? SGKaraokePlayingTrack() : nil;
+    NSArray<SGKaraokeLine *> *now = track ? SGKaraokeLinesForTrack(track) : nil;
+    if (track && !now && (![track isEqualToString:asked] || CFAbsoluteTimeGetCurrent() - askedAt >= kAskAgain)) {
+        asked = track;
+        askedAt = CFAbsoluteTimeGetCurrent();
+        SGKaraokeRequestLyrics(track);
+    }
+    NSInteger ms = now ? SGKaraokePositionMs() : -1;
+    if (ms < 0) {
+        setPart(engine, NO);
+        SGSingEngineSetBreak(engine, 0, 0);
+        return;
+    }
+    SGSingPart partNow = (SGSingPart)SGInt(SGKeySingPart, SGSingPartAll);
+    BOOL keepNow = SGHidden(SGKeySingKeepBacking), breaksNow = SGHidden(SGKeySingBreaks);
+    if (now != lines || partNow != part || keepNow != keep || breaksNow != breaks) {
+        lines = now;
+        part = partNow;
+        keep = keepNow;
+        breaks = breaksNow;
+        NSIndexSet *mine, *theirs;
+        SGSingWhoSings(lines, part, keep, &mine, &theirs);
+        others = theirs;
+        idle = breaks ? SGSingOutside(mine) : others;
+    }
+    ms -= SGLyricsTrackOffsetMs(track);
+    setPart(engine, ms >= 0 && [others containsIndex:(NSUInteger)ms]);
+
+    SPTPlayerState *state = SGPlayerState();
+    BOOL plays = state.isPlaying && !state.isPaused;
+    NSRange gap = plays && !atomic_load(&sg_commandAt) && onlyTheVocals() ? SGSingBreak(idle, ms, (NSInteger)(state.duration * 1000)) : NSMakeRange(0, 0);
+    SGSingEngineSetBreak(engine, ((double)gap.location - ms) / 1000, gap.length ? ((double)NSMaxRange(gap) - ms) / 1000 : 0);
+
+    NSInteger next = plays ? SGSingNextTurn(others, ms) : -1;
+    double seconds = next / 1000.0 / speedOf(state);
+    if (next < 0 || seconds > 1.5 * kWatchEvery) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (thisTurn == turn) updatePart();
+    });
+}
+
+void SGSingPartChanged(void) {
+    updatePart();
 }
 
 #pragma mark - on and off
@@ -655,7 +736,6 @@ static void apply(void) {
         }
         SGSingEngineSetLevel(engine, SGSingLevel());
         applyInstruments(engine);
-        applySpatialSound(engine);
         atomic_store(&sg_engine, engine);
         // musicOutputChanged may tell the engine a newer rate while this runs: told again until the rate is still sg_rate.
         double rate;
@@ -676,10 +756,10 @@ static void apply(void) {
     BOOL rest = restful(), toRest = rest && !sg_resting;
     if (rest != sg_resting) {
         sg_resting = rest;
-        if (rest) SGLog(@"sing: rests, the vocals and the instruments as sung, Spatial voice off and the lines not shown: the song plays as it is, the model kept %.0f s",
+        if (rest) SGLog(@"sing: rests, the vocals and instruments as sung and nothing else needs the model: the song plays as it is, the model kept %.0f s",
                         SGSingLoaderKeepSeconds);
-        else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, the drums, the bass and the rest at %.2f, %.2f and %.2f, Spatial voice %@, the lines %@)",
-                   SGSingLevel(), SGSingInstrument(SGKeySingDrums), SGSingInstrument(SGKeySingBass), SGSingInstrument(SGKeySingOther), SGSingSpatial() ? @"on" : @"off", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
+        else if (on && !held && !sg_stopped && !sg_refused) SGLog(@"sing: separates again (the vocals at %.2f, the drums, the bass and the rest at %.2f, %.2f and %.2f, the stage %@, the lines %@)",
+                   levelNow(), instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), instrumentNow(SGKeySingOther), stageActs() ? @"in use" : @"not in use", CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter ? @"not shown" : @"shown");
     }
     if (sg_stopped || sg_refused) on = NO;
     else if (!on) SGSingLoaderRelease();
@@ -794,12 +874,6 @@ void SGSetSingLevel(float level) {
     if (crosses) updatePart();
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (engine) SGSingEngineSetLevel(engine, levelNow());
-    updateRest();
-}
-
-void SGSetSingInstrument(NSString *key, float level) {
-    [NSUserDefaults.standardUserDefaults setFloat:level forKey:key];
-    applyInstruments(atomic_load(&sg_engine));
     updateRest();
 }
 
