@@ -255,13 +255,13 @@ static void glassBacking(UIView *view, const void *key, CGFloat radius, CACorner
 }
 
 // The MixingDismissableView of a MixingBottomSheetContainerElement: the card of one effect in the pager (350pt, r=16), or
-// the sheet of the bar picker (the width of the screen). The pager's own black MixingDismissableView, behind the cards,
+// the sheet of the bar picker (the width of the window). The pager's own black MixingDismissableView, behind the cards,
 // is in another element and stays black.
 static void dressSheetCard(UIView *view) {
     if (!SGClassNamed(view.superview.class, @"MixingBottomSheetContainerElement")) return;
-    CGFloat width = view.bounds.size.width;
-    if (width < 1) return;
-    if (width >= UIScreen.mainScreen.bounds.size.width - 1) {
+    CGFloat width = view.bounds.size.width, window = view.window.bounds.size.width;
+    if (width < 1 || window < 1) return;
+    if (width >= window - 1) {
         glassBacking(view, &kCardGlassKey, SGRSheetCornerRadius(), kTopCorners, kMixBarPickerDim);
     } else {
         glassBacking(view, &kCardGlassKey, kCardRadius, kAllCorners, kMixDim);

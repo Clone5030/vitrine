@@ -4,6 +4,9 @@ void SGForEachView(UIView *view, void (^fn)(UIView *));
 // The first view under `view` (itself included) that `match` accepts, depth first as SGForEachView walks; the walk
 // stops there. For a search, use this rather than SGForEachView, which visits the whole subtree.
 UIView *SGFirstView(UIView *view, BOOL (^match)(UIView *view));
+// Keeps `views`, all in `parent`, in front of what else is in it, the last one frontmost. Nothing is moved while they are,
+// so a layout pass can ask for it each time.
+void SGKeepInFront(UIView *parent, NSArray<UIView *> *views);
 // The view `make` builds, made once and kept on `host` under `key`. Not added to the hierarchy.
 UIView *SGLazyChild(UIView *host, const void *key, UIView *(^make)(void));
 CGRect SGFrameIn(UIView *view, UIView *target);

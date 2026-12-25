@@ -1232,8 +1232,10 @@ static void layoutHeader(UIViewController *page);
 // (insetFeed), so nothing moves at rest.
 static char kLiftedKey, kExtraKey, kWrittenKey;
 // Where the feed's first content stood, from the top of the page, before the container rose: the container's old top
-// and the feed's safe area then.
+// and the feed's safe area then. Of a page of sg_firstTopSize: turned, or in a window of another size, the header has
+// another height.
 static CGFloat sg_firstTop;
+static CGSize sg_firstTopSize;
 
 // Room between the header's row (the title and the pill) and the first row of cards, which sat right under it.
 static const CGFloat kFeedGap = 12;
@@ -1308,6 +1310,16 @@ static void keepHeaderClear(UIView *element) {
     if (SGIsVisibleColor(element.layer.backgroundColor)) element.layer.backgroundColor = NULL;
 }
 
+// Measured again when the page has another size. The container is at the page's top by then, so its old top is read off the
+// header's bottom, which Spotify had tied it to; the safe area is left out, as insetFeed takes the feed's own off again.
+static void measureFirstTop(UIView *page, UIView *element) {
+    if (sg_firstTop <= 0 || CGSizeEqualToSize(sg_firstTopSize, page.bounds.size)) return;
+    [page layoutIfNeeded];
+    if (CGRectGetHeight(element.frame) < 1) return;   // Spotify has not sized it yet: a later pass measures
+    sg_firstTopSize = page.bounds.size;
+    sg_firstTop = CGRectGetMaxY(element.frame);
+}
+
 static char kFeedLiftConstraintKey, kHomeReflowPendingKey, kHomeReflowTriesKey;
 static void liftFeed(UIView *element) {
     // The layout callback can be re-entered while a constraint is activated.
@@ -1341,6 +1353,9 @@ static void liftFeed(UIView *element) {
         if ((forward && c.secondItem == element && c.secondAttribute == NSLayoutAttributeBottom) ||
             (reverse && c.firstItem == element && c.firstAttribute == NSLayoutAttributeBottom)) below = c;
     }
+    lifting = YES;
+    measureFirstTop(page, element);
+    lifting = NO;
     CGFloat top = CGRectGetMinY(container.frame);
     if (activeTop && fabs(top) < 1.0) {
         insetFeed(feed);
@@ -1353,6 +1368,7 @@ static void liftFeed(UIView *element) {
     if (sg_firstTop <= 0) {
         CGFloat before = CGRectGetMinY(container.frame);
         sg_firstTop = before + feed.safeAreaInsets.top;
+        sg_firstTopSize = page.bounds.size;
     }
     lifting = YES;
     if (below) below.active = NO;

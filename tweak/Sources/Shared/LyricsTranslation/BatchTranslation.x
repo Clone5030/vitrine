@@ -388,7 +388,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
     NSString *entityName = isAlbum ? @"Album" : @"Playlist";
     NSString *targetLang = SGLyricsTranslationTarget();
 
-    [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:@"Resolving songs…" symbol:@"translate" persistent:YES];
+    [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:@"Resolving songs…" symbol:SGTranslateSymbol() persistent:YES];
 
     resolveTracks(uri, ^(NSArray<NSString *> *trackIDs, BOOL cut, NSString *resolveError) {
         if (resolveError || !trackIDs.count) {
@@ -396,7 +396,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
             [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Could Not Load %@", entityName] detail:resolveError ?: @"No songs found" symbol:@"exclamationmark.circle" persistent:NO];
             return;
         }
-        [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:@"Checking lyrics…" symbol:@"translate" persistent:YES];
+        [SGAlbumQueueNotice showIn:window title:[NSString stringWithFormat:@"Translating %@", entityName] detail:@"Checking lyrics…" symbol:SGTranslateSymbol() persistent:YES];
         filterCandidateSongs(trackIDs, targetLang, ^(NSArray<SGBatchCandidateSong *> *candidates, NSUInteger savedCount, NSUInteger sameLangCount, NSUInteger unloaded) {
             if (!candidates.count) {
                 sg_translating = NO;
@@ -551,7 +551,8 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
                 processChunk(0);
             } else {
                 BOOL isAI = (engine == SGBatchTranslationEngineAppleIntelligence);
-                NSString *symbol = isAI ? @"apple.intelligence" : @"translate";
+                // symbol: Apple Intelligence translates from iOS 26 on
+                NSString *symbol = isAI ? @"apple.intelligence" : SGTranslateSymbol();
                 NSString *by = isAI ? SGTranslatedByAppleIntelligence : SGTranslatedOnDevice;
                 __block NSString *lastError = nil;
                 __block void (^translateNext)(NSUInteger);
@@ -621,7 +622,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
     _title.adjustsFontForContentSizeCategory = YES;
     _title.textColor = UIColor.whiteColor;
 
-    _icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"translate"]];
+    _icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:SGTranslateSymbol()]];
     _icon.tintColor = [UIColor colorWithWhite:1 alpha:0.65];
     _icon.contentMode = UIViewContentModeScaleAspectFit;
 
@@ -679,7 +680,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
     UIWindow *strongWindow = window;
 
     if (onDevice) {
-        UIAction *action = [UIAction actionWithTitle:@"Translate on iPhone" image:[UIImage systemImageNamed:@"translate"] identifier:nil handler:^(UIAction *a) {
+        UIAction *action = [UIAction actionWithTitle:@"Translate on iPhone" image:[UIImage systemImageNamed:SGTranslateSymbol()] identifier:nil handler:^(UIAction *a) {
             [weakMenu dismissViewControllerAnimated:YES completion:nil];
             SGBatchTranslateURI(uri, SGBatchTranslationEngineOnDevice, strongWindow);
         }];
@@ -687,6 +688,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
         [items addObject:action];
     }
     if (intelligence) {
+        // symbol: Apple Intelligence translates from iOS 26 on
         UIAction *action = [UIAction actionWithTitle:@"Translate with Apple Intelligence" image:[UIImage systemImageNamed:@"apple.intelligence"] identifier:nil handler:^(UIAction *a) {
             [weakMenu dismissViewControllerAnimated:YES completion:nil];
             SGBatchTranslateURI(uri, SGBatchTranslationEngineAppleIntelligence, strongWindow);
@@ -710,7 +712,7 @@ void SGBatchTranslateURI(NSString *uri, SGBatchTranslationEngine engine, UIWindo
         action.subtitle = @"Add an API key in Vitrine settings > API keys";
         [items addObject:action];
     }
-    self.menu = [UIMenu menuWithTitle:rowTitle image:[UIImage systemImageNamed:@"translate"] identifier:nil options:0 children:items];
+    self.menu = [UIMenu menuWithTitle:rowTitle image:[UIImage systemImageNamed:SGTranslateSymbol()] identifier:nil options:0 children:items];
     self.enabled = YES;
 }
 @end

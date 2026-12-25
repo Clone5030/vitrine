@@ -67,6 +67,21 @@ PIECES['repeats'] = [
     ('dispatch_source_set_timer(_t, dispatch_time(DISPATCH_TIME_NOW, 5), DISPATCH_TIME_FOREVER, 1);', 0),
     ('dispatch_source_set_timer(_t, dispatch_time(DISPATCH_TIME_NOW, 5), NSEC_PER_SEC, 1);', 1),
 ]
+# --- symbol
+PIECES['symbol'] = [
+    ('i.image = [UIImage systemImageNamed:@"new.glyph"];', 1),
+    ('NSDictionary *d = @{@"Speed": @"new.glyph"};', 1),
+    ('i.image = [UIImage systemImageNamed:@"old.glyph"];', 0),
+    ('i.image = [UIImage systemImageNamed:on ? @"old.glyph" : @"left"];', 1),
+    ('d[@"left"] = x;', 0),
+    ('i.image = [UIImage systemImageNamed:@"mispelled"];', 1),
+    ('d[@"some.other"] = x;   // not the symbol "new.glyph"', 0),
+    ('if (@available(iOS 18.0, *)) name = @"new.glyph";', 0),
+    ('if (@available(iOS 17.0, *)) name = @"new.glyph";', 1),
+    ('// symbol: only iOS 26 offers this row\n    [self add:x\n         with:@"new.glyph"];', 0),
+    ('// symbol: only iOS 26 offers this row\n    [self add:x];\n    [self add:@"new.glyph"];', 1),
+]
+SYMBOLS = {'new.glyph': (18, 0), 'left': (17, 0), 'old.glyph': (16, 1)}
 # --- end
 
 wrong = 0
@@ -78,7 +93,8 @@ with tempfile.TemporaryDirectory() as folder:
             path.write_text('@interface P\n@property (nonatomic, weak) P *owner;\n@end\n@implementation P\n'
                             '- (void)a {\n    __weak P *item = self;\n}\n- (void)b {\n    ' + code + '\n}\n@end\n', encoding='utf-8')
             source = mistakes.Source(path, 'T.m')
-            found = len(list(rule(source, {'Known'}) if name == 'english' else rule(source)))
+            more = {'english': [{'Known'}], 'symbol': [SYMBOLS]}.get(name, [])
+            found = len(list(rule(source, *more)))
             if found != count:
                 print(f'{name}: {found} found and not {count} in: {code}', file=sys.stderr)
                 wrong += 1

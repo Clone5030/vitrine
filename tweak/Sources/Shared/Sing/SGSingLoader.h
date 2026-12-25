@@ -25,7 +25,7 @@
 
 typedef NS_ENUM(NSInteger, SGSingLoaderState) {
     SGSingLoaderIdle,      // nothing loaded or loading
-    SGSingLoaderLoading,   // the CPU copy loading or warming
+    SGSingLoaderLoading,   // the CPU copy loading or warming, or waiting for the compile ahead of the mic to give its memory back
     SGSingLoaderReady,     // the CPU copy warm: SGSingLoaderSeparator separates
     SGSingLoaderFailed,    // the CPU copy did not load (SGSingLoaderError says why); stays so until a retry
 };
@@ -73,7 +73,7 @@ BOOL SGSingLoaderHasRoom(void);
 // Nil until Ready.
 SGSingSeparator *SGSingLoaderSeparator(void);
 NSString *SGSingLoaderError(void);
-// Seconds since the CPU copy began loading, while Loading.
+// Seconds since the CPU copy began loading, or waiting to, while Loading.
 NSTimeInterval SGSingLoaderSeconds(void);
 SGSingFastState SGSingLoaderFastState(void);
 // Seconds since the Neural Engine copy began loading, while it loads.

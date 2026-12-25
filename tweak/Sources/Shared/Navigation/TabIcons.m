@@ -155,6 +155,7 @@ NSArray<NSString *> *SGCommonTabGlyphs(void) {
 }
 
 static NSArray<NSString *> *curatedPrivateSymbols(void) {
+    // symbol: SGLoadSymbolNames keeps those UIKit draws
     return @[
         @"music.note.square.stack.fill", @"music.note.square.stack",
         @"apple.podcasts.square.stack.fill", @"apple.podcasts.square.stack",
@@ -171,6 +172,7 @@ static NSArray<NSString *> *curatedPrivateSymbols(void) {
 
 NSArray<NSString *> *SGCommonTabSymbols(void) {
     NSMutableArray<NSString *> *kept = [NSMutableArray array];
+    // symbol: kept only where UIKit draws it
     for (NSString *name in @[@"house.fill", @"magnifyingglass", @"books.vertical.fill", @"heart.fill", @"music.note.list",
                              @"square.stack.fill", @"square.stack", @"music.note.square.stack.fill", @"music.note.square.stack",
                              @"square.grid.2x2.fill", @"square.grid.2x2", @"play.circle.fill",

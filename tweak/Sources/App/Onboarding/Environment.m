@@ -97,7 +97,7 @@ static void tell(NSArray<SGProblem> *list) {
     [alert addAction:[UIAlertAction actionWithTitle:SGL(@"OK") style:UIAlertActionStyleCancel handler:nil]];
     // Said at launch too, over whatever is on top, where the alert would take the system's style.
     SGPresentDark(alert);
-    [SGTopController() presentViewController:alert animated:YES completion:nil];
+    [SGTopController() presentViewController:alert animated:YES completion:^{ [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeyRedesignFellBack]; }];
 }
 
 // What Chroma, installed over the same Spotify before Vitrine, left in the app's storage that Vitrine never

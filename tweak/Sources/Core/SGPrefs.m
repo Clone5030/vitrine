@@ -206,6 +206,8 @@ BOOL SGPrefsKeyIsInstallState(NSString *key) {
             @"spotifyglass.update.checked", @"spotifyglass.update.releases", @"spotifyglass.update.told", @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.whatsnew.seen",
             @"spotifyglass.settingsNewSeen", @"spotifyglass.environment.told", @"spotifyglass.environment.chromaCleanupOffered",
             @"spotifyglass.addon.updateOffered",
+            // The mark of a launch with the redesign below iOS 26, and that one hung (SGUIMode.h).
+            @"spotifyglass.redesign.untested.",
             // Spotify's own values kept to be put back, and state that follows what this install saw.
             @"spotifyglass.navbar.stock", @"spotifyglass.redesign.navbar.stock", @"spotifyglass.tabNames",
             @"spotifyglass.automix.saved", @"spotifyglass.lossless.savedQuality",

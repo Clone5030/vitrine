@@ -57,6 +57,7 @@ SGModRow *SGRLookRow(void) {
                                  ^(NSInteger index) { SGSetInt(SGRKeyLook, index); },
                                  ^UIImage *(NSInteger index, CGSize size) { return lookPicture((SGRLookKind)index, size); });
     row.slowPicture = YES;
-    row.subtitle = @"For Home, Library, the tab bar and the mini player";
+    // Below iOS 26 the tab bar (TabBarLegacy.x) has one look.
+    row.subtitle = SGBelowiOS26() ? @"For Home, Library and the mini player" : @"For Home, Library, the tab bar and the mini player";
     return SGNeedsRestart(SGFormerly(row, @"App look"));
 }

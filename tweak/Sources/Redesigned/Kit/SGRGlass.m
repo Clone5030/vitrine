@@ -1035,7 +1035,7 @@ UIView *SGRGlassTitleCapsule(UIView *holder, const void *key, CGFloat content, C
 UIView *SGRSheetPaneOfNavigation(UINavigationController *navigation) {
     UIView *pane = navigation.view.superview;
     if (!navigation || !pane || pane.bounds.size.width < 300) return nil;
-    if (pane.bounds.size.height >= UIScreen.mainScreen.bounds.size.height - 1) return nil;
+    if (!pane.window || pane.bounds.size.height >= pane.window.bounds.size.height - 1) return nil;
     return pane;
 }
 

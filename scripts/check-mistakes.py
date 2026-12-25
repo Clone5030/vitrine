@@ -13,6 +13,7 @@ Diagnostics/ is left out, as in check-traps.sh: its code runs only in builds mad
 import collections
 import datetime
 import pathlib
+import plistlib
 import re
 import sys
 
@@ -220,6 +221,53 @@ def repeats(source):
             'and it ends when the song pauses, the view leaves its window or Spotify leaves the front')
 
 
+# --- symbol
+# What macOS itself says each SF Symbol came with, so the list is as new as the Mac. Elsewhere there is none, and the rule sees nothing.
+GLYPHS = pathlib.Path('/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist')
+OLDEST_IOS = (16, 1)   # Spotify 9.1.78's own (AGENTS.md)
+
+
+def version(text):
+    return tuple(int(part) for part in text.split('.'))
+
+
+def symbols():
+    """The iOS each SF Symbol came with, by its name."""
+    if not GLYPHS.exists():
+        return {}
+    listed = plistlib.loads(GLYPHS.read_bytes())
+    return {name: version(listed['year_to_release'][year]['iOS']) for name, year in listed['symbols'].items()}
+
+
+def symbol(source, came):
+    """UIKit draws nothing for a symbol the iPhone's iOS lacks. A name without a dot is a word too, and counts only on a line that speaks
+    of a symbol, an image, a glyph or an icon. Not seen: a name put together at run time, or one that came after this Mac's macOS and
+    does not stand in `systemImageNamed:` itself."""
+    if not came:
+        return
+    for match in re.finditer(r'"([a-z0-9]+(?:\.[a-z0-9]+)*)"', source.text):
+        name, at = match.group(1), match.start()
+        if source.code[at] != '"':   # in a comment
+            continue
+        line = source.lines[source.line(at) - 1]
+        if name not in came:
+            if not re.search(r'systemImageNamed:\s*@$', source.text[:at]):
+                continue
+            message = f'"{name}" is no SF Symbol this Mac knows: misspelled, or newer than its macOS'
+        elif came[name] <= OLDEST_IOS or '.' not in name and not re.search(r'[sS]ymbol|[iI]mage|[gG]lyph|[iI]con', line):
+            continue
+        else:
+            message = f'the SF Symbol "{name}" came with iOS {".".join(map(str, came[name]))}, and before it nothing is drawn'
+            if any(version(gate) >= came[name] for gate in re.findall(r'available\(iOS (\d+(?:\.\d+)*)', line)):
+                continue
+        start = max(source.code.rfind(mark, 0, at) for mark in ';{}') + 1
+        start += len(source.code[start:]) - len(source.code[start:].lstrip())
+        if re.search(r'// symbol: \S', line) or re.search(r'\bsymbol: \S', source.comment_above(source.line(start))):
+            continue
+        yield at, name, message + ('. Use one that iOS 16.1 has, or say on the line before why it is never asked for there: '
+                                   '`// symbol: <why>`')
+
+
 # --- account
 def account(sources):
     """What the mod keeps of one account's listening is kept with SGAccount(), or the next account is shown it."""
@@ -258,6 +306,9 @@ def main():
     table = (root / 'Core' / 'Languages' / 'de.m').read_text(encoding='utf-8')
     translated = set(re.findall(r'^\s*"((?:[^"\\]|\\.)*)", "', table, re.M))
     found = [('english', s, *case) for s in sources for case in english(s, translated)]
+    came = symbols()
+    swift = [Source(p, str(p.relative_to(root))) for p in sorted(root.rglob('*.swift'))]
+    found += [('symbol', s, *case) for s in sources + swift for case in symbol(s, came)]
     found += [(rule.__name__, s, *case) for rule in (weak, direction, repeats) for s in sources for case in rule(s)]
     found += [('account', *case) for case in account(sources)]
 
@@ -291,7 +342,8 @@ def main():
         errors.append('scripts/check-mistakes.py tweak/Sources --fixed takes them off')
     if errors:
         sys.exit('\n'.join(f'check-mistakes: {error}' for error in errors))
-    print(f'check-mistakes: {len(sources)} files, {len(found)} known cases, none new')
+    print(f'check-mistakes: {len(sources)} files, {len(found)} known cases, none new'
+          + ('' if came else '; SF Symbols not checked, as only a Mac lists them'))
 
 
 if __name__ == '__main__':

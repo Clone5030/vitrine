@@ -248,3 +248,9 @@ CGRect SGFoldIn(UIView *view) {
     }
     return CGRectZero;
 }
+
+void SGKeepInFront(UIView *parent, NSArray<UIView *> *views) {
+    NSArray<UIView *> *now = parent.subviews;
+    if (now.count >= views.count && [[now subarrayWithRange:NSMakeRange(now.count - views.count, views.count)] isEqualToArray:views]) return;
+    for (UIView *view in views) [parent bringSubviewToFront:view];
+}

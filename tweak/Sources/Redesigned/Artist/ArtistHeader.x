@@ -31,6 +31,7 @@
 #import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Pages/Pages.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Navigation/Links.h"
 #import "Shared/Pixie/PixieDownloads.h"
@@ -550,25 +551,11 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
 // (SPNavigationBar's _UIBarBackground, 116pt), where the album's own bar lets the page's field show through
 // (issue #28). The page's item gets the same bar with no background, again whenever Spotify sets its own.
 static void clearNavigationBar(UIView *header) {
-    static char kClearKey;
     UIResponder *responder = header;
     while (responder && !([responder isKindOfClass:UIViewController.class]
                           && [((UIViewController *)responder).parentViewController isKindOfClass:UINavigationController.class]))
         responder = responder.nextResponder;
-    UIViewController *page = (UIViewController *)responder;
-    if (!page) return;
-    UINavigationItem *item = page.navigationItem;
-    UINavigationBarAppearance *clear = objc_getAssociatedObject(page, &kClearKey);
-    if (clear && item.standardAppearance == clear && item.scrollEdgeAppearance == clear) return;
-    if (!clear) {
-        clear = [page.navigationController.navigationBar.standardAppearance copy] ?: [UINavigationBarAppearance new];
-        [clear configureWithTransparentBackground];
-        objc_setAssociatedObject(page, &kClearKey, clear, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    item.standardAppearance = clear;
-    item.scrollEdgeAppearance = clear;
-    item.compactAppearance = clear;
-    item.compactScrollEdgeAppearance = clear;
+    if (responder) SGRClearPageNavigationAppearance((UIViewController *)responder);
 }
 
 %hook _TtC35CreativeWorkPlatform_ImageHeaderKit15ImageHeaderView
@@ -606,8 +593,10 @@ static void clearNavigationBar(UIView *header) {
     if (!SGRSideways(container) || !objc_getAssociatedObject(container, &kInfoKey)) return;
     NSLayoutConstraint *room = ivarNamed(container, "containerHeightConstraint"), *header = ivarNamed(container, "headerViewHeightConstraint");
     UIView *tracker = ivarNamed(container, "tracker");
-    room.constant = SGRSidewaysHeaderHeight();
-    header.constant = SGRSidewaysHeaderHeight() - CGRectGetMinY(tracker.frame);
+    // Only where it differs: a constraint set in a layout pass asks for another one.
+    CGFloat height = SGRSidewaysHeaderHeight(), left = height - CGRectGetMinY(tracker.frame);
+    if (fabs(room.constant - height) > 0.5) room.constant = height;
+    if (fabs(header.constant - left) > 0.5) header.constant = left;
 }
 %end
 %end

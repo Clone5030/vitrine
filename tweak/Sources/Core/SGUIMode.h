@@ -21,10 +21,13 @@
 #define SGKeyRedesignUntested @"spotifyglass.redesign.untested"
 // The mark a launch with the redesign below iOS 26 leaves until it has got going (SGUIMode.m).
 #define SGKeyRedesignStarting @"spotifyglass.redesign.untested.starting"
+// Set by the launch that finds that mark and turns the redesign off, until the notice of it has shown (App/Onboarding/Environment.m):
+// iOS may end that launch before it is opened.
+#define SGKeyRedesignFellBack @"spotifyglass.redesign.untested.fellback"
 
 // Whether this OS has the redesign's material: iOS 26 and up.
 BOOL SGRedesignAvailable(void);
-// The redesign was on below iOS 26, and the last launch with it did not get going: this one is native.
+// The redesign was on below iOS 26 and a launch with it did not get going, so it is off, and the notice has not said so yet.
 BOOL SGRedesignFellBack(void);
 
 BOOL SGRedesignedUI(void);

@@ -2436,6 +2436,7 @@ const char *const SGLanguage_ko[] = {
     "Every zone goes back to its first gesture.", "모든 영역이 처음 제스처로 돌아가요.",
     "Explanations from Genius, on the lyrics", "Genius의 해설을 가사에 표시",
     "For Home, Library, the tab bar and the mini player", "홈, 라이브러리, 탭 바, 미니 플레이어에 적용",
+    "For Home, Library and the mini player", "홈, 라이브러리, 미니 플레이어에 적용",
     "Hide Premium offers", "Premium 제안 숨기기",
     "Hide the player suggestions offer", "플레이어 추천 제안 숨기기",
     "Hide the shuffle offer in the video player", "비디오 플레이어의 셔플 제안 숨기기",

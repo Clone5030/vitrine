@@ -2436,6 +2436,7 @@ const char *const SGLanguage_vi[] = {
     "Every zone goes back to its first gesture.", "Mỗi vùng trở về cử chỉ ban đầu.",
     "Explanations from Genius, on the lyrics", "Giải thích từ Genius, ngay trên lời bài hát",
     "For Home, Library, the tab bar and the mini player", "Cho Trang chủ, Thư viện, thanh tab và trình phát thu nhỏ",
+    "For Home, Library and the mini player", "Cho Trang chủ, Thư viện và trình phát thu nhỏ",
     "Hide Premium offers", "Ẩn lời mời Premium",
     "Hide the player suggestions offer", "Ẩn lời mời ở đề xuất trên trình phát",
     "Hide the shuffle offer in the video player", "Ẩn lời mời phát ngẫu nhiên trong trình phát video",

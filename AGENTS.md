@@ -87,6 +87,7 @@ runs the source checks first, and every pull request runs both. An error names w
 | An ivar is not read through a pointer that was weak and may be nil | `scripts/check-mistakes.py`, where no test of the pointer comes before in the block |
 | What is laid out or found by x asks for the layout direction, for Arabic and Hebrew | `scripts/check-mistakes.py`, for a file that never asks; each frame, and a control's VoiceOver name and state: nothing |
 | A repeating timer or a display link says why no event will do and what ends it: `// repeats: <why>; ends <when>` on the line before | `scripts/check-mistakes.py`; not for a `dispatch_after` that starts itself again |
+| An SF Symbol that iOS 16.1 lacks is not asked for there, or `// symbol: <why>` stands on the line before | `scripts/check-mistakes.py` on a Mac, whose macOS lists the symbols; not for a name put together at run time |
 | What is kept of one account's listening is kept with `SGAccount()` and listed in `accounts` (`SGPrefsKeyIsInstallState`) | `scripts/check-mistakes.py`, for the keys listed there |
 | A fix to `ContextMenu.x` or `ContextMenuNative26.x`, or to the native `Album.x` or `Artist.x`, is in both | `scripts/check-change.py` warns, for functions of the same name; other copies: nothing |
 | A name that the iOS 26 SDK lacks (GitHub builds with it) is declared in the file that uses it, behind its `@available` | `scripts/check-sdk.sh`, on a Mac with the macOS 26 SDK in its Command Line Tools; not for the Live Activity's extension. Else only the build job of a pull request |

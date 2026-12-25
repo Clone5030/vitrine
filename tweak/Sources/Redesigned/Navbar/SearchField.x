@@ -361,8 +361,7 @@ static char kSearchPillGlassKey, kSearchPillDimKey, kSearchPillFilmKey;
         film.layer.cornerCurve = kCACornerCurveCircular;
         film.backgroundColor = SGUseLegacyGlass() ? [UIColor colorWithWhite:1 alpha:0.05] : SGRGlassFilmColor();
     }
-    [self bringSubviewToFront:_icon];
-    [self bringSubviewToFront:_prompt];
+    SGKeepInFront(self, @[_icon, _prompt]);
     CGFloat height = CGRectGetHeight(self.bounds), width = CGRectGetWidth(self.bounds);
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     _icon.frame = CGRectMake(width < 100 ? (width-20)/2 : rtl ? width-34 : 14, (height - 20)/2, 20, 20);

@@ -2436,6 +2436,7 @@ const char *const SGLanguage_nl[] = {
     "Every zone goes back to its first gesture.", "Elke zone krijgt het eerste gebaar terug.",
     "Explanations from Genius, on the lyrics", "Uitleg van Genius, bij de songtekst",
     "For Home, Library, the tab bar and the mini player", "Voor Home, Bibliotheek, de tabbalk en de miniplayer",
+    "For Home, Library and the mini player", "Voor Home, Bibliotheek en de miniplayer",
     "Hide Premium offers", "Premium-aanbiedingen verbergen",
     "Hide the player suggestions offer", "Verberg de aanbieding voor spelersuggesties",
     "Hide the shuffle offer in the video player", "Verberg de shuffle-aanbieding in de videospeler",

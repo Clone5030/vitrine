@@ -22,7 +22,7 @@ static NSString *symbolFor(NSString *kind) {
     NSDictionary<NSString *, NSString *> *symbols = @{
         @"Features": @"sparkles",
         @"Fixes": @"wrench.and.screwdriver",
-        @"Performance": @"gauge.with.dots.needle.67percent",
+        @"Performance": @"speedometer",
         @"Reverts": @"arrow.uturn.backward",
     };
     return symbols[kind] ?: @"circle.fill";

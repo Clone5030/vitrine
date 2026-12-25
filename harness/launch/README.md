@@ -23,3 +23,9 @@ On an M-series Mac, five runs each:
 
 How many flags Spotify reads, and on which thread, is not measured here. Flags.x logs both on the
 phone 15 s after launch: `flags: N reads in the first 15 s, M on the main thread, X ms in the mod's answers`.
+
+`guard.m` checks what turns an untested redesign off after a launch that hung (`startsUntested`, `Core/SGUIMode.m`): each launch
+is a process of its own that ends well, hangs, goes to the background, or is a prewarmed one (`ActivePrewarm=1`) that iOS ends
+or goes on with later. The build makes the source take the Mac for a system below iOS 26. That iOS prewarms Spotify, and that
+its run loop starts before Spotify is handed the launch below iOS 26, cannot be seen here: the second was seen on the iOS 27.0
+simulator (2026-12-25) in an app without a scene manifest, as Spotify 9.1.90 and 9.2.4 are.

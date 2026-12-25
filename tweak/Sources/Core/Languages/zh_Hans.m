@@ -2436,6 +2436,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Every zone goes back to its first gesture.", "每个区域都会恢复为最初的手势。",
     "Explanations from Genius, on the lyrics", "在歌词上显示来自 Genius 的解释",
     "For Home, Library, the tab bar and the mini player", "用于主页、音乐库、标签栏和迷你播放器",
+    "For Home, Library and the mini player", "用于主页、音乐库和迷你播放器",
     "Hide Premium offers", "隐藏 Premium 推广",
     "Hide the player suggestions offer", "隐藏播放器推荐推广",
     "Hide the shuffle offer in the video player", "隐藏视频播放器中的随机播放推广",

@@ -102,7 +102,7 @@ UIView *SGRGlassSheetChrome(UIView *content);
 // Queue only: continuous compensation for the detent dimming transition.
 UIView *SGRGlassQueueSheetChrome(UIView *content);
 // The pane of the sheet `navigation` is presented in (its view's superview): a card at least 300pt wide with a gap
-// above it, never as tall as the screen. Nil for a navigation controller that is not in such a sheet.
+// above it, never as tall as the window. Nil for a navigation controller that is not in such a sheet, or not in a window.
 UIView *SGRSheetPaneOfNavigation(UINavigationController *navigation);
 // The pane of Navigation's sheet `view` stands in (id=sheet-view), `view` itself included; nil outside one.
 UIView *SGRSheetPaneOf(UIView *view);

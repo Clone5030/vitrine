@@ -2437,6 +2437,7 @@ const char *const SGLanguage_ru[] = {
     "Every zone goes back to its first gesture.", "Каждая зона вернётся к исходному жесту.",
     "Explanations from Genius, on the lyrics", "Пояснения с Genius прямо в тексте",
     "For Home, Library, the tab bar and the mini player", "Для Главной, Медиатеки, панели вкладок и мини-плеера",
+    "For Home, Library and the mini player", "Для Главной, Медиатеки и мини-плеера",
     "Hide Premium offers", "Скрыть предложения Premium",
     "Hide the player suggestions offer", "Скрыть предложение с рекомендациями в плеере",
     "Hide the shuffle offer in the video player", "Скрыть предложение перемешивания в видеоплеере",

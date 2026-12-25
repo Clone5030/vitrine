@@ -2436,6 +2436,7 @@ const char *const SGLanguage_es[] = {
     "Every zone goes back to its first gesture.", "Cada zona vuelve a su gesto inicial.",
     "Explanations from Genius, on the lyrics", "Explicaciones de Genius, en la letra",
     "For Home, Library, the tab bar and the mini player", "Para Inicio, Biblioteca, la barra de pestañas y el minirreproductor",
+    "For Home, Library and the mini player", "Para Inicio, Biblioteca y el minirreproductor",
     "Hide Premium offers", "Ocultar ofertas de Premium",
     "Hide the player suggestions offer", "Ocultar la oferta de sugerencias del reproductor",
     "Hide the shuffle offer in the video player", "Ocultar la oferta de aleatorio en el reproductor de vídeo",

@@ -2436,6 +2436,7 @@ const char *const SGLanguage_ja[] = {
     "Every zone goes back to its first gesture.", "すべてのエリアが最初のジェスチャに戻ります。",
     "Explanations from Genius, on the lyrics", "Geniusの解説を歌詞に表示",
     "For Home, Library, the tab bar and the mini player", "ホーム、ライブラリ、タブバー、ミニプレーヤーに適用します",
+    "For Home, Library and the mini player", "ホーム、ライブラリ、ミニプレーヤーに適用します",
     "Hide Premium offers", "Premiumの案内を隠す",
     "Hide the player suggestions offer", "プレーヤーのおすすめの案内を隠す",
     "Hide the shuffle offer in the video player", "ビデオプレーヤーのシャッフルの案内を隠す",

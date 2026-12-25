@@ -968,7 +968,6 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
         }
         SGRLegacySearchPillShowsGlyph(self.fieldBacking, NO);
         self.standaloneMagnifier.frame = CGRectMake(rtl ? CGRectGetMaxX(self.fieldTarget)-34 : CGRectGetMinX(self.fieldTarget)+14, (kDockHeight-20)/2, 20, 20);
-        [self bringSubviewToFront:self.standaloneMagnifier];
     }
     alignSearchText(self, fill);
     self.cancelTarget = self.keyboardParked ? parkedClose : CGRectMake(midX-kDockHeight/2, 0, kDockHeight, kDockHeight);
@@ -1002,10 +1001,13 @@ static void adjustDockList(SGRLegacySearchDock *dock) {
     self.clearButton.hidden = !showClear;
     self.clearButton.frame = CGRectMake(rtl ? CGRectGetMinX(self.fieldTarget) : CGRectGetMaxX(self.fieldTarget)-44, 0, 44, kDockHeight);
     self.clearButton.accessibilityLabel = clear.accessibilityLabel;
-    [self bringSubviewToFront:self.clearButton];
     self.closeButton.frame = self.closeButton.superview == self.cancelBacking ? self.cancelBacking.bounds : self.cancelTarget;
     self.closeButton.accessibilityLabel = cancel.accessibilityLabel ?: NSLocalizedString(@"Cancel", nil);
-    if (self.closeButton.superview == self) [self bringSubviewToFront:self.closeButton];
+    NSMutableArray<UIView *> *front = [NSMutableArray array];
+    if (!self.floatingEntry) [front addObject:self.standaloneMagnifier];
+    if (self.clearButton.superview == self) [front addObject:self.clearButton];
+    if (self.closeButton.superview == self) [front addObject:self.closeButton];
+    SGKeepInFront(self, front);
     adjustDockList(self);
     self.layingOut = NO;
 }

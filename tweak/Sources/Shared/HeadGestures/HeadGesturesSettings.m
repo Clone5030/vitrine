@@ -109,7 +109,7 @@ UIViewController *SGHeadGesturesSettingsPage(void) {
     for (SGModRow *row in @[nodAction, shakeAction, chime, teach, sensitivity, tryRow, forgetRow]) row.waitsOn = SGKeyHeadGestures;
 
     SGModPage *shown = [[SGModPage alloc] initWithTitle:@"AirPods gestures" intro:nil sections:@[
-        SGSection(nil, @[SGWithSymbol(toggle, @"airpods.pro")]),
+        SGSection(nil, @[SGWithSymbol(toggle, @"airpodspro")]),
         SGNotedSection(@"Gestures", @[nodAction, shakeAction, chime],
             @"Needs AirPods Pro, AirPods Max, AirPods 3 or later, or some Beats. iOS asks once for Motion & Fitness access."),
         SGNotedSection(@"Fit to you", @[teach, sensitivity, tryRow, forgetRow],

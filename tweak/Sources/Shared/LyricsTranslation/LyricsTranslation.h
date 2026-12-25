@@ -43,6 +43,11 @@ BOOL SGLyricsBatchSkipSaved(void);
 // saved before sources were kept has neither, and reads as unknown.
 #define SGTranslatedOnDevice @"translate"
 #define SGTranslatedByAppleIntelligence @"intelligence"
+// The SF Symbol of a translation. Before iOS 17.4 there is no "translate", and UIKit draws nothing for a name it lacks.
+static inline NSString *SGTranslateSymbol(void) {
+    if (@available(iOS 17.4, *)) return @"translate";
+    return @"character.bubble";
+}
 @interface SGTranslationSource : NSObject
 @property (nonatomic, copy, readonly) NSString *by, *model;
 @property (nonatomic, readonly) NSDate *made;   // nil: not known

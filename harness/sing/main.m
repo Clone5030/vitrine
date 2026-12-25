@@ -397,6 +397,49 @@ static void checkLoadsInTurn(void) {
     method_setImplementation(method, original);
 }
 
+// The Neural Engine copy compiles ahead of the mic, which goes on with room for a first CPU copy and none for one beside a
+// load: the CPU copy waits for the compile and then loads, in front of Spotify only and only while the mic is on.
+static void checkWaitsForCompile(void) {
+    Method method = class_getClassMethod(MLModel.class, @selector(modelWithContentsOfURL:configuration:error:));
+    dispatch_semaphore_t compile = dispatch_semaphore_create(0);
+    __block atomic_int cpu = 0;
+    IMP original = method_setImplementation(method, imp_implementationWithBlock(^id(id self, NSURL *url, MLModelConfiguration *configuration, NSError **error) {
+        if (configuration.computeUnits == MLComputeUnitsCPUOnly) atomic_fetch_add(&cpu, 1);
+        else dispatch_semaphore_wait(compile, DISPATCH_TIME_FOREVER);
+        *error = [NSError errorWithDomain:@"harness" code:1 userInfo:@{NSLocalizedDescriptionKey: @"refused"}];
+        return nil;
+    }));
+    NSArray<NSURL *> *model = @[[NSURL fileURLWithPath:@"/model"]];
+    SGSingLoaderMemoryLeft = 1200ull * 1000 * 1000;
+    for (int round = 0; round < 3; round++) {
+        atomic_store(&cpu, 0);
+        SGSingLoaderSetForeground(YES);
+        CHECK(SGSingLoaderPrepareNeural(model, nil), "round %d: the compile ahead starts", round);
+        SGSingLoaderWant(model, NO);
+        waitFor(0.2, ^bool { return false; });
+        CHECK(SGSingLoaderCurrentState() == SGSingLoaderLoading && !SGSingLoaderError() && !atomic_load(&cpu),
+              "the mic on during the compile: Sing is loading, not failed, and no CPU copy loads beside it (%s)", SGSingLoaderError().UTF8String ?: "no error");
+        if (round == 1) SGSingLoaderSetForeground(NO);
+        if (round == 2) SGSingLoaderRelease();
+        dispatch_semaphore_signal(compile);
+        waitFor(1, ^bool { return SGSingLoaderCurrentState() == SGSingLoaderFailed; });
+        if (round == 1) {
+            CHECK(!atomic_load(&cpu) && SGSingLoaderCurrentState() == SGSingLoaderLoading, "the compile back behind Spotify: no load starts there");
+            SGSingLoaderSetForeground(YES);
+            waitFor(1, ^bool { return SGSingLoaderCurrentState() == SGSingLoaderFailed; });
+        }
+        if (round == 2) {
+            CHECK(!atomic_load(&cpu) && SGSingLoaderCurrentState() == SGSingLoaderIdle, "the mic off before the compile is back: nothing loads");
+            continue;
+        }
+        CHECK(atomic_load(&cpu) == 1 && [SGSingLoaderError() containsString:@"refused"], "the compile back and Spotify in front: the CPU copy loads (%d, %s)",
+              atomic_load(&cpu), SGSingLoaderError().UTF8String ?: "no error");
+        SGSingLoaderRelease();
+    }
+    SGSingLoaderMemoryLeft = 0;
+    method_setImplementation(method, original);
+}
+
 static double footprint(void) {
     task_vm_info_data_t info;
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
@@ -2554,7 +2597,7 @@ static void printCosts(void) {
 static const struct { const char *name; void (*run)(void); } sg_modelless[] = {
     {"hold", checkHold}, {"cap", checkCap}, {"rate", checkRate}, {"starved", checkStarved}, {"boundary", checkBoundary},
     {"placing", checkSpatial}, {"front", checkFront}, {"instruments", checkInstruments44}, {"instruments48", checkInstruments48}, {"stage", checkStage44}, {"stage48", checkStage48}, {"start", checkStarts}, {"break", checkBreak},
-    {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing}, {"turns", checkLoadsInTurn},
+    {"behind", checkFallingBehind}, {"heat", checkHeat}, {"nan", checkNaN}, {"loading", checkFasterCopyLoading}, {"loadfails", checkFasterCopyFailing}, {"turns", checkLoadsInTurn}, {"compile", checkWaitsForCompile},
     {"faults", checkNeuralFaults}, {"models", checkCombined}, {"combined", checkCombined44}, {"combined48", checkCombined48}, {"both", checkCombinedBehind},
     {"stft", checkSTFT},
     {"store", checkStore}, {"kept", checkKept}, {"kept-seek", checkKeptSeek}, {"kept-next", checkKeptNext}, {"kept-48", checkKept48}, {"kept-quiet", checkKeptQuiet}, {"kept-races", checkKeptRaces}, {"wakes", checkWakes}, {"silence", checkSilence}, {"failing", checkFailing}, {"buffers", checkNoBuffers},

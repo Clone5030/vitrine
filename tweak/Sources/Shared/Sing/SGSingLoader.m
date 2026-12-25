@@ -88,6 +88,7 @@ static SGSingFastState sg_fastState;
 static BOOL sg_foreground;
 static NSUInteger sg_keepToken;                 // counts the mic's releases and wants, so a stale minute drops nothing
 static BOOL sg_wanted;                          // the mic is on: the Neural Engine copy is worth loading
+static CFAbsoluteTime sg_cpuWaits;              // since when the CPU copy waits for the compile ahead of the mic, 0 while it does not
 
 // Run after the caller returns, so a listener that wants or purges again does not run inside it.
 static void changed(void) {
@@ -186,6 +187,8 @@ static void abandon(SGSingLoad *load) {
     SGLog(@"sing: load %u, the %@ copy, never began: it was abandoned while it waited", load.number, load.name);
 }
 
+static void startWaitingCPU(void);
+
 // Loads and warms a copy, of every model of `urls` in turn, on a queue of its own; `done` runs on the main thread unless
 // the load was abandoned first, and `late` when its deadline, counted from its beginning, passes before it comes back.
 static SGSingLoad *startLoad(NSArray<NSURL *> *urls, BOOL neural, double deadline, void (^done)(NSArray<MLModel *> *models, NSError *error), void (^late)(void)) {
@@ -221,8 +224,9 @@ static SGSingLoad *startLoad(NSArray<NSURL *> *urls, BOOL neural, double deadlin
                 SGLog(@"sing: load %u, the %@ copy, %@, thermal state %s%@", load.number, load.name, [outcomes componentsJoinedByString:@"; "],
                       SGSingThermalName(), load.abandoned ? @"; it was abandoned before, so it is let go" : @"");
                 ended(load);
-                if (load.abandoned) return;
-                done(models.count == urls.count ? models : nil, error);
+                if (!load.abandoned) done(models.count == urls.count ? models : nil, error);
+                // A turn later, when this block has let go of the copy it holds, which counts against the room.
+                dispatch_async(dispatch_get_main_queue(), ^{ startWaitingCPU(); });
             });
         });
         still(load, 0);
@@ -234,6 +238,7 @@ static SGSingLoad *startLoad(NSArray<NSURL *> *urls, BOOL neural, double deadlin
                   given ? @"the next does not wait for it" : @"abandoned");
             ended(load);
             if (!given) late();
+            startWaitingCPU();
         });
     };
     if (sg_running[neural]) {
@@ -308,10 +313,17 @@ BOOL SGSingLoaderPrepareNeural(NSArray<NSURL *> *urls, void (^done)(BOOL loaded)
 static void startCPU(void) {
     unsigned long long room = sg_outstanding ? copyRoom(sg_urls) : firstRoom(sg_urls);
     if (!roomFor(room)) {
-        // The copy compiling ahead of the mic is out too, and was not given up.
-        BOOL preparing = sg_prepareLoad && !sg_prepareLoad.finished && !sg_prepareLoad.abandoned;
+        // Only the compile ahead of the mic is out, and it comes back: the CPU copy then needs the first one's room alone.
+        if (sg_outstanding == 1 && sg_prepareLoad && !sg_prepareLoad.abandoned) {
+            sg_state = SGSingLoaderLoading;
+            sg_error = nil;
+            sg_cpuWaits = CFAbsoluteTimeGetCurrent();
+            SGLog(@"sing: the CPU copy waits for the compile ahead of the mic (load %u): %@, and beside it it wants %.2f GB", sg_prepareLoad.number, memoryText(), room / 1e9);
+            changed();
+            return;
+        }
         sg_state = SGSingLoaderFailed;
-        sg_error = sg_outstanding > (preparing ? 1 : 0)
+        sg_error = sg_outstanding
             ? [NSString stringWithFormat:@"A load abandoned earlier still holds memory, and %@. Close Spotify and open it again to load the voice model.", memoryText()]
             : [NSString stringWithFormat:@"iOS leaves Spotify too little memory for the voice model: %@, and it needs %.1f GB. Closing Spotify and opening it again can free some.", memoryText(), room / 1e9];
         SGLog(@"sing: no new load: %@", sg_error);
@@ -339,6 +351,13 @@ static void startCPU(void) {
         changed();
     });
     changed();
+}
+
+// A load is back or given up. Behind Spotify the CPU copy goes on waiting: no load starts there.
+static void startWaitingCPU(void) {
+    if (!sg_cpuWaits || !sg_foreground) return;
+    sg_cpuWaits = 0;
+    startCPU();
 }
 
 void SGSingLoaderStopPreparing(void) {
@@ -379,7 +398,8 @@ void SGSingLoaderWant(NSArray<NSURL *> *urls, BOOL neural) {
 void SGSingLoaderPurge(NSString *why) {
     sg_keepToken++;
     sg_wanted = NO;
-    BOOL had = sg_separator || sg_cpuLoad || sg_fastLoad;
+    BOOL had = sg_separator || sg_cpuLoad || sg_fastLoad || sg_cpuWaits;
+    sg_cpuWaits = 0;
     abandon(sg_cpuLoad);
     sg_cpuLoad = nil;
     SGSingLoaderDropFast(nil);
@@ -397,6 +417,8 @@ void SGSingLoaderRelease(void) {
         sg_state = SGSingLoaderIdle;
         sg_error = nil;
     }
+    // Nothing is loaded yet that would be worth keeping.
+    if (sg_cpuWaits) SGSingLoaderPurge(@"the mic went off before it loaded");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(SGSingLoaderKeepSeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (token == sg_keepToken) SGSingLoaderPurge([NSString stringWithFormat:@"the mic has been off for %.0f s", SGSingLoaderKeepSeconds]);
     });
@@ -407,6 +429,7 @@ void SGSingLoaderSetForeground(BOOL foreground) {
     if (!foreground) return;
     beginWaiting(NO);
     beginWaiting(YES);
+    startWaitingCPU();
     // Skipped for want of memory, it is looked at again: on the CPU copy alone each window takes over twice as long.
     if (sg_fastState == SGSingFastSkipped) sg_fastState = SGSingFastNone;
     startFast();
@@ -433,7 +456,8 @@ NSString *SGSingLoaderError(void) {
 }
 
 NSTimeInterval SGSingLoaderSeconds(void) {
-    return sg_cpuLoad ? CFAbsoluteTimeGetCurrent() - sg_cpuLoad.began : 0;
+    CFAbsoluteTime since = sg_cpuLoad ? sg_cpuLoad.began : sg_cpuWaits;
+    return since ? CFAbsoluteTimeGetCurrent() - since : 0;
 }
 
 SGSingFastState SGSingLoaderFastState(void) {

@@ -1201,7 +1201,7 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
     UIButtonConfiguration *config = _extras.configuration;
     if (!config.image || config.showsActivityIndicator != translating || _extras.showsMenuAsPrimaryAction == sharesOnly) {
         config.showsActivityIndicator = translating;
-        config.image = [UIImage systemImageNamed:sharesOnly ? @"square.and.arrow.up" : @"translate"];
+        config.image = [UIImage systemImageNamed:sharesOnly ? @"square.and.arrow.up" : SGTranslateSymbol()];
         config.preferredSymbolConfigurationForImage = [UIImageSymbolConfiguration configurationWithPointSize:sharesOnly ? kShareGlyph : kExtrasGlyph
                                                                                                        weight:UIImageSymbolWeightSemibold];
         _extras.configuration = config;
@@ -1251,13 +1251,14 @@ static BOOL sweeps(SGKaraokeLine *run, BOOL sweepsEstimates) {
             [items addObject:action];
         };
         if (onDevice) {
-            offer(@"Translate on iPhone", @"translate", @"Apple's Translate, on this iPhone",
+            offer(@"Translate on iPhone", SGTranslateSymbol(), @"Apple's Translate, on this iPhone",
                   ^{ return [SGTranslationSource by:SGTranslatedOnDevice model:nil made:nil]; },
                   ^(NSArray<SGKaraokeLine *> *lines, NSString *track, NSString *to, SGRTranslated progress, SGRTranslated done) {
                 [SGOnDeviceTranslation translate:textsOf(lines) to:to from:weakSelf done:done];
             });
         }
         if (intelligence) {
+            // symbol: Apple Intelligence translates from iOS 26 on
             offer(@"Translate with Apple Intelligence", @"apple.intelligence", @"On this iPhone",
                   ^{ return [SGTranslationSource by:SGTranslatedByAppleIntelligence model:nil made:nil]; },
                   ^(NSArray<SGKaraokeLine *> *lines, NSString *track, NSString *to, SGRTranslated progress, SGRTranslated done) {

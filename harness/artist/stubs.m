@@ -53,3 +53,6 @@ void SGPixieShowArtistDownloads(NSString *uri, NSString *name, UIViewController 
 
 // Album/AlbumRows.x: the harness has no song rows with ⋯.
 void SGRRowPlaceMore(UIView *row, UIView *title) {}
+
+// Pages/PageBar.m: the harness has no Spotify navigation controller.
+void SGRClearPageNavigationAppearance(UIViewController *page) {}

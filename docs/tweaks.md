@@ -101,7 +101,7 @@ Below 26 the Redesigned UI switch stores `SGKeyRedesignUntested` instead, and tu
 the redesign risks there and restarts Spotify from the alert; the tour offers the redesign card too, Legacy
 picked, with the same warning under the cards. `SGRedesignedUIStored()` answers YES below 26 only with
 that key set. A launch with the redesign below 26 leaves a mark that the main queue takes off after 15 s
-or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. The stored key
+or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. A prewarmed launch (`ActivePrewarm=1`) is watched only from the start of its run loop, since iOS may end it before that. The stored key
 is left alone on iOS 26, so a phone that updates gets its redesign back.
 
 The two looks never run together, so each hooks the same Spotify class in its own way, and a part of
@@ -2408,9 +2408,9 @@ IPA="ipa/Spotify 9.2.10.ipa"`.
 
 tweak/Makefile runs the source checks (`scripts/check.sh sources`: check-layers.sh, see Layers, check-traps.sh,
 check-settings.py, check-languages.py and check-mistakes.py) before every build. `make check` runs them, check-change.py and the tests.
-check-mistakes.py fails on five mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
-an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, and an account's data kept without
-the account. check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
+check-mistakes.py fails on six mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
+an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, an account's data kept without
+the account, and an SF Symbol newer than iOS 16.1 (on a Mac, from the list macOS keeps of them; Linux has none). check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent
