@@ -878,7 +878,7 @@ Shared:
                   (SGSingRemoveOldModel, which logs the space freed), Sing moving to the new one at its next load;
                   loaded only while Spotify
                   is active (SGSingLoader.m), on any iPhone with iOS 18, a CPU copy first and warmed, only with 1 GB left to the
-                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined wanting both its models' room; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
+                  process (0.4 GB for Light and Instruments, and 1.6 or 0.65 GB beside a load still out, Combined's Instruments its own room, once the voice model is in; no floor on the iPhone's memory: both copies warm add 0.1 GB of footprint), then on Automatic, where the iPhone has a
                   Neural Engine, a Neural Engine copy of the same model beside it, which takes every window once it is
                   in, in the background too, one load of each copy at a time and each with a deadline, kept a minute after the mic goes off; the
                   Neural Engine copy loads only with 0.5 GB left to the process (0.25 GB for Light and Instruments), looked at again at
@@ -888,7 +888,9 @@ Shared:
                   row), unless Prepare after updates (on by default) compiled it already: with the model in and the mic off, 15 s after
                   Spotify comes to the front and below the thermal state Serious, the Neural Engine copy alone loads once for this
                   iOS and install and is let go (22 s on a fair iPhone 15 Pro, 48-65 s on a serious one; a want meanwhile takes that
-                  load over), so the mic's copy loads in 0.3 s; Karaoke's status reads "On, Neural Engine" or "On, CPU", and "Off ·
+                  load over), so the mic's copy loads in 0.3 s; Combined's
+                  Instruments loads beside the voice model only while a level or place of the drums, the bass or the rest, or a page with
+                  their controls, needs it, stops at once after and is kept a minute; Karaoke's status reads "On, Neural Engine" or "On, CPU", and "Off ·
                   preparing for the Neural Engine" while it compiles ahead, and it is dropped for the launch, the CPU copy carrying on, once it fails to load, warm up or
                   run a window (one that falls behind keeps its place); Runs on is Automatic or CPU only, the GPU and
                   Neural Engine choices stored before read as Automatic; the STFT around it on Accelerate,

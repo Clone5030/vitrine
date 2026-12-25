@@ -29,7 +29,8 @@
 // separator-stems.mlmodelc: SCNet (starrytong, MIT), exported by harness/sing/export_stems.py, which gives the drums and
 // the bass besides the vocals, so the page has a level for each of them and for the rest. Or Combined, both of the
 // first and the last: the full model takes the vocals out and Instruments splits what is left, which finds every part
-// better than Instruments alone and runs two models for each window.
+// better than Instruments alone and runs two models for each window. Instruments runs only while a level or a place of the
+// drums, the bass or the rest needs it, or a page with their controls is on screen (Sing.x).
 //
 // Threading: main thread, but for what Sing.x's render side and the engine say.
 #import <UIKit/UIKit.h>

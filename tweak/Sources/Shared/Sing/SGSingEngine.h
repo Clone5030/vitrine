@@ -107,6 +107,10 @@ void SGSingEngineSetBreak(SGSingEngine *engine, double from, double to);
 // 0 for one still to come), at its own speed and pitch: what is kept of them is used, and what the model separates is
 // added to them, where the separator's `identity` is the song's. Held until set again; a flush ends it.
 void SGSingEngineSetSongs(SGSingEngine *engine, const SGSingPlace *songs, int count);
+// Whether what plays now was separated without the drums and the bass (a model of the vocals alone, or a song kept from one), so
+// a level or a place of theirs has nothing to act on yet, and the rest is the whole band. A separator, or a song kept, that gives them separates what is already
+// held again from a little after what plays, the vocals crossfaded.
+bool SGSingEngineVocalsAlone(SGSingEngine *engine);
 // Without a separator, and the sound that comes up is not kept: it plays dry until there is one.
 bool SGSingEngineWantsModel(SGSingEngine *engine);
 // Drops the sound held ahead, at the next render; the lead reads as dropped from now.

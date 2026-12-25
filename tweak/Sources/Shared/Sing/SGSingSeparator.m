@@ -90,8 +90,8 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
     float _real[kMostFFT / 2], _imag[kMostFFT / 2];
     float _reals[kTogether][kMostFFT / 2], _imags[kTogether][kMostFFT / 2];   // a pass's bins
     float *_spectrum, *_answer;     // the window's spectrum, and the stems' one after the other
-    // With two models: the one that takes what this one leaves, what that is, and whose copies the log names.
-    SGSingSeparator *_next;
+    // Two models: the voice's and the one that takes what it leaves, and what that is. Whose copies the log names.
+    SGSingSeparator *_voice, *_next;
     float *_left[2];
     NSString *_owner;
     // The worker's: each window's time in Core ML since the last line of them, and with two models in all.
@@ -123,11 +123,18 @@ static inline size_t at(const Format *format, int bin, int channel, int frame) {
 }
 
 - (instancetype)initWithModels:(NSArray<MLModel *> *)models {
-    if (!(self = [self initWithModel:models[0]]) || models.count == 1) return self;
-    _next = [[SGSingSeparator alloc] initWithModel:models[1]];
+    if (models.count == 1) return [self initWithModel:models[0]];
+    return [self initWithVoice:[[SGSingSeparator alloc] initWithModel:models[0]] instruments:[[SGSingSeparator alloc] initWithModel:models[1]]];
+}
+
+- (instancetype)initWithVoice:(SGSingSeparator *)voice instruments:(SGSingSeparator *)instruments {
+    if (!(self = [super init])) return nil;
+    _lock = OS_UNFAIR_LOCK_INIT;
+    _voice = voice;
+    _next = instruments;
     for (int c = 0; c < 2; c++) _left[c] = malloc(kSGSingWindowFrames * sizeof(float));
-    if (!_next || !_left[0] || !_left[1]) return nil;
-    _owner = @"voice model's ";
+    if (!_voice || !_next || !_left[0] || !_left[1]) return nil;
+    _voice->_owner = @"voice model's ";
     _next->_owner = @"Instruments model's ";
     return self;
 }
@@ -270,7 +277,11 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
 }
 
 - (void)setFastModels:(NSArray<MLModel *> *)models named:(NSString *)name {
-    if (_next) [_next setFastModels:models ? @[models[1]] : nil named:name];
+    if (_next) {
+        [_voice setFastModels:models ? @[models[0]] : nil named:name];
+        [_next setFastModels:models ? @[models[1]] : nil named:name];
+        return;
+    }
     os_unfair_lock_lock(&_lock);
     _fast = models[0];
     _fastName = name;
@@ -285,6 +296,7 @@ static BOOL readOutput(MLMultiArray *array, const Format *format, float *into) {
     SGSingSeparatorStats stats = _stats;
     os_unfair_lock_unlock(&_lock);
     if (_next) {
+        stats = [_voice stats];
         SGSingSeparatorStats next = [_next stats];
         for (int copy = 0; copy < 2; copy++) stats.averageMS[copy] += next.averageMS[copy];
         stats.fallbacks += next.fallbacks;
@@ -357,21 +369,28 @@ static NSString *timesText(double *times, int count) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     int count = _next->_timed;
     if (count) _both[count - 1] = (now - began) * 1000;
-    if (!_timesSince) _timesSince = now;
+    if (now - _timesSince >= 2 * kTimesEvery) {
+        // The first two together, or the first since the voice model ran alone, whose times are not of these windows.
+        _voice->_timed = _voice->_timedFast = _next->_timed = _next->_timedFast = 0;
+        _timesSince = now;
+    }
     if (now - _timesSince < kTimesEvery) return;
     SGLog(@"sing: Combined over %.0f s, %d windows (1750 ms keeps up): the voice model %@ (%d of them on the Neural Engine), Instruments %@ (%d), both with the work around them %@; "
-          @"%@, thermal state %s", now - _timesSince, count, timesText(_times, _timed), _timedFast, timesText(_next->_times, count), _next->_timedFast,
+          @"%@, thermal state %s", now - _timesSince, count, timesText(_voice->_times, _voice->_timed), _voice->_timedFast, timesText(_next->_times, count), _next->_timedFast,
           timesText(_both, count), SGSingMemoryText(), SGSingThermalName());
-    _timed = _timedFast = _next->_timed = _next->_timedFast = 0;
+    _voice->_timed = _voice->_timedFast = _next->_timed = _next->_timedFast = 0;
     _timesSince = now;
 }
 
 - (BOOL)separateLeft:(const float *)left right:(const float *)right vocalsLeft:(float *)vocalsLeft
          vocalsRight:(float *)vocalsRight error:(NSError **)error {
     CFAbsoluteTime began = CFAbsoluteTimeGetCurrent();
-    if (![self runLeft:left right:right error:error]) return NO;
-    [self synthesize:_answer left:vocalsLeft right:vocalsRight];
-    if (!_next) return YES;
+    if (!_next) {
+        if (![self runLeft:left right:right error:error]) return NO;
+        [self synthesize:_answer left:vocalsLeft right:vocalsRight];
+        return YES;
+    }
+    if (![_voice separateLeft:left right:right vocalsLeft:vocalsLeft vocalsRight:vocalsRight error:error]) return NO;
     const float *const song[2] = {left, right};
     float *const vocals[2] = {vocalsLeft, vocalsRight};
     for (int c = 0; c < 2; c++) {

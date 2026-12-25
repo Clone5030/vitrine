@@ -489,7 +489,7 @@ void SGSingMasksBegin(SGSingMasks *m, const float *left, const float *right, int
         SGSingSong *song = places[i].song;
         if (begins >= ends || !song || song.stems != parts) continue;
         Lock *lock = lockOf(m, places[i].serial, false);
-        if (!lock || !lock->holds) {
+        if (!lock || !lock->holds || ![song takes:lock->segment]) {
             if (!open) continue;
             int segment = [song addSegmentAt:places[i].seconds + (double)begins / kSGSingRate];
             if (segment < 0) continue;

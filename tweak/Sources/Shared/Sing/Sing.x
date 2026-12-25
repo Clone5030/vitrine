@@ -44,6 +44,10 @@
 // is kept and the queue's last: what plays after it there may not be.
 // With the vocals as sung, the stage off or doing nothing and the Sing page's lines not on screen, what Sing plays is the song
 // itself, so it rests: the engine is held as for the heat and the model kept a minute as for a mic switched off.
+// Of Combined's two models, Instruments runs only while something needs the drums and the bass apart (apartNeeded): with all of
+// them as recorded the voice model gives the same sound. As the Karaoke page opens it loads beside the voice model, and what the
+// engine holds ahead is separated again from a little after what plays, so a slider is heard a second or two on; the
+// page's words say so until then. The page gone, it stops at once and is kept a minute.
 // Whenever Sing does not separate (stopped, held, resting, standing aside), the engine plays the sound it holds ahead
 // on as it is, dry, and the clock stays corrected for it: letting it go mid-song would skip that much of the song.
 // It goes where nothing heard is lost: a seek, a skip, Spotify's output stopping, or a pause, where Spotify is
@@ -116,10 +120,16 @@ static SGSingSeparator *standIn(void) {
 }
 #endif
 
+// The voice model of Combined's two, or the one model there is.
+static NSArray<NSURL *> *firstOf(NSArray<NSURL *> *urls) {
+    return urls.count > 1 ? @[urls[0]] : urls;
+}
+
 static SGSingSeparator *separatorNow(void) {
     if (standIn()) return standIn();
     SGSingSeparator *separator = SGSingLoaderSeparator();
-    if (separator && !separator.identity) separator.identity = SGSingModelIdentity(SGSingLoaderURLs());
+    // Combined's voice model works alone until Instruments is in, and while nobody needs the drums and the bass.
+    if (separator && !separator.identity) separator.identity = SGSingModelIdentity(separator.stems > 1 ? SGSingLoaderURLs() : firstOf(SGSingLoaderURLs()));
     return separator;
 }
 
@@ -320,13 +330,26 @@ static BOOL neuralWanted(void) {
     return runsOn() != 1 && hasNeuralEngine() && !sg_neuralFailed && !SGSingModelUpdateAvailable();
 }
 
-// What Core ML keeps the compiled model for: this iOS, this install and the model's folder, or both of Combined's.
-static NSString *neuralCompiled(void) {
-    return [NSString stringWithFormat:@"%@ %@ %@", osBuild(), NSBundle.mainBundle.bundlePath, [[SGSingModelURLs() valueForKey:@"path"] componentsJoinedByString:@" "]];
+// What Core ML keeps the compiled model for: this iOS, this install and the model's folder, or both of Combined's, the voice
+// model's first: what is kept for both begins with what is for that one.
+static NSString *neuralCompiled(NSArray<NSURL *> *urls) {
+    return [NSString stringWithFormat:@"%@ %@ %@", osBuild(), NSBundle.mainBundle.bundlePath, [[urls valueForKey:@"path"] componentsJoinedByString:@" "]];
+}
+
+static BOOL neuralKept(NSArray<NSURL *> *urls) {
+    return [[NSUserDefaults.standardUserDefaults stringForKey:kNeuralReadyOn] hasPrefix:neuralCompiled(urls)];
+}
+
+// Combined is chosen and somebody needs the drums and the bass apart (apartNeeded), so Instruments runs too. Main thread.
+static BOOL sg_apart;
+static BOOL sg_toldFull;   // the engine is told of the songs kept with the drums and the bass
+
+static NSArray<NSURL *> *wantedURLs(void) {
+    return sg_apart ? SGSingModelURLs() : firstOf(SGSingModelURLs());
 }
 
 static void wantModel(void) {
-    SGSingLoaderWant(SGSingModelURLs(), neuralWanted());
+    SGSingLoaderWant(wantedURLs(), neuralWanted());
 }
 
 // The Neural Engine copy given up on for the rest of the launch: the CPU's carries on alone.
@@ -340,8 +363,7 @@ static void neuralFailed(NSString *why) {
 
 // The first load on this iOS, from this folder, compiles the model for the Neural Engine.
 static BOOL preparingNeural(void) {
-    return SGSingLoaderFastState() == SGSingFastLoading
-           && ![[NSUserDefaults.standardUserDefaults stringForKey:kNeuralReadyOn] isEqualToString:neuralCompiled()];
+    return SGSingLoaderFastState() == SGSingFastLoading && !neuralKept(firstOf(SGSingModelURLs()));
 }
 
 // While the Neural Engine copy loads or warms up, the CPU's falling behind is "not yet", not "cannot": the engine's
@@ -357,11 +379,21 @@ static void holdBudget(SGSingEngine *engine) {
 
 // The loader's news: the separator into the engine, the Neural Engine copy loaded (remembered) or failed (the CPU's
 // alone from then on).
+static void updateSongs(void);
+static void updateBand(void);
+
 static void loaderChanged(void) {
     SGSingEngine *engine = atomic_load(&sg_engine);
+    // Instruments in: the songs kept with it, before a window is separated with it.
+    if (sg_apart) updateSongs();
     if (engine) SGSingEngineSetSeparator(engine, separatorNow());
+    updateBand();
     switch (SGSingLoaderFastState()) {
-        case SGSingFastReady: [NSUserDefaults.standardUserDefaults setObject:neuralCompiled() forKey:kNeuralReadyOn]; break;
+        case SGSingFastReady: {
+            NSArray<NSURL *> *in = SGSingLoaderPartsFastState() == SGSingFastReady ? SGSingLoaderURLs() : firstOf(SGSingLoaderURLs());
+            if (!neuralKept(in)) [NSUserDefaults.standardUserDefaults setObject:neuralCompiled(in) forKey:kNeuralReadyOn];
+            break;
+        }
         case SGSingFastFailed: neuralFailed(@"did not load"); break;
         case SGSingFastTimedOut: neuralFailed([NSString stringWithFormat:@"did not load in %.0f minutes", SGSingLoaderNeuralDeadline / 60]); break;
         default: break;
@@ -378,10 +410,10 @@ static const NSTimeInterval kPrepareAfter = 15;
 static void prepareAhead(void) {
     // What did not compile ahead in this launch: not tried again each time Spotify comes to the front. The mic still tries.
     static NSString *failed;
-    NSString *compiled = neuralCompiled();
+    NSString *compiled = neuralCompiled(SGSingModelURLs());
     if ([compiled isEqualToString:failed]) return;
     if (!SGEnabled(SGKeySingPrepareAhead) || SGSingRuns() || !sg_active || !neuralWanted() || SGSingModelCurrentState() != SGSingModelReady
-        || [[NSUserDefaults.standardUserDefaults stringForKey:kNeuralReadyOn] isEqualToString:compiled]) return;
+        || neuralKept(SGSingModelURLs())) return;
     if (NSProcessInfo.processInfo.thermalState >= NSProcessInfoThermalStateSerious) {
         static BOOL told;
         if (!told) SGLog(@"sing: the Neural Engine copy waits to be prepared until the iPhone is cooler (thermal state %s)", SGSingThermalName());
@@ -529,6 +561,12 @@ static BOOL stageActs(void) {
 }
 
 // The stage as stored, or everything home while it is off.
+// The drums and the bass are needed and not in the sound yet: what is left of the vocals is the whole band, not the rest.
+static BOOL sg_bandWhole;
+static BOOL bandWhole(void) {
+    return sg_apart && ((SGSingLoaderSeparator().stems <= 1 && !sg_toldFull) || SGSingEngineVocalsAlone(atomic_load(&sg_engine)));
+}
+
 static void applyStage(SGSingEngine *engine) {
     if (!engine) return;
     SGSingStage *stage = SGSingEngineStage(engine);
@@ -536,7 +574,7 @@ static void applyStage(SGSingEngine *engine) {
     for (int part = 0; part < SGStageParts; part++) {
         SGStagePlace place = apart || part != SGStageOther ? (SGStagePlace)part : SGStageBand;
         // A model that gives the voice alone gives no drums and no bass to place.
-        BOOL given = apart || place == SGStageVoice || place == SGStageBand;
+        BOOL given = (apart && !(sg_bandWhole && place == SGStageOther)) || place == SGStageVoice || place == SGStageBand;
         SGSingStageSetPlace(stage, place, on && given ? SGStageSpotOf(place) : SGStageHome(place));
     }
     SGSingStageSetWidth(stage, on ? (float)SGStageNumber(SGKeyStageWidth) / 100 : 1);
@@ -553,7 +591,15 @@ static float instrumentNow(NSString *key) {
 }
 
 static void applyInstruments(SGSingEngine *engine) {
-    if (engine) SGSingEngineSetInstruments(engine, instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), instrumentNow(SGKeySingOther));
+    sg_bandWhole = bandWhole();
+    if (engine) SGSingEngineSetInstruments(engine, instrumentNow(SGKeySingDrums), instrumentNow(SGKeySingBass), sg_bandWhole ? 1 : instrumentNow(SGKeySingOther));
+}
+
+// The rest's level and place as the drums and the bass come into the sound.
+static void updateBand(void) {
+    if (bandWhole() == sg_bandWhole) return;
+    applyInstruments(atomic_load(&sg_engine));
+    applyStage(atomic_load(&sg_engine));
 }
 
 void SGStageChanged(void) {
@@ -620,6 +666,13 @@ static BOOL sg_modelNeeded = YES;
 static BOOL onlyTheVocals(void) {
     return !stageActs() && !(sg_stagesShown && SGStageOn()) && instrumentNow(SGKeySingDrums) == 1 && instrumentNow(SGKeySingBass) == 1 && instrumentNow(SGKeySingOther) == 1
            && (!SGSingOn() || CFAbsoluteTimeGetCurrent() - sg_linesReadAt > kLinesGoneAfter);
+}
+
+// Whether Combined runs Instruments too: a level or a place that only the drums and the bass apart can give, a page with
+// their controls on screen, or a stage that a turned head can start with Spotify in the background, where nothing loads.
+// Otherwise its voice model alone gives the very same sound, as the instruments add up to the song again.
+static BOOL apartNeeded(void) {
+    return SGSingModelURLs().count > 1 && (!onlyTheVocals() || (SGStageOn() && SGStageHead()));
 }
 
 static BOOL restful(void) {
@@ -726,11 +779,16 @@ void SGSingPartChanged(void) {
 
 #pragma mark - on and off
 
-static void updateSongs(void);
 static BOOL modelNeeded(void);
 
 static void apply(void) {
-    BOOL on = SGSingRuns() && !SGSingMissing();
+    BOOL on = SGSingRuns() && !SGSingMissing(), apart = apartNeeded();
+    if (apart != sg_apart) {
+        sg_apart = apart;
+        SGLog(@"sing: Combined %@", apart ? @"runs Instruments too: a level, a place or a page needs the drums and the bass" : @"runs its voice model alone: nothing needs the drums and the bass");
+    }
+    // Not only with a want, which is for Spotify in front: the page may go by the iPhone being locked.
+    if (!apart) SGSingLoaderReleaseParts();
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (on && !engine) {
         engine = SGSingEngineCreate();
@@ -773,6 +831,8 @@ static void apply(void) {
     else if (unneeded) { if (!letGo) SGSingLoaderRelease(); }
     else if (sg_active && !standIn()) wantModel();
     letGo = unneeded;
+    // Instruments may have been kept.
+    if (sg_apart) updateSongs();
     if (sg_stopped || sg_refused) on = NO;
     if (!engine) return;
     SGSingEngineSetSeparator(engine, separatorNow());
@@ -786,9 +846,10 @@ static void apply(void) {
     watch();
 }
 
-// Called as often as the slider moves: applies only when resting would change.
+// Called as often as the slider moves: applies only when resting, or what Combined runs, would change.
 static void updateRest(void) {
-    if (restful() != sg_resting) apply();
+    if (restful() != sg_resting || apartNeeded() != sg_apart) apply();
+    updateBand();
 }
 
 void SGStageShown(BOOL shown) {
@@ -848,8 +909,11 @@ static void retry(NSString *why, BOOL memory) {
 
 BOOL SGSingReadLevels(float *vocals, float *rest, int count) {
     // A page tracing the lines is on screen: Sing separates for it.
-    sg_linesReadAt = CFAbsoluteTimeGetCurrent();
-    if (sg_resting) updateRest();
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    BOOL opens = now - sg_linesReadAt > kLinesGoneAfter;
+    sg_linesReadAt = now;
+    if (sg_resting || opens) updateRest();
+    updateBand();
     SGSingEngine *engine = atomic_load(&sg_engine);
     if (!engine || SGSingCurrentState() != SGSingStateSinging) return NO;
     SGSingEngineReadLevels(engine, vocals, rest, count);
@@ -971,6 +1035,16 @@ static BOOL keptPlays(void) {
     return engine && SGSingEngineReadStats(engine).kept;
 }
 
+// The drums and the bass are needed and what plays now was separated without them: their levels and places are heard once
+// Instruments is in and has caught up.
+static BOOL partsLate(void) {
+    return sg_apart && SGSingEngineVocalsAlone(atomic_load(&sg_engine));
+}
+
+static NSString *loadingText(NSTimeInterval seconds) {
+    return seconds >= 1 ? [NSString stringWithFormat:SGL(@"Loading the voice model, %.0f s"), seconds] : SGL(@"Loading the voice model");
+}
+
 static NSString *textOf(SGSingState state) {
     switch (state) {
         case SGSingStateUnavailable: return SGL(@"Unavailable");
@@ -980,13 +1054,14 @@ static NSString *textOf(SGSingState state) {
             if (SGSingModelWaitingForNetwork()) return SGSingModelOverCellular() ? SGL(@"Waiting for the network") : SGL(@"Waiting for Wi-Fi");
             return [NSString stringWithFormat:SGL(@"Downloading %.0f%%"), SGSingModelProgress() * 100];
         case SGSingStateOff: return SGSingLoaderPreparingSeconds() >= 0 ? SGL(@"Off · preparing for the Neural Engine") : SGL(@"Off");
-        case SGSingStatePreparing: {
-            NSTimeInterval seconds = SGSingLoaderSeconds();
-            return seconds >= 1 ? [NSString stringWithFormat:SGL(@"Loading the voice model, %.0f s"), seconds] : SGL(@"Loading the voice model");
-        }
+        case SGSingStatePreparing: return loadingText(SGSingLoaderSeconds());
         case SGSingStateWaiting: return !sg_resting ? SGL(@"Ready") : SGSingOn() ? SGL(@"As sung") : SGL(@"As recorded");
         case SGSingStateBuffering: return SGL(@"Listening ahead");
         case SGSingStateSinging: {
+            if (partsLate() && !SGSingLoaderPartsError()) {
+                if (SGSingLoaderCurrentState() == SGSingLoaderLoading) return loadingText(SGSingLoaderSeconds());
+                return SGSingLoaderPartsSeconds() >= 0 ? loadingText(SGSingLoaderPartsSeconds()) : SGL(@"Listening ahead");
+            }
             if (keptPlays()) return SGL(@"On, saved");
             SGSingSeparator *separator = SGSingLoaderSeparator();
             return separator && [separator stats].fast ? SGL(@"On, Neural Engine") : SGL(@"On, CPU");
@@ -1072,6 +1147,11 @@ static NSString *detailOf(SGSingState state) {
         case SGSingStateBuffering:
             return @"Karaoke listens a few seconds ahead of what plays, so the vocals are separated before you hear them. Until then the song plays as it is.";
         case SGSingStateSinging:
+            if (partsLate()) {
+                if (SGSingLoaderPartsError()) return [SGSingLoaderPartsError() stringByAppendingString:@" The vocals work without it, the drums, the bass and the rest stay as recorded. "
+                                                                                                       @"Switch Karaoke off and on again to try again."];
+                return @"The Instruments model comes in beside the voice model. The levels and places of the drums, the bass and the rest are heard in a few seconds.";
+            }
             if (keptPlays()) return @"Karaoke uses what the voice model found when this song was sung before, so the model does not run.";
             return runsOnNote();
         case SGSingStateBehind: {
@@ -1413,22 +1493,34 @@ typedef struct {
 static Playing sg_before, sg_playing, sg_following;   // the one whose end is still held, the one Spotify reports, the next
 static unsigned sg_serials, sg_missedIn;              // `sg_missedIn`: the playing whose sound was not what is kept
 static NSString *sg_songsModel;
-static NSMutableDictionary<NSString *, SGSingSong *> *sg_songs;   // of the three above
-static NSMutableSet<NSString *> *sg_opening;
+// Of the three above. Combined keeps a song twice: from its voice model alone, as Best quality or Light does by itself, and in
+// `sg_fulls` with the drums and the bass, opened while sg_apart. The first counts what the second has as its own (SGSingCacheOpen).
+static NSMutableDictionary<NSString *, SGSingSong *> *sg_songs, *sg_fulls;
+static NSMutableSet<NSString *> *sg_opening;          // by keyOf
+// Without Instruments in, a song kept with the drums and the bass serves while this much of it is ahead: more than the engine
+// holds. Otherwise the vocals alone go on until Instruments is in.
+static const double kFullAhead = 10;
 static BOOL sg_leaving;                               // Spotify is about to leave the front
 
-static SGSingSong *songOf(NSString *track) {
+static NSString *keyOf(NSString *track, BOOL full) {
+    return full ? [@"full " stringByAppendingString:track] : track;
+}
+
+static SGSingSong *songOf(NSString *track, BOOL full) {
     if (!track) return nil;
-    SGSingSong *song = sg_songs[track];
-    if (song || [sg_opening containsObject:track]) return song;
-    [sg_opening addObject:track];
-    NSString *model = sg_songsModel;
+    NSString *key = keyOf(track, full);
+    SGSingSong *song = full ? sg_fulls[track] : sg_songs[track];
+    if (song || [sg_opening containsObject:key]) return song;
+    [sg_opening addObject:key];
+    NSArray<NSURL *> *urls = SGSingModelURLs();
+    BOOL alone = urls.count > 1 && !full;
     NSMutableSet *opening = sg_opening;
-    SGSingCacheOpen(track, model, SGStagePartsApart() ? 3 : 1, ^(SGSingSong *opened) {
-        [opening removeObject:track];
+    SGSingCacheOpen(track, alone ? SGSingModelIdentity(firstOf(urls)) : sg_songsModel, SGStagePartsApart() && !alone ? 3 : 1, alone ? sg_songsModel : nil, ^(SGSingSong *opened) {
+        [opening removeObject:key];
         // Another model was chosen meanwhile, or all of it deleted.
         if (opening != sg_opening) return;
-        sg_songs[track] = opened;
+        if (full) sg_fulls[track] = opened;
+        else sg_songs[track] = opened;
         if ([track isEqualToString:sg_playing.track]) SGLog(@"sing: %.0f s of this song are kept from before", opened.savedSeconds);
         if (SGSingRuns()) apply();
     });
@@ -1450,14 +1542,39 @@ static void logKept(SGSingEngineStats stats) {
     if (fromKept + fromModel >= 1) SGLog(@"sing: %.0f of %.0f s from the cache", fromKept, fromKept + fromModel);
 }
 
-static void forgetSongs(void) {
-    sg_songs = [NSMutableDictionary dictionary];
-    sg_opening = [NSMutableSet set];
-    // What is kept next begins a stretch of its own: the engine carries a playing's stretch on by its serial, and it was in the
-    // file of before.
+static void newSerials(void) {
     sg_before.serial = ++sg_serials;
     sg_playing.serial = ++sg_serials;
     sg_following.serial = ++sg_serials;
+}
+
+static void forgetSongs(void) {
+    sg_toldFull = NO;
+    sg_songs = [NSMutableDictionary dictionary];
+    sg_fulls = [NSMutableDictionary dictionary];
+    sg_opening = [NSMutableSet set];
+    // What is kept next begins a stretch of its own: the engine carries a playing's stretch on by its serial, and it was in the
+    // file of before.
+    newSerials();
+}
+
+static double keptAhead(void);
+static void writeSongs(void);
+
+// Which of the two the engine is told of, one for all that play: a song's stretches are followed by its serial, so each has its own.
+static BOOL fullsServe(void) {
+    // Needed no more, it serves until the other is open.
+    if (!sg_apart) return sg_toldFull && sg_fulls[sg_playing.track] && !sg_songs[sg_playing.track];
+    if (SGSingLoaderSeparator().stems > 1 || (sg_fulls[sg_playing.track] && keptAhead() >= kFullAhead)) return YES;
+    // Near its end with no model: it serves until the other is open, too.
+    if (!sg_toldFull || separatorNow() || !sg_fulls[sg_playing.track]) return NO;
+    return !songOf(sg_playing.track, NO);
+}
+
+static SGSingPlace placeOf(Playing playing, double seconds, BOOL full) {
+    SGSingSong *other = sg_apart ? songOf(playing.track, YES) : playing.track ? sg_fulls[playing.track] : nil;
+    SGSingSong *alone = full && sg_apart ? nil : songOf(playing.track, NO);
+    return (SGSingPlace){full ? other : alone, seconds, playing.serial << 1 | full};
 }
 
 // Tells the engine which songs play and where in them, and opens what is kept of them. Main thread.
@@ -1483,6 +1600,19 @@ static void updateSongs(void) {
         sg_songsModel = model;
         forgetSongs();
     }
+    static BOOL wasApart;
+    if (wasApart && !sg_apart && sg_toldFull) {
+        // The vocals just kept with the drums and the bass count for the voice model alone from here: opened again, once written.
+        writeSongs();
+        for (SGSingSong *song in sg_songs.allValues) SGSingCacheReopen(song);
+        if (separatorNow()) forgetSongs();
+        else {
+            // Without a model the engine goes on from these until then (fullsServe).
+            [sg_songs removeAllObjects];
+            newSerials();
+        }
+    }
+    wasApart = sg_apart;
     SGSingEngineStats stats = SGSingEngineReadStats(engine);
     double played = stats.played / SGSingEngineRate(engine), line = heard - played;
     BOOL another = ![track isEqualToString:sg_playing.track], moved = !another && fabs(line - sg_playing.line) > kJump;
@@ -1500,14 +1630,18 @@ static void updateSongs(void) {
 
     SGSingPlace places[3];
     int count = 0;
-    if (heard < 0 && sg_before.track) places[count++] = (SGSingPlace){songOf(sg_before.track), sg_before.line + played, sg_before.serial};
-    places[count++] = (SGSingPlace){songOf(track), heard, sg_playing.serial};
-    if (next && state.duration > 0) places[count++] = (SGSingPlace){songOf(next), heard - state.duration, sg_following.serial};
+    BOOL full = sg_toldFull = fullsServe();
+    if (heard < 0 && sg_before.track) places[count++] = placeOf(sg_before, sg_before.line + played, full);
+    places[count++] = placeOf(sg_playing, heard, full);
+    if (next && state.duration > 0) places[count++] = placeOf(sg_following, heard - state.duration, full);
     SGSingEngineSetSongs(engine, places, count);
     // What was added to the others goes to disk as they are let go.
-    for (NSString *old in sg_songs.allKeys) {
-        if (![old isEqualToString:track] && ![old isEqualToString:next] && !(heard < 0 && [old isEqualToString:sg_before.track])) [sg_songs removeObjectForKey:old];
+    for (NSMutableDictionary *songs in @[sg_songs, sg_fulls]) {
+        for (NSString *old in songs.allKeys) {
+            if (![old isEqualToString:track] && ![old isEqualToString:next] && !(heard < 0 && [old isEqualToString:sg_before.track])) [songs removeObjectForKey:old];
+        }
     }
+    if (!sg_apart && !full) [sg_fulls removeAllObjects];
 }
 
 // Where the break ends in which the playing song's `seconds`, not kept, are, as the model rested there when the rest was kept
@@ -1520,22 +1654,23 @@ static double restedTo(double seconds, double duration) {
 }
 
 // Seconds of what plays from now on that need no model without a gap, kept or rested through; INFINITY for all of it to the
-// queue's end.
+// queue's end. While the drums and the bass are needed, what is kept without them does not count.
 static double keptAhead(void) {
+    NSDictionary<NSString *, SGSingSong *> *songs = sg_apart ? sg_fulls : sg_songs;
     SPTPlayerState *state = SGPlayerState();
     double heard = heardOf(state), duration = state.duration;
     if (!sg_songsModel || !sg_playing.track || isnan(heard) || duration <= 0) return 0;
     // Being opened, which is quicker than a model.
-    if ([sg_opening containsObject:sg_playing.track]) return INFINITY;
-    double at = fmax(0, heard), gap = [sg_songs[sg_playing.track] gapAfter:at];
+    if ([sg_opening containsObject:keyOf(sg_playing.track, sg_apart)]) return INFINITY;
+    double at = fmax(0, heard), gap = [songs[sg_playing.track] gapAfter:at];
     for (double to; gap < duration - kTail && (to = restedTo(gap, duration)) > gap;) {
-        gap = fmax(to, [sg_songs[sg_playing.track] gapAfter:to - kRestEnd]);
+        gap = fmax(to, [songs[sg_playing.track] gapAfter:to - kRestEnd]);
         if (gap == to) break;
     }
     if (gap < duration - kTail) return fmax(0, gap - at);
     NSString *next = nextTrack(state);
     if (!next) return state.options.repeatingContext ? duration - at : INFINITY;
-    return duration - at + [sg_songs[next] gapAfter:0];
+    return duration - at + [songs[next] gapAfter:0];
 }
 
 static BOOL modelNeeded(void) {
@@ -1553,7 +1688,7 @@ static BOOL modelNeeded(void) {
 }
 
 static void writeSongs(void) {
-    for (SGSingSong *song in sg_songs.allValues) [song flush];
+    for (SGSingSong *song in [sg_songs.allValues arrayByAddingObjectsFromArray:sg_fulls.allValues]) [song flush];
 }
 
 void SGSingForgetSongs(void) {
@@ -1929,7 +2064,7 @@ static void readHeat(void) {
             if (SGSingModelCurrentState() != SGSingModelReady) {
                 SGSingLoaderPurge(@"the voice model is gone from the iPhone");
             } else if (SGSingRuns() && sg_active && !sg_resting && !(sg_hot && !SGHidden(SGKeySingIgnoreHeat))
-                       && (SGSingLoaderCurrentState() == SGSingLoaderIdle || ![SGSingLoaderURLs() isEqual:SGSingModelURLs()])) {
+                       && (SGSingLoaderCurrentState() == SGSingLoaderIdle || ![SGSingLoaderURLs() isEqual:wantedURLs()])) {
                 // A download finishing with the mic already on loads the model, or the update in place of the old one
                 // (whose files are gone; its copies in memory run until the new ones are in).
                 apply();
