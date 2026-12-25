@@ -153,7 +153,7 @@ NSURL *SGSingModelURL(void) {
 }
 
 NSURL *SGSingModelURLOfKind(SGSingModelKind kind) {
-    if (kind < SGSingModelFull || kind >= SGSingModelCount || kModels[kind].partCount || !SGSingModels().isComplete(kind)) return nil;
+    if (kind < SGSingModelFull || kind >= SGSingModelCount || kModels[kind].partCount || ![SGSingModels() isComplete:kind]) return nil;
     return [SGSingModels().folder URLByAppendingPathComponent:kModels[kind].folder isDirectory:YES];
 }
 
