@@ -106,7 +106,8 @@ static void askMissing(SGLyricsOfferAsk *ask) {
             if (!failed) ask.answers[key] = result.karaokeLines.count ? result : NSNull.null;
             [ask.asking removeObject:key];
             dispatch_async(dispatch_get_main_queue(), ^{
-                [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsOffersDidChangeNotification object:trackID];
+                // The list tells an answer with another song's words.
+                SGLyricsPrepareWords(result, ^{ [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsOffersDidChangeNotification object:trackID]; });
             });
             if (ask.asking.count) return;
             NSArray *waiting = [ask.waiting copy];
@@ -233,6 +234,7 @@ void SGLyricsChooseAutomatic(NSString *trackID) {
     SGLyricsShow(trackID, automatic.credit, automatic.lines);
     if (![automatic.kept isKindOfClass:SGLyricsResult.class]) return;
     SGLyricsFillWords(trackID, automatic.kept, SGLyricsQueryFor(trackID), nil);
+    SGLyricsNoteSpotifyLines(trackID, nil, nil);   // Spotify's words may have come in while the pick stood
 }
 
 void SGLyricsForgetChoices(void) {

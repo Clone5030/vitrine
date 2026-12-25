@@ -98,6 +98,7 @@ static NSDictionary *plistOf(SGLyricsResult *result, NSString *trackID, NSString
                                     @"creditRequired": @(result.creditRequired), @"seconds": @(result.seconds)} mutableCopy];
     for (NSString *key in kTexts) plist[key] = [result valueForKey:key];
     NSArray<NSString *> *texts = result.givenTexts ?: result.texts;
+    if (result.agreed) plist[@"agreed"] = @YES;
     if (result.starts.count == texts.count && texts.count) {
         plist[@"starts"] = result.starts;
         plist[@"texts"] = texts;
@@ -135,7 +136,7 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
     for (NSString *key in kTexts) {
         if ([plist[key] isKindOfClass:NSString.class]) [result setValue:plist[key] forKey:key];
     }
-    for (NSString *key in @[@"synced", @"wordTimed", @"creditRequired", @"seconds"]) {
+    for (NSString *key in @[@"synced", @"wordTimed", @"creditRequired", @"seconds", @"agreed"]) {
         if ([plist[key] isKindOfClass:NSNumber.class]) [result setValue:plist[key] forKey:key];
     }
     NSMutableArray<SGLyricsLink *> *links = [NSMutableArray array];
@@ -168,6 +169,12 @@ static SGLyricsResult *resultFrom(id plist, NSString *trackID, NSString *order) 
 }
 
 // Whether lyrics read from the file are due to be asked for again.
+// Files saved while "Any" took the first translation can hold one in a language the iPhone is not set to.
+static void dropForeignTranslations(SGLyricsResult *result) {
+    SGKaraokeDropForeignTranslations(result.karaokeLines);
+    SGKaraokeDropForeignTranslations(result.fullLines);
+}
+
 static BOOL expiredIn(NSURL *file, NSDictionary *plist, SGLyricsResult *result, NSString *language) {
     // The lines carry the translation of the language they were fetched in. Expired rather than unread on another, so they
     // still show offline; a file that names none is taken as it is.
@@ -240,6 +247,7 @@ void SGLyricsCacheRead(NSString *trackID, NSString *order, void (^done)(SGLyrics
     dispatch_async(queue(), ^{
         id plist = plistIn(file);
         SGLyricsResult *result = resultFrom(plist, trackID, order);
+        if (!language.length) dropForeignTranslations(result);
         BOOL expired = NO;
         if (result) {
             expired = expiredIn(file, plist, result, language);
@@ -299,6 +307,7 @@ void SGLyricsCacheReadPick(NSString *trackID, void (^done)(NSString *source, SGL
         if (![source isKindOfClass:NSString.class]) source = nil;
         SGLyricsResult *result = source ? resultFrom(plist, trackID, source) : nil;
         result.picked = YES;
+        if (!language.length) dropForeignTranslations(result);
         BOOL expired = result && expiredIn(file, plist, result, language);
         NSDate *missed = source ? plist[@"missed"] : nil;
         BOOL missing = [missed isKindOfClass:NSDate.class] && fabs(missed.timeIntervalSinceNow) < kFreshNone;
@@ -401,6 +410,30 @@ void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result) {
             if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
             NSMutableDictionary *plist = [saved mutableCopy];
             [plist addEntriesFromDictionary:words];
+            rewritePlist(plist, each);
+        }
+    }));
+}
+
+void SGLyricsCacheCutLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result) {
+    if (!fileFor(trackID)) return;
+    NSURL *file = fileFor(trackID), *picked = fileIn(pickedFolder(), trackID);
+    NSArray<NSString *> *given = textsOf(lines), *texts = result.givenTexts ?: result.texts, *fullTexts = result.fullTexts;
+    NSArray<NSNumber *> *starts = result.starts;
+    dispatch_async(queue(), dispatch_block_create_with_qos_class(0, QOS_CLASS_UTILITY, 0, ^{
+        for (NSURL *each in @[file, picked]) {
+            NSDictionary *saved = plistIn(each);
+            if (![saved isKindOfClass:NSDictionary.class] || ![textsOf(SGKaraokeLinesFromPlist(saved[@"lines"])) isEqualToArray:given]) continue;
+            // The file's own lines, which can have a translation the ones read were shown without.
+            NSMutableDictionary *plist = [saved mutableCopy];
+            for (NSString *key in @[@"lines", @"fullLines"]) {
+                if ([arrayOf(saved[key], NSDictionary.class) count] == given.count) plist[key] = [saved[key] subarrayWithRange:range];
+            }
+            if (starts.count && starts.count == texts.count) {
+                plist[@"starts"] = starts;
+                plist[@"texts"] = texts;
+            }
+            if (saved[@"fullTexts"]) plist[@"fullTexts"] = fullTexts;
             rewritePlist(plist, each);
         }
     }));

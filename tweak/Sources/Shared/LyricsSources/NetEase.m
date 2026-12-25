@@ -100,6 +100,25 @@ static void tryLyrics(NSArray<NSString *> *songs, NSUInteger index, void (^done)
     });
 }
 
+// Every name NetEase has for the song: its own, and those it lists beside it (a translation, a romanised title).
+static NSArray<NSString *> *titlesOf(NSDictionary *song) {
+    NSMutableArray<NSString *> *titles = [NSMutableArray array];
+    if (stringIn(song[@"name"])) [titles addObject:stringIn(song[@"name"])];
+    for (NSString *key in @[@"alias", @"transNames"]) {
+        for (id name in [song[key] isKindOfClass:NSArray.class] ? song[key] : @[]) if ([name isKindOfClass:NSString.class]) [titles addObject:name];
+    }
+    return titles;
+}
+
+static NSArray<NSString *> *artistsOf(NSDictionary *song) {
+    NSMutableArray<NSString *> *artists = [NSMutableArray array];
+    for (NSDictionary *credited in [song[@"artists"] isKindOfClass:NSArray.class] ? song[@"artists"] : @[]) {
+        NSString *name = [credited isKindOfClass:NSDictionary.class] ? stringIn(credited[@"name"]) : nil;
+        if (name) [artists addObject:name];
+    }
+    return artists;
+}
+
 SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     void (^answer)(NSArray<SGKaraokeLine *> *) = ^(NSArray<SGKaraokeLine *> *lines) {
         if (!lines.count) {
@@ -109,7 +128,7 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
         SGLyricsResult *result = [SGLyricsResult new];
         result.wordTimed = result.synced = YES;
         result.karaokeLines = lines;
-        done(result);
+        done(SGLyricsWithoutCredits(result, query.title, query.artist, NULL));
     };
     NSString *lead = [query.artist componentsSeparatedByString:@" feat"].firstObject.lowercaseString;
     NSString *title = query.title;
@@ -120,24 +139,15 @@ SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *
     }
     get(@"search/get", @{@"s": [NSString stringWithFormat:@"%@ %@", title, lead], @"type": @"1", @"limit": @"10"}, ^(NSDictionary *root) {
         id songs = [root[@"result"] isKindOfClass:NSDictionary.class] ? root[@"result"][@"songs"] : nil;
-        NSMutableArray<NSDictionary *> *fitting = [NSMutableArray array];
-        for (NSDictionary *song in [songs isKindOfClass:NSArray.class] ? songs : @[]) {
-            if (![song isKindOfClass:NSDictionary.class] || !stringIn(song[@"id"]).length) continue;
+        // The search also answers with the artist's other songs, some as long as the track to the second, so the title
+        // counts as well.
+        NSArray<NSDictionary *> *fitting = SGLyricsBestFirst([songs isKindOfClass:NSArray.class] ? songs : @[], SGLyricsFitUnread, ^SGLyricsFit(NSDictionary *song) {
+            if (![song isKindOfClass:NSDictionary.class] || !stringIn(song[@"id"]).length) return SGLyricsFitNone;
             NSInteger length = lengthOf(song);
-            if (length <= 0 || labs(length - seconds) > kLengthSlack) continue;
-            id artists = song[@"artists"];
-            for (NSDictionary *credited in [artists isKindOfClass:NSArray.class] ? artists : @[]) {
-                NSString *name = [credited isKindOfClass:NSDictionary.class] ? credited[@"name"] : nil;
-                if (!SGLyricsSameArtist(name, lead)) continue;
-                // Names in different scripts ("JJ Lin", 林俊杰) say nothing, so the title has to be the track's (issue #264).
-                if (SGLyricsOtherScript(name, lead) && ![SGLyricsMatchKey(song[@"name"]) isEqualToString:SGLyricsMatchKey(title)]) continue;
-                [fitting addObject:song];
-                break;
-            }
-        }
-        [fitting sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
-            return [@(labs(lengthOf(a) - seconds)) compare:@(labs(lengthOf(b) - seconds))];
-        }];
+            NSArray<NSString *> *artists = artistsOf(song), *titles = titlesOf(song);
+            if (length <= 0 || labs(length - seconds) > kLengthSlack || !artists.count || !titles.count) return SGLyricsFitNone;
+            return SGLyricsRecordFit(titles, artists, title, lead);
+        }, ^NSInteger(NSDictionary *song) { return labs(lengthOf(song) - seconds); });
         NSMutableArray<NSString *> *ids = [NSMutableArray array];
         for (NSDictionary *song in fitting) {
             [ids addObject:stringIn(song[@"id"])];

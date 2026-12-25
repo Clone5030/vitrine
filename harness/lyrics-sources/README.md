@@ -12,6 +12,13 @@
   word and line ends;
 - the QQ Music and KuGou asks against made-up search replies: titles, singers and lengths that do not
   fit are passed over, the closest KuGou lengths are tried first and at most three, and QQ's LRC is read.
+- titles (`SongMatch.m`) against made-up NetEase, BiniLyrics and Unison records: the artist's other song as long as
+  the track is passed over, one song under two ways of writing its title (guests, versions, accents, punctuation,
+  traditional characters, a censored letter, a translated name) is taken, and another part of it is not;
+- the credits a song opens and ends with, each form of them, and lines like them that are sung (`LyricsCredits.m`);
+- a TTML's translation with "Any": in one of the iPhone's languages, else none, but for a file the listener chose;
+- romanised titles both ways round against 40 or so pairs of other songs one letter apart, singers in another script or
+  word order, and covers (`SGLyricsRecordFit`);
 - LRCLIB's Lyricsfile (`Lyricsfile.m`): the spec's example and LRCLIB's own way of writing it read as word
   timed lines, segments run together into words, a file timed only by the line left to the LRC, a broken
   or unknown file refused whole, and the LRCLIB ask taking the words over the LRC and a record with words

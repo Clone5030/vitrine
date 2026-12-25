@@ -247,7 +247,9 @@ Shared:
                   kept for an hour, and lines running more than 4 s past the track are refused), all read by SGTTML.m,
                   which carries a second voice and the backing vocals, and in its head Apple's translation and its
                   pronunciation of a line, each keyed to the line by its itunes:key or lrc:key, the pronunciation
-                  timed word by word (the translation taken in the Lyrics page's language); from a file made with AMLL's
+                  timed word by word (the translation taken in the Lyrics page's language, or with Any in one of the iPhone's, else none;
+                  AMLL's are mostly Chinese. One that names no language is judged by its text, from 200 characters on or by its Chinese script, SGKaraokeDropForeignTranslations,
+                  as are those of files saved before and Spicy Lyrics'); from a file made with AMLL's
                   TTML tool, the x-translation and x-roman spans inside a line as its translation and pronunciation,
                   never its sung text, and the <amll:meta> that name the song (SGTTMLLinesWithMeta); Musixmatch.m, matched by
                   Spotify's track id with an anonymous token, word timed where it has richsync; NetEase.m, word timing from yrc for what the others only line time; LrcLib.m, open and
@@ -261,8 +263,28 @@ Shared:
                   and length. A title in traditional characters matches the same title in simplified ones. When Spotify
                   names the singer in Latin letters ("JJ Lin") and the source names them in another script
                   (林俊杰), the two names are not compared and the title and length decide (the song's length within 6 s of
-                  the track's for QQ Music, 3 s for NetEase, 8 s for KuGou). NetEase.m compares
-                  titles and singers by these rules too. QQMusic.m takes its candidates from QQ's search suggestions, asked
+                  the track's for QQ Music, 3 s for NetEase, 8 s for KuGou). Every source that
+                  searches by name asks SongMatch.m whether a record is the track (SGLyricsRecordFit), and takes the best first
+                  (SGLyricsBestFirst): NetEase's search also has the artist's other songs, some as long as the track. Guests, a
+                  version ("- Remastered 2011", "(Live)"), accents and punctuation do not count, another part ("Pt. 2") and a
+                  version in another language do. A second name in brackets, after a slash or in another script is a name too.
+                  Romanised words are compared by a loose key (Tōkyō, Toukyou; Annyeong, Annyŏng), and a title or name in
+                  another script by its reading (夜に駆ける, "Yoru ni Kakeru"). An English title and a romanised one cannot be told
+                  to be one song, unless the catalog lists both. NetEase, BiniLyrics and Unison take a title that cannot be read
+                  when no other fits; a singer in another script needs a title that does, and a cover is never taken. The right record can still hold another
+                  song's words, so an answer is held against Spotify's own (SGLyricsIsAnotherSong, SGLyricsAreOtherSongs in
+                  LyricsWordMatch.m): with next to nothing in common in the same script and language it does not count, and
+                  the walk goes on to the next source. No request is made for this. LyricsHook.x and KaraokeSource.x hand
+                  Spotify's lines over as they come in (SGLyricsNoteSpotifyLines); lyrics already shown or saved that turn out
+                  wrong are let go, Spotify's go up, and the sources are asked again; the file stays until others take its place.
+                  Two answers that agree outweigh Spotify's own (saved as `agreed`; Musixmatch has no say, whose words Spotify's
+                  most likely are), or a third answer where Spotify has none. Each answer's words are read once, off the main
+                  queue (SGLyricsPrepareWords). KuGou's, QQ Music's and NetEase's
+                  answers lose the lines nobody sings (LyricsCredits.m): "Title - Artist", roles ("作词：…", "Produced by: …") and a rights
+                  notice at the start, roles at the end, as an unbroken run only. "和声：…" can name who sings the line, so it counts only
+                  beside another credit. Files saved before are cut the first time they are read (SGLyricsCacheCutLines).
+                  A pick and the user's own files are never turned down, and a translation, a
+                  short song or anything else that cannot be told is kept. QQMusic.m takes its candidates from QQ's search suggestions, asked
                   with title and artist and then with the title alone, because QQ's full search refuses most
                   requests; it asks each candidate's length together with its lyrics. KuGou's search knows a
                   Chinese song by its simplified title only, so KuGou.m asks it with the title as Spotify has
@@ -519,7 +541,8 @@ Shared:
                   files (LocalLyrics.m), imported from Files on the Imported lyrics page under Lyrics' sources and kept
                   as UTF-8 in Documents/Vitrine/Lyrics, come before any source, for local files and Spotify's songs
                   alike. A TTML is read by SGTTML.m as Apple Music's is, with AMLL's x-translation and x-roman spans as
-                  the line's translation and pronunciation. Import for current track links a file to the song
+                  the line's translation and pronunciation; with Any and no translation in one of the iPhone's languages, its first
+                  one all the same. Import for current track links a file to the song
                   playing, a local file by its URI or a Spotify track as spotify:track:<id>, in
                   spotifyglass.localFiles.lrcLinks (SGKeyImportedLRCLinks). That file, and a TTML whose AMLL spotifyId
                   names the track, is the track's whatever its tags say (SGImportedLyricsLinkFor): the walk asks it

@@ -14,24 +14,24 @@ static NSString *const kByISRC = @"https://lrc.red/s/%@.ttml";
 // same beat. The search is by name, and a live or sped up cut of the same song is a different take.
 static const NSInteger kLengthSlack = 4;
 
-// The best of what the search found: word timing wins over line timing, then the closest length.
-static NSDictionary *bestOf(id results, NSInteger seconds) {
-    NSDictionary *best = nil;
-    BOOL bestWordTimed = NO;
-    NSInteger bestOff = NSIntegerMax;
-    for (NSDictionary *found in [results isKindOfClass:NSArray.class] ? results : @[]) {
-        if (![found isKindOfClass:NSDictionary.class] || ![found[@"lyricsUrl"] isKindOfClass:NSString.class]) continue;
+// The best of what the search found that is not named as another song: the title's own first, then word timing, then the
+// closest length.
+static NSDictionary *bestOf(id results, SGLyricsQuery *query) {
+    NSInteger seconds = query.seconds;
+    NSInteger (^lengthOf)(NSDictionary *) = ^NSInteger(NSDictionary *found) {
         id duration = found[@"duration"];
-        NSInteger length = [duration respondsToSelector:@selector(integerValue)] ? [duration integerValue] : 0;
-        NSInteger off = seconds > 0 ? (length > 0 ? labs(length - seconds) : NSIntegerMax) : 0;
-        if (length > 0 && off > kLengthSlack) continue;
-        BOOL wordTimed = [found[@"timing_type"] isEqual:@"word"];
-        if (best && !(wordTimed && !bestWordTimed) && (bestWordTimed != wordTimed || off >= bestOff)) continue;
-        best = found;
-        bestWordTimed = wordTimed;
-        bestOff = off;
-    }
-    return best;
+        return [duration respondsToSelector:@selector(integerValue)] ? [duration integerValue] : 0;
+    };
+    NSArray<NSDictionary *> *fitting = SGLyricsBestFirst([results isKindOfClass:NSArray.class] ? results : @[], SGLyricsFitUnread, ^SGLyricsFit(NSDictionary *found) {
+        if (![found isKindOfClass:NSDictionary.class] || ![found[@"lyricsUrl"] isKindOfClass:NSString.class]) return SGLyricsFitNone;
+        if (seconds > 0 && lengthOf(found) > 0 && labs(lengthOf(found) - seconds) > kLengthSlack) return SGLyricsFitNone;
+        NSString *title = found[@"track_name"], *artist = found[@"artist_name"];
+        return SGLyricsRecordFit([title isKindOfClass:NSString.class] ? @[title] : @[], [artist isKindOfClass:NSString.class] ? @[artist] : @[], query.title, query.artist);
+    }, ^NSInteger(NSDictionary *found) {
+        NSInteger off = seconds > 0 ? (lengthOf(found) > 0 ? labs(lengthOf(found) - seconds) : 1000) : 0;
+        return [found[@"timing_type"] isEqual:@"word"] ? off : 10000 + off;
+    });
+    return fitting.firstObject;
 }
 
 // The result for a TTML, nil when it has no lines the page can show.
@@ -63,7 +63,7 @@ static void search(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     if (query.seconds > 0) search[@"duration"] = @(query.seconds).stringValue;
     if (query.album.length) search[@"album"] = query.album;
     SGLyricsGetJSON(SGLyricsURL(kAPI, search), nil, ^(id root) {
-        NSDictionary *found = bestOf([root isKindOfClass:NSDictionary.class] ? root[@"results"] : nil, query.seconds);
+        NSDictionary *found = bestOf([root isKindOfClass:NSDictionary.class] ? root[@"results"] : nil, query);
         if (!found) {
             SGLog(@"binilyrics: nothing within %lds of %@", (long)kLengthSlack, SGLyricsLogName(query));
             done(nil);

@@ -7,5 +7,5 @@ SRC=$(cd "$HERE/../../tweak/Sources" && pwd)
 mkdir -p "$HERE/build"
 xcrun -sdk macosx clang -target arm64-apple-ios17.0-macabi -isysroot "$(xcrun --sdk macosx --show-sdk-path)" -iframework "$(xcrun --sdk macosx --show-sdk-path)/System/iOSSupport/System/Library/Frameworks" -fobjc-arc -g -Wall -I"$SRC" -DSG_VERSION=\"0.0.0\" \
     "$HERE/check.m" "$SRC/Shared/LyricsSources/LyricsWordMatch.m" "$SRC/Shared/Lyrics/KaraokeTiming.m" \
-    -framework UIKit -framework Foundation -o "$HERE/build/lyrics-words-check"
+    -framework UIKit -framework Foundation -framework NaturalLanguage -o "$HERE/build/lyrics-words-check"
 "$HERE/build/lyrics-words-check" "$@"

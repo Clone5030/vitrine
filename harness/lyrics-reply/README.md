@@ -16,10 +16,12 @@ every source itself, with made-up lines:
 - with the sources slower than 3 s, Spotify's own timed lines go to its page and to the view as they are, and finer
   or equal ones the sources find later go to the view alone; Spotify's plain text waits for the sources, and a source
   picked meanwhile is the answer;
+- another song's words from the first source: Spotify's page and the lyrics view get the next source's, and Spotify's own
+  in between when the wrong ones were shown already;
 - a request that ends or is canceled while its answer waits gets nothing after that.
 
 It prints `lyrics-reply: all checks passed`, or `FAILED line N` with the check that failed.
 
 It does not cover the card list, the forced `has_lyrics`, sending a request to the donor track, Spotify's own lines
-weighed against the sources' (its 200 always has one line here), or Spotify itself: that its page and the line under
+weighed against the sources' (its 200 has one line here, or the whole song for another song's words), or Spotify itself: that its page and the line under
 the cover show the answer has to be seen in the app.

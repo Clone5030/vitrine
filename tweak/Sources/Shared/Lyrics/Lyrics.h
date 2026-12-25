@@ -134,6 +134,11 @@ NSArray<NSValue *> *SGLyricsChoruses(NSArray<SGKaraokeLine *> *lines);
 NSInteger SGLyricsNextChorus(NSArray<NSValue *> *choruses, NSInteger ms);
 
 BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines);
+// "en" of "en-GB". Cantonese (yue) is written as Chinese is, zh.
+NSString *SGLanguageBase(NSString *tag);
+// Takes the lines' translations away when they read as a language the iPhone is not set to. For those that name none: what
+// was saved before, and Spicy Lyrics'. One the listener had made stays, as does what is too short to tell.
+void SGKaraokeDropForeignTranslations(NSArray<SGKaraokeLine *> *lines);
 // `lines` with the words of `to` in each line that has the words of the line at its place in `from`, whatever else a
 // copy of it has been given since (a translation), its backing the same way; nil when no line has any.
 NSArray<SGKaraokeLine *> *SGKaraokeLinesTakingWords(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to);

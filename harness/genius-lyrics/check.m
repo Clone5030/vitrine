@@ -7,6 +7,7 @@
 #import <UIKit/UIKit.h>
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Settings/SGModPage.h"
+NSString *SGLyricsRomanised(NSString *text, BOOL japanese) { return nil; }   // SongMatch.m's, for titles in another script
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 

@@ -498,31 +498,34 @@ static void finishSpotify(id delegate, NSURLSession *session, NSURLSessionDataTa
         return;
     }
     NSArray<SGKaraokeLine *> *own = SGKaraokeLinesFromBody(body);
-    __block BOOL answered = NO;
-    void (^answer)(SGLyricsResult *) = ^(SGLyricsResult *chain) {
-        answered = YES;
-        BOOL ours = decide(state.track, chain, body, NO);
-        whenWordsAreIn(state, ours ? chain : nil, ^{
-            give(delegate, session, task, state, ours ? pageBody(chain, coloursIn(body)) : body);
-            forward(nil);
+    // Before the sources' answer is asked for, which is held against these.
+    SGLyricsNoteSpotifyLines(state.track, own, ^{
+        __block BOOL answered = NO;
+        void (^answer)(SGLyricsResult *) = ^(SGLyricsResult *chain) {
+            answered = YES;
+            BOOL ours = decide(state.track, chain, body, NO);
+            whenWordsAreIn(state, ours ? chain : nil, ^{
+                give(delegate, session, task, state, ours ? pageBody(chain, coloursIn(body)) : body);
+                forward(nil);
+            });
+        };
+        SGLyricsFetchForPage(state.track, ^(SGLyricsResult *chain) {
+            if (!answered) {
+                answer(chain);
+                return;
+            }
+            // Too late for Spotify's page, which reads its text once. The mod's own views get the lines all the same.
+            if (viewTakes(chain, own)) decide(state.track, chain, body, NO);
         });
-    };
-    SGLyricsFetchForPage(state.track, ^(SGLyricsResult *chain) {
-        if (!answered) {
-            answer(chain);
-            return;
-        }
-        // Too late for Spotify's page, which reads its text once. The mod's own views get the lines all the same.
-        if (viewTakes(chain, own)) decide(state.track, chain, body, NO);
-    });
-    if (SGKaraokeLinesTiming(own) == SGKaraokeTimingNone) return;
-    NSTimeInterval left = state.came + kSourcesWait - CACurrentMediaTime();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (answered) return;
-        SGLog(@"lyrics: the sources are still out for %@, Spotify's own lines go out", state.track);
-        // Kept while the walk runs, it is a source picked meanwhile, which stands over Spotify's.
-        id kept = SGLyricsKeptAnswer(state.track);
-        answer([kept isKindOfClass:SGLyricsResult.class] ? kept : nil);
+        if (SGKaraokeLinesTiming(own) == SGKaraokeTimingNone) return;
+        NSTimeInterval left = state.came + kSourcesWait - CACurrentMediaTime();
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (answered) return;
+            SGLog(@"lyrics: the sources are still out for %@, Spotify's own lines go out", state.track);
+            // Kept while the walk runs, it is a source picked meanwhile, which stands over Spotify's.
+            id kept = SGLyricsKeptAnswer(state.track);
+            answer([kept isKindOfClass:SGLyricsResult.class] ? kept : nil);
+        });
     });
 }
 

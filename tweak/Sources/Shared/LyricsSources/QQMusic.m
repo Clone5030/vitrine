@@ -16,48 +16,6 @@ static const NSInteger kNoSuchLyrics = 24001;   // for a song id that QQ does no
 static NSString *const kSuggest = @"https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg";
 static const NSUInteger kTriedSongs = 3;
 
-NSString *SGLyricsMatchKey(NSString *text) {
-    static NSCharacterSet *dropped;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSMutableCharacterSet *building = [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
-        [building formUnionWithCharacterSet:NSCharacterSet.punctuationCharacterSet];
-        [building formUnionWithCharacterSet:NSCharacterSet.symbolCharacterSet];
-        dropped = [building copy];
-    });
-    if (![text isKindOfClass:NSString.class]) return @"";
-    NSString *lower = text.lowercaseString;
-    // Spotify writes a Taiwanese or Hong Kong title in traditional characters, these catalogs in simplified.
-    if (![lower canBeConvertedToEncoding:NSASCIIStringEncoding]) lower = [lower stringByApplyingTransform:@"Hant-Hans" reverse:NO];
-    return [[lower componentsSeparatedByCharactersInSet:dropped] componentsJoinedByString:@""];
-}
-
-NSString *SGLyricsLeadArtist(NSString *artist) {
-    NSRange featuring = [artist rangeOfString:@" feat" options:NSCaseInsensitiveSearch];
-    return featuring.location == NSNotFound ? artist : [artist substringToIndex:featuring.location];
-}
-
-// Of two match keys: the track's artist is written in a to z (digits allowed beside them) and the credited name in
-// another script with none of those letters. One way only: these catalogs name a Chinese artist in Chinese, so a
-// Latin name there against a Chinese one from Spotify is somebody else.
-static BOOL otherScript(NSString *name, NSString *lead) {
-    static NSCharacterSet *letters;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ letters = [NSCharacterSet characterSetWithRange:NSMakeRange('a', 26)]; });
-    return [lead canBeConvertedToEncoding:NSASCIIStringEncoding] && [lead rangeOfCharacterFromSet:letters].location != NSNotFound
-        && ![name canBeConvertedToEncoding:NSASCIIStringEncoding] && [name rangeOfCharacterFromSet:letters].location == NSNotFound;
-}
-
-BOOL SGLyricsOtherScript(NSString *credited, NSString *artist) {
-    return otherScript(SGLyricsMatchKey(credited), SGLyricsMatchKey(SGLyricsLeadArtist(artist)));
-}
-
-BOOL SGLyricsSameArtist(NSString *credited, NSString *artist) {
-    NSString *name = SGLyricsMatchKey(credited), *lead = SGLyricsMatchKey(SGLyricsLeadArtist(artist));
-    if (!name.length || !lead.length) return NO;
-    return [name containsString:lead] || [lead containsString:name] || otherScript(name, lead);
-}
-
 static id dig(id root, NSArray<NSString *> *path) {
     for (NSString *key in path) root = [root isKindOfClass:NSDictionary.class] ? root[key] : nil;
     return root;
@@ -80,14 +38,15 @@ static void suggested(NSString *term, SGLyricsQuery *query, void (^done)(NSArray
     NSURLComponents *url = [NSURLComponents componentsWithString:kSuggest];
     url.queryItems = @[[NSURLQueryItem queryItemWithName:@"key" value:term], [NSURLQueryItem queryItemWithName:@"format" value:@"json"]];
     SGLyricsGetJSON(url.URL, headers(), ^(id root) {
-        NSString *title = SGLyricsMatchKey(query.title);
         NSMutableArray<NSNumber *> *songs = [NSMutableArray array];
         id list = dig(root, @[@"data", @"song", @"itemlist"]);
         if (codeIn(root)) SGLyricsNoteRefusal(@"qqmusic");
-        for (NSDictionary *song in [list isKindOfClass:NSArray.class] ? list : @[]) {
+        NSArray<NSDictionary *> *fitting = SGLyricsBestFirst([list isKindOfClass:NSArray.class] ? list : @[], SGLyricsFitRead, ^SGLyricsFit(NSDictionary *song) {
+            if (![song isKindOfClass:NSDictionary.class] || ![song[@"name"] isKindOfClass:NSString.class] || ![song[@"singer"] isKindOfClass:NSString.class]) return SGLyricsFitNone;
+            return SGLyricsRecordFit(@[song[@"name"]], @[song[@"singer"]], query.title, query.artist);
+        }, nil);
+        for (NSDictionary *song in fitting) {
             if (songs.count >= kTriedSongs) break;
-            if (![song isKindOfClass:NSDictionary.class]) continue;
-            if (![SGLyricsMatchKey(song[@"name"]) isEqualToString:title] || !SGLyricsSameArtist(song[@"singer"], query.artist)) continue;
             id number = song[@"id"];
             long long value = [number respondsToSelector:@selector(longLongValue)] ? [number longLongValue] : 0;
             if (value > 0) [songs addObject:@(value)];
@@ -126,6 +85,7 @@ static void tryLyrics(NSArray<NSNumber *> *songs, NSUInteger index, SGLyricsQuer
             ? [[NSData alloc] initWithBase64EncodedString:lyric options:NSDataBase64DecodingIgnoreUnknownCharacters] : nil;
         NSString *lrc = decoded ? [[NSString alloc] initWithData:decoded encoding:NSUTF8StringEncoding] : nil;
         SGLyricsResult *result = SGLyricsLRCResult(lrc);
+        if (result) result = SGLyricsWithoutCredits(result, query.title, query.artist, NULL);
         SGLog(@"qqmusic: song %@ of %lds %@, %lu timed lines", song, (long)length, fits ? @"fits" : @"is passed over", (unsigned long)result.karaokeLines.count);
         if (result) done(result);
         else tryLyrics(songs, index + 1, query, done);
@@ -134,7 +94,7 @@ static void tryLyrics(NSArray<NSNumber *> *songs, NSUInteger index, SGLyricsQuer
 
 SGLyricsAsk SGQQMusicAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *lead = SGLyricsLeadArtist(query.artist);
-    if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
+    if (!query.title.length || !SGLyricsMatchKey(lead).length) {
         done(nil);
         return;
     }

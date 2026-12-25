@@ -90,6 +90,7 @@ SGKaraokeTiming SGKaraokeLinesTiming(NSArray<SGKaraokeLine *> *lines) { return S
 NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return nil; }
 NSInteger SGLyricsTrackOffsetMs(NSString *trackID) { return 0; }
 void SGLyricsSetTrackOffsetMs(NSString *trackID, NSInteger ms) {}
+BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result) { return NO; }
 void SGLyricsAskOffers(NSString *trackID) {}
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"SGLyricsOffersDidChangeNotification";
 void SGPresentPopover(UIViewController *panel, UIView *from) { NSLog(@"[harness] popover %@", NSStringFromClass(panel.class)); }

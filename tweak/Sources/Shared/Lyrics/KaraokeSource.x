@@ -380,6 +380,7 @@ static BOOL requestFromSpotify(NSString *trackID) {
         BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;
         dispatch_async(dispatch_get_main_queue(), ^{
             [sg_looking removeObject:trackID];
+            if (sg_ownSources) SGLyricsNoteSpotifyLines(trackID, lines, nil);
             // The sources' answer is kept when all of them could say, "none" as well. Without it nothing is certain, and
             // left asked for the track would show no lyrics until Spotify was restarted.
             BOOL unsure = sg_ownSources && !lines && !sg_lyrics[trackID] && !SGLyricsKeptAnswer(trackID);

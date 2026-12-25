@@ -73,33 +73,27 @@ static void tryLyrics(NSArray<NSDictionary *> *candidates, NSUInteger index, voi
 
 // The songs KuGou's search has under `keyword` whose title, singer and length are the query's, nearest in length first.
 static void fitting(NSString *keyword, SGLyricsQuery *query, void (^done)(NSArray<NSDictionary *> *songs)) {
-    NSString *title = SGLyricsMatchKey(query.title), *lead = SGLyricsLeadArtist(query.artist);
+    NSString *lead = SGLyricsLeadArtist(query.artist);
     NSInteger ms = query.seconds * 1000;
     NSMutableDictionary<NSString *, NSString *> *search = [@{@"ver": @"1", @"man": @"yes", @"client": @"mobi", @"hash": @"",
         @"album_audio_id": @"", @"keyword": [NSString stringWithFormat:@"%@ - %@", lead, keyword]} mutableCopy];
     if (ms > 0) search[@"duration"] = @(ms).stringValue;
     SGLyricsGetJSON(SGLyricsURL(kSearch, search), headers(), ^(id root) {
         id candidates = wentThrough(root) ? root[@"candidates"] : nil;
-        NSMutableArray<NSDictionary *> *fitting = [NSMutableArray array];
-        for (NSDictionary *candidate in [candidates isKindOfClass:NSArray.class] ? candidates : @[]) {
-            if (![candidate isKindOfClass:NSDictionary.class]) continue;
-            if (!stringIn(candidate[@"id"]).length || !stringIn(candidate[@"accesskey"]).length) continue;
-            if ([candidate[@"product_from"] isEqual:@"ugc"]) continue;
-            if (![SGLyricsMatchKey(candidate[@"song"]) isEqualToString:title]) continue;
-            if (!SGLyricsSameArtist(candidate[@"singer"], lead)) continue;
-            if (ms > 0 && msIn(candidate) > 0 && labs(msIn(candidate) - ms) > kLengthSlackMs) continue;
-            [fitting addObject:candidate];
-        }
-        [fitting sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
-            return [@(labs(msIn(a) - ms)) compare:@(labs(msIn(b) - ms))];
-        }];
-        done(fitting);
+        done(SGLyricsBestFirst([candidates isKindOfClass:NSArray.class] ? candidates : @[], SGLyricsFitRead, ^SGLyricsFit(NSDictionary *candidate) {
+            if (![candidate isKindOfClass:NSDictionary.class]) return SGLyricsFitNone;
+            if (!stringIn(candidate[@"id"]).length || !stringIn(candidate[@"accesskey"]).length) return SGLyricsFitNone;
+            if ([candidate[@"product_from"] isEqual:@"ugc"]) return SGLyricsFitNone;
+            if (ms > 0 && msIn(candidate) > 0 && labs(msIn(candidate) - ms) > kLengthSlackMs) return SGLyricsFitNone;
+            NSString *song = stringIn(candidate[@"song"]), *singer = stringIn(candidate[@"singer"]);
+            return song.length && singer.length ? SGLyricsRecordFit(@[song], @[singer], query.title, lead) : SGLyricsFitNone;
+        }, ^NSInteger(NSDictionary *candidate) { return labs(msIn(candidate) - ms); }));
     });
 }
 
 SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     NSString *lead = SGLyricsLeadArtist(query.artist);
-    if (!SGLyricsMatchKey(query.title).length || !SGLyricsMatchKey(lead).length) {
+    if (!query.title.length || !SGLyricsMatchKey(lead).length) {
         done(nil);
         return;
     }
@@ -118,7 +112,7 @@ SGLyricsAsk SGKuGouAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *re
             SGLyricsPageLines(lines, &starts, &texts);
             result.starts = starts;
             result.texts = texts;
-            done(result);
+            done(SGLyricsWithoutCredits(result, query.title, query.artist, NULL));
         });
     };
     // KuGou's search finds a Chinese song only by its simplified title; Spotify often has the traditional one. The

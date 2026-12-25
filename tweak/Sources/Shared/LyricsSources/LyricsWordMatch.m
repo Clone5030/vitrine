@@ -19,6 +19,7 @@
 // song) and two hyphens (one) were punctuation. Copies of one of the four had lone dashes only, and stay as they are.
 //
 // Which sources are asked, and when, is LyricsWords.m's.
+#import <NaturalLanguage/NaturalLanguage.h>
 #import "LyricsSources.h"
 
 // Two sources time the same line up to a few seconds apart. Past this it is another turn of a chorus.
@@ -477,4 +478,143 @@ NSArray<NSString *> *SGLyricsFilledTexts(NSArray<NSString *> *texts, NSArray<NSN
         full[row.unsignedIntegerValue] = rewritten(texts[row.unsignedIntegerValue], 0, own);
     }];
     return full;
+}
+
+#pragma mark - another song's words
+
+// Of the shorter song's runs of three words, the part the other song has too, below which the two are other songs; how many
+// it needs for that to say anything; and how much of the shorter one's words the other must know. By the letter two songs
+// share more. Romanised another way it shares few words but most of its consonants. A translation shares the song and no runs, so the two must be in one language as well.
+//
+// Measured on 2026-12-25. One song's words: 238 pairs of 23 copies of two songs, remixes among them, had 79 % of the runs or
+// more in common, and none was turned down. Two songs' words: at most 0.7 %, and 160 of 168 pairs were. For translations, of
+// which there were none at hand, 24 pieces of the mod's own texts in 13 languages: none of 1872 pairs was turned down.
+static const double kSameSong = 0.04, kSameSongLetters = 0.1, kSameConsonants = 0.15;
+// And above which they are surely one.
+static const double kOneSong = 0.4;
+static const NSUInteger kLeastRuns = 40, kLeastShared = 12;
+static const double kSameLanguage = 0.15;
+
+typedef NS_ENUM(NSInteger, SGScript) { SGScriptWords, SGScriptCyrillic, SGScriptHan, SGScriptKana, SGScriptHangul, SGScriptOther, SGScriptCount };
+
+static SGScript scriptOf(unichar c) {
+    if (c < 0x370) return SGScriptWords;
+    if (c >= 0x400 && c < 0x530) return SGScriptCyrillic;
+    if (c >= 0x3040 && c < 0x3100) return SGScriptKana;
+    if (c >= 0x3400 && c < 0xA000) return SGScriptHan;
+    if (c >= 0xAC00 && c < 0xD7B0) return SGScriptHangul;
+    return SGScriptOther;
+}
+
+// The song's different words and runs of three, and the script most of it is in. A script written without spaces, and
+// Hangul, whose spaces two copies set differently, count by the letter. A starred word ends a run, and a run of one word
+// said over ("la la la") is no run.
+static SGScript wordsIn(NSArray<NSString *> *texts, NSMutableSet<NSString *> *words, NSMutableSet<NSString *> *runs) {
+    NSString *text = [[texts componentsJoinedByString:@"\n"] stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:nil];
+    NSUInteger counts[SGScriptCount] = {0};
+    for (NSUInteger i = 0; i < text.length; i++) counts[scriptOf([text characterAtIndex:i])]++;
+    if (counts[SGScriptHan]) text = [text stringByApplyingTransform:@"Hant-Hans" reverse:NO] ?: text;
+    static NSCharacterSet *letters;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ letters = NSCharacterSet.alphanumericCharacterSet; });
+    __block NSString *first = nil, *second = nil;
+    void (^add)(NSString *) = ^(NSString *word) {
+        if (word) {
+            [words addObject:word];
+            if (first && !([first isEqualToString:second] && [second isEqualToString:word])) [runs addObject:[NSString stringWithFormat:@"%@ %@ %@", first, second, word]];
+        }
+        first = word ? second : nil;
+        second = word;
+    };
+    BOOL starred = NO;
+    NSMutableString *word = [NSMutableString string];
+    for (NSUInteger i = 0; i <= text.length; i++) {
+        unichar c = i < text.length ? [text characterAtIndex:i] : ' ';
+        if (c == '\'' || c == 0x2019) continue;
+        if (c == '*') {
+            starred = YES;
+            continue;
+        }
+        BOOL letter = [letters characterIsMember:c];
+        if (letter && scriptOf(c) <= SGScriptCyrillic) {
+            [word appendFormat:@"%C", c];
+            continue;
+        }
+        if (word.length || starred) add(starred ? nil : [word copy]);
+        [word setString:@""];
+        starred = NO;
+        if (letter) add([NSString stringWithFormat:@"%C", c]);
+    }
+    // Japanese is told from Chinese by its kana, however many of its letters are Han.
+    if (counts[SGScriptKana] * 10 > counts[SGScriptHan]) counts[SGScriptKana] += counts[SGScriptHan];
+    SGScript most = SGScriptWords;
+    counts[SGScriptWords] /= 4;   // a word's letters against one letter
+    counts[SGScriptCyrillic] /= 4;
+    for (SGScript script = SGScriptWords; script < SGScriptCount; script++) if (counts[script] > counts[most]) most = script;
+    return most;
+}
+
+static NSUInteger sharedBy(NSSet<NSString *> *a, NSSet<NSString *> *b) {
+    if (a.count > b.count) return sharedBy(b, a);
+    NSUInteger shared = 0;
+    for (NSString *each in a) if ([b containsObject:each]) shared++;
+    return shared;
+}
+
+// The consonants of the text in runs of seven, those the systems of romanisation mix up made one, so that one song romanised in
+// two ways ("tum hi ho", "tum hee ho") shares them where it shares few words.
+static NSSet<NSString *> *consonantsIn(NSArray<NSString *> *texts) {
+    static char classes[128];
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const char *of[] = {"bpfvw", "dt", "gkcqx", "szj", "lr", "m", "n"};
+        for (NSUInteger i = 0; i < sizeof(of) / sizeof(*of); i++) for (const char *c = of[i]; *c; c++) classes[(int)*c] = of[i][0];
+    });
+    NSString *text = [[texts componentsJoinedByString:@" "] stringByFoldingWithOptions:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch locale:nil];
+    NSMutableString *bones = [NSMutableString string];
+    char last = 0;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        char bone = c < 128 ? classes[c] : 0;
+        if (bone && bone != last) [bones appendFormat:@"%c", bone];
+        if (bone || c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') last = bone;
+    }
+    NSMutableSet<NSString *> *runs = [NSMutableSet set];
+    for (NSUInteger i = 0; i + 7 <= bones.length; i++) [runs addObject:[bones substringWithRange:NSMakeRange(i, 7)]];
+    return runs;
+}
+
+@implementation SGLyricsWordSets {
+    @package
+    NSMutableSet<NSString *> *_words, *_runs;
+    NSSet<NSString *> *_consonants;
+    NSString *_language;
+    SGScript _script;
+}
++ (instancetype)setsOf:(NSArray<NSString *> *)texts {
+    if (!texts.count) return nil;
+    SGLyricsWordSets *sets = [self new];
+    sets->_words = [NSMutableSet set];
+    sets->_runs = [NSMutableSet set];
+    sets->_script = wordsIn(texts, sets->_words, sets->_runs);
+    if (sets->_script == SGScriptWords) sets->_consonants = consonantsIn(texts);
+    NSString *language = [NLLanguageRecognizer dominantLanguageForString:[texts componentsJoinedByString:@"\n"]];
+    sets->_language = [language hasPrefix:@"zh"] ? @"zh" : language;
+    return sets;
+}
+@end
+
+BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b) {
+    if (!a || !b || a->_script != b->_script || !a->_language || ![a->_language isEqualToString:b->_language]) return NO;
+    NSUInteger least = MIN(a->_runs.count, b->_runs.count), known = sharedBy(a->_words, b->_words);
+    if (least < kLeastRuns || known < kLeastShared || known < kSameLanguage * MIN(a->_words.count, b->_words.count)) return NO;
+    BOOL letters = a->_script != SGScriptWords && a->_script != SGScriptCyrillic;
+    if (sharedBy(a->_runs, b->_runs) >= (letters ? kSameSongLetters : kSameSong) * least) return NO;
+    return sharedBy(a->_consonants, b->_consonants) < kSameConsonants * MAX(1, MIN(a->_consonants.count, b->_consonants.count)) || !a->_consonants;
+}
+
+BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b) {
+    if (!a || !b || a->_script != b->_script) return NO;
+    NSUInteger least = MIN(a->_runs.count, b->_runs.count);
+    return least >= kLeastRuns && sharedBy(a->_runs, b->_runs) >= kOneSong * least;
 }

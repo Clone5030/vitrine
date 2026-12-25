@@ -155,7 +155,8 @@ static SGKaraokeLine *spokenLine(NSDictionary *part, NSString *spelt, SGKaraokeL
 }
 
 // The translation of the line and its backing, unless it reads the same as them. The API does not say
-// what language a TranslatedText is in, so it is taken only while the Lyrics page asks for any. With a
+// what language a TranslatedText is in, so it is taken only while the Lyrics page asks for any, and dropped
+// again when the song's read as a language the iPhone is not set to. With a
 // language chosen, the line is left without one for Musixmatch or Gemini to fill in that language, as an
 // Apple Music translation in another language is left out (SGTTML.m).
 static NSString *translationOf(NSString *translation, SGKaraokeLine *line) {
@@ -296,6 +297,7 @@ SGLyricsResult *SGSpicyLyricsResult(id root) {
     result.provider = creditFor(body, &links);
     result.creditLinks = links;
     result.creditRequired = YES;
+    SGKaraokeDropForeignTranslations(lines);
     result.karaokeLines = lines;
     result.wordTimed = SGKaraokeLinesTiming(lines) == SGKaraokeTimingWords;
     result.synced = SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone;

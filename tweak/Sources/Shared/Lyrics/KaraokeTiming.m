@@ -474,6 +474,44 @@ BOOL SGKaraokeHasTranslations(NSArray<SGKaraokeLine *> *lines) {
     return NO;
 }
 
+NSString *SGLanguageBase(NSString *tag) {
+    NSString *base = [tag componentsSeparatedByString:@"-"].firstObject.lowercaseString;
+    return [base isEqualToString:@"yue"] ? @"zh" : base;
+}
+
+// Chinese by its script alone: Chinese characters for most of its letters, and no Japanese or Korean ones.
+static BOOL readsChinese(NSString *text) {
+    NSUInteger han = 0, letters = 0;
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if ((c >= 0x3041 && c <= 0x30FA) || (c >= 0xAC00 && c <= 0xD7A3)) return NO;
+        han += c >= 0x3400 && c <= 0x9FFF;
+        letters += [NSCharacterSet.letterCharacterSet characterIsMember:c];
+    }
+    return han * 2 > letters;
+}
+
+// Fewer characters than this say too little: a wrong guess would hide every translation of the song.
+static const NSUInteger kTellsLanguage = 200;
+
+void SGKaraokeDropForeignTranslations(NSArray<SGKaraokeLine *> *lines) {
+    NSMutableString *text = [NSMutableString string];
+    for (SGKaraokeLine *line in lines) {
+        if (line.translation.length && !line.translationMade && text.length < 1000) [text appendFormat:@"%@\n", line.translation];
+    }
+    if (!text.length) return;
+    NSMutableSet<NSString *> *own = [NSMutableSet set];
+    for (NSString *tag in NSLocale.preferredLanguages) [own addObject:SGLanguageBase(tag)];
+    if (!readsChinese(text) || [own containsObject:@"zh"] || [own containsObject:@"ja"]) {
+        if (text.length < kTellsLanguage) return;
+        NSString *language = CFBridgingRelease(CFStringTokenizerCopyBestStringLanguage((__bridge CFStringRef)text, CFRangeMake(0, (CFIndex)text.length)));
+        if (!language || [own containsObject:SGLanguageBase(language)]) return;
+    }
+    for (SGKaraokeLine *line in lines) {
+        if (!line.translationMade) line.translation = nil;
+    }
+}
+
 NSArray<SGKaraokeLine *> *SGKaraokeLinesTakingWords(NSArray<SGKaraokeLine *> *lines, NSArray<SGKaraokeLine *> *from, NSArray<SGKaraokeLine *> *to) {
     // A copy of a line shares its words, so they tell which line it was copied from.
     NSMapTable<NSArray<SGKaraokeWord *> *, SGKaraokeLine *> *taking = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality | NSPointerFunctionsStrongMemory

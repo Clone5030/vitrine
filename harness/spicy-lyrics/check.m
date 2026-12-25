@@ -141,6 +141,9 @@ int main(void) {
             "{\"Text\":\"ok\",\"StartTime\":1,\"EndTime\":2,\"IsPartOfWord\":null}]}}]}}").karaokeLines.firstObject;
         CHECK(nulled && nulled.start == 1000 && nulled.end == 2000);
 
+        // With "Any", one in a language this Mac is not set to is left out: Russian, that is.
+        CHECK(!parse(@"{\"Body\":{\"Type\":\"Line\",\"Content\":[{\"Type\":\"Vocal\",\"Text\":\"one line\",\"StartTime\":20,\"EndTime\":23,"
+            "\"TranslatedText\":\"Красная лодка сегодня утром тихо стоит у берега и ждёт нас. Красная лодка сегодня утром тихо стоит у берега и ждёт нас. Красная лодка сегодня утром тихо стоит у берега и ждёт нас. Красная лодка сегодня утром тихо стоит у берега и ждёт нас\"}]}}").karaokeLines[0].translation);
         // With a language chosen, a translation the API names no language for is left out of both syncs.
         sg_language = @"es";
         CHECK(!parse(@"{\"Body\":{\"Type\":\"Line\",\"Content\":[{\"Text\":\"two line\",\"StartTime\":20,\"EndTime\":23,"

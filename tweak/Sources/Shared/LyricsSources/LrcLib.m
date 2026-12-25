@@ -162,7 +162,7 @@ static NSArray<NSDictionary *> *matching(id found, SGLyricsQuery *query) {
         NSInteger length = lengthOf(record);
         if (query.seconds > 0 && length > 0 && labs(length - query.seconds) > kLengthSlack) continue;
         NSString *artists = [record[@"artistName"] isKindOfClass:NSString.class] ? record[@"artistName"] : @"";
-        if (!SGLyricsSongRank(query.title, query.artist, record[@"trackName"], @[artists])) continue;
+        if (![record[@"trackName"] isKindOfClass:NSString.class] || !artists.length || SGLyricsRecordFit(@[record[@"trackName"]], @[artists], query.title, query.artist) < SGLyricsFitRead) continue;
         [records addObject:record];
     }
     return records;

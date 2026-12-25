@@ -14,9 +14,9 @@
 #import "Shared/VitrineDJ/SGDJSeason.h"
 #import "Shared/VitrineDJ/SGDJSets.h"
 #import "Shared/VitrineDJ/SGDJTaste.h"
+NSString *SGLyricsRomanised(NSString *text, BOOL japanese) { return nil; }   // SongMatch.m's, for titles in another script
 
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
-NSString *SGLyricsLeadArtist(NSString *artist) { return artist; }
 
 static int sFailed;   // with those of queue.m and talk.m
 #define CHECK(ok, ...) do { BOOL ok_ = (ok); if (!ok_) sFailed++; printf("%s  ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)

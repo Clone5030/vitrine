@@ -74,7 +74,9 @@ redesigned player's ⋯ (`LyricsPick.m`, issue #67). Every source is answered by
     are asked about once more, and kept when no source has the word;
   - an imported file is left as it is;
   - page text from another source than the lines gets the same words;
-  - a pick and Automatic each have their own words, and a pick made while words are looked for ends the look.
+  - a pick and Automatic each have their own words, and a pick made while words are looked for ends the look;
+- a source with another song's words: turned down when Spotify's are known, also after they were shown or saved, never
+  when picked, and by two agreeing sources where Spotify has none. Two that agree also outweigh Spotify's words.
 
 `./build.sh` prints `lyrics-walk: all checks passed`, or `FAILED line N` with the check that failed. Run it
 outside the Claude Code sandbox: the sandbox blocks the atomic file writes the saved lyrics use, and the

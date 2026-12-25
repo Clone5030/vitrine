@@ -111,7 +111,7 @@ static NSArray<SGRSourceRow *> *sourceRows(NSString *track) {
         SGRSourceRow *row = [SGRSourceRow new];
         row.key = key;
         row.title = SGLyricsProviderFor(key).name;
-        row.subtitle = offer ? timingText(offer.karaokeLines) : @"Asking…";
+        row.subtitle = !offer ? @"Asking…" : SGLyricsIsAnotherSong(track, offer) ? SGL(@"Another song's words") : timingText(offer.karaokeLines);
         row.asking = !offer;
         row.picked = offer && [key isEqualToString:current];
         [rows addObject:row];

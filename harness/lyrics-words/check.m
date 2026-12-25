@@ -1,5 +1,6 @@
 // Checks the words filled in for the ones a source stars out (LyricsWordMatch.m), on the Mac and with no network. Every
 // line here is made up, with harmless words starred out. Exits non-zero on the first wrong answer.
+#import "songs.h"
 #import <UIKit/UIKit.h>
 #import "Shared/LyricsSources/LyricsSources.h"
 
@@ -359,6 +360,72 @@ static void checkRandomWords(void) {
     CHECK(filledIn > 4000 && withLetters > 3000);   // the words that fit did go in
 }
 
+static BOOL otherSongs(NSArray<NSString *> *a, NSArray<NSString *> *b) {
+    return SGLyricsAreOtherSongs([SGLyricsWordSets setsOf:a], [SGLyricsWordSets setsOf:b]);
+}
+
+// Another song's words are told from the song's own, and nothing else is taken for them.
+static void checkOtherSongs(void) {
+    NSArray<NSString *> *song = SGMadeUpSong(), *other = SGMadeUpOtherSong();
+    CHECK(otherSongs(song, other) && otherSongs(other, song));
+    NSArray<NSString *> *(^each)(NSString *(^)(NSString *)) = ^(NSString *(^change)(NSString *)) {
+        NSMutableArray<NSString *> *changed = [NSMutableArray array];
+        for (NSString *line in song) [changed addObject:change(line)];
+        return changed;
+    };
+    // Starred words, and all of it starred; other letters, marks and line breaks; a part of it, a verse more, another order.
+    CHECK(!otherSongs(song, each(^(NSString *line) { return [[line stringByReplacingOccurrencesOfString:@"kettle" withString:@"k****e"] stringByReplacingOccurrencesOfString:@"take" withString:@"****"]; })));
+    CHECK(!otherSongs(song, each(^(NSString *line) { return @"**** *** ****"; })));
+    CHECK(!otherSongs(song, each(^(NSString *line) { return [line.uppercaseString stringByReplacingOccurrencesOfString:@" AND " withString:@", & "]; })));
+    CHECK(!otherSongs(song, [[song componentsJoinedByString:@" "] componentsSeparatedByString:@" the "]));
+    CHECK(!otherSongs(song, [song subarrayWithRange:NSMakeRange(6, 4)]));
+    CHECK(!otherSongs(song, song.reverseObjectEnumerator.allObjects));
+    // A remix or live version with new verses round the old chorus.
+    CHECK(!otherSongs(song, [other arrayByAddingObjectsFromArray:[song subarrayWithRange:NSMakeRange(4, 2)]]));
+    // Too little to tell by: a short song, and one of few words said over.
+    CHECK(!otherSongs(song, [other subarrayWithRange:NSMakeRange(0, 3)]));
+    CHECK(!otherSongs(song, each(^(NSString *line) { return @"La la la la la la oh oh oh, na na na na"; })));
+    CHECK(!otherSongs(song, @[]) && !otherSongs(@[], @[]));
+    // A translation, in the same letters and in others, and words written out in Latin letters.
+    NSArray<NSString *> *spanish = @[@"Dejé la tetera en el fuego y tú estabas en la puerta", @"Contamos todos los barcos de papel en la cocina abierta",
+        @"Y si la lluvia quiere entrar que encuentre nuestra cama", @"Dijiste que el techo aguantará y eso dijo tu mama", @"Llévame por el patio antes de que apaguen las luces",
+        @"Hay una escalera vieja de la que nadie habla en las noches", @"Yo sé que el panadero tiene una campana para ti", @"Así que toma el pan y la sal y la ventana de aquí",
+        @"Mi hermano guarda un pez de madera que nunca vio el mar", @"Tiene un gancho, tiene un nombre y no me deja de mirar"];
+    NSArray<NSString *> *russian = @[@"Я оставил чайник на плите, а ты стояла у дверей", @"Мы считали лодки из бумаги на полу и ждали дней", @"И если дождь идёт сюда, то пусть найдёт кровать",
+        @"Ты говорила, крыша держит, и не надо больше ждать", @"Неси меня через весь двор, пока горят огни", @"Там лестница стоит в сарае, мы с тобой одни"];
+    NSArray<NSString *> *romanised = @[@"watashi wa yakan o hi ni kaketa mama anata wa tobira no mae ni ita", @"kami no fune o zenbu kazoeta daidokoro no yuka no ue de futari de",
+        @"ame ga haitte kuru nara beddo o mitsukete mo ii yo to itta", @"yane wa mada motsu to anata wa itta sore ga anata no kotoba datta", @"akari ga kieru mae ni niwa o koete watashi o hakonde hoshii"];
+    for (NSArray<NSString *> *another in @[spanish, russian, romanised]) CHECK(!otherSongs(song, another));
+    // Two languages with many words in common are still two languages.
+    NSArray<NSString *> *portuguese = @[@"Deixei a chaleira no fogo e tu estavas parada de frente para a porta", @"Contamos todos os barcos de papel na cozinha aberta",
+        @"E se a chuva quer entrar que encontre a nossa cama", @"Disseste que o teto aguenta e isso disse a tua mama", @"Leva-me pelo quintal antes de que apaguem as luzes",
+        @"Tem uma escada velha de que ninguém fala nas noites", @"Eu sei que o padeiro tem uma campainha para ti", @"Assim que toma o pan e o sal e a janela de aqui",
+        @"Meu irmão guarda um peixe de madeira que nunca viu o mar", @"Tem um gancho, tem um nome e não me deixa de olhar"];
+    CHECK(!otherSongs(spanish, portuguese));
+    // Chinese by the letter: the same words in the other letters stay, another song's do not.
+    NSArray<NSString *> *chinese = @[@"我把水壶放在炉子上你站在门口等着我", @"我们数着厨房地上所有的纸船一直到天亮", @"如果雨要进来就让它找到那张旧床", @"你说屋顶现在还撑得住这就是你说的话",
+                                     @"在灯熄灭以前请带我走过那个院子", @"仓库里有一把梯子从来没有人提起它"];
+    NSArray<NSString *> *chineseOther = @[@"早晨田里的拖拉机涂得像天空一样蓝", @"你戴着手套向我挥手从来不说是为什么", @"我的口袋里有钉子和锤子还有一个计划", @"要给所有的鹅造一座桥再给每个人一座",
+                                          @"黄色的外套你可以留着它对两个人太小", @"让我开车带你去湖边那个湖是用铁做的"];
+    NSMutableArray<NSString *> *traditional = [NSMutableArray array];
+    for (NSString *line in chinese) [traditional addObject:[line stringByApplyingTransform:@"Hant-Hans" reverse:YES]];
+    CHECK(![traditional isEqualToArray:chinese] && !otherSongs(chinese, traditional));
+    CHECK(otherSongs(chinese, chineseOther) && otherSongs(traditional, chineseOther));
+    CHECK(!otherSongs(song, chinese));
+    // One song in two systems of romanising: the words differ, the consonants do not.
+    NSArray<NSString *> *hindi = @[@"Meri raat ki khidki se tum hi dikhte ho", @"Yeh deewar bhi kehti hai ki tum yahan rehte ho", @"Neeli patang udti rahi dheere dheere se", @"Hum ne baarish ko pakda tha apne haathon se",
+        @"Chhote se ghar mein ek purani ghadi bolti hai", @"Woh har subah tumhare naam ki khushboo gholti hai", @"Chalo nadi ke paar chalein jahan phool khilte hain", @"Do raaste door jaakar bhi kabhi to milte hain"];
+    NSArray<NSString *> *hindiAgain = @[@"Meree rat kee khirkee se tum hee dikhate ho", @"Ye divaar bhee kahatee hai ke tum yahaan rahate ho", @"Nili patang udatee rahee dhire dhire se", @"Ham ne barish ko pakada tha apane hathon se",
+        @"Chote se ghar me ek puraanee ghadee bolatee hai", @"Vo har subaha tumhaare nam kee khushabu gholatee hai", @"Chalo nadee ke par chalen jahaan phul khilate hain", @"Do raste dur jaakar bhee kabhee to milate hain"];
+    CHECK(!otherSongs(hindi, hindiAgain));
+    NSArray<NSString *> *arabic = @[@"Habibi ya nour el ein ya sakin khayali", @"Ana fi el beit el adeem w el bab maftouh", @"El amar fo2 el sath shayef kol haga", @"W enta ba3eed w el tareeq taweel awy", @"Katabt esmak 3ala el hayt b lon el bahr", @"W el reeh gat w masahet kol el kalam", @"Erga3 ya habibi el shay lessa sokhn", @"W el korsy fady men yom ma mshet", @"Kol leila as2al el negoum 3annak", @"W te2ol el negoum enta fi el tareeq"];
+    NSArray<NSString *> *arabicAgain = @[@"Habibi ya noor il ein ya saken khayali", @"Ana fil beit il qadim w il bab maftooh", @"El qamar fouq el sateh shayef kull haga", @"Winta baeed w it tareeq tawil awy", @"Katabt ismak ala el heit b loun el bahr", @"Wel reeh gat wi masahet kull el kalaam", @"Irgaa ya habibi ish shay lissa sokhn", @"Wel korsy faadi men yoom ma mishet", @"Kull leila asal el nugoom annak", @"Wi tiqool el nugoom enta fit tareeq"];
+    CHECK(!otherSongs(arabic, arabicAgain));
+    CHECK(otherSongs(song, other));
+    SGLyricsWordSets *mine = [SGLyricsWordSets setsOf:song];
+    CHECK(SGLyricsAreOneSong(mine, [SGLyricsWordSets setsOf:[song.reverseObjectEnumerator.allObjects arrayByAddingObject:@"One more line"]]) && !SGLyricsAreOneSong(mine, [SGLyricsWordSets setsOf:other]));
+}
+
 int main(void) {
     @autoreleasepool {
         checkMasks();
@@ -369,6 +436,7 @@ int main(void) {
         checkKept();
         checkLetters();
         checkRandomWords();
+        checkOtherSongs();
         printf("lyrics-words: all checks passed\n");
     }
     return 0;

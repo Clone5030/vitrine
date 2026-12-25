@@ -173,6 +173,7 @@ static BOOL sg_noneLetGo;
 id SGLyricsKeptAnswer(NSString *track) { return !sg_noneLetGo && [track hasPrefix:@"surely none"] ? NSNull.null : nil; }
 void SGLyricsRestoreKept(NSString *track, id kept) {}
 void SGLyricsCacheDropNone(NSString *track) {}
+void SGLyricsNoteSpotifyLines(NSString *track, NSArray<SGKaraokeLine *> *lines, void (^then)(void)) { if (then) then(); }
 BOOL SGLyricsFetching(NSString *track) { return NO; }
 void SGLyricsSetCredit(NSString *track, NSString *credit) {}
 void SGLyricsNotesEmptied(void) {}

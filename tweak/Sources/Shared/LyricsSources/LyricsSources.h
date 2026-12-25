@@ -31,6 +31,7 @@
 @end
 
 // What a source answers with, and what the chain merges several of into one.
+@class SGLyricsWordSets;
 @interface SGLyricsResult : NSObject
 // What the credit names: the source's name, unless it gave a fuller credit of its own.
 @property (nonatomic, copy) NSString *provider;
@@ -68,6 +69,11 @@
 @property (nonatomic, copy) NSArray<NSString *> *givenTexts, *fullTexts;
 // Until then no source is asked about the starred words again; nil when none was yet.
 @property (nonatomic, strong) NSDate *starsAskAgain;
+// The words as they are compared (SGLyricsPrepareWords), Spotify's that they were last held against, and what came of it.
+@property (nonatomic, strong) SGLyricsWordSets *wordSets, *comparedWith;
+@property (nonatomic) BOOL anotherSong;
+// Another source agrees with these where Spotify's own differ, so Spotify's are the wrong ones. Saved with the lines.
+@property (nonatomic) BOOL agreed;
 @end
 
 // What is known about the track when a source is asked. Only trackID is always there; the rest is
@@ -190,13 +196,20 @@ BOOL SGLyricsReplyFailed(NSURLResponse *response, NSError *error);
 // ends without lyrics is then not saved as having none. The two above note a refused status and a body that is no JSON. Any thread.
 void SGLyricsNoteRefusal(NSString *source);
 
+// LyricsCredits.m. The rows of a song that are sung: without the credits it opens with ("Title - Artist", "作词：…", a rights notice)
+// and the roles it ends with. Only an unbroken run at either end goes, and a line with a colon that names no known role is sung.
+NSRange SGLyricsSungRange(NSArray<NSString *> *texts, NSString *title, NSString *artist);
+// The answer without them, nil when nothing else is left. The first line keeps its time. `kept`, when not NULL, is the lines left.
+SGLyricsResult *SGLyricsWithoutCredits(SGLyricsResult *result, NSString *title, NSString *artist, NSRange *kept);
+
 // SGTTML.m. Apple Music's TTML as timed lines, the voices already turned into alignments and each
 // line's translation and pronunciation added where the head has them; nil when the document holds no
 // line the page could show.
 NSArray<SGKaraokeLine *> *SGTTMLLines(NSString *xml);
 // The same with the head's AMLL metadata (<amll:meta key="musicName" value="…"/>) in `meta`, each key's values
 // in the document's order; nil when it has none. `translated` says whether the document has any translation, in
-// any language, so whether its lines depend on SGLyricsTranslationLanguage. Any thread.
+// any language, so whether its lines depend on SGLyricsTranslationLanguage. For a file the listener chose: with "Any" on the
+// Lyrics page and no translation in one of the iPhone's languages, its first one is taken, where SGTTMLLines takes none. Any thread.
 NSArray<SGKaraokeLine *> *SGTTMLLinesWithMeta(NSString *xml, NSDictionary<NSString *, NSArray<NSString *> *> **meta, BOOL *translated);
 // Whether it is a Spotify track's 22 character base62 id. Any thread.
 BOOL SGLyricsIsSpotifyID(NSString *trackID);
@@ -304,6 +317,41 @@ NSString *SGLyricsFoldedText(NSString *text);
 NSString *SGLyricsBareTitle(NSString *title);
 NSSet<NSString *> *SGLyricsTitleVersion(NSString *title);
 NSInteger SGLyricsSongRank(NSString *title, NSString *artist, NSString *songTitle, NSArray<NSString *> *songArtists);
+// A song's words as two songs are compared by (LyricsWordMatch.m). Made once for each answer, off the main queue: it takes a
+// few milliseconds, the comparing next to nothing. nil for no texts.
+@interface SGLyricsWordSets : NSObject
++ (instancetype)setsOf:(NSArray<NSString *> *)texts;
+@end
+// Whether two are other songs: both long enough, in one script and one language, and next to nothing of the shorter is in the
+// longer. NO whenever that cannot be told: a translation, words romanised another way, a short or wordless song.
+BOOL SGLyricsAreOtherSongs(SGLyricsWordSets *a, SGLyricsWordSets *b);
+// Whether they are surely one song.
+BOOL SGLyricsAreOneSong(SGLyricsWordSets *a, SGLyricsWordSets *b);
+// Whether a source's answer for the track is another song's by Spotify's own words for it. Main queue.
+BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result);
+// Reads the answer's words for the comparing, off the main queue, then runs `then` on it; at once when there is nothing to do.
+void SGLyricsPrepareWords(SGLyricsResult *result, void (^then)(void));
+// Spotify's own lines for the track, as they come in. Lyrics kept for it that turn out to be another song's are let go, and the
+// sources asked again. nil lines look at what is kept again, with the words known already. `then` runs once that is looked at.
+// Main queue.
+void SGLyricsNoteSpotifyLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, void (^then)(void));
+// How a catalog's record fits the track, by every way a title is written: guests, versions ("- Remastered 2011", "(Live)"),
+// accents, punctuation and censored letters aside, a second name in brackets, after a slash or in another script counted, and
+// romanised words as any system writes them; "Pt. 2" is not "Pt. 1". An English title and a romanised one cannot be told to be
+// one song: only a name the catalog lists can say it.
+typedef NS_ENUM(NSInteger, SGLyricsFit) {
+    SGLyricsFitNone,     // another song or artist
+    SGLyricsFitUnread,   // in another script, and not read as the track's; also when the record names nothing
+    SGLyricsFitRead,     // in another script, read as the track's
+    SGLyricsFitName,     // the track's name, the version aside
+    SGLyricsFitSame,
+};
+SGLyricsFit SGLyricsTitleFit(NSString *found, NSString *title);
+// With the artist: a name in another script counts when the title is known to be the track's. `titles` are all the names the
+// catalog has for the song. An empty list says nothing.
+SGLyricsFit SGLyricsRecordFit(NSArray<NSString *> *titles, NSArray<NSString *> *artists, NSString *title, NSString *artist);
+// The records that fit by `least` or better, the best first, then the nearest in length (`off`), then as the search has them.
+NSArray<NSDictionary *> *SGLyricsBestFirst(NSArray<NSDictionary *> *records, SGLyricsFit least, SGLyricsFit (^fit)(NSDictionary *record), NSInteger (^off)(NSDictionary *record));
 // Genius's search, which the lyrics source (Genius.m) and the line meanings (LyricsMeanings/Meanings.m)
 // both ask: its address, what it is asked for a track, and the song in its reply that is the track, as
 // SGLyricsSongRank tells: of several, the same version wins, then the plain song. nil when none is, or
@@ -406,6 +454,8 @@ void SGLyricsCacheSaveNone(NSString *trackID, NSString *order, SGLyricsResult *a
 // The filled words of an answer saved before, and when to ask about its stars again, put in its file; when the lyrics
 // were fetched stays. Nothing when the file holds other lyrics by now.
 void SGLyricsCacheSaveWords(NSString *trackID, SGLyricsResult *result);
+// The files that hold `lines` keep those of `range` alone, with the page text `result` has now; when they were fetched stays.
+void SGLyricsCacheCutLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result);
 void SGLyricsCacheDelete(NSString *trackID);
 // Drops "no lyrics" alone, for a track asked again.
 void SGLyricsCacheDropNone(NSString *trackID);
