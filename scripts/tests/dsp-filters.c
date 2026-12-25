@@ -181,12 +181,12 @@ static void equalizer(void) {
     for (int i = 0; i < 14; i++) assert(near(SGBiquadGainDB(bands, 15, 32000, frequencies[i]), 3, 1e-3));
 
     // A flat band hands samples on unchanged.
-    float lane[64];
-    for (int i = 0; i < 64; i++) lane[i] = (float)sin(i * 0.3);
-    SGBiquadState states[15] = {{0}};
+    float left[64], right[64];
+    for (int i = 0; i < 64; i++) left[i] = (float)sin(i * 0.3), right[i] = (float)cos(i * 0.7);
+    SGBiquadState states[2][15] = {{{0}}};
     SGDSPDesignEqualizer(48000, frequencies, presets[0], bands);
-    SGBiquadRun(bands, states, 15, lane, 64);
-    for (int i = 0; i < 64; i++) assert(near(lane[i], (float)sin(i * 0.3), 1e-6));
+    SGBiquadRun(bands, states[0], states[1], 15, left, right, 64);
+    for (int i = 0; i < 64; i++) assert(near(left[i], (float)sin(i * 0.3), 1e-6) && near(right[i], (float)cos(i * 0.7), 1e-6));
 }
 
 int main(void) {
