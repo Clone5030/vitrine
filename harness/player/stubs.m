@@ -340,6 +340,7 @@ BOOL SGKaraokeInAnotherLanguage(NSArray<SGKaraokeLine *> *lines, NSString *langu
 NSString *SGLyricsErrorTitle(NSString *error) { return @"Translation Failed"; }
 @implementation SGSponsorBlockOverlay
 + (void)attachToSlider:(UIView *)slider {}
++ (void)sliderLaidOut:(UIView *)slider {}
 + (void)refreshAll {}
 @end
 

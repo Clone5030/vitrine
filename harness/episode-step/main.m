@@ -191,6 +191,7 @@ static int sPrompts;
 @end
 @implementation SGSponsorBlockOverlay
 + (void)attachToSlider:(UIView *)slider {}
++ (void)sliderLaidOut:(UIView *)slider {}
 + (void)refreshAll {}
 @end
 @implementation SGSponsorBlockAPI

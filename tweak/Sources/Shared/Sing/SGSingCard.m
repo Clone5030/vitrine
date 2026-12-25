@@ -434,7 +434,7 @@ static CGFloat height(float rms) {
 #pragma mark - what it does
 
 - (void)playTapped {
-    id<SPTPlayer> player = SGKaraokePlayer();
+    id<SPTPlayer> player = SGPlayer();
     SPTPlayerState *state = SGPlayerState();
     if (!player || !state) return;
     if (state.isPaused) [player resume:nil];

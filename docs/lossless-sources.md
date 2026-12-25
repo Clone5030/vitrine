@@ -117,7 +117,7 @@ transport and supported iOS version.
 | --- | --- | --- |
 | `Shared/Player/PlayerState.{h,x}` | Main-thread track/state observation, current state | Observers do not report every position change; no external stream setter |
 | `Headers/SPTPlayer.h` | Pause, resume, seek, queue commands and position/duration | A verified API to load a provider URL into Spotify's player |
-| `Shared/Haptics/SystemMusicHaptics.x`, `SGHapticTrack.h` | `SGSpotifyISRC` recording lookup | Provider access or permission to send Spotify's request headers elsewhere |
+| `Shared/Haptics/SpotifyISRC.m`, `SGHapticTrack.h` | `SGSpotifyISRC` recording lookup | Provider access or permission to send Spotify's request headers elsewhere |
 | `Shared/Player/SpeedPitch.{h,x}` | Music-output tracking and a PCM stage seam | Encoded FLAC decoding, sample-rate preservation or a complete replacement clock |
 | `Shared/Sing/Sing.x` | Existing consumer of `SGPlayerSetStage` | A second independent stage slot; registering another would replace Sing's stage |
 | `Shared/Lyrics/KaraokeSource.x` | Lyrics use Spotify's position and seek commands | Automatic synchronization with an independent player |

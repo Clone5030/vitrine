@@ -132,13 +132,13 @@ static SGPodcastChapter *chapter(NSString *title, NSInteger startMs, NSInteger e
 }
 
 NSInteger SGKaraokePositionMs(void) { return sg_positionMs; }
-// How often the player's state was asked for: SpotifySleepTimer.m's check asks it four times a second.
+// How often the player or its state was asked for: SpotifySleepTimer.m's check asks four times a second.
 static NSInteger sg_playerAsks;
 static BOOL sg_hideKaraokePlayer;
 static SPTPlayerState *sg_reportedState;
 id SGKaraokePlayer(void) { sg_playerAsks++; return sg_hideKaraokePlayer ? nil : sg_player; }
 id SGPlayer(void) { return sg_player; }
-SPTPlayerState *SGPlayerState(void) { return sg_reportedState ?: sg_player.state; }
+SPTPlayerState *SGPlayerState(void) { sg_playerAsks++; return sg_reportedState ?: sg_player.state; }
 void SGPlayerSetGain(float gain) { sg_gain = gain; }
 NSString *SGURIString(id uri) {
     if ([uri isKindOfClass:NSString.class]) return uri;
@@ -663,6 +663,19 @@ int main(void) {
         sg_hideKaraokePlayer = NO;
         sg_positionMs = 10000;
         runFor(1.2);
+
+        // Spotify's own timer in the native look with nothing reading the lyrics: no lyrics' player, and it fades all the same.
+        sg_hideKaraokePlayer = YES;
+        sg_fadeChoice = @2;   // 30 s
+        sg_player.state = state(a, @[b, c], @[], NO);
+        sg_player.state.isPlaying = YES;
+        sg_player.state.sleepTimer = spotifyTimer(1, 15);
+        runFor(0.4);
+        CHECK(sg_gain < 0.05f, "Spotify's: fades with no lyrics' player");
+        sg_player.state.sleepTimer = nil;
+        runFor(0.4);
+        CHECK(sg_gain == 1, "Spotify's: canceled with no lyrics' player, full volume");
+        sg_hideKaraokePlayer = NO;
 
         // Transient nil state must not silently cancel an armed End of Chapter timer.
         sg_player.state = state(ep4, @[], @[], NO);

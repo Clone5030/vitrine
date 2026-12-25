@@ -7,6 +7,12 @@
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #cond); exit(1); } } while (0)
 
+static NSUInteger asked;
+static BOOL anyOn(void) {
+    asked++;
+    return SGHidden(@"spotifyglass.test.flag") || SGHidden(@"spotifyglass.test.other");
+}
+
 int main(void) {
     @autoreleasepool {
         NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
@@ -72,6 +78,24 @@ int main(void) {
         CHECK(SGInt(choice, 7) == 4);
         [store setObject:@{@"a": @4} forKey:counter];
         CHECK(posts == 6 && SGInt(choice, 7) == 5);
+
+        // An answer over several switches is worked out once, and again after any change: through the accessors, straight
+        // to the store or from another thread. A tagged write leaves it.
+        NSString *other = @"spotifyglass.test.other";
+        [store removeObjectForKey:flag];
+        SGPrefsAnswer any = {0};
+        CHECK(!SGPrefsAnswered(&any, anyOn) && !SGPrefsAnswered(&any, anyOn) && asked == 1);
+        SGSetEnabled(other, YES);
+        CHECK(SGPrefsAnswered(&any, anyOn) && SGPrefsAnswered(&any, anyOn) && asked == 2);
+        [store setBool:NO forKey:other];
+        CHECK(!SGPrefsAnswered(&any, anyOn) && asked == 3);
+        elsewhere(^{ [store setBool:YES forKey:flag]; });
+        CHECK(SGPrefsAnswered(&any, anyOn) && asked == 4);
+        SGPrefsWriteUnmemoized(^{ [store setObject:@{@"a": @5} forKey:counter]; });
+        CHECK(SGPrefsAnswered(&any, anyOn) && asked == 4);
+        [store removeObjectForKey:flag];
+        [store removeObjectForKey:other];
+        CHECK(!SGPrefsAnswered(&any, anyOn));
 
         // SGString answers as -stringForKey: does, through the memo.
         NSString *text = @"spotifyglass.test.text";

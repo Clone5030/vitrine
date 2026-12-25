@@ -7,6 +7,7 @@
 // page (NowPlaying_ScrollAPI) and whose subtree names the card. Player rows are the UIStackView of each NowPlaying_ModesImpl unit: playback controls
 // hold shuffle, previous, play, next, repeat; the footer holds connect, a hidden button, share
 // and the queue; track info ends with the add-to button.
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Shared/AdBlock/AdBlock.h"
 #import "NowPlaying.h"
@@ -35,6 +36,10 @@ static BOOL anyCardSwitch(void) {
         if (SGHidden(cards[i].key)) return YES;
     }
     return NO;
+}
+
+static BOOL anySwitch(void) {
+    return SGHidden(SGKeyHideAds) || anyCardSwitch();
 }
 
 // Whether the cell is one of the player's cards: its own first subview or its content view's names the page.
@@ -67,8 +72,9 @@ static BOOL holdsAd(UIView *cell) {
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
     // Only the player's cards are looked into: they name the page, which every other list's cells do not.
+    static SGPrefsAnswer any;
+    if (!SGPrefsAnswered(&any, anySwitch) || !onPlayer(cell)) return nil;
     BOOL hideAds = SGHidden(SGKeyHideAds), anyCard = anyCardSwitch();
-    if (!(hideAds || anyCard) || !onPlayer(cell)) return nil;
     // A cell inside another card's list: the outer card decides.
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return nil;
@@ -93,63 +99,95 @@ static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
 
 #pragma mark - player buttons, lyrics under the artwork
 
-static BOOL vanish(UIView *view) {
-    if (!view || view.alpha == 0) return NO;
-    view.alpha = 0;
-    view.userInteractionEnabled = NO;
+// Opening the player again lays nothing out where its size is the same (seen on iPhones on 9.1.90, not on the Duo), so
+// each unit goes over its buttons as it appears too, or a switch turned while Spotify runs waits for the next launch.
+static BOOL sg_vanished;   // a button went, so one may have to come back
+
+// Whether that changed the button. Only one that went here comes back.
+static BOOL vanish(UIView *view, BOOL gone) {
+    static char kGoneKey;
+    if (!view || (gone ? view.alpha == 0 : !objc_getAssociatedObject(view, &kGoneKey))) return NO;
+    view.alpha = gone ? 0 : 1;
+    view.userInteractionEnabled = !gone;
+    objc_setAssociatedObject(view, &kGoneKey, gone ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (gone) sg_vanished = YES;
     return YES;
 }
 
-// Re-layout once something went invisible, so the glass panes of Player.x follow.
+// Re-layout once a button went or came back, so the glass panes of Player.x follow.
 static void finish(UIViewController *unit, BOOL changed) {
     if (changed) [unit.viewIfLoaded setNeedsLayout];
+}
+
+static void placeControls(UIViewController *unit) {
+    BOOL hideShuffle = SGHidden(SGHideShuffle), hideRepeat = SGHidden(SGHideRepeat);
+    if (!sg_vanished && !hideShuffle && !hideRepeat) return;
+    NSArray<UIView *> *items = SGRowIn(unit.viewIfLoaded).arrangedSubviews;
+    if (items.count != 5 || !SGHasClass(items[2], @"PlayButton")) return;
+    BOOL changed = vanish(items[0], hideShuffle);
+    changed |= vanish(items[4], hideRepeat);
+    finish(unit, changed);
+}
+
+static void placeFooter(UIViewController *unit) {
+    BOOL hideConnect = SGHidden(SGHideConnect), hideQueue = SGHidden(SGHideQueue), hideShare = SGHidden(SGHideShare);
+    if (!sg_vanished && !hideConnect && !hideQueue && !hideShare) return;
+    UIStackView *row = SGRowIn(unit.viewIfLoaded);
+    [row layoutIfNeeded];   // the unit lays out before its row does, whose buttons have no width until then
+    BOOL changed = NO;
+    for (UIView *item in row.arrangedSubviews) {
+        if (item.hidden || item.bounds.size.width < 20) continue;
+        if (SGHasClass(item, @"Connect")) {
+            changed |= vanish(item, hideConnect);
+        } else if (SGHasClass(item, @"QueueButton")) {
+            changed |= vanish(item, hideQueue);
+        } else if (item.bounds.size.width <= 48 && SGHasClass(item, @"EncoreButton")) {
+            changed |= vanish(item, hideShare);
+        }
+    }
+    finish(unit, changed);
+}
+
+static void placeInformation(UIViewController *unit) {
+    BOOL hideAddTo = SGHidden(SGHideAddTo);
+    if (!sg_vanished && !hideAddTo) return;
+    BOOL changed = NO;
+    for (UIView *item in SGRowIn(unit.viewIfLoaded).arrangedSubviews) {
+        if (SGHasClass(item, @"AddToButton")) changed |= vanish(item, hideAddTo);
+    }
+    finish(unit, changed);
 }
 
 %hook _TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    BOOL hideShuffle = SGHidden(SGHideShuffle), hideRepeat = SGHidden(SGHideRepeat);
-    if (!hideShuffle && !hideRepeat) return;
-    NSArray<UIView *> *items = SGRowIn(((UIViewController *)self).viewIfLoaded).arrangedSubviews;
-    if (items.count != 5 || !SGHasClass(items[2], @"PlayButton")) return;
-    BOOL changed = NO;
-    if (hideShuffle) changed |= vanish(items[0]);
-    if (hideRepeat) changed |= vanish(items[4]);
-    finish((UIViewController *)self, changed);
+    placeControls((UIViewController *)self);
+}
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    placeControls((UIViewController *)self);
 }
 %end
 
 %hook _TtC20NowPlaying_ModesImpl18FooterElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    BOOL hideConnect = SGHidden(SGHideConnect), hideQueue = SGHidden(SGHideQueue), hideShare = SGHidden(SGHideShare);
-    if (!hideConnect && !hideQueue && !hideShare) return;
-    UIStackView *row = SGRowIn(((UIViewController *)self).viewIfLoaded);
-    [row layoutIfNeeded];   // the unit lays out before its row does, whose buttons have no width until then
-    BOOL changed = NO;
-    for (UIView *item in row.arrangedSubviews) {
-        if (item.hidden || item.bounds.size.width < 20) continue;
-        if (SGHasClass(item, @"Connect")) {
-            if (hideConnect) changed |= vanish(item);
-        } else if (SGHasClass(item, @"QueueButton")) {
-            if (hideQueue) changed |= vanish(item);
-        } else if (item.bounds.size.width <= 48 && SGHasClass(item, @"EncoreButton")) {
-            if (hideShare) changed |= vanish(item);
-        }
-    }
-    finish((UIViewController *)self, changed);
+    placeFooter((UIViewController *)self);
+}
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    placeFooter((UIViewController *)self);
 }
 %end
 
 %hook _TtC20NowPlaying_ModesImpl23InformationElementsUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    if (!SGHidden(SGHideAddTo)) return;
-    BOOL changed = NO;
-    for (UIView *item in SGRowIn(((UIViewController *)self).viewIfLoaded).arrangedSubviews) {
-        if (SGHasClass(item, @"AddToButton")) changed |= vanish(item);
-    }
-    finish((UIViewController *)self, changed);
+    placeInformation((UIViewController *)self);
+}
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    placeInformation((UIViewController *)self);
 }
 %end
 

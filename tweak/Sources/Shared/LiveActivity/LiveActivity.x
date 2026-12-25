@@ -182,6 +182,17 @@ static NSArray<SPTPlayerTrack *> *upNext(SPTPlayerState *state, NSUInteger limit
     return tracks;
 }
 
+// The lyrics' player, or the mod's own while nothing reads the lyrics (the %ctor of Shared/Lyrics/KaraokeSource.x).
+static id<SPTPlayer> songPlayer(void) {
+    return SGKaraokePlayer() ?: SGPlayer();
+}
+
+// SGKaraokePositionMs of that player, -1 without a state.
+static NSInteger songMs(void) {
+    SPTPlayerState *state = songPlayer().state;
+    return state ? (NSInteger)((state.isPaused ? state.positionAsOfTimestamp : state.position) * 1000) : -1;
+}
+
 // 0 off, 1 the playlist or album, 2 the track.
 static NSInteger repeatModeOf(SPTPlayerOptions *options) {
     return options.repeatingTrack ? 2 : options.repeatingContext ? 1 : 0;
@@ -337,7 +348,7 @@ static NSString *queueMark(SPTPlayerState *state) {
 static BOOL awaitingCover(void) {
     static NSString *track;
     static CFAbsoluteTime since;
-    NSString *playing = artKey([(id<SPTPlayer>)SGKaraokePlayer() state]);
+    NSString *playing = artKey(songPlayer().state);
     if (playing == sg_artTrack || [playing isEqualToString:sg_artTrack]) return NO;
     if (!(playing == track || [playing isEqualToString:track])) {
         track = playing;
@@ -362,7 +373,7 @@ static void arm(NSInteger changeMs) API_AVAILABLE(ios(17.0)) {
     NSTimeInterval line = changeMs > 0 ? (changeMs + 1) / 1000.0 / speed : -1;
     BOOL exact = line > 0 && line < wait;
     if (exact) wait = line;
-    sg_armedMs = SGKaraokePositionMs();
+    sg_armedMs = songMs();
     sg_armedSpeed = speed;
     sg_armedAt = CFAbsoluteTimeGetCurrent();
     sg_armedQueue = queueMark(state);
@@ -392,7 +403,7 @@ static void endWhenEmpty(void) API_AVAILABLE(ios(17.0)) {
 // Answers the song ms until the lyrics' line can next change, -1 for none.
 static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     NSInteger changeMs = -1;
-    id<SPTPlayer> player = SGKaraokePlayer();
+    id<SPTPlayer> player = songPlayer();
     SPTPlayerState *state = SGPlayerVoiceShown(player.state);
     SPTPlayerTrack *track = state.track;
     // Not without a state, or with a track whose title is still to come: neither says that nothing plays.
@@ -428,7 +439,7 @@ static NSInteger update(void) API_AVAILABLE(ios(17.0)) {
     BOOL progressBar = SGEnabled(SGKeyLiveActivityProgressBar);
     // The bar runs by itself from where the track started; paused, it holds at the share played.
     double duration = [state respondsToSelector:@selector(duration)] ? state.duration : 0;
-    NSInteger position = SGKaraokePositionMs();
+    NSInteger position = songMs();
     NSDate *trackStart = nil, *trackEnd = nil;
     NSNumber *pausedAt = nil;
     static NSDate *sentStart;
@@ -523,7 +534,7 @@ static void tickSoon(void) API_AVAILABLE(ios(17.0)) {
 // A tap on a track up next: skips ahead to it, found again by its URI in case the queue moved since
 // the card was drawn. NO while nothing is up next, as at a launch in the background.
 static BOOL playQueued(NSString *uri) {
-    id<SPTPlayer> player = SGKaraokePlayer();
+    id<SPTPlayer> player = songPlayer();
     SPTPlayerTrack *target = nil;
     NSArray<SPTPlayerTrack *> *tracks = upNext(player.state, NSUIntegerMax);
     if (!tracks.count) return NO;
@@ -541,7 +552,7 @@ static BOOL playQueued(NSString *uri) {
 
 // A tap in the control menu, one of SGLiveActivityActionIntent's actions.
 static void runAction(NSString *action) {
-    id<SPTPlayer> player = SGKaraokePlayer();
+    id<SPTPlayer> player = songPlayer();
     SPTPlayerState *state = player.state ?: SGPlayerState();
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@":"];
     NSString *name = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
@@ -587,7 +598,7 @@ static void runAction(NSString *action) {
         else if ([value isEqualToString:@"chapter"]) {
             NSString *trackURI = SGURIString(state.track.URI);
             BOOL isEpisode = [trackURI hasPrefix:@"spotify:episode:"];
-            if (SGPodcastChapterAt(state, SGKaraokePositionMs()) || (isEpisode && !SGPodcastChaptersForURI(trackURI) && !SGPodcastChaptersFailedForURI(trackURI))) {
+            if (SGPodcastChapterAt(state, songMs()) || (isEpisode && !SGPodcastChaptersForURI(trackURI) && !SGPodcastChaptersFailedForURI(trackURI))) {
                 SGSetSleepTimer(SGSleepTimerEndOfChapter, 0);
             } else {
                 SGSetSleepTimer(SGSleepTimerEndOfTrack, 0);
@@ -604,7 +615,7 @@ static void runAction(NSString *action) {
 
 // What a shortcut set the sleep timer to, for Siri to say.
 static NSString *sleepTimerText(void) {
-    SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state] ?: SGPlayerState();
+    SPTPlayerState *state = songPlayer().state ?: SGPlayerState();
     BOOL isEpisode = [SGURIString(state.track.URI) hasPrefix:@"spotify:episode:"];
     BOOL isPodcast = isEpisode || [SGURIString(state.contextURI) hasPrefix:@"spotify:show:"];
     switch (SGSleepTimerCurrentMode()) {
@@ -623,7 +634,7 @@ static NSString *sleepTimerText(void) {
 // with "said" or "failed"; left unanswered while the player has no track, which a launch in the background
 // takes a moment to load, and the intent asks again.
 static void runShortcut(NSString *action, NSMutableDictionary *reply) API_AVAILABLE(ios(17.0)) {
-    id<SPTPlayer> player = SGKaraokePlayer();
+    id<SPTPlayer> player = songPlayer();
     NSString *title = player.state.track.trackTitle;
     if ([action hasPrefix:@"dj:"]) {
         SGVitrineDJShortcut([action substringFromIndex:3], reply);
@@ -742,7 +753,7 @@ void SGSetLiveActivityEnabled(BOOL on) {
             [center addObserverForName:@"SGLiveActivityAction" object:nil queue:nil usingBlock:^(NSNotification *note) {
                 NSMutableDictionary *reply = replyIn(note);
                 NSString *action = note.object;
-                if (!reply || (![action hasPrefix:@"tab:"] && ![(id<SPTPlayer>)SGKaraokePlayer() state].track)) return;
+                if (!reply || (![action hasPrefix:@"tab:"] && !songPlayer().state.track)) return;
                 runAction(action);
                 tick();
                 reply[@"said"] = @"";

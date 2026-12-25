@@ -75,7 +75,7 @@ SPTPlayerState *SGPlayerState(void) { return (SPTPlayerState *)sg_state; }
 - (id)setRepeatingTrack:(BOOL)on { [sg_calls addObject:[NSString stringWithFormat:@"repeat track %d", on]]; return nil; }
 @end
 static FakePlayer *sg_player;
-id SGKaraokePlayer(void) { return sg_player; }
+id SGPlayer(void) { return sg_player; }
 
 // The class HeadGestures.x hooks, with the selectors Spotify's has.
 @interface SPTCollectionPlatformImplementation : NSObject

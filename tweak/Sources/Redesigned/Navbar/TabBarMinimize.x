@@ -164,6 +164,11 @@ static void attachPanWatcher(UIScrollView *scrollView) {
     CGFloat before = self.contentOffset.y;
     %orig;
     if (sg_answering) return;
+    // Off, only a phone on its side minimizes the bar. The count starts afresh once a scroll matters again.
+    if (!SGEnabled(SGRKeyNavbarMinimize) && !SGRTabBarMinimized() && !SGRSideways(self.window)) {
+        if (self == sg_page) sg_page = nil;
+        return;
+    }
     if (!SGRLegacyTabBarOn() && SGHidden(SGRKeyNavbarScrollSquish) && !SGRReduceMotion() && SGRTabBarIsTransitioning()) return;
     scrolled(self, before);
 }

@@ -54,7 +54,8 @@ static BOOL anyButtonSwitch(void) {
 %hook UIStackView
 - (void)layoutSubviews {
     %orig;
-    if (!anyButtonSwitch()) return;
+    static SGPrefsAnswer anySwitch;
+    if (!SGPrefsAnswered(&anySwitch, anyButtonSwitch)) return;
     BOOL any = NO;
     for (UIView *action in self.subviews) {
         if ((any = buttonHidden(action))) break;
@@ -185,7 +186,8 @@ static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString 
 }
 
 static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
-    if (!path || !anySectionSwitch()) return NO;
+    static SGPrefsAnswer any;
+    if (!path || !SGPrefsAnswered(&any, anySectionSwitch)) return NO;
     UICollectionView *list = nil;
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides

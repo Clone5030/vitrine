@@ -1,5 +1,6 @@
 #import "SGPrefs.h"
 #import <os/lock.h>
+#import <stdatomic.h>
 #import "SGUIMode.h"
 
 // Hooks read switches on every layout and frame, and a defaults read takes CFPreferences' lock: each key's
@@ -7,7 +8,7 @@
 // change, so a write still applies to the next read.
 static os_unfair_lock memoLock = OS_UNFAIR_LOCK_INIT;
 static NSMutableDictionary<NSString *, id> *memo;
-static NSUInteger memoGeneration;
+static _Atomic NSUInteger memoGeneration = 1;   // written under the lock; 0 is an SGPrefsAnswer never asked
 // Set on the thread inside SGPrefsWriteUnmemoized, whose write changes nothing the memo holds.
 static _Thread_local BOOL writingUnmemoized;
 
@@ -51,6 +52,16 @@ void SGPrefsWriteUnmemoized(void (^write)(void)) {
     writingUnmemoized = YES;
     write();
     writingUnmemoized = was;
+}
+
+BOOL SGPrefsAnswered(SGPrefsAnswer *kept, BOOL (*ask)(void)) {
+    // Read before asking, so a write from another thread meanwhile has the next call ask again.
+    NSUInteger generation = memoGeneration;
+    if (kept->generation != generation) {
+        kept->yes = ask();
+        kept->generation = generation;
+    }
+    return kept->yes;
 }
 
 BOOL SGFlag(NSString *key, BOOL fallback) {

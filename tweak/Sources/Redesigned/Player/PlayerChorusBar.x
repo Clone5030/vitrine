@@ -118,7 +118,11 @@ static CGRect drawnTrack(UISlider *slider, CGRect track) {
     return CGRectNull;
 }
 
+static NSHashTable<UISlider *> *sg_bars;
+
+// Only for a song with choruses: the marks take themselves off as the last ones go.
 static void placeMarks(UISlider *slider) {
+    if (!SGRChorusShares()) return;
     CGRect bounds = slider.bounds, track = [slider trackRectForBounds:bounds], drawn = drawnTrack(slider, track);
     if (CGRectIsNull(drawn)) return;
     SGRChorusMarks *marks = objc_getAssociatedObject(slider, &kMarksKey);
@@ -139,6 +143,13 @@ static void placeMarks(UISlider *slider) {
     %orig;
     placeMarks((UISlider *)self);
 }
+
+- (void)didMoveToWindow {
+    %orig;
+    if (!((UIView *)self).window) return;
+    [sg_bars addObject:(UISlider *)self];
+    placeMarks((UISlider *)self);   // it may have laid out before it was on screen, and lays out no more while paused
+}
 %end
 
 %ctor {
@@ -147,8 +158,11 @@ static void placeMarks(UISlider *slider) {
     Class dj = SGRDJClass(@"DJMDurationElementsUnit");
     if (dj) { %init(SGRChorusDJHooks, SGRChorusDJUnit = dj); }
     sg_units = [NSHashTable weakObjectsHashTable];
+    sg_bars = [NSHashTable weakObjectsHashTable];
     [NSNotificationCenter.defaultCenter addObserverForName:SGRChorusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         for (UIView *unit in sg_units.allObjects) placeIn(unit);
+        // A paused song's bar lays nothing out by itself.
+        for (UISlider *bar in sg_bars.allObjects) placeMarks(bar);
     }];
     SGRChorusStart();
 }

@@ -316,6 +316,10 @@ static BOOL anySectionSwitch(void) {
     return NO;
 }
 
+static BOOL anyRowSwitch(void) {
+    return SGHidden(SGHideArtistLikedSongs) || anySectionSwitch();
+}
+
 static NSNumber *cellKey(NSInteger section, NSInteger item) {
     return @(((uint64_t)(uint32_t)section << 32) | (uint32_t)item);
 }
@@ -363,8 +367,9 @@ static NSString *sectionOf(NSIndexPath *path, NSDictionary<NSNumber *, NSString 
 }
 
 static BOOL collapsed(UICollectionViewCell *cell, NSIndexPath *path) {
+    static SGPrefsAnswer any;
+    if (!SGPrefsAnswered(&any, anyRowSwitch)) return NO;
     BOOL hideLiked = SGHidden(SGHideArtistLikedSongs), anySection = anySectionSwitch();
-    if (!hideLiked && !anySection) return NO;
     UICollectionView *list = nil;
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return NO;   // a card inside a carousel: its row decides

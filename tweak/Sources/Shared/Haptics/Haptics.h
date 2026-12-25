@@ -7,6 +7,7 @@
 //     MusicHaptics.x       Spotify's audio output listened to, and Core Haptics played along with it
 //     SGMusicAnalyzer.m    the listening: taps and a rumble out of the samples
 //     SystemMusicHaptics.x iOS's own Music Haptics given the song's Apple Music id or ISRC (In the Background)
+//     SpotifyISRC.m        a track's ISRC asked of Spotify, one request for all who want it
 //     SGHapticTrack.m      the pure steps behind it: Spotify's extended metadata asked and read, Apple's songs matched
 //     HapticsSettings.m    the Vibrations page: its cards, each one's strength, what Music Haptics follows, its two
 //                          switches, and the move to them from the one choice of before
@@ -133,8 +134,9 @@ BOOL SGSystemMusicHapticsOn(void);
 void SGSetSystemMusicHapticsOn(BOOL on);
 extern NSNotificationName const SGSystemMusicHapticsChangedNotification;
 
-// A Spotify track URI's ISRC from Spotify's own metadata (SystemMusicHaptics.x), nil for none, on the main queue.
-// Kept for the last 100 tracks; `tries` asks again 4 s apart when Spotify does not answer.
+// A Spotify track URI's ISRC from Spotify's own metadata (SpotifyISRC.m), nil for none, on the main queue.
+// Kept for the last 100 tracks; `tries` asks again 4 s apart when Spotify does not answer. Everyone who asks
+// while a request for the track is out shares its answer.
 void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc));
 // The ISRC when it is one of those kept, with nothing asked; nil when it is not, or has none.
 NSString *SGKnownISRC(NSString *uri);

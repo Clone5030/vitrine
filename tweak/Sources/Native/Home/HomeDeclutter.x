@@ -46,7 +46,8 @@ static NSString *switchedSectionIn(UIView *cell) {
 }
 
 static NSString *hiddenKeyFor(UICollectionViewCell *cell) {
-    if (!anySectionSwitch() || !onHome(cell)) return nil;
+    static SGPrefsAnswer any;
+    if (!SGPrefsAnswered(&any, anySectionSwitch) || !onHome(cell)) return nil;
     // A cell inside another section's list: the outer section decides.
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:cell.class]) return nil;

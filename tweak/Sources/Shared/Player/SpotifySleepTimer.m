@@ -20,7 +20,6 @@
 #import "Core/SGFlagForce.h"
 #import "Core/SGLog.h"
 #import "Headers/SPTPlayer.h"
-#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/EpisodeStep.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SleepTimer.h"
@@ -154,8 +153,7 @@ static void watch(SPTPlayerState *state) {
 
 static void check(void) {
     SGSleepTimerCheckIn(sg_check, kCheckEvery);   // unless the fade is found to be far off
-    SPTPlayerState *state = [(id<SPTPlayer>)SGKaraokePlayer() state];
-    if (!state) return;   // the player not reached yet: keep checking until it is
+    SPTPlayerState *state = SGPlayerState();   // reported before any check runs (watch)
     NSDate *at;
     SGSpotifyTimer timer = timerIn(state, &at);
 

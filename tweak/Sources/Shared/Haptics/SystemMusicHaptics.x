@@ -3,7 +3,7 @@
 // MusicHapticsSupported (plist/liquid-glass.plist) and names the recording in its now playing info. Spotify
 // names none, so the mod adds one to Spotify's info (Shared/Player/NowPlayingExtras.h), exactly one:
 //
-//   1. The track's ISRC, from Spotify's own metadata (SGHapticTrack.h), asked with the headers of Spotify's
+//   1. The track's ISRC, from Spotify's own metadata (SpotifyISRC.m), asked with the headers of Spotify's
 //      own spclient requests. No search by name: a live take or a remaster has a name of the same song.
 //   2. Apple Music's song for that ISRC, asked of its catalog by ISRC and taken only when it is the same
 //      length within 2 s and has a haptic track. Its catalog id goes under MediaPlayer's iTunes Store
@@ -41,62 +41,15 @@
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/Player/NowPlayingExtras.h"
 #import "Shared/Player/PlayerState.h"
-#import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Haptics.h"
 #import "SGHapticTrack.h"
 
-// A request that got no answer is sent this many times in all, this far apart.
+// A request to Spotify that got no answer is sent this many times in all.
 static const NSUInteger kSpotifyTries = 3;
-static const NSTimeInterval kSpotifyRetryAfter = 4;
-static const NSUInteger kKeptISRCs = 100;
 // How long a track may stay Checking, and how long Ready waits for iOS to report the song playing, before the
 // mod's own plays again.
 static const NSTimeInterval kCheckingFor = 10;
 static const NSTimeInterval kReadyGrace = 3;
-
-#pragma mark - Spotify's ISRC
-
-// By track URI; NSNull for a track Spotify answered for with no ISRC.
-static NSCache<NSString *, id> *sg_isrcs;
-
-// `done` gets the ISRC, or nil, on the main queue. The headers are read again for every try: a refused one
-// may have expired, and Spotify's next request of its own brings a fresh one. They are never logged.
-static void askSpotify(NSString *uri, NSUInteger triesLeft, void (^done)(NSString *isrc)) {
-    SGSpotifyMetadata(SGMetadataRequest(@[uri], @[@(SGMetadataTrack)]), ^(NSData *data, NSInteger status, NSError *error) {
-        BOOL answered = NO;
-        NSString *isrc = status == 200 ? SGHapticISRCInReply(data, uri, &answered) : nil;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (answered) {
-                [sg_isrcs setObject:isrc ?: (id)NSNull.null forKey:uri];
-                done(isrc);
-                return;
-            }
-            SGLog(@"isrc: Spotify's metadata for %@ not answered (%ld, %@), %lu tries left", uri, (long)status,
-                  SGErrorCode(error), (unsigned long)triesLeft - 1);
-            if (triesLeft <= 1) {
-                done(nil);
-                return;
-            }
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSpotifyRetryAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                askSpotify(uri, triesLeft - 1, done);
-            });
-        });
-    });
-}
-
-void SGSpotifyISRC(NSString *uri, NSUInteger tries, void (^done)(NSString *isrc)) {
-    id kept = [sg_isrcs objectForKey:uri];
-    if (kept) {
-        done(kept == NSNull.null ? nil : kept);
-        return;
-    }
-    askSpotify(uri, MAX(tries, 1), done);
-}
-
-NSString *SGKnownISRC(NSString *uri) {
-    id kept = [sg_isrcs objectForKey:uri];
-    return kept == NSNull.null ? nil : kept;
-}
 
 #pragma mark - iOS
 
@@ -327,8 +280,6 @@ static BOOL startWatching(void) {
 %ctor {
     // MusicHaptics.x's constructor moves it too, but may run after this one.
     SGMigrateMusicHaptics();
-    sg_isrcs = [NSCache new];
-    sg_isrcs.countLimit = kKeptISRCs;
     if (@available(iOS 18.0, *)) {
         // Only In the Background's own flip: Music Haptics' would take iOS's identifier off for nothing.
         __block BOOL background = SGMusicHapticsInBackground();

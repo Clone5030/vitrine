@@ -33,6 +33,14 @@ void SGPrefsChanged(void);
 // passed over, as is any SGPrefsChanged() made inside. Nothing in `write` may change a key the accessors read.
 void SGPrefsWriteUnmemoized(void (^write)(void));
 
+// A yes or no that `ask` works out from several of the switches above ("is any of this page's on"), kept in `kept` until
+// the defaults change: for a hook that runs on every cell or layout of the app. `kept` starts zeroed. Main thread only.
+typedef struct {
+    NSUInteger generation;
+    BOOL yes;
+} SGPrefsAnswer;
+BOOL SGPrefsAnswered(SGPrefsAnswer *kept, BOOL (*ask)(void));
+
 // A list of things that each have settings of their own (a song, an audio output), oldest first under `key`: an entry is
 // a dictionary with the thing's name in it as "id". Keeping one again makes it the newest, past `limit` the oldest goes,
 // and nil forgets it. The accessors above never read such a key.

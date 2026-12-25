@@ -158,6 +158,10 @@ static NSHashTable<UIView *> *s_trackedSliders = nil;
     [self updateSlider:slider animateHeightChange:NO];
 }
 
++ (void)sliderLaidOut:(UIView *)slider {
+    if (SGFlag(SGKeySponsorBlockEnabled, NO)) [self updateSlider:slider animateHeightChange:NO];
+}
+
 + (void)refreshAll {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{

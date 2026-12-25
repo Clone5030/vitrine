@@ -6,7 +6,6 @@
 // where ⌘← and ⌘→ move the cursor to the start and the end of the line.
 #import "Core/SGCore.h"
 #import "Headers/SPTPlayer.h"
-#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
 
 static BOOL typing(UIViewController *root) {
@@ -25,15 +24,15 @@ static BOOL typing(UIViewController *root) {
 
 - (BOOL)canPerformAction:(SEL)action withSender:(id)sender {
     if (action == @selector(sg_playPause) || action == @selector(sg_next) || action == @selector(sg_previous)) {
-        return !typing((UIViewController *)self) && SGKaraokePlayer() != nil;
+        return !typing((UIViewController *)self) && SGPlayer() != nil;
     }
     return %orig;
 }
 
 %new
 - (void)sg_playPause {
-    id<SPTPlayer> player = SGKaraokePlayer();
-    SPTPlayerState *state = [player respondsToSelector:@selector(state)] ? player.state : nil;
+    id<SPTPlayer> player = SGPlayer();
+    SPTPlayerState *state = SGPlayerState();
     if (!state) return;
     if (state.isPaused) [player resume:nil];
     else [player pause:nil];
@@ -41,12 +40,12 @@ static BOOL typing(UIViewController *root) {
 
 %new
 - (void)sg_next {
-    [SGKaraokePlayer() skipToNextTrackWithOptions:nil];
+    [(id<SPTPlayer>)SGPlayer() skipToNextTrackWithOptions:nil];
 }
 
 %new
 - (void)sg_previous {
-    [SGKaraokePlayer() skipToPreviousTrackWithOptions:nil];
+    [(id<SPTPlayer>)SGPlayer() skipToPreviousTrackWithOptions:nil];
 }
 
 %end

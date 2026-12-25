@@ -17,6 +17,7 @@
 // PlayerScrub.x hands the slider to SponsorBlock's segment bar, which is not under test here.
 @implementation SGSponsorBlockOverlay
 + (void)attachToSlider:(UIView *)slider {}
++ (void)sliderLaidOut:(UIView *)slider {}
 + (void)refreshAll {}
 @end
 
@@ -197,7 +198,16 @@ static NSString *footerWith(UIWindow *window, NSString *key) {
     }
     [window addSubview:unit.view];
     [unit.view layoutIfNeeded];
-    NSString *seen = [NSString stringWithFormat:@"%.0f %.0f %.0f", items[0].alpha, items[2].alpha, items[3].alpha];
+    NSString *(^alphas)(void) = ^{ return [NSString stringWithFormat:@"%.0f %.0f %.0f", items[0].alpha, items[2].alpha, items[3].alpha]; };
+    NSString *seen = alphas();
+    // Turned while Spotify runs: opening the player again lays nothing out.
+    [NSUserDefaults.standardUserDefaults setBool:NO forKey:key];
+    [unit viewWillAppear:NO];
+    NSString *back = alphas();
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:key];
+    [unit viewWillAppear:NO];
+    check([key stringByAppendingString:@" turned off and on, at the next opening"], [back isEqualToString:@"1 1 1"] && [alphas() isEqualToString:seen],
+          [NSString stringWithFormat:@"%@, then %@", back, alphas()]);
     [unit.view removeFromSuperview];
     [NSUserDefaults.standardUserDefaults setBool:NO forKey:key];
     return seen;

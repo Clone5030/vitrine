@@ -39,7 +39,7 @@ static void scrubEnded(void) {
 %hook _TtCO17NowPlaying_ECMKit11ProgressBar6Slider
 - (void)layoutSubviews {
     %orig;
-    [SGSponsorBlockOverlay attachToSlider:(UIView *)self];
+    [SGSponsorBlockOverlay sliderLaidOut:(UIView *)self];
 }
 
 - (void)setHighlighted:(BOOL)highlighted {

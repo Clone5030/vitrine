@@ -74,6 +74,7 @@ void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer) {
     if (!sg_observers) sg_observers = [NSMutableArray array];
     [sg_observers addObject:observer];
 }
+id SGPlayer(void) { return nil; }
 SPTPlayerState *SGPlayerState(void) { return sg_state; }
 NSString *SGURIString(id uri) { return uri; }
 

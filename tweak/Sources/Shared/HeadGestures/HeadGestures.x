@@ -4,7 +4,7 @@
 // (Karaoke's stage), and keeps running for them with the switch off; the detector is fed only while
 // the gestures want it.
 //
-// The actions are the player's own commands (Headers/SPTPlayer.h) on SGKaraokePlayer, the ones the Live
+// The actions are the player's own commands (Headers/SPTPlayer.h) on SGPlayer(), the ones the Live
 // Activity's control menu sends: seekTo:, pause: and resume:, skipToNextTrackWithOptions: and
 // skipToPreviousTrackWithOptions:, setShufflingContext:, and setRepeatingContext: with setRepeatingTrack:.
 // Like adds the playing track to the collection, which for a track is Liked Songs, through
@@ -29,7 +29,6 @@
 #import <CoreMotion/CoreMotion.h>
 #import <os/lock.h>
 #import "Core/SGCore.h"
-#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerState.h"
 #import "HeadGestures.h"
 
@@ -204,9 +203,9 @@ BOOL SGLikePlayingTrack(void) {
 // Whether it was sent: the player answers later, if at all.
 static BOOL perform(SGHeadAction action) {
     if (action == SGHeadActionLike) return SGLikePlayingTrack();
-    id<SPTPlayer> player = SGKaraokePlayer();
-    SPTPlayerState *state = [player respondsToSelector:@selector(state)] ? player.state : nil;
-    if (!state) {
+    id<SPTPlayer> player = SGPlayer();
+    SPTPlayerState *state = SGPlayerState();
+    if (!player || !state) {
         SGLog(@"head gestures: no player for action %ld", (long)action);
         return NO;
     }
