@@ -89,6 +89,8 @@ BOOL SGRCreditRepeatsAlbum(NSString *albumArtist, NSString *rowArtist, NSString 
 BOOL SGRAlbumIsLocalFiles(UIView *page);
 // Whether the page is a podcast's, with its episodes.
 BOOL SGRAlbumIsShow(UIView *page);
+// Whether the page is one episode's, YES also while its URI is not known.
+BOOL SGRAlbumMayBeEpisode(UIView *page);
 // ShowPage.x. The podcast page's tabs as a segmented control over Spotify's, and its trailer's card in the page's color.
 void SGRShowDressPage(UIView *page);
 // ShowPage.x. Lays an episode's row out the redesign's way; NO for any other row.

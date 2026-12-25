@@ -427,14 +427,15 @@ void SGRLiftGrays(UIView *view) {
     });
 }
 
-void SGRTintPlayingRow(UIView *row, UIColor *field) {
+// The views of the row one by one, each with what is under it: the row itself, or its title and its play indicator.
+static void tintPlaying(NSArray<UIView *> *views, UIColor *field) {
     // Spotify draws the title in the accent the app launched with, which another pick changes only at the next launch.
     CGFloat ar = 0x1E / 255.0, ag = 0xD7 / 255.0, ab = 0x60 / 255.0;
     SGRAccentSwap(&ar, &ag, &ab);
     UIColor *bright = SGRBrightTint(field), *base = bright ?: [UIColor colorWithRed:ar green:ag blue:ab alpha:1];
     UIColor *next = readableOn(field, base);
     UIColor *tint = bright || next != base ? next : nil;   // nil: the accent as Spotify draws it
-    SGForEachView(row, ^(UIView *v) {
+    void (^dress)(UIView *) = ^(UIView *v) {
         if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.PlayIndicator"]) {
             tintIndicator(v, tint);
             return;
@@ -450,5 +451,15 @@ void SGRTintPlayingRow(UIView *row, UIColor *field) {
         if (!own && !(tint && [label.textColor getRed:&c[0] green:&c[1] blue:&c[2] alpha:&c[3]] && nearRGB(c, ar, ag, ab))) return;
         if (![label.textColor isEqual:next]) label.textColor = next;
         objc_setAssociatedObject(label, &kGivenKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    });
+    };
+    for (UIView *view in views) SGForEachView(view, dress);
+}
+
+void SGRTintPlayingRow(UIView *row, UIColor *field) {
+    if (row) tintPlaying(@[row], field);
+}
+
+void SGRTintPlayingSong(UIView *row, UIView *title, UIView *indicator, UIColor *field) {
+    if (title && indicator) tintPlaying(@[title, indicator], field);
+    else SGRTintPlayingRow(row, field);
 }

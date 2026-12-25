@@ -534,6 +534,8 @@ static void clearPaint(UIView *view, UIView *cell, CGFloat wide) {
             fadeRowsAbove(view);
         }
     }
+    // What is narrower holds no paint as wide as the cell. One with no width has not been laid out yet.
+    if (view != cell && !full && view.bounds.size.width > 0) return;
     for (UIView *sub in view.subviews) clearPaint(sub, cell, wide);
 }
 

@@ -92,7 +92,7 @@ void SGRShowDressPage(UIView *page) {}
 BOOL SGRShowDressRow(UICollectionViewCell *cell, UIView *row) { return NO; }
 
 // What Apple Music says about the album (build.sh sends AlbumNote.m here). `note`: a note of two lines with more to it, and with
-// `long-note` one of about four, at once; with `past` at 4.8 s, once the page has been scrolled. Otherwise the catalog is asked.
+// `long-note` one of about four, at once; with `past` or `fling` at 4.8 s, once the page has been scrolled or moves. Otherwise the catalog is asked.
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/AnimatedArtwork/SGAlbumAbout.h"
 void SGRHarnessAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbumAbout *about, BOOL answered)) {
@@ -100,9 +100,9 @@ void SGRHarnessAlbumAbout(NSString *artist, NSString *album, void (^done)(SGAlbu
     if (!argument(@"note") && !longer) { SGMotionAlbumAbout(artist, album, done); return; }
     NSString *line = @"A sprawling farewell to the persona that made him one of the biggest stars in the world.";
     if (longer) line = [line stringByAppendingString:@" It closes a trilogy with synths, choirs and a cast of guests who come and go."];
-    SGAlbumAbout *about = [SGAlbumAbout aboutIn:@{@"genreNames": @[@"R&B"],
-        @"editorialNotes": @{@"short": line, @"standard": [line stringByAppendingString:@" The whole of it is longer."]}}];
-    if (!argument(@"past")) { done(about, YES); return; }
+    NSString *whole = argument(@"short") ? line : [line stringByAppendingString:@" The whole of it is longer."];
+    SGAlbumAbout *about = [SGAlbumAbout aboutIn:@{@"genreNames": @[@"R&B"], @"editorialNotes": @{@"short": line, @"standard": whole}}];
+    if (!argument(@"past") && !argument(@"fling")) { done(about, YES); return; }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ done(about, YES); });
 }
 

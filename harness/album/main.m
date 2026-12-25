@@ -585,25 +585,26 @@ static NSString *trailingLabel(UIView *root) {
         NSLog(@"[harness] title at %.0f, note %@", titleTop, note.hidden ? @"not in" : @"in");
     });
     // Where the title and the note end up, against the header and the first song.
-    for (NSNumber *when in @[@4, @7.2]) at(when.doubleValue, ^{
+    void (^where)(NSString *) = ^(NSString *when) {
         UIView *info = nil;
         for (UIView *sub in header.subviews) if ([NSStringFromClass(sub.class) isEqualToString:@"SGRHeaderInfo"]) info = sub;
         UILabel *name = [info valueForKey:@"_title"], *note = [info valueForKey:@"_about"];
         UIView *play = [info valueForKey:@"_play"];
-        NSLog(@"[harness] at %@s: name %.0f, Play %.0f, note %@, header %.0f, first song %.0f on the screen", when,
+        NSLog(@"[harness] at %@ s: name %.0f, Play %.0f, note %@, header %.0f, first song %.0f on the screen", when,
               CGRectGetMinY([name convertRect:name.bounds toView:header]), CGRectGetMinY([play convertRect:play.bounds toView:header]),
               note.hidden ? @"none" : [NSString stringWithFormat:@"to %.0f", CGRectGetMaxY([note convertRect:note.bounds toView:header])],
               header.bounds.size.height, [self->_listView convertPoint:CGPointZero toView:nil].y);
-    });
-    // `past`: scrolled to the songs at 3 s, before the note comes at 4.8 s. With `fling` the list is still moving then, and
-    // comes to rest at 6 s.
+    };
+    for (NSNumber *when in @[@4, @7.2]) at(when.doubleValue, ^{ where(when.stringValue); });
+    // `past`: scrolled to the songs at 3 s, before the note comes at 4.8 s. `fling`: the list is still moving then, and comes to
+    // rest at 6 s.
     if ([NSProcessInfo.processInfo.arguments containsObject:@"past"]) {
         at(3, ^{ scroll.contentOffset = CGPointMake(0, 600); });
-        if ([NSProcessInfo.processInfo.arguments containsObject:@"fling"]) {
-            at(4.5, ^{ ((MockContainerScrollView *)scroll).flung = YES; });
-            at(5.9, ^{ NSLog(@"[harness] still moving: offset %.0f, header %.0f", scroll.contentOffset.y, header.bounds.size.height); });
-            at(6, ^{ ((MockContainerScrollView *)scroll).flung = NO; });
-        }
+    }
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"fling"]) {
+        at(4.5, ^{ ((MockContainerScrollView *)scroll).flung = YES; });
+        at(5.9, ^{ where(@"5.9 (still moving)"); });
+        at(6, ^{ ((MockContainerScrollView *)scroll).flung = NO; });
     }
     if (downloads) downloadScript();
     // `scroll`: the page part way up. `pull`: pulled down past its top. `slide`: the CD cover's slide run again at

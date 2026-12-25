@@ -46,10 +46,12 @@ These words try the note without Apple Music. At 4 s and 7.2 s the log says wher
 header's bottom and the first song are; the note has to end over the first song. Give `-spotifyglass.redesign.album.motion NO` too.
 
 - `note`: a note of two lines. `long-note`: a longer one.
+- `short`: with either, the note is all there is, with no "More".
 - `logo`: the user has set a 64pt picture in place of the album's name.
 - `wrap`: a name that is one line in Spotify's header and two in the redesign's.
 - `past`: the page is scrolled to its songs before the note comes, and the first song has to stay where it is on the screen.
-- `fling`: with `past`, the list is still moving as the note comes. The header must not grow before the list is at rest.
+- `fling`: the list is still moving as the note comes, with `past` or at its top. The header must not grow and the note must
+  not show before the list is at rest.
 - `continue`: the album was left part way, so the line that goes on with it is under the buttons, over the note with `note`.
 - `sideways`: the page as wide as a small phone on its side. A note too tall for the space beside the cover is left out.
 

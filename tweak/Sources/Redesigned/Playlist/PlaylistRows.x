@@ -33,7 +33,7 @@ static const CGFloat kHairlineGap = 12;
 static const CGFloat kRowPadding = 4;
 static const CGFloat kRowHeight = 56;   // a track row with that padding
 
-static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleKey, kLineKey;
+static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleKey, kPlayingKey, kLineKey;
 // Whether the action row closes up, as of launch.
 static BOOL sCollapsesActions;
 
@@ -75,6 +75,13 @@ static void applyHairline(UIView *row, UIView *cell, CGFloat leading) {
     SGRLayoutHairline(row, &kLineKey, readsRightToLeft(row) ? SGRSideMargin : leading, MAX(0, cell.bounds.size.width - leading - SGRSideMargin));
 }
 
+static void roundThumb(UIView *view) {
+    if (view.layer.cornerRadius == SGRRadiusThumb) return;
+    view.layer.cornerRadius = SGRRadiusThumb;
+    view.layer.cornerCurve = kCACornerCurveContinuous;
+    view.clipsToBounds = YES;
+}
+
 // Where the artwork has no Encore.ImageView of its own (Track.Row): the holder the picture is drawn in, a private
 // class of the row kit that is told by its name. Kept on the row, as the lookups by identifier are.
 static UIView *artHolderIn(UIView *row) {
@@ -107,12 +114,14 @@ static BOOL applyRow(UIView *cell) {
     clearSurface(row);
 
     CGFloat leading = SGRSideMargin + 48 + kHairlineGap;
-    UIView *art = identified(row, @"Encore.ImageView", &kArtKey) ?: artHolderIn(row);
+    UIView *cover = identified(row, @"Encore.ImageView", &kArtKey), *art = cover ?: artHolderIn(row);
     if (art) {
-        if (art.layer.cornerRadius != SGRRadiusThumb) {
-            art.layer.cornerRadius = SGRRadiusThumb;
-            art.layer.cornerCurve = kCACornerCurveContinuous;
-            art.clipsToBounds = YES;
+        // Encore's holds the picture and the placeholder, which is transparent once the picture is in. Each is rounded by
+        // itself: a holder that clips the two is drawn aside first, for every row on every frame of a scroll.
+        if (cover) {
+            for (UIView *part in cover.subviews) roundThumb(part);
+        } else {
+            roundThumb(art);
         }
         CGRect frame = [row convertRect:art.bounds fromView:art];
         CGFloat end = readsRightToLeft(row) ? row.bounds.size.width - CGRectGetMinX(frame) : CGRectGetMaxX(frame);
@@ -128,9 +137,10 @@ static BOOL applyRow(UIView *cell) {
 
     // A new row has no size in its views before the pass.
     if (UIContentSizeCategoryIsAccessibilityCategory(cell.traitCollection.preferredContentSizeCategory)) [SGCellContent(cell) layoutIfNeeded];
-    SGRRowPlaceMore(row, identified(row, @"Track.Row.Content.Title", &kTitleKey));
+    UIView *title = identified(row, @"Track.Row.Content.Title", &kTitleKey);
+    SGRRowPlaceMore(row, title);
 
-    SGRTintPlayingRow(row, SGRPlaylistFieldColor(cell));
+    SGRTintPlayingSong(row, title, identified(row, @"Components.UI.PlayIndicator", &kPlayingKey), SGRPlaylistFieldColor(cell));
     applyHairline(row, cell, leading);
     return YES;
 }

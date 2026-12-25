@@ -257,7 +257,7 @@ static void dressCommentsStack(UIView *stack) {
 }
 
 static void dressEpisodeComments(UIView *cell) {
-    if (!SGBelowiOS26() || !SGUseLegacyGlass()) return;
+    if (!SGBelowiOS26() || !SGUseLegacyGlass() || !SGRAlbumMayBeEpisode(SGRAlbumPageOf(cell))) return;
     UIView *card = SGRFindByIdentifier(cell, @"comments-card", NULL);
     if (!card) return;
     UIView *stack = SGRFindByIdentifier(card, @"container-stack-view", NULL);

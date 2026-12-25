@@ -54,7 +54,10 @@ static const CGFloat kBadgeGap = 4;
 static const CGFloat kHairlineEnd = 20;
 // Between the number's column and the text.
 static const CGFloat kNumberGap = 12;
+// The room of a download mark and an explicit badge before the second line.
+static const CGFloat kLateBadges = 34;
 
+static char kMeasuredKey;
 static char kPlayingKey, kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kRowSizeKey;
 static char kMoreKey, kNumberKey, kTextKey, kTitleViewKey, kBreaksKey, kHeadingKey, kImportRowKey;
 
@@ -107,13 +110,49 @@ static UILabel *onlyLabel(UIView *view) {
     return count == 1 ? found : nil;
 }
 
-// The badge as it draws, rendered the moment before it goes: an unplayable row's is grayed, so it is not cached.
-static UIImage *pictureOf(UIView *badge) {
+// The badge as it draws, in a view of its own, kept on the badge with what it looked like: an unplayable row's is grayed.
+@interface SGRDrawnBadge : NSObject
+@property (nonatomic, copy) NSArray *look;
+@property (nonatomic, strong) UIImageView *view;
+@end
+
+@implementation SGRDrawnBadge
+@end
+
+// All that the picture of the badge depends on.
+static NSArray *lookOf(UIView *badge) {
+    NSMutableArray *look = [NSMutableArray arrayWithObject:@(badge.traitCollection.displayScale)];
+    SGForEachView(badge, ^(UIView *v) {
+        UILabel *label = [v isKindOfClass:UILabel.class] ? (UILabel *)v : nil;
+        // The badge's own place is not in its picture.
+        [look addObject:[NSValue valueWithCGRect:v == badge ? v.bounds : v.frame]];
+        [look addObject:@(v.hidden ? 0 : v.alpha)];
+        [look addObject:v.backgroundColor ?: NSNull.null];
+        [look addObject:(label ? label.textColor : v.tintColor) ?: NSNull.null];
+        [look addObject:label.font ?: NSNull.null];
+        [look addObject:(label ? label.text : v.layer.contents) ?: NSNull.null];
+    });
+    return look;
+}
+
+static UIImageView *drawnBadgeOf(UIView *badge) {
+    static char kDrawnKey;
+    SGRDrawnBadge *drawn = objc_getAssociatedObject(badge, &kDrawnKey);
+    NSArray *look = lookOf(badge);
+    if ([drawn.look isEqualToArray:look]) return drawn.view;
+    if (!drawn) {
+        drawn = [SGRDrawnBadge new];
+        drawn.view = [UIImageView new];
+        drawn.view.isAccessibilityElement = NO;
+        objc_setAssociatedObject(badge, &kDrawnKey, drawn, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat formatForTraitCollection:badge.traitCollection];
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:badge.bounds.size format:format];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+    drawn.view.image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [badge.layer renderInContext:context.CGContext];
     }];
+    drawn.look = look;
+    return drawn.view;
 }
 
 // Puts back what the last change took. YES when there was one.
@@ -196,9 +235,7 @@ static void liftTitle(SGRCreditChange *change, UIView *row, UILabel *title, BOOL
     change.playing.transform = change.shift;
 
     if (badge) {
-        UIImageView *drawn = [[UIImageView alloc] initWithImage:pictureOf(badge)];
-        drawn.userInteractionEnabled = NO;
-        drawn.isAccessibilityElement = NO;
+        UIImageView *drawn = drawnBadgeOf(badge);
         BOOL rtl = title.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
         BOOL textAtRight = title.textAlignment == NSTextAlignmentRight || (title.textAlignment == NSTextAlignmentNatural && rtl);
         CGFloat x = textAtRight ? width - text - kBadgeGap - size.width : text + kBadgeGap;
@@ -353,6 +390,30 @@ static void noteBreak(UICollectionViewCell *cell, BOOL again) {
     }
 }
 
+// Whether anything drawn under `view` may go on further than `limit` from the start of `text`. A label counts with the whole of
+// its text: a row that is used again has its new text before its new layout.
+static BOOL mayDrawPast(UIView *view, UIView *text, CGFloat limit, BOOL rtl) {
+    CGFloat width = text.bounds.size.width;
+    for (UIView *sub in view.subviews) {
+        if (sub.hidden || sub.alpha == 0) continue;
+        CGRect box = [text convertRect:sub.bounds fromView:sub];
+        CGFloat start = rtl ? width - CGRectGetMaxX(box) : CGRectGetMinX(box), end = start + box.size.width;
+        BOOL draws = sub.layer.contents || CGColorGetAlpha(sub.layer.backgroundColor) > 0 || sub.layer.class != CALayer.class;
+        if ([sub isKindOfClass:UILabel.class]) {
+            UILabel *label = (UILabel *)sub;
+            // One set from its middle or its end, as a badge's letter is, stays in its box.
+            draws = YES;
+            if (label.textAlignment == NSTextAlignmentNatural || label.textAlignment == (rtl ? NSTextAlignmentRight : NSTextAlignmentLeft)) {
+                CGRect all = CGRectMake(0, 0, CGFLOAT_MAX, CGFLOAT_MAX);
+                end = start + [label textRectForBounds:all limitedToNumberOfLines:label.numberOfLines].size.width;
+            }
+        }
+        if (draws && end > limit) return YES;
+        if (mayDrawPast(sub, text, limit, rtl)) return YES;
+    }
+    return NO;
+}
+
 // Gives the row its number and makes room for it. Returns the room taken at the leading edge, 0 for none.
 //
 // Nothing of Spotify's layout is changed: a frame set inside its list row is put back by the row's next layout, and
@@ -422,6 +483,12 @@ static CGFloat applyNumber(UICollectionViewCell *cell, UIView *row, UIView *page
     if (number.superview != row) [row addSubview:number];
 
     CAGradientLayer *mask = (CAGradientLayer *)text.layer.mask;
+    // A masked text is drawn aside first, for every row on every frame of a scroll, and most end before the fade. Two badges
+    // that come before the second line later still fit.
+    if (!mayDrawPast(text, text, text.bounds.size.width - inset - kLateBadges, rtl)) {
+        if (mask) text.layer.mask = nil;
+        return inset;
+    }
     if (![mask isKindOfClass:CAGradientLayer.class]) {
         mask = [CAGradientLayer layer];
         mask.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor, (id)UIColor.clearColor.CGColor];
@@ -490,7 +557,10 @@ static void applyRow(UIView *cell, UIView *page) {
     }
 
     // Measured before the page knew its artist, or before a count came.
-    if (padRow(cell, row, page)) [cell invalidateIntrinsicContentSize];
+    if (padRow(cell, row, page)) {
+        objc_setAssociatedObject(cell, &kMeasuredKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [cell invalidateIntrinsicContentSize];
+    }
 
     BOOL own;
     UIView *title = titleViewOf(row, &own);
@@ -501,7 +571,7 @@ static void applyRow(UIView *cell, UIView *page) {
         if (![label.textColor isEqual:SGRPageSecondary()]) label.textColor = SGRPageSecondary();
     });
 
-    SGRTintPlayingRow(row, SGRAlbumFieldColor(cell));
+    SGRTintPlayingSong(row, title, SGRFindByIdentifier(row, @"Components.UI.PlayIndicator", &kPlayingKey), SGRAlbumFieldColor(cell));
     // Before the artist line, which measures the title in the room that is left.
     CGFloat inset = applyNumber((UICollectionViewCell *)cell, row, page);
     if (!SGRAlbumIsLocalFiles(page)) SGRRowPlaceMore(row, title);
@@ -551,6 +621,28 @@ static BOOL isTrackContent(UIView *content) {
     return SGClassNamed(object_getClass(content), @"RetrievalListStructuredData");
 }
 
+// What a song's cell measured, kept on the cell, and all of the row that its height comes from.
+@interface SGRMeasuredSong : NSObject
+@property (nonatomic, weak) UIView *row;
+@property (nonatomic) CGSize size;
+@property (nonatomic) NSUInteger mark;
+@end
+
+@implementation SGRMeasuredSong
+@end
+
+// The views under `view` that take part in its height: which there are, which are hidden, and each label's text and font.
+static NSUInteger measureMark(UIView *view) {
+    NSUInteger mark = (NSUInteger)(__bridge void *)view;
+    if (view.hidden) return mark * 31 + 1;
+    if ([view isKindOfClass:UILabel.class]) {
+        UILabel *label = (UILabel *)view;
+        mark = ((mark * 31 + label.text.hash) * 31 + label.font.hash) * 31 + (NSUInteger)label.numberOfLines;
+    }
+    for (UIView *sub in view.subviews) mark = mark * 31 + measureMark(sub);
+    return mark;
+}
+
 // A row says it is 56 tall at the least, and Spotify's cell takes that over a lower measure.
 %hook _TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow
 - (CGSize)intrinsicContentSize {
@@ -575,8 +667,22 @@ static BOOL isTrackContent(UIView *content) {
     if (isTrackContent(cell.contentView.subviews.firstObject)) {
         UIView *page = SGRAlbumPageOf(cell);
         UIView *row = page && !SGRAlbumIsShow(page) ? SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey) : nil;
-        if (row) padRow(cell, row, page);
-        else if (page && SGRAlbumIsLocalFiles(page) && SGRListRowIn(cell)) SGRSetRowPadding(SGRListRowIn(cell), kCoverPadding);   // Import
+        if (row) {
+            BOOL padded = padRow(cell, row, page);
+            // Every row on screen is asked for its height each time one comes in or the header grows, some 25 times each
+            // while an album opens (9.2.10, 2026-12-25). One offered the height it has said says it again without a layout.
+            NSUInteger mark = measureMark(row);
+            SGRMeasuredSong *known = objc_getAssociatedObject(cell, &kMeasuredKey);
+            if (!padded && known.row == row && known.mark == mark && CGSizeEqualToSize(known.size, attributes.size)) return attributes;
+            UICollectionViewLayoutAttributes *result = %orig;
+            if (!known) objc_setAssociatedObject(cell, &kMeasuredKey, (known = [SGRMeasuredSong new]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            known.row = row;
+            known.size = result.size;
+            known.mark = mark;
+            return result;
+        }
+        // Import, among Local Files.
+        if (page && SGRAlbumIsLocalFiles(page) && SGRListRowIn(cell)) SGRSetRowPadding(SGRListRowIn(cell), kCoverPadding);
     }
     return %orig;
 }
@@ -584,6 +690,7 @@ static BOOL isTrackContent(UIView *content) {
 - (void)prepareForReuse {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    objc_setAssociatedObject(cell, &kMeasuredKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL restored = restoreCredit(cell);
     if (isTrackContent(cell.contentView.subviews.firstObject)) {
         UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);

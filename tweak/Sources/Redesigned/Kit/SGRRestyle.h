@@ -128,8 +128,8 @@ SGRShadowPlate *SGRShadowPlateIn(UIView *host, const void *key);
 // cell's own layout pass, and is cheap enough to.
 //
 // Only what is nearly as wide as the cell: a badge's black disc, a card's gray and an image's placeholder
-// are their own. A cell nested inside the cell and narrower than that (a card in a carousel) is not walked
-// into: its own row decides for it.
+// are their own. Nothing narrower than that is walked into, as what it holds is no wider: a card in a carousel, or
+// a row's text and buttons.
 void SGRClearCellPaint(UIView *cell);
 
 // Holds what a list cell shows at `frame`, whatever height the cell has, until SGRReleaseContent fills the cell with it

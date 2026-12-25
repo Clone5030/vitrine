@@ -58,6 +58,17 @@ static int checkPlayingRow(void) {
     SGRTintPlayingRow(row, UIColor.blackColor);
     [title.textColor getRed:&r green:&g blue:&b alpha:&a];
     BOOL exact = r > 0.99 && g < 0.01 && b < 0.01;
+    // Handed its title and its indicator, the row is tinted the same; without an indicator the title is still found.
+    UIView *dots = [UIView new];
+    dots.accessibilityIdentifier = @"Components.UI.PlayIndicator";
+    for (NSInteger i = 0; i < 2; i++) {
+        SGRTintPlayingSong(row, title, i ? nil : dots, blue);
+        [title.textColor getRed:&r green:&g blue:&b alpha:&a];
+        tinted = tinted && b > r + 0.05;
+        SGRTintPlayingSong(row, i ? nil : title, dots, UIColor.blackColor);
+        [title.textColor getRed:&r green:&g blue:&b alpha:&a];
+        exact = exact && r > 0.99 && g < 0.01 && b < 0.01;
+    }
     printf("playing row: %s, then %s, %s, %s on black\n", tinted ? "the field's color" : "not tinted", back ? "the launch's accent" : "another color",
            readable ? "readable" : "too dark", exact ? "as it was" : "changed");
     return !tinted + !back + !readable + !exact;
