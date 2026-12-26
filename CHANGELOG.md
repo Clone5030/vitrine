@@ -1,5 +1,71 @@
 # Changelog
 
+## [1.0.0-beta.29](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.28...v1.0.0-beta.29) (2026-12-26)
+
+
+### Features
+
+* a choice of Save buttons, and the device's name in the player ([#696](https://github.com/My-Name-Is-Jeff/vitrine/issues/696)) ([45fb8dd](https://github.com/My-Name-Is-Jeff/vitrine/commit/45fb8ddb4d371ee2d964563b4179bb8d4ef6aeda))
+* **clover:** build your own shader pack into the IPA ([#668](https://github.com/My-Name-Is-Jeff/vitrine/issues/668)) ([64564e8](https://github.com/My-Name-Is-Jeff/vitrine/commit/64564e86c5d9f010a46fc05c91532599b7eef8a5))
+* **covers:** square covers look and scroll the same on every page ([#664](https://github.com/My-Name-Is-Jeff/vitrine/issues/664)) ([84fb70a](https://github.com/My-Name-Is-Jeff/vitrine/commit/84fb70ac89da6b1360a8ed83f129520a2b86b4fa))
+* **karaoke:** switch Karaoke from the player's menu ([#669](https://github.com/My-Name-Is-Jeff/vitrine/issues/669)) ([6c6e9c1](https://github.com/My-Name-Is-Jeff/vitrine/commit/6c6e9c1a163e22c1e42c0de0abb7a4b7f5f0d511)), closes [#601](https://github.com/My-Name-Is-Jeff/vitrine/issues/601)
+* Listening stats lists every song you recently played ([ca48263](https://github.com/My-Name-Is-Jeff/vitrine/commit/ca48263d8aea9a390958c0b441729142d1285f30))
+* **lyrics:** a clean track gets its own words on the source's timing ([#674](https://github.com/My-Name-Is-Jeff/vitrine/issues/674)) ([1ed07b4](https://github.com/My-Name-Is-Jeff/vitrine/commit/1ed07b4515545715c99094d413f7755529cfe4be))
+* **player:** a higher streaming quality starts right away ([236201c](https://github.com/My-Name-Is-Jeff/vitrine/commit/236201c1fdd3ebbb7fc91be2e6868b428a11bf0c))
+* **player:** a higher streaming quality starts right away ([#709](https://github.com/My-Name-Is-Jeff/vitrine/issues/709)) ([236201c](https://github.com/My-Name-Is-Jeff/vitrine/commit/236201c1fdd3ebbb7fc91be2e6868b428a11bf0c))
+* **player:** a long press on a song in the queue opens a menu ([#707](https://github.com/My-Name-Is-Jeff/vitrine/issues/707)) ([c473c6c](https://github.com/My-Name-Is-Jeff/vitrine/commit/c473c6c337430c3ccc354378f7c61018c2e1492b))
+* **player:** Classic Amp, Media 9 and Media 11 player styles ([#679](https://github.com/My-Name-Is-Jeff/vitrine/issues/679)) ([407dee2](https://github.com/My-Name-Is-Jeff/vitrine/commit/407dee2800e87ad12f3be706934695579141cf1d))
+* **player:** Go to Album and Go to Artist stand in the player's menu ([#711](https://github.com/My-Name-Is-Jeff/vitrine/issues/711)) ([b05f009](https://github.com/My-Name-Is-Jeff/vitrine/commit/b05f00930699d1375d763114dc7b131ec1606814))
+* **player:** hidden shuffle and repeat are in the player's menu ([#705](https://github.com/My-Name-Is-Jeff/vitrine/issues/705)) ([c352093](https://github.com/My-Name-Is-Jeff/vitrine/commit/c35209325b6375c5680697287b032106e18cbc3f))
+* **player:** hidden shuffle and repeat buttons are in the ⋯ menu ([c352093](https://github.com/My-Name-Is-Jeff/vitrine/commit/c35209325b6375c5680697287b032106e18cbc3f))
+* **player:** Karaoke in the player's menu opens a panel with its levels ([#714](https://github.com/My-Name-Is-Jeff/vitrine/issues/714)) ([8941535](https://github.com/My-Name-Is-Jeff/vitrine/commit/8941535e016b05f3d16df94d566dc4207e9b1c2f))
+* **player:** tap the streaming quality to change it ([#699](https://github.com/My-Name-Is-Jeff/vitrine/issues/699)) ([6bcb35b](https://github.com/My-Name-Is-Jeff/vitrine/commit/6bcb35b7bde6fec29bf282fe345816a728f00696))
+* **player:** the cover can fill the top of the player ([#706](https://github.com/My-Name-Is-Jeff/vitrine/issues/706)) ([063a227](https://github.com/My-Name-Is-Jeff/vitrine/commit/063a227da01eda33b5f5b6e1f9b116c073c2eac5)), closes [#655](https://github.com/My-Name-Is-Jeff/vitrine/issues/655)
+* **player:** the landscape player's title opens the album, and a swipe on it skips ([#712](https://github.com/My-Name-Is-Jeff/vitrine/issues/712)) ([315baf5](https://github.com/My-Name-Is-Jeff/vitrine/commit/315baf53ab52e9c7197a310f578c83bd5635f51c))
+* **player:** the queue's Autoplay heading has a switch ([#717](https://github.com/My-Name-Is-Jeff/vitrine/issues/717)) ([feaeb3b](https://github.com/My-Name-Is-Jeff/vitrine/commit/feaeb3be60bdfecaf0c9ca91219a8375460d434d))
+* **player:** the volume slider ticks like the progress bar ([#715](https://github.com/My-Name-Is-Jeff/vitrine/issues/715)) ([31d4c63](https://github.com/My-Name-Is-Jeff/vitrine/commit/31d4c6313db4d5c74ef6b686335d3b250c9f4e89))
+* **playlist:** Select is in the playlist's ⋯ menu ([#719](https://github.com/My-Name-Is-Jeff/vitrine/issues/719)) ([1d589ce](https://github.com/My-Name-Is-Jeff/vitrine/commit/1d589ced752f35abde581f17c4babd5235d4702a))
+* **redesign:** Apple's own tab bar as an option ([#700](https://github.com/My-Name-Is-Jeff/vitrine/issues/700)) ([15947ee](https://github.com/My-Name-Is-Jeff/vitrine/commit/15947ee236379bdba942e896a522c7b4024d5152))
+* **redesign:** glass Select and Edit controls in playlists, recommended rows as tall as the tracks ([#708](https://github.com/My-Name-Is-Jeff/vitrine/issues/708)) ([36fc4cd](https://github.com/My-Name-Is-Jeff/vitrine/commit/36fc4cd28f1a190db21417784f5aae2cdd8d8c4b))
+* **redesign:** the first search result large, and rounded covers in Search ([#675](https://github.com/My-Name-Is-Jeff/vitrine/issues/675)) ([810902f](https://github.com/My-Name-Is-Jeff/vitrine/commit/810902f652169bf57feacbcfa4b4d3eaaa35245a))
+* **settings:** switches bring back the motion that speed changes made calmer ([#701](https://github.com/My-Name-Is-Jeff/vitrine/issues/701)) ([dc021d4](https://github.com/My-Name-Is-Jeff/vitrine/commit/dc021d4493315722cb7c5b0ee36cde81f8d72cd1))
+* **stats:** Listening stats lists every song you recently played ([#703](https://github.com/My-Name-Is-Jeff/vitrine/issues/703)) ([ca48263](https://github.com/My-Name-Is-Jeff/vitrine/commit/ca48263d8aea9a390958c0b441729142d1285f30))
+* the queue opens inside the player, in place of the cover ([#698](https://github.com/My-Name-Is-Jeff/vitrine/issues/698)) ([f21f811](https://github.com/My-Name-Is-Jeff/vitrine/commit/f21f81131a277dc410b2718d250301f920fc78f6))
+
+
+### Fixes
+
+* **dj:** the circle moves with the DJ's voice in a real set too ([#670](https://github.com/My-Name-Is-Jeff/vitrine/issues/670)) ([1f94834](https://github.com/My-Name-Is-Jeff/vitrine/commit/1f948348edbb284db838d59d050460d88cc02bfc))
+* features that are off do less work, and player controls work without lyrics ([#677](https://github.com/My-Name-Is-Jeff/vitrine/issues/677)) ([95b0b66](https://github.com/My-Name-Is-Jeff/vitrine/commit/95b0b66aadc041967c2de2cdaf3d6adb578c4245))
+* **lyrics:** Latin letters on the lock screen, and five smaller faults ([#673](https://github.com/My-Name-Is-Jeff/vitrine/issues/673)) ([ba5d020](https://github.com/My-Name-Is-Jeff/vitrine/commit/ba5d0200131ec0f273831179ca4060180b3691bd))
+* **lyrics:** Lyrics Source shows a source that is not answering, and Musixmatch keeps its token ([#680](https://github.com/My-Name-Is-Jeff/vitrine/issues/680)) ([3aa9db1](https://github.com/My-Name-Is-Jeff/vitrine/commit/3aa9db1173313206f522d36ce40aa0e286309745))
+* **lyrics:** NetEase's words no longer run together, and its strong words stay ([#683](https://github.com/My-Name-Is-Jeff/vitrine/issues/683)) ([19e5d9b](https://github.com/My-Name-Is-Jeff/vitrine/commit/19e5d9bbb4bb5a4962d188658274c2358b593896))
+* **player:** the quality chip and the chorus button take every tap ([#704](https://github.com/My-Name-Is-Jeff/vitrine/issues/704)) ([096b44d](https://github.com/My-Name-Is-Jeff/vitrine/commit/096b44d24301603b91b76bb18b7cdf34be38f374))
+* **player:** the queue button takes a touch at its edges ([#671](https://github.com/My-Name-Is-Jeff/vitrine/issues/671)) ([bc6a0d0](https://github.com/My-Name-Is-Jeff/vitrine/commit/bc6a0d04d83914edb9db8039717ce5efe8e384a7))
+* **player:** the queue in the player works with podcasts ([#710](https://github.com/My-Name-Is-Jeff/vitrine/issues/710)) ([85dbe9b](https://github.com/My-Name-Is-Jeff/vitrine/commit/85dbe9b302804536d9ab4ba0d3198f8af3dabf95))
+* **player:** the volume indicator shows while the volume row is out of sight ([#716](https://github.com/My-Name-Is-Jeff/vitrine/issues/716)) ([9d53f87](https://github.com/My-Name-Is-Jeff/vitrine/commit/9d53f87cc10bbb8109fff6b151d70cfc7342e1a3))
+* **redesign:** long titles stand still while paused, and Home draws less ([#676](https://github.com/My-Name-Is-Jeff/vitrine/issues/676)) ([b3ae1c4](https://github.com/My-Name-Is-Jeff/vitrine/commit/b3ae1c494d37fd6b8c6ad8e98119f43621d81009))
+* **redesign:** the header pill sits the same on Home, Search and the Library ([#702](https://github.com/My-Name-Is-Jeff/vitrine/issues/702)) ([ed8addf](https://github.com/My-Name-Is-Jeff/vitrine/commit/ed8addf48566523355270d63d8dd87ee313cda64))
+* the redesign and Karaoke start more reliably on older iPhones ([#672](https://github.com/My-Name-Is-Jeff/vitrine/issues/672)) ([d6a0788](https://github.com/My-Name-Is-Jeff/vitrine/commit/d6a07889490955f33d0def7105069a0009ea7209))
+* the streaming quality's menu opens after a video or a podcast ([096b44d](https://github.com/My-Name-Is-Jeff/vitrine/commit/096b44d24301603b91b76bb18b7cdf34be38f374))
+
+
+### Performance
+
+* a playing song costs far less drawing on Home ([#682](https://github.com/My-Name-Is-Jeff/vitrine/issues/682)) ([b2b6b29](https://github.com/My-Name-Is-Jeff/vitrine/commit/b2b6b291a111d4df3a2c0355f7b3592493ca714b))
+* audio effects, lyrics, Karaoke and Listening stats compute less ([#685](https://github.com/My-Name-Is-Jeff/vitrine/issues/685)) ([fcd4889](https://github.com/My-Name-Is-Jeff/vitrine/commit/fcd4889b359006d241b51c3fe2be6e55b0e7202f))
+* Combined runs its second voice model only while a level or page needs it ([#695](https://github.com/My-Name-Is-Jeff/vitrine/issues/695)) ([783234b](https://github.com/My-Name-Is-Jeff/vitrine/commit/783234ba900e95e8a262892ab1d0ff07ff14b483))
+* fast scrolling just after an album opens drops fewer frames ([#697](https://github.com/My-Name-Is-Jeff/vitrine/issues/697)) ([eb9f077](https://github.com/My-Name-Is-Jeff/vitrine/commit/eb9f0778c308daf9afa8733426c9e560c454732a))
+* features that are off do less work at launch ([#692](https://github.com/My-Name-Is-Jeff/vitrine/issues/692)) ([6dc8d40](https://github.com/My-Name-Is-Jeff/vitrine/commit/6dc8d401c55548cfd44fecae914814934ec7f8a2))
+* **karaoke:** a saved song with a rest in it loads no model ([#688](https://github.com/My-Name-Is-Jeff/vitrine/issues/688)) ([de23ae2](https://github.com/My-Name-Is-Jeff/vitrine/commit/de23ae2cd627161a0d6cee6bc8366fb31fb3aa7e))
+* less is drawn with the player open or a long title paused ([#690](https://github.com/My-Name-Is-Jeff/vitrine/issues/690)) ([ba367dd](https://github.com/My-Name-Is-Jeff/vitrine/commit/ba367dd8f51825c50936bf9b7faec91a130cae55))
+* lyrics show at once and better ones take their place ([#693](https://github.com/My-Name-Is-Jeff/vitrine/issues/693)) ([fc0667c](https://github.com/My-Name-Is-Jeff/vitrine/commit/fc0667cfca01bd38a3049d23dca51aec89f235bd))
+* **lyrics:** less work on the main thread when a song's lyrics load ([#687](https://github.com/My-Name-Is-Jeff/vitrine/issues/687)) ([19464f3](https://github.com/My-Name-Is-Jeff/vitrine/commit/19464f36a8efd64c94010fcd4a0bd73ff4246f36))
+* no Cast device is asked again in the background ([#691](https://github.com/My-Name-Is-Jeff/vitrine/issues/691)) ([5d0c0dc](https://github.com/My-Name-Is-Jeff/vitrine/commit/5d0c0dcdce9937861810316b69322dc7d601812d))
+* **player:** Spotify's position ticks that change nothing on screen are left out ([#689](https://github.com/My-Name-Is-Jeff/vitrine/issues/689)) ([a943e68](https://github.com/My-Name-Is-Jeff/vitrine/commit/a943e68b0bfa382aee3c129ce865b789195f3e02))
+* scrolling an album takes about half as much of Vitrine's time ([#681](https://github.com/My-Name-Is-Jeff/vitrine/issues/681)) ([e18727d](https://github.com/My-Name-Is-Jeff/vitrine/commit/e18727da9f9b3a629c7ce714b921c6e2342db3a6))
+* the player's backdrop, long titles and the rainbow draw less ([#694](https://github.com/My-Name-Is-Jeff/vitrine/issues/694)) ([9472399](https://github.com/My-Name-Is-Jeff/vitrine/commit/947239948bb33cd2f2207580ef42836d303703d8))
+
 ## [1.0.0-beta.28](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.27...v1.0.0-beta.28) (2026-12-25)
 
 
