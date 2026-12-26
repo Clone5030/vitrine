@@ -172,6 +172,19 @@ static UIButton *menuButton(NSString *title, NSString *identifier, NSArray<NSStr
     return button;
 }
 
+// Begins on a touch and never ends: what the log of the recognizers not at rest has to name.
+@interface HarnessStuck : UIGestureRecognizer
+@end
+@implementation HarnessStuck
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { self.state = UIGestureRecognizerStateBegan; }
+@end
+
+// Leaves its touches alone: state Possible, as at rest, while a finger is down.
+@interface HarnessWaits : UIGestureRecognizer
+@end
+@implementation HarnessWaits
+@end
+
 @interface HarnessHome : UIViewController
 @property (nonatomic) NSInteger taps;
 @end
@@ -193,6 +206,23 @@ static UIButton *menuButton(NSString *title, NSString *identifier, NSArray<NSStr
     tapView.accessibilityIdentifier = @"tapview";
     [tapView addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(recognized)]];
     [self.view addSubview:tapView];
+
+    UILabel *stuck = [[UILabel alloc] initWithFrame:CGRectMake(220, 180, 160, 44)];
+    stuck.text = @"Private title";
+    stuck.userInteractionEnabled = YES;
+    stuck.accessibilityIdentifier = @"stuck";
+    HarnessStuck *stays = [HarnessStuck new];
+    stays.name = @"Private name";
+    [stuck addGestureRecognizer:stays];
+    [self.view addSubview:stuck];
+
+    UIView *waits = [[UIView alloc] initWithFrame:CGRectMake(220, 530, 160, 44)];
+    waits.accessibilityIdentifier = @"waits";
+    HarnessWaits *first = [HarnessWaits new];
+    UITapGestureRecognizer *after = [UITapGestureRecognizer new];
+    [after requireGestureRecognizerToFail:first];
+    waits.gestureRecognizers = @[first, after];
+    [self.view addSubview:waits];
 
     UIButton *menu = menuButton(@"Menu", @"menubutton", @[@"Alpha", @"Sleep timer"], @"menu");
     menu.frame = CGRectMake(20, 180, 160, 44);

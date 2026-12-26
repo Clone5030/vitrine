@@ -4,6 +4,7 @@
     THEOS=$HOME/theos ./build.sh
     xcrun simctl install <udid> build/DriverHarness.app && xcrun simctl launch <udid> com.vitrine.driverharness
     ./proof.py                     # PHONE_PORT=8095 unless set, the port build.sh serves on
+    PHONE_SIM=<udid> ./proof.py    # and the log of the gesture recognizers, for which the app leaves the front
 """
 import json
 import os
@@ -122,6 +123,40 @@ began = time.time()
 phone("tree")
 check(time.time() - began < 1 and waiting.is_alive(), "the tree is served while a wait runs")
 waiting.join()
+
+# With PHONE_SIM=<udid>, what the log says of the gesture recognizers as the app leaves and comes back.
+sim = os.environ.get("PHONE_SIM")
+if sim:
+    launch = ["xcrun", "simctl", "launch"]
+
+    def away():
+        start = last()
+        for app in ("com.apple.Preferences", "com.vitrine.driverharness"):
+            subprocess.run([*launch, sim, app], capture_output=True, check=True)
+            time.sleep(2)
+        return [t for t in lines(start) if t.startswith("gestures ")]
+
+    # Launched again, for Home without Mod Settings over it.
+    subprocess.run([*launch, "--terminate-running-process", sim, "com.vitrine.driverharness"], capture_output=True, check=True)
+    time.sleep(2)
+    log = away()
+    check(any(t.startswith("gestures as the app leaves: ") for t in log) and any(t.startswith("gestures as the app comes back: ") for t in log)
+          and not any("HarnessStuck" in t for t in log), "gestures: both lines are there, and a recognizer at rest is not named")
+    phone("tap", "--id", "menubutton")
+    log = away()
+    check(any("as the app leaves" in t and "a system menu is open" in t for t in log), "gestures: a menu that is up is said to be open")
+    phone("menu.pick", "Alpha")
+    finger = threading.Thread(target=phone, args=("longpress", "--id", "waits", "--duration", "3"))
+    finger.start()
+    time.sleep(1)
+    log = away()
+    finger.join()
+    check(any("as the app leaves" in t and "HarnessWaits" in t and "state 0, phase 1" in t for t in log),
+          "gestures: one whose state says Possible is named by its phase")
+    phone("tap", "--id", "stuck")
+    log = away()
+    check(any("as the app leaves" in t and "HarnessStuck on UILabel" in t and "phase 3" in t for t in log), "gestures: one that never ended is named, with its phase")
+    check(not any("Private" in t for t in log), "gestures: no line has a view's text or a recognizer's name")
 
 print("done," , "all passed" if not failures else f"{failures} failed")
 sys.exit(1 if failures else 0)

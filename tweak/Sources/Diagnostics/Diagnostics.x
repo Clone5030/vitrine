@@ -3,6 +3,7 @@
 // the background or the full player appears.
 #import "Core/SGCore.h"
 #import "Diagnostics.h"
+#import <objc/message.h>
 #import <sys/socket.h>
 #import <ifaddrs.h>
 #import <arpa/inet.h>
@@ -122,6 +123,69 @@ NSString *SGScreenTree(void) {
 
 void SGDumpScreen(NSString *reason) {
     SGLogLong([@"screen dump " stringByAppendingString:reason], SGScreenTree());
+}
+
+// UIKit's node under a recognizer, new in iOS 27, which its own log names only as <private>.
+static id gestureNode(UIGestureRecognizer *recognizer) {
+    static Ivar ivar;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ ivar = class_getInstanceVariable(UIGestureRecognizer.class, "_node"); });
+    return ivar ? object_getIvar(recognizer, ivar) : nil;
+}
+
+// The number a node goes by in the relations of the others: "node: GestureNode<()> <0x104039e00 48> {".
+static NSString *nodeNumber(NSString *node) {
+    NSRange found = [node rangeOfString:@"(?<=node: GestureNode<\\(\\)> <0x)[0-9a-f]+ [0-9]+" options:NSRegularExpressionSearch];
+    return found.length ? [[node substringWithRange:found] componentsSeparatedByString:@" "].lastObject : nil;
+}
+
+// The node's relations to others, by their numbers. Nothing else of its description: its tag is the recognizer's name, which
+// can be anyone's text.
+static NSString *nodeRelations(NSString *node) {
+    NSMutableArray<NSString *> *kept = [NSMutableArray array];
+    for (NSString *each in [node componentsSeparatedByString:@"\n"]) {
+        NSString *line = [each stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if ([line rangeOfString:@"^(can|cannot|should|must)[a-z ()]*: \\[[0-9, ]+\\]$" options:NSRegularExpressionSearch].length) [kept addObject:line];
+    }
+    return [kept componentsJoinedByString:@"; "];
+}
+
+// The gesture recognizers that are not at rest, by class: a finger that lifted should leave none, and one that stays can hold
+// back every tap. `state` says Possible for one at rest and for one that waits, so the phase of its node is asked too, 0 at
+// rest. A view is given by its class alone, since a label's description is its text.
+static void logRecognizers(NSString *when) {
+    SEL phaseOf = NSSelectorFromString(@"phase");
+    __block BOOL menu = NO;
+    NSMutableArray<NSString *> *busy = [NSMutableArray array];
+    NSMutableArray<UIGestureRecognizer *> *rest = [NSMutableArray array];
+    NSMutableSet<NSString *> *related = [NSMutableSet set];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) SGForEachView(window, ^(UIView *view) {
+            if (SGClassNamed(view.class, @"_UIContextMenuContainerView")) menu = YES;
+            for (UIGestureRecognizer *recognizer in view.gestureRecognizers) {
+                id node = gestureNode(recognizer);
+                NSInteger phase = [node respondsToSelector:phaseOf] ? ((NSInteger (*)(id, SEL))objc_msgSend)(node, phaseOf) : 0;
+                if (!phase && recognizer.state == UIGestureRecognizerStatePossible && !recognizer.numberOfTouches) {
+                    [rest addObject:recognizer];
+                    continue;
+                }
+                NSString *text = [node description], *relations = nodeRelations(text);
+                for (NSString *number in [relations componentsSeparatedByCharactersInSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet])
+                    if (number.length) [related addObject:number];
+                [busy addObject:[NSString stringWithFormat:@"%@ on %@ in %@: state %ld, phase %ld, %lu touches, enabled %d, node %@ %@", recognizer.class,
+                                 view.class, window.class, (long)recognizer.state, (long)phase, (unsigned long)recognizer.numberOfTouches,
+                                 recognizer.enabled, nodeNumber(text), relations]];
+            }
+        });
+    }
+    SGLog(@"gestures %@: %lu not at rest, a system menu is %@", when, (unsigned long)busy.count, menu ? @"open" : @"not open");
+    for (NSString *line in busy) SGLog(@"gestures %@: %@", when, line);
+    if (!related.count) return;
+    for (UIGestureRecognizer *recognizer in rest) {
+        NSString *number = nodeNumber([gestureNode(recognizer) description]);
+        if (number && [related containsObject:number]) SGLog(@"gestures %@: node %@ is %@ on %@, at rest", when, number, recognizer.class, recognizer.view.class);
+    }
 }
 
 BOOL SGRunOnMain(NSTimeInterval timeout, dispatch_block_t block) {
@@ -357,6 +421,13 @@ static void startTreeServer(void) {
     if (SGIsDebugBuild()) {
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
             SGDumpScreen(@"on background");
+        }];
+        // UIKit posts both on main.
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            logRecognizers(@"as the app leaves");
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            logRecognizers(@"as the app comes back");
         }];
         startTreeServer();
         SGLog(@"debug build: backgrounding the app dumps the visible screen's view tree");

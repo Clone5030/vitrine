@@ -2575,6 +2575,12 @@ loopback without a CORS preflight the server never grants (`curl -H 'X-Phone-Dri
 carry FLEX; `make release` and the release workflow's build leave it out, and it starts only when FLEX is
 there.
 
+Such a build also logs, each time the app leaves the front and comes back, the gesture recognizers that are not at
+rest (`gestures as the app leaves: ...`): class, state, the phase of UIKit's node under it and what it waits for, and
+whether a system menu is open. For a screen that takes no taps: iOS 27's own report of a recognizer that holds the
+others back names it only as `<private>`. A menu that is open when the phone locks is still open afterwards, in any
+app, and `_UIHomeAffordanceGateGestureRecognizer` at phase 1 on the way back is iOS's and does no harm by itself.
+
 `scripts/phone.py` is the client. For the phone it uses the iproxy that is running on 127.0.0.1:8085, or starts one and
 leaves it running. A simulator is driven by its own port, `PHONE_PORT=8086` (`scripts/sim-build.sh`): for any port but 8085
 no tunnel to the phone is opened, and a command stops when no simulator answers there.
