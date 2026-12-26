@@ -393,6 +393,8 @@ static BOOL isRemoteConnectTarget(void) {
     return [aggregator respondsToSelector:@selector(isPlayingRemotely)] && ((BOOL (*)(id, SEL))objc_msgSend)(aggregator, @selector(isPlayingRemotely));
 }
 
+BOOL SGRPlayerPlaysElsewhere(void) { return isRemoteConnectTarget(); }
+
 // What Connect's glyph shows: the device Spotify plays on while it is lit and elsewhere, else what the audio plays through.
 static NSString *connectTargetSymbol(BOOL lit) {
     if (lit && isRemoteConnectTarget()) {

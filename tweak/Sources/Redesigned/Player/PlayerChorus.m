@@ -325,7 +325,8 @@ static const NSTimeInterval kLinger = 0.6;   // how long a button that has gone 
         [self invalidateIntrinsicContentSize];
         [self setNeedsLayout];
     }
-    if (![_word.textColor isEqual:time.textColor]) _word.textColor = _chevrons.tintColor = time.textColor;
+    UIColor *ink = _plain ? time.textColor : SGRChipInk(time);
+    if (![_word.textColor isEqual:ink]) _word.textColor = _chevrons.tintColor = ink;
 }
 
 - (void)placeAt:(CGPoint)middle like:(UILabel *)time {

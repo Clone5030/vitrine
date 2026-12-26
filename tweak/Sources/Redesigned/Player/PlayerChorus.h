@@ -41,11 +41,8 @@ extern const CGFloat SGRChorusSoftEdge;   // how far a stretch fades in and out 
 @property (nonatomic) UIEdgeInsets reach;   // how far past its text it is touched
 @property (nonatomic) BOOL fits;            // NO keeps it away where there is no room
 @property (nonatomic) BOOL plain;           // without the chip, on a player style's own art (Theme/)
-@property (nonatomic, weak) UIView *under;  // the stack that hands it the touches of the unit over it (PlayerChorusBar.x)
 @end
 
 // PlayerChorusBar.x: puts the button between the two times of Spotify's duration unit, beside a text of the width
 // `beside` that is centered there (0 for none), and answers how far that text moves over for it.
 CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside);
-// Whether a touch at a point of the unit is the button's.
-BOOL SGRChorusTakes(UIView *unit, CGPoint point);

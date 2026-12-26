@@ -1,6 +1,6 @@
-// The streaming quality between the two times of the redesigned player (PlayerQuality.x, issue 164). Foundation
-// only, so harness/player-quality can check the names on the Mac.
-#import <Foundation/Foundation.h>
+// The streaming quality between the two times of the redesigned player (PlayerQuality.x, issue 164), and the menu a tap
+// on it opens (PlayerQualityMenu.x). Checked by harness/player-quality.
+#import <UIKit/UIKit.h>
 
 // Off until switched on; applies at the next report of the player.
 #define SGRKeyPlayerQuality @"spotifyglass.redesign.player.streamingQuality"
@@ -13,3 +13,25 @@ static inline NSString *SGRQualityName(NSString *level) {
     return @{@"low": @"Low", @"normal": @"Normal", @"high": @"High", @"very_high": @"Very High",
              @"hifi": @"Lossless", @"hifi_24": @"Lossless"}[level ?: @""];
 }
+
+// Spotify's streaming quality setting, as its page stores it (seen on 9.1.90 and 9.2.10): 0 automatic, then the levels
+// of the file playing from low on. nil for a number that nothing is known of.
+static inline NSString *SGRQualitySettingName(NSInteger setting) {
+    NSArray<NSString *> *names = @[@"Automatic", @"Low", @"Normal", @"High", @"Very High", @"Lossless"];
+    return setting >= 0 && setting < (NSInteger)names.count ? names[setting] : nil;
+}
+
+// What the menu offers. `account` is the account's "audio-quality", by which Spotify's page locks Very High. Lossless is only
+// there when it is the one stored: Spotify's page asks about crossfade and headphone effects before it turns it on.
+static inline NSArray<NSNumber *> *SGRQualityChoices(NSString *account, NSInteger stored) {
+    NSMutableArray<NSNumber *> *choices = [@[@0, @1, @2, @3] mutableCopy];
+    for (NSInteger more = 4; more <= 5; more++) {
+        if (stored == more || (more == 4 && account.integerValue >= 1)) [choices addObject:@(more)];
+    }
+    return choices;
+}
+
+UIMenu *SGRQualityMenu(void);
+// What it holds, answered on the main thread: the levels for the connection in use, and Spotify's page. Only the page, and why,
+// while Data Saver holds the level or Spotify plays on another device.
+void SGRQualityOffer(void (^answer)(NSArray<UIMenuElement *> *sections));

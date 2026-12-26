@@ -22,6 +22,8 @@ static __weak SPTCoreProductState *sg_productState;
 }
 %end
 
+NSString *SGAccountAttribute(NSString *key) { return [sg_productState stringForKey:key]; }
+
 BOOL SGTransitionSettingsRead(SGTransitionSettings *settings) {
     SPTPreferences *preferences = SGSpotifyPreferences();
     if (!preferences) return NO;

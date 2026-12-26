@@ -10,7 +10,8 @@
 //     PlayerHeader.x     the grabber in place of the down arrow, and the ⋯ at the end of the title row
 //     PlayerTitle.x      the title and the artist in the Music app's type
 //     PlayerControls.x   previous, play and next as bare glyphs, shuffle and repeat hidden on request, monospaced times
-//     PlayerQuality.x    the streaming quality on a chip between the times, off until switched on
+//     PlayerQuality.x    the streaming quality on a chip between the times, off until switched on; a tap opens
+//                        PlayerQualityMenu.x, the levels to pick from
 //     PlayerChorus.h     a mark over the progress bar for each chorus, and the button to the next one between the times
 //     PlayerFooter.x     share gone, lyrics, Connect and queue as one row of three glyphs
 //     PlayerVolume.m     the volume slider between the controls and the footer: this iPhone's, or the Connect device's
@@ -295,6 +296,7 @@ void SGRPlayerLyricsButtonFollow(SGRGlyphButton *button);
 // device may have changed (PlayerFooter.x).
 void SGRPlayerShowRoute(SGRGlyphView *glyph);
 NSString *SGRPlayerRouteName(void);
+BOOL SGRPlayerPlaysElsewhere(void);   // on another Connect device
 void SGRPlayerOpenConnect(void);
 extern NSNotificationName const SGRPlayerRouteDidChangeNotification;
 
