@@ -25,9 +25,20 @@
 - (void)sgr_creatorFired;
 - (void)sgr_pillFired:(UIView *)pill;
 @end
+// `select`: how often Spotify's Select chip was fired, and whether the sheet was still up.
+static NSInteger sg_selectFired;
+static BOOL sg_selectUnderSheet;
+static void check(BOOL ok, NSString *what) { NSLog(@"[harness] %@ %@", ok ? @"PASS" : @"FAIL", what); }
+
 @implementation _TtC35ListUXPlatform_FreeTierPlaylistImpl17FTPViewController
 - (void)sgr_creatorFired { NSLog(@"[harness] the creator line opened the playlist's owner"); }
-- (void)sgr_pillFired:(UIView *)pill { NSLog(@"[harness] the sheet fired Spotify's %@ pill", pill.accessibilityLabel); }
+- (void)sgr_pillFired:(UIView *)pill {
+    NSLog(@"[harness] the sheet fired Spotify's %@ pill", pill.accessibilityLabel);
+    if (![pill.accessibilityIdentifier isEqualToString:@"PlaylistCuration.SelectButton"]) return;
+    sg_selectFired++;
+    ((UIControl *)pill).selected = !((UIControl *)pill).selected;
+    sg_selectUnderSheet = self.presentedViewController != nil;
+}
 @end
 
 @interface _TtC35ListUXPlatform_FreeTierPlaylistImpl32FTPTouchCancellingCollectionView : UIScrollView @end
@@ -150,6 +161,58 @@
     [self.view addSubview:_table];
 }
 @end
+
+// Spotify 9.2.10's row of chips (dr-t1.txt: DefaultToolbarElementUI, a collection view that builds only the chips in
+// its width). `select` on the launch line puts it in place of 9.1.90's row, with Select past the page's edge.
+@interface _TtC42ListUXPlatformConsumers_DefaultToolbarImpl23DefaultToolbarElementUI : UIView @end
+@implementation _TtC42ListUXPlatformConsumers_DefaultToolbarImpl23DefaultToolbarElementUI @end
+@interface _TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView : UICollectionView <UICollectionViewDataSource, UICollectionViewDelegateFlowLayout>
+@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *chips;
+@property (nonatomic, weak) id target;
+@end
+@implementation _TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView
+- (NSInteger)collectionView:(UICollectionView *)row numberOfItemsInSection:(NSInteger)section { return self.chips.count; }
+- (CGSize)collectionView:(UICollectionView *)row layout:(UICollectionViewLayout *)layout sizeForItemAtIndexPath:(NSIndexPath *)path {
+    return CGSizeMake(90, 32);
+}
+- (UICollectionViewCell *)collectionView:(UICollectionView *)row cellForItemAtIndexPath:(NSIndexPath *)path {
+    UICollectionViewCell *cell = [row dequeueReusableCellWithReuseIdentifier:@"chip" forIndexPath:path];
+    NSArray<NSString *> *chip = self.chips[path.item];
+    UIButton *button = [[UIButton alloc] initWithFrame:cell.bounds];
+    button.accessibilityIdentifier = chip[1];
+    button.accessibilityLabel = [chip[0] stringByAppendingString:@" items"];
+    [button addTarget:self.target action:@selector(sgr_pillFired:) forControlEvents:UIControlEventTouchUpInside];
+    SPTEncoreIconView *icon = [[SPTEncoreIconView alloc] initWithFrame:CGRectMake(12, 8, 16, 16)];
+    MockEncoreIcon *glyph = [MockEncoreIcon new];
+    glyph.name = chip[2];
+    icon->icon = glyph;
+    [button addSubview:icon];
+    UILabel *word = [[UILabel alloc] initWithFrame:CGRectMake(36, 8, 50, 16)];
+    word.text = chip[0];
+    [button addSubview:word];
+    [cell.contentView addSubview:button];
+    return cell;
+}
+@end
+
+static UIView *chipRow(UIView *cell, id target) {
+    UIView *toolbar = [[_TtC42ListUXPlatformConsumers_DefaultToolbarImpl23DefaultToolbarElementUI alloc] initWithFrame:cell.bounds];
+    [cell addSubview:toolbar];
+    UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
+    layout.scrollDirection = UICollectionViewScrollDirectionHorizontal;
+    layout.minimumLineSpacing = 8;
+    _TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView *row = [[_TtC21Reprise_ActionsBarKit28ActionsBarChipCollectionView alloc]
+        initWithFrame:CGRectMake(0, 8, cell.bounds.size.width, 32) collectionViewLayout:layout];
+    row.target = target;
+    row.chips = @[@[@"Add", @"PlaylistCuration.AddButton", @"plus"], @[@"Video", @"", @"video"], @[@"Edit", @"", @"edit"],
+                  @[@"Sort", @"", @"sortDown"], @[@"Mix", @"ListPlatform.ToolbarActions.MixButton", @"mix"],
+                  @[@"Select", @"PlaylistCuration.SelectButton", @"select"]];
+    row.dataSource = row;
+    row.delegate = row;
+    [row registerClass:UICollectionViewCell.class forCellWithReuseIdentifier:@"chip"];
+    [toolbar addSubview:row];
+    return toolbar;
+}
 
 // The plain UIView Liked Songs' shuffle stack sits in: its own pass puts the stack back where Spotify's
 // constraints want it, on the right of the row, which is what made the shuffle flash there on the phone.
@@ -515,6 +578,12 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
         label(pillButton, CGRectMake(26, 8, width - 32, 16), pill[0], 11, UIColor.whiteColor, @"Encore.Label");
         [pillViews addObject:wrapper];
         pillX += width + 8;
+    }
+
+    BOOL chipsRow = [NSProcessInfo.processInfo.arguments containsObject:@"select"];
+    if (chipsRow) {
+        [toolbar removeFromSuperview];
+        chipRow(curation, page);
     }
 
     // `rebuilt` on the launch line: Spotify rebuilds the header's cells before the sheet opens. The row the
@@ -922,7 +991,8 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIControl *pinnedMore = nil;
         for (UIView *sub in page.view.subviews) {
-            if ([NSStringFromClass(sub.class) isEqualToString:@"SGRMirrorButton"]) pinnedMore = (UIControl *)sub;
+            // Sort is pinned beside it.
+            if ([NSStringFromClass(sub.class) isEqualToString:@"SGRMirrorButton"] && [sub.accessibilityLabel isEqualToString:@"More options"]) pinnedMore = (UIControl *)sub;
         }
         [pinnedMore sendActionsForControlEvents:UIControlEventTouchDown];
         [pinnedMore sendActionsForControlEvents:UIControlEventTouchUpInside];
@@ -941,6 +1011,37 @@ static void buildLikedSongs(UIViewController *page, CGFloat W) {
             NSLog(@"[harness] the sheet's header is %@ %.0fpt: %@ (handover %d)",
                   block ? NSStringFromClass(block.class) : @"MISSING", block.bounds.size.height,
                   [rows componentsJoinedByString:@", "], handover);
+            UIControl *select = nil;
+            for (UIView *row in block.subviews) {
+                if (!row.hidden && [row.accessibilityLabel isEqualToString:@"Select"]) select = (UIControl *)row;
+            }
+            // Only where Spotify gives the chip and its row is closed: Glass playlist chips keeps the row, and 9.1.90's has no Select.
+            BOOL shown = [NSUserDefaults.standardUserDefaults boolForKey:@"spotifyglass.redesign.playlist.glassChips"];
+            check((select != nil) == (chipsRow && !shown), select ? @"Select is on the sheet" : @"Select is not on the sheet");
+            if (chipsRow) {
+                check(!select.selected, @"Select is not checked while the mode is off");
+                [select sendActionsForControlEvents:UIControlEventTouchUpInside];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    check(sg_selectFired == (shown ? 0 : 1), [NSString stringWithFormat:@"Spotify's Select fired %ld times", (long)sg_selectFired]);
+                    if (!select) return;
+                    check(!sg_selectUnderSheet, @"it fired once the sheet had gone");
+                    // In the mode with no song picked, the row is the way out, and says that the mode is on.
+                    [pinnedMore sendActionsForControlEvents:UIControlEventTouchDown];
+                    [pinnedMore sendActionsForControlEvents:UIControlEventTouchUpInside];
+                    _TtC24ContextMenu_InternalImpl25ContextMenuViewController *again =
+                        [_TtC24ContextMenu_InternalImpl25ContextMenuViewController new];
+                    [page presentViewController:again animated:NO completion:^{
+                        [again.view setNeedsLayout];
+                        [again.view layoutIfNeeded];
+                        UIControl *on = nil;
+                        for (UIView *row in again.table.tableHeaderView.subviews) {
+                            if (!row.hidden && [row.accessibilityLabel isEqualToString:@"Select"]) on = (UIControl *)row;
+                        }
+                        check(on.selected, @"Select is checked while the mode is on");
+                    }];
+                });
+                return;
+            }
             for (UIView *row in block.subviews) {
                 if (!row.hidden) [(UIControl *)row sendActionsForControlEvents:UIControlEventTouchUpInside];
             }

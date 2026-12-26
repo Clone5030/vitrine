@@ -1,10 +1,14 @@
-// Playlist redesign: Sort and Mix on the playlist's ⋯ sheet, where the rest of Spotify's curation row
+// Playlist redesign: Select, Sort and Mix on the playlist's ⋯ sheet, where the rest of Spotify's curation row
 // already is.
 //
 // Spotify puts seven pills over the first track -- Add, Mix, Notes, Video, Edit, Sort, Name & details
 // (own-playlist/01.txt:33) -- and the Music app has none of them: its playlist sorts from its own ⋯ menu.
 // So PlaylistRows.x closes the row up (unless Glass playlist chips is on) and these two rows stand in its place,
 // because Sort and Mix are the only two of the seven the ⋯ menu does not already offer.
+//
+// Spotify 9.2.10 adds Select to the pills, to pick several songs, and nothing for it to the ⋯ menu: it is the first row,
+// where the pills are closed up. Picked again it ends the mode, and it is checked while that is on: Spotify's ✕ comes
+// only with the first song picked.
 //
 // **Why these are rows of the mod's own and not rows of Spotify's menu.** The sheet is
 // ContextMenu_InternalImpl.ContextMenuViewController, a table whose rows come from Swift item factories
@@ -46,7 +50,9 @@ static NSString *const kMixClass = @"MixingDecoratedCapsuleButtonView";
 // takes the sheet's side margin and row height rather than the Kit's tokens, as Speed and pitch does.
 static const CGFloat kLeastRowHeight = 56, kTextMargin = 12, kSideMargin = 16, kGlyphSide = 24, kGlyphGap = 16;
 
-static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey;
+static NSString *const kSelectIdentifier = @"PlaylistCuration.SelectButton";
+
+static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey, kSelectKey;
 
 #pragma mark - Spotify's pills
 
@@ -444,12 +450,13 @@ static CGFloat rowHeight(void) {
 @interface SGRMenuBlock : UIView
 @property (nonatomic, weak) UIViewController *menu;
 @property (nonatomic, weak) UIView *page;
-- (void)showSort:(UIView *)sort mix:(UIView *)mix;
+- (void)showSort:(UIView *)sort mix:(UIView *)mix select:(UIView *)select;
 - (CGFloat)wantedHeight;
 @end
 
 @implementation SGRMenuBlock {
-    SGRMenuRow *_sort, *_mix;
+    SGRMenuRow *_sort, *_mix, *_select;
+    NSArray<SGRMenuRow *> *_rows;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -457,7 +464,9 @@ static CGFloat rowHeight(void) {
     _sort = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
     _sort.accessibilityIdentifier = @"Vitrine.PlaylistMenu.Sort";
     _mix = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
-    for (SGRMenuRow *row in @[_sort, _mix]) {
+    _select = [[SGRMenuRow alloc] initWithFrame:CGRectZero];
+    _rows = @[_select, _sort, _mix];
+    for (SGRMenuRow *row in _rows) {
         row.hidden = YES;
         [row addTarget:self action:@selector(sgr_rowTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:row];
@@ -466,28 +475,32 @@ static CGFloat rowHeight(void) {
 }
 
 // The glyphs are the system's rather than Spotify's: Encore draws its own into a view of its own, and a
-// copy of one is a snapshot to keep right, where these two say the same thing on every build. The words
+// copy of one is a snapshot to keep right, where these say the same thing on every build. The words
 // stay Spotify's, so the rows are in the app's language.
-- (void)showSort:(UIView *)sort mix:(UIView *)mix {
+- (void)showSort:(UIView *)sort mix:(UIView *)mix select:(UIView *)select {
     _sort.pill = sort;
     _mix.pill = mix;
+    _select.pill = select;
     if (sort) [_sort showWord:pillWord(sort) symbol:@"arrow.up.arrow.down"];
     if (mix) [_mix showWord:pillWord(mix) symbol:@"slider.horizontal.3"];
+    if (select) [_select showWord:pillWord(select) symbol:@"checklist"];
     _sort.hidden = sort == nil;
     _mix.hidden = mix == nil;
+    _select.hidden = select == nil;
+    _select.selected = select && SGRPlaylistSelecting(select);
     [self setNeedsLayout];
 }
 
 - (CGFloat)wantedHeight {
     CGFloat height = 0;
-    for (SGRMenuRow *row in @[_sort, _mix]) height += row.hidden ? 0 : rowHeight();
+    for (SGRMenuRow *row in _rows) height += row.hidden ? 0 : rowHeight();
     return height;
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat y = 0, height = rowHeight();
-    for (SGRMenuRow *row in @[_sort, _mix]) {
+    for (SGRMenuRow *row in _rows) {
         if (row.hidden) continue;
         row.frame = CGRectMake(0, y, self.bounds.size.width, height);
         y += height;
@@ -573,7 +586,7 @@ static void install(UIViewController *menu) {
         BOOL headerFree = !table.tableHeaderView || table.tableHeaderView.bounds.size.height < 1;
         inFooter = !headerFree;
         if (inFooter && table.tableFooterView && table.tableFooterView.bounds.size.height >= 1) {
-            SGLog(@"redesign playlist: the sheet's header and footer are both Spotify's, sort and mix left out");
+            SGLog(@"redesign playlist: the sheet's header and footer are both Spotify's, sort, mix and select left out");
             objc_setAssociatedObject(menu, &kDecidedKey, NSNull.null, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             return;
         }
@@ -588,10 +601,12 @@ static void install(UIViewController *menu) {
     // reused -- and the curation pill only where it has not, which is how it was found before the header's
     // button was (device 2026-09-20: the pill's glyph did not answer and the row went missing).
     UIView *sort = nil, *mix = nil;
-    pillsIn(curationIn(page), &sort, &mix);
+    UIView *curation = curationIn(page);
+    pillsIn(curation, &sort, &mix);
+    UIView *select = SGRPlaylistClosesCuration() ? SGRFindByIdentifier(curation, kSelectIdentifier, &kSelectKey) : nil;
     sort = objc_getAssociatedObject(page, &kSortKey) ?: sort;
     if (separateSortVisible(page)) sort = nil;
-    [block showSort:sort mix:mix];
+    [block showSort:sort mix:mix select:select];
     // Nothing to show yet is not an answer: the page fills in as it lays out, and the next pass is asked
     // again rather than the sheet being written off.
     CGFloat height = [block wantedHeight];
@@ -611,7 +626,7 @@ static void install(UIViewController *menu) {
     static BOOL logged;
     if (!logged) {
         logged = YES;
-        SGLog(@"redesign playlist: the ⋯ sheet took %.0fpt of sort and mix in its %@", height,
+        SGLog(@"redesign playlist: the ⋯ sheet took %.0fpt of sort, mix and select in its %@", height,
               inFooter ? @"footer" : @"header");
     }
 }

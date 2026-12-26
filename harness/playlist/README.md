@@ -76,6 +76,11 @@ was handed leaves the window and a new one, in a cell the redesign never hears a
 log line has to read "Mix (rebuilt)" and the fired pill has to be "still on screen: yes". Before the sheet looked
 again, it fired the old row's Mix ("still on screen: no").
 
+`select` on the launch line gives the page Spotify 9.2.10's row of chips, a collection view that builds only the chips in
+its width, with Select past the page's edge. The PASS lines: the sheet has a Select row, and it fires Spotify's chip once,
+after the sheet has gone; the next sheet has the row checked, as the mode is on. With `-spotifyglass.redesign.playlist.glassChips 1` the chips stay on the page and the sheet
+has no Select. Every other mode checks that too, as 9.1.90's row has no Select chip.
+
 The extender paint line at 3 s also covers a recommendations heading mounted the way This Is playlists have it,
 a plain UICollectionViewCell straight in the list: "plain heading a=0" once the list's pass has cleared it.
 

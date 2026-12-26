@@ -98,6 +98,14 @@ static void paintSelect(UIView *chip) {
     }
 }
 
+// Spotify's control says nothing of it (isSelected stays off): its fill does, which paintSelect keeps an ink for.
+BOOL SGRPlaylistSelecting(UIView *chip) {
+    for (UIView *part in chip.subviews) {
+        if (objc_getAssociatedObject(part, &kInkKey)) return YES;
+    }
+    return NO;
+}
+
 UIView *SGRPlaylistSelectHost(UIView *tile) {
     UIView *host = tile.superview;
     while (host && !(sHostClass && [host isMemberOfClass:sHostClass])) host = host.superview;

@@ -1516,6 +1516,8 @@ static void rememberPage(NSString *kind) {
         weakSelf.pick = ^{ [weakSelf fire:row]; };
     }];
     action.subtitle = row.subtitle;
+    // The mod's own rows alone: a row of Spotify's counts as checked for any glyph at its end.
+    if (row.control && row.checked) action.state = UIMenuElementStateOn;
     if (!row.enabled) action.attributes = UIMenuElementAttributesDisabled;
     return action;
 }
@@ -1767,6 +1769,7 @@ static void putGroup(NSMutableArray<UIMenuElement *> *children, NSString *identi
         row.title = control.accessibilityLabel;
         row.image = SGRContextMenuGlyph(control, row.title);
         row.enabled = YES;
+        row.checked = control.selected;
         [rows addObject:row];
     }
     return rows;

@@ -388,6 +388,7 @@ static BOOL songRun(void) { return is(@"song") || is(@"songquick") || is(@"songn
         UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 56)];
         SGHarnessSortRow *sort = [[SGHarnessSortRow alloc] initWithFrame:header.bounds];
         sort.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        sort.selected = YES;
         [header addSubview:sort];
         self.table.tableHeaderView = header;
     }
@@ -1108,7 +1109,11 @@ static NSArray<NSString *> *quickTitles(void) {
                 check(!menuShowsAny(@[@"Add to playlist", @"Add to queue"]), @"More leaves out the rows the quick row has");
                 check(!sg_elements[@"Karaoke"], @"no Karaoke where it cannot run");
                 check(!sg_elements[@"Lyrics Line"] || !menuShows(@"Lyrics Line"), @"a sheet with no switch for lyrics has no Lyrics Line");
-                if ([run isEqualToString:@"sort"]) check(menuShows(@"Sort"), @"the mod's row in the sheet's header is in More");
+                if ([run isEqualToString:@"sort"]) {
+                    check(menuShows(@"Sort"), @"the mod's row in the sheet's header is in More");
+                    UIAction *sort = (UIAction *)sg_elements[@"Sort"], *radio = (UIAction *)sg_elements[@"Go to radio"];
+                    check(sort.state == UIMenuElementStateOn && radio.state == UIMenuElementStateOff, @"it is checked, as its control is selected, and Spotify's row is not");
+                }
                 after(0.3, ^{
                     NSString *title = [run isEqualToString:@"sort"] ? @"Sort" : @"Go to radio";
                     pick(title);

@@ -42,6 +42,10 @@ static char kRowKey, kTrackRowKey, kArtKey, kArtHolderKey, kTitleKey, kSubtitleK
 // Whether the action row closes up, as of launch.
 static BOOL sCollapsesActions;
 
+BOOL SGRPlaylistClosesCuration(void) {
+    return sCollapsesActions;
+}
+
 @interface SGRRowArtHolder : NSObject
 @property (nonatomic, weak) UIView *view;
 @end

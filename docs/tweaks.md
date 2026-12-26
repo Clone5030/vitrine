@@ -1618,7 +1618,8 @@ Redesigned:
                   and the curation pills collapsed on iOS 26 and later (Glass playlist chips keeps them), and the track
                   rows on the field with a hairline between them (Playlist.h lists its files). Below iOS 26 the curation row retains Spotify's layout
                   and uses Legacy Glass. Sort and Mix, the two of those pills the ⋯ menu does not already offer,
-                  are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons.
+                  are put on that menu's own sheet instead, above Spotify's rows, and fire Spotify's own buttons. So is
+                  Spotify 9.2.10's Select where the pills are collapsed; it is checked while Select mode is on, and ends it.
                   Glass playlist chips (the Library page of Mod Settings from iOS 26, `spotifyglass.redesign.playlist.glassChips`,
                   off until switched on, read at launch) puts Liked Songs' genres on Liquid Glass, padded as the
                   library's filter chips are, and keeps a playlist's row of Add, Mix, Video and Edit, on glass too

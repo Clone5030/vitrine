@@ -16,7 +16,7 @@
 //                       headers have none of: their pictures, and each header's height made room for one
 //     PlaylistRows.x    the track rows on the field with no surface of their own, rounded artwork, a
 //                       hairline between them, and the curation pills collapsed unless Glass playlist chips is on
-//     PlaylistMenu.x    Sort and Mix, the two of the curation pills the ⋯ menu does not already offer,
+//     PlaylistMenu.x    Sort, Mix and Select, the curation pills the ⋯ menu does not already offer,
 //                       put on that menu's own sheet
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI); the native look's do not then.
@@ -32,6 +32,9 @@ extern NSString *const SGRPlaylistListIdentifier;
 extern NSString *const SGRPlaylistCurationIdentifier;
 // That row where `cell` is the one it belongs to, else nil.
 UIView *SGRPlaylistCurationIn(UIView *cell);
+// PlaylistRows.x. Whether that row is closed up, its pills standing on the ⋯ sheet instead: from iOS 26, unless Glass
+// playlist chips is on. As of launch.
+BOOL SGRPlaylistClosesCuration(void);
 // The page keeps the curation row the cell `cell` is laying out, so the ⋯ sheet has Spotify's own Sort and
 // Mix buttons to fire once the list has scrolled past them. Does nothing for any other cell.
 void SGRPlaylistTakeCuration(UIView *cell);
@@ -101,6 +104,9 @@ BOOL SGRPlaylistHeaderHasSort(UIView *page);
 void SGRPlaylistSortPlaced(UIView *curation);
 // PlaylistSelect.x. The row over the tab bar that `tile`, one of Select mode's, is in; nil for any other chip.
 UIView *SGRPlaylistSelectHost(UIView *tile);
+// Whether Select mode is on, by `chip`, Spotify's Select. The chip is what ends the mode before a song is picked: the tiles,
+// ✕ with them, come with the first one.
+BOOL SGRPlaylistSelecting(UIView *chip);
 // PlaylistChipsGlass.x. The pane that Glass playlist chips put behind `chip`, nil without one.
 UIView *SGRPlaylistChipGlass(UIView *chip);
 // PlaylistAddSongs.x and Album/AlbumLocalRows.m. The square of a playlist's Add songs row, and that of Local Files' Import row, on
