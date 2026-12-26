@@ -1369,7 +1369,8 @@ static UIColor *artistsInk(void) {
 // A line that scrolls keeps the screen drawing, so long ones stand still while the song does, and under the open player.
 - (void)followPlayer {
     SPTPlayerState *state = SGPlayerState();
-    _title.held = _artists.held = !state || state.isPaused || SGPlayerCovers(self.window);
+    _title.paused = _artists.paused = !state || state.isPaused;
+    _title.held = _artists.held = SGPlayerCovers(self.window);
 }
 
 - (void)scrollAgain {

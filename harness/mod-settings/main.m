@@ -28,6 +28,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGMotion.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
@@ -304,6 +305,46 @@ static void addBars(UIWindow *window) {
     at(12.5, ^{ check(@"switched off", NO); });
 }
 
+// With Keep the rainbow turning on it never ends, until the switch is off. Low Power Mode stops it unless its own switch is on.
+- (void)runEndlessRainbow {
+    static BOOL low;
+    method_setImplementation(class_getInstanceMethod(NSProcessInfo.class, @selector(isLowPowerModeEnabled)), imp_implementationWithBlock(^BOOL(id info) { return low; }));
+    void (^flip)(NSString *, BOOL) = ^(NSString *key, BOOL on) {
+        SGSetEnabled(key, on);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+    };
+    void (^check)(NSString *, BOOL) = ^(NSString *moment, BOOL turns) {
+        NSMutableArray *found = [NSMutableArray array];
+        findViews(self.table, NSClassFromString(@"SGGlowSwitch"), found);
+        CALayer *colors = [[found.firstObject valueForKey:@"_ring"] valueForKey:@"_rimColors"];
+        CAAnimation *turn = [colors animationForKey:@"turn"];
+        BOOL right = colors && (turns ? turn.repeatCount > 1e6 : !turn);
+        NSLog(@"[harness] rainbow %@: %@ -- %@", moment, turn.repeatCount > 1 ? @"turns on" : turn ? @"turns once" : @"rests", right ? @"ok" : @"WRONG");
+    };
+    void (^at)(NSTimeInterval, dispatch_block_t) = ^(NSTimeInterval seconds, dispatch_block_t block) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
+    };
+    flip(SGKeyMotionLowPower, NO);
+    flip(SGKeyMotionRainbow, YES);
+    check(@"switched to endless", YES);
+    at(6, ^{
+        check(@"endless, after a turn's time", YES);
+        [self.table reloadData];
+    });
+    at(7, ^{
+        check(@"endless, after a reload", YES);
+        low = YES;
+        flip(SGKeyMotionRainbow, YES);
+        check(@"endless, in Low Power Mode", NO);
+        flip(SGKeyMotionLowPower, YES);
+        check(@"endless, in Low Power Mode with its switch", YES);
+        low = NO;
+        flip(SGKeyMotionLowPower, NO);
+        flip(SGKeyMotionRainbow, NO);
+        check(@"switched back", NO);
+    });
+}
+
 - (void)run:(NSString *)action {
     NSArray<NSString *> *parts = [action componentsSeparatedByString:@"="];
     NSString *verb = parts.firstObject, *value = parts.count > 1 ? parts[1] : @"";
@@ -395,6 +436,8 @@ static void addBars(UIWindow *window) {
         [table.delegate tableView:table didSelectRowAtIndexPath:path];
         UIAlertController *alert = (UIAlertController *)self.nav.presentedViewController;
         if ([alert isKindOfClass:UIAlertController.class]) NSLog(@"[harness] alert \"%@\": %@", alert.title, alert.message);
+    } else if ([verb isEqualToString:@"endless"]) {
+        [self runEndlessRainbow];
     } else if ([verb isEqualToString:@"rainbow"]) {
         [self runRainbow];
     } else if ([verb isEqualToString:@"top"]) {

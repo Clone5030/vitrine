@@ -232,5 +232,6 @@ SGModRow *SGWithPartSymbol(SGModRow *row, NSString *symbol);
 SGModRow *SGWithTile(SGModRow *row, NSString *symbol, UIColor *color);
 SGModRow *SGNeedsRestart(SGModRow *row);
 SGModRow *SGAppliesAtOnce(SGModRow *row);
+SGModRow *SGMotionRow(SGModRow *row);   // a switch of SGMotion.h's kind, which applies at once
 
 BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections);

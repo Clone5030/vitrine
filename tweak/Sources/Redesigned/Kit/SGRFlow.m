@@ -1,3 +1,4 @@
+#import "Core/SGPrefs.h"
 #import "SGRFlow.h"
 
 enum { kDiscs = 5 };
@@ -148,7 +149,7 @@ static NSArray *discColors(UIColor *color) {
     if (self.bounds.size.width < 1) return;
     _since = CACurrentMediaTime();
     // Each frame of it has the whole screen drawn again, its glass included, and colors this soft and slow need few.
-    CAFrameRateRange rate = CAFrameRateRangeMake(15, 20, 20);
+    CAFrameRateRange rate = SGFlag(SGRKeyFlowSmooth, NO) ? CAFrameRateRangeMake(15, 60, 30) : CAFrameRateRangeMake(15, 20, 20);
     for (int i = 0; i < kDiscs; i++) {
         CAGradientLayer *disc = _discs[i];
         CGPathRef loop = [self newLoopOf:i];

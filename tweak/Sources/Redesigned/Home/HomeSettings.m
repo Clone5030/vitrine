@@ -3,6 +3,7 @@
 // change needs a restart (SGRestartNote).
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGMotion.h"
 #import "Home.h"
 
 static NSString *const kFirstShelf = @"First shelf";
@@ -37,6 +38,11 @@ UIViewController *SGRHomeSettingsPage(void) {
     NSMutableArray<SGModRow *> *onHome = [NSMutableArray arrayWithObjects:playing, SGShownRow(@"Shortcuts", nil, SGRKeyHomeHideShortcuts), nil];
     // The title keeps its place with iOS 26's own edge effect (keepTitle, HomeHeader.x).
     if (SGRedesignAvailable()) [onHome addObject:SGOptionRow(@"Title stays on scroll", @"The title, the avatar and the pill stay at the top as Home scrolls under them", SGRKeyHomeKeepTitle)];
+    SGModRow *ring = SGOptionRow(@"Keep the Friday ring turning", @"Around the pill at the top, on New Music Friday. Uses more battery", SGRKeyHomeFridayRing);
+    ring.info = @"When this is off, the ring turns once when you open Spotify, and again after half an hour away.";
+    ring.searchTerms = @[@"New Music Friday", @"Ring", @"Pill", @"Animation", @"Battery"];
+    ring.waitsOn = SGRKeyHomeLook;
+    [onHome addObject:SGMotionRow(ring)];
     [onHome addObjectsFromArray:@[
         SGOptionRow(@"Song suggestions", @"Spotify's carousel of songs to try, when Home offers one", SGRKeyHomeSongSuggestions),
         SGOptionRow(@"Video and playlist previews", @"The cards that play as Home scrolls", SGRKeyHomePreviews),

@@ -16,7 +16,8 @@
                                 (SGModRow.looks), a preview pinned over the rows), SGPageStyle (the system
                                 Settings look), SGRestartBar (the bar that counts what waits for a restart), SGGlowSwitch
                                 (and SGGlowRing, its rainbow, for other views; it goes round once as its page opens and as it is switched on),
-                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer: two turns, then it rests at its start; "…" in Low Power Mode)
+                                SGMarquee (a title that scrolls round as iOS's do when it is too long, for every layer: two turns, then it rests at its start; "…" in Low Power Mode),
+                                SGMotion.h (the switches that bring back motion a speed change took away)
     tweak/Sources/Shared/       what works the same with either look, see Layers below
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
@@ -1497,7 +1498,7 @@ Redesigned:
                   its hooks install and Home is as before it): at the trailing edge a glass pill of the filter (a menu that
                   drives Spotify's own chips, with the device picker and the top shelf's Show all) and the avatar, on a Friday
                   a thin ring of pinks and purples round that pill (one turn of 3 s as Home first shows in a launch or after half an
-                  hour out of the app, then at rest; no turn under Reduce Motion or in Low Power Mode;
+                  hour out of the app, then at rest; without end with Keep the Friday ring turning on; no turn under Reduce Motion or in Low Power Mode;
                   going and coming back with the pill as the title row scrolls), Top picks
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are
                   built, moved above the shortcuts and drawn as large cards in their covers' colors with no heading
@@ -2690,7 +2691,14 @@ each weight taken as the nearest face in those files, the default coming back wh
 from the files and never by name, since a file can carry a name of Spotify's (its old Circular), a name iOS has, or none.
 A file with a name of Spotify's is not registered with iOS: Spotify registers its own later and ends the app when the name is taken.
 `harness/fonts/check.sh` runs the hooks on such files. A long press on the family's tile offers Delete (`SGModRow.canDelete`). The note under the card says what a file must be. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else on the page applies after a restart. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else above the last section applies after a restart.
+
+The last section, Motion, is for those who want back what speed changes made calmer. Its switches are off until switched on and apply at once (`SGMotionRow`, Settings/SGMotion.h): Keep long titles scrolling (`spotifyglass.motion.titles`: without end and
+while the song is paused, each line in its own time, in place of two turns and a rest), Keep the rainbow turning (`spotifyglass.motion.rainbow`: round Redesigned UI's switch, in place of one turn) and Keep moving in Low Power Mode (`spotifyglass.motion.lowPower`:
+long titles, the rainbow and the ring of a waiting download). The redesign has two more of the kind on their own pages: Smoother color motion under Background on Player, shown while the background is Colors (`spotifyglass.redesign.player.smoothColors`: 30 frames a second in
+place of 20) and Keep the Friday ring turning on Home (`spotifyglass.redesign.home.fridayRing`). Reduce Motion stops them all, and what lies under the open player stands still whatever they say. A speed change that can be seen gets such a switch.
+
+Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps one look's

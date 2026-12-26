@@ -26,8 +26,10 @@
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
+#import "Settings/SGMotion.h"
 #import "Settings/SGPageStyle.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/Kit/SGRFluid.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
@@ -357,10 +359,13 @@ UIViewController *SGRPlayerSettingsPage(NSArray *beforeControls, id onPlayer, NS
     SGModRow *covered = SGStatRow(@"Covered by the player style", nil);
     covered.subtitle = @"The background shows on the lyrics page and wherever the Standard player appears";
     covered.visible = ^BOOL { return SGRPlayerStylePicked() != SGRPlayerStyleStandard; };
+    SGModRow *smooth = SGOptionRow(@"Smoother color motion", @"The background's colors drift more smoothly. Uses more battery", SGRKeyFlowSmooth);
+    smooth.searchTerms = @[@"Background", @"Colors", @"Frame rate", @"Smooth", @"Battery"];
+    smooth.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundColours; };
     NSArray<SGModRow *> *cover = SGRPlayerCoverRows(^{ [[(SGRPlayerPage *)weakPage showcase] reloadCover]; });
     for (SGModRow *row in cover) row.visible = ^BOOL { return SGRPlayerStylePicked() == SGRPlayerStyleStandard; };
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
-        SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, choosePhoto, sources, lowData]),
+        SGSection(nil, @[SGRPlayerBackgroundRow(^{ [(SGRPlayerPage *)weakPage backgroundPicked]; }), covered, SGMotionRow(smooth), choosePhoto, sources, lowData]),
         SGNotedSection(@"Adjust background", fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
         SGSection(nil, @[SGRPlayerStyleRow(), SGSwitchRow(@"Landscape player", @"Turn the phone with the player open", SGRKeyLyricsLandscape)]),

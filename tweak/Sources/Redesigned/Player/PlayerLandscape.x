@@ -520,7 +520,7 @@ static id<SPTPlayer> player(void) {
     state = SGPlayerVoiceShown(state);
     BOOL voice = SGPlayerVoice();
     NSString *uri = SGURIString(state.track.URI);
-    _title.held = _artist.held = state.isPaused;
+    _title.paused = _artist.paused = state.isPaused;
     _title.text = state.track.trackTitle;
     if (![uri isEqualToString:_uri] || voice != _voice) {
         _uri = uri;

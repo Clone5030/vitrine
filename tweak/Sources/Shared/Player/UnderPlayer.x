@@ -3,13 +3,15 @@
 // window, so nothing told these that nobody sees them, and each frame of theirs had the player over them drawn again as
 // well: with the backdrop's own frames in between, it was over half of what the open player cost.
 //
-// Only what repeats for ever is stopped, each on its own layer: UIKit waits for the end of any other animation, a push
+// A long title of the mod's begins no new round (SGMarqueeLabel.held). Else only what repeats for ever is stopped, each on its own layer: UIKit waits for the end of any other animation, a push
 // made from the player among them. A layer goes on from where it stood as the player starts to close.
 #import "Core/SGCore.h"
+#import "Settings/SGMarquee.h"
 #import "PlayerEvents.h"
 #import "PlayerState.h"
 
 static NSHashTable<CALayer *> *sg_stopped;
+static NSHashTable<SGMarqueeLabel *> *sg_heldTitles;
 static BOOL sg_moves;   // the player opens or closes, a finger that holds it halfway included
 
 static BOOL turnsForEver(CALayer *layer) {
@@ -20,6 +22,12 @@ static BOOL turnsForEver(CALayer *layer) {
 }
 
 static void stopUnder(CALayer *layer) {
+    if ([layer.delegate isKindOfClass:SGMarqueeLabel.class]) {
+        SGMarqueeLabel *title = (SGMarqueeLabel *)layer.delegate;
+        title.held = YES;
+        [sg_heldTitles addObject:title];
+        return;
+    }
     if (layer.speed == 1 && turnsForEver(layer)) {
         CFTimeInterval at = [layer convertTime:CACurrentMediaTime() fromLayer:nil];
         layer.speed = 0;
@@ -32,6 +40,8 @@ static void stopUnder(CALayer *layer) {
 }
 
 static void goOn(void) {
+    for (SGMarqueeLabel *title in sg_heldTitles) title.held = NO;
+    [sg_heldTitles removeAllObjects];
     for (CALayer *layer in sg_stopped) {
         CFTimeInterval at = layer.timeOffset;
         layer.speed = 1;
@@ -62,6 +72,9 @@ static void stopWhatIsUnder(void) {
 @end
 @implementation SGUnderPlayerWatcher
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    [self lookSoon];
+}
+- (void)lookSoon {
     if (!SGPlayerIsOpen()) return;
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(look) object:nil];
     [self performSelector:@selector(look) withObject:nil afterDelay:1];
@@ -73,8 +86,13 @@ static void stopWhatIsUnder(void) {
     static SGUnderPlayerWatcher *watcher;
     watcher = [SGUnderPlayerWatcher new];
     sg_stopped = [NSHashTable weakObjectsHashTable];
+    sg_heldTitles = [NSHashTable weakObjectsHashTable];
     SGAddPlayerStateObserver(watcher);
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    // What stands still in Low Power Mode starts again after it. Reported off the main thread.
+    [center addObserverForName:NSProcessInfoPowerStateDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [watcher lookSoon]; });
+    }];
     [center addObserverForName:SGPlayerTransitionNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         sg_moves = YES;
         goOn();

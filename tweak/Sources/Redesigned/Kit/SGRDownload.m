@@ -1,5 +1,6 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Settings/SGMotion.h"
 #import "SGRDownload.h"
 #import "SGRTokens.h"
 
@@ -205,6 +206,7 @@ static UIColor *tintFor(SGRDownloadState state) {
     [_ring.layer addSublayer:_stop];
     [self sgr_paint];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_powerChanged) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_powerChanged) name:SGMotionChangedNotification object:nil];
     return self;
 }
 
@@ -262,14 +264,14 @@ static UIColor *tintFor(SGRDownloadState state) {
 }
 
 // The ring: a known fraction fills it from the top; none turns a short arc round and round, which stands still in Low Power
-// Mode.
+// Mode (Settings/SGMotion.h).
 - (void)sgr_setProgress:(CGFloat)progress animated:(BOOL)animated {
     BOOL turning = progress < 0;
     [CATransaction begin];
     if (turning) {
         [CATransaction setDisableActions:YES];
         _arc.strokeEnd = 0.28;
-        if (NSProcessInfo.processInfo.lowPowerModeEnabled) [_arc removeAnimationForKey:@"sgr.spin"];
+        if (SGLowPowerStills()) [_arc removeAnimationForKey:@"sgr.spin"];
         else if (![_arc animationForKey:@"sgr.spin"]) {
             CABasicAnimation *spin = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
             spin.fromValue = @0;

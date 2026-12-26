@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Settings/SGMotion.h"
 #import "SGRField.h"
 #import "SGRFlow.h"
 #import "SGRFluid.h"
@@ -278,6 +279,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
                                       SGRCoveringWindowDidChangeNotification]) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
+    [center addObserver:self selector:@selector(frameRateChanged) name:SGMotionChangedNotification object:nil];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
 }
 
@@ -288,6 +290,12 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
 // The power state is reported off the main thread.
 - (void)updateMotionSoon {
     dispatch_async(dispatch_get_main_queue(), ^{ [self updateMotion]; });
+}
+
+// The discs go on from where they are at the new rate (SGRKeyFlowSmooth).
+- (void)frameRateChanged {
+    _flow.moving = NO;
+    [self updateMotion];
 }
 
 - (void)updateMotion {

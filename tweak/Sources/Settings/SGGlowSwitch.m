@@ -1,4 +1,5 @@
 #import "SGGlowSwitch.h"
+#import "SGMotion.h"
 #import "Core/SGLanguage.h"
 #import "Core/SGViewTree.h"
 
@@ -173,21 +174,26 @@ static CAFilter *newBlur(CGFloat radius) {
 }
 
 - (void)updateMotion {
-    CFTimeInterval left = sg_turnBegan + kTurn - CACurrentMediaTime();
-    BOOL moving = left > 0 && self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled;
+    BOOL endless = SGFlag(SGKeyMotionRainbow, NO);
+    BOOL moving = (endless || CACurrentMediaTime() < sg_turnBegan + kTurn) && self.window && !self.still && !UIAccessibilityIsReduceMotionEnabled() && !SGLowPowerStills();
     for (CAGradientLayer *colors in @[_rimColors, _glowColors, _washColors]) {
         CAAnimation *running = [colors animationForKey:kTurnKey];
         CFTimeInterval began = [colors convertTime:sg_turnBegan fromLayer:nil];
-        if (moving && running && fabs(running.beginTime - began) < 0.01) continue;
+        if (moving && running && (endless ? running.repeatCount > 1 : running.repeatCount <= 1 && fabs(running.beginTime - began) < 0.01)) continue;
         [colors removeAnimationForKey:kTurnKey];
         if (!moving) continue;
         // It ends where it began, so the colors rest as they were.
         CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
         turn.fromValue = @0;
         turn.toValue = @(M_PI * 2);
-        turn.beginTime = began;
         turn.duration = kTurn;
-        turn.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        if (endless) {
+            turn.repeatCount = HUGE_VALF;
+            turn.removedOnCompletion = NO;   // it goes on after the background
+        } else {
+            turn.beginTime = began;
+            turn.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        }
         // A turn this slow needs no more than the display's base rate (SGMarquee does the same): each frame of it
         // is the blur and three masks drawn again.
         turn.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
@@ -199,10 +205,11 @@ static CAFilter *newBlur(CGFloat radius) {
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSNotificationName name in @[UIApplicationWillEnterForegroundNotification, NSProcessInfoPowerStateDidChangeNotification]) [center removeObserver:self name:name object:nil];
+    for (NSNotificationName name in @[UIApplicationWillEnterForegroundNotification, NSProcessInfoPowerStateDidChangeNotification, SGMotionChangedNotification]) [center removeObserver:self name:name object:nil];
     if (self.window) {
         [center addObserver:self selector:@selector(paint) name:UIApplicationWillEnterForegroundNotification object:nil];
         [center addObserver:self selector:@selector(updateMotionSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        [center addObserver:self selector:@selector(updateMotion) name:SGMotionChangedNotification object:nil];
     }
     [self updateMotion];
 }

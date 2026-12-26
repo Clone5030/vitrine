@@ -5,7 +5,7 @@
 //
 // It answers isOn and sends UIControlEventValueChanged the way a UISwitch does, so a page treats both
 // alike. The rainbow is a view of its own, SGGlowRing, which the pill of the side drawer's Vitrine settings row wears
-// too (App/ModSettings.x), standing still. It never turns under Reduce Motion or in Low Power Mode, and the glow is left out under Reduce Transparency.
+// too (App/ModSettings.x), standing still. It never turns under Reduce Motion or in Low Power Mode (SGMotion.h has the switches that keep it turning, and turning there), and the glow is left out under Reduce Transparency.
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
 

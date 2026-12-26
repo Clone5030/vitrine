@@ -55,6 +55,8 @@
 #import "Redesigned/Lyrics/MeaningSheet.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Shared/Player/PlayerEvents.h"
+#import "Settings/SGMotion.h"
+#import "Redesigned/Kit/SGRFlow.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Theme/SkinView.h"
 #import "Settings/SGMarquee.h"
@@ -2939,16 +2941,42 @@ static BOOL seeksBetween(SGRKaraokeView *lyrics, UIView *host, CGFloat top, CGFl
         [title.superview setNeedsLayout];
         [title.superview layoutIfNeeded];
         UIView *line = firstOfClass(title, @"SGMarqueeLabel");
-        [line setValue:@NO forKey:@"held"];
+        [line setValue:@NO forKey:@"paused"];
         [line layoutIfNeeded];
         BOOL (^turning)(void) = ^BOOL { [line setNeedsLayout]; [line layoutIfNeeded]; return [line.subviews.firstObject.layer animationForKey:@"sg.marquee"] != nil; };
         BOOL first = turning();
         [line.subviews.firstObject.layer removeAnimationForKey:@"sg.marquee"];
         [line setValue:@2 forKey:@"_turns"];
         check(@"turns", first && !turning(), @"a long title turns, and rests after its second turn");
+        [line setValue:@YES forKey:@"paused"];
+        SGSetEnabled(SGKeyMotionTitles, YES);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+        check(@"turns", turning(), @"with Keep long titles scrolling on it turns, paused too");
+        SGSetEnabled(SGKeyMotionTitles, NO);
+        [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+        check(@"turns", !turning(), @"and with it off again it rests");
+        [line setValue:@NO forKey:@"paused"];
+        turning();
+        [line.subviews.firstObject.layer removeAnimationForKey:@"sg.marquee"];
+        [line setValue:@2 forKey:@"_turns"];
+        // The backdrop's colors, at their two rates.
+        float (^rate)(BOOL) = ^float(BOOL smooth) {
+            SGSetEnabled(SGRKeyFlowSmooth, smooth);
+            SGRFlowLayer *flow = [SGRFlowLayer layer];
+            flow.frame = CGRectMake(0, 0, 300, 600);
+            [flow layoutIfNeeded];
+            flow.moving = YES;
+            for (CALayer *disc in flow.sublayers) {
+                CAAnimation *drift = [disc animationForKey:@"drift"];
+                if (drift) return drift.preferredFrameRateRange.preferred;
+            }
+            return 0;
+        };
+        float smooth = rate(YES), calm = rate(NO);
+        check(@"backdrop", smooth == 30 && calm == 20, [NSString stringWithFormat:@"%.0f frames a second with Smoother color motion, %.0f without", smooth, calm]);
         [NSNotificationCenter.defaultCenter postNotificationName:SGPlayerTransitionNotification object:nil];
         check(@"turns", turning(), @"it turns again as the player opens");
-        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 20 ? @"PASS" : @"FAIL");
+        NSLog(@"[harness] title checks: %lu of %lu right -- %@", (unsigned long)right, (unsigned long)checks, right == checks && checks == 23 ? @"PASS" : @"FAIL");
     });
 }
 

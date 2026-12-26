@@ -141,6 +141,8 @@ after every pass, the bar is in the appearance that draws its tabs in the ink th
 `marquee` puts a title and artists that are too long into the card, plays and pauses, and says ok or FAILED: both lines leave
 their start together, neither leaves while the song is paused, one on its way goes on to its end, and the shorter one waits for
 the longer. It takes about 45 s. `under` opens the player over the bar while the song plays: neither line leaves until it is gone.
+`endless` does the same with Keep long titles scrolling and Keep moving in Low Power Mode on and off, in about 57 s.
+
 `turns` waits for the two turns a line gets, then checks that a layout pass starts no other, and that a new song and the app
 coming to the front do. It takes 70 s.
 

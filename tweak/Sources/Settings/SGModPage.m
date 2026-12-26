@@ -1,5 +1,6 @@
 #import <CoreText/SFNTLayoutTypes.h>
 #import "SGModPage.h"
+#import "SGMotion.h"
 #import "SGPageStyle.h"
 #import "SGPictureCell.h"
 #import "SGGlowSwitch.h"
@@ -302,6 +303,11 @@ SGModRow *SGNeedsRestart(SGModRow *row) {
 SGModRow *SGAppliesAtOnce(SGModRow *row) {
     row.appliesAtOnce = YES;
     return row;
+}
+
+SGModRow *SGMotionRow(SGModRow *row) {
+    row.changed = ^(BOOL on) { [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil]; };
+    return SGAppliesAtOnce(row);
 }
 
 // What a page row carrying a value shows on the right: the value, then the chevron, the same

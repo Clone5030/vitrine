@@ -97,7 +97,7 @@ static void scrollAsOurs(UIView *marquee, UILabel *label) {
         ours.isAccessibilityElement = NO;
         objc_setAssociatedObject(marquee, &kScrollKey, ours, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [marquee addSubview:ours];
-        ours.held = SGPlayerState().isPaused;
+        ours.paused = SGPlayerState().isPaused;
         [sg_scrolling addObject:ours];
         for (UIView *beside in marquee.superview.subviews) {
             SGMarqueeLabel *other = beside == marquee ? nil : objc_getAssociatedObject(beside, &kScrollKey);
@@ -290,7 +290,7 @@ void SGRPlayerTitleRoom(UIView *title, CGFloat width) {
     BOOL same = uri == _uri || [uri isEqualToString:_uri];
     _uri = uri;
     for (SGMarqueeLabel *line in sg_scrolling) {
-        line.held = state.isPaused;
+        line.paused = state.isPaused;
         if (!same) [line scrollAgain];
     }
 }

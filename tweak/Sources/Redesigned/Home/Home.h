@@ -49,6 +49,9 @@ BOOL SGRHomeFollowingFeed(UIView *view);
 // The title row stays where it is as the feed scrolls under it, over the feed's hard top edge shaped to the row
 // (HomeHeader.x), rather than rising and fading away. Off until switched on; read at launch.
 #define SGRKeyHomeKeepTitle @"spotifyglass.redesign.home.keepTitle"
+// The New Music Friday ring turns without end when set, as it did before it turned once as a greeting (HomeHeader.x). Off
+// until switched on; a change posts SGMotionChangedNotification and applies at once.
+#define SGRKeyHomeFridayRing @"spotifyglass.redesign.home.fridayRing"
 // The shortcut tiles are clear Liquid Glass when set, with no fill or cover color (HomeTiles.m). Needs the Home look.
 // Off until switched on; read at launch.
 #define SGRKeyHomeGlassTiles @"spotifyglass.redesign.home.glassTiles"

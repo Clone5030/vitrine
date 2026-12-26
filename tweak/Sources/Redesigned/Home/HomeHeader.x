@@ -19,6 +19,7 @@
 //
 // The title is Spotify's own name for the tab, read off its tab bar item, so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Settings/SGMotion.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Navigation/BarTabs.h"
 #import "Shared/Navigation/StockTabs.h"
@@ -370,6 +371,8 @@ static const CGFloat kFridayRing = 1.5;
 static const CFTimeInterval kFridayTurn = 3, kFridayTurnDelay = 0.4;
 static const NSTimeInterval kFridayAway = 30 * 60;   // out of the app this long, the ring greets again
 static BOOL sg_fridayTurnDue = YES;
+static const CFTimeInterval kFridaySlowTurn = 6;
+static BOOL sg_fridayTurnsOn;   // SGRKeyHomeFridayRing, kept here as each step of a scroll asks: it turns without end
 
 static BOOL sg_glassShown = YES;
 static UIColor *sg_pageTint;
@@ -425,6 +428,26 @@ static BOOL refreshFridayAccentDay(void) {
 
 static void stopRing(CALayer *ring) {
     [ring.sublayers.firstObject removeAnimationForKey:@"turn"];
+}
+
+// The open player leaves Home in the window under it: a turn begins once that has gone, and one under way stands still there
+// (Shared/Player/UnderPlayer.x).
+static void keepRingTurning(CALayer *ring, UIView *holder) {
+    if (ring.opacity <= 0.01f || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
+        stopRing(ring);
+        return;
+    }
+    CALayer *colors = ring.sublayers.firstObject;
+    if ([colors animationForKey:@"turn"].repeatCount > 1 || SGPlayerCovers(holder.window)) return;
+    sg_fridayTurnDue = NO;
+    CABasicAnimation *turn = [CABasicAnimation animationWithKeyPath:@"transform.rotation.z"];
+    turn.fromValue = @0;
+    turn.toValue = @(2 * M_PI);
+    turn.duration = kFridaySlowTurn;
+    turn.repeatCount = HUGE_VALF;
+    turn.removedOnCompletion = NO;
+    turn.preferredFrameRateRange = CAFrameRateRangeMake(10, 30, 30);
+    [colors addAnimation:turn forKey:@"turn"];
 }
 
 // One turn as Home first shows in a launch, and again after kFridayAway in the background. A turn that comes due with the
@@ -539,7 +562,8 @@ static void layoutFriday(UIView *holder, CGSize size) {
         outline.path = [UIBezierPath bezierPathWithRoundedRect:line cornerRadius:line.size.height / 2].CGPath;
         [CATransaction commit];
     }
-    greetWithRing(ring, holder);
+    if (sg_fridayTurnsOn) keepRingTurning(ring, holder);
+    else greetWithRing(ring, holder);
 }
 
 static CGFloat layoutPill(UIView *header, UIStackView *stack, UIView *face) {
@@ -674,6 +698,15 @@ static void watchFridayAway(void) {
         repaintFridayRing();
     }];
     [center addObserverForName:SGPlayerTransitionEndedNotification object:nil queue:nil usingBlock:^(NSNotification *note) { repaintFridayRing(); }];
+    sg_fridayTurnsOn = SGFlag(SGRKeyHomeFridayRing, NO);
+    [center addObserverForName:SGMotionChangedNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        BOOL on = SGFlag(SGRKeyHomeFridayRing, NO);
+        if (on == sg_fridayTurnsOn) return;
+        sg_fridayTurnsOn = on;
+        UIView *glass = sg_header ? objc_getAssociatedObject(sg_header, &kGlassKey) : nil;
+        if (glass) stopRing(objc_getAssociatedObject(glass, &kFridayKey));
+        repaintFridayRing();
+    }];
 }
 
 // The cover sampling path is already asynchronous and cached. Prioritize the
@@ -1139,7 +1172,8 @@ static void followScroll(UIScrollView *scroll) {
             ring.opacity = alpha;
             [CATransaction commit];
         }
-        if (alpha <= 0.01f) stopRing(ring);
+        if (sg_fridayTurnsOn) keepRingTurning(ring, glass);
+        else if (alpha <= 0.01f) stopRing(ring);
     }
     rise(buttons, up, alpha);
     if (!menuOpen && [sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);

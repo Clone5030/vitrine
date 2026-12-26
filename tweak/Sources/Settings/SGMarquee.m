@@ -1,5 +1,6 @@
 #import <CoreText/CoreText.h>
 #import "SGMarquee.h"
+#import "SGMotion.h"
 
 // Points a second the text moves at, the fade over an edge it runs past, the room between its end and the copy that
 // follows it, and the rest at its start before each turn.
@@ -24,6 +25,10 @@ static BOOL readsRightToLeft(NSString *text) {
     return reversed;
 }
 
+static BOOL endless(void) {
+    return SGFlag(SGKeyMotionTitles, NO);
+}
+
 @implementation SGMarqueeLabel {
     UIView *_strip;           // what moves: the text, and the copy that follows it
     UILabel *_label, *_copy;
@@ -32,6 +37,7 @@ static BOOL readsRightToLeft(NSString *text) {
     CGFloat _measuredWidth;   // cached label width, -1 when text or font changed
     BOOL _rightToLeft;        // read along with it
     NSAttributedString *_given;
+    BOOL _endless, _stills;   // the switches it moves by, as they were last (SGMotion.h)
     int _turns;               // given since it last started again
     CFTimeInterval _begins, _ends;   // the turn that was given last, in CACurrentMediaTime
 }
@@ -59,6 +65,9 @@ static BOOL readsRightToLeft(NSString *text) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgain)
                                                name:UIApplicationWillEnterForegroundNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollAgainSoon) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(motionChanged) name:SGMotionChangedNotification object:nil];
+    _endless = endless();
+    _stills = SGLowPowerStills();
     return self;
 }
 
@@ -84,7 +93,20 @@ static BOOL readsRightToLeft(NSString *text) {
     [self setNeedsLayout];
 }
 
+- (void)motionChanged {
+    BOOL on = endless(), stills = SGLowPowerStills();
+    if (on == _endless && stills == _stills) return;   // another of the switches
+    _endless = on;
+    _stills = stills;
+    [self rewind];
+}
+
 - (void)scrollAgain {
+    _stills = SGLowPowerStills();   // Low Power Mode or Reduce Motion may be what changed
+    if (endless()) {   // it goes on by itself, unless the app went to the background
+        [self setNeedsLayout];
+        return;
+    }
     [self rewind];
     [self.partner rewind];
 }
@@ -93,13 +115,27 @@ static BOOL readsRightToLeft(NSString *text) {
 - (void)startOver {
     _measuredWidth = -1;
     [self rewind];
-    [self.partner rewind];
+    if (!endless()) [self.partner rewind];
+}
+
+- (BOOL)rests {
+    return _held || (_paused && !endless()) || (_turns >= kTurns && !endless());
 }
 
 - (void)setHeld:(BOOL)held {
     if (held == _held) return;
     _held = held;
-    if (held && _begins > CACurrentMediaTime()) {   // a turn that has not begun is a new one
+    [self holdOrGoOn:held];
+}
+
+- (void)setPaused:(BOOL)paused {
+    if (paused == _paused) return;
+    _paused = paused;
+    if (!endless()) [self holdOrGoOn:paused];
+}
+
+- (void)holdOrGoOn:(BOOL)hold {
+    if (hold && _begins > CACurrentMediaTime()) {   // a turn that has not begun is a new one
         [_strip.layer removeAnimationForKey:kScroll];
         [_fade removeAnimationForKey:kScroll];
         _begins = _ends = 0;
@@ -151,7 +187,7 @@ static BOOL readsRightToLeft(NSString *text) {
     }
     CGFloat textWidth = _measuredWidth;
     CGFloat overflow = textWidth - size.width;
-    BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled && self.window;
+    BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && !SGLowPowerStills() && self.window;
     NSLineBreakMode breaks = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     if (_label.lineBreakMode != breaks) _label.lineBreakMode = _copy.lineBreakMode = breaks;
     CGFloat width = scrolls ? textWidth : size.width;
@@ -169,7 +205,7 @@ static BOOL readsRightToLeft(NSString *text) {
     if (scrolls && !CGRectEqualToRect(_fade.frame, self.bounds)) _fade.frame = self.bounds;
 
     CGFloat travel = scrolls ? (_rightToLeft ? -turn : turn) : 0;
-    if (travel == _scrolled && (!scrolls || _held || _turns >= kTurns || [_strip.layer animationForKey:kScroll])) return;
+    if (travel == _scrolled && (!scrolls || [self rests] || [_strip.layer animationForKey:kScroll])) return;
     _scrolled = travel;
     if (_begins > CACurrentMediaTime()) _turns--;   // never seen
     [_strip.layer removeAnimationForKey:kScroll];
@@ -181,7 +217,7 @@ static BOOL readsRightToLeft(NSString *text) {
     NSArray<NSNumber *> *away = @[@0, @(edge), @(1 - edge), @1];
     NSArray<NSNumber *> *atStart = _rightToLeft ? @[@0, @(edge), @1, @1] : @[@0, @0, @(1 - edge), @1];
     _fade.locations = atStart;
-    if (_held || _turns >= kTurns) return;
+    if ([self rests]) return;
     _turns++;
     CFTimeInterval glide = turn / (_speed > 0 ? _speed : kSpeed);
     // One way round: the copy arrives where the text began, so the jump back shows nothing.
@@ -200,7 +236,7 @@ static BOOL readsRightToLeft(NSString *text) {
     }];
     // The rest begins once the partner is back at its start too, so nothing is drawn until both leave again. One faded out counts for nothing.
     CFTimeInterval now = CACurrentMediaTime(), rest = _rest > 0 ? _rest : kRest;
-    SGMarqueeLabel *partner = self.partner;
+    SGMarqueeLabel *partner = endless() ? nil : self.partner;
     CFTimeInterval partnerRests = partner.alpha > 0 ? (partner->_begins > now ? partner->_begins - kRest : partner->_ends) : 0;
     _begins = MAX(now, partnerRests) + rest;
     _ends = _begins + glide;
