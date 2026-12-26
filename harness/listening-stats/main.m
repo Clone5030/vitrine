@@ -9,6 +9,7 @@
 
 int failures = 0;
 void checkOthers(void);   // others.m
+static void checkRecent(void);
 #define CHECK(cond, ...) do { if (cond) printf("ok    "); else { printf("FAIL  "); failures++; } printf(__VA_ARGS__); printf("\n"); } while (0)
 
 static NSData *json(id object) {
@@ -341,6 +342,60 @@ static void checkTimes(void) {
     SGOneStats *old = SGStatsOfOne(menu, SGStatTrack, @"spotify:track:renamed", @"New Title", @"Tyler, The Creator", now, prague, 10);
     CHECK(old.plays == 1 && [old.name isEqualToString:@"Old Title"], "one song: found by its address under the title it was played with");
     CHECK(!never.plays && !never.first && !never.starts && never.since == first - 86400, "one song never played: no plays, and where the record starts");
+}
+
+// The list of every play: SGPlaysByDay and SGSongAddresses.
+static SGPlay *listed(int64_t end, NSString *title, NSString *artist, NSString *uri) {
+    SGPlay *p = [SGPlay new];
+    p.end = end; p.ms = 60000; p.title = title; p.artist = artist; p.album = @""; p.uri = uri;
+    return p;
+}
+
+static void checkRecent(void) {
+    NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+    calendar.timeZone = [NSTimeZone timeZoneWithName:@"America/New_York"];
+    // Midnight of Sunday, November 1, 2026 in New York, a day of 25 hours, and of the days around it.
+    const int64_t sunday = 1793505600, monday = sunday + 25 * 3600, saturday = sunday - 24 * 3600;
+    // As an import leaves the log: the recorder's plays, and older ones after them.
+    NSArray<SGPlay *> *plays = @[listed(sunday, @"First second", @"A", @""), listed(monday - 1, @"Last second", @"A", @""), listed(monday + 60, @"Monday", @"A", @""),
+                                 listed(saturday + 60, @"Early", @"A", @""), listed(sunday - 1, @"Late", @"A", @""), listed(sunday - 1, @"Late again", @"A", @"")];
+    NSArray<SGPlayDay *> *days = SGPlaysByDay(plays, calendar);
+    NSMutableArray<NSString *> *read = [NSMutableArray array];
+    for (SGPlayDay *day in days) [read addObject:[NSString stringWithFormat:@"%lld: %@", day.start, [[day.plays valueForKey:@"title"] componentsJoinedByString:@", "]]];
+    NSArray<NSString *> *expected = @[[NSString stringWithFormat:@"%lld: Monday", monday], [NSString stringWithFormat:@"%lld: Last second, First second", sunday],
+                                      [NSString stringWithFormat:@"%lld: Late again, Late, Early", saturday]];
+    CHECK([read isEqualToArray:expected], "every play is under its day, the newest first, an imported one between those recorded, on the day the clock changes too");
+    CHECK(SGPlaysByDay(@[], calendar).count == 0, "no plays are no days");
+
+    NSDictionary<NSString *, NSString *> *addresses = SGSongAddresses(@[listed(1, @"Song", @"Artist", @"spotify:track:one"), listed(2, @"song", @"ARTIST", @""), listed(3, @"Song", @"Other", @"")]);
+    CHECK([addresses[SGSongKey(listed(9, @"SONG", @"artist", @""))] isEqualToString:@"spotify:track:one"] && !addresses[SGSongKey(listed(9, @"Song", @"Other", @""))],
+          "a play with no address has that of the same song, and never one of another artist's");
+
+    // Whoever is told of a change and reads the plays then has it.
+    NSURL *file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSUUID.UUID.UUIDString stringByAppendingString:@".tsv"]]];
+    SGPlayLog *log = [[SGPlayLog alloc] initWithPath:file.path];
+    __block NSUInteger told = 0, inIt = 0;
+    id observer = [NSNotificationCenter.defaultCenter addObserverForName:SGPlayLogChanged object:log queue:nil usingBlock:^(NSNotification *note) {
+        told++;
+        [log withPlays:^(NSArray<SGPlay *> *all) { inIt = all.count; }];
+    }];
+    [log record:listed(sunday, @"Song", @"Artist", @"")];
+    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    [log flush];
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    CHECK(told == 1 && inIt == 1, "a play recorded is told once, and plays read then have it");
+
+    NSMutableArray<SGPlay *> *many = [NSMutableArray arrayWithCapacity:20000];
+    for (int64_t i = 0; i < 20000; i++) [many addObject:listed(monday - (i * 7919 % 20000) * 1700, [NSString stringWithFormat:@"Song %lld", i % 3000], @"Artist", i % 2 ? @"" : [NSString stringWithFormat:@"spotify:track:%lld", i % 3000])];
+    NSDate *start = [NSDate date];
+    NSUInteger counted = 0;
+    for (SGPlayDay *day in SGPlaysByDay(many, calendar)) counted += day.plays.count;
+    double sorted = -start.timeIntervalSinceNow * 1000;
+    start = [NSDate date];
+    SGSongAddresses(many);
+    double found = -start.timeIntervalSinceNow * 1000;
+    CHECK(counted == 20000 && sorted + found < 500, "20,000 plays by day: %.1f ms, and their addresses %.1f ms", sorted, found);
 }
 
 int main(int argc, const char *argv[]) {
@@ -679,6 +734,7 @@ int main(int argc, const char *argv[]) {
               "a line with broken bytes in its numbers is left out: %lu", (unsigned long)read.count);
 
         checkOthers();
+        checkRecent();
 
         printf(failures ? "\n%d FAILED\n" : "\nall passed\n", failures);
         return failures ? 1 : 0;

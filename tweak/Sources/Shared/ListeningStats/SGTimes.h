@@ -55,3 +55,15 @@ typedef NS_ENUM(NSInteger, SGStatKind) { SGStatTrack, SGStatArtist, SGStatAlbum 
 // lists match them, so a line of All time says the same number. The log keeps the first artist alone, so an `artist` who is
 // several, with commas between, matches that one, and a song's `uri`, when there is one, finds the names it was played under.
 SGOneStats *SGStatsOfOne(NSArray<SGPlay *> *plays, SGStatKind kind, NSString *uri, NSString *name, NSString *artist, int64_t now, NSCalendar *calendar, NSUInteger top);
+
+// The plays of one day, the last one heard first.
+@interface SGPlayDay : NSObject
+@property (nonatomic) int64_t start;   // the first second of the day
+@property (nonatomic, copy) NSArray<SGPlay *> *plays;
+@end
+
+// Every play by the day it ended, the newest day first. The log is in the order plays came into it, an import's after those recorded.
+NSArray<SGPlayDay *> *SGPlaysByDay(NSArray<SGPlay *> *plays, NSCalendar *calendar);
+// The address of each song that has one in the log, by SGSongKey: the basic export's plays have none of their own.
+NSDictionary<NSString *, NSString *> *SGSongAddresses(NSArray<SGPlay *> *plays);
+NSString *SGSongKey(SGPlay *play);   // its title and artist, whatever the case

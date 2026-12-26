@@ -216,6 +216,7 @@ UIViewController *SGListeningStatsPage(void) {
     SGModRow *erase = SGWithSymbol(SGEraseRow(@"Erase listening history", nil, nil), @"trash");
     SGListeningPage *page = [[SGListeningPage alloc] initWithTitle:@"Listening stats" intro:nil sections:@[
         SGSection(nil, periods),
+        SGSection(nil, @[SGPageRow(@"Recently played", ^UIViewController *{ return SGListeningRecentPage(); })]),
         SGNotedSection(@"Listening history", @[
             record,
             others,

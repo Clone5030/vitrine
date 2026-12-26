@@ -15,8 +15,16 @@
 @property (nonatomic, copy) NSNumber *seekTo;   // seconds: Spotify sends it times 1000
 @property (nonatomic, copy) SPTPlayerOptionOverrides *playerOptionsOverride;
 @end
+@interface SPTPlayerContextPage : NSObject
+@property (nonatomic, copy) NSArray<SPTPlayerTrack *> *tracks;
+@end
 @interface SPTPlayerContext : NSObject
 + (instancetype)contextForURI:(NSURL *)uri;
+@property (nonatomic, copy) NSURL *URI;
+@property (nonatomic, copy) NSArray<SPTPlayerContextPage *> *pages;
+@end
+@interface SPTPlayerTrack (SGPlace)
++ (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid;
 @end
 @protocol SGPlacePlayer <SPTPlayer>
 - (id)playContext:(SPTPlayerContext *)context options:(SPTPlayOptions *)options;
@@ -63,6 +71,20 @@ BOOL SGPlayContext(NSString *address) {
     id<SGPlacePlayer> player = SGPlayer();
     SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextForURI:[NSURL URLWithString:address]];
     if (![player respondsToSelector:@selector(playContext:options:)] || !context) return NO;
+    [player playContext:context options:[NSClassFromString(@"SPTPlayOptions") new]];
+    return YES;
+}
+
+// The song goes along in the context, as Vitrine DJ's do (VitrineDJ.x), so the player need not ask the server what is in it.
+BOOL SGPlaySong(NSString *address) {
+    id<SGPlacePlayer> player = SGPlayer();
+    NSURL *uri = [NSURL URLWithString:address];
+    if (![player respondsToSelector:@selector(playContext:options:)] || !uri) return NO;
+    SPTPlayerContextPage *page = [NSClassFromString(@"SPTPlayerContextPage") new];
+    page.tracks = @[[NSClassFromString(@"SPTPlayerTrack") trackWithURI:uri andUID:NSUUID.UUID.UUIDString]];
+    SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") new];
+    context.URI = uri;
+    context.pages = @[page];
     [player playContext:context options:[NSClassFromString(@"SPTPlayOptions") new]];
     return YES;
 }

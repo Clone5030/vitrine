@@ -56,6 +56,8 @@ What the harness checks:
 - A play is at the hour the clock on the wall showed, in a zone with a quarter-hour offset too, and on that weekday. The
   weekdays are averages, and days before the first play are not among them.
 - Bars are days up to 45 of them, then months up to 24, then years, and they add up to the period's time.
+- The list of every play has each under the day it ended, the newest first, an imported one between those recorded. A play
+  with no address has that of the same title and artist, and 20,000 plays are sorted in a few ms.
 - One song, artist or album has the plays its line in the top list of all time has, whatever the letter case. It is found
   too when all its artists are named, as Spotify's menus do, or by its address when the title is not the one in the log.
 
@@ -97,5 +99,12 @@ after its 7 s of sound, which counts as 7 s.
 `history` and `young` seed plays for the ranking chart; its page was checked in Spotify itself (9.1.90, 2026-12-23) with a
 log of three years of plays: a tap, a drag either way, the page scrolled from the chart, the swipe back from the edge, and the
 largest text size.
+
+`recent` and `long` (20,000 plays) seed Recently played with songs that have an address, one that has none and one without
+a cover; `open` opens it and says how long until its rows are there, and `sim/stubs.m` answers for Spotify's covers and says
+what the player is told. 2026-12-25, iOS 27: 20,000 plays were there in under 0.2 s with 15 cells made, only the rows on screen
+were asked for, a tap told the player that one song, and a play recorded meanwhile came in by itself:
+
+    xcrun simctl launch <udid> com.vitrine.listeningstatsharness erase on recent open select=0.1 tell voice
 
 What it does not cover: Spotify's real player reporting, and a real export from Spotify.

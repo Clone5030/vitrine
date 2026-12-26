@@ -2727,5 +2727,8 @@ const char *const SGLanguage_nl[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Als dit uit staat, draait de ring één keer als je Spotify opent, en nog eens na een half uur afwezigheid.",
     "Smoother color motion", "Vloeiendere kleurbeweging",
     "The background's colors drift more smoothly. Uses more battery", "De kleuren van de achtergrond bewegen vloeiender. Gebruikt meer batterij",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "Registreren staat uit. Zet 'Registreer weergaven' aan in 'Luisterstatistieken' om nieuwe weergaven toe te voegen.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "Nummers die je afspeelt verschijnen hier na 30 seconden, of na de helft van een korter nummer. Alles blijft op deze telefoon.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "De gegevensexport van Spotify vermeldt niet waar dit nummer te vinden is, dus het kan hier niet worden afgespeeld. Zoek het op in Spotify.",
     0,
 };

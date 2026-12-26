@@ -2727,5 +2727,8 @@ const char *const SGLanguage_ko[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "끄면 링은 Spotify를 열 때 한 번, 30분 이상 떠나 있다가 돌아오면 다시 한 번 돕니다.",
     "Smoother color motion", "더 부드러운 색 움직임",
     "The background's colors drift more smoothly. Uses more battery", "배경 색이 더 부드럽게 움직입니다. 배터리를 더 사용합니다",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "기록이 꺼져 있어요. 새 재생을 추가하려면 '청취 통계'에서 '재생 기록 저장'을 켜세요.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "재생한 곡은 30초 후, 더 짧은 곡은 절반을 들으면 여기에 표시돼요. 모든 기록은 이 iPhone에만 남아요.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "Spotify 데이터 내보내기에는 이 곡의 위치가 없어서 여기서 재생할 수 없어요. Spotify에서 검색해 보세요.",
     0,
 };

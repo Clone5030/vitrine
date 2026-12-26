@@ -2727,5 +2727,8 @@ const char *const SGLanguage_vi[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Khi tắt, vòng xoay một lượt khi bạn mở Spotify và thêm một lượt sau nửa giờ rời đi.",
     "Smoother color motion", "Màu chuyển động mượt hơn",
     "The background's colors drift more smoothly. Uses more battery", "Màu nền trôi mượt hơn. Tốn pin hơn",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "Tính năng ghi đang tắt. Để thêm lượt phát mới, hãy bật “Ghi lượt phát” trong “Thống kê nghe”.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "Bài hát bạn phát sẽ hiện ở đây sau 30 giây, hoặc sau một nửa với bài ngắn hơn. Mọi dữ liệu chỉ nằm trên iPhone này.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "Tệp dữ liệu xuất từ Spotify không cho biết bài hát này ở đâu nên không thể phát từ đây. Hãy tìm bài này trong Spotify.",
     0,
 };

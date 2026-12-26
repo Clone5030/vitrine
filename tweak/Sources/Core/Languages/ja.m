@@ -2727,5 +2727,8 @@ const char *const SGLanguage_ja[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "オフの場合、リングはSpotifyを開いたときに1回、30分以上離れたあとにもう1回回ります。",
     "Smoother color motion", "色の動きをなめらかに",
     "The background's colors drift more smoothly. Uses more battery", "背景の色がよりなめらかに動きます。バッテリーの使用量が増えます",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "記録はオフです。新しい再生を追加するには、「再生統計」で「再生回数を記録」をオンにしてください。",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "再生した曲は30秒後、短い曲では半分を過ぎるとここに表示されます。データはすべてこのiPhone内に留まります。",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "Spotifyのデータエクスポートにはこの曲の場所が含まれていないため、ここからは再生できません。Spotifyで検索してください。",
     0,
 };

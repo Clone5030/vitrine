@@ -47,6 +47,9 @@ NSString *SGLogField(NSString *text);
 // The .json files inside a zip, such as the export as Spotify mails it. Empty when it is not a zip.
 NSArray<NSData *> *SGJSONFilesInZip(NSData *zip);
 
+// Posted on main after `changes` went up; plays read from then on have the change.
+extern NSNotificationName const SGPlayLogChanged;
+
 @interface SGPlayLog : NSObject
 - (instancetype)initWithPath:(NSString *)path;
 // What other devices played (SGOtherPlays.h), on this log's queue, and whether withPlays adds it: asked on the main thread

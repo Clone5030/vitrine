@@ -509,9 +509,17 @@ void SGAppendText(NSString *text, NSString *path) {
     dispatch_sync(_queue, ^{});
 }
 
+NSNotificationName const SGPlayLogChanged = @"SGPlayLogChanged";
+
+// Told in the next turn of main, when the change is on the queue and a read asked for then comes after it.
+- (void)change {
+    _changes++;
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:SGPlayLogChanged object:self]; });
+}
+
 // Not loaded for it: a play ending should not read the whole log.
 - (void)record:(SGPlay *)play {
-    _changes++;
+    [self change];
     dispatch_async(_queue, ^{
         [self->_plays addObject:play];
         self->_extra = nil;
@@ -522,7 +530,7 @@ void SGAppendText(NSString *text, NSString *path) {
 }
 
 - (void)merge:(NSArray<NSArray<SGPlay *> *> *)files then:(void (^)(NSUInteger added))done {
-    _changes++;
+    [self change];
     dispatch_async(_queue, ^{
         NSUInteger added = [self mergeNow:files];
         self->_extra = nil;
@@ -582,7 +590,7 @@ void SGAppendText(NSString *text, NSString *path) {
 }
 
 - (void)erase {
-    _changes++;
+    [self change];
     dispatch_async(_queue, ^{
         [NSFileManager.defaultManager removeItemAtPath:self->_path error:nil];
         self->_plays = [NSMutableArray array];
@@ -604,7 +612,7 @@ void SGAppendText(NSString *text, NSString *path) {
         BOOL changed = use(self->_others);
         if (changed) self->_extra = nil;
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (changed) self->_changes++;
+            if (changed) [self change];
             if (done) done(changed);
         });
     });

@@ -1070,6 +1070,10 @@ Shared:
                   that day: SGStats.m adds up the period ending on each of the 7 to 13 days in one pass over the plays, off the main
                   thread (100,000 plays in 0.1 to 0.2 s on a Mac), and the page keeps the result until a play comes in or ten minutes
                   passed. With too little history to compare, a row says the day the chart starts. All time has no arrows.
+                  Recently played on that page lists every play in the log, the newest first, day by day (SGRecentPage.m; the idea is
+                  michaelmelita1's). A tap plays the song (SGPlaySong, Player/SGPlace.m). Spotify is asked for the covers of the rows on
+                  screen only, in one request at a time and never while the list coasts. A play of the basic export has no address: it takes
+                  that of the same song elsewhere in the log, and without one a tap says to search for it.
                   Plays from other devices, off until switched on (OtherDevices.m, SGOtherPlays.m): the list of recent plays that
                   Spotify's Recents page shows (GET playlist/v2/list/recents/page) is asked for as the page opens, at most once an hour, and
                   kept in Vitrine/OtherDevices.tsv, never in the log. An entry is a song and the moment the next one began; it names no

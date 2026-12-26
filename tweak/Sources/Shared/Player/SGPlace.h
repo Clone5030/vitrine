@@ -22,3 +22,6 @@
 BOOL SGPlayPlace(SGPlace *place);
 // Starts `context`, the spotify: address of an album, an artist or a playlist, from its beginning. NO as SGPlayPlace.
 BOOL SGPlayContext(NSString *context);
+// Plays one song by its spotify: address, as a context of that song alone: with Repeat on it plays over and over, and otherwise
+// what follows it is Spotify's to choose. NO as SGPlayPlace.
+BOOL SGPlaySong(NSString *song);

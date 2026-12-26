@@ -55,6 +55,25 @@ static BOOL halfDays(void) {
     return [[NSDateFormatter dateFormatFromTemplate:@"j" options:0 locale:NSLocale.currentLocale] containsString:@"a"];
 }
 
+NSString *SGStatsTime(int64_t at) { return SGStatsDate(at, halfDays() ? @"hmma" : @"Hmm"); }
+
+NSString *SGStatsDay(int64_t at) {
+    static NSDateFormatter *relative;
+    if (!relative) {
+        relative = [NSDateFormatter new];
+        relative.locale = SGStatsLocale();
+        relative.calendar = SGTimesCalendar();
+        relative.dateStyle = NSDateFormatterMediumStyle;
+        relative.doesRelativeDateFormatting = YES;
+        relative.formattingContext = NSFormattingContextBeginningOfSentence;
+    }
+    NSCalendar *calendar = SGTimesCalendar();
+    NSDate *day = [NSDate dateWithTimeIntervalSince1970:at];
+    if ([calendar isDateInToday:day] || [calendar isDateInYesterday:day]) return [relative stringFromDate:day];
+    BOOL thisYear = [calendar isDate:day equalToDate:NSDate.date toUnitGranularity:NSCalendarUnitYear];
+    return SGStatsDate(at, thisYear ? @"EEEEdMMMM" : @"EEEEdMMMMy");
+}
+
 static NSString *hourAs(NSString *format, NSUInteger hour) {
     static NSMutableDictionary<NSString *, NSDateFormatter *> *formatters;
     if (!formatters) formatters = [NSMutableDictionary dictionary];

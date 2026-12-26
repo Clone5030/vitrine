@@ -7,12 +7,14 @@
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "Shared/Player/SGQueueEdit.h"
+#import "Shared/SpotifyMetadata/SGShowCover.h"
+#import "Shared/SpotifyMetadata/SGSongCovers.h"
 #import "Shared/SpotifyMetadata/SpotifyMetadata.h"
 #import "Shared/VitrineDJ/SGDJMessages.h"
 #import "Player.h"
 #import "PlayerQueue.h"
 
-static const CGFloat kCover = 48, kRowPadding = 4, kFade = 16;
+static const CGFloat kCover = SGSongCoverSide, kRowPadding = 4, kFade = 16;
 static const NSUInteger kAskedAtOnce = 50;
 
 @interface SPTPlayerQueueImplementation : NSObject <NSCopying>
@@ -55,50 +57,6 @@ BOOL SGRPlayerQueueFits(void) {
     return has;
 }
 
-#pragma mark - covers
-
-// A cover the size of a row, from the one kept for the launch or fetched. `done` runs on the main queue, at once for a kept one.
-static void loadCover(NSURL *url, void (^done)(UIImage *cover)) {
-    static NSCache<NSURL *, UIImage *> *kept;
-    static NSMutableDictionary<NSURL *, NSMutableArray *> *waiting;
-    if (!kept) {
-        kept = [NSCache new];
-        kept.countLimit = 200;
-        waiting = [NSMutableDictionary dictionary];
-    }
-    UIImage *known = [kept objectForKey:url];
-    if (known) { done(known); return; }
-    if (waiting[url]) { [waiting[url] addObject:done]; return; }
-    waiting[url] = [NSMutableArray arrayWithObject:done];
-    CGFloat side = kCover * UITraitCollection.currentTraitCollection.displayScale;
-    // A file too: a local song's cover is one.
-    [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        UIImage *cover = [[UIImage imageWithData:data ?: NSData.data] imageByPreparingThumbnailOfSize:CGSizeMake(side, side)];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSArray<void (^)(UIImage *)> *all = waiting[url];
-            [waiting removeObjectForKey:url];
-            if (!cover) return;
-            [kept setObject:cover forKey:url];
-            for (void (^each)(UIImage *) in all) each(cover);
-        });
-    }] resume];
-}
-
-// Light on the player's field, where SGPlaceholderArtwork's near black looks like a hole.
-static UIImage *noCover(void) {
-    static UIImage *image;
-    if (image) return image;
-    image = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(kCover, kCover)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [[UIColor colorWithWhite:1 alpha:0.1] setFill];
-        [context fillRect:CGRectMake(0, 0, kCover, kCover)];
-        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium];
-        UIImage *note = [[UIImage systemImageNamed:@"music.note" withConfiguration:size] imageWithTintColor:[UIColor colorWithWhite:1 alpha:0.45]
-                                                                                             renderingMode:UIImageRenderingModeAlwaysOriginal];
-        [note drawAtPoint:CGPointMake((kCover - note.size.width) / 2, (kCover - note.size.height) / 2)];
-    }];
-    return image;
-}
-
 #pragma mark - what Spotify's queue leaves out
 
 // Songs far down the queue come as an address alone.
@@ -109,8 +67,8 @@ static UIImage *noCover(void) {
 @implementation SGRQueueSong
 @end
 
-// spotify.metadata.Track, .Artist, .Album, .ImageGroup and .Image.
-enum { kTrackName = 2, kTrackAlbum = 3, kTrackArtist = 4, kArtistName = 2, kAlbumCovers = 17, kGroupImage = 1, kImageFile = 1 };
+// spotify.metadata.Track and .Artist.
+enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
 
 static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
     SGRQueueSong *song = [SGRQueueSong new];
@@ -121,13 +79,8 @@ static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
         if (name.length) [artists addObject:name];
     }
     song.artist = [artists componentsJoinedByString:@", "];
-    NSArray<SGPBField *> *covers = SGPBParse(SGPBFirst(SGPBParse(SGPBFirst(track, kTrackAlbum).payload), kAlbumCovers).payload);
-    NSData *file = SGPBFirst(SGPBParse(SGPBFirst(covers, kGroupImage).payload), kImageFile).payload;
-    if (file.length) {
-        NSMutableString *address = [@"https://i.scdn.co/image/" mutableCopy];
-        for (NSUInteger i = 0; i < file.length; i++) [address appendFormat:@"%02x", ((const uint8_t *)file.bytes)[i]];
-        song.cover = [NSURL URLWithString:address];
-    }
+    NSString *cover = SGTrackCoverIn(track);
+    if (cover) song.cover = SGSongCoverURL(cover);
     return song;
 }
 
@@ -302,11 +255,11 @@ static const NSInteger kPlayed = -1;
     content.imageProperties.cornerRadius = SGRRadiusThumb;
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(kRowPadding, _margin, kRowPadding, 8);
     // Text that large has the row to itself.
-    content.image = large ? nil : noCover();
+    content.image = large ? nil : SGNoSongCover();
     NSURL *address = large ? nil : [self coverOf:track];
     __block BOOL now = YES;
     __weak SGRQueueView *weakSelf = self;
-    if (address) loadCover(address, ^(UIImage *cover) {
+    if (address) SGSongCover(address, ^(UIImage *cover) {
         if (now) content.image = cover;
         else [weakSelf again:address];
     });

@@ -2727,5 +2727,8 @@ const char *const SGLanguage_it[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Se è disattivato, l'anello fa un giro quando apri Spotify e un altro dopo mezz'ora di assenza.",
     "Smoother color motion", "Colori più fluidi",
     "The background's colors drift more smoothly. Uses more battery", "I colori dello sfondo si muovono in modo più fluido. Consuma più batteria",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "La registrazione è disattivata. Per aggiungere nuove riproduzioni, attiva “Registra riproduzioni” in “Statistiche di ascolto”.",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "I brani che ascolti compaiono qui dopo 30 secondi, o dopo metà di un brano più breve. Tutto resta su questo telefono.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "L'esportazione dei dati di Spotify non dice dove si trova questo brano, quindi non può essere riprodotto da qui. Cercalo in Spotify.",
     0,
 };

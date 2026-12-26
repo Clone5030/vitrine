@@ -1,8 +1,17 @@
 #import "SGShowCover.h"
-#import "SGExtendedMetadata.h"
 
 // spotify.metadata.Show.cover_image, ImageGroup.image, Image.file_id and .width.
 enum { kShowCover = 69, kGroupImage = 1, kImageFile = 1, kImageWidth = 3 };
+// spotify.metadata.Track.album and Album.cover_group.
+enum { kTrackAlbum = 3, kAlbumCovers = 17 };
+
+static NSString *idOf(NSData *file) {
+    if (file.length != 20) return nil;
+    NSMutableString *digits = [NSMutableString string];
+    const uint8_t *bytes = file.bytes;
+    for (NSUInteger i = 0; i < file.length; i++) [digits appendFormat:@"%02x", bytes[i]];
+    return digits;
+}
 
 NSString *SGShowCoverIn(NSData *reply) {
     __block NSData *file = nil;
@@ -20,9 +29,11 @@ NSString *SGShowCoverIn(NSData *reply) {
             widest = width;
         }
     });
-    if (!file) return nil;
-    NSMutableString *digits = [NSMutableString string];
-    const uint8_t *bytes = file.bytes;
-    for (NSUInteger i = 0; i < file.length; i++) [digits appendFormat:@"%02x", bytes[i]];
-    return digits;
+    return idOf(file);
+}
+
+NSString *SGTrackCoverIn(NSArray<SGPBField *> *track) {
+    NSArray<SGPBField *> *album = SGPBParse(SGPBFirst(track, kTrackAlbum).payload);
+    NSArray<SGPBField *> *covers = SGPBParse(SGPBFirst(album, kAlbumCovers).payload);
+    return idOf(SGPBFirst(SGPBParse(SGPBFirst(covers, kGroupImage).payload), kImageFile).payload);
 }

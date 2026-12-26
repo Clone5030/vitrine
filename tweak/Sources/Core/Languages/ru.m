@@ -2728,5 +2728,8 @@ const char *const SGLanguage_ru[] = {
     "When this is off, the ring turns once when you open Spotify, and again after half an hour away.", "Если выключено, кольцо делает один оборот при открытии Spotify и ещё один после получасового отсутствия.",
     "Smoother color motion", "Более плавное движение цветов",
     "The background's colors drift more smoothly. Uses more battery", "Цвета фона движутся плавнее. Расходует больше заряда",
+    "Recording is off. To add new plays, turn on Record plays in Listening stats.", "Запись выключена. Чтобы добавлять новые прослушивания, включите «Записывать прослушивания» на странице «Статистика прослушиваний».",
+    "Songs you play appear here after 30 seconds, or after half of a shorter track. Everything stays on this phone.", "Треки, которые вы слушаете, появляются здесь через 30 секунд или после половины короткого трека. Все данные хранятся только на этом iPhone.",
+    "Spotify's data export has no link for this song, so it cannot play from here. Search for it in Spotify.", "В экспорте данных Spotify не указано, где найти этот трек, поэтому его нельзя воспроизвести отсюда. Найдите его в Spotify.",
     0,
 };

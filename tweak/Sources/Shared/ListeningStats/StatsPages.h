@@ -18,6 +18,8 @@ NSString *SGStatsSpokenDuration(int64_t ms);   // "5 hours, 49 minutes"
 NSString *SGStatsNumber(NSUInteger number);
 NSString *SGStatsPlays(NSUInteger plays);      // "12 plays"
 NSString *SGStatsDate(int64_t at, NSString *format);   // a date format template, such as dMMMy
+NSString *SGStatsTime(int64_t at);             // "18:04", or by the 12-hour clock where the phone goes by that
+NSString *SGStatsDay(int64_t at);              // "Today", "Yesterday", "Tuesday, December 23", with the year when it is another one
 // "18:00–19:00", or by the 12-hour clock where the phone goes by that; and the hour alone, as short as it goes.
 NSString *SGStatsHour(NSUInteger hour);
 NSString *SGStatsShortHour(NSUInteger hour);
@@ -35,3 +37,5 @@ enum { SGStatsPickedDates = -1 };
 UIViewController *SGListeningPeriodPage(NSString *title, NSInteger days);
 // All there is on record of one song, artist or album; what the names and the URI may be, SGStatsOfOne says.
 UIViewController *SGListeningOnePage(SGStatKind kind, NSString *uri, NSString *name, NSString *artist);
+// Every play in the log, the newest first (SGRecentPage.m).
+UIViewController *SGListeningRecentPage(void);
