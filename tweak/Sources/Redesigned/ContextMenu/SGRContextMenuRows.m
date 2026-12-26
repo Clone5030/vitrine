@@ -324,3 +324,28 @@ NSArray<SGRSheetRow *> *SGRReadLibraryCreateRows(UIView *root) {
     });
     return rows;
 }
+
+#pragma mark - the song's album and artist
+
+static NSString *const kAlbumNumber = @"36", *const kArtistNumber = @"38";
+
+BOOL SGRMenuIsGoRow(NSString *identifier) {
+    return [identifier isEqualToString:kAlbumNumber] || [identifier isEqualToString:kArtistNumber];
+}
+
+UIMenu *SGRMenuGoGroup(BOOL (^has)(NSString *number), void (^picked)(NSString *number)) {
+    NSMutableArray<UIMenuElement *> *actions = [NSMutableArray array];
+    void (^add)(NSString *, NSString *, NSString *) = ^(NSString *number, NSString *title, NSString *symbol) {
+        if (!has(number)) return;
+        [actions addObject:[UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil
+                                             handler:^(__unused UIAction *action) { picked(number); }]];
+    };
+    add(kAlbumNumber, SGL(@"Go to Album"), @"square.stack");
+    add(kArtistNumber, SGL(@"Go to Artist"), @"music.mic");
+    if (!actions.count) return nil;
+    return [UIMenu menuWithTitle:@"" image:nil identifier:SGRMenuGoIdentifier options:UIMenuOptionsDisplayInline children:actions];
+}
+
+BOOL SGRMenuKindGoes(NSString *kind) {
+    return !kind.length || [kind isEqualToString:@"track"] || [kind isEqualToString:@"dj"];
+}

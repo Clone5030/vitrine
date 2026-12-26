@@ -34,8 +34,13 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `timing`: ten taps, each closed again; logs the time from the touch down to the menu view in the hierarchy
   (UIKit presents it inside the touch's delivery, so 2 to 4 ms warm), and the median, best and worst of the last
   nine (the first pays for UIKit's menu classes loading).
-- `rows`: More holds Go to album, the grayed-out Lyrics and Sleep timer (below the sheet's fold), not the rows
-  the quick row has; picking Go to album taps Spotify's row and the sheet goes.
+- `rows`: More holds Go to radio, the grayed-out Lyrics and Sleep timer (below the sheet's fold), not the rows
+  the quick row has; picking Go to radio taps Spotify's row and the sheet goes.
+- `goto`, `gotoartist`: Spotify's rows for the song's album and artist (items 36 and 38, titled in another language) stand
+  in the menu itself as Go to Album and Go to Artist from the first menu on, not a second time under More, and a pick taps
+  Spotify's row. `gotoartists`: several artists' row opens a page, which comes up as a menu, and the next song's row does
+  not offer the artists before. `gotonone`: a sheet without the two takes them out of the menu. `gotoold`: rows stored by
+  a version that kept the two under More.
 - `lyrics`: the sheet has Spotify's switch for lyrics (item 29 on, 28 off): Lyrics Line comes into the open menu with the rows, More
   leaves the row out, the next menu has Lyrics Line from the start, and picking it taps Spotify's row, once for
   each state.
@@ -45,7 +50,7 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
   whether it has chapters: the submenu is up at once, End of Chapter comes into it with the answer (3 s) and sets the
   timer, or, the answer failing, no row and no loading row is left.
 - `loading`: the first menu ever, its rows 1.5 s late: More shows the system's loading row, then the rows come
-  into the open More, and Go to album fires.
+  into the open More, and Go to radio fires.
 - `stored`: a first menu reads and stores the rows and is closed with no pick (its sheet goes); a second menu's
   sheet holds its rows back: More shows the stored rows at once, a pick on them waits, and fires once the live
   rows come.
@@ -54,12 +59,12 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `podcast`: a sheet with no Add to playlist row: once its rows are in, the quick row drops Add to Playlist while
   the menu is up, and More holds Go to show.
 - `close`: closing the menu with no pick takes the hidden sheet away within 1 s, and a second tap opens again.
-- `again`: Go to album is picked and the ⋯ touched again 0.7 s later, while the pick is still held: the menu opens and
+- `again`: Go to radio is picked and the ⋯ touched again 0.7 s later, while the pick is still held: the menu opens and
   stays, and the next touch opens it too (UIKit's menu was taken for the picked row's page, after which nothing could
   be presented).
 - `song`: two songs of an album, each an Encore ListRow with Spotify's ⋯ under their class names. Two fingers on both ask
   for the first one's sheet alone; its menu opens with its rows and lights its row. The second song's then opens at
-  once on the stored rows, and Go to album, picked before its own rows are in, waits for them and acts on that song.
+  once on the stored rows, and Go to radio, picked before its own rows are in, waits for them and acts on that song.
 - `songquick`: 40 taps on the two, 0.12 s apart: no sheet of Spotify's is left, and the next tap opens its song's menu;
   a pick made after a few more quick menus still reaches Spotify's row.
 - `songdouble`: a second tap 0.1 to 0.4 s after the first, at the same place, where the menu now is: it picks no row.

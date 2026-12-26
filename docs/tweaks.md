@@ -1282,6 +1282,10 @@ Redesigned:
                   anchored transition with Legacy Glass enabled. Both read Spotify's hidden sheet for row titles,
                   glyphs, enabled states and actions. The player's menu opens immediately and fills More from
                   cached rows until the sheet has loaded. Entity menus open after Spotify supplies their sheet.
+                  Share, Add to Playlist and Add to Queue stand at its top, and Go to Album and Go to Artist under them, not
+                  a second time under More (SGRMenuGoGroup). The last two are told by the item numbers of Spotify's rows
+                  alone, 36 and 38 on 9.1.90 and 9.2.10, and are left out for a track whose sheet lacks them (a local
+                  file). With several artists Spotify's row opens a page of them, which comes up as a menu.
                   From iOS 26 the ⋯ of a song or an episode in a list (albums, playlists, artists, shows, Search) opens the same
                   menu, and its row is lit while it is up, or its whole card where the row sits in one. The songs of a page have
                   the same rows, so the menu opens at the touch on those of the song before and takes its own 0.25 s later (9.2.10

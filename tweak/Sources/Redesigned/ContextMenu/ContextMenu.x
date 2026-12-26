@@ -877,6 +877,8 @@ static void raiseHost(UIWindow *window) {
     NSMutableArray<UIMenuElement *> *children = [NSMutableArray array];
     UIMenu *quick = [self quickRow];
     if (quick) [children addObject:quick];
+    UIMenu *go = [self goGroup];
+    if (go) [children addObject:go];
     NSArray<UIMenuElement *> *ours = [self ownItems];
     if (ours.count) [children addObject:inlineGroup(ours)];
     if (rows.count) {
@@ -1726,6 +1728,8 @@ static void rememberPage(NSString *kind) {
             // page's cache. Old caches may contain a stale Play row too.
             if ([self.kind isEqualToString:@"dj"] && [self usesDJPreviewRows] && SGRContextMenuIsPlayTitle(title)) continue;
             if ([self isMoreSortTitle:title identifier:row[@"identifier"]]) continue;
+            // Rows stored before the menu itself had them.
+            if (self.items && SGRMenuIsGoRow(row[@"identifier"]) && ![row[@"enabled"] isEqual:@NO]) continue;
             UIImage *image = self.playlistSort ? nil : SGRContextMenuStoredGlyph(title, row);
             BOOL picker = [self isDJPreviewPage:title];
             NSString *rowID = [row[@"identifier"] isKindOfClass:NSString.class] ? row[@"identifier"] : nil;
@@ -1854,6 +1858,19 @@ static void rememberPage(NSString *kind) {
     // as Bold and Italic, and gives medium to three important ones, which these are.
     row.preferredElementSize = UIMenuElementSizeMedium;
     return row;
+}
+
+// Go to Album and Go to Artist, those Spotify's sheet has: once its rows are in, by them; before, by the last sheet of this
+// kind, or by the kind.
+- (UIMenu *)goGroup {
+    NSArray<NSString *> *seen = sg_quickSeen[self.kind ?: @""];
+    __weak SGRMenuSession *weakSelf = self;
+    return SGRMenuGoGroup(^BOOL(NSString *number) {
+        if (self->_groups) return [self rowForQuick:number] != nil;
+        return seen ? [seen containsObject:number] : SGRMenuKindGoes(self.kind);
+    }, ^(NSString *number) {
+        weakSelf.pick = ^{ [weakSelf fireQuick:number]; };
+    });
 }
 
 // The mod's items for the player, the lyrics switch among them only while Spotify's sheet has its row: by the rows once
@@ -2164,6 +2181,11 @@ static void rememberPage(NSString *kind) {
                 if (!([row.identifier isEqualToString:item[3]] || [title isEqualToString:item[2]]) || [found containsObject:item[2]]) continue;
                 row.quick = item[2];
                 [found addObject:item[2]];
+            }
+            // One that Spotify grays out leads nowhere, and stays under More as Spotify has it.
+            if (self.items && row.enabled && SGRMenuIsGoRow(row.identifier) && ![found containsObject:row.identifier]) {
+                row.quick = row.identifier;
+                [found addObject:row.identifier];
             }
             // Out of More only where the mod's item stands for it.
             if (self.items && SGRPlayerLyricLineOn() && ([row.identifier isEqualToString:kLyricsOffNumber] || [row.identifier isEqualToString:kLyricsOnNumber])) {
