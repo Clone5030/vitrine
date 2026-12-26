@@ -426,8 +426,11 @@ static void prepareAhead(void) {
         else failed = compiled;
         SGLog(@"sing: the Neural Engine copy %@ ahead of the mic in %.0f s, and is let go (thermal state now %s)",
               loaded ? @"is prepared" : @"was not prepared", CFAbsoluteTimeGetCurrent() - began, SGSingThermalName());
+        announce();
     });
-    if (started) SGLog(@"sing: prepares the Neural Engine copy ahead of the mic, for this install");
+    if (!started) return;
+    SGLog(@"sing: prepares the Neural Engine copy ahead of the mic, for this install");
+    announce();   // Off says so meanwhile
 }
 
 static void prepareAheadSoon(void) {
@@ -656,6 +659,7 @@ static void watch(void);
 static const CFTimeInterval kLinesGoneAfter = 1;
 static CFAbsoluteTime sg_linesReadAt;
 static int sg_stagesShown;
+static int sg_instrumentsShown;   // SGSingInstrumentsShown
 static BOOL sg_resting;
 
 // Whether the model is wanted for sound that comes up and is not kept (modelNeeded).
@@ -669,10 +673,10 @@ static BOOL onlyTheVocals(void) {
 }
 
 // Whether Combined runs Instruments too: a level or a place that only the drums and the bass apart can give, a page with
-// their controls on screen, or a stage that a turned head can start with Spotify in the background, where nothing loads.
+// their controls or the ⋯'s panel with them on screen, or a stage that a turned head can start with Spotify in the background, where nothing loads.
 // Otherwise its voice model alone gives the very same sound, as the instruments add up to the song again.
 static BOOL apartNeeded(void) {
-    return SGSingModelURLs().count > 1 && (!onlyTheVocals() || (SGStageOn() && SGStageHead()));
+    return SGSingModelURLs().count > 1 && (!onlyTheVocals() || (sg_instrumentsShown && SGSingOn()) || (SGStageOn() && SGStageHead()));
 }
 
 static BOOL restful(void) {
@@ -857,6 +861,11 @@ void SGStageShown(BOOL shown) {
     updateRest();
 }
 
+void SGSingInstrumentsShown(BOOL shown) {
+    sg_instrumentsShown += shown ? 1 : -1;
+    updateRest();
+}
+
 BOOL SGSingOn(void) {
     return SGHidden(SGKeySing);
 }
@@ -982,9 +991,17 @@ NSString *SGSingMissing(void) {
     return nil;
 }
 
+static SGSingState stateNow(void);
+static NSString *textOf(SGSingState state);
+
 // Not sg_refused, which is read only while Karaoke or the stage is on, and not sg_elsewhere, which only the watch keeps true.
+NSString *SGSingRefusedText(void) {
+    if (SGSingMissing()) return textOf(stateNow());
+    return overAirPlay() ? SGL(@"Off over AirPlay") : SGPlaysElsewhere() ? SGL(@"Not on this iPhone") : playsASong() ? nil : SGL(@"Songs only");
+}
+
 BOOL SGSingMenuOffered(void) {
-    return !SGSingMissing() && !overAirPlay() && !SGPlaysElsewhere() && playsASong();
+    return !SGSingRefusedText();
 }
 
 // What the engine is doing, for Karaoke, the stage or both.
@@ -1041,6 +1058,10 @@ static BOOL partsLate(void) {
     return sg_apart && SGSingEngineVocalsAlone(atomic_load(&sg_engine));
 }
 
+static BOOL partsAwaited(void) {
+    return partsLate() && !SGSingLoaderPartsError();
+}
+
 static NSString *loadingText(NSTimeInterval seconds) {
     return seconds >= 1 ? [NSString stringWithFormat:SGL(@"Loading the voice model, %.0f s"), seconds] : SGL(@"Loading the voice model");
 }
@@ -1058,7 +1079,7 @@ static NSString *textOf(SGSingState state) {
         case SGSingStateWaiting: return !sg_resting ? SGL(@"Ready") : SGSingOn() ? SGL(@"As sung") : SGL(@"As recorded");
         case SGSingStateBuffering: return SGL(@"Listening ahead");
         case SGSingStateSinging: {
-            if (partsLate() && !SGSingLoaderPartsError()) {
+            if (partsAwaited()) {
                 if (SGSingLoaderCurrentState() == SGSingLoaderLoading) return loadingText(SGSingLoaderSeconds());
                 return SGSingLoaderPartsSeconds() >= 0 ? loadingText(SGSingLoaderPartsSeconds()) : SGL(@"Listening ahead");
             }
@@ -1106,6 +1127,10 @@ static NSString *runsOnNote(void) {
 
 NSString *SGSingStatusText(void) {
     return textOf(SGSingCurrentState());
+}
+
+NSString *SGSingShortStatusText(void) {
+    return SGSingCurrentState() == SGSingStateSinging && !partsAwaited() ? SGL(@"On") : SGSingStatusText();
 }
 
 NSString *SGStageStatusText(void) {

@@ -98,7 +98,8 @@ BOOL SGLyricsIsAnotherSong(NSString *trackID, SGLyricsResult *result) { return N
 void SGLyricsAskOffers(NSString *trackID) {}
 NSDictionary<NSString *, NSString *> *SGLyricsOffersUnanswered(NSString *trackID) { return @{}; }
 NSNotificationName const SGLyricsOffersDidChangeNotification = @"SGLyricsOffersDidChangeNotification";
-void SGPresentPopover(UIViewController *panel, UIView *from) { NSLog(@"[harness] popover %@", NSStringFromClass(panel.class)); }
+int sg_karaokePanels;
+void SGPresentPopover(UIViewController *panel, UIView *from) { sg_karaokePanels += [panel.title isEqualToString:@"Karaoke"]; NSLog(@"[harness] popover %@", NSStringFromClass(panel.class)); }
 NSString *SGLyricsChosenSource(NSString *trackID) { return nil; }
 NSDictionary<NSString *, SGLyricsResult *> *SGLyricsOffersSoFar(NSString *trackID, NSArray<NSString *> **asking) { return @{}; }
 void SGLyricsChooseSource(NSString *trackID, NSString *key) {}
@@ -1212,19 +1213,19 @@ static NSArray<NSString *> *quickTitles(void) {
         return;
     }
     if ([run isEqualToString:@"karaoke"]) {
-        // The mod's own switch: a pick turns it, and the next menu says so.
+        // The mod's own row opens Karaoke's panel, whose switch it is; the next menu says what Karaoke is doing.
         check(menuShows(@"Karaoke") && [((UIAction *)sg_elements[@"Karaoke"]).subtitle isEqualToString:@"Off"], @"Karaoke is in the menu, Off");
         pick(@"Karaoke");
         [self gone:@"picked Karaoke" selected:nil from:CACurrentMediaTime() finish:^{
-            check(sg_singOn, @"the pick turned Karaoke on");
+            check(sg_karaokePanels == 1 && !sg_singOn, @"the pick opened the panel and switched nothing");
+            sg_singOn = YES;
             after(1, ^{
                 [self tap:^(CFTimeInterval took) {
                     check(menuShows(@"Karaoke") && [((UIAction *)sg_elements[@"Karaoke"]).subtitle isEqualToString:@"On"], @"the next menu says On");
                     after(1, ^{
                         pick(@"Karaoke");
                         [self gone:@"picked Karaoke again" selected:nil from:CACurrentMediaTime() finish:^{
-                            check(!sg_singOn, @"the second pick turned it off");
-                            sg_singOn = YES;
+                            check(sg_karaokePanels == 2 && sg_singOn, @"the second pick opened it again, Karaoke still on");
                             sg_singState = SGSingStateBehind;
                             after(1, ^{
                                 [self tap:^(CFTimeInterval again) {

@@ -3041,6 +3041,7 @@ static UIImage *dropdownRenderAnchor(UIView *view) {
     }
     if (self.usesHostedMorph && self.panels.count == 1 && [element isKindOfClass:UIAction.class] &&
         ([((UIAction *)element).identifier isEqualToString:SGRDropdownSpeedAction] ||
+         [((UIAction *)element).identifier isEqualToString:SGRDropdownKaraokeAction] ||
          [((UIAction *)element).identifier isEqualToString:SGRDropdownLyricsAction])) {
         // These owned actions synchronously request hosted content. Reuse the
         // presentation before its finish callback destroys the original glass.

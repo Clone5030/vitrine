@@ -43,6 +43,7 @@ BOOL SGRDropdownReturnHostedRows(UIView *anchor);
 #define SGRDropdownSortAction @"Vitrine.PlaylistMenu.Sort"
 #define SGRDropdownSortOption @"Vitrine.PlaylistSort.Option"
 #define SGRDropdownSpeedAction @"com.vitrine.dropdown.speed"
+#define SGRDropdownKaraokeAction @"com.vitrine.dropdown.karaoke"
 #define SGRDropdownLyricsAction @"com.vitrine.dropdown.lyrics"
 
 #define SGRDropdownDJPickerAction @"Vitrine.Dropdown.DJPicker"

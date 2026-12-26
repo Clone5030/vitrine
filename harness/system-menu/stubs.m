@@ -7,6 +7,7 @@
 #import "Redesigned/Playlist/Playlist.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Pixie/PixieDownloads.h"
+#import "Shared/Player/KaraokePanel.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
@@ -26,6 +27,7 @@ BOOL SGPixieCanDownloadTrack(NSString *uri) { return NO; }
 void SGPixieDownloadTrack(NSString *uri, NSString *title) {}
 void SGPixieReadTrackState(NSString *uri, NSTimeInterval timeout, void (^done)(SGPixieTrackState state)) {}
 UIViewController *SGPlayerSpeedPitchPanelController(void) { return nil; }
+UIViewController *SGKaraokePanelController(void) { UIViewController *panel = [UIViewController new]; panel.title = @"Karaoke"; return panel; }
 // Shared/LyricsPiP: the lyrics offer no Picture in Picture here.
 UIAction *SGLyricsPiPAction(void) { return nil; }
 // Shared/Sing: `karaoke` has Karaoke able to run, so the menu has its row; nowhere else.

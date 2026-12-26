@@ -112,12 +112,16 @@ SGSingState SGSingCurrentState(void);
 // What Sing is doing, a few words for the button's label and the page, and what it means where there is
 // more to say (what is missing, why it failed), nil otherwise.
 NSString *SGSingStatusText(void);
+// The same with only On where Karaoke does its work, whatever it runs on.
+NSString *SGSingShortStatusText(void);
 NSString *SGSingStatusDetail(void);
 // Whether Karaoke has failed in a way that switching it off and on can change.
 BOOL SGSingCanRetry(void);
 // Which of the OS, the voice model or the iPhone Sing was built for is missing; nil when none is.
 NSString *SGSingMissing(void);
-// Whether the player's ⋯ has Karaoke's switch: nothing is missing, and what plays is a song, on this iPhone, not over AirPlay.
+// Why Karaoke cannot run on what plays, in a few words, whether it is on or off: something is missing, or what plays is not
+// a song, not on this iPhone or over AirPlay. nil where it can, and then the player's ⋯ has Karaoke.
+NSString *SGSingRefusedText(void);
 BOOL SGSingMenuOffered(void);
 
 BOOL SGSingOn(void);
@@ -129,6 +133,9 @@ void SGSetSingLevel(float level);
 // An instrument's level by its key, 1 unless the chosen model gives the instruments; and stored and heard at once.
 float SGSingInstrument(NSString *key);
 void SGSetSingInstrument(NSString *key, float level);
+// The panel with the instruments' levels came on screen, or left it: Combined runs Instruments meanwhile, so a level moved
+// is heard at once. Sing goes on resting where nothing needs the voice model. Each YES is followed by its NO.
+void SGSingInstrumentsShown(BOOL shown);
 // The loudness (RMS) of the vocals and of the rest of the song as heard, per tenth of a second, for the `count`
 // tenths up to what plays now, oldest first; NO, and nothing written, unless Sing is turning the vocals down now.
 // Reading them says a page shows them: with everything as sung and nothing on the stage, Sing separates only while

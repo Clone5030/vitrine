@@ -4,7 +4,8 @@
 //
 //     Speed, Pitch & Reverb   opens the sliders in a popover from the ⋯ (SGPlayerShowSpeedPitchPanel): speed,
 //                             pitch, reverb and Pitch follows speed, as on Spotify's sheet (issue #14)
-//     Karaoke                 on and off (issue #601), shown only while it can run on what plays (SGSingMenuOffered)
+//     Karaoke                 opens its switch and its levels in a popover from the ⋯ (issue #601, KaraokePanel.h), shown
+//                             only while it can run on what plays (SGSingMenuOffered)
 //     Sleep Timer             the mod's sleep timer submenu (5m–1h, End of Chapter on episodes with chapters,
 //                             End of Episode/Track, End of Show/Album or Playlist)
 //     Shuffle, Repeat         each only while Hide on the player has its button off (read as the menu opens, the button at
@@ -25,6 +26,7 @@
 #import "Redesigned/ContextMenu/ContextMenu.h"
 #import "Redesigned/ContextMenu/SGRDropdownController.h"
 #import "Headers/SPTPlayer.h"
+#import "Shared/Player/KaraokePanel.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
@@ -630,11 +632,16 @@ static UIAction *lyricsSwitchItem(void) {
     return item;
 }
 
-static UIAction *karaokeItem(void) {
+static UIAction *karaokeItem(UIView *anchor) {
     if (!SGSingMenuOffered()) return nil;
     BOOL on = SGSingOn();
-    UIAction *item = [UIAction actionWithTitle:SGL(@"Karaoke") image:symbol(on ? @"mic.fill" : @"mic") identifier:nil
-                                       handler:^(__unused UIAction *action) { SGSetSingOn(!on); }];
+    __weak UIView *from = anchor;
+    UIAction *item = [UIAction actionWithTitle:SGL(@"Karaoke") image:symbol(on ? @"mic.fill" : @"mic") identifier:SGRDropdownKaraokeAction
+                                       handler:^(__unused UIAction *action) {
+        UIViewController *panel = SGKaraokePanelController();
+        if (SGBelowiOS26() && SGRDropdownPresentContent(from, panel, panel.preferredContentSize)) return;
+        SGPresentPopover(panel, from);
+    }];
     // On, but the song plays as it is (too slow, too hot, stopped): the settings page's words say why.
     item.subtitle = !on ? SGL(@"Off") : SGSingCurrentState() >= SGSingStateBehind ? SGSingStatusText() : SGL(@"On");
     return item;
@@ -700,7 +707,7 @@ static UIMenu *repeatMenu(void) {
 
 static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
-    UIAction *karaoke = karaokeItem();
+    UIAction *karaoke = karaokeItem(more);
     if (karaoke) [items addObject:karaoke];
     [items addObject:sleepTimerMenu()];
     UIAction *shuffle = shuffleItem();

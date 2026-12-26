@@ -11,10 +11,10 @@ rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/MenuHarness.app"
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -fobjc-arc -g -O0 \
     -I"$SRC" -I"$SRC/Shared/Player" -isysroot "$SDK" -Wno-deprecated-declarations \
-    "$(dirname "$0")/../app-stubs.m" "$(dirname "$0")/main.m" "$OUT"/gen/*.m \
+    "$(dirname "$0")/../app-stubs.m" "$(dirname "$0")/main.m" "$OUT"/gen/*.m "$SRC"/Shared/Player/PanelParts.m "$SRC"/Shared/Player/KaraokePanel.m \
     "$SRC"/Core/SGLog.m "$SRC"/Core/SGPrefs.m "$SRC"/Core/SGViewTree.m "$SRC"/Core/SGGlass.m "$SRC"/Core/SGLegacyGlass.m "$SRC"/Core/SGGlassTouch.m "$SRC"/Core/SGGlassThumb.m \
     "$SRC"/Core/SGBackdrop.m "$SRC"/Core/SGFlagForce.m "$SRC"/Core/SGUIMode.m "$SRC"/Settings/SGPageStyle.m "$SRC"/Settings/SGRestartBar.m \
-    -framework UIKit -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation \
+    -framework UIKit -framework AVFAudio -framework QuartzCore -framework CoreGraphics -framework CoreImage -framework Foundation \
     -o "$OUT/MenuHarness.app/MenuHarness"
 
 cat > "$OUT/MenuHarness.app/Info.plist" <<'PLIST'
@@ -27,6 +27,7 @@ cat > "$OUT/MenuHarness.app/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>UIUserInterfaceStyle</key><string>Dark</string>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 <key>UILaunchScreen</key><dict/>
 <key>UIApplicationSceneManifest</key><dict>
   <key>UIApplicationSupportsMultipleScenes</key><false/>

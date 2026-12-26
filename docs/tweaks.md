@@ -684,9 +684,12 @@ Shared:
                   the effects and the reverb on with it. The block goes into Spotify's own context menu sheet
                   and is drawn from its own measures, not the Kit's, so it sits there under either look. Tested on the
                   Mac against harness/pitch/ and in the simulator against harness/speed/ and harness/menu/. Right under
-                  the block is a Karaoke switch, under either look, only while Karaoke can run on what plays (SGSingMenuOffered: its
+                  the block is a Karaoke switch with the vocals' level under it while it is on, under either look, only while Karaoke can run on what plays (SGSingMenuOffered: its
                   voice model is in, a song plays on this iPhone, not over AirPlay); in the redesign's ⋯ menu Karaoke is the row after
-                  Speed, Pitch & Reverb, On or Off under its name, or the Karaoke page's words where it is on and the song plays as it is, such as Too slow (PlayerMenu.m; harness/system-menu's `karaoke`). Under the
+                  Speed, Pitch & Reverb, On or Off under its name, or the Karaoke page's words where it is on and the song plays as it is, such as Too slow (PlayerMenu.m; harness/system-menu's `karaoke`).
+                  It opens a popover (KaraokePanel.m, harness/menu's `singpanel`) with the switch, the vocals' level and, with Instruments or Combined, the
+                  drums', the bass's and the rest's. A level moved off as recorded turns Karaoke on. Combined runs Instruments while those three are on
+                  screen and Karaoke is on (SGSingInstrumentsShown), but at As sung Karaoke rests all the same. What comes up that Karaoke cannot run on dims the levels and says why (SGSingRefusedText). Under the
                   redesign, with the player's background Fluid or Animated, a row under the block switches Animated
                   artwork at once, through functions the redesign's PlayerMotion.x defines. The redesign shows that
                   sheet as the system menu (Redesigned/ContextMenu), whose own items stand in for the block, so the

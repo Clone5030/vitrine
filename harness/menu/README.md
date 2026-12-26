@@ -7,7 +7,7 @@ class name and presented from a now playing controller on a tap of the player's 
 
     THEOS=$HOME/theos ./build.sh
     xcrun simctl install <udid> build/MenuHarness.app
-    xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [karaoke] [sleep] [notap] [minute]
+    xcrun simctl launch --console-pty <udid> com.vojta.menuharness [footer] [nospeed] [loading] [stuck] [open] [animated] [karaoke] [singpanel] [singshow] [sleep] [notap] [minute]
 
 It has a scene delegate, so it runs on the iOS 27 simulator as well as 26. The mod's own lines
 (`SGLog`) go to the unified log: `xcrun simctl spawn <udid> log stream --predicate 'eventMessage CONTAINS "[spotifyglass]"'`.
@@ -31,7 +31,12 @@ the Pitch and the row read "−3 st".
   closed and again with it open, and reports where its row sits each time, `PASS` when the row is inside
   the block and the switch shows what was set.
 - `karaoke` does the same with Karaoke's switch (stubbed as able to run); `karaoke animated` also checks that its row
-  is right over Animated artwork's.
+  is right over Animated artwork's. The vocals' level, and no instrument's, is under the row while Karaoke is on.
+- `singpanel` puts Karaoke's panel up as the popover the redesign opens from the ⋯ (`KaraokePanel.m`, Sing stubbed): the levels
+  turn Karaoke on when moved off as recorded, As sung catches the thumb, VoiceOver's steps and labels, the reset, a change from
+  elsewhere, another model, a podcast coming up and going, and the instruments counted as shown only while they are.
+- `singshow` puts it up and leaves it, for a picture: `on`, `parts`, `level=0.15`, `refused`, `status=<words>`, `sideways`, `sheet`
+  for the row on Spotify's sheet, `speed` for the speed panel beside it.
 
 - `sleep` opens the ⋯ card, checks it has the block, then pushes a second sheet into it with no tap, as
   the card's Sleep timer row does: `PASS` when that sheet has no block.
