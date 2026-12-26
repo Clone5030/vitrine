@@ -226,6 +226,31 @@ static void checkTouches(void) {
     CHECK([stack hitTest:CGPointMake(middle, 92 + 29) withEvent:nil] == chip);
     CHECK([stack hitTest:CGPointMake(middle, 150) withEvent:nil] == chip);   // over the controls' empty top
     CHECK([stack hitTest:CGPointMake(middle, 156) withEvent:nil] == play);
+    // The Duo's rows are closer: the play button's area begins on the chip.
+    CGFloat face = CGRectGetMaxY(place) - SGRChipReach.bottom;
+    controls.frame = CGRectOffset(controls.frame, 0, -16);
+    CHECK([stack hitTest:CGPointMake(middle, face - 1) withEvent:nil] == chip);
+    CHECK([stack hitTest:CGPointMake(middle, face + 9) withEvent:nil] == chip);
+    CHECK([stack hitTest:CGPointMake(middle, face + 11) withEvent:nil] == play);
+    // Nor does it matter how deep in the unit over it the empty view lies.
+    UIView *deep = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 386, 16)];
+    [controls addSubview:deep];
+    CHECK([stack hitTest:CGPointMake(middle, 125) withEvent:nil] == chip);
+    [deep removeFromSuperview];
+    controls.frame = CGRectOffset(controls.frame, 0, 16);
+    // Another unit in the stack for a while, with a chip of its own, and this one back.
+    [times removeFromSuperview];
+    _TtC20NowPlaying_ModesImpl19DurationElementUnit *other = [_TtC20NowPlaying_ModesImpl19DurationElementUnit new];
+    @autoreleasepool {
+        other.view = [[UIView alloc] initWithFrame:times.frame];
+        [stack insertSubview:other.view atIndex:0];
+        SGRChipTakesTouches(other.view, [UIButton new]);
+        [other.view removeFromSuperview];
+        other = nil;
+    }
+    [stack insertSubview:times atIndex:0];
+    [unit viewDidLayoutSubviews];
+    CHECK([stack hitTest:CGPointMake(middle, face - 1) withEvent:nil] == chip);
     CHECK([stack hitTest:CGPointMake(left - 20, 145) withEvent:nil] == controls);
     CHECK(SGRChipAt(times, [times convertPoint:CGPointMake(middle, 125) fromView:stack]) == chip);
     // With the button to the next chorus beside it, each up to the middle between them.

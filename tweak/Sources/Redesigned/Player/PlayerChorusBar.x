@@ -18,7 +18,7 @@ static char kMarksKey, kButtonKey, kMiddleKey, kPinKey, kBesideKey, kTakenKey, k
 #pragma mark - between the times
 
 static char kChipsKey;
-static NSMapTable<UIView *, UIView *> *sg_stacks;   // a unit, and the stack that hands its chips their touches
+static char kHandsKey;   // on a stack that hands the chips in its units their touches
 
 UIControl *SGRChipAt(UIView *unit, CGPoint point) {
     for (UIControl *chip in (NSHashTable<UIControl *> *)objc_getAssociatedObject(unit, &kChipsKey)) {
@@ -27,7 +27,15 @@ UIControl *SGRChipAt(UIView *unit, CGPoint point) {
     return nil;
 }
 
-// The empty top of the unit that lies over this one leaves the chips their touches; a control there keeps its own.
+static BOOL inControl(UIView *view, UIView *stack) {
+    for (; view && view != stack; view = view.superview) if ([view isKindOfClass:UIControl.class]) return YES;
+    return NO;
+}
+
+// The empty top of the unit that lies over this one leaves the chips their touches; a control there keeps its own, but for
+// SGRChipOverControls under the quality chip. Asked of the units in the stack at each touch: Spotify keeps a set of units for
+// each kind of playback (music, a video, a podcast) and swaps them in one stack, ModeRendererDefault's bottomStackView, so
+// the unit that came last is not always the one in it.
 void SGRChipTakesTouches(UIView *unit, UIControl *chip) {
     NSHashTable<UIControl *> *chips = objc_getAssociatedObject(unit, &kChipsKey);
     if (!chips) {
@@ -36,18 +44,26 @@ void SGRChipTakesTouches(UIView *unit, UIControl *chip) {
     }
     [chips addObject:chip];
     UIView *stack = unit.superview;
-    if (!sg_stacks) sg_stacks = [NSMapTable weakToWeakObjectsMapTable];
-    if (!stack || [sg_stacks objectForKey:unit] == stack) return;
-    [sg_stacks setObject:stack forKey:unit];
+    if (!stack || objc_getAssociatedObject(stack, &kHandsKey)) return;
+    objc_setAssociatedObject(stack, &kHandsKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weakStack = stack;
-    __weak UIView *weakUnit = unit;
-    SGRFilterHitTest(stack, ^UIView *(UIView *hit, CGPoint point) {
-        UIView *over = weakStack, *under = weakUnit;
-        if (!under || !hit || (hit != over && hit.superview != over)) return hit;
-        UIControl *chip = SGRChipAt(under, [over convertPoint:point toView:under]);
-        // The chip's own answer: below iOS 26 a view over it opens its menu (SGRDropdownButtons.x).
-        return [chip hitTest:[over convertPoint:point toView:chip] withEvent:nil] ?: hit;
+    BOOL hands = SGRFilterHitTest(stack, ^UIView *(UIView *hit, CGPoint point) {
+        UIView *over = weakStack;
+        if (!hit) return hit;
+        for (UIView *under in over.subviews) {
+            UIControl *chip = under.hidden || under.alpha < 0.01 ? nil : SGRChipAt(under, [over convertPoint:point toView:under]);
+            if (!chip) continue;
+            CGPoint at = [over convertPoint:point toView:chip];
+            if (inControl(hit, over)) {
+                CGRect face = UIEdgeInsetsInsetRect(chip.bounds, SGRChipReach);
+                if ([chip isKindOfClass:SGRChorusButton.class] || at.y < CGRectGetMinY(face) || at.y > CGRectGetMaxY(face) + SGRChipOverControls) return hit;
+            }
+            // The chip's own answer: below iOS 26 a view over it opens its menu (SGRDropdownButtons.x).
+            return [chip hitTest:at withEvent:nil] ?: hit;
+        }
+        return hit;
     });
+    if (!hands) SGLog(@"redesign player: %@ cannot hand the chips their touches", NSStringFromClass(object_getClass(stack)));
 }
 
 CGFloat SGRChorusPlaceBetween(UIView *unit, UILabel *taken, UILabel *remaining, CGFloat beside) {

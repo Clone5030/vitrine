@@ -10,6 +10,8 @@ static const CGFloat SGRChipRowDrop = 5;
 
 // How far past its fill the quality chip is touched, 44 points high in all: the bar above starts right over it, and the chip beside it takes the other half of the gap.
 static const UIEdgeInsets SGRChipReach = {1, 4, 23, 4};
+// As far under the quality chip a finger still means the chip, also where the play button's area has begun: its glyph starts lower.
+static const CGFloat SGRChipOverControls = 10;
 
 static inline void SGRChipStyle(UIView *chip) {
     chip.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
@@ -29,7 +31,7 @@ static inline UIImage *SGRChipGlyph(NSString *symbol, UIFont *font) {
     return [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithFont:smaller]];
 }
 
-// PlayerChorusBar.x. Hands a chip its touches where the empty top of the unit under `unit` lies over it.
+// PlayerChorusBar.x. Hands a chip its touches where the unit under `unit` lies over it.
 void SGRChipTakesTouches(UIView *unit, UIControl *chip);
 // The chip a point of the unit touches, nil for none.
 UIControl *SGRChipAt(UIView *unit, CGPoint point);

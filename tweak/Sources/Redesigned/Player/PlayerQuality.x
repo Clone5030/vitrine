@@ -99,6 +99,7 @@ static void showQuality(void);
 - (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration animator:(id<UIContextMenuInteractionAnimating>)animator {
     [super contextMenuInteraction:interaction willDisplayMenuForConfiguration:configuration animator:animator];
     _menuUp = YES;
+    SGLog(@"redesign player: the quality menu opens");
 }
 
 - (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willEndForConfiguration:(UIContextMenuConfiguration *)configuration animator:(id<UIContextMenuInteractionAnimating>)animator {
@@ -125,6 +126,34 @@ NSString *SGRPlayerQualityNow(void) {
     return SGRQualityName(((id (*)(id, SEL, NSUInteger))objc_msgSend)(quality, name, value));
 }
 
+// Logs who gets a touch on the chip or near it, for a report that no menu came. Takes none and fails at once.
+@interface SGRQualityTouches : UIGestureRecognizer
+@end
+
+@implementation SGRQualityTouches
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    self.state = UIGestureRecognizerStateFailed;
+    SGRQualityChip *chip = objc_getAssociatedObject(sg_host, &kChipKey);
+    if (!chip.window || chip.hidden || chip.menuUp) return;
+    CGRect face = UIEdgeInsetsInsetRect(chip.bounds, SGRChipReach);
+    CGPoint at = [touches.anyObject locationInView:chip];
+    if (!CGRectContainsPoint(CGRectInset(face, -16, -16), at)) return;
+    UIView *got = touches.anyObject.view;
+    SGLog(@"redesign player: a touch %.0f, %.0f from the middle of the quality chip (%.0f x %.0f) went to %@%@", at.x - CGRectGetMidX(face),
+          at.y - CGRectGetMidY(face), face.size.width, face.size.height, NSStringFromClass(got.class),
+          got != chip ? @"" : [NSString stringWithFormat:@", enabled %d, opens a menu %d", chip.enabled, chip.showsMenuAsPrimaryAction && chip.menu && chip.contextMenuInteractionEnabled]);
+}
+@end
+
+static void logTouches(UIWindow *window) {
+    static char kTouchesKey;
+    if (!window || objc_getAssociatedObject(window, &kTouchesKey)) return;
+    SGRQualityTouches *touches = [SGRQualityTouches new];
+    touches.cancelsTouchesInView = touches.delaysTouchesEnded = NO;
+    [window addGestureRecognizer:touches];
+    objc_setAssociatedObject(window, &kTouchesKey, touches, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void showQuality(void) {
     UIView *host = sg_host;
     if (!host) return;
@@ -148,6 +177,7 @@ static void showQuality(void) {
         objc_setAssociatedObject(host, &kMiddleKey, middle, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     SGRChipTakesTouches(host, chip);
+    logTouches(host.window);
     // Pinned to the times, not placed: Spotify's stack puts them there after the unit has laid out.
     NSLayoutConstraint *pin = objc_getAssociatedObject(chip, &kPinKey);
     if (!pin.active || pin.secondItem != taken.superview) {
@@ -181,16 +211,26 @@ static void showQuality(void) {
 
 static SGRPlayerQualityWatcher *sg_watcher;
 
+// Two units are alive after a change of mode (PlayerLyrics.x): the one on screen counts.
+static void hostIs(UIView *view) {
+    if (view.window || !sg_host.window) sg_host = view;
+    showQuality();
+}
+
 %hook _TtC20NowPlaying_ModesImpl19DurationElementUnit
 - (void)viewDidLayoutSubviews {
     %orig;
-    sg_host = ((UIViewController *)self).viewIfLoaded;
-    showQuality();
+    hostIs(((UIViewController *)self).viewIfLoaded);
 }
 // A paused song reports nothing, and the switch can have changed while the player was away.
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    showQuality();
+    hostIs(((UIViewController *)self).viewIfLoaded);
+}
+// Its view is in the window only now.
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    hostIs(((UIViewController *)self).viewIfLoaded);
 }
 %end
 
