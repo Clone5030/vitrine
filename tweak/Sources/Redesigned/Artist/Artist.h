@@ -45,6 +45,9 @@ void SGRArtistSetArtwork(UIView *view, UIImage *image);
 // the answer; NO until then. The first call subscribes for the page's lifetime, and `changed` runs on the
 // main thread whenever the answer changes.
 BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following, void (^changed)(void));
+// ArtistFollow.x. The same for an artist named outright (Search's top result), subscribed for as long as `owner` lives
+// or until it is asked about another.
+BOOL SGRFollowingArtist(UIView *owner, NSURL *artist, BOOL *following, void (^changed)(void));
 
 // The artist the page is for (spotify:artist:<id>), from its controller or the header's ⋯ identifier; nil until known.
 NSURL *SGRArtistURI(UIView *page, NSString *moreIdentifier);

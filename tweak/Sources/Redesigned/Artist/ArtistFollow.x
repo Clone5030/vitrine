@@ -225,6 +225,31 @@ static void subscribe(SGRFollowWatch *watch, id provider) {
     }];
 }
 
+static SGRFollowWatch *watchOn(UIView *owner, NSURL *uri) {
+    SGRFollowWatch *watch = [SGRFollowWatch new];
+    watch.uri = uri;
+    watch.following = -1;
+    objc_setAssociatedObject(owner, &kWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return watch;
+}
+
+// Subscribes on the first call that finds a provider; NO until the answer is in.
+static BOOL readWatch(SGRFollowWatch *watch, BOOL *following, void (^changed)(void)) {
+    watch.changed = changed;
+    id provider = watch.subscribed ? nil : currentProvider();
+    if (provider) subscribe(watch, provider);
+    if (watch.following < 0) return NO;
+    if (following) *following = watch.following == 1;
+    return YES;
+}
+
+BOOL SGRFollowingArtist(UIView *owner, NSURL *artist, BOOL *following, void (^changed)(void)) {
+    if (!owner || !artist) return NO;
+    SGRFollowWatch *watch = objc_getAssociatedObject(owner, &kWatchKey);
+    if (![watch.uri isEqual:artist]) watch = watchOn(owner, artist);
+    return readWatch(watch, following, changed);
+}
+
 BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following, void (^changed)(void)) {
     if (!page) return NO;
     SGRFollowWatch *watch = objc_getAssociatedObject(page, &kWatchKey);
@@ -238,17 +263,9 @@ BOOL SGRArtistFollowing(UIView *page, NSString *moreIdentifier, BOOL *following,
             }
             return NO;
         }
-        watch = [SGRFollowWatch new];
-        watch.uri = uri;
-        watch.following = -1;
-        objc_setAssociatedObject(page, &kWatchKey, watch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        watch = watchOn(page, uri);
     }
-    watch.changed = changed;
-    id provider = watch.subscribed ? nil : currentProvider();
-    if (provider) subscribe(watch, provider);
-    if (watch.following < 0) return NO;
-    if (following) *following = watch.following == 1;
-    return YES;
+    return readWatch(watch, following, changed);
 }
 
 %ctor {

@@ -59,6 +59,14 @@ static BOOL startsAgain(NSString *context) {
 
 @end
 
+BOOL SGPlayContext(NSString *address) {
+    id<SGPlacePlayer> player = SGPlayer();
+    SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextForURI:[NSURL URLWithString:address]];
+    if (![player respondsToSelector:@selector(playContext:options:)] || !context) return NO;
+    [player playContext:context options:[NSClassFromString(@"SPTPlayOptions") new]];
+    return YES;
+}
+
 BOOL SGPlayPlace(SGPlace *place) {
     id<SGPlacePlayer> player = SGPlayer();
     SPTPlayerContext *context = [NSClassFromString(@"SPTPlayerContext") contextForURI:[NSURL URLWithString:place.context]];

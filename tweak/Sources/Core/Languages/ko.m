@@ -1269,7 +1269,7 @@ const char *const SGLanguage_ko[] = {
     "Top result's color", "최상위 결과의 색상",
     "Top tracks", "인기 곡",
     "Top result card", "최상위 결과 카드",
-    "The first search result stands out as a card", "첫 번째 검색 결과를 카드로 돋보이게 합니다",
+    "The first search result is shown large, with a Play button", "첫 번째 검색 결과를 크게 보여 주고 재생 버튼을 붙입니다",
     "Search completion", "검색어 자동 완성",
     "The likeliest search completes what you type, the others are a row of pills", "가장 가능성 높은 검색어가 입력을 완성하고 나머지는 한 줄로 표시됩니다",
     "Complete to %@", "%@(으)로 완성",

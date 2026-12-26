@@ -2196,13 +2196,15 @@ static void rowKinds(UIView *button, SGR26MenuSession *session) {
     session.kind = identity.length ? [@"row." stringByAppendingString:identity] : session.fallbackKind;
 }
 
-// The card a row sits in, which its light fills: Search draws one behind its first result (Search/SearchTopCard.x), and a
-// podcast's About tab has the episode's row filled by Encore's own background layer. Nil for a row straight on the page.
+// The card a row sits in, which its light fills: a podcast's About tab has the episode's row filled by Encore's own
+// background layer. Also the mark of a row that takes no light (SGRUnlitRowIdentifier, Search's first result). Nil for a
+// row straight on the page.
 static UIView *cardBehind(UIView *row) {
     for (UIView *view = row; view.superview; view = view.superview) {
         if ([view isKindOfClass:UICollectionViewCell.class] || [view isKindOfClass:UITableViewCell.class]) return nil;
         for (UIView *behind in view.superview.subviews) {
             if (behind == view) break;
+            if ([behind.accessibilityIdentifier isEqualToString:SGRUnlitRowIdentifier]) return behind;
             if (behind.backgroundColor && behind.layer.cornerRadius > 0 && behind.bounds.size.height >= row.bounds.size.height) return behind;
         }
     }
@@ -2233,6 +2235,7 @@ static void lightRow(UIView *button, BOOL lit) {
     if (light || !row) return;
     CAShapeLayer *fill = cardFillOf(row);
     UIView *card = fill ? row : cardBehind(row), *under = card ?: row;
+    if ([card.accessibilityIdentifier isEqualToString:SGRUnlitRowIdentifier]) return;
     light = [[UIView alloc] initWithFrame:card ? card.bounds : CGRectInset(row.bounds, kLitInset, 0)];
     light.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     light.userInteractionEnabled = NO;

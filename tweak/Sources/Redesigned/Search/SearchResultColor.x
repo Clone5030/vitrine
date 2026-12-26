@@ -14,6 +14,7 @@
 // another row is never mistaken for it) and asks the cover for its picture whenever that changes, which setting an image
 // does not lay anything out for. The palette is read once per image, by pointer. Item 0 scrolled off screen keeps the
 // color; a list with no items takes the wash away.
+// The page typed into has no first row of its own to read, so the card there hands over its color (SearchTopCard.x).
 // Threading: main thread only.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -55,6 +56,7 @@ static const CGFloat kWashHeight = 480;
 @end
 
 static char kWashKey, kShownKey, kRetryKey, kCellKey;
+static BOOL sWashes;   // the switch, as it was at launch
 
 static void paint(UICollectionView *list, UIColor *color) {
     SGRSearchWash *wash = objc_getAssociatedObject(list, &kWashKey);
@@ -81,6 +83,10 @@ static void paint(UICollectionView *list, UIColor *color) {
     [CATransaction setDisableActions:YES];
     layer.colors = colors;
     [CATransaction commit];
+}
+
+void SGRSearchWashTyped(UICollectionView *list, UIColor *color) {
+    if (sWashes) paint(list, color);
 }
 
 // The cover in the cell: the picture of 40pt or more (the row draws it at 48pt; its other image views are small
@@ -172,6 +178,7 @@ SGModRow *SGRSearchResultColorRow(void) {
 
 %ctor {
     if (!SGRedesignedUI() || !SGEnabled(SGRKeySearchResultColor)) return;
+    sWashes = YES;
     Class list = SGRSwiftClass(@"Search_FeatureImpl", @"TouchCancellingCollectionView");
     if (!list) {
         SGLog(@"class Search_FeatureImpl TouchCancellingCollectionView not found, the results page keeps its black");

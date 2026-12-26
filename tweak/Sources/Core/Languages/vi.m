@@ -1269,7 +1269,7 @@ const char *const SGLanguage_vi[] = {
     "Top result's color", "Màu của kết quả đầu",
     "Top tracks", "Bài hát hàng đầu",
     "Top result card", "Thẻ kết quả đầu",
-    "The first search result stands out as a card", "Kết quả tìm kiếm đầu tiên nổi bật dưới dạng thẻ",
+    "The first search result is shown large, with a Play button", "Kết quả tìm kiếm đầu tiên được hiển thị lớn, kèm nút Phát",
     "Search completion", "Hoàn thành tìm kiếm",
     "The likeliest search completes what you type, the others are a row of pills", "Tìm kiếm khả dĩ nhất hoàn thành nội dung bạn gõ, các gợi ý khác nằm trên một hàng",
     "Complete to %@", "Hoàn thành thành %@",

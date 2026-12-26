@@ -1269,7 +1269,7 @@ const char *const SGLanguage_it[] = {
     "Top result's color", "Colore del primo risultato",
     "Top tracks", "Brani più ascoltati",
     "Top result card", "Scheda del primo risultato",
-    "The first search result stands out as a card", "Il primo risultato della ricerca risalta come una scheda",
+    "The first search result is shown large, with a Play button", "Il primo risultato della ricerca è mostrato in grande, con un pulsante di riproduzione",
     "Search completion", "Completa la ricerca",
     "The likeliest search completes what you type, the others are a row of pills", "La ricerca più probabile completa ciò che scrivi, le altre sono una fila di pulsanti",
     "Complete to %@", "Completa con %@",

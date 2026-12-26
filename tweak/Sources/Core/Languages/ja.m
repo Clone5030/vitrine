@@ -1269,7 +1269,7 @@ const char *const SGLanguage_ja[] = {
     "Top result's color", "最上位の結果の色",
     "Top tracks", "トップ曲",
     "Top result card", "最上位の結果をカードで表示",
-    "The first search result stands out as a card", "検索の最初の結果をカードで目立たせます",
+    "The first search result is shown large, with a Play button", "検索の最初の結果を大きく表示し、再生ボタンを付けます",
     "Search completion", "検索の入力補完",
     "The likeliest search completes what you type, the others are a row of pills", "最も可能性の高い検索が入力を補完し、ほかの候補は横一列に並びます",
     "Complete to %@", "%@と補完",

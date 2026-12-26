@@ -61,3 +61,7 @@
 #import "SGRDrawnCover.h"
 #import "SGRDiscView.h"
 #import "Settings/SGMarquee.h"
+
+// The accessibility identifier of a view behind a row that is drawn without a card (Search's first result): the row's
+// ⋯ menu lights nothing there (ContextMenu/ContextMenuNative26.x).
+#define SGRUnlitRowIdentifier @"spotifyglass.unlitRow"

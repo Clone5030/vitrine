@@ -1269,7 +1269,7 @@ const char *const SGLanguage_nl[] = {
     "Top result's color", "Kleur van het beste resultaat",
     "Top tracks", "Toptracks",
     "Top result card", "Kaart voor het beste resultaat",
-    "The first search result stands out as a card", "Het eerste zoekresultaat valt op als een kaart",
+    "The first search result is shown large, with a Play button", "Het eerste zoekresultaat wordt groot getoond, met een afspeelknop",
     "Search completion", "Zoekopdracht aanvullen",
     "The likeliest search completes what you type, the others are a row of pills", "De waarschijnlijkste zoekopdracht vult aan wat je typt, de andere staan op een rij",
     "Complete to %@", "Aanvullen tot %@",

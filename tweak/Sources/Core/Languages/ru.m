@@ -1270,7 +1270,7 @@ const char *const SGLanguage_ru[] = {
     "Top result's color", "Цвет лучшего результата",
     "Top tracks", "Топ треков",
     "Top result card", "Карточка лучшего результата",
-    "The first search result stands out as a card", "Первый результат поиска выделяется карточкой",
+    "The first search result is shown large, with a Play button", "Первый результат поиска показывается крупно, с кнопкой воспроизведения",
     "Search completion", "Дополнение запроса",
     "The likeliest search completes what you type, the others are a row of pills", "Самый вероятный запрос дополняет введённый текст, остальные стоят в один ряд",
     "Complete to %@", "Дополнить до «%@»",

@@ -1269,7 +1269,7 @@ const char *const SGLanguage_zh_Hans[] = {
     "Top result's color", "首个结果的颜色",
     "Top tracks", "热门曲目",
     "Top result card", "首个结果卡片",
-    "The first search result stands out as a card", "第一个搜索结果以卡片形式突出显示",
+    "The first search result is shown large, with a Play button", "第一个搜索结果以大图显示，并带有播放按钮",
     "Search completion", "搜索补全",
     "The likeliest search completes what you type, the others are a row of pills", "最可能的搜索会补全你输入的内容，其他建议排成一行",
     "Complete to %@", "补全为 %@",

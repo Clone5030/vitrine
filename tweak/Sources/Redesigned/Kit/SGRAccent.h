@@ -31,6 +31,8 @@ SGRSaveLook SGRSaveLookPicked(void);       // as stored now (SGRAppearanceSettin
 BOOL SGRPlainCheckOn(void);                // since launch, a look without Spotify's circles: Plain or Star
 NSString *SGRSaveSymbol(BOOL saved);       // without a circle: the star's in its look, else plus and checkmark
 void SGRBounceCheck(UIImageView *check);   // a song or album just saved; nothing with Reduce Motion
+// An Add button put on a glass circle, or taken off it: there its plus is drawn without Spotify's circle in every look.
+void SGRPlainCheckOnGlass(UIButton *button, BOOL on);
 // A saved song's checkmark or star, a template image: Follow the cover (Player/PlayerCoverAccent.x) sets its tint.
 #define SGRPlainCheckIdentifier @"spotifyglass.plainCheck"
 
