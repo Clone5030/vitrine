@@ -35,6 +35,7 @@
 #import "Shared/Lyrics/KaraokeLines.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Navigation/Links.h"
+#import "Shared/Navigation/TabItems.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PlayerVoice.h"
@@ -60,7 +61,10 @@ static const CGFloat kButton = 44, kBarTouch = 52, kVolumeHeight = 32, kHeadGap 
 static const CGFloat kPlaySize = 38, kSkipSize = 28, kJumpSize = 26, kModeSize = 18, kFootSize = 20, kMoreSize = 20, kAddSize = 22;
 static const NSTimeInterval kLandscapeRest = 4, kProgressTick = 0.5;
 static const double kJump = 15;   // seconds, an episode's two buttons
-static char kAddKey, kMoreKey, kShuffleKey, kRepeatKey, kCloseKey, kQueueKey;
+static const CGFloat kSkipDrag = 56, kSkipSpeed = 500, kSkipSlide = 40;   // the title's swipe: what skips, and how far the text slides
+static const CGFloat kHeadOver = 16, kHeadUnder = 6;   // what the title and the artist take of a touch above and below them
+static const NSTimeInterval kSkipWait = 0.5;   // for the new song, before the text goes back
+static char kAddKey, kMoreKey, kShuffleKey, kRepeatKey, kCloseKey, kQueueKey, kTitleKey, kArtistKey;
 
 static UIWindow *sg_window;
 // Shut from the screen: turning the phone again does not reopen it until it has stood upright.
@@ -125,6 +129,9 @@ static id<SPTPlayer> player(void) {
 @implementation SGRLandscapeLyricsController {
     SGRArtworkField *_field;
     SGRLandscapeCover *_cover;
+    UIView *_head, *_text;           // the title and the artist: what is touched, and in it what a swipe slides
+    CGFloat _leaving, _slidFrom;     // the side the text went to with a skip (-1, 1) until it is back; where the finger took it
+    NSUInteger _slide;               // counts the swipes
     SGMarqueeLabel *_title, *_artist;
     SGRGlyphButton *_refuse, *_add, *_more;   // _refuse: the DJ's X, as in the upright player (PlayerHeader.x)
     UIView *_controls;               // everything the lyrics take the place of
@@ -189,6 +196,36 @@ static id<SPTPlayer> player(void) {
     return button;
 }
 
+// A tap on the title or the artist does what the upright player's does, and a swipe skips. VoiceOver has the two as buttons,
+// as upright, with the skips as their actions.
+- (void)makeHead {
+    _head = [UIView new];
+    _head.clipsToBounds = YES;
+    _text = [UIView new];
+    [_head addSubview:_text];
+    __weak SGRLandscapeLyricsController *weakSelf = self;
+    BOOL (^change)(NSInteger) = ^BOOL(NSInteger way) {
+        [weakSelf changeTrack:way];
+        return YES;
+    };
+    NSArray<UIAccessibilityCustomAction *> *actions = @[
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Next track") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return change(1); }],
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Previous track") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return change(-1); }],
+    ];
+    for (SGMarqueeLabel *label in @[_title, _artist]) {
+        [_text addSubview:label];
+        label.accessibilityTraits = UIAccessibilityTraitButton;
+        label.accessibilityCustomActions = actions;
+    }
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(headTapped:)];
+    UIPanGestureRecognizer *swipe = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(headSwiped:)];
+    for (UIGestureRecognizer *recognizer in @[tap, swipe]) {
+        recognizer.delegate = self;
+        [_head addGestureRecognizer:recognizer];
+    }
+    [self.view addSubview:_head];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     UIView *view = self.view;
@@ -217,8 +254,7 @@ static id<SPTPlayer> player(void) {
     _artist = [SGMarqueeLabel new];
     _title.partner = _artist;
     _artist.partner = _title;
-    [view addSubview:_title];
-    [view addSubview:_artist];
+    [self makeHead];
     _add = [self button:SGRPlainCheckOn() ? SGRSaveSymbol(NO) : @"plus.circle" size:kAddSize label:@"Add to playlist" in:view tap:^(SGRLandscapeLyricsController *screen) {
         SGRActivate(addControl());
         [screen readButtonsLater];
@@ -388,15 +424,21 @@ static id<SPTPlayer> player(void) {
     CGRect beside = (_refuse.hidden ? last : _refuse).frame;
     CGFloat textLeft = rtl ? CGRectGetMaxX(beside) : left, textWidth = (rtl ? right : CGRectGetMinX(beside)) - textLeft;
     CGFloat textTop = round(middle - (titleHeight + artistHeight) / 2);
-    _title.frame = CGRectMake(textLeft, textTop, textWidth, titleHeight);
-    _artist.frame = CGRectMake(textLeft, textTop + titleHeight, textWidth, artistHeight);
+    // The two open different pages, so each gets more to touch than its line; less below, where the progress bar's touches begin.
+    CGFloat over = kHeadOver;
+    _head.frame = CGRectMake(textLeft, textTop - over, textWidth, over + titleHeight + artistHeight + kHeadUnder);
+    // Not its frame: a swipe may have it slid.
+    _text.bounds = _head.bounds;
+    _text.center = CGPointMake(CGRectGetMidX(_head.bounds), CGRectGetMidY(_head.bounds));
+    _title.frame = CGRectMake(0, over, textWidth, titleHeight);
+    _artist.frame = CGRectMake(0, over + titleHeight, textWidth, artistHeight);
 }
 
 - (void)placeBar:(CGFloat)y left:(CGFloat)left right:(CGFloat)right {
     _scrubber.frame = CGRectMake(left, y - kBarTouch / 4, right - left, kBarTouch);
     // In the middle between the artist and the bar.
     CGFloat sung = [SGRLyricLineView rowHeight];
-    _line.frame = CGRectMake(left, round((CGRectGetMaxY(_artist.frame) + y - sung) / 2), right - left, sung);
+    _line.frame = CGRectMake(left, round((CGRectGetMaxY(_head.frame) - kHeadUnder + y - sung) / 2), right - left, sung);
     [_scrubber layoutIfNeeded];
     CGRect played = [_scrubber convertRect:_scrubber.played.frame toView:_controls];
     [_chorus placeAt:CGPointMake(CGRectGetMidX(_scrubber.frame), CGRectGetMidY(played)) like:_scrubber.played];
@@ -528,6 +570,8 @@ static id<SPTPlayer> player(void) {
         // Every artist, as Spotify's own line has them. An episode has none, and its show is its album.
         NSArray<NSString *> *artists = [SGArtistsOfTrack(state.track) valueForKey:SGArtistName];
         _artist.text = artists.count ? [artists componentsJoinedByString:@", "] : state.track.artistName.length ? state.track.artistName : state.track.metadata[@"album_title"];
+        _artist.isAccessibilityElement = _artist.text.length > 0;
+        if (_leaving) [self textBackFrom:-_leaving];
         [self readButtonsLater];
     }
     [_play.glyph setSymbol:state.isPaused ? @"play.fill" : @"pause.fill" animated:YES];
@@ -665,8 +709,74 @@ static id<SPTPlayer> player(void) {
 - (void)skip:(NSInteger)way {
     SGPlayFeedback(SGFeedbackSkip);
     if (_episode) SGKaraokeSeek(MIN(SGKaraokePositionMs() + way * kJump * 1000, SGPlayerState().duration * 1000));
-    else if (way < 0) [player() skipToPreviousTrackWithOptions:nil];
+    else [self changeTrack:way];
+}
+
+- (void)changeTrack:(NSInteger)way {
+    if (way < 0) [player() skipToPreviousTrackWithOptions:nil];
     else [player() skipToNextTrackWithOptions:nil];
+}
+
+// Spotify's own tap on the upright player's title or artist, under this screen: the page it opens closes the player, as the
+// ⋯ menu's Go to album does. An artist without a tap of its own opens what the title does.
+- (void)headTapped:(UITapGestureRecognizer *)tap {
+    UIView *title = SGRFindByIdentifier(SGRPlayerSpotifyView(), @"now-playing-title-label", &kTitleKey);
+    UIView *artist = SGRFindByIdentifier(SGRPlayerSpotifyView(), @"now-playing-subtitle-label", &kArtistKey);
+    BOOL onArtist = [tap locationInView:_text].y >= CGRectGetMinY(_artist.frame);
+    BOOL opened = (onArtist && fireTapRecognizers(artist)) || fireTapRecognizers(title);
+    if (!opened) SGLog(@"redesign player: landscape, the upright title takes no tap");
+}
+
+// The text follows the finger and goes past kSkipDrag; the new song's comes in from the other side. When there is none (an ad,
+// a song that only starts over) the text goes back the way it went. Reduce Motion has it fade in its place.
+- (void)headSwiped:(UIPanGestureRecognizer *)pan {
+    CGFloat moved = [pan translationInView:_head].x, speed = [pan velocityInView:_head].x, x = _slidFrom + moved;
+    BOOL still = SGRReduceMotion();
+    UIView *text = _text;
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        // From where the slide before has got to.
+        _slidFrom = still ? 0 : text.layer.presentationLayer.affineTransform.tx;
+        _leaving = 0;
+        _slide++;
+        [text.layer removeAllAnimations];
+        text.transform = CGAffineTransformMakeTranslation(_slidFrom, 0);
+        text.alpha = 1;
+    } else if (pan.state == UIGestureRecognizerStateChanged) {
+        if (still) return;
+        text.transform = CGAffineTransformMakeTranslation(x, 0);
+        text.alpha = 1 - 0.6 * MIN(1, fabs(x) / kSkipDrag / 2);
+    } else if (pan.state == UIGestureRecognizerStateEnded && moved * speed >= 0 && (fabs(moved) > kSkipDrag || fabs(speed) > kSkipSpeed)) {
+        // Far enough, or fast enough the way it went.
+        CGFloat side = moved < 0 ? -1 : 1;
+        NSUInteger slide = _slide;
+        _leaving = side;
+        SGRAnimate(SGRMotionExit, ^{
+            if (!still) text.transform = CGAffineTransformMakeTranslation(x + side * kSkipSlide, 0);
+            text.alpha = 0;
+        }, nil);
+        SGPlayFeedback(SGFeedbackSkip);
+        [self changeTrack:(side < 0) != SGRRightToLeft(self.view) ? 1 : -1];
+        __weak SGRLandscapeLyricsController *weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kSkipWait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            SGRLandscapeLyricsController *screen = weakSelf;
+            if (screen && screen->_slide == slide && screen->_leaving) [screen textBackFrom:side];
+        });
+    } else if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
+        SGRAnimate(SGRMotionLayout, ^{
+            text.transform = CGAffineTransformIdentity;
+            text.alpha = 1;
+        }, nil);
+    }
+}
+
+- (void)textBackFrom:(CGFloat)side {
+    _leaving = 0;
+    UIView *text = _text;
+    [text.layer removeAllAnimations];
+    text.alpha = 0;
+    text.transform = SGRReduceMotion() ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(side * kSkipSlide, 0);
+    SGRAnimate(SGRMotionLayout, ^{ text.transform = CGAffineTransformIdentity; }, nil);
+    SGRAnimate(SGRMotionFade, ^{ text.alpha = 1; }, nil);
 }
 
 - (void)turnBack {
@@ -743,7 +853,7 @@ static id<SPTPlayer> player(void) {
 - (void)showButtons:(BOOL)shown {
     // Keeping the title (Player.h), the title and the artist stay over the lines.
     NSArray<UIView *> *fading = @[_refuse, _add, _more, _lyricsButton, _route, _routeName, _queue];
-    if (SGRLyricsHideMode() != SGRLyricsHideControls) fading = [fading arrayByAddingObjectsFromArray:@[_title, _artist]];
+    if (SGRLyricsHideMode() != SGRLyricsHideControls) fading = [fading arrayByAddingObject:_head];
     for (UIView *view in fading) view.alpha = shown ? 1 : 0;
     // Its own mark of whether there are lyrics to open, over the alpha just written.
     if (shown && !_lyricsButton.enabled) _lyricsButton.enabled = NO;
@@ -803,11 +913,11 @@ static id<SPTPlayer> player(void) {
     if (!_alone) [self restartRest];
 }
 
-// Across, a finger is on the progress bar or the volume.
+// The swipe down and the title's across. Across elsewhere, a finger is on the progress bar or the volume.
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
-    if (recognizer == _wake) return YES;
+    if (![recognizer isKindOfClass:UIPanGestureRecognizer.class]) return YES;
     CGPoint velocity = [(UIPanGestureRecognizer *)recognizer velocityInView:self.view];
-    return velocity.y > fabs(velocity.x);
+    return recognizer.view == _head ? fabs(velocity.x) > fabs(velocity.y) : velocity.y > fabs(velocity.x);
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -816,6 +926,8 @@ static id<SPTPlayer> player(void) {
 
 // A touch on Sing's mic is the mic's, and one on a line that seeks is the line's: neither brings the buttons back.
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+    // Over the lines alone a touch on the title only brings the buttons back.
+    if (recognizer.view == _head) return !_alone;
     // The swipe down: on the lines a finger scrolls.
     if (recognizer != _wake) return ![touch.view isDescendantOfView:_stage];
     for (UIView *view = touch.view; view; view = view.superview) {

@@ -74,6 +74,8 @@ void SGRHarnessSetTrack(NSString *uri, NSString *imageURI, BOOL paused);
 void SGRHarnessNames(NSString *track, NSDictionary<NSString *, NSArray<SGKaraokeLine *> *> *linesOf);
 // ../tabbar/touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
+extern void SGHarnessDrag(UIWindow *window, CGPoint from, CGPoint to, NSTimeInterval seconds);
+extern id sg_harnessPlayer;   // stubs.m
 void SGRHarnessLooking(BOOL looking);
 extern NSUInteger SGRHarnessDJMenus(void);
 NSUInteger SGRHarnessDJRefused(void);
@@ -562,6 +564,23 @@ static void loadLyrics(void) {
 - (void)sgr_thumbTapped;
 @end
 
+// What the landscape player asks of Spotify's player, and the taps of the upright title and artist it fires.
+@interface SGRHarnessAsked : NSObject
+@property (nonatomic, readonly) NSMutableArray<NSString *> *asked;
+@end
+@implementation SGRHarnessAsked
+- (instancetype)init {
+    if ((self = [super init])) _asked = [NSMutableArray array];
+    return self;
+}
+- (void)pause:(id)options { [_asked addObject:@"pause"]; }
+- (void)resume:(id)options { [_asked addObject:@"resume"]; }
+- (void)skipToNextTrackWithOptions:(id)options { [_asked addObject:@"next"]; }
+- (void)skipToPreviousTrackWithOptions:(id)options { [_asked addObject:@"previous"]; }
+- (void)titleTapped { [_asked addObject:@"title"]; }
+- (void)artistTapped { [_asked addObject:@"artist"]; }
+@end
+
 @interface SGRHarnessTouch : UITouch
 @property (nonatomic) CGPoint at;
 @end
@@ -883,6 +902,7 @@ static UIViewController *playerPage(void) {
     else if ([scenario() isEqualToString:@"rows"]) [self runRowsChecks];
     else if ([scenario() isEqualToString:@"scroll"]) [self runScrollChecks];
     else if ([scenario() isEqualToString:@"landscape"]) [self runLandscape];
+    else if ([scenario() isEqualToString:@"turnedtitle"]) [self runTurnedTitleChecks];
     else if ([scenario() isEqualToString:@"motion"]) [self runMotionChecks];
     else if ([scenario() isEqualToString:@"catalog"]) [self runCatalogChecks];
     else if ([scenario() isEqualToString:@"badge"]) [self runBadgeChecks];
@@ -1069,6 +1089,90 @@ static void logLandscape(NSString *step, BOOL wantAlone) {
     after(23.5, ^{
         BOOL gone = !landscapeScreen(), key = self.window.isKeyWindow;
         NSLog(@"[harness] landscape after the escape: gone %d, the player key %d -- %@", gone, key, gone && key ? @"ok" : @"WRONG");
+    });
+}
+
+// The landscape player's title and artist under a finger: a tap fires the upright one's, a swipe skips, and neither takes a
+// touch meant for something else.
+- (void)runTurnedTitleChecks {
+    SGRHarnessAsked *asked = [SGRHarnessAsked new];
+    sg_harnessPlayer = asked;
+    UIView *(^upright)(NSString *) = ^UIView *(NSString *name) {
+        return SGFirstView(self->_host, ^BOOL(UIView *view) { return [view.accessibilityIdentifier isEqualToString:name]; });
+    };
+    UIView *title = upright(@"now-playing-title-label"), *artist = upright(@"now-playing-subtitle-label");
+    [title addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:asked action:@selector(titleTapped)]];
+    UITapGestureRecognizer *artistTap = [[UITapGestureRecognizer alloc] initWithTarget:asked action:@selector(artistTapped)];
+    [artist addGestureRecognizer:artistTap];
+    CGRect (^place)(NSString *) = ^CGRect(NSString *key) {
+        UIView *view = [landscapeScreen() valueForKey:key];
+        return [view convertRect:view.bounds toView:nil];
+    };
+    CGPoint (^at)(NSString *) = ^CGPoint(NSString *key) { return CGPointMake(CGRectGetMinX(place(key)) + 60, CGRectGetMidY(place(key))); };
+    // Just past the line itself: above the title and under the artist.
+    void (^tap)(NSString *) = ^(NSString *key) {
+        CGPoint point = at(key);
+        point.y = [key isEqualToString:@"_title"] ? CGRectGetMinY(place(key)) - 10 : CGRectGetMaxY(place(key)) + 3;
+        SGHarnessTap(landscapeScreen().view.window, point);
+    };
+    void (^drag)(NSString *, CGFloat, CGFloat) = ^(NSString *key, CGFloat dx, CGFloat dy) {
+        CGPoint from = at(key);
+        if (dx < 0) from.x += 100;
+        SGHarnessDrag(landscapeScreen().view.window, from, CGPointMake(from.x + dx, from.y + dy), 0.4);
+    };
+    void (^expect)(NSString *, NSString *) = ^(NSString *step, NSString *wanted) {
+        NSString *said = [asked.asked componentsJoinedByString:@" "];
+        [asked.asked removeAllObjects];
+        [self expect:[said isEqualToString:wanted] step:step detail:[NSString stringWithFormat:@"\"%@\" (wanted \"%@\")", said, wanted]];
+    };
+    BOOL (^settled)(void) = ^BOOL {
+        UIView *label = [landscapeScreen() valueForKey:@"_title"], *row = label.superview;
+        return CGAffineTransformIsIdentity(row.transform) && row.alpha == 1;
+    };
+    [NSUserDefaults.standardUserDefaults setInteger:SGRLyricsHideControls forKey:SGRKeyLyricsAutoHide];
+    setenv("HARNESS_ARTIST", "Canon", 1);
+    after(1, ^{ SGRHarnessSetTrack(@"spotify:track:harnessA", imageURI(@"aaaa"), NO); });
+    after(2, ^{ SGRPlayerShowLandscape(YES); });
+    after(4, ^{ tap(@"_title"); });
+    after(4.6, ^{ expect(@"a tap on the title is the upright title's", @"title"); tap(@"_artist"); });
+    after(5.2, ^{
+        expect(@"one on the artist is the upright artist's", @"artist");
+        [artist removeGestureRecognizer:artistTap];
+        tap(@"_artist");
+    });
+    after(5.8, ^{ expect(@"an artist with no tap opens what the title does", @"title"); drag(@"_title", -110, 0); });
+    after(7.2, ^{ expect(@"a swipe to the left", @"next"); [self expect:settled() step:@"the text is back in its place" detail:@"after the skip"]; drag(@"_artist", 110, 0); });
+    after(8.6, ^{ expect(@"a swipe to the right", @"previous"); drag(@"_title", -18, 0); });
+    after(9.8, ^{ expect(@"a short one", @""); [self expect:settled() step:@"the text goes back" detail:@"after a short swipe"]; drag(@"_title", 4, 90); });
+    after(11, ^{ expect(@"a finger going down from the title", @""); drag(@"_scrubber", 110, 0); });
+    after(12.2, ^{ expect(@"a drag on the progress bar", @""); drag(@"_volume", 60, 0); });
+    after(13.4, ^{ expect(@"a drag on the volume", @""); SGRPlayerToggleLyrics(); });
+    after(14.6, ^{ tap(@"_title"); });
+    after(15.2, ^{ expect(@"over the lyrics", @"title"); });
+    after(21, ^{
+        [self expect:[[landscapeScreen() valueForKey:@"alone"] boolValue] step:@"the lines alone" detail:@"after the rest"];
+        tap(@"_title");
+    });
+    after(22, ^{
+        expect(@"a tap on the kept title brings the buttons back only", @"");
+        [self expect:![[landscapeScreen() valueForKey:@"alone"] boolValue] step:@"the buttons" detail:@"are back"];
+        for (NSString *key in @[@"_title", @"_artist"]) {
+            UIView *label = [landscapeScreen() valueForKey:key];
+            NSArray<NSString *> *names = [label.accessibilityCustomActions valueForKey:@"name"];
+            [self expect:label.isAccessibilityElement && (label.accessibilityTraits & UIAccessibilityTraitButton) && names.count == 2 step:@"VoiceOver" detail:[NSString stringWithFormat:@"%@ is a button with %@", key, [names componentsJoinedByString:@", "]]];
+        }
+        // Two quick ones, the second while the first's text is still on its way.
+        SGRPlayerToggleLyrics();
+    });
+    after(23, ^{ drag(@"_artist", -110, 0); });
+    after(23.7, ^{ drag(@"_artist", -110, 0); });
+    after(24.2, ^{ unsetenv("HARNESS_ARTIST"); });
+    after(24.3, ^{ SGRHarnessSetTrack(@"spotify:track:harnessB", imageURI(@"bbbb"), NO); });
+    after(25.4, ^{
+        expect(@"two quick swipes", @"next next");
+        [self expect:settled() step:@"the new song's text is in its place" detail:@"after two skips"];
+        [self expect:![[landscapeScreen() valueForKey:@"_artist"] isAccessibilityElement] step:@"VoiceOver" detail:@"passes over an artist with no name"];
+        NSLog(@"[harness] turnedtitle checks: %lu of %lu right -- %@", (unsigned long)(self->_checks - self->_failures), (unsigned long)self->_checks, self->_failures ? @"FAIL" : @"PASS");
     });
 }
 

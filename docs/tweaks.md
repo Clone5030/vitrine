@@ -1405,7 +1405,8 @@ Redesigned:
                   on its side; not under a sheet, nor over Spotify's music video unless the lyrics are open, and on an
                   iPad, where Spotify turns by itself, only for the lyrics. Whether the lyrics are open is the
                   portrait player's state, and add, shuffle, repeat, Connect, the queue and the ⋯ fire Spotify's
-                  buttons there. A sheet of Spotify's turns the screen back, and so does its music video while the
+                  buttons there. So does a tap on the title or the artist: it fires the tap Spotify has on the upright one. A
+                  swipe across the two skips; the upright title takes no swipe. A sheet of Spotify's turns the screen back, and so does its music video while the
                   lyrics are closed; the screen returns once that has gone if the phone is still on its side. For
                   Sleep timer the ⋯ menu opens Spotify's sheet out of sight to read its rows, and that one turns
                   nothing (SGRSystemMenuHolds). A sheet the menu shows in its own window (Show Spotify Code) comes up

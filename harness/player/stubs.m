@@ -154,7 +154,8 @@ NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLines
 static BOOL sg_looking;   // the `late` scenario: the lines are still being looked for
 void SGRHarnessLooking(BOOL looking) { sg_looking = looking; }
 BOOL SGKaraokeLooking(NSString *trackID) { return sg_looking; }
-id SGKaraokePlayer(void) { return nil; }
+id sg_harnessPlayer;   // `turnedtitle`: what is asked of the player
+id SGKaraokePlayer(void) { return sg_harnessPlayer; }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
 void SGKaraokeRememberTrack(SPTPlayerTrack *track, NSString *trackID) {}
 
