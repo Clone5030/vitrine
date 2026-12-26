@@ -155,6 +155,11 @@ static BOOL separateSortVisible(UIView *page) {
     SGRMirrorButton *sort = objc_getAssociatedObject(page, &kPinnedSortKey);
     return sort.window && sort.source && !sort.hidden && sort.alpha > 0.01;
 }
+BOOL SGRPlaylistHeaderHasSort(UIView *page) {
+    SGRMirrorButton *sort = objc_getAssociatedObject(page, &kPinnedSortKey);
+    return sort.superview && sort.source && !sort.hidden;
+}
+
 BOOL SGRPlaylistMatchesSortRow(NSString *sortTitle, NSString *title, NSString *identifier) {
     if ([identifier isEqualToString:@"Vitrine.PlaylistMenu.Sort"]) return YES;
     if (sortTitle.length && title.length && [title localizedCaseInsensitiveCompare:sortTitle] == NSOrderedSame) return YES;
@@ -305,6 +310,7 @@ static void placeSort(UIView *page, SGRMirrorButton *more, UIView *button) {
     pinned.accessibilityLabel = button.superview.accessibilityLabel ?: button.accessibilityLabel ?: NSLocalizedString(@"Sort", nil);
     UIScrollView *list = SGBelowiOS26() ? sortList(page) : nil;
     layoutSort(page, pinned, more, sortScroll(list));
+    if (!existing) SGRPlaylistSortPlaced(objc_getAssociatedObject(page, &kToolbarKey));
     __weak UIView *weakPage = page;
     SGRFollowOffset(list, &kPinnedSortFollowerKey, ^(UIScrollView *scroll) {
         UIView *live = weakPage;

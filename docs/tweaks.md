@@ -1621,6 +1621,11 @@ Redesigned:
                   that clears it and "Make this a playlist" are glass. Picking or clearing, the picked genre slides to
                   its place on one spring with the button riding after it, and a cleared one fades from green to glass.
                   Right to left, the genres' widths, places and motion stay Spotify's.
+                  In a playlist's Select mode (PlaylistSelect.x, Spotify 9.2.10) a picked row has its tick and no grey, the
+                  Select chip is in the accent color, and the tiles over the tab bar go down with the now playing bar. From
+                  iOS 26 those tiles, a mix transition's button and the Edit page's buttons are glass only with Glass playlist
+                  chips on; below it they always are. The Sort chip is left out where the header has a Sort (PlaylistSortChip.x), not right to left. A row of
+                  a mixed playlist keeps Spotify's own height and has no hairline (PlaylistRows.x).
                   Glass add buttons (the same page, from iOS 26, `spotifyglass.redesign.playlist.glassAddButtons`, off until
                   switched on, read at launch) puts the square of a playlist's Add songs row (PlaylistAddSongs.x) and of
                   Local Files' Import row (Album/AlbumLocalRows.m) on Liquid Glass, with a cover's corners.

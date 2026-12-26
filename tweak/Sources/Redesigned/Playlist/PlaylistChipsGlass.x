@@ -250,9 +250,15 @@ static void dressButton(UIView *button) {
     if (button.alpha < 0.01) showAt(button, 0);
 }
 
+UIView *SGRPlaylistChipGlass(UIView *chip) {
+    return objc_getAssociatedObject(chip, &kPaneKey);
+}
+
 // `chip` on a glass capsule, and whatever Spotify draws as its material gone.
 static void glassCapsule(UIView *chip) {
     if (!chip.window || chip.bounds.size.width <= 1 || !SGRPlaylistPageOf(chip)) return;
+    // Select mode's tiles have their glass from PlaylistSelect.x, whatever this switch says.
+    if (SGRPlaylistSelectHost(chip)) return;
     UIView *pane = SGRGlassCapsuleInside(chip, &kPaneKey, chip.bounds.size, NO);
     for (UIView *part in chip.subviews) {
         if (part == pane) continue;
