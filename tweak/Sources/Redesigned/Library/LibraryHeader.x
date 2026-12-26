@@ -277,7 +277,7 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     BOOL shared = YES;
     for (UIView *control in trailing) shared = shared && control.superview == host;
     BOOL grouped = shared && trailing.count > 1;
-    UIView *pane = SGRGlassGroupPill(host, grouped ? trailing : @[], &kGroupGlassKey, 44, kGroupPad);
+    UIView *pane = SGRGlassGroupPill(host, grouped ? trailing : @[], &kGroupGlassKey, 44, kGroupPad, kGroupPad);
     if (pane && SGUseLegacyGlass()) SGRUnclipUpTo(pane.superview, ^BOOL(UIView *v) { return v == header; });
     for (UIView *control in trailing) {
         UIView *round = objc_getAssociatedObject(control, &kRoundGlassKey);
@@ -318,7 +318,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
     }
     UIView *host = more.superview ?: plus.superview;
     BOOL grouped = pair.count > 1 && more.superview == plus.superview;
-    UIView *pane = SGRGlassGroupPill(host, grouped ? pair : @[], &kFolderGroupKey, 44, kGroupPad);
+    UIView *pane = SGRGlassGroupPill(host, grouped ? pair : @[], &kFolderGroupKey, 44, kGroupPad, kGroupPad);
     for (UIView *control in pair) {
         UIView *round = objc_getAssociatedObject(control, &kRoundGlassKey);
         if (pane) round.hidden = YES;

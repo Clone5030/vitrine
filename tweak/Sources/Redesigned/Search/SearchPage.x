@@ -26,6 +26,9 @@
 static const NSUInteger kMissesLogged = 60;
 
 static char kTitleKey, kFaceGlassKey, kFollowerKey, kHeaderGroupKey, kFieldKey;
+// The header's pill, sized as Home's and the Library's (HomeHeader.x): 44pt tall, the avatar's centre half that in
+// from its end, the camera's 48pt before it, which is 32pt from the avatar's edge.
+static const CGFloat kPillHeight = 44, kPillPad = 6, kPillFaceGap = 32;
 
 // Spotify's field stands 12pt under the header row, 4pt lower than the Library's chips and Home's first tile.
 static const CGFloat kFieldLift = 4;
@@ -295,6 +298,18 @@ static void layoutHeader(UIStackView *row) {
         row.semanticContentAttribute = turned;
         [row setNeedsLayout];
     }
+    // In a pill the avatar stands in the middle of its end, as on Home and in the Library, and the pill ends at the
+    // page's margin, where the row does. With no pill (no camera beside it, on iOS 26) the avatar ends there itself,
+    // in line with the search field. Leading: the row runs against the page here (above).
+    NSDirectionalEdgeInsets margins = row.layoutMarginsRelativeArrangement ? row.directionalLayoutMargins : NSDirectionalEdgeInsetsZero;
+    CGFloat inset = face && ((camera && codesEnabled) || SGBelowiOS26()) ? kPillPad : 0;
+    if (face && margins.leading != inset) {
+        margins.leading = inset;
+        // Or the row's margins take in the status bar as it scrolls under it, and its buttons move apart from the title.
+        row.insetsLayoutMarginsFromSafeArea = NO;
+        row.directionalLayoutMargins = margins;
+        row.layoutMarginsRelativeArrangement = YES;
+    }
     [row layoutIfNeeded];
     sg_face = face;
     if (SGBelowiOS26()) {
@@ -304,7 +319,7 @@ static void layoutHeader(UIStackView *row) {
 
     UILabel *title = titleIn(row);
     // Measure the resting title, not a frame already translated by followScroll.
-    if (SGBelowiOS26() && SGHidden(SGRKeyBottomSearch)) title.transform = CGAffineTransformIdentity;
+    if (SGBelowiOS26()) title.transform = CGAffineTransformIdentity;
     if (![title.text isEqualToString:text]) {
         title.text = text;
         title.accessibilityLabel = text;
@@ -319,7 +334,8 @@ static void layoutHeader(UIStackView *row) {
     BOOL grouped = camera && codesEnabled && face;
     if (camera) {
         if (grouped) {
-            CGFloat x = rtl ? CGRectGetMaxX(face.frame) + 4 : CGRectGetMinX(face.frame) - 4 - camera.bounds.size.width;
+            // From the avatar's edge: with friends listening beside it, it is wider.
+            CGFloat x = (rtl ? CGRectGetMaxX(face.frame) + kPillFaceGap : CGRectGetMinX(face.frame) - kPillFaceGap) - camera.bounds.size.width / 2;
             // The arrangeable's own x remains stable before the transform.
             // A different transform from a previous pass is not included in center.
             CGFloat baseX = camera.center.x - camera.bounds.size.width / 2;
@@ -338,14 +354,16 @@ static void layoutHeader(UIStackView *row) {
     // The group helper measures in row coordinates. Clear its previous
     // scroll transform BEFORE assigning its resting frame, not afterwards.
     UIView *oldHolder = objc_getAssociatedObject(row, &kHeaderGroupKey);
-    if (SGBelowiOS26() && SGHidden(SGRKeyBottomSearch)) oldHolder.transform = CGAffineTransformIdentity;
-    UIView *pane = SGRGlassGroupPill(row, grouped ? @[camera, face] : @[], &kHeaderGroupKey, 44, 4);
+    if (SGBelowiOS26()) oldHolder.transform = CGAffineTransformIdentity;
+    // The camera is wider than the avatar, and its end of the pill is inside it, so both icons stand half the height in.
+    CGFloat cameraPad = (kPillHeight - camera.bounds.size.width) / 2;
+    UIView *pane = SGRGlassGroupPill(row, grouped ? @[camera, face] : @[], &kHeaderGroupKey, kPillHeight, rtl ? kPillPad : cameraPad, rtl ? cameraPad : kPillPad);
     UIView *facePane = objc_getAssociatedObject(face, &kFaceGlassKey);
     if (pane) {
         facePane.hidden = YES;
         if (!SGHidden(SGRKeyBottomSearch) || pane.superview != row) pane.superview.transform = CGAffineTransformIdentity;
     } else if (face && SGBelowiOS26()) {
-        pane = SGRGlassInside(face, &kFaceGlassKey, 44);
+        pane = SGRGlassInside(face, &kFaceGlassKey, kPillHeight);
     }
     if (pane != sg_headerPane) {
         restoreFaceContent();

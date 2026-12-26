@@ -27,10 +27,10 @@ UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOO
 // songs row's plus), whose corners it takes.
 UIView *SGRGlassRoundedInside(UIView *control, const void *key, CGSize size, CGFloat radius);
 // Controls side by side on one glass capsule, as iOS 26 groups a bar's buttons, instead of a circle each: the capsule is
-// `height` tall, runs from the first control's leading edge to the last one's trailing edge with `pad` beyond each, and
+// `height` tall, runs from the first control's left edge to the last one's right edge with `left` and `right` beyond them, and
 // sits in `host` (their common superview) behind all of them, under `key`. Controls with no size are left out; with
 // none it is hidden. Safe to call on every pass.
-UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void *key, CGFloat height, CGFloat pad);
+UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void *key, CGFloat height, CGFloat left, CGFloat right);
 // The same material and menu transition for a caller that lays out its own holder.
 UIView *SGRGlassGroupPillInside(UIView *holder, NSArray<UIView *> *controls, const void *key, CGSize size);
 BOOL SGRGlassGroupMenuOpen(UIView *control);
