@@ -45,7 +45,10 @@ come late, out of order, or not at all.
   window the key window again. Each check logs `ok` or `WRONG`; there is no summary line.
 - `queue` is the queue in the player (`queue.m`), over a made-up player with made-up songs. The queue button must open it
   in the cover's place, with what was queued first at the top and what played above; a song moved, removed, cleared,
-  tapped and played on must leave the player's list as it should be, and the lyrics button must swap the two. The log ends with
+  tapped and played on must leave the player's list as it should be, and the lyrics button must swap the two. Then a row is
+  held: what its menu offers for a song to come, a played one, a file on the phone and a song without a name, and that each
+  choice acts on the song it was opened on when the queue has moved on. `HARNESS_HOLD="Night Ferry"` leaves that row's menu
+  open for a picture instead (`HARNESS_LIGHT=1` in light mode). The log ends with
   `queue checks: n of m right -- PASS` or `FAIL`, and the queue stays open for a picture. `HARNESS_QUEUE=empty` has
   nothing to come, launched with `-NSForceRightToLeftWritingDirection YES -AppleTextDirection YES` it is laid out right to left.
 - `scroll` moves the list up and down in code and logs whether it stayed at its top, then scrubs a mock of

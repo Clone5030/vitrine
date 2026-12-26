@@ -349,7 +349,8 @@ void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old) {
 #import "Redesigned/Player/Player.h"
 
 void SGOpenModSettings(UIView *source) {}
-BOOL SGOpenSpotifyURI(NSURL *uri) { NSLog(@"[harness] open %@", uri); return NO; }
+NSURL *sgr_harnessOpened;   // the last one, for queue.m
+BOOL SGOpenSpotifyURI(NSURL *uri) { NSLog(@"[harness] open %@", uri); sgr_harnessOpened = uri; return NO; }
 // The harness's player is the whole screen from the start.
 BOOL SGPlayerIsOpen(void) { return YES; }
 void SGPlayerRememberSpeedPitchChanged(BOOL on) {}

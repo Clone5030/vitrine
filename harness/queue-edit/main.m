@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, Manner) { Answers, Refuses, Silent };
     NSMutableArray<dispatch_block_t> *held, *timers;
     Manner manner;
     NSUInteger writes;
+    BOOL other;   // an earlier song's queue, the DJ's or a Jam's: shown, not to be written to
     __weak SGQueueEditor *editor;
 }
 @end
@@ -53,7 +54,7 @@ typedef NS_ENUM(NSInteger, Manner) { Answers, Refuses, Silent };
     timers = [NSMutableArray array];
     return self;
 }
-- (void)readQueue:(void (^)(id, NSArray<SPTPlayerTrack *> *))done { [held addObject:^{ done(self, self->list); }]; }
+- (void)readQueue:(void (^)(id, NSArray<SPTPlayerTrack *> *))done { [held addObject:^{ done(self->other ? nil : self, self->list); }]; }
 - (void)write:(NSArray<SPTPlayerTrack *> *)next in:(id)queue done:(void (^)(BOOL))done {
     writes++;
     if (manner == Silent) return;
@@ -62,6 +63,20 @@ typedef NS_ENUM(NSInteger, Manner) { Answers, Refuses, Silent };
         NSArray *before = self->list;
         self->list = next;
         [self->editor queueIs:before];   // the old queue once more, as Spotify can
+        done(YES);
+        [self->editor queueIs:next];
+    }];
+}
+// Behind those queued by hand, as Spotify does.
+- (void)add:(SPTPlayerTrack *)track done:(void (^)(BOOL))done {
+    if (manner == Silent) return;
+    [held addObject:^{
+        if (self->manner == Refuses) { done(NO); return; }
+        NSMutableArray<SPTPlayerTrack *> *next = [self->list mutableCopy];
+        NSUInteger at = 0;
+        while (at < next.count && [next[at].provider isEqualToString:@"queue"]) at++;
+        [next insertObject:track atIndex:at];
+        self->list = next;
         done(YES);
         [self->editor queueIs:next];
     }];
@@ -159,6 +174,131 @@ int main(void) {
         check(@"nor behind a song that is not there", number([e move:@"ur" after:@"none"]), @"0");
         [p run];
         check(@"and nothing is written", number(p->writes), @"0");
+
+        e = over(&p, whole);
+        check(@"Move to Top moves the last of the album", number([e move:@"ub" after:nil]), @"1");
+        check(@"to the top of the album, under what was queued", shown(e), @"q r b a z | c d");
+        [p run];
+        check(@"and Spotify has it so", names(p->list), @"q r b a z | c d");
+        e = over(&p, whole);
+        [e move:@"ur" after:nil];
+        [p run];
+        check(@"Move to Top of a queued song puts it before all", names(p->list), @"r q a b z | c d");
+        e = over(&p, @"a b ~y ~z");
+        [e move:@"uz" after:nil];
+        [p run];
+        check(@"Move to Top of one of autoplay's stays under the album", names(p->list), @"a b z y");
+        e = over(&p, whole);
+        BOOL moves = [e move:@"uq" after:nil] || [e move:@"ua" after:nil] || [e move:@"uz" after:nil] || [e move:@"gone" after:nil];
+        [p run];
+        check(@"the first of a part, or a song that played meanwhile, does not move", number(moves + p->writes), @"0");
+        e = over(&p, whole);
+        p->list = queue(@"+r a b ~z | c d");
+        [e queueIs:p->list];
+        [e move:@"ub" after:nil];
+        [p run];
+        check(@"a song played while the menu was up: the one it was opened on moves", names(p->list), @"r b a z | c d");
+
+        __block NSString *told = @"";
+        void (^tell)(BOOL) = ^(BOOL added) { told = [told stringByAppendingString:added ? @"yes " : @"no "]; };
+        e = over(&p, whole);
+        [e add:track(@"+n") done:tell];
+        check(@"an added song is not shown before Spotify has it", shown(e), @"q r a b z | c d");
+        check(@"and the editor is busy with it", number(e.busy), @"1");
+        [p run];
+        check(@"it comes behind what was queued", shown(e), @"q r n a b z | c d");
+        check(@"and is told once", told, @"yes ");
+        check(@"with no queue written", number(p->writes + e.busy), @"0");
+        e = over(&p, whole);
+        [e remove:[NSSet setWithObject:@"ua"]];
+        [e add:track(@"+n") done:tell];
+        [p run];
+        check(@"added while an edit is on its way: both are there", names(p->list), @"q r n b z | c d");
+        e = over(&p, whole);
+        p->list = queue(@"+r a b ~z | c d");
+        [e remove:[NSSet setWithObject:@"ub"]];
+        [e add:track(@"+n") done:tell];
+        [e remove:[NSSet setWithObject:@"ua"]];
+        [p run];
+        check(@"an edit that no longer fits is dropped, the added song is not", names(p->list), @"r n a b z | c d");
+        check(@"nor is the list left as it was", shown(e), names(p->list));
+        e = over(&p, whole);
+        [e add:track(@"+n") done:tell];
+        [e remove:[NSSet setWithObject:@"ua"]];
+        [p run];
+        check(@"an edit right after an added song keeps both", names(p->list), @"q r n b z | c d");
+        check(@"and both are shown", shown(e), names(p->list));
+        e = over(&p, whole);
+        p->manner = Refuses;
+        [e add:track(@"+n") done:tell];
+        [e remove:[NSSet setWithObject:@"ua"]];
+        [p step]; [p step];
+        p->manner = Answers;
+        [p run];
+        check(@"one after a song Spotify refused is written all the same", names(p->list), @"q r b z | c d");
+        e = over(&p, whole);
+        p->list = queue(@"a: b");
+        [e reload];
+        [p run];
+        [e add:track(@"+a:") done:tell];
+        [e remove:[NSSet setWithObject:@"spotify:track:a"]];
+        [p run];
+        check(@"an edit behind the same song added again, neither with a uid, takes neither out", names(p->list), @"a a b");
+        e = over(&p, whole);
+        p->manner = Silent;
+        [e add:track(@"+n") done:tell];
+        [e remove:[NSSet setWithObject:@"ua"]];
+        [p run];
+        p->manner = Answers;
+        [p patienceEnds];
+        check(@"one behind an add without an answer is dropped: the song may still come", names(p->list), @"q r a b z | c d");
+        told = @"";
+        e = over(&p, whole);
+        [e add:track(@"+n") done:tell];
+        [p patienceEnds];
+        check(@"not asked for in time: told so", [told stringByAppendingString:names(p->list)], @"no q r a b z | c d");
+        told = @"";
+        e = over(&p, whole);
+        [e add:track(@"+n") done:tell];
+        [p step];
+        for (dispatch_block_t block in [p->timers copy]) block();
+        [p run];
+        check(@"an answer that comes late is told, once", told, @"yes ");
+        // A song of a list that repeats has the same uid each round, and "#2" goes to the next one as the first plays.
+        NSString *(^now)(NSString *, NSString *, NSString *) = ^(NSString *then, NSString *key, NSString *text) {
+            return SGQueueKeyNow(SGQueueEntries(queue(then)), key, SGQueueEntries(queue(text))) ?: @"gone";
+        };
+        check(@"the same queue: the same key", now(@"x y z w x y", @"ux#2", @"x y z w x y"), @"ux#2");
+        check(@"a song that began to play is not its next round", now(@"x y z w x y", @"ux", @"y z w x y z"), @"gone");
+        check(@"nor where one round is all there is", now(@"x y z w", @"ux", @"y z w x"), @"gone");
+        check(@"the next round's song stays itself", now(@"x y z w x y", @"ux#2", @"y z w x y z"), @"ux");
+        check(@"one without a uid too", now(@"+x: a +x: b", @"spotify:track:x#2", @"a +x: b"), @"spotify:track:x");
+        check(@"three songs later", now(@"x y z w", @"uw", @"w x y"), @"uw");
+        check(@"the last copy of one without a uid is not the one that played", now(@"x: x:", @"spotify:track:x", @"x:"), @"gone");
+        check(@"a song added meanwhile is stepped over", now(@"+q a b", @"ub", @"+q +n a b"), @"ub");
+        check(@"also as the first one plays", now(@"+q a b", @"ub", @"+n a b c"), @"ub");
+        check(@"another queue has none of it", now(@"x y z", @"uy", @"y x z"), @"gone");
+        check(@"nor an empty one", now(@"x y z", @"uy", @""), @"gone");
+
+        told = @"";
+        e = over(&p, whole);
+        p->manner = Refuses;
+        [e add:track(@"+n") done:tell];
+        [p run];
+        check(@"refused: told so", [told stringByAppendingString:shown(e)], @"no q r a b z | c d");
+        told = @"";
+        e = over(&p, whole);
+        p->other = YES;
+        [e add:track(@"+n") done:tell];
+        [p run];
+        check(@"not added to a queue that is not ours to write", [told stringByAppendingString:names(p->list)], @"no q r a b z | c d");
+        check(@"and the editor rests", number(e.busy), @"0");
+        e = over(&p, whole);
+        p->manner = Silent;
+        [e add:track(@"+n") done:tell];
+        [p run];
+        [p patienceEnds];
+        check(@"no answer to an added song: the editor rests", number(e.busy), @"0");
 
         e = over(&p, whole);
         p->list = queue(@"+q +new +r a b ~z | c d");

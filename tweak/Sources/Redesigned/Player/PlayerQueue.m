@@ -2,7 +2,9 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/Haptics/Haptics.h"
+#import "Shared/Navigation/Links.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/PlayerVoice.h"
 #import "Shared/Player/SGLastTrack.h"
@@ -21,6 +23,9 @@ static const NSUInteger kAskedAtOnce = 50;
 @property (nonatomic, readonly) SPTPlayerTrack *track;
 @property (nonatomic, copy) NSArray<SPTPlayerTrack *> *prevTracks, *nextTracks;
 @end
+@interface SPTPlayerTrack (SGRQueue)
++ (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid;
+@end
 @interface SPTask : NSObject
 - (id)addCallback:(void (^)(id value))callback;
 - (id)addErrorCallback:(void (^)(NSError *error))callback;
@@ -28,6 +33,7 @@ static const NSUInteger kAskedAtOnce = 50;
 @protocol SGRQueuePlayer <SPTPlayer>
 - (void)getQueueWithCallback:(void (^)(SPTPlayerQueueImplementation *queue))callback;
 - (SPTask *)setQueue:(SPTPlayerQueueImplementation *)queue;
+- (SPTask *)addToQueue:(SPTPlayerTrack *)track;
 - (void)addPlayerQueueObserver:(id)observer;
 - (void)removePlayerQueueObserver:(id)observer;
 - (id)skipToPreviousTrackWithOptions:(id)options track:(SPTPlayerTrack *)track;
@@ -48,8 +54,9 @@ BOOL SGRPlayerQueueFits(void) {
         id player = SGPlayer();
         has = [queue instancesRespondToSelector:@selector(copyWithZone:)] && [queue instancesRespondToSelector:@selector(prevTracks)]
            && [queue instancesRespondToSelector:@selector(setNextTracks:)] && [task instancesRespondToSelector:@selector(addCallback:)]
-           && [task instancesRespondToSelector:@selector(addErrorCallback:)];
-        for (NSString *selector in @[@"getQueueWithCallback:", @"setQueue:", @"addPlayerQueueObserver:", @"removePlayerQueueObserver:",
+           && [task instancesRespondToSelector:@selector(addErrorCallback:)]
+           && [NSClassFromString(@"SPTPlayerTrack") respondsToSelector:@selector(trackWithURI:andUID:)];
+        for (NSString *selector in @[@"getQueueWithCallback:", @"setQueue:", @"addToQueue:", @"addPlayerQueueObserver:", @"removePlayerQueueObserver:",
                                      @"skipToNextTrackWithOptions:track:", @"skipToPreviousTrackWithOptions:track:"])
             has = has && [player respondsToSelector:NSSelectorFromString(selector)];
         if (!has) SGLog(@"redesign queue: this Spotify lacks what the list needs, its own page opens");
@@ -62,13 +69,14 @@ BOOL SGRPlayerQueueFits(void) {
 // Songs far down the queue come as an address alone.
 @interface SGRQueueSong : NSObject
 @property (nonatomic, copy) NSString *title, *artist;
+@property (nonatomic, copy) NSString *albumURI, *artistURI;
 @property (nonatomic) NSURL *cover;
 @end
 @implementation SGRQueueSong
 @end
 
-// spotify.metadata.Track and .Artist.
-enum { kTrackName = 2, kTrackArtist = 4, kArtistName = 2 };
+// spotify.metadata.Track, .Artist and .Album.
+enum { kTrackName = 2, kTrackAlbum = 3, kTrackArtist = 4, kID = 1, kArtistName = 2 };
 
 static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
     SGRQueueSong *song = [SGRQueueSong new];
@@ -79,6 +87,8 @@ static SGRQueueSong *songIn(NSArray<SGPBField *> *track) {
         if (name.length) [artists addObject:name];
     }
     song.artist = [artists componentsJoinedByString:@", "];
+    song.artistURI = SGMetadataURI(@"artist", SGPBFirst(SGPBParse(SGPBFirst(track, kTrackArtist).payload), kID).payload);
+    song.albumURI = SGMetadataURI(@"album", SGPBFirst(SGPBParse(SGPBFirst(track, kTrackAlbum).payload), kID).payload);
     NSString *cover = SGTrackCoverIn(track);
     if (cover) song.cover = SGSongCoverURL(cover);
     return song;
@@ -91,8 +101,11 @@ static const NSInteger kPlayed = -1;
 
 @interface SGRQueueCell : UICollectionViewListCell
 @property (nonatomic, copy) NSString *identifier;
+// Made when VoiceOver asks: what a row offers changes with its place, and a move fills no row anew.
+@property (nonatomic, copy) NSArray<UIAccessibilityCustomAction *> *(^actions)(void);
 @end
 @implementation SGRQueueCell
+- (NSArray<UIAccessibilityCustomAction *> *)accessibilityCustomActions { return self.actions(); }
 @end
 
 // The player's own pan, which pulls it down, takes a sideways drag as well, before a row's swipe can. A swipe also waits for
@@ -132,6 +145,18 @@ static const NSInteger kPlayed = -1;
 }
 @end
 
+@interface UICollectionView (SGRQueue)
+- (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration;
+@end
+@interface SGRQueueList : UICollectionView
+@end
+@implementation SGRQueueList
+- (id)_contextMenuInteraction:(UIContextMenuInteraction *)interaction styleForMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
+    id style = [UICollectionView instancesRespondToSelector:_cmd] ? [super _contextMenuInteraction:interaction styleForMenuWithConfiguration:configuration] : nil;
+    return SGRMenuStyle(style, self);
+}
+@end
+
 @interface SGRQueueView () <SGQueueEditPlayer, SGPlayerStateObserver, UICollectionViewDelegate>
 @end
 
@@ -163,13 +188,14 @@ static const NSInteger kPlayed = -1;
 
     UICollectionViewCompositionalLayout *layout = [[UICollectionViewCompositionalLayout alloc]
         initWithSectionProvider:^(NSInteger index, id<NSCollectionLayoutEnvironment> environment) { return [weakSelf section:index in:environment]; }];
-    _list = [[UICollectionView alloc] initWithFrame:self.bounds collectionViewLayout:layout];
+    _list = [[SGRQueueList alloc] initWithFrame:self.bounds collectionViewLayout:layout];
     _list.backgroundColor = UIColor.clearColor;
     _list.showsVerticalScrollIndicator = NO;
     _list.alwaysBounceVertical = YES;
     _list.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     _list.prefetchingEnabled = NO;   // a row made ahead is not among the visible ones that a late cover or name is put in
     _list.delegate = self;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;   // its menu's too, on a phone in light mode
     SGRHideTopEdge(_list);
     [_list addGestureRecognizer:[SGRQueueHold new]];
     [self addSubview:_list];
@@ -271,9 +297,9 @@ static const NSInteger kPlayed = -1;
         shown.backgroundConfiguration = ground;
     };
     cell.accessibilityTraits |= UIAccessibilityTraitButton;
+    cell.actions = ^{ return [weakSelf spokenFor:identifier] ?: @[]; };
     if (played) {
         cell.accessories = @[];
-        cell.accessibilityCustomActions = nil;
         return;
     }
     UICellAccessoryReorder *handle = [UICellAccessoryReorder new];
@@ -281,14 +307,23 @@ static const NSInteger kPlayed = -1;
     handle.showsVerticalSeparator = NO;
     handle.tintColor = SGRTertiary();
     cell.accessories = @[handle];
-    cell.accessibilityCustomActions = @[
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:-1]; }],
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:identifier by:1]; }],
-        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Remove") actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
-            [weakSelf remove:identifier];
+}
+
+// The menu's actions, and the handle's two.
+- (NSArray<UIAccessibilityCustomAction *> *)spokenFor:(NSString *)identifier {
+    __weak SGRQueueView *weakSelf = self;
+    NSMutableArray<UIAccessibilityCustomAction *> *spoken = [NSMutableArray array];
+    NSString *(^now)(void) = [self keyLater:identifier];
+    if (![identifier hasPrefix:@"<"]) [spoken addObjectsFromArray:@[
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move up") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:-1]; }],
+        [[UIAccessibilityCustomAction alloc] initWithName:SGL(@"Move down") actionHandler:^BOOL(UIAccessibilityCustomAction *action) { return [weakSelf step:now() by:1]; }],
+    ]];
+    for (NSArray<UIAction *> *group in [self menuFor:identifier]) for (UIAction *item in group)
+        [spoken addObject:[[UIAccessibilityCustomAction alloc] initWithName:item.title image:item.image actionHandler:^BOOL(UIAccessibilityCustomAction *action) {
+            [item performWithSender:nil target:nil];
             return YES;
-        }],
-    ];
+        }]];
+    return spoken;
 }
 
 // Fills the rows on screen that show the picture at `cover`, or all of them once songs are named. Not through the source,
@@ -534,6 +569,17 @@ static const NSInteger kPlayed = -1;
     }];
 }
 
+- (void)add:(SPTPlayerTrack *)track done:(void (^)(BOOL))done {
+    SPTask *task = [(id<SGRQueuePlayer>)SGPlayer() addToQueue:track];
+    [task addCallback:^(id value) { dispatch_async(dispatch_get_main_queue(), ^{ done(YES); }); }];
+    [task addErrorCallback:^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGLog(@"redesign queue: Spotify did not add a song: %@", SGErrorCode(error));
+            done(NO);
+        });
+    }];
+}
+
 - (void)after:(double)seconds do:(dispatch_block_t)block {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), block);
 }
@@ -619,10 +665,17 @@ static const NSInteger kPlayed = -1;
     });
 }
 
-- (BOOL)step:(NSString *)key by:(NSInteger)by {
+// The rows of the part `key` is in, nil once it is gone.
+- (NSArray<NSString *> *)partOf:(NSString *)key {
+    if (!key) return nil;
     NSDiffableDataSourceSnapshot<NSNumber *, NSString *> *now = _source.snapshot;
-    if ([now indexOfItemIdentifier:key] == NSNotFound) return NO;
-    NSArray<NSString *> *part = [now itemIdentifiersInSectionWithIdentifier:[now sectionIdentifierForSectionContainingItemIdentifier:key]];
+    if ([now indexOfItemIdentifier:key] == NSNotFound) return nil;
+    return [now itemIdentifiersInSectionWithIdentifier:[now sectionIdentifierForSectionContainingItemIdentifier:key]];
+}
+
+- (BOOL)step:(NSString *)key by:(NSInteger)by {
+    NSArray<NSString *> *part = [self partOf:key];
+    if (!part) return NO;
     NSInteger place = [part indexOfObject:key], to = place + by;
     if (to < 0 || to >= (NSInteger)part.count) return NO;
     NSInteger before = by > 0 ? to : to - 1;
@@ -639,6 +692,109 @@ static const NSInteger kPlayed = -1;
         done(YES);
     }];
     return [UISwipeActionsConfiguration configurationWithActions:@[remove]];
+}
+
+#pragma mark a row's menu
+
+static UIAction *item(NSString *title, NSString *symbol, dispatch_block_t then) {
+    return [UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil handler:^(UIAction *action) { then(); }];
+}
+
+// The key by the time a choice is made of the song that has `key` now.
+- (NSString *(^)(void))keyLater:(NSString *)key {
+    NSArray<SGQueueEntry *> *then = _editor.entries;
+    __weak SGRQueueView *weakSelf = self;
+    return ^NSString *{
+        SGRQueueView *view = weakSelf;
+        return view ? SGQueueKeyNow(then, key, view->_editor.entries) : nil;
+    };
+}
+
+// What a row offers, in the menu's groups. Each acts on the song itself, wherever it is by then: the queue can change while the
+// menu is up.
+// A file on the phone has no page and no link.
+- (NSArray<NSArray<UIAction *> *> *)menuFor:(NSString *)identifier {
+    SPTPlayerTrack *track = _tracks[identifier];
+    if (!track) return @[];
+    NSString *address = SGURIString(track.URI);
+    SGRQueueSong *found = _songs[address ?: @""];
+    BOOL played = [identifier hasPrefix:@"<"], song = [address hasPrefix:@"spotify:track:"];
+    __weak SGRQueueView *weakSelf = self;
+    NSString *(^now)(void) = [self keyLater:identifier];
+    NSMutableArray<UIAction *> *order = [NSMutableArray array], *places = [NSMutableArray array];
+    if (played && song) [order addObject:item(SGL(@"Add to Queue"), @"text.line.last.and.arrowtriangle.forward", ^{ [weakSelf add:address]; })];
+    if (!played && ![[self partOf:identifier].firstObject isEqualToString:identifier])
+        [order addObject:item(SGL(@"Move to Top"), @"arrow.up.to.line", ^{ [weakSelf moveToTop:now()]; })];
+    NSString *album = SGURIString(track.metadata[@"album_uri"]) ?: found.albumURI, *artist = SGURIString(track.metadata[@"artist_uri"]) ?: found.artistURI;
+    if (song && [album hasPrefix:@"spotify:album:"])
+        [places addObject:item(SGL(@"Go to Album"), @"square.stack", ^{ SGOpenSpotifyURI([NSURL URLWithString:album]); })];
+    if (song && [artist hasPrefix:@"spotify:artist:"])
+        [places addObject:item(SGL(@"Go to Artist"), @"music.mic", ^{ SGOpenSpotifyURI([NSURL URLWithString:artist]); })];
+    if (song) [places addObject:item(SGL(@"Share"), @"square.and.arrow.up", ^{
+        SGShareFile([NSURL URLWithString:[@"https://open.spotify.com/track/" stringByAppendingString:[address substringFromIndex:@"spotify:track:".length]]], nil);
+    })];
+    NSMutableArray<NSArray<UIAction *> *> *groups = [NSMutableArray array];
+    if (order.count) [groups addObject:order];
+    if (places.count) [groups addObject:places];
+    if (!played) {
+        UIAction *remove = item(SGL(@"Remove"), @"trash", ^{
+            NSString *key = now();
+            if (key) [weakSelf remove:key];
+        });
+        remove.attributes = UIMenuElementAttributesDestructive;
+        [groups addObject:@[remove]];
+    }
+    return groups;
+}
+
+- (UIContextMenuConfiguration *)collectionView:(UICollectionView *)list contextMenuConfigurationForItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths point:(CGPoint)point {
+    NSString *identifier = paths.count == 1 ? [_source itemIdentifierForIndexPath:paths[0]] : nil;
+    NSMutableArray<UIMenu *> *groups = [NSMutableArray array];
+    for (NSArray<UIAction *> *group in identifier ? [self menuFor:identifier] : @[])
+        [groups addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:group]];
+    if (!groups.count) return nil;
+    return [UIContextMenuConfiguration configurationWithIdentifier:identifier previewProvider:nil
+                                                    actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) { return [UIMenu menuWithChildren:groups]; }];
+}
+
+// The row alone lifts: without this UIKit shrinks the whole width of the screen, and the cover leaves the others' edge.
+- (UITargetedPreview *)lifted:(UIContextMenuConfiguration *)configuration {
+    NSIndexPath *path = [_source indexPathForItemIdentifier:(NSString *)configuration.identifier];
+    UICollectionViewCell *cell = path ? [_list cellForItemAtIndexPath:path] : nil;
+    if (!cell.window) return nil;
+    BOOL rightToLeft = cell.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat lead = _margin - 8, trail = 12;
+    UIPreviewParameters *look = [UIPreviewParameters new];
+    look.visiblePath = [UIBezierPath bezierPathWithRoundedRect:UIEdgeInsetsInsetRect(cell.bounds, UIEdgeInsetsMake(0, rightToLeft ? trail : lead, 0, rightToLeft ? lead : trail)) cornerRadius:12];
+    look.backgroundColor = UIColor.clearColor;
+    return [[UITargetedPreview alloc] initWithView:cell parameters:look];
+}
+
+- (UITargetedPreview *)collectionView:(UICollectionView *)list contextMenuConfiguration:(UIContextMenuConfiguration *)configuration highlightPreviewForItemAtIndexPath:(NSIndexPath *)path {
+    return [self lifted:configuration];
+}
+
+- (UITargetedPreview *)collectionView:(UICollectionView *)list contextMenuConfiguration:(UIContextMenuConfiguration *)configuration dismissalPreviewForItemAtIndexPath:(NSIndexPath *)path {
+    return [self lifted:configuration];
+}
+
+// The menu takes the finger from the row, which UIKit can leave highlighted.
+- (void)collectionView:(UICollectionView *)list willEndContextMenuInteractionWithConfiguration:(UIContextMenuConfiguration *)configuration animator:(id<UIContextMenuInteractionAnimating>)animator {
+    for (UICollectionViewCell *cell in list.visibleCells) cell.highlighted = NO;
+}
+
+- (void)moveToTop:(NSString *)key {
+    if (key && [_editor move:key after:nil]) SGPlayFeedback(SGFeedbackRelease);
+}
+
+- (void)add:(NSString *)address {
+    SPTPlayerTrack *track = [NSClassFromString(@"SPTPlayerTrack") trackWithURI:[NSURL URLWithString:address] andUID:nil];
+    [_editor add:track done:^(BOOL added) {
+        if (added) SGPlayFeedback(SGFeedbackAdd);
+        // The queue it went to can be out of sight, under the songs that played.
+        [SGAlbumQueueNotice showIn:nil title:added ? SGL(@"Added to Queue") : SGL(@"Could not add to the queue") detail:nil
+                            symbol:added ? @"text.line.last.and.arrowtriangle.forward" : @"exclamationmark.circle"];
+    }];
 }
 
 - (void)remove:(NSString *)key {

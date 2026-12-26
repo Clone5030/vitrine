@@ -1322,8 +1322,10 @@ Redesigned:
                   The queue button shows the queue in the
                   lyrics' place (PlayerQueue.m, on until switched off, spotifyglass.redesign.player.queue): what played, out of sight
                   above, then what the listener queued, the rest of the album or playlist and autoplay's. A tap plays a song, the handle
-                  moves it inside its part, a swipe removes it, and Clear queue empties the listener's part. VoiceOver has Move up, Move down
-                  and Remove. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
+                  moves it inside its part, a swipe removes it, and Clear queue empties the listener's part. A held
+                  row opens the system's menu: Move to Top (of its part), Go to Album, Go to Artist, Share and Remove, and for a song that
+                  played Add to Queue in place of the first and the last. A file on the phone has no page and no link. VoiceOver has the
+                  menu's actions, and Move up and Move down. Every edit goes through Shared/Player/SGQueueEdit.h, which fetches Spotify's queue again right before it writes
                   and writes nothing when that no longer begins with the songs shown (harness/queue-edit). The view is made as it opens and
                   let go as it closes. With Spotify's DJ or Vitrine DJ, in a Jam and in landscape the button opens Spotify's page.
                   A Free account gets it too: Spotify's Reinvented Free player mode, whose units none of

@@ -680,11 +680,11 @@ void SGAskToErase(NSString *title, NSString *message, NSString *button, void (^t
 }
 
 void SGShareFile(NSURL *file, UIActivityViewControllerCompletionWithItemsHandler done) {
-    UIViewController *top = SGTopController();
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[file] applicationActivities:nil];
     if (done) sheet.completionWithItemsHandler = done;
-    sheet.popoverPresentationController.sourceView = top.view;
-    [top presentViewController:sheet animated:YES completion:nil];
+    // The window, since a menu this was chosen in can still be the top controller, and takes its view away with it.
+    sheet.popoverPresentationController.sourceView = SGTopController().view.window;
+    SGPresentAfterMenu(sheet);
 }
 
 BOOL SGIsAlertController(UIViewController *controller) {

@@ -16,3 +16,5 @@ NSData *SGMetadataRequest(NSArray<NSString *> *uris, NSArray<NSNumber *> *kinds)
 NSInteger SGMetadataStatus(NSData *reply);
 // Each message in the reply that was answered with a 200, with what it is of and its kind.
 void SGMetadataEach(NSData *reply, void (^use)(NSString *uri, uint64_t kind, NSArray<SGPBField *> *message));
+// The address of the artist, album or other `type` with the 16 byte id a message names it by, nil for another length.
+NSString *SGMetadataURI(NSString *type, NSData *identifier);

@@ -210,6 +210,14 @@ static void animateGroupReturn(CALayer *layer, NSString *keyPath, CGFloat from, 
     [layer addAnimation:animation forKey:[@"SGRGlassGroup." stringByAppendingString:keyPath]];
 }
 
+id SGRMenuStyle(id style, UIView *view) {
+    SEL make = NSSelectorFromString(@"defaultStyle"), follow = NSSelectorFromString(@"set_parentTraitEnvironmentForUserInterfaceStyle:");
+    Class menuStyle = NSClassFromString(@"_UIContextMenuStyle");
+    if (!style && [menuStyle respondsToSelector:make]) style = ((id (*)(id, SEL))objc_msgSend)(menuStyle, make);
+    if ([style respondsToSelector:follow]) ((void (*)(id, SEL, id))objc_msgSend)(style, follow, view);
+    return style;
+}
+
 void SGRGlassGroupMenuTransition(UIView *source, BOOL opening, id<UIContextMenuInteractionAnimating> animator, BOOL animated) {
     SGRGlassGroup *group = glassGroupForSource(source);
     UIView *holder = group.holder;

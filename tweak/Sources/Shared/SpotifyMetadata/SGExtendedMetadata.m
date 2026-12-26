@@ -50,3 +50,21 @@ void SGMetadataEach(NSData *reply, void (^use)(NSString *uri, uint64_t kind, NSA
         }
     }
 }
+
+NSString *SGMetadataURI(NSString *type, NSData *identifier) {
+    if (identifier.length != 16) return nil;
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    uint8_t number[16];
+    [identifier getBytes:number length:sizeof number];
+    char text[23] = {0};
+    for (int at = 21; at >= 0; at--) {   // the number divided by 62, for each digit from the last
+        unsigned rest = 0;
+        for (int i = 0; i < 16; i++) {
+            rest = rest << 8 | number[i];
+            number[i] = (uint8_t)(rest / 62);
+            rest %= 62;
+        }
+        text[at] = digits[rest];
+    }
+    return [NSString stringWithFormat:@"spotify:%@:%s", type, text];
+}

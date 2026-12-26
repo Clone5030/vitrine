@@ -14,6 +14,7 @@
 #import "Shared/VitrineDJ/SGDJSeason.h"
 #import "Shared/VitrineDJ/SGDJSets.h"
 #import "Shared/VitrineDJ/SGDJTaste.h"
+#import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
 NSString *SGLyricsRomanised(NSString *text, BOOL japanese) { return nil; }   // SongMatch.m's, for titles in another script
 
 // SongMatch.m's ranking of catalog songs, which nothing here calls, asks for it.
@@ -661,8 +662,8 @@ int main(int argc, const char **argv) {
         CHECK([SGDJArtistRadio(artists, @"spotify:artist:a", even, first).seed hasSuffix:@":b"] && !SGDJArtistRadio([NSCountedSet setWithArray:@[@"spotify:artist:b", @"spotify:artist:b"]], @"spotify:artist:b", even, first),
               "no artist gets two radios in a row");
         const uint8_t radiohead[] = {0xa3,0xd4,0xa9,0xbe,0x89,0x17,0x44,0x57,0xbd,0xd1,0x1d,0x2e,0xbd,0x9a,0xaf,0x39}, zeros[] = {0x00,0x07,0xad,0x33,0xdd,0x90,0x41,0x69,0x8f,0x57,0x49,0xda,0x79,0xd3,0x10,0xbd};
-        CHECK([SGDJArtistURI([NSData dataWithBytes:radiohead length:16]) isEqualToString:@"spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"] &&
-              [SGDJArtistURI([NSData dataWithBytes:zeros length:16]) isEqualToString:@"spotify:artist:003vvx7Niy0yvhvHt4a68B"] && !SGDJArtistURI([NSData data]), "an artist's address is made from Spotify's id");
+        CHECK([SGMetadataURI(@"artist", [NSData dataWithBytes:radiohead length:16]) isEqualToString:@"spotify:artist:4Z8W4fKeB5YxbusRsdQVPb"] &&
+              [SGMetadataURI(@"artist", [NSData dataWithBytes:zeros length:16]) isEqualToString:@"spotify:artist:003vvx7Niy0yvhvHt4a68B"] && !SGMetadataURI(@"artist", [NSData data]), "an artist's address is made from Spotify's id");
         SGDJSource *known = source(@"known", SGDJKindFamiliar), *radio = SGDJRadio(known, [NSSet setWithArray:songs(@"known", 19)], nil, first);
         CHECK([radio.uri isEqualToString:@"spotify:station:track:known19"] && [radio.first isEqualToString:@"spotify:track:known19"] && radio.kind == SGDJKindRadio,
               "a radio opens with the known song it was made from, one not played lately");

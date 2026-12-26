@@ -2,11 +2,16 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import "Core/SGCore.h"
+#import "Settings/SGPageStyle.h"
+#import "Shared/AlbumQueue/AlbumQueue.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/SpotifyMetadata/SGExtendedMetadata.h"
 #import "Player.h"
 #import "PlayerQueue.h"
 
+extern NSURL *sgr_harnessOpened;
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
+extern void SGHarnessHold(UIWindow *window, CGPoint point, NSTimeInterval seconds);
 extern void SGHarnessDrag(UIWindow *window, CGPoint from, CGPoint to, NSTimeInterval seconds);
 
 @interface SPTPlayerQueueImplementation : NSObject <NSCopying>
@@ -40,9 +45,32 @@ static SPTPlayerTrack *track(NSString *title, NSString *artist, NSString *provid
     [made setValue:title forKey:@"trackTitle"];
     [made setValue:artist forKey:@"artistName"];
     [made setValue:provider forKey:@"provider"];
-    [made setValue:@{@"image_url": [NSString stringWithFormat:@"https://queue.harness/%lu", (unsigned long)number]} forKey:@"metadata"];
+    [made setValue:@{@"image_url": [NSString stringWithFormat:@"https://queue.harness/%lu", (unsigned long)number],
+                     @"album_uri": [NSString stringWithFormat:@"spotify:album:of%lu", (unsigned long)number],
+                     @"artist_uri": [NSString stringWithFormat:@"spotify:artist:of%lu", (unsigned long)number]} forKey:@"metadata"];
     return made;
 }
+// As Spotify gives a song far down the queue, or a file on the phone: an address alone.
+static SPTPlayerTrack *bare(NSString *address, NSString *title) {
+    SPTPlayerTrack *made = track(title, nil, @"context", 90);
+    [made setValue:address forKey:@"URI"];
+    [made setValue:[@"uid " stringByAppendingString:address] forKey:@"UID"];
+    [made setValue:@{} forKey:@"metadata"];
+    return made;
+}
+@implementation SPTPlayerTrack (SGRHarnessQueue)
++ (instancetype)trackWithURI:(NSURL *)uri andUID:(NSString *)uid {
+    SPTPlayerTrack *made = bare(uri.absoluteString, @"Added");
+    [made setValue:@"queue" forKey:@"provider"];
+    return made;
+}
+@end
+
+static NSString *sg_notice;
+#pragma clang diagnostic ignored "-Wincomplete-implementation"
+@implementation SGAlbumQueueNotice   // all the queue asks of it
++ (void)showIn:(UIWindow *)window title:(NSString *)title detail:(NSString *)detail symbol:(NSString *)symbol { sg_notice = title; }
+@end
 
 @interface SGRHarnessQueuePlayer : NSObject
 @property (nonatomic, strong) SPTPlayerQueueImplementation *held;
@@ -58,6 +86,15 @@ static SPTPlayerTrack *track(NSString *title, NSString *artist, NSString *provid
 - (SPTask *)setQueue:(SPTPlayerQueueImplementation *)queue {
     self.held = [queue copy];
     self.writes++;
+    [self report];
+    return [SPTask new];
+}
+- (SPTask *)addToQueue:(SPTPlayerTrack *)added {
+    NSMutableArray<SPTPlayerTrack *> *next = [self.held.nextTracks mutableCopy];
+    NSUInteger at = 0;
+    while (at < next.count && [next[at].provider isEqualToString:@"queue"]) at++;
+    [next insertObject:added atIndex:at];
+    self.held.nextTracks = next;
     [self report];
     return [SPTask new];
 }
@@ -81,7 +118,15 @@ static SPTPlayerTrack *track(NSString *title, NSString *artist, NSString *provid
 
 static SGRHarnessQueuePlayer *sg_player;
 id SGPlayer(void) { return sg_player; }
-void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *)) { done(nil, 0, nil); }
+// Knows one song: its name, its album's id and its artist's.
+void SGSpotifyMetadata(NSData *body, void (^done)(NSData *, NSInteger, NSError *)) {
+    NSData *(^one)(uint32_t, NSData *) = ^(uint32_t number, NSData *payload) { return SGPBSerialize(@[SGPBBytes(number, payload)]); };
+    uint8_t artist[16] = {0x86, 0xc2, 0x6e, 0x81, 0x6d, 0x60, 0x44, 0xf4, 0xb1, 0x4e, 0x28, 0x1b, 0x02, 0x67, 0xf9, 0x15}, album[16] = {0};
+    NSArray *band = @[SGPBBytes(1, [NSData dataWithBytes:artist length:16]), SGPBString(2, @"Far Away Band")];
+    NSData *song = SGPBSerialize(@[SGPBString(2, @"Far Away Song"), SGPBBytes(3, one(1, [NSData dataWithBytes:album length:16])), SGPBBytes(4, SGPBSerialize(band))]);
+    NSData *data = SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, 200)])), SGPBString(2, @"spotify:track:faraway"), SGPBBytes(3, one(2, song))]);
+    done(one(2, SGPBSerialize(@[SGPBVarint(2, SGMetadataTrack), SGPBBytes(3, data)])), 200, nil);
+}
 
 @interface SGRHarnessCovers : NSURLProtocol
 @end
@@ -129,6 +174,161 @@ static CGFloat onScreen(UIView *row) { return row ? [row convertRect:row.bounds 
 static BOOL act(UICollectionViewCell *cell, NSString *name) {
     for (UIAccessibilityCustomAction *action in cell.accessibilityCustomActions) if ([action.name isEqualToString:name]) return action.actionHandler(action);
     return NO;
+}
+
+static UICollectionView *listIn(UIWindow *window) {
+    return (UICollectionView *)SGFirstView(find(window, SGRQueueView.class), ^BOOL(UIView *view) { return [view isKindOfClass:UICollectionView.class]; });
+}
+// The menu a row would open, as UIKit asks for it.
+static UIMenu *menuOf(UIWindow *window, NSString *title) {
+    UICollectionView *list = listIn(window);
+    NSIndexPath *path = [list indexPathForCell:rowNamed(window, title)];
+    UIContextMenuConfiguration *made = path ? [list.delegate collectionView:list contextMenuConfigurationForItemsAtIndexPaths:@[path] point:CGPointZero] : nil;
+    UIMenu *(^make)(NSArray *) = [made valueForKey:@"actionProvider"];
+    return make ? make(@[]) : nil;
+}
+// Its rows, a line between two groups.
+static NSString *offers(UIWindow *window, NSString *title) {
+    NSMutableArray *groups = [NSMutableArray array];
+    for (UIMenu *group in menuOf(window, title).children) [groups addObject:[[group.children valueForKey:@"title"] componentsJoinedByString:@", "]];
+    return [groups componentsJoinedByString:@" | "];
+}
+static UIAction *choice(UIWindow *window, NSString *title, NSString *name) {
+    for (UIMenu *group in menuOf(window, title).children) for (UIAction *action in group.children) if ([action.title isEqualToString:name]) return action;
+    return nil;
+}
+static NSString *spoken(UIWindow *window, NSString *title) {
+    return [[rowNamed(window, title).accessibilityCustomActions valueForKey:@"name"] componentsJoinedByString:@", "];
+}
+// A label on screen, in whatever window the system draws its menu in.
+static UILabel *label(NSString *text) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+        UIView *found = SGFirstView(window, ^BOOL(UIView *view) { return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:text]; });
+        if (found.window) return (UILabel *)found;
+    }
+    return nil;
+}
+static CGPoint middle(UIView *view) { return [view convertPoint:CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMidY(view.bounds)) toView:nil]; }
+
+// The menu of a held row. HARNESS_HOLD names a row whose menu stays open for a picture, in place of the checks.
+static void checkMenu(UIWindow *window, void (^then)(double, dispatch_block_t)) {
+    then(0.5, ^{
+        SPTPlayerQueueImplementation *queue = [SPTPlayerQueueImplementation new];
+        queue.track = track(@"Paper Boats", @"The Lanterns", @"context", 1);
+        [SGPlayerState().track setValue:@"uid1" forKey:@"UID"];
+        queue.prevTracks = @[track(@"Slow Harbor", @"The Lanterns", @"context", 2), bare(@"spotify:local:a:b:Tape:60", @"Old Tape"), track(@"Tin Roof", @"The Lanterns", @"context", 3)];
+        queue.nextTracks = @[track(@"Glass Orchard", @"Mira Vale", @"queue", 4), track(@"Sundial", @"Oskar Lind", @"queue", 6), track(@"Low Tide", @"The Lanterns", @"context", 10),
+                             track(@"Night Ferry", @"The Lanterns", @"context", 12), bare(@"spotify:local:a:b:Tape:61", @"Kitchen Tape"), bare(@"spotify:track:faraway", nil),
+                             track(@"Like It", @"Tall Pines", @"autoplay", 30), track(@"Like It Too", @"Tall Pines", @"autoplay", 31)];
+        sg_player.held = queue;
+        [sg_player report];
+    });
+    if (getenv("HARNESS_LIGHT")) then(0.1, ^{ window.overrideUserInterfaceStyle = UIUserInterfaceStyleLight; });
+    if (getenv("HARNESS_HOLD")) {
+        then(1, ^{
+            NSString *name = @(getenv("HARNESS_HOLD"));
+            UICollectionView *list = listIn(window);
+            if (!rowNamed(window, name)) { list.contentOffset = CGPointMake(0, MAX(0, list.contentOffset.y - 200)); [list layoutIfNeeded]; }
+            SGHarnessHold(window, middle(rowNamed(window, name)), 1);
+        });
+        return;
+    }
+    then(1, ^{
+        check([offers(window, @"Sundial") isEqualToString:@"Move to Top | Go to Album, Go to Artist, Share | Remove"], @"a song to come has its menu");
+        check(choice(window, @"Sundial", @"Remove").attributes == UIMenuElementAttributesDestructive, @"with Remove in red");
+        check([offers(window, @"Glass Orchard") isEqualToString:@"Go to Album, Go to Artist, Share | Remove"] && [offers(window, @"Low Tide") hasPrefix:@"Go to Album"],
+              @"the first of a part has no Move to Top");
+        check([offers(window, @"Kitchen Tape") isEqualToString:@"Move to Top | Remove"], @"a file on the phone has no page and no link");
+        check([offers(window, @"Far Away Song") isEqualToString:@"Move to Top | Go to Album, Go to Artist, Share | Remove"], @"a song Spotify gives without a name has all of it once named");
+        [choice(window, @"Far Away Song", @"Go to Artist") performWithSender:nil target:nil];
+        check([sgr_harnessOpened.absoluteString hasPrefix:@"spotify:artist:"] && sgr_harnessOpened.absoluteString.length == 37, @"and goes to its artist");
+        [choice(window, @"Sundial", @"Go to Album") performWithSender:nil target:nil];
+        check([sgr_harnessOpened.absoluteString isEqualToString:@"spotify:album:of6"], @"Go to Album opens the song's own");
+        [choice(window, @"Sundial", @"Go to Artist") performWithSender:nil target:nil];
+        check([sgr_harnessOpened.absoluteString isEqualToString:@"spotify:artist:of6"], @"and Go to Artist");
+        check([spoken(window, @"Sundial") isEqualToString:@"Move up, Move down, Move to Top, Go to Album, Go to Artist, Share, Remove"], @"VoiceOver has the same");
+        sg_player.skipped = nil;
+        SGHarnessHold(window, middle(rowNamed(window, @"Night Ferry")), 1);
+    });
+    then(1.6, ^{
+        check(label(@"Move to Top") && label(@"Go to Artist") && !sg_player.skipped, @"a held row opens it, and plays nothing");
+        // Another song plays while the menu is up, so every row under it is another one's.
+        sg_player.held.nextTracks = [sg_player.held.nextTracks subarrayWithRange:NSMakeRange(1, sg_player.held.nextTracks.count - 1)];
+        [sg_player report];
+    });
+    then(0.8, ^{
+        UILabel *top = label(@"Move to Top");
+        check(top != nil, @"it stays when the queue moves on");
+        SGHarnessTap(top.window, middle(top));
+    });
+    then(1.2, ^{
+        check([names() hasPrefix:@"Sundial, Night Ferry, Low Tide"], @"and moves the song it was opened on to the top of the album");
+        check(!label(@"Move to Top"), @"then it is gone");
+        check(CGColorGetAlpha(rowNamed(window, @"Night Ferry").backgroundConfiguration.backgroundColor.CGColor) == 0, @"and its row looks pressed no longer");
+        check([offers(window, @"Night Ferry") hasPrefix:@"Go to Album"] && ![spoken(window, @"Night Ferry") containsString:@"Move to Top"] && [spoken(window, @"Low Tide") containsString:@"Move to Top"],
+              @"and what is first now has no Move to Top");
+        BOOL back = YES;
+        for (UIView *view = listIn(window); view; view = view.superview) for (UIGestureRecognizer *recognizer in view.gestureRecognizers)
+            if ([recognizer isKindOfClass:UIPanGestureRecognizer.class] && recognizer.view != listIn(window)) back = back && recognizer.enabled;
+        check(back, @"the player's pull works again");
+        // The menu's choice of a song that has begun to play meanwhile.
+        UIAction *remove = choice(window, @"Sundial", @"Remove"), *up = choice(window, @"Low Tide", @"Move to Top");
+        sg_player.held.nextTracks = [sg_player.held.nextTracks subarrayWithRange:NSMakeRange(1, sg_player.held.nextTracks.count - 1)];
+        [sg_player report];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 5), dispatch_get_main_queue(), ^{
+            NSUInteger writes = sg_player.writes;
+            [remove performWithSender:nil target:nil];
+            check(sg_player.writes == writes && [names() hasPrefix:@"Night Ferry, Low Tide"], @"Remove of a song that plays by now removes no other");
+            [up performWithSender:nil target:nil];
+        });
+    });
+    then(1.2, ^{
+        check([names() hasPrefix:@"Low Tide, Night Ferry"], @"and Move to Top still finds its own");
+        [choice(window, @"Low Tide", @"Remove") performWithSender:nil target:nil];
+    });
+    then(1, ^{
+        check([names() hasPrefix:@"Night Ferry, Kitchen Tape"] && ![names() containsString:@"Low Tide"], @"Remove takes the one song");
+        UICollectionView *list = listIn(window);
+        list.contentOffset = CGPointMake(0, 0);
+        [list layoutIfNeeded];
+        check([offers(window, @"Tin Roof") isEqualToString:@"Add to Queue | Go to Album, Go to Artist, Share"], @"a played song has its own menu");
+        check([spoken(window, @"Tin Roof") isEqualToString:@"Add to Queue, Go to Album, Go to Artist, Share"], @"for VoiceOver too");
+        check(menuOf(window, @"Old Tape") == nil && rowNamed(window, @"Old Tape"), @"a played file has none");
+        [choice(window, @"Tin Roof", @"Add to Queue") performWithSender:nil target:nil];
+    });
+    then(1, ^{
+        check([SGURIString(sg_player.held.nextTracks[0].URI) isEqualToString:@"spotify:track:queue3"] && [sg_notice isEqualToString:@"Added to Queue"], @"Add to Queue queues it and says so");
+        SGHarnessHold(window, middle(rowNamed(window, @"Tin Roof")), 1);
+    });
+    then(2, ^{
+        UILabel *share = label(@"Share");
+        check(label(@"Add to Queue") && share, @"a held row that played opens its menu");
+        if (getenv("HARNESS_LIGHT")) check(share.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark, @"dark on a phone in light mode");
+        SGHarnessTap(share.window, middle(share));
+    });
+    then(1.5, ^{
+        UIViewController *top = SGTopController();
+        check([top isKindOfClass:UIActivityViewController.class], @"Share opens the share sheet");
+        check(top.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark, @"a dark one");
+        NSArray *items = [top isKindOfClass:UIActivityViewController.class] ? [top valueForKey:@"activityItems"] : nil;
+        check([items isEqual:@[[NSURL URLWithString:@"https://open.spotify.com/track/queue3"]]], @"with the song's link");
+        [top.presentingViewController dismissViewControllerAnimated:NO completion:nil];
+    });
+    then(1, ^{
+        // By the handle, held as long as a menu takes.
+        UICollectionView *list = listIn(window);
+        list.contentOffset = CGPointMake(0, list.contentSize.height - list.bounds.size.height);
+        [list layoutIfNeeded];
+        UICollectionViewCell *row = rowNamed(window, @"Night Ferry");
+        sg_player.skipped = nil;
+        CGPoint handle = [row convertPoint:CGPointMake(CGRectGetMaxX(row.bounds) - 24, CGRectGetMidY(row.bounds)) toView:nil];
+        SGHarnessDrag(window, handle, CGPointMake(handle.x, handle.y + row.bounds.size.height), 3);   // a quicker one is over before UIKit lifts the row
+    });
+    then(2, ^{ check(!label(@"Go to Artist") && !label(@"Remove"), @"the handle opens no menu"); });
+    then(3, ^{
+        check([names() containsString:@"Kitchen Tape, Night Ferry"], @"and still moves the row");
+        check(CGColorGetAlpha(rowNamed(window, @"Night Ferry").backgroundConfiguration.backgroundColor.CGColor) == 0 && !sg_player.skipped, @"which lies flat again, and nothing plays");
+    });
 }
 
 void SGRHarnessRunQueue(UIWindow *window) {
@@ -271,6 +471,9 @@ void SGRHarnessRunQueue(UIWindow *window) {
     });
     then(1.5, ^{
         check(SGRPlayerQueueOpen(), @"open for a picture");
+    });
+    checkMenu(window, then);
+    then(1, ^{
         NSLog(@"[harness] queue checks: %lu of %lu right -- %@", (unsigned long)sg_right, (unsigned long)sg_all, sg_right == sg_all ? @"PASS" : @"FAIL");
     });
 }

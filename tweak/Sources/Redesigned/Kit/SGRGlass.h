@@ -35,6 +35,10 @@ UIView *SGRGlassGroupPill(UIView *host, NSArray<UIView *> *controls, const void 
 UIView *SGRGlassGroupPillInside(UIView *holder, NSArray<UIView *> *controls, const void *key, CGSize size);
 BOOL SGRGlassGroupMenuOpen(UIView *control);
 void SGRGlassGroupMenuTransition(UIView *source, BOOL opening, id<UIContextMenuInteractionAnimating> animator, BOOL animated);
+// The answer to _contextMenuInteraction:styleForMenuWithConfiguration:, UIKit's own hook, which UIButton answers for its menus:
+// without it a held view's menu takes the system's appearance and not `view`'s, light on a phone in light mode. `style` is
+// what UIKit's own class answers, nil where it has none.
+id SGRMenuStyle(id style, UIView *view);
 
 // The views from `view` up stop clipping, through the first one `isLast` answers YES for (to the window when it never
 // does): a capsule wider than its control, or the legacy glass's press, which grows past it, would be cut off.
