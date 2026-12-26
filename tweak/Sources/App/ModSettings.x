@@ -15,6 +15,7 @@
 //   x 48, 12pt chevron on the right. A pushed page (trees/settings notifications opened.txt) is a
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import "Core/SGCore.h"
+#import "Core/SGVitrineMark.h"
 #import "Shared/Haptics/SGHapticRelay.h"
 #import "Shared/Navigation/SafariLinks.h"
 #import "Shared/Navigation/TabIcons.h"
@@ -232,43 +233,12 @@ static UIViewController *modSettingsPage(void) {
 
 #pragma mark - row in the settings list and the side drawer
 
-// Vitrine's mark in one color: the app icon's ball sliced by reeded glass. Each reed is a lens that turns its strip of
-// the ball over, so its curve faces the middle. Four reeds, as more of them run together at this size.
-// icons/source/vitrine-mark.svg is the same drawing on the same 24pt grid.
 static UIImage *vitrineMark(void) {
     static UIImage *mark;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        // The right half from the middle out, mirrored for the left: upright on the outside, and falling by `drop` in a
-        // quarter ellipse toward the middle. Half heights, in points.
-        static const struct { CGFloat tall, drop; } reeds[] = {{10.3, 4.2}, {7.4, 7.4}};
-        // Whole pixels at 3x: reeds of 13 and gaps of 5, so the middle gap is centered on a half pixel.
-        const CGFloat center = 12 + 1 / 6.0, width = 13 / 3.0, gap = 5 / 3.0, corner = 0.3;
-        const int steps = 40;
         UIImage *drawn = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(24, 24)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
-            for (int i = 0; i < 2; i++) {
-                CGFloat left = gap / 2 + i * (width + gap);
-                for (int half = -1; half <= 1; half += 2) {
-                    UIBezierPath *reed = [UIBezierPath bezierPath];
-                    for (int side = -1; side <= 1; side += 2) {
-                        for (int step = 0; step <= steps; step++) {
-                            // Drawn smaller by the corner's radius, and a round stroke that wide brings the size back.
-                            // Closer steps at the ends, where the curve is steep.
-                            CGFloat along = (1 - cos(M_PI * (side < 0 ? step : steps - step) / steps)) / 2;
-                            CGFloat x = corner + (width - 2 * corner) * along, inward = 1 - x / width;
-                            CGFloat height = reeds[i].tall - reeds[i].drop * (1 - sqrt(1 - inward * inward)) - corner;
-                            CGPoint point = CGPointMake(center + half * (left + x), 12 + side * height);
-                            if (reed.empty) [reed moveToPoint:point];
-                            else [reed addLineToPoint:point];
-                        }
-                    }
-                    [reed closePath];
-                    reed.lineWidth = corner * 2;
-                    reed.lineJoinStyle = kCGLineJoinRound;
-                    [reed fill];
-                    [reed stroke];
-                }
-            }
+            SGVitrineMarkDraw(context.CGContext, CGRectMake(0, 0, 24, 24), UIColor.blackColor);
         }];
         mark = [drawn imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     });

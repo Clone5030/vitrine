@@ -5,6 +5,8 @@
 #import "SkinControls.h"
 #import "PlayerSkin.h"
 
+@class SPTPlayerState;
+
 // Everything is placed in the units of the drawings the styles were laid out on, a page 440pt wide, and scaled to the
 // width there is.
 static const CGFloat SGRSkinPage = 440;
@@ -25,6 +27,14 @@ static const CGFloat SGRSkinPage = 440;
 @property (nonatomic, readonly) BOOL showsLines;
 
 // The style's own.
++ (Class)labelClass;                  // what `title`, the times and `lines` are made of
+- (void)showPlaying:(BOOL)playing;
+- (void)showTimes:(double)position;
+- (void)fitLines;
+- (void)playerStateDidChange:(SPTPlayerState *)state;
+- (void)playerStateDidReport:(SPTPlayerState *)state;
+@property (nonatomic, readonly) NSString *songTitle, *artistNames;
+@property (nonatomic, readonly) BOOL moves;   // what -setMoving: was last told
 - (void)build;
 - (void)place;
 - (void)showCover:(BOOL)animated;     // `cover` is another one
@@ -53,6 +63,8 @@ static const CGFloat SGRSkinPage = 440;
 @property (nonatomic) BOOL showing;
 - (void)likeChanged;
 - (void)refresh;
+- (void)togglePlay;
+- (void)skip:(BOOL)onward;
 - (void)fire:(NSString *)identifier;   // presses Spotify's own control
 @end
 

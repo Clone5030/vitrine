@@ -210,9 +210,17 @@ SGModRow *SGRLyricsHideRow(void);
 // On until switched off. Placed by the footer's layout, between the controls (`controls`) and the footer row
 // (`row`), both arranged in Spotify's bottom stack, `margin` in from each side.
 #define SGRKeyPlayerVolume @"spotifyglass.redesign.player.volume"
+// Spotify's sound read into SGRSpectrum.h while anything asks: each YES is paired with a NO (PlayerVisualiser.m).
+void SGRPlayerSoundWanted(BOOL wanted);
+
 BOOL SGRPlayerVolumeOn(void);
 // The same slider for a player style (Theme/): `ink` up to a white knob, `empty` past it, no speakers at its ends.
 UIControl *SGRPlayerVolumeRowInked(UIColor *ink, UIColor *empty);
+// An inked row's white dot drawn as `picture` instead, at the picture's size.
+void SGRPlayerVolumeRowKnob(UIControl *row, UIImage *picture);
+// An inked row's track as a square bar `height` tall that doesn't grow when held: `full` shows up to the value over `empty`,
+// each a picture of the whole track.
+void SGRPlayerVolumeRowBar(UIControl *row, CGFloat height, UIImage *full, UIImage *empty);
 // YES when the row shows; NO when it is off, has no controls to sit under or no room between them and the footer.
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin);
 // Called after any slider's setValue:animated: (PlayerFooter.x), so the row follows its hidden system slider.

@@ -112,10 +112,10 @@ static void showQuality(void);
 }
 @end
 
-static NSString *qualityName(void) {
+NSString *SGRPlayerQualityNow(void) {
     // shortcut: nothing at all while Lossless files is on, since a file can take over from Spotify's stream with no
     // state report; ask SGLosslessPlaying here once the engine says when that changes.
-    if (!SGHidden(SGRKeyPlayerQuality) || SGHidden(SGKeyLossless)) return nil;
+    if (SGHidden(SGKeyLossless)) return nil;
     id state = SGPlayerState();
     if (![state respondsToSelector:NSSelectorFromString(@"playbackQuality")]) return nil;
     id quality = [state valueForKey:@"playbackQuality"];
@@ -130,7 +130,7 @@ static void showQuality(void) {
     if (!host) return;
     SGRQualityChip *chip = objc_getAssociatedObject(host, &kChipKey);
     if (chip.menuUp) return;   // the menu hangs on it
-    NSString *name = qualityName();
+    NSString *name = SGHidden(SGRKeyPlayerQuality) ? SGRPlayerQualityNow() : nil;
     UILabel *taken = (UILabel *)SGRFindByIdentifier(host, @"now-playing-time-take-label-internal", &kTakenKey);
     UILabel *remaining = (UILabel *)SGRFindByIdentifier(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     if (!name || ![taken isKindOfClass:UILabel.class] || ![remaining isKindOfClass:UILabel.class]) {

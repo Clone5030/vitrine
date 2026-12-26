@@ -7,7 +7,9 @@
 //                          on anything that moves
 //     SkinControls.m       the round and square buttons, and a progress line of any shape that seeks
 //     SkinTextures.m       the drawings: the two ink print, the dot matrix, the record, the water
-//     SkinPrint.m, SkinRecord.m, SkinHandheld.m, SkinWater.m      the four styles
+//     SkinPrint.m, SkinRecord.m, SkinHandheld.m, SkinWater.m      four of the styles
+//     SkinAmp.m, SkinMedia9.m, SkinMedia11.m                      the three retro ones, on what SkinRetro.m gives them
+//     SkinArt.m, SkinVis.m  their drawing helpers and visualizations
 //     SkinPictures.m       the small drawings on the settings cards
 //
 // The view is inside the player's list, so Spotify's pull to close and the redesign's open and close (PlayerMorph.x)
@@ -27,6 +29,9 @@ typedef NS_ENUM(NSInteger, SGRPlayerStyle) {
     SGRPlayerStyleRecord,     // the cover as the label of a turning record
     SGRPlayerStyleHandheld,   // a gray music player with a round dot matrix screen and keys
     SGRPlayerStyleWater,      // the cover sinking into deep water
+    SGRPlayerStyleAmp,        // a small pixel player of the late nineties, its windows stacked
+    SGRPlayerStyleMedia9,     // the blue skinned media player of the early two thousands, with its visualizations
+    SGRPlayerStyleMedia11,    // its glossy black successor
 };
 
 // The style picked, Standard on an iPad: no style is made for one, and one stored there (settings imported from an iPhone)

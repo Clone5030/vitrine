@@ -75,8 +75,9 @@ static const NSTimeInterval kTransitionSlack = 0.05;
 
 static NSUInteger sg_readers;
 
-// The reader on while any view is moving, so nothing is analyzed while none is.
-static void needReader(BOOL need) {
+// The reader on while any view is moving, here or in a player style (Theme/SkinVis.m), so nothing is analyzed while
+// none is.
+void SGRPlayerSoundWanted(BOOL need) {
     if (need) {
         if (sg_readers++ == 0) {
             SGRSpectrumPrepare();
@@ -199,7 +200,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance) {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updateMotion) object:nil];
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_link invalidate];
-    if (_reading) needReader(NO);
+    if (_reading) SGRPlayerSoundWanted(NO);
 }
 
 #pragma mark - color
@@ -325,7 +326,7 @@ static UIColor *lit(UIColor *color, CGFloat luminance) {
 - (void)setReading:(BOOL)reading {
     if (reading == _reading) return;
     _reading = reading;
-    needReader(reading);
+    SGRPlayerSoundWanted(reading);
 }
 
 - (void)setMoving:(BOOL)moving {

@@ -124,6 +124,11 @@ come late, out of order, or not at all.
 - `next` begins songs whose lines are kept already, while the player itself still names the song before, and looks at
   the lines of a player style (`Theme/SkinView.m`), the player's own line (`SGRLyricLine.m`) and at whether there are lyrics to open. The log ends with
   `next checks: n of 4 right -- PASS` or `FAIL`.
+- `retro` puts Classic Amp, Media 9 and Media 11 up with made up lyrics lines: the line too long for its place scrolls, the
+  others stand still at the same size, and a song without lines dims the Lyrics button. A visualization with no
+  sound to draw rests. `HARNESS_STYLE` (`SGRSkinAmp`,
+  `SGRSkinMedia9`, `SGRSkinMedia11`) is the one in front for a picture in the first 12 seconds. The log ends with
+  `retro checks: n of 13 right -- PASS` or `FAIL`.
 - `switch` turns Spotify's own switch for lyrics in the player off and on (the bool its "Hide lyrics" chip writes) and
   follows the line over the progress bar on every frame (`PlayerLyricLine.x`): it fades out and in, stays away on the next
   song and sideways, the title never moves, and the lyrics button keeps its lyrics. At a change of line the

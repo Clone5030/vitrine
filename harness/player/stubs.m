@@ -224,6 +224,7 @@ void SGPlayerHoldSpeed(double speed) { sg_speed = speed ?: 1; NSLog(@"[harness] 
 
 static _Atomic(SGAudioOutputReader) sg_reader;
 static dispatch_source_t sg_audio;
+_Atomic(BOOL) sgr_harnessNoSound;   // the song plays on, but nothing reaches the reader, as when another device plays it
 
 BOOL SGRHarnessReading(void) { return atomic_load(&sg_reader) != NULL; }
 
@@ -249,6 +250,7 @@ void SGAudioSetOutputReader(SGAudioOutputReader reader) {
     sg_audio = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_queue_create("harness.audio", DISPATCH_QUEUE_SERIAL));
     dispatch_source_set_timer(sg_audio, DISPATCH_TIME_NOW, (uint64_t)(1024 / 48000.0 * NSEC_PER_SEC), NSEC_PER_MSEC);
     dispatch_source_set_event_handler(sg_audio, ^{
+        if (atomic_load(&sgr_harnessNoSound)) return;
         static float buffer[1024];
         synthesize(buffer, played, 1024, 48000);
         played += 1024;
@@ -403,6 +405,10 @@ BOOL SGRPlayerSkinShowing(void) { return sgr_harnessStyled && !SGRPlayerLyricsOp
 void SGRPlayerSkinUpdate(void) {}
 BOOL SGRPlayerSkinFits(void) { return YES; }
 void SGRPlayerSkinFollowStyle(void) {}
+
+// PlayerQuality.x: what `retro` has Spotify report.
+NSString *sgr_harnessQuality;
+NSString *SGRPlayerQualityNow(void) { return sgr_harnessQuality; }
 
 UIFont *SGRLookFont(UIFont *font) { return font; }
 

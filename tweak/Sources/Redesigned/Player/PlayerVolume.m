@@ -489,6 +489,7 @@ static const CGFloat kEdgeClear = 0.004;
     CGFloat _value, _startValue, _startX, _trackMin, _trackMax;
     BOOL _held, _dirtyDuringHold;
     UIColor *_ink;   // a player style's (Theme/), with the knob; nil in the Standard player
+    CGFloat _barHeight;   // a style's picture bar (setBar:full:empty:); 0 for the pill
     UIView *_knob;
     BOOL _atEdge;   // the drag is at 0 or 1 and has played its feedback there
     CFTimeInterval _lastPush;
@@ -657,12 +658,13 @@ static const CGFloat kEdgeClear = 0.004;
 }
 
 - (void)syncTrack {
-    CGFloat height = _held ? kTrackHeld : kTrackRest;
-    CGFloat left = _held ? MIN(kStretch, [self roomLeft]) : 0, right = _held ? MIN(kStretch, [self roomRight]) : 0;
+    BOOL grown = _held && !_barHeight;
+    CGFloat height = _barHeight ?: (grown ? kTrackHeld : kTrackRest);
+    CGFloat left = grown ? MIN(kStretch, [self roomLeft]) : 0, right = grown ? MIN(kStretch, [self roomRight]) : 0;
     CGFloat scale = self.traitCollection.displayScale ?: 3;
     CGFloat top = round((CGRectGetMidY(self.bounds) - height / 2) * scale) / scale;
     _track.frame = CGRectMake(_trackMin - left, top, MAX(0, _trackMax - _trackMin) + left + right, height);
-    _track.layer.cornerRadius = height / 2;
+    _track.layer.cornerRadius = _barHeight ? 0 : height / 2;
     [self syncFill];
 }
 
@@ -672,11 +674,13 @@ static const CGFloat kEdgeClear = 0.004;
     CGFloat filled = size.width * _value;
     BOOL mirrored = [self mirrored];
     _fill.frame = CGRectMake(mirrored ? size.width - filled : 0, 0, filled, size.height);
+    // The bar's picture is cut at the value, not squeezed into the fill.
+    if (_barHeight) _fill.layer.contentsRect = CGRectMake(mirrored ? 1 - _value : 0, 0, _value, 1);
     _knob.center = CGPointMake(CGRectGetMinX(_track.frame) + (mirrored ? size.width - filled : filled), CGRectGetMidY(_track.frame));
 }
 
 - (void)syncStyle {
-    _fill.backgroundColor = _ink ?: [UIColor colorWithWhite:1 alpha:_held ? kFillHeld : kFillRest];
+    _fill.backgroundColor = _barHeight ? nil : _ink ?: [UIColor colorWithWhite:1 alpha:_held ? kFillHeld : kFillRest];
     CGFloat scale = _held ? kGlyphHeldScale : 1;
     CGFloat left = _held ? MIN(kGlyphShift, [self roomLeft]) : 0, right = _held ? MIN(kGlyphShift, [self roomRight]) : 0;
     CGAffineTransform grown = CGAffineTransformMakeScale(scale, scale);
@@ -822,6 +826,27 @@ static const CGFloat kEdgeClear = 0.004;
 - (void)accessibilityIncrement { [self setValue:_value + 0.0625 fromUser:YES]; }
 - (void)accessibilityDecrement { [self setValue:_value - 0.0625 fromUser:YES]; }
 
+- (void)setBar:(CGFloat)height full:(UIImage *)full empty:(UIImage *)empty {
+    _barHeight = height;
+    _track.backgroundColor = nil;
+    _track.layer.contents = (id)empty.CGImage;
+    _fill.backgroundColor = nil;
+    _fill.layer.contents = (id)full.CGImage;
+    [self setNeedsLayout];
+}
+
+- (void)setKnob:(UIImage *)picture {
+    if (!_knob || !picture) return;
+    CGPoint at = _knob.center;
+    _knob.bounds = (CGRect){CGPointZero, picture.size};
+    _knob.center = at;
+    _knob.backgroundColor = nil;
+    _knob.layer.cornerRadius = 0;
+    _knob.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:_knob.bounds cornerRadius:4].CGPath;
+    _knob.layer.contentsScale = picture.scale;
+    _knob.layer.contents = (id)picture.CGImage;
+}
+
 - (void)setInk:(UIColor *)ink empty:(UIColor *)empty {
     _ink = ink;
     _track.backgroundColor = empty;
@@ -843,7 +868,16 @@ static const CGFloat kEdgeClear = 0.004;
 UIControl *SGRPlayerVolumeRowInked(UIColor *ink, UIColor *empty) {
     SGRVolumeRow *row = [SGRVolumeRow new];
     [row setInk:ink empty:empty];
+    row.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;   // a style is drawn from left to right in every language
     return row;
+}
+
+void SGRPlayerVolumeRowKnob(UIControl *row, UIImage *picture) {
+    if ([row isKindOfClass:SGRVolumeRow.class]) [(SGRVolumeRow *)row setKnob:picture];
+}
+
+void SGRPlayerVolumeRowBar(UIControl *row, CGFloat height, UIImage *full, UIImage *empty) {
+    if ([row isKindOfClass:SGRVolumeRow.class]) [(SGRVolumeRow *)row setBar:height full:full empty:empty];
 }
 
 UIControl *SGRPlayerMakeVolumeRow(void) {

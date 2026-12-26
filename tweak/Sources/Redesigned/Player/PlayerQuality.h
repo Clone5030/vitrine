@@ -14,6 +14,9 @@ static inline NSString *SGRQualityName(NSString *level) {
              @"hifi": @"Lossless", @"hifi_24": @"Lossless"}[level ?: @""];
 }
 
+// That label for the file playing now, not translated; nil while nothing tells. Whatever the switch says. Main thread.
+NSString *SGRPlayerQualityNow(void);
+
 // Spotify's streaming quality setting, as its page stores it (seen on 9.1.90 and 9.2.10): 0 automatic, then the levels
 // of the file playing from low on. nil for a number that nothing is known of.
 static inline NSString *SGRQualitySettingName(NSInteger setting) {

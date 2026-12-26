@@ -183,7 +183,7 @@ static BOOL readsRightToLeft(NSString *text) {
     _fade.locations = atStart;
     if (_held || _turns >= kTurns) return;
     _turns++;
-    CFTimeInterval glide = turn / kSpeed;
+    CFTimeInterval glide = turn / (_speed > 0 ? _speed : kSpeed);
     // One way round: the copy arrives where the text began, so the jump back shows nothing.
     CABasicAnimation *scroll = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];
     scroll.fromValue = @0;
@@ -199,10 +199,10 @@ static BOOL readsRightToLeft(NSString *text) {
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateBackground) [weakSelf setNeedsLayout];
     }];
     // The rest begins once the partner is back at its start too, so nothing is drawn until both leave again. One faded out counts for nothing.
-    CFTimeInterval now = CACurrentMediaTime();
+    CFTimeInterval now = CACurrentMediaTime(), rest = _rest > 0 ? _rest : kRest;
     SGMarqueeLabel *partner = self.partner;
     CFTimeInterval partnerRests = partner.alpha > 0 ? (partner->_begins > now ? partner->_begins - kRest : partner->_ends) : 0;
-    _begins = MAX(now, partnerRests) + kRest;
+    _begins = MAX(now, partnerRests) + rest;
     _ends = _begins + glide;
     CFTimeInterval begin = [self.layer convertTime:_begins fromLayer:nil];
     for (CAAnimation *animation in @[scroll, start]) {

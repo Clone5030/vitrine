@@ -23,6 +23,7 @@ static uint32_t sg_from[SGRSpectrumBands], sg_to[SGRSpectrumBands];   // bins, t
 // Published.
 static _Atomic(float) sg_levels[SGRSpectrumBands];
 static _Atomic(uint64_t) sg_generation;
+static _Atomic(float) sg_wave[SGRSpectrumWave];
 
 void SGRSpectrumPrepare(void) {
     if (atomic_load(&sg_prepared)) return;
@@ -68,6 +69,10 @@ static void analyse(void) {
         float level = sum > 0 ? 10 * log10f(sum * scale) : SGRSpectrumFloor;
         atomic_store_explicit(&sg_levels[band], fmaxf(SGRSpectrumFloor, level), memory_order_relaxed);
     }
+    for (uint32_t i = 0; i < SGRSpectrumWave; i++) {
+        uint32_t at = (sg_at + kSize - 2 * SGRSpectrumWave + 2 * i) & (kSize - 1);
+        atomic_store_explicit(&sg_wave[i], sg_ring[at], memory_order_relaxed);
+    }
     atomic_fetch_add_explicit(&sg_generation, 1, memory_order_release);
 }
 
@@ -98,4 +103,8 @@ uint64_t SGRSpectrumRead(float levels[SGRSpectrumBands]) {
         levels[band] = atomic_load_explicit(&sg_levels[band], memory_order_relaxed);
     }
     return generation;
+}
+
+void SGRSpectrumReadWave(float wave[SGRSpectrumWave]) {
+    for (int i = 0; i < SGRSpectrumWave; i++) wave[i] = atomic_load_explicit(&sg_wave[i], memory_order_relaxed);
 }
