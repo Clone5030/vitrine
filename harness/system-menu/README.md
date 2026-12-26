@@ -88,6 +88,8 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
   German picked from it fires Voice language on the hidden sheet and German on the page it opens, and the stored rows
   have the check on German for the next menu.
 - `sort`: a row of the mod's own in the sheet's header (as the playlist's Sort) is in More and fires.
+- `modes`: Shuffle and Repeat for the buttons hidden on the player: 20 states of a mock player, what the menu's two rows
+  say in each (neither for a shown button, what Spotify refuses, an episode, an ad or a DJ), and the commands a pick sends.
 - `customize`: Customize Player, a row of the mod's own, runs once and the sheet goes. The sheet it opens is
   `harness/player`'s `customize`.
 - `wrapped`: Spotify presents a controller of its own that puts the sheet in only as it appears

@@ -2193,6 +2193,8 @@ const char *const SGLanguage_ru[] = {
     "End of Track", "Конец трека",
     "End of Show or Playlist", "Конец подкаста или плейлиста",
     "End of Album or Playlist", "Конец альбома или плейлиста",
+    "Playlist or Album", "Плейлист или альбом",
+    "This Song", "Этот трек",
     "The diagnostics file could not be written.", "Не удалось записать файл диагностики.",
     "Karaoke's instruments model", "Модель инструментов Караоке",
     "SCNet · MIT License", "SCNet · Лицензия MIT",

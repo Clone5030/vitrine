@@ -2192,6 +2192,8 @@ const char *const SGLanguage_zh_Hans[] = {
     "End of Track", "本曲结束",
     "End of Show or Playlist", "本节目或歌单结束",
     "End of Album or Playlist", "本专辑或歌单结束",
+    "Playlist or Album", "歌单或专辑",
+    "This Song", "这首歌",
     "The diagnostics file could not be written.", "无法写入诊断文件。",
     "Karaoke's instruments model", "Karaoke 的乐器模型",
     "SCNet · MIT License", "SCNet · MIT 许可证",

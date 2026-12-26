@@ -1553,8 +1553,8 @@ static UILabel *textLabel(NSString *title, UIFont *font, UIColor *color) {
     BOOL checkedAction = [element isKindOfClass:UIAction.class] && ((UIAction *)element).state == UIMenuElementStateOn;
     if (self.liveSourceRows || sortOption) {
         if (!enabled) press.accessibilityTraits |= UIAccessibilityTraitNotEnabled;
-        if (checkedAction) press.accessibilityTraits |= UIAccessibilityTraitSelected;
     }
+    if (checkedAction) press.accessibilityTraits |= UIAccessibilityTraitSelected;
     press.accessibilityLabel = element.title;
     if ([element isKindOfClass:UIAction.class] &&
         [((UIAction *)element).identifier isEqualToString:@"Vitrine.Dropdown.DeferredStatus"])

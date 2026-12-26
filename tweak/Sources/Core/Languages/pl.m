@@ -2460,6 +2460,8 @@ const char *const SGLanguage_pl[] = {
     "End of Track", "Koniec utworu",
     "End of Show or Playlist", "Koniec podcastu lub playlisty",
     "End of Album or Playlist", "Koniec albumu lub playlisty",
+    "Playlist or Album", "Playlista lub album",
+    "This Song", "Ten utwór",
     "Safari links", "Linki z Safari",
     "Opens Spotify links you tap in Safari here instead of on the web page.\n\n1. In the Settings app, open Safari (under Apps on iOS 18 and later), then Extensions, then Vitrine.\n2. Turn on Allow Extension.\n3. Under Permissions, set open.spotify.com to Allow.\n\nSafari asks before it opens Spotify. Tap Cancel to stay on the web page.", "Otwiera tutaj linki Spotify stuknięte w Safari zamiast na stronie internetowej.\n\n1. W aplikacji Ustawienia otwórz Safari (od iOS 18 w sekcji Aplikacje), potem Rozszerzenia, potem Vitrine.\n2. Włącz opcję Pozwól na rozszerzenie.\n3. W uprawnieniach ustaw open.spotify.com na Pozwól.\n\nSafari pyta przed otwarciem Spotify. Stuknij Anuluj, aby zostać na stronie internetowej.",
     "“Video available” label", "Etykieta „Dostępne wideo”",

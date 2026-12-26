@@ -7,6 +7,9 @@
 //     Karaoke                 on and off (issue #601), shown only while it can run on what plays (SGSingMenuOffered)
 //     Sleep Timer             the mod's sleep timer submenu (5m–1h, End of Chapter on episodes with chapters,
 //                             End of Episode/Track, End of Show/Album or Playlist)
+//     Shuffle, Repeat         each only while Hide on the player has its button off (read as the menu opens, the button at
+//                             launch) and Spotify takes the change for what plays: Shuffle on and off, Repeat's three
+//                             states in a submenu
 //     Customize Player        the player's look in a sheet under the cover (PlayerCustomize.m)
 //     Lyrics Source           a song's lyrics from another source than the one the order chose (issue #67), in a
 //                             popover from the ⋯ that asks every source and lists each as it answers
@@ -32,6 +35,7 @@
 #import "Shared/Pixie/PixieDownloads.h"
 #import "Shared/Sing/Sing.h"
 #import "Shared/SponsorBlock/SGSponsorBlockEditor.h"
+#import "Shared/VitrineDJ/PlayerQueue.h"
 #import "Settings/SGPageStyle.h"
 #import "Player.h"
 #import "Redesigned/Theme/PlayerSkin.h"
@@ -636,11 +640,73 @@ static UIAction *karaokeItem(void) {
     return item;
 }
 
+// Whether the ⋯ laid out last is the AI DJ's, whose sheet the landscape player's ⋯ opens then.
+static BOOL sg_djMenu;
+
+// Shuffle and repeat are for songs: Spotify's players for episodes and for its DJ have neither, and Vitrine DJ picks its own
+// order and would play the same songs over.
+static BOOL modesFit(SPTPlayerState *state) {
+    NSString *kind = sheetKind();
+    return !sg_djMenu && ([kind isEqualToString:@"track"] || [kind isEqualToString:@"local"]) && ![SGURIString(state.contextURI) hasPrefix:SGDJMark];
+}
+
+static UIAction *shuffleItem(void) {
+    SPTPlayerState *state = activePlayerState();
+    if (!SGHidden(SGRKeyPlayerHideShuffle) || !modesFit(state) || state.restrictions.disallowTogglingShuffleReasons.count) return nil;
+    BOOL on = state.options.shufflingContext;
+    UIAction *item = [UIAction actionWithTitle:SGL(@"Shuffle") image:symbol(@"shuffle") identifier:nil handler:^(__unused UIAction *action) {
+        [(id<SPTPlayer>)SGPlayer() setShufflingContext:!on];
+    }];
+    item.subtitle = on ? SGL(@"On") : SGL(@"Off");
+    return item;
+}
+
+// One state of repeat: checked while it is the player's, nil where Spotify refuses a change it needs. Repeating the song
+// repeats what it plays from too, as Spotify's own button does, where Spotify takes that.
+static UIAction *repeatRow(NSString *title, NSString *glyph, SPTPlayerState *state, BOOL context, BOOL track) {
+    SPTPlayerOptions *options = state.options;
+    BOOL current = options.repeatingTrack == track && (track || options.repeatingContext == context);
+    BOOL turnsTrack = !current && options.repeatingTrack != track, turnsContext = !current && options.repeatingContext != context;
+    BOOL contextRefused = state.restrictions.disallowTogglingRepeatContextReasons.count > 0;
+    if (track && contextRefused) turnsContext = NO;
+    if ((turnsContext && contextRefused) || (turnsTrack && state.restrictions.disallowTogglingRepeatTrackReasons.count)) return nil;
+    UIAction *row = [UIAction actionWithTitle:title image:symbol(glyph) identifier:nil handler:^(__unused UIAction *action) {
+        id<SPTPlayer> player = SGPlayer();
+        if (turnsContext) [player setRepeatingContext:context];
+        if (turnsTrack) [player setRepeatingTrack:track];
+    }];
+    if (current) row.state = UIMenuElementStateOn;
+    return row;
+}
+
+static UIMenuIdentifier const kRepeatMenu = @"spotifyglass.repeat";
+
+static UIMenu *repeatMenu(void) {
+    SPTPlayerState *state = activePlayerState();
+    if (!SGHidden(SGRKeyPlayerHideRepeat) || !modesFit(state)) return nil;
+    NSMutableArray<UIAction *> *rows = [NSMutableArray array];
+    UIAction *off = repeatRow(SGL(@"Off"), @"xmark", state, NO, NO);
+    UIAction *all = repeatRow(SGL(@"Playlist or Album"), @"repeat", state, YES, NO);
+    UIAction *one = repeatRow(SGL(@"This Song"), @"repeat.1", state, YES, YES);
+    if (off) [rows addObject:off];
+    if (all) [rows addObject:all];
+    if (one) [rows addObject:one];
+    if (rows.count < 2) return nil;   // only the one it is in: Spotify takes no change
+    BOOL track = state.options.repeatingTrack;
+    UIMenu *menu = [UIMenu menuWithTitle:SGL(@"Repeat") image:symbol(track ? @"repeat.1" : @"repeat") identifier:kRepeatMenu options:0 children:rows];
+    menu.subtitle = track ? SGL(@"This Song") : state.options.repeatingContext ? SGL(@"Playlist or Album") : SGL(@"Off");
+    return menu;
+}
+
 static NSArray<UIMenuElement *> *playerItems(UIView *more) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu(more)];
     UIAction *karaoke = karaokeItem();
     if (karaoke) [items addObject:karaoke];
     [items addObject:sleepTimerMenu()];
+    UIAction *shuffle = shuffleItem();
+    if (shuffle) [items addObject:shuffle];
+    UIMenu *repeat = repeatMenu();
+    if (repeat) [items addObject:repeat];
     [items addObject:SGRPlayerCustomizeItem(more)];
     UIAction *line = lyricsSwitchItem();
     if (line) [items addObject:line];
@@ -698,9 +764,6 @@ static NSString *sheetKind(void) {
     NSArray<NSString *> *parts = [SGURIString(activePlayerState().track.URI) componentsSeparatedByString:@":"];
     return parts.count > 2 ? parts[1] : @"";
 }
-
-// Whether the ⋯ laid out last is the AI DJ's, whose sheet the landscape player's ⋯ opens then.
-static BOOL sg_djMenu;
 
 static void watch(UIView *button, UIAction *(^extra)(void), SGRMenuKind kind) {
     __weak UIView *more = button;

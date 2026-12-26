@@ -2192,6 +2192,8 @@ const char *const SGLanguage_ja[] = {
     "End of Track", "曲の終了",
     "End of Show or Playlist", "番組またはプレイリストの終了",
     "End of Album or Playlist", "アルバムまたはプレイリストの終了",
+    "Playlist or Album", "プレイリストまたはアルバム",
+    "This Song", "この曲",
     "The diagnostics file could not be written.", "診断ファイルを書き込めませんでした。",
     "Karaoke's instruments model", "カラオケの楽器モデル",
     "SCNet · MIT License", "SCNet · MITライセンス",

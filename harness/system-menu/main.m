@@ -14,7 +14,9 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import "Headers/SPTPlayer.h"
 #import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/Player/Player.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/PodcastChapters.h"
 #import "Shared/Player/SleepTimer.h"
@@ -29,7 +31,6 @@ void SGStatsMenuInstall(UIViewController *menu) {}
 BOOL SGIsAlertController(UIViewController *controller) { return [controller isKindOfClass:UIAlertController.class]; }
 void SGPlayerStylePanel(UIView *content) {}
 
-void SGRPlayerMenuWatch(UIView *button);
 // touch.m: a finger's touches, through UIKit's own recognizers.
 extern void SGHarnessTap(UIWindow *window, CGPoint point);
 
@@ -124,11 +125,34 @@ static BOOL chapterRun(void) { return is(@"chapters") || is(@"nochapters"); }
 - (BOOL)isPaused { return NO; }
 - (double)position { return 10; }
 @end
-SPTPlayerState *SGPlayerState(void) { return chapterRun() ? (id)[SGHarnessState new] : nil; }
-id SGPlayer(void) { return nil; }
+
+// The player of `modes`: it keeps shuffle and repeat, says what Spotify refuses, and writes down each command it takes.
+@interface SGHarnessModes : NSObject
+@property (nonatomic, copy) NSString *URI, *trackTitle, *contextURI;
+@property (nonatomic, readonly) BOOL shufflingContext, repeatingContext, repeatingTrack;
+@property (nonatomic, copy) NSSet<NSString *> *disallowTogglingShuffleReasons, *disallowTogglingRepeatContextReasons, *disallowTogglingRepeatTrackReasons;
+@property (nonatomic, strong) NSMutableArray<NSString *> *told;
+@end
+@implementation SGHarnessModes
+// The state, its track, its options and its restrictions in one object.
+- (id)state { return self; }
+- (id)track { return self; }
+- (id)options { return self; }
+- (id)restrictions { return self; }
+- (BOOL)isPaused { return NO; }
+- (double)position { return 10; }
+- (id)setShufflingContext:(BOOL)on { _shufflingContext = on; [self.told addObject:on ? @"shuffle on" : @"shuffle off"]; return nil; }
+- (id)setRepeatingContext:(BOOL)on { _repeatingContext = on; [self.told addObject:on ? @"context on" : @"context off"]; return nil; }
+- (id)setRepeatingTrack:(BOOL)on { _repeatingTrack = on; [self.told addObject:on ? @"track on" : @"track off"]; return nil; }
+@end
+static SGHarnessModes *sg_modes;
+static BOOL sg_modesDJ;   // the ⋯ is the one of Spotify's DJ
+NSString *const SGDJMark = @"spotify:internal:vitrine-dj:";
+SPTPlayerState *SGPlayerState(void) { return sg_modes ? (id)sg_modes : chapterRun() ? (id)[SGHarnessState new] : nil; }
+id SGPlayer(void) { return sg_modes; }
 id SGKaraokePlayer(void) { return nil; }
 NSInteger SGKaraokePositionMs(void) { return -1; }
-NSString *SGURIString(id uri) { return chapterRun() ? uri : nil; }
+NSString *SGURIString(id uri) { return chapterRun() || sg_modes ? uri : nil; }
 
 NSNotificationName const SGPodcastChaptersDidLoadNotification = @"SGPodcastChaptersDidLoadNotification";
 @implementation SGPodcastChapter
@@ -510,6 +534,20 @@ static BOOL menuShowsAll(NSArray<NSString *> *titles) {
     return YES;
 }
 
+// Where the label reading exactly `title` stands in the open menu, or -1.
+static CGFloat menuRowY(NSString *title) {
+    __block CGFloat y = -1;
+    void (^walk)(UIView *);
+    __block __weak void (^weakWalk)(UIView *);
+    weakWalk = walk = ^(UIView *view) {
+        if ([view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqualToString:title]) y = [view convertRect:view.bounds toView:nil].origin.y;
+        for (UIView *child in view.subviews) weakWalk(child);
+    };
+    UIView *menu = openMenu();
+    if (menu) walk(menu);
+    return y;
+}
+
 static BOOL menuShowsAny(NSArray<NSString *> *titles) {
     for (NSString *title in titles) if (menuShows(title)) return YES;
     return NO;
@@ -536,7 +574,101 @@ static void pick(NSString *title) {
     if (menu && element) ((void (*)(id, SEL, id))objc_msgSend)(menu, NSSelectorFromString(@"_handleSelectionForElement:"), element);
 }
 
+// A song in a playlist with both buttons hidden, nothing on and nothing refused.
+static void freshModes(void) {
+    sg_modes = [SGHarnessModes new];
+    sg_modes.URI = @"spotify:track:harness";
+    sg_modes.contextURI = @"spotify:playlist:harness";
+    sg_modes.told = [NSMutableArray array];
+    sg_modes.disallowTogglingShuffleReasons = sg_modes.disallowTogglingRepeatContextReasons = sg_modes.disallowTogglingRepeatTrackReasons = [NSSet set];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyPlayerHideShuffle];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyPlayerHideRepeat];
+}
+
+// The menu's Shuffle and Repeat rows as one line: each one's subtitle, then what Repeat's submenu has, the checked row in
+// brackets and a dimmed one after a minus. "-" stands for a row that is not there.
+static NSString *modesShown(void) {
+    UIAction *shuffle = (UIAction *)sg_elements[@"Shuffle"];
+    UIMenu *repeat = (UIMenu *)sg_elements[@"Repeat"];
+    NSMutableArray<NSString *> *rows = [NSMutableArray array];
+    for (UIAction *row in repeat.children) {
+        NSString *title = row.state == UIMenuElementStateOn ? [NSString stringWithFormat:@"[%@]", row.title] : row.title;
+        [rows addObject:row.attributes & UIMenuElementAttributesDisabled ? [@"-" stringByAppendingString:title] : title];
+    }
+    return [NSString stringWithFormat:@"%@ | %@%@", shuffle ? shuffle.subtitle : @"-", repeat ? repeat.subtitle : @"-",
+            repeat ? [NSString stringWithFormat:@": %@", [rows componentsJoinedByString:@", "]] : @""];
+}
+
 @implementation SGHarnessPlayer
+
+// Each case: what it is, how the player stands, what the menu must say, the row to pick (or none) and what Spotify is told.
+- (void)runModes:(dispatch_block_t)finish {
+    NSSet *no = [NSSet setWithObject:@"mft_disallow"];
+    void (^nothing)(void) = ^{};
+    void (^repeatsSong)(void) = ^{ [sg_modes setRepeatingContext:YES]; [sg_modes setRepeatingTrack:YES]; };
+    NSString *all = @"Off | Off: [Off], Playlist or Album, This Song";
+    NSArray<NSArray *> *cases = @[
+        @[@"both hidden, both off", nothing, all, @"Shuffle", @"shuffle on"],
+        @[@"shuffle on", ^{ [sg_modes setShufflingContext:YES]; }, @"On | Off: [Off], Playlist or Album, This Song", @"Shuffle", @"shuffle off"],
+        @[@"off to the playlist", nothing, all, @"Playlist or Album", @"context on"],
+        @[@"off to the song", nothing, all, @"This Song", @"context on, track on"],
+        @[@"playlist to the song", ^{ [sg_modes setRepeatingContext:YES]; }, @"Off | Playlist or Album: Off, [Playlist or Album], This Song", @"This Song", @"track on"],
+        @[@"song to the playlist", ^{ repeatsSong(); }, @"Off | This Song: Off, Playlist or Album, [This Song]", @"Playlist or Album", @"track off"],
+        @[@"song to off", ^{ repeatsSong(); }, @"Off | This Song: Off, Playlist or Album, [This Song]", @"Repeat>Off", @"context off, track off"],
+        @[@"the row already checked", ^{ [sg_modes setRepeatingContext:YES]; }, @"Off | Playlist or Album: Off, [Playlist or Album], This Song", @"Playlist or Album", @""],
+        @[@"shuffle's button shown", ^{ [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGRKeyPlayerHideShuffle]; }, @"- | Off: [Off], Playlist or Album, This Song"],
+        @[@"repeat's button shown", ^{ [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGRKeyPlayerHideRepeat]; }, @"Off | -"],
+        @[@"Spotify refuses shuffle", ^{ sg_modes.disallowTogglingShuffleReasons = no; }, @"- | Off: [Off], Playlist or Album, This Song"],
+        @[@"Spotify refuses repeat", ^{ sg_modes.disallowTogglingRepeatContextReasons = sg_modes.disallowTogglingRepeatTrackReasons = no; }, @"Off | -"],
+        @[@"only the song's repeat refused", ^{ sg_modes.disallowTogglingRepeatTrackReasons = no; }, @"Off | Off: [Off], Playlist or Album", @"Playlist or Album", @"context on"],
+        @[@"only the playlist's repeat refused", ^{ sg_modes.disallowTogglingRepeatContextReasons = no; }, @"Off | Off: [Off], This Song", @"This Song", @"track on"],
+        @[@"the song repeats, the playlist's refused", ^{ repeatsSong(); sg_modes.disallowTogglingRepeatContextReasons = no; },
+          @"Off | This Song: Playlist or Album, [This Song]", @"Playlist or Album", @"track off"],
+        @[@"an episode", ^{ sg_modes.URI = @"spotify:episode:harness"; }, @"- | -"],
+        @[@"an ad", ^{ sg_modes.URI = @"spotify:ad:harness"; }, @"- | -"],
+        @[@"a file of the listener's own", ^{ sg_modes.URI = @"spotify:local:a:b:c:10"; }, all],
+        @[@"Vitrine DJ", ^{ sg_modes.contextURI = [SGDJMark stringByAppendingString:@"1"]; }, @"- | -"],
+        @[@"Spotify's DJ", ^{ sg_modesDJ = YES; }, @"- | -"],
+    ];
+    [self.front.contextMenuInteraction dismissMenu];
+    [self closeMenuThen:^{ [self runModes:cases at:0 then:finish]; }];
+}
+
+- (void)runModes:(NSArray<NSArray *> *)cases at:(NSUInteger)i then:(dispatch_block_t)finish {
+    if (i == cases.count) {
+        finish();
+        return;
+    }
+    NSArray *one = cases[i];
+    sg_modesDJ = NO;
+    freshModes();
+    ((void (^)(void))one[1])();
+    [sg_modes.told removeAllObjects];
+    if (sg_modesDJ) SGRDJPlayerMenuWatch(self.more);
+    else SGRPlayerMenuWatch(self.more);
+    [sg_elements removeAllObjects];
+    [self tap:^(CFTimeInterval took) {
+        NSString *shown = modesShown();
+        check(openMenu() && [shown isEqualToString:one[2]], [NSString stringWithFormat:@"%@: %@", one[0], shown]);
+        // On screen too, in their place: Sleep Timer, Shuffle, Repeat, Customize Player, without those that are left out.
+        NSMutableArray<NSNumber *> *places = [NSMutableArray array];
+        for (NSString *title in @[@"Sleep Timer", @"Shuffle", @"Repeat", @"Customize Player"]) if (sg_elements[title]) [places addObject:@(menuRowY(title))];
+        check([places.firstObject doubleValue] > 0 && [places isEqual:[places sortedArrayUsingSelector:@selector(compare:)]] &&
+              menuShows(@"Shuffle") == (sg_elements[@"Shuffle"] != nil) && menuShows(@"Repeat") == (sg_elements[@"Repeat"] != nil),
+              [NSString stringWithFormat:@"%@: the open menu has them after Sleep Timer", one[0]]);
+        if (one.count > 3) {
+            // "Repeat>Off" is Repeat's own Off: Sleep Timer and others have rows of that name.
+            NSArray<NSString *> *path = [one[3] componentsSeparatedByString:@">"];
+            UIMenuElement *row = sg_elements[path.lastObject];
+            for (UIAction *child in ((UIMenu *)sg_elements[@"Repeat"]).children) if (![one[3] isEqual:@"Shuffle"] && [child.title isEqualToString:path.lastObject]) row = child;
+            if ([row isKindOfClass:UIAction.class]) [(UIAction *)row performWithSender:nil target:nil];
+            NSString *told = [sg_modes.told componentsJoinedByString:@", "];
+            check(row && [told isEqualToString:one[4]], [NSString stringWithFormat:@"%@: a pick of %@ tells Spotify \"%@\"", one[0], path.lastObject, told]);
+        }
+        [self.front.contextMenuInteraction dismissMenu];
+        waitFor(^BOOL { return self.sheetGone && !openMenu(); }, 4, ^{ after(0.7, ^{ [self runModes:cases at:i + 1 then:finish]; }); });
+    }];
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -562,7 +694,8 @@ static void pick(NSString *title) {
 // As PlayerHeader.x does on every layout.
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    SGRPlayerMenuWatch(self.more);
+    if (sg_modesDJ) SGRDJPlayerMenuWatch(self.more);
+    else SGRPlayerMenuWatch(self.more);
 }
 
 - (UIButton *)headerButton:(NSString *)symbol at:(CGFloat)x identifier:(NSString *)identifier label:(NSString *)label {
@@ -1026,6 +1159,10 @@ static NSArray<NSString *> *quickTitles(void) {
                 }];
             });
         }];
+        return;
+    }
+    if ([run isEqualToString:@"modes"]) {
+        [self runModes:finish];
         return;
     }
     if ([run isEqualToString:@"loading"]) {

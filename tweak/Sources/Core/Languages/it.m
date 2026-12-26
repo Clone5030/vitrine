@@ -2192,6 +2192,8 @@ const char *const SGLanguage_it[] = {
     "End of Track", "Fine del brano",
     "End of Show or Playlist", "Fine del programma o playlist",
     "End of Album or Playlist", "Fine dell’album o playlist",
+    "Playlist or Album", "Playlist o album",
+    "This Song", "Questo brano",
     "The diagnostics file could not be written.", "Impossibile scrivere il file di diagnostica.",
     "Karaoke's instruments model", "Modello degli strumenti di Karaoke",
     "SCNet · MIT License", "SCNet · Licenza MIT",

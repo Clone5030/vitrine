@@ -1316,6 +1316,9 @@ Redesigned:
                   footer's device button, and under that of the Handheld and Deep water styles; the phone's own speaker has none,
                   and the landscape player always shows it. While a hidden one is on, a small disc
                   on the footer's queue button and its VoiceOver value say so (PlayerFooter.x).
+                  A hidden one is in the ⋯ after Sleep Timer (PlayerMenu.m): Shuffle, and Repeat with its three states. It is
+                  left out where Spotify refuses the change (the reasons in SPTPlayerRestrictions, asked as the menu
+                  opens), for episodes and ads, and in Spotify's DJ and Vitrine DJ.
                   The queue button shows the queue in the
                   lyrics' place (PlayerQueue.m, on until switched off, spotifyglass.redesign.player.queue): what played, out of sight
                   above, then what the listener queued, the rest of the album or playlist and autoplay's. A tap plays a song, the handle

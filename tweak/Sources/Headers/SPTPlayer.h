@@ -23,6 +23,14 @@
 @property (nonatomic, readonly, copy) NSDictionary<NSString *, NSString *> *modes;   // "jam" is "off" outside one
 @end
 
+// What Spotify refuses for what plays (a radio, a Free account, another device): the reasons, none where it allows the
+// change. With Spoof Premium on, Shared/AdBlock/RadioModes.m leaves out those it gets around.
+@interface SPTPlayerRestrictions : NSObject
+@property (nonatomic, readonly, copy) NSSet<NSString *> *disallowTogglingShuffleReasons;
+@property (nonatomic, readonly, copy) NSSet<NSString *> *disallowTogglingRepeatContextReasons;
+@property (nonatomic, readonly, copy) NSSet<NSString *> *disallowTogglingRepeatTrackReasons;
+@end
+
 // Spotify's own sleep timer as the player core reports it: es_sleep_timer.proto's oneof, which the state
 // builder maps (hasSleepTimer, then setSleepTimer:) to type 0 none, 1 at `timestamp` (the proto's ms since
 // 1970), 2 at the end of the track (Shared/Player/SpotifySleepTimer.m reads it).
@@ -44,6 +52,7 @@
 @property (nonatomic, readonly) id contextURI;
 @property (nonatomic, readonly, copy) NSDictionary *contextMetadata;
 @property (nonatomic, readonly) SPTPlayerOptions *options;
+@property (nonatomic, readonly) SPTPlayerRestrictions *restrictions;
 @property (nonatomic, readonly) BOOL isPaused;
 @property (nonatomic, readonly) BOOL isPlaying;
 @property (nonatomic, readonly) BOOL isLoading;

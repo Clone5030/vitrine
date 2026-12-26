@@ -2192,6 +2192,8 @@ const char *const SGLanguage_ko[] = {
     "End of Track", "트랙 끝",
     "End of Show or Playlist", "프로그램 또는 플레이리스트 끝",
     "End of Album or Playlist", "앨범 또는 플레이리스트 끝",
+    "Playlist or Album", "플레이리스트 또는 앨범",
+    "This Song", "이 곡",
     "The diagnostics file could not be written.", "진단 파일을 쓸 수 없었어요.",
     "Karaoke's instruments model", "Karaoke의 악기 모델",
     "SCNet · MIT License", "SCNet · MIT 라이선스",

@@ -2192,6 +2192,8 @@ const char *const SGLanguage_nl[] = {
     "End of Track", "Einde van nummer",
     "End of Show or Playlist", "Einde van show of playlist",
     "End of Album or Playlist", "Einde van album of playlist",
+    "Playlist or Album", "Playlist of album",
+    "This Song", "Dit nummer",
     "The diagnostics file could not be written.", "Het diagnosebestand kon niet worden geschreven.",
     "Karaoke's instruments model", "Instrumentenmodel van Karaoke",
     "SCNet · MIT License", "SCNet · MIT-licentie",

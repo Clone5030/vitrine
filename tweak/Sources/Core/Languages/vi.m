@@ -2192,6 +2192,8 @@ const char *const SGLanguage_vi[] = {
     "End of Track", "Cuối bài hát",
     "End of Show or Playlist", "Cuối chương trình hoặc playlist",
     "End of Album or Playlist", "Cuối album hoặc playlist",
+    "Playlist or Album", "Playlist hoặc album",
+    "This Song", "Bài hát này",
     "The diagnostics file could not be written.", "Không thể ghi tệp chẩn đoán.",
     "Karaoke's instruments model", "Mô hình nhạc cụ của Karaoke",
     "SCNet · MIT License", "SCNet · Giấy phép MIT",
